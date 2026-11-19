@@ -1,0 +1,2316 @@
+# UniCou 軟體設計文件（SDD）
+
+> 版本：v0.2（草案）｜日期：2026-11-19
+> v0.2 變更：套用已確認決策（A-02、A-03、A-05、A-06、A-07、A-08、D-02、D-03、D-05、D-09、D-10、D-12、D-14、D-16）；API 與 App 拆成兩個 Worker、API 一律在 `/api`；作答與簽到開放期間只存 DO、結束後轉存 D1；統計改用 CDN Cache API；寄信改外部交易信 API。
+> 依據：`docs/01-feature-list.md`（功能 ID 與待決策 D-01～D-21）、`docs/research/zuvio-features-raw.md`、`docs/research/unibooks-backend-inheritance.md`、UniBooks `server/` 原始碼（唯讀）。
+> **功能 ID 與 D-xx 編號以 `01-feature-list.md` 為準**；本文件只引用，不重新定義功能。本文件新增的架構待決策以 `A-xx` 編號。
+> 標記「技術需求」者為非產品功能的工程需要（例如 Idempotency），不列入功能清單。
+
+---
+
+## 1. 目的與範圍
+
+### 1.1 目的
+
+定義 UniCou 的系統架構、資料模型、API、即時互動、安全、前端架構、測試與部署方式，作為後端 repo `UniCou`（Hono on Cloudflare Workers）與前端 repo `UniCou-App`（Flutter）的共同實作依據。
+
+### 1.2 範圍
+
+- **納入**：`01-feature-list.md` 中 AUTH、CRS、ROS、ATT、QST、LIVE、INT、PEER、EXAM、GRD、FBK、HW、SYS 十三個模組。設計細節以 MVP 與 v1.1 為主；v2 只保留資料模型與 API 的擴充空間，不展開。
+- **排除**：`01-feature-list.md` 第 16 章（社群、交友、點數、PPT 套件、行政後台、是非／填空等題型…）。admin 角色只負責平台維運（帳號停權、教師開通、稽核查詢），不是學校行政後台。
+
+### 1.3 版本對應
+
+| 版本 | 內容 | 里程碑（見 `03-dev-plan.md`） |
+|---|---|---|
+| MVP | 一堂課的「簽到 → 出題 → 作答 → 看結果 → 匯出成績」 | M0～M4 |
+| v1.1 | 助教、計分考卷、互評、公告推播、作業、xlsx… | M4（作業與上傳）、M5 |
+| v2 | 搶答、作答監控、討論區、課堂回饋… | M6（只列 backlog） |
+
+### 1.4 設計原則
+
+1. **兩個 Worker、API 永遠在 `/api`**：API Worker（REST 與 WebSocket，一律在 `/api/v1/...`）與 App Worker（Flutter Web 靜態檔）分開部署（A-05）。上線前兩者各自在 `*.workers.dev`（跨 origin、同 site）；上線後以 Workers Route 掛在同一個正式網域（`/api/*` 與 `/app/*`，同源）（A-08）。設計在兩個階段都必須成立（見 4.1、6.8）。
+2. **伺服器時間為準**（C-SYS-03）：所有時窗、倒數、遲到判定只用伺服器時鐘。
+3. **單一寫入者**：開放中的題目／點名只存在該課程 Durable Object 的 SQLite storage，由 DO 獨占寫入；結束後由 DO 轉存 D1 並驗證筆數，D1 狀態轉為 `closed` 之後才由 D1 直接寫（A-03，見 10.3）。
+4. **安全預設**：fail closed、最小權限、每請求重讀角色、錯誤只回 i18n key。
+5. **政策值集中**：所有時限、上限、限流額度只出現在第 12.5 節「政策值表」與後端 `src/lib/policy.ts`。
+
+---
+
+## 2. 名詞
+
+| 名詞 | 定義 |
+|---|---|
+| 課程（course） | 教師開設的一門課，擁有名單、題庫、點名單。 |
+| 課程內角色（course role） | 使用者在單一課程內的身分：`owner`（開課教師）、`ta`（助教）、`student`。與全域角色分開。 |
+| 全域角色（global role） | 帳號層級：`admin`、`teacher`、`ta`、`student`。決定能否開課、能否使用學生端。 |
+| staff | 課程內角色為 `owner` 或 `ta` 的人。 |
+| 活動（activity） | 可「播放（開放作答）」的單位。一道單題、一份題組問答、一份計分考卷、一場同儕互評、一次快問快答，都是一個 activity。 |
+| 小題（item） | activity 內的一道題（單選、多選、問答、圖片作答）。單題 activity 只有一個 item。 |
+| 作答（response） | 一位學生（或一組）對一個 item 的答案。 |
+| 交卷（submission） | 學生對一個 activity 的整體送出紀錄（計分考卷、題組用）。 |
+| 點名單（attendance session） | 一次點名；含模式（人工／快速／GPS）、時窗與每位學生的紀錄。 |
+| 課堂（class session） | 一次上課的時間區段，用來把同一天的活動與點名歸組（統計「課堂數」用）。 |
+| CourseLive DO | 每門課一個的 Durable Object，處理即時推送、收答案、收簽到、倒數、抽點，並負責結束判定與轉存 D1。 |
+| live 單位 | DO 內持有資料的開放中物件：一個 activity（含 run_no）或一張點名單。 |
+| 結算（settle） | live 單位從結束觸發到資料完整轉存 D1 的過程：`closing → flushing → closed`（見 10.3、11.1）。 |
+| 轉存（flush） | 結算中由 DO 把 SQLite storage 內的作答／簽到分批 upsert 到 D1。開放期間不轉存。 |
+| API Worker | `unicou-api`：Hono 後端，只服務 `/api/*`。 |
+| App Worker | `unicou-app`：只有 Static Assets 的 Flutter Web Worker，由 `UniCou-App` repo 部署。 |
+| W 階段／D 階段 | W：上線前，兩個 Worker 各在 `<name>.<acct>.workers.dev`；D：上線後，以 Workers Route 掛在正式網域（A-08）。 |
+| live ticket | 換取 WebSocket 連線用的短效 JWT（`token_type=ws`）。 |
+| 動態點名碼 | 以時間窗 HMAC 產生、投影顯示的 6 位數字碼（A-04，技術需求）。 |
+| 疑似場外 | GPS 簽到距離超過半徑時的標記（D-03），由教師人工確認。 |
+| 政策值 | 可調的數值設定（時限、上限、限流），集中於政策值表。 |
+| i18n key | 錯誤與訊息代碼，格式 `<domain>.err<Name>`，前端負責翻譯。 |
+
+---
+
+## 3. 系統架構圖
+
+```mermaid
+flowchart LR
+  subgraph Clients
+    W[Flutter Web<br/>瀏覽器]
+    N[Flutter 原生 App<br/>iOS / Android / 平板]
+  end
+
+  subgraph CF[Cloudflare]
+    direction TB
+    EDGE[Edge：WAF 規則 / Turnstile / Workers Routes]
+    subgraph AppW[App Worker：unicou-app（UniCou-App repo）]
+      SA[Static Assets only<br/>Flutter Web build、_headers CSP、SPA fallback]
+    end
+    subgraph Worker[API Worker：unicou-api（Hono，只服務 /api/*）]
+      API[REST /api/v1/*]
+      WSG[WS 閘道 /api/v1/courses/*/live/ws]
+      QC[Queue consumers]
+      CRON[Cron handlers<br/>含 live sweeper]
+    end
+    DO1[(CourseLive DO<br/>每課程一個，SQLite storage<br/>開放期間作答與簽到唯一存放處)]
+    DO2[(RateLimiter DO)]
+    DO3[(JobLock DO)]
+    D1[(D1：unicou)]
+    KV[(KV：課程版本化快取、FCM token)]
+    CA[(Cache API caches.default<br/>統計，版本鍵、per-colo)]
+    R2F[(R2：unicou-files 私有)]
+    R2E[(R2：unicou-exports 私有)]
+    Q[[Queues：email / push / export]]
+    AE[(Analytics Engine)]
+    RL{{Rate Limiting bindings}}
+  end
+
+  MAIL[外部交易信 API<br/>預設 Mailjet（A-06）]
+  FCM[Firebase Cloud Messaging]
+  SEN[Sentry]
+
+  W -- HTTPS：W 階段 CORS＋Cookie；D 階段同源 Cookie --> EDGE
+  N -- HTTPS Bearer --> EDGE
+  W -- WSS /api --> EDGE
+  N -- WSS /api --> EDGE
+  EDGE -- "/app/* 或 App 主機" --> AppW
+  EDGE -- "/api/*" --> Worker
+  API --> D1 & KV & CA & R2F & R2E & Q & AE & RL & DO2
+  API -- RPC（寫入、開放中讀取） --> DO1
+  WSG -- upgrade 轉交 --> DO1
+  DO1 -- 結束後分批轉存＋狀態寫回 --> D1
+  CRON --> DO3
+  CRON -- sweeper：RPC settle() --> DO1
+  CRON --> D1
+  QC --> MAIL
+  QC --> FCM
+  QC --> R2E
+  Q --> QC
+  API --> SEN
+```
+
+**資料流摘要**
+
+- 一般 CRUD：Client → API Worker（中介層鏈）→ service → D1／KV。
+- 即時作答與簽到：Client 以 REST 送出（帶 `Idempotency-Key`）→ API Worker 驗證身分、課程角色、zod → RPC 到 CourseLive DO → DO 寫入自身 SQLite（回應前已耐久提交）並回應 → DO 經 WebSocket 推送統計。**開放期間不寫 D1。**
+- 結束：結束觸發（教師停止、倒數到期、硬上限、課堂／課程結束）→ DO 進入 `closing`（寬限後封存）→ `flushing`（分批冪等轉存 D1）→ 驗證筆數後 `closed` → D1 成為唯一資料來源（見 10.3）。
+- 讀取：API Worker 依 D1 `status` 路由；`open／closing／flushing／flush_failed` 問 DO，`closed` 讀 D1（統計經 Cache API）。
+- 推送：只走 WebSocket（下行為主）；上行只有 `hello`、`ping` 與 v2 的監控事件。
+- 非同步工作：寄信、推播、匯出走 Queues。
+
+---
+
+## 4. 部署拓撲與 Cloudflare 資源清單
+
+### 4.1 環境與部署階段（A-05、A-08）
+
+兩個 Worker 獨立部署：**API Worker** `unicou-api`（本 repo `UniCou`）與 **App Worker** `unicou-app`（repo `UniCou-App`）。API 在任何階段都只在 `/api/*`；App 可掛在根目錄或路由前綴（預設 `/app`）。
+
+| 環境 | W 階段（上線前，`*.workers.dev`） | D 階段（上線後，正式網域，A-08） | D1／R2／KV |
+|---|---|---|---|
+| local | API `http://localhost:8787/api/*`；App `http://localhost:8080/`（根模式）。同 site（localhost 不分 port）、跨 origin，等同 W 階段 | — | Miniflare 本機模擬 |
+| staging | API `https://unicou-api-staging.<acct>.workers.dev/api/*`；App `https://unicou-app-staging.<acct>.workers.dev/`（根模式） | `https://staging.<domain>/api/*`（API）＋`https://staging.<domain>/app/*`（App，route 模式） | 獨立一套（名稱加 `-staging`） |
+| production | API `https://unicou-api.<acct>.workers.dev/api/*`；App `https://unicou-app.<acct>.workers.dev/`（根模式） | `https://<domain>/api/*`＋`https://<domain>/app/*` | 正式 |
+
+- **W 階段**：App 與 API 不同 origin。`workers.dev` 預期列在 Public Suffix List，因此 `unicou-app.<acct>.workers.dev` 與 `unicou-api.<acct>.workers.dev` 同屬 site `<acct>.workers.dev`（same-site、cross-origin）。API 以 `APP_ORIGINS` 白名單開 CORS（含 credentials），認證仍用 HttpOnly Cookie（見 6.8）。此假設須在 M0 以可執行 smoke test 驗證；不成立時改用 6.8 的 Bearer 後備模式。
+- **D 階段**：兩個 Worker 以 Workers Route 掛在同一網域：API Worker `"<domain>/api/*"`；App Worker `"<domain>/app"`、`"<domain>/app/*"`；網域根 `/` 以 zone 的 Redirect Rule 302 到 `/app/`（不經任何 Worker）；若 App 改用根模式，App Worker 掛 `"<domain>/*"`，API 的 `/api/*` 是更具體的 route 而優先。同源，`APP_ORIGINS` 為空，CORS 完全關閉。
+- **切換（W → D）**：API Worker 在過渡期同時保留 `workers_dev: true`，讓已發佈的原生 App（API base URL 指向 workers.dev）在 `min_app_version` 強制更新前仍可用；過渡期 `APP_ORIGINS` 保留舊 App origin。Cookie 為 host-only，Web 使用者在新網域需重新登入一次（R-21）。過渡期長度見 A-22。
+
+### 4.2 Binding 清單
+
+**API Worker `unicou-api`**（`UniCou/wrangler.jsonc`，無 Static Assets）
+
+| 類別 | Binding 名稱 | 資源名稱（production） | 用途 |
+|---|---|---|---|
+| D1 | `DB` | `unicou` | 主資料庫，migrations 於 `src/db/migrations` |
+| KV | `KV` | `unicou-cache` | 課程版本化讀穿快取（`course:`、`user-courses:`）、FCM OAuth token 快取（成績統計見 Cache API，12.2） |
+| R2 | `R2_FILES` | `unicou-files` | 題目附圖、作答圖片、公告附件、作業檔（全部私有，不開公開網域） |
+| R2 | `R2_EXPORTS` | `unicou-exports` | 匯出檔，lifecycle 規則到期刪除 |
+| Durable Objects | `COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
+| Durable Objects | `RATE_LIMITER` | class `RateLimiter` | 固定窗計數（小時／日級、登入類） |
+| Durable Objects | `JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，含 live sweeper）、匯入名單 mutex |
+| Queues（producer） | `EMAIL_QUEUE` | `unicou-email`（DLQ `unicou-email-dlq`） | 啟用信、重設密碼信，consumer 呼叫外部交易信 API（A-06） |
+| Queues（producer） | `PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
+| Queues（producer） | `EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
+| Rate Limiting | `API_READ_LIMIT` | namespace 2001 | 全域讀取，per IP |
+| Rate Limiting | `API_WRITE_LIMIT` | namespace 2002 | 全域寫入，per IP |
+| Rate Limiting | `CACHE_BYPASS_LIMIT` | namespace 2003 | `?v=` 繞快取 |
+| Rate Limiting | `LIMIT_10_PER_MIN` | namespace 2004 | 路由層共用 |
+| Rate Limiting | `LIMIT_30_PER_MIN` | namespace 2005 | 路由層共用 |
+| Rate Limiting | `LIMIT_60_PER_MIN` | namespace 2006 | 路由層共用 |
+| Rate Limiting | `LIMIT_120_PER_MIN` | namespace 2007 | 路由層共用 |
+| Analytics Engine | `API_METRICS` | dataset `unicou_api` | 每請求延遲、狀態碼、路由 |
+| Analytics Engine | `LIVE_METRICS` | dataset `unicou_live` | 連線數、作答吞吐、結算與轉存延遲 |
+| Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
+| Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
+| Cron | — | `17 * * * *` | 清理：過期 token、匯出檔紀錄、`queue_dedupe` |
+| Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
+| Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
+| Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
+
+> namespace_id 是本帳號內自選的標籤，不得與 UniBooks（1001～1009）重複，因此改用 2001 起。
+> 寄信沒有對應 binding：由 Queue consumer 以 `fetch` 呼叫外部交易信 API（14.1），只需 4.3 的 secret。
+
+**App Worker `unicou-app`**（`UniCou-App/wrangler.jsonc`，無 `main`，只有 Static Assets）
+
+| 類別 | 設定 | 用途 |
+|---|---|---|
+| Static Assets | `assets.directory: "./build/site"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`（`/app` 自動轉到 `/app/`）；不設 `run_worker_first`（靜態檔不經 Worker 計費） | Flutter Web build；`_headers`（CSP 與安全標頭）由建置腳本依環境產生（16.1） |
+| Routes | W 階段：`workers_dev: true`；D 階段：`"<domain>/app"`、`"<domain>/app/*"`（route 模式）或 `"<domain>/*"`（根模式） | 見 4.4 |
+
+### 4.3 Vars 與 Secrets
+
+**API Worker**
+
+| 名稱 | 類型 | 說明 |
+|---|---|---|
+| `ENVIRONMENT` | var | `development` / `test` / `staging` / `production` |
+| `API_ORIGIN` | var | API Worker 自己的公開 origin（W：`https://unicou-api.<acct>.workers.dev`；D：`https://<domain>`）。sameOriginGuard 的同源比對、WS upgrade 的 Origin 檢查用 |
+| `APP_URL` | var | Flutter App 的完整基底 URL（含前綴），用於信件連結。W：`https://unicou-app.<acct>.workers.dev`；D：`https://<domain>/app` |
+| `APP_ORIGINS` | var | 逗號分隔的**跨 origin** App 白名單（只允許完整 `https://host[:port]`，不接受萬用字元與 `*`）。W 階段為 App Worker origin；D 階段為空字串＝CORS 完全關閉（6.8） |
+| `WEB_AUTH_MODE` | var | `cookie`（預設）或 `bearer`（只在 same-site 假設不成立時啟用的後備模式，6.8）；D 階段一律 `cookie` |
+| `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在 staging；production 強制關閉，啟動時檢查） |
+| `TURNSTILE_SITE_KEY` | var | 前端由 `/api/v1/config` 取得；Turnstile widget 的 hostname 白名單需含兩個階段的 App 主機 |
+| `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
+| `EMAIL_PROVIDER` | var | 交易信供應商轉接器名稱，預設 `mailjet`（A-06） |
+| `EMAIL_FROM` | var | 寄件地址與名稱（需完成 SPF／DKIM／DMARC） |
+| `EMAIL_SANDBOX` | var | `1`＝供應商的 sandbox 模式（只驗證不寄送；staging 與測試用） |
+| `SECRET_KEY` | secret | 主金鑰，≥ 32 字元，所有 HKDF 推導的來源；不足即 fail closed |
+| `TURNSTILE_SECRET` | secret | siteverify |
+| `EMAIL_API_KEY` | secret | 交易信 API 金鑰（Mailjet：API key） |
+| `EMAIL_API_SECRET` | secret | 交易信 API 秘密（Mailjet：secret key；單一 token 型供應商可留空） |
+| `FCM_SERVICE_ACCOUNT` | secret | Service account JSON（簽 OAuth JWT 用） |
+| `SENTRY_DSN` | secret | 錯誤回報 |
+
+- 啟動檢查（fail closed）：`APP_ORIGINS` 任一項不是 `https://` 完整 origin（local 允許 `http://localhost:<port>`）、含 `*`、或等於 `API_ORIGIN` → 拒絕啟動（所有請求回 503 並寫 Sentry）；`ENVIRONMENT=production` 且 `SMOKE_ENABLED=1` → 同樣拒絕。
+- `.dev.vars` 不進版控，提供 `.dev.vars.example`（承襲）。
+
+**App Worker**（建置期以 `--dart-define` 注入，不是 Worker var）
+
+| 名稱 | 說明 |
+|---|---|
+| `API_BASE` | API 的 origin，**不含** `/api`。空字串＝同源（D 階段）；W 階段為 `https://unicou-api.<acct>.workers.dev`。用戶端一律在後面加 `/api/v1` |
+| `BASE_HREF` | `/`（根模式）或 `/app/`（route 模式，前綴可設定，預設 `/app`） |
+| `TURNSTILE_SITE_KEY` | 也可由 `/api/v1/config` 取得，建置期注入只為首屏 |
+
+### 4.4 部署拓撲
+
+```mermaid
+flowchart TB
+  subgraph GH[GitHub]
+    A[UniCou-App repo] -- CI：flutter build web（依模式 base-href）--> AD[deploy-app job]
+    B[UniCou repo] -- CI：lint/typecheck/test --> DEP[deploy-api job]
+  end
+  DEP -- 1. wrangler d1 migrations apply --remote --> D1[(D1)]
+  DEP -- 2. wrangler deploy --env &lt;stage&gt;[-domain] --> WK[API Worker unicou-api]
+  AD -- wrangler deploy --env &lt;stage&gt;[-domain] --> AW[App Worker unicou-app<br/>Static Assets]
+  A -- fastlane / 手動 --> STORE[App Store / Play 內測]
+```
+
+**wrangler env 與階段**（兩個 repo 同樣的命名）
+
+| env | 階段 | `name`（明確指定） | 主要差異 |
+|---|---|---|---|
+| `staging` | W | `unicou-api-staging` / `unicou-app-staging` | `workers_dev: true`；API vars：`API_ORIGIN`、`APP_URL`＝workers.dev 主機，`APP_ORIGINS`＝App 主機；App：`BASE_HREF=/`、`API_BASE`＝API 主機 |
+| `staging-domain` | D | 同上（**同一個 Worker script**，DO namespace 與資料不變） | `routes` 掛 `staging.<domain>`；`APP_ORIGINS=""`；App：`BASE_HREF=/app/`、`API_BASE=""` |
+| `production` | W | `unicou-api` / `unicou-app` | 同 staging 的 W 設定 |
+| `production-domain` | D | 同上 | 同 staging-domain，網域為 `<domain>` |
+
+- 每個 env 都明確寫 `name`，`-domain` env 部署到與 W env **同一個** Worker，避免 wrangler 依 env 名稱另建 Worker 而使 Durable Object 資料分家。
+- CI 以 GitHub repo 變數 `DEPLOY_PHASE`（`workersdev` | `domain`）決定使用 `<stage>` 或 `<stage>-domain`；切換階段是改一個變數並重新部署，不改程式碼。
+- 兩個 Worker 各自部署、各自回滾；API 只做相容新增（破壞性變更走 `/api/v2`），所以 App 與 API 不需要同時上線（取代舊的釘選 Web build 機制，R-12）。
+- 原生 App 透過 `GET /api/v1/config` 取得 `min_app_version`，低於即提示更新（API 向後相容至少一個 minor）。
+
+---
+
+## 5. 後端分層與目錄結構
+
+### 5.1 分層規則
+
+```
+routes（薄 controller：zod 驗證、角色守衛、呼叫 service、組回應）
+  └─ services（商業邏輯、交易、稽核；不認識 Hono Context）
+       ├─ db（drizzle schema、查詢片段）
+       ├─ live client（封裝對 CourseLive DO 的 RPC）
+       └─ lib（無狀態工具）
+durable-objects（CourseLive 等；內部邏輯拆到 policies/ 純函式）
+queues / jobs（非同步消費者與 cron，呼叫 services）
+```
+
+- routes 不直接寫 SQL；services 不讀 `c.req`。
+- DO 內的判定（遲到分類、計分、統計、限流）寫成純函式放 `durable-objects/live/policies/`，可在 Node 環境單測。
+- 所有 zod schema 放 `src/schemas/`，前端的錯誤碼清單由 `scripts/export-error-codes.ts` 匯出。
+
+### 5.2 目錄結構（UniCou repo）
+
+```
+UniCou/
+├─ wrangler.jsonc
+├─ package.json            # scripts: dev, lint, typecheck, format:check, test, check, deploy
+├─ tsconfig.json           # strict, noUnusedLocals, moduleResolution: bundler
+├─ eslint.config.js        # typescript-eslint strict + import 規則（新增）
+├─ .prettierrc             # singleQuote, printWidth 140, trailingComma all（承襲）
+├─ vitest.config.ts        # @cloudflare/vitest-pool-workers
+├─ playwright.config.ts    # 只跑 smoke/（部署後的跨 origin 認證檢查，6.8）
+├─ src/
+│  ├─ index.ts             # export default { fetch, queue, scheduled } + DO class exports
+│  ├─ app.ts               # Hono app、全域中介層、路由掛載
+│  ├─ env.ts               # Env / AppEnv 型別
+│  ├─ middleware/
+│  │  ├─ requestId.ts      # 新增
+│  │  ├─ secureHeaders.ts  # 新增
+│  │  ├─ cors.ts           # APP_ORIGINS 白名單 CORS；空白名單＝完全關閉（新增，6.8）
+│  │  ├─ origin.ts         # sameOriginGuard（改寫：接受白名單 origin）
+│  │  ├─ rateLimit.ts      # apiThrottle / platformRateLimit / rateLimit / outcomeLimit
+│  │  ├─ auth.ts           # 解析 Cookie 或 Bearer、每請求重讀使用者
+│  │  ├─ courseRole.ts     # requireCourseRole（新增）
+│  │  ├─ idempotency.ts    # 解析與驗證 Idempotency-Key（新增）
+│  │  ├─ cache.ts          # invalidates(ns)（KV）、viewerEdgeCache（Cache API，12.2）
+│  │  └─ error.ts
+│  ├─ routes/              # auth, me, courses, members, groups, folders, activities,
+│  │                       # responses, live, attendance, announcements, assignments,
+│  │                       # uploads, files, stats, exports, admin, config, health, smoke（僅 staging）
+│  ├─ schemas/             # zod：每個 domain 一檔；common.ts 放 uuid、cursor、分頁
+│  ├─ services/
+│  │  ├─ accounts/         # passwords, tokens, oneTimeTokens, activation
+│  │  ├─ courses/ roster/ groups/ activities/ grading/ attendance/
+│  │  ├─ live/             # liveClient.ts：DO RPC 封裝
+│  │  ├─ files/ exports/ stats/
+│  │  ├─ notify/           # emailProvider.ts（轉接器介面＋mailjet.ts）、templates/、push.ts
+│  │  └─ admin/audit.ts
+│  ├─ lib/
+│  │  ├─ jwt.ts            # HKDF 分型（info 前綴 unicou/v1/）
+│  │  ├─ crypto.ts session.ts http.ts body.ts limits.ts policy.ts
+│  │  ├─ cache.ts edgeCache.ts upload.ts media.ts turnstile.ts sql.ts sql-frag.ts
+│  │  ├─ cursor.ts         # 新增：cursor 編解碼
+│  │  ├─ attend-code.ts    # 改寫自 member-token.ts
+│  │  ├─ geo.ts            # Haversine 距離
+│  │  ├─ csv.ts xlsx.ts    # 匯出，含公式注入防護
+│  │  └─ time.ts ids.ts sentry.ts errors.ts
+│  ├─ db/ schema.ts migrations/
+│  ├─ durable-objects/
+│  │  ├─ live/ CourseLive.ts protocol.ts store.ts alarms.ts policies/
+│  │  │        settle.ts     # 結束判定與狀態機（10.3）
+│  │  │        flush.ts      # 分批冪等轉存、cursor、驗證、purge
+│  │  │        outbox.ts     # D1 狀態寫回（status outbox）與重試
+│  │  ├─ RateLimiter.ts
+│  │  └─ JobLock.ts
+│  ├─ queues/ email.ts push.ts export.ts
+│  └─ jobs/ index.ts scheduledOpen.ts liveSweeper.ts cleanup.ts consistency.ts
+├─ test/                   # 對應 src 結構；helpers/ 放登入、建課、假時鐘
+├─ scripts/ export-error-codes.ts
+├─ smoke/                  # Playwright：cross-origin.spec.ts（M0）、auth-refresh.spec.ts（M1）、route-mode.spec.ts（D 階段）
+├─ loadtest/               # k6 腳本（M3）
+└─ docs/
+```
+
+### 5.3 全域中介層順序
+
+```
+requestId → secureHeaders → cors → apiThrottle → sameOriginGuard → (route) auth → courseRole → platformRateLimit → idempotency → handler
+onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* 標頭，前端才讀得到 error code
+```
+
+- `requestId` 最前，確保限流與錯誤回應也帶 `X-Request-Id`。
+- `cors` 在 `apiThrottle` 之前：預檢 `OPTIONS` 不帶 cookie、不碰 D1，直接由 cors 回應（白名單外或白名單為空 → 404，不帶任何 `Access-Control-*`）。
+- `apiThrottle` 在 `sameOriginGuard` 之前（承襲 UniBooks 順序），被擋的請求不碰 D1。
+- 路由只掛在 `/api/*`；其他路徑一律 404（W 階段的 workers.dev 主機也只服務 `/api/*`）。
+
+---
+
+## 6. 認證授權
+
+### 6.1 認證路徑選擇（A-01，已定）與理由
+
+| 用戶端 | 傳遞方式 | 存放 | 理由 |
+|---|---|---|---|
+| Flutter Web | HttpOnly Cookie。D 階段同源；W 階段 same-site、cross-origin，經 `APP_ORIGINS` 白名單 CORS（credentials）（6.8） | 瀏覽器 cookie jar；JS 讀不到 | Flutter Web 若把 token 放 `localStorage`／記憶體，任何 XSS（含第三方套件）可直接讀走；HttpOnly 讓 token 不進 JS。cookie 設在 API 主機（`__Host-` host-only）並用 SameSite。CSRF 由 SameSite＋sameOriginGuard（Origin 白名單）雙重防護。 |
+| Flutter Web（後備，`WEB_AUTH_MODE=bearer`） | `Authorization: Bearer <access>` | access 與 refresh **只在記憶體** | 只在 W 階段 same-site 假設不成立時啟用；重新整理或開新分頁需重新登入（6.8.4）。 |
+| 原生 App | `Authorization: Bearer <access>` | access 只在記憶體；refresh 存 `flutter_secure_storage`（iOS Keychain、Android Keystore 加密） | 原生 HTTP client 沒有可靠的 cookie 語意，也沒有 CSRF 問題（不是瀏覽器，不會被第三方網站代發請求）。Keychain／Keystore 是平台提供的最佳秘密存放處。 |
+
+### 6.2 兩條路徑如何共存
+
+1. **登入時決定通道**：`POST /api/v1/auth/login` 的 body 帶 `client: "web" | "native"`（zod enum）。
+   - `web`：以 `Set-Cookie` 下發 `__Host-uc_at`（access）、`__Secure-uc_rt`（refresh，Path `/api/v1/auth/`、SameSite=Strict）、`uc_session`（非機密提示）；body **不含** token，只含 `access_expires_at`（讓跨 origin 的 App 不必讀 cookie 就能主動 refresh）。
+   - `native`：body 回 `{access_token, refresh_token, expires_in}`；**不設** cookie。
+   - `web_bearer`（只在 `WEB_AUTH_MODE=bearer` 時接受，否則 400 `auth.errClientMismatch`）：body 回 `{access_token, refresh_token, expires_in}`，**不設** cookie；前端只放記憶體（6.8.4）。
+   - `client=web`／`web_bearer` 但請求缺 `Origin`，或 Origin 不是「允許的 Web origin」（`API_ORIGIN` 或 `APP_ORIGINS` 內的一項，下稱**允許 origin**）→ 400 `auth.errClientMismatch`，避免非瀏覽器取得 cookie session 後偽裝。
+2. **refresh family 綁通道**：`refresh_tokens.client_kind` 記錄 `web` / `native` / `web_bearer`。web family 的 refresh 只接受來自 cookie；native 與 web_bearer family 只接受 body（web_bearer 另要求 Origin 為允許 origin）。拿 native refresh 放進 cookie（或反之）→ 401 並作廢 family。
+3. **請求解析順序**（`middleware/auth.ts`）：
+   - 有 `Authorization: Bearer` → 只用 Bearer，**完全忽略 cookie**（避免混用時被 cookie 誤授權）。
+   - 否則讀 `__Host-uc_at` cookie。
+   - 兩者都沒有 → 匿名。
+4. **CSRF（sameOriginGuard，改寫）**：對非安全方法（以及 WS upgrade）依序判斷：
+   - 有 `Origin`：必須是允許 origin，否則 403 `common.errForbiddenOrigin`。
+   - `Sec-Fetch-Site`：`same-origin`、`none` 放行；`same-site` **只有在 Origin ∈ `APP_ORIGINS` 時**放行（同 site 的其他 `*.<acct>.workers.dev` Worker 不會在白名單內）；`cross-site` 只在 `WEB_AUTH_MODE=bearer`、Origin ∈ `APP_ORIGINS`、且請求以 Bearer 認證（不讀 cookie）時放行，其餘 403。
+   - 兩個 header 都沒有則放行（承襲：非瀏覽器、不帶 cookie）。Bearer 請求即使來自瀏覽器也安全，因為第三方頁面拿不到 token。
+5. **WebSocket**：兩端都先呼叫 `POST /api/v1/courses/{cid}/live/ticket` 取得 60 秒 live ticket（Cookie 或 Bearer 皆可），再以 `Sec-WebSocket-Protocol: unicou.v1, ticket.<jwt>` 連線 `wss://<API 主機>/api/v1/courses/{cid}/live/ws`（承襲：token 絕不放 query string）。如此 Web 與原生走同一條 WS 驗證路徑。瀏覽器的 upgrade 一律帶 `Origin`：必須是允許 origin（與 CORS 同一份白名單），否則 403；原生 App 不帶 `Origin` 時放行（靠 ticket）。
+6. **登出**：web 清 cookie 並撤銷 family；native／web_bearer 呼叫 `POST /auth/logout` 帶 refresh（body），native 另刪除 secure storage。
+7. **CORS（新增）**：只對 `APP_ORIGINS` 白名單開放，細節見 6.8.2；`APP_ORIGINS` 為空（D 階段、同源）時 CORS 完全關閉，任何 `OPTIONS` 預檢一律 404（不回 `Access-Control-*`）。原生 App 不受 CORS 限制。
+
+### 6.3 Token 類型（HKDF 分型）
+
+| token_type | HKDF info | 壽命 | 用途 |
+|---|---|---|---|
+| `access` | `unicou/v1/jwt/access` | 15 分 | API 存取 |
+| `refresh` | `unicou/v1/jwt/refresh` | 14 天（旋轉） | 換新 access |
+| `ws` | `unicou/v1/jwt/ws` | 60 秒（只用於握手） | WebSocket 連線 |
+| `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
+| `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
+| （非 JWT）點名碼 | `unicou/v1/attend-code` | 30 秒時間窗 | 動態點名碼（A-04） |
+| （非 JWT）啟用／重設連結 | 存 SHA-256 | 72 小時／1 小時 | D-13 啟用連結、C-AUTH-04 |
+
+- 所有 info 字串帶 `unicou/v1/` 前綴，與 UniBooks 的 `unibooks/jwt/*`、`unibooks/member-token` 不同，即使誤用同一把 `SECRET_KEY` 也不能互通。
+- payload 必含 `sub`、`token_type`、`jti`、`iat`、`exp`；access 另含 `auth_time`（給 `requireRecentSignIn`）與 `fam`（refresh family，登出全部時用）。驗證時強制比對 `token_type`。
+
+### 6.4 Cookie 命名
+
+所有 cookie 都由 API Worker 設定、**不設 `Domain`**（host-only，只回送給 API 主機），兩個階段屬性相同：
+
+| Cookie | 屬性 | 說明 |
+|---|---|---|
+| `__Host-uc_at` | HttpOnly, Secure, SameSite=Lax, Path=/ | access。`__Host-` 保證 host-only、Path=/、Secure，同 site 的其他子網域無法覆寫 |
+| `__Secure-uc_rt` | HttpOnly, Secure, SameSite=Strict, Path=/api/v1/auth/ | refresh。Path 限縮在 `/api/v1/auth/`（兩個階段 API 都在 `/api`，路徑不變）。同一請求帶到 2 個以上 `uc_rt`（疑似同 site 子網域以 `Domain=` 植入）→ 400 並清除，不旋轉（R-20） |
+| `uc_session` | Secure, SameSite=Lax（非 HttpOnly，值為 `1`） | 同源（D 階段）時讓 Web 啟動判斷是否呼叫 `/me`；W 階段 App 讀不到 API 主機的 cookie，改直接呼叫 `/me` |
+| `uc_access` | Secure, SameSite=Lax，比 access 早 30 秒過期 | 同源時讓 Web 主動 refresh；跨 origin 時改用 login／refresh 回應的 `access_expires_at` |
+
+> SameSite 以 site（eTLD+1）判斷、不看 origin：W 階段 App 與 API 同 site，Lax／Strict cookie 在帶 credentials 的 `fetch` 中都會送出；若 same-site 不成立則改走 6.8.4。
+
+### 6.5 Refresh 旋轉與重放偵測（承襲）
+
+- D1 `refresh_tokens` 白名單，每個 jti 一列，以 `family_id` 串鏈。
+- 旋轉：`db.batch([insert 新列, UPDATE ... SET rotated_at=? WHERE jti=? AND rotated_at IS NULL AND revoked_at IS NULL])`，以 `meta.changes` 判斷是否搶到。
+- 60 秒寬限內重放（多分頁、原生 App 前後景切換重試）→ 回同一對新 token。
+- 超過寬限的重放 → 作廢整個 family、寫 audit `auth.refresh_replay`、401 `auth.errSessionRevoked`。
+- token 儲存層（D1）故障 → 503 `common.errUnavailable`，不回 401（避免我方故障登出使用者）。
+- `web_bearer` family 的壽命上限 `REFRESH_TTL_WEB_BEARER`（12 小時，政策值）；refresh 本來就只在記憶體，長壽命沒有用處，縮短可降低外洩後的可用時間。
+
+### 6.6 角色模型
+
+**全域角色**（`users.role`）
+
+| 角色 | 取得方式 | 能力 |
+|---|---|---|
+| `student` | 自行註冊（S-AUTH-01）或教師匯入（T-ROS-02，D-13 啟用連結） | 學生端功能 |
+| `ta` | 教師以 email 邀請不存在的帳號時建立（T-AUTH-02，D-11：email 登入，不造 `ta_` 帳號） | 不可開課、不可使用學生端；只能在被指派的課程擔任 `ta` |
+| `teacher` | 自行註冊後由 admin 開通，或 admin 建立（T-AUTH-01，A-07） | 可開課；可在他人課程擔任 `ta` |
+| `admin` | 只能由 seed／既有 admin 授予 | 平台維運：開通教師、停權、查稽核；**不自動擁有課程權限** |
+
+**課程內角色**（`course_members.course_role`）：`owner`、`ta`、`student`。
+
+**守衛**
+
+- `requireAuth`：每請求從 D1 重讀 `role, is_active, is_banned, token_version`（承襲），停權、降級立即生效。
+- `requireGlobalRole('teacher')`：開課等。
+- `requireCourseRole(['owner','ta'])`：每請求查 `course_members`（主鍵查詢，單列），課程被刪除或成員被移除立即失效（新增）。結果放 `c.var.courseRole`。
+- `requireRecentSignIn`：`auth_time` 在 15 分鐘內（刪課、作廢全部 session、改密碼）。
+
+**權限矩陣（摘要）**
+
+| 動作 | owner | ta | student | admin |
+|---|---|---|---|---|
+| 建立課程 T-CRS-01 | 全域 teacher 才可 | ✗ | ✗ | ✗ |
+| 編輯課程、加課碼 T-CRS-02/03 | ✓ | ✓ | ✗ | ✗ |
+| 刪除課程 T-CRS-05 | ✓（需近期登入） | ✗ | ✗ | ✗ |
+| 管理助教 T-AUTH-02 | ✓ | ✗ | ✗ | ✗ |
+| 名單、分組、點名、出題、播放、批改、匯出 | ✓ | ✓ | ✗ | ✗ |
+| 作答、簽到、交作業、互評 | ✗ | ✗ | ✓ | ✗ |
+| 看匿名題作答者 | ✗（D-05） | ✗ | ✗ | ✗（無 API） |
+| 停權使用者、開通教師、查稽核 | ✗ | ✗ | ✗ | ✓ |
+
+> 權限矩陣在測試中以表格驅動（每條路由 × 每個角色）驗證，見第 17 章。
+
+### 6.7 帳號啟用（D-13）
+
+- 教師匯入或單筆加入學生時，若 email 不存在：建立 `users`（`password_hash = NULL`, `activated_at = NULL`），產生一次性啟用 token（只存 SHA-256），經 `EMAIL_QUEUE` 寄出啟用連結。
+- 學生點連結 → Web 頁面 `${APP_URL}/activate#token=`（兩個階段都由 `APP_URL` 組出，含前綴） → `POST /api/v1/auth/activate {token, password}` → 條件式 UPDATE 消耗 token、設定密碼。
+- 未啟用帳號登入 → 回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉），另提供 `POST /auth/activation/resend`（限流、不揭露帳號是否存在）。
+- 啟用連結 token 本身放 URL 路徑片段（`#token=`），不進伺服器存取日誌（A-11 細節）。
+
+### 6.8 兩個部署階段的認證與 CORS（A-08、A-20）
+
+#### 6.8.1 認證矩陣
+
+| 階段／用戶端 | App 與 API 關係 | 認證 | CORS | sameOriginGuard 接受 | WS Origin |
+|---|---|---|---|---|---|
+| D 階段 Web（route 模式） | 同源 `https://<domain>` | HttpOnly Cookie（6.4） | 關閉（`APP_ORIGINS=""`，預檢 404） | `Sec-Fetch-Site ∈ {same-origin, none}`，Origin＝`API_ORIGIN` | 必須＝`API_ORIGIN` |
+| W 階段 Web（預設，`WEB_AUTH_MODE=cookie`） | cross-origin、same-site（`<acct>.workers.dev`，待 M0 驗證） | HttpOnly Cookie（屬性不變，設在 API 主機） | 開：只對 `APP_ORIGINS`，`Allow-Credentials: true` | `same-site` 且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS` |
+| W 階段 Web（後備，`WEB_AUTH_MODE=bearer`） | cross-site（若 PSL 假設不成立） | Bearer，access／refresh 只在記憶體 | 開：只對 `APP_ORIGINS`，**不**帶 `Allow-Credentials` | `cross-site` 只在 Bearer 認證且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS`（靠 ticket） |
+| local | `localhost:8080` → `localhost:8787`，same-site | 同 W 階段 cookie 模式（Chrome／Firefox 允許 localhost 的 Secure cookie） | 開：`APP_ORIGINS=http://localhost:8080` | 同 W 階段 | 同 W 階段 |
+| 原生 App（任何階段） | 不適用 | Bearer＋secure storage（不變） | 不需要 | 不帶 Origin／Sec-Fetch-* → 放行 | 不帶 Origin → 放行 |
+
+#### 6.8.2 CORS 規則（`middleware/cors.ts`）
+
+- `APP_ORIGINS` 為空 → middleware 完全不輸出任何 `Access-Control-*`，`OPTIONS` 一律 404。
+- 請求 `Origin` 與白名單逐字比對（scheme＋host＋port，大小寫正規化後比對；不做後綴或萬用字元比對）。不在白名單 → 不加 CORS 標頭（瀏覽器自然擋下讀取），預檢回 404。
+- 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、cookie 模式另加 `Access-Control-Allow-Credentials: true`。
+- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers: Content-Type, Idempotency-Key, X-Request-Id`（bearer 模式另加 `Authorization`）；`Max-Age: CORS_MAX_AGE`（600 秒）。
+- `Access-Control-Expose-Headers: X-Request-Id, Retry-After, X-Cache-Version, Idempotent-Replayed`（前端需讀 request_id 與 429 等待時間）。
+- 錯誤回應（含 401、429、5xx）同樣加 CORS 標頭，否則前端只看到 network error。
+- CORS 只決定「瀏覽器能否讀回應」，不是 CSRF 防線；寫入仍由 sameOriginGuard 檢查 Origin（6.2 第 4 點）。
+
+#### 6.8.3 同 site 假設與驗證（M0 必做）
+
+- 假設：`workers.dev` 在 Public Suffix List（以 `workers.dev` 一層列入），故 `<acct>.workers.dev` 是 registrable domain，App 與 API 主機同 site。若 PSL 實際列的是 `*.workers.dev`（或日後改變），每個 Worker 主機各自成為一個 site，App → API 變成 cross-site，SameSite cookie 不會在 `fetch` 中送出，且會受第三方 cookie 封鎖影響。
+- 驗證（M0-B12，可執行）：`smoke/cross-origin.spec.ts` 以 Playwright（Chromium、WebKit、Firefox）開啟 App Worker 主機上的頁面，在頁面內以 `fetch(API_URL + '/api/v1/_smoke/cookie', {method:'POST', credentials:'include'})` 取得與正式相同屬性的 `__Host-` 與 `__Secure-`（Path=/api/v1/auth/）測試 cookie，再呼叫 `/api/v1/auth/_smoke/echo` 與 `/api/v1/_smoke/echo`，斷言兩個 cookie 都被送出、`Sec-Fetch-Site=same-site`、CORS 標頭正確，且從不在白名單內的 origin 呼叫會被擋。`/_smoke/*` 只在 `SMOKE_ENABLED=1`（staging）存在。M1 完成 refresh 後，`smoke/auth-refresh.spec.ts` 以真實帳號重跑「登入 → 等 access 過期 → refresh → `/me`」。
+- 任一瀏覽器失敗即判定假設不成立：staging／production 的 W 階段改設 `WEB_AUTH_MODE=bearer`（A-20）。
+
+#### 6.8.4 後備：Web Bearer（只在 cross-site 的 W 階段）
+
+- 登入 `client: "web_bearer"`；access 與 refresh 都只放 Dart 記憶體（不寫 `localStorage`、`sessionStorage`、IndexedDB、cookie）。refresh 照常旋轉（同 6.5），family 壽命 12 小時。
+- **重新整理頁面或開新分頁 → 需重新登入**（明確取捨，不嘗試以可被 JS 讀取的儲存保留 refresh）。
+- XSS 取捨：cookie 模式下 XSS 可代替使用者發請求，但讀不到 token；bearer 模式下 XSS 可直接讀走記憶體中的 access 與 refresh 並在別處使用（最長 12 小時，直到 refresh 旋轉偵測或登出作廢 family）。因此後備模式只用在上線前的 W 階段，正式 D 階段一律 cookie；CSP（7.1）禁止任何外部 script（Turnstile 除外）以降低 XSS 面。
+- 不採用 `SameSite=None; Partitioned` 第三方 cookie：Safari 與部分瀏覽器設定會封鎖，行為不可預期。
+
+---
+
+## 7. 安全設計（對照 UniBooks）
+
+標記：**承襲**＝照搬設計；**改寫**＝沿用概念但改參數或流程；**新增**＝UniBooks 沒有。
+
+| # | 項目 | UniBooks 現況 | UniCou 設計 | 標記 |
+|---|---|---|---|---|
+| 1 | HKDF 分型 JWT | jose HS256；HKDF info `unibooks/jwt/<type>`；4 型 | info 改為 `unicou/v1/jwt/<type>`；新增 `ws`、`download` 型；`SECRET_KEY` < 32 字元 fail closed | 改寫 |
+| 2 | Refresh 旋轉與重放偵測 | D1 白名單、family、60 秒寬限、503 不登出 | 同；family 增加 `client_kind`，web／native 通道不可互換 | 改寫 |
+| 3 | Cookie | `__Host-ub_at`、`__Secure-ub_rt`、`ub_session`、`ub_access` | 改名 `__Host-uc_at`、`__Secure-uc_rt`、`uc_session`、`uc_access` | 改寫 |
+| 4 | Bearer | 支援但非主要 | 原生 App 主要路徑；有 Bearer 時忽略 cookie | 改寫 |
+| 5 | 每請求重讀角色 | 讀 role、isActive、isBanned | 同，另加 `token_version`（改密碼後舊 access 立即失效）與課程內角色重讀 | 承襲＋新增 |
+| 6 | requireRecentSignIn | 15 分鐘 | 同；用於刪課、改密碼、登出全部裝置 | 承襲 |
+| 7 | 密碼雜湊 | PBKDF2-SHA256 100k、timingSafeEqual、needsRehash | 同 | 承襲 |
+| 8 | 防帳號列舉 | 帳號不存在也做 dummy hash | 同；未啟用帳號與錯誤密碼同回應；註冊、重寄啟用信不揭露存在與否 | 承襲 |
+| 9 | 單次連結 token | 只存 SHA-256、條件式 UPDATE 消耗 | 用於啟用連結（D-13）、重設密碼（C-AUTH-04）、email 驗證 | 承襲 |
+| 10 | 時間窗 HMAC | member-token，30 秒、HKDF `unibooks/member-token` | 改為動態點名碼：HKDF `unicou/v1/attend-code`，訊息 `<attendanceId>:<step>`，截斷成 6 位數字，接受目前與前一個時間窗 | 改寫 |
+| 11 | apiThrottle（第 1 層） | 讀 1500／寫 300 每 60 秒 per IP | 校園 NAT 下 300 人同一 IP 會在 1 分鐘內打爆 300 寫入，額度改為讀 3000／寫 1500 per IP；真正的防線在第 2、3 層 per-user | 改寫 |
+| 12 | platformRateLimit（第 2 層） | `scope:userId`（無則 IP），綁定 LIMIT_N_PER_MIN | 同；作答、簽到、上傳、加課碼各自 scope | 承襲 |
+| 13 | rateLimit DO / outcomeLimit（第 3 層） | 固定窗；只計失敗 | 同；登入失敗、加課碼錯誤、動態點名碼錯誤用 outcomeLimit | 承襲 |
+| 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝`API_ORIGIN` ∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只在 bearer 後備模式且以 Bearer 認證時放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
+| 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 同；原生 App 以 WebView 元件取得 token（A-09） | 承襲＋改寫 |
+| 16 | readCapped + 驗證 | 串流讀 body，64KB 上限；部分路由手寫驗證 | 同；**全部路由**用 zod（body、query、path、header），issue message 即 i18n key；交卷 body 上限另設 256KB | 改寫 |
+| 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同；另附 `request_id`，前端錯誤畫面可顯示給使用者回報 | 承襲＋新增 |
+| 18 | SQL injection | drizzle 參數化、frag、`json_each` 繞 100 參數 | 同 | 承襲 |
+| 19 | 兩段式 R2 上傳 + sniff | token 綁 user/content_type/max_bytes；魔術位元組；`If-None-Match: *` | 同；sniff 擴充 webp、heic（D-15）、pdf、mp3/wav（v2 音檔）；作業檔（任意格式）不 sniff 型別但強制 `Content-Disposition: attachment` | 改寫 |
+| 20 | 私有檔案讀取 | private bucket、`no-store`、`nosniff`、CSP sandbox | 全部檔案私有；下載前檢查課程成員資格；回應加 `nosniff`、`CSP: sandbox`；圖片以短效 `download` token 讓 `<img>` 可直接載入 | 改寫 |
+| 21 | 稽核 | `audit_events`，可進 `db.batch` | 同；記錄課程刪除、名單匯入、成績修改、點名覆寫、匯出、角色變更、停權 | 承襲 |
+| 22 | KV 版本化快取 | `cached()`、`invalidates(ns)`、30 秒版本記憶、KV 失敗退回計算 | 同；只用於課程詳情與我的課程（`course:<id>`、`user-courses:<uid>`）；成績統計改由 #23 處理 | 承襲 |
+| 23 | Edge 快取 | 只快取與觀看者無關的回應 | 觀看者無關：`/config`、錯誤碼清單、已授權後的不可變檔案物件。新增統計（D-16）：`caches.default` 以 D1 `courses.stats_rev` 版本鍵；key 含角色、學生視角含 user id；授權檢查一律先於快取查詢；對瀏覽器 `Cache-Control: private, no-store`（12.2） | 改寫 |
+| 24 | 條件式 UPDATE / partial unique index | `meta.changes`、`isUniqueViolation` | 同；作答唯一性、加課碼唯一、點名唯一、狀態轉移皆用條件式 UPDATE | 承襲 |
+| 25 | Queue 去重 | 至少一次投遞 → dedupe 表 | 同（`queue_dedupe`）；寄信成功後才記錄（承襲 UniBooks `email_sent` 的順序） | 承襲 |
+| 26 | cron 互斥 | `runAlone`（OrderLock DO） | 改用 `JobLock` DO，同語意 | 承襲 |
+| 27 | DO WebSocket 安全 | 每連線 20 則／10 秒；4001 過期、4003 停用；Worker 只轉可信值 | 同；改用 DO RPC 傳遞已驗證的身分（不靠 header）；upgrade 的 Origin 以 CORS 同一份白名單檢查；新增 4009 被取代、4010 課程結束 | 承襲＋改寫 |
+| 28 | Sentry | `@sentry/cloudflare` | 同；附 request_id、不送 PII（只送 user id） | 承襲 |
+| 29 | 整合測試 | vitest-pool-workers、applyD1Migrations | 同 | 承襲 |
+| 30 | CI 閘門 | typecheck、format:check、test、deploy --dry-run | 同，加 `lint` 與錯誤碼同步檢查 | 承襲＋新增 |
+| 31 | secureHeaders | 無（Worker 層） | Hono `secureHeaders`：HSTS、`X-Content-Type-Options`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（只開 `geolocation=(self)`、`camera=(self)`）、`X-Frame-Options: DENY`（API Worker 回應）；`Cross-Origin-Resource-Policy` 設 `same-site`（Hono 預設 `same-origin` 會讓 W 階段 App 以 `<img>` 載入 API 主機的 `/api/v1/files/*` 失敗；bearer 後備模式為 cross-site，`/files/*` 改 `cross-origin`，檔案仍由短效 download token 保護）；Web 文件的 CSP 與 Permissions-Policy 由 App Worker 的 `_headers` 提供（7.1） | 新增 |
+| 32 | Request ID | 無 | 接受用戶端 `X-Request-Id`（UUID 格式才接受，否則重產），回應與日誌、Sentry、錯誤 body 皆帶 | 新增 |
+| 33 | Idempotency-Key | 無 | 送出答案、交卷、簽到、互評必填；DO 內以 `(user_id, key)` 存 24 小時；同 key 不同 body → 422 `common.errIdempotencyMismatch` | 新增（技術需求） |
+| 34 | Cursor 分頁 | `page/page_size` | 高頻清單（名單、作答、點名紀錄、稽核）一律 cursor | 新增 |
+| 35 | ESLint | 無 | typescript-eslint strict；禁止 `any`、禁止 routes import db | 新增 |
+| 36 | 全面 zod | 部分 | 100% 路由；`test/zod-coverage.test.ts` 掃描路由表確保每條都有 schema | 新增 |
+| 37 | 匿名保護 | 無此需求 | D-05：匿名 item 的作答 API 回應在序列化層移除 `user_id`、姓名；匯出同樣處理；匿名不可逆（開放後不可改回記名） | 新增 |
+| 38 | CSV／xlsx 公式注入 | 無此需求 | 以 `= + - @ \t \r` 開頭的儲存格前置 `'` | 新增 |
+| 39 | GPS 座標隱私 | 無此需求 | 座標只保留至課程結束後 30 天（政策值），只有 staff 可讀，日誌不記座標 | 新增 |
+| 40 | CORS | 無（同源） | W 階段以 `APP_ORIGINS` 精確白名單開 CORS（不接受 `*`、`Vary: Origin`、cookie 模式帶 `Allow-Credentials`）；白名單為空即完全關閉；錯誤回應也帶 CORS 標頭（6.8.2） | 新增 |
+| 41 | 寄信 | Mailjet v3.1 經 `EMAIL_QUEUE`；10 秒 timeout；永久性 4xx 直接 ack；401/403/408/429 與 5xx 重試；不記錄收件者與連結 | 同；供應商以轉接器抽象（預設 Mailjet），secret 名稱通用化 `EMAIL_API_KEY`／`EMAIL_API_SECRET`（14.1） | 承襲＋改寫 |
+| 42 | DO 結算與轉存 | 無此需求 | 開放期間只存 DO；結束後分批冪等轉存 D1、驗證筆數與 rev 總和才標記 `closed`；cron sweeper 以 `runAlone` 補推（10.3） | 新增 |
+
+### 7.1 Flutter Web 的 CSP
+
+Flutter Web 以 `flutter build web --wasm --no-web-resources-cdn` 建置，CanvasKit／skwasm 與字型全部自帶，不連 gstatic。CSP 與文件層安全標頭由 **App Worker** 的 Static Assets `_headers` 檔提供（App Worker 沒有 script，靜態檔不經 Worker），`_headers` 由建置腳本依環境產生（16.1）：
+
+```
+Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com;
+  frame-src https://challenges.cloudflare.com; img-src 'self' blob: data: <API_ORIGIN>; connect-src 'self' <API_ORIGIN> <API_WS_ORIGIN>;
+  style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
+```
+
+| 階段 | `<API_ORIGIN>` | `<API_WS_ORIGIN>` |
+|---|---|---|
+| W | `https://unicou-api.<acct>.workers.dev` | `wss://unicou-api.<acct>.workers.dev` |
+| D | 省略（`'self'` 已涵蓋） | `wss://<domain>` |
+
+- `img-src` 需含 API origin：私有檔案以 `GET /api/v1/files/{fid}?t=` 載入（13.3）。
+- `base-uri 'self'`：route 模式依賴 `<base href="/app/">`（`'none'` 會讓 base 標籤失效）。
+- 同一份 `_headers` 另設 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: geolocation=(self), camera=(self)`（定位與相機由 App 文件使用，標頭必須在 App 主機）。API Worker 的 JSON 回應另加 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`。
+
+> `style-src 'unsafe-inline'` 為 Flutter 引擎注入樣式所需。
+
+---
+
+## 8. 資料模型
+
+### 8.1 通則
+
+- D1（SQLite）。主鍵 `id TEXT` 為 **UUIDv7**（時間可排序，cursor 分頁直接用 `id`）。
+- 時間一律 `INTEGER`，UTC epoch 毫秒（欄位名 `*_at`）；顯示時區由前端以 `Asia/Taipei` 預設轉換。
+- 布林為 `INTEGER` 0/1 並加 `CHECK (x IN (0,1))`；列舉以 `TEXT` + `CHECK (x IN (...))`。
+- JSON 欄位（`*_json`）存結構化設定，寫入前一律經 zod 驗證；不在 JSON 內放需要索引的欄位。
+- 軟刪除欄位 `deleted_at`；唯一性用 **partial unique index**（`WHERE deleted_at IS NULL`）。
+- 外鍵：D1 預設啟用 `PRAGMA foreign_keys`；刪除策略以應用層軟刪除為主，`ON DELETE CASCADE` 只用在純附屬表。
+- 樂觀並發：會被多人同時改的列有 `rev INTEGER`，更新時 `WHERE rev = ?`。
+- migration 必須向後相容（先 migrate 再 deploy，承襲）：新增欄位要有預設值；刪欄位分兩次部署。
+- 欄位標「v1.1」「v2」者可於該版本 migration 才加入，此處先定義避免日後破壞相容。
+
+### 8.2 ERD
+
+```mermaid
+erDiagram
+  users ||--o{ refresh_tokens : has
+  users ||--o{ one_time_tokens : has
+  users ||--o{ course_members : joins
+  courses ||--o{ course_members : has
+  courses ||--o{ groups : has
+  groups ||--o{ group_members : has
+  users ||--o{ group_members : in
+  courses ||--o{ folders : has
+  courses ||--o{ class_sessions : has
+  courses ||--o{ activities : has
+  folders ||--o{ activities : contains
+  class_sessions ||--o{ activities : "played in"
+  activities ||--o{ activity_items : has
+  activity_items ||--o{ item_options : has
+  activities ||--o{ activity_group_snapshots : freezes
+  activities ||--o{ submissions : receives
+  activity_items ||--o{ responses : receives
+  submissions ||--o{ responses : groups
+  courses ||--o{ attendance_sessions : has
+  class_sessions ||--o{ attendance_sessions : "held in"
+  attendance_schedules ||--o{ attendance_sessions : generates
+  attendance_sessions ||--o{ attendance_records : has
+  users ||--o{ attendance_records : "checks in"
+  courses ||--o{ announcements : has
+  courses ||--o{ assignments : has
+  assignments ||--o{ assignment_submissions : receives
+  files ||--o{ attachments : "linked by"
+  activities ||--o{ peer_criteria : has
+  activities ||--o{ peer_targets : opens
+  peer_criteria ||--o{ peer_reviews : scored
+  courses ||--o{ export_jobs : has
+  users ||--o{ device_tokens : registers
+  users ||--o{ audit_events : acts
+  courses ||--o{ roster_imports : stages
+
+  users {
+    text id PK
+    text email UK
+    text role
+    int is_active
+    int is_banned
+    int token_version
+  }
+  courses {
+    text id PK
+    text owner_id FK
+    text title
+    text join_code UK
+    int visible_to_students
+  }
+  course_members {
+    text course_id PK
+    text user_id PK
+    text course_role
+    int seat_no
+    text student_no
+  }
+  activities {
+    text id PK
+    text course_id FK
+    text kind
+    text status
+    text answer_mode
+    int anonymous
+  }
+  activity_items {
+    text id PK
+    text activity_id FK
+    text type
+    real points
+  }
+  responses {
+    text id PK
+    text item_id FK
+    text user_id FK
+    text group_id
+    text answer_json
+    int rev
+  }
+  attendance_sessions {
+    text id PK
+    text course_id FK
+    text mode
+    text status
+    int opened_at
+  }
+  attendance_records {
+    text attendance_id PK
+    text user_id PK
+    text status
+    int gps_flag
+  }
+  files {
+    text id PK
+    text r2_key UK
+    text purpose
+    text status
+  }
+```
+
+### 8.3 資料表定義
+
+#### 帳號
+
+**users**
+
+| 欄位 | 型別 | 約束／說明 |
+|---|---|---|
+| id | TEXT | PK |
+| email | TEXT | NOT NULL；小寫正規化；唯一（partial：`deleted_at IS NULL`）。登入帳號（D-12） |
+| password_hash | TEXT | NULL＝尚未啟用（D-13） |
+| password_params | TEXT | PBKDF2 參數（needsRehash 用） |
+| display_name | TEXT | NOT NULL，≤ 50 |
+| default_student_no | TEXT | NULL；個人預設學號（加入課程時帶入 `course_members.student_no`） |
+| role | TEXT | `CHECK (role IN ('student','ta','teacher','admin'))`，預設 `student` |
+| teacher_status | TEXT | `none` / `pending` / `approved`（A-07） |
+| is_active | INTEGER | 預設 1 |
+| is_banned | INTEGER | 預設 0 |
+| token_version | INTEGER | 預設 0；改密碼、登出全部時 +1 |
+| email_verified_at | INTEGER | NULL |
+| activated_at | INTEGER | NULL |
+| locale | TEXT | `zh-TW` / `en`（C-AUTH-05） |
+| notify_prefs_json | TEXT | 推播偏好（S-AUTH-02，v1.1） |
+| created_at, updated_at, deleted_at | INTEGER | |
+
+索引：`ux_users_email (email) WHERE deleted_at IS NULL`；`ix_users_role (role, created_at)`（admin 列表）。
+
+**refresh_tokens**：`jti PK`、`user_id FK`、`family_id`、`client_kind CHECK IN ('web','native','web_bearer')`、`device_label`（≤ 60，native 帶裝置名）、`issued_at`、`expires_at`、`rotated_at NULL`、`replaced_by NULL`、`revoked_at NULL`。
+索引：`ix_rt_family (family_id)`、`ix_rt_user (user_id, revoked_at)`、`ix_rt_expiry (expires_at)`（cron 清理）。
+
+**one_time_tokens**：`id PK`、`user_id FK`、`purpose CHECK IN ('activate','verify_email','reset_password')`、`token_hash UNIQUE`、`expires_at`、`consumed_at NULL`、`created_at`。
+索引：`ix_ott_user_purpose (user_id, purpose, consumed_at)`。消耗：`UPDATE ... SET consumed_at=? WHERE token_hash=? AND consumed_at IS NULL AND expires_at>?`。
+
+#### 課程與名單
+
+**courses**
+
+| 欄位 | 型別 | 約束／說明 |
+|---|---|---|
+| id | TEXT | PK |
+| owner_id | TEXT | FK users |
+| title | TEXT | NOT NULL ≤ 100（T-CRS-01） |
+| semester | TEXT | ≤ 20，例 `114-1` |
+| description | TEXT | ≤ 2000 |
+| join_code | TEXT | 6 碼大寫英數，排除 0/O/1/I（D-10）；NULL＝停用 |
+| join_code_enabled | INTEGER | 預設 1 |
+| visible_to_students | INTEGER | 預設 1（T-CRS-06） |
+| student_history_enabled | INTEGER | 預設 1（T-CRS-08，D-19） |
+| settings_json | TEXT | 其他非索引設定（例如投影預設不顯示姓名 D-21） |
+| stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
+| rev | INTEGER | 樂觀並發（與 `stats_rev` 無關，`stats_rev` 遞增不檢查 `rev`） |
+| created_at, updated_at, deleted_at | INTEGER | 刪除＝軟刪除（T-CRS-05） |
+
+索引：`ux_courses_join_code (join_code) WHERE join_code IS NOT NULL AND deleted_at IS NULL`；`ix_courses_owner (owner_id, created_at DESC)`。
+
+**course_members**
+
+| 欄位 | 型別 | 約束／說明 |
+|---|---|---|
+| course_id, user_id | TEXT | 複合 PK |
+| course_role | TEXT | `CHECK IN ('owner','ta','student')` |
+| seat_no | INTEGER | 學生編號（T-ROS-07）；staff 為 NULL |
+| student_no | TEXT | 學號（D-12），≤ 20 |
+| joined_via | TEXT | `import` / `manual` / `join_code` / `owner` / `invite` |
+| status | TEXT | `active` / `removed`（T-ROS-04 退選保留歷史） |
+| created_at, removed_at | INTEGER | |
+
+索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL`。
+約束：每課程恰一個 owner：`ux_cm_owner (course_id) WHERE course_role='owner'`。
+
+**roster_imports**（T-ROS-02/05 預覽暫存）：`id PK`、`course_id`、`created_by`、`rows_json`（解析後列，≤ 政策值上限）、`summary_json`（新建／既有／錯誤筆數）、`status CHECK IN ('preview','committed','expired')`、`expires_at`、`created_at`。
+
+**groups**（v1.1 T-ROS-08～10）：`id PK`、`course_id`、`name ≤ 30`、`sort INTEGER`、`created_at`、`deleted_at`。索引：`ux_groups_name (course_id, name) WHERE deleted_at IS NULL`。
+
+**group_members**：`group_id`、`user_id`、`course_id`（冗餘，供唯一性）；PK `(group_id, user_id)`；`ux_gm_course_user (course_id, user_id)`（一人在課程預設分組中只屬一組）。
+
+#### 題目與作答
+
+**folders**（T-CRS-04）：`id PK`、`course_id`、`name ≤ 50`、`sort`、`auto_date TEXT NULL`（未建章節時以日期自動建立，`YYYY-MM-DD`）、`created_at`、`deleted_at`。索引：`ix_folders_course (course_id, sort)`、`ux_folders_auto_date (course_id, auto_date) WHERE auto_date IS NOT NULL AND deleted_at IS NULL`。
+
+**class_sessions**：`id PK`、`course_id`、`date TEXT`（台北時區日期）、`started_at`、`ended_at NULL`。索引：`ux_cs_course_open (course_id) WHERE ended_at IS NULL`（一門課同時只有一個進行中課堂）、`ix_cs_course_date (course_id, date)`。課堂數＝出席率分母（GRD）。
+
+**activities**
+
+| 欄位 | 型別 | 約束／說明 |
+|---|---|---|
+| id | TEXT | PK |
+| course_id | TEXT | FK |
+| folder_id | TEXT | NULL＝依日期自動資料夾 |
+| kind | TEXT | `question`（單題，T-QST-02～04、08）/ `quick`（T-QST-07）/ `set`（題組問答，T-QST-11、D-20）/ `exam`（T-EXAM-01）/ `peer`（T-PEER-01） |
+| title | TEXT | ≤ 200 |
+| status | TEXT | `draft` / `ready` / `scheduled` / `open` / `closing` / `flushing` / `flush_failed` / `closed`（見 11.1）。`open` 以後的值**只由 CourseLive DO 寫入**（10.3） |
+| answer_mode | TEXT | `individual` / `group`（T-QST-09） |
+| anonymous | INTEGER | `kind='exam'` 時 `CHECK (anonymous = 0)`（計分考卷不可匿名） |
+| allow_revise | INTEGER | T-LIVE-08 |
+| revealed | INTEGER | 已公布正解（T-LIVE-07） |
+| show_names | INTEGER | 投影顯示姓名（D-21，預設 0） |
+| duration_sec | INTEGER | NULL＝不限時（T-LIVE-03） |
+| scheduled_open_at, scheduled_close_at | INTEGER | v2 T-LIVE-14 |
+| opened_at, ends_at, closed_at | INTEGER | 伺服器時間（C-SYS-03）。`closed_at`＝停止收件的有效時間（`min(ends_at, 結束觸發時間)`） |
+| hard_close_at | INTEGER | 開放時寫入 `opened_at + LIVE_HARD_CAP`；不限時活動也一定有值（10.3.2） |
+| close_reason | TEXT NULL | `manual` / `timer` / `hard_cap` / `session_end` / `course_deleted` |
+| status_changed_at | INTEGER | 每次狀態轉移更新；sweeper 判斷卡住用 |
+| flushed_at | INTEGER NULL | 轉存驗證完成時間（`closed` 時必有值） |
+| response_count, submission_count | INTEGER NULL | 轉存驗證通過時 DO 端的筆數（`closed` 的最終旗標，10.3.5） |
+| class_session_id | TEXT | 播放時歸入的課堂 |
+| run_no | INTEGER | 清除紀錄重新作答時 +1（T-LIVE-13） |
+| settings_json | TEXT | 隨機題序／選項（T-EXAM-02）、多選計分（T-EXAM-04，D-06）、強制上傳圖片等 |
+| rev | INTEGER | |
+| created_by, created_at, updated_at, deleted_at | | |
+
+索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status='scheduled'`（cron）。
+約束：`CHECK (status <> 'closed' OR flushed_at IS NOT NULL)`。
+
+**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（v2 T-EXAM-07）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`。
+
+**item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`。快問快答直接產生 A～D 四個選項列（T-QST-07）。
+
+**activity_group_snapshots**（D-14）：`activity_id`、`run_no`、`group_id`、`group_name`、`user_id`；PK `(activity_id, run_no, user_id)`。播放時由 `group_members` 複製，之後分組異動不影響。
+
+**submissions**
+
+| 欄位 | 約束／說明 |
+|---|---|
+| id PK | |
+| activity_id, run_no | |
+| respondent_key TEXT | `u:<user_id>`（個人）或 `g:<group_id>`（分組），唯一性鍵 |
+| user_id | 最後送出的人（分組題可能是任一組員） |
+| group_id NULL | |
+| status | `in_progress` / `submitted` / `graded` |
+| started_at, submitted_at | |
+| auto_score REAL, manual_score REAL, total_score REAL | exam 用 |
+| order_seed INTEGER | 隨機題序的種子（T-EXAM-02），保證同一人重整後順序不變 |
+| rev INTEGER | 每次覆蓋 +1 |
+
+索引：`ux_sub (activity_id, run_no, respondent_key)`；`ix_sub_user (user_id, submitted_at)`（學生歷史 S-GRD-01）。
+
+**responses**
+
+| 欄位 | 約束／說明 |
+|---|---|
+| id PK | |
+| submission_id FK | |
+| activity_id, item_id, run_no | 冗餘，供統計查詢 |
+| respondent_key TEXT | 同 submissions |
+| user_id | 匿名題仍存（D-05），但 API 不回 |
+| group_id NULL | |
+| answer_json TEXT | `{"options":[id...]}` / `{"text":"..."}` / `{"file_id":"...","note":"..."}` |
+| is_correct INTEGER NULL | NULL＝無正解（不計入答對率分母） |
+| score REAL NULL | |
+| graded_by, graded_at | 人工批改（T-EXAM-05） |
+| submitted_at | 伺服器時間 |
+| rev INTEGER | DO 每次接受覆蓋 +1；轉存時只寫入較大 rev（10.3.4） |
+
+索引：`ux_resp (item_id, run_no, respondent_key)`；`ix_resp_activity (activity_id, run_no, item_id)`；`ix_resp_user (user_id, submitted_at)`。
+
+#### 點名
+
+**attendance_sessions**
+
+| 欄位 | 約束／說明 |
+|---|---|
+| id PK、course_id、class_session_id | |
+| title | 預設為建立時間（T-ATT-01） |
+| mode | `manual` / `quick` / `gps`（T-ATT-02～04） |
+| status | `scheduled` / `open` / `closing` / `flushing` / `flush_failed` / `closed` / `cancelled`（見 11.2）；`open` 以後的值只由 DO 寫入 |
+| on_time_min, late_min | 預設 D-09（3／5） |
+| record_late INTEGER | 0＝只分「到／未到」 |
+| code_required INTEGER | 動態點名碼（A-04），預設 0 |
+| center_lat, center_lng, center_accuracy_m | D-03：開放時記錄教師裝置座標 |
+| radius_m | INTEGER；預設 `ATT_GPS_RADIUS_M`（100），教師可在建立或開放時逐張設定，範圍 `ATT_GPS_RADIUS_MIN_M`～`ATT_GPS_RADIUS_MAX_M`（50～500，建議值；以 zod 驗證，DB 只放寬鬆的 `CHECK (radius_m BETWEEN 10 AND 5000)` 防呆）。開放後不可修改（D-03） |
+| scheduled_open_at | 排程（T-ATT-09） |
+| opened_at, closes_at, closed_at | 伺服器時間；`closes_at = opened_at + (on_time+late) 分`（上限 `ATT_WINDOW_MAX`，同時是點名單的硬上限） |
+| close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝DO 端 rev ≥ 1 的紀錄筆數 |
+| schedule_id NULL | |
+| created_by, created_at, deleted_at | |
+
+索引：`ix_att_course (course_id, created_at DESC)`；`ix_att_due (scheduled_open_at) WHERE status='scheduled'`；`ux_att_open (course_id) WHERE status IN ('open','closing','flushing','flush_failed')`（同時只開一張，結算完成前不能開下一張，A-10）；`ix_att_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）。
+
+**attendance_records**
+
+| 欄位 | 約束／說明 |
+|---|---|
+| attendance_id, user_id | 複合 PK |
+| status | `on_time` / `late` / `absent` / `leave`；建立點名單時全班先插入 `absent` |
+| leave_type NULL | 假別（公假、病假…，T-ATT-05） |
+| checked_in_at NULL | 伺服器時間 |
+| source | `self` / `staff` / `system` |
+| lat, lng, accuracy_m, distance_m | GPS 模式才有（座標保留期見政策值） |
+| gps_flag | `none` / `out_of_range`（疑似場外，D-03）/ `low_accuracy` / `confirmed`（教師人工確認） |
+| device_id NULL | 用戶端產生的安裝 ID（僅記錄，不綁定） |
+| updated_by, updated_at, rev | 建立時 `rev=0`（全班 absent）；DO 每次簽到或覆寫 +1，轉存時只寫入較大 rev |
+
+索引：`ix_ar_user (user_id, attendance_id)`（S-ATT-03）；`ix_ar_flag (attendance_id, gps_flag) WHERE gps_flag='out_of_range'`。
+
+**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
+
+#### 檔案、公告、作業
+
+**files**：`id PK`、`owner_id`、`course_id NULL`、`purpose CHECK IN ('item_media','option_media','answer_image','announcement','assignment_submission','assignment_brief','explanation')`、`r2_key UNIQUE`（伺服器決定）、`content_type`、`size_bytes`、`original_name ≤ 200`、`status CHECK IN ('pending','committed','orphaned')`、`created_at`、`committed_at`。索引：`ix_files_pending (status, created_at) WHERE status='pending'`（清理）。
+
+**attachments**：`owner_type CHECK IN ('announcement','assignment')`、`owner_id`、`file_id`、`sort`；PK `(owner_type, owner_id, file_id)`。
+
+**announcements**（v1.1 T-FBK-01）：`id PK`、`course_id`、`title ≤ 100`、`body ≤ 10000`、`author_id`、`published_at`、`updated_at`、`deleted_at`。索引：`ix_ann_course (course_id, published_at DESC) WHERE deleted_at IS NULL`。
+
+**assignments**（v1.1 T-HW-01）：`id PK`、`course_id`、`title`、`body`、`due_at NULL`（NULL＝無期限）、`status CHECK IN ('draft','published','closed')`、`created_by`、`created_at`、`updated_at`、`deleted_at`。索引：`ix_hw_course (course_id, due_at)`。
+
+**assignment_submissions**（S-HW-01）：`assignment_id`、`user_id`（PK 複合）、`file_id`、`submitted_at`、`version INTEGER`（重傳 +1，只保留最後一筆；舊檔標 `orphaned` 由 cron 刪除）。
+
+#### 同儕互評（v1.1）
+
+**peer_criteria**：`id PK`、`activity_id`、`sort`、`name ≤ 50`、`max_score INTEGER CHECK (max_score BETWEEN 1 AND 30)`（D-01，預設 10）、`descriptions_json`、`rating_enabled`、`comment_enabled`。
+**peer_targets**：`activity_id`、`group_id`、`opened_at`、`closed_at NULL`；PK `(activity_id, group_id, opened_at)`；`ux_pt_open (activity_id, group_id) WHERE closed_at IS NULL`（T-PEER-03）。
+**peer_reviews**：`id PK`、`activity_id`、`reviewer_id`、`target_group_id NULL`、`target_user_id NULL`、`criterion_id`、`score INTEGER NULL`、`comment ≤ 1000 NULL`、`submitted_at`、`rev`；`ux_pr (activity_id, reviewer_id, COALESCE(target_group_id, target_user_id), criterion_id)`；`CHECK ((target_group_id IS NULL) <> (target_user_id IS NULL))`。
+
+#### 匯出、通知、稽核
+
+**export_jobs**：`id PK`、`course_id`、`requested_by`、`kind`（`grade_summary`/`attendance`/`activity_result`/`exam_scores`/`peer_result`/`roster_groups`/`homework_zip`）、`format CHECK IN ('csv','xlsx','zip')`、`params_json`、`status CHECK IN ('queued','running','done','failed','expired')`、`r2_key NULL`、`row_count`、`error_code NULL`、`created_at`、`finished_at`、`expires_at`。索引：`ix_exp_course (course_id, created_at DESC)`。
+
+**device_tokens**（v1.1 C-FBK-01）：`token PK`、`user_id`、`platform CHECK IN ('ios','android')`、`app_version`、`updated_at`。索引：`ix_dt_user (user_id)`。FCM 回 `UNREGISTERED` 時刪除。
+
+**audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`request_id`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
+
+**queue_dedupe**：`key PK`、`created_at`；cron 清除超過 7 天的列。
+
+#### v2 預留（只定義名稱，不在 v1.1 建表）
+
+`feedback_posts`、`feedback_replies`（T-FBK-02/03）、`discussion_topics`、`discussion_posts`（T-FBK-04）、`monitor_events`（T-EXAM-09）、`buzz_rounds`（T-INT-04，D-04）。
+
+### 8.4 CourseLive DO 內部儲存（SQLite storage API）
+
+開放期間的作答與簽到**只存在這裡**；每次接受都在 `ctx.storage.transactionSync` 內完成後才回應，因此回應前已耐久（DO 被驅逐或重啟不遺失）。
+
+| 表 | 用途 |
+|---|---|
+| `meta` | course_id、目前 class_session_id、roster 版本、事件 seq |
+| `live_units` | 每個 live 單位（`kind`＝`activity`／`attendance`、`unit_id`、`run_no`）：`phase`（`open`／`closing`／`flushing`／`flush_failed`／`closed`）、`ends_at`、`hard_close_at`、`effective_end_at`、`close_reason`、`sealed_at`、`sealed_count`、`sealed_rev_sum`、`flush_step`（`submissions`／`responses`／`records`／`verify`）、`flush_cursor`（已確認寫入 D1 的最大 `lseq`）、`flush_attempts`、`next_retry_at`、`purge_after`、正解與設定快取 |
+| `live_submissions` | 交卷列（題組／考卷，單題活動也有一列）：`lseq`（DO 內單調遞增）、submission id（DO 產生的 UUIDv7，轉存沿用）、respondent_key、rev、status、時間 |
+| `live_answers` | 每筆接受的作答：`lseq`、response id、submission id、respondent_key、item_id、answer_json、is_correct、rev |
+| `live_checkins` | 簽到與開放期間覆寫：`lseq`、user_id、status、checked_in_at、GPS、gps_flag、rev |
+| `status_outbox` | 待寫回 D1 的狀態轉移（unit、目標狀態、允許的前一狀態、附帶欄位）；寫成功才刪除，alarm 重試（10.3.6） |
+| `idem` | `(user_id, key)` → request_hash、response_json、expires_at |
+| `roster` | user_id、seat_no、display_name、group_id（開課時從 D1 載入，名單異動時由 Worker 通知更新） |
+| `events` | 最近 N 則推送事件（ring buffer，重連補送用） |
+
+- `lseq` 只在 `open`／`closing` 期間寫入時遞增；`flushing` 開始後資料集已封存不再變動，`flush_cursor` 因此可以安全地「續傳」。
+- DO 重啟後從 `live_units` 的 `phase` 與 `flush_cursor` 繼續，不依賴記憶體；`closed` 且過了 `purge_after` 的單位連同其作答／簽到列一起刪除。
+
+---
+
+## 9. API 規格
+
+### 9.1 慣例
+
+- **所有端點一律在 `/api/v1`**（local、W 階段、D 階段皆同；WebSocket 也是 `/api/v1/...`）。下表路徑省略 `/api/v1` 前綴。API Worker 不服務 `/api/*` 以外的路徑。
+- 欄位 snake_case；路徑參數一律 UUID（zod 驗證，不符回 404 `common.errNotFound`）。
+- 單筆回傳物件本身；清單回 `{ "results": [...], "next_cursor": "<opaque>|null" }`（cursor 分頁，新增）。少量固定清單（選項、資料夾）不分頁，回 `{ "results": [...] }`。
+- cursor 為 base64url(JSON `{k: 排序鍵, id}`)，zod 驗證格式；`limit` 預設 20、上限 100。
+- 錯誤：`{ "error": { "code": "<domain>.err<Name>", "request_id": "...", ...extra } }`；驗證錯誤 `common.errValidation` + `fields: {name: i18nKey}`；429 另附 `wait` 與 `Retry-After`。
+- 寫入回應帶 `X-Cache-Version`（承襲）；所有回應帶 `X-Request-Id`。
+- `Idempotency-Key`：UUID。標「必填」的端點缺少時回 400 `common.errIdempotencyRequired`。重送同 key 回第一次的回應（含狀態碼），並加 `Idempotent-Replayed: true`。
+
+**角色記號**：`pub` 未登入可用；`auth` 任何登入者；`T` 全域 teacher；`O` 課程 owner；`S` 課程 staff（owner＋ta）；`M` 課程學生；`A` admin。
+**限流記號**：除特別註明，所有 `/api` 先經全域第 1 層（讀 R／寫 W）。表中列的是第 2 層（`n/min`，key=user 或 IP）或第 3 層（`DO:n/期間`，`fail:` 表示只計失敗）。數值見政策值表。
+**功能 ID**：引用 `01-feature-list.md`；「技術需求」表示非產品功能。
+
+### 9.2 REST 端點
+
+#### 系統
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/health` | pub | R | — | 技術需求 |
+| GET | `/config` | pub | R（Edge 快取） | — | 技術需求（Turnstile site key、min_app_version、`web_auth_mode`、政策值子集） |
+| GET | `/error-codes` | pub | R（Edge 快取） | — | 技術需求（前端翻譯對照檢查） |
+| POST／GET | `/_smoke/cookie`、`/_smoke/echo`、`/auth/_smoke/echo` | pub（只在 `SMOKE_ENABLED=1`，否則 404） | 10/min | — | 技術需求（6.8.3 same-site 驗證；設定與正式相同屬性的測試 cookie 並回報收到哪些 cookie 與 `Sec-Fetch-Site`） |
+
+#### 帳號（AUTH）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| POST | `/auth/register` | pub＋Turnstile | DO:5/時 per IP | — | S-AUTH-01、T-AUTH-01 |
+| POST | `/auth/verify-email` | pub | 10/min | token 單次 | S-AUTH-01 |
+| POST | `/auth/activate` | pub | 10/min；DO fail:10/時 per IP | token 單次 | C-AUTH-01（D-13） |
+| POST | `/auth/activation/resend` | pub＋Turnstile | DO:3/時 per email | — | C-AUTH-01（D-13） |
+| POST | `/auth/login` | pub＋Turnstile | 10/min per IP；DO fail:5/15分 per email | — | C-AUTH-01 |
+| POST | `/auth/refresh` | refresh token | 60/min | 60 秒寬限 | C-AUTH-01 |
+| POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
+| POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
+| POST | `/auth/password/change` | auth＋近期登入 | DO fail:5/15分 | — | C-AUTH-02 |
+| POST | `/auth/password/forgot` | pub＋Turnstile | DO:3/時 per email | — | C-AUTH-04 |
+| POST | `/auth/password/reset` | pub | 10/min | token 單次 | C-AUTH-04 |
+| GET | `/me` | auth | R | — | C-AUTH-03 |
+| PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
+| PUT | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等（PUT） | C-FBK-01 |
+| DELETE | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等 | C-FBK-01 |
+
+#### 課程（CRS）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/courses` | auth | R | — | S-CRS-02 |
+| POST | `/courses` | T | 30/min | — | T-CRS-01 |
+| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02 |
+| PATCH | `/courses/{cid}` | S（需 `rev`） | 60/min | 樂觀鎖 | T-CRS-02、T-CRS-06、T-CRS-08 |
+| DELETE | `/courses/{cid}` | O＋近期登入 | 10/min | — | T-CRS-05 |
+| POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
+| DELETE | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（停用） |
+| POST | `/courses/join` | auth（student） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
+| GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
+| POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
+| PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
+| POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S） | 10/min | — | T-CRS-07、T-ROS-12 |
+
+#### 名單、分組、助教（ROS、T-AUTH-02）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/courses/{cid}/members?role=&cursor=` | S | R | — | T-ROS-03 |
+| POST | `/courses/{cid}/members` | S | 60/min | 已存在回 200 | T-ROS-01 |
+| POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
+| POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
+| DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
+| POST | `/courses/{cid}/members/reorder` | S | 30/min | — | T-ROS-07 |
+| GET | `/courses/{cid}/groups` | S / M（M 只見自己組） | R | — | T-ROS-08、S-ROS-01 |
+| POST | `/courses/{cid}/groups` | S | 60/min | — | T-ROS-08 |
+| PATCH / DELETE | `/groups/{gid}` | S | 60/min | — | T-ROS-08 |
+| PUT | `/groups/{gid}/members` | S（整組覆寫） | 60/min | 天然冪等 | T-ROS-08 |
+| POST | `/courses/{cid}/groups/auto` | S | 10/min | — | T-ROS-09 |
+| DELETE | `/courses/{cid}/groups` | S（解散全部） | 10/min | — | T-ROS-08 |
+| GET | `/courses/{cid}/tas` | O | R | — | T-AUTH-02 |
+| POST | `/courses/{cid}/tas` | O | 10/min | 已是 TA 回 200 | T-AUTH-02 |
+| DELETE | `/courses/{cid}/tas/{uid}` | O | 10/min | — | T-AUTH-02 |
+
+#### 題目與活動（QST、LIVE、EXAM、PEER）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/courses/{cid}/activities?folder=&status=&cursor=` | S / M（M 只見已開放或已關閉且歷史開啟） | R | — | T-QST-01 |
+| POST | `/courses/{cid}/activities` | S | 60/min | — | T-QST-01～05、08～11、T-EXAM-01、T-PEER-01 |
+| GET | `/activities/{aid}` | S（含正解）/ M（開放中、去除正解） | R | — | T-QST-06、S-LIVE-01 |
+| PUT | `/activities/{aid}` | S（需 `rev`；open 時只能改不影響作答的欄位） | 60/min | 樂觀鎖 | T-QST-06 |
+| DELETE | `/activities/{aid}` | S（`open`～`flush_failed` 期間回 409 `live.errStillOpen`，需先停止並結算） | 60/min | — | T-QST-06 |
+| POST | `/activities/{aid}/duplicate` | S | 30/min | — | T-QST-06、T-ROS-12 |
+| POST | `/activities/{aid}/open` | S（body: duration_sec, allow_revise）；`ready`／`scheduled` 首次開放，`closed` 再次開放（10.3.7）；`closing`／`flushing`／`flush_failed` 回 409 `live.errSettling` | 60/min | 已 open 回 200 | T-LIVE-01、T-LIVE-03 |
+| POST | `/activities/{aid}/close` | S；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
+| PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09 |
+| POST | `/activities/{aid}/reset` | S（清除紀錄，run_no+1；只能在 `closed`，否則 409 `live.errSettling`／`live.errStillOpen`） | 10/min | — | T-LIVE-13 |
+| POST | `/courses/{cid}/quick` | S（建立並立即開放） | 30/min | `Idempotency-Key` 選填 | T-QST-07 |
+| POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |
+| POST | `/activities/{aid}/submission` | M（題組、考卷整份交卷，body ≤ 256KB） | 10/min per user | **必填** | S-EXAM-01、T-QST-11 |
+| GET | `/activities/{aid}/my-response` | M（依 10.6 路由：結算完成前問 DO） | R | — | S-LIVE-04、S-LIVE-05、S-LIVE-09、S-EXAM-02 |
+| GET | `/activities/{aid}/stats` | S（M 只在 revealed 後取得分布）；結算完成前問 DO，`closed` 後讀 D1＋Edge 快取 | R | — | T-LIVE-04、T-LIVE-05 |
+| GET | `/activities/{aid}/responses?item=&cursor=` | S（匿名題去識別）；路由同上 | R | — | T-LIVE-06、T-LIVE-10、T-LIVE-11 |
+| PATCH | `/responses/{rid}/grade` | S（score ≤ points；需 `rev`；只在 `closed`，否則 409 `live.errSettling`） | 120/min | 樂觀鎖 | T-EXAM-05 |
+| POST | `/activities/{aid}/grades:bulk` | S（一題全班；只在 `closed`） | 30/min | — | T-EXAM-05 |
+| GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
+| PUT | `/activities/{aid}/peer/targets` | S（body: group_ids） | 60/min | 天然冪等 | T-PEER-03 |
+| POST | `/activities/{aid}/peer-reviews` | M | 30/min | **必填** | S-PEER-01、S-PEER-02 |
+| GET | `/activities/{aid}/peer/results` | S | R | — | T-PEER-04 |
+| POST | `/courses/{cid}/draws` | S（body: scope=all/group/answered, activity_id?, count） | 30/min | — | T-INT-01、T-INT-02 |
+
+#### 即時連線（SYS）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，WS 失敗時的輪詢後援） |
+| POST | `/courses/{cid}/live/ticket` | S / M | 30/min | — | C-SYS-01 |
+| GET | `/courses/{cid}/live/ws` | ticket（`Sec-WebSocket-Protocol`）＋sameOriginGuard | DO 內每連線 20 則/10 秒 | — | C-SYS-01 |
+| POST | `/courses/{cid}/class-sessions/current/end` | S（同時結束本課堂的 `question`／`quick` 活動，10.3.2） | 30/min | 已結束回 200 | 技術需求（課堂歸組） |
+
+#### 點名（ATT）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/courses/{cid}/attendance?cursor=` | S | R | — | T-ATT-06 |
+| POST | `/courses/{cid}/attendance` | S（mode, on_time_min, late_min, record_late, code_required, radius_m?（GPS，50～500，預設 100）, center?） | 30/min | `Idempotency-Key` 選填 | T-ATT-01～04 |
+| PATCH | `/attendance/{atid}` | S（title, on_time_min, late_min, record_late, code_required, radius_m；只在 `scheduled` 或尚未開放時；需 `rev`） | 30/min | 樂觀鎖 | T-ATT-01、T-ATT-04 |
+| POST | `/attendance/{atid}/open` | S（GPS 模式需帶教師座標；可帶 radius_m 覆寫本張的半徑） | 30/min | 已 open 回 200 | T-ATT-03、T-ATT-04 |
+| POST | `/attendance/{atid}/close` | S；回 `{status, closed_at}` | 30/min | 已在 `closing` 以後回 200 與目前狀態 | T-ATT-03 |
+| DELETE | `/attendance/{atid}` | S | 30/min | — | T-ATT-09（單筆刪除） |
+| GET | `/attendance/{atid}/records?cursor=` | S | R | — | T-ATT-02、T-ATT-06、T-ATT-08 |
+| PATCH | `/attendance/{atid}/records/{uid}` | S（status, leave_type, gps_flag=confirmed；需 `rev`）；`open` 期間經 DO，`closed` 後寫 D1，結算中 409 `attendance.errSettling` | 120/min | 樂觀鎖 | T-ATT-02、T-ATT-05、T-ATT-08 |
+| POST | `/attendance/{atid}/check-in` | M（body: lat?, lng?, accuracy_m?, code?, device_id） | 10/min per user；動態碼 DO fail:10/10分 | **必填** | S-ATT-01、S-ATT-02 |
+| GET | `/attendance/{atid}/code` | S | 30/min | — | 技術需求（A-04，動態點名碼投影） |
+| GET | `/courses/{cid}/attendance-schedules` | S | R | — | T-ATT-09 |
+| POST | `/courses/{cid}/attendance-schedules` | S | 10/min | — | T-ATT-09 |
+| DELETE | `/attendance-schedules/{sid}` | S | 10/min | — | T-ATT-09 |
+| GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
+| GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
+
+#### 成績統計與匯出（GRD）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/courses/{cid}/stats/students?folder=&cursor=` | S | R；Edge 快取（staff 鍵，12.2） | — | T-GRD-01 |
+| GET | `/courses/{cid}/stats/folders` | S | R；Edge 快取（staff 鍵） | — | T-GRD-02 |
+| GET | `/courses/{cid}/stats/summary?cursor=` | S | R；Edge 快取（staff 鍵） | — | T-GRD-04 |
+| GET | `/courses/{cid}/me/stats` | M（需 student_history_enabled） | R；Edge 快取（student＋user id 鍵） | — | S-GRD-01 |
+| POST | `/courses/{cid}/exports` | S（kind, format, params） | DO:20/時 per user | `Idempotency-Key` 選填 | T-ATT-07、T-GRD-05、T-GRD-06、T-LIVE-12、T-PEER-05、T-ROS-11、T-HW-02 |
+| GET | `/courses/{cid}/exports?cursor=` | S | R | — | T-GRD-07（下載紀錄） |
+| GET | `/exports/{eid}/download` | S（requested_by 或同課程 staff） | 30/min | — | T-GRD-05 |
+
+#### 檔案（C-SYS-04）、公告（FBK）、作業（HW）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| POST | `/uploads` | auth（body: purpose, course_id, content_type, size, name） | 30/min | — | C-SYS-04（簽發 upload token） |
+| PUT | `/uploads/{fid}` | upload token（`Authorization: Upload <jwt>`） | 30/min | R2 `If-None-Match: *`，重放 409 | C-SYS-04 |
+| POST | `/uploads/{fid}/download-url` | 檔案所屬課程成員 | 120/min | — | C-SYS-04（簽發 `download` token） |
+| GET | `/files/{fid}?t=<download token>` | download token | R | — | C-SYS-04、S-FBK-01 |
+| GET | `/courses/{cid}/announcements?cursor=` | S / M | R | — | T-FBK-01、S-FBK-01 |
+| POST | `/courses/{cid}/announcements` | S | 30/min | — | T-FBK-01、C-FBK-01 |
+| PATCH / DELETE | `/announcements/{nid}` | S | 30/min | — | T-FBK-01 |
+| GET | `/courses/{cid}/assignments` | S / M | R | — | T-HW-01 |
+| POST | `/courses/{cid}/assignments` | S | 30/min | — | T-HW-01 |
+| PATCH / DELETE | `/assignments/{hid}` | S | 30/min | — | T-HW-01 |
+| PUT | `/assignments/{hid}/my-submission` | M（body: file_id；逾期 403 `hw.errPastDue`） | 10/min | 天然冪等（PUT 覆蓋） | S-HW-01 |
+| GET | `/assignments/{hid}/submissions?cursor=` | S | R | — | T-HW-01 |
+
+#### 平台管理（admin）
+
+| 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
+|---|---|---|---|---|---|
+| GET | `/admin/users?q=&role=&cursor=` | A | R | — | C-AUTH-03 |
+| PATCH | `/admin/users/{uid}` | A＋近期登入（role、teacher_status、is_banned、is_active） | 30/min | 樂觀鎖 | T-AUTH-01（教師開通）、C-AUTH-03 |
+| GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
+
+> v2 端點（回饋、討論區、作答監控、搶答）不在此列，屆時以同一慣例新增。
+
+### 9.3 重要請求與回應示意
+
+```jsonc
+// POST /api/v1/activities/{aid}/responses
+// Headers: Idempotency-Key: 0193a4f2-...（UUID）
+{ "item_id": "0193...", "answer": { "options": ["0193...opt"] }, "expected_rev": 0 }
+
+// 200
+{ "response_id": "0193...", "rev": 1, "accepted_at": 1763540000123, "ends_at": 1763540060000, "revise_allowed": true }
+
+// 409 已作答且未開放修改
+{ "error": { "code": "live.errAlreadyAnswered", "request_id": "..." } }
+// 409 已關閉
+{ "error": { "code": "live.errClosed", "request_id": "..." } }
+```
+
+```jsonc
+// POST /api/v1/courses/{cid}/attendance（GPS，半徑逐張設定，D-03）
+{ "mode": "gps", "on_time_min": 3, "late_min": 5, "record_late": 1, "code_required": 0, "radius_m": 150 }
+// 422 半徑超出 50～500
+{ "error": { "code": "common.errValidation", "request_id": "...", "fields": { "radius_m": "attendance.errRadiusRange" } } }
+
+// POST /api/v1/activities/{aid}/close
+// 200（停止收件；結算在背景完成，完成時推送 activity.settled）
+{ "status": "closing", "closed_at": 1763540060000 }
+```
+
+```jsonc
+// POST /api/v1/attendance/{atid}/check-in
+{ "lat": 25.0130, "lng": 121.5410, "accuracy_m": 18, "code": "482913", "device_id": "c0f1..." }
+// 200
+{ "status": "on_time", "checked_in_at": 1763540012000, "gps_flag": "none" }
+// 200（GPS 超出半徑，仍成功，D-03）
+{ "status": "late", "checked_in_at": 1763540250000, "gps_flag": "out_of_range" }
+```
+
+### 9.4 WebSocket 訊息協定
+
+**連線**
+
+```
+GET /api/v1/courses/{cid}/live/ws
+Upgrade: websocket
+Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
+```
+
+所有階段都在 API 主機的 `/api/v1` 下（W 階段 `wss://unicou-api.<acct>.workers.dev/api/v1/...`；D 階段 `wss://<domain>/api/v1/...`）。Worker 驗證 ticket（`token_type=ws`、`cid` 相符、未過期）與 Origin（瀏覽器必須是允許 origin，與 CORS 同一份白名單；6.2 第 5 點）後，以 DO RPC 傳入已驗證的 `{user_id, course_role, display_name}` 並轉交 upgrade。伺服器回應選定子協定 `unicou.v1`。
+
+**封包格式**
+
+```jsonc
+{ "v": 1, "type": "activity.opened", "seq": 1042, "ts": 1763540000000, "data": { ... } }
+```
+
+- `seq`：該課程 DO 單調遞增的事件序號；用戶端記錄最後收到的 seq。
+- `ts`：伺服器時間；用戶端以此估算時鐘偏移（C-SYS-03）。
+
+**用戶端 → 伺服器**
+
+| type | data | 說明 |
+|---|---|---|
+| `hello` | `{last_seq, client: "web"\|"ios"\|"android", app_version, device_id}` | 連線後第一則；DO 依 last_seq 補送或回 snapshot |
+| `ping` | — | 由 `setWebSocketAutoResponse` 自動回 `pong`，不喚醒 DO |
+| `view` | `{mode: "console"\|"projector"\|"student"}` | staff 切換投影模式（決定推送內容粒度） |
+| `monitor.event` | `{activity_id, kind: "blur"\|"focus", at}` | v2（T-EXAM-09、S-EXAM-03） |
+
+> 作答與簽到**不走** WebSocket 上行，一律用 REST（帶 Idempotency-Key、走完整中介層與限流）。WebSocket 只負責推送，減少 DO 內需重做的驗證邏輯。
+
+**伺服器 → 用戶端**
+
+| type | 對象 | data | 對應功能 |
+|---|---|---|---|
+| `snapshot` | 連線者 | 目前課堂、開放中活動（學生版去正解）、我的作答／簽到狀態、計數、server_now | C-SYS-01 |
+| `activity.opened` | 全體 | activity 摘要、items（去正解）、ends_at | T-LIVE-01、S-LIVE-01 |
+| `activity.updated` | 全體 | ends_at（延長）、allow_revise、revealed、show_names | T-LIVE-03、T-LIVE-07、T-LIVE-08 |
+| `activity.closed` | 全體 | activity_id、closed_at、reason（進入 `closing`：停止收件） | T-LIVE-02、S-LIVE-04 |
+| `activity.settled` | 全體 | activity_id、run_no、response_count（轉存驗證完成，`closed`；前端可改讀 D1 路徑的結果） | T-LIVE-11 |
+| `activity.settle_delayed` | staff | activity_id、attempts（進入 `flush_failed`；結果仍可由 DO 讀取） | 技術需求 |
+| `activity.reset` | 全體 | activity_id、run_no | T-LIVE-13 |
+| `stats.update` | staff；revealed 後含學生 | answered_count、roster_count、option_counts、answered_user_ids（記名題、staff 限定） | T-LIVE-04、T-LIVE-05 |
+| `answer.accepted` | 作答者本人的其他裝置 | item_id、rev | S-LIVE-05（多裝置同步） |
+| `attendance.opened` | 全體 | attendance_id、mode、closes_at、on_time_until、code_required | T-ATT-03、S-ATT-01 |
+| `attendance.updated` | staff | 計數（準時／遲到／未到／疑似場外）、最近變動的 user_id 與狀態 | T-ATT-03、T-ATT-08 |
+| `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
+| `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
+| `attendance.code` | projector 模式的 staff | code、expires_in_ms（每 30 秒） | 技術需求（A-04） |
+| `draw.result` | 全體（被抽中者有 `you: true`） | 抽中的 user/group 名單 | T-INT-01、T-INT-02、S-INT-01 |
+| `peer.targets` | 全體 | 目前可評組別 | T-PEER-03 |
+| `session.ended` | 全體 | class_session_id | 技術需求 |
+| `resync` | 連線者 | — | 落後太多或 DO 重啟，要求用戶端重取 snapshot |
+| `error` | 連線者 | code（i18n key） | — |
+
+**關閉碼**
+
+| code | 意義 | 用戶端處理 |
+|---|---|---|
+| 1000 | 正常關閉 | 不重連 |
+| 1001 / 1006 | 伺服器重啟、網路中斷 | 退避重連 |
+| 4001 | ticket／連線壽命到期 | 重新取 ticket 後重連 |
+| 4003 | 無權限（被移出課程、停權） | 不重連，導回課程列表 |
+| 4008 | 訊息頻率超限 | 退避重連（最少 10 秒） |
+| 4009 | 同一裝置的新連線取代舊連線 | 舊連線不重連 |
+| 4010 | 課程已刪除 | 不重連 |
+
+---
+
+## 10. 即時互動設計（CourseLive DO）
+
+### 10.1 DO 切分（A-02，已決定）
+
+- **每門課一個 DO**：`env.COURSE_LIVE.idFromName("course:" + courseId)`。
+- 「一堂課」以 `class_sessions` 表示，是 DO 內的資料，不是另一個 DO。理由：
+  1. 排程點名（T-ATT-09）、題組／考卷可能跨越下課時間仍開放，需要穩定的歸屬。
+  2. 學生只需知道課程 ID 就能連線，不必先查「今天是哪個 session」。
+  3. 一門課同時在線人數 ≤ 修課人數（政策值上限 500），單一 DO 足以負荷（見 10.9）。
+  4. hibernation 下閒置 DO 不計費，課程數多不增加成本。
+- 課程同時只能有一個 `open` 的點名單（A-10），可以有多個 `open` 的活動（例如考卷與一題快問快答並存）。
+
+### 10.2 Worker ↔ DO 介面（RPC）
+
+```ts
+// 示意：services/live/liveClient.ts 只做封裝，不含邏輯
+interface CourseLiveRpc {
+  openActivity(input: OpenActivityInput): Promise<LiveActivityState>;          // 首次開放或 closed 後再次開放（10.3.7）
+  closeActivity(activityId: string, actor: Actor, reason: CloseReason): Promise<SettleState>; // 冪等
+  updateActivity(activityId: string, patch: LivePatch, actor: Actor): Promise<LiveActivityState>;
+  submitAnswer(input: { actor: Actor; activityId: string; itemId: string; answer: Answer; idemKey: string; bodyHash: string }): Promise<SubmitResult>;
+  readActivity(input: { activityId: string; runNo: number; view: 'stats' | 'responses' | 'mine'; actor: Actor; cursor?: string }): Promise<LiveRead>;
+  openAttendance(input: OpenAttendanceInput): Promise<void>;
+  closeAttendance(attendanceId: string, actor: Actor, reason: CloseReason): Promise<SettleState>;  // 冪等
+  checkIn(input: { actor: Actor; attendanceId: string; geo?: Geo; code?: string; deviceId: string; idemKey: string; bodyHash: string }): Promise<CheckInResult>;
+  overrideAttendance(input: OverrideInput): Promise<void>;
+  readAttendance(input: { attendanceId: string; actor: Actor; cursor?: string }): Promise<LiveRead>;
+  endClassSession(classSessionId: string, actor: Actor): Promise<void>;       // 觸發 session_end（10.3.2）
+  teardown(reason: 'course_deleted'): Promise<void>;                           // 關閉全部 live 單位並 kick 4010
+  settle(unitId?: string): Promise<SettleReport>;                              // sweeper 補推：重新評估狀態機，不改變判定規則
+  draw(input: DrawInput): Promise<DrawResult>;
+  rosterChanged(version: number): Promise<void>;   // 名單異動通知
+  kick(userId: string, code: 4003 | 4010): Promise<void>;
+  acceptWebSocket(req: Request, actor: Actor): Promise<Response>;
+}
+```
+
+- Worker 已完成：身分驗證、課程角色、zod、限流、body 大小。DO 只檢查「狀態相關」的條件（是否開放、是否逾時、是否已作答、是否允許修改）。
+- `Actor` 由 Worker 組出（`user_id`、`course_role`、`group_id`），DO 不信任任何用戶端傳入的身分欄位。
+- 寫入路徑（`submitAnswer`、`checkIn`）**不讀 D1 狀態**，一律交給 DO 判定；D1 `status` 只用於讀取路由（10.6）。
+- `LiveRead` 帶 `source: "live"` 與 DO 端的 `phase`；若 DO 已清除該單位（`closed` 且超過 `purge_after`）回 `{gone: true}`，API 改讀 D1。
+
+### 10.3 寫入策略：開放期間只存 DO、結束後轉存 D1（A-03，已決定）
+
+#### 10.3.1 決策與理由
+
+**決定**：活動開放期間，作答（及交卷列）**只**寫入 CourseLive DO 的 SQLite storage；每筆在 `transactionSync` 內提交後才回應用戶端，因此回應前已耐久。開放期間**不做任何週期性或批次的 D1 寫入**。活動結束後，DO 依 10.3.2～10.3.6 的嚴格流程把全部資料轉存 D1，驗證筆數後才把 D1 狀態標為 `closed`，之後 D1 是唯一資料來源。點名單採同一模型（10.3.8）。
+
+| 考量 | 同步寫 D1 | 開放期間只存 DO、結束轉存（採用） |
+|---|---|---|
+| 300 人在倒數最後 5 秒送出 | 每筆一次 D1 寫入（跨網路，數十 ms），單一主庫寫入序列化，尾端延遲高 | 每筆只寫 DO 本機 SQLite，毫秒級；D1 在尖峰期間零寫入 |
+| 唯一性與覆蓋判定 | 需條件式 upsert，競態靠 D1 | DO 單執行緒，天然序列化，無競態 |
+| 即時統計 | 需再查 D1 或另行維護計數 | DO 內計數直接推送 |
+| 耐久性 | D1 寫入即耐久 | DO storage 寫入即耐久（回應前已提交），不因驅逐或重啟遺失 |
+| 一致性 | 立即可查 | 結算完成前 D1 沒有本次資料；所有讀取改由 DO 回答（10.6），D1 狀態 `closed` 時保證完整 |
+| D1 負載 | 開放期間持續寫入 | 只在結束時一次分批寫入（可加抖動錯開，10.9） |
+
+#### 10.3.2 結束觸發
+
+| 觸發 | 偵測者 | `effective_end_at` | 適用 |
+|---|---|---|---|
+| 教師停止（`POST /activities/{aid}/close`、`/attendance/{atid}/close`） | API → DO `closeActivity`／`closeAttendance` | 收到請求的 DO 時間 | 全部 |
+| 倒數到期（`ends_at`） | DO alarm | `ends_at` | 有設 `duration_sec` 的活動；點名單的 `closes_at` |
+| 硬上限（`hard_close_at = opened_at + LIVE_HARD_CAP`，12 小時） | DO alarm（sweeper 備援） | `hard_close_at` | **全部活動，含不限時**；延長時間不得超過 `hard_close_at`（否則 422 `live.errExtendBeyondCap`）。點名單的硬上限即 `ATT_WINDOW_MAX` |
+| 課堂結束（`POST /class-sessions/current/end`，或課堂開始滿 `LIVE_HARD_CAP` 由 sweeper 結束） | DO `endClassSession` | 呼叫時間 | 該課堂中 `question`、`quick` 類活動（含不限時）；`set`／`exam`／`peer` 可跨課堂，只受教師停止、倒數與硬上限約束 |
+| 課程刪除（T-CRS-05） | DO `teardown` | 呼叫時間 | 全部 live 單位；結算照常完成（軟刪除保留資料），之後 kick 4010 |
+| 活動刪除、清除紀錄（T-LIVE-13） | — | — | 不是觸發：`open`～`flush_failed` 期間一律 409，需先停止並等結算完成 |
+
+**不限時活動的規則**：一定會在「教師停止、課堂結束（僅 question／quick）、硬上限」三者最早者結束；硬上限保證任何活動最晚在開放 12 小時後結束。WebSocket 全部斷線、教師離線都不是結束條件。
+
+#### 10.3.3 狀態機摘要（完整圖見 11.1）
+
+```
+open ──觸發──▶ closing ──(effective_end_at + LIVE_SUBMIT_GRACE_MS)──▶ flushing ──驗證通過──▶ closed
+                                                                        │   ▲
+                                              連續失敗 LIVE_FLUSH_FAILED_AFTER │   │ 之後任一次重試成功
+                                                                        ▼   │
+                                                                     flush_failed（持續退避重試）
+```
+
+- **closing**：DO 記錄 `effective_end_at`、`close_reason`，推送 `activity.closed`，排 alarm 於 `effective_end_at + LIVE_SUBMIT_GRACE_MS`。此期間只接受「DO 收到時間 ≤ `effective_end_at + LIVE_SUBMIT_GRACE_MS`」的送出（吸收網路延遲的在途請求）；超過即 `live.errTimeUp`（倒數到期）或 `live.errClosed`（其他觸發）。
+- **flushing**：寬限結束時**封存**：計算並保存 `sealed_count`（作答數、交卷數）與 `sealed_rev_sum`；之後任何送出都回 `live.errClosed`，資料集不再變動。等待 `0～LIVE_FLUSH_JITTER_MS` 隨機抖動後開始轉存（10.3.4）。
+- **flush_failed**：轉存自封存起超過 `LIVE_FLUSH_FAILED_AFTER` 仍未完成；只是告警狀態，重試不停止，資料仍由 DO 提供讀取。
+- **closed**：D1 驗證通過（10.3.5）；DO 推送 `activity.settled`，本地副本保留到 `purge_after` 後清除。
+- 每次轉移都由 DO 寫回 D1 `status`（經 status outbox，10.3.6）；`closed` 的寫回就是驗證語句本身。
+
+#### 10.3.4 轉存（flush）演算法
+
+每次 alarm 處理一個「回合」，避免單次呼叫過長：
+
+1. 取 `phase ∈ {flushing, flush_failed}` 且 `next_retry_at ≤ now` 的單位。
+2. 依 `flush_step` 順序處理：活動為 `submissions` → `responses`（外鍵順序）；點名單為 `records`。
+3. 讀 `lseq > flush_cursor ORDER BY lseq`，切成 chunk：每 chunk ≤ `LIVE_FLUSH_CHUNK_ROWS`（200 列）且序列化後 ≤ `LIVE_FLUSH_CHUNK_BYTES`（256 KB）。
+4. 每個 chunk **一個語句、固定 3 個綁定參數**（`json_each` inList 技巧，承襲；不受 D1 每語句 100 個綁定參數限制，SQL 文字也遠小於 100 KB 上限），以 upsert 冪等寫入：
+   ```sql
+   INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id,
+                          answer_json, is_correct, submitted_at, rev)
+   SELECT j.value->>'id', j.value->>'sid', ?1, j.value->>'item', ?2, j.value->>'rk', j.value->>'uid', j.value->>'gid',
+          j.value->>'ans', j.value->>'ok', j.value->>'at', j.value->>'rev'
+   FROM json_each(?3) AS j WHERE true          -- WHERE true：SQLite 對 INSERT…SELECT…ON CONFLICT 的語法要求
+   ON CONFLICT (item_id, run_no, respondent_key) DO UPDATE SET
+     answer_json = excluded.answer_json, is_correct = excluded.is_correct,
+     submitted_at = excluded.submitted_at, rev = excluded.rev,
+     score = NULL, graded_by = NULL, graded_at = NULL   -- 答案變了，舊的人工批改作廢（只發生在再次開放後修改）
+   WHERE excluded.rev > responses.rev;
+   ```
+   `submissions` 以 `ux_sub (activity_id, run_no, respondent_key)`、`attendance_records` 以主鍵 `(attendance_id, user_id)` 為衝突鍵，同樣 `WHERE excluded.rev > <table>.rev`。id 由 DO 產生並保存，重跑時不變。
+5. 一回合最多 `LIVE_FLUSH_CHUNKS_PER_TURN`（4）個 chunk 放進一個 `db.batch`（D1 batch 為交易，整批成功或失敗）。成功後在 DO storage 寫入 `flush_cursor = 該批最大 lseq`；還有剩餘 → `setAlarm(now)` 讓出執行緒後繼續；該步驟完成 → 進入下一個 `flush_step`，最後進入 `verify`。
+6. **冪等性**：DO 在 D1 成功後、更新 cursor 前被驅逐 → 重跑同一 chunk，`rev` 不大於既有值所以是 no-op；部分 chunk 不可能（batch 是交易）。任何時候從頭重跑整個轉存也安全。
+7. 單次 alarm 呼叫只有 1 個 batch（≤ 4 個語句）加至多 1 個驗證 batch，遠低於每次呼叫的 D1 查詢數上限。
+
+#### 10.3.5 驗證、`closed` 旗標與清除
+
+驗證與狀態轉移是**同一個條件式語句**，因此 D1 出現 `closed` 時資料必然完整：
+
+```sql
+-- db.batch 第 1 句：只有在 D1 筆數與 rev 總和都等於 DO 封存值時才會 changes = 1
+UPDATE activities SET status = 'closed', closed_at = ?eff, flushed_at = ?now, status_changed_at = ?now,
+       response_count = ?n_resp, submission_count = ?n_sub
+WHERE id = ?aid AND run_no = ?run AND status IN ('flushing', 'flush_failed')
+  AND (SELECT COUNT(*)              FROM responses   WHERE activity_id = ?aid AND run_no = ?run) = ?n_resp
+  AND (SELECT COALESCE(SUM(rev), 0) FROM responses   WHERE activity_id = ?aid AND run_no = ?run) = ?rev_sum
+  AND (SELECT COUNT(*)              FROM submissions WHERE activity_id = ?aid AND run_no = ?run) = ?n_sub;
+-- 第 2 句：同一 batch，只在第 1 句生效時遞增統計版本（12.2）
+UPDATE courses SET stats_rev = stats_rev + 1
+WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status = 'closed' AND flushed_at = ?now);
+```
+
+- `changes = 1` → DO 標 `phase=closed`、`purge_after = now + LIVE_PURGE_AFTER`（24 小時），推送 `activity.settled`。
+- `changes = 0` → 讀回 D1 列：已是 `closed` 且 `flushed_at` 有值（前一次驗證成功但 DO 未記錄就重啟）→ 視為成功；否則為不一致 → 寫 Sentry `live.flushMismatch`、`flush_cursor` 歸零從頭重跑（冪等），計入失敗次數。
+- **清除（purge）**：只有 `phase=closed` 且過了 `purge_after`，DO 才刪除該單位的 `live_answers`、`live_submissions`／`live_checkins` 與相關 `idem` 列。保留 24 小時是為了涵蓋讀取路由的競態窗口（10.6）與排查；`closed` 之後 DO 副本不再被修改，也不作為再次開放的資料來源。
+
+#### 10.3.6 重試、status outbox 與 sweeper
+
+- **退避**：轉存或驗證失敗 → `next_retry_at = now + min(LIVE_FLUSH_BACKOFF_MAX, 1 秒 × 2^attempts) ± 20%`（1、2、4…上限 5 分鐘），掛在 alarm 多工表（10.5）。自封存起超過 `LIVE_FLUSH_FAILED_AFTER`（5 分鐘）→ `flush_failed`、Sentry、`LIVE_METRICS` 告警、推送 `activity.settle_delayed` 給 staff；重試永不停止。
+- **status outbox**：每次轉移在同一個 DO 交易內寫入 `status_outbox`（目標狀態與允許的前一狀態），再嘗試 `UPDATE … SET status=? , status_changed_at=? WHERE id=? AND status IN (<前一狀態>)`；成功、或 D1 已在目標或更後的狀態 → 刪除該筆；失敗 → 下次 alarm 重試。D1 狀態因此可能短暫落後 DO，但不會超前（`closed` 例外：它只能由驗證語句寫入）。
+- **開放是同步的**：`openActivity` 先在 DO 寫入 `open`，再以條件式 UPDATE 寫 D1（`ready/scheduled/closed → open`，同時寫 `opened_at`、`ends_at`、`hard_close_at`）；D1 失敗 → DO 撤回本地 `open` 並回 503，教師可重試；成功才推送 `activity.opened`。DO 在兩步之間重啟 → 本地已是 `open`，由 outbox 補寫 D1。
+- **Cron sweeper**（`jobs/liveSweeper.ts`，`* * * * *`，`runAlone('live-sweeper')` 以 JobLock 互斥，每次最多 `CRON_BATCH_LIMIT`）：
+  1. `ix_act_unsettled`／`ix_att_unsettled`：`closing`／`flushing`／`flush_failed` 且 `status_changed_at < now − LIVE_SWEEP_STUCK_AFTER`（2 分鐘）。
+  2. `ix_act_hard_cap`：`open` 且 `hard_close_at < now`；以及 `open` 且 `ends_at + LIVE_SUBMIT_GRACE_MS + LIVE_SWEEP_STUCK_AFTER < now`；點名單 `open` 且 `closes_at` 同理。
+  3. `class_sessions` 進行中且 `started_at + LIVE_HARD_CAP < now`。
+  對每筆呼叫該課程 DO 的 `settle(unitId)`。**sweeper 從不自己寫活動或點名單的狀態**；DO 是唯一擁有者，`settle()` 只是讓 DO 重新評估：補觸發已到期的結束條件、重送 outbox、繼續轉存。DO 若沒有該單位的本地資料（只可能是 D1 已 `open` 但 DO 儲存遺失的異常）→ 以「再次開放」相同的 hydrate 流程（10.3.7）從 D1 收養，再照常結束與驗證，並寫 Sentry `live.orphanUnit`。
+
+#### 10.3.7 失敗模式
+
+| 情境 | 處理 |
+|---|---|
+| DO 在轉存途中被驅逐或重啟 | 狀態、`flush_cursor`、alarm 都在 DO storage；喚醒後從 cursor 續傳，chunk 重跑為 no-op |
+| D1 batch 成功但 cursor 未寫入就重啟 | 重跑該 chunk，`WHERE excluded.rev > rev` 使其無效果 |
+| D1 無法使用 | 開放中的送出不受影響（不碰 D1）；轉存退避重試、進入 `flush_failed` 並告警；資料留在 DO，`closed` 前絕不清除；需要讀 D1 狀態的 API 回 503 `common.errUnavailable` |
+| 重複的停止請求、停止與倒數同時到期 | `closeActivity` 冪等：已在 `closing` 以後回目前狀態；DO 單執行緒，先到者決定 `effective_end_at`（取較早者）；API 若在 D1 讀到 `closed` 直接回 200 不呼叫 DO |
+| 寬限後才到的送出 | `live.errTimeUp`／`live.errClosed`；前端顯示「未於時限內送出」 |
+| 教師在結算中要求再次開放 | 409 `live.errSettling`（通常數秒內完成；`flush_failed` 期間也不允許，避免兩份資料來源） |
+| 教師在 `closed` 後再次開放（允許） | DO 丟棄任何未清除的本地副本，從 D1 以 cursor 分頁 **hydrate** 該 `(activity, run_no)` 的 submissions／responses（沿用原 id 與 rev）→ 本地 `open`（新的 `ends_at`、`hard_close_at = now + LIVE_HARD_CAP`）→ D1 條件式 `closed → open`（清 `flushed_at`）並同 batch 遞增 `stats_rev`。之後再結束時照常轉存：未修改的答案 rev 不變（不寫、保留人工批改），被修改的答案 rev 增加並清除舊批改。hydrate 與狀態翻轉之間若有批改寫入 D1，因 DO 不攜帶分數欄位而不會被覆蓋 |
+| 課程刪除時仍有 live 單位 | `teardown` 以 `course_deleted` 觸發結束，結算照常完成後 kick 4010 |
+| DO 儲存本身遺失（平台級故障，預期不會發生） | 未轉存的作答無法復原；sweeper 以收養流程讓 D1 狀態收斂；列為殘餘風險（R-17） |
+
+#### 10.3.8 點名單：同一模型
+
+點名單沿用 DO 優先、結束轉存的模型，沒有理由例外：簽到尖峰（300 人 30 秒）同樣受益於不寫 D1，且開放期間的教師覆寫本來就必須經 DO（單一寫入者）。差異：
+
+- 建立點名單時在 D1 為全班插入 `absent`（`rev=0`）；DO 只保存有簽到或覆寫的人（`rev ≥ 1`），轉存只有 `records` 一步，`rev ≥ 1` 的列一定蓋過預設列。
+- 驗證語句比對 `COUNT(*) … WHERE attendance_id=? AND rev >= 1` 與 `SUM(rev)`，並寫入 `record_count`、`flushed_at`。
+- 結束觸發：教師停止、`closes_at` 到期（`closes_at ≤ opened_at + ATT_WINDOW_MAX`，即硬上限）、課程刪除；不受課堂結束影響。
+- `closing`～`flush_failed` 期間覆寫回 409 `attendance.errSettling`；`closed` 後覆寫、請假、GPS 確認直接寫 D1 並遞增 `stats_rev`。點名單不支援再次開放（11.2）。
+- 人工點名（T-ATT-02）建立即為 `closed`（`flushed_at = created_at`，不經 DO）。
+
+### 10.4 作答接受規則（DO 內，純函式 `policies/acceptAnswer.ts`）
+
+```
+1. 活動不存在，或 phase ∉ {open, closing}  → live.errClosed
+2. server_now > ends_at + LIVE_SUBMIT_GRACE_MS（1500 ms，吸收網路延遲） → live.errTimeUp
+   phase = closing 且 server_now > effective_end_at + LIVE_SUBMIT_GRACE_MS → live.errClosed（倒數觸發時為 errTimeUp）
+3. idem[(user, key)] 存在：
+     body_hash 相同 → 回存下的結果（Idempotent-Replayed）
+     body_hash 不同 → common.errIdempotencyMismatch
+4. 分組題：actor 在 activity_group_snapshots 中的組（D-14），respondent_key = g:<group>；不在快照中 → live.errNoGroup
+5. 已有作答且 allow_revise=0             → live.errAlreadyAnswered
+6. 驗證答案形狀（選項屬於該 item、多選數量、字數 ≤ max_chars D-02、require_image 時需 file_id 且檔案已 committed 並屬於本人）
+7. 計算 is_correct（有正解才算）；在同一個 transactionSync 內寫 live_submissions、live_answers、idem（提交後才回應）；更新計數；排 stats 推送。不排任何 D1 寫入
+```
+
+- 計時以 DO 的 `Date.now()` 為準（C-SYS-03）。用戶端倒數只是顯示。
+- 寬限 1.5 秒只用於「伺服器收到時間」，不延長顯示倒數。
+
+### 10.5 倒數與排程（alarm 多工）
+
+DO 只有一個 alarm。`alarms.ts` 維護一張「下一批到期事件」表（活動 `ends_at`、`hard_close_at`、closing 寬限結束、轉存回合與退避重試、status outbox 重送、`purge_after`、點名 `closes_at`、事件 ring buffer 清理、連線壽命檢查），每次設定 alarm 為最早者；alarm 觸發後處理所有已到期項目再重設。到期表本身存在 DO storage，重啟後由 `live_units` 重建。
+
+- 倒數結束：自動以 `timer` 觸發結束（T-LIVE-03，10.3.2）；硬上限以 `hard_cap` 觸發。
+- 點名時窗：`on_time_until = opened_at + on_time_min`；`closes_at = on_time_until + late_min`（D-09）；到 `closes_at` 自動關閉（T-ATT-03）。
+- 排程點名（T-ATT-09）：DO 可能尚未存在，所以由 **cron 每分鐘**掃描 `ix_att_due`，以 JobLock 互斥，對到期點名單做條件式 UPDATE（`scheduled → open`）後呼叫 DO `openAttendance`。時窗以實際 `opened_at` 起算，因此 cron 的最多 60 秒延遲不會縮短學生的時窗。
+
+### 10.6 讀取路由
+
+API 層每次讀取都已為授權載入 `activities`（或 `attendance_sessions`）列，以其 `status` 與 `run_no` 決定來源：
+
+| D1 `status` | 統計（T-LIVE-04/05） | 作答清單（T-LIVE-06/10）、教師逐生檢視 | 我的作答（S-LIVE-05） | 點名紀錄（T-ATT-02） |
+|---|---|---|---|---|
+| `open`、`closing`、`flushing`、`flush_failed` | DO RPC `readActivity(view='stats')`（WS 亦推送） | DO RPC `readActivity(view='responses')` | DO RPC `readActivity(view='mine')` | DO RPC `readAttendance`（DO 紀錄合併 D1 名單與預設 absent） |
+| `closed` | D1 聚合（Edge 快取，12.2） | D1 | D1 | D1 |
+| `draft`、`ready`、`scheduled` | 空結果 | 空結果 | 空結果 | — |
+
+**競態窗口**
+
+- D1 `status` 由 DO 在轉移時寫回（10.3.6），可能短暫落後 DO，但 `closed` 只在 D1 資料驗證完整後才會出現（10.3.5）。
+- API 讀到 `flushing`、DO 隨即完成 `closed`：DO 在 `purge_after`（24 小時）前仍保有完整副本並照常回答。
+- API 讀到 `closed`：D1 已完整，直接讀 D1。
+- API 讀到 `open`／`closing` 但 DO 已清除該單位（只可能在 D1 寫回嚴重落後 24 小時以上）：DO 回 `{gone: true}`，API 改讀 D1，並寫 Sentry `live.statusLag`。
+- API 讀到 `ready` 但 DO 正在開放（開放是先 DO 後 D1，10.3.6）：回空結果，數百毫秒內 D1 即為 `open`；前端以 WS `activity.opened` 為準重新查詢。
+- 讀取路由只影響讀；送出永遠由 DO 判定，不依賴 D1 狀態。
+- 課程層統計（T-GRD-01～04、S-GRD-01）**只納入 `closed` 的活動與點名單**；進行中或結算中的單位顯示為「進行中，結束後計入」。因此統計只讀 D1，快取版本只需在 `closed` 與 D1 修改時遞增。
+
+DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
+
+### 10.7 統計推送節流
+
+- 每筆作答只更新 DO 記憶體計數並標記 dirty；`LIVE_STATS_THROTTLE_MS`（500 ms）內最多推一次 `stats.update`。
+- 推送對象：staff（console／projector）。學生只在 `revealed=1` 後收到分布。
+- 記名題才帶 `answered_user_ids`；匿名題只帶計數（D-05）。投影模式在 `show_names=0` 時不帶姓名（D-21）。
+- hibernation 喚醒後記憶體計數會遺失：喚醒時以 `SELECT item_id, answer_json FROM live_answers WHERE activity_id=?` 重建（300 列，< 5 ms）。
+
+### 10.8 斷線重連與狀態恢復
+
+**伺服器端**
+
+- 使用 `ctx.acceptWebSocket(ws, tags)`（hibernation API）；tags 為 `role:staff` / `role:student`、`user:<id>`，推送時以 `getWebSockets(tag)` 篩選。
+- 連線身分存於 `ws.serializeAttachment({user_id, course_role, device_id, connected_at, expires_at})`，喚醒後以 `deserializeAttachment` 取回。
+- `setWebSocketAutoResponse("ping" → "pong")`：心跳不喚醒 DO。
+- 連線壽命 `LIVE_CONN_MAX_AGE`（2 小時）到期以 4001 關閉，強迫重新取 ticket（因此停權、退選最晚 2 小時生效；`kick()` 可立即生效）。
+- 同一 `user_id + device_id` 的新連線以 4009 關閉舊連線。
+- `events` ring buffer 保留最近 `LIVE_EVENT_BUFFER`（200）則。
+
+**用戶端（Flutter `LiveSocket`）**
+
+```
+connect → 送 hello{last_seq}
+  ├─ DO：last_seq 在 buffer 範圍內 → 依序補送遺漏事件
+  └─ DO：超出範圍或 DO 重啟（buffer 起點 > last_seq） → 送 snapshot
+斷線 → 退避：0.5s、1s、2s、4s… 上限 30s，加 ±30% 抖動；App 回前景、網路恢復時立即重試
+4001 → 先 POST ticket 再連；4003/4010 → 停止並導頁
+連續 3 次失敗 → UI 顯示「即時連線中斷」橫幅，並以 GET /courses/{cid}/live 每 5 秒輪詢後援
+```
+
+- 收到 seq 不連續（例如 1040 後直接 1043）→ 送 `hello{last_seq:1040}` 要求補送。
+- 作答送出與 WS 無關：即使 WS 斷線，REST 送出仍有效；送出逾時則以**同一個 Idempotency-Key**重試，保證不重複。
+
+**DO 重啟／搬遷**：所有狀態都在 DO storage，重啟後從 `live_units`、`live_answers`、`events` 恢復（轉存進度見 10.3.7）；用戶端 WS 斷線後重連即收到 snapshot。
+
+### 10.9 規模估算（300 人同時作答）
+
+假設：一門課 300 名學生全部在線，教師開放單選題，限時 60 秒，大部分學生在最後 10 秒送出。數字為設計估算，M3 以壓測（17.4）確認。
+
+**開放期間**
+
+| 項目 | 估算 | 是否可負荷 |
+|---|---|---|
+| WebSocket 連線 | 300 學生 + 2 staff（console、projector）≈ 302 | 單一 DO 可承受數千條 hibernation 連線 |
+| 尖峰送出 | 300 筆 / 10 秒 ≈ 30 rps，最壞 300 筆 / 2 秒 ≈ 150 rps | DO 單執行緒處理一筆約 1～3 ms（一個 `transactionSync`：submission、answer、idem 3 列＋計數），上限約 300～1000 rps |
+| DO storage 寫入 | 每筆 3 列 ≈ 900 列 | 遠低於限制；寫入在 DO 本機 SQLite |
+| D1 寫入 | **0**（開放期間不寫 D1） | 尖峰與 D1 完全脫鉤 |
+| 推送 | stats 每 500 ms 一次，只推 staff：每秒 4 則 | 極低 |
+| 公布正解後推送 | 一次 302 則 | 可忽略 |
+| 活動開放推送 | `activity.opened` 302 則（約 1～2 KB/則） | < 1 MB，數百 ms 內送完 |
+| 全域限流 | 300 人同一 NAT IP，30～150 rps 寫入 | 第 1 層寫入 1500/60s per IP **仍可能不足**：尖峰需另以 Cloudflare WAF 規則豁免 `/api/v1/activities/*/responses`、`/api/v1/attendance/*/check-in` 的 IP 層限制，改以 per-user 第 2 層控管（見風險 R-01） |
+
+**結束時的轉存尖峰**
+
+| 情境 | 列數 | D1 語句數（chunk 200 列） | 估算時間 |
+|---|---|---|---|
+| 單題 300 人 | 300 submissions＋300 responses | 4 個 upsert（1 個 batch）＋1 個驗證 batch | 一個 alarm 回合，約 100～300 ms |
+| 計分考卷 300 人 × 50 題 | 300＋15,000 | 2＋75 個 upsert，每回合 4 個 → 約 20 回合＋驗證 | 約 2～6 秒（每回合約 50～200 ms，回合間讓出） |
+| 點名 300 人 | ≤ 300 records | 2 個 upsert＋驗證 | < 300 ms |
+| 下課整點 20 門課同時結束單題 | 20 × 600 = 12,000 | 80 個 upsert，分散在 20 個 DO | 各 DO 以 `0～LIVE_FLUSH_JITTER_MS`（3 秒）抖動錯開；D1 寫入是單一主庫序列化，最壞約數秒內完成，期間其他課程的 D1 查詢延遲可能上升數十至數百 ms |
+
+- 轉存期間讀取改由 DO 回答（10.6），所以抖動與退避不會讓使用者看到不完整的結果，只延後「改讀 D1」的時間。
+- 驗證語句的子查詢走 `ix_resp_activity (activity_id, run_no, item_id)` 與 `ux_sub` 索引，15,000 列的 COUNT／SUM 為毫秒級。
+- 列數上限：`ITEMS_PER_ACTIVITY_MAX`（100）× `ROSTER_MAX`（500）＝ 50,000 列，約 250 個 chunk、63 回合；仍在單一 DO 與 D1 可承受範圍，若壓測顯示 D1 尾延遲過高，調小 `LIVE_FLUSH_CHUNKS_PER_TURN` 或加大抖動（R-04）。
+
+**驗收標準**（loadtest，見 17.4）：300 個虛擬學生、10 秒內全部送出；送出 p95 < 400 ms、p99 < 1 s；零遺失（結算後 D1 `response_count` = 300 且 `status='closed'`）；staff 收到最終計數延遲 < 1.5 s；倒數結束到 `activity.settled` < 5 秒（單題）。
+
+### 10.10 抽點（T-INT-01、T-INT-02）
+
+- DO 以 `crypto.getRandomValues` 從名單（全班／預設分組／已作答者）不重複抽 N 位，推送 `draw.result`。動畫在前端進行，結果在 DO 產生（教師端與學生端看到同一結果）。
+- 抽點紀錄不寫 D1（原始資料無查詢需求）；只寫 audit。
+
+### 10.11 動態點名碼（A-04，技術需求，預設關閉）
+
+> `01-feature-list.md` 記載原系統「無驗證碼、無 QR」（T-ATT 規則；D-03、D-05 相關）。此機制是依技術決策提供的防代簽選項，點名單 `code_required` 預設 0，是否在 UI 開放待 A-04 確認。
+
+```
+step   = floor(server_now_ms / 30_000)
+key    = HKDF(SECRET_KEY, info="unicou/v1/attend-code")         // 與 JWT 金鑰分離
+mac    = HMAC-SHA256(key, "<attendance_id>:<step>")
+code   = (uint32(mac[0..4]) mod 1_000_000) 補零成 6 位
+驗證   = 常數時間比對 step 與 step-1 兩組（code 存活約 30～60 秒）
+```
+
+- 不儲存（承襲 member-token），staff 以 `GET /attendance/{id}/code` 或 WS `attendance.code` 取得投影。
+- 錯誤嘗試以 outcomeLimit 計（每人 10 次／10 分鐘），防暴力猜碼（6 位數 + 60 秒存活 + 10 次上限，猜中機率 ≈ 2×10⁻⁵）。
+
+### 10.12 GPS 判定（D-03）
+
+- 開放 GPS 點名時，教師端上傳自身座標與精度作為圓心（`center_*`）；半徑 `radius_m` 預設 100 公尺（`ATT_GPS_RADIUS_M`，D-03 已決定），教師可在建立或開放每一張點名單時調整，範圍 `ATT_GPS_RADIUS_MIN_M`～`ATT_GPS_RADIUS_MAX_M`（50～500 公尺，建議值），超出回 422 `attendance.errRadiusRange`；開放後半徑固定，避免同一張點名單前後判定標準不一。
+- 學生簽到上傳 `lat, lng, accuracy_m`；未授權定位 → 前端阻擋，後端缺座標回 400 `attendance.errLocationRequired`（S-ATT-02）。
+- 排程點名（T-ATT-09）的每張點名單繼承 `attendance_schedules.radius_m`。
+- 伺服器以 Haversine 計算 `distance_m`：
+  - `distance_m ≤ radius_m` → `gps_flag = none`
+  - `distance_m > radius_m` → 仍簽到成功，`gps_flag = out_of_range`（疑似場外）
+  - `accuracy_m > ATT_GPS_MAX_ACCURACY_M`（200 m，建議值）→ `gps_flag = low_accuracy`
+- 一律**不自動拒絕**；教師在地圖（T-ATT-08）或清單上人工確認（`gps_flag=confirmed`）或改為未到。
+- 座標由用戶端提供，可被偽造；此機制只提高代簽成本，不作為唯一依據（風險 R-05）。
+
+---
+
+## 11. 狀態機
+
+### 11.1 活動（題目／題組／考卷／互評）
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft: 建立（存草稿）
+  draft --> ready: 儲存（驗證通過）
+  ready --> draft: 編輯為草稿
+  ready --> open: 播放 T-LIVE-01
+  ready --> scheduled: 設定排程 T-LIVE-14（v2）
+  scheduled --> ready: 取消排程
+  scheduled --> open: 到時（cron）
+  open --> open: 延長時間（≤ hard_close_at）／公布正解／開放修改
+  open --> closing: 停止 T-LIVE-02／倒數到期／硬上限／課堂結束／課程刪除
+  closing --> flushing: effective_end_at + 寬限，封存
+  flushing --> flushing: 分批轉存（cursor 續傳）
+  flushing --> flush_failed: 超過 LIVE_FLUSH_FAILED_AFTER
+  flush_failed --> flush_failed: 退避重試
+  flushing --> closed: 驗證筆數與 rev 總和通過
+  flush_failed --> closed: 重試成功並驗證通過
+  closed --> open: 再次開放（同 run_no，從 D1 hydrate）
+  closed --> ready: 清除紀錄 T-LIVE-13（run_no+1）
+  draft --> [*]: 刪除
+  ready --> [*]: 刪除
+  closed --> [*]: 刪除（軟刪除）
+```
+
+規則：
+- `quick`（快問快答）建立即 `open`，跳過 draft／ready（T-QST-07）。
+- `open` 時不可改題幹、選項、正解、配分、匿名；可改 `duration`（延長）、`revealed`、`show_names`、`allow_revise`。
+- 匿名一經 `open` 不可改回記名（D-05）。
+- `open` 進入時：決定 `class_session_id`（無進行中課堂則建立）、快照分組（D-14）、若無 folder 則歸入當日自動資料夾。
+- 狀態轉移一律條件式 UPDATE：`UPDATE activities SET status='open', ... WHERE id=? AND status IN ('ready','closed','scheduled')`。
+- `open` 之後的所有轉移（含 `closed → open`）只由 CourseLive DO 寫 D1（10.3.6）；API 與 cron 不直接改這些狀態。`closed` 只能由驗證語句寫入（10.3.5）。
+- `closing`／`flushing`／`flush_failed` 期間：拒絕編輯、刪除、清除紀錄、再次開放、批改（409 `live.errSettling`）；讀取由 DO 回答（10.6）。
+- 結算時間的目標：單題 < 5 秒、300 人 × 50 題考卷 < 30 秒（10.9）。
+
+**交卷（submission）子狀態**（exam／set）
+
+```mermaid
+stateDiagram-v2
+  [*] --> in_progress: 第一次開啟題目（記錄 started_at、order_seed）
+  in_progress --> submitted: 交卷 S-EXAM-01
+  submitted --> submitted: 修改（allow_revise，rev+1）
+  submitted --> graded: 全部問答題批改完成 T-EXAM-05
+  graded --> graded: 改分（audit）
+```
+
+### 11.2 點名單
+
+```mermaid
+stateDiagram-v2
+  [*] --> scheduled: 排程展開 T-ATT-09
+  [*] --> open: 建立快速／GPS 點名並立即開放
+  [*] --> closed: 建立人工點名 T-ATT-02（不開放學生）
+  scheduled --> open: 到時（cron + 條件式 UPDATE，再呼叫 DO）
+  scheduled --> cancelled: 刪除排程／單筆刪除
+  open --> closing: 教師關閉／closes_at 到期／課程刪除
+  closing --> flushing: 寬限結束，封存
+  flushing --> flush_failed: 超過 LIVE_FLUSH_FAILED_AFTER
+  flush_failed --> flush_failed: 退避重試
+  flushing --> closed: 驗證通過
+  flush_failed --> closed: 重試成功並驗證通過
+  closed --> closed: 教師覆寫狀態、請假、確認 GPS（直接寫 D1）
+```
+
+- 學生紀錄狀態：建立時全為 `absent`；簽到時依 `checked_in_at ≤ on_time_until` → `on_time`，否則 `late`（`record_late=0` 時一律 `on_time`）；`leave` 只能由 staff 設定（T-ATT-05）。
+- 已有紀錄的點名單不受「刪除排程」影響（T-ATT-09 規則）。
+- `open`～`flush_failed` 由 DO 擁有，結束判定與轉存同 10.3（10.3.8）；`closed` 之後不可再次開放。
+- 人工點名直接建立為 `closed`（不經 DO）。
+
+### 11.3 作業（v1.1）
+
+```mermaid
+stateDiagram-v2
+  [*] --> draft: 建立 T-HW-01
+  draft --> published: 發布
+  published --> closed: due_at 到期（due_at 為 NULL 則不會自動關閉）
+  published --> closed: 教師手動關閉
+  closed --> published: 教師延長截止日
+  published --> [*]: 刪除（軟刪除）
+```
+
+學生端：`未繳 → 已繳 → 已重繳（覆蓋，只留最後一筆）`；`closed` 後上傳回 403 `hw.errPastDue`（D-15：逾期禁止上傳）。原始資料沒有作業評分，因此作業無 `graded` 狀態。
+
+---
+
+## 12. 快取與效能
+
+### 12.1 KV 版本化讀穿快取（承襲，不含統計）
+
+| namespace | 內容 | 失效時機 |
+|---|---|---|
+| `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`invalidates('course:<cid>')`） |
+| `user-courses:<uid>` | 我的課程清單 | 加入／退選／課程可見性變更 |
+| `fcm-token` | FCM OAuth access token | 過期前 5 分鐘 |
+
+- 版本號在 isolate 內記憶 30 秒；KV 失敗退回直接計算（承襲）。
+- **不快取**：任何含作答內容、正解（學生視角）、點名紀錄的回應；權限判斷永遠先於快取查詢。
+- 成績統計（D-16）不在本表，見 12.2（Cache API＋D1 `courses.stats_rev` 版本鍵）。
+
+### 12.2 Edge 快取（Cache API）
+
+**觀看者無關的回應**
+
+- `/api/v1/config`、`/api/v1/error-codes`：`public, max-age=300, stale-while-revalidate=3600`。
+- 檔案物件：授權檢查（download token）通過後，以 `file_id` 為 cache key 讀 Cache API；R2 物件 immutable（key 含 UUID），快取一年。
+- Flutter Web 靜態資產由 App Worker 的 Static Assets 直接提供，不經任何 Worker 程式；`main.dart.js`／wasm 檔名帶 hash。
+
+**成績統計（D-16，`middleware/cache.ts` 的 `viewerEdgeCache`）**
+
+適用：`/courses/{cid}/stats/students`、`/stats/folders`、`/stats/summary`、`/attendance/summary`（staff）、`/me/stats`、`/me/attendance`（student）；`closed` 活動的 `/activities/{aid}/stats`、`/exam-stats`。
+
+1. **先授權、後查快取**：`requireAuth` → `requireCourseRole` → 讀 `courses.stats_rev`（與角色查詢同一個 `db.batch`，不額外增加 D1 往返）→ 才查 `caches.default`。未通過授權的請求永遠碰不到快取。
+2. **快取鍵**（內部合成的 URL，不對外暴露、不經過瀏覽器）：
+   ```
+   https://cache.unicou.internal/v1/<route-id>/c/<cid>/r/<stats_rev>/role/<staff|student>[/u/<user_id>]?<正規化排序後的查詢參數>
+   ```
+   - staff 視角（owner 與 ta 看到的內容相同）：鍵含 `role/staff`，同課程的 staff 共用一份。
+   - student 視角：鍵**必含** `u/<user_id>`，每位學生一份，絕不共用。
+   - 只有回應內容真的與觀看者無關時才可省略 user id；新增端點預設必須帶 user id，例外要在程式碼註解與測試中列出。
+   - 匿名題（D-05）的去識別在產生回應時完成，快取的是已去識別內容。
+3. **版本化**：Cache API 是 **per-colo**、`cache.delete` 只清本地 colo，沒有全域清除；因此不靠刪除失效，而是把 `stats_rev` 放進鍵。任何影響成績的寫入在同一 `db.batch` 內 `stats_rev = stats_rev + 1`：活動或點名單 `closed`（驗證語句同 batch，10.3.5）、再次開放、批改、`closed` 後的點名覆寫與請假、名單加入／退選、活動刪除與清除紀錄。版本變了，舊鍵自然不再被讀到，各 colo 的舊項目由 TTL 淘汰。
+4. **TTL**：寫入 Cache API 的回應帶 `Cache-Control: public, max-age=STATS_CACHE_TTL`（600 秒；只對 Cache API 生效，因為版本鍵已保證新鮮度，TTL 只負責回收空間）。
+5. **對瀏覽器**：實際回應一律 `Cache-Control: private, no-store` 與 `Vary: Cookie, Authorization`（W 階段另有 `Vary: Origin`），瀏覽器與任何中間層都不得保存。
+6. **大型課程**：`STATS_SYNC_MAX_ROWS` 以上改 Queue 背景計算（A-12），計算結果以相同鍵 `put` 進 Cache API；前端收到 202 後輪詢。因 per-colo，背景結果只預熱 consumer 所在 colo，其他 colo 第一次讀取仍會同步計算（有上限保護：同一鍵正在計算時回 202）。
+7. 快取失敗（`caches.default` 例外）→ 直接計算回傳，不影響正確性。
+
+### 12.3 D1 查詢準則
+
+- 複合索引：篩選欄位在前、排序欄位在後（第 8 章已列）。
+- 每請求 D1 往返目標 ≤ 3 次；以 `db.batch` 合併讀取。
+- 批次寫入超過 100 個綁定參數時用 `json_each`（承襲；DO 轉存的每個 chunk 也用此法，10.3.4）。
+- 名單匯入 500 列：一次 batch（每列 2～3 個語句），在 JobLock 下執行避免同課程並行匯入。
+- 統計（D-16 即時計算）：以單一聚合 SQL 產生每生作答數、答對數、無正解數，只納入 `closed` 的活動與點名單（10.6）；結果進 Cache API（12.2）；課程超過 `STATS_SYNC_MAX_ROWS` 時改由 Queue 背景計算並回 202（A-12）。
+
+### 12.4 其他
+
+- `afterResponse`（`waitUntil`）：audit 以外的 Analytics Engine 寫入、KV 版本 bump、Cache API `put`。
+- cron 每次處理上限 `CRON_BATCH_LIMIT`（200），多撈一筆判斷是否還有積壓（承襲）。
+
+### 12.5 政策值表
+
+> 所有政策值集中於此，後端 `src/lib/policy.ts` 為唯一來源，前端透過 `/config` 取得需要顯示的值。
+> 出處：**研究**＝`zuvio-features-raw.md`；**功能清單**＝`01-feature-list.md` 的 D-xx 建議預設；**UniBooks**＝承襲；**建議**＝本 SDD 提出，待確認。
+
+| 代號 | 值 | 出處 |
+|---|---|---|
+| **認證** | | |
+| `ACCESS_TTL` | 15 分 | UniBooks |
+| `REFRESH_TTL` | 14 天（每次旋轉重新起算） | UniBooks |
+| `REFRESH_REPLAY_GRACE` | 60 秒 | UniBooks |
+| `REFRESH_TTL_WEB_BEARER` | 12 小時（只在 bearer 後備模式，6.8.4） | 建議 |
+| `RECENT_SIGNIN_WINDOW` | 15 分 | UniBooks |
+| `WS_TICKET_TTL` | 60 秒 | 建議 |
+| `UPLOAD_TOKEN_TTL` | 15 分 | UniBooks |
+| `DOWNLOAD_TOKEN_TTL` | 5 分 | 建議 |
+| `ACTIVATION_TOKEN_TTL` | 72 小時 | 建議（D-13 未定效期） |
+| `RESET_TOKEN_TTL` | 1 小時 | 建議 |
+| `VERIFY_EMAIL_TTL` | 24 小時 | 建議 |
+| `PBKDF2_ITERATIONS` | 100,000 | UniBooks（Workers 上限） |
+| `SECRET_KEY_MIN_LEN` | 32 字元 | UniBooks |
+| `PASSWORD_MIN_LEN` | 8 | 建議 |
+| `TURNSTILE_TIMEOUT` | 5 秒 | UniBooks |
+| **部署與跨 origin（6.8）** | | |
+| `APP_ORIGINS` | W 階段：App Worker origin（精確比對，不接受 `*`）；D 階段：空＝CORS 關閉 | 建議（環境變數，非常數） |
+| `APP_BASE_PATH` | route 模式前綴 `/app`（可設定）；根模式 `/` | 建議 |
+| `CORS_MAX_AGE` | 600 秒（預檢快取） | 建議 |
+| `WEB_AUTH_MODE` | `cookie`；`bearer` 只在 same-site 驗證失敗時用於 W 階段 | 建議（A-20） |
+| **限流** | | |
+| `API_READ_LIMIT` | 3,000 / 60 秒 per IP | 建議（UniBooks 為 1,500，因校園 NAT 調高） |
+| `API_WRITE_LIMIT` | 1,500 / 60 秒 per IP | 建議（UniBooks 為 300） |
+| `CACHE_BYPASS_LIMIT` | 20 / 60 秒 | UniBooks |
+| `LOGIN_IP_LIMIT` | 10 / 分 per IP | 建議 |
+| `LOGIN_FAIL_LIMIT` | 失敗 5 次 / 15 分 per email | 建議 |
+| `REGISTER_LIMIT` | 5 / 小時 per IP | 建議 |
+| `MAIL_SEND_LIMIT` | 3 / 小時 per email（啟用、重設） | 建議 |
+| `JOIN_CODE_FAIL_LIMIT` | 失敗 10 次 / 小時 per user | 建議 |
+| `ANSWER_SUBMIT_LIMIT` | 30 / 分 per user | 建議 |
+| `EXAM_SUBMIT_LIMIT` | 10 / 分 per user | 建議 |
+| `CHECKIN_LIMIT` | 10 / 分 per user | 建議 |
+| `ATTEND_CODE_FAIL_LIMIT` | 失敗 10 次 / 10 分 per user | 建議 |
+| `UPLOAD_LIMIT` | 30 / 分 per user | 建議 |
+| `EXPORT_LIMIT` | 20 / 小時 per user | 建議 |
+| `WS_MSG_LIMIT` | 20 則 / 10 秒 per 連線 | UniBooks |
+| **請求與欄位** | | |
+| `JSON_BODY_MAX` | 64 KB | UniBooks |
+| `SUBMISSION_BODY_MAX` | 256 KB（整份交卷） | 建議 |
+| `ROSTER_IMPORT_BODY_MAX` | 1 MB | 建議 |
+| `ROSTER_MAX` | 500 名學生 / 課程 | 建議（規模估算 300 人＋餘裕） |
+| `TEXT_ANSWER_MAX_CHARS` | 1,000 字 | 功能清單 D-02（已決定；研究：實測約 1,452 字） |
+| `PROMPT_MAX_CHARS` | 5,000 字 | 建議 |
+| `OPTIONS_MAX` | 20 個 / 題 | 建議 |
+| `QUICK_OPTIONS` | 固定 A～D 4 個 | 研究（T-QST-07） |
+| `ITEMS_PER_ACTIVITY_MAX` | 100 | 建議 |
+| `ANNOUNCEMENT_BODY_MAX` | 10,000 字 | 建議 |
+| `GROUPS_MAX` | 100 組 / 課程 | 建議 |
+| `GROUP_DEFAULT_NAME` | 「第 01 組」 | 研究 |
+| `PAGE_LIMIT_DEFAULT` / `MAX` | 20 / 100 | 建議 |
+| **課程與點名** | | |
+| `JOIN_CODE_FORMAT` | 6 碼大寫英數，排除 0、O、1、I；無效期 | 功能清單 D-10（已決定） |
+| `ATT_ON_TIME_MIN_DEFAULT` | 3 分 | 功能清單 D-09（已決定；研究範例為 1 分） |
+| `ATT_LATE_MIN_DEFAULT` | 5 分 | 功能清單 D-09（已決定；研究範例為 2～3 分） |
+| `ATT_WINDOW_MAX` | 180 分（準時＋遲到；也是點名單的硬上限，10.3.8） | 建議 |
+| `ATT_GPS_RADIUS_M` | 預設 100 公尺，教師可逐張調整；超出標「疑似場外」，人工確認 | 功能清單 D-03（已決定） |
+| `ATT_GPS_RADIUS_MIN_M` / `MAX_M` | 50 / 500 公尺 | 建議值 |
+| `ATT_GPS_MAX_ACCURACY_M` | 200 公尺（超過標 low_accuracy） | 建議（待確認） |
+| `ATT_GPS_RETENTION_DAYS` | 課程最後一次點名後 30 天清除座標 | 建議 |
+| `ATT_CODE_STEP` | 30 秒，接受目前與前一窗 | UniBooks（member-token） |
+| `ATT_CODE_DIGITS` | 6 | 建議 |
+| `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
+| **即時互動（DO）** | | |
+| `LIVE_SUBMIT_GRACE_MS` | 1,500（倒數到期與 closing 封存前的收件寬限） | 建議 |
+| `LIVE_HARD_CAP` | 12 小時（所有活動與課堂的最長開放時間，含不限時；10.3.2） | 建議 |
+| `LIVE_FLUSH_JITTER_MS` | 0～3,000 隨機（封存後開始轉存前） | 建議 |
+| `LIVE_FLUSH_CHUNK_ROWS` | 200 列 / chunk（一個語句） | 建議 |
+| `LIVE_FLUSH_CHUNK_BYTES` | 256 KB / chunk（JSON 綁定參數大小） | 建議（M2 實測確認） |
+| `LIVE_FLUSH_CHUNKS_PER_TURN` | 4 個 chunk / alarm 回合（一個 `db.batch`） | 建議 |
+| `LIVE_FLUSH_BACKOFF_MAX` | 1 秒起倍增、上限 5 分鐘、±20% 抖動 | 建議 |
+| `LIVE_FLUSH_FAILED_AFTER` | 封存後 5 分鐘未完成 → `flush_failed` 並告警（持續重試） | 建議 |
+| `LIVE_SWEEP_STUCK_AFTER` | 2 分鐘（sweeper 判定卡住） | 建議 |
+| `LIVE_PURGE_AFTER` | `closed` 後 24 小時清除 DO 本地副本 | 建議 |
+| `LIVE_STATS_THROTTLE_MS` | 500 | 建議 |
+| `LIVE_EVENT_BUFFER` | 200 則 | 建議 |
+| `LIVE_CONN_MAX_AGE` | 2 小時 | 建議 |
+| `LIVE_DURATION_MAX` | 3 小時（倒數設定上限）；未設＝不限時，仍受 `LIVE_HARD_CAP` 約束 | 研究（不限時）＋建議（上限） |
+| `IDEMPOTENCY_TTL` | 24 小時 | 建議 |
+| `WS_RECONNECT_BACKOFF` | 0.5 秒起倍增、上限 30 秒、±30% 抖動 | 建議 |
+| `LIVE_POLL_FALLBACK` | 5 秒 | 建議 |
+| **題目與計分** | | |
+| `MULTI_SCORING_DEFAULT` | 全對才給分；v1.1 可選各選項獨立計分，不倒扣 | 功能清單 D-06 |
+| `SCORE_DECIMALS` | 配分最多 2 位小數 | 研究（可小數）＋建議（位數） |
+| `PEER_MAX_SCORE` | 1～30，預設 10 | 功能清單 D-01 |
+| `DRAW_COUNT_MAX` | 10 人 / 次 | 建議（研究：建議 2～3 位） |
+| `STATS_SYNC_MAX_ROWS` | 50,000 筆作答以上改背景計算 | 建議 |
+| `STATS_CACHE_TTL` | 600 秒（只用於 Cache API 項目回收；新鮮度由 `stats_rev` 版本鍵保證） | 建議 |
+| **檔案** | | |
+| `IMAGE_TYPES` | jpg、png、webp、heic | 功能清單 D-15（研究：jpg、bmp、tif、png） |
+| `IMAGE_MAX_BYTES` | 10 MB | 功能清單 D-15 |
+| `AUDIO_TYPES` / `MAX` | mp3、wav / 20 MB（v2） | 研究（格式）＋建議（大小） |
+| `DOC_TYPES` / `MAX` | pdf（詳解、公告附件）/ 20 MB | 研究（pdf）＋建議（大小） |
+| `HOMEWORK_MAX_BYTES` | 100 MB / 檔，格式不限 | 研究 |
+| `HOMEWORK_LATE` | 逾期禁止上傳 | 功能清單 D-15 |
+| `ANNOUNCEMENT_ATTACH_MAX` | 5 個 / 公告 | 建議 |
+| `PENDING_UPLOAD_TTL` | 24 小時未 commit 刪除 | 建議 |
+| **匯出、通知、保存** | | |
+| `EXPORT_RETENTION_DAYS` | 7 天 | 建議 |
+| `HOMEWORK_ZIP_MAX` | 2 GB / 包，超過分卷（v2） | 建議 |
+| `CSV_ENCODING` | UTF-8 含 BOM | 功能清單（GRD 規則） |
+| `PUSH_TRIGGERS` | 新公告、點名開放、題目開放（v1.1） | 功能清單 D-18 |
+| `AUDIT_RETENTION_DAYS` | 365 天 | 建議 |
+| `QUEUE_DEDUPE_TTL` | 7 天 | 建議 |
+| `CRON_BATCH_LIMIT` | 200 筆 / 次 | 建議（UniBooks 有上限概念） |
+| `QUEUE_MAX_RETRIES` | 5，之後進 DLQ | 建議 |
+| `EMAIL_SEND_TIMEOUT` | 10 秒（超過視為暫時失敗重試） | UniBooks |
+
+---
+
+## 13. 檔案上傳（C-SYS-04，v1.1；M4 起實作）
+
+### 13.1 流程（承襲兩段式）
+
+```mermaid
+sequenceDiagram
+  participant C as Client
+  participant W as Worker
+  participant R2 as R2_FILES
+  participant D1
+  C->>W: POST /uploads {purpose, course_id, content_type, size, name}
+  W->>W: 檢查課程角色與 purpose 權限、size ≤ 上限、content_type 在白名單
+  W->>D1: INSERT files(status=pending, r2_key=伺服器產生)
+  W-->>C: {file_id, upload_url, upload_token(綁 user/file/content_type/max_bytes)}
+  C->>W: PUT /uploads/{fid}  Authorization: Upload <token>  (body 串流)
+  W->>W: readCapped(max_bytes)；sniff 魔術位元組（圖片/pdf/音檔）
+  W->>R2: put(key, stream, {onlyIf: If-None-Match *})
+  W->>D1: UPDATE files SET status=committed WHERE id=? AND status='pending'
+  W-->>C: 201 {file_id}
+  C->>W: 之後在作答/公告/作業 API 引用 file_id
+```
+
+- 作答圖片（S-LIVE-07）：只能引用 `owner_id = 自己`、`purpose='answer_image'`、`committed` 的檔案；DO 在接受答案時檢查。
+- 100 MB 作業檔：Workers 單一請求 body 上限依方案為 100 MB 以上（付費方案 100 MB／500 MB），`HOMEWORK_MAX_BYTES=100MB` 剛好在邊界；若需更大或要支援斷點續傳，改用 R2 multipart（A-13）。
+- `pending` 超過 24 小時由 cron 刪除；被覆蓋的作業舊檔標 `orphaned` 後刪除。
+
+### 13.2 sniff 規則
+
+| purpose | 允許型別 | 檢查 |
+|---|---|---|
+| item_media、option_media、answer_image | jpg、png、webp、heic | 魔術位元組必須與宣告 content_type 一致 |
+| explanation、announcement | pdf＋上述圖片 | 同上 |
+| assignment_submission、assignment_brief | 任意 | 不判型別；下載一律 `Content-Disposition: attachment` |
+
+- HEIC 在瀏覽器不能直接顯示：Flutter 端上傳前在原生平台轉成 JPEG（`image_picker` 的 `imageQuality` 參數即會轉檔）；Web 端只會產生 jpg/png。後端仍接受 HEIC 原檔以免轉檔失敗時無法交卷，教師端顯示時提供下載（A-14）。
+
+### 13.3 下載
+
+- `POST /uploads/{fid}/download-url` 驗證：檔案所屬課程的成員；`answer_image` 只有本人與 staff；匿名題的答案圖片不帶擁有者資訊。
+- 回 `GET /files/{fid}?t=<download token>`（5 分鐘），讓 `Image.network` 可直接載入。
+- 回應標頭：`Cache-Control: private, max-age=300`、`X-Content-Type-Options: nosniff`、`Content-Security-Policy: sandbox`。
+
+---
+
+## 14. 通知：Queues、FCM、Email
+
+### 14.1 Email（`EMAIL_QUEUE` → 外部交易信 API，A-06）
+
+| 觸發 | 範本 | 功能 |
+|---|---|---|
+| 自行註冊 | 驗證信 | S-AUTH-01、T-AUTH-01 |
+| 匯入／單筆加入不存在的 email | 啟用連結 | D-13、T-ROS-01/02 |
+| 邀請 TA（不存在的 email） | 啟用連結 | T-AUTH-02 |
+| 忘記密碼 | 重設連結 | C-AUTH-04 |
+| 教師開通完成 | 通知信 | T-AUTH-01 |
+
+**供應商**：承襲 UniBooks 的模式，由 Queue consumer 以 `fetch` 呼叫外部交易信 HTTP API。供應商不綁定，`services/notify/emailProvider.ts` 定義轉接器介面 `send(rendered): Promise<void>`，預設實作 `mailjet.ts`（`POST https://api.mailjet.com/v3.1/send`，Basic auth＝`EMAIL_API_KEY:EMAIL_API_SECRET`；`EMAIL_SANDBOX=1` 時帶 `SandboxMode: true`）。換供應商只換轉接器與 `EMAIL_PROVIDER`，secret 名稱不變。
+
+- 訊息格式：`{dedupe_key, template, to_user_id, locale, params}`。訊息本身**不帶 email 與連結 token**（避免 PII 與 bearer 連結停留在佇列）；consumer 查 user email，並在寄送前才產生／取出一次性連結（`one_time_tokens` 只存 SHA-256，原始 token 由 consumer 產生後放入信件並寫入雜湊）。
+- **去重**：至少一次投遞 → consumer 先查 `queue_dedupe`（key＝`dedupe_key`，無則 message id）；已存在 → ack 不寄。寄送**成功後**才 `INSERT OR IGNORE` 記錄（承襲 UniBooks `email_sent` 順序：寧可極少數重複，也不在寄送失敗時把訊息標成已寄）。dedupe 讀寫失敗只記警告，不阻擋寄送。
+- **重試分類**（承襲）：逾時（`EMAIL_SEND_TIMEOUT` 10 秒）、5xx、`401/403`（金鑰設定錯誤，修好後可成功）、`408`、`429` → `message.retry()`（退避，`max_retries` 5 後進 DLQ）；其他 4xx（例如無效地址）為**永久失敗** → 直接 ack，寫 `audit_events`（`mail.rejected`，只記 user id 與狀態碼）並在教師端「啟用信狀態」顯示失敗。
+- 收件者不存在、已停權或已啟用（啟用信）→ ack 不寄。
+- **日誌**：只記 template、user id、HTTP 狀態碼與 request id；**絕不記錄** email 地址、信件內容、連結或 token；供應商的錯誤 body 可能回顯地址，一律不記。金鑰未設定（local）→ 只記「未設定，未寄出」。
+- 匯入 500 人時，producer 以 `sendBatch`（每批 ≤ 100 則）入列；consumer `max_batch_size` 25，逐則呼叫 API（Mailjet 單次可帶多則，但逐則才能精確分類重試與去重）。
+
+### 14.2 推播（`PUSH_QUEUE` → FCM HTTP v1，v1.1 C-FBK-01）
+
+- 觸發（D-18）：新公告（T-FBK-01）、點名開放（T-ATT-03/04/09）、題目開放（T-LIVE-01）。題目與點名開放時，**已在線（WS 連線中）的使用者不推**，由 DO 提供在線名單排除。
+- consumer 以 Service Account 簽 JWT 換取 OAuth token（快取於 KV 50 分鐘），每則 FCM 請求一個 device token；`UNREGISTERED` / `INVALID_ARGUMENT` 時刪除該 token。
+- 推播內容不含答案、成績；只含課程名稱與標題，App 開啟後再以 API 取資料。
+- 使用者可於 `notify_prefs_json` 關閉各類推播（S-AUTH-02）。
+- Web 不做推播（A-15）。
+
+### 14.3 去重與重試
+
+- 所有 consumer：`max_batch_size` 25、`max_retries` 5、DLQ；處理前查 `queue_dedupe`，處理成功後記錄。
+- dedupe key 範例：`push:announce:<nid>:<uid>`、`mail:activate:<uid>:<token_id>`。
+
+---
+
+## 15. 匯出（CSV / Excel）
+
+| 匯出類型（kind） | 內容 | 格式 | 功能 |
+|---|---|---|---|
+| `attendance` | 每生一列，歷次點名狀態與準時／遲到／未到／請假次數 | CSV（MVP）、xlsx（v1.1） | T-ATT-07 |
+| `grade_summary` | 每生一列：出席率、作答率、答對率（D-08：不算加權總成績） | CSV、xlsx | T-GRD-04、T-GRD-05、T-GRD-06 |
+| `activity_result` | 單題所有學生回答（匿名題不含身分） | CSV、xlsx | T-LIVE-12 |
+| `exam_scores` | 每生總分與各題得分 | CSV、xlsx | T-EXAM-06 |
+| `peer_result` | 互評平均、排名、評論（可隱藏評分者） | xlsx | T-PEER-05（v2） |
+| `roster_groups` | 分組名單 | CSV | T-ROS-11（v2） |
+| `homework_zip` | 全班作業打包 | zip | T-HW-02（v2） |
+
+**流程**：`POST /courses/{cid}/exports` → 寫 `export_jobs(queued)` → `EXPORT_QUEUE` → consumer：以 cursor 分批讀 D1（每批 500 列）→ 串流寫入 R2 multipart → `done`。匯出只讀 D1，**只納入 `closed` 的活動與點名單**；單一活動匯出（T-LIVE-12）在結算完成前回 409 `live.errSettling`，課程層匯出在檔頭註明「進行中的活動未納入」。匯出不需要觸發任何轉存。前端在「下載紀錄」（T-GRD-07）輪詢狀態。小型匯出（< 2,000 列 CSV）可同步產生直接回傳（A-12）。
+
+**格式規則**
+- 依學生編號（`seat_no`）排序（GRD 規則）。
+- CSV：UTF-8 含 BOM、CRLF、RFC 4180 引號。
+- xlsx：以 `fflate` 串流壓縮自行產生 SpreadsheetML（inline string，不用 sharedStrings），避免載入大型函式庫超出 Worker 體積與記憶體（A-16）。
+- 公式注入防護：開頭為 `= + - @ \t \r` 的字串前置 `'`。
+- 檔名：`<課程名>_<類型>_<YYYYMMDD-HHmm>.csv`，以 RFC 5987 `filename*` 編碼中文。
+- 匯出寫 audit（誰、哪門課、哪種資料）。
+
+---
+
+## 16. Flutter 前端架構（UniCou-App）
+
+### 16.1 平台、建置與 App Worker 部署（A-05）
+
+- 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器）。桌面原生（macOS/Windows）不在範圍。
+- Web 由 `UniCou-App` repo 自己部署成獨立的 **App Worker**（只有 Static Assets，4.2），不放進 API Worker。
+- 環境以 `--dart-define-from-file=env/<env>.json` 注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
+
+**兩種掛載模式**（`tool/build_web.sh --mode root|route --prefix /app --env <env>`）
+
+| | 根模式 | route 模式（前綴預設 `/app`，可設定） |
+|---|---|---|
+| 使用時機 | W 階段（`unicou-app.<acct>.workers.dev/`）、local | D 階段（`<domain>/app/*`） |
+| `flutter build web` | `--base-href /` | `--base-href /app/`（前綴＋結尾斜線） |
+| 資產目錄 `build/site/` | `index.html`、`main.dart.js`…直接在根 | 全部放在 `build/site/app/`；另把同一份 `index.html` 複製到 `build/site/index.html` |
+| SPA fallback | `not_found_handling: single-page-application` 對未命中的導覽請求回 `/index.html` | 同一設定回 `/index.html`（即複製的那份，內含 `<base href="/app/">`，因此後續資產請求都走 `/app/...` 並命中） |
+| `/app` 與網域根 | — | `/app` 由 `html_handling: auto-trailing-slash` 轉到 `/app/`（因 `app/index.html` 存在）；網域根 `/` 由 zone Redirect Rule 302 到 `/app/` |
+| `_headers` | `/*` 套用 7.1 的 CSP（W 階段 API origin） | `/*` 套用 7.1 的 CSP（D 階段） |
+
+**為何選「資產放在前綴路徑下」而不是「Worker 剝掉前綴」**：Workers Route 不改寫路徑，`<domain>/app/main.dart.js` 進到 App Worker 時路徑仍是 `/app/main.dart.js`。把資產實際放在 `build/site/app/` 讓 Static Assets 直接命中，**不需要任何 Worker 程式**（不設 `run_worker_first`，靜態檔請求不計 Worker 呼叫、沒有自寫路徑處理的錯誤面），`_headers` 也照常生效。剝前綴需要 `run_worker_first: true` 與自寫 `fetch` 轉送 `env.ASSETS.fetch`，每個靜態檔都要跑 Worker，換來的只是少一份 `index.html` 複本，不划算。
+- 驗證：`smoke/route-mode.spec.ts`（D 階段）與 M0-F07 的完成條件檢查深層連結 `/app/courses/x` 回傳的 HTML 含 `<base href="/app/">`、`/app/main.dart.js` 回 200。
+- 建置命令：`flutter build web --wasm --no-web-resources-cdn --base-href <base> --dart-define-from-file=env/<env>.json`；`tool/build_web.sh` 依模式搬移產物、產生 `_headers`。
+- App Worker 不需要任何 secret；它與 API Worker 完全獨立部署與回滾（18.2）。
+
+### 16.2 狀態管理：Riverpod（A-17，已定）
+
+| 選項 | 評估 |
+|---|---|
+| **Riverpod（採用，搭配 riverpod_generator）** | `AsyncValue` 天然對應 loading／error／data 三態，符合本專案每個畫面都要四種 UI 狀態的要求；provider 可在測試中 override（API、時鐘、LiveSocket），widget test 不需 mock 整棵樹；`family` 以 courseId／activityId 參數化，切換課程自動釋放；不依賴 BuildContext，WebSocket 事件可直接更新 provider。 |
+| Bloc | 事件／狀態分離清楚，但每個功能需 event、state、bloc 三組類別，CRUD 畫面多時樣板碼過量。 |
+| Provider + ChangeNotifier | 簡單，但缺乏非同步狀態與參數化 provider，即時資料容易產生不一致。 |
+
+**慣例**
+- Repository（`data/`）回傳 `Future<T>` 或 `Stream<T>`，錯誤一律轉成 `AppError`。
+- 畫面狀態用 `@riverpod class XxxController extends _$XxxController`（`AsyncNotifier`）。
+- 即時資料：`liveCourseProvider(courseId)` 訂閱 `LiveSocket`，把 WS 事件 reduce 成 `LiveState`（不可變，freezed）。
+- 模型：`freezed` + `json_serializable`，欄位 snake_case 對應。
+
+### 16.3 目錄結構
+
+```
+UniCou-App/
+├─ lib/
+│  ├─ main.dart  app.dart
+│  ├─ core/
+│  │  ├─ config/          # env、/config 取得的政策值
+│  │  ├─ network/         # api_client.dart（dio）、interceptors/、token_store*.dart
+│  │  ├─ realtime/        # live_socket.dart、live_protocol.dart（訊息型別）
+│  │  ├─ errors/          # app_error.dart、error_code_mapper.dart
+│  │  ├─ layout/          # breakpoints.dart、adaptive_scaffold.dart、list_detail.dart
+│  │  ├─ routing/         # router.dart、guards.dart、routes.dart
+│  │  └─ platform/        # geolocation、image picker、secure storage 的平台抽象
+│  ├─ features/
+│  │  ├─ auth/ courses/ roster/ attendance/ activities/ live/
+│  │  ├─ exam/ peer/ grading/ stats/ exports/ announcements/ assignments/ settings/ admin/
+│  │  └─ <feature>/{data, domain, application, presentation}
+│  ├─ shared/widgets/     # AsyncView、EmptyView、ErrorView、ConfirmDialog、ProjectorText…
+│  └─ l10n/               # app_zh_TW.arb（主）、app_en.arb（C-AUTH-05，v1.1）
+├─ test/                  # unit、widget、golden（三種斷點）
+├─ integration_test/
+├─ web/                   # index.html 模板（base href 由 --base-href 注入）
+├─ wrangler.jsonc         # App Worker：只有 assets；env staging／staging-domain／production／production-domain
+└─ tool/check_error_codes.dart  build_web.sh（根／route 模式、_headers）
+```
+
+主要套件：`flutter_riverpod`、`riverpod_annotation`、`go_router`、`dio`、`freezed`、`json_serializable`、`flutter_secure_storage`、`web_socket_channel`、`geolocator`、`image_picker`、`file_picker`、`fl_chart`、`intl`、`flutter_localizations`、`connectivity_plus`、`uuid`、`firebase_messaging`（v1.1，僅原生）、Turnstile 元件（A-09）。
+
+### 16.4 路由（go_router）
+
+```
+/login  /register  /activate  /reset-password  /verify-email
+/courses                                   課程列表（S-CRS-02）
+/courses/join                              輸入加課碼（S-CRS-01）
+/courses/:cid                              課程首頁（依課程角色切換 staff / student 殼）
+  ├─ /live                                 學生即時作答頁（S-LIVE-*）／教師即時控制台（T-LIVE-*）
+  ├─ /live/projector                       投影模式（T-LIVE-09，全螢幕）
+  ├─ /activities  /activities/new  /activities/:aid  /activities/:aid/edit  /activities/:aid/review
+  ├─ /attendance  /attendance/:atid  /attendance/:atid/projector
+  ├─ /roster  /roster/import  /groups  /tas
+  ├─ /stats  /exports
+  ├─ /announcements  /assignments  /assignments/:hid
+  └─ /settings
+/me  /me/password  /me/notifications
+/admin/users  /admin/audit
+```
+
+- `redirect` 守衛：未登入 → `/login?from=`；課程角色不符 → `/courses`；全域 `ta` 帳號進學生頁 → 導回（C-AUTH-03）。
+- 課程角色由 `courseRoleProvider(cid)`（`GET /courses/{cid}` 回傳的 `my_role`）提供；後端仍會檢查，前端守衛只為體驗。
+- 使用 `StatefulShellRoute` 讓課程內分頁保留各自的捲動與狀態。
+- Web 使用 path URL strategy（`usePathUrlStrategy()`），路由相對於 `<base href>`（route 模式下 `/app/courses/x` 對應 go_router 的 `/courses/x`）；Static Assets 的 SPA fallback 處理深層連結（16.1）。
+
+### 16.5 Adaptive layout 斷點（C-SYS-02）
+
+依 Material 3 window size class：
+
+| 類別 | 寬度 | 典型裝置 | 導覽 | 版面 |
+|---|---|---|---|---|
+| compact | < 600 dp | 手機 | 底部 NavigationBar（課程內分頁） | 單欄；清單 → 推入詳情頁 |
+| medium | 600～839 dp | 直向平板、小視窗 | NavigationRail | 單欄加寬；表單兩欄 |
+| expanded | 840～1199 dp | 橫向平板、筆電 | NavigationRail（展開標籤） | list-detail 雙欄（例：點名清單 ＋ 學生詳情；題庫 ＋ 編輯器） |
+| large | ≥ 1200 dp | 桌面瀏覽器、教室電腦 | 常駐 NavigationDrawer | 三欄：導覽 ＋ 清單 ＋ 詳情；即時控制台可並排「圖表＋名單＋控制」 |
+
+- 斷點只在 `core/layout/breakpoints.dart` 定義；畫面以 `AdaptiveScaffold` 與 `LayoutBuilder` 取得類別，不在個別畫面寫死數字。
+- **投影模式**（T-LIVE-09、SYS 規則）：不論斷點，使用放大字級（`textScaler` × 1.6）、高對比主題、無 hover 依賴、按鈕最小 56 dp。
+- 學生作答主要在 compact；送出按鈕固定在底部安全區，避免鍵盤遮擋。
+- 支援系統字級放大到 200% 不破版（golden test 檢查）。
+
+### 16.6 API client 與 token 處理
+
+```
+dio
+ ├─ RequestIdInterceptor     每請求產生 UUIDv7 → X-Request-Id
+ ├─ IdempotencyInterceptor   對標記 idempotent 的請求附 Idempotency-Key（由呼叫端產生並在重試時沿用）
+ ├─ AuthInterceptor          native／web_bearer：附 Bearer；web cookie 模式：不附，Web adapter 設 withCredentials=true（跨 origin 時 cookie 才會送出）
+ ├─ RefreshInterceptor       401 auth.errTokenExpired → 單飛（single-flight）refresh → 重送原請求一次
+ └─ ErrorInterceptor         DioException → AppError(code, requestId, retryAfter)
+```
+
+- `TokenStore` 介面兩種實作，以條件 import 切換：
+  - `WebTokenStore`（cookie 模式）：不存任何 token。同源（D 階段）時以 `uc_session`／`uc_access` 提示 cookie 判斷登入與是否先 refresh；跨 origin（W 階段）讀不到 API 主機的 cookie，改為啟動時直接 `GET /api/v1/me`，並以 login／refresh 回應的 `access_expires_at` 排程主動 refresh。兩種情況都以 401 單飛 refresh 作為最後防線。
+  - `MemoryTokenStore`（bearer 後備，6.8.4）：access 與 refresh 只在記憶體，頁面重新整理即清空並導向登入。
+  - `NativeTokenStore`：access 只放記憶體；refresh 存 `flutter_secure_storage`（iOS `first_unlock_this_device`、Android `encryptedSharedPreferences`）；另存 `device_id`。
+- 登入 body 帶 `client: kIsWeb ? (webAuthMode == bearer ? "web_bearer" : "web") : "native"`；`webAuthMode` 由 `/api/v1/config` 取得（後端 `WEB_AUTH_MODE`）。
+- `API_BASE` 與目前頁面不同 origin 時，dio 走 CORS；所有自訂標頭（`Idempotency-Key`、`X-Request-Id`）都已在後端預檢允許清單內（6.8.2）。
+- refresh 單飛：同時多個 401 只發一次 refresh，其餘等待結果；refresh 失敗（`auth.errSessionRevoked`）→ 清除 token、導回登入並顯示「已在其他裝置登出或工作階段失效」。
+- 原生 App 啟動：有 refresh → 先 refresh 再進首頁；Web 啟動：同源且無 `uc_session` → 直接顯示登入；其餘情況 `GET /me`（401 → 登入）。
+- 原生 App 不設 cookie jar，避免與 Bearer 混用（後端也會在有 Bearer 時忽略 cookie）。
+
+### 16.7 WebSocket 重連
+
+- `LiveSocket(courseId)`：狀態 `idle → connecting → open → reconnecting → closed`，以 `StreamController<LiveEvent>` 對外。
+- 連線：先 `POST /api/v1/courses/{cid}/live/ticket`，再以 `WebSocketChannel.connect(uri, protocols: ['unicou.v1', 'ticket.$jwt'])`（Web 與原生同一 API）；`uri` 由 `API_BASE` 推導（16.1），永遠在 `/api/v1` 下。
+- 重連策略、seq 補送、輪詢後援見 10.8；`AppLifecycleState.resumed` 與 `connectivity_plus` 連線恢復時立即重連並送 `hello{last_seq}`。
+- 時鐘偏移：每則訊息 `ts` 與本機時間差取中位數，倒數顯示用 `server_now = local_now + offset`（C-SYS-03）。
+- 原生 App 進入背景超過 30 秒主動斷線（省電，iOS 也會中斷），回前景時重連並取 snapshot。
+
+### 16.8 離線與錯誤處理
+
+- **不支援離線作答／簽到**：作答與簽到依賴伺服器時間（C-SYS-03），離線時按鈕停用並顯示「目前離線」。
+- **送出重試**：作答、交卷、簽到在呼叫端先產生 Idempotency-Key 並保存於 provider 狀態；網路錯誤或 5xx 時自動重試 3 次（1、2、4 秒），使用者手動重試也沿用同一 key；倒數結束後不再重試，顯示「未於時限內送出」。
+- 交卷草稿（S-EXAM-01）：每題作答變更時存本機（原生 secure storage 之外的一般儲存，Web `localStorage`，以 activityId 為 key，不含其他使用者資料），重整或閃退後恢復；交卷成功即清除。
+- 唯讀資料（課程列表、題庫）只做記憶體快取（Riverpod `keepAlive` + 5 分鐘），不做持久化離線快取（A-18 之外不擴充）。
+- 429：讀 `retryAfter` 顯示倒數並暫停該操作。
+- 503 `common.errUnavailable`：不登出，顯示「服務暫時無法使用」並允許重試。
+
+### 16.9 i18n 與錯誤碼翻譯
+
+- `flutter gen-l10n`，主語系 `zh_TW`，v1.1 加 `en`（C-AUTH-05）。
+- 後端錯誤碼 `attendance.errClosed` → ARB key `err_attendance_errClosed`（`.` 轉 `_`，前綴 `err_`），由 `ErrorCodeMapper` 查表；未知碼顯示通用訊息並附 request_id。
+- 後端 `scripts/export-error-codes.ts` 產生 `error-codes.json`（隨 `/error-codes` 提供，也作為 CI artifact）；前端 CI 的 `tool/check_error_codes.dart` 比對 ARB，缺任何一個翻譯即失敗。
+- zod issue message 也是 i18n key，`fields` 內的值同樣映射到表單欄位錯誤。
+
+### 16.10 主要畫面 UI 狀態
+
+| 畫面（功能 ID） | loading | empty | error | success |
+|---|---|---|---|---|
+| 登入（C-AUTH-01） | 按鈕轉圈、表單停用 | — | 欄位錯誤；`auth.errInvalidCredentials`；429 倒數；Turnstile 失敗重試 | 依角色導向課程列表 |
+| 啟用帳號（D-13） | 驗證連結中骨架 | — | 連結過期 → 「重寄啟用信」按鈕 | 設定密碼後自動登入 |
+| 課程列表（S-CRS-02） | 卡片骨架 3 張 | 學生：「輸入加課碼加入課程」；教師：「建立第一門課」 | 重試按鈕＋request_id | 卡片／expanded 以上為表格 |
+| 加入課程（S-CRS-01） | 送出中 | — | 碼錯誤、已停用、失敗過多（429） | 進入課程首頁 |
+| 名單（T-ROS-03） | 表格骨架 | 「匯入名單」「單筆加入」兩個入口 | 重試 | 依編號排序、可搜尋、cursor 無限捲動 |
+| 名單匯入（T-ROS-02） | 解析中進度 | 檔案無資料列 | 逐列錯誤標示（格式、重複學號） | 預覽摘要（新建／既有／錯誤）→ 確認 → 完成數 |
+| 點名控制台（T-ATT-02～08） | 名單骨架 | 未建點名單：「開始點名」 | 開放失敗、GPS 定位失敗（教師端）、WS 中斷橫幅 | 倒數、準時／遲到／未到計數即時更新；疑似場外標橘色；expanded 以上顯示地圖 |
+| 學生簽到（S-ATT-01/02） | 取得定位中、送出中 | 目前無開放點名 | 未授權定位（引導至設定）、已關閉、碼錯誤、離線 | 顯示「準時／遲到」與伺服器時間；疑似場外提示「已送出，教師將確認」 |
+| 題庫（T-QST-01） | 清單骨架 | 「新增題目」「快問快答」 | 重試 | 依章節分組，顯示狀態徽章 |
+| 出題編輯器（T-QST-02～11） | 載入題目 | — | 欄位驗證、`rev` 衝突（「題目已被其他人修改，重新載入」） | 儲存成功提示；可直接播放 |
+| 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：「選擇題目播放」 | WS 中斷橫幅（顯示後援輪詢）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
+| 投影模式（T-LIVE-09） | 大字「連線中」 | 「等待題目」 | 小型角落提示，不遮擋 | 大字圖表；姓名預設隱藏（D-21） |
+| 學生作答（S-LIVE-01～08） | 題目載入、送出中（按鈕鎖定防連點） | 「目前沒有進行中的題目」 | 已關閉、時間到、已作答不可修改、上傳失敗重試 | 「已作答」狀態；開放修改時可再編輯；公布後顯示正解（S-LIVE-09） |
+| 檢討頁（T-LIVE-11） | 圖表骨架 | 無人作答 | 重試 | 分布圖、作答名單（匿名去識別）、開放式回答牆 |
+| 計分考卷作答（S-EXAM-01） | 題目載入 | — | 時間到自動交卷失敗 → 保留草稿並重試 | 交卷確認頁、得分（公布後，S-EXAM-02） |
+| 批改（T-EXAM-05） | 逐題載入 | 無問答題需批改 | 分數超過配分、`rev` 衝突 | 進度條（已批／總數） |
+| 統計（T-GRD-01～04） | 表格骨架 | 尚無活動或點名 | 重試；大型課程 202「計算中」 | 表格＋排序；可匯出 |
+| 匯出與下載紀錄（T-GRD-05～07） | 建立中 | 尚無匯出紀錄 | 失敗原因（error_code） | 狀態輪詢 queued → done，下載按鈕 |
+| 公告（T-FBK-01、S-FBK-01） | 清單骨架 | 「尚無公告」 | 附件下載失敗重試 | 依時間排序、附件下載 |
+| 作業（T-HW-01、S-HW-01） | 清單骨架 | 「尚無作業」 | 檔案過大、逾期、上傳中斷 | 學生：已繳時間與檔名、可重傳；教師：繳交清單 |
+| 設定（C-AUTH-02、S-AUTH-02） | — | — | 舊密碼錯誤、近期登入要求 → 重新登入 | 儲存提示 |
+
+共用元件：`AsyncView<T>(value, data:, empty:, error:)` 統一四態；`ErrorView` 顯示翻譯後訊息、重試按鈕、可複製的 request_id。
+
+---
+
+## 17. 測試策略
+
+### 17.1 後端
+
+| 層級 | 工具 | 範圍 |
+|---|---|---|
+| 單元 | vitest（Node 環境） | `lib/`、DO `policies/` 純函式：遲到分類、計分（全對／獨立計分、小數）、GPS 距離、動態碼、cursor、CSV 公式注入、作答接受規則 |
+| 整合 | `@cloudflare/vitest-pool-workers` | `app.request(path, init, env)` 打真實路由；`applyD1Migrations` 於 setup；D1、KV、R2、DO、Queue 皆為 Miniflare 實體 |
+| DO | `runInDurableObject`、`runDurableObjectAlarm` | 結束觸發（手動、倒數、硬上限、課堂結束、課程刪除）、closing 寬限邊界、封存、分批轉存與 cursor 續傳、驗證與 mismatch 重跑、status outbox、purge、alarm 多工、hibernation 後計數重建、重啟恢復、idempotency |
+| 部署後 smoke | Playwright（`smoke/`，Chromium／WebKit／Firefox） | W 階段 same-site cookie（6.8.3）、真實登入 refresh、D 階段 route 模式深層連結 |
+| 權限矩陣 | 表格驅動 | 每條路由 × {匿名、student、課程 student、ta、owner、他課 owner、admin}，期望狀態碼表與路由表同步（缺列即失敗） |
+| 合約 | zod schema 快照 | 回應形狀變更需同步更新前端 |
+| 壓力 | k6（`loadtest/`） | 見 17.4 |
+
+**必測情境（節錄）**
+- Refresh：正常旋轉、60 秒內重放回同一對、超過寬限重放作廢 family、web／native 通道互換被拒、D1 故障回 503。
+- Cookie 與 Bearer 共存：同時帶兩者以 Bearer 為準；cookie 請求缺 Origin 被 sameOriginGuard 擋；`client=web` 無 Origin 被拒。
+- CORS／Origin：`APP_ORIGINS` 為空時 `OPTIONS` 404 且無任何 `Access-Control-*`；白名單 origin 得到精確的 `Allow-Origin`、`Vary: Origin`、credentials；非白名單（含同 site 的其他 `*.workers.dev` 主機、`null`、尾端多斜線、大小寫變體、`http://`）不得到 CORS 標頭且寫入被 403；`Sec-Fetch-Site: same-site` 但 Origin 不在白名單被擋；錯誤回應也帶 CORS 標頭；WS upgrade 的 Origin 用同一份白名單；啟動檢查拒絕含 `*` 的 `APP_ORIGINS`；兩個 `uc_rt` cookie 被拒。
+- Idempotency：同 key 同 body 回相同結果且只寫一次；同 key 不同 body 422；不同 key 依 allow_revise 判定。
+- 並發：300 個並行 `submitAnswer` 後 DO 計數 = 300、開放期間 D1 `responses` 筆數 = 0；結算後 D1 筆數 = 300、`status='closed'`、`response_count=300`。
+- 結算：每個 chunk 後注入 DO 重啟仍收斂；D1 故障時退避、進入 `flush_failed`、恢復後 `closed`；人為讓 D1 筆數不符時驗證語句不生效並從頭重跑；重複 `close` 與倒數同時到期只結算一次；再次開放後未修改的答案保留批改、修改的答案清除批改；sweeper 對卡住的單位呼叫 `settle()` 且從不直接寫狀態；讀取路由在 `flushing → closed` 切換瞬間兩邊都回完整資料。
+- 時間：假時鐘驗證準時／遲到邊界（`=` 邊界屬準時）、倒數到期自動關閉、寬限 1.5 秒。
+- 匿名：匿名題的 `/responses`、匯出、WS 推送皆不含 user_id／姓名。
+- 統計快取：學生 A 的 `/me/stats` 不會被學生 B 讀到（鍵含 user id）；未授權請求不觸及 `caches.default`；`stats_rev` 遞增後讀到新值；回應對瀏覽器為 `private, no-store`。
+- 上傳：sniff 不符拒絕、超過大小 413、token 重放 409、他人檔案不可引用。
+- 測試設定承襲：`ENVIRONMENT=test`、測試專用 `SECRET_KEY`、限流略過（另有專門測限流的測試開啟）、`testTimeout` 30 秒、queue `maxBatchTimeout: 1`。
+
+### 17.2 前端
+
+| 層級 | 範圍 |
+|---|---|
+| 單元 | `ErrorCodeMapper`、`LiveState` reducer（事件序列 → 狀態）、退避計算、時鐘偏移、refresh 單飛 |
+| Widget | 每個主要畫面的四態（以 provider override 注入 loading／empty／error／data） |
+| Golden | 三個斷點（390、800、1280 寬）× 主要畫面；字級 200% |
+| 整合（integration_test） | 以 staging 或本機 `wrangler dev` 跑：登入 → 加課 → 簽到 → 作答 → 教師看到計數 |
+| i18n 檢查 | `dart run tool/check_error_codes.dart` |
+
+### 17.3 端到端（跨 repo）
+
+- staging 部署後，CI 以 Flutter Web build 跑 integration_test（Chrome headless）一條「一堂課」主流程（MVP 定義）。
+
+### 17.4 壓力測試（M3 驗收）
+
+- k6：300 VU 各自登入（預先建立測試帳號）、建立 WS、等待 `activity.opened`、在 10 秒視窗內隨機送出。
+- 指標：送出 p95 < 400 ms、p99 < 1 s；錯誤率 0（429 也算失敗）；結算後 D1 `response_count` = 300；倒數結束到 `activity.settled` < 5 s；staff 收到 300 計數延遲 < 1.5 s；DO CPU 時間。
+- 另跑「20 個課程同時結束」與「300 人 × 50 題考卷結束」，記錄轉存期間其他課程 D1 查詢的 p95（10.9）。
+- 同樣跑點名：300 人 30 秒內簽到。
+
+---
+
+## 18. CI/CD
+
+兩個 Worker、兩個 repo、兩條獨立部署管線。部署階段以 repo 變數 `DEPLOY_PHASE`（`workersdev` | `domain`）選 wrangler env：`workersdev` → `--env <stage>`；`domain` → `--env <stage>-domain`（4.4）。兩個 repo 的 `DEPLOY_PHASE` 必須一致（切換時先 API 後 App）。
+
+### 18.1 後端（UniCou → API Worker `unicou-api`，GitHub Actions）
+
+```
+on: push(main), pull_request, tag(v*)
+concurrency: 同 ref 取消舊 run；每個 job timeout 15 分（承襲）
+
+job check:
+  npm ci
+  npm run lint            # ESLint（新增）
+  npm run typecheck       # tsc --noEmit
+  npm run format:check    # prettier
+  npm test                # vitest-pool-workers
+  npm run error-codes:check   # error-codes.json 與程式碼一致（新增）
+  npx wrangler deploy --dry-run --outdir dist --env staging
+  npx wrangler deploy --dry-run --outdir dist --env staging-domain      # 兩個階段的設定都必須可建置
+
+job deploy-staging (main, needs check):
+  ENV = DEPLOY_PHASE == domain ? staging-domain : staging
+  npx wrangler d1 migrations apply DB --remote --env $ENV
+  npx wrangler deploy --env $ENV
+  smoke：curl -f $API_URL/api/v1/health
+  smoke（W 階段）：npx playwright test smoke/cross-origin.spec.ts（APP_URL、API_URL 指向 staging 的兩個 workers.dev 主機）
+  smoke（D 階段）：npx playwright test smoke/route-mode.spec.ts
+  E2E（17.3）
+
+job deploy-production (tag v*, needs check, environment: production 需人工核准):
+  同上（--env production 或 production-domain）；先 migrate 再 deploy（migration 必須向後相容，承襲）；只跑 /health 與不寫入資料的 smoke
+```
+
+- `npm run check` = `lint && typecheck && format:check && test`，本機與 CI 同一入口；開發計劃的完成條件以此為準。
+- 機密以 GitHub Environments 保存 `CLOUDFLARE_API_TOKEN`；Worker secrets（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）用 `wrangler secret put --env <env>` 預先設定，不在 CI 中傳遞。`<stage>` 與 `<stage>-domain` 指向同一個 Worker，secret 只需設一次。
+- 每個 env 的 vars 寫在 `wrangler.jsonc`（`API_ORIGIN`、`APP_URL`、`APP_ORIGINS`、`WEB_AUTH_MODE`、`SMOKE_ENABLED`）；`production*` 的 `SMOKE_ENABLED` 必為 `0`，CI 以 `node scripts/check-wrangler-envs.mjs` 檢查（白名單不得含 `*`、D 階段 `APP_ORIGINS` 除過渡期外為空）。
+- 回滾：`wrangler rollback --env <env>` 回上一版 API Worker；D1 migration 不回滾（因向後相容）。
+
+### 18.2 前端（UniCou-App → App Worker `unicou-app`）
+
+```
+job check:
+  flutter pub get
+  dart run build_runner build --delete-conflicting-outputs
+  dart format --set-exit-if-changed lib test
+  flutter analyze
+  flutter test
+  dart run tool/check_error_codes.dart --codes <後端 error-codes.json>
+  tool/build_web.sh --mode root  --env staging && npx wrangler deploy --dry-run --env staging
+  tool/build_web.sh --mode route --prefix /app --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
+
+job deploy-app-staging (main, needs check):
+  MODE = DEPLOY_PHASE == domain ? route : root
+  tool/build_web.sh --mode $MODE --env <對應 env>
+  npx wrangler deploy --env <對應 env>
+  smoke：curl -f $APP_URL/ | grep -q '<base href="<預期 base>">'；深層連結 $APP_URL/courses/x 同樣回 index.html
+
+job deploy-app-production (tag v*, environment: production 需人工核准):
+  同上（production／production-domain）
+
+job build-mobile (tag):
+  flutter build appbundle / flutter build ipa → 上傳內測軌道（A-19）；API_BASE 指向當時階段的 API origin
+```
+
+- App Worker 無 secret、無 binding（只有 assets），部署只需 `CLOUDFLARE_API_TOKEN`。
+- 前端錯誤碼檢查需要後端產物：後端 CI 把 `error-codes.json` 發布為 release asset，前端以固定版本下載。
+- 版本相容：App 與 API 各自部署，不再由後端釘選 Web build；後端 `/config` 的 `min_app_version` 管原生 App；API 只做相容新增，破壞性變更走 `/api/v2`。Web 新版需要新 API 時，先部署 API 再部署 App。
+- 回滾：`wrangler rollback --env <env>` 回上一版 App Worker，與 API 互不影響。
+
+---
+
+## 19. 可觀測性
+
+| 面向 | 做法 |
+|---|---|
+| Request ID | 每請求 `X-Request-Id`（第 7 章 #32）；寫入日誌、Sentry tag、錯誤 body、audit、DO RPC 參數 |
+| 結構化日誌 | 單行 JSON：`{ts, level, request_id, route, method, status, ms, user_id?, course_id?, code?}`；不記 body、token、座標、email |
+| Workers Logs / Traces | `observability.enabled`；head sampling：production 10%、staging 100%；錯誤 100% |
+| Analytics Engine `API_METRICS` | 每請求一點：blobs=[route, method, status_class, error_code]、doubles=[ms, d1_queries]、index=route |
+| Analytics Engine `LIVE_METRICS` | 每個轉存回合：rows、ms、attempts；每次結算：觸發種類、封存到 `closed` 的時間、是否進入 `flush_failed`；每分鐘：連線數（staff／student）、送出數、拒絕數（依 code） |
+| Sentry | 未處理例外、`flush_failed`、`live.flushMismatch`、`live.orphanUnit`、`live.statusLag`、Queue DLQ；`environment`、`release`（git sha） |
+| 健康檢查 | `/api/v1/health`：D1 `SELECT 1`、KV 讀、版本 |
+| 告警（建議） | 5xx 比例 > 1%（5 分鐘）；任何單位進入 `flush_failed`（`LIVE_FLUSH_FAILED_AFTER`）；sweeper 連續 3 次看到同一單位卡住；DLQ 有訊息；送出 p95 > 800 ms；登入失敗率突增；CORS 拒絕數突增 |
+| 前端 | 錯誤畫面顯示 request_id；原生 App 以 Sentry Flutter SDK 回報崩潰（不含 PII） |
+| 每日一致性檢查（cron） | 抽查 `closed` 活動的 D1 實際筆數＝`response_count`；開放超過 `LIVE_HARD_CAP` 仍未結算的單位（sweeper 應已處理，出現即告警）；`pending` 孤兒檔案；結果寫 Sentry breadcrumb 與 AE |
+
+---
+
+## 20. 待決策
+
+> D-xx 為 `01-feature-list.md` 的產品待決策，本 SDD 一律依其建議預設設計，下表只補「技術優先級」與「設計上的落點」。A-xx 為本 SDD 新增的架構待決策。
+> 優先級：**P0** 開工前（M0／M1）必須確認，影響資料模型或安全；**P1** 對應里程碑開工前確認；**P2** 可延後，預設值可直接上線。**已決定**＝使用者已確認（2026-11-19），不再變動。
+
+### 20.1 產品待決策（D-xx）
+
+| 編號 | 項目 | 優先級 | 採用的預設值 | 設計落點 |
+|---|---|---|---|---|
+| D-13 | 預設密碼 | **P0（已採用）** | 不沿用預設密碼；匯入／新增帳號寄一次性啟用連結，首次登入設密碼 | 6.7、`one_time_tokens`、14.1 |
+| D-03 | GPS 判定 | **已決定** | 教師座標為圓心；半徑預設 100 m，教師可逐張調整（50～500 m，建議值）；超出仍可簽到但標「疑似場外」，人工確認 | 10.12、`attendance_sessions.radius_m`、`ATT_GPS_RADIUS_*`、9.2 點名端點 |
+| D-12 | 學號與帳號 | **已決定** | email 為登入帳號；學號存於每門課的 `course_members.student_no`，加入課程時綁定 | 8.3 course_members |
+| D-05 | 匿名對教師可見 | **已決定** | 匿名作答者對任何人都不顯示：後端保留 user_id，但沒有任何 API、匯出或 WS 推送揭露；序列化層去識別 | 7 #37、10.7、12.2、15 |
+| D-14 | 分組快照 | **已決定** | 播放（開放）時快照分組，之後異動不影響 | `activity_group_snapshots` |
+| D-09 | 點名時窗預設 | **已決定** | 準時 3 分、遲到 5 分（教師可調） | 政策值表 |
+| D-10 | 加課碼格式 | **已決定** | 6 碼大寫英數排除 0/O/1/I，無效期，可重設／停用 | `courses.join_code` |
+| D-16 | 統計更新時機 | **已決定** | 即時計算（只納入已結算的活動與點名）＋CDN Cache API 版本鍵快取（`courses.stats_rev`），不做夜間批次 | 10.6、12.2、12.3 |
+| D-02 | 問答字數上限 | **已決定** | 1,000 字，前後端一致驗證 | `TEXT_ANSWER_MAX_CHARS` |
+| D-21 | 投影是否顯示姓名 | P1 | 預設不顯示，教師手動切換 | `activities.show_names` |
+| D-11 | 助教帳號格式 | P1 | v1.1；email 登入，不造 `ta_` 帳號 | 6.6、T-AUTH-02 端點 |
+| D-15 | 檔案格式與大小 | P1 | 圖片 jpg/png/webp/heic 10 MB；作業 100 MB；逾期禁止上傳 | 13.2、政策值表 |
+| D-18 | 推播觸發範圍 | P1 | v1.1：新公告、點名開放、題目開放（在線者不推） | 14.2 |
+| D-19 | 學生歷史紀錄／免登入 | P1 | 歷史紀錄預設開；免登入作答不做 | `courses.student_history_enabled` |
+| D-20 | 快問快答與題型邊界 | P1 | 快問快答 v1.1；不計分問卷＝題組問答 | `activities.kind` |
+| D-06 | 多選計分 | P1 | 全對才給分；v1.1 可選獨立計分，不倒扣 | `settings_json.multi_scoring` |
+| D-01 | 互評分數上限 | P1 | 1～30，預設 10 | `peer_criteria` CHECK |
+| D-08 | 學期總成績加權 | P2 | 不計算，只輸出原始統計 | 15 |
+| D-04 | 搶答 | P2 | 不納入，v2 候選 | 8.3 v2 預留 |
+| D-07 | 作答監控閾值 | P2 | 離開 > 5 秒記可疑，只記錄，v2 | WS `monitor.event` 預留 |
+| D-17 | 回饋貼圖 | P2 | 四種，v2 | 8.3 v2 預留 |
+
+### 20.2 架構待決策（A-xx）
+
+| 編號 | 項目 | 優先級 | 預設值（本 SDD 採用） | 備註 |
+|---|---|---|---|---|
+| A-01 | 認證通道 | 已定 | Web HttpOnly Cookie＋sameOriginGuard（W 階段加 CORS 白名單）；原生 Bearer＋secure storage | 6.1、6.2、6.8 |
+| A-02 | DO 切分粒度 | **已決定** | 每門課一個 CourseLive DO，「一堂課」為 DO 內的 class_session | 10.1 |
+| A-03 | DO 寫入策略 | **已決定** | 開放期間作答與簽到只存 DO SQLite（回應前已耐久，無週期性批次）；結束後 `closing → flushing → closed`，分批冪等轉存 D1、驗證筆數與 rev 總和才標 `closed`；`flush_failed` 退避重試；cron sweeper 補推 | 10.3、11.1、11.2 |
+| A-05 | Web 部署 | **已決定** | Flutter Web 是 `UniCou-App` repo 自行部署的獨立 App Worker（只有 Static Assets）；支援根模式與 route 模式（前綴預設 `/app`，資產放在前綴路徑下）；API Worker 不含 Static Assets | 4.2、4.4、16.1、18.2 |
+| A-06 | 寄信服務 | **已決定** | 外部交易信 API 經 `EMAIL_QUEUE` 呼叫（承襲 UniBooks 模式）；預設範例 Mailjet；secret `EMAIL_API_KEY`／`EMAIL_API_SECRET`；無寄信 binding | 14.1；供應商最終選擇見 A-24 |
+| A-07 | 教師帳號開通 | **已決定** | 自行註冊時勾選「我是教師」→ `teacher_status=pending`，admin 核准後改 `role=teacher` | T-AUTH-01 |
+| A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、App `/app/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
+| A-20 | W 階段 Web 認證模式 | **P0（M0 驗證）** | `WEB_AUTH_MODE=cookie`，依賴 `workers.dev` 在 PSL 的 same-site 假設；M0-B12 smoke 失敗則改 `bearer` 後備（記憶體 token、重新整理需重新登入） | 6.8.3、6.8.4、R-18 |
+| A-21 | App 掛載前綴 | P2 | route 模式、前綴 `/app`；可改根模式（App 掛 `<domain>/*`） | 16.1；改前綴只需改建置參數與 route |
+| A-22 | W → D 過渡期 | P1 | 30 天：API 保留 `workers_dev: true`，`APP_ORIGINS` 暫留舊 App origin；期滿移除並提高 `min_app_version` | 4.1、R-21 |
+| A-23 | 不限時活動的硬上限與課堂結束規則 | P1 | `LIVE_HARD_CAP` 12 小時；課堂結束只關閉 `question`／`quick`；課堂開始滿 12 小時自動結束 | 10.3.2 |
+| A-24 | 交易信供應商 | P0（M1 前） | Mailjet（與 UniBooks 相同，轉接器可替換） | 需確認寄件網域 SPF／DKIM／DMARC 與校園信箱送達率（R-09） |
+| A-04 | 動態點名碼 | P1 | 後端實作，點名單選項 `code_required` 預設關；UI 是否露出由產品確認 | 原系統無此功能（ATT 規則），屬技術需求 |
+| A-09 | 原生 App 的 Turnstile | P1 | 以 WebView 元件載入 Turnstile 取得 token；失敗時不放行（fail closed） | 若 App 審查或體驗有問題，備案為原生改用更嚴的 DO 限流 |
+| A-10 | 同課程同時開放的點名單 | P1 | 最多 1 張（partial unique index，含結算中） | 研究：同日多堂各自建立，但未說同時開放 |
+| A-19 | App 發佈管道 | P1 | TestFlight／Play 內測軌道，正式上架時程另定 | |
+| A-11 | 啟用連結 token 位置 | P2 | 放 URL fragment（`#token=`），不進伺服器日誌 | |
+| A-12 | 統計與匯出同步／非同步門檻 | P2 | 作答 < 50,000 筆同步；匯出 < 2,000 列 CSV 同步，其餘 Queue | |
+| A-13 | 作業大檔上傳 | P2 | 單請求 100 MB；有需要再改 R2 multipart | |
+| A-14 | HEIC 處理 | P2 | 原生端轉 JPEG；後端仍接受 HEIC 原檔 | |
+| A-15 | Web 推播 | P2 | 不做 | D-18 未要求 Web |
+| A-16 | xlsx 產生方式 | P2 | 自寫串流 SpreadsheetML＋fflate | 體積與記憶體考量 |
+| A-17 | 前端狀態管理 | 已定 | Riverpod | 16.2 |
+| A-18 | 前端離線快取 | P2 | 只做記憶體快取與交卷草稿 | 16.8 |
+
+---
+
+## 21. 風險
+
+| 編號 | 風險 | 可能性／影響 | 緩解 |
+|---|---|---|---|
+| R-01 | 校園 NAT：數百名學生共用一個出口 IP，per-IP 限流與 WAF 規則誤擋 | 高／高 | 第 1 層額度調高；`/responses`、`/check-in` 在 WAF 層以路徑豁免 IP 限制、改以 per-user 控管；壓測時模擬單一 IP |
+| R-02 | DO 單執行緒成為熱點（大班、同時考卷＋快問） | 中／高 | 規模估算留 3 倍以上餘裕；`ROSTER_MAX=500`；壓測驗證；必要時把考卷移到獨立 DO（`exam:<aid>`） |
+| R-03 | 活動結束後 D1 長時間無法完成轉存（D1 故障或配額），結果停在結算中 | 低／中 | 結算完成前讀取由 DO 回答；退避重試永不停止；`flush_failed` 告警；`closed` 只由驗證語句寫入；DO 副本在 `closed` 前絕不清除；sweeper 每分鐘補推；批改與匯出在結算完成前回 409 並在 UI 顯示「結算中」 |
+| R-04 | D1 單庫容量（10 GB）與寫入吞吐；下課整點多門課同時結算造成寫入尖峰 | 中／中 | 作答 JSON 精簡；轉存分 chunk、每回合讓出、封存後隨機抖動（10.9）；DO 端資料 `closed` 後 24 小時清除；audit 保留 365 天；壓測量測其他課程查詢 p95；必要時依學期拆庫 |
+| R-05 | GPS 偽造、代簽 | 高／中 | 只標記不拒絕、人工確認（D-03）；可選動態點名碼（A-04）；記錄 device_id 供事後查核；文件明示 GPS 非唯一依據 |
+| R-06 | 用戶端時鐘偏差、網路延遲造成「明明在時間內卻被拒」 | 中／中 | 伺服器時間為準；1.5 秒寬限；前端以 ts 校正顯示倒數；建議倒數最後 1 分鐘提醒送出（LIVE 規則） |
+| R-07 | 行動裝置背景時 WebSocket 被系統中斷，錯過題目 | 高／中 | 回前景即重連取 snapshot；v1.1 推播題目開放（D-18）；REST 輪詢後援 |
+| R-08 | Flutter Web 首次載入體積大（wasm＋引擎約數 MB），教室 Wi-Fi 擁塞 | 中／中 | 資產帶 hash 長期快取；字型子集化；延遲載入（deferred import）教師端大型畫面；學生端建議使用原生 App |
+| R-09 | 寄信送達率（外部交易信供應商額度、學校信箱過濾）與供應商故障 | 中／高 | A-24 選定供應商並完成 SPF／DKIM／DMARC；轉接器可換供應商；Queue 重試＋DLQ；永久失敗寫 audit；教師端可看「啟用信狀態」並重寄 |
+| R-10 | FCM 是唯一非 Cloudflare 依賴，憑證或配額出問題 | 低／中 | 推播只是輔助，即時資訊以 WS 為主；DLQ 與告警 |
+| R-11 | Turnstile 在原生 App 內嵌 WebView 的相容性與審查 | 中／中 | A-09 備案；登入另有 DO 失敗限流 |
+| R-12 | 跨 repo 版本不同步（App Worker 與 API Worker 獨立部署，Web 新版先於 API 上線） | 中／中 | API 只做相容新增、破壞性變更走 `/api/v2`；部署順序先 API 後 App；staging E2E 在兩者部署後執行；App 讀 `/config` 的 API 版本，不符時提示重新整理 |
+| R-13 | 匯出／打包超出 Worker CPU 與記憶體 | 中／中 | Queue consumer、分批讀取、串流寫 R2 multipart；`HOMEWORK_ZIP_MAX` 分卷 |
+| R-14 | 個人資料保護（學號、姓名、座標、作答） | 中／高 | 最小化日誌；座標保留期限；匿名去識別；R2 全私有；audit 匯出行為；保存期限政策需與學校確認 |
+| R-15 | 匿名承諾被誤解（後端仍保留 user_id） | 中／中 | D-05 預設寫入使用者說明；admin 也無查詢介面；資料庫直接存取權限限縮 |
+| R-16 | UniBooks 設計搬移時沿用了舊 HKDF info 或 cookie 名稱，造成跨專案 token 互通 | 低／高 | info 與 cookie 名稱寫入測試斷言（`unicou/v1/`、`uc_`）；兩專案禁止共用 `SECRET_KEY` |
+| R-17 | 結算流程的邊界錯誤：DO 在轉存中重啟、cursor 與 D1 不一致、重複關閉、結算中再次開放、DO 儲存遺失 | 中／高 | 轉存冪等（rev 條件 upsert、batch 交易、cursor 只在成功後前進）；驗證語句同時比對筆數與 rev 總和；`closeActivity` 冪等；結算中拒絕再次開放、刪除、清除紀錄；`closed` 後再次開放一律從 D1 hydrate；sweeper 收養孤兒單位；以 `runDurableObjectAlarm` 注入每一步重啟的測試（17.1）；DO 儲存遺失屬平台級殘餘風險 |
+| R-18 | W 階段 same-site 假設不成立（`workers.dev` 的 PSL 列法與預期不同，或瀏覽器政策改變），cookie 在跨 origin `fetch` 中不送出 | 中／中 | M0-B12 在三種瀏覽器引擎執行 smoke；失敗即切 `WEB_AUTH_MODE=bearer`（A-20），代價是重新整理需重新登入與較大的 XSS 影響；D 階段同源不受影響 |
+| R-19 | Cache API 為 per-colo 且無全域清除，舊統計在其他 colo 殘留 | 中／低 | 不依賴清除：版本鍵含 D1 `stats_rev`，版本一變舊鍵即不可達；TTL 只回收空間；讀取前一律先讀 `stats_rev` 與授權 |
+| R-20 | W 階段同帳號下的其他 `*.<acct>.workers.dev` Worker（例如 UniBooks）與 UniCou 同 site：可發 same-site 請求或以 `Domain=<acct>.workers.dev` 植入 cookie | 低／中 | sameOriginGuard 對 `same-site` 只接受 `APP_ORIGINS`；CORS 精確白名單；access cookie 用 `__Host-`（不能被覆寫）；收到多個 `uc_rt` 即拒絕；同帳號 workers.dev 不部署不受信任的程式；D 階段改為同源後消失 |
+| R-21 | W → D 切換時 cookie 為 host-only，Web 使用者需重新登入；已發佈的原生 App 仍指向 workers.dev | 高／低 | 過渡期保留 API `workers_dev` 與舊 App origin（A-22）；以 `min_app_version` 推動更新；切換排在學期間空檔並事先公告 |
+
+---
+
+> 功能 ID 與 D-xx 編號以 `docs/01-feature-list.md` 為準。若該文件更新編號或優先級，本 SDD 的 API 表與待決策表需同步修訂。
