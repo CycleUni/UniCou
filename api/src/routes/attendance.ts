@@ -2,6 +2,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
+import { viewerEdgeCache } from '../middleware/cache';
 import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit } from '../middleware/rateLimit';
@@ -61,10 +62,14 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     validate('json', createAttendanceBody),
     async (c) => c.json(await createAttendance(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
-  .get('/:cid/attendance/summary', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
-    c.header('Cache-Control', 'private, no-store');
-    return c.json(await attendanceSummary(c.env, getCourse(c).courseId));
-  })
+  .get(
+    '/:cid/attendance/summary',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    viewerEdgeCache('attendance-summary'),
+    async (c) => c.json(await attendanceSummary(c.env, getCourse(c).courseId)),
+  )
   .get(
     '/:cid/attendance/export',
     requireAuth(),

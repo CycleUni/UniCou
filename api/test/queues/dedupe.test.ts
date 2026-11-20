@@ -47,8 +47,8 @@ describe('cleanup job', () => {
     await env.DB.batch(stmts);
     await env.DB.prepare(`INSERT INTO queue_dedupe (key, created_at) VALUES ('fresh', ?)`).bind(Date.now()).run();
 
-    expect(await cleanup(env)).toEqual({ queueDedupe: POLICY.CRON_BATCH_LIMIT, backlog: true });
-    expect(await cleanup(env)).toEqual({ queueDedupe: 5, backlog: false });
+    expect(await cleanup(env)).toMatchObject({ queueDedupe: POLICY.CRON_BATCH_LIMIT, backlog: true });
+    expect(await cleanup(env)).toMatchObject({ queueDedupe: 5, backlog: false });
     expect(await alreadyProcessed(env, 'fresh')).toBe(true);
   });
 });

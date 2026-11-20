@@ -383,7 +383,98 @@ export const responses = sqliteTable('responses', {
   rev: integer('rev').notNull().default(1),
 });
 
+// ── 匯出、檔案、作業（0004～0006）─────────────────────────
+export const exportJobs = sqliteTable('export_jobs', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  kind: text('kind', {
+    enum: ['grade_summary', 'attendance', 'activity_result', 'exam_scores', 'peer_result', 'roster_groups', 'homework_zip'],
+  }).notNull(),
+  format: text('format', { enum: ['csv', 'xlsx', 'zip'] }).notNull(),
+  paramsJson: text('params_json').notNull().default('{}'),
+  status: text('status', { enum: ['queued', 'running', 'done', 'failed', 'expired'] })
+    .notNull()
+    .default('queued'),
+  r2Key: text('r2_key'),
+  fileName: text('file_name'),
+  rowCount: integer('row_count'),
+  errorCode: text('error_code'),
+  attempts: integer('attempts').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+  finishedAt: integer('finished_at'),
+  expiresAt: integer('expires_at'),
+});
+
+export const FILE_PURPOSES = [
+  'item_media',
+  'option_media',
+  'answer_image',
+  'announcement',
+  'assignment_submission',
+  'assignment_brief',
+  'explanation',
+] as const;
+
+export const files = sqliteTable('files', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull(),
+  courseId: text('course_id'),
+  purpose: text('purpose', { enum: FILE_PURPOSES }).notNull(),
+  r2Key: text('r2_key').notNull().unique(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  originalName: text('original_name'),
+  status: text('status', { enum: ['pending', 'committed', 'orphaned'] })
+    .notNull()
+    .default('pending'),
+  createdAt: integer('created_at').notNull(),
+  committedAt: integer('committed_at'),
+});
+
+export const attachments = sqliteTable(
+  'attachments',
+  {
+    ownerType: text('owner_type', { enum: ['announcement', 'assignment'] }).notNull(),
+    ownerId: text('owner_id').notNull(),
+    fileId: text('file_id').notNull(),
+    sort: integer('sort').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.ownerType, t.ownerId, t.fileId] })],
+);
+
+export const assignments = sqliteTable('assignments', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  dueAt: integer('due_at'),
+  status: text('status', { enum: ['draft', 'published', 'closed'] })
+    .notNull()
+    .default('draft'),
+  rev: integer('rev').notNull().default(0),
+  createdBy: text('created_by').notNull(),
+  ...timestamps,
+});
+
+export const assignmentSubmissions = sqliteTable(
+  'assignment_submissions',
+  {
+    assignmentId: text('assignment_id').notNull(),
+    userId: text('user_id').notNull(),
+    fileId: text('file_id').notNull(),
+    submittedAt: integer('submitted_at').notNull(),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
+);
+
 export const allTables = {
+  exportJobs,
+  files,
+  attachments,
+  assignments,
+  assignmentSubmissions,
   activities,
   activityItems,
   itemOptions,

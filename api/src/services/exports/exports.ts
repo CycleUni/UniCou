@@ -1,0 +1,237 @@
+/**
+ * Export jobs (T-ATT-07, T-GRD-05/06, T-LIVE-12; SDD §15). Request → export_jobs(queued) → EXPORT_QUEUE →
+ * consumer streams rows into R2 (multipart) → done (7-day expiry) → download through the API only.
+ * Status transitions are conditional UPDATEs, which also make redelivered queue messages harmless.
+ */
+import type { Env } from '../../env';
+import { csvCell } from '../../lib/csv';
+import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { log } from '../../lib/log';
+import { POLICY } from '../../lib/policy';
+import { R2MultipartWriter } from '../../lib/r2Multipart';
+import { DAY, now } from '../../lib/time';
+import { XlsxWriter } from '../../lib/xlsx';
+import { viewerCacheKey } from '../../middleware/cache';
+import { audit, auditStmt, type RequestMeta } from '../admin/audit';
+import { computeStatsRoute } from '../stats/stats';
+import { assertActivityExportable, KIND_LABEL, rowsFor, type ExportKind } from './generators';
+
+export interface ExportRow {
+  id: string;
+  course_id: string;
+  requested_by: string;
+  kind: ExportKind;
+  format: 'csv' | 'xlsx';
+  params_json: string;
+  status: 'queued' | 'running' | 'done' | 'failed' | 'expired';
+  r2_key: string | null;
+  file_name: string | null;
+  row_count: number | null;
+  error_code: string | null;
+  attempts: number;
+  created_at: number;
+  finished_at: number | null;
+  expires_at: number | null;
+}
+
+export const toExportJson = (r: ExportRow) => ({
+  id: r.id,
+  kind: r.kind,
+  format: r.format,
+  params: JSON.parse(r.params_json) as unknown,
+  status: r.status,
+  file_name: r.file_name,
+  row_count: r.row_count,
+  error_code: r.error_code,
+  created_at: r.created_at,
+  finished_at: r.finished_at,
+  expires_at: r.expires_at,
+});
+
+function stamp(ms: number): string {
+  const d = new Date(ms + 8 * 3_600_000).toISOString();
+  return `${d.slice(0, 10).replace(/-/g, '')}-${d.slice(11, 16).replace(':', '')}`;
+}
+
+/** `<課程名>_<類型>_<YYYYMMDD-HHmm>.<ext>` (Taipei time). Path separators and control chars removed. */
+export function exportFileName(courseTitle: string, kind: ExportKind, format: string, at: number): string {
+  // eslint-disable-next-line no-control-regex
+  const safe = courseTitle.replace(/[\\/:*?"<>|\u0000-\u001f]/g, '_').slice(0, 60);
+  return `${safe}_${KIND_LABEL[kind]}_${stamp(at)}.${format}`;
+}
+
+/** RFC 6266 / 5987: ASCII fallback plus UTF-8 `filename*`. */
+export function contentDisposition(name: string): string {
+  const ascii = name.replace(/[^\x20-\x7e]/g, '_').replace(/["\\]/g, '_');
+  return `attachment; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(name)}`;
+}
+
+// ── request / list / download ───────────────────────────
+export async function requestExport(
+  env: Env,
+  courseId: string,
+  actorId: string,
+  input: { kind: ExportKind; format: 'csv' | 'xlsx'; params: { activity_id?: string | undefined } },
+  meta: RequestMeta,
+) {
+  if (input.kind === 'activity_result') await assertActivityExportable(env, courseId, input.params.activity_id);
+  const id = uuidv7();
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, params_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(id, courseId, actorId, input.kind, input.format, JSON.stringify(input.params), t),
+    auditStmt(env, {
+      actorId,
+      courseId,
+      action: 'export.request',
+      targetType: 'export',
+      targetId: id,
+      details: { kind: input.kind, format: input.format },
+      ...meta,
+    }),
+  ]);
+  await env.EXPORT_QUEUE.send({ type: 'export', job_id: id }, { contentType: 'json' });
+  const row = await env.DB.prepare(`SELECT * FROM export_jobs WHERE id = ?`).bind(id).first<ExportRow>();
+  if (row === null) throw new AppError('common.errInternal');
+  return toExportJson(row);
+}
+
+export async function listExports(
+  env: Env,
+  courseId: string,
+  q: { cursor?: Cursor | undefined; limit: number },
+): Promise<Page<ReturnType<typeof toExportJson>>> {
+  const { results } = await env.DB.prepare(
+    `SELECT * FROM export_jobs WHERE course_id = ?1 ${q.cursor ? 'AND (created_at < ?3 OR (created_at = ?3 AND id < ?4))' : ''} ORDER BY created_at DESC, id DESC LIMIT ?2`,
+  )
+    .bind(courseId, q.limit + 1, ...(q.cursor ? [q.cursor.k, q.cursor.id] : []))
+    .all<ExportRow>();
+  return toPage(results, q.limit, (r) => r.created_at, toExportJson);
+}
+
+export async function exportCourseId(env: Env, id: string): Promise<string | null> {
+  return (
+    (await env.DB.prepare(`SELECT course_id FROM export_jobs WHERE id = ?`).bind(id).first<{ course_id: string }>())?.course_id ?? null
+  );
+}
+
+export async function downloadExport(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<Response> {
+  const job = await env.DB.prepare(`SELECT * FROM export_jobs WHERE id = ?`).bind(id).first<ExportRow>();
+  if (job === null) throw new AppError('common.errNotFound');
+  if (job.status === 'expired' || (job.expires_at !== null && job.expires_at <= now())) throw new AppError('export.errExpired');
+  if (job.status !== 'done' || job.r2_key === null) throw new AppError('export.errNotReady');
+  const obj = await env.R2_EXPORTS.get(job.r2_key);
+  if (obj === null) throw new AppError('export.errExpired');
+  await audit(env, { actorId, courseId: job.course_id, action: 'export.download', targetType: 'export', targetId: id, ...meta });
+  return new Response(obj.body, {
+    headers: {
+      'Content-Type':
+        job.format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8',
+      'Content-Disposition': contentDisposition(job.file_name ?? `export.${job.format}`),
+      'Cache-Control': 'private, no-store',
+    },
+  });
+}
+
+// ── consumer ────────────────────────────────────────────
+async function generate(env: Env, job: ExportRow, writer: R2MultipartWriter): Promise<number> {
+  const params = JSON.parse(job.params_json) as { activity_id?: string };
+  let rows = 0;
+  if (job.format === 'csv') {
+    await writer.write(new TextEncoder().encode('\uFEFF'));
+    for await (const batch of rowsFor(env, job.course_id, job.kind, params)) {
+      rows += batch.length;
+      if (batch.length > 0) await writer.write(new TextEncoder().encode(batch.map((r) => r.map(csvCell).join(',')).join('\r\n') + '\r\n'));
+    }
+    return rows;
+  }
+  const x = new XlsxWriter();
+  for await (const batch of rowsFor(env, job.course_id, job.kind, params)) {
+    rows += batch.length;
+    x.addRows(batch);
+    for (const chunk of x.drain()) await writer.write(chunk);
+  }
+  x.finish();
+  for (const chunk of x.drain()) await writer.write(chunk);
+  return rows;
+}
+
+export async function processExport(env: Env, jobId: string, attempt: number): Promise<'done' | 'skip' | 'retry'> {
+  const t = now();
+  const claimed = await env.DB.prepare(
+    `UPDATE export_jobs SET status = 'running', attempts = attempts + 1 WHERE id = ? AND status IN ('queued', 'running') RETURNING *`,
+  )
+    .bind(jobId)
+    .first<ExportRow>();
+  if (claimed === null) return 'skip'; // done / failed / expired already: redelivery is a no-op
+  const course = await env.DB.prepare(`SELECT title FROM courses WHERE id = ?`).bind(claimed.course_id).first<{ title: string }>();
+  const key = `exports/${claimed.course_id}/${jobId}.${claimed.format}`;
+  const writer = new R2MultipartWriter(
+    env.R2_EXPORTS,
+    key,
+    claimed.format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8',
+  );
+  try {
+    const rows = await generate(env, claimed, writer);
+    await writer.finish();
+    await env.DB.prepare(
+      `UPDATE export_jobs SET status = 'done', r2_key = ?, file_name = ?, row_count = ?, finished_at = ?, expires_at = ? WHERE id = ? AND status = 'running'`,
+    )
+      .bind(
+        key,
+        exportFileName(course?.title ?? 'course', claimed.kind, claimed.format, t),
+        rows,
+        now(),
+        now() + POLICY.EXPORT_RETENTION_DAYS * DAY,
+        jobId,
+      )
+      .run();
+    return 'done';
+  } catch (e) {
+    await writer.abort();
+    const code = e instanceof AppError ? e.code : 'common.errInternal';
+    log('error', { msg: 'export.failed', job_id: jobId, attempt, code, err: e instanceof Error ? e.message : String(e) });
+    // Domain errors will not fix themselves; transient ones retry until QUEUE_MAX_RETRIES.
+    if (e instanceof AppError || attempt >= POLICY.QUEUE_MAX_RETRIES) {
+      await env.DB.prepare(`UPDATE export_jobs SET status = 'failed', error_code = ?, finished_at = ? WHERE id = ?`)
+        .bind(code, now(), jobId)
+        .run();
+      return 'done';
+    }
+    await env.DB.prepare(`UPDATE export_jobs SET status = 'queued' WHERE id = ? AND status = 'running'`).bind(jobId).run();
+    return 'retry';
+  }
+}
+
+/** Background stats (SDD §12.2 #6): compute and put under the same viewer cache key the route reads. */
+export async function enqueueStatsWarm(env: Env, m: { routeId: string; courseId: string; statsRev: number; url: string }): Promise<void> {
+  await env.EXPORT_QUEUE.send({ type: 'stats_warm', ...m }, { contentType: 'json' });
+}
+
+export async function processStatsWarm(env: Env, m: { routeId: string; courseId: string; statsRev: number; url: string }): Promise<void> {
+  const search = new URL(m.url).searchParams;
+  const body = await computeStatsRoute(env, m.routeId, m.courseId, search);
+  if (body === null) return;
+  const key = viewerCacheKey(m.routeId, m.courseId, m.statsRev, { staff: true, userId: '' }, search);
+  await caches.default.put(
+    key,
+    new Response(JSON.stringify(body), {
+      headers: { 'Content-Type': 'application/json', 'Cache-Control': `public, max-age=${POLICY.STATS_CACHE_TTL_SECONDS}` },
+    }),
+  );
+}
+
+/** Cleanup cron: done jobs past expiry → expired + delete the object (R2 lifecycle is the backstop). */
+export async function expireExports(env: Env): Promise<number> {
+  const { results } = await env.DB.prepare(`SELECT id, r2_key FROM export_jobs WHERE status = 'done' AND expires_at <= ? LIMIT ?`)
+    .bind(now(), POLICY.CRON_BATCH_LIMIT)
+    .all<{ id: string; r2_key: string }>();
+  for (const r of results) {
+    await env.R2_EXPORTS.delete(r.r2_key);
+    await env.DB.prepare(`UPDATE export_jobs SET status = 'expired' WHERE id = ? AND status = 'done'`).bind(r.id).run();
+  }
+  return results.length;
+}

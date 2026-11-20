@@ -66,6 +66,20 @@ export const ERROR_CODES = {
   'live.errInvalidAnswer': 400,
   'live.errExtendBeyondCap': 422,
   'live.errNotRevealed': 403,
+
+  'export.errNotReady': 409,
+  'export.errExpired': 410,
+
+  'upload.errTypeNotAllowed': 415,
+  'upload.errContentMismatch': 415,
+  'upload.errAlreadyUploaded': 409,
+  'upload.errTokenInvalid': 401,
+  'upload.errLengthRequired': 411,
+  'upload.errNotAvailable': 404,
+
+  'hw.errPastDue': 403,
+  'hw.errNotPublished': 409,
+  'hw.errFileInvalid': 400,
   'live.errTicketInvalid': 401,
 } as const satisfies Record<string, ContentfulStatusCode>;
 

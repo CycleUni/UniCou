@@ -43,6 +43,11 @@ const LABEL: Record<string, string> = { on_time: '準時', late: '遲到', absen
 
 /** One row per active student, one column per closed sheet (oldest first), then totals. UTF-8 BOM, formula-safe. */
 export async function attendanceCsv(env: Env, courseId: string): Promise<string> {
+  return toCsv(await attendanceRows(env, courseId));
+}
+
+/** Header + one row per active student (shared by the sync CSV and the export pipeline). */
+export async function attendanceRows(env: Env, courseId: string): Promise<unknown[][]> {
   const [sessionsRes, studentsRes, recordsRes] = await env.DB.batch([
     env.DB.prepare(
       `SELECT id, title FROM attendance_sessions WHERE course_id = ? AND status = 'closed' AND deleted_at IS NULL ORDER BY COALESCE(opened_at, created_at), id`,
@@ -73,5 +78,5 @@ export async function attendanceCsv(env: Env, courseId: string): Promise<string>
     });
     return [st.seat_no, st.student_no, st.display_name, st.email, ...cells, totals.on_time, totals.late, totals.absent, totals.leave];
   });
-  return toCsv([header, ...body]);
+  return [header, ...body];
 }

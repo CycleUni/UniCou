@@ -23,6 +23,7 @@
   "dependencies": {
     "@sentry/cloudflare": "^11.15.0",
     "drizzle-orm": "^0.45.4",
+    "fflate": "^0.8.3",
     "hono": "^4.13.19",
     "zod": "^4.6.7"
   },

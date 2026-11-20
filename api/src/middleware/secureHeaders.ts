@@ -26,6 +26,8 @@ const crossOrigin = honoSecureHeaders({ ...base, crossOriginResourcePolicy: 'cro
 export const FILES_PREFIX = '/api/v1/files/';
 
 export const secureHeaders = (): MiddlewareHandler<AppEnv> => async (c, next) => {
-  const bearerFiles = c.env.WEB_AUTH_MODE === 'bearer' && c.req.path.startsWith(FILES_PREFIX);
-  return (bearerFiles ? crossOrigin : sameSite)(c, next);
+  const isFile = c.req.path.startsWith(FILES_PREFIX);
+  await (c.env.WEB_AUTH_MODE === 'bearer' && isFile ? crossOrigin : sameSite)(c, next);
+  // Private file bodies are user content: sandbox them (SDD §7 #20, §13.3) instead of the JSON API policy.
+  if (isFile && c.res.status === 200) c.res.headers.set('Content-Security-Policy', 'sandbox');
 };

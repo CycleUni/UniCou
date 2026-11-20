@@ -306,3 +306,39 @@ export async function d1Activity(id: string) {
     .bind(id)
     .first<Record<string, number | string | null>>();
 }
+
+/** Upload a small file through the real two-step flow; returns its id. */
+export async function uploadFile(
+  lc: { cid: string },
+  user: { id: string },
+  purpose: string,
+  bytes = new Uint8Array([0x50, 0x4b, 3, 4, 1]),
+  ct = 'application/zip',
+  name = 'hw.zip',
+): Promise<string> {
+  const { bearer } = await import('./fixtures');
+  const { app } = await import('../../src/app');
+  const { API, APP_ORIGIN, testEnv } = await import('./app');
+  const t = await (
+    await call('POST', '/uploads', {
+      body: { purpose, course_id: lc.cid, content_type: ct, size: bytes.byteLength, name },
+      headers: await bearer(user),
+    })
+  ).json<{ file_id: string; upload_token: string }>();
+  const res = await app.request(
+    `${API}/api/v1/uploads/${t.file_id}`,
+    {
+      method: 'PUT',
+      body: bytes,
+      headers: {
+        Authorization: `Upload ${t.upload_token}`,
+        'Content-Type': ct,
+        'Content-Length': String(bytes.byteLength),
+        Origin: APP_ORIGIN,
+      },
+    },
+    testEnv(),
+  );
+  if (res.status !== 201) throw new Error(`upload failed ${res.status} ${await res.text()}`);
+  return t.file_id;
+}

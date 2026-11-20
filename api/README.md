@@ -36,6 +36,8 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 - M3 完成 B01～B06：migration 0003（活動、題目、選項、分組快照、交卷、作答）、題庫 CRUD（單選／多選／問答、草稿與儲存、記名／匿名、編輯鎖、複製、刪除）、DO 活動生命週期（播放、倒數、硬上限、課堂結束、延長、公布正解、開放修改、closed 後再次開放並自 D1 hydrate）、作答經 DO（Idempotency-Key、接受規則、自動判對）、統計與讀取路由（live → DO、closed → D1）、匿名去識別與投影姓名。M3-B07 的 k6 腳本在 `loadtest/`（含 staging 種子腳本），尚未對 staging 執行。
 
+- M4 完成 B01～B08：版本鍵 Edge 快取統計層（`viewerEdgeCache`，學生鍵含 user id、對瀏覽器 `private, no-store`）、成績統計（個人／章節／總表，大型課程回 202 背景計算）、匯出框架（export_jobs、`EXPORT_QUEUE`、R2 multipart、CSV 與串流 xlsx、7 天過期）、兩段式上傳（sniff、單次寫入、download token、清理 cron）、作業（發布、截止、逾期禁止、重繳只留最後一筆）、權限矩陣與稽核補齊、上線前安全測試（`test/security/`）與 [上線檢查清單](docs/runbook-launch.md)。M4-B09（正式網域 D 階段切換）需要 A-08 的網域，尚未執行。
+
 前端 `UniCou-App` 尚未初始化（需要 Flutter）。
 
 ## 開發（後端）

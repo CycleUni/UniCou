@@ -1,0 +1,97 @@
+/** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2 作業; T-HW-01, S-HW-01). */
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import { pageQuery } from '../lib/cursor';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { noBody, validate } from '../middleware/validate';
+import { params, uuid } from '../schemas/common';
+import {
+  assignmentCourseId,
+  createAssignment,
+  deleteAssignment,
+  listAssignments,
+  listSubmissions,
+  submitAssignment,
+  updateAssignment,
+} from '../services/assignments/assignments';
+import { requestMeta } from './helpers';
+
+const title = z.string().trim().min(1, 'hw.validation.titleRequired').max(200);
+const body = z.string().max(10_000).default('');
+const dueAt = z.number().int().min(0).nullable().optional();
+const attachmentIds = z.array(uuid).max(5).optional();
+const createBody = z.object({
+  title,
+  body,
+  due_at: dueAt,
+  status: z.enum(['draft', 'published']).default('draft'),
+  attachment_ids: attachmentIds,
+});
+const updateBody = z
+  .object({
+    rev: z.number().int().min(0),
+    title: title.optional(),
+    body: z.string().max(10_000).optional(),
+    due_at: dueAt,
+    status: z.enum(['draft', 'published', 'closed']).optional(),
+    attachment_ids: attachmentIds,
+  })
+  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { message: 'common.validation.nothingToUpdate' });
+const hidParam = z.object({ hid: uuid });
+const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
+  requireCourseRole(roles, (c) => assignmentCourseId(c.env, c.req.param('hid') ?? ''));
+
+export const courseAssignmentRoutes = new Hono<AppEnv>()
+  .get('/:cid/assignments', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listAssignments(c.env, getCourse(c).courseId, { staff: isStaff(getCourse(c).role), userId: getAuth(c).userId }));
+  })
+  .post(
+    '/:cid/assignments',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('assignments', '30/min'),
+    validate('json', createBody),
+    async (c) => c.json(await createAssignment(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  );
+
+export const assignmentRoutes = new Hono<AppEnv>()
+  .patch(
+    '/:hid',
+    requireAuth(),
+    validate('param', hidParam),
+    byAssignment(STAFF),
+    platformRateLimit('assignments', '30/min'),
+    validate('json', updateBody),
+    async (c) => c.json(await updateAssignment(c.env, c.req.valid('param').hid, c.req.valid('json'))),
+  )
+  .delete(
+    '/:hid',
+    requireAuth(),
+    validate('param', hidParam),
+    byAssignment(STAFF),
+    platformRateLimit('assignments', '30/min'),
+    noBody(),
+    async (c) => {
+      await deleteAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+  .put(
+    '/:hid/my-submission',
+    requireAuth(),
+    validate('param', hidParam),
+    byAssignment(['student']),
+    platformRateLimit('hw-submit', '10/min'),
+    validate('json', z.object({ file_id: uuid })),
+    async (c) =>
+      c.json(await submitAssignment(c.env, c.req.valid('param').hid, getAuth(c).userId, c.req.valid('json').file_id, requestMeta(c))),
+  )
+  .get('/:hid/submissions', requireAuth(), validate('param', hidParam), byAssignment(STAFF), validate('query', pageQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listSubmissions(c.env, c.req.valid('param').hid, c.req.valid('query')));
+  });

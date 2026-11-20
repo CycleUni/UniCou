@@ -2,9 +2,13 @@
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
+import { expireExports } from '../services/exports/exports';
+import { cleanupFiles } from '../services/files/uploads';
 
 export interface CleanupReport {
   queueDedupe: number;
+  exportsExpired: number;
+  filesDeleted: number;
   /** True when the batch limit was hit and rows remain for the next run. */
   backlog: boolean;
 }
@@ -19,5 +23,11 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   if (keys.length > 0) {
     await env.DB.prepare(`DELETE FROM queue_dedupe WHERE key IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(keys)).run();
   }
-  return { queueDedupe: keys.length, backlog: results.length > POLICY.CRON_BATCH_LIMIT };
+  const files = await cleanupFiles(env);
+  return {
+    queueDedupe: keys.length,
+    exportsExpired: await expireExports(env),
+    filesDeleted: files.pending + files.orphaned,
+    backlog: results.length > POLICY.CRON_BATCH_LIMIT,
+  };
 }

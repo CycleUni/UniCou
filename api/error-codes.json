@@ -150,6 +150,26 @@
       "status": 409
     },
     {
+      "code": "export.errExpired",
+      "status": 410
+    },
+    {
+      "code": "export.errNotReady",
+      "status": 409
+    },
+    {
+      "code": "hw.errFileInvalid",
+      "status": 400
+    },
+    {
+      "code": "hw.errNotPublished",
+      "status": 409
+    },
+    {
+      "code": "hw.errPastDue",
+      "status": 403
+    },
+    {
       "code": "live.errAlreadyAnswered",
       "status": 409
     },
@@ -216,6 +236,30 @@
     {
       "code": "roster.errNotStudentAccount",
       "status": 409
+    },
+    {
+      "code": "upload.errAlreadyUploaded",
+      "status": 409
+    },
+    {
+      "code": "upload.errContentMismatch",
+      "status": 415
+    },
+    {
+      "code": "upload.errLengthRequired",
+      "status": 411
+    },
+    {
+      "code": "upload.errNotAvailable",
+      "status": 404
+    },
+    {
+      "code": "upload.errTokenInvalid",
+      "status": 401
+    },
+    {
+      "code": "upload.errTypeNotAllowed",
+      "status": 415
     }
   ]
 }

@@ -5,13 +5,14 @@
  */
 import type { Env } from '../env';
 import { handleEmailBatch } from './email';
+import { handleExportBatch } from './export';
 
 export type QueueHandler = (batch: MessageBatch, env: Env, ctx: ExecutionContext) => Promise<void>;
 
 export const QUEUE_HANDLERS: Record<'email' | 'push' | 'export', QueueHandler | undefined> = {
   email: (batch, env) => handleEmailBatch(batch, env),
   push: undefined,
-  export: undefined,
+  export: (batch, env) => handleExportBatch(batch, env),
 };
 
 /** `unicou-email`, `unicou-email-staging` → `email`; DLQs (`*-dlq`) are not consumed here. */

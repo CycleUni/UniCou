@@ -33,7 +33,11 @@ interface Fixture {
     | 'readyAid'
     | 'openAid'
     | 'itemId'
-    | 'optionId',
+    | 'optionId'
+    | 'staffFile'
+    | 'studentHwFile'
+    | 'hid'
+    | 'eid',
     string
   >;
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
@@ -52,6 +56,8 @@ interface Row {
   sheet?: 'open' | 'scheduled';
   /** Which activity :aid points to (default: the open one). */
   activity?: 'open' | 'ready';
+  /** :fid means an uploaded file (not a folder) on upload routes. */
+  file?: boolean;
   headers?: () => Record<string, string>;
 }
 
@@ -157,6 +163,35 @@ export const ROUTES: Row[] = [
   // students only after `revealed` → 403 live.errNotRevealed in this fixture
   { method: 'GET', path: '/api/v1/activities/:aid/stats', expect: staff },
   { method: 'GET', path: '/api/v1/activities/:aid/responses', expect: staff },
+  // statistics and exports (M4)
+  { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/stats/summary', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
+  { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
+  // uploads (M4)
+  {
+    method: 'POST',
+    path: '/api/v1/uploads',
+    expect: courseStudentOnly,
+    body: (f) => ({ purpose: 'answer_image', course_id: f.ids.cid, content_type: 'image/png', size: 10 }),
+  },
+  { method: 'PUT', path: '/api/v1/uploads/:fid', expect: 'pub' }, // upload-token authenticated; see test/routes/uploads.test.ts
+  { method: 'POST', path: '/api/v1/uploads/:fid/download-url', expect: member, file: true },
+  { method: 'GET', path: '/api/v1/files/:fid', expect: 'pub' }, // download-token authenticated
+  // assignments (M4)
+  { method: 'GET', path: '/api/v1/courses/:cid/assignments', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/assignments', expect: staff, body: () => ({ title: 'HW' }) },
+  { method: 'PATCH', path: '/api/v1/assignments/:hid', expect: staff, body: () => ({ rev: 0, title: 'HW2' }) },
+  { method: 'DELETE', path: '/api/v1/assignments/:hid', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/my-submission',
+    expect: courseStudentOnly,
+    body: (f) => ({ file_id: f.ids.studentHwFile }),
+  },
+  { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
   // admin
   { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
   {
@@ -254,6 +289,31 @@ async function fixture(): Promise<Fixture> {
   const ready = await createActivity(env, cid, users.owner.id, question, {});
   const live = await createActivity(env, cid, users.owner.id, question, {});
   await openActivity(env, live.id, {});
+  const fileRow = (owner: string, purpose: string) => {
+    const id = uuidv7();
+    return [
+      id,
+      env.DB.prepare(
+        `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, ?, ?, 'image/png', 1, 'committed', ?, ?)`,
+      ).bind(id, owner, cid, purpose, `c/${cid}/${purpose}/${id}`, t, t),
+    ] as const;
+  };
+  const [staffFile, staffFileStmt] = fileRow(users.owner.id, 'item_media');
+  const [studentHwFile, hwFileStmt] = fileRow(users.cstudent.id, 'assignment_submission');
+  const hid = uuidv7();
+  const eid = uuidv7();
+  const eKey = `exports/${cid}/${eid}.csv`;
+  await env.DB.batch([
+    staffFileStmt,
+    hwFileStmt,
+    env.DB.prepare(
+      `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
+    ).bind(hid, cid, users.owner.id, t, t),
+    env.DB.prepare(
+      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, file_name, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'csv', 'done', ?, 'x.csv', ?, ?)`,
+    ).bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
+  ]);
+  await env.R2_EXPORTS.put(eKey, 'a,b');
   return {
     ids: {
       cid,
@@ -267,6 +327,10 @@ async function fixture(): Promise<Fixture> {
       openAid: live.id,
       itemId: live.items[0]?.id ?? '',
       optionId: live.items[0]?.options[0]?.id ?? '',
+      staffFile,
+      studentHwFile,
+      hid,
+      eid,
     },
     users,
     joinCode,
@@ -278,7 +342,9 @@ function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
     .replace(':cid', f.ids.cid)
-    .replace(':fid', f.ids.fid)
+    .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
+    .replace(':hid', f.ids.hid)
+    .replace(':eid', f.ids.eid)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
     .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : f.ids.openAid)
