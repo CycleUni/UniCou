@@ -13,6 +13,7 @@ import { apiThrottle } from './middleware/rateLimit';
 import { observe } from './middleware/observe';
 import { requestId } from './middleware/requestId';
 import { secureHeaders } from './middleware/secureHeaders';
+import { activityRoutes, courseActivityRoutes } from './routes/activities';
 import { adminRoutes } from './routes/admin';
 import { attendanceRoutes, courseAttendanceRoutes } from './routes/attendance';
 import { liveRoutes } from './routes/live';
@@ -46,6 +47,8 @@ export function createApp(): Hono<AppEnv> {
   api.route('/courses', courseAttendanceRoutes);
   api.route('/attendance', attendanceRoutes);
   api.route('/courses', liveRoutes);
+  api.route('/courses', courseActivityRoutes);
+  api.route('/activities', activityRoutes);
   api.route('/folders', folderRoutes);
   app.route(API_PREFIX, api);
 

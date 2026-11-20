@@ -150,12 +150,52 @@
       "status": 409
     },
     {
+      "code": "live.errAlreadyAnswered",
+      "status": 409
+    },
+    {
       "code": "live.errBadMessage",
       "status": 400
     },
     {
+      "code": "live.errClosed",
+      "status": 409
+    },
+    {
+      "code": "live.errExtendBeyondCap",
+      "status": 422
+    },
+    {
+      "code": "live.errInvalidAnswer",
+      "status": 400
+    },
+    {
+      "code": "live.errNotEditable",
+      "status": 409
+    },
+    {
+      "code": "live.errNotOpenable",
+      "status": 409
+    },
+    {
+      "code": "live.errNotRevealed",
+      "status": 403
+    },
+    {
+      "code": "live.errSettling",
+      "status": 409
+    },
+    {
+      "code": "live.errStillOpen",
+      "status": 409
+    },
+    {
       "code": "live.errTicketInvalid",
       "status": 401
+    },
+    {
+      "code": "live.errTimeUp",
+      "status": 409
     },
     {
       "code": "roster.errCannotRemoveStaff",

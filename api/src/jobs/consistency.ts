@@ -16,7 +16,7 @@ export interface ConsistencyReport {
 
 export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
   const t = now();
-  const [closed, overdue] = await env.DB.batch([
+  const [closed, overdue, closedActs] = await env.DB.batch([
     env.DB.prepare(
       `SELECT s.id, s.record_count, (SELECT COUNT(*) FROM attendance_records r WHERE r.attendance_id = s.id AND r.rev >= 1) AS actual
          FROM attendance_sessions s WHERE s.status = 'closed' AND s.flushed_at >= ? AND s.mode <> 'manual' LIMIT ?`,
@@ -30,7 +30,10 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
       POLICY.CRON_BATCH_LIMIT,
     ),
   ]);
-  const rows = (closed?.results ?? []) as { id: string; record_count: number; actual: number }[];
+  const rows = [
+    ...((closed?.results ?? []) as { id: string; record_count: number; actual: number }[]),
+    ...((closedActs?.results ?? []) as { id: string; record_count: number; actual: number }[]),
+  ];
   const mismatches = rows.filter((r) => r.record_count !== r.actual).map((r) => r.id);
   const late = ((overdue?.results ?? []) as { id: string }[]).map((r) => r.id);
   for (const id of mismatches) console.error(JSON.stringify({ level: 'error', msg: 'live.consistencyMismatch', attendance_id: id }));

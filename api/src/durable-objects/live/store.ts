@@ -18,6 +18,7 @@ CREATE TABLE IF NOT EXISTS live_units (
   sealed_at INTEGER,
   sealed_count INTEGER,
   sealed_rev_sum INTEGER,
+  sealed_sub_count INTEGER,
   flush_step TEXT,
   flush_cursor INTEGER NOT NULL DEFAULT 0,
   flush_attempts INTEGER NOT NULL DEFAULT 0,
@@ -46,6 +47,39 @@ CREATE TABLE IF NOT EXISTS live_checkins (
   PRIMARY KEY (attendance_id, user_id)
 );
 CREATE INDEX IF NOT EXISTS ix_lc_lseq ON live_checkins (attendance_id, lseq);
+CREATE TABLE IF NOT EXISTS live_submissions (
+  activity_id TEXT NOT NULL,
+  run_no INTEGER NOT NULL,
+  respondent_key TEXT NOT NULL,
+  id TEXT NOT NULL,
+  lseq INTEGER NOT NULL,
+  user_id TEXT NOT NULL,
+  group_id TEXT,
+  status TEXT NOT NULL,
+  started_at INTEGER,
+  submitted_at INTEGER,
+  rev INTEGER NOT NULL,
+  PRIMARY KEY (activity_id, run_no, respondent_key)
+);
+CREATE INDEX IF NOT EXISTS ix_ls_lseq ON live_submissions (activity_id, lseq);
+CREATE TABLE IF NOT EXISTS live_answers (
+  item_id TEXT NOT NULL,
+  run_no INTEGER NOT NULL,
+  respondent_key TEXT NOT NULL,
+  activity_id TEXT NOT NULL,
+  id TEXT NOT NULL,
+  submission_id TEXT NOT NULL,
+  lseq INTEGER NOT NULL,
+  user_id TEXT NOT NULL,
+  group_id TEXT,
+  answer_json TEXT NOT NULL,
+  is_correct INTEGER,
+  submitted_at INTEGER NOT NULL,
+  rev INTEGER NOT NULL,
+  PRIMARY KEY (item_id, run_no, respondent_key)
+);
+CREATE INDEX IF NOT EXISTS ix_la_lseq ON live_answers (activity_id, lseq);
+CREATE INDEX IF NOT EXISTS ix_la_sub ON live_answers (activity_id, submitted_at, id);
 CREATE TABLE IF NOT EXISTS status_outbox (
   id INTEGER PRIMARY KEY AUTOINCREMENT,
   unit_id TEXT NOT NULL,
@@ -75,7 +109,7 @@ CREATE TABLE IF NOT EXISTS events (
 );
 `;
 
-export type UnitKind = 'attendance';
+export type UnitKind = 'attendance' | 'activity';
 export type LivePhase = 'open' | 'closing' | 'flushing' | 'flush_failed' | 'closed';
 
 export type UnitRow = {
@@ -91,6 +125,7 @@ export type UnitRow = {
   sealed_at: number | null;
   sealed_count: number | null;
   sealed_rev_sum: number | null;
+  sealed_sub_count: number | null;
   flush_step: string | null;
   flush_cursor: number;
   flush_attempts: number;
@@ -116,6 +151,36 @@ export type CheckinRow = {
   device_id: string | null;
   updated_by: string | null;
   updated_at: number;
+  rev: number;
+};
+
+export type SubmissionRow = {
+  activity_id: string;
+  run_no: number;
+  respondent_key: string;
+  id: string;
+  lseq: number;
+  user_id: string;
+  group_id: string | null;
+  status: string;
+  started_at: number | null;
+  submitted_at: number | null;
+  rev: number;
+};
+
+export type AnswerRow = {
+  item_id: string;
+  run_no: number;
+  respondent_key: string;
+  activity_id: string;
+  id: string;
+  submission_id: string;
+  lseq: number;
+  user_id: string;
+  group_id: string | null;
+  answer_json: string;
+  is_correct: number | null;
+  submitted_at: number;
   rev: number;
 };
 
@@ -181,10 +246,18 @@ export class Store {
   }
 
   deleteUnit(id: string): void {
-    this.sql.exec(`DELETE FROM live_checkins WHERE attendance_id = ?`, id);
+    this.deleteUnitData(id);
     this.sql.exec(`DELETE FROM idem WHERE unit_id = ?`, id);
     this.sql.exec(`DELETE FROM status_outbox WHERE unit_id = ?`, id);
+    this.sql.exec(`DELETE FROM meta WHERE k IN (?, ?)`, `stats_due:${id}`, `code_step:${id}`);
     this.sql.exec(`DELETE FROM live_units WHERE unit_id = ?`, id);
+  }
+
+  /** Drop accepted writes of a unit (purge, or discarding a stale copy before a re-open). */
+  deleteUnitData(id: string): void {
+    this.sql.exec(`DELETE FROM live_checkins WHERE attendance_id = ?`, id);
+    this.sql.exec(`DELETE FROM live_answers WHERE activity_id = ?`, id);
+    this.sql.exec(`DELETE FROM live_submissions WHERE activity_id = ?`, id);
   }
 
   checkin(attendanceId: string, userId: string): CheckinRow | null {
@@ -250,6 +323,103 @@ export class Store {
       .exec<{ n: number }>(`SELECT COUNT(*) AS n FROM live_checkins WHERE attendance_id = ? AND gps_flag = 'out_of_range'`, attendanceId)
       .one().n;
     return { ...Object.fromEntries(rows.map((r) => [r.status, r.n])), out_of_range: flagged };
+  }
+
+  // activity answers
+  submission(activityId: string, runNo: number, respondentKey: string): SubmissionRow | null {
+    return (
+      this.sql
+        .exec<SubmissionRow>(
+          `SELECT * FROM live_submissions WHERE activity_id = ? AND run_no = ? AND respondent_key = ?`,
+          activityId,
+          runNo,
+          respondentKey,
+        )
+        .toArray()[0] ?? null
+    );
+  }
+
+  answer(itemId: string, runNo: number, respondentKey: string): AnswerRow | null {
+    return (
+      this.sql
+        .exec<AnswerRow>(`SELECT * FROM live_answers WHERE item_id = ? AND run_no = ? AND respondent_key = ?`, itemId, runNo, respondentKey)
+        .toArray()[0] ?? null
+    );
+  }
+
+  answers(activityId: string, runNo: number): AnswerRow[] {
+    return this.sql
+      .exec<AnswerRow>(`SELECT * FROM live_answers WHERE activity_id = ? AND run_no = ? ORDER BY submitted_at, id`, activityId, runNo)
+      .toArray();
+  }
+
+  answersPage(
+    activityId: string,
+    runNo: number,
+    itemId: string | null,
+    after: { at: number; id: string } | null,
+    limit: number,
+  ): AnswerRow[] {
+    return this.sql
+      .exec<AnswerRow>(
+        `SELECT * FROM live_answers WHERE activity_id = ?1 AND run_no = ?2 AND (?3 IS NULL OR item_id = ?3)
+           AND (?4 IS NULL OR submitted_at > ?4 OR (submitted_at = ?4 AND id > ?5)) ORDER BY submitted_at, id LIMIT ?6`,
+        activityId,
+        runNo,
+        itemId,
+        after?.at ?? null,
+        after?.id ?? null,
+        limit,
+      )
+      .toArray();
+  }
+
+  submissionsAfter(activityId: string, cursor: number, limit: number): SubmissionRow[] {
+    return this.sql
+      .exec<SubmissionRow>(
+        `SELECT * FROM live_submissions WHERE activity_id = ? AND lseq > ? ORDER BY lseq LIMIT ?`,
+        activityId,
+        cursor,
+        limit,
+      )
+      .toArray();
+  }
+
+  answersAfter(activityId: string, cursor: number, limit: number): AnswerRow[] {
+    return this.sql
+      .exec<AnswerRow>(`SELECT * FROM live_answers WHERE activity_id = ? AND lseq > ? ORDER BY lseq LIMIT ?`, activityId, cursor, limit)
+      .toArray();
+  }
+
+  upsertSubmission(r: SubmissionRow): void {
+    this.upsert('live_submissions', r, ['activity_id', 'run_no', 'respondent_key']);
+  }
+
+  upsertAnswer(r: AnswerRow): void {
+    this.upsert('live_answers', r, ['item_id', 'run_no', 'respondent_key']);
+  }
+
+  activityTotals(activityId: string): { count: number; revSum: number; subCount: number } {
+    const a = this.sql
+      .exec<{ n: number; s: number }>(
+        `SELECT COUNT(*) AS n, COALESCE(SUM(rev), 0) AS s FROM live_answers WHERE activity_id = ?`,
+        activityId,
+      )
+      .one();
+    const b = this.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM live_submissions WHERE activity_id = ?`, activityId).one();
+    return { count: a.n, revSum: a.s, subCount: b.n };
+  }
+
+  private upsert(table: string, r: Record<string, SqlStorageValue>, key: string[]): void {
+    const keys = Object.keys(r);
+    this.sql.exec(
+      `INSERT INTO ${table} (${keys.join(', ')}) VALUES (${keys.map(() => '?').join(', ')})
+       ON CONFLICT (${key.join(', ')}) DO UPDATE SET ${keys
+         .filter((k) => !key.includes(k))
+         .map((k) => `${k} = excluded.${k}`)
+         .join(', ')}`,
+      ...keys.map((k) => r[k] ?? null),
+    );
   }
 
   // idempotency

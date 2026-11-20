@@ -1,0 +1,170 @@
+/** /api/v1/courses/{cid}/activities, /api/v1/activities/* (SDD §9.2 題目與活動). v1.1 routes (quick, submission, grading, peer, draws) come later. */
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import type { Actor } from '../durable-objects/live/protocol';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { noBody, validate } from '../middleware/validate';
+import {
+  answerBody,
+  createActivityBody,
+  listActivitiesQuery,
+  liveActivityBody,
+  openActivityBody,
+  responsesQuery,
+  updateActivityBody,
+} from '../schemas/activities';
+import { params, uuid } from '../schemas/common';
+import {
+  createActivity,
+  deleteActivity,
+  duplicateActivity,
+  getActivityFor,
+  listActivities,
+  updateActivity,
+} from '../services/activities/activities';
+import {
+  activityResponses,
+  activityStats,
+  closeActivity,
+  endCurrentClassSession,
+  myResponse,
+  openActivity,
+  patchLive,
+  submitAnswer,
+} from '../services/activities/live';
+import { activityCourseId } from '../services/courses/membership';
+import { requestMeta } from './helpers';
+
+const aidParam = z.object({ aid: uuid });
+const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
+  requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+const viewOf = (c: Context<AppEnv>) => {
+  const course = getCourse(c);
+  return { staff: isStaff(course.role), studentHistory: course.studentHistory };
+};
+const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
+
+export const courseActivityRoutes = new Hono<AppEnv>()
+  .get(
+    '/:cid/activities',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(MEMBER),
+    validate('query', listActivitiesQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await listActivities(c.env, getCourse(c).courseId, viewOf(c), c.req.valid('query')));
+    },
+  )
+  .post(
+    '/:cid/activities',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('activities', '60/min'),
+    validate('json', createActivityBody),
+    async (c) => c.json(await createActivity(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  .post(
+    '/:cid/class-sessions/current/end',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('class-session', '30/min'),
+    noBody(),
+    async (c) => c.json(await endCurrentClassSession(c.env, getCourse(c).courseId)),
+  );
+
+export const activityRoutes = new Hono<AppEnv>()
+  .get('/:aid', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getActivityFor(c.env, c.req.valid('param').aid, viewOf(c)));
+  })
+  .put(
+    '/:aid',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities', '60/min'),
+    validate('json', updateActivityBody),
+    async (c) => c.json(await updateActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  .delete(
+    '/:aid',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities', '60/min'),
+    noBody(),
+    async (c) => {
+      await deleteActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+  .post(
+    '/:aid/duplicate',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities-dup', '30/min'),
+    noBody(),
+    async (c) => c.json(await duplicateActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c)), 201),
+  )
+  .post(
+    '/:aid/open',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities-live', '60/min'),
+    validate('json', openActivityBody, { optional: true }),
+    async (c) => c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  .post(
+    '/:aid/close',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities-live', '60/min'),
+    noBody(),
+    async (c) => c.json(await closeActivity(c.env, c.req.valid('param').aid)),
+  )
+  .patch(
+    '/:aid/live',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities-live-patch', '120/min'),
+    validate('json', liveActivityBody),
+    async (c) => c.json(await patchLive(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  .post(
+    '/:aid/responses',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(['student']),
+    platformRateLimit('answer', '30/min'),
+    requireIdempotencyKey(),
+    validate('json', answerBody),
+    async (c) => {
+      const result = await submitAnswer(c.env, c.req.valid('param').aid, actorOf(c), c.req.valid('json'), c.get('idemKey') ?? '');
+      if (result.replayed) c.header(REPLAYED_HEADER, 'true');
+      const { replayed: _r, ...body } = result;
+      return c.json(body);
+    },
+  )
+  .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await myResponse(c.env, c.req.valid('param').aid, getAuth(c).userId));
+  })
+  .get('/:aid/stats', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await activityStats(c.env, c.req.valid('param').aid, { staff: viewOf(c).staff }));
+  })
+  .get('/:aid/responses', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', responsesQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await activityResponses(c.env, c.req.valid('param').aid, c.req.valid('query')));
+  });

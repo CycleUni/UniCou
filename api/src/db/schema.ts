@@ -268,7 +268,128 @@ export const attendanceRecords = sqliteTable(
   (t) => [primaryKey({ columns: [t.attendanceId, t.userId] }), index('ix_ar_user').on(t.userId, t.attendanceId)],
 );
 
+// ── 題目與作答（0003）────────────────────────────────────
+export const ACTIVITY_STATUSES = ['draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed'] as const;
+
+export const activities = sqliteTable('activities', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  folderId: text('folder_id').references(() => folders.id),
+  kind: text('kind', { enum: ['question', 'quick', 'set', 'exam', 'peer'] }).notNull(),
+  title: text('title').notNull(),
+  status: text('status', { enum: ACTIVITY_STATUSES }).notNull(),
+  answerMode: text('answer_mode', { enum: ['individual', 'group'] })
+    .notNull()
+    .default('individual'),
+  anonymous: integer('anonymous', { mode: 'boolean' }).notNull().default(false),
+  allowRevise: integer('allow_revise', { mode: 'boolean' }).notNull().default(false),
+  revealed: integer('revealed', { mode: 'boolean' }).notNull().default(false),
+  showNames: integer('show_names', { mode: 'boolean' }).notNull().default(false),
+  durationSec: integer('duration_sec'),
+  scheduledOpenAt: integer('scheduled_open_at'),
+  scheduledCloseAt: integer('scheduled_close_at'),
+  openedAt: integer('opened_at'),
+  endsAt: integer('ends_at'),
+  closedAt: integer('closed_at'),
+  hardCloseAt: integer('hard_close_at'),
+  closeReason: text('close_reason', { enum: ['manual', 'timer', 'hard_cap', 'session_end', 'course_deleted'] }),
+  statusChangedAt: integer('status_changed_at').notNull(),
+  flushedAt: integer('flushed_at'),
+  responseCount: integer('response_count'),
+  submissionCount: integer('submission_count'),
+  classSessionId: text('class_session_id').references(() => classSessions.id),
+  runNo: integer('run_no').notNull().default(1),
+  settingsJson: text('settings_json'),
+  rev: integer('rev').notNull().default(0),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  ...timestamps,
+});
+
+export const activityItems = sqliteTable('activity_items', {
+  id: text('id').primaryKey(),
+  activityId: text('activity_id')
+    .notNull()
+    .references(() => activities.id, { onDelete: 'cascade' }),
+  sort: integer('sort').notNull().default(0),
+  type: text('type', { enum: ['single', 'multi', 'text', 'image'] }).notNull(),
+  prompt: text('prompt').notNull().default(''),
+  mediaFileId: text('media_file_id'),
+  points: real('points'),
+  correctText: text('correct_text'),
+  requireImage: integer('require_image', { mode: 'boolean' }).notNull().default(false),
+  maxChars: integer('max_chars').notNull().default(1000),
+  explanationFileId: text('explanation_file_id'),
+});
+
+export const itemOptions = sqliteTable('item_options', {
+  id: text('id').primaryKey(),
+  itemId: text('item_id')
+    .notNull()
+    .references(() => activityItems.id, { onDelete: 'cascade' }),
+  sort: integer('sort').notNull().default(0),
+  label: text('label').notNull(),
+  mediaFileId: text('media_file_id'),
+  isCorrect: integer('is_correct', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const activityGroupSnapshots = sqliteTable(
+  'activity_group_snapshots',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    groupId: text('group_id').notNull(),
+    groupName: text('group_name').notNull(),
+    userId: text('user_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] })],
+);
+
+export const submissions = sqliteTable('submissions', {
+  id: text('id').primaryKey(),
+  activityId: text('activity_id').notNull(),
+  runNo: integer('run_no').notNull(),
+  respondentKey: text('respondent_key').notNull(),
+  userId: text('user_id').notNull(),
+  groupId: text('group_id'),
+  status: text('status', { enum: ['in_progress', 'submitted', 'graded'] }).notNull(),
+  startedAt: integer('started_at'),
+  submittedAt: integer('submitted_at'),
+  autoScore: real('auto_score'),
+  manualScore: real('manual_score'),
+  totalScore: real('total_score'),
+  orderSeed: integer('order_seed'),
+  rev: integer('rev').notNull().default(1),
+});
+
+export const responses = sqliteTable('responses', {
+  id: text('id').primaryKey(),
+  submissionId: text('submission_id').notNull(),
+  activityId: text('activity_id').notNull(),
+  itemId: text('item_id').notNull(),
+  runNo: integer('run_no').notNull(),
+  respondentKey: text('respondent_key').notNull(),
+  userId: text('user_id').notNull(),
+  groupId: text('group_id'),
+  answerJson: text('answer_json').notNull(),
+  isCorrect: integer('is_correct', { mode: 'boolean' }),
+  score: real('score'),
+  gradedBy: text('graded_by'),
+  gradedAt: integer('graded_at'),
+  submittedAt: integer('submitted_at').notNull(),
+  rev: integer('rev').notNull().default(1),
+});
+
 export const allTables = {
+  activities,
+  activityItems,
+  itemOptions,
+  activityGroupSnapshots,
+  submissions,
+  responses,
   users,
   refreshTokens,
   oneTimeTokens,

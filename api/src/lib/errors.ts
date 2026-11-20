@@ -56,6 +56,16 @@ export const ERROR_CODES = {
   'attendance.errRadiusRange': 422,
 
   'live.errBadMessage': 400,
+  'live.errStillOpen': 409,
+  'live.errSettling': 409,
+  'live.errNotEditable': 409,
+  'live.errNotOpenable': 409,
+  'live.errClosed': 409,
+  'live.errTimeUp': 409,
+  'live.errAlreadyAnswered': 409,
+  'live.errInvalidAnswer': 400,
+  'live.errExtendBeyondCap': 422,
+  'live.errNotRevealed': 403,
   'live.errTicketInvalid': 401,
 } as const satisfies Record<string, ContentfulStatusCode>;
 

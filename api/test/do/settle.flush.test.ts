@@ -78,27 +78,29 @@ describe('flush', () => {
     expect(rows.filter((r) => r.rev === 1 && r.status === 'on_time')).toHaveLength(500);
   });
 
-  it('resumes from flush_cursor across turns (cursor survives between alarms)', async () => {
+  it('resumes from flush_cursor across turns (900 rows > 4 × 200 per turn)', async () => {
     const lc = await liveCourse(0);
-    const students = await bulkStudents(lc.cid, 450);
+    const students = await bulkStudents(lc.cid, 900);
     const s = await openSheet(lc);
     await seedCheckins(
       lc,
       s.id,
       students.map((u) => u.id),
     );
-    // Shrink the per-turn budget by flushing in a scripted way: one alarm per turn, checking the cursor moves.
+    const batches = countFlushBatches();
     await call('POST', `/attendance/${s.id}/close`, { headers: lc.staffHeaders });
     advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
-    await drainAlarms(lc.stub, { max: 2 }); // seal, then first flush turn
-    const cursor = await runInDurableObject(lc.stub, (_i, state) =>
+    await drainAlarms(lc.stub, { max: 2 }); // seal, then the first flush turn (800 rows)
+    const st = await runInDurableObject(lc.stub, (_i, state) =>
       state.storage.sql
         .exec<{ c: number; step: string }>(`SELECT flush_cursor AS c, flush_step AS step FROM live_units WHERE unit_id = ?`, s.id)
         .one(),
     );
-    expect(cursor.c).toBeGreaterThan(0);
+    expect(st.step).toBe('records');
+    expect(st.c).toBeGreaterThan(0);
     await drainAlarms(lc.stub);
-    expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 450 });
+    expect(batches.count()).toBe(2);
+    expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 900 });
   });
 
   it('D1 outage: backs off, becomes flush_failed after 5 min (D1 status too), recovers to closed', async () => {

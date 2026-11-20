@@ -2,12 +2,12 @@
  * Attendance unit ↔ D1 (SDD §10.3.4, §10.3.5, §10.3.8). Only `records` is flushed; rows with rev ≥ 1
  * overwrite the class-wide `absent` (rev 0) defaults created with the attendance session.
  */
-import type { CheckinRow, UnitRow } from '../store';
+import type { CheckinRow, Store, UnitRow } from '../store';
+import type { FlushRow, UnitAdapter } from './adapter';
 
 export const ATTENDANCE_STEPS = ['records'] as const;
 
-const RANK: Record<string, number> = { scheduled: 0, open: 1, closing: 2, flushing: 3, flush_failed: 4, closed: 5, cancelled: 6 };
-export const statusRank = (s: string): number => RANK[s] ?? -1;
+export { statusRank } from './adapter';
 
 /** scheduled → open (synchronous part of opening; SDD §10.3.6). */
 export function openStmt(
@@ -119,3 +119,15 @@ export function verifyStmts(db: D1Database, unit: UnitRow, courseId: string, now
       .bind(courseId, unit.unit_id, now),
   ];
 }
+
+export const attendanceAdapter: UnitAdapter = {
+  steps: ATTENDANCE_STEPS,
+  events: 'attendance',
+  rows: (store: Store, unit: UnitRow, _step: string, cursor: number, limit: number) => store.checkinsAfter(unit.unit_id, cursor, limit),
+  chunkStmt: (db, unit, _step, rows: readonly FlushRow[]) => flushChunkStmt(db, unit.unit_id, rows as readonly CheckinRow[]),
+  totals: (store, unit) => ({ ...store.checkinTotals(unit.unit_id), subCount: 0 }),
+  verifyStmts: (db, unit, courseId, now) => verifyStmts(db, unit, courseId, now),
+  statusStmt: (db, id, target, allowed, fields, now) => statusStmt(db, id, target, allowed, fields, now),
+  d1Status: (db, id) => d1Status(db, id),
+  settledData: (unit) => ({ attendance_id: unit.unit_id, record_count: unit.sealed_count ?? 0 }),
+};

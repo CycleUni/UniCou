@@ -16,7 +16,9 @@ let restoreFaults: (() => void) | null = null;
 
 /** Server time is frozen per test and only moves via advance() (DO and Worker share the clock in tests). */
 beforeEach(() => {
-  base = Date.now();
+  // A year ahead: DO alarms are scheduled in *real* time by the runtime, so a near-real frozen clock lets
+  // workerd fire them on its own mid-test. In the future they only run when a test drives them.
+  base = Date.now() + 365 * 24 * 3_600_000;
   offset = 0;
   restoreClock = setClock(() => base + offset);
 });
@@ -93,10 +95,18 @@ export async function drainAlarms(stub: DurableObjectStub<CourseLive>, opts: { m
   const until = opts.until ?? clock() + 30 * 60_000;
   let n = 0;
   while (n < max) {
-    const at = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+    let at = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+    // While the runtime itself is running a due alarm (real time moves, the test clock does not),
+    // getAlarm() reads null until that handler re-arms; give it a moment before concluding "drained".
+    for (let wait = 0; at === null && wait < 10; wait++) {
+      await new Promise((r) => setTimeout(r, 20));
+      at = await runInDurableObject(stub, (_i, state) => state.storage.getAlarm());
+    }
     if (at === null || at > until) break;
     if (at > clock()) advance(at - clock());
-    if (!(await runDurableObjectAlarm(stub))) break;
+    // `false` means the runtime already fired this alarm on its own (real time moves even though the test
+    // clock is frozen); the next iteration re-reads whatever alarm that run scheduled.
+    await runDurableObjectAlarm(stub);
     n++;
   }
   return n;
@@ -234,4 +244,65 @@ export async function connect(
     },
   };
   return { res, socket };
+}
+
+export interface Question {
+  id: string;
+  status: string;
+  rev: number;
+  items: { id: string; type: string; options: { id: string; label: string; is_correct?: boolean }[] }[];
+  [k: string]: unknown;
+}
+
+/** A ready single-choice question with options A–D, B correct. */
+export async function createQuestion(
+  lc: LiveCourse,
+  over: Record<string, unknown> = {},
+  item: Record<string, unknown> = {},
+): Promise<Question> {
+  const body = {
+    title: 'Q1',
+    items: [
+      {
+        type: 'single',
+        prompt: '1 + 1 = ?',
+        options: [{ label: 'A' }, { label: 'B', is_correct: true }, { label: 'C' }, { label: 'D' }],
+        ...item,
+      },
+    ],
+    ...over,
+  };
+  const res = await call('POST', `/courses/${lc.cid}/activities`, { body, headers: lc.staffHeaders });
+  if (res.status !== 201) throw new Error(`createQuestion failed ${res.status} ${await res.text()}`);
+  return res.json();
+}
+
+export async function playQuestion(lc: LiveCourse, q: Question, body: Record<string, unknown> = {}) {
+  const res = await call('POST', `/activities/${q.id}/open`, { body, headers: lc.staffHeaders });
+  if (res.status !== 200) throw new Error(`open failed ${res.status} ${await res.text()}`);
+  return res.json<{ ends_at: number | null; run_no: number; phase: string }>();
+}
+
+export async function answer(
+  student: TestUser,
+  q: Question,
+  ans: { options: string[] } | { text: string },
+  key = crypto.randomUUID(),
+  itemId = q.items[0]?.id ?? '',
+) {
+  const { bearer: b } = await import('./fixtures');
+  return call('POST', `/activities/${q.id}/responses`, {
+    body: { item_id: itemId, answer: ans },
+    headers: { ...(await b(student)), 'Idempotency-Key': key },
+  });
+}
+
+export const opt = (q: Question, label: string) => q.items[0]?.options.find((o) => o.label === label)?.id ?? '';
+
+export async function d1Activity(id: string) {
+  return env.DB.prepare(
+    `SELECT status, response_count, submission_count, flushed_at, closed_at, close_reason, folder_id, class_session_id, hard_close_at, ends_at, revealed, run_no FROM activities WHERE id = ?`,
+  )
+    .bind(id)
+    .first<Record<string, number | string | null>>();
 }

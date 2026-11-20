@@ -34,6 +34,8 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 - M2 完成 B01～B07：migration 0002（課堂、點名單、紀錄、排程表）、CourseLive DO（hibernation WebSocket、ticket 握手、事件 ring buffer 與補送、關閉碼、alarm 多工）、結束判定與轉存引擎（closing → flushing → closed、分批冪等 upsert、驗證語句、退避與 flush_failed、status outbox、purge、收養孤兒單位、live sweeper）、點名服務（快速／GPS／人工、簽到經 DO 與 Idempotency-Key、覆寫與請假、動態點名碼）、出缺席統計與 CSV 匯出、點名推送事件與每日一致性檢查。
 
+- M3 完成 B01～B06：migration 0003（活動、題目、選項、分組快照、交卷、作答）、題庫 CRUD（單選／多選／問答、草稿與儲存、記名／匿名、編輯鎖、複製、刪除）、DO 活動生命週期（播放、倒數、硬上限、課堂結束、延長、公布正解、開放修改、closed 後再次開放並自 D1 hydrate）、作答經 DO（Idempotency-Key、接受規則、自動判對）、統計與讀取路由（live → DO、closed → D1）、匿名去識別與投影姓名。M3-B07 的 k6 腳本在 `loadtest/`（含 staging 種子腳本），尚未對 staging 執行。
+
 前端 `UniCou-App` 尚未初始化（需要 Flutter）。
 
 ## 開發（後端）

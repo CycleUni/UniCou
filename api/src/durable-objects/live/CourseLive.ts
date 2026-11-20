@@ -1,9 +1,10 @@
 /**
- * CourseLive — one Durable Object per course (SDD §10). Owns every live unit (attendance now; activities
- * from M3) from `open` until D1 verifies the flushed data and flips the unit to `closed`.
+ * CourseLive — one Durable Object per course (SDD §10). Owns every live unit — attendance sheets and
+ * activities — from `open` until D1 verifies the flushed data and flips the unit to `closed`.
  *
  * Invariants
- *  - Accepted writes (check-in, overrides) are committed to DO storage inside transactionSync BEFORE replying.
+ *  - Accepted writes (check-ins, answers, overrides) are committed to DO storage inside transactionSync
+ *    BEFORE replying.
  *  - No D1 writes happen while a unit is open, except the synchronous open itself.
  *  - The only way D1 reaches `closed` is the verification statement (counts + rev sum must match the seal).
  *  - All state needed to resume lives in DO storage; the alarm is re-derived from it after every step.
@@ -12,16 +13,24 @@ import { DurableObject } from 'cloudflare:workers';
 import type { Env } from '../../env';
 import { attendCode, codeExpiresInMs, codeStep } from '../../lib/attendCode';
 import { dbOf } from '../../lib/faults';
+import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
+import { acceptAnswer, type Answer } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
+import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
-import { Store, type CheckinRow, type UnitRow } from './store';
-import { d1Status, flushChunkStmt, openStmt, statusRank, statusStmt, verifyStmts } from './units/attendance';
+import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } from './store';
+import { statusRank, type UnitAdapter } from './units/adapter';
+import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig } from './units/activity';
+import { attendanceAdapter, openStmt } from './units/attendance';
+
+const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
+const adapterOf = (u: { kind: UnitKind }): UnitAdapter => ADAPTERS[u.kind];
 
 interface Attachment {
   uid: string;
@@ -77,7 +86,56 @@ export interface OverrideInput {
   actor: Actor;
 }
 
+export interface OpenActivityInput {
+  courseId: string;
+  activityId: string;
+  runNo: number;
+  /** true when the D1 row is `closed` (second play of the same run, SDD §10.3.7). */
+  reopen: boolean;
+  config: ActivityConfig;
+  folderId: string | null;
+}
+
+export interface ActivityLiveState {
+  activity_id: string;
+  run_no: number;
+  phase: string;
+  opened_at: number;
+  ends_at: number | null;
+  allow_revise: boolean;
+  revealed: boolean;
+  show_names: boolean;
+}
+
+export interface SubmitAnswerInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  itemId: string;
+  answer: Answer;
+  idemKey: string;
+  bodyHash: string;
+}
+
+export interface SubmitResult {
+  response_id: string;
+  rev: number;
+  accepted_at: number;
+  ends_at: number | null;
+  revise_allowed: boolean;
+  replayed: boolean;
+}
+
 export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
+export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
+
+export type ReadAttendanceResult = { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number> };
+
+export type ReadActivityResult =
+  | { gone: true }
+  | { gone: false; phase: string; run_no: number; view: 'stats'; stats: ActivityStats }
+  | { gone: false; phase: string; run_no: number; view: 'responses'; answers: LiveAnswer[] }
+  | { gone: false; phase: string; run_no: number; view: 'mine'; answers: LiveAnswer[] };
 
 export interface SnapshotAttendance {
   attendance_id: string;
@@ -92,22 +150,59 @@ export interface SnapshotAttendance {
   mine?: { status: string; checked_in_at: number | null; gps_flag: string } | null;
 }
 
+export interface SnapshotActivity {
+  activity_id: string;
+  run_no: number;
+  phase: string;
+  title: string;
+  anonymous: boolean;
+  allow_revise: boolean;
+  revealed: boolean;
+  opened_at: number;
+  ends_at: number | null;
+  items: PublicItem[];
+  mine?: { item_id: string; rev: number }[];
+  answered_count?: number;
+}
+
 export interface Snapshot {
   server_now: number;
   attendance: SnapshotAttendance[];
+  activities: SnapshotActivity[];
 }
 
-export type ReadAttendanceResult = { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number> };
+interface PublicItem {
+  id: string;
+  type: string;
+  prompt: string;
+  max_chars: number;
+  options: { id: string; label: string; is_correct?: boolean }[];
+}
 
 const LIVE_KINDS = ['open', 'closing', 'flushing', 'flush_failed'];
 
-function cfgOf(u: UnitRow): AttendanceConfig {
-  return JSON.parse(u.config_json) as AttendanceConfig;
-}
+const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
+const actCfg = (u: UnitRow): ActivityConfig => JSON.parse(u.config_json) as ActivityConfig;
 
 function toLive(r: CheckinRow): LiveRecord {
   const { lseq: _l, attendance_id: _a, ...rest } = r;
   return rest;
+}
+
+function toLiveAnswer(r: AnswerRow): LiveAnswer {
+  const { lseq: _l, ...rest } = r;
+  return rest;
+}
+
+/** Items as students may see them: correct answers only after `revealed` (T-LIVE-07). */
+function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
+  return c.items.map((i) => ({
+    id: i.id,
+    type: i.type,
+    prompt: i.prompt,
+    max_chars: i.max_chars,
+    options: i.options.map((o) => ({ id: o.id, label: o.label, ...(withCorrect ? { is_correct: o.is_correct } : {}) })),
+  }));
 }
 
 export class CourseLive extends DurableObject<Env> {
@@ -171,6 +266,30 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
+  private blankUnit(
+    id: string,
+    kind: UnitKind,
+    t: number,
+  ): Omit<UnitRow, 'phase' | 'opened_at' | 'ends_at' | 'hard_close_at' | 'config_json'> {
+    return {
+      unit_id: id,
+      kind,
+      run_no: 1,
+      effective_end_at: null,
+      close_reason: null,
+      sealed_at: null,
+      sealed_count: null,
+      sealed_rev_sum: null,
+      sealed_sub_count: null,
+      flush_step: null,
+      flush_cursor: 0,
+      flush_attempts: 0,
+      next_retry_at: null,
+      purge_after: null,
+      phase_changed_at: t,
+    };
+  }
+
   // ── attendance: open / close ─────────────────────────
   async openAttendance(
     input: OpenAttendanceInput,
@@ -178,13 +297,12 @@ export class CourseLive extends DurableObject<Env> {
     this.bindCourse(input.courseId);
     const existing = this.store.unit(input.attendanceId);
     if (existing !== null) {
-      const c = cfgOf(existing);
+      const c = attCfg(existing);
       return existing.phase === 'open'
         ? ok({ phase: 'open', opened_at: existing.opened_at, on_time_until: c.on_time_until, closes_at: c.closes_at })
         : fail('attendance.errClosed');
     }
-    // Every unit is an attendance sheet until activities arrive (M3); then this filters by kind.
-    if (this.store.units().some((u) => LIVE_KINDS.includes(u.phase))) return fail('attendance.errAnotherOpen');
+    if (this.store.units().some((u) => u.kind === 'attendance' && LIVE_KINDS.includes(u.phase))) return fail('attendance.errAnotherOpen');
 
     const t = clockNow();
     const onTimeUntil = t + input.onTimeMin * 60_000;
@@ -203,24 +321,11 @@ export class CourseLive extends DurableObject<Env> {
     };
     // 1) DO first …
     this.store.insertUnit({
-      unit_id: input.attendanceId,
-      kind: 'attendance',
-      run_no: 1,
+      ...this.blankUnit(input.attendanceId, 'attendance', t),
       phase: 'open',
       opened_at: t,
       ends_at: closesAt,
       hard_close_at: t + POLICY.ATT_WINDOW_MAX_MIN * 60_000, // the attendance hard cap is ATT_WINDOW_MAX (SDD §10.3.2)
-      effective_end_at: null,
-      close_reason: null,
-      sealed_at: null,
-      sealed_count: null,
-      sealed_rev_sum: null,
-      flush_step: null,
-      flush_cursor: 0,
-      flush_attempts: 0,
-      next_retry_at: null,
-      purge_after: null,
-      phase_changed_at: t,
       config_json: JSON.stringify(config),
     });
     // 2) … then D1; on failure undo the local open (SDD §10.3.6).
@@ -264,35 +369,51 @@ export class CourseLive extends DurableObject<Env> {
     attendanceId: string;
     reason: CloseReason;
   }): Promise<RpcResult<{ status: string; closed_at: number | null }>> {
-    this.bindCourse(input.courseId);
-    const unit = this.store.unit(input.attendanceId) ?? (await this.adopt(input.attendanceId));
+    return this.closeUnit(input.courseId, input.attendanceId, 'attendance', input.reason);
+  }
+
+  private async closeUnit(
+    courseId: string,
+    unitId: string,
+    kind: UnitKind,
+    reason: CloseReason | 'session_end',
+  ): Promise<RpcResult<{ status: string; closed_at: number | null }>> {
+    this.bindCourse(courseId);
+    const unit = this.store.unit(unitId) ?? (await this.adopt(unitId, kind));
     if (unit === null) return fail('common.errNotFound');
-    if (unit.phase === 'open') this.beginClose(unit, input.reason, clockNow());
+    if (unit.phase === 'open') this.beginClose(unit, reason, clockNow());
     await this.evaluate();
-    const u = this.store.unit(input.attendanceId);
+    const u = this.store.unit(unitId);
     return ok({ status: u?.phase ?? 'closed', closed_at: u?.effective_end_at ?? unit.effective_end_at });
   }
 
-  private beginClose(u: UnitRow, reason: CloseReason, effectiveEnd: number): void {
+  private beginClose(u: UnitRow, reason: CloseReason | 'session_end', effectiveEnd: number): void {
     const t = clockNow();
     this.ctx.storage.transactionSync(() => {
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], { close_reason: reason }, t);
     });
-    this.push('attendance.closed', { attendance_id: u.unit_id, closed_at: effectiveEnd, reason }, 'all');
+    const ev = adapterOf(u).events;
+    this.push(
+      `${ev}.closed`,
+      { [`${ev}_id`]: u.unit_id, ...(u.kind === 'activity' ? { run_no: u.run_no } : {}), closed_at: effectiveEnd, reason },
+      'all',
+    );
   }
 
   /** Seal the data set at effective_end + grace; no write is accepted afterwards (SDD §10.3.3). */
   private seal(u: UnitRow): void {
     const t = clockNow();
-    const totals = this.store.checkinTotals(u.unit_id);
+    const a = adapterOf(u);
+    const totals = a.totals(this.store, u);
     this.ctx.storage.transactionSync(() => {
       this.store.patchUnit(u.unit_id, {
         phase: 'flushing',
         sealed_at: t,
         sealed_count: totals.count,
         sealed_rev_sum: totals.revSum,
-        flush_step: 'records',
+        sealed_sub_count: totals.subCount,
+        flush_step: a.steps[0] ?? 'verify',
         flush_cursor: 0,
         flush_attempts: 0,
         next_retry_at: t + flushJitter(),
@@ -300,6 +421,7 @@ export class CourseLive extends DurableObject<Env> {
       });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'flushing', ['open', 'closing'], {}, t);
     });
+    if (u.kind === 'activity') this.store.setMeta(`stats_due:${u.unit_id}`, String(t)); // final counts to staff
   }
 
   // ── attendance: writes ───────────────────────────────
@@ -312,7 +434,7 @@ export class CourseLive extends DurableObject<Env> {
       return ok({ ...(JSON.parse(prior.response_json) as CheckInResult), replayed: true });
     }
     const unit = this.store.unit(input.attendanceId);
-    if (unit === null) return fail('attendance.errClosed');
+    if (unit === null || unit.kind !== 'attendance') return fail('attendance.errClosed');
     const existing = this.store.checkin(input.attendanceId, input.actor.userId);
     let result: CheckInResult;
     if (existing !== null && existing.source !== 'system') {
@@ -322,7 +444,13 @@ export class CourseLive extends DurableObject<Env> {
       this.store.putIdem(input.actor.userId, input.idemKey, input.attendanceId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
       return ok(result);
     }
-    const verdict = judgeCheckIn({ phase: unit.phase, now: t, effectiveEndAt: unit.effective_end_at, config: cfgOf(unit), geo: input.geo });
+    const verdict = judgeCheckIn({
+      phase: unit.phase,
+      now: t,
+      effectiveEndAt: unit.effective_end_at,
+      config: attCfg(unit),
+      geo: input.geo,
+    });
     if (!verdict.ok) return fail(verdict.code);
     result = { status: verdict.status, checked_in_at: t, gps_flag: verdict.gps_flag, replayed: false };
     this.ctx.storage.transactionSync(() => {
@@ -353,8 +481,7 @@ export class CourseLive extends DurableObject<Env> {
   overrideAttendance(input: OverrideInput): RpcResult<LiveRecord> {
     this.bindCourse(input.courseId);
     const unit = this.store.unit(input.attendanceId);
-    if (unit === null) return fail('attendance.errSettling');
-    if (unit.phase !== 'open') return fail('attendance.errSettling');
+    if (unit?.phase !== 'open') return fail('attendance.errSettling');
     const t = clockNow();
     const existing = this.store.checkin(input.attendanceId, input.userId);
     const currentRev = existing?.rev ?? 0;
@@ -395,17 +522,17 @@ export class CourseLive extends DurableObject<Env> {
   private counts(u: UnitRow): Record<string, number> {
     const c = this.store.statusCounts(u.unit_id);
     const present = (c.on_time ?? 0) + (c.late ?? 0) + (c.leave ?? 0);
+    const roster = attCfg(u).roster_count;
     return {
       on_time: c.on_time ?? 0,
       late: c.late ?? 0,
       leave: c.leave ?? 0,
-      absent: Math.max(0, cfgOf(u).roster_count - present),
+      absent: Math.max(0, roster - present),
       out_of_range: c.out_of_range ?? 0,
-      roster: cfgOf(u).roster_count,
+      roster,
     };
   }
 
-  // ── reads ────────────────────────────────────────────
   readAttendance(input: { courseId: string; attendanceId: string; userIds?: string[] }): RpcResult<ReadAttendanceResult> {
     this.bindCourse(input.courseId);
     const unit = this.store.unit(input.attendanceId);
@@ -418,13 +545,276 @@ export class CourseLive extends DurableObject<Env> {
     });
   }
 
+  // ── activities (T-LIVE-01～08, S-LIVE-01～06) ─────────
+  async openActivity(input: OpenActivityInput): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    const existing = this.store.unit(input.activityId);
+    if (existing !== null) {
+      if (existing.phase === 'open' && existing.run_no === input.runNo) return ok(this.activityState(existing));
+      if (existing.phase !== 'closed') return fail('live.errSettling');
+      // A closed local copy is never a data source for a re-open: discard it, hydrate from D1 (SDD §10.3.5).
+      this.store.deleteUnit(input.activityId);
+    }
+    const t = clockNow();
+    const endsAt = input.config.duration_sec === null ? null : t + input.config.duration_sec * 1000;
+    const hardCloseAt = t + POLICY.LIVE_HARD_CAP;
+    const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
+    this.ctx.storage.transactionSync(() => {
+      this.store.insertUnit({
+        ...this.blankUnit(input.activityId, 'activity', t),
+        run_no: input.runNo,
+        phase: 'open',
+        opened_at: t,
+        ends_at: endsAt,
+        hard_close_at: hardCloseAt,
+        config_json: JSON.stringify(input.config),
+      });
+      for (const s of hydrated.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
+      for (const a of hydrated.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
+    });
+    try {
+      const [res] = await this.db.batch(
+        activityOpenStmts(this.db, {
+          id: input.activityId,
+          runNo: input.runNo,
+          t,
+          endsAt,
+          hardCloseAt,
+          classSessionId: input.config.class_session_id,
+          folderId: input.folderId,
+          allowRevise: input.config.allow_revise,
+          durationSec: input.config.duration_sec,
+          reopen: input.reopen,
+          courseId: input.courseId,
+        }),
+      );
+      if ((res?.meta.changes ?? 0) !== 1) {
+        this.store.deleteUnit(input.activityId);
+        return fail('live.errNotOpenable');
+      }
+    } catch (e) {
+      this.store.deleteUnit(input.activityId);
+      log('error', { msg: 'live.open_d1_failed', unit: input.activityId, err: String(e) });
+      return fail('common.errUnavailable');
+    }
+    const unit = this.store.unit(input.activityId);
+    if (unit === null) return fail('common.errInternal');
+    const c = input.config;
+    this.push(
+      'activity.opened',
+      {
+        activity_id: input.activityId,
+        run_no: input.runNo,
+        title: c.title,
+        kind: c.kind,
+        anonymous: c.anonymous,
+        allow_revise: c.allow_revise,
+        revealed: c.revealed,
+        ends_at: endsAt,
+        items: publicItems(c, c.revealed),
+      },
+      'all',
+    );
+    await this.scheduleAlarm();
+    return ok(this.activityState(unit));
+  }
+
+  async closeActivity(input: {
+    courseId: string;
+    activityId: string;
+    reason: CloseReason;
+  }): Promise<RpcResult<{ status: string; closed_at: number | null }>> {
+    return this.closeUnit(input.courseId, input.activityId, 'activity', input.reason);
+  }
+
+  private activityState(u: UnitRow): ActivityLiveState {
+    const c = actCfg(u);
+    return {
+      activity_id: u.unit_id,
+      run_no: u.run_no,
+      phase: u.phase,
+      opened_at: u.opened_at,
+      ends_at: u.ends_at,
+      allow_revise: c.allow_revise,
+      revealed: c.revealed,
+      show_names: c.show_names,
+    };
+  }
+
+  /** T-LIVE-03/07/08: extend, reveal, allow revise, show names. Extending never passes hard_close_at. */
+  async updateActivityLive(input: {
+    courseId: string;
+    activityId: string;
+    revealed?: boolean;
+    showNames?: boolean;
+    allowRevise?: boolean;
+    extendSec?: number;
+  }): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || !LIVE_KINDS.includes(u.phase)) return fail('live.errClosed');
+    if ((input.extendSec !== undefined || input.allowRevise !== undefined) && u.phase !== 'open') return fail('live.errSettling');
+    const c = actCfg(u);
+    let endsAt = u.ends_at;
+    if (input.extendSec !== undefined) {
+      endsAt = Math.max(endsAt ?? clockNow(), clockNow()) + input.extendSec * 1000;
+      if (endsAt > u.hard_close_at) return fail('live.errExtendBeyondCap');
+    }
+    const wasRevealed = c.revealed;
+    const next: ActivityConfig = {
+      ...c,
+      revealed: input.revealed ?? c.revealed,
+      show_names: input.showNames ?? c.show_names,
+      allow_revise: input.allowRevise ?? c.allow_revise,
+    };
+    this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), ends_at: endsAt });
+    const state = this.activityState({ ...u, config_json: JSON.stringify(next), ends_at: endsAt });
+    this.push('activity.updated', { ...state, ...(next.revealed && !wasRevealed ? { items: publicItems(next, true) } : {}) }, 'all');
+    if (next.revealed && !wasRevealed) this.store.setMeta(`stats_due:${u.unit_id}`, String(clockNow()));
+    await this.scheduleAlarm();
+    return ok(state);
+  }
+
+  async submitAnswer(input: SubmitAnswerInput): Promise<RpcResult<SubmitResult>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitResult), replayed: true });
+    }
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    const rk = `u:${input.actor.userId}`;
+    const existing = this.store.answer(input.itemId, u.run_no, rk);
+    const verdict = acceptAnswer({
+      phase: u.phase,
+      now: t,
+      endsAt: u.ends_at,
+      effectiveEndAt: u.effective_end_at,
+      closeReason: u.close_reason,
+      config: c,
+      itemId: input.itemId,
+      answer: input.answer,
+      alreadyAnswered: existing !== null,
+    });
+    if (!verdict.ok)
+      return fail(verdict.code, verdict.field ? { fields: { [verdict.field]: 'live.validation.invalidAnswer' } } : undefined);
+    const sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const subId = sub?.id ?? uuidv7();
+    const responseId = existing?.id ?? uuidv7();
+    const rev = (existing?.rev ?? 0) + 1;
+    const result: SubmitResult = {
+      response_id: responseId,
+      rev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      this.store.upsertSubmission({
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        respondent_key: rk,
+        id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: null,
+        status: 'submitted',
+        started_at: sub?.started_at ?? t,
+        submitted_at: t,
+        rev: (sub?.rev ?? 0) + 1,
+      });
+      this.store.upsertAnswer({
+        item_id: input.itemId,
+        run_no: u.run_no,
+        respondent_key: rk,
+        activity_id: u.unit_id,
+        id: responseId,
+        submission_id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: null,
+        answer_json: verdict.answerJson,
+        is_correct: verdict.isCorrect,
+        submitted_at: t,
+        rev,
+      });
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      // Stats push is throttled (SDD §10.7): mark due, the alarm sends at most one per LIVE_STATS_THROTTLE_MS.
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+    });
+    this.push('answer.accepted', { activity_id: u.unit_id, item_id: input.itemId, rev }, `user:${input.actor.userId}`);
+    // Await: the stats alarm must be durable before we acknowledge the answer.
+    await this.scheduleAlarm();
+    return ok(result);
+  }
+
+  readActivity(input: {
+    courseId: string;
+    activityId: string;
+    view: 'stats' | 'responses' | 'mine';
+    userId?: string;
+    itemId?: string;
+    after?: { at: number; id: string };
+    limit?: number;
+    includeUsers?: boolean;
+  }): RpcResult<ReadActivityResult> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const base = { gone: false as const, phase: u.phase, run_no: u.run_no };
+    if (input.view === 'stats')
+      return ok({
+        ...base,
+        view: 'stats',
+        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), { includeUsers: input.includeUsers ?? false }),
+      });
+    if (input.view === 'mine')
+      return ok({
+        ...base,
+        view: 'mine',
+        answers: this.store
+          .answers(u.unit_id, u.run_no)
+          .filter((a) => a.user_id === input.userId)
+          .map(toLiveAnswer),
+      });
+    return ok({
+      ...base,
+      view: 'responses',
+      answers: this.store.answersPage(u.unit_id, u.run_no, input.itemId ?? null, input.after ?? null, input.limit ?? 50).map(toLiveAnswer),
+    });
+  }
+
+  /** Class ends: close its `question` / `quick` activities (SDD §10.3.2). Attendance is unaffected. */
+  async endClassSession(input: { courseId: string; classSessionId: string }): Promise<RpcResult<{ closed: string[] }>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const closed: string[] = [];
+    for (const u of this.store.units()) {
+      if (u.kind !== 'activity' || u.phase !== 'open') continue;
+      const c = actCfg(u);
+      // Only question/quick end with the class; set/exam/peer (v1.1) are not live kinds here yet.
+      if (c.class_session_id === input.classSessionId) {
+        this.beginClose(u, 'session_end', t);
+        closed.push(u.unit_id);
+      }
+    }
+    if (closed.length > 0) this.push('session.ended', { class_session_id: input.classSessionId }, 'all');
+    await this.evaluate();
+    return ok({ closed });
+  }
+
   snapshot(actor: Actor): RpcResult<Snapshot> {
     const staff = isStaffRole(actor.courseRole);
-    const attendance = this.store
-      .units()
-      .filter((u) => u.phase !== 'closed')
+    const units = this.store.units().filter((u) => u.phase !== 'closed');
+    const attendance = units
+      .filter((u) => u.kind === 'attendance')
       .map((u): SnapshotAttendance => {
-        const c = cfgOf(u);
+        const c = attCfg(u);
         const mine = staff ? undefined : this.store.checkin(u.unit_id, actor.userId);
         return {
           attendance_id: u.unit_id,
@@ -440,14 +830,39 @@ export class CourseLive extends DurableObject<Env> {
             : { mine: mine ? { status: mine.status, checked_in_at: mine.checked_in_at, gps_flag: mine.gps_flag } : null }),
         };
       });
-    return ok({ server_now: clockNow(), attendance });
+    const activities = units
+      .filter((u) => u.kind === 'activity')
+      .map((u): SnapshotActivity => {
+        const c = actCfg(u);
+        const answers = this.store.answers(u.unit_id, u.run_no);
+        return {
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          phase: u.phase,
+          title: c.title,
+          anonymous: c.anonymous,
+          allow_revise: c.allow_revise,
+          revealed: c.revealed,
+          opened_at: u.opened_at,
+          ends_at: u.ends_at,
+          items: publicItems(c, staff || c.revealed),
+          ...(staff
+            ? { answered_count: new Set(answers.map((a) => a.user_id)).size }
+            : { mine: answers.filter((a) => a.user_id === actor.userId).map((a) => ({ item_id: a.item_id, rev: a.rev })) }),
+        };
+      });
+    return ok({ server_now: clockNow(), attendance, activities });
   }
 
   // ── state machine ────────────────────────────────────
   /** Re-evaluate every unit (sweeper entry point; SDD §10.3.6). Adopts `unitId` from D1 if unknown here. */
-  async settle(input: { courseId: string; unitId?: string }): Promise<RpcResult<{ units: { unit_id: string; phase: string }[] }>> {
+  async settle(input: {
+    courseId: string;
+    unitId?: string;
+    kind?: UnitKind;
+  }): Promise<RpcResult<{ units: { unit_id: string; phase: string }[] }>> {
     this.bindCourse(input.courseId);
-    if (input.unitId !== undefined && this.store.unit(input.unitId) === null) await this.adopt(input.unitId);
+    if (input.unitId !== undefined && this.store.unit(input.unitId) === null) await this.adopt(input.unitId, input.kind ?? 'attendance');
     await this.evaluate();
     return ok({ units: this.store.units().map((u) => ({ unit_id: u.unit_id, phase: u.phase })) });
   }
@@ -477,6 +892,7 @@ export class CourseLive extends DurableObject<Env> {
         }
         if (u?.phase === 'closed' && u.purge_after !== null && t >= u.purge_after) this.store.deleteUnit(u.unit_id);
       }
+      this.pushDueStats(t);
       await this.pushCodes(t);
       await this.processOutbox(t);
       this.expireSockets(t);
@@ -484,39 +900,64 @@ export class CourseLive extends DurableObject<Env> {
     });
   }
 
+  /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. */
+  private pushDueStats(t: number): void {
+    for (const u of this.store.units()) {
+      if (u.kind !== 'activity') continue;
+      const due = this.store.meta(`stats_due:${u.unit_id}`);
+      if (due === null || Number(due) > t) continue;
+      this.store.setMeta(`stats_due:${u.unit_id}`, '');
+      this.ctx.storage.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${u.unit_id}`);
+      const c = actCfg(u);
+      const answers = this.store.answers(u.unit_id, u.run_no);
+      this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...computeStats(c, answers, { includeUsers: true }) }, 'staff');
+      if (c.revealed) {
+        const { items, answered_count, roster_count } = computeStats(c, answers, { includeUsers: false });
+        this.push(
+          'stats.update',
+          { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
+          'all',
+        );
+      }
+    }
+  }
+
   private async flushTurn(u: UnitRow): Promise<void> {
     const t = clockNow();
+    const a = adapterOf(u);
     try {
-      if (u.flush_step === 'records') {
+      const step = u.flush_step ?? 'verify';
+      if (step !== 'verify') {
         const maxRows = POLICY.LIVE_FLUSH_CHUNK_ROWS * POLICY.LIVE_FLUSH_CHUNKS_PER_TURN;
-        const rows = this.store.checkinsAfter(u.unit_id, u.flush_cursor, maxRows + 1);
+        const rows = a.rows(this.store, u, step, u.flush_cursor, maxRows + 1);
         const chunks = chunkRows(rows.slice(0, maxRows)).slice(0, POLICY.LIVE_FLUSH_CHUNKS_PER_TURN);
         const processed = chunks.flat();
-        if (processed.length > 0) await this.db.batch(chunks.map((c) => flushChunkStmt(this.db, u.unit_id, c)));
+        if (processed.length > 0) await this.db.batch(chunks.map((c) => a.chunkStmt(this.db, u, step, c)));
         const last = processed.at(-1);
         const more = rows.length > processed.length;
+        // Each step restarts its own cursor; lseq is shared and monotonic, so 0 is always safe.
+        const nextStep = more ? step : (a.steps[a.steps.indexOf(step) + 1] ?? 'verify');
         this.store.patchUnit(u.unit_id, {
-          flush_cursor: last?.lseq ?? u.flush_cursor,
-          flush_step: more ? 'records' : 'verify',
+          flush_cursor: more ? (last?.lseq ?? u.flush_cursor) : 0,
+          flush_step: nextStep,
           flush_attempts: 0,
           next_retry_at: t,
         });
         return;
       }
-      // verify
-      const [verified] = await this.db.batch(verifyStmts(this.db, u, this.courseId(), t));
+      const [verified] = await this.db.batch(a.verifyStmts(this.db, u, this.courseId(), t));
       if ((verified?.meta.changes ?? 0) === 1) {
         this.markClosed(u, t);
         return;
       }
-      const row = await d1Status(this.db, u.unit_id);
+      const row = await a.d1Status(this.db, u.unit_id);
       if (row?.status === 'closed' && row.flushed_at !== null) {
         // verified earlier; the DO restarted before recording it
         this.markClosed(u, t);
         return;
       }
       log('error', { msg: 'live.flushMismatch', unit: u.unit_id, sealed_count: u.sealed_count, d1_status: row?.status ?? null });
-      this.store.patchUnit(u.unit_id, { flush_step: 'records', flush_cursor: 0 });
+      this.store.patchUnit(u.unit_id, { flush_step: a.steps[0] ?? 'verify', flush_cursor: 0 });
       throw new Error('flush verification mismatch');
     } catch (e) {
       const attempts = u.flush_attempts + 1;
@@ -529,7 +970,7 @@ export class CourseLive extends DurableObject<Env> {
           this.store.enqueueOutbox(u.unit_id, u.kind, 'flush_failed', ['closing', 'flushing'], {}, t);
         });
         log('error', { msg: 'live.flush_failed', unit: u.unit_id, attempts });
-        this.push('attendance.settle_delayed', { attendance_id: u.unit_id, attempts }, 'staff');
+        this.push(`${a.events}.settle_delayed`, { [`${a.events}_id`]: u.unit_id, attempts }, 'staff');
       }
     }
   }
@@ -546,26 +987,30 @@ export class CourseLive extends DurableObject<Env> {
       // `closed` was written by the verify statement; pending transitions are moot now.
       for (const o of this.store.outbox()) if (o.unit_id === u.unit_id) this.store.deleteOutbox(o.id);
     });
-    this.push('attendance.settled', { attendance_id: u.unit_id, record_count: u.sealed_count ?? 0 }, 'staff');
+    // Attendance results are staff-only; activity settlement tells everyone to re-read from D1 (SDD §9.4).
+    this.push(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), u.kind === 'attendance' ? 'staff' : 'all');
   }
 
   private async processOutbox(t: number): Promise<void> {
     for (const o of this.store.outbox()) {
       if (o.next_at > t) continue;
+      const a = ADAPTERS[o.kind];
       try {
-        const res = await statusStmt(
-          this.db,
-          o.unit_id,
-          o.target,
-          JSON.parse(o.allowed_from) as string[],
-          JSON.parse(o.fields_json) as Record<string, unknown>,
-          t,
-        ).run();
+        const res = await a
+          .statusStmt(
+            this.db,
+            o.unit_id,
+            o.target,
+            JSON.parse(o.allowed_from) as string[],
+            JSON.parse(o.fields_json) as Record<string, unknown>,
+            t,
+          )
+          .run();
         if (res.meta.changes === 1) {
           this.store.deleteOutbox(o.id);
           continue;
         }
-        const row = await d1Status(this.db, o.unit_id);
+        const row = await a.d1Status(this.db, o.unit_id);
         if (row === null || statusRank(row.status) >= statusRank(o.target)) {
           this.store.deleteOutbox(o.id);
           continue;
@@ -586,12 +1031,19 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /** D1 says the unit is live but this DO has no local copy (storage loss): adopt it so it can converge. */
-  private async adopt(unitId: string): Promise<UnitRow | null> {
+  private async adopt(unitId: string, kind: UnitKind): Promise<UnitRow | null> {
+    const unit = kind === 'attendance' ? await this.adoptAttendance(unitId) : await this.adoptActivity(unitId);
+    if (unit === null) return null;
+    this.store.insertUnit(unit);
+    log('error', { msg: 'live.orphanUnit', unit: unitId, kind });
+    return unit;
+  }
+
+  private async adoptAttendance(unitId: string): Promise<UnitRow | null> {
     const row = await this.db
       .prepare(`SELECT * FROM attendance_sessions WHERE id = ? AND course_id = ?`)
       .bind(unitId, this.courseId())
       .first<{
-        id: string;
         status: string;
         title: string;
         mode: 'quick' | 'gps';
@@ -624,37 +1076,85 @@ export class CourseLive extends DurableObject<Env> {
       radius_m: row.radius_m,
       roster_count: 0,
     };
-    const unit: UnitRow = {
-      unit_id: unitId,
-      kind: 'attendance',
-      run_no: 1,
+    return {
+      ...this.blankUnit(unitId, 'attendance', t),
       phase: row.status === 'open' ? 'open' : 'closing',
       opened_at: row.opened_at,
       ends_at: closesAt,
       hard_close_at: row.opened_at + POLICY.ATT_WINDOW_MAX_MIN * 60_000,
       effective_end_at: row.status === 'open' ? null : Math.min(t, closesAt),
       close_reason: row.status === 'open' ? null : (row.close_reason ?? 'hard_cap'),
-      sealed_at: null,
-      sealed_count: null,
-      sealed_rev_sum: null,
-      flush_step: null,
-      flush_cursor: 0,
-      flush_attempts: 0,
-      next_retry_at: null,
-      purge_after: null,
-      phase_changed_at: t,
       config_json: JSON.stringify(config),
     };
-    this.store.insertUnit(unit);
-    log('error', { msg: 'live.orphanUnit', unit: unitId, d1_status: row.status });
-    return unit;
+  }
+
+  private async adoptActivity(unitId: string): Promise<UnitRow | null> {
+    const [a, items, opts] = await this.db.batch([
+      this.db.prepare(`SELECT * FROM activities WHERE id = ? AND course_id = ?`).bind(unitId, this.courseId()),
+      this.db.prepare(`SELECT id, type, prompt, max_chars FROM activity_items WHERE activity_id = ? ORDER BY sort, id`).bind(unitId),
+      this.db
+        .prepare(
+          `SELECT o.id, o.item_id, o.label, o.is_correct FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
+        )
+        .bind(unitId),
+    ]);
+    const row = a?.results[0] as
+      | {
+          status: string;
+          title: string;
+          kind: 'question' | 'quick';
+          anonymous: number;
+          allow_revise: number;
+          revealed: number;
+          show_names: number;
+          duration_sec: number | null;
+          class_session_id: string | null;
+          opened_at: number | null;
+          ends_at: number | null;
+          hard_close_at: number | null;
+          close_reason: string | null;
+          run_no: number;
+        }
+      | undefined;
+    if (row === undefined || !LIVE_KINDS.includes(row.status) || row.opened_at === null || row.hard_close_at === null) return null;
+    const options = (opts?.results ?? []) as { id: string; item_id: string; label: string; is_correct: number }[];
+    const config: ActivityConfig = {
+      course_id: this.courseId(),
+      title: row.title,
+      kind: row.kind,
+      anonymous: row.anonymous === 1,
+      allow_revise: row.allow_revise === 1,
+      revealed: row.revealed === 1,
+      show_names: row.show_names === 1,
+      duration_sec: row.duration_sec,
+      class_session_id: row.class_session_id,
+      roster_count: 0,
+      items: ((items?.results ?? []) as { id: string; type: 'single' | 'multi' | 'text'; prompt: string; max_chars: number }[]).map(
+        (i) => ({
+          ...i,
+          options: options.filter((o) => o.item_id === i.id).map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
+        }),
+      ),
+    };
+    const t = clockNow();
+    return {
+      ...this.blankUnit(unitId, 'activity', t),
+      run_no: row.run_no,
+      phase: row.status === 'open' ? 'open' : 'closing',
+      opened_at: row.opened_at,
+      ends_at: row.ends_at,
+      hard_close_at: row.hard_close_at,
+      effective_end_at: row.status === 'open' ? null : Math.min(t, row.ends_at ?? t),
+      close_reason: row.status === 'open' ? null : (row.close_reason ?? 'hard_cap'),
+      config_json: JSON.stringify(config),
+    };
   }
 
   private async pushCodes(t: number): Promise<void> {
     const projectors = this.sockets().some(({ att }) => att.staff && att.view === 'projector');
     if (!projectors) return;
     for (const u of this.store.units()) {
-      if (u.phase !== 'open' || !cfgOf(u).code_required) continue;
+      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
       const step = String(codeStep(t));
       if (this.store.meta(`code_step:${u.unit_id}`) === step) continue;
       this.store.setMeta(`code_step:${u.unit_id}`, step);
@@ -677,10 +1177,12 @@ export class CourseLive extends DurableObject<Env> {
     for (const u of this.store.units()) {
       if (u.phase === 'open') {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
-        if (cfgOf(u).code_required) codeUnits = true;
+        if (u.kind === 'attendance' && attCfg(u).code_required) codeUnits = true;
       } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS);
       else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
       else if (u.phase === 'closed' && u.purge_after !== null) candidates.push(u.purge_after);
+      const due = this.store.meta(`stats_due:${u.unit_id}`);
+      if (due !== null && due !== '') candidates.push(Number(due));
     }
     for (const o of this.store.outbox()) candidates.push(o.next_at);
     const socks = this.sockets();
@@ -804,7 +1306,7 @@ export class CourseLive extends DurableObject<Env> {
 
   private async sendCurrentCodes(ws: WebSocket, t: number): Promise<void> {
     for (const u of this.store.units()) {
-      if (u.phase !== 'open' || !cfgOf(u).code_required) continue;
+      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
       const data = {
         attendance_id: u.unit_id,
         code: await attendCode(this.env.SECRET_KEY, u.unit_id, codeStep(t)),

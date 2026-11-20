@@ -11,6 +11,8 @@ import { uuidv7 } from '../../src/lib/ids';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { previewImport } from '../../src/services/roster/roster';
 import { openAttendance } from '../../src/services/attendance/attendance';
+import { createActivity } from '../../src/services/activities/activities';
+import { openActivity } from '../../src/services/activities/live';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
 import { call, testEnv } from '../helpers/app';
 import { accessToken } from '../helpers/fixtures';
@@ -20,7 +22,20 @@ type Persona = (typeof PERSONAS)[number];
 type Expect = 'allow' | 401 | 403 | 404;
 
 interface Fixture {
-  ids: Record<'cid' | 'fid' | 'iid' | 'targetStudent' | 'adminTarget' | 'scheduledSheet' | 'openSheet', string>;
+  ids: Record<
+    | 'cid'
+    | 'fid'
+    | 'iid'
+    | 'targetStudent'
+    | 'adminTarget'
+    | 'scheduledSheet'
+    | 'openSheet'
+    | 'readyAid'
+    | 'openAid'
+    | 'itemId'
+    | 'optionId',
+    string
+  >;
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
   joinCode: string;
   adminTargetUpdatedAt: number;
@@ -35,6 +50,8 @@ interface Row {
   uid?: 'targetStudent' | 'adminTarget' | 'cstudent';
   /** Which attendance sheet :atid points to (default: the open one). */
   sheet?: 'open' | 'scheduled';
+  /** Which activity :aid points to (default: the open one). */
+  activity?: 'open' | 'ready';
   headers?: () => Record<string, string>;
 }
 
@@ -118,6 +135,28 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/live/ticket', expect: member },
   { method: 'GET', path: '/api/v1/courses/:cid/live/ws', expect: 'pub' }, // ticket-authenticated; see test/do/courseLive.ws.test.ts
+  // activities (M3)
+  { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
+  { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
+  { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
+  { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
+  { method: 'POST', path: '/api/v1/activities/:aid/duplicate', expect: staff },
+  { method: 'POST', path: '/api/v1/activities/:aid/open', expect: staff, activity: 'ready' },
+  { method: 'POST', path: '/api/v1/activities/:aid/close', expect: staff },
+  { method: 'PATCH', path: '/api/v1/activities/:aid/live', expect: staff, body: () => ({ revealed: true }) },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/responses',
+    expect: courseStudentOnly,
+    body: (f) => ({ item_id: f.ids.itemId, answer: { options: [f.ids.optionId] } }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/my-response', expect: courseStudentOnly },
+  // students only after `revealed` → 403 live.errNotRevealed in this fixture
+  { method: 'GET', path: '/api/v1/activities/:aid/stats', expect: staff },
+  { method: 'GET', path: '/api/v1/activities/:aid/responses', expect: staff },
   // admin
   { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
   {
@@ -195,8 +234,40 @@ async function fixture(): Promise<Fixture> {
   await sheet(scheduledSheet, 0);
   await sheet(openSheetId, 1);
   await openAttendance(env, openSheetId, {});
+  const question = {
+    kind: 'question' as const,
+    status: 'ready' as const,
+    anonymous: false,
+    allow_revise: false,
+    show_names: false,
+    items: [
+      {
+        type: 'single' as const,
+        prompt: 'p',
+        options: [
+          { label: 'A', is_correct: true },
+          { label: 'B', is_correct: false },
+        ],
+      },
+    ],
+  };
+  const ready = await createActivity(env, cid, users.owner.id, question, {});
+  const live = await createActivity(env, cid, users.owner.id, question, {});
+  await openActivity(env, live.id, {});
   return {
-    ids: { cid, fid, iid: imp.import_id, targetStudent: target.id, adminTarget: adminTarget.id, scheduledSheet, openSheet: openSheetId },
+    ids: {
+      cid,
+      fid,
+      iid: imp.import_id,
+      targetStudent: target.id,
+      adminTarget: adminTarget.id,
+      scheduledSheet,
+      openSheet: openSheetId,
+      readyAid: ready.id,
+      openAid: live.id,
+      itemId: live.items[0]?.id ?? '',
+      optionId: live.items[0]?.options[0]?.id ?? '',
+    },
     users,
     joinCode,
     adminTargetUpdatedAt: t,
@@ -210,6 +281,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':fid', f.ids.fid)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
+    .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : f.ids.openAid)
     .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : f.ids[row.uid ?? 'targetStudent']);
 }
 
