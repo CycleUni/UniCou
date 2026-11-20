@@ -1,0 +1,130 @@
+/** /api/v1/auth/* (SDD §9.2 帳號). */
+import { Hono } from 'hono';
+import type { AppEnv } from '../env';
+import { AppError } from '../lib/errors';
+import { POLICY } from '../lib/policy';
+import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
+import { verifyTurnstile } from '../lib/turnstile';
+import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
+import { clientIp, outcomeLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { noBody, validate } from '../middleware/validate';
+import {
+  activateBody,
+  changePasswordBody,
+  loginBody,
+  logoutBody,
+  refreshBody,
+  registerBody,
+  resendActivationBody,
+  verifyEmailBody,
+} from '../schemas/auth';
+import { activate, changePassword, login, logoutAll, register, resendActivation, verifyEmail } from '../services/accounts/auth';
+import { revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
+import { findUserById } from '../services/accounts/users';
+import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
+
+const byIp = (c: Parameters<typeof clientIp>[0]) => `ip:${clientIp(c)}`;
+
+export const authRoutes = new Hono<AppEnv>()
+  .post('/register', rateLimit('register', POLICY.REGISTER_LIMIT, byIp), validate('json', registerBody), async (c) => {
+    const body = c.req.valid('json');
+    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
+    await register(c.env, { email: body.email, password: body.password, displayName: body.display_name, isTeacher: body.is_teacher });
+    return c.json({ status: 'pending_verification' }, 202);
+  })
+
+  .post('/verify-email', platformRateLimit('verify-email', '10/min'), validate('json', verifyEmailBody), async (c) => {
+    await verifyEmail(c.env, c.req.valid('json').token);
+    return c.json({ status: 'verified' });
+  })
+
+  .post(
+    '/activate',
+    platformRateLimit('activate', '10/min'),
+    outcomeLimit('activate-fail', POLICY.ACTIVATE_FAIL_LIMIT, { key: byIp }),
+    validate('json', activateBody),
+    async (c) => {
+      const body = c.req.valid('json');
+      assertClientAllowed(c, body.client);
+      const { session, user } = await activate(c.env, {
+        token: body.token,
+        password: body.password,
+        client: body.client,
+        deviceLabel: body.device_label,
+      });
+      return sessionResponse(c, session, user);
+    },
+  )
+
+  .post('/activation/resend', validate('json', resendActivationBody), async (c) => {
+    const body = c.req.valid('json');
+    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
+    await resendActivation(c.env, body.email);
+    return c.json({ status: 'sent_if_applicable' }, 202);
+  })
+
+  .post('/login', platformRateLimit('login', '10/min'), validate('json', loginBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
+    const { session, user } = await login(
+      c.env,
+      { email: body.email, password: body.password, client: body.client, deviceLabel: body.device_label },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user);
+  })
+
+  .post('/refresh', platformRateLimit('refresh', '60/min'), validate('json', refreshBody, { optional: true }), async (c) => {
+    const bodyToken = c.req.valid('json').refresh_token;
+    const cookies = cookieValues(c.req.header('Cookie'), COOKIE_REFRESH);
+    if (bodyToken === undefined && cookies.length > 1) {
+      // R-20: a second uc_rt can only have been planted (e.g. Domain= cookie from a sibling subdomain).
+      clearWebSession(c);
+      throw new AppError('auth.errDuplicateRefreshCookie');
+    }
+    const token = bodyToken ?? cookies[0];
+    if (token === undefined || token === '') throw new AppError('auth.errSessionRevoked');
+    let session;
+    try {
+      session = await rotateRefresh(c.env, {
+        token,
+        channel: bodyToken !== undefined ? 'body' : 'cookie',
+        originAllowed: originAllowed(c),
+        meta: requestMeta(c),
+      });
+    } catch (e) {
+      if (bodyToken === undefined && e instanceof AppError && e.status === 401) clearWebSession(c);
+      throw e;
+    }
+    const user = await findUserById(c.env, session.userId);
+    if (user === null) throw new AppError('auth.errSessionRevoked');
+    return sessionResponse(c, session, user);
+  })
+
+  .post('/logout', requireAuth(), platformRateLimit('logout', '30/min'), validate('json', logoutBody, { optional: true }), async (c) => {
+    const auth = getAuth(c);
+    await revokeFamily(c.env, auth.family);
+    const token = c.req.valid('json').refresh_token;
+    if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId);
+    if (auth.via === 'cookie') clearWebSession(c);
+    return c.body(null, 204);
+  })
+
+  .post('/logout-all', requireAuth(), requireRecentSignIn(), platformRateLimit('logout-all', '10/min'), noBody(), async (c) => {
+    const auth = getAuth(c);
+    await logoutAll(c.env, auth.userId, requestMeta(c));
+    if (auth.via === 'cookie') clearWebSession(c);
+    return c.body(null, 204);
+  })
+
+  .post('/password/change', requireAuth(), requireRecentSignIn(), validate('json', changePasswordBody), async (c) => {
+    const auth = getAuth(c);
+    const body = c.req.valid('json');
+    const { session, user } = await changePassword(
+      c.env,
+      { userId: auth.userId, familyId: auth.family, current: body.current_password, next: body.new_password, authTime: auth.authTime },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user);
+  });

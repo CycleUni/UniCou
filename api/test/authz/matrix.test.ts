@@ -1,0 +1,197 @@
+/**
+ * Permission matrix (SDD §6.6, §17.1): every /api/v1 route × every persona, table-driven.
+ * A route registered in the app but missing from ROUTES fails the coverage test, so new routes must
+ * declare their expectations here. `allow` means a 2xx with a valid request; a number is the exact
+ * denial status. `pub` rows are public endpoints whose behaviour is covered by their own tests.
+ */
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { app } from '../../src/app';
+import { uuidv7 } from '../../src/lib/ids';
+import { hashPassword } from '../../src/services/accounts/passwords';
+import { previewImport } from '../../src/services/roster/roster';
+import { call, testEnv } from '../helpers/app';
+import { accessToken } from '../helpers/fixtures';
+
+const PERSONAS = ['anon', 'user', 'cstudent', 'ta', 'owner', 'otherOwner', 'admin'] as const;
+type Persona = (typeof PERSONAS)[number];
+type Expect = 'allow' | 401 | 403 | 404;
+
+interface Fixture {
+  ids: Record<'cid' | 'fid' | 'iid' | 'targetStudent' | 'adminTarget', string>;
+  users: Record<Exclude<Persona, 'anon'>, { id: string }>;
+  joinCode: string;
+  adminTargetUpdatedAt: number;
+}
+
+interface Row {
+  method: string;
+  path: string;
+  expect: Record<Persona, Expect> | 'pub';
+  body?: (f: Fixture) => unknown;
+  /** Resolve path params from the fixture (defaults handle :cid, :fid, :iid, :uid). */
+  uid?: 'targetStudent' | 'adminTarget';
+}
+
+const all = (e: Expect): Record<Persona, Expect> => Object.fromEntries(PERSONAS.map((p) => [p, e])) as Record<Persona, Expect>;
+const authed = { ...all('allow'), anon: 401 } as const;
+const member = { anon: 401, user: 404, cstudent: 'allow', ta: 'allow', owner: 'allow', otherOwner: 404, admin: 404 } as const;
+const staff = { ...member, cstudent: 403 } as const;
+const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
+const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
+
+const PW = 'matrix password 1';
+
+export const ROUTES: Row[] = [
+  // system
+  { method: 'GET', path: '/api/v1/health', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/config', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/error-codes', expect: 'pub' },
+  // auth (public flows: covered by test/routes/auth*.test.ts)
+  { method: 'POST', path: '/api/v1/auth/register', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/verify-email', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/activate', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
+  { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/auth/password/change',
+    expect: authed,
+    body: () => ({ current_password: PW, new_password: 'another matrix pw' }),
+  },
+  { method: 'GET', path: '/api/v1/me', expect: authed },
+  // courses
+  { method: 'GET', path: '/api/v1/courses', expect: authed },
+  { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
+  { method: 'POST', path: '/api/v1/courses/join', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
+  { method: 'GET', path: '/api/v1/courses/:cid', expect: member },
+  { method: 'PATCH', path: '/api/v1/courses/:cid', expect: staff, body: () => ({ rev: 0, title: 'Renamed' }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/join-code', expect: staff },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/join-code', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/folders', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },
+  { method: 'PATCH', path: '/api/v1/folders/:fid', expect: staff, body: () => ({ name: 'Ch2' }) },
+  { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
+  // roster
+  { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
+  { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
+  { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  // admin
+  { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
+  {
+    method: 'PATCH',
+    path: '/api/v1/admin/users/:uid',
+    expect: adminOnly,
+    uid: 'adminTarget',
+    body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
+  },
+  { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+];
+
+let pwCache: Promise<{ hash: string; params: string }> | undefined;
+
+async function fixture(): Promise<Fixture> {
+  const pw = await (pwCache ??= hashPassword(PW));
+  const t = Date.now();
+  const mk = (role: string) => ({ id: uuidv7(), role });
+  const users = {
+    user: mk('student'),
+    cstudent: mk('student'),
+    ta: mk('ta'),
+    owner: mk('teacher'),
+    otherOwner: mk('teacher'),
+    admin: mk('admin'),
+  };
+  const target = mk('student');
+  const adminTarget = mk('student');
+  const cid = uuidv7();
+  const otherCid = uuidv7();
+  const fid = uuidv7();
+  const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const insUser = (u: { id: string; role: string }) =>
+    env.DB.prepare(
+      `INSERT INTO users (id, email, display_name, role, teacher_status, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(u.id, `${u.id}@x.edu`, u.role, u.role === 'teacher' ? 'approved' : 'none', pw.hash, pw.params, t, t, t, t);
+  const insMember = (c: string, u: { id: string }, role: string, seat: number | null) =>
+    env.DB.prepare(
+      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at) VALUES (?, ?, ?, ?, 'manual', ?)`,
+    ).bind(c, u.id, role, seat, t);
+  await env.DB.batch([
+    ...[...Object.values(users), target, adminTarget].map(insUser),
+    env.DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
+      cid,
+      users.owner.id,
+      joinCode,
+      t,
+      t,
+    ),
+    env.DB.prepare(`INSERT INTO courses (id, owner_id, title, created_at, updated_at) VALUES (?, ?, 'Other', ?, ?)`).bind(
+      otherCid,
+      users.otherOwner.id,
+      t,
+      t,
+    ),
+    insMember(cid, users.owner, 'owner', null),
+    insMember(cid, users.ta, 'ta', null),
+    insMember(cid, users.cstudent, 'student', 1),
+    insMember(cid, target, 'student', 2),
+    insMember(otherCid, users.otherOwner, 'owner', null),
+    env.DB.prepare(`INSERT INTO folders (id, course_id, name, created_at) VALUES (?, ?, 'F', ?)`).bind(fid, cid, t),
+  ]);
+  const imp = await previewImport(env, cid, users.owner.id, `email\nimp-${uuidv7()}@school.edu`);
+  return {
+    ids: { cid, fid, iid: imp.import_id, targetStudent: target.id, adminTarget: adminTarget.id },
+    users,
+    joinCode,
+    adminTargetUpdatedAt: t,
+  };
+}
+
+function resolvePath(row: Row, f: Fixture): string {
+  return row.path
+    .replace('/api/v1', '')
+    .replace(':cid', f.ids.cid)
+    .replace(':fid', f.ids.fid)
+    .replace(':iid', f.ids.iid)
+    .replace(':uid', f.ids[row.uid ?? 'targetStudent']);
+}
+
+describe('route table coverage', () => {
+  it('every registered /api/v1 route has a row (and no stale rows)', () => {
+    const registered = new Set(
+      app.routes.filter((r) => r.method !== 'ALL' && r.path.startsWith('/api/v1')).map((r) => `${r.method} ${r.path}`),
+    );
+    const declared = new Set(ROUTES.map((r) => `${r.method} ${r.path}`));
+    expect([...registered].filter((k) => !declared.has(k)).sort(), 'routes missing from the matrix').toEqual([]);
+    expect([...declared].filter((k) => !registered.has(k)).sort(), 'matrix rows without a route').toEqual([]);
+  });
+});
+
+describe('permission matrix', () => {
+  const cells = ROUTES.flatMap((row) => (row.expect === 'pub' ? [] : PERSONAS.map((p) => [row, p] as const)));
+  it.each(cells.map(([row, p]) => [`${row.method} ${row.path}`, p, row.expect === 'pub' ? 'allow' : row.expect[p], row] as const))(
+    '%s as %s → %s',
+    async (_name, persona, expected, row) => {
+      const f = await fixture();
+      const headers: Record<string, string> = persona === 'anon' ? {} : { Authorization: `Bearer ${await accessToken(f.users[persona])}` };
+      const res = await call(row.method, resolvePath(row, f), {
+        headers,
+        browser: false,
+        env: testEnv(),
+        ...(row.body ? { body: row.body(f) } : {}),
+      });
+      if (expected === 'allow') {
+        expect(res.status, await res.clone().text()).toBeGreaterThanOrEqual(200);
+        expect(res.status, await res.clone().text()).toBeLessThan(300);
+      } else {
+        expect(res.status, await res.clone().text()).toBe(expected);
+      }
+    },
+  );
+});

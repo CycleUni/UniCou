@@ -1,0 +1,45 @@
+{
+  "name": "unicou-api",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wrangler dev",
+    "lint": "eslint .",
+    "typecheck": "tsc --noEmit",
+    "format": "prettier --write .",
+    "format:check": "prettier --check .",
+    "test": "vitest run",
+    "check": "npm run lint && npm run typecheck && npm run format:check && npm test",
+    "cf-typegen": "wrangler types --env-interface CloudflareBindings src/worker-configuration.d.ts",
+    "deploy": "wrangler deploy",
+    "error-codes": "node scripts/export-error-codes.ts",
+    "error-codes:check": "node scripts/export-error-codes.ts --check",
+    "actionlint": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "dependencies": {
+    "@sentry/cloudflare": "^11.15.0",
+    "drizzle-orm": "^0.45.4",
+    "hono": "^4.13.19",
+    "zod": "^4.6.7"
+  },
+  "devDependencies": {
+    "@cloudflare/vitest-plugin": "^1.8.5",
+    "@cloudflare/workers-types": "^5.20261119.1",
+    "@eslint/js": "^9.39.5",
+    "eslint": "^9.39.5",
+    "globals": "^17.14.0",
+    "prettier": "^3.10.1",
+    "typescript": "^5.9.3",
+    "typescript-eslint": "^8.73.0",
+    "vitest": "^4.1.12",
+    "wrangler": "^4.165.0"
+  },
+  "allowScripts": {
+    "esbuild@0.28.2": true,
+    "workerd@1.20261118.1": true
+  }
+}

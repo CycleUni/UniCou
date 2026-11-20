@@ -1,0 +1,83 @@
+import { env } from 'cloudflare:workers';
+import { createScheduledController, createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import worker from '../../src/index';
+import { CRON_JOBS, runCron } from '../../src/jobs';
+import { lockStub, runAlone } from '../../src/lib/jobLock';
+
+const T0 = 1_790_000_000_000;
+const name = () => `t-${crypto.randomUUID()}`;
+
+describe('JobLock DO', () => {
+  it('grants one holder at a time; only the holder can release', async () => {
+    const s = lockStub(env, name());
+    expect(await s.acquire('a', 1000, T0)).toBe(true);
+    expect(await s.acquire('b', 1000, T0 + 1)).toBe(false);
+    expect(await s.release('b')).toBe(false);
+    expect(await s.holder(T0 + 2)).toBe('a');
+    expect(await s.release('a')).toBe(true);
+    expect(await s.acquire('b', 1000, T0 + 3)).toBe(true);
+  });
+
+  it('expired leases can be taken over, and the stale holder cannot free the new lease', async () => {
+    const s = lockStub(env, name());
+    await s.acquire('a', 1000, T0);
+    expect(await s.acquire('b', 1000, T0 + 1000)).toBe(true);
+    expect(await s.release('a')).toBe(false);
+    expect(await s.holder(T0 + 1500)).toBe('b');
+  });
+
+  it('re-acquire by the same owner extends the lease', async () => {
+    const s = lockStub(env, name());
+    await s.acquire('a', 1000, T0);
+    await s.acquire('a', 1000, T0 + 900);
+    expect(await s.acquire('b', 1000, T0 + 1500)).toBe(false);
+  });
+});
+
+describe('runAlone', () => {
+  it('runs exactly one of two overlapping invocations', async () => {
+    const n = name();
+    let release!: () => void;
+    const gate = new Promise<void>((r) => (release = r));
+    let runs = 0;
+    const first = runAlone(env, n, async () => {
+      runs++;
+      await gate;
+      return 'first';
+    });
+    await new Promise((r) => setTimeout(r, 20));
+    const second = await runAlone(env, n, () => {
+      runs++;
+      return Promise.resolve('second');
+    });
+    expect(second).toEqual({ ran: false });
+    release();
+    expect(await first).toEqual({ ran: true, result: 'first' });
+    expect(runs).toBe(1);
+    expect(await runAlone(env, n, () => Promise.resolve('third'))).toEqual({ ran: true, result: 'third' });
+  });
+
+  it('releases the lock when the job throws', async () => {
+    const n = name();
+    await expect(runAlone(env, n, () => Promise.reject(new Error('boom')))).rejects.toThrow('boom');
+    expect((await runAlone(env, n, () => Promise.resolve(1))).ran).toBe(true);
+  });
+});
+
+describe('cron dispatch', () => {
+  it('declares a job list for every cron trigger in wrangler.jsonc', () => {
+    expect(Object.keys(CRON_JOBS).sort()).toEqual(['* * * * *', '0 19 * * *', '17 * * * *'].sort());
+  });
+
+  it('runs the hourly cleanup through the scheduled handler', async () => {
+    const ctx = createExecutionContext();
+    worker.scheduled(createScheduledController({ cron: '17 * * * *', scheduledTime: Date.now() }), env, ctx);
+    await waitOnExecutionContext(ctx);
+    expect(await runCron('17 * * * *', env)).toEqual([{ name: 'cleanup', ran: true }]);
+  });
+
+  it('ignores unknown crons', async () => {
+    expect(await runCron('*/5 * * * *', env)).toEqual([]);
+  });
+});

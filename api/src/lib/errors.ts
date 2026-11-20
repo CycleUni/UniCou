@@ -1,0 +1,72 @@
+/**
+ * Error model (SDD §9.1, §7 #17). Response body: { error: { code, request_id, ...extra } }.
+ * Codes follow `<domain>.err<Name>`; the frontend maps them to `err_<domain>_err<Name>` l10n keys.
+ * Every code thrown anywhere must be listed in ERROR_CODES (exported for the client by M0-B09).
+ */
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+
+export const ERROR_CODES = {
+  'common.errNotFound': 404,
+  'common.errValidation': 400,
+  'common.errPayloadTooLarge': 413,
+  'common.errUnsupportedMediaType': 415,
+  'common.errForbiddenOrigin': 403,
+  'common.errForbidden': 403,
+  'common.errUnauthorized': 401,
+  'common.errThrottled': 429,
+  'common.errIdempotencyRequired': 400,
+  'common.errIdempotencyMismatch': 422,
+  'common.errConflict': 409,
+  'common.errInternal': 500,
+  'common.errUnavailable': 503,
+
+  'auth.errInvalidCredentials': 401,
+  'auth.errTokenExpired': 401,
+  'auth.errSessionRevoked': 401,
+  'auth.errSessionExpired': 401,
+  'auth.errRecentSignInRequired': 401,
+  'auth.errAccountDisabled': 403,
+  'auth.errClientMismatch': 400,
+  'auth.errTurnstileFailed': 400,
+  'auth.errInvalidToken': 400,
+  'auth.errDuplicateRefreshCookie': 400,
+
+  'courses.errJoinCodeInvalid': 404,
+  'courses.errRosterFull': 409,
+  'courses.errNotStudentAccount': 403,
+
+  'roster.errNotStudentAccount': 409,
+  'roster.errCannotRemoveStaff': 409,
+  'roster.errImportNotPending': 409,
+  'roster.errImportInProgress': 409,
+  'roster.errImportConflict': 409,
+
+  'admin.errSelfModify': 409,
+} as const satisfies Record<string, ContentfulStatusCode>;
+
+export type ErrorCode = keyof typeof ERROR_CODES;
+
+export type ErrorExtra = Record<string, unknown>;
+
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly status: ContentfulStatusCode;
+  readonly extra: ErrorExtra | undefined;
+  readonly headers: Record<string, string> | undefined;
+
+  constructor(
+    code: ErrorCode,
+    opts: { extra?: ErrorExtra; status?: ContentfulStatusCode; headers?: Record<string, string>; cause?: unknown } = {},
+  ) {
+    super(code, opts.cause === undefined ? undefined : { cause: opts.cause });
+    this.name = 'AppError';
+    this.code = code;
+    this.status = opts.status ?? ERROR_CODES[code];
+    this.extra = opts.extra;
+    this.headers = opts.headers;
+  }
+}
+
+export function isAppError(e: unknown): e is AppError {
+  return e instanceof AppError;
+}

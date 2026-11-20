@@ -4,10 +4,10 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 ## 技術架構
 
-| 部分 | 技術 | Repo |
-|---|---|---|
+| 部分                            | 技術                                                                                                                                                                                      | Repo                |
+| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------- |
 | 後端（API Worker `unicou-api`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Turnstile、Analytics Engine、Cache API；寄信經 Queue 呼叫外部交易信 API（預設 Mailjet） | `UniCou`（本 repo） |
-| 前端（App Worker `unicou-app`） | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版部署為只有 Static Assets 的獨立 Worker | `UniCou-App` |
+| 前端（App Worker `unicou-app`） | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版部署為只有 Static Assets 的獨立 Worker                                                                              | `UniCou-App`        |
 
 - 兩個 Worker 各自部署。API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`。
 - 上線前（W 階段）：API 在 `unicou-api.<acct>.workers.dev/api/*`，App 在 `unicou-app.<acct>.workers.dev/`；兩者跨 origin、同 site，API 以 `APP_ORIGINS` 白名單開 CORS，Web 仍用 HttpOnly Cookie（same-site 假設在 M0 以 smoke test 驗證，不成立時改用記憶體 Bearer 後備）。
@@ -17,14 +17,44 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 ## 文件索引
 
-| 文件 | 內容 |
-|---|---|
-| [docs/01-feature-list.md](docs/01-feature-list.md) | 功能清單：功能 ID（`T-`／`S-`／`C-<模組>-NN`）、優先級（MVP／v1.1／v2）、待決策 D-01～D-21 |
-| [docs/02-SDD.md](docs/02-SDD.md) | 軟體設計文件：架構、Cloudflare 資源、認證授權、安全對照、資料模型、API 與 WebSocket 協定、即時互動、狀態機、政策值表、Flutter 架構、測試、CI/CD、待決策、風險 |
-| [docs/03-dev-plan.md](docs/03-dev-plan.md) | 開發計劃：里程碑 M0～M6、任務拆分、依賴、建議模型、完成條件、可並行組 |
-| [docs/research/zuvio-features-raw.md](docs/research/zuvio-features-raw.md) | 研究資料：Zuvio 功能原始整理 |
-| [docs/research/unibooks-backend-inheritance.md](docs/research/unibooks-backend-inheritance.md) | 研究資料：UniBooks 後端可繼承的安全與最佳化設計 |
+| 文件                                                                                           | 內容                                                                                                                                                          |
+| ---------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| [docs/01-feature-list.md](docs/01-feature-list.md)                                             | 功能清單：功能 ID（`T-`／`S-`／`C-<模組>-NN`）、優先級（MVP／v1.1／v2）、待決策 D-01～D-21                                                                    |
+| [docs/02-SDD.md](docs/02-SDD.md)                                                               | 軟體設計文件：架構、Cloudflare 資源、認證授權、安全對照、資料模型、API 與 WebSocket 協定、即時互動、狀態機、政策值表、Flutter 架構、測試、CI/CD、待決策、風險 |
+| [docs/03-dev-plan.md](docs/03-dev-plan.md)                                                     | 開發計劃：里程碑 M0～M6、任務拆分、依賴、建議模型、完成條件、可並行組                                                                                         |
+| [docs/research/zuvio-features-raw.md](docs/research/zuvio-features-raw.md)                     | 研究資料：Zuvio 功能原始整理                                                                                                                                  |
+| [docs/research/unibooks-backend-inheritance.md](docs/research/unibooks-backend-inheritance.md) | 研究資料：UniBooks 後端可繼承的安全與最佳化設計                                                                                                               |
 
 ## 狀態
 
-設計階段，尚未初始化程式碼。開發從 `docs/03-dev-plan.md` 的 M0 開始。
+實作中（後端）：
+
+- M0 完成 B01～B11。M0-B12（W 階段 same-site 驗證）需要兩個 Worker 實際部署到 staging，尚未執行。
+- M1 完成 B01～B09：JWT／cookie／認證中介層、註冊／驗證信／登入／登出／改密碼、refresh 旋轉與重放偵測、帳號啟用、課程角色守衛與權限矩陣測試、課程／加課碼／資料夾、名單與 CSV 匯入、admin、寄信 Queue（Mailjet）。M1-B03 的 staging smoke（`smoke/auth-refresh.spec.ts`）同樣待部署後執行。
+
+前端 `UniCou-App` 尚未初始化（需要 Flutter）。
+
+## 開發（後端）
+
+需要 Node 22.18 以上（`scripts/export-error-codes.ts` 用 Node 內建的 TypeScript 型別剝除執行）。
+
+```bash
+npm ci
+cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
+npx wrangler d1 migrations apply DB --local
+npm run dev                      # http://localhost:8787/api/v1/health
+```
+
+| 命令                                                | 用途                                                                              |
+| --------------------------------------------------- | --------------------------------------------------------------------------------- |
+| `npm run check`                                     | lint + typecheck + format:check + test（本機與 CI 同一入口）                      |
+| `npm run error-codes` / `npm run error-codes:check` | 重新產生 `error-codes.json` / 檢查是否過期、`src/` 是否用了未登錄的錯誤碼         |
+| `node scripts/check-wrangler-envs.mjs [--strict]`   | 檢查 `wrangler.jsonc` 的 env 設定（SDD §18.1）；`--strict` 另外檢查是否還有佔位值 |
+| `npm run actionlint`                                | 檢查 `.github/workflows/ci.yml`（需要 Go）                                        |
+
+### 設定與部署
+
+- `wrangler.jsonc` 目前用佔位值：workers.dev 子網域 `acct`、網域 `unicou.example`、D1／KV ID 全為 0。正式部署前要換成真實值（A-08），換完後 `--strict` 才會通過。
+- CI 的部署 job 需要 repo 變數 `DEPLOY_ENABLED=true`、`DEPLOY_PHASE`（`workersdev` | `domain`）、`CLOUDFLARE_ACCOUNT_ID`、`STAGING_API_URL`、`STAGING_APP_URL`、`PRODUCTION_API_URL`，以及 GitHub Environments 的 secret `CLOUDFLARE_API_TOKEN`。
+- Worker secrets 以 `wrangler secret put <NAME> --env <env>` 預先設定（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）。
+- Queue consumer 的 binding 等對應 handler 實作時（M1-B09 起）才加入 `wrangler.jsonc`。

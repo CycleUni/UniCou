@@ -1,0 +1,7 @@
+# Copy to .dev.vars for `wrangler dev`. Never commit .dev.vars.
+SECRET_KEY=change-me-to-a-random-string-of-at-least-32-chars
+TURNSTILE_SECRET=1x0000000000000000000000000000000AA
+EMAIL_API_KEY=
+EMAIL_API_SECRET=
+FCM_SERVICE_ACCOUNT=
+SENTRY_DSN=

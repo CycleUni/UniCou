@@ -1,0 +1,168 @@
+import { env } from 'cloudflare:workers';
+import { getTableConfig } from 'drizzle-orm/sqlite-core';
+import { describe, expect, it } from 'vitest';
+import { allTables } from '../../src/db/schema';
+
+const db = env.DB;
+const T = 1_790_000_000_000;
+
+async function columns(table: string): Promise<string[]> {
+  const { results } = await db.prepare(`SELECT name FROM pragma_table_info(?) ORDER BY cid`).bind(table).all<{ name: string }>();
+  return results.map((r) => r.name);
+}
+
+async function indexes(table: string): Promise<Map<string, { unique: boolean; partial: boolean }>> {
+  const { results } = await db
+    .prepare(`SELECT name, "unique" AS u, partial AS p FROM pragma_index_list(?)`)
+    .bind(table)
+    .all<{ name: string; u: number; p: number }>();
+  return new Map(
+    results.filter((r) => !r.name.startsWith('sqlite_autoindex')).map((r) => [r.name, { unique: r.u === 1, partial: r.p === 1 }]),
+  );
+}
+
+const run = (sql: string, ...args: unknown[]) =>
+  db
+    .prepare(sql)
+    .bind(...args)
+    .run();
+
+async function user(id: string, email = `${id}@example.edu`) {
+  await run(`INSERT INTO users (id, email, display_name, created_at, updated_at) VALUES (?, ?, 'U', ?, ?)`, id, email, T, T);
+}
+async function course(id: string, owner: string, joinCode: string | null = null) {
+  await run(
+    `INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`,
+    id,
+    owner,
+    joinCode,
+    T,
+    T,
+  );
+}
+async function member(
+  courseId: string,
+  userId: string,
+  role: string,
+  extra: { seat?: number | null; studentNo?: string | null; status?: string } = {},
+) {
+  await run(
+    `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, joined_via, status, created_at, removed_at) VALUES (?, ?, ?, ?, ?, 'manual', ?, ?, ?)`,
+    courseId,
+    userId,
+    role,
+    extra.seat ?? null,
+    extra.studentNo ?? null,
+    extra.status ?? 'active',
+    T,
+    extra.status === 'removed' ? T : null,
+  );
+}
+
+describe('migration 0001 matches the drizzle schema', () => {
+  it.each(Object.values(allTables).map((t) => [getTableConfig(t).name, t] as const))('%s columns', async (name, table) => {
+    const expected = getTableConfig(table).columns.map((c) => c.name);
+    expect(new Set(await columns(name))).toEqual(new Set(expected));
+  });
+});
+
+describe('indexes from SDD §8.3 exist', () => {
+  const expected: Record<string, [string, boolean, boolean][]> = {
+    users: [
+      ['ux_users_email', true, true],
+      ['ix_users_role', false, false],
+    ],
+    refresh_tokens: [
+      ['ix_rt_family', false, false],
+      ['ix_rt_user', false, false],
+      ['ix_rt_expiry', false, false],
+    ],
+    one_time_tokens: [['ix_ott_user_purpose', false, false]],
+    courses: [
+      ['ux_courses_join_code', true, true],
+      ['ix_courses_owner', false, false],
+    ],
+    course_members: [
+      ['ix_cm_user', false, false],
+      ['ix_cm_course_seat', false, false],
+      ['ux_cm_course_seat', true, true],
+      ['ux_cm_course_student_no', true, true],
+      ['ux_cm_owner', true, true],
+    ],
+    folders: [
+      ['ix_folders_course', false, false],
+      ['ux_folders_auto_date', true, true],
+    ],
+    audit_events: [
+      ['ix_audit_course', false, false],
+      ['ix_audit_actor', false, false],
+    ],
+  };
+  it.each(Object.entries(expected))('%s', async (table, list) => {
+    const have = await indexes(table);
+    for (const [name, unique, partial] of list) expect(have.get(name), name).toEqual({ unique, partial });
+  });
+});
+
+describe('constraints', () => {
+  it('normalised, partial-unique email', async () => {
+    await user('u-a', 'a@example.edu');
+    await expect(user('u-b', 'A@example.edu')).rejects.toThrow(/CHECK/);
+    await expect(user('u-c', 'a@example.edu')).rejects.toThrow(/UNIQUE/);
+    await run(`UPDATE users SET deleted_at = ? WHERE id = 'u-a'`, T);
+    await user('u-d', 'a@example.edu'); // allowed once the old row is soft-deleted
+  });
+
+  it('enum and boolean CHECKs', async () => {
+    await expect(
+      run(`INSERT INTO users (id, email, display_name, role, created_at, updated_at) VALUES ('x', 'x@e.edu', 'X', 'root', ?, ?)`, T, T),
+    ).rejects.toThrow(/CHECK/);
+    await expect(
+      run(`INSERT INTO users (id, email, display_name, is_banned, created_at, updated_at) VALUES ('y', 'y@e.edu', 'Y', 2, ?, ?)`, T, T),
+    ).rejects.toThrow(/CHECK/);
+  });
+
+  it('join codes: D-10 alphabet and partial uniqueness', async () => {
+    await user('owner1');
+    await course('c1', 'owner1', 'ABC234');
+    await expect(course('c2', 'owner1', 'ABC234')).rejects.toThrow(/UNIQUE/);
+    await expect(course('c3', 'owner1', 'ABCO23')).rejects.toThrow(/CHECK/); // contains O
+    await expect(course('c4', 'owner1', 'abc234')).rejects.toThrow(/CHECK/);
+    await course('c5', 'owner1', null);
+    await course('c6', 'owner1', null); // many disabled codes
+    await run(`UPDATE courses SET deleted_at = ? WHERE id = 'c1'`, T);
+    await course('c7', 'owner1', 'ABC234');
+  });
+
+  it('exactly one owner per course; seats and student numbers unique among active members', async () => {
+    await user('o');
+    await user('o2');
+    await user('s1');
+    await user('s2');
+    await user('s3');
+    await course('cm', 'o');
+    await member('cm', 'o', 'owner');
+    await expect(member('cm', 'o2', 'owner')).rejects.toThrow(/UNIQUE/);
+    await member('cm', 's1', 'student', { seat: 1, studentNo: 'B11' });
+    await expect(member('cm', 's2', 'student', { seat: 1 })).rejects.toThrow(/UNIQUE/);
+    await expect(member('cm', 's2', 'student', { studentNo: 'B11' })).rejects.toThrow(/UNIQUE/);
+    await member('cm', 's3', 'student', { seat: 1, studentNo: 'B11', status: 'removed' }); // removed rows keep history
+    await expect(member('cm', 's2', 'ta', { seat: 2 })).rejects.toThrow(/CHECK/); // staff have no seat
+  });
+
+  it('foreign keys are enforced', async () => {
+    await expect(course('orphan', 'nobody')).rejects.toThrow(/FOREIGN KEY/);
+  });
+
+  it('one auto-dated folder per course and date', async () => {
+    await user('of');
+    await course('cf', 'of');
+    await run(`INSERT INTO folders (id, course_id, name, auto_date, created_at) VALUES ('f1', 'cf', 'x', '2026-11-20', ?)`, T);
+    await expect(
+      run(`INSERT INTO folders (id, course_id, name, auto_date, created_at) VALUES ('f2', 'cf', 'y', '2026-11-20', ?)`, T),
+    ).rejects.toThrow(/UNIQUE/);
+    await expect(
+      run(`INSERT INTO folders (id, course_id, name, auto_date, created_at) VALUES ('f3', 'cf', 'z', '20261120', ?)`, T),
+    ).rejects.toThrow(/CHECK/);
+  });
+});

@@ -1,0 +1,96 @@
+/**
+ * Authentication (SDD §6.2 #3, §6.6):
+ *  - `Authorization: Bearer` present → only Bearer is used, cookies are ignored entirely.
+ *  - otherwise `__Host-uc_at` cookie; neither → anonymous.
+ *  - Every authenticated request re-reads role / is_active / is_banned / token_version from D1, so bans,
+ *    demotions and "log out everywhere" take effect immediately. D1 failure → 503 (never a spurious 401).
+ */
+import type { Context, MiddlewareHandler } from 'hono';
+import type { AppEnv } from '../env';
+import { AppError } from '../lib/errors';
+import { JwtError, verifyJwt } from '../lib/jwt';
+import { POLICY } from '../lib/policy';
+import { COOKIE_ACCESS, cookieValues } from '../lib/session';
+import { nowSeconds } from '../lib/time';
+import { loadAuthUser, type GlobalRole } from '../services/accounts/users';
+
+export interface AccessExtra {
+  /** Epoch seconds of the interactive sign-in that started this session (requireRecentSignIn). */
+  auth_time: number;
+  /** Refresh family id (logout / logout-all). */
+  fam: string;
+  /** users.token_version at issue time. */
+  tv: number;
+}
+
+export interface AuthContext {
+  userId: string;
+  role: GlobalRole;
+  authTime: number;
+  family: string;
+  via: 'bearer' | 'cookie';
+}
+
+function extractToken(c: Context<AppEnv>): { token: string; via: AuthContext['via'] } | null {
+  const authz = c.req.header('Authorization');
+  if (authz !== undefined) {
+    const m = /^Bearer\s+(\S+)$/i.exec(authz);
+    if (!m?.[1]) throw new AppError('common.errUnauthorized');
+    return { token: m[1], via: 'bearer' };
+  }
+  const values = cookieValues(c.req.header('Cookie'), COOKIE_ACCESS);
+  if (values.length === 0) return null;
+  if (values.length > 1 || !values[0]) throw new AppError('common.errUnauthorized');
+  return { token: values[0], via: 'cookie' };
+}
+
+async function authenticate(c: Context<AppEnv>): Promise<AuthContext | null> {
+  const found = extractToken(c);
+  if (found === null) return null;
+  let claims;
+  try {
+    claims = await verifyJwt<AccessExtra>(c.env.SECRET_KEY, 'access', found.token);
+  } catch (e) {
+    if (e instanceof JwtError && e.reason === 'expired') throw new AppError('auth.errTokenExpired');
+    if (e instanceof JwtError) throw new AppError('common.errUnauthorized');
+    throw e;
+  }
+  const user = await loadAuthUser(c.env, claims.sub);
+  if (user === null) throw new AppError('common.errUnauthorized');
+  if (user.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
+  if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
+  const ctx: AuthContext = { userId: user.id, role: user.role, authTime: claims.auth_time, family: claims.fam, via: found.via };
+  c.set('userId', ctx.userId);
+  c.set('auth', ctx);
+  return ctx;
+}
+
+/** Populate c.var.auth when credentials are present; anonymous otherwise. Invalid credentials still fail. */
+export const optionalAuth = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  await authenticate(c);
+  await next();
+};
+
+export const requireAuth = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  if ((await authenticate(c)) === null) throw new AppError('common.errUnauthorized');
+  await next();
+};
+
+export function getAuth(c: Context<AppEnv>): AuthContext {
+  const a = c.get('auth');
+  if (a === undefined) throw new AppError('common.errUnauthorized');
+  return a;
+}
+
+export const requireGlobalRole =
+  (...roles: GlobalRole[]): MiddlewareHandler<AppEnv> =>
+  async (c, next) => {
+    if (!roles.includes(getAuth(c).role)) throw new AppError('common.errForbidden');
+    await next();
+  };
+
+/** auth_time within RECENT_SIGNIN_WINDOW (delete course, change password, logout-all, admin edits). */
+export const requireRecentSignIn = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  if (nowSeconds() - getAuth(c).authTime > POLICY.RECENT_SIGNIN_WINDOW / 1000) throw new AppError('auth.errRecentSignInRequired');
+  await next();
+};

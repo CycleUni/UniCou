@@ -1,0 +1,23 @@
+/** API Worker entrypoint (SDD §5.2). Wrapped by Sentry (disabled when SENTRY_DSN is unset). */
+import * as Sentry from '@sentry/cloudflare';
+import { app } from './app';
+import { sentryOptions } from './lib/sentry';
+import type { Env } from './env';
+import { runCron } from './jobs';
+import { dispatchQueue } from './queues';
+
+export { CourseLive } from './durable-objects/live/CourseLive';
+export { JobLock } from './durable-objects/JobLock';
+export { RateLimiter } from './durable-objects/RateLimiter';
+
+const handler = {
+  fetch: app.fetch,
+  scheduled(controller, env, ctx) {
+    ctx.waitUntil(runCron(controller.cron, env));
+  },
+  queue(batch, env, ctx) {
+    return dispatchQueue(batch, env, ctx);
+  },
+} satisfies ExportedHandler<Env>;
+
+export default Sentry.withSentry((env: Env) => sentryOptions(env), handler);

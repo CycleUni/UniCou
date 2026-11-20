@@ -1,0 +1,52 @@
+/**
+ * Hono app and global middleware chain (SDD §5.3):
+ *   requestId → observe → secureHeaders → configGuard → cors → apiThrottle → sameOriginGuard → routes
+ * Everything outside /api/v1 is 404 (the workers.dev host only serves /api/*).
+ */
+import { Hono } from 'hono';
+import type { AppEnv } from './env';
+import { configGuard } from './middleware/config';
+import { cors } from './middleware/cors';
+import { errorHandler, notFound } from './middleware/error';
+import { sameOriginGuard } from './middleware/origin';
+import { apiThrottle } from './middleware/rateLimit';
+import { observe } from './middleware/observe';
+import { requestId } from './middleware/requestId';
+import { secureHeaders } from './middleware/secureHeaders';
+import { adminRoutes } from './routes/admin';
+import { authRoutes } from './routes/auth';
+import { courseRoutes, folderRoutes } from './routes/courses';
+import { meRoutes } from './routes/me';
+import { memberRoutes, rosterImportRoutes } from './routes/members';
+import { systemRoutes } from './routes/system';
+
+export const API_PREFIX = '/api/v1';
+
+export function createApp(): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+
+  app.use('*', requestId());
+  app.use('*', observe());
+  app.use('*', secureHeaders());
+  app.use('*', configGuard());
+  app.use('*', cors());
+  app.use(`${API_PREFIX}/*`, apiThrottle());
+  app.use(`${API_PREFIX}/*`, sameOriginGuard());
+
+  const api = new Hono<AppEnv>();
+  api.route('/', systemRoutes);
+  api.route('/auth', authRoutes);
+  api.route('/me', meRoutes);
+  api.route('/courses', courseRoutes);
+  api.route('/courses', memberRoutes);
+  api.route('/roster-imports', rosterImportRoutes);
+  api.route('/admin', adminRoutes);
+  api.route('/folders', folderRoutes);
+  app.route(API_PREFIX, api);
+
+  app.notFound(notFound);
+  app.onError(errorHandler);
+  return app;
+}
+
+export const app = createApp();

@@ -1,0 +1,184 @@
+/**
+ * Policy values — the single source of truth for SDD §12.5.
+ * Durations are milliseconds unless the name says otherwise. Sizes are bytes.
+ * Values marked "建議" in the SDD are proposals pending confirmation; change them here only.
+ * The frontend receives the subset in {@link PUBLIC_POLICY} via GET /api/v1/config.
+ */
+import { DAY, HOUR, MINUTE, SECOND } from './time';
+
+const KB = 1024;
+const MB = 1024 * KB;
+const GB = 1024 * MB;
+
+export interface WindowLimit {
+  /** Maximum events per window. */
+  readonly limit: number;
+  /** Window length in ms. */
+  readonly windowMs: number;
+}
+
+export interface Backoff {
+  readonly initialMs: number;
+  readonly maxMs: number;
+  /** ± fraction, e.g. 0.2 = ±20%. */
+  readonly jitter: number;
+}
+
+export const POLICY = {
+  // ── 認證 ───────────────────────────────────────────────
+  ACCESS_TTL: 15 * MINUTE,
+  REFRESH_TTL: 14 * DAY,
+  REFRESH_REPLAY_GRACE: 60 * SECOND,
+  REFRESH_TTL_WEB_BEARER: 12 * HOUR,
+  RECENT_SIGNIN_WINDOW: 15 * MINUTE,
+  WS_TICKET_TTL: 60 * SECOND,
+  UPLOAD_TOKEN_TTL: 15 * MINUTE,
+  DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
+  ACTIVATION_TOKEN_TTL: 72 * HOUR,
+  RESET_TOKEN_TTL: 1 * HOUR,
+  VERIFY_EMAIL_TTL: 24 * HOUR,
+  PBKDF2_ITERATIONS: 100_000,
+  SECRET_KEY_MIN_LEN: 32,
+  PASSWORD_MIN_LEN: 8,
+  /** Upper bound keeps PBKDF2 input bounded (建議). */
+  PASSWORD_MAX_LEN: 128,
+  TURNSTILE_TIMEOUT: 5 * SECOND,
+
+  // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
+  APP_BASE_PATH: '/app',
+  CORS_MAX_AGE_SECONDS: 600,
+
+  // ── 限流 ───────────────────────────────────────────────
+  API_READ_LIMIT: { limit: 3000, windowMs: 60 * SECOND },
+  API_WRITE_LIMIT: { limit: 1500, windowMs: 60 * SECOND },
+  CACHE_BYPASS_LIMIT: { limit: 20, windowMs: 60 * SECOND },
+  LOGIN_IP_LIMIT: { limit: 10, windowMs: MINUTE },
+  LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
+  /** SDD §9.2 /auth/activate: DO fail:10/時 per IP. */
+  ACTIVATE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
+  /** SDD §9.2 /auth/password/change: DO fail:5/15分 (per user). */
+  PASSWORD_CHANGE_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
+  REGISTER_LIMIT: { limit: 5, windowMs: HOUR },
+  MAIL_SEND_LIMIT: { limit: 3, windowMs: HOUR },
+  JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
+  ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
+  EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
+  CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },
+  ATTEND_CODE_FAIL_LIMIT: { limit: 10, windowMs: 10 * MINUTE },
+  UPLOAD_LIMIT: { limit: 30, windowMs: MINUTE },
+  EXPORT_LIMIT: { limit: 20, windowMs: HOUR },
+  WS_MSG_LIMIT: { limit: 20, windowMs: 10 * SECOND },
+
+  // ── 請求與欄位 ─────────────────────────────────────────
+  JSON_BODY_MAX: 64 * KB,
+  SUBMISSION_BODY_MAX: 256 * KB,
+  ROSTER_IMPORT_BODY_MAX: 1 * MB,
+  ROSTER_MAX: 500,
+  TEXT_ANSWER_MAX_CHARS: 1000,
+  PROMPT_MAX_CHARS: 5000,
+  OPTIONS_MAX: 20,
+  QUICK_OPTIONS: ['A', 'B', 'C', 'D'],
+  ITEMS_PER_ACTIVITY_MAX: 100,
+  ANNOUNCEMENT_BODY_MAX: 10_000,
+  GROUPS_MAX: 100,
+  GROUP_DEFAULT_NAME: '第 01 組',
+  PAGE_LIMIT_DEFAULT: 20,
+  PAGE_LIMIT_MAX: 100,
+
+  // ── 課程與點名 ─────────────────────────────────────────
+  JOIN_CODE_LENGTH: 6,
+  /** Uppercase alphanumerics without 0, O, 1, I (D-10). */
+  JOIN_CODE_ALPHABET: 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789',
+  ATT_ON_TIME_MIN_DEFAULT: 3,
+  ATT_LATE_MIN_DEFAULT: 5,
+  ATT_WINDOW_MAX_MIN: 180,
+  ATT_GPS_RADIUS_M: 100,
+  ATT_GPS_RADIUS_MIN_M: 50,
+  ATT_GPS_RADIUS_MAX_M: 500,
+  ATT_GPS_MAX_ACCURACY_M: 200,
+  ATT_GPS_RETENTION_DAYS: 30,
+  ATT_CODE_STEP: 30 * SECOND,
+  ATT_CODE_DIGITS: 6,
+  ATT_SCHEDULE_MAX_SESSIONS: 120,
+
+  // ── 即時互動（DO）──────────────────────────────────────
+  LIVE_SUBMIT_GRACE_MS: 1500,
+  LIVE_HARD_CAP: 12 * HOUR,
+  LIVE_FLUSH_JITTER_MS: 3000,
+  LIVE_FLUSH_CHUNK_ROWS: 200,
+  LIVE_FLUSH_CHUNK_BYTES: 256 * KB,
+  LIVE_FLUSH_CHUNKS_PER_TURN: 4,
+  LIVE_FLUSH_BACKOFF: { initialMs: 1 * SECOND, maxMs: 5 * MINUTE, jitter: 0.2 },
+  LIVE_FLUSH_FAILED_AFTER: 5 * MINUTE,
+  LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
+  LIVE_PURGE_AFTER: 24 * HOUR,
+  LIVE_STATS_THROTTLE_MS: 500,
+  LIVE_EVENT_BUFFER: 200,
+  LIVE_CONN_MAX_AGE: 2 * HOUR,
+  LIVE_DURATION_MAX: 3 * HOUR,
+  IDEMPOTENCY_TTL: 24 * HOUR,
+  WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },
+  LIVE_POLL_FALLBACK: 5 * SECOND,
+
+  // ── 題目與計分 ─────────────────────────────────────────
+  MULTI_SCORING_DEFAULT: 'all_or_nothing',
+  SCORE_DECIMALS: 2,
+  PEER_MAX_SCORE_MIN: 1,
+  PEER_MAX_SCORE_MAX: 30,
+  PEER_MAX_SCORE_DEFAULT: 10,
+  DRAW_COUNT_MAX: 10,
+  STATS_SYNC_MAX_ROWS: 50_000,
+  STATS_CACHE_TTL_SECONDS: 600,
+
+  // ── 檔案 ───────────────────────────────────────────────
+  IMAGE_TYPES: ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
+  IMAGE_MAX_BYTES: 10 * MB,
+  AUDIO_TYPES: ['audio/mpeg', 'audio/wav'],
+  AUDIO_MAX_BYTES: 20 * MB,
+  DOC_TYPES: ['application/pdf'],
+  DOC_MAX_BYTES: 20 * MB,
+  HOMEWORK_MAX_BYTES: 100 * MB,
+  HOMEWORK_LATE: 'reject',
+  ANNOUNCEMENT_ATTACH_MAX: 5,
+  PENDING_UPLOAD_TTL: 24 * HOUR,
+  /** Roster import preview lifetime (建議; SDD leaves it open). */
+  ROSTER_IMPORT_PREVIEW_TTL: 1 * HOUR,
+
+  // ── 匯出、通知、保存 ───────────────────────────────────
+  EXPORT_RETENTION_DAYS: 7,
+  HOMEWORK_ZIP_MAX: 2 * GB,
+  CSV_ENCODING: 'utf-8-bom',
+  PUSH_TRIGGERS: ['announcement.created', 'attendance.opened', 'activity.opened'],
+  AUDIT_RETENTION_DAYS: 365,
+  QUEUE_DEDUPE_TTL: 7 * DAY,
+  CRON_BATCH_LIMIT: 200,
+  QUEUE_MAX_RETRIES: 5,
+  EMAIL_SEND_TIMEOUT: 10 * SECOND,
+} as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
+
+export type PolicyKey = keyof typeof POLICY;
+
+/** Policy values the client needs for display/validation; served by GET /api/v1/config. */
+export const PUBLIC_POLICY = {
+  PASSWORD_MIN_LEN: POLICY.PASSWORD_MIN_LEN,
+  TEXT_ANSWER_MAX_CHARS: POLICY.TEXT_ANSWER_MAX_CHARS,
+  PROMPT_MAX_CHARS: POLICY.PROMPT_MAX_CHARS,
+  OPTIONS_MAX: POLICY.OPTIONS_MAX,
+  ROSTER_MAX: POLICY.ROSTER_MAX,
+  JOIN_CODE_LENGTH: POLICY.JOIN_CODE_LENGTH,
+  ATT_ON_TIME_MIN_DEFAULT: POLICY.ATT_ON_TIME_MIN_DEFAULT,
+  ATT_LATE_MIN_DEFAULT: POLICY.ATT_LATE_MIN_DEFAULT,
+  ATT_WINDOW_MAX_MIN: POLICY.ATT_WINDOW_MAX_MIN,
+  ATT_GPS_RADIUS_M: POLICY.ATT_GPS_RADIUS_M,
+  ATT_GPS_RADIUS_MIN_M: POLICY.ATT_GPS_RADIUS_MIN_M,
+  ATT_GPS_RADIUS_MAX_M: POLICY.ATT_GPS_RADIUS_MAX_M,
+  ATT_CODE_DIGITS: POLICY.ATT_CODE_DIGITS,
+  LIVE_DURATION_MAX: POLICY.LIVE_DURATION_MAX,
+  WS_RECONNECT_BACKOFF: POLICY.WS_RECONNECT_BACKOFF,
+  LIVE_POLL_FALLBACK: POLICY.LIVE_POLL_FALLBACK,
+  IMAGE_TYPES: POLICY.IMAGE_TYPES,
+  IMAGE_MAX_BYTES: POLICY.IMAGE_MAX_BYTES,
+  HOMEWORK_MAX_BYTES: POLICY.HOMEWORK_MAX_BYTES,
+  PAGE_LIMIT_DEFAULT: POLICY.PAGE_LIMIT_DEFAULT,
+  PAGE_LIMIT_MAX: POLICY.PAGE_LIMIT_MAX,
+} as const;

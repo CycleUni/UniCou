@@ -1,0 +1,828 @@
+// UniCou API Worker (unicou-api). See docs/02-SDD.md §4.
+// Generated layout; edit by hand. Bindings are NOT inherited by envs, so every env repeats them (SDD §4.2).
+// "-domain" envs deploy to the SAME Worker script as their W-phase env (explicit `name`), so DO data never forks (SDD §4.4).
+// TODO(A-08): replace the "acct" workers.dev subdomain, "unicou.example" domain, and placeholder D1/KV IDs before first deploy.
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unicou-api-dev",
+  "main": "src/index.ts",
+  "compatibility_date": "2026-11-01",
+  "compatibility_flags": ["nodejs_compat"],
+  "workers_dev": false,
+  "vars": {
+    "ENVIRONMENT": "development",
+    "API_ORIGIN": "http://localhost:8787",
+    "APP_URL": "http://localhost:8080",
+    "APP_ORIGINS": "http://localhost:8080",
+    "WEB_AUTH_MODE": "cookie",
+    "SMOKE_ENABLED": "1",
+    "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+    "FCM_PROJECT_ID": "",
+    "EMAIL_PROVIDER": "mailjet",
+    "EMAIL_FROM": "UniCou Dev <no-reply@localhost>",
+    "EMAIL_SANDBOX": "1",
+    "MIN_APP_VERSION": "0.0.0",
+  },
+  "d1_databases": [
+    {
+      "binding": "DB",
+      "database_name": "unicou-dev",
+      "database_id": "00000000-0000-0000-0000-000000000000",
+      "migrations_dir": "src/db/migrations",
+    },
+  ],
+  "kv_namespaces": [
+    {
+      "binding": "KV",
+      "id": "00000000000000000000000000000000",
+    },
+  ],
+  "r2_buckets": [
+    {
+      "binding": "R2_FILES",
+      "bucket_name": "unicou-files-dev",
+    },
+    {
+      "binding": "R2_EXPORTS",
+      "bucket_name": "unicou-exports-dev",
+    },
+  ],
+  "durable_objects": {
+    "bindings": [
+      {
+        "name": "COURSE_LIVE",
+        "class_name": "CourseLive",
+      },
+      {
+        "name": "RATE_LIMITER",
+        "class_name": "RateLimiter",
+      },
+      {
+        "name": "JOB_LOCK",
+        "class_name": "JobLock",
+      },
+    ],
+  },
+  "queues": {
+    "producers": [
+      {
+        "binding": "EMAIL_QUEUE",
+        "queue": "unicou-email-dev",
+      },
+      {
+        "binding": "PUSH_QUEUE",
+        "queue": "unicou-push-dev",
+      },
+      {
+        "binding": "EXPORT_QUEUE",
+        "queue": "unicou-export-dev",
+      },
+    ],
+    "consumers": [
+      {
+        "queue": "unicou-email-dev",
+        "max_batch_size": 25,
+        "max_retries": 5,
+        "dead_letter_queue": "unicou-email-dlq-dev",
+      },
+    ],
+  },
+  "ratelimits": [
+    {
+      "name": "API_READ_LIMIT",
+      "namespace_id": "2001",
+      "simple": {
+        "limit": 3000,
+        "period": 60,
+      },
+    },
+    {
+      "name": "API_WRITE_LIMIT",
+      "namespace_id": "2002",
+      "simple": {
+        "limit": 1500,
+        "period": 60,
+      },
+    },
+    {
+      "name": "CACHE_BYPASS_LIMIT",
+      "namespace_id": "2003",
+      "simple": {
+        "limit": 20,
+        "period": 60,
+      },
+    },
+    {
+      "name": "LIMIT_10_PER_MIN",
+      "namespace_id": "2004",
+      "simple": {
+        "limit": 10,
+        "period": 60,
+      },
+    },
+    {
+      "name": "LIMIT_30_PER_MIN",
+      "namespace_id": "2005",
+      "simple": {
+        "limit": 30,
+        "period": 60,
+      },
+    },
+    {
+      "name": "LIMIT_60_PER_MIN",
+      "namespace_id": "2006",
+      "simple": {
+        "limit": 60,
+        "period": 60,
+      },
+    },
+    {
+      "name": "LIMIT_120_PER_MIN",
+      "namespace_id": "2007",
+      "simple": {
+        "limit": 120,
+        "period": 60,
+      },
+    },
+  ],
+  "version_metadata": {
+    "binding": "CF_VERSION_METADATA",
+  },
+  "analytics_engine_datasets": [
+    {
+      "binding": "API_METRICS",
+      "dataset": "unicou_api_dev",
+    },
+    {
+      "binding": "LIVE_METRICS",
+      "dataset": "unicou_live_dev",
+    },
+  ],
+  "triggers": {
+    "crons": ["* * * * *", "17 * * * *", "0 19 * * *"],
+  },
+  "observability": {
+    "enabled": true,
+    "head_sampling_rate": 1,
+  },
+  "migrations": [
+    {
+      "tag": "v1",
+      "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"],
+    },
+  ],
+  "env": {
+    "staging": {
+      "name": "unicou-api-staging",
+      "workers_dev": true,
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "API_ORIGIN": "https://unicou-api-staging.acct.workers.dev",
+        "APP_URL": "https://unicou-app-staging.acct.workers.dev",
+        "APP_ORIGINS": "https://unicou-app-staging.acct.workers.dev",
+        "WEB_AUTH_MODE": "cookie",
+        "SMOKE_ENABLED": "1",
+        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+        "FCM_PROJECT_ID": "",
+        "EMAIL_PROVIDER": "mailjet",
+        "EMAIL_FROM": "UniCou Staging <no-reply@unicou.example>",
+        "EMAIL_SANDBOX": "1",
+        "MIN_APP_VERSION": "0.0.0",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "unicou-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "src/db/migrations",
+        },
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "KV",
+          "id": "00000000000000000000000000000000",
+        },
+      ],
+      "r2_buckets": [
+        {
+          "binding": "R2_FILES",
+          "bucket_name": "unicou-files-staging",
+        },
+        {
+          "binding": "R2_EXPORTS",
+          "bucket_name": "unicou-exports-staging",
+        },
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "COURSE_LIVE",
+            "class_name": "CourseLive",
+          },
+          {
+            "name": "RATE_LIMITER",
+            "class_name": "RateLimiter",
+          },
+          {
+            "name": "JOB_LOCK",
+            "class_name": "JobLock",
+          },
+        ],
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "EMAIL_QUEUE",
+            "queue": "unicou-email-staging",
+          },
+          {
+            "binding": "PUSH_QUEUE",
+            "queue": "unicou-push-staging",
+          },
+          {
+            "binding": "EXPORT_QUEUE",
+            "queue": "unicou-export-staging",
+          },
+        ],
+        "consumers": [
+          {
+            "queue": "unicou-email-staging",
+            "max_batch_size": 25,
+            "max_retries": 5,
+            "dead_letter_queue": "unicou-email-dlq-staging",
+          },
+        ],
+      },
+      "ratelimits": [
+        {
+          "name": "API_READ_LIMIT",
+          "namespace_id": "2001",
+          "simple": {
+            "limit": 3000,
+            "period": 60,
+          },
+        },
+        {
+          "name": "API_WRITE_LIMIT",
+          "namespace_id": "2002",
+          "simple": {
+            "limit": 1500,
+            "period": 60,
+          },
+        },
+        {
+          "name": "CACHE_BYPASS_LIMIT",
+          "namespace_id": "2003",
+          "simple": {
+            "limit": 20,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_10_PER_MIN",
+          "namespace_id": "2004",
+          "simple": {
+            "limit": 10,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_30_PER_MIN",
+          "namespace_id": "2005",
+          "simple": {
+            "limit": 30,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_60_PER_MIN",
+          "namespace_id": "2006",
+          "simple": {
+            "limit": 60,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_120_PER_MIN",
+          "namespace_id": "2007",
+          "simple": {
+            "limit": 120,
+            "period": 60,
+          },
+        },
+      ],
+      "version_metadata": {
+        "binding": "CF_VERSION_METADATA",
+      },
+      "analytics_engine_datasets": [
+        {
+          "binding": "API_METRICS",
+          "dataset": "unicou_api_staging",
+        },
+        {
+          "binding": "LIVE_METRICS",
+          "dataset": "unicou_live_staging",
+        },
+      ],
+      "triggers": {
+        "crons": ["* * * * *", "17 * * * *", "0 19 * * *"],
+      },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+      },
+    },
+    "staging-domain": {
+      "name": "unicou-api-staging",
+      "workers_dev": false,
+      "routes": [
+        {
+          "pattern": "staging.unicou.example/api/*",
+          "zone_name": "unicou.example",
+        },
+      ],
+      "vars": {
+        "ENVIRONMENT": "staging",
+        "API_ORIGIN": "https://staging.unicou.example",
+        "APP_URL": "https://staging.unicou.example/app",
+        "APP_ORIGINS": "",
+        "WEB_AUTH_MODE": "cookie",
+        "SMOKE_ENABLED": "1",
+        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
+        "FCM_PROJECT_ID": "",
+        "EMAIL_PROVIDER": "mailjet",
+        "EMAIL_FROM": "UniCou Staging <no-reply@unicou.example>",
+        "EMAIL_SANDBOX": "1",
+        "MIN_APP_VERSION": "0.0.0",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "unicou-staging",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "src/db/migrations",
+        },
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "KV",
+          "id": "00000000000000000000000000000000",
+        },
+      ],
+      "r2_buckets": [
+        {
+          "binding": "R2_FILES",
+          "bucket_name": "unicou-files-staging",
+        },
+        {
+          "binding": "R2_EXPORTS",
+          "bucket_name": "unicou-exports-staging",
+        },
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "COURSE_LIVE",
+            "class_name": "CourseLive",
+          },
+          {
+            "name": "RATE_LIMITER",
+            "class_name": "RateLimiter",
+          },
+          {
+            "name": "JOB_LOCK",
+            "class_name": "JobLock",
+          },
+        ],
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "EMAIL_QUEUE",
+            "queue": "unicou-email-staging",
+          },
+          {
+            "binding": "PUSH_QUEUE",
+            "queue": "unicou-push-staging",
+          },
+          {
+            "binding": "EXPORT_QUEUE",
+            "queue": "unicou-export-staging",
+          },
+        ],
+        "consumers": [
+          {
+            "queue": "unicou-email-staging",
+            "max_batch_size": 25,
+            "max_retries": 5,
+            "dead_letter_queue": "unicou-email-dlq-staging",
+          },
+        ],
+      },
+      "ratelimits": [
+        {
+          "name": "API_READ_LIMIT",
+          "namespace_id": "2001",
+          "simple": {
+            "limit": 3000,
+            "period": 60,
+          },
+        },
+        {
+          "name": "API_WRITE_LIMIT",
+          "namespace_id": "2002",
+          "simple": {
+            "limit": 1500,
+            "period": 60,
+          },
+        },
+        {
+          "name": "CACHE_BYPASS_LIMIT",
+          "namespace_id": "2003",
+          "simple": {
+            "limit": 20,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_10_PER_MIN",
+          "namespace_id": "2004",
+          "simple": {
+            "limit": 10,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_30_PER_MIN",
+          "namespace_id": "2005",
+          "simple": {
+            "limit": 30,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_60_PER_MIN",
+          "namespace_id": "2006",
+          "simple": {
+            "limit": 60,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_120_PER_MIN",
+          "namespace_id": "2007",
+          "simple": {
+            "limit": 120,
+            "period": 60,
+          },
+        },
+      ],
+      "version_metadata": {
+        "binding": "CF_VERSION_METADATA",
+      },
+      "analytics_engine_datasets": [
+        {
+          "binding": "API_METRICS",
+          "dataset": "unicou_api_staging",
+        },
+        {
+          "binding": "LIVE_METRICS",
+          "dataset": "unicou_live_staging",
+        },
+      ],
+      "triggers": {
+        "crons": ["* * * * *", "17 * * * *", "0 19 * * *"],
+      },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 1,
+      },
+    },
+    "production": {
+      "name": "unicou-api",
+      "workers_dev": true,
+      "vars": {
+        "ENVIRONMENT": "production",
+        "API_ORIGIN": "https://unicou-api.acct.workers.dev",
+        "APP_URL": "https://unicou-app.acct.workers.dev",
+        "APP_ORIGINS": "https://unicou-app.acct.workers.dev",
+        "WEB_AUTH_MODE": "cookie",
+        "SMOKE_ENABLED": "0",
+        "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
+        "FCM_PROJECT_ID": "",
+        "EMAIL_PROVIDER": "mailjet",
+        "EMAIL_FROM": "UniCou <no-reply@unicou.example>",
+        "EMAIL_SANDBOX": "0",
+        "MIN_APP_VERSION": "0.0.0",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "unicou",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "src/db/migrations",
+        },
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "KV",
+          "id": "00000000000000000000000000000000",
+        },
+      ],
+      "r2_buckets": [
+        {
+          "binding": "R2_FILES",
+          "bucket_name": "unicou-files",
+        },
+        {
+          "binding": "R2_EXPORTS",
+          "bucket_name": "unicou-exports",
+        },
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "COURSE_LIVE",
+            "class_name": "CourseLive",
+          },
+          {
+            "name": "RATE_LIMITER",
+            "class_name": "RateLimiter",
+          },
+          {
+            "name": "JOB_LOCK",
+            "class_name": "JobLock",
+          },
+        ],
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "EMAIL_QUEUE",
+            "queue": "unicou-email",
+          },
+          {
+            "binding": "PUSH_QUEUE",
+            "queue": "unicou-push",
+          },
+          {
+            "binding": "EXPORT_QUEUE",
+            "queue": "unicou-export",
+          },
+        ],
+        "consumers": [
+          {
+            "queue": "unicou-email",
+            "max_batch_size": 25,
+            "max_retries": 5,
+            "dead_letter_queue": "unicou-email-dlq",
+          },
+        ],
+      },
+      "ratelimits": [
+        {
+          "name": "API_READ_LIMIT",
+          "namespace_id": "2001",
+          "simple": {
+            "limit": 3000,
+            "period": 60,
+          },
+        },
+        {
+          "name": "API_WRITE_LIMIT",
+          "namespace_id": "2002",
+          "simple": {
+            "limit": 1500,
+            "period": 60,
+          },
+        },
+        {
+          "name": "CACHE_BYPASS_LIMIT",
+          "namespace_id": "2003",
+          "simple": {
+            "limit": 20,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_10_PER_MIN",
+          "namespace_id": "2004",
+          "simple": {
+            "limit": 10,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_30_PER_MIN",
+          "namespace_id": "2005",
+          "simple": {
+            "limit": 30,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_60_PER_MIN",
+          "namespace_id": "2006",
+          "simple": {
+            "limit": 60,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_120_PER_MIN",
+          "namespace_id": "2007",
+          "simple": {
+            "limit": 120,
+            "period": 60,
+          },
+        },
+      ],
+      "version_metadata": {
+        "binding": "CF_VERSION_METADATA",
+      },
+      "analytics_engine_datasets": [
+        {
+          "binding": "API_METRICS",
+          "dataset": "unicou_api",
+        },
+        {
+          "binding": "LIVE_METRICS",
+          "dataset": "unicou_live",
+        },
+      ],
+      "triggers": {
+        "crons": ["* * * * *", "17 * * * *", "0 19 * * *"],
+      },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0.1,
+      },
+    },
+    "production-domain": {
+      "name": "unicou-api",
+      "workers_dev": false,
+      "routes": [
+        {
+          "pattern": "unicou.example/api/*",
+          "zone_name": "unicou.example",
+        },
+      ],
+      "vars": {
+        "ENVIRONMENT": "production",
+        "API_ORIGIN": "https://unicou.example",
+        "APP_URL": "https://unicou.example/app",
+        "APP_ORIGINS": "",
+        "WEB_AUTH_MODE": "cookie",
+        "SMOKE_ENABLED": "0",
+        "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
+        "FCM_PROJECT_ID": "",
+        "EMAIL_PROVIDER": "mailjet",
+        "EMAIL_FROM": "UniCou <no-reply@unicou.example>",
+        "EMAIL_SANDBOX": "0",
+        "MIN_APP_VERSION": "0.0.0",
+      },
+      "d1_databases": [
+        {
+          "binding": "DB",
+          "database_name": "unicou",
+          "database_id": "00000000-0000-0000-0000-000000000000",
+          "migrations_dir": "src/db/migrations",
+        },
+      ],
+      "kv_namespaces": [
+        {
+          "binding": "KV",
+          "id": "00000000000000000000000000000000",
+        },
+      ],
+      "r2_buckets": [
+        {
+          "binding": "R2_FILES",
+          "bucket_name": "unicou-files",
+        },
+        {
+          "binding": "R2_EXPORTS",
+          "bucket_name": "unicou-exports",
+        },
+      ],
+      "durable_objects": {
+        "bindings": [
+          {
+            "name": "COURSE_LIVE",
+            "class_name": "CourseLive",
+          },
+          {
+            "name": "RATE_LIMITER",
+            "class_name": "RateLimiter",
+          },
+          {
+            "name": "JOB_LOCK",
+            "class_name": "JobLock",
+          },
+        ],
+      },
+      "queues": {
+        "producers": [
+          {
+            "binding": "EMAIL_QUEUE",
+            "queue": "unicou-email",
+          },
+          {
+            "binding": "PUSH_QUEUE",
+            "queue": "unicou-push",
+          },
+          {
+            "binding": "EXPORT_QUEUE",
+            "queue": "unicou-export",
+          },
+        ],
+        "consumers": [
+          {
+            "queue": "unicou-email",
+            "max_batch_size": 25,
+            "max_retries": 5,
+            "dead_letter_queue": "unicou-email-dlq",
+          },
+        ],
+      },
+      "ratelimits": [
+        {
+          "name": "API_READ_LIMIT",
+          "namespace_id": "2001",
+          "simple": {
+            "limit": 3000,
+            "period": 60,
+          },
+        },
+        {
+          "name": "API_WRITE_LIMIT",
+          "namespace_id": "2002",
+          "simple": {
+            "limit": 1500,
+            "period": 60,
+          },
+        },
+        {
+          "name": "CACHE_BYPASS_LIMIT",
+          "namespace_id": "2003",
+          "simple": {
+            "limit": 20,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_10_PER_MIN",
+          "namespace_id": "2004",
+          "simple": {
+            "limit": 10,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_30_PER_MIN",
+          "namespace_id": "2005",
+          "simple": {
+            "limit": 30,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_60_PER_MIN",
+          "namespace_id": "2006",
+          "simple": {
+            "limit": 60,
+            "period": 60,
+          },
+        },
+        {
+          "name": "LIMIT_120_PER_MIN",
+          "namespace_id": "2007",
+          "simple": {
+            "limit": 120,
+            "period": 60,
+          },
+        },
+      ],
+      "version_metadata": {
+        "binding": "CF_VERSION_METADATA",
+      },
+      "analytics_engine_datasets": [
+        {
+          "binding": "API_METRICS",
+          "dataset": "unicou_api",
+        },
+        {
+          "binding": "LIVE_METRICS",
+          "dataset": "unicou_live",
+        },
+      ],
+      "triggers": {
+        "crons": ["* * * * *", "17 * * * *", "0 19 * * *"],
+      },
+      "observability": {
+        "enabled": true,
+        "head_sampling_rate": 0.1,
+      },
+    },
+  },
+}
