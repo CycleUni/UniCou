@@ -2,7 +2,7 @@
  * Drizzle schema mirroring src/db/migrations (SDD §8.3). Migrations are hand-written SQL and are the
  * source of truth for CHECKs and partial indexes; test/db/schema.test.ts fails if columns drift.
  */
-import { index, integer, primaryKey, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
 
 const timestamps = {
   createdAt: integer('created_at').notNull(),
@@ -169,4 +169,117 @@ export const queueDedupe = sqliteTable('queue_dedupe', {
   createdAt: integer('created_at').notNull(),
 });
 
-export const allTables = { users, refreshTokens, oneTimeTokens, courses, courseMembers, rosterImports, folders, auditEvents, queueDedupe };
+// ── 點名（0002）──────────────────────────────────────────
+export const classSessions = sqliteTable('class_sessions', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  date: text('date').notNull(),
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+});
+
+export const attendanceSchedules = sqliteTable('attendance_schedules', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  mode: text('mode', { enum: ['quick', 'gps'] }).notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  weekdays: integer('weekdays').notNull(),
+  timeOfDay: text('time_of_day').notNull(),
+  timezone: text('timezone').notNull().default('Asia/Taipei'),
+  onTimeMin: integer('on_time_min').notNull(),
+  lateMin: integer('late_min').notNull(),
+  recordLate: integer('record_late', { mode: 'boolean' }).notNull().default(true),
+  radiusM: integer('radius_m').notNull().default(100),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+export const ATTENDANCE_STATUSES = ['scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled'] as const;
+
+export const attendanceSessions = sqliteTable('attendance_sessions', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  classSessionId: text('class_session_id').references(() => classSessions.id),
+  title: text('title').notNull(),
+  mode: text('mode', { enum: ['manual', 'quick', 'gps'] }).notNull(),
+  status: text('status', { enum: ATTENDANCE_STATUSES }).notNull(),
+  onTimeMin: integer('on_time_min').notNull(),
+  lateMin: integer('late_min').notNull(),
+  recordLate: integer('record_late', { mode: 'boolean' }).notNull().default(true),
+  codeRequired: integer('code_required', { mode: 'boolean' }).notNull().default(false),
+  centerLat: real('center_lat'),
+  centerLng: real('center_lng'),
+  centerAccuracyM: real('center_accuracy_m'),
+  radiusM: integer('radius_m').notNull().default(100),
+  scheduledOpenAt: integer('scheduled_open_at'),
+  openedAt: integer('opened_at'),
+  closesAt: integer('closes_at'),
+  closedAt: integer('closed_at'),
+  closeReason: text('close_reason', { enum: ['manual', 'timer', 'hard_cap', 'course_deleted'] }),
+  statusChangedAt: integer('status_changed_at').notNull(),
+  flushedAt: integer('flushed_at'),
+  recordCount: integer('record_count').notNull().default(0),
+  scheduleId: text('schedule_id').references(() => attendanceSchedules.id),
+  rev: integer('rev').notNull().default(0),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+export const attendanceRecords = sqliteTable(
+  'attendance_records',
+  {
+    attendanceId: text('attendance_id')
+      .notNull()
+      .references(() => attendanceSessions.id),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    status: text('status', { enum: ['on_time', 'late', 'absent', 'leave'] }).notNull(),
+    leaveType: text('leave_type'),
+    checkedInAt: integer('checked_in_at'),
+    source: text('source', { enum: ['self', 'staff', 'system'] })
+      .notNull()
+      .default('system'),
+    lat: real('lat'),
+    lng: real('lng'),
+    accuracyM: real('accuracy_m'),
+    distanceM: real('distance_m'),
+    gpsFlag: text('gps_flag', { enum: ['none', 'out_of_range', 'low_accuracy', 'confirmed'] })
+      .notNull()
+      .default('none'),
+    deviceId: text('device_id'),
+    updatedBy: text('updated_by'),
+    updatedAt: integer('updated_at').notNull(),
+    rev: integer('rev').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.attendanceId, t.userId] }), index('ix_ar_user').on(t.userId, t.attendanceId)],
+);
+
+export const allTables = {
+  users,
+  refreshTokens,
+  oneTimeTokens,
+  courses,
+  courseMembers,
+  rosterImports,
+  folders,
+  auditEvents,
+  queueDedupe,
+  classSessions,
+  attendanceSchedules,
+  attendanceSessions,
+  attendanceRecords,
+};

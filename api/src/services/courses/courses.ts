@@ -7,6 +7,7 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditStmt, type RequestMeta } from '../admin/audit';
+import { notifyRosterChanged } from '../live/liveClient';
 import { activeStudentCount, bumpStatsRevStmt, isUniqueViolation, membershipOf, upsertStudentStmt } from '../roster/members';
 import type { CourseRole } from './membership';
 
@@ -218,7 +219,7 @@ export async function joinByCode(
     if (!isUniqueViolation(e, 'student_no')) throw e;
     await write(null);
   }
-  await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(course.id))]);
+  await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(course.id)), notifyRosterChanged(env, course.id)]);
   return { course_id: course.id, already_member: false };
 }
 

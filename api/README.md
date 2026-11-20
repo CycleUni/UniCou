@@ -32,6 +32,8 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 - M0 完成 B01～B11。M0-B12（W 階段 same-site 驗證）需要兩個 Worker 實際部署到 staging，尚未執行。
 - M1 完成 B01～B09：JWT／cookie／認證中介層、註冊／驗證信／登入／登出／改密碼、refresh 旋轉與重放偵測、帳號啟用、課程角色守衛與權限矩陣測試、課程／加課碼／資料夾、名單與 CSV 匯入、admin、寄信 Queue（Mailjet）。M1-B03 的 staging smoke（`smoke/auth-refresh.spec.ts`）同樣待部署後執行。
 
+- M2 完成 B01～B07：migration 0002（課堂、點名單、紀錄、排程表）、CourseLive DO（hibernation WebSocket、ticket 握手、事件 ring buffer 與補送、關閉碼、alarm 多工）、結束判定與轉存引擎（closing → flushing → closed、分批冪等 upsert、驗證語句、退避與 flush_failed、status outbox、purge、收養孤兒單位、live sweeper）、點名服務（快速／GPS／人工、簽到經 DO 與 Idempotency-Key、覆寫與請假、動態點名碼）、出缺席統計與 CSV 匯出、點名推送事件與每日一致性檢查。
+
 前端 `UniCou-App` 尚未初始化（需要 Flutter）。
 
 ## 開發（後端）

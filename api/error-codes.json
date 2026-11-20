@@ -6,6 +6,46 @@
       "status": 409
     },
     {
+      "code": "attendance.errAnotherOpen",
+      "status": 409
+    },
+    {
+      "code": "attendance.errClosed",
+      "status": 409
+    },
+    {
+      "code": "attendance.errCodeInvalid",
+      "status": 400
+    },
+    {
+      "code": "attendance.errCodeNotEnabled",
+      "status": 409
+    },
+    {
+      "code": "attendance.errLocationRequired",
+      "status": 400
+    },
+    {
+      "code": "attendance.errNotEditable",
+      "status": 409
+    },
+    {
+      "code": "attendance.errNotOpenable",
+      "status": 409
+    },
+    {
+      "code": "attendance.errNotStarted",
+      "status": 409
+    },
+    {
+      "code": "attendance.errRadiusRange",
+      "status": 422
+    },
+    {
+      "code": "attendance.errSettling",
+      "status": 409
+    },
+    {
       "code": "auth.errAccountDisabled",
       "status": 403
     },
@@ -108,6 +148,14 @@
     {
       "code": "courses.errRosterFull",
       "status": 409
+    },
+    {
+      "code": "live.errBadMessage",
+      "status": 400
+    },
+    {
+      "code": "live.errTicketInvalid",
+      "status": 401
     },
     {
       "code": "roster.errCannotRemoveStaff",

@@ -1,0 +1,25 @@
+/** Thin wrapper around CourseLive RPC (SDD §10.2): stub lookup + RpcResult → AppError mapping. */
+import type { Env } from '../../env';
+import type { CourseLive } from '../../durable-objects/live/CourseLive';
+import { liveObjectName } from '../../durable-objects/live/CourseLive';
+import type { RpcResult } from '../../durable-objects/live/protocol';
+import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
+
+export function liveStub(env: Env, courseId: string): DurableObjectStub<CourseLive> {
+  return env.COURSE_LIVE.get(env.COURSE_LIVE.idFromName(liveObjectName(courseId)));
+}
+
+export function unwrap<T>(r: RpcResult<T>): T {
+  if (r.ok) return r.value;
+  const code: ErrorCode = r.code in ERROR_CODES ? (r.code as ErrorCode) : 'common.errInternal';
+  throw new AppError(code, r.extra ? { extra: r.extra } : {});
+}
+
+/** Best-effort notification; a failed push must never fail the write that triggered it. */
+export async function notifyRosterChanged(env: Env, courseId: string): Promise<void> {
+  try {
+    unwrap(await liveStub(env, courseId).rosterChanged({ courseId }));
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'live.roster_notify_failed', course_id: courseId, err: String(e) }));
+  }
+}

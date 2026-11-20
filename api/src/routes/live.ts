@@ -1,0 +1,91 @@
+/**
+ * /api/v1/courses/{cid}/live* (SDD §6.2 #5, §9.2 即時連線, §9.4).
+ * WebSocket auth: a 60 s `ws` ticket travels in Sec-WebSocket-Protocol (never the query string); the
+ * Worker re-checks membership, then forwards a fresh internal request whose only identity is the
+ * Worker-built Actor header — no client header reaches the DO.
+ */
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import type { Actor } from '../durable-objects/live/protocol';
+import { SUBPROTOCOL } from '../durable-objects/live/protocol';
+import { AppError } from '../lib/errors';
+import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
+import { POLICY } from '../lib/policy';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { getCourse, MEMBER, requireCourseRole } from '../middleware/courseRole';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { noBody, validate } from '../middleware/validate';
+import { params } from '../schemas/common';
+import { loadAuthUser } from '../services/accounts/users';
+import { loadCourseAccess } from '../services/courses/membership';
+import { liveStub, unwrap } from '../services/live/liveClient';
+import { findUserById } from '../services/accounts/users';
+
+interface TicketExtra {
+  cid: string;
+}
+
+const TICKET_PREFIX = 'ticket.';
+
+export function parseSubprotocols(header: string | undefined): { hasV1: boolean; ticket: string | null } {
+  const parts = (header ?? '')
+    .split(',')
+    .map((p) => p.trim())
+    .filter(Boolean);
+  const t = parts.find((p) => p.startsWith(TICKET_PREFIX));
+  return { hasV1: parts.includes(SUBPROTOCOL), ticket: t ? t.slice(TICKET_PREFIX.length) : null };
+}
+
+export const liveRoutes = new Hono<AppEnv>()
+  .get('/:cid/live', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+    const course = getCourse(c);
+    const actor: Actor = { userId: getAuth(c).userId, courseRole: course.role, displayName: '' };
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(unwrap(await liveStub(c.env, course.courseId).snapshot(actor)));
+  })
+
+  .post(
+    '/:cid/live/ticket',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(MEMBER),
+    platformRateLimit('live-ticket', '30/min'),
+    noBody(),
+    async (c) => {
+      const ttl = POLICY.WS_TICKET_TTL / 1000;
+      const ticket = await signJwt(c.env.SECRET_KEY, 'ws', getAuth(c).userId, { cid: getCourse(c).courseId } satisfies TicketExtra, {
+        ttlSeconds: ttl,
+      });
+      return c.json({ ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] });
+    },
+  )
+
+  .get('/:cid/live/ws', validate('param', z.object({ cid: params.cid.shape.cid })), async (c) => {
+    if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket')
+      throw new AppError('common.errValidation', { extra: { fields: { Upgrade: 'live.validation.upgradeRequired' } } });
+    const { hasV1, ticket } = parseSubprotocols(c.req.header('Sec-WebSocket-Protocol'));
+    if (!hasV1 || ticket === null) throw new AppError('live.errTicketInvalid');
+    const cid = c.req.valid('param').cid;
+    let claims;
+    try {
+      claims = await verifyJwt<TicketExtra>(c.env.SECRET_KEY, 'ws', ticket);
+    } catch (e) {
+      if (e instanceof JwtError) throw new AppError('live.errTicketInvalid');
+      throw e;
+    }
+    if (claims.cid !== cid) throw new AppError('live.errTicketInvalid');
+    const user = await loadAuthUser(c.env, claims.sub);
+    if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
+    const access = await loadCourseAccess(c.env, cid, user.id);
+    if (access === null || (access.role === 'student' && !access.visibleToStudents)) throw new AppError('common.errForbidden');
+    const profile = await findUserById(c.env, user.id);
+    const actor: Actor = { userId: user.id, courseRole: access.role, displayName: profile?.display_name ?? '' };
+    const internal = new Request('https://course-live.internal/ws', {
+      headers: { Upgrade: 'websocket', 'X-UniCou-Actor': JSON.stringify(actor), 'X-UniCou-Course': cid },
+    });
+    const upgraded = await liveStub(c.env, cid).fetch(internal);
+    // Re-wrap: the DO's 101 response has immutable headers, but the global middleware (request id,
+    // secure headers, CORS) must still decorate it.
+    return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });
+  });

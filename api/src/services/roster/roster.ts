@@ -17,6 +17,7 @@ import { now } from '../../lib/time';
 import { auditStmt, type RequestMeta } from '../admin/audit';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
 import { courseNs, userCoursesNs } from '../courses/courses';
+import { notifyRosterChanged } from '../live/liveClient';
 import { enqueueEmail, enqueueEmails } from '../notify/enqueue';
 import { activeStudentCount, bumpStatsRevStmt, isUniqueViolation, membershipOf, upsertStudentStmt } from './members';
 
@@ -79,7 +80,11 @@ function createPendingUserStmt(env: Env, id: string, email: string, displayName:
 }
 
 async function invalidateCourse(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
-  await Promise.all([bumpVersion(env, courseNs(cid)), ...userIds.map((u) => bumpVersion(env, userCoursesNs(u)))]);
+  await Promise.all([
+    bumpVersion(env, courseNs(cid)),
+    ...userIds.map((u) => bumpVersion(env, userCoursesNs(u))),
+    notifyRosterChanged(env, cid),
+  ]);
 }
 
 // ── single add (T-ROS-01) ───────────────────────────────

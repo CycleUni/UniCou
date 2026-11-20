@@ -36,3 +36,24 @@ export function parseCsv(text: string): string[][] {
   // Drop fully blank lines (e.g. trailing newline, empty rows left by spreadsheets).
   return rows.filter((r) => r.some((f) => f.trim() !== ''));
 }
+
+/** Cells starting with these characters are prefixed with `'` (SDD §7 #38, formula injection). */
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+export function csvCell(value: unknown): string {
+  let s =
+    value === null || value === undefined
+      ? ''
+      : typeof value === 'string'
+        ? value
+        : typeof value === 'number' || typeof value === 'boolean'
+          ? String(value)
+          : JSON.stringify(value);
+  if (FORMULA_START.test(s)) s = `'${s}`;
+  return /[",\r\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
+}
+
+/** UTF-8 with BOM (Excel-friendly, CSV_ENCODING), CRLF line endings. */
+export function toCsv(rows: readonly (readonly unknown[])[]): string {
+  return `\uFEFF${rows.map((r) => r.map(csvCell).join(',')).join('\r\n')}\r\n`;
+}

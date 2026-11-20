@@ -5,6 +5,8 @@
 import type { Env } from '../env';
 import { runAlone } from '../lib/jobLock';
 import { cleanup } from './cleanup';
+import { consistencyCheck } from './consistency';
+import { liveSweeper } from './liveSweeper';
 
 export interface Job {
   name: string;
@@ -12,11 +14,11 @@ export interface Job {
 }
 
 export const CRON_JOBS: Record<string, Job[]> = {
-  // M2-B07 live sweeper, M5-B09 scheduled attendance open, v2 scheduled play.
-  '* * * * *': [],
+  // M5-B09 scheduled attendance open and v2 scheduled play join here.
+  '* * * * *': [{ name: 'live-sweeper', run: liveSweeper }],
   '17 * * * *': [{ name: 'cleanup', run: cleanup }],
-  // M2-B06 daily consistency check (Taipei 03:00).
-  '0 19 * * *': [],
+  // Daily at 03:00 Taipei.
+  '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
 };
 
 export async function runCron(cron: string, env: Env): Promise<{ name: string; ran: boolean }[]> {

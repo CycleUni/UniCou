@@ -42,6 +42,21 @@ export const ERROR_CODES = {
   'roster.errImportConflict': 409,
 
   'admin.errSelfModify': 409,
+
+  'attendance.errClosed': 409,
+  'attendance.errAnotherOpen': 409,
+  'attendance.errNotOpenable': 409,
+  'attendance.errNotStarted': 409,
+  'attendance.errNotEditable': 409,
+  'attendance.errSettling': 409,
+  'attendance.errLocationRequired': 400,
+  'attendance.errCodeInvalid': 400,
+  'attendance.errCodeNotEnabled': 409,
+  /** Used as the `fields.radius_m` key of common.errValidation (SDD §9.3, §10.12). */
+  'attendance.errRadiusRange': 422,
+
+  'live.errBadMessage': 400,
+  'live.errTicketInvalid': 401,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

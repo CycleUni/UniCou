@@ -14,6 +14,8 @@ import { observe } from './middleware/observe';
 import { requestId } from './middleware/requestId';
 import { secureHeaders } from './middleware/secureHeaders';
 import { adminRoutes } from './routes/admin';
+import { attendanceRoutes, courseAttendanceRoutes } from './routes/attendance';
+import { liveRoutes } from './routes/live';
 import { authRoutes } from './routes/auth';
 import { courseRoutes, folderRoutes } from './routes/courses';
 import { meRoutes } from './routes/me';
@@ -41,6 +43,9 @@ export function createApp(): Hono<AppEnv> {
   api.route('/courses', memberRoutes);
   api.route('/roster-imports', rosterImportRoutes);
   api.route('/admin', adminRoutes);
+  api.route('/courses', courseAttendanceRoutes);
+  api.route('/attendance', attendanceRoutes);
+  api.route('/courses', liveRoutes);
   api.route('/folders', folderRoutes);
   app.route(API_PREFIX, api);
 

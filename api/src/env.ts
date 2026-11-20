@@ -70,6 +70,8 @@ export interface AppVariables {
   /** Set by the auth middleware (M1-B01) once a user is authenticated. */
   userId?: string;
   auth?: AuthContext;
+  /** Validated Idempotency-Key header (middleware/idempotency.ts). */
+  idemKey?: string;
   /** Set by requireCourseRole. */
   course?: CourseAccess;
   /** Set by errorHandler so the observe middleware can log/measure the error code. */

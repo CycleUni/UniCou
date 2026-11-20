@@ -10,6 +10,8 @@ import { app } from '../../src/app';
 import { uuidv7 } from '../../src/lib/ids';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { previewImport } from '../../src/services/roster/roster';
+import { openAttendance } from '../../src/services/attendance/attendance';
+import { attendCode, codeStep } from '../../src/lib/attendCode';
 import { call, testEnv } from '../helpers/app';
 import { accessToken } from '../helpers/fixtures';
 
@@ -18,7 +20,7 @@ type Persona = (typeof PERSONAS)[number];
 type Expect = 'allow' | 401 | 403 | 404;
 
 interface Fixture {
-  ids: Record<'cid' | 'fid' | 'iid' | 'targetStudent' | 'adminTarget', string>;
+  ids: Record<'cid' | 'fid' | 'iid' | 'targetStudent' | 'adminTarget' | 'scheduledSheet' | 'openSheet', string>;
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
   joinCode: string;
   adminTargetUpdatedAt: number;
@@ -30,7 +32,10 @@ interface Row {
   expect: Record<Persona, Expect> | 'pub';
   body?: (f: Fixture) => unknown;
   /** Resolve path params from the fixture (defaults handle :cid, :fid, :iid, :uid). */
-  uid?: 'targetStudent' | 'adminTarget';
+  uid?: 'targetStudent' | 'adminTarget' | 'cstudent';
+  /** Which attendance sheet :atid points to (default: the open one). */
+  sheet?: 'open' | 'scheduled';
+  headers?: () => Record<string, string>;
 }
 
 const all = (e: Expect): Record<Persona, Expect> => Object.fromEntries(PERSONAS.map((p) => [p, e])) as Record<Persona, Expect>;
@@ -39,6 +44,7 @@ const member = { anon: 401, user: 404, cstudent: 'allow', ta: 'allow', owner: 'a
 const staff = { ...member, cstudent: 403 } as const;
 const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
 const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
 const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
 
 const PW = 'matrix password 1';
@@ -82,6 +88,36 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  // attendance (M2)
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/attendance', expect: staff, body: () => ({ mode: 'manual' }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance/summary', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance/export', expect: staff },
+  { method: 'PATCH', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled', body: () => ({ rev: 0, title: 'Renamed' }) },
+  { method: 'DELETE', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled' },
+  // The fixture's other sheet is already live (A-10), so `open` targets it and is the idempotent 200 path.
+  { method: 'POST', path: '/api/v1/attendance/:atid/open', expect: staff },
+  { method: 'POST', path: '/api/v1/attendance/:atid/close', expect: staff },
+  { method: 'GET', path: '/api/v1/attendance/:atid/records', expect: staff },
+  {
+    method: 'PATCH',
+    path: '/api/v1/attendance/:atid/records/:uid',
+    expect: staff,
+    uid: 'cstudent',
+    body: () => ({ rev: 0, status: 'late' }),
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/attendance/:atid/check-in',
+    expect: courseStudentOnly,
+    body: async (f) => ({ code: await attendCode(env.SECRET_KEY, f.ids.openSheet, codeStep(Date.now())) }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  { method: 'GET', path: '/api/v1/attendance/:atid/code', expect: staff },
+  // live (M2)
+  { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/live/ticket', expect: member },
+  { method: 'GET', path: '/api/v1/courses/:cid/live/ws', expect: 'pub' }, // ticket-authenticated; see test/do/courseLive.ws.test.ts
   // admin
   { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
   {
@@ -145,8 +181,22 @@ async function fixture(): Promise<Fixture> {
     env.DB.prepare(`INSERT INTO folders (id, course_id, name, created_at) VALUES (?, ?, 'F', ?)`).bind(fid, cid, t),
   ]);
   const imp = await previewImport(env, cid, users.owner.id, `email\nimp-${uuidv7()}@school.edu`);
+  const sheet = (id: string, code: number) =>
+    env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, code_required, status_changed_at, created_by, created_at) VALUES (?, ?, 'A', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
+      ).bind(id, cid, code, t, users.owner.id, t),
+      env.DB.prepare(
+        `INSERT INTO attendance_records (attendance_id, user_id, status, updated_at) SELECT ?, user_id, 'absent', ? FROM course_members WHERE course_id = ? AND course_role = 'student'`,
+      ).bind(id, t, cid),
+    ]);
+  const scheduledSheet = uuidv7();
+  const openSheetId = uuidv7();
+  await sheet(scheduledSheet, 0);
+  await sheet(openSheetId, 1);
+  await openAttendance(env, openSheetId, {});
   return {
-    ids: { cid, fid, iid: imp.import_id, targetStudent: target.id, adminTarget: adminTarget.id },
+    ids: { cid, fid, iid: imp.import_id, targetStudent: target.id, adminTarget: adminTarget.id, scheduledSheet, openSheet: openSheetId },
     users,
     joinCode,
     adminTargetUpdatedAt: t,
@@ -159,7 +209,8 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':cid', f.ids.cid)
     .replace(':fid', f.ids.fid)
     .replace(':iid', f.ids.iid)
-    .replace(':uid', f.ids[row.uid ?? 'targetStudent']);
+    .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
+    .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : f.ids[row.uid ?? 'targetStudent']);
 }
 
 describe('route table coverage', () => {
@@ -179,12 +230,15 @@ describe('permission matrix', () => {
     '%s as %s → %s',
     async (_name, persona, expected, row) => {
       const f = await fixture();
-      const headers: Record<string, string> = persona === 'anon' ? {} : { Authorization: `Bearer ${await accessToken(f.users[persona])}` };
+      const headers: Record<string, string> = {
+        ...(row.headers?.() ?? {}),
+        ...(persona === 'anon' ? {} : { Authorization: `Bearer ${await accessToken(f.users[persona])}` }),
+      };
       const res = await call(row.method, resolvePath(row, f), {
         headers,
         browser: false,
         env: testEnv(),
-        ...(row.body ? { body: row.body(f) } : {}),
+        ...(row.body ? { body: await row.body(f) } : {}),
       });
       if (expected === 'allow') {
         expect(res.status, await res.clone().text()).toBeGreaterThanOrEqual(200);
