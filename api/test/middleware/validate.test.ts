@@ -23,6 +23,7 @@ const h = new Hono<AppEnv>()
   .post('/submission', validate('json', z.object({ blob: z.string() }), { limit: 'submission' }), (c) =>
     c.json({ n: c.req.valid('json').blob.length }),
   )
+  .post('/optional', validate('json', z.object({ token: z.string().optional() }), { optional: true }), (c) => c.json(c.req.valid('json')))
   .get('/query', validate('query', z.object({ limit: z.coerce.number().int().max(100) })), (c) => c.json(c.req.valid('query')))
   .get('/items/:id', validate('param', z.object({ id: z.uuid() })), (c) => c.json(c.req.valid('param')));
 h.onError(errorHandler);
@@ -32,6 +33,16 @@ const post = (path: string, body: string, ct = 'application/json') =>
   h.request(path, { method: 'POST', body, headers: { 'Content-Type': ct } }, env);
 
 describe('validate (zod, SDD §7 #16)', () => {
+  it('optional body: an empty JSON-typed body is treated as {} (dio sends the header without a body)', async () => {
+    const res = await post('/optional', '');
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({});
+    expect((await post('/optional', '{"token":"x"}')).status).toBe(200);
+    expect((await post('/optional', '{bad')).status).toBe(400);
+    // Required bodies still reject emptiness.
+    expect((await post('/json', '')).status).toBe(400);
+  });
+
   it('passes parsed data to the handler', async () => {
     const res = await post('/json', JSON.stringify({ title: 'Calculus', count: 3 }));
     expect(res.status).toBe(200);

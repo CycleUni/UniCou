@@ -48,8 +48,11 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 npm ci
 cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
 npx wrangler d1 migrations apply DB --local
+node scripts/seed-local.mjs      # 本機帳號 admin／teacher／student@unicou.test（已啟用，可直接登入）
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
+
+App 端在本機測試時以 `http://localhost:8080` 開啟（與 `APP_ORIGINS` 一致）；Turnstile 用測試 key，一定通過。
 
 | 命令                                                | 用途                                                                              |
 | --------------------------------------------------- | --------------------------------------------------------------------------------- |

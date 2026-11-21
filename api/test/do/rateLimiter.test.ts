@@ -4,7 +4,9 @@ import { describe, expect, it } from 'vitest';
 import { limiterStub } from '../../src/middleware/rateLimit';
 
 const MIN = 60_000;
-const T0 = Date.UTC(2026, 10, 20, 9, 0, 0); // aligned to a minute boundary
+// Minute-aligned and a year ahead: a fixed past date would make the GC alarm (due at resetAt) fire at
+// once and wipe the counter mid-test.
+const T0 = Math.ceil((Date.now() + 365 * 24 * 60 * MIN) / MIN) * MIN;
 let n = 0;
 const fresh = () => limiterStub(env, `test:${++n}:${crypto.randomUUID()}`);
 

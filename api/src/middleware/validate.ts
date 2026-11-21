@@ -37,6 +37,9 @@ async function readInput(c: Context, target: Target, limit: BodyLimitKind, optio
       if (optional && ct === '' && (c.req.header('content-length') ?? '0') === '0') return {};
       if (!/^application\/json\b/i.test(ct)) throw new AppError('common.errUnsupportedMediaType');
       const text = await readCappedText(c.req.raw, BODY_LIMITS[limit]);
+      // HTTP clients (dio, fetch wrappers) often send `Content-Type: application/json` with no body; for an
+      // optional body that means "nothing", not malformed JSON (cookie refresh and logout rely on this).
+      if (optional && text.trim() === '') return {};
       try {
         return JSON.parse(text) as unknown;
       } catch {

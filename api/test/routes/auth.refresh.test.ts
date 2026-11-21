@@ -92,6 +92,15 @@ describe('refresh rotation (SDD §6.5)', () => {
     expect(await res.json()).not.toHaveProperty('refresh_token');
   });
 
+  it('web: an empty JSON-typed body (what the App sends) still refreshes from the cookie', async () => {
+    const u = await createUser();
+    const s = await issueSession(env, u.id, 0, 'web');
+    const res = await call('POST', '/auth/refresh', {
+      headers: { Cookie: `__Secure-uc_rt=${s.refreshToken}`, 'Content-Type': 'application/json' },
+    });
+    expect(res.status).toBe(200);
+  });
+
   it('channel binding: a web token in the body (or native token in a cookie) revokes the family', async () => {
     const u = await createUser();
     const web = await issueSession(env, u.id, 0, 'web');
