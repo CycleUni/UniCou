@@ -921,4 +921,199 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get resetPasswordTitle => 'Reset password';
+
+  @override
+  String get attOnTime => 'On time';
+
+  @override
+  String get attLate => 'Late';
+
+  @override
+  String get attLeave => 'Leave';
+
+  @override
+  String get attAbsent => 'Absent';
+
+  @override
+  String get attModeQuick => 'Quick';
+
+  @override
+  String get attModeGps => 'GPS';
+
+  @override
+  String get attModeManual => 'Manual';
+
+  @override
+  String get attModeQuickHint => 'Students tap “Check in” before time runs out.';
+
+  @override
+  String get attModeGpsHint => 'Your current position is the centre; check-ins outside the radius are flagged for you to confirm.';
+
+  @override
+  String get attModeManualHint => 'Students don\'t check in; mark each student on the list.';
+
+  @override
+  String get attPhaseOpen => 'Open';
+
+  @override
+  String get attPhaseSettling => 'Finalizing…';
+
+  @override
+  String get attPhaseScheduled => 'Scheduled';
+
+  @override
+  String get attPhaseCancelled => 'Cancelled';
+
+  @override
+  String get attPhaseClosed => 'Closed';
+
+  @override
+  String get gpsOutOfRange => 'Possibly off-site';
+
+  @override
+  String get gpsLowAccuracy => 'Low accuracy';
+
+  @override
+  String get gpsConfirmed => 'Location confirmed';
+
+  @override
+  String get gpsConfirmAction => 'Location is fine';
+
+  @override
+  String get attLeaveType => 'Leave type';
+
+  @override
+  String get attStart => 'Start attendance';
+
+  @override
+  String get attOnTimeMin => 'On-time window';
+
+  @override
+  String get attLateMin => 'Late window';
+
+  @override
+  String get minutesUnit => 'min';
+
+  @override
+  String get attRecordLate => 'Record lateness (off: everyone is on time)';
+
+  @override
+  String get attCodeRequired => 'Require a code';
+
+  @override
+  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 30 s)';
+
+  @override
+  String attRadius(int n) {
+    return 'Radius $n m';
+  }
+
+  @override
+  String get attCreateManual => 'Create sheet';
+
+  @override
+  String get attOpenNow => 'Start';
+
+  @override
+  String get locServiceDisabled => 'Location services are off. Turn them on and try again.';
+
+  @override
+  String get locDenied => 'GPS check-in needs location permission. Allow it and try again.';
+
+  @override
+  String get locDeniedForever => 'Location permission was denied. Allow UniCou to use your location in Settings.';
+
+  @override
+  String get locUnavailable => 'Couldn\'t get your location. Move to a spot with better reception and try again.';
+
+  @override
+  String get locOpenSettings => 'Open Settings';
+
+  @override
+  String get locOpenBrowserSettings => 'Allow location access in the site settings of your browser\'s address bar.';
+
+  @override
+  String get attSummary => 'Attendance summary';
+
+  @override
+  String get attNoSheets => 'No attendance yet';
+
+  @override
+  String attRecordCount(int n) {
+    return '$n records';
+  }
+
+  @override
+  String get attClose => 'End attendance';
+
+  @override
+  String get attCloseConfirm => 'Students can\'t check in after it ends. End now?';
+
+  @override
+  String get attClosesIn => 'Time left';
+
+  @override
+  String attOnTimeUntil(String time) {
+    return 'On time until $time';
+  }
+
+  @override
+  String get attShowCode => 'Project code';
+
+  @override
+  String get liveDegraded => 'Live connection lost — refreshing every 5 s';
+
+  @override
+  String get attNoneOpen => 'No attendance is open right now';
+
+  @override
+  String get attCode => 'Attendance code';
+
+  @override
+  String get attGpsNotice => 'Your location is read once when you check in.';
+
+  @override
+  String get offlineNotice => 'You\'re offline. Check-in needs a connection.';
+
+  @override
+  String get attLocating => 'Getting location…';
+
+  @override
+  String get attCheckIn => 'Check in';
+
+  @override
+  String attCheckedInAt(String time) {
+    return 'Checked in at $time (server time)';
+  }
+
+  @override
+  String get attSubmittedTeacherWillCheck => 'Submitted — your teacher will confirm your location';
+
+  @override
+  String get attDelete => 'Delete sheet';
+
+  @override
+  String get attDeleteConfirm => 'The sheet and its records will no longer count. Delete it?';
+
+  @override
+  String get attRecords => 'Attendance records';
+
+  @override
+  String get exportCsv => 'Export CSV';
+
+  @override
+  String get exportSaved => 'Exported';
+
+  @override
+  String get attSummaryEmpty => 'No finished attendance yet';
+
+  @override
+  String attClosedSessions(int n) {
+    return '$n sessions (finished sheets only)';
+  }
+
+  @override
+  String attCodeRefreshIn(int n) {
+    return 'Refreshes in $n s';
+  }
 }

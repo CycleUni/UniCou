@@ -9,6 +9,7 @@ import 'core/l10n/locale.dart';
 import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
 import 'core/platform/browser_stub.dart' if (dart.library.js_interop) 'core/platform/browser_web.dart';
+import 'core/platform/device_id.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -18,7 +19,11 @@ Future<void> main() async {
   final fragment = Uri.base.fragment;
   clearUrlFragment();
   final languageStore = SharedPrefsLanguageStore();
-  final (config, language) = (await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)), await languageStore.load());
+  final (config, language, deviceId) = (
+    await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
+    await languageStore.load(),
+    await loadDeviceId(),
+  );
   runApp(
     ProviderScope(
       overrides: [
@@ -27,6 +32,7 @@ Future<void> main() async {
         launchFragmentProvider.overrideWithValue(fragment),
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),
+        deviceIdProvider.overrideWithValue(deviceId),
       ],
       child: const UniCouApp(),
     ),

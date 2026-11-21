@@ -920,6 +920,201 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get resetPasswordTitle => '重設密碼';
+
+  @override
+  String get attOnTime => '準時';
+
+  @override
+  String get attLate => '遲到';
+
+  @override
+  String get attLeave => '請假';
+
+  @override
+  String get attAbsent => '未到';
+
+  @override
+  String get attModeQuick => '快速點名';
+
+  @override
+  String get attModeGps => 'GPS 點名';
+
+  @override
+  String get attModeManual => '人工點名';
+
+  @override
+  String get attModeQuickHint => '學生在時限內按「簽到」即可。';
+
+  @override
+  String get attModeGpsHint => '以你目前的位置為中心，超出範圍的簽到會標示為疑似場外，由你確認。';
+
+  @override
+  String get attModeManualHint => '不開放學生簽到，直接在名單上逐一標記。';
+
+  @override
+  String get attPhaseOpen => '進行中';
+
+  @override
+  String get attPhaseSettling => '結算中…';
+
+  @override
+  String get attPhaseScheduled => '排程中';
+
+  @override
+  String get attPhaseCancelled => '已取消';
+
+  @override
+  String get attPhaseClosed => '已結束';
+
+  @override
+  String get gpsOutOfRange => '疑似場外';
+
+  @override
+  String get gpsLowAccuracy => '定位不準';
+
+  @override
+  String get gpsConfirmed => '位置已確認';
+
+  @override
+  String get gpsConfirmAction => '確認位置沒問題';
+
+  @override
+  String get attLeaveType => '假別';
+
+  @override
+  String get attStart => '開始點名';
+
+  @override
+  String get attOnTimeMin => '準時時間';
+
+  @override
+  String get attLateMin => '遲到時間';
+
+  @override
+  String get minutesUnit => '分鐘';
+
+  @override
+  String get attRecordLate => '記錄遲到（關閉則一律算準時）';
+
+  @override
+  String get attCodeRequired => '需要點名碼';
+
+  @override
+  String get attCodeRequiredHint => '學生須輸入投影上每 30 秒更新的 6 位數碼';
+
+  @override
+  String attRadius(int n) {
+    return '範圍半徑 $n 公尺';
+  }
+
+  @override
+  String get attCreateManual => '建立點名單';
+
+  @override
+  String get attOpenNow => '開始';
+
+  @override
+  String get locServiceDisabled => '裝置的定位服務已關閉，請開啟後再試。';
+
+  @override
+  String get locDenied => '需要定位權限才能 GPS 點名，請允許後再試。';
+
+  @override
+  String get locDeniedForever => '定位權限已被拒絕，請到設定中允許 UniCou 使用位置。';
+
+  @override
+  String get locUnavailable => '暫時無法取得位置，請移到收訊較好的地方再試。';
+
+  @override
+  String get locOpenSettings => '開啟設定';
+
+  @override
+  String get locOpenBrowserSettings => '請在瀏覽器網址列的網站設定中允許位置存取。';
+
+  @override
+  String get attSummary => '出缺席統計';
+
+  @override
+  String get attNoSheets => '還沒有點名紀錄';
+
+  @override
+  String attRecordCount(int n) {
+    return '$n 筆';
+  }
+
+  @override
+  String get attClose => '結束點名';
+
+  @override
+  String get attCloseConfirm => '結束後學生就不能再簽到，確定結束嗎？';
+
+  @override
+  String get attClosesIn => '剩餘';
+
+  @override
+  String attOnTimeUntil(String time) {
+    return '準時截止 $time';
+  }
+
+  @override
+  String get attShowCode => '投影點名碼';
+
+  @override
+  String get liveDegraded => '即時連線中斷，每 5 秒自動更新';
+
+  @override
+  String get attNoneOpen => '目前沒有開放中的點名';
+
+  @override
+  String get attCode => '點名碼';
+
+  @override
+  String get attGpsNotice => '簽到時會讀取一次你的位置。';
+
+  @override
+  String get offlineNotice => '目前離線，連線後才能簽到';
+
+  @override
+  String get attLocating => '取得位置中…';
+
+  @override
+  String get attCheckIn => '簽到';
+
+  @override
+  String attCheckedInAt(String time) {
+    return '簽到時間 $time（伺服器時間）';
+  }
+
+  @override
+  String get attSubmittedTeacherWillCheck => '已送出，教師將確認你的位置';
+
+  @override
+  String get attDelete => '刪除點名單';
+
+  @override
+  String get attDeleteConfirm => '刪除後這張點名單與紀錄都不再列入統計，確定刪除嗎？';
+
+  @override
+  String get attRecords => '點名紀錄';
+
+  @override
+  String get exportCsv => '匯出 CSV';
+
+  @override
+  String get exportSaved => '已匯出';
+
+  @override
+  String get attSummaryEmpty => '尚無已結束的點名';
+
+  @override
+  String attClosedSessions(int n) {
+    return '共 $n 次點名（只計已結束的點名單）';
+  }
+
+  @override
+  String attCodeRefreshIn(int n) {
+    return '$n 秒後更新';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -1,0 +1,378 @@
+import 'live_socket.dart';
+
+int _int(Object? v, [int fallback = 0]) => v is num ? v.toInt() : fallback;
+int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
+Map<String, int> _counts(Object? v) => v is Map ? {for (final e in v.entries) '${e.key}': _int(e.value)} : const {};
+Map<String, dynamic> _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
+
+/// My own check-in on an open sheet (student view of the snapshot).
+class MyCheckIn {
+  const MyCheckIn({required this.status, this.checkedInAt, this.gpsFlag = 'none'});
+  factory MyCheckIn.fromJson(Map<String, dynamic> j) => MyCheckIn(
+    status: j['status'] as String? ?? 'absent',
+    checkedInAt: _intOrNull(j['checked_in_at']),
+    gpsFlag: j['gps_flag'] as String? ?? 'none',
+  );
+
+  final String status;
+  final int? checkedInAt;
+  final String gpsFlag;
+
+  bool get checkedIn => status == 'on_time' || status == 'late' || status == 'leave';
+}
+
+/// An attendance sheet the DO owns (`open` … `flush_failed`, SDD §11.2).
+class LiveAttendance {
+  const LiveAttendance({
+    required this.id,
+    required this.phase,
+    required this.mode,
+    this.title = '',
+    this.openedAt = 0,
+    this.onTimeUntil = 0,
+    this.closesAt = 0,
+    this.codeRequired = false,
+    this.counts,
+    this.mine,
+    this.code,
+    this.codeExpiresAt,
+  });
+
+  factory LiveAttendance.fromJson(Map<String, dynamic> j, {String? phase}) => LiveAttendance(
+    id: j['attendance_id'] as String,
+    phase: phase ?? j['phase'] as String? ?? 'open',
+    mode: j['mode'] as String? ?? 'quick',
+    title: j['title'] as String? ?? '',
+    openedAt: _int(j['opened_at']),
+    onTimeUntil: _int(j['on_time_until']),
+    closesAt: _int(j['closes_at']),
+    codeRequired: j['code_required'] == true,
+    counts: j['counts'] is Map ? _counts(j['counts']) : null,
+    mine: j['mine'] is Map ? MyCheckIn.fromJson(_map(j['mine'])) : null,
+  );
+
+  final String id;
+  final String phase;
+  final String mode;
+  final String title;
+  final int openedAt;
+  final int onTimeUntil;
+  final int closesAt;
+  final bool codeRequired;
+
+  /// Staff only: on_time, late, leave, absent, out_of_range, roster.
+  final Map<String, int>? counts;
+
+  /// Student only.
+  final MyCheckIn? mine;
+
+  /// Projector only (`attendance.code`, A-04).
+  final String? code;
+  final int? codeExpiresAt;
+
+  bool get isOpen => phase == 'open';
+
+  LiveAttendance copyWith({String? phase, Map<String, int>? counts, MyCheckIn? mine, String? code, int? codeExpiresAt}) => LiveAttendance(
+    id: id,
+    phase: phase ?? this.phase,
+    mode: mode,
+    title: title,
+    openedAt: openedAt,
+    onTimeUntil: onTimeUntil,
+    closesAt: closesAt,
+    codeRequired: codeRequired,
+    counts: counts ?? this.counts,
+    mine: mine ?? this.mine,
+    code: code ?? this.code,
+    codeExpiresAt: codeExpiresAt ?? this.codeExpiresAt,
+  );
+}
+
+/// A live activity run (M3 uses the details).
+class LiveActivity {
+  const LiveActivity({
+    required this.id,
+    required this.runNo,
+    required this.phase,
+    this.title = '',
+    this.anonymous = false,
+    this.allowRevise = false,
+    this.revealed = false,
+    this.showNames = false,
+    this.openedAt = 0,
+    this.endsAt,
+    this.items = const [],
+    this.mine = const {},
+    this.answeredCount,
+    this.stats,
+  });
+
+  factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
+    id: j['activity_id'] as String,
+    runNo: _int(j['run_no'], 1),
+    phase: phase ?? j['phase'] as String? ?? 'open',
+    title: j['title'] as String? ?? '',
+    anonymous: j['anonymous'] == true,
+    allowRevise: j['allow_revise'] == true,
+    revealed: j['revealed'] == true,
+    showNames: j['show_names'] == true,
+    openedAt: _int(j['opened_at']),
+    endsAt: _intOrNull(j['ends_at']),
+    items: [for (final i in (j['items'] as List<dynamic>? ?? const [])) _map(i)],
+    mine: {
+      for (final m in (j['mine'] as List<dynamic>? ?? const []))
+        if (m is Map) '${m['item_id']}': _int(m['rev']),
+    },
+    answeredCount: _intOrNull(j['answered_count']),
+  );
+
+  final String id;
+  final int runNo;
+  final String phase;
+  final String title;
+  final bool anonymous;
+  final bool allowRevise;
+  final bool revealed;
+  final bool showNames;
+  final int openedAt;
+  final int? endsAt;
+
+  /// Public items (correct answers only for staff or after reveal).
+  final List<Map<String, dynamic>> items;
+
+  /// item id → rev of my accepted answer.
+  final Map<String, int> mine;
+  final int? answeredCount;
+
+  /// Latest `stats.update` payload.
+  final Map<String, dynamic>? stats;
+
+  bool get isOpen => phase == 'open';
+
+  LiveActivity copyWith({
+    int? runNo,
+    String? phase,
+    bool? allowRevise,
+    bool? revealed,
+    bool? showNames,
+    int? endsAt,
+    List<Map<String, dynamic>>? items,
+    Map<String, int>? mine,
+    int? answeredCount,
+    Map<String, dynamic>? stats,
+    bool clearStats = false,
+  }) => LiveActivity(
+    id: id,
+    runNo: runNo ?? this.runNo,
+    phase: phase ?? this.phase,
+    title: title,
+    anonymous: anonymous,
+    allowRevise: allowRevise ?? this.allowRevise,
+    revealed: revealed ?? this.revealed,
+    showNames: showNames ?? this.showNames,
+    openedAt: openedAt,
+    endsAt: endsAt ?? this.endsAt,
+    items: items ?? this.items,
+    mine: mine ?? this.mine,
+    answeredCount: answeredCount ?? this.answeredCount,
+    stats: clearStats ? null : (stats ?? this.stats),
+  );
+}
+
+/// Most recent single-record change (`attendance.updated.changed`), so a console can patch one row.
+class AttendanceChange {
+  const AttendanceChange({
+    required this.attendanceId,
+    required this.userId,
+    required this.status,
+    required this.gpsFlag,
+    required this.serial,
+  });
+  final String attendanceId;
+  final String userId;
+  final String status;
+  final String gpsFlag;
+
+  /// Increments per change so listeners see repeats of the same value.
+  final int serial;
+}
+
+/// Everything live about one course, folded from envelopes by [reduceLive].
+class LiveState {
+  const LiveState({
+    this.status = LiveStatus.idle,
+    this.degraded = false,
+    this.stop = LiveStop.none,
+    this.offsetMs = 0,
+    this.synced = false,
+    this.attendance = const {},
+    this.activities = const {},
+    this.lastChange,
+    this.settledRevision = 0,
+    this.rosterRevision = 0,
+  });
+
+  final LiveStatus status;
+
+  /// WS failed ≥ 3 times in a row: show the banner, poll `GET /live` (SDD §10.8).
+  final bool degraded;
+  final LiveStop stop;
+
+  /// server − local (ms): countdowns use `now + offsetMs` (C-SYS-03).
+  final int offsetMs;
+
+  /// A snapshot (WS or poll) has been applied at least once.
+  final bool synced;
+  final Map<String, LiveAttendance> attendance;
+  final Map<String, LiveActivity> activities;
+  final AttendanceChange? lastChange;
+
+  /// Bumped on `*.settled` / `*.opened`: lists read from D1 should refetch.
+  final int settledRevision;
+  final int rosterRevision;
+
+  int serverNow([DateTime? local]) => (local ?? DateTime.now()).millisecondsSinceEpoch + offsetMs;
+
+  LiveAttendance? get openAttendance {
+    for (final a in attendance.values) {
+      if (a.isOpen) return a;
+    }
+    return attendance.values.isEmpty ? null : attendance.values.first;
+  }
+
+  LiveState copyWith({
+    LiveStatus? status,
+    bool? degraded,
+    LiveStop? stop,
+    int? offsetMs,
+    bool? synced,
+    Map<String, LiveAttendance>? attendance,
+    Map<String, LiveActivity>? activities,
+    AttendanceChange? lastChange,
+    int? settledRevision,
+    int? rosterRevision,
+  }) => LiveState(
+    status: status ?? this.status,
+    degraded: degraded ?? this.degraded,
+    stop: stop ?? this.stop,
+    offsetMs: offsetMs ?? this.offsetMs,
+    synced: synced ?? this.synced,
+    attendance: attendance ?? this.attendance,
+    activities: activities ?? this.activities,
+    lastChange: lastChange ?? this.lastChange,
+    settledRevision: settledRevision ?? this.settledRevision,
+    rosterRevision: rosterRevision ?? this.rosterRevision,
+  );
+}
+
+/// Pure fold of one server message into the state (unit-tested without sockets).
+LiveState reduceLive(LiveState s, LiveEnvelope e) {
+  final d = e.data;
+  Map<String, LiveAttendance> att([void Function(Map<String, LiveAttendance>)? f]) {
+    final m = Map<String, LiveAttendance>.of(s.attendance);
+    f?.call(m);
+    return m;
+  }
+
+  Map<String, LiveActivity> act([void Function(Map<String, LiveActivity>)? f]) {
+    final m = Map<String, LiveActivity>.of(s.activities);
+    f?.call(m);
+    return m;
+  }
+
+  final attId = d['attendance_id'] as String?;
+  final actId = d['activity_id'] as String?;
+  switch (e.type) {
+    case 'snapshot':
+      return s.copyWith(
+        synced: true,
+        attendance: {
+          for (final a in (d['attendance'] as List<dynamic>? ?? const []))
+            if (a is Map) (a['attendance_id'] as String): LiveAttendance.fromJson(_map(a)),
+        },
+        activities: {
+          for (final a in (d['activities'] as List<dynamic>? ?? const []))
+            if (a is Map) (a['activity_id'] as String): LiveActivity.fromJson(_map(a)),
+        },
+      );
+    case 'attendance.opened' when attId != null:
+      return s.copyWith(
+        attendance: att((m) => m[attId] = LiveAttendance.fromJson(d, phase: 'open')),
+        settledRevision: s.settledRevision + 1,
+      );
+    case 'attendance.updated' when attId != null:
+      final cur = s.attendance[attId];
+      final changed = _map(d['changed']);
+      return s.copyWith(
+        attendance: cur == null ? null : att((m) => m[attId] = cur.copyWith(counts: _counts(d['counts']))),
+        lastChange: changed.isEmpty
+            ? null
+            : AttendanceChange(
+                attendanceId: attId,
+                userId: changed['user_id'] as String,
+                status: changed['status'] as String? ?? 'absent',
+                gpsFlag: changed['gps_flag'] as String? ?? 'none',
+                serial: (s.lastChange?.serial ?? 0) + 1,
+              ),
+      );
+    case 'attendance.closed' when attId != null:
+      final cur = s.attendance[attId];
+      return cur == null ? s : s.copyWith(attendance: att((m) => m[attId] = cur.copyWith(phase: 'closing')));
+    case 'attendance.settled' when attId != null:
+      return s.copyWith(attendance: att((m) => m.remove(attId)), settledRevision: s.settledRevision + 1);
+    case 'attendance.code' when attId != null:
+      final cur = s.attendance[attId];
+      return cur == null
+          ? s
+          : s.copyWith(
+              attendance: att((m) => m[attId] = cur.copyWith(code: d['code'] as String?, codeExpiresAt: e.ts + _int(d['expires_in_ms']))),
+            );
+    case 'activity.opened' when actId != null:
+      return s.copyWith(
+        activities: act((m) => m[actId] = LiveActivity.fromJson({...d, 'opened_at': e.ts}, phase: 'open')),
+        settledRevision: s.settledRevision + 1,
+      );
+    case 'activity.updated' when actId != null:
+      final cur = s.activities[actId];
+      if (cur == null) return s;
+      return s.copyWith(
+        activities: act(
+          (m) => m[actId] = cur.copyWith(
+            endsAt: _intOrNull(d['ends_at']),
+            allowRevise: d['allow_revise'] as bool?,
+            revealed: d['revealed'] as bool?,
+            showNames: d['show_names'] as bool?,
+            items: d['items'] is List ? [for (final i in d['items'] as List<dynamic>) _map(i)] : null,
+          ),
+        ),
+      );
+    case 'activity.closed' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null ? s : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(phase: 'closing')));
+    case 'activity.settled' when actId != null:
+      return s.copyWith(activities: act((m) => m.remove(actId)), settledRevision: s.settledRevision + 1);
+    case 'activity.reset' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(
+              activities: act((m) => m[actId] = cur.copyWith(runNo: _int(d['run_no'], cur.runNo), mine: const {}, clearStats: true)),
+            );
+    case 'stats.update' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(
+              activities: act((m) => m[actId] = cur.copyWith(stats: d, answeredCount: _intOrNull(d['answered_count']))),
+            );
+    case 'answer.accepted' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(mine: {...cur.mine, '${d['item_id']}': _int(d['rev'])})));
+    case 'roster.changed':
+      return s.copyWith(rosterRevision: s.rosterRevision + 1);
+    default:
+      return s;
+  }
+}

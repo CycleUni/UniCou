@@ -27,14 +27,14 @@ Future<ProviderContainer> boot(WidgetTester tester, {Size size = const Size(390,
 void main() {
   testWidgets('signed out lands on login; signing in returns to the deep link', (tester) async {
     final c = await boot(tester);
-    c.read(routerProvider).go('/courses/c1/attendance');
+    c.read(routerProvider).go('/courses/c1/stats');
     await tester.pump();
     c.read(authStateProvider.notifier).set(const SignedOut());
     await tester.pumpAndSettle();
     expect(find.byType(LoginPage), findsOneWidget);
     c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u', role: GlobalRole.teacher, displayName: 'T'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('page:點名')), findsOneWidget);
+    expect(find.byKey(const ValueKey('page:統計')), findsOneWidget);
     // The course list under the course page (parent route) starts its request in the last frame.
     await tester.pump(const Duration(milliseconds: 1));
   });

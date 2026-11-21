@@ -1,0 +1,243 @@
+import 'dart:math';
+
+import 'package:fake_async/fake_async.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/core/errors/app_error.dart';
+import 'package:unicou_app/core/realtime/live_socket.dart';
+
+import '../../helpers/fake_live.dart';
+
+class Harness {
+  Harness({this.ticketError}) {
+    socket = LiveSocket(
+      uri: Uri.parse('ws://api.test/api/v1/courses/c1/live/ws'),
+      connector: connector.call,
+      fetchProtocols: () async {
+        tickets++;
+        final e = ticketError;
+        if (e != null) throw e;
+        return ['unicou.v1', 'ticket.t$tickets'];
+      },
+      helloExtra: () => {'client': 'web', 'device_id': 'd1'},
+      random: Random(1),
+      nowMs: () => now,
+    );
+    socket.events.listen(events.add);
+  }
+
+  final connector = FakeConnector();
+  final events = <LiveEnvelope>[];
+  late final LiveSocket socket;
+  AppError? ticketError;
+  int tickets = 0;
+  int now = 1000;
+}
+
+void main() {
+  test('backoff doubles from 0.5 s to a 30 s cap with ±30 % jitter', () {
+    final r = Random(7);
+    for (var attempt = 1; attempt <= 10; attempt++) {
+      final base = min(30000, 500 * pow(2, attempt - 1));
+      final ms = backoffDelay(attempt, r).inMilliseconds;
+      expect(ms, inInclusiveRange(base * 0.7, base * 1.3));
+    }
+  });
+
+  test('connect: ticket → subprotocols → hello with last_seq and device', () {
+    fakeAsync((t) {
+      final h = Harness();
+      h.socket.start();
+      t.flushMicrotasks();
+      expect(h.connector.last.protocols, ['unicou.v1', 'ticket.t1']);
+      expect(h.socket.status.value, LiveStatus.connecting);
+      h.connector.last.open();
+      t.flushMicrotasks();
+      expect(h.socket.status.value, LiveStatus.open);
+      expect(h.connector.last.sent.single, {
+        'type': 'hello',
+        'data': {'last_seq': null, 'client': 'web', 'device_id': 'd1'},
+      });
+    });
+  });
+
+  test('events: snapshot sets last_seq, duplicates are dropped, gaps are accepted (audience filtering)', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      final c = h.connector.last
+        ..push('snapshot', seq: 10, data: {'attendance': <Object>[]})
+        ..push('attendance.opened', seq: 11)
+        ..push('attendance.opened', seq: 11)
+        ..push('attendance.updated', seq: 15)
+        ..push('attendance.code', data: {'code': '123456'});
+      t.flushMicrotasks();
+      expect(c.sent, hasLength(1));
+      expect(h.events.map((e) => e.type), ['snapshot', 'attendance.opened', 'attendance.updated', 'attendance.code']);
+      expect(h.socket.lastSeq, 15);
+    });
+  });
+
+  test('reconnect resumes with last_seq and a fresh ticket; 3 failures mark it degraded', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.push('snapshot', seq: 42);
+      t.flushMicrotasks();
+      h.connector.last.serverClose(1006);
+      t.flushMicrotasks();
+      expect(h.socket.status.value, LiveStatus.reconnecting);
+      t.elapse(const Duration(milliseconds: 700));
+      expect(h.connector.connections, hasLength(2));
+      expect(h.connector.last.protocols.last, 'ticket.t2');
+      h.connector.last.failHandshake();
+      t.flushMicrotasks();
+      t.elapse(const Duration(seconds: 2));
+      h.connector.last.failHandshake();
+      t.flushMicrotasks();
+      expect(h.socket.failures, 3);
+      expect(h.socket.degraded.value, isTrue);
+      t.elapse(const Duration(seconds: 3));
+      h.connector.last.open();
+      t.flushMicrotasks();
+      expect(h.socket.degraded.value, isFalse);
+      expect(h.connector.last.sent.first['data'], containsPair('last_seq', 42));
+    });
+  });
+
+  test('4001 reconnects at once; 4008 waits at least 10 s', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(4001);
+      t.flushMicrotasks();
+      t.elapse(Duration.zero);
+      expect(h.connector.connections, hasLength(2));
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.serverClose(4008);
+      t.flushMicrotasks();
+      t.elapse(const Duration(seconds: 9));
+      expect(h.connector.connections, hasLength(2));
+      t.elapse(const Duration(seconds: 2));
+      expect(h.connector.connections, hasLength(3));
+    });
+  });
+
+  for (final (code, reason) in [
+    (4003, LiveStop.forbidden),
+    (4010, LiveStop.courseGone),
+    (4009, LiveStop.replaced),
+    (1000, LiveStop.normal),
+  ]) {
+    test('close $code stops for good ($reason)', () {
+      fakeAsync((t) {
+        final h = Harness()..socket.start();
+        t.flushMicrotasks();
+        h.connector.last.open();
+        t.flushMicrotasks();
+        h.connector.last.serverClose(code);
+        t.flushMicrotasks();
+        t.elapse(const Duration(minutes: 1));
+        expect(h.socket.status.value, LiveStatus.closed);
+        expect(h.socket.stopReason, reason);
+        expect(h.connector.connections, hasLength(1));
+        h.socket.reconnectNow();
+        t.flushMicrotasks();
+        expect(h.connector.connections, hasLength(1));
+      });
+    });
+  }
+
+  test('a 403 ticket (removed from the course) stops without opening a socket', () {
+    fakeAsync((t) {
+      final h = Harness(ticketError: const AppError(code: 'common.errForbidden', status: 403))..socket.start();
+      t.flushMicrotasks();
+      expect(h.socket.stopReason, LiveStop.forbidden);
+      expect(h.connector.connections, isEmpty);
+    });
+  });
+
+  test('network loss while fetching the ticket backs off and retries', () {
+    fakeAsync((t) {
+      final h = Harness(ticketError: const AppError.network())..socket.start();
+      t.flushMicrotasks();
+      expect(h.socket.status.value, LiveStatus.reconnecting);
+      h.ticketError = null;
+      t.elapse(const Duration(seconds: 1));
+      expect(h.connector.connections, hasLength(1));
+    });
+  });
+
+  test('reconnectNow skips the backoff wait (app resumed / network back)', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.failHandshake();
+      t.flushMicrotasks();
+      h.socket.reconnectNow();
+      t.flushMicrotasks();
+      expect(h.connector.connections, hasLength(2));
+    });
+  });
+
+  test('resync asks for a snapshot; view mode is re-sent after reconnect', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.socket.setView('projector');
+      h.connector.last.push('resync');
+      t.flushMicrotasks();
+      expect(h.connector.last.sentTypes, ['hello', 'view', 'hello']);
+      expect(h.connector.last.sent.last['data'], containsPair('last_seq', null));
+      h.connector.last.serverClose(1006);
+      t.flushMicrotasks();
+      t.elapse(const Duration(seconds: 1));
+      h.connector.last.open();
+      t.flushMicrotasks();
+      expect(h.connector.last.sentTypes, ['hello', 'view']);
+    });
+  });
+
+  test('clock offset is the median of server ts − local time', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      for (final ts in [3000, 3100, 900000]) {
+        h.connector.last.push('attendance.code', ts: ts);
+      }
+      t.flushMicrotasks();
+      expect(h.socket.clockOffsetMs, 2100); // median of 2000, 2100, 899000
+    });
+  });
+
+  test('suspend drops the socket and keeps last_seq; reconnectNow resumes', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.connector.last.push('snapshot', seq: 5);
+      t.flushMicrotasks();
+      h.socket.suspend();
+      t.flushMicrotasks();
+      expect(h.connector.last.closedByClient, isTrue);
+      t.elapse(const Duration(minutes: 5));
+      expect(h.connector.connections, hasLength(1));
+      h.socket.reconnectNow();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      expect(h.connector.last.sent.first['data'], containsPair('last_seq', 5));
+    });
+  });
+}

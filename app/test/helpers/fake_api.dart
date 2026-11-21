@@ -1,5 +1,8 @@
+import 'dart:async';
 import 'dart:convert';
+import 'dart:typed_data';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
@@ -12,15 +15,22 @@ import 'package:unicou_app/core/network/api_client.dart';
 import 'package:unicou_app/core/network/providers.dart';
 import 'package:unicou_app/core/network/token_store.dart';
 import 'package:unicou_app/core/network/token_stores.dart';
+import 'package:unicou_app/core/platform/device_id.dart';
+import 'package:unicou_app/core/platform/file_saver.dart';
+import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/features/attendance/attendance_repository.dart' show GeoPoint;
 import 'package:unicou_app/shared/turnstile/turnstile.dart';
 
 import 'fake_adapter.dart';
+import 'fake_live.dart';
 
 export 'package:dio/dio.dart' show RequestOptions;
 export 'package:unicou_app/core/network/token_store.dart' show SessionTokens;
 
 export 'fake_adapter.dart';
+export 'fake_live.dart';
 
 /// Route table for a fake backend: `'GET /me'` → handler. Unknown routes answer 404.
 typedef Routes = Map<String, Future<FakeResponse> Function(RequestOptions o)>;
@@ -84,7 +94,19 @@ class FakeApi {
     // Tests run with an en_US device locale; pin the UI to zh_TW unless a test switches it.
     initialLanguageProvider.overrideWithValue(language),
     languageStoreProvider.overrideWithValue(languageStore),
+    liveConnectorProvider.overrideWithValue(live.call),
+    connectivityChangesProvider.overrideWith((ref) => connectivity.stream),
+    locationServiceProvider.overrideWithValue(location),
+    fileSaverProvider.overrideWithValue((name, bytes, mime) async => saved.add((name: name, bytes: bytes, mime: mime))),
+    deviceIdProvider.overrideWithValue('device-1'),
   ];
+
+  /// Live sockets the app opened (open one and push frames from the test).
+  final live = FakeConnector();
+  // ignore: close_sinks — lives as long as the test.
+  final connectivity = StreamController<List<ConnectivityResult>>.broadcast();
+  final location = FakeLocation();
+  final saved = <({String name, Uint8List bytes, String mime})>[];
 
   LanguagePref language = LanguagePref.zhTw;
   final languageStore = MemoryLanguageStore();
@@ -118,6 +140,7 @@ Future<ProviderContainer> bootApp(
   Size size = const Size(390, 844),
   List<Override> extra = const [],
   AppConfig config = testConfig,
+  bool settle = true,
 }) async {
   tester.view.physicalSize = size * tester.view.devicePixelRatio;
   addTearDown(tester.view.resetPhysicalSize);
@@ -132,7 +155,14 @@ Future<ProviderContainer> bootApp(
   );
   final c = ProviderScope.containerOf(tester.element(find.byType(UniCouApp)));
   if (location != null) c.read(routerProvider).go(location);
-  await tester.pumpAndSettle();
+  if (settle) {
+    await tester.pumpAndSettle();
+  } else {
+    // Pages waiting on the live socket show a spinner; let routing and the bootstrap finish.
+    for (var i = 0; i < 10; i++) {
+      await tester.pump(const Duration(milliseconds: 50));
+    }
+  }
   return c;
 }
 
@@ -144,3 +174,52 @@ Future<FakeApi> signedInApi(Routes routes, {Map<String, dynamic>? me}) async {
   await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
   return api;
 }
+
+/// Location that answers [point] or throws [problem].
+class FakeLocation implements LocationService {
+  GeoPoint point = const GeoPoint(lat: 25.0173, lng: 121.5398, accuracyM: 12);
+  LocationProblem? problem;
+  int calls = 0;
+  bool settingsOpened = false;
+
+  @override
+  Future<GeoPoint> current() async {
+    calls++;
+    final p = problem;
+    if (p != null) throw LocationException(p);
+    return point;
+  }
+
+  @override
+  Future<bool> openSettings() async => settingsOpened = true;
+}
+
+/// Opens the most recent socket and sends a snapshot, like the DO answering `hello`.
+Future<void> connectLive(
+  WidgetTester tester,
+  FakeApi api, {
+  List<Object> attendance = const [],
+  List<Object> activities = const [],
+  int seq = 1,
+}) async {
+  await tester.pump();
+  api.live.last.open();
+  await tester.pump();
+  api.live.last.push(
+    'snapshot',
+    seq: seq,
+    ts: DateTime.now().millisecondsSinceEpoch,
+    data: {'server_now': 0, 'attendance': attendance, 'activities': activities},
+  );
+  await tester.pumpAndSettle();
+}
+
+/// Live ticket route every course page with a socket needs.
+Routes liveTicketRoutes() => {
+  'POST /courses/c1/live/ticket': (o) async => json({
+    'ticket': 't',
+    'expires_in': 60,
+    'protocols': ['unicou.v1', 'ticket.t'],
+  }),
+  'GET /courses/c1/live': (o) async => json({'server_now': 0, 'attendance': <Object>[], 'activities': <Object>[]}),
+};

@@ -4,6 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/admin/admin_audit_page.dart';
 import '../../features/admin/admin_users_page.dart';
+import '../../features/attendance/attendance_code_page.dart';
+import '../../features/attendance/attendance_records_page.dart';
+import '../../features/attendance/attendance_summary_page.dart';
+import '../../features/attendance/attendance_tab.dart';
 import '../../features/auth/account_page.dart';
 import '../../features/auth/activate_page.dart';
 import '../../features/auth/login_page.dart';
@@ -25,6 +29,8 @@ import 'placeholder_page.dart';
 import 'routes.dart';
 
 final routerProvider = Provider<GoRouter>((ref) {
+  // Root navigator: full-screen pages (projector) sit above the course shell.
+  final rootNavigatorKey = GlobalKey<NavigatorState>();
   // `#token=` from a mail link: the route's own fragment (native deep links), else the one the app was
   // opened with (web — captured in main() before redirects through the splash drop it).
   String? linkToken(GoRouterState state) => fragmentToken(state.uri.fragment) ?? fragmentToken(ref.read(launchFragmentProvider));
@@ -33,6 +39,7 @@ final routerProvider = Provider<GoRouter>((ref) {
   ref.listen(authStateProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
   return GoRouter(
+    navigatorKey: rootNavigatorKey,
     initialLocation: Routes.splash,
     refreshListenable: refresh,
     redirect: (context, state) =>
@@ -75,6 +82,30 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 path: 'import',
                                 builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
                               ),
+                            if (t.path == 'attendance') ...[
+                              GoRoute(
+                                path: 'summary',
+                                builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
+                              ),
+                              GoRoute(
+                                path: ':atid',
+                                builder: (_, state) => AttendanceRecordsPage(
+                                  courseId: state.pathParameters['cid']!,
+                                  attendanceId: state.pathParameters['atid']!,
+                                ),
+                                routes: [
+                                  // Full screen for the projector: above the course shell.
+                                  GoRoute(
+                                    path: 'code',
+                                    parentNavigatorKey: rootNavigatorKey,
+                                    builder: (_, state) => AttendanceCodePage(
+                                      courseId: state.pathParameters['cid']!,
+                                      attendanceId: state.pathParameters['atid']!,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ],
                         ),
                       ],
@@ -95,5 +126,6 @@ final routerProvider = Provider<GoRouter>((ref) {
 Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (tab.path) {
   'settings' => CourseSettingsPage(courseId: cid),
   'roster' => RosterPage(courseId: cid),
+  'attendance' => AttendanceTab(courseId: cid),
   _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
 };

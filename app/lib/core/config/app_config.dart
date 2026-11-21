@@ -12,6 +12,12 @@ class AppConfig {
     this.passwordMinLength = 8,
     this.joinCodeLength = 6,
     this.rosterMax = 300,
+    this.attOnTimeMinDefault = 3,
+    this.attLateMinDefault = 5,
+    this.attWindowMaxMin = 180,
+    this.gpsRadiusDefault = 100,
+    this.gpsRadiusMin = 50,
+    this.gpsRadiusMax = 500,
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -25,6 +31,12 @@ class AppConfig {
       passwordMinLength: policyInt('PASSWORD_MIN_LEN', 8),
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
       rosterMax: policyInt('ROSTER_MAX', 300),
+      attOnTimeMinDefault: policyInt('ATT_ON_TIME_MIN_DEFAULT', 3),
+      attLateMinDefault: policyInt('ATT_LATE_MIN_DEFAULT', 5),
+      attWindowMaxMin: policyInt('ATT_WINDOW_MAX_MIN', 180),
+      gpsRadiusDefault: policyInt('ATT_GPS_RADIUS_M', 100),
+      gpsRadiusMin: policyInt('ATT_GPS_RADIUS_MIN_M', 50),
+      gpsRadiusMax: policyInt('ATT_GPS_RADIUS_MAX_M', 500),
     );
   }
 
@@ -39,6 +51,14 @@ class AppConfig {
   final int passwordMinLength;
   final int joinCodeLength;
   final int rosterMax;
+
+  /// D-09 time window defaults and the GPS radius range (D-03), from the backend policy.
+  final int attOnTimeMinDefault;
+  final int attLateMinDefault;
+  final int attWindowMaxMin;
+  final int gpsRadiusDefault;
+  final int gpsRadiusMin;
+  final int gpsRadiusMax;
 }
 
 /// Overridden in main() with the fetched config.

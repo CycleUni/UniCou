@@ -1,0 +1,215 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/platform/location.dart';
+
+import '../../helpers/attendance_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+Future<FakeApi> staffApi([Routes extra = const {}, List<Map<String, dynamic>> records = const []]) => signedInApi({
+  ...attendanceRoutes(
+    history: [sheetJson(id: 'old', records: 28)],
+    records: records,
+  ),
+  ...extra,
+});
+
+void main() {
+  testWidgets('no open sheet: history and summary entry; start quick → live panel with counts and roster', (tester) async {
+    Map<String, dynamic>? created;
+    final api = await staffApi(
+      {
+        'POST /courses/c1/attendance': (o) async {
+          created = bodyOf(o);
+          return json(sheetJson(status: 'open'), 201);
+        },
+      },
+      [recordJson('u1'), recordJson('u2', seat: 2)],
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    expect(find.byKey(const ValueKey('sheet-old')), findsOneWidget);
+    expect(find.text('28 筆'), findsOneWidget);
+    expect(api.live.last.sent.map((m) => m['type']), containsAll(['hello', 'view']));
+
+    await tester.tap(find.byKey(const ValueKey('start-attendance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-attendance')));
+    await tester.pumpAndSettle();
+    expect(created, {'mode': 'quick', 'on_time_min': 3, 'late_min': 5, 'record_late': true, 'code_required': false});
+
+    api.live.last.push('attendance.opened', seq: 2, data: liveSheet());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-sheet')), findsOneWidget);
+    expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
+    expect(find.text('學生u1'), findsOneWidget);
+
+    api.live.last.push(
+      'attendance.updated',
+      seq: 3,
+      data: {
+        'attendance_id': 'a1',
+        'counts': {'on_time': 1, 'late': 0, 'absent': 1, 'leave': 0, 'out_of_range': 0, 'roster': 2},
+        'changed': {'user_id': 'u1', 'status': 'on_time', 'gps_flag': 'none'},
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('準時 1'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('record-u1')), matching: find.text('準時')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('GPS: the teacher position becomes the centre with the chosen radius', (tester) async {
+    Map<String, dynamic>? created;
+    final api = await staffApi({
+      'POST /courses/c1/attendance': (o) async {
+        created = bodyOf(o);
+        return json(sheetJson(mode: 'gps', status: 'open'), 201);
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('start-attendance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GPS 點名'));
+    await tester.pumpAndSettle();
+    expect(find.text('範圍半徑 100 公尺'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('create-attendance')));
+    await tester.pumpAndSettle();
+    expect(created!['mode'], 'gps');
+    expect(created!['radius_m'], 100);
+    expect(created!['center'], {'lat': 25.0173, 'lng': 121.5398, 'accuracy_m': 12.0});
+  });
+
+  testWidgets('GPS with location denied for good: guidance + settings, nothing created', (tester) async {
+    final api = await staffApi();
+    api.location.problem = LocationProblem.deniedForever;
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('start-attendance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('GPS 點名'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-attendance')));
+    await tester.pumpAndSettle();
+    expect(find.text('定位權限已被拒絕，請到設定中允許 UniCou 使用位置。'), findsOneWidget);
+    await tester.tap(find.text('開啟設定'));
+    await tester.pumpAndSettle();
+    expect(api.location.settingsOpened, isTrue);
+    expect(api.calls('POST', '/courses/c1/attendance'), isEmpty);
+  });
+
+  testWidgets('close asks first; closing shows settling; settled returns to the history', (tester) async {
+    final api = await staffApi(
+      {
+        'POST /attendance/a1/close': (o) async => json({'status': 'closing', 'closed_at': 1}),
+      },
+      [recordJson('u1')],
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(
+      tester,
+      api,
+      attendance: [
+        liveSheet(counts: {'on_time': 0, 'late': 0, 'absent': 1, 'leave': 0, 'out_of_range': 0, 'roster': 1}),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('close-attendance')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/attendance/a1/close'), hasLength(1));
+    api.live.last.push('attendance.closed', seq: 2, data: {'attendance_id': 'a1', 'closed_at': 1, 'reason': 'manual'});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('settling')), findsOneWidget);
+    final listsBefore = api.calls('GET', '/courses/c1/attendance').length;
+    api.live.last.push('attendance.settled', seq: 3, data: {'attendance_id': 'a1', 'record_count': 1});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('start-attendance')), findsOneWidget);
+    expect(api.calls('GET', '/courses/c1/attendance').length, greaterThan(listsBefore));
+  });
+
+  testWidgets('override: suspicious rows are orange; mark late and confirm a location', (tester) async {
+    final patches = <Map<String, dynamic>>[];
+    final api = await staffApi(
+      {
+        'PATCH /attendance/a1/records/u1': (o) async {
+          patches.add(bodyOf(o));
+          return json({'user_id': 'u1', 'status': 'late', 'gps_flag': 'none', 'rev': 1});
+        },
+        'PATCH /attendance/a1/records/u2': (o) async {
+          patches.add(bodyOf(o));
+          return json({'user_id': 'u2', 'status': 'on_time', 'gps_flag': 'confirmed', 'rev': 3});
+        },
+      },
+      [recordJson('u1'), recordJson('u2', status: 'on_time', gps: 'out_of_range', rev: 2, seat: 2, distance: 340)],
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet(mode: 'gps')]);
+    expect(find.textContaining('疑似場外 (340 m)'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('record-u1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('set-late')));
+    await tester.pumpAndSettle();
+    expect(patches.last, {'rev': 0, 'status': 'late'});
+    expect(find.descendant(of: find.byKey(const ValueKey('record-u1')), matching: find.text('遲到')), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('record-u2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-gps')));
+    await tester.pumpAndSettle();
+    expect(patches.last, {'rev': 2, 'gps_flag': 'confirmed'});
+    expect(find.textContaining('位置已確認'), findsOneWidget);
+  });
+
+  testWidgets('an override while settling shows why it failed', (tester) async {
+    final api = await staffApi(
+      {'PATCH /attendance/a1/records/u1': (o) async => FakeResponse.error(409, 'attendance.errSettling')},
+      [recordJson('u1')],
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet(phase: 'closing')]);
+    await tester.tap(find.byKey(const ValueKey('record-u1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('set-late')));
+    await tester.pumpAndSettle();
+    expect(find.text('點名正在結算，請稍候再試'), findsOneWidget);
+  });
+
+  testWidgets('projector page shows the code and follows attendance.code pushes', (tester) async {
+    final api = await staffApi({
+      'GET /attendance/a1/code': (o) async => json({'code': '120034', 'expires_in_ms': 20000}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    await tester.tap(find.byKey(const ValueKey('show-code')));
+    await tester.pumpAndSettle();
+    expect(find.text('120034'), findsOneWidget);
+    expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});
+    api.live.last.push(
+      'attendance.code',
+      ts: DateTime.now().millisecondsSinceEpoch,
+      data: {'attendance_id': 'a1', 'code': '998877', 'expires_in_ms': 30000},
+    );
+    await tester.pump();
+    await tester.pump();
+    expect(find.text('998877'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('three failed reconnects show the banner and fall back to polling', (tester) async {
+    final api = await staffApi();
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    api.live.last.serverClose(1006);
+    for (var i = 0; i < 2; i++) {
+      await tester.pump(const Duration(seconds: 3));
+      api.live.last.failHandshake();
+    }
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump();
+    expect(find.byKey(const ValueKey('live-banner')), findsOneWidget);
+    expect(api.calls('GET', '/courses/c1/live'), isNotEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

@@ -404,5 +404,108 @@
   "languageSystem": "跟隨系統",
   "languageZhTw": "繁體中文",
   "languageEn": "English",
-  "resetPasswordTitle": "重設密碼"
+  "resetPasswordTitle": "重設密碼",
+  "attOnTime": "準時",
+  "attLate": "遲到",
+  "attLeave": "請假",
+  "attAbsent": "未到",
+  "attModeQuick": "快速點名",
+  "attModeGps": "GPS 點名",
+  "attModeManual": "人工點名",
+  "attModeQuickHint": "學生在時限內按「簽到」即可。",
+  "attModeGpsHint": "以你目前的位置為中心，超出範圍的簽到會標示為疑似場外，由你確認。",
+  "attModeManualHint": "不開放學生簽到，直接在名單上逐一標記。",
+  "attPhaseOpen": "進行中",
+  "attPhaseSettling": "結算中…",
+  "attPhaseScheduled": "排程中",
+  "attPhaseCancelled": "已取消",
+  "attPhaseClosed": "已結束",
+  "gpsOutOfRange": "疑似場外",
+  "gpsLowAccuracy": "定位不準",
+  "gpsConfirmed": "位置已確認",
+  "gpsConfirmAction": "確認位置沒問題",
+  "attLeaveType": "假別",
+  "attStart": "開始點名",
+  "attOnTimeMin": "準時時間",
+  "attLateMin": "遲到時間",
+  "minutesUnit": "分鐘",
+  "attRecordLate": "記錄遲到（關閉則一律算準時）",
+  "attCodeRequired": "需要點名碼",
+  "attCodeRequiredHint": "學生須輸入投影上每 30 秒更新的 6 位數碼",
+  "attRadius": "範圍半徑 {n} 公尺",
+  "attCreateManual": "建立點名單",
+  "attOpenNow": "開始",
+  "locServiceDisabled": "裝置的定位服務已關閉，請開啟後再試。",
+  "locDenied": "需要定位權限才能 GPS 點名，請允許後再試。",
+  "locDeniedForever": "定位權限已被拒絕，請到設定中允許 UniCou 使用位置。",
+  "locUnavailable": "暫時無法取得位置，請移到收訊較好的地方再試。",
+  "locOpenSettings": "開啟設定",
+  "locOpenBrowserSettings": "請在瀏覽器網址列的網站設定中允許位置存取。",
+  "attSummary": "出缺席統計",
+  "attNoSheets": "還沒有點名紀錄",
+  "attRecordCount": "{n} 筆",
+  "attClose": "結束點名",
+  "attCloseConfirm": "結束後學生就不能再簽到，確定結束嗎？",
+  "attClosesIn": "剩餘",
+  "attOnTimeUntil": "準時截止 {time}",
+  "attShowCode": "投影點名碼",
+  "liveDegraded": "即時連線中斷，每 5 秒自動更新",
+  "attNoneOpen": "目前沒有開放中的點名",
+  "attCode": "點名碼",
+  "attGpsNotice": "簽到時會讀取一次你的位置。",
+  "offlineNotice": "目前離線，連線後才能簽到",
+  "attLocating": "取得位置中…",
+  "attCheckIn": "簽到",
+  "attCheckedInAt": "簽到時間 {time}（伺服器時間）",
+  "attSubmittedTeacherWillCheck": "已送出，教師將確認你的位置",
+  "attDelete": "刪除點名單",
+  "attDeleteConfirm": "刪除後這張點名單與紀錄都不再列入統計，確定刪除嗎？",
+  "attRecords": "點名紀錄",
+  "exportCsv": "匯出 CSV",
+  "exportSaved": "已匯出",
+  "attSummaryEmpty": "尚無已結束的點名",
+  "attClosedSessions": "共 {n} 次點名（只計已結束的點名單）",
+  "attCodeRefreshIn": "{n} 秒後更新",
+  "@attRadius": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@attRecordCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@attOnTimeUntil": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@attCheckedInAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@attClosedSessions": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@attCodeRefreshIn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }

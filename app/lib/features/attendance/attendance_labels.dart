@@ -1,0 +1,53 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+
+String attStatusLabel(AppLocalizations l, String s) => switch (s) {
+  'on_time' => l.attOnTime,
+  'late' => l.attLate,
+  'leave' => l.attLeave,
+  _ => l.attAbsent,
+};
+
+String attModeLabel(AppLocalizations l, String m) => switch (m) {
+  'gps' => l.attModeGps,
+  'manual' => l.attModeManual,
+  _ => l.attModeQuick,
+};
+
+String attPhaseLabel(AppLocalizations l, String p) => switch (p) {
+  'open' => l.attPhaseOpen,
+  'closing' || 'flushing' || 'flush_failed' => l.attPhaseSettling,
+  'scheduled' => l.attPhaseScheduled,
+  'cancelled' => l.attPhaseCancelled,
+  _ => l.attPhaseClosed,
+};
+
+String? gpsFlagLabel(AppLocalizations l, String f) => switch (f) {
+  'out_of_range' => l.gpsOutOfRange,
+  'low_accuracy' => l.gpsLowAccuracy,
+  'confirmed' => l.gpsConfirmed,
+  _ => null,
+};
+
+/// Suspected out-of-range rows are orange (SDD §16.10).
+Color statusColor(ColorScheme c, String s) => switch (s) {
+  'on_time' => Colors.green.shade600,
+  'late' => Colors.amber.shade800,
+  'leave' => c.tertiary,
+  _ => c.outline,
+};
+
+const suspiciousColor = Color(0xFFEF6C00);
+
+String clockTime(int ms) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+}
+
+String dateTime(int ms) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+}

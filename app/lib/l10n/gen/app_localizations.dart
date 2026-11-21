@@ -1855,6 +1855,372 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重設密碼'**
   String get resetPasswordTitle;
+
+  /// No description provided for @attOnTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時'**
+  String get attOnTime;
+
+  /// No description provided for @attLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'遲到'**
+  String get attLate;
+
+  /// No description provided for @attLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'請假'**
+  String get attLeave;
+
+  /// No description provided for @attAbsent.
+  ///
+  /// In zh, this message translates to:
+  /// **'未到'**
+  String get attAbsent;
+
+  /// No description provided for @attModeQuick.
+  ///
+  /// In zh, this message translates to:
+  /// **'快速點名'**
+  String get attModeQuick;
+
+  /// No description provided for @attModeGps.
+  ///
+  /// In zh, this message translates to:
+  /// **'GPS 點名'**
+  String get attModeGps;
+
+  /// No description provided for @attModeManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工點名'**
+  String get attModeManual;
+
+  /// No description provided for @attModeQuickHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生在時限內按「簽到」即可。'**
+  String get attModeQuickHint;
+
+  /// No description provided for @attModeGpsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以你目前的位置為中心，超出範圍的簽到會標示為疑似場外，由你確認。'**
+  String get attModeGpsHint;
+
+  /// No description provided for @attModeManualHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'不開放學生簽到，直接在名單上逐一標記。'**
+  String get attModeManualHint;
+
+  /// No description provided for @attPhaseOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'進行中'**
+  String get attPhaseOpen;
+
+  /// No description provided for @attPhaseSettling.
+  ///
+  /// In zh, this message translates to:
+  /// **'結算中…'**
+  String get attPhaseSettling;
+
+  /// No description provided for @attPhaseScheduled.
+  ///
+  /// In zh, this message translates to:
+  /// **'排程中'**
+  String get attPhaseScheduled;
+
+  /// No description provided for @attPhaseCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消'**
+  String get attPhaseCancelled;
+
+  /// No description provided for @attPhaseClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已結束'**
+  String get attPhaseClosed;
+
+  /// No description provided for @gpsOutOfRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'疑似場外'**
+  String get gpsOutOfRange;
+
+  /// No description provided for @gpsLowAccuracy.
+  ///
+  /// In zh, this message translates to:
+  /// **'定位不準'**
+  String get gpsLowAccuracy;
+
+  /// No description provided for @gpsConfirmed.
+  ///
+  /// In zh, this message translates to:
+  /// **'位置已確認'**
+  String get gpsConfirmed;
+
+  /// No description provided for @gpsConfirmAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認位置沒問題'**
+  String get gpsConfirmAction;
+
+  /// No description provided for @attLeaveType.
+  ///
+  /// In zh, this message translates to:
+  /// **'假別'**
+  String get attLeaveType;
+
+  /// No description provided for @attStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始點名'**
+  String get attStart;
+
+  /// No description provided for @attOnTimeMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時時間'**
+  String get attOnTimeMin;
+
+  /// No description provided for @attLateMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'遲到時間'**
+  String get attLateMin;
+
+  /// No description provided for @minutesUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'分鐘'**
+  String get minutesUnit;
+
+  /// No description provided for @attRecordLate.
+  ///
+  /// In zh, this message translates to:
+  /// **'記錄遲到（關閉則一律算準時）'**
+  String get attRecordLate;
+
+  /// No description provided for @attCodeRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要點名碼'**
+  String get attCodeRequired;
+
+  /// No description provided for @attCodeRequiredHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生須輸入投影上每 30 秒更新的 6 位數碼'**
+  String get attCodeRequiredHint;
+
+  /// No description provided for @attRadius.
+  ///
+  /// In zh, this message translates to:
+  /// **'範圍半徑 {n} 公尺'**
+  String attRadius(int n);
+
+  /// No description provided for @attCreateManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立點名單'**
+  String get attCreateManual;
+
+  /// No description provided for @attOpenNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始'**
+  String get attOpenNow;
+
+  /// No description provided for @locServiceDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置的定位服務已關閉，請開啟後再試。'**
+  String get locServiceDisabled;
+
+  /// No description provided for @locDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要定位權限才能 GPS 點名，請允許後再試。'**
+  String get locDenied;
+
+  /// No description provided for @locDeniedForever.
+  ///
+  /// In zh, this message translates to:
+  /// **'定位權限已被拒絕，請到設定中允許 UniCou 使用位置。'**
+  String get locDeniedForever;
+
+  /// No description provided for @locUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'暫時無法取得位置，請移到收訊較好的地方再試。'**
+  String get locUnavailable;
+
+  /// No description provided for @locOpenSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟設定'**
+  String get locOpenSettings;
+
+  /// No description provided for @locOpenBrowserSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'請在瀏覽器網址列的網站設定中允許位置存取。'**
+  String get locOpenBrowserSettings;
+
+  /// No description provided for @attSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'出缺席統計'**
+  String get attSummary;
+
+  /// No description provided for @attNoSheets.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有點名紀錄'**
+  String get attNoSheets;
+
+  /// No description provided for @attRecordCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 筆'**
+  String attRecordCount(int n);
+
+  /// No description provided for @attClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束點名'**
+  String get attClose;
+
+  /// No description provided for @attCloseConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後學生就不能再簽到，確定結束嗎？'**
+  String get attCloseConfirm;
+
+  /// No description provided for @attClosesIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘'**
+  String get attClosesIn;
+
+  /// No description provided for @attOnTimeUntil.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時截止 {time}'**
+  String attOnTimeUntil(String time);
+
+  /// No description provided for @attShowCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影點名碼'**
+  String get attShowCode;
+
+  /// No description provided for @liveDegraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'即時連線中斷，每 5 秒自動更新'**
+  String get liveDegraded;
+
+  /// No description provided for @attNoneOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有開放中的點名'**
+  String get attNoneOpen;
+
+  /// No description provided for @attCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名碼'**
+  String get attCode;
+
+  /// No description provided for @attGpsNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'簽到時會讀取一次你的位置。'**
+  String get attGpsNotice;
+
+  /// No description provided for @offlineNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前離線，連線後才能簽到'**
+  String get offlineNotice;
+
+  /// No description provided for @attLocating.
+  ///
+  /// In zh, this message translates to:
+  /// **'取得位置中…'**
+  String get attLocating;
+
+  /// No description provided for @attCheckIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'簽到'**
+  String get attCheckIn;
+
+  /// No description provided for @attCheckedInAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'簽到時間 {time}（伺服器時間）'**
+  String attCheckedInAt(String time);
+
+  /// No description provided for @attSubmittedTeacherWillCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出，教師將確認你的位置'**
+  String get attSubmittedTeacherWillCheck;
+
+  /// No description provided for @attDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除點名單'**
+  String get attDelete;
+
+  /// No description provided for @attDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後這張點名單與紀錄都不再列入統計，確定刪除嗎？'**
+  String get attDeleteConfirm;
+
+  /// No description provided for @attRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名紀錄'**
+  String get attRecords;
+
+  /// No description provided for @exportCsv.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出 CSV'**
+  String get exportCsv;
+
+  /// No description provided for @exportSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已匯出'**
+  String get exportSaved;
+
+  /// No description provided for @attSummaryEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無已結束的點名'**
+  String get attSummaryEmpty;
+
+  /// No description provided for @attClosedSessions.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {n} 次點名（只計已結束的點名單）'**
+  String attClosedSessions(int n);
+
+  /// No description provided for @attCodeRefreshIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 秒後更新'**
+  String attCodeRefreshIn(int n);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

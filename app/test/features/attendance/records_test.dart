@@ -1,0 +1,140 @@
+import 'dart:convert';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/attendance_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+Map<String, Object?> summaryRow(String uid, int seat, {int onTime = 0, int late = 0, int absent = 0, int leave = 0}) => {
+  'user_id': uid,
+  'display_name': '學生$uid',
+  'student_no': 'B$uid',
+  'seat_no': seat,
+  'on_time': onTime,
+  'late': late,
+  'absent': absent,
+  'leave': leave,
+};
+
+void main() {
+  testWidgets('history → a closed sheet: records list; leave with a leave type', (tester) async {
+    Map<String, dynamic>? patch;
+    final api = await signedInApi({
+      ...attendanceRoutes(
+        history: [sheetJson(id: 'a1')],
+        records: [recordJson('u1', status: 'absent', rev: 4)],
+      ),
+      'PATCH /attendance/a1/records/u1': (o) async {
+        patch = bodyOf(o);
+        return json({'user_id': 'u1', 'status': 'leave', 'leave_type': '病假', 'gps_flag': 'none', 'rev': 5});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('sheet-a1')));
+    await tester.pumpAndSettle();
+    expect(find.text('點名紀錄'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('record-u1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('leave-type')), '病假');
+    await tester.tap(find.byKey(const ValueKey('set-leave')));
+    await tester.pumpAndSettle();
+    expect(patch, {'rev': 4, 'status': 'leave', 'leave_type': '病假'});
+    expect(find.textContaining('病假'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('record-u1')), matching: find.text('請假')), findsOneWidget);
+  });
+
+  testWidgets('a conflicting edit reloads the records', (tester) async {
+    final api = await signedInApi({
+      ...attendanceRoutes(records: [recordJson('u1')]),
+      'PATCH /attendance/a1/records/u1': (o) async => FakeResponse.error(409, 'common.errConflict'),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance/a1', size: const Size(1280, 900));
+    final loads = api.calls('GET', '/attendance/a1/records').length;
+    await tester.tap(find.byKey(const ValueKey('record-u1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('set-late')));
+    await tester.pumpAndSettle();
+    expect(find.text('資料已被其他人修改，請重新載入'), findsOneWidget);
+    expect(api.calls('GET', '/attendance/a1/records').length, loads + 1);
+  });
+
+  testWidgets('records come in pages: every page is loaded', (tester) async {
+    final api = await signedInApi({
+      ...attendanceRoutes(),
+      'GET /attendance/a1/records': (o) async => o.queryParameters['cursor'] == null
+          ? json({
+              'results': [recordJson('u1')],
+              'next_cursor': 'p2',
+              'phase': 'closed',
+              'counts': null,
+            })
+          : json({
+              'results': [recordJson('u2', seat: 2)],
+              'next_cursor': null,
+              'phase': 'closed',
+              'counts': null,
+            }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance/a1');
+    expect(find.text('學生u1'), findsOneWidget);
+    expect(find.text('學生u2'), findsOneWidget);
+  });
+
+  testWidgets('delete asks first, then removes the sheet', (tester) async {
+    final api = await signedInApi({
+      ...attendanceRoutes(records: [recordJson('u1')]),
+      'DELETE /attendance/a1': (o) async => const FakeResponse(204),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance/a1');
+    await tester.tap(find.byKey(const ValueKey('delete-sheet')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('DELETE', '/attendance/a1'), hasLength(1));
+  });
+
+  testWidgets('summary: totals table, sortable; CSV export is saved', (tester) async {
+    final csv = utf8.encode('﻿座號,姓名\n');
+    final api = await signedInApi({
+      ...attendanceRoutes(),
+      'GET /courses/c1/attendance/summary': (o) async => json({
+        'closed_sessions': 4,
+        'results': [summaryRow('u1', 1, onTime: 4), summaryRow('u2', 2, onTime: 1, absent: 3)],
+      }),
+      'GET /courses/c1/attendance/export': (o) async => FakeResponse(200, null, const {}, csv),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('attendance-summary')));
+    await tester.pumpAndSettle();
+    expect(find.text('共 4 次點名（只計已結束的點名單）'), findsOneWidget);
+    expect(find.byKey(const ValueKey('summary-table')), findsOneWidget);
+
+    // Sort by absences, descending: u2 first.
+    await tester.tap(find.text('未到'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('未到'));
+    await tester.pumpAndSettle();
+    final first = tester.getTopLeft(find.text('Bu2 學生u2')).dy;
+    final second = tester.getTopLeft(find.text('Bu1 學生u1')).dy;
+    expect(first, lessThan(second));
+
+    await tester.tap(find.byKey(const ValueKey('export-csv')));
+    await tester.pumpAndSettle();
+    expect(api.saved.single.name, 'attendance-c1.csv');
+    expect(api.saved.single.bytes, csv);
+    expect(api.saved.single.mime, 'text/csv');
+    expect(find.text('已匯出'), findsOneWidget);
+  });
+
+  testWidgets('summary empty state before any sheet has closed', (tester) async {
+    final api = await signedInApi({
+      ...attendanceRoutes(),
+      'GET /courses/c1/attendance/summary': (o) async => json({'closed_sessions': 0, 'results': <Object>[]}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance/summary');
+    expect(find.byKey(const ValueKey('summary-empty')), findsOneWidget);
+  });
+}

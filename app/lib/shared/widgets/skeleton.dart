@@ -31,10 +31,11 @@ class SkeletonList extends StatelessWidget {
         padding: const EdgeInsets.all(16),
         child: SizedBox(
           height: itemHeight - 32,
-          child: const Column(
+          // Short rows (dense lists) get one bar; two bars need ≥ 36 px.
+          child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
-            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-            children: [SkeletonBox(width: 180), SkeletonBox(width: 90, height: 12)],
+            mainAxisAlignment: itemHeight - 32 >= 36 ? MainAxisAlignment.spaceBetween : MainAxisAlignment.center,
+            children: [const SkeletonBox(width: 180), if (itemHeight - 32 >= 36) const SkeletonBox(width: 90, height: 12)],
           ),
         ),
       ),
