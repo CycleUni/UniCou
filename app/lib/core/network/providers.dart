@@ -1,0 +1,41 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../config/env.dart';
+import 'api_base.dart';
+import 'api_client.dart';
+import 'cookie_hints_stub.dart' if (dart.library.js_interop) 'cookie_hints_web.dart';
+import 'token_store.dart';
+import 'token_stores.dart';
+
+/// `cookie` (default) or `bearer` — the backend's WEB_AUTH_MODE, read from GET /config at start-up
+/// and overridden in main(); the default keeps cookie mode until then.
+final webAuthModeProvider = Provider<String>((ref) => 'cookie');
+
+/// Picks the TokenStore for this platform and phase (SDD §16.6).
+TokenStore createTokenStore({required bool isWeb, required String webAuthMode, required Uri page}) {
+  if (!isWeb) return NativeTokenStore(const FlutterSecureKeyValue());
+  if (webAuthMode == 'bearer') return MemoryTokenStore();
+  return WebTokenStore(sameOrigin: !isCrossOrigin(Env.apiBase, page), readCookieHints: readCookieHints);
+}
+
+final tokenStoreProvider = Provider<TokenStore>(
+  (ref) => createTokenStore(isWeb: kIsWeb, webAuthMode: ref.watch(webAuthModeProvider), page: Uri.base),
+);
+
+/// Fires when a refresh proves the session is gone; the router listens and goes to /login.
+final sessionEndedProvider = NotifierProvider<SessionEnded, int>(SessionEnded.new);
+
+class SessionEnded extends Notifier<int> {
+  @override
+  int build() => 0;
+  void signal() => state++;
+}
+
+final apiClientProvider = Provider<ApiClient>(
+  (ref) => ApiClient(
+    baseUrl: apiBaseUrl(Env.apiBase, Uri.base),
+    store: ref.watch(tokenStoreProvider),
+    onSessionEnded: () => ref.read(sessionEndedProvider.notifier).signal(),
+  ),
+);

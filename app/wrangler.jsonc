@@ -1,0 +1,43 @@
+// UniCou App Worker (unicou-app): Static Assets only — no script, no bindings, no secrets (SDD §4.2, §16.1).
+// "-domain" envs deploy to the SAME Worker as their W-phase env (explicit `name`).
+// TODO(A-08): replace "acct" and "unicou.example".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unicou-app-dev",
+  "compatibility_date": "2026-11-01",
+  "assets": {
+    "directory": "./build/site",
+    "not_found_handling": "single-page-application",
+    "html_handling": "auto-trailing-slash",
+  },
+  "env": {
+    "staging": {
+      "name": "unicou-app-staging",
+      "workers_dev": true,
+      "assets": { "directory": "./build/site", "not_found_handling": "single-page-application", "html_handling": "auto-trailing-slash" },
+    },
+    "staging-domain": {
+      "name": "unicou-app-staging",
+      "workers_dev": false,
+      "routes": [
+        { "pattern": "staging.unicou.example/app", "zone_name": "unicou.example" },
+        { "pattern": "staging.unicou.example/app/*", "zone_name": "unicou.example" },
+      ],
+      "assets": { "directory": "./build/site", "not_found_handling": "single-page-application", "html_handling": "auto-trailing-slash" },
+    },
+    "production": {
+      "name": "unicou-app",
+      "workers_dev": true,
+      "assets": { "directory": "./build/site", "not_found_handling": "single-page-application", "html_handling": "auto-trailing-slash" },
+    },
+    "production-domain": {
+      "name": "unicou-app",
+      "workers_dev": false,
+      "routes": [
+        { "pattern": "unicou.example/app", "zone_name": "unicou.example" },
+        { "pattern": "unicou.example/app/*", "zone_name": "unicou.example" },
+      ],
+      "assets": { "directory": "./build/site", "not_found_handling": "single-page-application", "html_handling": "auto-trailing-slash" },
+    },
+  },
+}

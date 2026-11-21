@@ -1,0 +1,16 @@
+/// API URL assembly (SDD §4.3, §16.1). `API_BASE` is an origin without a path; empty means same origin.
+/// Every call lives under `/api/v1` in every phase; the live socket swaps http(s) for ws(s).
+library;
+
+String apiBaseUrl(String apiBase, Uri page) {
+  final origin = apiBase.isEmpty ? page.origin : apiBase.replaceAll(RegExp(r'/+$'), '');
+  return '$origin/api/v1';
+}
+
+Uri liveSocketUri(String apiBase, Uri page, String courseId) {
+  final http = Uri.parse(apiBase.isEmpty ? page.origin : apiBase);
+  return http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws', path: '/api/v1/courses/$courseId/live/ws');
+}
+
+/// True when the App and the API are different origins (W phase) — cookies need `withCredentials`.
+bool isCrossOrigin(String apiBase, Uri page) => apiBase.isNotEmpty && Uri.parse(apiBase).origin != page.origin;

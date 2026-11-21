@@ -1,0 +1,5 @@
+{
+  "ENV": "staging",
+  "API_BASE": "https://unicou-api-staging.acct.workers.dev",
+  "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+}
