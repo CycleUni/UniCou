@@ -41,3 +41,9 @@ dev_dependencies:
 flutter:
   uses-material-design: true
   generate: true
+  # Chinese glyphs for every platform, bundled because the web build may not fetch fonts (SDD §7.1).
+  # Source: github.com/notofonts/noto-cjk Sans/SubsetOTF/TC; license in assets/fonts/NotoSansTC-LICENSE.txt.
+  fonts:
+    - family: NotoSansTC
+      fonts:
+        - asset: assets/fonts/NotoSansTC-Regular.otf

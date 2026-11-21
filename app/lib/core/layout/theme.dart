@@ -7,11 +7,21 @@ class AppTheme {
 
   static const seed = Color(0xFF1B5E9E);
 
-  static ThemeData light() => ThemeData(colorScheme: ColorScheme.fromSeed(seedColor: seed), useMaterial3: true);
+  /// Bundled CJK glyphs (assets/fonts, SIL OFL). SDD §7.1: the web build never fetches fonts from gstatic,
+  /// so Chinese text needs a font shipped with the app. Latin text keeps the platform default; only the
+  /// Regular weight ships (≈ 5.7 MB) and bold Chinese is synthesised.
+  static const cjkFallback = ['NotoSansTC'];
+
+  static ThemeData light() => ThemeData(
+    colorScheme: ColorScheme.fromSeed(seedColor: seed),
+    useMaterial3: true,
+    fontFamilyFallback: cjkFallback,
+  );
 
   static ThemeData dark() => ThemeData(
     colorScheme: ColorScheme.fromSeed(seedColor: seed, brightness: Brightness.dark),
     useMaterial3: true,
+    fontFamilyFallback: cjkFallback,
   );
 
   static const projectorTextScale = 1.6;
@@ -27,6 +37,7 @@ class AppTheme {
     return ThemeData(
       colorScheme: scheme,
       useMaterial3: true,
+      fontFamilyFallback: cjkFallback,
       scaffoldBackgroundColor: Colors.black,
       filledButtonTheme: FilledButtonThemeData(style: button),
       outlinedButtonTheme: OutlinedButtonThemeData(style: button),

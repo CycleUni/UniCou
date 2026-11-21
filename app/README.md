@@ -10,7 +10,7 @@ M1 完成 F01～F06：登入／註冊（教師申請）／驗證 email／啟用�
 
 語言：繁體中文（預設）與英文，可在登入畫面右上角或「個人設定」切換，預設跟隨裝置語言。新增文字一律寫進 `lib/l10n/app_zh.arb` 與 `app_en.arb`；`tool/check_error_codes.dart` 會在英文缺翻譯時失敗。
 
-已知問題：Web 版的中文字目前顯示為方框。SDD §7.1 規定字型自帶、不連 gstatic，但 CJK 字型尚未打包進 App（待決定：打包 Noto Sans TC，或放寬 CSP）。
+中文字型：依 SDD §7.1（字型自帶、不連 gstatic），`assets/fonts/NotoSansTC-Regular.otf`（Noto CJK 的 TC subset，SIL OFL，授權見同目錄）作為所有平台的 CJK fallback；只帶 Regular（約 5.7 MB），粗體由引擎合成。
 
 ## 開發
 
