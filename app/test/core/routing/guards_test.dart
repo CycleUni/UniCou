@@ -22,6 +22,16 @@ void main() {
     expect(go(const SignedOut(), '/activate'), isNull);
   });
 
+  test('cold start on a public page goes straight there (mail links survive the splash)', () {
+    expect(go(const SignedOut(), '/?from=%2Factivate'), '/activate');
+    expect(go(const SignedOut(), '/?from=%2Flogin'), '/login');
+    expect(go(const SignedOut(), '/?from=%2F%2Fevil.example'), '/login');
+  });
+
+  test('after an explicit sign-out the previous page is not remembered', () {
+    expect(redirectFor(const SignedOut(), Uri.parse('/me'), forgetTarget: true), '/login');
+  });
+
   test('signed in: auth pages bounce to `from` (same-site paths only) or /courses', () {
     expect(go(student, '/login'), '/courses');
     expect(go(student, '/login?from=%2Fcourses%2Fc1'), '/courses/c1');

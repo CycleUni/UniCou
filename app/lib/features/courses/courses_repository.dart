@@ -1,0 +1,96 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+import 'course_models.dart';
+
+class CoursesRepository {
+  CoursesRepository(this._api);
+  final ApiClient _api;
+
+  List<Map<String, dynamic>> _results(Map<String, dynamic>? body) => [
+    for (final r in (body?['results'] as List<dynamic>? ?? const [])) Map<String, dynamic>.from(r as Map),
+  ];
+
+  Future<List<CourseSummary>> list() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses');
+    return _results(res.data).map(CourseSummary.fromJson).toList();
+  });
+
+  Future<CourseDetail> get(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid');
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  Future<CourseDetail> create({required String title, String? semester, String? description}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses',
+      data: {
+        'title': title,
+        if (semester != null && semester.isNotEmpty) 'semester': semester,
+        if (description != null && description.isNotEmpty) 'description': description,
+      },
+    );
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  /// PATCH with the `rev` that was loaded; a concurrent edit answers 409 `common.errConflict`.
+  Future<CourseDetail> update(String cid, {required int rev, required String title, String? semester, String? description}) =>
+      apiCall(() async {
+        final res = await _api.dio.patch<Map<String, dynamic>>(
+          '/courses/$cid',
+          data: {
+            'rev': rev,
+            'title': title,
+            'semester': (semester == null || semester.isEmpty) ? null : semester,
+            'description': (description == null || description.isEmpty) ? null : description,
+          },
+        );
+        return CourseDetail.fromJson(res.data!);
+      });
+
+  /// New code (also re-enables a disabled one).
+  Future<String> resetJoinCode(String cid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/join-code');
+    return res.data!['join_code'] as String;
+  });
+
+  Future<void> disableJoinCode(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/join-code'));
+
+  /// S-CRS-01. Returns the course id (also when already a member).
+  Future<String> join(String code) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/join', data: {'code': code});
+    return res.data!['course_id'] as String;
+  });
+
+  Future<List<Folder>> folders(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/folders');
+    return _results(res.data).map(Folder.fromJson).toList();
+  });
+
+  Future<Folder> createFolder(String cid, {required String name, int? sort}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/folders', data: {'name': name, 'sort': ?sort});
+    return Folder.fromJson(res.data!);
+  });
+
+  Future<Folder> updateFolder(String fid, {String? name, int? sort}) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>('/folders/$fid', data: {'name': ?name, 'sort': ?sort});
+    return Folder.fromJson(res.data!);
+  });
+
+  Future<void> deleteFolder(String fid) => apiCall(() => _api.dio.delete<void>('/folders/$fid'));
+}
+
+final coursesRepositoryProvider = Provider<CoursesRepository>((ref) => CoursesRepository(ref.watch(apiClientProvider)));
+
+final coursesProvider = FutureProvider<List<CourseSummary>>((ref) => ref.watch(coursesRepositoryProvider).list(), retry: noRetry);
+
+final courseProvider = FutureProvider.family<CourseDetail, String>(
+  (ref, cid) => ref.watch(coursesRepositoryProvider).get(cid),
+  retry: noRetry,
+);
+
+final foldersProvider = FutureProvider.family<List<Folder>, String>(
+  (ref, cid) => ref.watch(coursesRepositoryProvider).folders(cid),
+  retry: noRetry,
+);

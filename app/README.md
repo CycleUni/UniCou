@@ -4,7 +4,13 @@ UniCou 的 Flutter 前端（iOS、Android、Web）。設計見後端 repo 的 `d
 
 ## 狀態
 
-M0 完成 F01～F07：專案骨架（Riverpod、go_router、dio、freezed、gen-l10n zh_TW、嚴格 lint）、adaptive layout 與共用元件（含三斷點 golden）、API client 與三種 TokenStore（cookie／bearer 後備／原生）、錯誤碼翻譯與檢查工具、路由與守衛、App Worker（Static Assets）建置與部署設定、CI。
+M0 完成 F01～F07：專案骨架（Riverpod、go_router、dio、freezed、gen-l10n、嚴格 lint）、adaptive layout 與共用元件（含三斷點 golden）、API client 與三種 TokenStore（cookie／bearer 後備／原生）、錯誤碼翻譯與檢查工具、路由與守衛、App Worker（Static Assets）建置與部署設定、CI。
+
+M1 完成 F01～F06：登入／註冊（教師申請）／驗證 email／啟用帳號（D-13）／改密碼、Turnstile（Web 以官方 script，App 以 WebView）、session bootstrap 與 refresh 失效登出、課程列表／建立／編輯／加課碼／學生加入（四態與三斷點 golden）、名單（cursor 捲動、搜尋、退選、單筆加入、CSV 匯入精靈）、章節管理、admin（教師審核、停權、稽核）。
+
+語言：繁體中文（預設）與英文，可在登入畫面右上角或「個人設定」切換，預設跟隨裝置語言。新增文字一律寫進 `lib/l10n/app_zh.arb` 與 `app_en.arb`；`tool/check_error_codes.dart` 會在英文缺翻譯時失敗。
+
+已知問題：Web 版的中文字目前顯示為方框。SDD §7.1 規定字型自帶、不連 gstatic，但 CJK 字型尚未打包進 App（待決定：打包 Noto Sans TC，或放寬 CSP）。
 
 ## 開發
 
@@ -22,7 +28,9 @@ flutter analyze && flutter test
 | `tool/build_web.sh --mode root --env staging` | W 階段建置（`<base href="/">`） |
 | `tool/build_web.sh --mode route --prefix /app --env staging-domain` | D 階段建置（資產在 `/app/`） |
 | `npx wrangler dev --port 8080` | 以 App Worker 在本機提供 `build/site`（含 SPA fallback 與 `_headers`） |
-| `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼都有翻譯；`--write` 重新產生查表 |
+| `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
 | `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |
+
+本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test，`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
 
 `env/*.json` 的 `acct`、`unicou.example`、`TODO_TURNSTILE_SITE_KEY` 是佔位值，正式部署前要換成真實值（A-08）。

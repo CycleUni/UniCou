@@ -1,0 +1,186 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/network/api_client.dart';
+import 'package:unicou_app/core/network/providers.dart';
+import 'package:unicou_app/core/network/token_stores.dart';
+
+import '../../helpers/fake_api.dart';
+
+class MemoryKv implements SecureKeyValue {
+  final values = <String, String>{};
+  @override
+  Future<String?> read(String key) async => values[key];
+  @override
+  Future<void> write(String key, String value) async => values[key] = value;
+  @override
+  Future<void> delete(String key) async => values.remove(key);
+}
+
+ProviderContainer containerFor(FakeApi api) {
+  final c = ProviderContainer(overrides: api.overrides());
+  addTearDown(c.dispose);
+  return c;
+}
+
+Future<FakeResponse> me(RequestOptions _) async => json(meJson());
+Future<FakeResponse> unauthorized(RequestOptions _) async => FakeResponse.error(401, 'common.errUnauthorized');
+
+void main() {
+  group('bootstrap (M1-F02)', () {
+    test('bearer fallback after a reload: nothing in memory → signed out without a request', () async {
+      final api = FakeApi({'GET /me': me});
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      expect(api.requests, isEmpty);
+    });
+
+    test('same-origin web without the uc_session hint → straight to login', () async {
+      final api = FakeApi({'GET /me': me}, store: WebTokenStore(sameOrigin: true, readCookieHints: () => 'other=1'));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      expect(api.requests, isEmpty);
+    });
+
+    test('cross-origin web asks /me directly and lands signed in with the role', () async {
+      final api = FakeApi({'GET /me': me}, store: WebTokenStore(sameOrigin: false, readCookieHints: () => ''));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      final s = c.read(authStateProvider) as SignedIn;
+      expect(s.role, GlobalRole.teacher);
+      expect(s.displayName, '王老師');
+    });
+
+    test('expired access cookie: /me 401 → one refresh → /me again', () async {
+      var meCalls = 0;
+      final api = FakeApi({
+        'GET /me': (o) async => ++meCalls == 1 ? FakeResponse.error(401, 'common.errUnauthorized') : json(meJson()),
+        'POST /auth/refresh': (o) async => json({'access_expires_at': 1}),
+      }, store: WebTokenStore(sameOrigin: false, readCookieHints: () => ''));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedIn>());
+      expect(api.calls('POST', '/auth/refresh'), hasLength(1));
+    });
+
+    test('no session on the API host: /me 401 and refresh 401 → signed out, no "session ended" notice', () async {
+      final api = FakeApi({
+        'GET /me': unauthorized,
+        'POST /auth/refresh': (o) async => FakeResponse.error(401, 'auth.errSessionRevoked'),
+      }, store: WebTokenStore(sameOrigin: false, readCookieHints: () => ''));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      expect(c.read(sessionNoticeProvider), isNull);
+    });
+
+    test('native: refresh from the keystore first, then /me with the new bearer', () async {
+      final kv = MemoryKv()..values[NativeTokenStore.refreshKey] = 'rt-old';
+      final api = FakeApi({
+        'POST /auth/refresh': (o) async {
+          expect(bodyOf(o)['refresh_token'], 'rt-old');
+          return json({'access_token': 'at-new', 'refresh_token': 'rt-new', 'access_expires_at': 1});
+        },
+        'GET /me': (o) async {
+          expect(o.headers['Authorization'], 'Bearer at-new');
+          return json(meJson(role: 'student'));
+        },
+      }, store: NativeTokenStore(kv));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.student);
+      expect(kv.values[NativeTokenStore.refreshKey], 'rt-new');
+    });
+
+    test('native with a revoked refresh token → signed out and the keystore is cleared', () async {
+      final kv = MemoryKv()..values[NativeTokenStore.refreshKey] = 'rt-old';
+      final api = FakeApi({
+        'POST /auth/refresh': (o) async => FakeResponse.error(401, 'auth.errSessionRevoked'),
+      }, store: NativeTokenStore(kv));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      expect(kv.values, isEmpty);
+    });
+
+    test('an outage is not a logout: 503 throws and the state stays unknown', () async {
+      final api = FakeApi({
+        'GET /me': (o) async => FakeResponse.error(503, 'common.errUnavailable'),
+      }, store: WebTokenStore(sameOrigin: false, readCookieHints: () => ''));
+      final c = containerFor(api);
+      final err = await failureOf(c.read(sessionProvider).bootstrap());
+      expect(err?.code, 'common.errUnavailable');
+      expect(c.read(authStateProvider), isA<AuthUnknown>());
+    });
+  });
+
+  group('sign-in and sign-out', () {
+    test('login sends the client kind and turnstile token and stores bearer tokens', () async {
+      final api = FakeApi({
+        'POST /auth/login': (o) async {
+          final b = bodyOf(o);
+          expect(b['client'], 'web_bearer');
+          expect(b['turnstile_token'], 'tt');
+          return json({'access_token': 'at', 'refresh_token': 'rt', 'access_expires_at': 1, 'user': meJson(role: 'admin')});
+        },
+      });
+      final c = containerFor(api);
+      await c.read(sessionProvider).login(email: 'a@b.c', password: 'pw', turnstileToken: 'tt');
+      expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.admin);
+      expect(api.store.accessToken, 'at');
+    });
+
+    test('login failure surfaces the AppError and stays signed out', () async {
+      final api = FakeApi({'POST /auth/login': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials')});
+      final c = containerFor(api);
+      c.read(authStateProvider.notifier).set(const SignedOut());
+      final err = await failureOf(c.read(sessionProvider).login(email: 'a@b.c', password: 'x', turnstileToken: 'tt'));
+      expect(err, isA<AppError>());
+      expect(err!.code, 'auth.errInvalidCredentials');
+      expect(c.read(authStateProvider), isA<SignedOut>());
+    });
+
+    test('a failed mid-session refresh logs out with the "session ended" notice', () async {
+      final api = FakeApi({
+        'GET /courses': (o) async => FakeResponse.error(401, 'auth.errTokenExpired'),
+        'POST /auth/refresh': (o) async => FakeResponse.error(401, 'auth.errSessionRevoked'),
+      });
+      await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+      final c = containerFor(api);
+      c.read(sessionProvider);
+      c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.teacher, displayName: 'T'));
+      await failureOf(c.read(apiClientProvider).dio.get<void>('/courses'));
+      await Future<void>.delayed(Duration.zero);
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      expect(c.read(sessionNoticeProvider), SessionNotice.ended);
+      expect(api.store.accessToken, isNull);
+    });
+
+    test('logout calls the API, clears tokens and signs out even if the call fails', () async {
+      final api = FakeApi({'POST /auth/logout': (o) async => FakeResponse.error(503, 'common.errUnavailable')});
+      await api.store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+      final c = containerFor(api);
+      c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.teacher, displayName: 'T'));
+      await c.read(sessionProvider).logout();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      expect(api.store.accessToken, isNull);
+      expect(api.calls('POST', '/auth/logout'), hasLength(1));
+    });
+
+    test('activate posts token + password + client and signs in', () async {
+      final api = FakeApi({
+        'POST /auth/activate': (o) async {
+          expect(bodyOf(o), containsPair('token', 'tok'));
+          expect(bodyOf(o), containsPair('client', 'web_bearer'));
+          return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson(role: 'student')});
+        },
+      });
+      final c = containerFor(api);
+      await c.read(sessionProvider).activate(token: 'tok', password: 'longpassword');
+      expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.student);
+    });
+  });
+}

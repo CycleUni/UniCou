@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/l10n/gen/app_localizations.dart';
 
 /// Breakpoint widths used by golden tests (SDD §17.2): phone, tablet portrait, desktop.
@@ -24,7 +25,7 @@ Future<void> pumpApp(
       child: MaterialApp(
         debugShowCheckedModeBanner: false,
         locale: const Locale('zh', 'TW'),
-        supportedLocales: const [Locale('zh', 'TW'), Locale('zh')],
+        supportedLocales: supportedLocales,
         localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
         home: Builder(
           builder: (context) => MediaQuery(

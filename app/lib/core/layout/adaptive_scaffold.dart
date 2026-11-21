@@ -20,6 +20,7 @@ class AdaptiveScaffold extends StatelessWidget {
     required this.onDestinationSelected,
     required this.body,
     this.title,
+    this.leading,
     this.actions = const [],
   });
 
@@ -28,12 +29,13 @@ class AdaptiveScaffold extends StatelessWidget {
   final ValueChanged<int> onDestinationSelected;
   final Widget body;
   final Widget? title;
+  final Widget? leading;
   final List<Widget> actions;
 
   @override
   Widget build(BuildContext context) {
     final size = WindowSize.of(context);
-    final appBar = title == null ? null : AppBar(title: title, actions: actions);
+    final appBar = title == null ? null : AppBar(leading: leading, title: title, actions: actions);
     if (size.isCompact || destinations.length < 2) {
       return Scaffold(
         appBar: appBar,

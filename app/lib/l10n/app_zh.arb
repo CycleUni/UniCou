@@ -83,5 +83,326 @@
   "err_upload_errLengthRequired": "無法判斷檔案大小，請重新選擇檔案",
   "err_upload_errNotAvailable": "檔案不存在或無權存取",
   "err_upload_errTokenInvalid": "上傳連結已失效，請重新上傳",
-  "err_upload_errTypeNotAllowed": "不支援這種檔案格式"
+  "err_upload_errTypeNotAllowed": "不支援這種檔案格式",
+  "v_activities_validation_durationTooLong": "作答時間太長",
+  "v_activities_validation_folderNotFound": "找不到這個章節",
+  "v_activities_validation_itemType": "題型不正確",
+  "v_activities_validation_needTwoOptions": "至少需要兩個選項",
+  "v_activities_validation_optionLabelRequired": "請輸入選項內容",
+  "v_activities_validation_optionLabelTooLong": "選項內容太長",
+  "v_activities_validation_promptRequired": "請輸入題目",
+  "v_activities_validation_promptTooLong": "題目太長",
+  "v_activities_validation_questionNeedsOneItem": "至少需要一個小題",
+  "v_activities_validation_singleOneCorrect": "單選題只能有一個正解",
+  "v_activities_validation_textHasNoOptions": "問答題不能有選項",
+  "v_activities_validation_tooManyOptions": "選項太多",
+  "v_attendance_validation_centerRequired": "需要設定定位中心點",
+  "v_attendance_validation_codeFormat": "點名碼格式不正確",
+  "v_attendance_validation_leaveTypeOnlyForLeave": "只有請假狀態可以設定假別",
+  "v_attendance_validation_windowRange": "時間區間不正確",
+  "v_auth_validation_displayNameRequired": "請輸入姓名",
+  "v_auth_validation_displayNameTooLong": "姓名最多 50 個字",
+  "v_auth_validation_invalidClient": "用戶端類型不正確",
+  "v_auth_validation_invalidToken": "連結無效或已過期",
+  "v_auth_validation_passwordTooLong": "密碼太長",
+  "v_auth_validation_passwordTooShort": "密碼太短",
+  "v_auth_validation_turnstileRequired": "請完成人機驗證",
+  "v_common_validation_emailTooLong": "Email 太長",
+  "v_common_validation_idempotencyKeyFormat": "請求識別碼格式不正確",
+  "v_common_validation_invalidCursor": "分頁參數不正確",
+  "v_common_validation_invalidEmail": "Email 格式不正確",
+  "v_common_validation_invalidId": "識別碼格式不正確",
+  "v_common_validation_invalidJson": "資料格式不正確",
+  "v_common_validation_invalidLimit": "數量參數不正確",
+  "v_common_validation_nothingToUpdate": "沒有任何變更",
+  "v_common_validation_unexpectedBody": "這個請求不接受內容",
+  "v_common_validation_invalid_type": "格式不正確",
+  "v_common_validation_too_small": "內容太短或數值太小",
+  "v_common_validation_too_big": "內容太長或數值太大",
+  "v_common_validation_invalid_format": "格式不正確",
+  "v_common_validation_invalid_value": "數值不在允許範圍",
+  "v_common_validation_not_multiple_of": "數值不正確",
+  "v_common_validation_unrecognized_keys": "包含不支援的欄位",
+  "v_common_validation_invalid_union": "格式不正確",
+  "v_common_validation_invalid_key": "格式不正確",
+  "v_common_validation_invalid_element": "格式不正確",
+  "v_common_validation_custom": "內容不正確",
+  "v_courses_validation_descriptionTooLong": "課程說明最多 2000 字",
+  "v_courses_validation_joinCodeFormat": "加課碼為 6 碼英數字",
+  "v_courses_validation_semesterTooLong": "學期最多 20 字",
+  "v_courses_validation_titleRequired": "請輸入課程名稱",
+  "v_courses_validation_titleTooLong": "課程名稱最多 100 字",
+  "v_exports_validation_activityRequired": "請選擇活動",
+  "v_folders_validation_nameRequired": "請輸入章節名稱",
+  "v_folders_validation_nameTooLong": "章節名稱最多 50 字",
+  "v_hw_validation_titleRequired": "請輸入作業名稱",
+  "v_live_validation_invalidAnswer": "答案格式不正確",
+  "v_live_validation_upgradeRequired": "請更新 App 後再試",
+  "v_roster_validation_csvEmpty": "檔案沒有資料列",
+  "v_roster_validation_csvMissingEmailColumn": "缺少 email 欄位",
+  "v_roster_validation_csvTooManyRows": "資料列超過上限",
+  "v_roster_validation_duplicateEmail": "Email 重複",
+  "v_roster_validation_duplicateStudentNo": "學號重複",
+  "v_roster_validation_invalidEmail": "Email 格式不正確",
+  "v_roster_validation_isStaff": "此帳號是課程教師或助教",
+  "v_roster_validation_nameTooLong": "姓名太長",
+  "v_roster_validation_notStudentAccount": "此帳號不是學生帳號",
+  "v_roster_validation_studentNoInvalid": "學號格式不正確",
+  "v_roster_validation_studentNoTaken": "學號已被使用",
+  "v_upload_validation_contentType": "檔案類型不支援",
+  "v_upload_validation_lengthMismatch": "檔案大小不符，請重新上傳",
+  "validationGeneric": "欄位內容不正確",
+  "turnstileUnavailable": "人機驗證暫時無法使用，請稍後再試",
+  "retryInSeconds": "請在 {n} 秒後再試",
+  "loginTitle": "登入",
+  "loginAction": "登入",
+  "sessionEnded": "已在其他裝置登出或工作階段失效，請重新登入",
+  "signedOutNotice": "已登出",
+  "fieldEmail": "Email",
+  "fieldPassword": "密碼",
+  "fieldNewPassword": "新密碼",
+  "fieldCurrentPassword": "目前密碼",
+  "fieldConfirmPassword": "再輸入一次新密碼",
+  "fieldDisplayName": "姓名",
+  "goRegister": "還沒有帳號？註冊",
+  "goResendActivation": "收到啟用信但連結過期？重寄啟用信",
+  "goLogin": "回到登入",
+  "goCourses": "前往我的課程",
+  "registerTitle": "註冊",
+  "registerAction": "註冊",
+  "registerAsTeacher": "我是教師，申請教師帳號",
+  "registerAsTeacherHint": "教師帳號需由管理員審核開通，通過前以學生身分使用",
+  "registerDoneTitle": "請驗證 Email",
+  "registerDone": "驗證信已寄出，請到信箱點擊連結完成驗證後登入。",
+  "registerDoneTeacher": "驗證信已寄出，請到信箱點擊連結完成驗證。教師身分需等待管理員審核。",
+  "passwordHint": "至少 {n} 個字元",
+  "passwordMismatch": "兩次輸入的密碼不一致",
+  "verifyEmailTitle": "驗證 Email",
+  "verifyEmailDone": "Email 已驗證完成。",
+  "linkMissingToken": "連結不完整，請從信件中重新開啟連結。",
+  "activateTitle": "啟用帳號",
+  "activateIntro": "第一次使用請設定密碼，設定後會自動登入。",
+  "activateAction": "設定密碼並登入",
+  "activateLinkExpired": "啟用連結無效或已過期，請重寄一封新的啟用信。",
+  "resendActivationTitle": "重寄啟用信",
+  "resendActivationAction": "重寄啟用信",
+  "resendActivationSent": "如果此 Email 有尚未啟用的帳號，新的啟用信已寄出。",
+  "accountTitle": "個人設定",
+  "roleStudent": "學生",
+  "roleTa": "助教",
+  "roleTeacher": "教師",
+  "roleAdmin": "管理員",
+  "teacherPending": "教師身分審核中",
+  "emailNotVerified": "Email 尚未驗證，請到信箱點擊驗證連結",
+  "changePasswordTitle": "變更密碼",
+  "changePasswordAction": "變更密碼",
+  "passwordChanged": "密碼已變更",
+  "signInAgain": "重新登入",
+  "logout": "登出",
+  "logoutAll": "登出所有裝置",
+  "@retryInSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@passwordHint": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "cancel": "取消",
+  "confirm": "確定",
+  "save": "儲存",
+  "delete": "刪除",
+  "rename": "重新命名",
+  "reload": "重新載入",
+  "copy": "複製",
+  "moveUp": "上移",
+  "moveDown": "下移",
+  "adminTitle": "平台管理",
+  "coursesTitle": "我的課程",
+  "courseCreate": "建立課程",
+  "courseCreateFirst": "建立第一門課",
+  "courseEdit": "編輯課程",
+  "courseInfo": "課程資訊",
+  "courseFieldTitle": "課程名稱",
+  "courseFieldSemester": "學期",
+  "courseSemesterHint": "例如 114-1",
+  "courseFieldDescription": "課程說明",
+  "courseFieldRole": "身分",
+  "courseRoleOwner": "教師",
+  "courseRoleTa": "助教",
+  "courseRoleStudent": "學生",
+  "coursesEmptyTeacher": "還沒有課程，建立第一門課開始使用",
+  "coursesEmptyStudent": "還沒有加入課程，請輸入老師提供的加課碼",
+  "coursesEmptyOther": "尚未加入任何課程",
+  "courseJoin": "加入課程",
+  "courseJoinIntro": "請輸入老師提供的 6 碼加課碼。",
+  "courseJoinCode": "加課碼",
+  "courseJoinAction": "加入",
+  "joinCodeDisabled": "加課碼已停用，學生無法自行加入",
+  "joinCodeHint": "學生在「加入課程」輸入此碼即可加入。重設後舊碼立即失效。",
+  "joinCodeReset": "重設加課碼",
+  "joinCodeResetConfirm": "重設後舊的加課碼會立即失效，確定要重設嗎？",
+  "joinCodeEnable": "啟用加課碼",
+  "joinCodeDisable": "停用加課碼",
+  "foldersTitle": "章節",
+  "foldersEmpty": "還沒有章節，題目可以依章節分組",
+  "folderAdd": "新增章節",
+  "folderName": "章節名稱",
+  "folderDelete": "刪除章節",
+  "folderDeleteConfirm": "確定刪除「{name}」？章節內的題目不會被刪除。",
+  "tabLive": "即時",
+  "tabActivities": "題目",
+  "tabAttendance": "點名",
+  "tabRoster": "名單",
+  "tabStats": "統計",
+  "tabSettings": "設定",
+  "backToCourses": "回到我的課程",
+  "staffOnly": "只有教師與助教可以使用這個頁面",
+  "@folderDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "optional": "選填",
+  "fieldStudentNo": "學號",
+  "rosterStudents": "學生",
+  "rosterStaff": "教師與助教",
+  "rosterSearchHint": "搜尋姓名、學號或 Email",
+  "rosterNoMatch": "找不到符合的成員",
+  "rosterEmpty": "名單是空的，可以匯入名單或單筆加入學生",
+  "rosterImport": "匯入名單",
+  "memberAdd": "單筆加入",
+  "memberAddAction": "加入",
+  "memberAdded": "已加入課程",
+  "memberAddedNewAccount": "已建立帳號並寄出啟用信",
+  "memberAlreadyIn": "這位學生已在課程中",
+  "memberRemove": "退選",
+  "memberRemoveConfirm": "確定將「{name}」退選？作答與點名紀錄會保留。",
+  "memberNotActivated": "未啟用",
+  "importIntro": "請選擇 UTF-8 編碼的 CSV 檔，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。email 為必填。",
+  "importPick": "選擇 CSV 檔",
+  "importParsing": "解析中…",
+  "importTotal": "共 {n} 列",
+  "importNew": "新帳號 {n}",
+  "importExisting": "既有帳號 {n}",
+  "importAlready": "已在課程 {n}",
+  "importErrors": "錯誤 {n}",
+  "importErrorsSkipped": "錯誤列不會匯入；可修正檔案後重新選擇。",
+  "importStatusNew": "將建立新帳號並寄出啟用信",
+  "importStatusExisting": "既有帳號，將加入課程",
+  "importStatusAlready": "已在課程中，略過",
+  "importChooseAnother": "重新選擇檔案",
+  "importConfirm": "確認匯入 {n} 位",
+  "importDone": "已加入 {n} 位學生，其中新建 {created} 個帳號",
+  "importActivationSent": "已寄出 {n} 封啟用信",
+  "importBackToRoster": "回到名單",
+  "@memberRemoveConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@importTotal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@importNew": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@importExisting": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@importAlready": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@importErrors": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@importConfirm": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@importDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "created": {
+        "type": "int"
+      }
+    }
+  },
+  "@importActivationSent": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "adminUsers": "使用者",
+  "adminAudit": "稽核紀錄",
+  "adminPendingTeachers": "待審核教師",
+  "adminAllUsers": "全部使用者",
+  "adminSearchHint": "搜尋姓名或 Email（Enter）",
+  "adminNoPending": "沒有待審核的教師申請",
+  "adminNoUsers": "找不到使用者",
+  "adminApproveTeacher": "核准教師",
+  "adminRejectTeacher": "駁回申請",
+  "adminBan": "停權",
+  "adminUnban": "解除停權",
+  "adminBanConfirm": "確定停權「{name}」？對方所有裝置會立即登出。",
+  "adminTeacherPending": "教師申請中",
+  "adminBanned": "已停權",
+  "adminAuditEmpty": "尚無稽核紀錄",
+  "adminAuditActor": "操作者 {id}",
+  "@adminBanConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@adminAuditActor": {
+    "placeholders": {
+      "id": {
+        "type": "String"
+      }
+    }
+  },
+  "languageTitle": "語言",
+  "languageSystem": "跟隨系統",
+  "languageZhTw": "繁體中文",
+  "languageEn": "English",
+  "resetPasswordTitle": "重設密碼"
 }

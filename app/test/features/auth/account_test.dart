@@ -1,0 +1,53 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
+
+import '../../helpers/fake_api.dart';
+
+void main() {
+  testWidgets('change password posts both fields and keeps the user signed in', (tester) async {
+    final api = await signedInApi({
+      'POST /auth/password/change': (o) async {
+        expect(bodyOf(o), {'current_password': 'oldpassword', 'new_password': 'newpassword1'});
+        return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
+      },
+    });
+    final c = await bootApp(tester, api, location: '/me');
+    await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
+    await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
+    await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
+    await tester.pumpAndSettle();
+    expect(find.text('密碼已變更'), findsOneWidget);
+    expect(api.store.accessToken, 'at2');
+    expect(c.read(authStateProvider), isA<SignedIn>());
+  });
+
+  testWidgets('stale sign-in: explains and offers to sign in again', (tester) async {
+    final api = await signedInApi({
+      'POST /auth/password/change': (o) async => FakeResponse.error(403, 'auth.errRecentSignInRequired'),
+      'POST /auth/logout': (o) async => const FakeResponse(204),
+    });
+    final c = await bootApp(tester, api, location: '/me');
+    await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
+    await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
+    await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
+    await tester.pumpAndSettle();
+    expect(find.text('為了安全，請重新登入後再操作'), findsOneWidget);
+    await tester.tap(find.text('重新登入'));
+    await tester.pumpAndSettle();
+    expect(c.read(authStateProvider), isA<SignedOut>());
+    expect(currentPath(c), startsWith('/login'));
+  });
+
+  testWidgets('pending teacher application is visible; logout returns to login with a notice', (tester) async {
+    final api = await signedInApi({
+      'POST /auth/logout': (o) async => const FakeResponse(204),
+    }, me: meJson(role: 'student', teacherStatus: 'pending'));
+    final c = await bootApp(tester, api, location: '/me');
+    expect(find.byKey(const ValueKey('teacher-pending')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('logout')));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), startsWith('/login'));
+    expect(find.text('已登出'), findsOneWidget);
+  });
+}

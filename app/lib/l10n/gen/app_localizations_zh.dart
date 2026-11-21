@@ -232,6 +232,694 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_upload_errTypeNotAllowed => '不支援這種檔案格式';
+
+  @override
+  String get v_activities_validation_durationTooLong => '作答時間太長';
+
+  @override
+  String get v_activities_validation_folderNotFound => '找不到這個章節';
+
+  @override
+  String get v_activities_validation_itemType => '題型不正確';
+
+  @override
+  String get v_activities_validation_needTwoOptions => '至少需要兩個選項';
+
+  @override
+  String get v_activities_validation_optionLabelRequired => '請輸入選項內容';
+
+  @override
+  String get v_activities_validation_optionLabelTooLong => '選項內容太長';
+
+  @override
+  String get v_activities_validation_promptRequired => '請輸入題目';
+
+  @override
+  String get v_activities_validation_promptTooLong => '題目太長';
+
+  @override
+  String get v_activities_validation_questionNeedsOneItem => '至少需要一個小題';
+
+  @override
+  String get v_activities_validation_singleOneCorrect => '單選題只能有一個正解';
+
+  @override
+  String get v_activities_validation_textHasNoOptions => '問答題不能有選項';
+
+  @override
+  String get v_activities_validation_tooManyOptions => '選項太多';
+
+  @override
+  String get v_attendance_validation_centerRequired => '需要設定定位中心點';
+
+  @override
+  String get v_attendance_validation_codeFormat => '點名碼格式不正確';
+
+  @override
+  String get v_attendance_validation_leaveTypeOnlyForLeave => '只有請假狀態可以設定假別';
+
+  @override
+  String get v_attendance_validation_windowRange => '時間區間不正確';
+
+  @override
+  String get v_auth_validation_displayNameRequired => '請輸入姓名';
+
+  @override
+  String get v_auth_validation_displayNameTooLong => '姓名最多 50 個字';
+
+  @override
+  String get v_auth_validation_invalidClient => '用戶端類型不正確';
+
+  @override
+  String get v_auth_validation_invalidToken => '連結無效或已過期';
+
+  @override
+  String get v_auth_validation_passwordTooLong => '密碼太長';
+
+  @override
+  String get v_auth_validation_passwordTooShort => '密碼太短';
+
+  @override
+  String get v_auth_validation_turnstileRequired => '請完成人機驗證';
+
+  @override
+  String get v_common_validation_emailTooLong => 'Email 太長';
+
+  @override
+  String get v_common_validation_idempotencyKeyFormat => '請求識別碼格式不正確';
+
+  @override
+  String get v_common_validation_invalidCursor => '分頁參數不正確';
+
+  @override
+  String get v_common_validation_invalidEmail => 'Email 格式不正確';
+
+  @override
+  String get v_common_validation_invalidId => '識別碼格式不正確';
+
+  @override
+  String get v_common_validation_invalidJson => '資料格式不正確';
+
+  @override
+  String get v_common_validation_invalidLimit => '數量參數不正確';
+
+  @override
+  String get v_common_validation_nothingToUpdate => '沒有任何變更';
+
+  @override
+  String get v_common_validation_unexpectedBody => '這個請求不接受內容';
+
+  @override
+  String get v_common_validation_invalid_type => '格式不正確';
+
+  @override
+  String get v_common_validation_too_small => '內容太短或數值太小';
+
+  @override
+  String get v_common_validation_too_big => '內容太長或數值太大';
+
+  @override
+  String get v_common_validation_invalid_format => '格式不正確';
+
+  @override
+  String get v_common_validation_invalid_value => '數值不在允許範圍';
+
+  @override
+  String get v_common_validation_not_multiple_of => '數值不正確';
+
+  @override
+  String get v_common_validation_unrecognized_keys => '包含不支援的欄位';
+
+  @override
+  String get v_common_validation_invalid_union => '格式不正確';
+
+  @override
+  String get v_common_validation_invalid_key => '格式不正確';
+
+  @override
+  String get v_common_validation_invalid_element => '格式不正確';
+
+  @override
+  String get v_common_validation_custom => '內容不正確';
+
+  @override
+  String get v_courses_validation_descriptionTooLong => '課程說明最多 2000 字';
+
+  @override
+  String get v_courses_validation_joinCodeFormat => '加課碼為 6 碼英數字';
+
+  @override
+  String get v_courses_validation_semesterTooLong => '學期最多 20 字';
+
+  @override
+  String get v_courses_validation_titleRequired => '請輸入課程名稱';
+
+  @override
+  String get v_courses_validation_titleTooLong => '課程名稱最多 100 字';
+
+  @override
+  String get v_exports_validation_activityRequired => '請選擇活動';
+
+  @override
+  String get v_folders_validation_nameRequired => '請輸入章節名稱';
+
+  @override
+  String get v_folders_validation_nameTooLong => '章節名稱最多 50 字';
+
+  @override
+  String get v_hw_validation_titleRequired => '請輸入作業名稱';
+
+  @override
+  String get v_live_validation_invalidAnswer => '答案格式不正確';
+
+  @override
+  String get v_live_validation_upgradeRequired => '請更新 App 後再試';
+
+  @override
+  String get v_roster_validation_csvEmpty => '檔案沒有資料列';
+
+  @override
+  String get v_roster_validation_csvMissingEmailColumn => '缺少 email 欄位';
+
+  @override
+  String get v_roster_validation_csvTooManyRows => '資料列超過上限';
+
+  @override
+  String get v_roster_validation_duplicateEmail => 'Email 重複';
+
+  @override
+  String get v_roster_validation_duplicateStudentNo => '學號重複';
+
+  @override
+  String get v_roster_validation_invalidEmail => 'Email 格式不正確';
+
+  @override
+  String get v_roster_validation_isStaff => '此帳號是課程教師或助教';
+
+  @override
+  String get v_roster_validation_nameTooLong => '姓名太長';
+
+  @override
+  String get v_roster_validation_notStudentAccount => '此帳號不是學生帳號';
+
+  @override
+  String get v_roster_validation_studentNoInvalid => '學號格式不正確';
+
+  @override
+  String get v_roster_validation_studentNoTaken => '學號已被使用';
+
+  @override
+  String get v_upload_validation_contentType => '檔案類型不支援';
+
+  @override
+  String get v_upload_validation_lengthMismatch => '檔案大小不符，請重新上傳';
+
+  @override
+  String get validationGeneric => '欄位內容不正確';
+
+  @override
+  String get turnstileUnavailable => '人機驗證暫時無法使用，請稍後再試';
+
+  @override
+  String retryInSeconds(int n) {
+    return '請在 $n 秒後再試';
+  }
+
+  @override
+  String get loginTitle => '登入';
+
+  @override
+  String get loginAction => '登入';
+
+  @override
+  String get sessionEnded => '已在其他裝置登出或工作階段失效，請重新登入';
+
+  @override
+  String get signedOutNotice => '已登出';
+
+  @override
+  String get fieldEmail => 'Email';
+
+  @override
+  String get fieldPassword => '密碼';
+
+  @override
+  String get fieldNewPassword => '新密碼';
+
+  @override
+  String get fieldCurrentPassword => '目前密碼';
+
+  @override
+  String get fieldConfirmPassword => '再輸入一次新密碼';
+
+  @override
+  String get fieldDisplayName => '姓名';
+
+  @override
+  String get goRegister => '還沒有帳號？註冊';
+
+  @override
+  String get goResendActivation => '收到啟用信但連結過期？重寄啟用信';
+
+  @override
+  String get goLogin => '回到登入';
+
+  @override
+  String get goCourses => '前往我的課程';
+
+  @override
+  String get registerTitle => '註冊';
+
+  @override
+  String get registerAction => '註冊';
+
+  @override
+  String get registerAsTeacher => '我是教師，申請教師帳號';
+
+  @override
+  String get registerAsTeacherHint => '教師帳號需由管理員審核開通，通過前以學生身分使用';
+
+  @override
+  String get registerDoneTitle => '請驗證 Email';
+
+  @override
+  String get registerDone => '驗證信已寄出，請到信箱點擊連結完成驗證後登入。';
+
+  @override
+  String get registerDoneTeacher => '驗證信已寄出，請到信箱點擊連結完成驗證。教師身分需等待管理員審核。';
+
+  @override
+  String passwordHint(int n) {
+    return '至少 $n 個字元';
+  }
+
+  @override
+  String get passwordMismatch => '兩次輸入的密碼不一致';
+
+  @override
+  String get verifyEmailTitle => '驗證 Email';
+
+  @override
+  String get verifyEmailDone => 'Email 已驗證完成。';
+
+  @override
+  String get linkMissingToken => '連結不完整，請從信件中重新開啟連結。';
+
+  @override
+  String get activateTitle => '啟用帳號';
+
+  @override
+  String get activateIntro => '第一次使用請設定密碼，設定後會自動登入。';
+
+  @override
+  String get activateAction => '設定密碼並登入';
+
+  @override
+  String get activateLinkExpired => '啟用連結無效或已過期，請重寄一封新的啟用信。';
+
+  @override
+  String get resendActivationTitle => '重寄啟用信';
+
+  @override
+  String get resendActivationAction => '重寄啟用信';
+
+  @override
+  String get resendActivationSent => '如果此 Email 有尚未啟用的帳號，新的啟用信已寄出。';
+
+  @override
+  String get accountTitle => '個人設定';
+
+  @override
+  String get roleStudent => '學生';
+
+  @override
+  String get roleTa => '助教';
+
+  @override
+  String get roleTeacher => '教師';
+
+  @override
+  String get roleAdmin => '管理員';
+
+  @override
+  String get teacherPending => '教師身分審核中';
+
+  @override
+  String get emailNotVerified => 'Email 尚未驗證，請到信箱點擊驗證連結';
+
+  @override
+  String get changePasswordTitle => '變更密碼';
+
+  @override
+  String get changePasswordAction => '變更密碼';
+
+  @override
+  String get passwordChanged => '密碼已變更';
+
+  @override
+  String get signInAgain => '重新登入';
+
+  @override
+  String get logout => '登出';
+
+  @override
+  String get logoutAll => '登出所有裝置';
+
+  @override
+  String get cancel => '取消';
+
+  @override
+  String get confirm => '確定';
+
+  @override
+  String get save => '儲存';
+
+  @override
+  String get delete => '刪除';
+
+  @override
+  String get rename => '重新命名';
+
+  @override
+  String get reload => '重新載入';
+
+  @override
+  String get copy => '複製';
+
+  @override
+  String get moveUp => '上移';
+
+  @override
+  String get moveDown => '下移';
+
+  @override
+  String get adminTitle => '平台管理';
+
+  @override
+  String get coursesTitle => '我的課程';
+
+  @override
+  String get courseCreate => '建立課程';
+
+  @override
+  String get courseCreateFirst => '建立第一門課';
+
+  @override
+  String get courseEdit => '編輯課程';
+
+  @override
+  String get courseInfo => '課程資訊';
+
+  @override
+  String get courseFieldTitle => '課程名稱';
+
+  @override
+  String get courseFieldSemester => '學期';
+
+  @override
+  String get courseSemesterHint => '例如 114-1';
+
+  @override
+  String get courseFieldDescription => '課程說明';
+
+  @override
+  String get courseFieldRole => '身分';
+
+  @override
+  String get courseRoleOwner => '教師';
+
+  @override
+  String get courseRoleTa => '助教';
+
+  @override
+  String get courseRoleStudent => '學生';
+
+  @override
+  String get coursesEmptyTeacher => '還沒有課程，建立第一門課開始使用';
+
+  @override
+  String get coursesEmptyStudent => '還沒有加入課程，請輸入老師提供的加課碼';
+
+  @override
+  String get coursesEmptyOther => '尚未加入任何課程';
+
+  @override
+  String get courseJoin => '加入課程';
+
+  @override
+  String get courseJoinIntro => '請輸入老師提供的 6 碼加課碼。';
+
+  @override
+  String get courseJoinCode => '加課碼';
+
+  @override
+  String get courseJoinAction => '加入';
+
+  @override
+  String get joinCodeDisabled => '加課碼已停用，學生無法自行加入';
+
+  @override
+  String get joinCodeHint => '學生在「加入課程」輸入此碼即可加入。重設後舊碼立即失效。';
+
+  @override
+  String get joinCodeReset => '重設加課碼';
+
+  @override
+  String get joinCodeResetConfirm => '重設後舊的加課碼會立即失效，確定要重設嗎？';
+
+  @override
+  String get joinCodeEnable => '啟用加課碼';
+
+  @override
+  String get joinCodeDisable => '停用加課碼';
+
+  @override
+  String get foldersTitle => '章節';
+
+  @override
+  String get foldersEmpty => '還沒有章節，題目可以依章節分組';
+
+  @override
+  String get folderAdd => '新增章節';
+
+  @override
+  String get folderName => '章節名稱';
+
+  @override
+  String get folderDelete => '刪除章節';
+
+  @override
+  String folderDeleteConfirm(String name) {
+    return '確定刪除「$name」？章節內的題目不會被刪除。';
+  }
+
+  @override
+  String get tabLive => '即時';
+
+  @override
+  String get tabActivities => '題目';
+
+  @override
+  String get tabAttendance => '點名';
+
+  @override
+  String get tabRoster => '名單';
+
+  @override
+  String get tabStats => '統計';
+
+  @override
+  String get tabSettings => '設定';
+
+  @override
+  String get backToCourses => '回到我的課程';
+
+  @override
+  String get staffOnly => '只有教師與助教可以使用這個頁面';
+
+  @override
+  String get optional => '選填';
+
+  @override
+  String get fieldStudentNo => '學號';
+
+  @override
+  String get rosterStudents => '學生';
+
+  @override
+  String get rosterStaff => '教師與助教';
+
+  @override
+  String get rosterSearchHint => '搜尋姓名、學號或 Email';
+
+  @override
+  String get rosterNoMatch => '找不到符合的成員';
+
+  @override
+  String get rosterEmpty => '名單是空的，可以匯入名單或單筆加入學生';
+
+  @override
+  String get rosterImport => '匯入名單';
+
+  @override
+  String get memberAdd => '單筆加入';
+
+  @override
+  String get memberAddAction => '加入';
+
+  @override
+  String get memberAdded => '已加入課程';
+
+  @override
+  String get memberAddedNewAccount => '已建立帳號並寄出啟用信';
+
+  @override
+  String get memberAlreadyIn => '這位學生已在課程中';
+
+  @override
+  String get memberRemove => '退選';
+
+  @override
+  String memberRemoveConfirm(String name) {
+    return '確定將「$name」退選？作答與點名紀錄會保留。';
+  }
+
+  @override
+  String get memberNotActivated => '未啟用';
+
+  @override
+  String get importIntro => '請選擇 UTF-8 編碼的 CSV 檔，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。email 為必填。';
+
+  @override
+  String get importPick => '選擇 CSV 檔';
+
+  @override
+  String get importParsing => '解析中…';
+
+  @override
+  String importTotal(int n) {
+    return '共 $n 列';
+  }
+
+  @override
+  String importNew(int n) {
+    return '新帳號 $n';
+  }
+
+  @override
+  String importExisting(int n) {
+    return '既有帳號 $n';
+  }
+
+  @override
+  String importAlready(int n) {
+    return '已在課程 $n';
+  }
+
+  @override
+  String importErrors(int n) {
+    return '錯誤 $n';
+  }
+
+  @override
+  String get importErrorsSkipped => '錯誤列不會匯入；可修正檔案後重新選擇。';
+
+  @override
+  String get importStatusNew => '將建立新帳號並寄出啟用信';
+
+  @override
+  String get importStatusExisting => '既有帳號，將加入課程';
+
+  @override
+  String get importStatusAlready => '已在課程中，略過';
+
+  @override
+  String get importChooseAnother => '重新選擇檔案';
+
+  @override
+  String importConfirm(int n) {
+    return '確認匯入 $n 位';
+  }
+
+  @override
+  String importDone(int n, int created) {
+    return '已加入 $n 位學生，其中新建 $created 個帳號';
+  }
+
+  @override
+  String importActivationSent(int n) {
+    return '已寄出 $n 封啟用信';
+  }
+
+  @override
+  String get importBackToRoster => '回到名單';
+
+  @override
+  String get adminUsers => '使用者';
+
+  @override
+  String get adminAudit => '稽核紀錄';
+
+  @override
+  String get adminPendingTeachers => '待審核教師';
+
+  @override
+  String get adminAllUsers => '全部使用者';
+
+  @override
+  String get adminSearchHint => '搜尋姓名或 Email（Enter）';
+
+  @override
+  String get adminNoPending => '沒有待審核的教師申請';
+
+  @override
+  String get adminNoUsers => '找不到使用者';
+
+  @override
+  String get adminApproveTeacher => '核准教師';
+
+  @override
+  String get adminRejectTeacher => '駁回申請';
+
+  @override
+  String get adminBan => '停權';
+
+  @override
+  String get adminUnban => '解除停權';
+
+  @override
+  String adminBanConfirm(String name) {
+    return '確定停權「$name」？對方所有裝置會立即登出。';
+  }
+
+  @override
+  String get adminTeacherPending => '教師申請中';
+
+  @override
+  String get adminBanned => '已停權';
+
+  @override
+  String get adminAuditEmpty => '尚無稽核紀錄';
+
+  @override
+  String adminAuditActor(String id) {
+    return '操作者 $id';
+  }
+
+  @override
+  String get languageTitle => '語言';
+
+  @override
+  String get languageSystem => '跟隨系統';
+
+  @override
+  String get languageZhTw => '繁體中文';
+
+  @override
+  String get languageEn => 'English';
+
+  @override
+  String get resetPasswordTitle => '重設密碼';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

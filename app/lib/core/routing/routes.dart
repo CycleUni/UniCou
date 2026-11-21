@@ -19,6 +19,9 @@ class Routes {
   /// Reachable without a session.
   static const public = {login, register, activate, resetPassword, verifyEmail};
 
+  /// Mail-link pages that make sense signed in or out.
+  static const anyAuth = {verifyEmail};
+
   /// Student-side pages a global `ta` account must not use (C-AUTH-03).
   static const studentOnly = {joinCourse};
 }

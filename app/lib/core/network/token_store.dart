@@ -49,10 +49,14 @@ abstract class TokenStore {
   Future<void> clear();
 }
 
-/// Shared refresh call: cookie channel sends no body, the others send their refresh token.
+/// Shared refresh call: the cookie channel sends `{}` (an empty body with a JSON content type was once
+/// rejected as malformed), the others send their refresh token.
 Future<SessionTokens?> postRefresh(Dio raw, {String? refreshToken}) async {
   try {
-    final res = await raw.post<Map<String, dynamic>>('/auth/refresh', data: refreshToken == null ? null : {'refresh_token': refreshToken});
+    final res = await raw.post<Map<String, dynamic>>(
+      '/auth/refresh',
+      data: refreshToken == null ? const <String, Object?>{} : {'refresh_token': refreshToken},
+    );
     return SessionTokens.fromJson(res.data ?? const {});
   } on DioException catch (e) {
     final status = e.response?.statusCode;

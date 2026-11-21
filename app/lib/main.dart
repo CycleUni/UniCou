@@ -3,9 +3,32 @@ import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'core/config/app_config.dart';
+import 'core/config/env.dart';
+import 'core/l10n/locale.dart';
+import 'core/network/api_base.dart';
+import 'core/network/providers.dart';
+import 'core/platform/browser_stub.dart' if (dart.library.js_interop) 'core/platform/browser_web.dart';
 
-void main() {
+Future<void> main() async {
+  WidgetsFlutterBinding.ensureInitialized();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
   usePathUrlStrategy();
-  runApp(const ProviderScope(child: UniCouApp()));
+  // Read the link token before the router (and its redirects) can drop the fragment.
+  final fragment = Uri.base.fragment;
+  clearUrlFragment();
+  final languageStore = SharedPrefsLanguageStore();
+  final (config, language) = (await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)), await languageStore.load());
+  runApp(
+    ProviderScope(
+      overrides: [
+        appConfigProvider.overrideWithValue(config),
+        webAuthModeProvider.overrideWithValue(config.webAuthMode),
+        launchFragmentProvider.overrideWithValue(fragment),
+        languageStoreProvider.overrideWithValue(languageStore),
+        initialLanguageProvider.overrideWithValue(language),
+      ],
+      child: const UniCouApp(),
+    ),
+  );
 }

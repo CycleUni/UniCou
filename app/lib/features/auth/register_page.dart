@@ -1,0 +1,134 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/routing/routes.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import '../../shared/turnstile/turnstile.dart';
+import 'auth_repository.dart';
+
+/// S-AUTH-01 / T-AUTH-01: sign-up with an optional teacher application (approved by an admin, A-07).
+class RegisterPage extends ConsumerStatefulWidget {
+  const RegisterPage({super.key});
+
+  @override
+  ConsumerState<RegisterPage> createState() => _RegisterPageState();
+}
+
+class _RegisterPageState extends ConsumerState<RegisterPage> {
+  final _name = TextEditingController();
+  final _email = TextEditingController();
+  final _password = TextEditingController();
+  bool _teacher = false;
+  String? _token;
+  int _challenge = 0;
+  bool _busy = false;
+  bool _done = false;
+  Object? _error;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    _email.dispose();
+    _password.dispose();
+    super.dispose();
+  }
+
+  Future<void> _submit() async {
+    final token = _token;
+    if (token == null) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref
+          .read(authRepositoryProvider)
+          .register(
+            email: _email.text.trim(),
+            password: _password.text,
+            displayName: _name.text.trim(),
+            isTeacher: _teacher,
+            turnstileToken: token,
+          );
+      if (mounted) setState(() => _done = true);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _error = e;
+          _token = null;
+          _challenge++;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (_done) {
+      return FormCard(
+        title: l10n.registerDoneTitle,
+        children: [
+          Text(_teacher ? l10n.registerDoneTeacher : l10n.registerDone, key: const ValueKey('register-done')),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+        ],
+      );
+    }
+    final minLen = ref.watch(appConfigProvider).passwordMinLength;
+    String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
+    return FormCard(
+      title: l10n.registerTitle,
+      children: [
+        TextField(
+          key: const ValueKey('register-name'),
+          controller: _name,
+          enabled: !_busy,
+          autofillHints: const [AutofillHints.name],
+          decoration: InputDecoration(labelText: l10n.fieldDisplayName, errorText: err('display_name')),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('register-email'),
+          controller: _email,
+          enabled: !_busy,
+          keyboardType: TextInputType.emailAddress,
+          autofillHints: const [AutofillHints.email],
+          decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: err('email')),
+        ),
+        const SizedBox(height: 12),
+        TextField(
+          key: const ValueKey('register-password'),
+          controller: _password,
+          enabled: !_busy,
+          obscureText: true,
+          autofillHints: const [AutofillHints.newPassword],
+          decoration: InputDecoration(labelText: l10n.fieldPassword, helperText: l10n.passwordHint(minLen), errorText: err('password')),
+        ),
+        const SizedBox(height: 8),
+        CheckboxListTile(
+          key: const ValueKey('register-teacher'),
+          contentPadding: EdgeInsets.zero,
+          value: _teacher,
+          onChanged: _busy ? null : (v) => setState(() => _teacher = v ?? false),
+          title: Text(l10n.registerAsTeacher),
+          subtitle: Text(l10n.registerAsTeacherHint),
+        ),
+        const SizedBox(height: 8),
+        TurnstileField(key: ValueKey('turnstile-$_challenge'), onToken: (t) => setState(() => _token = t)),
+        const SizedBox(height: 12),
+        ErrorBanner(error: _error),
+        const SizedBox(height: 12),
+        SubmitButton(label: l10n.registerAction, busy: _busy, onPressed: _token == null ? null : _submit),
+        TextButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+      ],
+    );
+  }
+}

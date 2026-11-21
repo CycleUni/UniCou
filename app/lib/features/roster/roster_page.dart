@@ -1,0 +1,186 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paging/paged.dart';
+import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/empty_view.dart';
+import 'add_member_dialog.dart';
+import 'roster_repository.dart';
+
+/// T-ROS-03: students by seat number (cursor scroll), search, remove; single add and CSV import.
+class RosterPage extends ConsumerStatefulWidget {
+  const RosterPage({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<RosterPage> createState() => _RosterPageState();
+}
+
+class _RosterPageState extends ConsumerState<RosterPage> {
+  late final PagedController<Member> _paged = PagedController(_fetcher());
+  final _search = TextEditingController();
+  String _role = 'student';
+
+  PageFetcher<Member> _fetcher() =>
+      (cursor) => ref.read(rosterRepositoryProvider).members(widget.courseId, role: _role, cursor: cursor);
+
+  @override
+  void initState() {
+    super.initState();
+    _paged.loadMore();
+  }
+
+  @override
+  void dispose() {
+    _paged.dispose();
+    _search.dispose();
+    super.dispose();
+  }
+
+  void _onSearch(String q) {
+    setState(() {});
+    // Search covers the whole roster (≤ ROSTER_MAX), so pull the remaining pages once.
+    if (q.trim().isNotEmpty) _paged.loadAll();
+  }
+
+  Future<void> _add() async {
+    final result = await showAddMemberDialog(context, courseId: widget.courseId);
+    if (result == null || !mounted) return;
+    final l10n = AppLocalizations.of(context);
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          result.alreadyMember
+              ? l10n.memberAlreadyIn
+              : result.createdAccount
+              ? l10n.memberAddedNewAccount
+              : l10n.memberAdded,
+        ),
+      ),
+    );
+    await _paged.reload();
+  }
+
+  Future<void> _import() async {
+    final done = await context.push<bool>('/courses/${widget.courseId}/roster/import');
+    if (done == true) await _paged.reload();
+  }
+
+  Future<void> _remove(Member m) async {
+    final l10n = AppLocalizations.of(context);
+    if (!await confirm(
+      context,
+      title: l10n.memberRemove,
+      message: l10n.memberRemoveConfirm(m.displayName),
+      confirmLabel: l10n.memberRemove,
+      destructive: true,
+    )) {
+      return;
+    }
+    try {
+      await ref.read(rosterRepositoryProvider).remove(widget.courseId, m.userId);
+      _paged.removeWhere((x) => x.userId == m.userId);
+    } on Object catch (e) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final wide = WindowSize.of(context).showsTwoPanes;
+    final students = _role == 'student';
+    return Scaffold(
+      floatingActionButton: students
+          ? FloatingActionButton.extended(
+              key: const ValueKey('add-member'),
+              onPressed: _add,
+              icon: const Icon(Icons.person_add_alt),
+              label: Text(l10n.memberAdd),
+            )
+          : null,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: Wrap(
+              spacing: 12,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                SegmentedButton<String>(
+                  segments: [
+                    ButtonSegment(value: 'student', label: Text(l10n.rosterStudents)),
+                    ButtonSegment(value: 'staff', label: Text(l10n.rosterStaff)),
+                  ],
+                  selected: {_role},
+                  onSelectionChanged: (s) {
+                    setState(() => _role = s.first);
+                    _paged.setFetcher(_fetcher());
+                  },
+                ),
+                SizedBox(
+                  width: wide ? 320 : double.infinity,
+                  child: TextField(
+                    key: const ValueKey('roster-search'),
+                    controller: _search,
+                    onChanged: _onSearch,
+                    decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: l10n.rosterSearchHint, isDense: true),
+                  ),
+                ),
+                if (students)
+                  OutlinedButton.icon(
+                    key: const ValueKey('import-roster'),
+                    onPressed: _import,
+                    icon: const Icon(Icons.upload_file),
+                    label: Text(l10n.rosterImport),
+                  ),
+              ],
+            ),
+          ),
+          Expanded(
+            child: PagedListView<Member>(
+              controller: _paged,
+              filter: _search.text.trim().isEmpty ? null : (m) => m.matches(_search.text),
+              empty: _search.text.trim().isNotEmpty
+                  ? EmptyView(icon: Icons.search_off, message: l10n.rosterNoMatch)
+                  : EmptyView(
+                      key: const ValueKey('roster-empty'),
+                      icon: Icons.group_add_outlined,
+                      message: l10n.rosterEmpty,
+                      action: students
+                          ? Wrap(
+                              spacing: 8,
+                              children: [
+                                FilledButton(onPressed: _import, child: Text(l10n.rosterImport)),
+                                OutlinedButton(onPressed: _add, child: Text(l10n.memberAdd)),
+                              ],
+                            )
+                          : null,
+                    ),
+              itemBuilder: (context, m) => ListTile(
+                key: ValueKey('member-${m.userId}'),
+                leading: CircleAvatar(child: Text(m.seatNo?.toString() ?? '–')),
+                title: Text(m.displayName),
+                subtitle: Text([if (m.studentNo != null) m.studentNo!, m.email].join(' · ')),
+                trailing: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    if (!m.activated) Chip(label: Text(l10n.memberNotActivated), visualDensity: VisualDensity.compact),
+                    if (m.courseRole == 'student')
+                      IconButton(tooltip: l10n.memberRemove, icon: const Icon(Icons.person_remove_outlined), onPressed: () => _remove(m)),
+                  ],
+                ),
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

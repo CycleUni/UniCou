@@ -1,0 +1,43 @@
+import 'package:material_ui/material_ui.dart';
+
+/// Static placeholder block for loading states (no shimmer animation, so goldens and tests settle).
+class SkeletonBox extends StatelessWidget {
+  const SkeletonBox({super.key, this.width, this.height = 16});
+  final double? width;
+  final double height;
+
+  @override
+  Widget build(BuildContext context) => Container(
+    width: width,
+    height: height,
+    decoration: BoxDecoration(color: Theme.of(context).colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(6)),
+  );
+}
+
+/// [count] skeleton cards or rows.
+class SkeletonList extends StatelessWidget {
+  const SkeletonList({super.key, this.count = 3, this.itemHeight = 72});
+  final int count;
+  final double itemHeight;
+
+  @override
+  Widget build(BuildContext context) => ListView.separated(
+    key: const ValueKey('skeleton'),
+    padding: const EdgeInsets.all(16),
+    itemCount: count,
+    separatorBuilder: (_, _) => const SizedBox(height: 12),
+    itemBuilder: (_, _) => Card(
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: SizedBox(
+          height: itemHeight - 32,
+          child: const Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+            children: [SkeletonBox(width: 180), SkeletonBox(width: 90, height: 12)],
+          ),
+        ),
+      ),
+    ),
+  );
+}

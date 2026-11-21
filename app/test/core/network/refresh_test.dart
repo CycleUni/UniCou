@@ -73,7 +73,7 @@ void main() {
     expect(calls, 2); // original + exactly one replay
   });
 
-  test('cookie web refresh sends no body', () async {
+  test('cookie web refresh sends an empty JSON object (the cookie carries the token)', () async {
     final a = FakeAdapter(
       (o) async => o.path == '/auth/refresh'
           ? const FakeResponse(200, {'access_expires_at': 99})
@@ -81,7 +81,7 @@ void main() {
     );
     final store = WebTokenStore(sameOrigin: false, readCookieHints: () => '');
     await ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a).dio.get<dynamic>('/me');
-    expect(a.requests.firstWhere((r) => r.path == '/auth/refresh').data, isNull);
+    expect(a.requests.firstWhere((r) => r.path == '/auth/refresh').data, isEmpty);
     expect(store.accessExpiresAt, DateTime.fromMillisecondsSinceEpoch(99));
   });
 }

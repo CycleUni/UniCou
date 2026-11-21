@@ -13,6 +13,18 @@ class ErrorCodeMapper {
 
   static String message(AppLocalizations l10n, String code) => errorMessageFor(l10n, arbKey(code)) ?? l10n.errorGeneric;
 
+  static String validationKey(String key) => 'v_${key.replaceAll('.', '_')}';
+
+  /// `fields` value (a zod i18n key such as `auth.validation.passwordTooShort`) → message.
+  static String field(AppLocalizations l10n, String key) => validationMessageFor(l10n, validationKey(key)) ?? l10n.validationGeneric;
+
+  /// The message for [name] in a `common.errValidation` error, or null when that field is fine.
+  static String? fieldError(AppLocalizations l10n, Object? error, String name) {
+    if (error is! AppError) return null;
+    final key = error.fields[name];
+    return key == null ? null : field(l10n, key);
+  }
+
   /// For ErrorView / AsyncView `describe` callbacks.
   static String describe(BuildContext context, Object error) {
     final l10n = AppLocalizations.of(context);
