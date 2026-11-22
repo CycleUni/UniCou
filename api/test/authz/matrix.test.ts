@@ -192,6 +192,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },
   { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
+  // random draws (M5-B08)
+  { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },
   { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
   { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },

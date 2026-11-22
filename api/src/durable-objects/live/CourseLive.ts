@@ -28,6 +28,7 @@ import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } f
 import { statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
+import { DRAW_EVENT, personalizeDraw, runDraw, type DrawInput, type DrawResult } from './units/draw';
 
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
 const adapterOf = (u: { kind: UnitKind }): UnitAdapter => ADAPTERS[u.kind];
@@ -248,7 +249,14 @@ export class CourseLive extends DurableObject<Env> {
     const seq = this.store.next('seq');
     this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
-    for (const { ws, att } of this.sockets()) if (this.canSee(att, audience)) this.send(ws, msg);
+    for (const { ws, att } of this.sockets())
+      if (this.canSee(att, audience)) this.send(ws, type === DRAW_EVENT ? this.frameFor(att, type, seq, ts, data) : msg);
+  }
+
+  /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
+  private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
+    const d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
+    return JSON.stringify({ v: 1, type, seq, ts, data: d });
   }
 
   private canSee(att: Attachment, audience: string): boolean {
@@ -1195,6 +1203,27 @@ export class CourseLive extends DurableObject<Env> {
     else await this.ctx.storage.deleteAlarm();
   }
 
+  // ── random draw (T-INT-01, T-INT-02; SDD §10.10) ──────
+  /**
+   * Draw without replacement and push `draw.result` to everyone. scope `answered` with `answeredLive`
+   * reads this unit's current-run respondents; `{gone: true}` means the unit is no longer here (settled
+   * and purged) and the Worker should retry with the D1 respondents.
+   */
+  draw(input: DrawInput): RpcResult<{ gone: true } | { gone: false; result: DrawResult }> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    let answered: Set<string> | null = null;
+    if (input.scope === 'answered' && input.answeredLive) {
+      const u = input.activityId === null ? null : this.store.unit(input.activityId);
+      if (u === null || u.kind !== 'activity') return ok({ gone: true });
+      answered = new Set(this.store.answers(u.unit_id, u.run_no).map((a) => a.user_id));
+    }
+    const result = runDraw(input, answered, clockNow());
+    if (result === null) return fail('draw.errEmptyPool');
+    this.push(DRAW_EVENT, result, 'all');
+    return ok({ gone: false, result });
+  }
+
   // ── roster / admin ───────────────────────────────────
   rosterChanged(input: { courseId: string }): RpcResult<null> {
     this.bindCourse(input.courseId);
@@ -1337,8 +1366,7 @@ export class CourseLive extends DurableObject<Env> {
     const t = clockNow();
     if (lastSeq !== null && lastSeq <= current && (lastSeq === current || (oldest !== null && oldest <= lastSeq + 1))) {
       for (const e of this.store.eventsAfter(lastSeq)) {
-        if (this.canSee(att, e.audience))
-          this.send(ws, JSON.stringify({ v: 1, type: e.type, seq: e.seq, ts: e.ts, data: JSON.parse(e.data_json) as unknown }));
+        if (this.canSee(att, e.audience)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, JSON.parse(e.data_json) as unknown));
       }
       return;
     }

@@ -154,6 +154,14 @@
       "status": 409
     },
     {
+      "code": "draw.errAnonymous",
+      "status": 409
+    },
+    {
+      "code": "draw.errEmptyPool",
+      "status": 409
+    },
+    {
       "code": "export.errExpired",
       "status": 410
     },
