@@ -13,6 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/widgets/language_menu.dart';
+import 'account_settings.dart';
 
 String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.student => l10n.roleStudent,
@@ -21,7 +22,8 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.admin => l10n.roleAdmin,
 };
 
-/// `/me`: who am I, change password, sign out (this device / everywhere).
+/// `/me`: who am I, language, personal settings and push preferences (S-AUTH-02), change password,
+/// sign out (this device / everywhere).
 class AccountPage extends ConsumerWidget {
   const AccountPage({super.key});
 
@@ -59,6 +61,10 @@ class AccountPage extends ConsumerWidget {
                 subtitle: Text(languageLabel(l10n, ref.watch(languageProvider))),
                 trailing: const LanguageMenuButton(),
               ),
+              const Divider(),
+              ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me),
+              const Divider(),
+              NotifySettings(me: me),
               const Divider(),
               const _ChangePassword(),
               const Divider(),

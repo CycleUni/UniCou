@@ -67,7 +67,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
             key: const ValueKey('session-notice'),
             child: Padding(
               padding: const EdgeInsets.all(12),
-              child: Text(notice == SessionNotice.ended ? l10n.sessionEnded : l10n.signedOutNotice),
+              child: Text(switch (notice) {
+                SessionNotice.ended => l10n.sessionEnded,
+                SessionNotice.signedOut => l10n.signedOutNotice,
+                SessionNotice.passwordReset => l10n.passwordResetNotice,
+              }),
             ),
           ),
           const SizedBox(height: 12),
@@ -104,6 +108,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         SubmitButton(label: l10n.loginAction, busy: _busy, onPressed: _token == null ? null : _submit),
         const SizedBox(height: 8),
         TextButton(onPressed: () => context.go(Routes.register), child: Text(l10n.goRegister)),
+        TextButton(
+          key: const ValueKey('go-forgot-password'),
+          onPressed: () => context.go(Routes.resetPassword),
+          child: Text(l10n.goForgotPassword),
+        ),
         TextButton(onPressed: () => context.go(Routes.activate), child: Text(l10n.goResendActivation)),
       ],
     );

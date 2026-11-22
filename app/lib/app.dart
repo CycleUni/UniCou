@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'core/l10n/locale.dart' as l10n;
+import 'core/l10n/locale_sync.dart';
 import 'core/layout/theme.dart';
 import 'core/routing/router.dart';
 import 'l10n/gen/app_localizations.dart';
@@ -12,6 +13,8 @@ class UniCouApp extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // C-AUTH-05: account language ⇄ UI language.
+    ref.watch(localeSyncProvider);
     return MaterialApp.router(
       routerConfig: ref.watch(routerProvider),
       theme: AppTheme.light(),

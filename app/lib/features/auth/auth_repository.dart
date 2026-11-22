@@ -27,6 +27,14 @@ class AuthRepository {
   /// Never reveals whether the account exists (202 either way).
   Future<void> resendActivation({required String email, required String turnstileToken}) =>
       apiCall(() => _api.dio.post<void>('/auth/activation/resend', data: {'email': email, 'turnstile_token': turnstileToken}));
+
+  /// C-AUTH-04: always 202 `sent_if_applicable` (never reveals whether the account exists).
+  Future<void> forgotPassword({required String email, required String turnstileToken}) =>
+      apiCall(() => _api.dio.post<void>('/auth/password/forgot', data: {'email': email, 'turnstile_token': turnstileToken}));
+
+  /// C-AUTH-04: 204 and no session — the user signs in with the new password.
+  Future<void> resetPassword({required String token, required String password}) =>
+      apiCall(() => _api.dio.post<void>('/auth/password/reset', data: {'token': token, 'password': password}));
 }
 
 final authRepositoryProvider = Provider<AuthRepository>((ref) => AuthRepository(ref.watch(apiClientProvider)));

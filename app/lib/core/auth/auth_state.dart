@@ -26,6 +26,9 @@ class SignedIn extends AuthState {
     this.email = '',
     this.teacherStatus = 'none',
     this.emailVerified = true,
+    this.locale,
+    this.defaultStudentNo,
+    this.notifyPrefs = const NotifyPrefs(),
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -36,6 +39,9 @@ class SignedIn extends AuthState {
     email: j['email'] as String? ?? '',
     teacherStatus: j['teacher_status'] as String? ?? 'none',
     emailVerified: j['email_verified'] as bool? ?? true,
+    locale: j['locale'] as String?,
+    defaultStudentNo: j['default_student_no'] as String?,
+    notifyPrefs: j['notify_prefs'] is Map ? NotifyPrefs.fromJson(Map<String, dynamic>.from(j['notify_prefs'] as Map)) : const NotifyPrefs(),
   );
 
   final String userId;
@@ -47,10 +53,48 @@ class SignedIn extends AuthState {
   final String teacherStatus;
   final bool emailVerified;
 
+  /// Account language on the server (`zh-TW` / `en`; C-AUTH-05). Mails use it; the app syncs it.
+  final String? locale;
+
+  /// Pre-filled when joining a course (S-AUTH-02).
+  final String? defaultStudentNo;
+  final NotifyPrefs notifyPrefs;
+
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
 
   /// Global `ta` accounts never use student pages such as joining a course (C-AUTH-03).
   bool get canJoinCourses => role == GlobalRole.student;
+}
+
+/// Push notification preferences (S-AUTH-02, D-18); every kind is on by default.
+class NotifyPrefs {
+  const NotifyPrefs({this.announcement = true, this.attendanceOpen = true, this.activityOpen = true});
+
+  factory NotifyPrefs.fromJson(Map<String, dynamic> j) => NotifyPrefs(
+    announcement: j['announcement'] as bool? ?? true,
+    attendanceOpen: j['attendance_open'] as bool? ?? true,
+    activityOpen: j['activity_open'] as bool? ?? true,
+  );
+
+  final bool announcement;
+  final bool attendanceOpen;
+  final bool activityOpen;
+
+  /// Wire keys, in display order.
+  static const keys = ['announcement', 'attendance_open', 'activity_open'];
+
+  bool operator [](String key) => switch (key) {
+    'announcement' => announcement,
+    'attendance_open' => attendanceOpen,
+    'activity_open' => activityOpen,
+    _ => false,
+  };
+
+  NotifyPrefs withValue(String key, bool v) => NotifyPrefs(
+    announcement: key == 'announcement' ? v : announcement,
+    attendanceOpen: key == 'attendance_open' ? v : attendanceOpen,
+    activityOpen: key == 'activity_open' ? v : activityOpen,
+  );
 }
 
 /// Filled by the session bootstrap; routing reacts to changes.

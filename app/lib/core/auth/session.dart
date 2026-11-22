@@ -7,7 +7,7 @@ import '../network/token_store.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6).
-enum SessionNotice { ended, signedOut }
+enum SessionNotice { ended, signedOut, passwordReset }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -72,6 +72,26 @@ class SessionService {
   /// `POST /auth/password/change`: the response is a fresh session (old access tokens die with token_version).
   Future<void> changePassword({required String current, required String next}) =>
       _startSession('/auth/password/change', {'current_password': current, 'new_password': next}, withClient: false);
+
+  /// `PATCH /me` (S-AUTH-02, C-AUTH-05): only the given fields; the answer is the whole account.
+  Future<void> updateMe({String? displayName, Object? defaultStudentNo = _unset, String? locale, Map<String, bool>? notifyPrefs}) async {
+    try {
+      final res = await _api.dio.patch<Map<String, dynamic>>(
+        '/me',
+        data: {
+          'display_name': ?displayName,
+          if (!identical(defaultStudentNo, _unset)) 'default_student_no': defaultStudentNo,
+          'locale': ?locale,
+          'notify_prefs': ?notifyPrefs,
+        },
+      );
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException catch (e) {
+      throw ApiClient.errorOf(e);
+    }
+  }
+
+  static const _unset = Object();
 
   Future<void> logout() async {
     try {

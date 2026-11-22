@@ -4,6 +4,12 @@ import 'package:unicou_app/core/auth/auth_state.dart';
 
 import '../../helpers/fake_api.dart';
 
+/// The account page is a long list (settings above the password form): bring [f] on screen first.
+Future<void> scrollTo(WidgetTester tester, Finder f) async {
+  await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
+  await tester.pumpAndSettle();
+}
+
 void main() {
   testWidgets('change password posts both fields and keeps the user signed in', (tester) async {
     final api = await signedInApi({
@@ -13,8 +19,10 @@ void main() {
       },
     });
     final c = await bootApp(tester, api, location: '/me');
+    await scrollTo(tester, find.byKey(const ValueKey('current-password')));
     await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
     await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
+    await scrollTo(tester, find.widgetWithText(FilledButton, '變更密碼'));
     await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
     await tester.pumpAndSettle();
     expect(find.text('密碼已變更'), findsOneWidget);
@@ -28,11 +36,14 @@ void main() {
       'POST /auth/logout': (o) async => const FakeResponse(204),
     });
     final c = await bootApp(tester, api, location: '/me');
+    await scrollTo(tester, find.byKey(const ValueKey('current-password')));
     await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
     await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
+    await scrollTo(tester, find.widgetWithText(FilledButton, '變更密碼'));
     await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
     await tester.pumpAndSettle();
     expect(find.text('為了安全，請重新登入後再操作'), findsOneWidget);
+    await scrollTo(tester, find.text('重新登入'));
     await tester.tap(find.text('重新登入'));
     await tester.pumpAndSettle();
     expect(c.read(authStateProvider), isA<SignedOut>());
@@ -45,6 +56,7 @@ void main() {
     }, me: meJson(role: 'student', teacherStatus: 'pending'));
     final c = await bootApp(tester, api, location: '/me');
     expect(find.byKey(const ValueKey('teacher-pending')), findsOneWidget);
+    await scrollTo(tester, find.byKey(const ValueKey('logout')));
     await tester.tap(find.byKey(const ValueKey('logout')));
     await tester.pumpAndSettle();
     expect(currentPath(c), startsWith('/login'));
