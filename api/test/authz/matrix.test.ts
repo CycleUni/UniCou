@@ -37,7 +37,9 @@ interface Fixture {
     | 'staffFile'
     | 'studentHwFile'
     | 'hid'
-    | 'eid',
+    | 'eid'
+    | 'gid'
+    | 'sid',
     string
   >;
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
@@ -111,6 +113,20 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
   { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
   { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  // roster v1.1 (M5-B03): seat order and groups
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/members/reorder',
+    expect: staff,
+    body: (f) => ({ user_id: f.users.cstudent.id, after_user_id: f.ids.targetStudent }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/groups', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/groups', expect: staff, body: () => ({ name: `g-${uuidv7().slice(-8)}` }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/groups/auto', expect: staff, body: () => ({ group_count: 1 }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/groups', expect: staff },
+  { method: 'PATCH', path: '/api/v1/groups/:gid', expect: staff, body: () => ({ name: `r-${uuidv7().slice(-8)}` }) },
+  { method: 'DELETE', path: '/api/v1/groups/:gid', expect: staff },
+  { method: 'PUT', path: '/api/v1/groups/:gid/members', expect: staff, body: (f) => ({ user_ids: [f.users.cstudent.id] }) },
   // attendance (M2)
   { method: 'GET', path: '/api/v1/courses/:cid/attendance', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/attendance', expect: staff, body: () => ({ mode: 'manual' }) },
@@ -137,6 +153,19 @@ export const ROUTES: Row[] = [
     headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
   },
   { method: 'GET', path: '/api/v1/attendance/:atid/code', expect: staff },
+  // attendance v1.1 (M5-B09): schedules and GPS map data
+  { method: 'GET', path: '/api/v1/attendance/:atid/locations', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance-schedules', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/attendance-schedules',
+    expect: staff,
+    body: () => {
+      const d = new Date(Date.now() + 8 * 3_600_000 + 2 * 86_400_000).toISOString().slice(0, 10);
+      return { mode: 'quick', start_date: d, end_date: d, weekdays: [0, 1, 2, 3, 4, 5, 6], time_of_day: '09:00' };
+    },
+  },
+  { method: 'DELETE', path: '/api/v1/attendance-schedules/:sid', expect: staff },
   // live (M2)
   { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/live/ticket', expect: member },
@@ -302,6 +331,8 @@ async function fixture(): Promise<Fixture> {
   const [studentHwFile, hwFileStmt] = fileRow(users.cstudent.id, 'assignment_submission');
   const hid = uuidv7();
   const eid = uuidv7();
+  const gid = uuidv7();
+  const sid = uuidv7();
   const eKey = `exports/${cid}/${eid}.csv`;
   await env.DB.batch([
     staffFileStmt,
@@ -314,6 +345,14 @@ async function fixture(): Promise<Fixture> {
     ).bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
   ]);
   await env.R2_EXPORTS.put(eKey, 'a,b');
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G', 1, ?)`).bind(gid, cid, t),
+    env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, users.cstudent.id, cid),
+    env.DB.prepare(
+      `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, on_time_min, late_min, created_by, created_at)
+       VALUES (?, ?, 'quick', '2099-01-01', '2099-01-31', 127, '09:00', 3, 5, ?, ?)`,
+    ).bind(sid, cid, users.owner.id, t),
+  ]);
   return {
     ids: {
       cid,
@@ -331,6 +370,8 @@ async function fixture(): Promise<Fixture> {
       studentHwFile,
       hid,
       eid,
+      gid,
+      sid,
     },
     users,
     joinCode,
@@ -345,6 +386,8 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)
     .replace(':eid', f.ids.eid)
+    .replace(':gid', f.ids.gid)
+    .replace(':sid', f.ids.sid)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
     .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : f.ids.openAid)

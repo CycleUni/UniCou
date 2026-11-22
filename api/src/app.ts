@@ -19,12 +19,12 @@ import { assignmentRoutes, courseAssignmentRoutes } from './routes/assignments';
 import { courseExportRoutes, exportRoutes } from './routes/exports';
 import { statsRoutes } from './routes/stats';
 import { fileRoutes, uploadRoutes } from './routes/uploads';
-import { attendanceRoutes, courseAttendanceRoutes } from './routes/attendance';
+import { attendanceRoutes, attendanceScheduleRoutes, courseAttendanceRoutes } from './routes/attendance';
 import { liveRoutes } from './routes/live';
 import { authRoutes } from './routes/auth';
 import { courseRoutes, folderRoutes } from './routes/courses';
 import { meRoutes } from './routes/me';
-import { memberRoutes, rosterImportRoutes } from './routes/members';
+import { groupRoutes, memberRoutes, rosterImportRoutes } from './routes/members';
 import { systemRoutes } from './routes/system';
 
 export const API_PREFIX = '/api/v1';
@@ -47,9 +47,11 @@ export function createApp(): Hono<AppEnv> {
   api.route('/courses', courseRoutes);
   api.route('/courses', memberRoutes);
   api.route('/roster-imports', rosterImportRoutes);
+  api.route('/groups', groupRoutes);
   api.route('/admin', adminRoutes);
   api.route('/courses', courseAttendanceRoutes);
   api.route('/attendance', attendanceRoutes);
+  api.route('/attendance-schedules', attendanceScheduleRoutes);
   api.route('/courses', liveRoutes);
   api.route('/courses', courseActivityRoutes);
   api.route('/activities', activityRoutes);

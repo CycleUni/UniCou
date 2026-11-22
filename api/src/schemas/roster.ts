@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
-import { displayName, email, studentNo } from './common';
+import { POLICY } from '../lib/policy';
+import { displayName, email, studentNo, uuid } from './common';
 
 export const listMembersQuery = pageQuery.extend({ role: z.enum(['student', 'staff']).default('student') });
 
@@ -10,5 +11,52 @@ export const addMemberBody = z.object({
   student_no: studentNo.optional(),
 });
 
-/** CSV text (UTF-8, header row: name/姓名, email, student_no/學號). Raw text/csv bodies are accepted too. */
-export const rosterImportBody = z.object({ csv: z.string().min(1, 'roster.validation.csvEmpty') });
+/** T-ROS-06: "school.edu.tw" (a leading "@" is tolerated). */
+export const emailDomain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .transform((d) => d.replace(/^@/, ''))
+  .pipe(
+    z
+      .string()
+      .max(253, 'roster.validation.emailDomainInvalid')
+      .regex(/^(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\.)+[a-z]{2,63}$/, 'roster.validation.emailDomainInvalid'),
+  );
+
+/**
+ * Exactly one of `csv` (UTF-8, header row: name/姓名, email/帳號, student_no/學號, group/組別…) or `paste`
+ * (T-ROS-05: lines of "<學號 or email>\t<姓名>[\t<組別>]"). Raw text/csv bodies are accepted too
+ * (`?email_domain=` in the query string).
+ */
+export const rosterImportBody = z
+  .object({
+    csv: z.string().min(1, 'roster.validation.csvEmpty').optional(),
+    paste: z.string().min(1, 'roster.validation.pasteEmpty').optional(),
+    email_domain: emailDomain.optional(),
+  })
+  .refine((b) => (b.csv === undefined) !== (b.paste === undefined), { message: 'roster.validation.csvEmpty', path: ['csv'] });
+
+export const rosterImportQuery = z.object({ email_domain: emailDomain.optional() });
+
+const userIds = z
+  .array(uuid)
+  .max(POLICY.ROSTER_MAX, 'group.validation.tooManyMembers')
+  .refine((a) => new Set(a).size === a.length, 'common.validation.duplicateIds');
+
+/** T-ROS-07: full order, or move one student right after another (null = to the front). */
+export const reorderBody = z.union([
+  z.object({ user_ids: userIds.min(1, 'roster.validation.reorderMismatch') }).strict(),
+  z.object({ user_id: uuid, after_user_id: uuid.nullable() }).strict(),
+]);
+
+const groupName = z.string().trim().min(1, 'group.validation.nameRequired').max(30, 'group.validation.nameTooLong');
+
+export const createGroupBody = z.object({ name: groupName.optional(), user_ids: userIds.optional() });
+export const updateGroupBody = z
+  .object({ name: groupName.optional(), sort: z.number().int().min(0).max(100_000).optional() })
+  .refine((b) => b.name !== undefined || b.sort !== undefined, { message: 'common.validation.nothingToUpdate' });
+export const groupMembersBody = z.object({ user_ids: userIds });
+export const autoGroupBody = z.object({
+  group_count: z.number().int().min(1, 'group.validation.countRange').max(POLICY.GROUPS_MAX, 'group.validation.countRange'),
+});

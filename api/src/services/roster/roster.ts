@@ -7,7 +7,6 @@
 import { z } from 'zod';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
-import { parseCsv } from '../../lib/csv';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -16,6 +15,8 @@ import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditStmt, type RequestMeta } from '../admin/audit';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
+import { activeGroupCount, importGroups, importGroupStmts } from './groups';
+import { type ImportSource, parseImportSource } from './importParse';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
 import { enqueueEmail, enqueueEmails } from '../notify/enqueue';
@@ -79,7 +80,7 @@ function createPendingUserStmt(env: Env, id: string, email: string, displayName:
   ).bind(id, email, displayName, studentNo, t, t);
 }
 
-async function invalidateCourse(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
+export async function invalidateCourse(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
   await Promise.all([
     bumpVersion(env, courseNs(cid)),
     ...userIds.map((u) => bumpVersion(env, userCoursesNs(u))),
@@ -147,25 +148,14 @@ export async function removeMember(env: Env, cid: string, actorId: string, userI
     env.DB.prepare(
       `UPDATE course_members SET status = 'removed', removed_at = ? WHERE course_id = ? AND user_id = ? AND status = 'active'`,
     ).bind(t, cid, userId),
+    env.DB.prepare(`DELETE FROM group_members WHERE course_id = ? AND user_id = ?`).bind(cid, userId),
     bumpStatsRevStmt(env, cid),
     auditStmt(env, { actorId, courseId: cid, action: 'roster.remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
   await invalidateCourse(env, cid, [userId]);
 }
 
-// ── CSV import (T-ROS-02) ───────────────────────────────
-const HEADER_ALIASES: Record<string, 'name' | 'email' | 'student_no'> = {
-  name: 'name',
-  姓名: 'name',
-  display_name: 'name',
-  email: 'email',
-  'e-mail': 'email',
-  電子郵件: 'email',
-  信箱: 'email',
-  student_no: 'student_no',
-  學號: 'student_no',
-};
-
+// ── import (T-ROS-02, T-ROS-05, T-ROS-06, T-ROS-10) ─────
 export type RowStatus = 'new_account' | 'existing_account' | 'already_member' | 'error';
 
 export interface PreviewRow {
@@ -173,8 +163,17 @@ export interface PreviewRow {
   email: string;
   name: string;
   student_no: string | null;
+  /** Default group from the file (T-ROS-10); null = no group. */
+  group: string | null;
   status: RowStatus;
   error?: string;
+}
+
+export interface ImportGroup {
+  name: string;
+  rows: number;
+  /** False when commit will create the group. */
+  exists: boolean;
 }
 
 export interface ImportSummary {
@@ -187,17 +186,14 @@ export interface ImportSummary {
 
 const emailCheck = z.email();
 
-export async function previewImport(env: Env, cid: string, actorId: string, csvText: string) {
-  const rows = parseCsv(csvText);
-  const header = (rows[0] ?? []).map((h) => HEADER_ALIASES[h.trim().toLowerCase()] ?? HEADER_ALIASES[h.trim()]);
-  const col = (k: 'name' | 'email' | 'student_no') => header.indexOf(k);
-  if (col('email') < 0)
-    throw new AppError('common.errValidation', { extra: { fields: { csv: 'roster.validation.csvMissingEmailColumn' } } });
-  const data = rows.slice(1);
-  if (data.length === 0) throw new AppError('common.errValidation', { extra: { fields: { csv: 'roster.validation.csvEmpty' } } });
-  if (data.length > POLICY.ROSTER_MAX)
+export async function previewImport(env: Env, cid: string, actorId: string, source: string | ImportSource) {
+  const src: ImportSource = typeof source === 'string' ? { csv: source } : source;
+  const field = src.paste !== undefined ? 'paste' : 'csv';
+  const parsed = parseImportSource(src);
+  if (parsed.length === 0) throw new AppError('common.errValidation', { extra: { fields: { [field]: 'roster.validation.csvEmpty' } } });
+  if (parsed.length > POLICY.ROSTER_MAX)
     throw new AppError('common.errValidation', {
-      extra: { fields: { csv: 'roster.validation.csvTooManyRows' }, max_rows: POLICY.ROSTER_MAX },
+      extra: { fields: { [field]: 'roster.validation.csvTooManyRows' }, max_rows: POLICY.ROSTER_MAX },
     });
 
   // Current course state, fetched once.
@@ -209,10 +205,6 @@ export async function previewImport(env: Env, cid: string, actorId: string, csvT
   const memberEmails = new Map(members.map((m) => [m.email, m.course_role]));
   const takenNos = new Set(members.filter((m) => m.student_no !== null).map((m) => m.student_no));
 
-  const parsed = data.map((cells, i) => {
-    const get = (k: 'name' | 'email' | 'student_no') => (col(k) >= 0 ? (cells[col(k)] ?? '').trim() : '');
-    return { line: i + 2, email: normaliseEmail(get('email')), name: get('name'), student_no: get('student_no') || null };
-  });
   const emails = [...new Set(parsed.map((p) => p.email).filter((e) => e !== ''))];
   const { results: accounts } = await env.DB.prepare(
     `SELECT email, role FROM users WHERE deleted_at IS NULL AND email IN (SELECT value FROM json_each(?))`,
@@ -229,6 +221,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, csvT
     if (!emailCheck.safeParse(p.email).success || p.email.length > 254) return fail('roster.validation.invalidEmail');
     if (p.name.length > 50) return fail('roster.validation.nameTooLong');
     if (p.student_no !== null && p.student_no.length > 20) return fail('roster.validation.studentNoInvalid');
+    if (p.group !== null && p.group.length > 30) return fail('roster.validation.groupNameTooLong');
     if (seenEmails.has(p.email)) return fail('roster.validation.duplicateEmail');
     seenEmails.add(p.email);
     const role = memberEmails.get(p.email);
@@ -249,6 +242,11 @@ export async function previewImport(env: Env, cid: string, actorId: string, csvT
     already_members: out.filter((r) => r.status === 'already_member').length,
     errors: out.filter((r) => r.status === 'error').length,
   };
+  const groups = await importGroups(env, cid, out);
+  if (groups.filter((g) => !g.exists).length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX)
+    throw new AppError('common.errValidation', {
+      extra: { fields: { [field]: 'group.validation.tooMany' }, max_groups: POLICY.GROUPS_MAX },
+    });
   const id = uuidv7();
   const t = now();
   await env.DB.prepare(
@@ -256,7 +254,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, csvT
   )
     .bind(id, cid, actorId, JSON.stringify(out), JSON.stringify(summary), t + POLICY.ROSTER_IMPORT_PREVIEW_TTL, t)
     .run();
-  return { import_id: id, expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL, summary, rows: out };
+  return { import_id: id, expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL, summary, groups, rows: out };
 }
 
 export async function commitImport(env: Env, importId: string, actorId: string, meta: RequestMeta) {
@@ -269,8 +267,14 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
   const res = await runAlone(env, `roster-import:${cid}`, async () => {
     const t = now();
     if (imp.status !== 'preview' || imp.expires_at <= t) throw new AppError('roster.errImportNotPending');
-    const rows = (JSON.parse(imp.rows_json) as PreviewRow[]).filter((r) => r.status === 'new_account' || r.status === 'existing_account');
+    const all = JSON.parse(imp.rows_json) as PreviewRow[];
+    const rows = all.filter((r) => r.status === 'new_account' || r.status === 'existing_account');
     if ((await activeStudentCount(env, cid)) + rows.length > POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
+    // T-ROS-10: every valid row with a group (new or already a member) is (re)assigned to it.
+    const assign = all.filter((r) => r.status !== 'error' && r.group !== null).map((r) => ({ email: r.email, group: r.group }));
+    const groupNames = [...new Set(assign.map((a) => a.group))];
+    const newGroups = (await importGroups(env, cid, all)).filter((g) => !g.exists);
+    if (newGroups.length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
 
     const payload = JSON.stringify(
       rows.map((r) => ({ id: uuidv7(), email: r.email, name: r.name || placeholderName(r.email), student_no: r.student_no })),
@@ -297,6 +301,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
            joined_via = 'import', student_no = COALESCE(excluded.student_no, course_members.student_no)
          WHERE course_members.status = 'removed' AND course_members.course_role = 'student'`,
       ).bind(payload, cid, t, importId),
+      ...(assign.length > 0 ? importGroupStmts(env, cid, importId, groupNames, JSON.stringify(assign), t) : []),
       bumpStatsRevStmt(env, cid),
       auditStmt(env, {
         actorId,
@@ -304,7 +309,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
         action: 'roster.import',
         targetType: 'roster_import',
         targetId: importId,
-        details: { rows: rows.length },
+        details: { rows: rows.length, grouped: assign.length },
         ...meta,
       }),
     ];
@@ -325,6 +330,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     return {
       created_accounts: results[1]?.meta.changes ?? 0,
       added: results[2]?.meta.changes ?? 0,
+      grouped: assign.length > 0 ? (results[results.length - 3]?.meta.changes ?? 0) : 0,
       userIds: affected.map((a) => a.id),
       pendingActivation: affected.filter((a) => a.activated_at === null).map((a) => a.id),
     };
@@ -332,5 +338,66 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
   if (!res.ran) throw new AppError('roster.errImportInProgress');
   await enqueueEmails(env, 'activate', res.result.pendingActivation);
   await invalidateCourse(env, cid, res.result.userIds);
-  return { created_accounts: res.result.created_accounts, added: res.result.added, activation_emails: res.result.pendingActivation.length };
+  return {
+    created_accounts: res.result.created_accounts,
+    added: res.result.added,
+    activation_emails: res.result.pendingActivation.length,
+    grouped: res.result.grouped,
+  };
+}
+
+// ── seat order (T-ROS-07) ───────────────────────────────
+export type ReorderInput = { user_ids: string[] } | { user_id: string; after_user_id: string | null };
+
+/**
+ * Renumbers active students 1…n. Either the full order (`user_ids`, must list every active student exactly
+ * once) or a move (`user_id` placed right after `after_user_id`; null = first). Two statements in one batch:
+ * shift every seat out of the way (ux_cm_course_seat), then assign. Students who joined between the read and
+ * the write keep their relative order after the listed ones, so seats stay unique.
+ */
+export async function reorderMembers(env: Env, cid: string, actorId: string, input: ReorderInput, meta: RequestMeta) {
+  const { results } = await env.DB.prepare(
+    `SELECT user_id FROM course_members WHERE course_id = ? AND course_role = 'student' AND status = 'active' ORDER BY COALESCE(seat_no, 1000000000), created_at, user_id`,
+  )
+    .bind(cid)
+    .all<{ user_id: string }>();
+  const current = results.map((r) => r.user_id);
+  const known = new Set(current);
+  let order: string[];
+  if ('user_ids' in input) {
+    if (input.user_ids.length !== current.length || !input.user_ids.every((u) => known.has(u)))
+      throw new AppError('common.errValidation', { extra: { fields: { user_ids: 'roster.validation.reorderMismatch' } } });
+    order = input.user_ids;
+  } else {
+    if (!known.has(input.user_id))
+      throw new AppError('common.errValidation', { extra: { fields: { user_id: 'roster.validation.notMember' } } });
+    if (input.after_user_id !== null && (!known.has(input.after_user_id) || input.after_user_id === input.user_id))
+      throw new AppError('common.errValidation', { extra: { fields: { after_user_id: 'roster.validation.notMember' } } });
+    order = current.filter((u) => u !== input.user_id);
+    order.splice(input.after_user_id === null ? 0 : order.indexOf(input.after_user_id) + 1, 0, input.user_id);
+  }
+  const SHIFT = 1_000_000;
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE course_members SET seat_no = seat_no + ?2 WHERE course_id = ?1 AND course_role = 'student' AND status = 'active' AND seat_no IS NOT NULL`,
+    ).bind(cid, SHIFT),
+    env.DB.prepare(
+      `UPDATE course_members
+          SET seat_no = COALESCE((SELECT j.key + 1 FROM json_each(?2) j WHERE j.value = course_members.user_id),
+                                 json_array_length(?2) + COALESCE(seat_no - ?3, 0) + 1)
+        WHERE course_id = ?1 AND course_role = 'student' AND status = 'active'`,
+    ).bind(cid, JSON.stringify(order), SHIFT),
+    bumpStatsRevStmt(env, cid),
+    auditStmt(env, {
+      actorId,
+      courseId: cid,
+      action: 'roster.reorder',
+      targetType: 'course',
+      targetId: cid,
+      details: { students: order.length },
+      ...meta,
+    }),
+  ]);
+  await invalidateCourse(env, cid, []);
+  return { students: order.map((user_id, i) => ({ user_id, seat_no: i + 1 })) };
 }
