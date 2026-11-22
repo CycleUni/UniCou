@@ -1,6 +1,7 @@
 # UniCou 軟體設計文件（SDD）
 
-> 版本：v0.2（草案）｜日期：2026-11-19
+> 版本：v0.3（草案）｜日期：2026-11-23
+> v0.3 變更：M0～M5 實作完成；新增 §22「實作對照」，記錄實作時與本文件不同的設計、新增的端點與事件，以及尚待處理的事項。內文其他章節以 v0.2 為準，兩者不一致時以 §22 與程式碼為準。
 > v0.2 變更：套用已確認決策（A-02、A-03、A-05、A-06、A-07、A-08、D-02、D-03、D-05、D-09、D-10、D-12、D-14、D-16）；API 與 App 拆成兩個 Worker、API 一律在 `/api`；作答與簽到開放期間只存 DO、結束後轉存 D1；統計改用 CDN Cache API；寄信改外部交易信 API。
 > 依據：`docs/01-feature-list.md`（功能 ID 與待決策 D-01～D-21）、`docs/research/zuvio-features-raw.md`、`docs/research/unibooks-backend-inheritance.md`、UniBooks `server/` 原始碼（唯讀）。
 > **功能 ID 與 D-xx 編號以 `01-feature-list.md` 為準**；本文件只引用，不重新定義功能。本文件新增的架構待決策以 `A-xx` 編號。
@@ -2310,6 +2311,95 @@ job build-mobile (tag):
 | R-19 | Cache API 為 per-colo 且無全域清除，舊統計在其他 colo 殘留 | 中／低 | 不依賴清除：版本鍵含 D1 `stats_rev`，版本一變舊鍵即不可達；TTL 只回收空間；讀取前一律先讀 `stats_rev` 與授權 |
 | R-20 | W 階段同帳號下的其他 `*.<acct>.workers.dev` Worker（例如 UniBooks）與 UniCou 同 site：可發 same-site 請求或以 `Domain=<acct>.workers.dev` 植入 cookie | 低／中 | sameOriginGuard 對 `same-site` 只接受 `APP_ORIGINS`；CORS 精確白名單；access cookie 用 `__Host-`（不能被覆寫）；收到多個 `uc_rt` 即拒絕；同帳號 workers.dev 不部署不受信任的程式；D 階段改為同源後消失 |
 | R-21 | W → D 切換時 cookie 為 host-only，Web 使用者需重新登入；已發佈的原生 App 仍指向 workers.dev | 高／低 | 過渡期保留 API `workers_dev` 與舊 App origin（A-22）；以 `min_app_version` 推動更新；切換排在學期間空檔並事先公告 |
+
+---
+
+## 22. 實作對照（v0.3，M0～M5）
+
+本章記錄實作與前面各章不同的地方。每項都已有測試覆蓋；原章節保留 v0.2 的設計，方便對照取捨。
+
+### 22.1 完成狀態
+
+| 里程碑 | 後端（UniCou） | 前端（UniCou-App） |
+|---|---|---|
+| M0～M2 | 完成（M0-B12、M1-B03 的 staging smoke 待部署後執行） | 完成 |
+| M3 | 完成（M3-B07 k6 腳本已在 `loadtest/`，待對 staging 執行） | 完成 |
+| M4 | 完成（M4-B09 D 階段切換需 A-08 網域） | 完成 |
+| M5 | B01～B10 完成 | F01～F07 完成；F08 整合測試見 README |
+
+前端整合測試一律以 `-d flutter-tester` 在 Dart VM 上對本機 API 執行：Flutter 不支援以 Web 裝置跑 integration test，且測試頁面的 origin 不在 `APP_ORIGINS` 內。
+
+### 22.2 安全與基礎設施
+
+- **CORS 一律允許 `Authorization`**（修訂 6.8.2）：cookie 模式的 Web 在上傳 PUT 仍要帶 `Authorization: Upload <token>`（13.1）。允許此標頭不授予任何權限，憑證是 token 本身。
+- **`/config` 的公開 policy** 增加 `DOC_MAX_BYTES`，App 不再寫死文件大小上限。
+- **近期登入失敗回 401** `auth.errRecentSignInRequired`（不是 403）。
+
+### 22.3 統計與匯出
+
+- **大型課程一律 202**（與 12.2 第 6 點不同）：超過 `STATS_SYNC_MAX_ROWS` 時任何 colo 都回 202 並排入背景計算，不在其他 colo 首次讀取時同步計算。代價是請求落在未預熱的 colo 時會多輪詢幾次；App 持續輪詢並提供「立即重新整理」。是否改回 12.2 的做法列為待處理（22.9）。
+- 背景計算依請求的 `cursor` 計算該頁（修正：先前一律計算第一頁，造成分頁循環）。
+- 分組作答的學生統計（`/stats/students`、`/stats/summary`、`/me/stats`）把組的答案計入每位快照成員；`/stats/folders` 仍以一筆答案計算，分母為學生數（22.9）。
+- 單題匯出另有捷徑 `POST /activities/{aid}/export {format?}`（等同 `POST /courses/{cid}/exports` 的 `activity_result`）；考卷成績用 `kind: exam_scores`、`params.activity_id`。
+
+### 22.4 帳號、課程、名單（M5-B01～B03、B09）
+
+- **重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。
+- **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, attendance_open, activity_open}`（未設定為 true）。
+- **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
+- **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
+- **複製題目**（T-CRS-07）上限 50 題，不複製附圖與詳解檔（檔案權限以課程為單位）。
+- **學生歷史**：`GET /courses/{cid}/me/attendance`、`GET /courses/{cid}/me/stats`；課程關閉歷史時回 403 `courses.errHistoryDisabled`。
+- **分組**：一位學生在一門課只屬一組；分組異動不遞增 `stats_rev`，只有重排座號會。自動分組會取代所有現有組別。
+- **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗都錯過時改為 `cancelled`；同課程有其他點名單進行中時延到下一分鐘。
+- **GPS 核對**另開 `GET /attendance/{atid}/locations`（一次回傳全部座標，不分頁）；座標在課程最後一次點名 30 天後清除。
+
+### 22.5 作答擴充（M5-B04、B05、B08）
+
+- **快問快答** `POST /courses/{cid}/quick`：`Idempotency-Key` 選填，冪等鍵存在 `settings_json`（部分唯一索引 `ux_act_quick_idem`）。
+- **題組**：`POST /activities/{aid}/submission` 允許部分作答，未附上的題目保留先前答案（題組沒有分數）。新增 WS `submission.accepted`，避免逐題 `answer.accepted` 塞滿事件緩衝。
+- **檢討頁**另開 `GET /activities/{aid}/review?run_no=`；逐題作答仍由 `/responses?item=` 分頁取得。
+- **清除紀錄**由 DO 寫入 D1（開放後 DO 是唯一寫入者）；清除後題目內容不可再改（舊輪作答以外鍵參照），且視為已播放（D-05）。
+- **分組作答**：圖片檔的可用性由 Worker 先查 D1 再交給 DO 判斷（DO 接受作答時不等 D1）。組員看彼此的圖片答案透過 my-response 附的 `file_url`（5 分鐘簽章網址），`answer_image` 的 download-url 仍只給本人與 staff（13.3 不變）。結算時 `responses.user_id` 更新為最後送出的組員。
+- **抽點**：`answered` 範圍拒絕匿名題（`draw.errAnonymous`，否則會洩漏作答者）；`activity_id` 只能搭配 `answered`；候選為空回 409 `draw.errEmptyPool`。`draw.result` 存一份，`you` 在送出時逐人加上，補送也正確。
+
+### 22.6 計分考卷（M5-B06）
+
+- **批改用 `responses.grade_rev`**（不是 `responses.rev`）：轉存驗證比對 `rev` 總和，批改若改 `rev` 會讓再次開放後的驗證永遠失敗。
+- **`order_seed`** 由活動、輪次、學生固定導出，重整與 DO 重啟後順序不變，仍寫入 `submissions.order_seed`。
+- 只有問答與圖片題可人工批改；選擇題一律自動計分（`exam.errAutoScored`）。多選計分依 D-06：`all_or_nothing`（預設）或 `per_option`（不倒扣，四捨五入兩位）。
+- 考卷草稿只存在前端本機（16.8），後端沒有草稿 API；時間到自動交卷，可交白卷。
+- 新增 WS `exam.submitted`（staff）。`exam-stats` 與成績匯出只讀結算後的 D1。
+
+### 22.7 同儕互評（M5-B07）
+
+- `peer_targets`、`peer_reviews` 加上 `run_no`，清除紀錄後新舊兩輪不混。組間／組內模式存在 `settings_json.peer_mode`。
+- 評分者一律以個人為單位（`answer_mode=group` 會被拒絕）；組內模式開放時預設所有組可評。
+- 切換報告組別只寫 DO，結算時才寫入 `peer_targets`（與作答相同的寫入策略）；DO 儲存遺失後收養的互評，可評組別會清空。
+- 互評不遞增 `stats_rev`（課程統計不含互評）；課堂結束不關閉互評。新增 WS `peer.reviewed`（評分者本人其他裝置）。
+
+### 22.8 公告與推播（M5-B10）
+
+- 公告表加 `rev`（樂觀鎖）；為未讀標記新增 `announcement_reads` 與 `GET /announcements/{nid}`、`PUT /announcements/{nid}/read`、`PUT /courses/{cid}/announcements/read`。
+- 裝置 token：`PUT|DELETE /me/push-tokens/{token}`；每人最多 10 個；同一 token 換帳號註冊時轉給新帳號。
+- 推播偏好讀 `users.notify_prefs_json`（22.4 的三個開關）。公告推播不做在線排除；點名與題目開放排除目前連在 CourseLive DO 的使用者。
+- 推播 `data.route` 只會是 `/courses/{cid}/announcements` 或 `/courses/{cid}/live`；App 只接受 `/courses/` 開頭、不含 `//`、`..` 或 scheme 的路由。未設定 `FCM_SERVICE_ACCOUNT` 時不推播；App 沒有 Firebase 設定檔時停用推播、其他功能照常。
+
+### 22.9 待處理
+
+| 項目 | 說明 |
+|---|---|
+| 大型課程統計跨 colo | 決定是否改回 12.2 第 6 點（其他 colo 首次讀取同步計算） |
+| `/stats/folders` 分組作答 | 作答率分母仍為學生數，一份組答案只算一筆 |
+| 互評即時人數 | staff 沒有評分推送，App 每 5 秒重讀結果 |
+| 分組資訊推送 | `activity.opened` 不含學生的組別，App 另外讀 my-response／活動 |
+| 匯出單筆查詢 | 沒有 `GET /exports/{eid}`，App 輪詢清單 |
+| 單一作業查詢 | 沒有 `GET /assignments/{hid}`，App 從清單取 |
+| 投影模式 | 題組與考卷只投影第一題 |
+| `one_time_tokens` | 過期列沒有清理排程 |
+| 測試雜訊 | 後端測試輸出有一則來自既有測試的 `CourseLive course mismatch` 未捕捉例外，不影響結果 |
+| 推播實機驗證 | 需 Firebase 專案、`google-services.json`、`GoogleService-Info.plist`、APNs 金鑰與後端 `FCM_SERVICE_ACCOUNT` |
+| staging 項目 | M0-B12、M1-B03 smoke、M3-B07 k6、M4-B09 D 階段切換 |
 
 ---
 
