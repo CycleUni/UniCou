@@ -1,8 +1,26 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
+import { hasScorePrecision } from '../durable-objects/live/policies/exam';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
+
+/** M5-B06: exam points / grades — 0…EXAM_POINTS_MAX, at most two decimals (T-EXAM-01). */
+export const scoreValue = z
+  .number('exam.validation.scoreNumber')
+  .min(0, 'exam.validation.scoreRange')
+  .max(POLICY.EXAM_POINTS_MAX, 'exam.validation.scoreRange')
+  .refine(hasScorePrecision, 'exam.validation.scorePrecision');
+
+/** M5-B06: exam settings (T-EXAM-02 random order, T-EXAM-04 multi-choice scoring, D-06). */
+export const examSettingsInput = z
+  .object({
+    shuffle_items: z.boolean().default(false),
+    shuffle_options: z.boolean().default(false),
+    multi_scoring: z.enum(['all_or_nothing', 'per_option'], 'exam.validation.multiScoring').default('all_or_nothing'),
+  })
+  .strict();
+export type ExamSettingsInput = z.output<typeof examSettingsInput>;
 
 export const optionInput = z.object({
   label: z.string().trim().min(1, 'activities.validation.optionLabelRequired').max(500, 'activities.validation.optionLabelTooLong'),
@@ -25,6 +43,10 @@ export const itemInput = z
     require_image: z.boolean('activities.validation.requireImage').default(false),
     /** T-QST-10: an `item_media` upload of this course shown with the prompt. */
     media_file_id: uuid.nullable().optional(),
+    /** M5-B06 (exam): points of this item; required for an exam to be ready. */
+    points: scoreValue.nullable().optional(),
+    /** M5-B06 (exam, S-EXAM-02): an `explanation` upload shown to students after reveal. */
+    explanation_file_id: uuid.nullable().optional(),
   })
   .superRefine((it, ctx) => {
     if (it.require_image && !(IMAGE_ITEM_TYPES as readonly string[]).includes(it.type))
@@ -60,12 +82,14 @@ export const SINGLE_ITEM_KINDS = ['question', 'quick'] as const;
 
 export const createActivityBody = z
   .object({
-    kind: z.enum(['question', 'set', 'peer'], 'activities.validation.kind').default('question'),
+    kind: z.enum(['question', 'set', 'peer', 'exam'], 'activities.validation.kind').default('question'),
     ...definition,
     // A peer review (T-PEER-01) has no items; every other kind needs at least one (checked below).
     items: z.array(itemInput).max(POLICY.ITEMS_PER_ACTIVITY_MAX, 'activities.validation.tooManyItems').default([]),
     /** M5-B07: mode and criteria of a `peer` activity (T-PEER-01/02). */
     peer: peerSettingsInput.optional(),
+    /** M5-B06: only for kind `exam` (ignored otherwise). */
+    exam: examSettingsInput.optional(),
   })
   .superRefine((b, ctx) => {
     if (b.kind === 'peer') {
@@ -76,6 +100,10 @@ export const createActivityBody = z
     if (b.kind === 'question' && b.items.length !== 1)
       ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.questionNeedsOneItem' });
     if (b.peer !== undefined) ctx.addIssue({ code: 'custom', path: ['peer'], message: 'peer.validation.notPeer' });
+    // T-EXAM-01: a scored exam is never anonymous (CHECK in 0003) and is answered individually.
+    if (b.kind === 'exam' && b.anonymous) ctx.addIssue({ code: 'custom', path: ['anonymous'], message: 'exam.validation.notAnonymous' });
+    if (b.kind === 'exam' && b.answer_mode === 'group')
+      ctx.addIssue({ code: 'custom', path: ['answer_mode'], message: 'exam.validation.individualOnly' });
   });
 /** Peer reviews: no items, settings required, individual raters only (評分者以個人為單位). */
 function peerShapeIssues(b: { items: unknown[]; peer?: unknown; answer_mode?: string | undefined }) {
@@ -86,11 +114,12 @@ function peerShapeIssues(b: { items: unknown[]; peer?: unknown; answer_mode?: st
   return issues;
 }
 /** Service-level input: `quick` is created only through POST /courses/{cid}/quick. */
-export type CreateActivityInput = Omit<z.output<typeof createActivityBody>, 'kind' | 'answer_mode' | 'items' | 'peer'> & {
-  kind: 'question' | 'quick' | 'set' | 'peer';
+export type CreateActivityInput = Omit<z.output<typeof createActivityBody>, 'kind' | 'answer_mode' | 'items' | 'peer' | 'exam'> & {
+  kind: 'question' | 'quick' | 'set' | 'peer' | 'exam';
   answer_mode?: 'individual' | 'group' | undefined;
   items: ItemInput[];
   peer?: PeerSettingsInput | undefined;
+  exam?: ExamSettingsInput | undefined;
 };
 
 /** Full replacement; content fields are only honoured in draft/ready (SDD §11.1). */
@@ -107,6 +136,8 @@ export const updateActivityBody = z.object({
   items: definition.items.optional(),
   /** Peer reviews only; replaces mode and criteria (draft / ready, never played). */
   peer: peerSettingsInput.optional(),
+  /** M5-B06: exam settings (kind `exam`, draft/ready only); replaces the stored settings. */
+  exam: examSettingsInput.optional(),
 });
 export type UpdateActivityInput = z.output<typeof updateActivityBody>;
 
@@ -192,7 +223,7 @@ export const submissionBody = z
   .object({
     answers: z
       .array(answerBody.pick({ item_id: true, answer: true }))
-      .min(1, 'live.validation.answersRequired')
+      // An exam may be handed in blank (S-EXAM-01); a set still needs ≥ 1 answer (checked per kind).
       .max(POLICY.ITEMS_PER_ACTIVITY_MAX),
   })
   .superRefine((b, ctx) => {
@@ -205,4 +236,27 @@ export const reviewQuery = z.object({ run_no: z.coerce.number().int().min(1).opt
 
 export const activityExportBody = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
 
-export const responsesQuery = pageQuery.extend({ item: uuid.optional(), view: z.enum(['console', 'projector']).default('console') });
+export const responsesQuery = pageQuery.extend({
+  item: uuid.optional(),
+  view: z.enum(['console', 'projector']).default('console'),
+  /** M5-B06: one student's answers (逐生批改, T-EXAM-05); ignored for anonymous activities. */
+  user: uuid.optional(),
+});
+
+// ── M5-B06: grading (T-EXAM-05) ─────────────────────────
+/** `rev` is the response's `grade_rev` (optimistic lock of grading); `score: null` clears the grade. */
+export const gradeBody = z.object({ score: scoreValue.nullable(), rev: z.number().int().min(0) }).strict();
+
+export const bulkGradesBody = z
+  .object({
+    item_id: uuid,
+    grades: z
+      .array(z.object({ response_id: uuid, score: scoreValue.nullable(), rev: z.number().int().min(0) }).strict())
+      .min(1, 'exam.validation.gradesRequired')
+      .max(POLICY.GRADES_BULK_MAX, 'exam.validation.tooManyGrades'),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    if (new Set(b.grades.map((g) => g.response_id)).size !== b.grades.length)
+      ctx.addIssue({ code: 'custom', path: ['grades'], message: 'exam.validation.duplicateResponse' });
+  });

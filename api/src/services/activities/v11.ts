@@ -115,13 +115,19 @@ export async function createQuick(
 
 // ── question set submission (T-QST-11) ──────────────────
 export async function submitSet(env: Env, id: string, actor: Actor, input: SubmissionInput, idemKey: string): Promise<SubmitSetResult> {
-  const courseId = (
-    await env.DB.prepare(`SELECT course_id FROM activities WHERE id = ? AND deleted_at IS NULL`).bind(id).first<{ course_id: string }>()
-  )?.course_id;
-  if (courseId === undefined) throw new AppError('common.errNotFound');
+  const act = await env.DB.prepare(`SELECT course_id, kind FROM activities WHERE id = ? AND deleted_at IS NULL`)
+    .bind(id)
+    .first<{ course_id: string; kind: string }>();
+  if (act === null) throw new AppError('common.errNotFound');
+  const courseId = act.course_id;
+  // M5-B06: an exam is handed in whole here too (S-EXAM-01) and may be blank; a set needs ≥ 1 answer.
+  const exam = act.kind === 'exam';
+  if (!exam && input.answers.length === 0)
+    throw new AppError('common.errValidation', { extra: { fields: { answers: 'live.validation.answersRequired' } } });
   const bodyHash = await sha256Hex(JSON.stringify(input.answers.map((a) => ({ item_id: a.item_id, answer: a.answer }))));
+  const stub = liveStub(env, courseId);
   return unwrap(
-    await liveStub(env, courseId).submitSet({
+    await stub[exam ? 'submitExam' : 'submitSet']({
       courseId,
       activityId: id,
       actor,

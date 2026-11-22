@@ -48,6 +48,8 @@ import {
   type ScoreInput,
 } from './units/peer';
 import { PeerStore, type PeerReviewRow } from './units/peerStore';
+import { examSettingsOf, examWindow, orderSeed, scoreAnswerJson } from './policies/exam';
+import { ensureExamColumns } from './units/examStore';
 
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
 // M5-B07: a `peer` activity flushes reviews instead of answers.
@@ -173,6 +175,17 @@ export interface SubmitSetResult {
   replayed: boolean;
 }
 
+/** M5-B06: GET of an exam by a student (S-EXAM-01). */
+export type ExamStartResult =
+  | { gone: true }
+  | {
+      gone: false;
+      phase: string;
+      run_no: number;
+      order_seed: number;
+      submission: { submission_id: string; status: string; started_at: number | null; submitted_at: number | null; rev: number } | null;
+    };
+
 export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
 export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
 
@@ -288,6 +301,8 @@ interface PublicItem {
   max_chars: number;
   require_image: boolean;
   media_file_id: string | null;
+  /** Exams only (M5-B06). */
+  points?: number | null;
   options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
 }
 
@@ -315,6 +330,7 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     max_chars: i.max_chars,
     require_image: i.type === 'image' || i.require_image === true,
     media_file_id: i.media_file_id ?? null,
+    ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
     options: i.options.map((o) => ({
       id: o.id,
       label: o.label,
@@ -346,6 +362,7 @@ export class CourseLive extends DurableObject<Env> {
     this.store = new Store(ctx.storage.sql);
     this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
+    ensureExamColumns(ctx.storage.sql); // M5-B06
     // Heartbeats never wake the object (SDD §10.8).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -849,7 +866,8 @@ export class CourseLive extends DurableObject<Env> {
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity') return fail('live.errClosed');
     const c = actCfg(u);
-    if (c.kind === 'set' || c.kind === 'peer') return fail('live.errKindMismatch'); // sets: submitSet; peer: submitPeerReview
+    // Sets, exams and peer reviews have their own submit paths (submitSet / submitExam / submitPeerReview).
+    if (c.kind === 'set' || c.kind === 'exam' || c.kind === 'peer') return fail('live.errKindMismatch');
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
     const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
@@ -1077,6 +1095,180 @@ export class CourseLive extends DurableObject<Env> {
     return ok({ run_no: next });
   }
 
+  // ── M5-B06: scored exams (T-EXAM-01～04, S-EXAM-01) ──
+  /**
+   * The student opened the paper (SDD §11.1 交卷子狀態 `[*] → in_progress`): record started_at and the
+   * order seed once. Idempotent; never creates anything outside `open`. `{gone: true}` = not live here.
+   */
+  startExam(input: { courseId: string; activityId: string; actor: Actor; create?: boolean }): RpcResult<ExamStartResult> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const c = actCfg(u);
+    if (c.kind !== 'exam') return fail('live.errKindMismatch');
+    const rk = `u:${input.actor.userId}`;
+    const seed = orderSeed(u.unit_id, u.run_no, input.actor.userId);
+    let sub = this.store.submission(u.unit_id, u.run_no, rk);
+    if (sub === null && input.create !== false && u.phase === 'open' && (u.ends_at === null || clockNow() <= u.ends_at)) {
+      const t = clockNow();
+      this.ctx.storage.transactionSync(() => {
+        this.store.upsertSubmission({
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          respondent_key: rk,
+          id: uuidv7(),
+          lseq: this.store.next('lseq'),
+          user_id: input.actor.userId,
+          group_id: null,
+          status: 'in_progress',
+          started_at: t,
+          submitted_at: null,
+          rev: 1,
+          order_seed: seed,
+        });
+      });
+      sub = this.store.submission(u.unit_id, u.run_no, rk);
+    }
+    return ok({
+      gone: false,
+      phase: u.phase,
+      run_no: u.run_no,
+      order_seed: sub?.order_seed ?? seed,
+      submission:
+        sub === null
+          ? null
+          : { submission_id: sub.id, status: sub.status, started_at: sub.started_at, submitted_at: sub.submitted_at, rev: sub.rev },
+    });
+  }
+
+  /**
+   * Whole-paper hand-in (S-EXAM-01). Rules as SDD §10.4 for every answer; one hand-in unless allow_revise
+   * (an `in_progress` paper is not yet handed in). Items left out stay unanswered (or keep a previous answer
+   * on a revision). Choice items get their automatic score now (D-06); nothing is written unless all is valid.
+   */
+  async submitExam(input: SubmitSetInput): Promise<RpcResult<SubmitSetResult>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitSetResult), replayed: true });
+    }
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (c.kind !== 'exam') return fail('live.errKindMismatch');
+    const rk = `u:${input.actor.userId}`;
+    const sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const handedIn = sub !== null && sub.status !== 'in_progress';
+    const window = examWindow({
+      phase: u.phase,
+      now: t,
+      endsAt: u.ends_at,
+      effectiveEndAt: u.effective_end_at,
+      closeReason: u.close_reason,
+      handedIn,
+      allowRevise: c.allow_revise,
+    });
+    if (window !== null) return fail(window);
+    const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    const usableFiles = new Set(input.usableFileIds ?? []);
+    const accepted: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null; existing: AnswerRow | null }[] =
+      [];
+    for (const [i, a] of input.answers.entries()) {
+      const verdict = acceptAnswer({
+        phase: u.phase,
+        now: t,
+        endsAt: u.ends_at,
+        effectiveEndAt: u.effective_end_at,
+        closeReason: u.close_reason,
+        config: c,
+        itemId: a.itemId,
+        answer: a.answer,
+        alreadyAnswered: false,
+        usableFiles,
+      });
+      if (!verdict.ok) {
+        const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
+        return fail(verdict.code, field ? { fields: { [field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined);
+      }
+      const item = c.items.find((x) => x.id === a.itemId);
+      accepted.push({
+        itemId: a.itemId,
+        answerJson: verdict.answerJson,
+        isCorrect: verdict.isCorrect,
+        score: item === undefined ? null : scoreAnswerJson(item, verdict.answerJson, rule),
+        existing: this.store.answer(a.itemId, u.run_no, rk),
+      });
+    }
+    const subId = sub?.id ?? uuidv7();
+    const subRev = (sub?.rev ?? 0) + 1;
+    const answers = accepted.map((a) => ({ item_id: a.itemId, response_id: a.existing?.id ?? uuidv7(), rev: (a.existing?.rev ?? 0) + 1 }));
+    const result: SubmitSetResult = {
+      submission_id: subId,
+      rev: subRev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      group_id: null,
+      answers,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      this.store.upsertSubmission({
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        respondent_key: rk,
+        id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: null,
+        status: 'submitted',
+        started_at: sub?.started_at ?? t,
+        submitted_at: t,
+        rev: subRev,
+        order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, input.actor.userId),
+      });
+      accepted.forEach((a, i) => {
+        const out = answers[i];
+        if (out === undefined) return;
+        this.store.upsertAnswer({
+          item_id: a.itemId,
+          run_no: u.run_no,
+          respondent_key: rk,
+          activity_id: u.unit_id,
+          id: out.response_id,
+          submission_id: subId,
+          lseq: this.store.next('lseq'),
+          user_id: input.actor.userId,
+          group_id: null,
+          answer_json: a.answerJson,
+          is_correct: a.isCorrect,
+          submitted_at: t,
+          rev: out.rev,
+          score: a.score,
+        });
+      });
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+    });
+    this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
+    this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
+    await this.scheduleAlarm();
+    return ok(result);
+  }
+
+  private handedInCount(u: UnitRow): number {
+    return this.ctx.storage.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM live_submissions WHERE activity_id = ? AND run_no = ? AND status <> 'in_progress'`,
+        u.unit_id,
+        u.run_no,
+      )
+      .one().n;
+  }
+
   readActivity(input: {
     courseId: string;
     activityId: string;
@@ -1127,8 +1319,8 @@ export class CourseLive extends DurableObject<Env> {
     for (const u of this.store.units()) {
       if (u.kind !== 'activity' || u.phase !== 'open') continue;
       const c = actCfg(u);
-      // Only question/quick end with the class; set (and later exam/peer) may outlive it (SDD §10.3.2).
-      if (c.kind !== 'set' && c.kind !== 'peer' && c.class_session_id === input.classSessionId) {
+      // Only question/quick end with the class; set / exam / peer may outlive it (SDD §10.3.2).
+      if ((c.kind === 'question' || c.kind === 'quick') && c.class_session_id === input.classSessionId) {
         this.beginClose(u, 'session_end', t);
         closed.push(u.unit_id);
       }
@@ -1431,7 +1623,7 @@ export class CourseLive extends DurableObject<Env> {
       this.db.prepare(`SELECT * FROM activities WHERE id = ? AND course_id = ?`).bind(unitId, this.courseId()),
       this.db
         .prepare(
-          `SELECT id, type, prompt, max_chars, require_image, media_file_id FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
+          `SELECT id, type, prompt, max_chars, require_image, media_file_id, points FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
         )
         .bind(unitId),
       this.db
@@ -1451,7 +1643,8 @@ export class CourseLive extends DurableObject<Env> {
       | {
           status: string;
           title: string;
-          kind: 'question' | 'quick' | 'set' | 'peer';
+          kind: 'question' | 'quick' | 'set' | 'peer' | 'exam';
+          settings_json: string | null;
           answer_mode: 'individual' | 'group';
           anonymous: number;
           allow_revise: number;
@@ -1486,6 +1679,7 @@ export class CourseLive extends DurableObject<Env> {
       course_id: this.courseId(),
       title: row.title,
       kind: row.kind,
+      ...(row.kind === 'exam' ? { exam: examSettingsOf(row.settings_json) } : {}),
       answer_mode: group ? 'group' : 'individual',
       ...(group || peer ? { groups: [...groups.values()] } : {}),
       ...(peer ? { peer: await loadPeerConfig(this.db, unitId) } : {}),
@@ -1504,6 +1698,7 @@ export class CourseLive extends DurableObject<Env> {
           max_chars: number;
           require_image: number;
           media_file_id: string | null;
+          points: number | null;
         }[]
       ).map((i) => ({
         ...i,

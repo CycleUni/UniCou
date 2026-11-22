@@ -41,7 +41,8 @@ interface Fixture {
     | 'eid'
     | 'gid'
     | 'sid'
-    | 'nid',
+    | 'nid'
+    | 'rid',
     string
   > & { peerAid?: string; peerGroup?: string; peerCriterion?: string };
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
@@ -248,6 +249,20 @@ export const ROUTES: Row[] = [
     headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/peer/results', expect: staff, activity: 'peer' },
+  // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/grades:bulk',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PATCH',
+    path: '/api/v1/responses/:rid/grade',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ score: 1, rev: 0 }),
+  },
   // statistics and exports (M4)
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
@@ -399,6 +414,17 @@ async function fixture(): Promise<Fixture> {
   const sid = uuidv7();
   const nid = uuidv7();
   const eKey = `exports/${cid}/${eid}.csv`;
+  // A settled response of the ready question (grading target for /responses/:rid/grade).
+  const rid = uuidv7();
+  const subId = uuidv7();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
+    ).bind(subId, ready.id, `u:${users.cstudent.id}`, users.cstudent.id, t),
+    env.DB.prepare(
+      `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, answer_json, submitted_at) VALUES (?, ?, ?, ?, 1, ?, ?, '{"text":"x"}', ?)`,
+    ).bind(rid, subId, ready.id, ready.items[0]?.id ?? '', `u:${users.cstudent.id}`, users.cstudent.id, t),
+  ]);
   await env.DB.batch([
     staffFileStmt,
     hwFileStmt,
@@ -441,6 +467,7 @@ async function fixture(): Promise<Fixture> {
       gid,
       sid,
       nid,
+      rid,
     },
     users,
     joinCode,
@@ -486,6 +513,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':gid', f.ids.gid)
     .replace(':sid', f.ids.sid)
     .replace(':nid', f.ids.nid)
+    .replace(':rid', f.ids.rid)
     .replace(':token', `matrix-device-token-${uuidv7()}`)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)

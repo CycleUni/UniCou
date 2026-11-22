@@ -1,0 +1,145 @@
+/**
+ * Exam statistics (T-EXAM-06; SDD §9.2 GET /activities/{aid}/exam-stats). Settled data only (D1, `closed`):
+ * class average / median / spread, a score distribution, per-item answer status and each student's score.
+ * Edge-cached per stats_rev (grading, reset, re-open and settle bump it, SDD §12.2).
+ */
+import type { Env } from '../../env';
+import { isManualType, roundScore } from '../../durable-objects/live/policies/exam';
+import { AppError } from '../../lib/errors';
+import { isSettling, loadActivity, totalPoints } from '../activities/activities';
+
+const BUCKETS = 10;
+
+export function median(xs: readonly number[]): number | null {
+  if (xs.length === 0) return null;
+  const s = [...xs].sort((a, b) => a - b);
+  const m = Math.floor(s.length / 2);
+  return s.length % 2 === 1 ? (s[m] ?? null) : roundScore(((s[m - 1] ?? 0) + (s[m] ?? 0)) / 2);
+}
+
+/** Ten equal-width buckets over [0, total]; the last one includes the total. */
+export function distribution(scores: readonly number[], total: number): { from: number; to: number; count: number }[] {
+  if (total <= 0) return [{ from: 0, to: 0, count: scores.length }];
+  const width = total / BUCKETS;
+  const out = Array.from({ length: BUCKETS }, (_, k) => ({ from: roundScore(k * width), to: roundScore((k + 1) * width), count: 0 }));
+  for (const s of scores) {
+    const k = Math.min(BUCKETS - 1, Math.max(0, Math.floor(s / width)));
+    const b = out[k];
+    if (b) b.count++;
+  }
+  return out;
+}
+
+export async function examStats(env: Env, id: string) {
+  const a = await loadActivity(env, id);
+  const r = a.row;
+  if (r.kind !== 'exam') throw new AppError('exam.errNotExam');
+  if (r.status === 'open') throw new AppError('live.errStillOpen');
+  if (isSettling(r.status)) throw new AppError('live.errSettling');
+  if (r.status !== 'closed') throw new AppError('live.errNotClosed');
+
+  const [subsRes, respRes, rosterRes] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT id, user_id, status, started_at, submitted_at, auto_score, manual_score, total_score FROM submissions WHERE activity_id = ? AND run_no = ?`,
+    ).bind(id, r.run_no),
+    env.DB.prepare(`SELECT item_id, user_id, is_correct, score, graded_at FROM responses WHERE activity_id = ? AND run_no = ?`).bind(
+      id,
+      r.run_no,
+    ),
+    env.DB.prepare(
+      `SELECT cm.user_id, cm.seat_no, cm.student_no, u.display_name FROM course_members cm JOIN users u ON u.id = cm.user_id
+        WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active'
+        ORDER BY COALESCE(cm.seat_no, 1000000000), cm.user_id`,
+    ).bind(r.course_id),
+  ]);
+  const subs = (subsRes?.results ?? []) as {
+    id: string;
+    user_id: string;
+    status: string;
+    started_at: number | null;
+    submitted_at: number | null;
+    auto_score: number | null;
+    manual_score: number | null;
+    total_score: number | null;
+  }[];
+  const resps = (respRes?.results ?? []) as {
+    item_id: string;
+    user_id: string;
+    is_correct: number | null;
+    score: number | null;
+    graded_at: number | null;
+  }[];
+  const roster = (rosterRes?.results ?? []) as {
+    user_id: string;
+    seat_no: number | null;
+    student_no: string | null;
+    display_name: string;
+  }[];
+
+  const total = totalPoints(a);
+  const handedIn = subs.filter((s) => s.status !== 'in_progress');
+  const scores = handedIn.map((s) => s.total_score ?? 0);
+  const mean = scores.length === 0 ? null : roundScore(scores.reduce((x, y) => x + y, 0) / scores.length);
+  const stdev = mean === null ? null : roundScore(Math.sqrt(scores.reduce((acc, x) => acc + (x - mean) ** 2, 0) / scores.length));
+
+  const items = a.items.map((i) => {
+    const rs = resps.filter((x) => x.item_id === i.id);
+    const manual = isManualType(i.type);
+    const scored = rs.filter((x) => x.score !== null && (!manual || x.graded_at !== null));
+    const avg = scored.length === 0 ? null : roundScore(scored.reduce((s, x) => s + (x.score ?? 0), 0) / scored.length);
+    const correct = manual ? null : rs.filter((x) => x.is_correct === 1).length;
+    return {
+      item_id: i.id,
+      sort: i.sort,
+      type: i.type,
+      prompt: i.prompt,
+      points: i.points,
+      answered_count: rs.length,
+      // Choice items (T-EXAM-03): correct count / rate over hand-ins; manual items: grading progress.
+      correct_count: correct,
+      correct_rate: correct === null || handedIn.length === 0 ? null : roundScore(correct / handedIn.length),
+      graded_count: manual ? rs.filter((x) => x.graded_at !== null).length : null,
+      ungraded_count: manual ? rs.filter((x) => x.graded_at === null).length : null,
+      average_score: avg,
+      score_rate: avg === null || !i.points ? null : roundScore(avg / i.points),
+    };
+  });
+
+  const subOf = new Map(subs.map((s) => [s.user_id, s]));
+  const students = roster.map((m) => {
+    const s = subOf.get(m.user_id);
+    return {
+      user_id: m.user_id,
+      display_name: m.display_name,
+      seat_no: m.seat_no,
+      student_no: m.student_no,
+      submission_id: s?.id ?? null,
+      status: s?.status ?? null,
+      started_at: s?.started_at ?? null,
+      submitted_at: s?.submitted_at ?? null,
+      auto_score: s?.auto_score ?? null,
+      manual_score: s?.manual_score ?? null,
+      total_score: s?.total_score ?? null,
+    };
+  });
+
+  return {
+    activity_id: id,
+    run_no: r.run_no,
+    source: 'd1' as const,
+    total_points: total,
+    roster_count: roster.length,
+    submitted_count: handedIn.length,
+    graded_count: subs.filter((s) => s.status === 'graded').length,
+    in_progress_count: subs.filter((s) => s.status === 'in_progress').length,
+    not_submitted_count: Math.max(0, roster.length - handedIn.length),
+    average: mean,
+    median: median(scores),
+    max: scores.length === 0 ? null : Math.max(...scores),
+    min: scores.length === 0 ? null : Math.min(...scores),
+    stdev,
+    distribution: distribution(scores, total),
+    items,
+    students,
+  };
+}
