@@ -1,0 +1,185 @@
+import '../courses/course_models.dart';
+
+int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
+
+/// `GET /me/home` live row: an open attendance sheet or activity in one of my courses.
+class HomeLive {
+  const HomeLive({
+    required this.courseId,
+    required this.courseTitle,
+    required this.kind,
+    required this.id,
+    required this.title,
+    required this.role,
+    this.activityKind,
+    this.openedAt,
+    this.endsAt,
+    this.done = false,
+  });
+
+  factory HomeLive.fromJson(Map<String, dynamic> j) => HomeLive(
+    courseId: j['course_id'] as String,
+    courseTitle: j['course_title'] as String? ?? '',
+    kind: j['kind'] as String,
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    activityKind: j['activity_kind'] as String?,
+    openedAt: _intOrNull(j['opened_at']),
+    endsAt: _intOrNull(j['ends_at']),
+    role: courseRoleFromWire(j['role'] as String?),
+    done: j['done'] as bool? ?? false,
+  );
+
+  final String courseId;
+  final String courseTitle;
+
+  /// `attendance` or `activity`.
+  final String kind;
+  final String id;
+  final String title;
+
+  /// question, quick, set, exam, peer; null for attendance.
+  final String? activityKind;
+  final int? openedAt;
+
+  /// Server ms; null = no timer.
+  final int? endsAt;
+  final CourseRole role;
+
+  /// Students: already checked in / answered.
+  final bool done;
+
+  bool get isAttendance => kind == 'attendance';
+}
+
+/// `GET /me/home` today row: one of today's meetings (Asia/Taipei).
+class HomeToday {
+  const HomeToday({
+    required this.courseId,
+    required this.courseTitle,
+    required this.meetingId,
+    required this.startTime,
+    required this.endTime,
+    this.location,
+  });
+
+  factory HomeToday.fromJson(Map<String, dynamic> j) => HomeToday(
+    courseId: j['course_id'] as String,
+    courseTitle: j['course_title'] as String? ?? '',
+    meetingId: j['meeting_id'] as String? ?? '',
+    startTime: j['start_time'] as String,
+    endTime: j['end_time'] as String,
+    location: j['location'] as String?,
+  );
+
+  final String courseId;
+  final String courseTitle;
+  final String meetingId;
+  final String startTime;
+  final String endTime;
+  final String? location;
+}
+
+/// `GET /me/home` todo row: `submit` (student) or `review` (staff).
+class HomeTodo {
+  const HomeTodo({
+    required this.kind,
+    required this.courseId,
+    required this.courseTitle,
+    required this.assignmentId,
+    required this.title,
+    this.dueAt,
+    this.submittedCount = 0,
+    this.rosterCount = 0,
+  });
+
+  factory HomeTodo.fromJson(Map<String, dynamic> j) => HomeTodo(
+    kind: j['kind'] as String,
+    courseId: j['course_id'] as String,
+    courseTitle: j['course_title'] as String? ?? '',
+    assignmentId: j['assignment_id'] as String,
+    title: j['title'] as String? ?? '',
+    dueAt: _intOrNull(j['due_at']),
+    submittedCount: _intOrNull(j['submitted_count']) ?? 0,
+    rosterCount: _intOrNull(j['roster_count']) ?? 0,
+  );
+
+  final String kind;
+  final String courseId;
+  final String courseTitle;
+  final String assignmentId;
+  final String title;
+  final int? dueAt;
+  final int submittedCount;
+  final int rosterCount;
+
+  bool get isReview => kind == 'review';
+}
+
+/// `GET /me/home` announcement row.
+class HomeAnnouncement {
+  const HomeAnnouncement({
+    required this.courseId,
+    required this.courseTitle,
+    required this.id,
+    required this.title,
+    required this.publishedAt,
+    required this.isRead,
+  });
+
+  factory HomeAnnouncement.fromJson(Map<String, dynamic> j) => HomeAnnouncement(
+    courseId: j['course_id'] as String,
+    courseTitle: j['course_title'] as String? ?? '',
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    publishedAt: _intOrNull(j['published_at']) ?? 0,
+    isRead: j['is_read'] as bool? ?? true,
+  );
+
+  final String courseId;
+  final String courseTitle;
+  final String id;
+  final String title;
+  final int publishedAt;
+  final bool isRead;
+}
+
+/// `GET /me/home` (SDD §22.10).
+class HomeSummary {
+  const HomeSummary({
+    required this.serverNow,
+    this.offsetMs = 0,
+    this.live = const [],
+    this.today = const [],
+    this.todo = const [],
+    this.announcements = const [],
+    this.unreadCount = 0,
+  });
+
+  /// [receivedAt] = local ms when the answer arrived; the difference to `server_now` drives countdowns.
+  factory HomeSummary.fromJson(Map<String, dynamic> j, {required int receivedAt}) {
+    List<T> list<T>(String key, T Function(Map<String, dynamic>) f) => [
+      for (final r in (j[key] as List<dynamic>? ?? const [])) f(Map<String, dynamic>.from(r as Map)),
+    ];
+    final serverNow = _intOrNull(j['server_now']) ?? receivedAt;
+    return HomeSummary(
+      serverNow: serverNow,
+      offsetMs: serverNow - receivedAt,
+      live: list('live', HomeLive.fromJson),
+      today: list('today', HomeToday.fromJson),
+      todo: list('todo', HomeTodo.fromJson),
+      announcements: list('announcements', HomeAnnouncement.fromJson),
+      unreadCount: _intOrNull(j['unread_count']) ?? 0,
+    );
+  }
+
+  final int serverNow;
+
+  /// server − local clock (ms), C-SYS-03.
+  final int offsetMs;
+  final List<HomeLive> live;
+  final List<HomeToday> today;
+  final List<HomeTodo> todo;
+  final List<HomeAnnouncement> announcements;
+  final int unreadCount;
+}

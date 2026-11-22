@@ -3274,4 +3274,202 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exam_validation_tooManyGrades => 'At most 500 grades at once';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navCourses => 'Courses';
+
+  @override
+  String get navTimetable => 'Timetable';
+
+  @override
+  String get navAccount => 'Account';
+
+  @override
+  String get homeTitle => 'Home';
+
+  @override
+  String get homeLiveTitle => 'Happening now';
+
+  @override
+  String get homeLiveEmpty => 'Nothing is open right now';
+
+  @override
+  String get homeTodayTitle => 'Today\'s classes';
+
+  @override
+  String get homeTodayEmpty => 'No classes today';
+
+  @override
+  String get homeTodoTitle => 'To do';
+
+  @override
+  String get homeTodoEmpty => 'Nothing to do';
+
+  @override
+  String get homeAnnTitle => 'Latest announcements';
+
+  @override
+  String get homeAnnEmpty => 'No announcements yet';
+
+  @override
+  String homeUnreadCount(int n) {
+    return '$n unread';
+  }
+
+  @override
+  String get homeKindAttendance => 'Attendance';
+
+  @override
+  String get homeKindQuestion => 'Question';
+
+  @override
+  String get homeKindQuick => 'Quick question';
+
+  @override
+  String get homeKindSet => 'Question set';
+
+  @override
+  String get homeKindExam => 'Exam';
+
+  @override
+  String get homeKindPeer => 'Peer review';
+
+  @override
+  String get homeCheckedIn => 'Checked in';
+
+  @override
+  String get homeAnswered => 'Answered';
+
+  @override
+  String get homeInProgress => 'In progress';
+
+  @override
+  String get homeNext => 'Next';
+
+  @override
+  String homeDueToday(String time) {
+    return 'Today $time';
+  }
+
+  @override
+  String homeDueTomorrow(String time) {
+    return 'Tomorrow $time';
+  }
+
+  @override
+  String homeDueWeekday(String day, String time) {
+    return '$day $time';
+  }
+
+  @override
+  String homeDueDate(String date, String time) {
+    return '$date $time';
+  }
+
+  @override
+  String homeDue(String when) {
+    return 'Due $when';
+  }
+
+  @override
+  String get homeNoDue => 'No due date';
+
+  @override
+  String get homeDuePassed => 'Closed';
+
+  @override
+  String homeSubmittedOf(int submitted, int roster) {
+    return '$submitted/$roster submitted';
+  }
+
+  @override
+  String get homeToSubmit => 'To submit';
+
+  @override
+  String get homeToReview => 'Submissions to review';
+
+  @override
+  String get homeRefreshFailed => 'Couldn\'t refresh; showing earlier data';
+
+  @override
+  String weekdayFull(String day) {
+    return '$day';
+  }
+
+  @override
+  String get timetableTitle => 'Timetable';
+
+  @override
+  String get timetableEmptyStaff => 'No meeting times yet. Add them in a course\'s Settings and they will show up here.';
+
+  @override
+  String get timetableEmptyStudent => 'Your courses have no meeting times yet';
+
+  @override
+  String get timetableDayEmpty => 'No classes on this day';
+
+  @override
+  String get timetableNow => 'Now';
+
+  @override
+  String get meetingsTitle => 'Meeting times';
+
+  @override
+  String get meetingsHint => 'Taipei time (UTC+8). Students see these in their timetable and on the home page.';
+
+  @override
+  String get meetingsEmpty => 'No meeting times';
+
+  @override
+  String get meetingsAdd => 'Add a time';
+
+  @override
+  String get meetingsSave => 'Save meeting times';
+
+  @override
+  String get meetingsSaved => 'Meeting times saved';
+
+  @override
+  String get meetingWeekday => 'Day';
+
+  @override
+  String get meetingStart => 'Start';
+
+  @override
+  String get meetingEnd => 'End';
+
+  @override
+  String get meetingLocation => 'Location (optional)';
+
+  @override
+  String get meetingRemove => 'Remove this time';
+
+  @override
+  String meetingsMax(int n) {
+    return 'At most $n times';
+  }
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get v_courses_validation_meetingEndBeforeStart => 'The end must be after the start';
+
+  @override
+  String get v_courses_validation_meetingLocationTooLong => 'The location can be at most 50 characters';
+
+  @override
+  String get v_courses_validation_meetingTimeFormat => 'Times are written HH:MM';
+
+  @override
+  String get v_courses_validation_meetingWeekday => 'Invalid day';
+
+  @override
+  String get v_courses_validation_meetingsOverlap => 'Overlaps another time on the same day';
+
+  @override
+  String get v_courses_validation_meetingsTooMany => 'Too many meeting times';
 }

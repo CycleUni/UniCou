@@ -107,7 +107,7 @@ void main() {
       final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
       expect(api.requests.where((r) => r.path.startsWith('/me/push-tokens')), isEmpty);
       expect(c.read(pushServiceProvider).available, isFalse);
-      expect(currentPath(c), '/courses');
+      expect(currentPath(c), '/home');
     });
   });
 
@@ -116,7 +116,7 @@ void main() {
       final push = FakePushMessaging();
       final api = await signedInApi({...courseRoutes(), ...announcementListRoutes(), ...pushRoutes([], [])});
       final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
-      expect(currentPath(c), '/courses');
+      expect(currentPath(c), '/home');
 
       push.opened.add(announcementPush());
       await tester.pumpAndSettle();
@@ -145,7 +145,7 @@ void main() {
       push.opened.add(announcementPush(route: '/admin/users'));
       push.opened.add(announcementPush(route: 'https://evil.example/courses/c1'));
       await tester.pumpAndSettle();
-      expect(currentPath(c), '/courses');
+      expect(currentPath(c), '/home');
     });
 
     testWidgets('foreground message: a snack bar whose action opens the route', (tester) async {

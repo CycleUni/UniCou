@@ -21,6 +21,7 @@ class AppConfig {
     this.imageTypes = const ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
     this.imageMaxBytes = 10 * 1024 * 1024,
     this.homeworkMaxBytes = 100 * 1024 * 1024,
+    this.courseMeetingsMax = 14,
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -43,6 +44,7 @@ class AppConfig {
       imageTypes: policy['IMAGE_TYPES'] is List ? [for (final t in policy['IMAGE_TYPES'] as List) '$t'] : fallback.imageTypes,
       imageMaxBytes: policyInt('IMAGE_MAX_BYTES', 10 * 1024 * 1024),
       homeworkMaxBytes: policyInt('HOMEWORK_MAX_BYTES', 100 * 1024 * 1024),
+      courseMeetingsMax: policyInt('COURSE_MEETINGS_MAX', 14),
     );
   }
 
@@ -70,6 +72,9 @@ class AppConfig {
   final List<String> imageTypes;
   final int imageMaxBytes;
   final int homeworkMaxBytes;
+
+  /// Timetable: meeting times per course (SDD §22.10).
+  final int courseMeetingsMax;
 }
 
 /// Overridden in main() with the fetched config.

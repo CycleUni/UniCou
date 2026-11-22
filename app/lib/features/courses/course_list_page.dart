@@ -65,12 +65,6 @@ class CourseListPage extends ConsumerWidget {
               icon: const Icon(Icons.admin_panel_settings_outlined),
               onPressed: () => context.go(Routes.adminUsers),
             ),
-          IconButton(
-            key: const ValueKey('go-account'),
-            tooltip: l10n.accountTitle,
-            icon: const Icon(Icons.account_circle_outlined),
-            onPressed: () => context.go(Routes.me),
-          ),
         ],
       ),
       floatingActionButton: fab,

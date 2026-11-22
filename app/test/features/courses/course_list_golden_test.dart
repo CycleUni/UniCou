@@ -17,7 +17,7 @@ void main() {
   for (final MapEntry(key: name, value: width) in goldenWidths.entries) {
     testWidgets('golden: data $name', (tester) async {
       final api = await signedInApi(courseRoutes(list: _list));
-      await bootApp(tester, api, size: Size(width, 800));
+      await bootApp(tester, api, location: '/courses', size: Size(width, 800));
       await expectLater(find.byType(CourseListPage), matchesGoldenFile('goldens/course_list_data_$name.png'));
     });
   }
@@ -25,7 +25,7 @@ void main() {
   testWidgets('golden: loading compact', (tester) async {
     final pending = Completer<FakeResponse>();
     final api = await signedInApi({'GET /courses': (o) => pending.future});
-    await bootApp(tester, api);
+    await bootApp(tester, api, location: '/courses');
     await expectLater(find.byType(CourseListPage), matchesGoldenFile('goldens/course_list_loading_compact.png'));
     pending.complete(json({'results': <Object>[]}));
     await tester.pumpAndSettle();
@@ -33,13 +33,13 @@ void main() {
 
   testWidgets('golden: empty compact (teacher)', (tester) async {
     final api = await signedInApi(courseRoutes());
-    await bootApp(tester, api);
+    await bootApp(tester, api, location: '/courses');
     await expectLater(find.byType(CourseListPage), matchesGoldenFile('goldens/course_list_empty_compact.png'));
   });
 
   testWidgets('golden: error compact', (tester) async {
     final api = await signedInApi({'GET /courses': (o) async => FakeResponse.error(500, 'common.errInternal')});
-    await bootApp(tester, api);
+    await bootApp(tester, api, location: '/courses');
     await expectLater(find.byType(CourseListPage), matchesGoldenFile('goldens/course_list_error_compact.png'));
   });
 }

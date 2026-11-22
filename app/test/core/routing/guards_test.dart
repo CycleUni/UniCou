@@ -16,6 +16,8 @@ void main() {
 
   test('signed out: private pages go to /login?from=, public pages stay', () {
     expect(go(const SignedOut(), '/courses'), '/login?from=%2Fcourses');
+    expect(go(const SignedOut(), '/home'), '/login?from=%2Fhome');
+    expect(go(const SignedOut(), '/timetable'), '/login?from=%2Ftimetable');
     expect(go(const SignedOut(), '/?from=%2Fcourses%2Fc1'), '/login?from=%2Fcourses%2Fc1');
     expect(go(const SignedOut(), '/'), '/login');
     expect(go(const SignedOut(), '/login'), isNull);
@@ -32,16 +34,21 @@ void main() {
     expect(redirectFor(const SignedOut(), Uri.parse('/me'), forgetTarget: true), '/login');
   });
 
-  test('signed in: auth pages bounce to `from` (same-site paths only) or /courses', () {
-    expect(go(student, '/login'), '/courses');
+  test('signed in: auth pages and the splash bounce to `from` (same-site paths only) or /home', () {
+    expect(go(student, '/login'), '/home');
+    expect(go(student, '/'), '/home');
+    expect(go(student, '/?from=%2Ftimetable'), '/timetable');
     expect(go(student, '/login?from=%2Fcourses%2Fc1'), '/courses/c1');
-    expect(go(student, '/login?from=https%3A%2F%2Fevil.example'), '/courses');
-    expect(go(student, '/login?from=%2F%2Fevil.example'), '/courses');
+    expect(go(student, '/login?from=https%3A%2F%2Fevil.example'), '/home');
+    expect(go(student, '/login?from=%2F%2Fevil.example'), '/home');
     expect(go(student, '/courses/c1/live'), isNull);
+    for (final top in ['/home', '/courses', '/timetable', '/me']) {
+      expect(go(student, top), isNull);
+    }
   });
 
   test('role gates: admin pages, student-only pages', () {
-    expect(go(student, '/admin/users'), '/courses');
+    expect(go(student, '/admin/users'), '/home');
     expect(go(admin, '/admin/users'), isNull);
     expect(go(ta, '/courses/join'), '/courses');
     expect(go(student, '/courses/join'), isNull);

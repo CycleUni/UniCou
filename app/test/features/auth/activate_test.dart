@@ -23,7 +23,7 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '設定密碼並登入'));
     await tester.pumpAndSettle();
     expect(c.read(authStateProvider), isA<SignedIn>());
-    expect(currentPath(c), '/courses');
+    expect(currentPath(c), '/home');
   });
 
   testWidgets('mismatched confirmation never reaches the API', (tester) async {

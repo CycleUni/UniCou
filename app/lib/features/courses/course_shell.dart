@@ -12,6 +12,7 @@ import '../announcements/announcements_repository.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_models.dart';
 import 'courses_repository.dart';
+import 'meetings_editor.dart';
 
 /// A course tab: one StatefulShellRoute branch each (SDD §16.4).
 class CourseTab {
@@ -69,7 +70,10 @@ class CourseShell extends ConsumerWidget {
     return AdaptiveScaffold(
       leading: BackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
       title: Text(course.value?.title ?? '', key: const ValueKey('course-title')),
-      actions: [if (isStudent) MyGroupButton(courseId: courseId)],
+      actions: [
+        MeetingTimesButton(courseId: courseId),
+        if (isStudent) MyGroupButton(courseId: courseId),
+      ],
       selectedIndex: selected < 0 ? 0 : selected,
       onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current),
       destinations: [

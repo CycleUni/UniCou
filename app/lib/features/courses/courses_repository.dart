@@ -59,6 +59,17 @@ class CoursesRepository {
         return CourseDetail.fromJson(res.data!);
       });
 
+  /// Timetable (SDD §22.10): replaces every meeting time of the course (staff); an empty list clears them.
+  Future<List<CourseMeeting>> replaceMeetings(String cid, List<CourseMeeting> meetings) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/courses/$cid/meetings',
+      data: {
+        'meetings': [for (final m in meetings) m.toJson()],
+      },
+    );
+    return meetingsFromJson(res.data?['meetings']);
+  });
+
   /// T-CRS-05: owner only; needs a sign-in within the last 15 minutes (401 `auth.errRecentSignInRequired`).
   Future<void> delete(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid'));
 

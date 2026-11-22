@@ -1955,5 +1955,150 @@
   "v_exam_validation_scoreNumber": "請輸入數字",
   "v_exam_validation_scorePrecision": "最多兩位小數",
   "v_exam_validation_scoreRange": "分數須介於 0 到 1000",
-  "v_exam_validation_tooManyGrades": "一次最多批改 500 份"
+  "v_exam_validation_tooManyGrades": "一次最多批改 500 份",
+  "navHome": "首頁",
+  "@navHome": {
+    "description": "Top-level navigation destination"
+  },
+  "navCourses": "課程",
+  "@navCourses": {
+    "description": "Top-level navigation destination"
+  },
+  "navTimetable": "課表",
+  "@navTimetable": {
+    "description": "Top-level navigation destination"
+  },
+  "navAccount": "帳號",
+  "@navAccount": {
+    "description": "Top-level navigation destination"
+  },
+  "homeTitle": "首頁",
+  "homeLiveTitle": "現在進行中",
+  "homeLiveEmpty": "目前沒有進行中的點名或題目",
+  "homeTodayTitle": "今天的課",
+  "homeTodayEmpty": "今天沒有課",
+  "homeTodoTitle": "待辦",
+  "homeTodoEmpty": "沒有待辦事項",
+  "homeAnnTitle": "最新公告",
+  "homeAnnEmpty": "尚無公告",
+  "homeUnreadCount": "{n} 則未讀",
+  "@homeUnreadCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeKindAttendance": "點名",
+  "homeKindQuestion": "題目",
+  "homeKindQuick": "快問快答",
+  "homeKindSet": "題組",
+  "homeKindExam": "考卷",
+  "homeKindPeer": "互評",
+  "homeCheckedIn": "已簽到",
+  "homeAnswered": "已作答",
+  "homeInProgress": "上課中",
+  "homeNext": "下一堂",
+  "homeDueToday": "今天 {time}",
+  "@homeDueToday": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDueTomorrow": "明天 {time}",
+  "@homeDueTomorrow": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDueWeekday": "{day} {time}",
+  "@homeDueWeekday": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDueDate": "{date} {time}",
+  "@homeDueDate": {
+    "placeholders": {
+      "date": {
+        "type": "String"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDue": "截止 {when}",
+  "@homeDue": {
+    "placeholders": {
+      "when": {
+        "type": "String"
+      }
+    }
+  },
+  "homeNoDue": "無截止期限",
+  "homeDuePassed": "已截止",
+  "homeSubmittedOf": "已繳 {submitted}/{roster}",
+  "@homeSubmittedOf": {
+    "placeholders": {
+      "submitted": {
+        "type": "int"
+      },
+      "roster": {
+        "type": "int"
+      }
+    }
+  },
+  "homeToSubmit": "待繳交",
+  "homeToReview": "待查看繳交",
+  "homeRefreshFailed": "更新失敗，顯示的是先前的資料",
+  "weekdayFull": "週{day}",
+  "@weekdayFull": {
+    "description": "Weekday name from a one-character day (attWeekdayN)",
+    "placeholders": {
+      "day": {
+        "type": "String"
+      }
+    }
+  },
+  "timetableTitle": "課表",
+  "timetableEmptyStaff": "還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。",
+  "timetableEmptyStudent": "你的課程還沒有設定上課時間",
+  "timetableDayEmpty": "這天沒有課",
+  "timetableNow": "現在",
+  "meetingsTitle": "上課時間",
+  "meetingsHint": "以台北時間（UTC+8）為準，學生會在課表與首頁看到。",
+  "meetingsEmpty": "尚未設定上課時間",
+  "meetingsAdd": "新增時段",
+  "meetingsSave": "儲存上課時間",
+  "meetingsSaved": "已儲存上課時間",
+  "meetingWeekday": "星期",
+  "meetingStart": "上課",
+  "meetingEnd": "下課",
+  "meetingLocation": "地點（選填）",
+  "meetingRemove": "移除時段",
+  "meetingsMax": "最多 {n} 個時段",
+  "@meetingsMax": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "close": "關閉",
+  "v_courses_validation_meetingEndBeforeStart": "下課時間需晚於上課時間",
+  "v_courses_validation_meetingLocationTooLong": "地點最多 50 字",
+  "v_courses_validation_meetingTimeFormat": "時間格式為 HH:MM",
+  "v_courses_validation_meetingWeekday": "星期不正確",
+  "v_courses_validation_meetingsOverlap": "與同一天的其他時段重疊",
+  "v_courses_validation_meetingsTooMany": "上課時段太多"
 }

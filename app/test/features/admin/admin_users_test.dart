@@ -54,12 +54,12 @@ Future<FakeApi> adminApi(Users users) => signedInApi(
 );
 
 void main() {
-  testWidgets('non-admins are sent away from /admin', (tester) async {
+  testWidgets('non-admins are sent away from /admin (to the home page)', (tester) async {
     final api = await signedInApi({
       'GET /courses': (o) async => json({'results': <Object>[]}),
     }, me: meJson(role: 'teacher'));
     final c = await bootApp(tester, api, location: '/admin/users');
-    expect(currentPath(c), '/courses');
+    expect(currentPath(c), '/home');
   });
 
   testWidgets('opens on pending teacher applications; approving removes the row', (tester) async {
