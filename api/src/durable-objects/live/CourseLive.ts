@@ -126,6 +126,26 @@ export interface SubmitResult {
   replayed: boolean;
 }
 
+/** Whole-set submission (T-QST-11): every answer is validated first, then all are written in one transaction. */
+export interface SubmitSetInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  answers: { itemId: string; answer: Answer }[];
+  idemKey: string;
+  bodyHash: string;
+}
+
+export interface SubmitSetResult {
+  submission_id: string;
+  rev: number;
+  accepted_at: number;
+  ends_at: number | null;
+  revise_allowed: boolean;
+  answers: { item_id: string; response_id: string; rev: number }[];
+  replayed: boolean;
+}
+
 export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
 export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
 
@@ -155,6 +175,7 @@ export interface SnapshotActivity {
   run_no: number;
   phase: string;
   title: string;
+  kind: ActivityConfig['kind'];
   anonymous: boolean;
   allow_revise: boolean;
   revealed: boolean;
@@ -686,6 +707,7 @@ export class CourseLive extends DurableObject<Env> {
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity') return fail('live.errClosed');
     const c = actCfg(u);
+    if (c.kind === 'set') return fail('live.errKindMismatch'); // sets are submitted whole (submitSet)
     const rk = `u:${input.actor.userId}`;
     const existing = this.store.answer(input.itemId, u.run_no, rk);
     const verdict = acceptAnswer({
@@ -753,6 +775,140 @@ export class CourseLive extends DurableObject<Env> {
     return ok(result);
   }
 
+  // ── M5-B05: question sets (T-QST-11) and reset (T-LIVE-13) ──
+  /**
+   * Whole-set submission. Same acceptance rules as single answers (SDD §10.4) applied to every item; one
+   * submission row per respondent (rev +1 per accepted submission) and one answer row per item. Without
+   * allow_revise a respondent submits once. Nothing is written unless every answer is valid.
+   */
+  async submitSet(input: SubmitSetInput): Promise<RpcResult<SubmitSetResult>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitSetResult), replayed: true });
+    }
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (c.kind !== 'set') return fail('live.errKindMismatch');
+    const rk = `u:${input.actor.userId}`;
+    const sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const accepted: { itemId: string; answerJson: string; isCorrect: number | null; existing: AnswerRow | null }[] = [];
+    for (const [i, a] of input.answers.entries()) {
+      const verdict = acceptAnswer({
+        phase: u.phase,
+        now: t,
+        endsAt: u.ends_at,
+        effectiveEndAt: u.effective_end_at,
+        closeReason: u.close_reason,
+        config: c,
+        itemId: a.itemId,
+        answer: a.answer,
+        alreadyAnswered: sub !== null,
+      });
+      if (!verdict.ok) {
+        const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
+        return fail(verdict.code, field ? { fields: { [field]: 'live.validation.invalidAnswer' } } : undefined);
+      }
+      accepted.push({ itemId: a.itemId, ...verdict, existing: this.store.answer(a.itemId, u.run_no, rk) });
+    }
+    const subId = sub?.id ?? uuidv7();
+    const subRev = (sub?.rev ?? 0) + 1;
+    const answers = accepted.map((a) => ({ item_id: a.itemId, response_id: a.existing?.id ?? uuidv7(), rev: (a.existing?.rev ?? 0) + 1 }));
+    const result: SubmitSetResult = {
+      submission_id: subId,
+      rev: subRev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      answers,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      this.store.upsertSubmission({
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        respondent_key: rk,
+        id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: null,
+        status: 'submitted',
+        started_at: sub?.started_at ?? t,
+        submitted_at: t,
+        rev: subRev,
+      });
+      accepted.forEach((a, i) => {
+        const out = answers[i];
+        if (out === undefined) return;
+        this.store.upsertAnswer({
+          item_id: a.itemId,
+          run_no: u.run_no,
+          respondent_key: rk,
+          activity_id: u.unit_id,
+          id: out.response_id,
+          submission_id: subId,
+          lseq: this.store.next('lseq'),
+          user_id: input.actor.userId,
+          group_id: null,
+          answer_json: a.answerJson,
+          is_correct: a.isCorrect,
+          submitted_at: t,
+          rev: out.rev,
+        });
+      });
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+    });
+    this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
+    await this.scheduleAlarm();
+    return ok(result);
+  }
+
+  /**
+   * T-LIVE-13 清除紀錄: `closed` → `ready` with run_no + 1 (SDD §11.1). Only a settled run may be reset;
+   * the DO is the writer of every post-open transition, so the conditional D1 flip happens here. Earlier
+   * runs stay in D1 under their run_no; the local closed copy is dropped and everyone is told.
+   */
+  async resetActivity(input: { courseId: string; activityId: string; runNo: number }): Promise<RpcResult<{ run_no: number }>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u !== null && u.phase !== 'closed') return fail(u.phase === 'open' ? 'live.errStillOpen' : 'live.errSettling');
+    // Drop the closed local copy first (it is never a data source again, SDD §10.3.5), so an open that
+    // interleaves with the D1 round trip below cannot have its fresh unit deleted afterwards.
+    if (u !== null) this.store.deleteUnit(input.activityId);
+    const t = clockNow();
+    const next = input.runNo + 1;
+    try {
+      const [res] = await this.db.batch([
+        this.db
+          .prepare(
+            `UPDATE activities SET status = 'ready', run_no = ?1, revealed = 0, opened_at = NULL, ends_at = NULL, closed_at = NULL, hard_close_at = NULL,
+                    close_reason = NULL, flushed_at = NULL, response_count = NULL, submission_count = NULL, class_session_id = NULL,
+                    status_changed_at = ?2, rev = rev + 1, updated_at = ?2
+              WHERE id = ?3 AND course_id = ?4 AND run_no = ?5 AND status = 'closed' AND deleted_at IS NULL`,
+          )
+          .bind(next, t, input.activityId, input.courseId, input.runNo),
+        // The closed run leaves the course statistics (SDD §12.2).
+        this.db
+          .prepare(
+            `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND run_no = ? AND status_changed_at = ?)`,
+          )
+          .bind(input.courseId, input.activityId, next, t),
+      ]);
+      if ((res?.meta.changes ?? 0) !== 1) return fail('live.errNotClosed');
+    } catch (e) {
+      log('error', { msg: 'live.reset_d1_failed', unit: input.activityId, err: String(e) });
+      return fail('common.errUnavailable');
+    }
+    this.push('activity.reset', { activity_id: input.activityId, run_no: next }, 'all');
+    await this.scheduleAlarm();
+    return ok({ run_no: next });
+  }
+
   readActivity(input: {
     courseId: string;
     activityId: string;
@@ -797,8 +953,8 @@ export class CourseLive extends DurableObject<Env> {
     for (const u of this.store.units()) {
       if (u.kind !== 'activity' || u.phase !== 'open') continue;
       const c = actCfg(u);
-      // Only question/quick end with the class; set/exam/peer (v1.1) are not live kinds here yet.
-      if (c.class_session_id === input.classSessionId) {
+      // Only question/quick end with the class; set (and later exam/peer) may outlive it (SDD §10.3.2).
+      if (c.kind !== 'set' && c.class_session_id === input.classSessionId) {
         this.beginClose(u, 'session_end', t);
         closed.push(u.unit_id);
       }
@@ -840,6 +996,7 @@ export class CourseLive extends DurableObject<Env> {
           run_no: u.run_no,
           phase: u.phase,
           title: c.title,
+          kind: c.kind,
           anonymous: c.anonymous,
           allow_revise: c.allow_revise,
           revealed: c.revealed,
@@ -1102,7 +1259,7 @@ export class CourseLive extends DurableObject<Env> {
       | {
           status: string;
           title: string;
-          kind: 'question' | 'quick';
+          kind: 'question' | 'quick' | 'set';
           anonymous: number;
           allow_revise: number;
           revealed: number;

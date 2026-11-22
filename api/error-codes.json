@@ -190,6 +190,14 @@
       "status": 400
     },
     {
+      "code": "live.errKindMismatch",
+      "status": 409
+    },
+    {
+      "code": "live.errNotClosed",
+      "status": 409
+    },
+    {
       "code": "live.errNotEditable",
       "status": 409
     },

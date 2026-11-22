@@ -19,7 +19,7 @@ import { accessToken } from '../helpers/fixtures';
 
 const PERSONAS = ['anon', 'user', 'cstudent', 'ta', 'owner', 'otherOwner', 'admin'] as const;
 type Persona = (typeof PERSONAS)[number];
-type Expect = 'allow' | 401 | 403 | 404;
+type Expect = 'allow' | 401 | 403 | 404 | 409;
 
 interface Fixture {
   ids: Record<
@@ -163,6 +163,20 @@ export const ROUTES: Row[] = [
   // students only after `revealed` → 403 live.errNotRevealed in this fixture
   { method: 'GET', path: '/api/v1/activities/:aid/stats', expect: staff },
   { method: 'GET', path: '/api/v1/activities/:aid/responses', expect: staff },
+  // activities v1.1 (M5-B05)
+  { method: 'POST', path: '/api/v1/courses/:cid/quick', expect: staff },
+  // The fixture's open activity is a `question`, so a set submission reaches the DO and is refused there (409).
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/submission',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: (f) => ({ answers: [{ item_id: f.ids.itemId, answer: { options: [f.ids.optionId] } }] }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  // Not closed in this fixture → staff get 409 live.errNotClosed / errStillOpen after passing authz.
+  { method: 'POST', path: '/api/v1/activities/:aid/reset', expect: { ...staff, ta: 409, owner: 409 }, activity: 'ready' },
+  { method: 'GET', path: '/api/v1/activities/:aid/review', expect: { ...staff, ta: 409, owner: 409 } },
+  { method: 'POST', path: '/api/v1/activities/:aid/export', expect: { ...staff, ta: 409, owner: 409 } },
   // statistics and exports (M4)
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },

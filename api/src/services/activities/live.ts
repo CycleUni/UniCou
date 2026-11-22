@@ -60,7 +60,7 @@ function configOf(
   return {
     course_id: r.course_id,
     title: r.title,
-    kind: r.kind === 'quick' ? 'quick' : 'question',
+    kind: r.kind === 'quick' || r.kind === 'set' ? r.kind : 'question',
     anonymous: r.anonymous === 1,
     allow_revise: over.allow_revise ?? r.allow_revise === 1,
     revealed: r.revealed === 1,
@@ -110,6 +110,7 @@ export async function openActivity(
       max_chars: i.max_chars,
       options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1 })),
     })),
+    { promptOptional: r.kind === 'quick' },
   );
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   const [classSessionId, folderId, roster] = await Promise.all([

@@ -1,16 +1,21 @@
-/** /api/v1/courses/{cid}/activities, /api/v1/activities/* (SDD §9.2 題目與活動). v1.1 routes (quick, submission, grading, peer, draws) come later. */
+/** /api/v1/courses/{cid}/activities, /api/v1/activities/* (SDD §9.2 題目與活動). v1.1 grading, peer and draws come later. */
 import { Hono, type Context } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
-import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
-import { platformRateLimit } from '../middleware/rateLimit';
+import { optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
+import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
 import {
+  activityExportBody,
   answerBody,
   createActivityBody,
+  quickBody,
+  reviewQuery,
+  submissionBody,
   listActivitiesQuery,
   liveActivityBody,
   openActivityBody,
@@ -36,6 +41,7 @@ import {
   patchLive,
   submitAnswer,
 } from '../services/activities/live';
+import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/v11';
 import { activityCourseId } from '../services/courses/membership';
 import { requestMeta } from './helpers';
 
@@ -68,6 +74,28 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities', '60/min'),
     validate('json', createActivityBody),
     async (c) => c.json(await createActivity(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  // T-QST-07: create + open in one tap (Idempotency-Key 選填).
+  .post(
+    '/:cid/quick',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('activities-quick', '30/min'),
+    optionalIdempotencyKey(),
+    validate('json', quickBody, { optional: true }),
+    async (c) => {
+      const { activity, replayed } = await createQuick(
+        c.env,
+        getCourse(c).courseId,
+        getAuth(c).userId,
+        c.req.valid('json'),
+        c.get('idemKey'),
+        requestMeta(c),
+      );
+      if (replayed) c.header(REPLAYED_HEADER, 'true');
+      return c.json(activity, replayed ? 200 : 201);
+    },
   )
   .post(
     '/:cid/class-sessions/current/end',
@@ -155,6 +183,48 @@ export const activityRoutes = new Hono<AppEnv>()
       const { replayed: _r, ...body } = result;
       return c.json(body);
     },
+  )
+  // T-QST-11: whole question-set submission (≤ 256 KB).
+  .post(
+    '/:aid/submission',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(['student']),
+    platformRateLimit('submission', '10/min'),
+    requireIdempotencyKey(),
+    validate('json', submissionBody, { limit: 'submission' }),
+    async (c) => {
+      const result = await submitSet(c.env, c.req.valid('param').aid, actorOf(c), c.req.valid('json'), c.get('idemKey') ?? '');
+      if (result.replayed) c.header(REPLAYED_HEADER, 'true');
+      const { replayed: _r, ...body } = result;
+      return c.json(body);
+    },
+  )
+  // T-LIVE-13: clear records (closed → ready, run_no + 1).
+  .post(
+    '/:aid/reset',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities-reset', '10/min'),
+    noBody(),
+    async (c) => c.json(await resetActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c))),
+  )
+  // T-LIVE-11: review page data (settled runs, D1).
+  .get('/:aid/review', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', reviewQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await reviewActivity(c.env, c.req.valid('param').aid, c.req.valid('query')));
+  })
+  // T-LIVE-12: single-activity export (activity_result job).
+  .post(
+    '/:aid/export',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    rateLimit('export', POLICY.EXPORT_LIMIT),
+    validate('json', activityExportBody, { optional: true }),
+    async (c) =>
+      c.json(await exportActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, c.req.valid('json').format, requestMeta(c)), 202),
   )
   .get('/:aid/my-response', requireAuth(), validate('param', aidParam), byActivity(['student']), async (c) => {
     c.header('Cache-Control', 'private, no-store');

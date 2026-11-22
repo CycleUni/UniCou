@@ -30,12 +30,24 @@ const definition = {
     .max(POLICY.LIVE_DURATION_MAX / 1000, 'activities.validation.durationTooLong')
     .nullable()
     .optional(),
-  // MVP: `question` holds exactly one item (sets / exams arrive in v1.1).
-  items: z.array(itemInput).length(1, 'activities.validation.questionNeedsOneItem'),
+  // `question` holds exactly one item (checked per kind below); a `set` holds 1…ITEMS_PER_ACTIVITY_MAX (T-QST-11, D-20).
+  items: z
+    .array(itemInput)
+    .min(1, 'activities.validation.itemsRequired')
+    .max(POLICY.ITEMS_PER_ACTIVITY_MAX, 'activities.validation.tooManyItems'),
 };
 
-export const createActivityBody = z.object({ kind: z.literal('question').default('question'), ...definition });
-export type CreateActivityInput = z.output<typeof createActivityBody>;
+/** `question` / `quick` carry exactly one item. */
+export const SINGLE_ITEM_KINDS = ['question', 'quick'] as const;
+
+export const createActivityBody = z
+  .object({ kind: z.enum(['question', 'set'], 'activities.validation.kind').default('question'), ...definition })
+  .superRefine((b, ctx) => {
+    if (b.kind === 'question' && b.items.length !== 1)
+      ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.questionNeedsOneItem' });
+  });
+/** Service-level input: `quick` is created only through POST /courses/{cid}/quick. */
+export type CreateActivityInput = Omit<z.output<typeof createActivityBody>, 'kind'> & { kind: 'question' | 'quick' | 'set' };
 
 /** Full replacement; content fields are only honoured in draft/ready (SDD §11.1). */
 export const updateActivityBody = z.object({
@@ -85,5 +97,51 @@ export const answerBody = z.object({
   ]),
   expected_rev: z.number().int().min(0).optional(),
 });
+
+// ── M5-B05: quick questions (T-QST-07), sets (T-QST-11), review (T-LIVE-11), export (T-LIVE-12) ──
+export const QUICK_LABELS = ['A', 'B', 'C', 'D'] as const;
+
+export const quickBody = z
+  .object({
+    /** single / multi get the fixed A–D options (D-20); text is a free answer. */
+    type: z.enum(['single', 'multi', 'text'], 'activities.validation.itemType').default('single'),
+    prompt: z.string().max(POLICY.PROMPT_MAX_CHARS, 'activities.validation.promptTooLong').default(''),
+    title: definition.title,
+    folder_id: definition.folder_id,
+    /** Optional key, e.g. ["B"]; empty = no correct answer. */
+    correct: z.array(z.enum(QUICK_LABELS, 'activities.validation.quickLabel')).max(4).default([]),
+    anonymous: z.boolean().default(false),
+    allow_revise: z.boolean().default(false),
+    show_names: z.boolean().default(false),
+    duration_sec: definition.duration_sec,
+    max_chars: z.number().int().min(1).max(POLICY.TEXT_ANSWER_MAX_CHARS).optional(),
+  })
+  .superRefine((b, ctx) => {
+    if (b.type === 'text' && b.correct.length > 0)
+      ctx.addIssue({ code: 'custom', path: ['correct'], message: 'activities.validation.textHasNoOptions' });
+    if (b.type === 'single' && b.correct.length > 1)
+      ctx.addIssue({ code: 'custom', path: ['correct'], message: 'activities.validation.singleOneCorrect' });
+    if (new Set(b.correct).size !== b.correct.length)
+      ctx.addIssue({ code: 'custom', path: ['correct'], message: 'activities.validation.duplicateLabel' });
+  });
+export type QuickInput = z.output<typeof quickBody>;
+
+/** Whole-set submission (T-QST-11). Items left out keep their previous answer (or stay unanswered). */
+export const submissionBody = z
+  .object({
+    answers: z
+      .array(answerBody.pick({ item_id: true, answer: true }))
+      .min(1, 'live.validation.answersRequired')
+      .max(POLICY.ITEMS_PER_ACTIVITY_MAX),
+  })
+  .superRefine((b, ctx) => {
+    if (new Set(b.answers.map((a) => a.item_id)).size !== b.answers.length)
+      ctx.addIssue({ code: 'custom', path: ['answers'], message: 'live.validation.duplicateItem' });
+  });
+export type SubmissionInput = z.output<typeof submissionBody>;
+
+export const reviewQuery = z.object({ run_no: z.coerce.number().int().min(1).optional() });
+
+export const activityExportBody = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
 
 export const responsesQuery = pageQuery.extend({ item: uuid.optional(), view: z.enum(['console', 'projector']).default('console') });

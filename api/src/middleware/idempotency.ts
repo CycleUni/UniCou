@@ -19,3 +19,13 @@ export const requireIdempotencyKey = (): MiddlewareHandler<AppEnv> => async (c, 
   c.set('idemKey', key.toLowerCase());
   await next();
 };
+
+/** For endpoints where the key is 選填 (e.g. POST /courses/{cid}/quick): validated when present. */
+export const optionalIdempotencyKey = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  const key = c.req.header(IDEMPOTENCY_HEADER);
+  if (key !== undefined && key !== '') {
+    if (!isUuid(key)) throw validationError({ 'Idempotency-Key': 'common.validation.idempotencyKeyFormat' });
+    c.set('idemKey', key.toLowerCase());
+  }
+  await next();
+};

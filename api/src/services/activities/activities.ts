@@ -9,7 +9,7 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import type { CreateActivityInput, ItemInput, UpdateActivityInput } from '../../schemas/activities';
+import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
 import { auditStmt, type RequestMeta } from '../admin/audit';
 import { bumpStatsRevStmt } from '../roster/members';
 
@@ -122,11 +122,14 @@ export function toActivityJson(a: FullActivity, view: 'staff' | 'student') {
   };
 }
 
-/** `ready` requires a playable question (SDD §11.1 draft → ready: 驗證通過). Returns field errors or null. */
-export function readinessErrors(items: readonly ItemInput[]): Record<string, string> | null {
+/**
+ * `ready` requires a playable question (SDD §11.1 draft → ready: 驗證通過). Returns field errors or null.
+ * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
+ */
+export function readinessErrors(items: readonly ItemInput[], opts: { promptOptional?: boolean } = {}): Record<string, string> | null {
   const fields: Record<string, string> = {};
   items.forEach((it, i) => {
-    if (it.prompt.trim() === '') fields[`items.${i}.prompt`] = 'activities.validation.promptRequired';
+    if (it.prompt.trim() === '' && opts.promptOptional !== true) fields[`items.${i}.prompt`] = 'activities.validation.promptRequired';
     if (it.type === 'text') {
       if (it.options.length > 0) fields[`items.${i}.options`] = 'activities.validation.textHasNoOptions';
       return;
@@ -173,15 +176,29 @@ async function assertFolder(env: Env, courseId: string, folderId: string | null 
   if (f === null) throw new AppError('common.errValidation', { extra: { fields: { folder_id: 'activities.validation.folderNotFound' } } });
 }
 
+/** `question` / `quick` hold exactly one item; `set` holds 1…ITEMS_PER_ACTIVITY_MAX (schema-checked). */
+export function assertItemCount(kind: ActivityRow['kind'], items: readonly ItemInput[] | undefined): void {
+  if (items !== undefined && (SINGLE_ITEM_KINDS as readonly string[]).includes(kind) && items.length !== 1)
+    throw new AppError('common.errValidation', { extra: { fields: { items: 'activities.validation.questionNeedsOneItem' } } });
+}
+
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
   return p === '' ? '未命名題目' : p.slice(0, 50);
 }
 
 // ── create (T-QST-01～05) ───────────────────────────────
-export async function createActivity(env: Env, courseId: string, actorId: string, input: CreateActivityInput, meta: RequestMeta) {
+export async function createActivity(
+  env: Env,
+  courseId: string,
+  actorId: string,
+  input: CreateActivityInput,
+  meta: RequestMeta,
+  extra: { settingsJson?: string } = {},
+) {
+  assertItemCount(input.kind, input.items);
   if (input.status === 'ready') {
-    const errs = readinessErrors(input.items);
+    const errs = readinessErrors(input.items, { promptOptional: input.kind === 'quick' });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   await assertFolder(env, courseId, input.folder_id);
@@ -189,12 +206,13 @@ export async function createActivity(env: Env, courseId: string, actorId: string
   const t = now();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO activities (id, course_id, folder_id, kind, title, status, anonymous, allow_revise, show_names, duration_sec, status_changed_at, created_by, created_at, updated_at)
-       VALUES (?, ?, ?, 'question', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO activities (id, course_id, folder_id, kind, title, status, anonymous, allow_revise, show_names, duration_sec, status_changed_at, created_by, created_at, updated_at, settings_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       courseId,
       input.folder_id ?? null,
+      input.kind,
       input.title ?? defaultTitle(input.items),
       input.status,
       Number(input.anonymous),
@@ -205,6 +223,7 @@ export async function createActivity(env: Env, courseId: string, actorId: string
       actorId,
       t,
       t,
+      extra.settingsJson ?? null,
     ),
     ...itemStmts(env, id, input.items),
     auditStmt(env, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
@@ -240,11 +259,12 @@ export async function listActivities(
     args.push(q.cursor.k, q.cursor.k, q.cursor.id);
   }
   const { results } = await env.DB.prepare(
-    `SELECT a.*, (SELECT type FROM activity_items i WHERE i.activity_id = a.id ORDER BY sort LIMIT 1) AS item_type
+    `SELECT a.*, (SELECT type FROM activity_items i WHERE i.activity_id = a.id ORDER BY sort LIMIT 1) AS item_type,
+            (SELECT COUNT(*) FROM activity_items i WHERE i.activity_id = a.id) AS item_count
        FROM activities a WHERE ${where.join(' AND ')} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
   )
     .bind(...args, q.limit + 1)
-    .all<ActivityRow & { item_type: string | null }>();
+    .all<ActivityRow & { item_type: string | null; item_count: number }>();
   return toPage(
     results,
     q.limit,
@@ -256,6 +276,7 @@ export async function listActivities(
       status: r.status,
       folder_id: r.folder_id,
       item_type: r.item_type,
+      item_count: r.item_count,
       anonymous: r.anonymous === 1,
       opened_at: r.opened_at,
       closed_at: r.closed_at,
@@ -289,8 +310,13 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     input.show_names !== undefined ||
     input.duration_sec !== undefined;
   if (!editable && contentChange) throw new AppError('live.errNotEditable');
+  assertItemCount(r.kind, input.items);
+  // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
+  // (those responses reference them) and it counts as played for D-05.
+  const played = r.opened_at !== null || r.run_no > 1;
+  if (r.run_no > 1 && input.items !== undefined) throw new AppError('live.errNotEditable');
   // D-05: once played anonymously, an activity can never become named.
-  if (r.opened_at !== null && r.anonymous === 1 && input.anonymous === false) throw new AppError('live.errNotEditable');
+  if (played && r.anonymous === 1 && input.anonymous === false) throw new AppError('live.errNotEditable');
   await assertFolder(env, r.course_id, input.folder_id);
 
   const status = input.status ?? (r.status === 'draft' || r.status === 'ready' ? r.status : undefined);
@@ -304,6 +330,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
           max_chars: i.max_chars,
           options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1 })),
         })),
+      { promptOptional: r.kind === 'quick' },
     );
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
@@ -373,7 +400,7 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
     a.row.course_id,
     actorId,
     {
-      kind: 'question',
+      kind: a.row.kind === 'set' || a.row.kind === 'quick' ? a.row.kind : 'question',
       title: a.row.title,
       folder_id: a.row.folder_id,
       status: a.row.status === 'draft' ? 'draft' : 'ready',

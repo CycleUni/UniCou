@@ -81,6 +81,12 @@ export const ERROR_CODES = {
   'hw.errNotPublished': 409,
   'hw.errFileInvalid': 400,
   'live.errTicketInvalid': 401,
+
+  // M5-B05: quick questions, question sets, review, reset
+  /** Sets are answered with POST /submission, question/quick with POST /responses. */
+  'live.errKindMismatch': 409,
+  /** Review data and reset need a settled (`closed`) run. */
+  'live.errNotClosed': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
