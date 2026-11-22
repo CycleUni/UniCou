@@ -29,6 +29,7 @@ import '../../features/courses/join_course_page.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
+import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
@@ -93,17 +94,21 @@ final routerProvider = Provider<GoRouter>((ref) {
                           path: t.path,
                           builder: (context, state) => _coursePage(context, t, state.pathParameters['cid']!),
                           routes: [
-                            if (t.path == 'roster')
+                            if (t.path == 'roster') ...[
                               GoRoute(
                                 path: 'import',
                                 builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
                               ),
-                            // T-AUTH-02: course owner manages TAs.
-                            if (t.path == 'roster')
+                              GoRoute(
+                                path: 'groups',
+                                builder: (_, state) => GroupsPage(courseId: state.pathParameters['cid']!),
+                              ),
+                              // T-AUTH-02: course owner manages TAs.
                               GoRoute(
                                 path: 'tas',
                                 builder: (_, state) => TasPage(courseId: state.pathParameters['cid']!),
                               ),
+                            ],
                             if (t.path == 'activities') ...[
                               GoRoute(
                                 path: 'new',

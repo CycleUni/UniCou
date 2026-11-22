@@ -2136,4 +2136,207 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get myStatsByFolder => 'By chapter';
+
+  @override
+  String get courseStudentAccess => 'Student access';
+
+  @override
+  String get courseVisibleToStudents => 'Show this course to students';
+
+  @override
+  String get courseVisibleToStudentsHint => 'When off, students no longer see or open this course';
+
+  @override
+  String get courseHistoryEnabled => 'Students can view their history';
+
+  @override
+  String get courseHistoryEnabledHint => 'Lets students look back at their own answers and attendance';
+
+  @override
+  String get courseDelete => 'Delete course';
+
+  @override
+  String get courseDeleteHint => 'Students and TAs lose access; running attendance and questions are ended.';
+
+  @override
+  String get courseDeleteOwnerOnly => 'Only the course owner can delete the course';
+
+  @override
+  String courseDeleteConfirmTitle(String title) {
+    return 'Delete “$title”?';
+  }
+
+  @override
+  String get courseDeleteTypeName => 'Type the course name to confirm';
+
+  @override
+  String get courseDeleted => 'Course deleted';
+
+  @override
+  String get copyActivities => 'Copy questions from another course';
+
+  @override
+  String get copyActivitiesHint => 'Copies become drafts; responses are not copied';
+
+  @override
+  String get copySourceCourse => 'Source course';
+
+  @override
+  String get copyNoActivities => 'This course has no questions';
+
+  @override
+  String get copyTargetFolder => 'Put into chapter';
+
+  @override
+  String get copyNoFolder => 'No chapter';
+
+  @override
+  String copySelected(int n, int max) {
+    return '$n selected (up to $max)';
+  }
+
+  @override
+  String copyAction(int n) {
+    return 'Copy $n';
+  }
+
+  @override
+  String copyDone(int n) {
+    return 'Copied $n questions';
+  }
+
+  @override
+  String get rosterReorder => 'Reorder seats';
+
+  @override
+  String get rosterReorderDone => 'Done';
+
+  @override
+  String get rosterReorderHint => 'Drag or use the arrows; seat numbers are renumbered automatically';
+
+  @override
+  String get seatMoveUp => 'Move up';
+
+  @override
+  String get seatMoveDown => 'Move down';
+
+  @override
+  String get rosterGroups => 'Groups';
+
+  @override
+  String get importModeFile => 'CSV file';
+
+  @override
+  String get importModePaste => 'Paste';
+
+  @override
+  String get importPasteIntro =>
+      'Copy the columns “student number or email, name, group (optional)” from a spreadsheet and paste them, one student per line.';
+
+  @override
+  String get importPasteLabel => 'Roster';
+
+  @override
+  String get importPastePreview => 'Preview';
+
+  @override
+  String get importEmailDomain => 'Email domain';
+
+  @override
+  String get importEmailDomainHint => 'With student numbers only, emails become number@domain, e.g. school.edu.tw';
+
+  @override
+  String get importGroupNote => 'Add a group (組別) column to put students into groups as they are imported.';
+
+  @override
+  String get importGroupsTitle => 'Groups';
+
+  @override
+  String importGroupChip(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get importGroupNew => 'New group';
+
+  @override
+  String importGrouped(int n) {
+    return '$n students placed in groups';
+  }
+
+  @override
+  String get groupsTitle => 'Groups';
+
+  @override
+  String get groupsEmpty => 'No groups yet';
+
+  @override
+  String get groupAdd => 'Add group';
+
+  @override
+  String get groupName => 'Group name';
+
+  @override
+  String get groupNameHint => 'Leave blank to number it automatically';
+
+  @override
+  String get groupDelete => 'Delete group';
+
+  @override
+  String groupDeleteConfirm(String name) {
+    return 'Delete “$name”? Its members become ungrouped.';
+  }
+
+  @override
+  String get groupEditMembers => 'Edit members';
+
+  @override
+  String groupMemberCount(int n) {
+    return '$n members';
+  }
+
+  @override
+  String get groupUngrouped => 'Not in a group';
+
+  @override
+  String groupInOther(String name) {
+    return 'Now in “$name”';
+  }
+
+  @override
+  String get groupNoMembers => 'No members yet';
+
+  @override
+  String get groupAuto => 'Auto-group';
+
+  @override
+  String get groupAutoCount => 'Number of groups';
+
+  @override
+  String groupAutoHint(int n) {
+    return 'Shuffles $n students into balanced groups. This replaces every existing group.';
+  }
+
+  @override
+  String groupAutoCountInvalid(int max) {
+    return 'Enter 1 to $max';
+  }
+
+  @override
+  String get groupAutoAction => 'Group';
+
+  @override
+  String get groupDisband => 'Disband all';
+
+  @override
+  String get groupDisbandConfirm => 'Disband every group? All students become ungrouped.';
+
+  @override
+  String get myGroup => 'My group';
+
+  @override
+  String get myGroupNone => 'You are not in a group yet';
+
+  @override
+  String get courseHiddenFromStudents => 'Hidden from students';
 }

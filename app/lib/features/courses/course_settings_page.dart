@@ -10,10 +10,12 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'course_form_dialog.dart';
 import 'course_models.dart';
+import 'course_settings_extras.dart';
 import 'courses_repository.dart';
 import 'folders_panel.dart';
 
-/// Staff-only course settings tab: details (T-CRS-02), join code (T-CRS-03) and chapters (M1-F05).
+/// Staff-only course settings tab: details (T-CRS-02), join code (T-CRS-03), chapters (M1-F05), student
+/// access switches (T-CRS-06, T-CRS-08), copying questions in (T-CRS-07) and deleting the course (T-CRS-05).
 class CourseSettingsPage extends ConsumerWidget {
   const CourseSettingsPage({super.key, required this.courseId});
   final String courseId;
@@ -34,6 +36,12 @@ class CourseSettingsPage extends ConsumerWidget {
           _JoinCodeCard(course: c),
           const SizedBox(height: 12),
           FoldersPanel(courseId: courseId),
+          const SizedBox(height: 12),
+          StudentAccessCard(course: c),
+          const SizedBox(height: 12),
+          CopyActivitiesCard(courseId: courseId),
+          const SizedBox(height: 12),
+          DeleteCourseCard(course: c),
         ],
       ),
     );

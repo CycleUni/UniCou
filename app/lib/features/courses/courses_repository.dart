@@ -49,6 +49,29 @@ class CoursesRepository {
         return CourseDetail.fromJson(res.data!);
       });
 
+  /// T-CRS-06 / T-CRS-08: the two switches, guarded by `rev` like the details.
+  Future<CourseDetail> updateSwitches(String cid, {required int rev, bool? visibleToStudents, bool? studentHistoryEnabled}) =>
+      apiCall(() async {
+        final res = await _api.dio.patch<Map<String, dynamic>>(
+          '/courses/$cid',
+          data: {'rev': rev, 'visible_to_students': ?visibleToStudents, 'student_history_enabled': ?studentHistoryEnabled},
+        );
+        return CourseDetail.fromJson(res.data!);
+      });
+
+  /// T-CRS-05: owner only; needs a sign-in within the last 15 minutes (401 `auth.errRecentSignInRequired`).
+  Future<void> delete(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid'));
+
+  /// T-CRS-07: copies [activityIds] of [sourceCourseId] into [cid] as drafts; returns the new activity ids.
+  Future<List<String>> copyActivities(String cid, {required String sourceCourseId, required List<String> activityIds, String? folderId}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/copy-activities',
+          data: {'source_course_id': sourceCourseId, 'activity_ids': activityIds, 'folder_id': folderId},
+        );
+        return [for (final r in _results(res.data)) r['id'] as String];
+      });
+
   /// New code (also re-enables a disabled one).
   Future<String> resetJoinCode(String cid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/join-code');

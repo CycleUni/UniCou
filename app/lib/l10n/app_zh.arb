@@ -1158,5 +1158,148 @@
       }
     }
   },
-  "myStatsByFolder": "各章節"
+  "myStatsByFolder": "各章節",
+  "courseStudentAccess": "學生權限",
+  "courseVisibleToStudents": "課程對學生顯示",
+  "courseVisibleToStudentsHint": "關閉後學生的課程列表看不到這門課，也無法進入",
+  "courseHistoryEnabled": "學生可查看歷史紀錄",
+  "courseHistoryEnabledHint": "讓學生回顧自己過去的作答與出缺席",
+  "courseDelete": "刪除課程",
+  "courseDeleteHint": "刪除後學生與助教都無法再進入，進行中的點名與題目會被結束。",
+  "courseDeleteOwnerOnly": "只有課程擁有者可以刪除課程",
+  "courseDeleteConfirmTitle": "確定刪除「{title}」？",
+  "@courseDeleteConfirmTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
+  "courseDeleteTypeName": "請輸入課程名稱以確認",
+  "courseDeleted": "已刪除課程",
+  "copyActivities": "從其他課程複製題目",
+  "copyActivitiesHint": "複製的題目會成為草稿，作答紀錄不會一起複製",
+  "copySourceCourse": "來源課程",
+  "copyNoActivities": "這門課沒有題目",
+  "copyTargetFolder": "放入章節",
+  "copyNoFolder": "不分章節",
+  "copySelected": "已選 {n} 題（最多 {max} 題）",
+  "@copySelected": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "copyAction": "複製 {n} 題",
+  "@copyAction": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "copyDone": "已複製 {n} 題",
+  "@copyDone": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "rosterReorder": "調整座號",
+  "rosterReorderDone": "完成",
+  "rosterReorderHint": "拖曳或使用箭頭調整順序，座號會自動重新編排",
+  "seatMoveUp": "上移",
+  "seatMoveDown": "下移",
+  "rosterGroups": "分組",
+  "importModeFile": "CSV 檔案",
+  "importModePaste": "貼上名單",
+  "importPasteIntro": "從試算表複製「學號或 Email、姓名、組別（選填）」欄位後貼上，每列一位學生。",
+  "importPasteLabel": "名單內容",
+  "importPastePreview": "預覽",
+  "importEmailDomain": "Email 網域",
+  "importEmailDomainHint": "只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw",
+  "importGroupNote": "可加上 group（或 組別）欄，匯入時一併分組。",
+  "importGroupsTitle": "組別",
+  "importGroupChip": "{name}（{n} 人）",
+  "@importGroupChip": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "importGroupNew": "新組別",
+  "importGrouped": "已將 {n} 位學生分組",
+  "@importGrouped": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "groupsTitle": "分組",
+  "groupsEmpty": "還沒有分組",
+  "groupAdd": "新增組別",
+  "groupName": "組別名稱",
+  "groupNameHint": "留白會自動命名",
+  "groupDelete": "刪除組別",
+  "groupDeleteConfirm": "確定刪除「{name}」？組員會變成未分組。",
+  "@groupDeleteConfirm": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupEditMembers": "編輯組員",
+  "groupMemberCount": "{n} 人",
+  "@groupMemberCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "groupUngrouped": "未分組",
+  "groupInOther": "目前在「{name}」",
+  "@groupInOther": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "groupNoMembers": "尚無組員",
+  "groupAuto": "自動分組",
+  "groupAutoCount": "組數",
+  "groupAutoHint": "隨機平均分配 {n} 位學生，會取代現有的所有分組。",
+  "@groupAutoHint": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "groupAutoCountInvalid": "請輸入 1～{max}",
+  "@groupAutoCountInvalid": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "groupAutoAction": "開始分組",
+  "groupDisband": "解散全部",
+  "groupDisbandConfirm": "確定解散所有組別？學生會變成未分組。",
+  "myGroup": "我的組別",
+  "myGroupNone": "你還沒有被分到組別",
+  "courseHiddenFromStudents": "對學生隱藏"
 }

@@ -4081,6 +4081,366 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'各章節'**
   String get myStatsByFolder;
+
+  /// No description provided for @courseStudentAccess.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生權限'**
+  String get courseStudentAccess;
+
+  /// No description provided for @courseVisibleToStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程對學生顯示'**
+  String get courseVisibleToStudents;
+
+  /// No description provided for @courseVisibleToStudentsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉後學生的課程列表看不到這門課，也無法進入'**
+  String get courseVisibleToStudentsHint;
+
+  /// No description provided for @courseHistoryEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可查看歷史紀錄'**
+  String get courseHistoryEnabled;
+
+  /// No description provided for @courseHistoryEnabledHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'讓學生回顧自己過去的作答與出缺席'**
+  String get courseHistoryEnabledHint;
+
+  /// No description provided for @courseDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除課程'**
+  String get courseDelete;
+
+  /// No description provided for @courseDeleteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後學生與助教都無法再進入，進行中的點名與題目會被結束。'**
+  String get courseDeleteHint;
+
+  /// No description provided for @courseDeleteOwnerOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有課程擁有者可以刪除課程'**
+  String get courseDeleteOwnerOnly;
+
+  /// No description provided for @courseDeleteConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定刪除「{title}」？'**
+  String courseDeleteConfirmTitle(String title);
+
+  /// No description provided for @courseDeleteTypeName.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入課程名稱以確認'**
+  String get courseDeleteTypeName;
+
+  /// No description provided for @courseDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除課程'**
+  String get courseDeleted;
+
+  /// No description provided for @copyActivities.
+  ///
+  /// In zh, this message translates to:
+  /// **'從其他課程複製題目'**
+  String get copyActivities;
+
+  /// No description provided for @copyActivitiesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製的題目會成為草稿，作答紀錄不會一起複製'**
+  String get copyActivitiesHint;
+
+  /// No description provided for @copySourceCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'來源課程'**
+  String get copySourceCourse;
+
+  /// No description provided for @copyNoActivities.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課沒有題目'**
+  String get copyNoActivities;
+
+  /// No description provided for @copyTargetFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'放入章節'**
+  String get copyTargetFolder;
+
+  /// No description provided for @copyNoFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'不分章節'**
+  String get copyNoFolder;
+
+  /// No description provided for @copySelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已選 {n} 題（最多 {max} 題）'**
+  String copySelected(int n, int max);
+
+  /// No description provided for @copyAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製 {n} 題'**
+  String copyAction(int n);
+
+  /// No description provided for @copyDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已複製 {n} 題'**
+  String copyDone(int n);
+
+  /// No description provided for @rosterReorder.
+  ///
+  /// In zh, this message translates to:
+  /// **'調整座號'**
+  String get rosterReorder;
+
+  /// No description provided for @rosterReorderDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成'**
+  String get rosterReorderDone;
+
+  /// No description provided for @rosterReorderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'拖曳或使用箭頭調整順序，座號會自動重新編排'**
+  String get rosterReorderHint;
+
+  /// No description provided for @seatMoveUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上移'**
+  String get seatMoveUp;
+
+  /// No description provided for @seatMoveDown.
+  ///
+  /// In zh, this message translates to:
+  /// **'下移'**
+  String get seatMoveDown;
+
+  /// No description provided for @rosterGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'分組'**
+  String get rosterGroups;
+
+  /// No description provided for @importModeFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'CSV 檔案'**
+  String get importModeFile;
+
+  /// No description provided for @importModePaste.
+  ///
+  /// In zh, this message translates to:
+  /// **'貼上名單'**
+  String get importModePaste;
+
+  /// No description provided for @importPasteIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'從試算表複製「學號或 Email、姓名、組別（選填）」欄位後貼上，每列一位學生。'**
+  String get importPasteIntro;
+
+  /// No description provided for @importPasteLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單內容'**
+  String get importPasteLabel;
+
+  /// No description provided for @importPastePreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'預覽'**
+  String get importPastePreview;
+
+  /// No description provided for @importEmailDomain.
+  ///
+  /// In zh, this message translates to:
+  /// **'Email 網域'**
+  String get importEmailDomain;
+
+  /// No description provided for @importEmailDomainHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw'**
+  String get importEmailDomainHint;
+
+  /// No description provided for @importGroupNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'可加上 group（或 組別）欄，匯入時一併分組。'**
+  String get importGroupNote;
+
+  /// No description provided for @importGroupsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別'**
+  String get importGroupsTitle;
+
+  /// No description provided for @importGroupChip.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}（{n} 人）'**
+  String importGroupChip(String name, int n);
+
+  /// No description provided for @importGroupNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新組別'**
+  String get importGroupNew;
+
+  /// No description provided for @importGrouped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已將 {n} 位學生分組'**
+  String importGrouped(int n);
+
+  /// No description provided for @groupsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'分組'**
+  String get groupsTitle;
+
+  /// No description provided for @groupsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有分組'**
+  String get groupsEmpty;
+
+  /// No description provided for @groupAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增組別'**
+  String get groupAdd;
+
+  /// No description provided for @groupName.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別名稱'**
+  String get groupName;
+
+  /// No description provided for @groupNameHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'留白會自動命名'**
+  String get groupNameHint;
+
+  /// No description provided for @groupDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除組別'**
+  String get groupDelete;
+
+  /// No description provided for @groupDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定刪除「{name}」？組員會變成未分組。'**
+  String groupDeleteConfirm(String name);
+
+  /// No description provided for @groupEditMembers.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯組員'**
+  String get groupEditMembers;
+
+  /// No description provided for @groupMemberCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人'**
+  String groupMemberCount(int n);
+
+  /// No description provided for @groupUngrouped.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分組'**
+  String get groupUngrouped;
+
+  /// No description provided for @groupInOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前在「{name}」'**
+  String groupInOther(String name);
+
+  /// No description provided for @groupNoMembers.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無組員'**
+  String get groupNoMembers;
+
+  /// No description provided for @groupAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動分組'**
+  String get groupAuto;
+
+  /// No description provided for @groupAutoCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'組數'**
+  String get groupAutoCount;
+
+  /// No description provided for @groupAutoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'隨機平均分配 {n} 位學生，會取代現有的所有分組。'**
+  String groupAutoHint(int n);
+
+  /// No description provided for @groupAutoCountInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入 1～{max}'**
+  String groupAutoCountInvalid(int max);
+
+  /// No description provided for @groupAutoAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始分組'**
+  String get groupAutoAction;
+
+  /// No description provided for @groupDisband.
+  ///
+  /// In zh, this message translates to:
+  /// **'解散全部'**
+  String get groupDisband;
+
+  /// No description provided for @groupDisbandConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定解散所有組別？學生會變成未分組。'**
+  String get groupDisbandConfirm;
+
+  /// No description provided for @myGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的組別'**
+  String get myGroup;
+
+  /// No description provided for @myGroupNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'你還沒有被分到組別'**
+  String get myGroupNone;
+
+  /// No description provided for @courseHiddenFromStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'對學生隱藏'**
+  String get courseHiddenFromStudents;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
