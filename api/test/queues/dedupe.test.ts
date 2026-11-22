@@ -62,7 +62,7 @@ describe('queue dispatch', () => {
   });
 
   it('retries every message when no handler is registered (never drops)', async () => {
-    const batch = createMessageBatch('unicou-push', [{ id: 'm1', timestamp: new Date(), attempts: 1, body: {} }]);
+    const batch = createMessageBatch('unicou-unknown', [{ id: 'm1', timestamp: new Date(), attempts: 1, body: {} }]);
     const ctx = createExecutionContext();
     await worker.queue(batch, env, ctx);
     const result = await getQueueResult(batch, ctx);

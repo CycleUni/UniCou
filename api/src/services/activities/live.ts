@@ -15,6 +15,7 @@ import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { ensureClassSession } from '../attendance/attendance';
 import { liveStub, unwrap } from '../live/liveClient';
+import { enqueuePush } from '../notify/push';
 import { isLive, isSettling, loadActivity, readinessErrors, type FullActivity } from './activities';
 
 function taipeiDate(ms: number): string {
@@ -118,7 +119,7 @@ export async function openActivity(
     r.folder_id ? Promise.resolve(r.folder_id) : ensureDateFolder(env, r.course_id),
     rosterCount(env, r.course_id),
   ]);
-  return unwrap(
+  const state = unwrap(
     await liveStub(env, r.course_id).openActivity({
       courseId: r.course_id,
       activityId: id,
@@ -128,6 +129,8 @@ export async function openActivity(
       folderId,
     }),
   );
+  await enqueuePush(env, { event: 'activity', course_id: r.course_id, ref_id: id, run: state.run_no }); // D-18
+  return state;
 }
 
 export async function closeActivity(env: Env, id: string): Promise<{ status: string; closed_at: number | null }> {

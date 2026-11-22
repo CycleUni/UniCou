@@ -1359,6 +1359,16 @@ export class CourseLive extends DurableObject<Env> {
     return ok(null);
   }
 
+  /**
+   * C-FBK-01 / D-18: ids of users with an open WebSocket to this course right now. Read-only (no storage
+   * writes, no course binding), so asking an idle course's DO is cheap. Used to skip push for live events.
+   */
+  onlineUsers(): RpcResult<string[]> {
+    const ids = new Set<string>();
+    for (const { ws, att } of this.sockets()) if (ws.readyState === WebSocket.READY_STATE_OPEN) ids.add(att.uid);
+    return ok([...ids]);
+  }
+
   kick(input: { userId: string; code: 4003 | 4010 }): RpcResult<number> {
     let n = 0;
     for (const { ws, att } of this.sockets()) {

@@ -39,7 +39,8 @@ interface Fixture {
     | 'hid'
     | 'eid'
     | 'gid'
-    | 'sid',
+    | 'sid'
+    | 'nid',
     string
   >;
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
@@ -99,6 +100,9 @@ export const ROUTES: Row[] = [
   },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
+  // push device tokens (M5-B10)
+  { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
+  { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
@@ -253,6 +257,14 @@ export const ROUTES: Row[] = [
     body: (f) => ({ file_id: f.ids.studentHwFile }),
   },
   { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
+  // announcements (M5-B10)
+  { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/announcements', expect: staff, body: () => ({ title: 'News' }) },
+  { method: 'PUT', path: '/api/v1/courses/:cid/announcements/read', expect: member },
+  { method: 'GET', path: '/api/v1/announcements/:nid', expect: member },
+  { method: 'PATCH', path: '/api/v1/announcements/:nid', expect: staff, body: () => ({ rev: 0, title: 'News 2' }) },
+  { method: 'DELETE', path: '/api/v1/announcements/:nid', expect: staff },
+  { method: 'PUT', path: '/api/v1/announcements/:nid/read', expect: member },
   // admin
   { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
   {
@@ -365,6 +377,7 @@ async function fixture(): Promise<Fixture> {
   const eid = uuidv7();
   const gid = uuidv7();
   const sid = uuidv7();
+  const nid = uuidv7();
   const eKey = `exports/${cid}/${eid}.csv`;
   await env.DB.batch([
     staffFileStmt,
@@ -372,6 +385,9 @@ async function fixture(): Promise<Fixture> {
     env.DB.prepare(
       `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
     ).bind(hid, cid, users.owner.id, t, t),
+    env.DB.prepare(
+      `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`,
+    ).bind(nid, cid, users.owner.id, t, t),
     env.DB.prepare(
       `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, file_name, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'csv', 'done', ?, 'x.csv', ?, ?)`,
     ).bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
@@ -404,6 +420,7 @@ async function fixture(): Promise<Fixture> {
       eid,
       gid,
       sid,
+      nid,
     },
     users,
     joinCode,
@@ -420,6 +437,8 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':eid', f.ids.eid)
     .replace(':gid', f.ids.gid)
     .replace(':sid', f.ids.sid)
+    .replace(':nid', f.ids.nid)
+    .replace(':token', `matrix-device-token-${uuidv7()}`)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
     .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : f.ids.openAid)

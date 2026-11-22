@@ -89,6 +89,8 @@ export const ERROR_CODES = {
   'hw.errPastDue': 403,
   'hw.errNotPublished': 409,
   'hw.errFileInvalid': 400,
+
+  'announce.errFileInvalid': 400,
   'live.errTicketInvalid': 401,
 
   // M5-B05: quick questions, question sets, review, reset

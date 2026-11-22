@@ -6,12 +6,13 @@
 import type { Env } from '../env';
 import { handleEmailBatch } from './email';
 import { handleExportBatch } from './export';
+import { handlePushBatch } from './push';
 
 export type QueueHandler = (batch: MessageBatch, env: Env, ctx: ExecutionContext) => Promise<void>;
 
 export const QUEUE_HANDLERS: Record<'email' | 'push' | 'export', QueueHandler | undefined> = {
   email: (batch, env) => handleEmailBatch(batch, env),
-  push: undefined,
+  push: (batch, env) => handlePushBatch(batch, env),
   export: (batch, env) => handleExportBatch(batch, env),
 };
 

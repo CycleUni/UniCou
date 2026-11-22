@@ -79,6 +79,7 @@ export const POLICY = {
   OPTIONS_MAX: 20,
   QUICK_OPTIONS: ['A', 'B', 'C', 'D'],
   ITEMS_PER_ACTIVITY_MAX: 100,
+  ANNOUNCEMENT_TITLE_MAX: 100,
   ANNOUNCEMENT_BODY_MAX: 10_000,
   GROUPS_MAX: 100,
   GROUP_DEFAULT_NAME: '第 01 組',
@@ -149,6 +150,11 @@ export const POLICY = {
   HOMEWORK_ZIP_MAX: 2 * GB,
   CSV_ENCODING: 'utf-8-bom',
   PUSH_TRIGGERS: ['announcement.created', 'attendance.opened', 'activity.opened'],
+  /** FCM OAuth access token cache in KV `fcm-token` (SDD §12.1, §14.2: 50 minutes). */
+  FCM_TOKEN_CACHE_TTL: 50 * MINUTE,
+  PUSH_SEND_TIMEOUT: 10 * SECOND,
+  /** Oldest device tokens beyond this are dropped on registration (建議). */
+  PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
   CRON_BATCH_LIMIT: 200,
