@@ -14,8 +14,8 @@ import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schem
 import { audit, type RequestMeta } from '../admin/audit';
 import { requestExport } from '../exports/exports';
 import { liveStub, unwrap } from '../live/liveClient';
-import { createActivity, isSettling, loadActivity, toActivityJson, type ActivityRow } from './activities';
-import { openActivity } from './live';
+import { createActivity, isSettling, loadActivity, snapshotGroups, toActivityJson, type ActivityRow } from './activities';
+import { openActivity, usableAnswerFiles } from './live';
 
 // ── quick question (T-QST-07) ───────────────────────────
 function quickTitle(): string {
@@ -64,6 +64,15 @@ export async function createQuick(
     const hit = await findQuick(env, actorId, idemKey);
     if (hit) return replay(hit);
   }
+  // A group quick question needs at least one non-empty group; refuse before creating anything.
+  if (input.answer_mode === 'group') {
+    const g = await env.DB.prepare(
+      `SELECT 1 AS x FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE g.course_id = ? AND g.deleted_at IS NULL LIMIT 1`,
+    )
+      .bind(courseId)
+      .first();
+    if (g === null) throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
+  }
   let created: { id: string };
   try {
     created = await createActivity(
@@ -75,6 +84,7 @@ export async function createQuick(
         title: input.title ?? (input.prompt.trim() === '' ? quickTitle() : input.prompt.trim().slice(0, 50)),
         folder_id: input.folder_id,
         status: 'ready',
+        answer_mode: input.answer_mode,
         anonymous: input.anonymous,
         allow_revise: input.allow_revise,
         show_names: input.show_names,
@@ -118,6 +128,12 @@ export async function submitSet(env: Env, id: string, actor: Actor, input: Submi
       answers: input.answers.map((a) => ({ itemId: a.item_id, answer: a.answer })),
       idemKey,
       bodyHash,
+      usableFileIds: await usableAnswerFiles(
+        env,
+        courseId,
+        actor.userId,
+        input.answers.map((a) => a.answer),
+      ),
     }),
   );
 }
@@ -159,6 +175,7 @@ export async function exportActivity(env: Env, id: string, actorId: string, form
 interface ReviewAnswer {
   item_id: string;
   user_id: string;
+  respondent_key: string;
   answer_json: string;
   is_correct: number | null;
 }
@@ -177,7 +194,9 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   if (runNo === r.run_no) assertSettled(r);
   const anonymous = r.anonymous === 1;
   const [answersRes, rosterRes] = await env.DB.batch([
-    env.DB.prepare(`SELECT item_id, user_id, answer_json, is_correct FROM responses WHERE activity_id = ? AND run_no = ?`).bind(id, runNo),
+    env.DB.prepare(
+      `SELECT item_id, user_id, respondent_key, answer_json, is_correct FROM responses WHERE activity_id = ? AND run_no = ?`,
+    ).bind(id, runNo),
     env.DB.prepare(
       `SELECT cm.user_id, cm.seat_no, cm.student_no, u.display_name FROM course_members cm JOIN users u ON u.id = cm.user_id
         WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active'
@@ -193,49 +212,76 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   }[];
   const items = a.items.map((i) => ({
     id: i.id,
-    type: i.type as 'single' | 'multi' | 'text',
+    type: i.type,
     prompt: i.prompt,
     max_chars: i.max_chars,
     options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
   }));
-  const stats = computeStats({ anonymous, roster_count: roster.length, items }, answers, { includeUsers: false });
+  // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).
+  const group = r.answer_mode === 'group';
+  const groups = group ? await snapshotGroups(env, id, runNo) : [];
+  const groupOfUser = new Map(groups.flatMap((g) => g.user_ids.map((u) => [u, g.id] as const)));
+  const stats = computeStats(
+    { anonymous, answer_mode: r.answer_mode, roster_count: group ? groups.length : roster.length, items },
+    answers,
+    { includeUsers: false },
+  );
   const keyed = new Set(items.filter((i) => i.options.some((o) => o.is_correct)).map((i) => i.id));
 
-  const perUser = new Map<string, { answered: number; correct: number }>();
+  const perRespondent = new Map<string, { answered: number; correct: number }>();
   for (const ans of answers) {
-    const p = perUser.get(ans.user_id) ?? { answered: 0, correct: 0 };
+    const p = perRespondent.get(ans.respondent_key) ?? { answered: 0, correct: 0 };
     p.answered++;
     if (keyed.has(ans.item_id) && ans.is_correct === 1) p.correct++;
-    perUser.set(ans.user_id, p);
+    perRespondent.set(ans.respondent_key, p);
   }
   const distribution = keyed.size === 0 ? [] : Array.from({ length: keyed.size + 1 }, (_, k) => ({ correct: k, count: 0 }));
-  for (const p of perUser.values()) {
+  for (const p of perRespondent.values()) {
     const bucket = distribution[p.correct];
     if (bucket) bucket.count++;
   }
+  const keyOfUser = (uid: string) => (group ? (groupOfUser.has(uid) ? `g:${groupOfUser.get(uid) ?? ''}` : null) : `u:${uid}`);
   const students = anonymous
     ? null
     : roster.map((m) => {
-        const p = perUser.get(m.user_id);
+        const k = keyOfUser(m.user_id);
+        const p = k === null ? undefined : perRespondent.get(k);
         return {
           user_id: m.user_id,
           display_name: m.display_name,
           seat_no: m.seat_no,
           student_no: m.student_no,
+          ...(group ? { group_id: groupOfUser.get(m.user_id) ?? null } : {}),
           answered: p !== undefined,
           answered_items: p?.answered ?? 0,
           correct_items: keyed.size === 0 ? null : (p?.correct ?? 0),
         };
       });
+  const groupRows =
+    group && !anonymous
+      ? groups.map((g) => {
+          const p = perRespondent.get(`g:${g.id}`);
+          return {
+            group_id: g.id,
+            group_name: g.name,
+            member_ids: g.user_ids,
+            answered: p !== undefined,
+            answered_items: p?.answered ?? 0,
+            correct_items: keyed.size === 0 ? null : (p?.correct ?? 0),
+          };
+        })
+      : null;
   return {
     activity: toActivityJson(a, 'staff'),
     run_no: runNo,
     current_run_no: r.run_no,
     source: 'd1' as const,
+    answer_mode: r.answer_mode,
     item_count: items.length,
     keyed_item_count: keyed.size,
-    respondent_count: perUser.size,
+    respondent_count: perRespondent.size,
     roster_count: roster.length,
+    ...(group ? { group_count: groups.length, groups: groupRows } : {}),
     stats,
     score_distribution: distribution,
     students,

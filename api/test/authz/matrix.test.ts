@@ -462,3 +462,89 @@ describe('permission matrix', () => {
     },
   );
 });
+
+/**
+ * M5-B04: who may answer / read a group activity and its image answers (T-QST-09, S-LIVE-07/08, SDD §13.3).
+ * The route rows above cover course roles; these cells cover the group snapshot and file ownership.
+ */
+describe('group and image answer matrix (M5-B04)', () => {
+  type Who = 'sender' | 'teammate' | 'otherGroup' | 'ungrouped' | 'ta' | 'owner' | 'outsider';
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
+
+  async function groupFixture() {
+    const { liveCourse, createQuestion, playQuestion, uploadFile } = await import('../helpers/live');
+    const { addMember, bearer: b, createUser } = await import('../helpers/fixtures');
+    const lc = await liveCourse(4);
+    const [sender, teammate, otherGroup, ungrouped] = lc.students.map((u) => ({ id: u.id })) as [
+      { id: string },
+      { id: string },
+      { id: string },
+      { id: string },
+    ];
+    const ta = await createUser();
+    await addMember(lc.cid, ta, 'ta');
+    const outsider = await createUser();
+    await call('POST', `/courses/${lc.cid}/groups`, { body: { user_ids: [sender.id, teammate.id] }, headers: lc.staffHeaders });
+    await call('POST', `/courses/${lc.cid}/groups`, { body: { user_ids: [otherGroup.id] }, headers: lc.staffHeaders });
+    const q = await createQuestion(lc, { answer_mode: 'group' }, { type: 'image', prompt: 'photo', options: [] });
+    await playQuestion(lc, q);
+    const img = await uploadFile(lc, sender, 'answer_image', PNG, 'image/png', 'a.png');
+    const who: Record<Who, { id: string }> = { sender, teammate, otherGroup, ungrouped, ta, owner: lc.teacher, outsider };
+    return { lc, q, img, who, uploadFile, h: async (w: Who) => b(who[w]) };
+  }
+
+  it('answering a group activity: snapshot members only, own image only', async () => {
+    const f = await groupFixture();
+    const post = async (w: Who, fileId: string) =>
+      call('POST', `/activities/${f.q.id}/responses`, {
+        body: { item_id: f.q.items[0]?.id, answer: { file_id: fileId } },
+        headers: { ...(await f.h(w)), 'Idempotency-Key': crypto.randomUUID() },
+      });
+    // Everyone tries the sender's image (sender last): only the sender may use it (imageNotUsable / no group / role).
+    const expected: Record<Who, number> = {
+      teammate: 400,
+      otherGroup: 400,
+      ungrouped: 409,
+      ta: 403,
+      owner: 403,
+      outsider: 404,
+      sender: 200,
+    };
+    for (const w of Object.keys(expected) as Who[]) expect((await post(w, f.img)).status, w).toBe(expected[w]);
+    // Then the teammate is refused because the group already answered.
+    const own = await f.uploadFile(f.lc, f.who.teammate, 'answer_image', PNG, 'image/png', 'b.png');
+    expect((await post('teammate', own)).status).toBe(409);
+  });
+
+  it('reading the group answer and its image', async () => {
+    const f = await groupFixture();
+    await call('POST', `/activities/${f.q.id}/responses`, {
+      body: { item_id: f.q.items[0]?.id, answer: { file_id: f.img } },
+      headers: { ...(await f.h('sender')), 'Idempotency-Key': crypto.randomUUID() },
+    });
+    const sees: Record<Who, number | 'none'> = {
+      sender: 1,
+      teammate: 1,
+      otherGroup: 0,
+      ungrouped: 0,
+      ta: 'none',
+      owner: 'none',
+      outsider: 'none',
+    };
+    for (const w of Object.keys(sees) as Who[]) {
+      const res = await call('GET', `/activities/${f.q.id}/my-response`, { headers: await f.h(w) });
+      if (sees[w] === 'none') {
+        expect(res.status, w).toBe(w === 'outsider' ? 404 : 403);
+        continue;
+      }
+      const body = await res.json<{ results: { answer: { file_url?: string } }[] }>();
+      expect(body.results.length, w).toBe(sees[w]);
+      if (body.results[0]?.answer.file_url)
+        expect((await call('GET', body.results[0].answer.file_url.replace('/api/v1', ''))).status, w).toBe(200);
+    }
+    // Direct download tokens for an answer image: owner and staff only (SDD §13.3).
+    const direct: Record<Who, number> = { sender: 200, teammate: 404, otherGroup: 404, ungrouped: 404, ta: 200, owner: 200, outsider: 404 };
+    for (const w of Object.keys(direct) as Who[])
+      expect((await call('POST', `/uploads/${f.img}/download-url`, { headers: await f.h(w) })).status, w).toBe(direct[w]);
+  });
+});

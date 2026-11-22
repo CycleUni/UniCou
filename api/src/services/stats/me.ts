@@ -4,6 +4,7 @@
  * anonymous activities are excluded from per-student numbers (D-05); GPS coordinates are never returned.
  */
 import type { Env } from '../../env';
+import { GROUP_EXPAND } from './stats';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
 
@@ -60,7 +61,8 @@ export async function myStats(env: Env, courseId: string, userId: string) {
             items AS (SELECT a.folder_id, COUNT(*) AS n FROM activity_items i JOIN acts a ON a.id = i.activity_id GROUP BY a.folder_id),
             resp AS (SELECT a.folder_id, COUNT(*) AS answered, SUM(r.is_correct = 1) AS correct, SUM(r.is_correct IS NULL) AS keyless
                        FROM responses r JOIN acts a ON a.id = r.activity_id AND a.run_no = r.run_no
-                      WHERE r.user_id = ?2 GROUP BY a.folder_id)
+                            ${GROUP_EXPAND}
+                      WHERE COALESCE(s.user_id, r.user_id) = ?2 GROUP BY a.folder_id)
        SELECT items.folder_id, f.name AS folder_name, items.n AS total_items,
               COALESCE(resp.answered, 0) AS answered, COALESCE(resp.correct, 0) AS correct, COALESCE(resp.keyless, 0) AS keyless
          FROM items LEFT JOIN resp ON resp.folder_id IS items.folder_id LEFT JOIN folders f ON f.id = items.folder_id

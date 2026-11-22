@@ -224,6 +224,14 @@ export async function createDownloadUrl(env: Env, userId: string, fid: string) {
   // Personal uploads (answers, homework) are visible to their owner and staff only.
   if ((file.purpose === 'answer_image' || file.purpose === 'assignment_submission') && !staff && file.owner_id !== userId)
     throw new AppError('upload.errNotAvailable');
+  return downloadUrlFor(env, userId, fid);
+}
+
+/**
+ * A 5-minute download URL, for a viewer the caller has already authorised (e.g. answer images embedded in
+ * a group's my-response or a staff answer list, SDD §13.3).
+ */
+export async function downloadUrlFor(env: Env, userId: string, fid: string): Promise<{ url: string; expires_in: number }> {
   const ttl = POLICY.DOWNLOAD_TOKEN_TTL / 1000;
   const token = await signJwt(env.SECRET_KEY, 'download', userId, { fid } satisfies DownloadExtra, { ttlSeconds: ttl });
   return { url: `/api/v1/files/${fid}?t=${token}`, expires_in: ttl };
