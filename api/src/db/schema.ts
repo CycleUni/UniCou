@@ -417,6 +417,55 @@ export const responses = sqliteTable('responses', {
   rev: integer('rev').notNull().default(1),
 });
 
+// ── 同儕互評（0015, v1.1）────────────────────────────────
+export const peerCriteria = sqliteTable(
+  'peer_criteria',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id')
+      .notNull()
+      .references(() => activities.id, { onDelete: 'cascade' }),
+    sort: integer('sort').notNull().default(0),
+    name: text('name').notNull(),
+    maxScore: integer('max_score').notNull().default(10),
+    descriptionsJson: text('descriptions_json'),
+    ratingEnabled: integer('rating_enabled', { mode: 'boolean' }).notNull().default(true),
+    commentEnabled: integer('comment_enabled', { mode: 'boolean' }).notNull().default(true),
+  },
+  (t) => [index('ix_pc_activity').on(t.activityId, t.sort)],
+);
+
+export const peerTargets = sqliteTable(
+  'peer_targets',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull().default(1),
+    groupId: text('group_id').notNull(),
+    openedAt: integer('opened_at').notNull(),
+    closedAt: integer('closed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.groupId, t.openedAt] })],
+);
+
+/** ux_pr (expression index on COALESCE(target_group_id, target_user_id)) lives in the migration only. */
+export const peerReviews = sqliteTable(
+  'peer_reviews',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull().default(1),
+    reviewerId: text('reviewer_id').notNull(),
+    targetGroupId: text('target_group_id'),
+    targetUserId: text('target_user_id'),
+    criterionId: text('criterion_id').notNull(),
+    score: integer('score'),
+    comment: text('comment'),
+    submittedAt: integer('submitted_at').notNull(),
+    rev: integer('rev').notNull().default(1),
+  },
+  (t) => [index('ix_pr_activity').on(t.activityId, t.runNo, t.submittedAt)],
+);
+
 // ── 匯出、檔案、作業（0004～0006）─────────────────────────
 export const exportJobs = sqliteTable('export_jobs', {
   id: text('id').primaryKey(),
@@ -545,6 +594,9 @@ export const allTables = {
   activityItems,
   itemOptions,
   activityGroupSnapshots,
+  peerCriteria,
+  peerTargets,
+  peerReviews,
   submissions,
   responses,
   users,

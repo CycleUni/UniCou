@@ -107,6 +107,16 @@ export const ERROR_CODES = {
   // M5-B04: group answering
   /** Group activity and the student is in no group of its D-14 snapshot (SDD §10.4 rule 4). */
   'live.errNoGroup': 409,
+
+  // M5-B07: peer review (T-PEER-01～04, S-PEER-01～02)
+  /** A peer endpoint was called for an activity whose kind is not `peer`. */
+  'peer.errNotPeer': 409,
+  /** The target is not reviewable right now: group not among the open targets, wrong target type for the mode, or not a teammate. */
+  'peer.errNotTarget': 409,
+  /** Inter-group review of the reviewer's own group. */
+  'peer.errOwnGroup': 409,
+  /** Intra-group review of oneself. */
+  'peer.errSelfReview': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

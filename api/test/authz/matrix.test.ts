@@ -13,6 +13,7 @@ import { previewImport } from '../../src/services/roster/roster';
 import { openAttendance } from '../../src/services/attendance/attendance';
 import { createActivity } from '../../src/services/activities/activities';
 import { openActivity } from '../../src/services/activities/live';
+import { setPeerTargets } from '../../src/services/peer/peer';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
 import { call, testEnv } from '../helpers/app';
 import { accessToken } from '../helpers/fixtures';
@@ -42,7 +43,7 @@ interface Fixture {
     | 'sid'
     | 'nid',
     string
-  >;
+  > & { peerAid?: string; peerGroup?: string; peerCriterion?: string };
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
   joinCode: string;
   adminTargetUpdatedAt: number;
@@ -57,8 +58,8 @@ interface Row {
   uid?: 'targetStudent' | 'adminTarget' | 'cstudent' | 'ta';
   /** Which attendance sheet :atid points to (default: the open one). */
   sheet?: 'open' | 'scheduled';
-  /** Which activity :aid points to (default: the open one). */
-  activity?: 'open' | 'ready';
+  /** Which activity :aid points to (default: the open one); `peer` = an open inter-group peer review. */
+  activity?: 'open' | 'ready' | 'peer';
   /** :fid means an uploaded file (not a folder) on upload routes. */
   file?: boolean;
   headers?: () => Record<string, string>;
@@ -230,6 +231,23 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/activities/:aid/reset', expect: { ...staff, ta: 409, owner: 409 }, activity: 'ready' },
   { method: 'GET', path: '/api/v1/activities/:aid/review', expect: { ...staff, ta: 409, owner: 409 } },
   { method: 'POST', path: '/api/v1/activities/:aid/export', expect: { ...staff, ta: 409, owner: 409 } },
+  // peer review (M5-B07): an open inter-group review presenting the target student's group
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/peer/targets',
+    expect: staff,
+    activity: 'peer',
+    body: (f) => ({ group_ids: [f.ids.peerGroup] }),
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/peer-reviews',
+    expect: courseStudentOnly,
+    activity: 'peer',
+    body: (f) => ({ target_group_id: f.ids.peerGroup, scores: [{ criterion_id: f.ids.peerCriterion, score: 3 }] }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/peer/results', expect: staff, activity: 'peer' },
   // statistics and exports (M4)
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
@@ -430,6 +448,34 @@ async function fixture(): Promise<Fixture> {
   };
 }
 
+/** M5-B07: an open inter-group peer review; cstudent's group (gid) rates the target student's group. */
+async function peerFixture(f: Fixture): Promise<{ peerAid: string; peerGroup: string; peerCriterion: string }> {
+  const cid = f.ids.cid;
+  const peerGroup = uuidv7();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G2', 2, ?)`).bind(peerGroup, cid, Date.now()),
+    env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(peerGroup, f.ids.targetStudent, cid),
+  ]);
+  const a = await createActivity(
+    env,
+    cid,
+    f.users.owner.id,
+    {
+      kind: 'peer',
+      status: 'ready',
+      anonymous: false,
+      allow_revise: false,
+      show_names: false,
+      items: [],
+      peer: { mode: 'inter', criteria: [{ name: 'C', max_score: 5, rating_enabled: true, comment_enabled: true }] },
+    },
+    {},
+  );
+  await openActivity(env, a.id, {});
+  await setPeerTargets(env, a.id, [peerGroup]);
+  return { peerAid: a.id, peerGroup, peerCriterion: (a as { peer?: { criteria: { id: string }[] } }).peer?.criteria[0]?.id ?? '' };
+}
+
 function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
@@ -443,7 +489,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':token', `matrix-device-token-${uuidv7()}`)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
-    .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : f.ids.openAid)
+    .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : row.activity === 'peer' ? (f.ids.peerAid ?? '') : f.ids.openAid)
     .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent']);
 }
 
@@ -464,6 +510,7 @@ describe('permission matrix', () => {
     '%s as %s → %s',
     async (_name, persona, expected, row) => {
       const f = await fixture();
+      if (row.activity === 'peer') Object.assign(f.ids, await peerFixture(f));
       const headers: Record<string, string> = {
         ...(row.headers?.() ?? {}),
         ...(persona === 'anon' ? {} : { Authorization: `Bearer ${await accessToken(f.users[persona])}` }),

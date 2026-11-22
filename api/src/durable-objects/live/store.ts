@@ -1,3 +1,5 @@
+import { deletePeerData, PEER_SCHEMA } from './units/peerStore';
+
 /**
  * CourseLive DO storage (SQLite storage API, SDD §8.4). Created idempotently on construction.
  * Everything needed to resume after eviction lives here — nothing load-bearing is kept in memory.
@@ -196,10 +198,11 @@ export type OutboxRow = {
 };
 
 export class Store {
-  constructor(private readonly sql: SqlStorage) {}
+  constructor(readonly sql: SqlStorage) {}
 
   init(): void {
     this.sql.exec(SCHEMA);
+    this.sql.exec(PEER_SCHEMA); // M5-B07 peer reviews and presenting groups
   }
 
   meta(k: string): string | null {
@@ -258,6 +261,7 @@ export class Store {
     this.sql.exec(`DELETE FROM live_checkins WHERE attendance_id = ?`, id);
     this.sql.exec(`DELETE FROM live_answers WHERE activity_id = ?`, id);
     this.sql.exec(`DELETE FROM live_submissions WHERE activity_id = ?`, id);
+    deletePeerData(this.sql, id);
   }
 
   checkin(attendanceId: string, userId: string): CheckinRow | null {

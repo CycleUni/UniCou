@@ -15,6 +15,7 @@ import { requestId } from './middleware/requestId';
 import { secureHeaders } from './middleware/secureHeaders';
 import { activityRoutes, courseActivityRoutes } from './routes/activities';
 import { drawRoutes } from './routes/draws';
+import { peerRoutes } from './routes/peer';
 import { adminRoutes } from './routes/admin';
 import { announcementRoutes, courseAnnouncementRoutes } from './routes/announcements';
 import { pushTokenRoutes } from './routes/pushTokens';
@@ -74,6 +75,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/courses', taRoutes);
   api.route('/courses', historyRoutes);
   api.route('/courses', drawRoutes);
+  api.route('/activities', peerRoutes);
   app.route(API_PREFIX, api);
 
   app.notFound(notFound);

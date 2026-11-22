@@ -29,9 +29,29 @@ import { statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { DRAW_EVENT, personalizeDraw, runDraw, type DrawInput, type DrawResult } from './units/draw';
+import {
+  acceptPeerReview,
+  hydratePeerReviews,
+  isPeerConfig,
+  isPeerUnit,
+  loadPeerConfig,
+  peerAdapter,
+  peerOf,
+  PEER_TARGETS_EVENT,
+  publicCriteria,
+  targetsEvent,
+  targetViews,
+  groupOfUser as peerGroupOf,
+  type PeerCriterion,
+  type PeerMode,
+  type PeerTargetView,
+  type ScoreInput,
+} from './units/peer';
+import { PeerStore, type PeerReviewRow } from './units/peerStore';
 
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
-const adapterOf = (u: { kind: UnitKind }): UnitAdapter => ADAPTERS[u.kind];
+// M5-B07: a `peer` activity flushes reviews instead of answers.
+const adapterOf = (u: { kind: UnitKind; config_json: string }): UnitAdapter => (isPeerUnit(u) ? peerAdapter : ADAPTERS[u.kind]);
 
 interface Attachment {
   uid: string;
@@ -195,7 +215,65 @@ export interface SnapshotActivity {
   /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
   group?: { group_id: string; group_name: string } | null;
   answered_count?: number;
+  /** M5-B07: peer activities only. */
+  peer?: SnapshotPeer;
 }
+
+/** Peer review state in the WS snapshot (T-PEER-03, S-PEER-01/02). */
+export interface SnapshotPeer {
+  mode: PeerMode;
+  criteria: PeerCriterion[];
+  /** Groups reviewable right now (same as the last `peer.targets`). */
+  targets: PeerTargetView[];
+  /** Students: their snapshotted group (intra: whose teammates they rate; inter: the group they may not rate). */
+  my_group?: { group_id: string; group_name: string; user_ids: string[] } | null;
+  /** Students: targets already rated, as `g:<group>` / `u:<user>` keys — never the scores (S-PEER-02). */
+  reviewed?: string[];
+  /** Staff: distinct reviewers so far. */
+  reviewer_count?: number;
+}
+
+export interface PeerTargetsInput {
+  courseId: string;
+  activityId: string;
+  groupIds: string[];
+}
+
+export interface PeerTargetsState {
+  activity_id: string;
+  run_no: number;
+  mode: PeerMode;
+  group_ids: string[];
+  targets: PeerTargetView[];
+}
+
+export interface SubmitPeerReviewInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  targetGroupId?: string | undefined;
+  targetUserId?: string | undefined;
+  scores: ScoreInput[];
+  idemKey: string;
+  bodyHash: string;
+}
+
+export interface SubmitPeerReviewResult {
+  activity_id: string;
+  target_group_id: string | null;
+  target_user_id: string | null;
+  rev: number;
+  accepted_at: number;
+  ends_at: number | null;
+  revise_allowed: boolean;
+  replayed: boolean;
+}
+
+export type LivePeerReview = Omit<PeerReviewRow, 'lseq' | 'target_key'>;
+
+export type ReadPeerResult =
+  | { gone: true }
+  | { gone: false; phase: string; run_no: number; reviews: LivePeerReview[]; targets: PeerTargetView[]; groups: LiveGroup[] };
 
 export interface Snapshot {
   server_now: number;
@@ -260,12 +338,14 @@ function groupOf(c: ActivityConfig, userId: string): LiveGroup | null {
 
 export class CourseLive extends DurableObject<Env> {
   private readonly store: Store;
+  private readonly peer: PeerStore;
   private chain: Promise<unknown> = Promise.resolve();
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.store = new Store(ctx.storage.sql);
     this.store.init();
+    this.peer = new PeerStore(ctx.storage.sql);
     // Heartbeats never wake the object (SDD §10.8).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
@@ -482,7 +562,7 @@ export class CourseLive extends DurableObject<Env> {
       });
       this.store.enqueueOutbox(u.unit_id, u.kind, 'flushing', ['open', 'closing'], {}, t);
     });
-    if (u.kind === 'activity') this.store.setMeta(`stats_due:${u.unit_id}`, String(t)); // final counts to staff
+    if (u.kind === 'activity' && !isPeerUnit(u)) this.store.setMeta(`stats_due:${u.unit_id}`, String(t)); // final counts to staff
   }
 
   // ── attendance: writes ───────────────────────────────
@@ -621,6 +701,8 @@ export class CourseLive extends DurableObject<Env> {
     const endsAt = input.config.duration_sec === null ? null : t + input.config.duration_sec * 1000;
     const hardCloseAt = t + POLICY.LIVE_HARD_CAP;
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
+    const peer = isPeerConfig(input.config);
+    const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.db, input.activityId, input.runNo) : [];
     this.ctx.storage.transactionSync(() => {
       this.store.insertUnit({
         ...this.blankUnit(input.activityId, 'activity', t),
@@ -633,6 +715,18 @@ export class CourseLive extends DurableObject<Env> {
       });
       for (const s of hydrated.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
       for (const a of hydrated.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
+      for (const r of peerReviews) this.peer.upsertReview({ ...r, lseq: this.store.next('lseq') });
+      // Intra-group review starts with every group open (組內互評預設全選所有組別); inter waits for the teacher.
+      if (peer && peerOf(input.config).mode === 'intra')
+        for (const g of input.config.groups ?? [])
+          this.peer.upsertTarget({
+            activity_id: input.activityId,
+            run_no: input.runNo,
+            group_id: g.id,
+            opened_at: t,
+            closed_at: null,
+            lseq: this.store.next('lseq'),
+          });
     });
     try {
       const [res] = await this.db.batch(
@@ -648,7 +742,7 @@ export class CourseLive extends DurableObject<Env> {
           durationSec: input.config.duration_sec,
           reopen: input.reopen,
           courseId: input.courseId,
-          groups: answerModeOf(input.config) === 'group' ? input.config.groups : undefined,
+          groups: answerModeOf(input.config) === 'group' || peer ? input.config.groups : undefined,
         }),
       );
       if ((res?.meta.changes ?? 0) !== 1) {
@@ -676,6 +770,11 @@ export class CourseLive extends DurableObject<Env> {
         revealed: c.revealed,
         ends_at: endsAt,
         items: publicItems(c, c.revealed),
+        ...(peer
+          ? {
+              peer: { mode: peerOf(c).mode, criteria: publicCriteria(c), targets: targetViews(c, this.peer.openTargets(input.activityId)) },
+            }
+          : {}),
       },
       'all',
     );
@@ -750,7 +849,7 @@ export class CourseLive extends DurableObject<Env> {
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity') return fail('live.errClosed');
     const c = actCfg(u);
-    if (c.kind === 'set') return fail('live.errKindMismatch'); // sets are submitted whole (submitSet)
+    if (c.kind === 'set' || c.kind === 'peer') return fail('live.errKindMismatch'); // sets: submitSet; peer: submitPeerReview
     const who = respondentOf(c, input.actor.userId);
     const rk = who?.key ?? `u:${input.actor.userId}`;
     const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
@@ -1029,7 +1128,7 @@ export class CourseLive extends DurableObject<Env> {
       if (u.kind !== 'activity' || u.phase !== 'open') continue;
       const c = actCfg(u);
       // Only question/quick end with the class; set (and later exam/peer) may outlive it (SDD §10.3.2).
-      if (c.kind !== 'set' && c.class_session_id === input.classSessionId) {
+      if (c.kind !== 'set' && c.kind !== 'peer' && c.class_session_id === input.classSessionId) {
         this.beginClose(u, 'session_end', t);
         closed.push(u.unit_id);
       }
@@ -1087,6 +1186,7 @@ export class CourseLive extends DurableObject<Env> {
                 mine: answers.filter((a) => a.respondent_key === who?.key).map((a) => ({ item_id: a.item_id, rev: a.rev })),
                 ...(answerModeOf(c) === 'group' ? { group: group ? { group_id: group.id, group_name: group.name } : null } : {}),
               }),
+          ...(isPeerConfig(c) ? { peer: this.peerSnapshot(u, c, actor.userId, staff) } : {}),
         };
       });
     return ok({ server_now: clockNow(), attendance, activities });
@@ -1351,7 +1451,7 @@ export class CourseLive extends DurableObject<Env> {
       | {
           status: string;
           title: string;
-          kind: 'question' | 'quick' | 'set';
+          kind: 'question' | 'quick' | 'set' | 'peer';
           answer_mode: 'individual' | 'group';
           anonymous: number;
           allow_revise: number;
@@ -1381,12 +1481,14 @@ export class CourseLive extends DurableObject<Env> {
       groups.set(m.group_id, g);
     }
     const group = row.answer_mode === 'group';
+    const peer = row.kind === 'peer';
     const config: ActivityConfig = {
       course_id: this.courseId(),
       title: row.title,
       kind: row.kind,
       answer_mode: group ? 'group' : 'individual',
-      ...(group ? { groups: [...groups.values()] } : {}),
+      ...(group || peer ? { groups: [...groups.values()] } : {}),
+      ...(peer ? { peer: await loadPeerConfig(this.db, unitId) } : {}),
       anonymous: row.anonymous === 1,
       allow_revise: row.allow_revise === 1,
       revealed: row.revealed === 1,
@@ -1466,6 +1568,158 @@ export class CourseLive extends DurableObject<Env> {
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t));
     else await this.ctx.storage.deleteAlarm();
+  }
+
+  // ── peer review (M5-B07: T-PEER-03, S-PEER-01/02) ─────
+  private peerUnit(activityId: string): RpcResult<{ u: UnitRow; c: ActivityConfig }> {
+    const u = this.store.unit(activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (!isPeerConfig(c)) return fail('peer.errNotPeer');
+    return ok({ u, c });
+  }
+
+  private peerSnapshot(u: UnitRow, c: ActivityConfig, userId: string, staff: boolean): SnapshotPeer {
+    const base = { mode: peerOf(c).mode, criteria: publicCriteria(c), targets: targetViews(c, this.peer.openTargets(u.unit_id)) };
+    if (staff) return { ...base, reviewer_count: new Set(this.peer.reviews(u.unit_id, u.run_no).map((r) => r.reviewer_id)).size };
+    const g = peerGroupOf(c, userId);
+    return {
+      ...base,
+      my_group: g === null ? null : { group_id: g.id, group_name: g.name, user_ids: g.user_ids },
+      reviewed: this.peer.reviewedKeys(u.unit_id, u.run_no, userId),
+    };
+  }
+
+  /**
+   * T-PEER-03: replace the set of reviewable groups (naturally idempotent). Groups no longer listed are
+   * closed first (換組須先取消上一組), new ones opened; everyone gets `peer.targets`. Only while `open`;
+   * the switches are flushed to D1 peer_targets when the activity settles.
+   */
+  setPeerTargets(input: PeerTargetsInput): RpcResult<PeerTargetsState> {
+    this.bindCourse(input.courseId);
+    const found = this.peerUnit(input.activityId);
+    if (!found.ok) return found;
+    const { u, c } = found.value;
+    if (u.phase !== 'open') return fail(LIVE_KINDS.includes(u.phase) ? 'live.errSettling' : 'live.errClosed');
+    const known = new Set((c.groups ?? []).map((g) => g.id));
+    const unknown = input.groupIds.findIndex((g) => !known.has(g));
+    if (unknown >= 0) return fail('common.errValidation', { fields: { [`group_ids.${unknown}`]: 'peer.validation.unknownGroup' } });
+    const t = clockNow();
+    const want = new Set(input.groupIds);
+    const current = this.peer.openTargets(u.unit_id);
+    const toClose = current.filter((r) => !want.has(r.group_id));
+    const have = new Set(current.map((r) => r.group_id));
+    const toOpen = input.groupIds.filter((g) => !have.has(g));
+    if (toClose.length > 0 || toOpen.length > 0) {
+      this.ctx.storage.transactionSync(() => {
+        for (const r of toClose) this.peer.upsertTarget({ ...r, closed_at: t, lseq: this.store.next('lseq') });
+        for (const g of toOpen)
+          this.peer.upsertTarget({
+            activity_id: u.unit_id,
+            run_no: u.run_no,
+            group_id: g,
+            opened_at: t,
+            closed_at: null,
+            lseq: this.store.next('lseq'),
+          });
+      });
+      this.push(PEER_TARGETS_EVENT, targetsEvent(u, c, this.peer.openTargets(u.unit_id)), 'all');
+    }
+    return ok(targetsEvent(u, c, this.peer.openTargets(u.unit_id)));
+  }
+
+  /** S-PEER-01/02: one reviewer rates one target on every criterion; committed before replying. */
+  submitPeerReview(input: SubmitPeerReviewInput): RpcResult<SubmitPeerReviewResult> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitPeerReviewResult), replayed: true });
+    }
+    const found = this.peerUnit(input.activityId);
+    if (!found.ok) return found;
+    const { u, c } = found.value;
+    const verdict = acceptPeerReview({
+      phase: u.phase,
+      now: t,
+      endsAt: u.ends_at,
+      effectiveEndAt: u.effective_end_at,
+      closeReason: u.close_reason,
+      config: c,
+      reviewerId: input.actor.userId,
+      targetGroupId: input.targetGroupId,
+      targetUserId: input.targetUserId,
+      scores: input.scores,
+      openTargets: new Set(this.peer.openTargets(u.unit_id).map((r) => r.group_id)),
+      alreadyReviewed: (key) => this.peer.reviewsFor(u.unit_id, u.run_no, input.actor.userId, key).length > 0,
+    });
+    if (!verdict.ok) return fail(verdict.code, verdict.fields ? { fields: verdict.fields } : undefined);
+    const existing = new Map(
+      this.peer.reviewsFor(u.unit_id, u.run_no, input.actor.userId, verdict.targetKey).map((r) => [r.criterion_id, r]),
+    );
+    const rev = Math.max(0, ...[...existing.values()].map((r) => r.rev)) + 1;
+    const result: SubmitPeerReviewResult = {
+      activity_id: u.unit_id,
+      target_group_id: verdict.targetGroupId,
+      target_user_id: verdict.targetUserId,
+      rev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      for (const r of verdict.rows) {
+        const prev = existing.get(r.criterion_id);
+        this.peer.upsertReview({
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          reviewer_id: input.actor.userId,
+          target_key: verdict.targetKey,
+          criterion_id: r.criterion_id,
+          id: prev?.id ?? uuidv7(),
+          lseq: this.store.next('lseq'),
+          target_group_id: verdict.targetGroupId,
+          target_user_id: verdict.targetUserId,
+          score: r.score,
+          comment: r.comment,
+          submitted_at: t,
+          rev: (prev?.rev ?? 0) + 1,
+        });
+      }
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+    });
+    // The reviewer's other devices mark the target as rated (key only, never the scores).
+    this.push(
+      'peer.reviewed',
+      {
+        activity_id: u.unit_id,
+        target_key: verdict.targetKey,
+        target_group_id: verdict.targetGroupId,
+        target_user_id: verdict.targetUserId,
+        rev,
+      },
+      `user:${input.actor.userId}`,
+    );
+    return ok(result);
+  }
+
+  /** Staff results while the unit lives here (SDD §10.6); `{gone: true}` → read D1. */
+  readPeer(input: { courseId: string; activityId: string }): RpcResult<ReadPeerResult> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const c = actCfg(u);
+    if (!isPeerConfig(c)) return fail('peer.errNotPeer');
+    return ok({
+      gone: false,
+      phase: u.phase,
+      run_no: u.run_no,
+      reviews: this.peer.reviews(u.unit_id, u.run_no).map(({ lseq: _l, target_key: _k, ...r }) => r),
+      targets: u.phase === 'open' ? targetViews(c, this.peer.openTargets(u.unit_id)) : [],
+      groups: c.groups ?? [],
+    });
   }
 
   // ── random draw (T-INT-01, T-INT-02; SDD §10.10) ──────
