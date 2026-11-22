@@ -379,7 +379,7 @@ export const activityGroupSnapshots = sqliteTable(
     groupName: text('group_name').notNull(),
     userId: text('user_id').notNull(),
   },
-  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] })],
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_ags_group').on(t.activityId, t.runNo, t.groupId)],
 );
 
 export const submissions = sqliteTable('submissions', {

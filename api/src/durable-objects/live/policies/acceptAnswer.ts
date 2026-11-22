@@ -7,11 +7,30 @@ import { POLICY } from '../../../lib/policy';
 import type { ActivityConfig } from '../units/activity';
 import type { Phase } from './checkIn';
 
-export type Answer = { options: string[] } | { text: string };
+export type Answer = { options: string[] } | { text: string } | { file_id: string; note?: string | undefined };
 
 export type Verdict =
   | { ok: true; answerJson: string; isCorrect: number | null }
-  | { ok: false; code: 'live.errClosed' | 'live.errTimeUp' | 'live.errAlreadyAnswered' | 'live.errInvalidAnswer'; field?: string };
+  | {
+      ok: false;
+      code: 'live.errClosed' | 'live.errTimeUp' | 'live.errAlreadyAnswered' | 'live.errInvalidAnswer' | 'live.errNoGroup';
+      field?: string;
+      /** i18n key for `field` (default live.validation.invalidAnswer). */
+      reason?: string;
+    };
+
+/** Who answers (SDD §10.4 rule 4): `u:<user>` individually, `g:<group>` from the run's snapshot (D-14). */
+export type Respondent = { key: string; groupId: string | null };
+
+export function respondentOf(config: Pick<ActivityConfig, 'answer_mode' | 'groups'>, userId: string): Respondent | null {
+  if (config.answer_mode !== 'group') return { key: `u:${userId}`, groupId: null };
+  const g = (config.groups ?? []).find((x) => x.user_ids.includes(userId));
+  return g === undefined ? null : { key: `g:${g.id}`, groupId: g.id };
+}
+
+/** Items whose answer is an uploaded image plus an optional note (T-QST-08). */
+export const takesImage = (item: { type: string; require_image?: boolean | undefined }) =>
+  item.type === 'image' || item.require_image === true;
 
 export function acceptAnswer(input: {
   phase: Phase;
@@ -23,6 +42,13 @@ export function acceptAnswer(input: {
   itemId: string;
   answer: Answer;
   alreadyAnswered: boolean;
+  /** Rule 4: a group activity and the actor is in no snapshotted group. */
+  noGroup?: boolean;
+  /**
+   * Image answers: file ids the Worker found to be the actor's own committed `answer_image` uploads in
+   * this course (SDD §13.1). Checked here so the verdict stays pure and the DO never awaits D1 mid-accept.
+   */
+  usableFiles?: ReadonlySet<string>;
 }): Verdict {
   const grace = POLICY.LIVE_SUBMIT_GRACE_MS;
   const { phase, now } = input;
@@ -32,13 +58,25 @@ export function acceptAnswer(input: {
   if (phase === 'closing' && (input.effectiveEndAt === null || now > input.effectiveEndAt + grace)) {
     return { ok: false, code: input.closeReason === 'timer' ? 'live.errTimeUp' : 'live.errClosed' };
   }
-  // (3 idempotency and 4 groups are handled by the caller / v1.1)
+  // (3 idempotency is the caller's)
+  // 4: group activities need a snapshotted group (D-14)
+  if (input.noGroup === true) return { ok: false, code: 'live.errNoGroup' };
   // 5: one answer unless revising is allowed
   if (input.alreadyAnswered && !input.config.allow_revise) return { ok: false, code: 'live.errAlreadyAnswered' };
 
   // 6: shape
   const item = input.config.items.find((i) => i.id === input.itemId);
   if (item === undefined) return { ok: false, code: 'live.errInvalidAnswer', field: 'item_id' };
+  if (takesImage(item)) {
+    if (!('file_id' in input.answer))
+      return { ok: false, code: 'live.errInvalidAnswer', field: 'answer', reason: 'live.validation.imageRequired' };
+    if (!(input.usableFiles?.has(input.answer.file_id) ?? false))
+      return { ok: false, code: 'live.errInvalidAnswer', field: 'answer.file_id', reason: 'live.validation.imageNotUsable' };
+    const note = (input.answer.note ?? '').trim();
+    if (Array.from(note).length > item.max_chars) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer.note' };
+    return { ok: true, answerJson: JSON.stringify({ file_id: input.answer.file_id, note }), isCorrect: null };
+  }
+  if ('file_id' in input.answer) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
   if (item.type === 'text') {
     if (!('text' in input.answer)) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer' };
     const text = input.answer.text.trim();

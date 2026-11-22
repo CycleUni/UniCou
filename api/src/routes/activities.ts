@@ -50,7 +50,7 @@ const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const viewOf = (c: Context<AppEnv>) => {
   const course = getCourse(c);
-  return { staff: isStaff(course.role), studentHistory: course.studentHistory };
+  return { staff: isStaff(course.role), studentHistory: course.studentHistory, userId: getAuth(c).userId };
 };
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
 
@@ -236,5 +236,5 @@ export const activityRoutes = new Hono<AppEnv>()
   })
   .get('/:aid/responses', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', responsesQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await activityResponses(c.env, c.req.valid('param').aid, c.req.valid('query')));
+    return c.json(await activityResponses(c.env, c.req.valid('param').aid, c.req.valid('query'), getAuth(c).userId));
   });

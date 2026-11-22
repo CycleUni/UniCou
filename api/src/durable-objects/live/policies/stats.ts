@@ -7,6 +7,8 @@ import type { ActivityConfig } from '../units/activity';
 export interface StatAnswer {
   item_id: string;
   user_id: string;
+  /** `u:<user>` / `g:<group>`; respondents are counted by this key (groups count once, T-QST-09). */
+  respondent_key?: string;
   answer_json: string;
   is_correct: number | null;
 }
@@ -18,20 +20,26 @@ export interface ItemStats {
   option_counts: Record<string, number>;
   correct_count: number | null;
   answered_user_ids?: string[];
+  /** Group activities (named only): which groups answered. */
+  answered_group_ids?: string[];
 }
 
 export interface ActivityStats {
+  /** Distinct respondents: students, or groups for answer_mode = group. */
   answered_count: number;
+  /** Students, or snapshotted groups for answer_mode = group. */
   roster_count: number;
   items: ItemStats[];
 }
 
 export function computeStats(
-  config: Pick<ActivityConfig, 'items' | 'anonymous' | 'roster_count'>,
+  config: Pick<ActivityConfig, 'items' | 'anonymous' | 'roster_count' | 'answer_mode'>,
   answers: readonly StatAnswer[],
   opts: { includeUsers: boolean },
 ): ActivityStats {
-  const respondents = new Set(answers.map((a) => a.user_id));
+  const keyOf = (a: StatAnswer) => a.respondent_key ?? `u:${a.user_id}`;
+  const group = config.answer_mode === 'group';
+  const respondents = new Set(answers.map(keyOf));
   return {
     answered_count: respondents.size,
     roster_count: config.roster_count,
@@ -49,7 +57,11 @@ export function computeStats(
         answered_count: mine.length,
         option_counts: counts,
         correct_count: hasKey ? mine.filter((a) => a.is_correct === 1).length : null,
-        ...(opts.includeUsers && !config.anonymous ? { answered_user_ids: mine.map((a) => a.user_id) } : {}),
+        ...(opts.includeUsers && !config.anonymous
+          ? group
+            ? { answered_group_ids: mine.map((a) => keyOf(a).slice(2)) }
+            : { answered_user_ids: mine.map((a) => a.user_id) }
+          : {}),
       };
     }),
   };

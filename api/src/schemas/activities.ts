@@ -6,20 +6,37 @@ import { uuid } from './common';
 export const optionInput = z.object({
   label: z.string().trim().min(1, 'activities.validation.optionLabelRequired').max(500, 'activities.validation.optionLabelTooLong'),
   is_correct: z.boolean().default(false),
+  /** T-QST-10: an `option_media` upload of this course. */
+  media_file_id: uuid.nullable().optional(),
 });
 
-export const itemInput = z.object({
-  type: z.enum(['single', 'multi', 'text'], 'activities.validation.itemType'),
-  prompt: z.string().max(POLICY.PROMPT_MAX_CHARS, 'activities.validation.promptTooLong').default(''),
-  max_chars: z.number().int().min(1).max(POLICY.TEXT_ANSWER_MAX_CHARS).optional(),
-  options: z.array(optionInput).max(POLICY.OPTIONS_MAX, 'activities.validation.tooManyOptions').default([]),
-});
-export type ItemInput = z.output<typeof itemInput>;
+/** Item types that take an image answer `{file_id, note}` (T-QST-08, S-LIVE-07). */
+export const IMAGE_ITEM_TYPES = ['text', 'image'] as const;
+
+export const itemInput = z
+  .object({
+    // `image` = image answer item (always requires an image); `text` + require_image is the same answer shape.
+    type: z.enum(['single', 'multi', 'text', 'image'], 'activities.validation.itemType'),
+    prompt: z.string().max(POLICY.PROMPT_MAX_CHARS, 'activities.validation.promptTooLong').default(''),
+    max_chars: z.number().int().min(1).max(POLICY.TEXT_ANSWER_MAX_CHARS).optional(),
+    options: z.array(optionInput).max(POLICY.OPTIONS_MAX, 'activities.validation.tooManyOptions').default([]),
+    /** T-QST-08: the answer must be an uploaded image (+ optional note). Implied by type `image`. */
+    require_image: z.boolean('activities.validation.requireImage').default(false),
+    /** T-QST-10: an `item_media` upload of this course shown with the prompt. */
+    media_file_id: uuid.nullable().optional(),
+  })
+  .superRefine((it, ctx) => {
+    if (it.require_image && !(IMAGE_ITEM_TYPES as readonly string[]).includes(it.type))
+      ctx.addIssue({ code: 'custom', path: ['require_image'], message: 'activities.validation.requireImageType' });
+  });
+export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image'> & { require_image?: boolean | undefined };
 
 const definition = {
   title: z.string().trim().min(1).max(200).optional(),
   folder_id: uuid.nullable().optional(),
   status: z.enum(['draft', 'ready']).default('ready'),
+  /** T-QST-09: one answer per default group (snapshotted at play time, D-14). */
+  answer_mode: z.enum(['individual', 'group'], 'activities.validation.answerMode').default('individual'),
   anonymous: z.boolean().default(false),
   allow_revise: z.boolean().default(false),
   show_names: z.boolean().default(false),
@@ -47,7 +64,11 @@ export const createActivityBody = z
       ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.questionNeedsOneItem' });
   });
 /** Service-level input: `quick` is created only through POST /courses/{cid}/quick. */
-export type CreateActivityInput = Omit<z.output<typeof createActivityBody>, 'kind'> & { kind: 'question' | 'quick' | 'set' };
+export type CreateActivityInput = Omit<z.output<typeof createActivityBody>, 'kind' | 'answer_mode' | 'items'> & {
+  kind: 'question' | 'quick' | 'set';
+  answer_mode?: 'individual' | 'group' | undefined;
+  items: ItemInput[];
+};
 
 /** Full replacement; content fields are only honoured in draft/ready (SDD §11.1). */
 export const updateActivityBody = z.object({
@@ -55,6 +76,7 @@ export const updateActivityBody = z.object({
   title: definition.title,
   folder_id: definition.folder_id,
   status: z.enum(['draft', 'ready']).optional(),
+  answer_mode: z.enum(['individual', 'group'], 'activities.validation.answerMode').optional(),
   anonymous: z.boolean().optional(),
   allow_revise: z.boolean().optional(),
   show_names: z.boolean().optional(),
@@ -91,10 +113,23 @@ export const liveActivityBody = z
 
 export const answerBody = z.object({
   item_id: uuid,
-  answer: z.union([
-    z.object({ options: z.array(uuid).min(1).max(POLICY.OPTIONS_MAX) }).strict(),
-    z.object({ text: z.string().max(POLICY.TEXT_ANSWER_MAX_CHARS * 4) }).strict(),
-  ]),
+  answer: z.union(
+    [
+      z.object({ options: z.array(uuid).min(1).max(POLICY.OPTIONS_MAX) }).strict(),
+      z.object({ text: z.string().max(POLICY.TEXT_ANSWER_MAX_CHARS * 4) }).strict(),
+      // Image answer (T-QST-08, S-LIVE-07): an own committed `answer_image` upload plus an optional note.
+      z
+        .object({
+          file_id: uuid,
+          note: z
+            .string()
+            .max(POLICY.TEXT_ANSWER_MAX_CHARS * 4)
+            .optional(),
+        })
+        .strict(),
+    ],
+    'live.validation.answerShape',
+  ),
   expected_rev: z.number().int().min(0).optional(),
 });
 
@@ -110,6 +145,7 @@ export const quickBody = z
     folder_id: definition.folder_id,
     /** Optional key, e.g. ["B"]; empty = no correct answer. */
     correct: z.array(z.enum(QUICK_LABELS, 'activities.validation.quickLabel')).max(4).default([]),
+    answer_mode: definition.answer_mode,
     anonymous: z.boolean().default(false),
     allow_revise: z.boolean().default(false),
     show_names: z.boolean().default(false),

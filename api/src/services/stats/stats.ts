@@ -38,11 +38,19 @@ export async function statsRowCount(env: Env, courseId: string): Promise<number>
 
 export const isLargeCourse = (rows: number): boolean => rows > POLICY.STATS_SYNC_MAX_ROWS;
 
+/**
+ * A group answer (T-QST-09) counts for every member of the group's D-14 snapshot, not only the sender.
+ * Joined to `responses r`; individual responses (group_id NULL) match no row and keep r.user_id.
+ */
+export const GROUP_EXPAND = `LEFT JOIN activity_group_snapshots s
+               ON r.group_id IS NOT NULL AND s.activity_id = r.activity_id AND s.run_no = r.run_no AND s.group_id = r.group_id`;
+
 const ACTS = (folder: boolean) => `
   acts AS (SELECT id, run_no, folder_id FROM activities
             WHERE course_id = ?1 AND status = 'closed' AND deleted_at IS NULL AND kind <> 'peer' AND anonymous = 0 ${folder ? 'AND folder_id = ?2' : ''}),
   items AS (SELECT i.id FROM activity_items i JOIN acts a ON a.id = i.activity_id),
-  resp AS (SELECT r.user_id, r.is_correct FROM responses r JOIN acts a ON a.id = r.activity_id AND a.run_no = r.run_no)`;
+  resp AS (SELECT COALESCE(s.user_id, r.user_id) AS user_id, r.is_correct FROM responses r JOIN acts a ON a.id = r.activity_id AND a.run_no = r.run_no
+             ${GROUP_EXPAND})`;
 
 /** T-GRD-01: per student, optionally limited to one folder; cursor-paged by seat. */
 export async function studentStats(

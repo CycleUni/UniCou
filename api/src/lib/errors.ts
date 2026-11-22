@@ -103,6 +103,10 @@ export const ERROR_CODES = {
   'live.errKindMismatch': 409,
   /** Review data and reset need a settled (`closed`) run. */
   'live.errNotClosed': 409,
+
+  // M5-B04: group answering
+  /** Group activity and the student is in no group of its D-14 snapshot (SDD §10.4 rule 4). */
+  'live.errNoGroup': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

@@ -218,6 +218,10 @@
       "status": 409
     },
     {
+      "code": "live.errNoGroup",
+      "status": 409
+    },
+    {
       "code": "live.errNotClosed",
       "status": 409
     },

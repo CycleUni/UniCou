@@ -72,11 +72,15 @@ export async function assertActivityExportable(env: Env, courseId: string, activ
 }
 
 async function* activityResult(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
-  const act = await env.DB.prepare(`SELECT run_no, anonymous FROM activities WHERE id = ? AND course_id = ? AND status = 'closed'`)
+  const act = await env.DB.prepare(
+    `SELECT run_no, anonymous, answer_mode FROM activities WHERE id = ? AND course_id = ? AND status = 'closed'`,
+  )
     .bind(activityId, courseId)
-    .first<{ run_no: number; anonymous: number }>();
+    .first<{ run_no: number; anonymous: number; answer_mode: string }>();
   if (act === null) throw new AppError('export.errNotReady');
   const anonymous = act.anonymous === 1;
+  // Group activities (T-QST-09) name the answering group; never for anonymous ones (D-05).
+  const group = act.answer_mode === 'group' && !anonymous;
   const labels = new Map(
     (
       await env.DB.prepare(`SELECT o.id, o.label FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ?`)
@@ -84,12 +88,17 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
         .all<{ id: string; label: string }>()
     ).results.map((o) => [o.id, o.label]),
   );
-  yield [anonymous ? ['題目', '回答', '是否正確', '送出時間'] : ['座號', '學號', '姓名', '題目', '回答', '是否正確', '送出時間']];
+  yield [
+    anonymous
+      ? ['題目', '回答', '是否正確', '送出時間']
+      : [...(group ? ['組別'] : []), '座號', '學號', '姓名', '題目', '回答', '是否正確', '送出時間'],
+  ];
   // Anonymous rows are ordered by response id, never by seat (ordering by seat would leak identity).
   const order = anonymous ? 'r.id' : 'COALESCE(cm.seat_no, 1000000000), r.user_id, i.sort';
   for (let offset = 0; ; offset += BATCH) {
     const { results } = await env.DB.prepare(
-      `SELECT cm.seat_no, cm.student_no, u.display_name, i.prompt, r.answer_json, r.is_correct, r.submitted_at
+      `SELECT cm.seat_no, cm.student_no, u.display_name, i.prompt, r.answer_json, r.is_correct, r.submitted_at,
+              (SELECT s.group_name FROM activity_group_snapshots s WHERE s.activity_id = r.activity_id AND s.run_no = r.run_no AND s.group_id = r.group_id LIMIT 1) AS group_name
          FROM responses r JOIN activity_items i ON i.id = r.item_id JOIN users u ON u.id = r.user_id
          LEFT JOIN course_members cm ON cm.course_id = ? AND cm.user_id = r.user_id
         WHERE r.activity_id = ? AND r.run_no = ? ORDER BY ${order} LIMIT ? OFFSET ?`,
@@ -103,13 +112,19 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
         answer_json: string;
         is_correct: number | null;
         submitted_at: number;
+        group_name: string | null;
       }>();
     yield results.map((r) => {
-      const a = JSON.parse(r.answer_json) as { options?: string[]; text?: string };
-      const answer = a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、');
+      const a = JSON.parse(r.answer_json) as { options?: string[]; text?: string; file_id?: string; note?: string };
+      const answer =
+        a.file_id !== undefined
+          ? `[圖片]${a.note ? ` ${a.note}` : ''}` // image answer (T-QST-08): the file itself is viewed in the app
+          : (a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、'));
       const correct = r.is_correct === null ? '' : r.is_correct === 1 ? '正確' : '錯誤';
       const at = new Date(r.submitted_at + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
-      return anonymous ? [r.prompt, answer, correct, at] : [r.seat_no, r.student_no, r.display_name, r.prompt, answer, correct, at];
+      return anonymous
+        ? [r.prompt, answer, correct, at]
+        : [...(group ? [r.group_name] : []), r.seat_no, r.student_no, r.display_name, r.prompt, answer, correct, at];
     });
     if (results.length < BATCH) break;
   }

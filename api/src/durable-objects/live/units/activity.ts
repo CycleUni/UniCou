@@ -6,10 +6,21 @@
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, UnitAdapter } from './adapter';
 
+/** One snapshotted default group (D-14): who may answer for `g:<id>`. */
+export interface LiveGroup {
+  id: string;
+  name: string;
+  user_ids: string[];
+}
+
 export interface ActivityConfig {
   course_id: string;
   title: string;
   kind: 'question' | 'quick' | 'set';
+  /** T-QST-09. Optional so configs stored before M5-B04 still parse (absent = individual). */
+  answer_mode?: 'individual' | 'group';
+  /** Group snapshot of this run (answer_mode = group only). */
+  groups?: LiveGroup[];
   anonymous: boolean;
   allow_revise: boolean;
   revealed: boolean;
@@ -19,10 +30,14 @@ export interface ActivityConfig {
   roster_count: number;
   items: {
     id: string;
-    type: 'single' | 'multi' | 'text';
+    type: 'single' | 'multi' | 'text' | 'image';
     prompt: string;
     max_chars: number;
-    options: { id: string; label: string; is_correct: boolean }[];
+    /** T-QST-08 (implied by type `image`). */
+    require_image?: boolean;
+    /** T-QST-10. */
+    media_file_id?: string | null;
+    options: { id: string; label: string; is_correct: boolean; media_file_id?: string | null }[];
   }[];
 }
 
@@ -40,8 +55,11 @@ export function activityOpenStmts(
     durationSec: number | null;
     reopen: boolean;
     courseId: string;
+    /** Group snapshot to persist on a first play of this run (D-14); a re-open keeps the stored one. */
+    groups?: readonly LiveGroup[] | undefined;
   },
 ): D1PreparedStatement[] {
+  const snapshot = (f.groups ?? []).flatMap((g) => g.user_ids.map((u) => ({ g: g.id, n: g.name, u })));
   return [
     db
       .prepare(
@@ -51,6 +69,18 @@ export function activityOpenStmts(
           WHERE id = ?8 AND run_no = ?9 AND deleted_at IS NULL AND status IN (${f.reopen ? "'closed'" : "'ready'"})`,
       )
       .bind(f.t, f.endsAt, f.hardCloseAt, f.classSessionId, f.folderId, Number(f.allowRevise), f.durationSec, f.id, f.runNo),
+    // D-14: the group snapshot lands in the same transaction as the open, and only if the open applied.
+    ...(!f.reopen && snapshot.length > 0
+      ? [
+          db
+            .prepare(
+              `INSERT OR IGNORE INTO activity_group_snapshots (activity_id, run_no, group_id, group_name, user_id)
+               SELECT ?1, ?2, json_extract(j.value, '$.g'), json_extract(j.value, '$.n'), json_extract(j.value, '$.u') FROM json_each(?3) AS j
+                WHERE EXISTS (SELECT 1 FROM activities WHERE id = ?1 AND run_no = ?2 AND status = 'open' AND status_changed_at = ?4)`,
+            )
+            .bind(f.id, f.runNo, JSON.stringify(snapshot), f.t),
+        ]
+      : []),
     // Re-opening changes what the course statistics may include (SDD §10.3.7).
     ...(f.reopen
       ? [
@@ -123,7 +153,7 @@ function responsesStmt(db: D1Database, unit: UnitRow, rows: readonly AnswerRow[]
          FROM json_each(?3) AS j WHERE true
        ON CONFLICT (item_id, run_no, respondent_key) DO UPDATE SET
          answer_json = excluded.answer_json, is_correct = excluded.is_correct, submitted_at = excluded.submitted_at, rev = excluded.rev,
-         score = NULL, graded_by = NULL, graded_at = NULL
+         user_id = excluded.user_id, group_id = excluded.group_id, score = NULL, graded_by = NULL, graded_at = NULL
        WHERE excluded.rev > responses.rev`,
     )
     .bind(

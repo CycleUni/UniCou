@@ -17,7 +17,7 @@ import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
-import { acceptAnswer, type Answer } from './policies/acceptAnswer';
+import { acceptAnswer, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
@@ -26,7 +26,7 @@ import { wsAllow, type WindowState } from './policies/wsRate';
 import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } from './store';
 import { statusRank, type UnitAdapter } from './units/adapter';
-import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig } from './units/activity';
+import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { DRAW_EVENT, personalizeDraw, runDraw, type DrawInput, type DrawResult } from './units/draw';
 
@@ -116,6 +116,8 @@ export interface SubmitAnswerInput {
   answer: Answer;
   idemKey: string;
   bodyHash: string;
+  /** Image answers: ids the Worker verified as the actor's committed answer_image uploads (SDD §13.1). */
+  usableFileIds?: string[];
 }
 
 export interface SubmitResult {
@@ -124,6 +126,8 @@ export interface SubmitResult {
   accepted_at: number;
   ends_at: number | null;
   revise_allowed: boolean;
+  /** The group answered for (answer_mode = group), else null. */
+  group_id: string | null;
   replayed: boolean;
 }
 
@@ -135,6 +139,7 @@ export interface SubmitSetInput {
   answers: { itemId: string; answer: Answer }[];
   idemKey: string;
   bodyHash: string;
+  usableFileIds?: string[];
 }
 
 export interface SubmitSetResult {
@@ -143,6 +148,7 @@ export interface SubmitSetResult {
   accepted_at: number;
   ends_at: number | null;
   revise_allowed: boolean;
+  group_id: string | null;
   answers: { item_id: string; response_id: string; rev: number }[];
   replayed: boolean;
 }
@@ -177,13 +183,17 @@ export interface SnapshotActivity {
   phase: string;
   title: string;
   kind: ActivityConfig['kind'];
+  answer_mode: 'individual' | 'group';
   anonymous: boolean;
   allow_revise: boolean;
   revealed: boolean;
   opened_at: number;
   ends_at: number | null;
   items: PublicItem[];
+  /** Students: own answers, or the group's answers for answer_mode = group (S-LIVE-08). */
   mine?: { item_id: string; rev: number }[];
+  /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
+  group?: { group_id: string; group_name: string } | null;
   answered_count?: number;
 }
 
@@ -198,7 +208,9 @@ interface PublicItem {
   type: string;
   prompt: string;
   max_chars: number;
-  options: { id: string; label: string; is_correct?: boolean }[];
+  require_image: boolean;
+  media_file_id: string | null;
+  options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
 }
 
 const LIVE_KINDS = ['open', 'closing', 'flushing', 'flush_failed'];
@@ -223,8 +235,27 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     type: i.type,
     prompt: i.prompt,
     max_chars: i.max_chars,
-    options: i.options.map((o) => ({ id: o.id, label: o.label, ...(withCorrect ? { is_correct: o.is_correct } : {}) })),
+    require_image: i.type === 'image' || i.require_image === true,
+    media_file_id: i.media_file_id ?? null,
+    options: i.options.map((o) => ({
+      id: o.id,
+      label: o.label,
+      media_file_id: o.media_file_id ?? null,
+      ...(withCorrect ? { is_correct: o.is_correct } : {}),
+    })),
   }));
+}
+
+const answerModeOf = (c: ActivityConfig): 'individual' | 'group' => c.answer_mode ?? 'individual';
+
+/** Users who share a respondent key: the group's snapshotted members, or the user alone. */
+function membersOf(c: ActivityConfig, who: Respondent, userId: string): string[] {
+  if (who.groupId === null) return [userId];
+  return c.groups?.find((g) => g.id === who.groupId)?.user_ids ?? [userId];
+}
+
+function groupOf(c: ActivityConfig, userId: string): LiveGroup | null {
+  return answerModeOf(c) === 'group' ? ((c.groups ?? []).find((g) => g.user_ids.includes(userId)) ?? null) : null;
 }
 
 export class CourseLive extends DurableObject<Env> {
@@ -617,6 +648,7 @@ export class CourseLive extends DurableObject<Env> {
           durationSec: input.config.duration_sec,
           reopen: input.reopen,
           courseId: input.courseId,
+          groups: answerModeOf(input.config) === 'group' ? input.config.groups : undefined,
         }),
       );
       if ((res?.meta.changes ?? 0) !== 1) {
@@ -638,6 +670,7 @@ export class CourseLive extends DurableObject<Env> {
         run_no: input.runNo,
         title: c.title,
         kind: c.kind,
+        answer_mode: answerModeOf(c),
         anonymous: c.anonymous,
         allow_revise: c.allow_revise,
         revealed: c.revealed,
@@ -718,8 +751,9 @@ export class CourseLive extends DurableObject<Env> {
     if (u === null || u.kind !== 'activity') return fail('live.errClosed');
     const c = actCfg(u);
     if (c.kind === 'set') return fail('live.errKindMismatch'); // sets are submitted whole (submitSet)
-    const rk = `u:${input.actor.userId}`;
-    const existing = this.store.answer(input.itemId, u.run_no, rk);
+    const who = respondentOf(c, input.actor.userId);
+    const rk = who?.key ?? `u:${input.actor.userId}`;
+    const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
     const verdict = acceptAnswer({
       phase: u.phase,
       now: t,
@@ -730,9 +764,16 @@ export class CourseLive extends DurableObject<Env> {
       itemId: input.itemId,
       answer: input.answer,
       alreadyAnswered: existing !== null,
+      noGroup: who === null,
+      usableFiles: new Set(input.usableFileIds ?? []),
     });
-    if (!verdict.ok)
-      return fail(verdict.code, verdict.field ? { fields: { [verdict.field]: 'live.validation.invalidAnswer' } } : undefined);
+    if (!verdict.ok || who === null) {
+      if (verdict.ok) return fail('live.errNoGroup');
+      return fail(
+        verdict.code,
+        verdict.field ? { fields: { [verdict.field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined,
+      );
+    }
     const sub = this.store.submission(u.unit_id, u.run_no, rk);
     const subId = sub?.id ?? uuidv7();
     const responseId = existing?.id ?? uuidv7();
@@ -743,6 +784,7 @@ export class CourseLive extends DurableObject<Env> {
       accepted_at: t,
       ends_at: u.ends_at,
       revise_allowed: c.allow_revise,
+      group_id: who.groupId,
       replayed: false,
     };
     this.ctx.storage.transactionSync(() => {
@@ -753,7 +795,7 @@ export class CourseLive extends DurableObject<Env> {
         id: subId,
         lseq: this.store.next('lseq'),
         user_id: input.actor.userId,
-        group_id: null,
+        group_id: who.groupId,
         status: 'submitted',
         started_at: sub?.started_at ?? t,
         submitted_at: t,
@@ -768,7 +810,7 @@ export class CourseLive extends DurableObject<Env> {
         submission_id: subId,
         lseq: this.store.next('lseq'),
         user_id: input.actor.userId,
-        group_id: null,
+        group_id: who.groupId,
         answer_json: verdict.answerJson,
         is_correct: verdict.isCorrect,
         submitted_at: t,
@@ -779,7 +821,13 @@ export class CourseLive extends DurableObject<Env> {
       if (this.store.meta(`stats_due:${u.unit_id}`) === null)
         this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
     });
-    this.push('answer.accepted', { activity_id: u.unit_id, item_id: input.itemId, rev }, `user:${input.actor.userId}`);
+    // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08).
+    for (const uid of membersOf(c, who, input.actor.userId))
+      this.push(
+        'answer.accepted',
+        { activity_id: u.unit_id, item_id: input.itemId, rev, ...(who.groupId !== null ? { group_id: who.groupId } : {}) },
+        `user:${uid}`,
+      );
     // Await: the stats alarm must be durable before we acknowledge the answer.
     await this.scheduleAlarm();
     return ok(result);
@@ -803,8 +851,10 @@ export class CourseLive extends DurableObject<Env> {
     if (u === null || u.kind !== 'activity') return fail('live.errClosed');
     const c = actCfg(u);
     if (c.kind !== 'set') return fail('live.errKindMismatch');
-    const rk = `u:${input.actor.userId}`;
-    const sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const who = respondentOf(c, input.actor.userId);
+    const rk = who?.key ?? `u:${input.actor.userId}`;
+    const sub = who === null ? null : this.store.submission(u.unit_id, u.run_no, rk);
+    const usableFiles = new Set(input.usableFileIds ?? []);
     const accepted: { itemId: string; answerJson: string; isCorrect: number | null; existing: AnswerRow | null }[] = [];
     for (const [i, a] of input.answers.entries()) {
       const verdict = acceptAnswer({
@@ -817,13 +867,16 @@ export class CourseLive extends DurableObject<Env> {
         itemId: a.itemId,
         answer: a.answer,
         alreadyAnswered: sub !== null,
+        noGroup: who === null,
+        usableFiles,
       });
       if (!verdict.ok) {
         const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
-        return fail(verdict.code, field ? { fields: { [field]: 'live.validation.invalidAnswer' } } : undefined);
+        return fail(verdict.code, field ? { fields: { [field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined);
       }
       accepted.push({ itemId: a.itemId, ...verdict, existing: this.store.answer(a.itemId, u.run_no, rk) });
     }
+    if (who === null) return fail('live.errNoGroup');
     const subId = sub?.id ?? uuidv7();
     const subRev = (sub?.rev ?? 0) + 1;
     const answers = accepted.map((a) => ({ item_id: a.itemId, response_id: a.existing?.id ?? uuidv7(), rev: (a.existing?.rev ?? 0) + 1 }));
@@ -833,6 +886,7 @@ export class CourseLive extends DurableObject<Env> {
       accepted_at: t,
       ends_at: u.ends_at,
       revise_allowed: c.allow_revise,
+      group_id: who.groupId,
       answers,
       replayed: false,
     };
@@ -844,7 +898,7 @@ export class CourseLive extends DurableObject<Env> {
         id: subId,
         lseq: this.store.next('lseq'),
         user_id: input.actor.userId,
-        group_id: null,
+        group_id: who.groupId,
         status: 'submitted',
         started_at: sub?.started_at ?? t,
         submitted_at: t,
@@ -862,7 +916,7 @@ export class CourseLive extends DurableObject<Env> {
           submission_id: subId,
           lseq: this.store.next('lseq'),
           user_id: input.actor.userId,
-          group_id: null,
+          group_id: who.groupId,
           answer_json: a.answerJson,
           is_correct: a.isCorrect,
           submitted_at: t,
@@ -873,7 +927,12 @@ export class CourseLive extends DurableObject<Env> {
       if (this.store.meta(`stats_due:${u.unit_id}`) === null)
         this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
     });
-    this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
+    for (const uid of membersOf(c, who, input.actor.userId))
+      this.push(
+        'submission.accepted',
+        { activity_id: u.unit_id, submission_id: subId, rev: subRev, ...(who.groupId !== null ? { group_id: who.groupId } : {}) },
+        `user:${uid}`,
+      );
     await this.scheduleAlarm();
     return ok(result);
   }
@@ -939,15 +998,21 @@ export class CourseLive extends DurableObject<Env> {
         view: 'stats',
         stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), { includeUsers: input.includeUsers ?? false }),
       });
-    if (input.view === 'mine')
+    if (input.view === 'mine') {
+      // Group activities: the group's answers, whoever of its members sent them (S-LIVE-08).
+      const who = respondentOf(actCfg(u), input.userId ?? '');
       return ok({
         ...base,
         view: 'mine',
-        answers: this.store
-          .answers(u.unit_id, u.run_no)
-          .filter((a) => a.user_id === input.userId)
-          .map(toLiveAnswer),
+        answers:
+          who === null
+            ? []
+            : this.store
+                .answers(u.unit_id, u.run_no)
+                .filter((a) => a.respondent_key === who.key)
+                .map(toLiveAnswer),
       });
+    }
     return ok({
       ...base,
       view: 'responses',
@@ -1001,12 +1066,15 @@ export class CourseLive extends DurableObject<Env> {
       .map((u): SnapshotActivity => {
         const c = actCfg(u);
         const answers = this.store.answers(u.unit_id, u.run_no);
+        const who = respondentOf(c, actor.userId);
+        const group = groupOf(c, actor.userId);
         return {
           activity_id: u.unit_id,
           run_no: u.run_no,
           phase: u.phase,
           title: c.title,
           kind: c.kind,
+          answer_mode: answerModeOf(c),
           anonymous: c.anonymous,
           allow_revise: c.allow_revise,
           revealed: c.revealed,
@@ -1014,8 +1082,11 @@ export class CourseLive extends DurableObject<Env> {
           ends_at: u.ends_at,
           items: publicItems(c, staff || c.revealed),
           ...(staff
-            ? { answered_count: new Set(answers.map((a) => a.user_id)).size }
-            : { mine: answers.filter((a) => a.user_id === actor.userId).map((a) => ({ item_id: a.item_id, rev: a.rev })) }),
+            ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }
+            : {
+                mine: answers.filter((a) => a.respondent_key === who?.key).map((a) => ({ item_id: a.item_id, rev: a.rev })),
+                ...(answerModeOf(c) === 'group' ? { group: group ? { group_id: group.id, group_name: group.name } : null } : {}),
+              }),
         };
       });
     return ok({ server_now: clockNow(), attendance, activities });
@@ -1256,12 +1327,23 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private async adoptActivity(unitId: string): Promise<UnitRow | null> {
-    const [a, items, opts] = await this.db.batch([
+    const [a, items, opts, snap] = await this.db.batch([
       this.db.prepare(`SELECT * FROM activities WHERE id = ? AND course_id = ?`).bind(unitId, this.courseId()),
-      this.db.prepare(`SELECT id, type, prompt, max_chars FROM activity_items WHERE activity_id = ? ORDER BY sort, id`).bind(unitId),
       this.db
         .prepare(
-          `SELECT o.id, o.item_id, o.label, o.is_correct FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
+          `SELECT id, type, prompt, max_chars, require_image, media_file_id FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
+        )
+        .bind(unitId),
+      this.db
+        .prepare(
+          `SELECT o.id, o.item_id, o.label, o.is_correct, o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
+        )
+        .bind(unitId),
+      // D-14 snapshot of the current run (empty for individual activities).
+      this.db
+        .prepare(
+          `SELECT s.group_id, s.group_name, s.user_id FROM activity_group_snapshots s JOIN activities a ON a.id = s.activity_id AND a.run_no = s.run_no
+            WHERE s.activity_id = ? ORDER BY s.group_id, s.user_id`,
         )
         .bind(unitId),
     ]);
@@ -1270,6 +1352,7 @@ export class CourseLive extends DurableObject<Env> {
           status: string;
           title: string;
           kind: 'question' | 'quick' | 'set';
+          answer_mode: 'individual' | 'group';
           anonymous: number;
           allow_revise: number;
           revealed: number;
@@ -1284,24 +1367,49 @@ export class CourseLive extends DurableObject<Env> {
         }
       | undefined;
     if (row === undefined || !LIVE_KINDS.includes(row.status) || row.opened_at === null || row.hard_close_at === null) return null;
-    const options = (opts?.results ?? []) as { id: string; item_id: string; label: string; is_correct: number }[];
+    const options = (opts?.results ?? []) as {
+      id: string;
+      item_id: string;
+      label: string;
+      is_correct: number;
+      media_file_id: string | null;
+    }[];
+    const groups = new Map<string, LiveGroup>();
+    for (const m of (snap?.results ?? []) as { group_id: string; group_name: string; user_id: string }[]) {
+      const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
+      g.user_ids.push(m.user_id);
+      groups.set(m.group_id, g);
+    }
+    const group = row.answer_mode === 'group';
     const config: ActivityConfig = {
       course_id: this.courseId(),
       title: row.title,
       kind: row.kind,
+      answer_mode: group ? 'group' : 'individual',
+      ...(group ? { groups: [...groups.values()] } : {}),
       anonymous: row.anonymous === 1,
       allow_revise: row.allow_revise === 1,
       revealed: row.revealed === 1,
       show_names: row.show_names === 1,
       duration_sec: row.duration_sec,
       class_session_id: row.class_session_id,
-      roster_count: 0,
-      items: ((items?.results ?? []) as { id: string; type: 'single' | 'multi' | 'text'; prompt: string; max_chars: number }[]).map(
-        (i) => ({
-          ...i,
-          options: options.filter((o) => o.item_id === i.id).map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
-        }),
-      ),
+      roster_count: group ? groups.size : 0,
+      items: (
+        (items?.results ?? []) as {
+          id: string;
+          type: 'single' | 'multi' | 'text' | 'image';
+          prompt: string;
+          max_chars: number;
+          require_image: number;
+          media_file_id: string | null;
+        }[]
+      ).map((i) => ({
+        ...i,
+        require_image: i.require_image === 1,
+        options: options
+          .filter((o) => o.item_id === i.id)
+          .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
+      })),
     };
     const t = clockNow();
     return {

@@ -7,16 +7,27 @@ import type { Env } from '../../env';
 import type { ActivityLiveState, LiveAnswer, SubmitResult } from '../../durable-objects/live/CourseLive';
 import { computeStats, type ActivityStats, type StatAnswer } from '../../durable-objects/live/policies/stats';
 import type { Actor } from '../../durable-objects/live/protocol';
-import type { ActivityConfig } from '../../durable-objects/live/units/activity';
+import type { Answer } from '../../durable-objects/live/policies/acceptAnswer';
+import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
 import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { ensureClassSession } from '../attendance/attendance';
+import { downloadUrlFor } from '../files/uploads';
 import { liveStub, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
-import { isLive, isSettling, loadActivity, readinessErrors, type FullActivity } from './activities';
+import {
+  isLive,
+  isSettling,
+  itemsAsInput,
+  loadActivity,
+  readinessErrors,
+  snapshotGroupOf,
+  snapshotGroups,
+  type FullActivity,
+} from './activities';
 
 function taipeiDate(ms: number): string {
   return new Date(ms + 8 * 3_600_000).toISOString().slice(0, 10);
@@ -51,30 +62,61 @@ async function rosterCount(env: Env, courseId: string): Promise<number> {
   return r?.n ?? 0;
 }
 
+/**
+ * Groups a group activity is played with (D-14): a first play of a run snapshots the course's current
+ * default groups (non-empty, active students only); a re-open of the same run reuses the stored snapshot.
+ */
+async function groupsForPlay(env: Env, a: FullActivity): Promise<LiveGroup[]> {
+  const r = a.row;
+  if (r.status === 'closed') return snapshotGroups(env, r.id, r.run_no);
+  const { results } = await env.DB.prepare(
+    `SELECT g.id AS group_id, g.name AS group_name, gm.user_id FROM groups g
+       JOIN group_members gm ON gm.group_id = g.id
+       JOIN course_members cm ON cm.course_id = g.course_id AND cm.user_id = gm.user_id AND cm.course_role = 'student' AND cm.status = 'active'
+      WHERE g.course_id = ? AND g.deleted_at IS NULL ORDER BY g.sort, g.id, gm.user_id`,
+  )
+    .bind(r.course_id)
+    .all<{ group_id: string; group_name: string; user_id: string }>();
+  const groups = new Map<string, LiveGroup>();
+  for (const m of results) {
+    const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
+    g.user_ids.push(m.user_id);
+    groups.set(m.group_id, g);
+  }
+  return [...groups.values()];
+}
+
 function configOf(
   a: FullActivity,
   over: { duration_sec?: number | null | undefined; allow_revise?: boolean | undefined },
   classSessionId: string,
   roster: number,
+  groups: LiveGroup[] = [],
 ): ActivityConfig {
   const r = a.row;
+  const group = r.answer_mode === 'group';
   return {
     course_id: r.course_id,
     title: r.title,
     kind: r.kind === 'quick' || r.kind === 'set' ? r.kind : 'question',
+    answer_mode: group ? 'group' : 'individual',
+    ...(group ? { groups } : {}),
     anonymous: r.anonymous === 1,
     allow_revise: over.allow_revise ?? r.allow_revise === 1,
     revealed: r.revealed === 1,
     show_names: r.show_names === 1,
     duration_sec: over.duration_sec !== undefined ? over.duration_sec : r.duration_sec,
     class_session_id: classSessionId,
-    roster_count: roster,
+    // Group activities count groups, not students (T-QST-09).
+    roster_count: group ? groups.length : roster,
     items: a.items.map((i) => ({
       id: i.id,
-      type: i.type as 'single' | 'multi' | 'text',
+      type: i.type,
       prompt: i.prompt,
       max_chars: i.max_chars,
-      options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
+      require_image: i.type === 'image' || i.require_image === 1,
+      media_file_id: i.media_file_id,
+      options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
     })),
   };
 }
@@ -104,16 +146,12 @@ export async function openActivity(
       };
   }
   if (r.status !== 'ready' && r.status !== 'closed' && r.status !== 'open') throw new AppError('live.errNotOpenable');
-  const errs = readinessErrors(
-    a.items.map((i) => ({
-      type: i.type as 'single' | 'multi' | 'text',
-      prompt: i.prompt,
-      max_chars: i.max_chars,
-      options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1 })),
-    })),
-    { promptOptional: r.kind === 'quick' },
-  );
+  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick' });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
+  const groups = r.answer_mode === 'group' ? await groupsForPlay(env, a) : [];
+  // A group activity without any (non-empty) group could never be answered.
+  if (r.answer_mode === 'group' && groups.length === 0)
+    throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
   const [classSessionId, folderId, roster] = await Promise.all([
     ensureClassSession(env, r.course_id),
     r.folder_id ? Promise.resolve(r.folder_id) : ensureDateFolder(env, r.course_id),
@@ -125,7 +163,7 @@ export async function openActivity(
       activityId: id,
       runNo: r.run_no,
       reopen: r.status === 'closed',
-      config: configOf(a, input, classSessionId, roster),
+      config: configOf(a, input, classSessionId, roster, groups),
       folderId,
     }),
   );
@@ -206,12 +244,27 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
   return { class_session_id: cur.id, closed: res.closed };
 }
 
-// ── answers (S-LIVE-02～05) ─────────────────────────────
+// ── answers (S-LIVE-02～08) ─────────────────────────────
+/**
+ * Image answers (S-LIVE-07, SDD §13.1): of the referenced file ids, those that are the actor's own
+ * committed `answer_image` uploads in this course. The DO rejects any other id (acceptAnswer rule 6).
+ */
+export async function usableAnswerFiles(env: Env, courseId: string, userId: string, answers: readonly Answer[]): Promise<string[]> {
+  const ids = [...new Set(answers.flatMap((a) => ('file_id' in a ? [a.file_id] : [])))];
+  if (ids.length === 0) return [];
+  const { results } = await env.DB.prepare(
+    `SELECT id FROM files WHERE id IN (SELECT value FROM json_each(?)) AND owner_id = ? AND course_id = ? AND purpose = 'answer_image' AND status = 'committed'`,
+  )
+    .bind(JSON.stringify(ids), userId, courseId)
+    .all<{ id: string }>();
+  return results.map((r) => r.id);
+}
+
 export async function submitAnswer(
   env: Env,
   id: string,
   actor: Actor,
-  input: { item_id: string; answer: { options: string[] } | { text: string } },
+  input: { item_id: string; answer: Answer },
   idemKey: string,
 ): Promise<SubmitResult> {
   const courseId = (
@@ -228,14 +281,23 @@ export async function submitAnswer(
       answer: input.answer,
       idemKey,
       bodyHash,
+      usableFileIds: await usableAnswerFiles(env, courseId, actor.userId, [input.answer]),
     }),
   );
+}
+
+/** Answer JSON for API output; image answers carry a 5-minute `file_url` for the viewer (SDD §13.3). */
+async function answerOut(env: Env, viewerId: string, answerJson: string): Promise<unknown> {
+  const a = JSON.parse(answerJson) as { file_id?: string };
+  if (typeof a.file_id !== 'string') return a;
+  return { ...a, file_url: (await downloadUrlFor(env, viewerId, a.file_id)).url };
 }
 
 // ── reads (SDD §10.6) ───────────────────────────────────
 type Source = 'live' | 'd1' | 'none';
 
 async function d1Answers(env: Env, id: string, runNo: number): Promise<(StatAnswer & LiveAnswer)[]> {
+  // respondent_key is selected so groups count once (T-QST-09).
   const { results } = await env.DB.prepare(
     `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev FROM responses WHERE activity_id = ? AND run_no = ? ORDER BY submitted_at, id`,
   )
@@ -245,7 +307,21 @@ async function d1Answers(env: Env, id: string, runNo: number): Promise<(StatAnsw
 }
 
 function statsConfig(a: FullActivity, roster: number) {
-  return { anonymous: a.row.anonymous === 1, roster_count: roster, items: configOf(a, {}, '', roster).items };
+  return {
+    anonymous: a.row.anonymous === 1,
+    answer_mode: a.row.answer_mode,
+    roster_count: roster,
+    items: configOf(a, {}, '', roster).items,
+  };
+}
+
+/** Denominator of the D1 stats: active students, or the run's snapshotted groups. */
+async function respondentPool(env: Env, a: FullActivity): Promise<number> {
+  if (a.row.answer_mode !== 'group') return rosterCount(env, a.row.course_id);
+  const r = await env.DB.prepare(`SELECT COUNT(DISTINCT group_id) AS n FROM activity_group_snapshots WHERE activity_id = ? AND run_no = ?`)
+    .bind(a.row.id, a.row.run_no)
+    .first<{ n: number }>();
+  return r?.n ?? 0;
 }
 
 export async function activityStats(
@@ -264,7 +340,7 @@ export async function activityStats(
     console.error(JSON.stringify({ level: 'error', msg: 'live.statusLag', activity_id: id, d1_status: r.status }));
   }
   if (r.status === 'draft' || r.status === 'ready') return { source: 'none', phase: r.status, stats: null };
-  const roster = await rosterCount(env, r.course_id);
+  const roster = await respondentPool(env, a);
   return {
     source: 'd1',
     phase: r.status,
@@ -280,6 +356,7 @@ export async function activityResponses(
   env: Env,
   id: string,
   q: { item?: string | undefined; cursor?: Cursor | undefined; limit: number; view: 'console' | 'projector' },
+  viewerId = '',
 ) {
   const a = await loadActivity(env, id);
   const r = a.row;
@@ -324,22 +401,32 @@ export async function activityResponses(
       .all<{ id: string; display_name: string }>();
     for (const u of results) names.set(u.id, u.display_name);
   }
+  // Group activities (T-QST-09): which group answered — never for anonymous ones (D-05).
+  const group = r.answer_mode === 'group';
+  const groupNames = new Map<string, string>();
+  if (group && !anonymous && page.length > 0) for (const g of await snapshotGroups(env, id, r.run_no)) groupNames.set(g.id, g.name);
   const last = page.at(-1);
   return {
     source,
     phase: r.status,
     anonymous,
-    results: page.map((p) => ({
-      response_id: p.id,
-      item_id: p.item_id,
-      answer: JSON.parse(p.answer_json) as unknown,
-      is_correct: p.is_correct === null ? null : p.is_correct === 1,
-      submitted_at: p.submitted_at,
-      rev: p.rev,
-      // Serialisation-layer de-identification (SDD §7 #37): no user id or name for anonymous items.
-      ...(anonymous ? {} : { user_id: p.user_id }),
-      ...(hideNames ? {} : { display_name: names.get(p.user_id) ?? null }),
-    })),
+    answer_mode: r.answer_mode,
+    results: await Promise.all(
+      page.map(async (p) => ({
+        response_id: p.id,
+        item_id: p.item_id,
+        answer: await answerOut(env, viewerId, p.answer_json),
+        is_correct: p.is_correct === null ? null : p.is_correct === 1,
+        submitted_at: p.submitted_at,
+        rev: p.rev,
+        // Serialisation-layer de-identification (SDD §7 #37): no user id or name for anonymous items.
+        ...(anonymous ? {} : { user_id: p.user_id }),
+        ...(hideNames ? {} : { display_name: names.get(p.user_id) ?? null }),
+        ...(group && !anonymous
+          ? { group_id: p.group_id, group_name: p.group_id === null ? null : (groupNames.get(p.group_id) ?? null) }
+          : {}),
+      })),
+    ),
     next_cursor: more && last ? encodeCursor({ k: last.submitted_at, id: last.id }) : null,
   };
 }
@@ -356,11 +443,15 @@ export async function myResponse(env: Env, id: string, userId: string) {
       source = 'live';
     }
   }
+  // Group activities: the group's answer, whoever sent it (S-LIVE-08); no group in the snapshot → nothing.
+  const group =
+    r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? await snapshotGroupOf(env, id, r.run_no, userId) : null;
   if (source === 'none' && r.status === 'closed') {
+    const rk = r.answer_mode === 'group' ? (group === null ? null : `g:${group.group_id}`) : `u:${userId}`;
     const { results } = await env.DB.prepare(
-      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev FROM responses WHERE activity_id = ? AND run_no = ? AND user_id = ?`,
+      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev FROM responses WHERE activity_id = ? AND run_no = ? AND respondent_key = ?`,
     )
-      .bind(id, r.run_no, userId)
+      .bind(id, r.run_no, rk)
       .all<LiveAnswer>();
     rows = results;
     source = 'd1';
@@ -370,13 +461,19 @@ export async function myResponse(env: Env, id: string, userId: string) {
     source,
     phase: r.status,
     run_no: r.run_no,
-    results: rows.map((p) => ({
-      response_id: p.id,
-      item_id: p.item_id,
-      answer: JSON.parse(p.answer_json) as unknown,
-      rev: p.rev,
-      submitted_at: p.submitted_at,
-      ...(revealed ? { is_correct: p.is_correct === null ? null : p.is_correct === 1 } : {}),
-    })),
+    answer_mode: r.answer_mode,
+    ...(r.answer_mode === 'group' ? { group } : {}),
+    results: await Promise.all(
+      rows.map(async (p) => ({
+        response_id: p.id,
+        item_id: p.item_id,
+        answer: await answerOut(env, userId, p.answer_json),
+        rev: p.rev,
+        submitted_at: p.submitted_at,
+        // Only whether *this* student sent it — never who else did (D-05 holds for anonymous groups).
+        submitted_by_me: p.user_id === userId,
+        ...(revealed ? { is_correct: p.is_correct === null ? null : p.is_correct === 1 } : {}),
+      })),
+    ),
   };
 }

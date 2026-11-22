@@ -25,7 +25,7 @@ export interface ActivityRow {
   kind: 'question' | 'quick' | 'set' | 'exam' | 'peer';
   title: string;
   status: 'draft' | 'ready' | 'scheduled' | 'open' | 'closing' | 'flushing' | 'flush_failed' | 'closed';
-  answer_mode: string;
+  answer_mode: 'individual' | 'group';
   anonymous: number;
   allow_revise: number;
   revealed: number;
@@ -54,6 +54,8 @@ export interface ItemRow {
   type: 'single' | 'multi' | 'text' | 'image';
   prompt: string;
   max_chars: number;
+  require_image: number;
+  media_file_id: string | null;
 }
 
 export interface OptionRow {
@@ -62,6 +64,7 @@ export interface OptionRow {
   sort: number;
   label: string;
   is_correct: number;
+  media_file_id: string | null;
 }
 
 export interface FullActivity {
@@ -77,10 +80,10 @@ export async function loadActivity(env: Env, id: string): Promise<FullActivity> 
   const [a, items, opts] = await env.DB.batch([
     env.DB.prepare(`SELECT * FROM activities WHERE id = ? AND deleted_at IS NULL`).bind(id),
     env.DB.prepare(
-      `SELECT id, activity_id, sort, type, prompt, max_chars FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
+      `SELECT id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
     ).bind(id),
     env.DB.prepare(
-      `SELECT o.id, o.item_id, o.sort, o.label, o.is_correct FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
+      `SELECT o.id, o.item_id, o.sort, o.label, o.is_correct, o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
     ).bind(id),
   ]);
   const row = (a?.results[0] as ActivityRow | undefined) ?? null;
@@ -89,8 +92,20 @@ export async function loadActivity(env: Env, id: string): Promise<FullActivity> 
   return { row, items: ((items?.results ?? []) as ItemRow[]).map((i) => ({ ...i, options: options.filter((o) => o.item_id === i.id) })) };
 }
 
+/** Items back in input form (duplicate, readiness). */
+export function itemsAsInput(a: FullActivity): ItemInput[] {
+  return a.items.map((i) => ({
+    type: i.type,
+    prompt: i.prompt,
+    max_chars: i.max_chars,
+    require_image: i.require_image === 1,
+    media_file_id: i.media_file_id,
+    options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
+  }));
+}
+
 /** Staff see everything; students never see correct answers before `revealed` (S-LIVE, T-LIVE-07). */
-export function toActivityJson(a: FullActivity, view: 'staff' | 'student') {
+export function toActivityJson(a: FullActivity, view: 'staff' | 'student', extra: { myGroup?: MyGroup | null } = {}) {
   const r = a.row;
   const showCorrect = view === 'staff' || r.revealed === 1;
   return {
@@ -100,6 +115,8 @@ export function toActivityJson(a: FullActivity, view: 'staff' | 'student') {
     kind: r.kind,
     title: r.title,
     status: r.status,
+    answer_mode: r.answer_mode,
+    ...(extra.myGroup !== undefined ? { my_group: extra.myGroup } : {}),
     anonymous: r.anonymous === 1,
     allow_revise: r.allow_revise === 1,
     revealed: r.revealed === 1,
@@ -117,20 +134,86 @@ export function toActivityJson(a: FullActivity, view: 'staff' | 'student') {
       type: i.type,
       prompt: i.prompt,
       max_chars: i.max_chars,
-      options: i.options.map((o) => ({ id: o.id, label: o.label, ...(showCorrect ? { is_correct: o.is_correct === 1 } : {}) })),
+      require_image: i.type === 'image' || i.require_image === 1,
+      media_file_id: i.media_file_id,
+      options: i.options.map((o) => ({
+        id: o.id,
+        label: o.label,
+        media_file_id: o.media_file_id,
+        ...(showCorrect ? { is_correct: o.is_correct === 1 } : {}),
+      })),
     })),
   };
+}
+
+export interface MyGroup {
+  group_id: string;
+  group_name: string;
+}
+
+/** The student's group in the D-14 snapshot of a run (null: in none, cannot answer). */
+export async function snapshotGroupOf(env: Env, activityId: string, runNo: number, userId: string): Promise<MyGroup | null> {
+  return env.DB.prepare(`SELECT group_id, group_name FROM activity_group_snapshots WHERE activity_id = ? AND run_no = ? AND user_id = ?`)
+    .bind(activityId, runNo, userId)
+    .first<MyGroup>();
+}
+
+/** Snapshotted groups of a run with their members (D-14). */
+export async function snapshotGroups(
+  env: Env,
+  activityId: string,
+  runNo: number,
+): Promise<{ id: string; name: string; user_ids: string[] }[]> {
+  const { results } = await env.DB.prepare(
+    `SELECT group_id, group_name, user_id FROM activity_group_snapshots WHERE activity_id = ? AND run_no = ? ORDER BY group_id, user_id`,
+  )
+    .bind(activityId, runNo)
+    .all<{ group_id: string; group_name: string; user_id: string }>();
+  const groups = new Map<string, { id: string; name: string; user_ids: string[] }>();
+  for (const m of results) {
+    const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
+    g.user_ids.push(m.user_id);
+    groups.set(m.group_id, g);
+  }
+  return [...groups.values()];
+}
+
+/**
+ * T-QST-10: item / option images must be committed uploads of this course with the matching purpose
+ * (item_media / option_media). Throws a field-level validation error otherwise.
+ */
+async function assertMedia(env: Env, courseId: string, items: readonly ItemInput[]): Promise<void> {
+  const refs: { field: string; id: string; purpose: 'item_media' | 'option_media' }[] = [];
+  items.forEach((it, i) => {
+    if (it.media_file_id) refs.push({ field: `items.${i}.media_file_id`, id: it.media_file_id, purpose: 'item_media' });
+    it.options.forEach((o, j) => {
+      if (o.media_file_id) refs.push({ field: `items.${i}.options.${j}.media_file_id`, id: o.media_file_id, purpose: 'option_media' });
+    });
+  });
+  if (refs.length === 0) return;
+  const { results } = await env.DB.prepare(
+    `SELECT id, purpose FROM files WHERE id IN (SELECT value FROM json_each(?)) AND course_id = ? AND status = 'committed'`,
+  )
+    .bind(JSON.stringify([...new Set(refs.map((r) => r.id))]), courseId)
+    .all<{ id: string; purpose: string }>();
+  const ok = new Map(results.map((f) => [f.id, f.purpose]));
+  const fields: Record<string, string> = {};
+  for (const r of refs) if (ok.get(r.id) !== r.purpose) fields[r.field] = 'activities.validation.mediaNotUsable';
+  if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 }
 
 /**
  * `ready` requires a playable question (SDD §11.1 draft → ready: 驗證通過). Returns field errors or null.
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
-export function readinessErrors(items: readonly ItemInput[], opts: { promptOptional?: boolean } = {}): Record<string, string> | null {
+export function readinessErrors(
+  items: readonly Pick<ItemInput, 'type' | 'prompt' | 'options'>[],
+  opts: { promptOptional?: boolean } = {},
+): Record<string, string> | null {
   const fields: Record<string, string> = {};
   items.forEach((it, i) => {
     if (it.prompt.trim() === '' && opts.promptOptional !== true) fields[`items.${i}.prompt`] = 'activities.validation.promptRequired';
-    if (it.type === 'text') {
+    if (it.type === 'text' || it.type === 'image') {
       if (it.options.length > 0) fields[`items.${i}.options`] = 'activities.validation.textHasNoOptions';
       return;
     }
@@ -146,22 +229,29 @@ function itemStmts(env: Env, activityId: string, items: readonly ItemInput[]): D
   items.forEach((it, i) => {
     const itemId = uuidv7();
     stmts.push(
-      env.DB.prepare(`INSERT INTO activity_items (id, activity_id, sort, type, prompt, max_chars) VALUES (?, ?, ?, ?, ?, ?)`).bind(
+      env.DB.prepare(
+        `INSERT INTO activity_items (id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      ).bind(
         itemId,
         activityId,
         i,
         it.type,
         it.prompt,
         it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
+        Number(it.type === 'image' || it.require_image === true),
+        it.media_file_id ?? null,
       ),
     );
     if (it.options.length > 0) {
       // One statement for all options (json_each), whatever their number.
       stmts.push(
         env.DB.prepare(
-          `INSERT INTO item_options (id, item_id, sort, label, is_correct)
-           SELECT json_extract(value, '$.id'), ?1, CAST(key AS INTEGER), json_extract(value, '$.label'), json_extract(value, '$.ok') FROM json_each(?2)`,
-        ).bind(itemId, JSON.stringify(it.options.map((o) => ({ id: uuidv7(), label: o.label, ok: o.is_correct ? 1 : 0 })))),
+          `INSERT INTO item_options (id, item_id, sort, label, is_correct, media_file_id)
+           SELECT json_extract(value, '$.id'), ?1, CAST(key AS INTEGER), json_extract(value, '$.label'), json_extract(value, '$.ok'), json_extract(value, '$.m') FROM json_each(?2)`,
+        ).bind(
+          itemId,
+          JSON.stringify(it.options.map((o) => ({ id: uuidv7(), label: o.label, ok: o.is_correct ? 1 : 0, m: o.media_file_id ?? null }))),
+        ),
       );
     }
   });
@@ -202,12 +292,13 @@ export async function createActivity(
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   await assertFolder(env, courseId, input.folder_id);
+  await assertMedia(env, courseId, input.items);
   const id = uuidv7();
   const t = now();
   await env.DB.batch([
     env.DB.prepare(
-      `INSERT INTO activities (id, course_id, folder_id, kind, title, status, anonymous, allow_revise, show_names, duration_sec, status_changed_at, created_by, created_at, updated_at, settings_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+      `INSERT INTO activities (id, course_id, folder_id, kind, title, status, answer_mode, anonymous, allow_revise, show_names, duration_sec, status_changed_at, created_by, created_at, updated_at, settings_json)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       courseId,
@@ -215,6 +306,7 @@ export async function createActivity(
       input.kind,
       input.title ?? defaultTitle(input.items),
       input.status,
+      input.answer_mode ?? 'individual',
       Number(input.anonymous),
       Number(input.allow_revise),
       Number(input.show_names),
@@ -274,6 +366,7 @@ export async function listActivities(
       kind: r.kind,
       title: r.title,
       status: r.status,
+      answer_mode: r.answer_mode,
       folder_id: r.folder_id,
       item_type: r.item_type,
       item_count: r.item_count,
@@ -287,11 +380,14 @@ export async function listActivities(
   );
 }
 
-export async function getActivityFor(env: Env, id: string, view: { staff: boolean; studentHistory: boolean }) {
+export async function getActivityFor(env: Env, id: string, view: { staff: boolean; studentHistory: boolean; userId?: string }) {
   const a = await loadActivity(env, id);
   if (!view.staff) {
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && view.studentHistory);
     if (!visible) throw new AppError('common.errNotFound');
+    // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
+    if (a.row.answer_mode === 'group' && view.userId !== undefined)
+      return toActivityJson(a, 'student', { myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
   }
   return toActivityJson(a, view.staff ? 'staff' : 'student');
 }
@@ -305,6 +401,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const contentChange =
     input.items !== undefined ||
     input.status !== undefined ||
+    input.answer_mode !== undefined ||
     input.anonymous !== undefined ||
     input.allow_revise !== undefined ||
     input.show_names !== undefined ||
@@ -318,27 +415,19 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   // D-05: once played anonymously, an activity can never become named.
   if (played && r.anonymous === 1 && input.anonymous === false) throw new AppError('live.errNotEditable');
   await assertFolder(env, r.course_id, input.folder_id);
+  if (input.items !== undefined) await assertMedia(env, r.course_id, input.items);
 
   const status = input.status ?? (r.status === 'draft' || r.status === 'ready' ? r.status : undefined);
   const items = input.items;
   if (editable && status === 'ready') {
-    const errs = readinessErrors(
-      items ??
-        a.items.map((i) => ({
-          type: i.type as ItemInput['type'],
-          prompt: i.prompt,
-          max_chars: i.max_chars,
-          options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1 })),
-        })),
-      { promptOptional: r.kind === 'quick' },
-    );
+    const errs = readinessErrors(items ?? itemsAsInput(a), { promptOptional: r.kind === 'quick' });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   const t = now();
   const res = await env.DB.batch([
     env.DB.prepare(
       `UPDATE activities SET title = COALESCE(?, title), folder_id = CASE WHEN ? THEN ? ELSE folder_id END,
-              status = COALESCE(?, status), anonymous = COALESCE(?, anonymous), allow_revise = COALESCE(?, allow_revise),
+              status = COALESCE(?, status), answer_mode = COALESCE(?, answer_mode), anonymous = COALESCE(?, anonymous), allow_revise = COALESCE(?, allow_revise),
               show_names = COALESCE(?, show_names), duration_sec = CASE WHEN ? THEN ? ELSE duration_sec END,
               rev = rev + 1, updated_at = ?
         WHERE id = ? AND rev = ? AND deleted_at IS NULL AND status = ?`,
@@ -347,6 +436,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
       input.folder_id !== undefined ? 1 : 0,
       input.folder_id ?? null,
       editable ? (status ?? null) : null,
+      input.answer_mode ?? null,
       input.anonymous === undefined ? null : Number(input.anonymous),
       input.allow_revise === undefined ? null : Number(input.allow_revise),
       input.show_names === undefined ? null : Number(input.show_names),
@@ -404,16 +494,12 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
       title: a.row.title,
       folder_id: a.row.folder_id,
       status: a.row.status === 'draft' ? 'draft' : 'ready',
+      answer_mode: a.row.answer_mode,
       anonymous: a.row.anonymous === 1,
       allow_revise: a.row.allow_revise === 1,
       show_names: a.row.show_names === 1,
       duration_sec: a.row.duration_sec,
-      items: a.items.map((i) => ({
-        type: i.type as ItemInput['type'],
-        prompt: i.prompt,
-        max_chars: i.max_chars,
-        options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1 })),
-      })),
+      items: itemsAsInput(a),
     },
     meta,
   );
