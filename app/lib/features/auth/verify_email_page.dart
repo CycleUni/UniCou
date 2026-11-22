@@ -64,7 +64,7 @@ class _VerifyEmailPageState extends ConsumerState<VerifyEmailPage> {
         const SizedBox(height: 16),
         if (!_busy)
           FilledButton(
-            onPressed: () => context.go(signedIn ? Routes.courses : Routes.login),
+            onPressed: () => context.go(signedIn ? Routes.home : Routes.login),
             child: Text(signedIn ? l10n.goCourses : l10n.goLogin),
           ),
       ],

@@ -9,9 +9,14 @@ class Routes {
   static const activate = '/activate';
   static const resetPassword = '/reset-password';
   static const verifyEmail = '/verify-email';
+
+  /// Signed-in landing (top-level shell, first destination).
+  static const home = '/home';
+  static const timetable = '/timetable';
   static const courses = '/courses';
   static const joinCourse = '/courses/join';
   static String course(String cid) => '/courses/$cid';
+  static String courseTab(String cid, String tab) => '/courses/$cid/$tab';
   static const me = '/me';
   static const adminUsers = '/admin/users';
   static const adminAudit = '/admin/audit';

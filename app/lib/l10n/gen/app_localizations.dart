@@ -6103,6 +6103,366 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'一次最多批改 500 份'**
   String get v_exam_validation_tooManyGrades;
+
+  /// Top-level navigation destination
+  ///
+  /// In zh, this message translates to:
+  /// **'首頁'**
+  String get navHome;
+
+  /// Top-level navigation destination
+  ///
+  /// In zh, this message translates to:
+  /// **'課程'**
+  String get navCourses;
+
+  /// Top-level navigation destination
+  ///
+  /// In zh, this message translates to:
+  /// **'課表'**
+  String get navTimetable;
+
+  /// Top-level navigation destination
+  ///
+  /// In zh, this message translates to:
+  /// **'帳號'**
+  String get navAccount;
+
+  /// No description provided for @homeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'首頁'**
+  String get homeTitle;
+
+  /// No description provided for @homeLiveTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在進行中'**
+  String get homeLiveTitle;
+
+  /// No description provided for @homeLiveEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有進行中的點名或題目'**
+  String get homeLiveEmpty;
+
+  /// No description provided for @homeTodayTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天的課'**
+  String get homeTodayTitle;
+
+  /// No description provided for @homeTodayEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天沒有課'**
+  String get homeTodayEmpty;
+
+  /// No description provided for @homeTodoTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'待辦'**
+  String get homeTodoTitle;
+
+  /// No description provided for @homeTodoEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有待辦事項'**
+  String get homeTodoEmpty;
+
+  /// No description provided for @homeAnnTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新公告'**
+  String get homeAnnTitle;
+
+  /// No description provided for @homeAnnEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無公告'**
+  String get homeAnnEmpty;
+
+  /// No description provided for @homeUnreadCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 則未讀'**
+  String homeUnreadCount(int n);
+
+  /// No description provided for @homeKindAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名'**
+  String get homeKindAttendance;
+
+  /// No description provided for @homeKindQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get homeKindQuestion;
+
+  /// No description provided for @homeKindQuick.
+  ///
+  /// In zh, this message translates to:
+  /// **'快問快答'**
+  String get homeKindQuick;
+
+  /// No description provided for @homeKindSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'題組'**
+  String get homeKindSet;
+
+  /// No description provided for @homeKindExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷'**
+  String get homeKindExam;
+
+  /// No description provided for @homeKindPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評'**
+  String get homeKindPeer;
+
+  /// No description provided for @homeCheckedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已簽到'**
+  String get homeCheckedIn;
+
+  /// No description provided for @homeAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答'**
+  String get homeAnswered;
+
+  /// No description provided for @homeInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課中'**
+  String get homeInProgress;
+
+  /// No description provided for @homeNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一堂'**
+  String get homeNext;
+
+  /// No description provided for @homeDueToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天 {time}'**
+  String homeDueToday(String time);
+
+  /// No description provided for @homeDueTomorrow.
+  ///
+  /// In zh, this message translates to:
+  /// **'明天 {time}'**
+  String homeDueTomorrow(String time);
+
+  /// No description provided for @homeDueWeekday.
+  ///
+  /// In zh, this message translates to:
+  /// **'{day} {time}'**
+  String homeDueWeekday(String day, String time);
+
+  /// No description provided for @homeDueDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'{date} {time}'**
+  String homeDueDate(String date, String time);
+
+  /// No description provided for @homeDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'截止 {when}'**
+  String homeDue(String when);
+
+  /// No description provided for @homeNoDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'無截止期限'**
+  String get homeNoDue;
+
+  /// No description provided for @homeDuePassed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已截止'**
+  String get homeDuePassed;
+
+  /// No description provided for @homeSubmittedOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'已繳 {submitted}/{roster}'**
+  String homeSubmittedOf(int submitted, int roster);
+
+  /// No description provided for @homeToSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'待繳交'**
+  String get homeToSubmit;
+
+  /// No description provided for @homeToReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'待查看繳交'**
+  String get homeToReview;
+
+  /// No description provided for @homeRefreshFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新失敗，顯示的是先前的資料'**
+  String get homeRefreshFailed;
+
+  /// Weekday name from a one-character day (attWeekdayN)
+  ///
+  /// In zh, this message translates to:
+  /// **'週{day}'**
+  String weekdayFull(String day);
+
+  /// No description provided for @timetableTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表'**
+  String get timetableTitle;
+
+  /// No description provided for @timetableEmptyStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。'**
+  String get timetableEmptyStaff;
+
+  /// No description provided for @timetableEmptyStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的課程還沒有設定上課時間'**
+  String get timetableEmptyStudent;
+
+  /// No description provided for @timetableDayEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這天沒有課'**
+  String get timetableDayEmpty;
+
+  /// No description provided for @timetableNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'現在'**
+  String get timetableNow;
+
+  /// No description provided for @meetingsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課時間'**
+  String get meetingsTitle;
+
+  /// No description provided for @meetingsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以台北時間（UTC+8）為準，學生會在課表與首頁看到。'**
+  String get meetingsHint;
+
+  /// No description provided for @meetingsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未設定上課時間'**
+  String get meetingsEmpty;
+
+  /// No description provided for @meetingsAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增時段'**
+  String get meetingsAdd;
+
+  /// No description provided for @meetingsSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存上課時間'**
+  String get meetingsSave;
+
+  /// No description provided for @meetingsSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存上課時間'**
+  String get meetingsSaved;
+
+  /// No description provided for @meetingWeekday.
+  ///
+  /// In zh, this message translates to:
+  /// **'星期'**
+  String get meetingWeekday;
+
+  /// No description provided for @meetingStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課'**
+  String get meetingStart;
+
+  /// No description provided for @meetingEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'下課'**
+  String get meetingEnd;
+
+  /// No description provided for @meetingLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'地點（選填）'**
+  String get meetingLocation;
+
+  /// No description provided for @meetingRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除時段'**
+  String get meetingRemove;
+
+  /// No description provided for @meetingsMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {n} 個時段'**
+  String meetingsMax(int n);
+
+  /// No description provided for @close.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉'**
+  String get close;
+
+  /// No description provided for @v_courses_validation_meetingEndBeforeStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'下課時間需晚於上課時間'**
+  String get v_courses_validation_meetingEndBeforeStart;
+
+  /// No description provided for @v_courses_validation_meetingLocationTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'地點最多 50 字'**
+  String get v_courses_validation_meetingLocationTooLong;
+
+  /// No description provided for @v_courses_validation_meetingTimeFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間格式為 HH:MM'**
+  String get v_courses_validation_meetingTimeFormat;
+
+  /// No description provided for @v_courses_validation_meetingWeekday.
+  ///
+  /// In zh, this message translates to:
+  /// **'星期不正確'**
+  String get v_courses_validation_meetingWeekday;
+
+  /// No description provided for @v_courses_validation_meetingsOverlap.
+  ///
+  /// In zh, this message translates to:
+  /// **'與同一天的其他時段重疊'**
+  String get v_courses_validation_meetingsOverlap;
+
+  /// No description provided for @v_courses_validation_meetingsTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課時段太多'**
+  String get v_courses_validation_meetingsTooMany;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

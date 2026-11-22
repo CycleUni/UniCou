@@ -15,7 +15,7 @@ class AdminScaffold extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return AdaptiveScaffold(
-      leading: BackButton(onPressed: () => context.go(Routes.courses)),
+      leading: BackButton(key: const ValueKey('admin-back'), onPressed: () => context.go(Routes.me)),
       title: Text(l10n.adminTitle),
       selectedIndex: selected,
       onDestinationSelected: (i) => context.go(i == 0 ? Routes.adminUsers : Routes.adminAudit),

@@ -22,7 +22,7 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.admin => l10n.roleAdmin,
 };
 
-/// `/me`: who am I, language, personal settings and push preferences (S-AUTH-02), change password,
+/// `/me` (top-level 帳號): who am I, the admin entry for admins, language, personal settings and push preferences (S-AUTH-02), change password,
 /// sign out (this device / everywhere).
 class AccountPage extends ConsumerWidget {
   const AccountPage({super.key});
@@ -33,10 +33,8 @@ class AccountPage extends ConsumerWidget {
     final me = ref.watch(authStateProvider);
     if (me is! SignedIn) return const SizedBox.shrink();
     return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(key: const ValueKey('account-back'), onPressed: () => context.go(Routes.courses)),
-        title: Text(l10n.accountTitle),
-      ),
+      // A top-level destination (帳號): no back button.
+      appBar: AppBar(title: Text(l10n.accountTitle)),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 560),
@@ -61,6 +59,14 @@ class AccountPage extends ConsumerWidget {
                 subtitle: Text(languageLabel(l10n, ref.watch(languageProvider))),
                 trailing: const LanguageMenuButton(),
               ),
+              if (me.role == GlobalRole.admin)
+                ListTile(
+                  key: const ValueKey('account-admin'),
+                  leading: const Icon(Icons.admin_panel_settings_outlined),
+                  title: Text(l10n.adminTitle),
+                  trailing: const Icon(Icons.chevron_right),
+                  onTap: () => context.go(Routes.adminUsers),
+                ),
               const Divider(),
               ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me),
               const Divider(),

@@ -20,7 +20,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
     expect(c.read(languageProvider), LanguagePref.en);
-    expect(find.text('Account'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Account')), findsOneWidget);
     expect(api.languageStore.value, LanguagePref.en);
   });
 
@@ -36,7 +36,7 @@ void main() {
       ],
     );
     expect(c.read(languageProvider), LanguagePref.en);
-    expect(find.text('Account'), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Account')), findsOneWidget);
     expect(api.calls('PATCH', '/me'), isEmpty);
   });
 
@@ -80,7 +80,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('login-password')), 'password123');
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
-    expect(currentPath(c), '/courses');
+    expect(currentPath(c), '/home');
     expect(c.read(languageProvider), LanguagePref.en);
     expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
   });

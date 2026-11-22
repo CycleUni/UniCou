@@ -3268,6 +3268,204 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_exam_validation_tooManyGrades => '一次最多批改 500 份';
+
+  @override
+  String get navHome => '首頁';
+
+  @override
+  String get navCourses => '課程';
+
+  @override
+  String get navTimetable => '課表';
+
+  @override
+  String get navAccount => '帳號';
+
+  @override
+  String get homeTitle => '首頁';
+
+  @override
+  String get homeLiveTitle => '現在進行中';
+
+  @override
+  String get homeLiveEmpty => '目前沒有進行中的點名或題目';
+
+  @override
+  String get homeTodayTitle => '今天的課';
+
+  @override
+  String get homeTodayEmpty => '今天沒有課';
+
+  @override
+  String get homeTodoTitle => '待辦';
+
+  @override
+  String get homeTodoEmpty => '沒有待辦事項';
+
+  @override
+  String get homeAnnTitle => '最新公告';
+
+  @override
+  String get homeAnnEmpty => '尚無公告';
+
+  @override
+  String homeUnreadCount(int n) {
+    return '$n 則未讀';
+  }
+
+  @override
+  String get homeKindAttendance => '點名';
+
+  @override
+  String get homeKindQuestion => '題目';
+
+  @override
+  String get homeKindQuick => '快問快答';
+
+  @override
+  String get homeKindSet => '題組';
+
+  @override
+  String get homeKindExam => '考卷';
+
+  @override
+  String get homeKindPeer => '互評';
+
+  @override
+  String get homeCheckedIn => '已簽到';
+
+  @override
+  String get homeAnswered => '已作答';
+
+  @override
+  String get homeInProgress => '上課中';
+
+  @override
+  String get homeNext => '下一堂';
+
+  @override
+  String homeDueToday(String time) {
+    return '今天 $time';
+  }
+
+  @override
+  String homeDueTomorrow(String time) {
+    return '明天 $time';
+  }
+
+  @override
+  String homeDueWeekday(String day, String time) {
+    return '$day $time';
+  }
+
+  @override
+  String homeDueDate(String date, String time) {
+    return '$date $time';
+  }
+
+  @override
+  String homeDue(String when) {
+    return '截止 $when';
+  }
+
+  @override
+  String get homeNoDue => '無截止期限';
+
+  @override
+  String get homeDuePassed => '已截止';
+
+  @override
+  String homeSubmittedOf(int submitted, int roster) {
+    return '已繳 $submitted/$roster';
+  }
+
+  @override
+  String get homeToSubmit => '待繳交';
+
+  @override
+  String get homeToReview => '待查看繳交';
+
+  @override
+  String get homeRefreshFailed => '更新失敗，顯示的是先前的資料';
+
+  @override
+  String weekdayFull(String day) {
+    return '週$day';
+  }
+
+  @override
+  String get timetableTitle => '課表';
+
+  @override
+  String get timetableEmptyStaff => '還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。';
+
+  @override
+  String get timetableEmptyStudent => '你的課程還沒有設定上課時間';
+
+  @override
+  String get timetableDayEmpty => '這天沒有課';
+
+  @override
+  String get timetableNow => '現在';
+
+  @override
+  String get meetingsTitle => '上課時間';
+
+  @override
+  String get meetingsHint => '以台北時間（UTC+8）為準，學生會在課表與首頁看到。';
+
+  @override
+  String get meetingsEmpty => '尚未設定上課時間';
+
+  @override
+  String get meetingsAdd => '新增時段';
+
+  @override
+  String get meetingsSave => '儲存上課時間';
+
+  @override
+  String get meetingsSaved => '已儲存上課時間';
+
+  @override
+  String get meetingWeekday => '星期';
+
+  @override
+  String get meetingStart => '上課';
+
+  @override
+  String get meetingEnd => '下課';
+
+  @override
+  String get meetingLocation => '地點（選填）';
+
+  @override
+  String get meetingRemove => '移除時段';
+
+  @override
+  String meetingsMax(int n) {
+    return '最多 $n 個時段';
+  }
+
+  @override
+  String get close => '關閉';
+
+  @override
+  String get v_courses_validation_meetingEndBeforeStart => '下課時間需晚於上課時間';
+
+  @override
+  String get v_courses_validation_meetingLocationTooLong => '地點最多 50 字';
+
+  @override
+  String get v_courses_validation_meetingTimeFormat => '時間格式為 HH:MM';
+
+  @override
+  String get v_courses_validation_meetingWeekday => '星期不正確';
+
+  @override
+  String get v_courses_validation_meetingsOverlap => '與同一天的其他時段重疊';
+
+  @override
+  String get v_courses_validation_meetingsTooMany => '上課時段太多';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

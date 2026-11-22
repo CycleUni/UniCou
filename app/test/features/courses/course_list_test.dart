@@ -10,7 +10,7 @@ void main() {
   testWidgets('loading shows three skeleton cards', (tester) async {
     final pending = Completer<FakeResponse>();
     final api = await signedInApi({'GET /courses': (o) => pending.future});
-    await bootApp(tester, api);
+    await bootApp(tester, api, location: '/courses');
     expect(find.byKey(const ValueKey('skeleton')), findsOneWidget);
     expect(find.byType(Card), findsNWidgets(3));
     pending.complete(json({'results': <Object>[]}));
@@ -26,7 +26,7 @@ void main() {
         return json(courseDetail(), 201);
       },
     });
-    final c = await bootApp(tester, api);
+    final c = await bootApp(tester, api, location: '/courses');
     expect(find.text('還沒有課程，建立第一門課開始使用'), findsOneWidget);
     await tester.tap(find.text('建立第一門課'));
     await tester.pumpAndSettle();
@@ -40,14 +40,14 @@ void main() {
 
   testWidgets('empty student: join entry', (tester) async {
     final student = await signedInApi(courseRoutes(), me: meJson(role: 'student'));
-    await bootApp(tester, student);
+    await bootApp(tester, student, location: '/courses');
     expect(find.text('還沒有加入課程，請輸入老師提供的加課碼'), findsOneWidget);
     expect(find.byKey(const ValueKey('join-course')), findsOneWidget);
   });
 
   testWidgets('empty global ta: no create or join action', (tester) async {
     final ta = await signedInApi(courseRoutes(), me: meJson(role: 'ta'));
-    await bootApp(tester, ta);
+    await bootApp(tester, ta, location: '/courses');
     expect(find.text('尚未加入任何課程'), findsOneWidget);
     expect(find.byType(FloatingActionButton), findsNothing);
   });
@@ -61,7 +61,7 @@ void main() {
               'results': [courseSummary('c1', '微積分')],
             }),
     });
-    await bootApp(tester, api);
+    await bootApp(tester, api, location: '/courses');
     expect(find.text('錯誤代碼：req-500'), findsOneWidget);
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
@@ -71,14 +71,14 @@ void main() {
   testWidgets('cards on compact', (tester) async {
     final list = [courseSummary('c1', '微積分'), courseSummary('c2', '線性代數', role: 'ta')];
     final api = await signedInApi(courseRoutes(list: list));
-    await bootApp(tester, api);
+    await bootApp(tester, api, location: '/courses');
     expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
   });
 
   testWidgets('a table from expanded; tapping a row opens the course', (tester) async {
     final list = [courseSummary('c1', '微積分'), courseSummary('c2', '線性代數', role: 'ta')];
     final wide = await signedInApi(courseRoutes(list: list));
-    final c = await bootApp(tester, wide, size: const Size(1280, 800));
+    final c = await bootApp(tester, wide, location: '/courses', size: const Size(1280, 800));
     expect(find.byKey(const ValueKey('course-table')), findsOneWidget);
     expect(find.text('助教'), findsOneWidget);
     await tester.tap(find.text('微積分'));
@@ -89,7 +89,7 @@ void main() {
 
   testWidgets('admins get the admin entry in the app bar', (tester) async {
     final api = await signedInApi(courseRoutes(), me: meJson(role: 'admin'));
-    await bootApp(tester, api);
+    await bootApp(tester, api, location: '/courses');
     expect(find.byKey(const ValueKey('go-admin')), findsOneWidget);
   });
 }
