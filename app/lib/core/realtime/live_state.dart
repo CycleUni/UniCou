@@ -110,6 +110,7 @@ class LiveActivity {
     this.group,
     this.submissionRev = 0,
     this.peer,
+    this.submittedCount,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -133,6 +134,7 @@ class LiveActivity {
     answerMode: j['answer_mode'] as String? ?? 'individual',
     group: j['group'] is Map ? _map(j['group']) : null,
     peer: j['peer'] is Map ? _map(j['peer']) : null,
+    submittedCount: _intOrNull(j['submitted_count']),
   );
 
   final String id;
@@ -171,8 +173,12 @@ class LiveActivity {
   /// M5-F05 peer reviews: `{mode, criteria, targets, my_group?, reviewed?, reviewer_count?}` (raw).
   final Map<String, dynamic>? peer;
 
+  /// Exam (staff): papers handed in so far (`exam.submitted`).
+  final int? submittedCount;
+
   bool get isOpen => phase == 'open';
   bool get isSet => kind == 'set';
+  bool get isExam => kind == 'exam';
   bool get isGroup => answerMode == 'group';
 
   LiveActivity copyWith({
@@ -189,6 +195,7 @@ class LiveActivity {
     bool clearStats = false,
     int? submissionRev,
     Map<String, dynamic>? peer,
+    int? submittedCount,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -209,6 +216,7 @@ class LiveActivity {
     group: group,
     submissionRev: submissionRev ?? this.submissionRev,
     peer: peer ?? this.peer,
+    submittedCount: submittedCount ?? this.submittedCount,
   );
 }
 
@@ -451,6 +459,11 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
                 ),
               ),
             );
+    case 'exam.submitted' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null || _int(d['run_no'], cur.runNo) != cur.runNo
+          ? s
+          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submittedCount: _int(d['submitted_count']))));
     case 'draw.result':
       return s.copyWith(
         lastDraw: LiveDraw(data: Map<String, dynamic>.of(d), serial: (s.lastDraw?.serial ?? 0) + 1),

@@ -14,6 +14,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
+import '../exam/exam_actions.dart';
 import '../live/activity_actions.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
@@ -118,7 +119,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
             itemBuilder: (context, a) => ListTile(
               key: ValueKey('activity-${a.id}'),
               selected: a.id == _selected,
-              leading: Icon(actTypeIcon(a.isPeer ? 'peer' : (a.isSet ? 'set' : a.itemType))),
+              leading: Icon(actIcon(a)),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status), if (a.anonymous) l10n.actAnonymousShort].join(' · ')),
               trailing: a.responseCount == null ? null : Text(l10n.actResponseCount(a.responseCount!)),
@@ -293,6 +294,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     label: Text(l10n.liveExport),
                   ),
                 ],
+                if (a.isExam && a.status == 'closed') ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id),
                 if (a.status == 'closed')
                   OutlinedButton.icon(
                     key: const ValueKey('act-reset'),

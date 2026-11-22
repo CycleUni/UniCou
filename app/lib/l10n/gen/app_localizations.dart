@@ -5527,6 +5527,582 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'組別不存在'**
   String get v_peer_validation_unknownGroup;
+
+  /// No description provided for @examKind.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷'**
+  String get examKind;
+
+  /// No description provided for @examKindCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷 · {n} 題'**
+  String examKindCount(int n);
+
+  /// No description provided for @examPoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'配分'**
+  String get examPoints;
+
+  /// No description provided for @examPointsUnit.
+  ///
+  /// In zh, this message translates to:
+  /// **'分'**
+  String get examPointsUnit;
+
+  /// No description provided for @examPointsValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'{points} 分'**
+  String examPointsValue(String points);
+
+  /// No description provided for @examTotalPoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'總分 {points}'**
+  String examTotalPoints(String points);
+
+  /// No description provided for @examShuffleItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目順序隨機'**
+  String get examShuffleItems;
+
+  /// No description provided for @examShuffleOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項順序隨機'**
+  String get examShuffleOptions;
+
+  /// No description provided for @examMultiScoring.
+  ///
+  /// In zh, this message translates to:
+  /// **'多選題計分'**
+  String get examMultiScoring;
+
+  /// No description provided for @examMultiAllOrNothing.
+  ///
+  /// In zh, this message translates to:
+  /// **'全對才給分'**
+  String get examMultiAllOrNothing;
+
+  /// No description provided for @examMultiPerOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'各選項獨立計分'**
+  String get examMultiPerOption;
+
+  /// No description provided for @examMultiAllOrNothingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項全部正確才得到該題配分。'**
+  String get examMultiAllOrNothingHint;
+
+  /// No description provided for @examMultiPerOptionHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個選項判斷對錯，依答對的比例給分，不倒扣。'**
+  String get examMultiPerOptionHint;
+
+  /// No description provided for @examNamedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'計分考卷一律記名、個人作答。'**
+  String get examNamedNotice;
+
+  /// No description provided for @examExplanation.
+  ///
+  /// In zh, this message translates to:
+  /// **'詳解'**
+  String get examExplanation;
+
+  /// No description provided for @examExplanationAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳詳解（圖片或 PDF）'**
+  String get examExplanationAdd;
+
+  /// No description provided for @examExplanationRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除詳解'**
+  String get examExplanationRemove;
+
+  /// No description provided for @examExplanationPdf.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載詳解（PDF）'**
+  String get examExplanationPdf;
+
+  /// No description provided for @examSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷'**
+  String get examSubmit;
+
+  /// No description provided for @examSubmitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定交卷？'**
+  String get examSubmitTitle;
+
+  /// No description provided for @examSubmitAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答 {answered} / {total} 題'**
+  String examSubmitAnswered(int answered, int total);
+
+  /// No description provided for @examSubmitMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {n} 題未作答'**
+  String examSubmitMissing(int n);
+
+  /// No description provided for @examSubmitFinal.
+  ///
+  /// In zh, this message translates to:
+  /// **'交卷後不能再修改。'**
+  String get examSubmitFinal;
+
+  /// No description provided for @examSubmittedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'已於 {time} 交卷'**
+  String examSubmittedAt(String time);
+
+  /// No description provided for @examDraftRestored.
+  ///
+  /// In zh, this message translates to:
+  /// **'已恢復上次未交卷的作答'**
+  String get examDraftRestored;
+
+  /// No description provided for @examAwaitReveal.
+  ///
+  /// In zh, this message translates to:
+  /// **'已交卷，教師公布後可查看得分與詳解'**
+  String get examAwaitReveal;
+
+  /// No description provided for @examNotHandedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試已結束，未交卷'**
+  String get examNotHandedIn;
+
+  /// No description provided for @examMyScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的得分'**
+  String get examMyScore;
+
+  /// No description provided for @examScoreOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{score} / {points} 分'**
+  String examScoreOf(String score, String points);
+
+  /// No description provided for @examScoreBreakdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動 {auto} · 人工 {manual}'**
+  String examScoreBreakdown(String auto, String manual);
+
+  /// No description provided for @examStatusNotStarted.
+  ///
+  /// In zh, this message translates to:
+  /// **'未作答'**
+  String get examStatusNotStarted;
+
+  /// No description provided for @examStatusInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答中'**
+  String get examStatusInProgress;
+
+  /// No description provided for @examStatusSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已交卷'**
+  String get examStatusSubmitted;
+
+  /// No description provided for @examStatusGraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已批改'**
+  String get examStatusGraded;
+
+  /// No description provided for @examSubmittedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已交卷 {n} 人'**
+  String examSubmittedCount(int n);
+
+  /// No description provided for @examSubmittedOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'已交卷 {n} / {total} 人'**
+  String examSubmittedOf(int n, int total);
+
+  /// No description provided for @examStatsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'測驗統計'**
+  String get examStatsTitle;
+
+  /// No description provided for @examExportScores.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出成績'**
+  String get examExportScores;
+
+  /// No description provided for @examGradedPapers.
+  ///
+  /// In zh, this message translates to:
+  /// **'已批改 {n} 份'**
+  String examGradedPapers(int n);
+
+  /// No description provided for @examInProgressPapers.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答中 {n} 人'**
+  String examInProgressPapers(int n);
+
+  /// No description provided for @examNotSubmittedPapers.
+  ///
+  /// In zh, this message translates to:
+  /// **'未交卷 {n} 人'**
+  String examNotSubmittedPapers(int n);
+
+  /// No description provided for @examAverage.
+  ///
+  /// In zh, this message translates to:
+  /// **'平均'**
+  String get examAverage;
+
+  /// No description provided for @examMedian.
+  ///
+  /// In zh, this message translates to:
+  /// **'中位數'**
+  String get examMedian;
+
+  /// No description provided for @examMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'最高'**
+  String get examMax;
+
+  /// No description provided for @examMin.
+  ///
+  /// In zh, this message translates to:
+  /// **'最低'**
+  String get examMin;
+
+  /// No description provided for @examStdev.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準差'**
+  String get examStdev;
+
+  /// No description provided for @examDistribution.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績分布'**
+  String get examDistribution;
+
+  /// No description provided for @examByItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'各題答題狀況'**
+  String get examByItem;
+
+  /// No description provided for @examByStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'個別學生得分'**
+  String get examByStudent;
+
+  /// No description provided for @examItemCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {n} 人（{rate}）'**
+  String examItemCorrect(int n, String rate);
+
+  /// No description provided for @examItemGraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已批改 {graded} / {total}'**
+  String examItemGraded(int graded, int total);
+
+  /// No description provided for @examItemAverage.
+  ///
+  /// In zh, this message translates to:
+  /// **'平均 {score}（{rate}）'**
+  String examItemAverage(String score, String rate);
+
+  /// No description provided for @examSeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'座號'**
+  String get examSeat;
+
+  /// No description provided for @examStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get examStudent;
+
+  /// No description provided for @examStatus.
+  ///
+  /// In zh, this message translates to:
+  /// **'狀態'**
+  String get examStatus;
+
+  /// No description provided for @examAutoScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動'**
+  String get examAutoScore;
+
+  /// No description provided for @examManualScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工'**
+  String get examManualScore;
+
+  /// No description provided for @examTotalScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'總分'**
+  String get examTotalScore;
+
+  /// No description provided for @examTotalScoreValue.
+  ///
+  /// In zh, this message translates to:
+  /// **'總分 {score}'**
+  String examTotalScoreValue(String score);
+
+  /// No description provided for @gradingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'批改'**
+  String get gradingTitle;
+
+  /// No description provided for @gradingByItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班一題'**
+  String get gradingByItem;
+
+  /// No description provided for @gradingByStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'逐生批改'**
+  String get gradingByStudent;
+
+  /// No description provided for @gradingPickItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get gradingPickItem;
+
+  /// No description provided for @gradingPickStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get gradingPickStudent;
+
+  /// No description provided for @gradingPrev.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一位'**
+  String get gradingPrev;
+
+  /// No description provided for @gradingNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一位'**
+  String get gradingNext;
+
+  /// No description provided for @gradingProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'已批改 {graded} / {total}'**
+  String gradingProgress(int graded, int total);
+
+  /// No description provided for @gradingFullMarks.
+  ///
+  /// In zh, this message translates to:
+  /// **'給滿分'**
+  String get gradingFullMarks;
+
+  /// No description provided for @gradingAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動計分 {score}'**
+  String gradingAuto(String score);
+
+  /// No description provided for @gradingSaveN.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存 {n} 筆'**
+  String gradingSaveN(int n);
+
+  /// No description provided for @gradingSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存 {n} 筆分數'**
+  String gradingSaved(int n);
+
+  /// No description provided for @gradingConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 筆分數已被其他人修改，已重新載入，請確認後再儲存'**
+  String gradingConflict(int n);
+
+  /// No description provided for @gradingNothing.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考卷沒有需要人工批改的問答題'**
+  String get gradingNothing;
+
+  /// No description provided for @gradingNoAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有作答'**
+  String get gradingNoAnswers;
+
+  /// No description provided for @gradingNoAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'未選'**
+  String get gradingNoAnswer;
+
+  /// No description provided for @gradingNotSettled.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷結束並結算完成後才能批改'**
+  String get gradingNotSettled;
+
+  /// No description provided for @gradingUnsavedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'有未儲存的分數'**
+  String get gradingUnsavedTitle;
+
+  /// No description provided for @gradingUnsavedMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開後未儲存的分數會遺失。'**
+  String get gradingUnsavedMessage;
+
+  /// No description provided for @gradingDiscard.
+  ///
+  /// In zh, this message translates to:
+  /// **'放棄變更'**
+  String get gradingDiscard;
+
+  /// No description provided for @err_exam_errAutoScored.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇題由系統自動計分，不能手動批改'**
+  String get err_exam_errAutoScored;
+
+  /// No description provided for @err_exam_errNotExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是計分考卷'**
+  String get err_exam_errNotExam;
+
+  /// No description provided for @err_exam_errStaleRun.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作答屬於已清除的舊紀錄，無法批改'**
+  String get err_exam_errStaleRun;
+
+  /// No description provided for @v_exam_validation_duplicateResponse.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一份作答重複出現'**
+  String get v_exam_validation_duplicateResponse;
+
+  /// No description provided for @v_exam_validation_gradesRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請至少批改一份作答'**
+  String get v_exam_validation_gradesRequired;
+
+  /// No description provided for @v_exam_validation_individualOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'計分考卷只能個人作答'**
+  String get v_exam_validation_individualOnly;
+
+  /// No description provided for @v_exam_validation_itemNotInExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目不屬於這份考卷'**
+  String get v_exam_validation_itemNotInExam;
+
+  /// No description provided for @v_exam_validation_keyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇題需設定正解才能自動計分'**
+  String get v_exam_validation_keyRequired;
+
+  /// No description provided for @v_exam_validation_multiScoring.
+  ///
+  /// In zh, this message translates to:
+  /// **'多選計分規則不正確'**
+  String get v_exam_validation_multiScoring;
+
+  /// No description provided for @v_exam_validation_notAnonymous.
+  ///
+  /// In zh, this message translates to:
+  /// **'計分考卷不能匿名'**
+  String get v_exam_validation_notAnonymous;
+
+  /// No description provided for @v_exam_validation_pointsRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請設定配分'**
+  String get v_exam_validation_pointsRequired;
+
+  /// No description provided for @v_exam_validation_responseNotInItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答不屬於這一題'**
+  String get v_exam_validation_responseNotInItem;
+
+  /// No description provided for @v_exam_validation_scoreAbovePoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數不能超過配分'**
+  String get v_exam_validation_scoreAbovePoints;
+
+  /// No description provided for @v_exam_validation_scoreNumber.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入數字'**
+  String get v_exam_validation_scoreNumber;
+
+  /// No description provided for @v_exam_validation_scorePrecision.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多兩位小數'**
+  String get v_exam_validation_scorePrecision;
+
+  /// No description provided for @v_exam_validation_scoreRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數須介於 0 到 1000'**
+  String get v_exam_validation_scoreRange;
+
+  /// No description provided for @v_exam_validation_tooManyGrades.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多批改 500 份'**
+  String get v_exam_validation_tooManyGrades;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

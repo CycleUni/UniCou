@@ -22,6 +22,7 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/live_banner.dart';
+import '../exam/exam_actions.dart';
 import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'draws.dart';
@@ -250,7 +251,7 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
             empty: EmptyView(key: const ValueKey('no-ready'), icon: Icons.quiz_outlined, message: l10n.liveNoReady),
             itemBuilder: (context, a) => ListTile(
               key: ValueKey('ready-${a.id}'),
-              leading: Icon(actTypeIcon(a.isPeer ? 'peer' : (a.isSet ? 'set' : a.itemType))),
+              leading: Icon(actIcon(a)),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(actKindLabel(l10n, a)),
               trailing: IconButton.filled(
@@ -498,7 +499,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             label: Text(l10n.liveDone),
           ),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
-        if (anyChoice)
+        // Exams: revealing also publishes scores and explanations (S-EXAM-02).
+        if (anyChoice || a.isExam)
           FilterChip(
             key: const ValueKey('live-reveal'),
             label: Text(l10n.liveReveal),
@@ -533,14 +535,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       ],
     );
-    final items = a.isSet ? a.items : [?item];
+    final items = a.isMultiItem ? a.items : [?item];
     final question = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < items.length; i++)
           Padding(
             padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 24),
-            child: _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isSet ? i : null, showKey: true),
+            child: _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isMultiItem ? i : null, showKey: true),
           ),
       ],
     );
@@ -553,7 +555,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             child: _ChartPanel(
               key: ValueKey('chart-$i'),
               item: items[i],
-              index: a.isSet ? i : null,
+              index: a.isMultiItem ? i : null,
               stats: stats?.item(items[i].id),
               showCorrect: true,
             ),
@@ -572,6 +574,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           header,
           const SizedBox(height: 8),
           controls,
+          if (a.isExam)
+            ExamConsoleBar(
+              courseId: widget.courseId,
+              activityId: _aid,
+              phase: phase,
+              submittedCount: liveAct?.submittedCount,
+              rosterCount: stats?.rosterCount,
+            ),
           ErrorBanner(error: _error),
         ],
       ),
@@ -672,7 +682,7 @@ class _Header extends StatelessWidget {
         Text(activity.title, style: theme.textTheme.titleLarge),
         Chip(key: const ValueKey('live-phase'), label: Text(actStatusLabel(l10n, phase))),
         if (activity.anonymous) Chip(label: Text(l10n.actAnonymousShort)),
-        if (activity.isSet || activity.isQuick || activity.isGroup)
+        if (activity.isSet || activity.isQuick || activity.isGroup || activity.isExam)
           Chip(key: const ValueKey('live-kind'), label: Text(actKindLabel(l10n, activity))),
         if (phase == 'open')
           endsAt == null

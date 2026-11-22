@@ -8,6 +8,8 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../courses/courses_repository.dart';
+import '../exam/exam_editor_fields.dart';
+import '../exam/exam_models.dart' show formatScore, parseScore;
 import '../peer/peer_editor.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
@@ -29,6 +31,8 @@ class _ItemEdit {
       requireImage = item?.requireImage ?? false,
       mediaFileId = item?.mediaFileId,
       maxChars = item?.maxChars,
+      points = TextEditingController(text: item?.points == null ? '' : formatScore(item!.points)),
+      explanationFileId = item?.explanationFileId,
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
           : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
@@ -40,10 +44,16 @@ class _ItemEdit {
   String? mediaFileId;
   int? maxChars;
 
+  /// Exam only (T-EXAM-01, S-EXAM-02).
+  final TextEditingController points;
+  String? explanationFileId;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
-  ActivityItem toItem() => ActivityItem(
+  ActivityItem toItem({bool exam = false}) => ActivityItem(
+    points: exam ? parseScore(points.text).value : null,
+    explanationFileId: exam ? explanationFileId : null,
     type: type,
     prompt: prompt.text,
     maxChars: type == 'text' || type == 'image' ? maxChars : null,
@@ -56,6 +66,7 @@ class _ItemEdit {
 
   void dispose() {
     prompt.dispose();
+    points.dispose();
     for (final o in options) {
       o.text.dispose();
     }
@@ -102,6 +113,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   bool _allowRevise = false;
   int? _durationSec;
   int _rev = 0;
+  ExamSettings _exam = const ExamSettings();
 
   /// Bumped on every load so form fields that keep their own value (dropdowns) pick up the new one.
   int _formGen = 0;
@@ -121,7 +133,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _formGen++;
     _saved = a;
     _title.text = a?.title ?? '';
-    _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isSet ? 'set' : 'question'));
+    _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : 'question')));
+    _exam = a?.exam ?? const ExamSettings();
     _answerMode = a?.answerMode ?? 'individual';
     for (final i in _items) {
       i.dispose();
@@ -147,6 +160,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
 
   bool get _contentEditable => _saved?.contentEditable ?? true;
 
+  bool get _isExam => _kind == 'exam';
+
+  /// Items edited together: a set or an exam.
+  bool get _multiItem => _kind == 'set' || _isExam;
+
   ActivityDraft _draft(String status) => ActivityDraft(
     kind: _kind,
     title: _title.text,
@@ -154,13 +172,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     status: status,
     // Sent when it matters: group, or switching an existing group activity back.
     answerMode: _answerMode == 'group' || (_saved?.isGroup ?? false) ? _answerMode : null,
-    anonymous: _anonymous,
+    anonymous: _anonymous && !_isExam,
     allowRevise: _allowRevise,
     durationSec: _durationSec,
-    items: [for (final i in _kind == 'set' ? _items : _items.take(1)) i.toItem()],
+    items: [for (final i in _multiItem ? _items : _items.take(1)) i.toItem(exam: _isExam)],
+    exam: _isExam ? _exam : null,
   );
 
   Future<void> _save(String status) async {
+    // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
+    if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -375,6 +396,18 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
             ),
           ),
         ],
+        if (_isExam)
+          ExamItemFields(
+            courseId: widget.courseId,
+            keyPrefix: index == 0 ? '' : 'item$index-',
+            points: item.points,
+            explanationFileId: item.explanationFileId,
+            enabled: editable,
+            pointsError: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.points'),
+            explanationError: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.explanation_file_id'),
+            onPointsChanged: () => setState(() {}),
+            onExplanationChanged: (id) => setState(() => item.explanationFileId = id),
+          ),
       ],
     );
   }
@@ -385,6 +418,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     segments: [
       ButtonSegment(value: 'question', icon: const Icon(Icons.quiz_outlined), label: Text(l10n.actKindQuestion)),
       ButtonSegment(value: 'set', icon: const Icon(Icons.library_books_outlined), label: Text(l10n.actKindSet)),
+      ButtonSegment(value: 'exam', icon: const Icon(Icons.assignment_outlined), label: Text(l10n.examKind)),
       ButtonSegment(value: 'peer', icon: Icon(actTypeIcon('peer')), label: Text(l10n.actKindPeer)),
     ],
     selected: {_kind},
@@ -408,7 +442,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     }
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final durations = {...durationPresets, _durationSec}.toList();
-    final isSet = _kind == 'set';
+    final isSet = _multiItem;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Center(
@@ -469,22 +503,33 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 ),
               ],
               const Divider(height: 32),
-              SwitchListTile(
-                key: const ValueKey('act-group'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.actGroupMode),
-                subtitle: Text(ErrorCodeMapper.fieldError(l10n, _error, 'answer_mode') ?? l10n.actGroupModeHint),
-                value: _answerMode == 'group',
-                onChanged: editable ? (v) => setState(() => _answerMode = v ? 'group' : 'individual') : null,
-              ),
-              SwitchListTile(
-                key: const ValueKey('act-anonymous'),
-                contentPadding: EdgeInsets.zero,
-                title: Text(l10n.actAnonymous),
-                subtitle: Text(l10n.actAnonymousHint),
-                value: _anonymous,
-                onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
-              ),
+              if (_isExam) ...[
+                ExamSettingsFields(
+                  settings: _exam,
+                  enabled: editable,
+                  total: _items.fold(0, (s, i) => s + (parseScore(i.points.text).value ?? 0)),
+                  onChanged: (v) => setState(() => _exam = v),
+                ),
+                const Divider(height: 32),
+              ],
+              if (!_isExam) ...[
+                SwitchListTile(
+                  key: const ValueKey('act-group'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.actGroupMode),
+                  subtitle: Text(ErrorCodeMapper.fieldError(l10n, _error, 'answer_mode') ?? l10n.actGroupModeHint),
+                  value: _answerMode == 'group',
+                  onChanged: editable ? (v) => setState(() => _answerMode = v ? 'group' : 'individual') : null,
+                ),
+                SwitchListTile(
+                  key: const ValueKey('act-anonymous'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.actAnonymous),
+                  subtitle: Text(l10n.actAnonymousHint),
+                  value: _anonymous,
+                  onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
+                ),
+              ],
               SwitchListTile(
                 key: const ValueKey('act-allow-revise'),
                 contentPadding: EdgeInsets.zero,

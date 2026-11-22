@@ -2942,4 +2942,336 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_peer_validation_unknownGroup => 'Unknown group';
+
+  @override
+  String get examKind => 'Exam';
+
+  @override
+  String examKindCount(int n) {
+    return 'Exam · $n items';
+  }
+
+  @override
+  String get examPoints => 'Points';
+
+  @override
+  String get examPointsUnit => 'pts';
+
+  @override
+  String examPointsValue(String points) {
+    return '$points pts';
+  }
+
+  @override
+  String examTotalPoints(String points) {
+    return 'Total $points';
+  }
+
+  @override
+  String get examShuffleItems => 'Shuffle item order';
+
+  @override
+  String get examShuffleOptions => 'Shuffle option order';
+
+  @override
+  String get examMultiScoring => 'Multiple-choice scoring';
+
+  @override
+  String get examMultiAllOrNothing => 'All or nothing';
+
+  @override
+  String get examMultiPerOption => 'Per option';
+
+  @override
+  String get examMultiAllOrNothingHint => 'Full points only when every option is right.';
+
+  @override
+  String get examMultiPerOptionHint => 'Each option counts on its own; points by the share judged right, never negative.';
+
+  @override
+  String get examNamedNotice => 'Scored exams are always named and answered individually.';
+
+  @override
+  String get examExplanation => 'Explanation';
+
+  @override
+  String get examExplanationAdd => 'Upload explanation (image or PDF)';
+
+  @override
+  String get examExplanationRemove => 'Remove explanation';
+
+  @override
+  String get examExplanationPdf => 'Download explanation (PDF)';
+
+  @override
+  String get examSubmit => 'Hand in';
+
+  @override
+  String get examSubmitTitle => 'Hand in your exam?';
+
+  @override
+  String examSubmitAnswered(int answered, int total) {
+    return '$answered of $total items answered';
+  }
+
+  @override
+  String examSubmitMissing(int n) {
+    return '$n items are still unanswered';
+  }
+
+  @override
+  String get examSubmitFinal => 'You can\'t change your answers after handing in.';
+
+  @override
+  String examSubmittedAt(String time) {
+    return 'Handed in at $time';
+  }
+
+  @override
+  String get examDraftRestored => 'Restored your unsubmitted answers';
+
+  @override
+  String get examAwaitReveal => 'Handed in. Your score and explanations appear once the teacher publishes them';
+
+  @override
+  String get examNotHandedIn => 'The exam has ended; not handed in';
+
+  @override
+  String get examMyScore => 'My score';
+
+  @override
+  String examScoreOf(String score, String points) {
+    return '$score / $points pts';
+  }
+
+  @override
+  String examScoreBreakdown(String auto, String manual) {
+    return 'Auto $auto · Manual $manual';
+  }
+
+  @override
+  String get examStatusNotStarted => 'Not started';
+
+  @override
+  String get examStatusInProgress => 'In progress';
+
+  @override
+  String get examStatusSubmitted => 'Handed in';
+
+  @override
+  String get examStatusGraded => 'Graded';
+
+  @override
+  String examSubmittedCount(int n) {
+    return '$n handed in';
+  }
+
+  @override
+  String examSubmittedOf(int n, int total) {
+    return '$n of $total handed in';
+  }
+
+  @override
+  String get examStatsTitle => 'Exam statistics';
+
+  @override
+  String get examExportScores => 'Export scores';
+
+  @override
+  String examGradedPapers(int n) {
+    return '$n graded';
+  }
+
+  @override
+  String examInProgressPapers(int n) {
+    return '$n in progress';
+  }
+
+  @override
+  String examNotSubmittedPapers(int n) {
+    return '$n not handed in';
+  }
+
+  @override
+  String get examAverage => 'Average';
+
+  @override
+  String get examMedian => 'Median';
+
+  @override
+  String get examMax => 'Highest';
+
+  @override
+  String get examMin => 'Lowest';
+
+  @override
+  String get examStdev => 'Std. dev.';
+
+  @override
+  String get examDistribution => 'Score distribution';
+
+  @override
+  String get examByItem => 'By item';
+
+  @override
+  String get examByStudent => 'By student';
+
+  @override
+  String examItemCorrect(int n, String rate) {
+    return '$n correct ($rate)';
+  }
+
+  @override
+  String examItemGraded(int graded, int total) {
+    return '$graded of $total graded';
+  }
+
+  @override
+  String examItemAverage(String score, String rate) {
+    return 'Avg $score ($rate)';
+  }
+
+  @override
+  String get examSeat => 'Seat';
+
+  @override
+  String get examStudent => 'Student';
+
+  @override
+  String get examStatus => 'Status';
+
+  @override
+  String get examAutoScore => 'Auto';
+
+  @override
+  String get examManualScore => 'Manual';
+
+  @override
+  String get examTotalScore => 'Total';
+
+  @override
+  String examTotalScoreValue(String score) {
+    return 'Total $score';
+  }
+
+  @override
+  String get gradingTitle => 'Grading';
+
+  @override
+  String get gradingByItem => 'By item';
+
+  @override
+  String get gradingByStudent => 'By student';
+
+  @override
+  String get gradingPickItem => 'Item';
+
+  @override
+  String get gradingPickStudent => 'Student';
+
+  @override
+  String get gradingPrev => 'Previous';
+
+  @override
+  String get gradingNext => 'Next';
+
+  @override
+  String gradingProgress(int graded, int total) {
+    return '$graded of $total graded';
+  }
+
+  @override
+  String get gradingFullMarks => 'Full marks';
+
+  @override
+  String gradingAuto(String score) {
+    return 'Auto-scored $score';
+  }
+
+  @override
+  String gradingSaveN(int n) {
+    return 'Save $n';
+  }
+
+  @override
+  String gradingSaved(int n) {
+    return 'Saved $n grades';
+  }
+
+  @override
+  String gradingConflict(int n) {
+    return '$n grades were changed by someone else and have been reloaded; check them and save again';
+  }
+
+  @override
+  String get gradingNothing => 'This exam has no open-answer items to grade';
+
+  @override
+  String get gradingNoAnswers => 'No answers';
+
+  @override
+  String get gradingNoAnswer => 'None chosen';
+
+  @override
+  String get gradingNotSettled => 'Grading opens once the exam has ended and settled';
+
+  @override
+  String get gradingUnsavedTitle => 'Unsaved grades';
+
+  @override
+  String get gradingUnsavedMessage => 'Grades you have not saved will be lost.';
+
+  @override
+  String get gradingDiscard => 'Discard';
+
+  @override
+  String get err_exam_errAutoScored => 'Choice items are scored automatically and can\'t be graded by hand';
+
+  @override
+  String get err_exam_errNotExam => 'This is not a scored exam';
+
+  @override
+  String get err_exam_errStaleRun => 'These answers belong to an earlier, cleared run and can\'t be graded';
+
+  @override
+  String get v_exam_validation_duplicateResponse => 'The same answer appears twice';
+
+  @override
+  String get v_exam_validation_gradesRequired => 'Grade at least one answer';
+
+  @override
+  String get v_exam_validation_individualOnly => 'Scored exams are answered individually';
+
+  @override
+  String get v_exam_validation_itemNotInExam => 'The item is not part of this exam';
+
+  @override
+  String get v_exam_validation_keyRequired => 'Choice items need a key to be scored';
+
+  @override
+  String get v_exam_validation_multiScoring => 'Invalid multiple-choice scoring rule';
+
+  @override
+  String get v_exam_validation_notAnonymous => 'Scored exams can\'t be anonymous';
+
+  @override
+  String get v_exam_validation_pointsRequired => 'Set the points';
+
+  @override
+  String get v_exam_validation_responseNotInItem => 'The answer is not for this item';
+
+  @override
+  String get v_exam_validation_scoreAbovePoints => 'The score can\'t exceed the points';
+
+  @override
+  String get v_exam_validation_scoreNumber => 'Enter a number';
+
+  @override
+  String get v_exam_validation_scorePrecision => 'At most two decimals';
+
+  @override
+  String get v_exam_validation_scoreRange => 'The score must be between 0 and 1000';
+
+  @override
+  String get v_exam_validation_tooManyGrades => 'At most 500 grades at once';
 }

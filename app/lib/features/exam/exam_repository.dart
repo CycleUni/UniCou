@@ -1,0 +1,77 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart' as idem;
+import '../../core/network/providers.dart';
+import '../exports/export_models.dart';
+import 'exam_models.dart';
+
+/// Scored exam endpoints (SDD §9.2 EXAM): grading, statistics and the score export. Building, playing and
+/// handing in reuse the activity endpoints ([ActivitiesRepository]).
+class ExamRepository {
+  ExamRepository(this._api);
+  final ApiClient _api;
+
+  /// Answers of one item (全班一題) or one student (逐生), every page; settled exams read from D1.
+  Future<List<GradeEntry>> responses(String aid, {String? item, String? user}) => apiCall(() async {
+    final out = <GradeEntry>[];
+    String? cursor;
+    do {
+      final res = await _api.dio.get<Map<String, dynamic>>(
+        '/activities/$aid/responses',
+        queryParameters: {'limit': 100, 'item': ?item, 'user': ?user, 'cursor': ?cursor},
+      );
+      final d = res.data!;
+      out.addAll([for (final r in d['results'] as List<dynamic>) GradeEntry.fromJson(Map<String, dynamic>.from(r as Map))]);
+      cursor = d['next_cursor'] as String?;
+    } while (cursor != null);
+    return out;
+  });
+
+  /// T-EXAM-05 one answer; [rev] is its `grade_rev` (409 `common.errConflict` when it moved). null clears.
+  Future<GradeResult> grade(String responseId, {required double? score, required int rev}) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>('/responses/$responseId/grade', data: {'score': score, 'rev': rev});
+    return GradeResult.fromJson(res.data!);
+  });
+
+  /// T-EXAM-05 a whole item at once (≤ [gradesBulkMax] rows); rows whose rev moved come back in `conflicts`.
+  Future<BulkGradeResult> bulkGrade(
+    String aid, {
+    required String itemId,
+    required List<({String responseId, double? score, int rev})> grades,
+  }) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/activities/$aid/grades:bulk',
+      data: {
+        'item_id': itemId,
+        'grades': [
+          for (final g in grades) {'response_id': g.responseId, 'score': g.score, 'rev': g.rev},
+        ],
+      },
+    );
+    return BulkGradeResult.fromJson(res.data!);
+  });
+
+  /// T-EXAM-06; 409 (`live.errStillOpen` / `live.errSettling`) until the exam is settled.
+  Future<ExamStats> stats(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/exam-stats');
+    return ExamStats.fromJson(res.data!);
+  });
+
+  /// Queues an `exam_scores` export (每生總分與各題得分); poll the course's export history for it.
+  Future<ExportJob> exportScores(String cid, String aid, {required String format, required String idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/exports',
+      data: {
+        'kind': 'exam_scores',
+        'format': format,
+        'params': {'activity_id': aid},
+      },
+      options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+    );
+    return ExportJob.fromJson(res.data!);
+  });
+}
+
+final examRepositoryProvider = Provider<ExamRepository>((ref) => ExamRepository(ref.watch(apiClientProvider)));
