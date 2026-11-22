@@ -12,6 +12,15 @@ import { now } from '../../lib/time';
 import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
 import { auditStmt, type RequestMeta } from '../admin/audit';
 import { bumpStatsRevStmt } from '../roster/members';
+import {
+  loadPeerDefinition,
+  myPeerGroup,
+  peerAsInput,
+  peerCriteriaStmt,
+  peerSettingsJson,
+  replacePeerStmts,
+  type PeerConfig,
+} from '../peer/peer';
 
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
@@ -70,6 +79,8 @@ export interface OptionRow {
 export interface FullActivity {
   row: ActivityRow;
   items: (ItemRow & { options: OptionRow[] })[];
+  /** M5-B07: mode and criteria of a `peer` activity. */
+  peer?: PeerConfig;
 }
 
 export async function getActivityRow(env: Env, id: string): Promise<ActivityRow | null> {
@@ -89,7 +100,11 @@ export async function loadActivity(env: Env, id: string): Promise<FullActivity> 
   const row = (a?.results[0] as ActivityRow | undefined) ?? null;
   if (row === null) throw new AppError('common.errNotFound');
   const options = (opts?.results ?? []) as OptionRow[];
-  return { row, items: ((items?.results ?? []) as ItemRow[]).map((i) => ({ ...i, options: options.filter((o) => o.item_id === i.id) })) };
+  return {
+    row,
+    items: ((items?.results ?? []) as ItemRow[]).map((i) => ({ ...i, options: options.filter((o) => o.item_id === i.id) })),
+    ...(row.kind === 'peer' ? { peer: await loadPeerDefinition(env, id) } : {}),
+  };
 }
 
 /** Items back in input form (duplicate, readiness). */
@@ -105,7 +120,11 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
 }
 
 /** Staff see everything; students never see correct answers before `revealed` (S-LIVE, T-LIVE-07). */
-export function toActivityJson(a: FullActivity, view: 'staff' | 'student', extra: { myGroup?: MyGroup | null } = {}) {
+export function toActivityJson(
+  a: FullActivity,
+  view: 'staff' | 'student',
+  extra: { myGroup?: MyGroup | null; peerGroup?: Awaited<ReturnType<typeof myPeerGroup>> } = {},
+) {
   const r = a.row;
   const showCorrect = view === 'staff' || r.revealed === 1;
   return {
@@ -143,6 +162,10 @@ export function toActivityJson(a: FullActivity, view: 'staff' | 'student', extra
         ...(showCorrect ? { is_correct: o.is_correct === 1 } : {}),
       })),
     })),
+    // M5-B07 (T-PEER-01/02): criteria are public (students need them to rate); students also get their group.
+    ...(a.peer !== undefined
+      ? { peer: { mode: a.peer.mode, criteria: a.peer.criteria, ...(extra.peerGroup !== undefined ? { my_group: extra.peerGroup } : {}) } }
+      : {}),
   };
 }
 
@@ -287,6 +310,8 @@ export async function createActivity(
   extra: { settingsJson?: string } = {},
 ) {
   assertItemCount(input.kind, input.items);
+  if (input.kind === 'peer' && input.peer === undefined)
+    throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
   if (input.status === 'ready') {
     const errs = readinessErrors(input.items, { promptOptional: input.kind === 'quick' });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
@@ -304,7 +329,7 @@ export async function createActivity(
       courseId,
       input.folder_id ?? null,
       input.kind,
-      input.title ?? defaultTitle(input.items),
+      input.title ?? (input.kind === 'peer' ? '未命名互評' : defaultTitle(input.items)),
       input.status,
       input.answer_mode ?? 'individual',
       Number(input.anonymous),
@@ -315,9 +340,10 @@ export async function createActivity(
       actorId,
       t,
       t,
-      extra.settingsJson ?? null,
+      extra.settingsJson ?? (input.kind === 'peer' && input.peer ? peerSettingsJson(input.peer.mode) : null),
     ),
     ...itemStmts(env, id, input.items),
+    ...(input.kind === 'peer' && input.peer ? [peerCriteriaStmt(env, id, input.peer)] : []),
     auditStmt(env, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
   ]);
   return toActivityJson(await loadActivity(env, id), 'staff');
@@ -388,6 +414,9 @@ export async function getActivityFor(env: Env, id: string, view: { staff: boolea
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
     if (a.row.answer_mode === 'group' && view.userId !== undefined)
       return toActivityJson(a, 'student', { myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
+    // M5-B07: a peer reviewer sees their snapshotted group and teammates (whom to rate in intra mode).
+    if (a.row.kind === 'peer' && view.userId !== undefined)
+      return toActivityJson(a, 'student', { peerGroup: await myPeerGroup(env, id, a.row.run_no, view.userId) });
   }
   return toActivityJson(a, view.staff ? 'staff' : 'student');
 }
@@ -405,8 +434,17 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     input.anonymous !== undefined ||
     input.allow_revise !== undefined ||
     input.show_names !== undefined ||
-    input.duration_sec !== undefined;
+    input.duration_sec !== undefined ||
+    input.peer !== undefined;
   if (!editable && contentChange) throw new AppError('live.errNotEditable');
+  // M5-B07: peer settings only on peer activities; never items or group answering there; frozen once played.
+  if (input.peer !== undefined && r.kind !== 'peer')
+    throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.notPeer' } } });
+  if (r.kind === 'peer' && input.items !== undefined)
+    throw new AppError('common.errValidation', { extra: { fields: { items: 'peer.validation.noItems' } } });
+  if (r.kind === 'peer' && input.answer_mode === 'group')
+    throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'peer.validation.individualOnly' } } });
+  if (r.kind === 'peer' && input.peer !== undefined && (r.opened_at !== null || r.run_no > 1)) throw new AppError('live.errNotEditable');
   assertItemCount(r.kind, input.items);
   // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
   // (those responses reference them) and it counts as played for D-05.
@@ -456,6 +494,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
           ...itemStmts(env, id, items).map((s) => s),
         ]
       : []),
+    ...(editable && input.peer ? replacePeerStmts(env, id, input.peer, { updatedAt: t, rev: input.rev + 1 }) : []),
   ]);
   if ((res[0]?.meta.changes ?? 0) === 0) {
     const cur = await getActivityRow(env, id);
@@ -490,7 +529,7 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
     a.row.course_id,
     actorId,
     {
-      kind: a.row.kind === 'set' || a.row.kind === 'quick' ? a.row.kind : 'question',
+      kind: a.row.kind === 'set' || a.row.kind === 'quick' || a.row.kind === 'peer' ? a.row.kind : 'question',
       title: a.row.title,
       folder_id: a.row.folder_id,
       status: a.row.status === 'draft' ? 'draft' : 'ready',
@@ -500,6 +539,7 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
       show_names: a.row.show_names === 1,
       duration_sec: a.row.duration_sec,
       items: itemsAsInput(a),
+      ...(a.peer !== undefined ? { peer: peerAsInput(a.peer) } : {}),
     },
     meta,
   );

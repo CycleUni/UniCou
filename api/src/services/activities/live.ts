@@ -98,9 +98,11 @@ function configOf(
   return {
     course_id: r.course_id,
     title: r.title,
-    kind: r.kind === 'quick' || r.kind === 'set' ? r.kind : 'question',
+    kind: r.kind === 'quick' || r.kind === 'set' || r.kind === 'peer' ? r.kind : 'question',
     answer_mode: group ? 'group' : 'individual',
-    ...(group ? { groups } : {}),
+    // Peer reviews (M5-B07) rate groups / teammates from the same D-14 snapshot.
+    ...(group || r.kind === 'peer' ? { groups } : {}),
+    ...(r.kind === 'peer' && a.peer ? { peer: a.peer } : {}),
     anonymous: r.anonymous === 1,
     allow_revise: over.allow_revise ?? r.allow_revise === 1,
     revealed: r.revealed === 1,
@@ -148,10 +150,13 @@ export async function openActivity(
   if (r.status !== 'ready' && r.status !== 'closed' && r.status !== 'open') throw new AppError('live.errNotOpenable');
   const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick' });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
-  const groups = r.answer_mode === 'group' ? await groupsForPlay(env, a) : [];
+  const groups = r.answer_mode === 'group' || r.kind === 'peer' ? await groupsForPlay(env, a) : [];
   // A group activity without any (non-empty) group could never be answered.
   if (r.answer_mode === 'group' && groups.length === 0)
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
+  // M5-B07: peer reviews rate groups (inter) or teammates (intra) — both need groups.
+  if (r.kind === 'peer' && groups.length === 0)
+    throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.noGroups' } } });
   const [classSessionId, folderId, roster] = await Promise.all([
     ensureClassSession(env, r.course_id),
     r.folder_id ? Promise.resolve(r.folder_id) : ensureDateFolder(env, r.course_id),

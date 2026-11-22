@@ -5,6 +5,7 @@
  */
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, UnitAdapter } from './adapter';
+import type { PeerConfig } from './peer';
 
 /** One snapshotted default group (D-14): who may answer for `g:<id>`. */
 export interface LiveGroup {
@@ -16,10 +17,12 @@ export interface LiveGroup {
 export interface ActivityConfig {
   course_id: string;
   title: string;
-  kind: 'question' | 'quick' | 'set';
+  kind: 'question' | 'quick' | 'set' | 'peer';
+  /** M5-B07: mode and criteria of a `peer` activity (its `groups` are the run's snapshot, D-14). */
+  peer?: PeerConfig;
   /** T-QST-09. Optional so configs stored before M5-B04 still parse (absent = individual). */
   answer_mode?: 'individual' | 'group';
-  /** Group snapshot of this run (answer_mode = group only). */
+  /** Group snapshot of this run (answer_mode = group, and every `peer` activity). */
   groups?: LiveGroup[];
   anonymous: boolean;
   allow_revise: boolean;

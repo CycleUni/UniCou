@@ -2,6 +2,7 @@ import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
+import { peerSettingsInput, type PeerSettingsInput } from './peer';
 
 export const optionInput = z.object({
   label: z.string().trim().min(1, 'activities.validation.optionLabelRequired').max(500, 'activities.validation.optionLabelTooLong'),
@@ -58,16 +59,38 @@ const definition = {
 export const SINGLE_ITEM_KINDS = ['question', 'quick'] as const;
 
 export const createActivityBody = z
-  .object({ kind: z.enum(['question', 'set'], 'activities.validation.kind').default('question'), ...definition })
+  .object({
+    kind: z.enum(['question', 'set', 'peer'], 'activities.validation.kind').default('question'),
+    ...definition,
+    // A peer review (T-PEER-01) has no items; every other kind needs at least one (checked below).
+    items: z.array(itemInput).max(POLICY.ITEMS_PER_ACTIVITY_MAX, 'activities.validation.tooManyItems').default([]),
+    /** M5-B07: mode and criteria of a `peer` activity (T-PEER-01/02). */
+    peer: peerSettingsInput.optional(),
+  })
   .superRefine((b, ctx) => {
+    if (b.kind === 'peer') {
+      for (const i of peerShapeIssues(b)) ctx.addIssue({ code: 'custom', ...i });
+      return;
+    }
+    if (b.items.length === 0) ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.itemsRequired' });
     if (b.kind === 'question' && b.items.length !== 1)
       ctx.addIssue({ code: 'custom', path: ['items'], message: 'activities.validation.questionNeedsOneItem' });
+    if (b.peer !== undefined) ctx.addIssue({ code: 'custom', path: ['peer'], message: 'peer.validation.notPeer' });
   });
+/** Peer reviews: no items, settings required, individual raters only (評分者以個人為單位). */
+function peerShapeIssues(b: { items: unknown[]; peer?: unknown; answer_mode?: string | undefined }) {
+  const issues: { path: string[]; message: string }[] = [];
+  if (b.items.length > 0) issues.push({ path: ['items'], message: 'peer.validation.noItems' });
+  if (b.peer === undefined) issues.push({ path: ['peer'], message: 'peer.validation.settingsRequired' });
+  if (b.answer_mode === 'group') issues.push({ path: ['answer_mode'], message: 'peer.validation.individualOnly' });
+  return issues;
+}
 /** Service-level input: `quick` is created only through POST /courses/{cid}/quick. */
-export type CreateActivityInput = Omit<z.output<typeof createActivityBody>, 'kind' | 'answer_mode' | 'items'> & {
-  kind: 'question' | 'quick' | 'set';
+export type CreateActivityInput = Omit<z.output<typeof createActivityBody>, 'kind' | 'answer_mode' | 'items' | 'peer'> & {
+  kind: 'question' | 'quick' | 'set' | 'peer';
   answer_mode?: 'individual' | 'group' | undefined;
   items: ItemInput[];
+  peer?: PeerSettingsInput | undefined;
 };
 
 /** Full replacement; content fields are only honoured in draft/ready (SDD §11.1). */
@@ -82,6 +105,8 @@ export const updateActivityBody = z.object({
   show_names: z.boolean().optional(),
   duration_sec: definition.duration_sec,
   items: definition.items.optional(),
+  /** Peer reviews only; replaces mode and criteria (draft / ready, never played). */
+  peer: peerSettingsInput.optional(),
 });
 export type UpdateActivityInput = z.output<typeof updateActivityBody>;
 

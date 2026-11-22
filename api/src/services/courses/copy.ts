@@ -7,6 +7,7 @@
  * so a copied reference would not be downloadable by the target course's students.
  * One D1 batch, a fixed number of statements (json_each id maps), so the copy is all-or-nothing.
  */
+import { copyPeerCriteriaStmts } from '../peer/peer';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -103,6 +104,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
            FROM json_each(?1) m JOIN item_options o ON o.id = json_extract(m.value, '$.o')`,
       ).bind(JSON.stringify(part), JSON.stringify(Object.fromEntries(newItemOf))),
     );
+  stmts.push(...(await copyPeerCriteriaStmts(env, actMap))); // M5-B07: peer criteria travel with the activity
   stmts.push(
     auditStmt(env, {
       actorId,
