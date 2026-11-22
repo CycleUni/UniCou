@@ -8,6 +8,7 @@ import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../announcements/announcements_repository.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_models.dart';
 import 'courses_repository.dart';
@@ -28,6 +29,7 @@ final courseTabs = [
   CourseTab('activities', Icons.quiz_outlined, (l) => l.tabActivities),
   CourseTab('attendance', Icons.how_to_reg_outlined, (l) => l.tabAttendance),
   CourseTab('assignments', Icons.assignment_outlined, (l) => l.tabAssignments),
+  CourseTab('announcements', Icons.campaign_outlined, (l) => l.tabAnnouncements),
   CourseTab('roster', Icons.people_outline, (l) => l.tabRoster, staffOnly: true),
   // Students see their own statistics here (S-GRD-01).
   CourseTab('stats', Icons.bar_chart_outlined, (l) => l.tabStats),
@@ -54,6 +56,8 @@ class CourseShell extends ConsumerWidget {
       );
     }
     final role = course.value?.role;
+    // S-FBK-01: unread badge on the announcements tab.
+    final unread = ref.watch(announcementUnreadProvider(courseId));
     final isStudent = role == CourseRole.student;
     final visible = [
       for (var i = 0; i < courseTabs.length; i++)
@@ -68,7 +72,14 @@ class CourseShell extends ConsumerWidget {
       actions: [if (isStudent) MyGroupButton(courseId: courseId)],
       selectedIndex: selected < 0 ? 0 : selected,
       onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current),
-      destinations: [for (final i in visible) AdaptiveDestination(icon: courseTabs[i].icon, label: courseTabs[i].label(l10n))],
+      destinations: [
+        for (final i in visible)
+          AdaptiveDestination(
+            icon: courseTabs[i].icon,
+            label: courseTabs[i].label(l10n),
+            badge: courseTabs[i].path == 'announcements' ? unread : null,
+          ),
+      ],
       body: blocked ? EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly) : shell,
     );
   }

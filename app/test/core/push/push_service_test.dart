@@ -1,0 +1,178 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/auth_state.dart' show NotifyPrefs;
+import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/push/push_messaging.dart';
+import 'package:unicou_app/core/push/push_service.dart';
+
+import '../../helpers/course_fixtures.dart';
+import '../../helpers/fake_api.dart';
+import '../../helpers/fake_push.dart';
+
+const token1 = 'fcm-token-aaaaaaaaaaaaaaaaaaaa';
+
+Routes pushRoutes(List<Map<String, dynamic>> registered, List<String> deleted) => {
+  'PUT /me/push-tokens/$token1': (o) async {
+    registered.add({'token': token1, ...bodyOf(o)});
+    return json({'ok': true});
+  },
+  'PUT /me/push-tokens/fcm-token-cccccccccccccccccccc': (o) async {
+    registered.add({'token': 'fcm-token-cccccccccccccccccccc', ...bodyOf(o)});
+    return json({'ok': true});
+  },
+  'DELETE /me/push-tokens/$token1': (o) async {
+    deleted.add(token1);
+    return const FakeResponse(204, null);
+  },
+  'POST /auth/logout': (o) async => const FakeResponse(204, null),
+};
+
+Routes announcementListRoutes() => {
+  'GET /courses/c1/announcements': (o) async => json({'results': <Object>[], 'next_cursor': null, 'unread_count': 0}),
+};
+
+void main() {
+  group('pushRoute', () {
+    PushMessage m(String? route) => PushMessage(data: {'v': '1', 'type': 'announcement', 'route': ?route});
+
+    test('course pages only', () {
+      expect(pushRoute(m('/courses/c1/announcements')), '/courses/c1/announcements');
+      expect(pushRoute(m('/courses/c1/live')), '/courses/c1/live');
+      expect(pushRoute(m(null)), isNull);
+      expect(pushRoute(m('/admin/users')), isNull);
+      expect(pushRoute(m('https://evil.example/courses/x')), isNull);
+      expect(pushRoute(m('//evil.example/courses/x')), isNull);
+      expect(pushRoute(m('/courses//evil')), isNull);
+      expect(pushRoute(m('/courses/../admin/users')), isNull);
+    });
+
+    test('notify prefs decide the foreground banner', () {
+      const off = NotifyPrefs(announcement: false);
+      expect(pushAllowedByPrefs(off, 'announcement'), isFalse);
+      expect(pushAllowedByPrefs(off, 'attendance'), isTrue);
+      expect(pushAllowedByPrefs(const NotifyPrefs(activityOpen: false), 'activity'), isFalse);
+    });
+  });
+
+  group('token registration', () {
+    testWidgets('registers the token after sign-in; a rotated token replaces it', (tester) async {
+      final registered = <Map<String, dynamic>>[];
+      final deleted = <String>[];
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, deleted)});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(registered, [
+        {'token': token1, 'platform': 'ios'},
+      ]);
+      expect(push.permissionRequests, 1);
+      expect(c.read(pushServiceProvider).registeredToken, token1);
+
+      push.refresh.add('fcm-token-cccccccccccccccccccc');
+      await tester.pumpAndSettle();
+      expect(registered.last['token'], 'fcm-token-cccccccccccccccccccc');
+      expect(deleted, [token1]); // the old one leaves the account
+      expect(c.read(pushServiceProvider).registeredToken, 'fcm-token-cccccccccccccccccccc');
+    });
+
+    testWidgets('sign-out removes the token from the account before the session ends', (tester) async {
+      final registered = <Map<String, dynamic>>[];
+      final deleted = <String>[];
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, deleted)});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(registered, hasLength(1));
+
+      final done = c.read(sessionProvider).logout();
+      await tester.pumpAndSettle();
+      await done;
+      expect(deleted, [token1]);
+      expect(push.deletedTokens, 1);
+      final order = [for (final r in api.requests) '${r.method} ${r.path}'];
+      expect(order.indexOf('DELETE /me/push-tokens/$token1'), lessThan(order.indexOf('POST /auth/logout')));
+      // The DELETE still carried the session.
+      expect(api.calls('DELETE', '/me/push-tokens/$token1').single.headers['Authorization'], 'Bearer at');
+      expect(currentPath(c), startsWith('/login'));
+    });
+
+    testWidgets('signed out: nothing is registered', (tester) async {
+      final push = FakePushMessaging();
+      final api = FakeApi({});
+      await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(api.requests.where((r) => r.path.startsWith('/me/push-tokens')), isEmpty);
+    });
+
+    testWidgets('Firebase not configured: the app runs normally without push', (tester) async {
+      final push = FakePushMessaging(available: false);
+      final api = await signedInApi(courseRoutes());
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(api.requests.where((r) => r.path.startsWith('/me/push-tokens')), isEmpty);
+      expect(c.read(pushServiceProvider).available, isFalse);
+      expect(currentPath(c), '/courses');
+    });
+  });
+
+  group('deep links', () {
+    testWidgets('tapping a notification in the background opens its route', (tester) async {
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...announcementListRoutes(), ...pushRoutes([], [])});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(currentPath(c), '/courses');
+
+      push.opened.add(announcementPush());
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/courses/c1/announcements');
+      expect(find.byKey(const ValueKey('ann-empty')), findsOneWidget);
+    });
+
+    testWidgets('cold start from a notification lands on its route after the session bootstrap', (tester) async {
+      final push = FakePushMessaging(initial: announcementPush());
+      final api = await signedInApi({...courseRoutes(), ...announcementListRoutes(), ...pushRoutes([], [])});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(currentPath(c), '/courses/c1/announcements');
+    });
+
+    testWidgets('cold start while signed out: login first, then the route', (tester) async {
+      final push = FakePushMessaging(initial: announcementPush());
+      final api = FakeApi({});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(currentPath(c), '/login?from=${Uri.encodeComponent('/courses/c1/announcements')}');
+    });
+
+    testWidgets('a route outside /courses/ is ignored', (tester) async {
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      push.opened.add(announcementPush(route: '/admin/users'));
+      push.opened.add(announcementPush(route: 'https://evil.example/courses/c1'));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/courses');
+    });
+
+    testWidgets('foreground message: a snack bar whose action opens the route', (tester) async {
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...announcementListRoutes(), ...pushRoutes([], [])});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      push.foreground.add(announcementPush());
+      await tester.pumpAndSettle();
+      expect(find.text('微積分\n新公告：期中考延期'), findsOneWidget);
+      expect(find.widgetWithText(SnackBarAction, '查看'), findsOneWidget);
+      await tester.tap(find.widgetWithText(SnackBarAction, '查看'));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/courses/c1/announcements');
+    });
+
+    testWidgets('foreground message of a kind turned off in settings shows nothing', (tester) async {
+      final push = FakePushMessaging();
+      final me = {
+        ...meJson(),
+        'notify_prefs': {'announcement': false, 'attendance_open': true, 'activity_open': true},
+      };
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])}, me: me);
+      await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      push.foreground.add(announcementPush());
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
+      expect(find.byKey(const ValueKey('push-foreground')), findsNothing);
+    });
+  });
+}

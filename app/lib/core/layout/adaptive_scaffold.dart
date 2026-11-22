@@ -3,11 +3,23 @@ import 'package:material_ui/material_ui.dart';
 import 'breakpoints.dart';
 
 class AdaptiveDestination {
-  const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon});
+  const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge});
 
   final IconData icon;
   final IconData? selectedIcon;
   final String label;
+
+  /// Count badge on the icon (e.g. unread announcements); null or 0 = none.
+  final int? badge;
+
+  Widget get iconWidget => _badged(icon);
+  Widget get selectedIconWidget => _badged(selectedIcon ?? icon);
+
+  Widget _badged(IconData i) {
+    final n = badge ?? 0;
+    if (n <= 0) return Icon(i);
+    return Badge(key: ValueKey('nav-badge-$label'), label: Text(n > 99 ? '99+' : '$n'), child: Icon(i));
+  }
 }
 
 /// Navigation that follows the window size (SDD §16.5):
@@ -47,7 +59,7 @@ class AdaptiveScaffold extends StatelessWidget {
                 onDestinationSelected: onDestinationSelected,
                 destinations: [
                   for (final d in destinations)
-                    NavigationDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon ?? d.icon), label: d.label),
+                    NavigationDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: d.label),
                 ],
               ),
       );
@@ -59,7 +71,7 @@ class AdaptiveScaffold extends StatelessWidget {
             children: [
               const SizedBox(height: 12),
               for (final d in destinations)
-                NavigationDrawerDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon ?? d.icon), label: Text(d.label)),
+                NavigationDrawerDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: Text(d.label)),
             ],
           )
         : NavigationRail(
@@ -69,7 +81,7 @@ class AdaptiveScaffold extends StatelessWidget {
             labelType: size == WindowSize.expanded ? NavigationRailLabelType.none : NavigationRailLabelType.all,
             destinations: [
               for (final d in destinations)
-                NavigationRailDestination(icon: Icon(d.icon), selectedIcon: Icon(d.selectedIcon ?? d.icon), label: Text(d.label)),
+                NavigationRailDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: Text(d.label)),
             ],
           );
     return Scaffold(

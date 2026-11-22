@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
+import '../push/push_service.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6).
@@ -94,6 +95,8 @@ class SessionService {
   static const _unset = Object();
 
   Future<void> logout() async {
+    // While the session still authenticates the DELETE (C-FBK-01).
+    await _unregisterPush();
     try {
       await _api.dio.post<void>('/auth/logout', data: const <String, Object?>{});
     } on DioException {
@@ -107,9 +110,19 @@ class SessionService {
   /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise).
   Future<void> logoutAll() async {
     await _api.dio.post<void>('/auth/logout-all');
+    await _unregisterPush();
     await _store.clear();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());
+  }
+
+  /// Best effort: a failure must never block signing out.
+  Future<void> _unregisterPush() async {
+    try {
+      await _ref.read(pushServiceProvider).unregister();
+    } on Object {
+      // Ignored.
+    }
   }
 
   Future<void> _startSession(String path, Map<String, Object?> body, {bool withClient = true}) async {

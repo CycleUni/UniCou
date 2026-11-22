@@ -4441,6 +4441,156 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'對學生隱藏'**
   String get courseHiddenFromStudents;
+
+  /// No description provided for @tabAnnouncements.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get tabAnnouncements;
+
+  /// No description provided for @annTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告'**
+  String get annTitle;
+
+  /// No description provided for @annNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'發布公告'**
+  String get annNew;
+
+  /// No description provided for @annEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯公告'**
+  String get annEdit;
+
+  /// No description provided for @annDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除公告'**
+  String get annDelete;
+
+  /// No description provided for @annDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後學生將看不到這則公告，附件也會一併移除。確定刪除嗎？'**
+  String get annDeleteConfirm;
+
+  /// No description provided for @annDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除公告'**
+  String get annDeleted;
+
+  /// No description provided for @annEditedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'已編輯 {time}'**
+  String annEditedAt(Object time);
+
+  /// No description provided for @annAttachments.
+  ///
+  /// In zh, this message translates to:
+  /// **'附件'**
+  String get annAttachments;
+
+  /// No description provided for @annAttachmentCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 個附件'**
+  String annAttachmentCount(Object n);
+
+  /// No description provided for @annUnread.
+  ///
+  /// In zh, this message translates to:
+  /// **'未讀'**
+  String get annUnread;
+
+  /// No description provided for @annMarkAllRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部標為已讀（{n}）'**
+  String annMarkAllRead(Object n);
+
+  /// No description provided for @annEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有公告'**
+  String get annEmpty;
+
+  /// No description provided for @annPickOne.
+  ///
+  /// In zh, this message translates to:
+  /// **'選一則公告查看內容'**
+  String get annPickOne;
+
+  /// No description provided for @annFieldTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'標題'**
+  String get annFieldTitle;
+
+  /// No description provided for @annFieldBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'內容'**
+  String get annFieldBody;
+
+  /// No description provided for @annAddAttachment.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入附件'**
+  String get annAddAttachment;
+
+  /// No description provided for @annAttachmentsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {n} 個，PDF 或圖片'**
+  String annAttachmentsHint(Object n);
+
+  /// No description provided for @annPost.
+  ///
+  /// In zh, this message translates to:
+  /// **'發布'**
+  String get annPost;
+
+  /// No description provided for @annPosted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已發布公告'**
+  String get annPosted;
+
+  /// No description provided for @annSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存公告'**
+  String get annSaved;
+
+  /// No description provided for @annConflictTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告已被修改'**
+  String get annConflictTitle;
+
+  /// No description provided for @annConflictMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這則公告剛在其他地方被修改。要載入最新版本（放棄你的修改），還是以你的版本覆蓋？'**
+  String get annConflictMessage;
+
+  /// No description provided for @annConflictOverwrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'以我的版本覆蓋'**
+  String get annConflictOverwrite;
+
+  /// No description provided for @pushOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看'**
+  String get pushOpen;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
