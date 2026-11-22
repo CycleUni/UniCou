@@ -1,0 +1,152 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import '../attendance/attendance_labels.dart' show clockTime;
+import 'peer_models.dart';
+
+/// Name of a result row: the group (inter), or member · group (intra).
+String peerTargetName(AppLocalizations l10n, PeerTargetResult t) =>
+    t.targetType == 'user' ? [t.displayName ?? l10n.peerUnknownMember, if (t.groupName.isNotEmpty) t.groupName].join(' · ') : t.groupName;
+
+/// Highest possible total: the sum of the rated criteria's max scores.
+int peerMaxTotal(List<PeerCriterion> criteria) => criteria.where((c) => c.ratingEnabled).fold(0, (s, c) => s + c.maxScore);
+
+/// T-PEER-04 results: ranking by total (sum of criterion averages), per-criterion averages and
+/// distribution, and the comments (reviewer names unless anonymous / hidden). [large] is the
+/// projector layout: ranking only, big type.
+class PeerResultsView extends StatelessWidget {
+  const PeerResultsView({super.key, required this.results, this.large = false, this.inline = false});
+
+  final PeerResults results;
+  final bool large;
+
+  /// Part of an outer scroll view instead of scrolling itself.
+  final bool inline;
+
+  Widget _rankBadge(BuildContext context, int? rank) {
+    final scheme = Theme.of(context).colorScheme;
+    final top = rank != null && rank <= 3;
+    return CircleAvatar(
+      radius: large ? 28 : 18,
+      backgroundColor: top ? scheme.primary : scheme.surfaceContainerHighest,
+      foregroundColor: top ? scheme.onPrimary : scheme.onSurfaceVariant,
+      child: Text(
+        rank == null ? '–' : '$rank',
+        style: TextStyle(fontSize: large ? 24 : 14, fontWeight: FontWeight.bold),
+      ),
+    );
+  }
+
+  Widget _distribution(BuildContext context, PeerCriterionResult r) {
+    final scheme = Theme.of(context).colorScheme;
+    final max = r.distribution.fold<int>(0, (m, v) => v > m ? v : m);
+    if (max == 0) return const SizedBox.shrink();
+    return SizedBox(
+      height: 28,
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.end,
+        children: [
+          for (var k = 0; k < r.distribution.length; k++)
+            Expanded(
+              child: Tooltip(
+                message: '${k + 1}: ${r.distribution[k]}',
+                child: Container(
+                  margin: const EdgeInsets.symmetric(horizontal: 1),
+                  height: r.distribution[k] == 0 ? 2 : 28 * r.distribution[k] / max,
+                  color: r.distribution[k] == 0 ? scheme.outlineVariant : scheme.primary,
+                ),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _details(BuildContext context, PeerTargetResult t) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final names = {for (final c in results.criteria) c.id: c.name};
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 0, 16, 12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          for (final c in results.criteria)
+            if (c.ratingEnabled)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      l10n.peerCriterionAvg(c.name, formatPeerScore(t.criterion(c.id)?.avg), c.maxScore, t.criterion(c.id)?.count ?? 0),
+                      key: ValueKey('peer-avg-${t.key}-${c.id}'),
+                    ),
+                    if (t.criterion(c.id) case final r?) _distribution(context, r),
+                  ],
+                ),
+              ),
+          Text(l10n.peerComments, style: theme.textTheme.labelLarge),
+          if (t.comments.isEmpty)
+            Text(l10n.peerNoComments, style: theme.textTheme.bodySmall)
+          else
+            for (final m in t.comments)
+              ListTile(
+                dense: true,
+                contentPadding: EdgeInsets.zero,
+                leading: const Icon(Icons.chat_bubble_outline),
+                title: Text(m.comment),
+                subtitle: Text(
+                  [?names[m.criterionId], m.reviewerName ?? l10n.liveAnonymousRespondent, clockTime(m.submittedAt)].join(' · '),
+                ),
+              ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final maxTotal = peerMaxTotal(results.criteria);
+    if (results.targets.isEmpty || (large && results.targets.every((t) => t.reviewerCount == 0))) {
+      return Padding(
+        padding: const EdgeInsets.all(24),
+        child: Center(
+          child: Text(l10n.peerNoResults, key: const ValueKey('peer-no-results'), style: large ? theme.textTheme.headlineSmall : null),
+        ),
+      );
+    }
+    Widget row(PeerTargetResult t) {
+      final total = Text(
+        l10n.peerTotalOf(formatPeerScore(t.totalAvg), maxTotal),
+        key: ValueKey('peer-total-${t.key}'),
+        style: large ? theme.textTheme.headlineMedium : theme.textTheme.titleMedium,
+      );
+      final subtitle = Text(t.totalAvg == null ? l10n.peerUnrated : l10n.peerReviewers(t.reviewerCount));
+      if (large) {
+        return ListTile(
+          key: ValueKey('peer-result-${t.key}'),
+          leading: _rankBadge(context, t.rank),
+          title: Text(peerTargetName(l10n, t), style: theme.textTheme.headlineSmall),
+          subtitle: subtitle,
+          trailing: total,
+        );
+      }
+      return ExpansionTile(
+        key: ValueKey('peer-result-${t.key}'),
+        leading: _rankBadge(context, t.rank),
+        title: Text(peerTargetName(l10n, t)),
+        subtitle: subtitle,
+        trailing: total,
+        children: [_details(context, t)],
+      );
+    }
+
+    final rows = [for (final t in results.targets) row(t)];
+    return inline
+        ? Column(key: const ValueKey('peer-results'), crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)
+        : ListView(key: const ValueKey('peer-results'), children: rows);
+  }
+}

@@ -254,6 +254,22 @@
       "status": 409
     },
     {
+      "code": "peer.errNotPeer",
+      "status": 409
+    },
+    {
+      "code": "peer.errNotTarget",
+      "status": 409
+    },
+    {
+      "code": "peer.errOwnGroup",
+      "status": 409
+    },
+    {
+      "code": "peer.errSelfReview",
+      "status": 409
+    },
+    {
       "code": "roster.errCannotRemoveStaff",
       "status": 409
     },

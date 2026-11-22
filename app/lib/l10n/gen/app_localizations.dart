@@ -5005,6 +5005,528 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'這題需要上傳圖片'**
   String get v_live_validation_imageRequired;
+
+  /// No description provided for @actKindPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'同儕互評'**
+  String get actKindPeer;
+
+  /// No description provided for @peerMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評方式'**
+  String get peerMode;
+
+  /// No description provided for @peerModeInter.
+  ///
+  /// In zh, this message translates to:
+  /// **'組間互評'**
+  String get peerModeInter;
+
+  /// No description provided for @peerModeIntra.
+  ///
+  /// In zh, this message translates to:
+  /// **'組內互評'**
+  String get peerModeIntra;
+
+  /// No description provided for @peerModeInterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'各組為正在報告的組別評分，老師可隨時切換報告組別。'**
+  String get peerModeInterHint;
+
+  /// No description provided for @peerModeIntraHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'組員互相評分（不含自己）。'**
+  String get peerModeIntraHint;
+
+  /// No description provided for @peerNeedsGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始前課程須已分組。'**
+  String get peerNeedsGroups;
+
+  /// No description provided for @peerCriteria.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分項目'**
+  String get peerCriteria;
+
+  /// No description provided for @peerCriterionNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'項目 {n}'**
+  String peerCriterionNo(int n);
+
+  /// No description provided for @peerCriterionName.
+  ///
+  /// In zh, this message translates to:
+  /// **'項目名稱'**
+  String get peerCriterionName;
+
+  /// No description provided for @peerRatingEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分'**
+  String get peerRatingEnabled;
+
+  /// No description provided for @peerCommentEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語'**
+  String get peerCommentEnabled;
+
+  /// No description provided for @peerMaxScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'滿分'**
+  String get peerMaxScore;
+
+  /// No description provided for @peerDescriptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數說明（選填）'**
+  String get peerDescriptions;
+
+  /// No description provided for @peerDescriptionsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每行一個，第 1 行說明 1 分，依序往上'**
+  String get peerDescriptionsHint;
+
+  /// No description provided for @peerAddCriterion.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增項目'**
+  String get peerAddCriterion;
+
+  /// No description provided for @peerRemoveCriterion.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除項目'**
+  String get peerRemoveCriterion;
+
+  /// No description provided for @peerAnonymousHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'結果不顯示評分者'**
+  String get peerAnonymousHint;
+
+  /// No description provided for @peerReviewerCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有 {n} 人評分'**
+  String peerReviewerCount(int n);
+
+  /// No description provided for @peerPresenting.
+  ///
+  /// In zh, this message translates to:
+  /// **'報告組別'**
+  String get peerPresenting;
+
+  /// No description provided for @peerOpenGroupsIntra.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放互評的組別'**
+  String get peerOpenGroupsIntra;
+
+  /// No description provided for @peerTargetsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'點選組別開放或關閉評分'**
+  String get peerTargetsHint;
+
+  /// No description provided for @peerNoTargets.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未開放任何組別'**
+  String get peerNoTargets;
+
+  /// No description provided for @peerMultiTargets.
+  ///
+  /// In zh, this message translates to:
+  /// **'同時多組'**
+  String get peerMultiTargets;
+
+  /// No description provided for @peerOpenAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部開放'**
+  String get peerOpenAll;
+
+  /// No description provided for @peerCloseAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部關閉'**
+  String get peerCloseAll;
+
+  /// No description provided for @peerHideReviewers.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱藏評分者'**
+  String get peerHideReviewers;
+
+  /// No description provided for @peerResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評結果'**
+  String get peerResults;
+
+  /// No description provided for @peerNoResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有人評分'**
+  String get peerNoResults;
+
+  /// No description provided for @peerTotalOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{total} / {max}'**
+  String peerTotalOf(String total, int max);
+
+  /// No description provided for @peerUnrated.
+  ///
+  /// In zh, this message translates to:
+  /// **'未獲評分'**
+  String get peerUnrated;
+
+  /// No description provided for @peerReviewers.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人評分'**
+  String peerReviewers(int n);
+
+  /// No description provided for @peerCriterionAvg.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}：平均 {avg} / {max}（{n} 人）'**
+  String peerCriterionAvg(String name, String avg, int max, int n);
+
+  /// No description provided for @peerComments.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語'**
+  String get peerComments;
+
+  /// No description provided for @peerNoComments.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有評語'**
+  String get peerNoComments;
+
+  /// No description provided for @peerUnknownMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'組員'**
+  String get peerUnknownMember;
+
+  /// No description provided for @peerPresentingNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'報告中：{names}'**
+  String peerPresentingNow(String names);
+
+  /// No description provided for @peerRateGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇要評分的組別'**
+  String get peerRateGroups;
+
+  /// No description provided for @peerRateTeammates.
+  ///
+  /// In zh, this message translates to:
+  /// **'為組員評分'**
+  String get peerRateTeammates;
+
+  /// No description provided for @peerOwnGroupLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name}（本組）'**
+  String peerOwnGroupLabel(String name);
+
+  /// No description provided for @peerRating.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分：{name}'**
+  String peerRating(String name);
+
+  /// No description provided for @peerNotScored.
+  ///
+  /// In zh, this message translates to:
+  /// **'請拖曳評分'**
+  String get peerNotScored;
+
+  /// No description provided for @peerScoreOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{score} / {max} 分'**
+  String peerScoreOf(int score, int max);
+
+  /// No description provided for @peerCommentHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語（選填）'**
+  String get peerCommentHint;
+
+  /// No description provided for @peerSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出評分'**
+  String get peerSubmit;
+
+  /// No description provided for @peerScoreAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個評分項目都要給分'**
+  String get peerScoreAll;
+
+  /// No description provided for @peerRated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已為 {name} 評分'**
+  String peerRated(String name);
+
+  /// No description provided for @peerWaitTargets.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待老師開放報告組別'**
+  String get peerWaitTargets;
+
+  /// No description provided for @peerOwnGroupPresenting.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在報告的是你的組別，不能為自己的組評分'**
+  String get peerOwnGroupPresenting;
+
+  /// No description provided for @peerNoTeammates.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的組別沒有其他組員可評分'**
+  String get peerNoTeammates;
+
+  /// No description provided for @peerAnonymousNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名評分'**
+  String get peerAnonymousNotice;
+
+  /// No description provided for @peerResultsTeacherOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評結果只有老師看得到'**
+  String get peerResultsTeacherOnly;
+
+  /// No description provided for @err_peer_errNotPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是同儕互評活動'**
+  String get err_peer_errNotPeer;
+
+  /// No description provided for @err_peer_errNotTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前不能為這個對象評分'**
+  String get err_peer_errNotTarget;
+
+  /// No description provided for @err_peer_errOwnGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'不能為自己的組別評分'**
+  String get err_peer_errOwnGroup;
+
+  /// No description provided for @err_peer_errSelfReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'不能為自己評分'**
+  String get err_peer_errSelfReview;
+
+  /// No description provided for @v_peer_validation_commentDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個項目不開放評語'**
+  String get v_peer_validation_commentDisabled;
+
+  /// No description provided for @v_peer_validation_commentEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語開關設定不正確'**
+  String get v_peer_validation_commentEnabled;
+
+  /// No description provided for @v_peer_validation_commentTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語最多 1000 字'**
+  String get v_peer_validation_commentTooLong;
+
+  /// No description provided for @v_peer_validation_criteriaIncomplete.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個評分項目都要填寫'**
+  String get v_peer_validation_criteriaIncomplete;
+
+  /// No description provided for @v_peer_validation_criteriaRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少需要一個評分項目'**
+  String get v_peer_validation_criteriaRequired;
+
+  /// No description provided for @v_peer_validation_criterionEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分與評語至少要開啟一項'**
+  String get v_peer_validation_criterionEmpty;
+
+  /// No description provided for @v_peer_validation_criterionNameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入項目名稱'**
+  String get v_peer_validation_criterionNameRequired;
+
+  /// No description provided for @v_peer_validation_criterionNameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'項目名稱最多 50 字'**
+  String get v_peer_validation_criterionNameTooLong;
+
+  /// No description provided for @v_peer_validation_descriptionTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個分數說明最多 200 字'**
+  String get v_peer_validation_descriptionTooLong;
+
+  /// No description provided for @v_peer_validation_descriptionsTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數說明不能多於滿分'**
+  String get v_peer_validation_descriptionsTooMany;
+
+  /// No description provided for @v_peer_validation_duplicateCriterion.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一項目只能評一次'**
+  String get v_peer_validation_duplicateCriterion;
+
+  /// No description provided for @v_peer_validation_duplicateGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別重複'**
+  String get v_peer_validation_duplicateGroup;
+
+  /// No description provided for @v_peer_validation_groupIds.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別格式不正確'**
+  String get v_peer_validation_groupIds;
+
+  /// No description provided for @v_peer_validation_hideReviewers.
+  ///
+  /// In zh, this message translates to:
+  /// **'參數不正確'**
+  String get v_peer_validation_hideReviewers;
+
+  /// No description provided for @v_peer_validation_individualOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'同儕互評以個人為單位評分'**
+  String get v_peer_validation_individualOnly;
+
+  /// No description provided for @v_peer_validation_maxScoreRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'滿分須為 1～30'**
+  String get v_peer_validation_maxScoreRange;
+
+  /// No description provided for @v_peer_validation_mode.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇互評方式'**
+  String get v_peer_validation_mode;
+
+  /// No description provided for @v_peer_validation_noGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程還沒有分組，無法開始互評'**
+  String get v_peer_validation_noGroups;
+
+  /// No description provided for @v_peer_validation_noItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'同儕互評不含題目'**
+  String get v_peer_validation_noItems;
+
+  /// No description provided for @v_peer_validation_notPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有同儕互評可以設定評分項目'**
+  String get v_peer_validation_notPeer;
+
+  /// No description provided for @v_peer_validation_oneTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇一個評分對象'**
+  String get v_peer_validation_oneTarget;
+
+  /// No description provided for @v_peer_validation_ratingDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個項目不開放評分'**
+  String get v_peer_validation_ratingDisabled;
+
+  /// No description provided for @v_peer_validation_ratingEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分開關設定不正確'**
+  String get v_peer_validation_ratingEnabled;
+
+  /// No description provided for @v_peer_validation_scoreRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數超出範圍'**
+  String get v_peer_validation_scoreRange;
+
+  /// No description provided for @v_peer_validation_scoreRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請給分'**
+  String get v_peer_validation_scoreRequired;
+
+  /// No description provided for @v_peer_validation_scoresRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請填寫評分'**
+  String get v_peer_validation_scoresRequired;
+
+  /// No description provided for @v_peer_validation_settingsRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請設定評分項目'**
+  String get v_peer_validation_settingsRequired;
+
+  /// No description provided for @v_peer_validation_tooManyCriteria.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分項目最多 20 個'**
+  String get v_peer_validation_tooManyCriteria;
+
+  /// No description provided for @v_peer_validation_tooManyTargets.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放的組別太多'**
+  String get v_peer_validation_tooManyTargets;
+
+  /// No description provided for @v_peer_validation_unknownCriterion.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分項目不存在'**
+  String get v_peer_validation_unknownCriterion;
+
+  /// No description provided for @v_peer_validation_unknownGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別不存在'**
+  String get v_peer_validation_unknownGroup;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

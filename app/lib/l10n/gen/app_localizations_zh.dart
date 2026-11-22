@@ -2655,6 +2655,287 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_live_validation_imageRequired => '這題需要上傳圖片';
+
+  @override
+  String get actKindPeer => '同儕互評';
+
+  @override
+  String get peerMode => '互評方式';
+
+  @override
+  String get peerModeInter => '組間互評';
+
+  @override
+  String get peerModeIntra => '組內互評';
+
+  @override
+  String get peerModeInterHint => '各組為正在報告的組別評分，老師可隨時切換報告組別。';
+
+  @override
+  String get peerModeIntraHint => '組員互相評分（不含自己）。';
+
+  @override
+  String get peerNeedsGroups => '開始前課程須已分組。';
+
+  @override
+  String get peerCriteria => '評分項目';
+
+  @override
+  String peerCriterionNo(int n) {
+    return '項目 $n';
+  }
+
+  @override
+  String get peerCriterionName => '項目名稱';
+
+  @override
+  String get peerRatingEnabled => '評分';
+
+  @override
+  String get peerCommentEnabled => '評語';
+
+  @override
+  String get peerMaxScore => '滿分';
+
+  @override
+  String get peerDescriptions => '分數說明（選填）';
+
+  @override
+  String get peerDescriptionsHint => '每行一個，第 1 行說明 1 分，依序往上';
+
+  @override
+  String get peerAddCriterion => '新增項目';
+
+  @override
+  String get peerRemoveCriterion => '刪除項目';
+
+  @override
+  String get peerAnonymousHint => '結果不顯示評分者';
+
+  @override
+  String peerReviewerCount(int n) {
+    return '已有 $n 人評分';
+  }
+
+  @override
+  String get peerPresenting => '報告組別';
+
+  @override
+  String get peerOpenGroupsIntra => '開放互評的組別';
+
+  @override
+  String get peerTargetsHint => '點選組別開放或關閉評分';
+
+  @override
+  String get peerNoTargets => '尚未開放任何組別';
+
+  @override
+  String get peerMultiTargets => '同時多組';
+
+  @override
+  String get peerOpenAll => '全部開放';
+
+  @override
+  String get peerCloseAll => '全部關閉';
+
+  @override
+  String get peerHideReviewers => '隱藏評分者';
+
+  @override
+  String get peerResults => '互評結果';
+
+  @override
+  String get peerNoResults => '還沒有人評分';
+
+  @override
+  String peerTotalOf(String total, int max) {
+    return '$total / $max';
+  }
+
+  @override
+  String get peerUnrated => '未獲評分';
+
+  @override
+  String peerReviewers(int n) {
+    return '$n 人評分';
+  }
+
+  @override
+  String peerCriterionAvg(String name, String avg, int max, int n) {
+    return '$name：平均 $avg / $max（$n 人）';
+  }
+
+  @override
+  String get peerComments => '評語';
+
+  @override
+  String get peerNoComments => '沒有評語';
+
+  @override
+  String get peerUnknownMember => '組員';
+
+  @override
+  String peerPresentingNow(String names) {
+    return '報告中：$names';
+  }
+
+  @override
+  String get peerRateGroups => '選擇要評分的組別';
+
+  @override
+  String get peerRateTeammates => '為組員評分';
+
+  @override
+  String peerOwnGroupLabel(String name) {
+    return '$name（本組）';
+  }
+
+  @override
+  String peerRating(String name) {
+    return '評分：$name';
+  }
+
+  @override
+  String get peerNotScored => '請拖曳評分';
+
+  @override
+  String peerScoreOf(int score, int max) {
+    return '$score / $max 分';
+  }
+
+  @override
+  String get peerCommentHint => '評語（選填）';
+
+  @override
+  String get peerSubmit => '送出評分';
+
+  @override
+  String get peerScoreAll => '每個評分項目都要給分';
+
+  @override
+  String peerRated(String name) {
+    return '已為 $name 評分';
+  }
+
+  @override
+  String get peerWaitTargets => '等待老師開放報告組別';
+
+  @override
+  String get peerOwnGroupPresenting => '正在報告的是你的組別，不能為自己的組評分';
+
+  @override
+  String get peerNoTeammates => '你的組別沒有其他組員可評分';
+
+  @override
+  String get peerAnonymousNotice => '匿名評分';
+
+  @override
+  String get peerResultsTeacherOnly => '互評結果只有老師看得到';
+
+  @override
+  String get err_peer_errNotPeer => '這不是同儕互評活動';
+
+  @override
+  String get err_peer_errNotTarget => '目前不能為這個對象評分';
+
+  @override
+  String get err_peer_errOwnGroup => '不能為自己的組別評分';
+
+  @override
+  String get err_peer_errSelfReview => '不能為自己評分';
+
+  @override
+  String get v_peer_validation_commentDisabled => '這個項目不開放評語';
+
+  @override
+  String get v_peer_validation_commentEnabled => '評語開關設定不正確';
+
+  @override
+  String get v_peer_validation_commentTooLong => '評語最多 1000 字';
+
+  @override
+  String get v_peer_validation_criteriaIncomplete => '每個評分項目都要填寫';
+
+  @override
+  String get v_peer_validation_criteriaRequired => '至少需要一個評分項目';
+
+  @override
+  String get v_peer_validation_criterionEmpty => '評分與評語至少要開啟一項';
+
+  @override
+  String get v_peer_validation_criterionNameRequired => '請輸入項目名稱';
+
+  @override
+  String get v_peer_validation_criterionNameTooLong => '項目名稱最多 50 字';
+
+  @override
+  String get v_peer_validation_descriptionTooLong => '每個分數說明最多 200 字';
+
+  @override
+  String get v_peer_validation_descriptionsTooMany => '分數說明不能多於滿分';
+
+  @override
+  String get v_peer_validation_duplicateCriterion => '同一項目只能評一次';
+
+  @override
+  String get v_peer_validation_duplicateGroup => '組別重複';
+
+  @override
+  String get v_peer_validation_groupIds => '組別格式不正確';
+
+  @override
+  String get v_peer_validation_hideReviewers => '參數不正確';
+
+  @override
+  String get v_peer_validation_individualOnly => '同儕互評以個人為單位評分';
+
+  @override
+  String get v_peer_validation_maxScoreRange => '滿分須為 1～30';
+
+  @override
+  String get v_peer_validation_mode => '請選擇互評方式';
+
+  @override
+  String get v_peer_validation_noGroups => '課程還沒有分組，無法開始互評';
+
+  @override
+  String get v_peer_validation_noItems => '同儕互評不含題目';
+
+  @override
+  String get v_peer_validation_notPeer => '只有同儕互評可以設定評分項目';
+
+  @override
+  String get v_peer_validation_oneTarget => '請選擇一個評分對象';
+
+  @override
+  String get v_peer_validation_ratingDisabled => '這個項目不開放評分';
+
+  @override
+  String get v_peer_validation_ratingEnabled => '評分開關設定不正確';
+
+  @override
+  String get v_peer_validation_scoreRange => '分數超出範圍';
+
+  @override
+  String get v_peer_validation_scoreRequired => '請給分';
+
+  @override
+  String get v_peer_validation_scoresRequired => '請填寫評分';
+
+  @override
+  String get v_peer_validation_settingsRequired => '請設定評分項目';
+
+  @override
+  String get v_peer_validation_tooManyCriteria => '評分項目最多 20 個';
+
+  @override
+  String get v_peer_validation_tooManyTargets => '開放的組別太多';
+
+  @override
+  String get v_peer_validation_unknownCriterion => '評分項目不存在';
+
+  @override
+  String get v_peer_validation_unknownGroup => '組別不存在';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -33,6 +33,7 @@ import '../../features/exports/exports_page.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
 import '../../features/live/review_page.dart';
+import '../../features/peer/peer_projector_page.dart';
 import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
@@ -146,6 +147,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                                     parentNavigatorKey: rootNavigatorKey,
                                     builder: (_, state) =>
                                         ProjectorPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
+                                  ),
+                                  // M5-F05 peer review ranking for the projector (full screen).
+                                  GoRoute(
+                                    path: 'peer-projector',
+                                    parentNavigatorKey: rootNavigatorKey,
+                                    builder: (_, state) =>
+                                        PeerProjectorPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
                                   ),
                                 ],
                               ),

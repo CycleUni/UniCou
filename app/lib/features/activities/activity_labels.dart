@@ -12,7 +12,7 @@ String actTypeLabel(AppLocalizations l, String? t) => switch (t) {
 
 /// Type line of a list row / console: the item type, or "set · N items"; quick and group marked.
 String actKindLabel(AppLocalizations l, Activity a) => [
-  if (a.isSet) l.actSetCount(a.itemCount ?? a.items.length) else actTypeLabel(l, a.itemType),
+  if (a.isPeer) l.actKindPeer else if (a.isSet) l.actSetCount(a.itemCount ?? a.items.length) else actTypeLabel(l, a.itemType),
   if (a.isQuick) l.actQuickShort,
   if (a.isGroup) l.actGroupShort,
 ].join(' · ');
@@ -22,6 +22,7 @@ IconData actTypeIcon(String? t) => switch (t) {
   'text' => Icons.short_text,
   'image' => Icons.image_outlined,
   'set' => Icons.library_books_outlined,
+  'peer' => Icons.reviews_outlined,
   _ => Icons.radio_button_checked,
 };
 

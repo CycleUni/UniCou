@@ -22,6 +22,7 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/live_banner.dart';
+import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'draws.dart';
 import 'vote_bars.dart';
@@ -228,6 +229,16 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: ErrorBanner(error: _error),
           ),
+        // M5-F05: playing a peer review needs course groups (`fields.peer`).
+        if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              e,
+              key: const ValueKey('play-peer-error'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
           child: Text(l10n.liveReadyToPlay, style: Theme.of(context).textTheme.labelLarge),
@@ -239,7 +250,7 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
             empty: EmptyView(key: const ValueKey('no-ready'), icon: Icons.quiz_outlined, message: l10n.liveNoReady),
             itemBuilder: (context, a) => ListTile(
               key: ValueKey('ready-${a.id}'),
-              leading: Icon(actTypeIcon(a.isSet ? 'set' : a.itemType)),
+              leading: Icon(actTypeIcon(a.isPeer ? 'peer' : (a.isSet ? 'set' : a.itemType))),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(actKindLabel(l10n, a)),
               trailing: IconButton.filled(
@@ -405,6 +416,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           ? const Center(child: CircularProgressIndicator())
           : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
     }
+    // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
+    if (a.isPeer) return PeerConsole(courseId: widget.courseId, activity: a, onDone: widget.onDone);
     final liveAct = liveState.activities[_aid];
     final phase = liveAct?.phase ?? a.status;
     final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;

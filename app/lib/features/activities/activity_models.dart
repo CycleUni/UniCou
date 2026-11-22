@@ -1,3 +1,5 @@
+import '../peer/peer_models.dart';
+
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
 Map<String, dynamic> _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
@@ -118,6 +120,7 @@ class Activity {
     this.itemCount,
     this.myGroup,
     this.hasMyGroup = false,
+    this.peer,
   });
 
   factory Activity.fromJson(Map<String, dynamic> j) {
@@ -147,6 +150,7 @@ class Activity {
       itemCount: _intOrNull(j['item_count']) ?? (items.isEmpty ? null : items.length),
       myGroup: MyGroup.fromJson(j['my_group']),
       hasMyGroup: j.containsKey('my_group'),
+      peer: j['peer'] is Map ? PeerSettings.fromJson(Map<String, dynamic>.from(j['peer'] as Map)) : null,
     );
   }
 
@@ -182,6 +186,10 @@ class Activity {
   final bool hasMyGroup;
 
   bool get isGroup => answerMode == 'group';
+
+  /// M5-F05: mode and criteria of a peer review (T-PEER-01/02); students also get their group.
+  final PeerSettings? peer;
+  bool get isPeer => kind == 'peer';
 
   /// T-QST-11 question set: several items answered and submitted together.
   bool get isSet => kind == 'set';
@@ -230,6 +238,7 @@ class Activity {
     itemCount: itemCount,
     myGroup: myGroup,
     hasMyGroup: hasMyGroup,
+    peer: peer,
   );
 }
 
