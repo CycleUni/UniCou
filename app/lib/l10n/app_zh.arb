@@ -1509,5 +1509,177 @@
   "v_activities_validation_requireImageType": "只有問答題可以要求上傳圖片",
   "v_live_validation_answerShape": "答案格式不正確",
   "v_live_validation_imageNotUsable": "圖片無法使用，請重新上傳",
-  "v_live_validation_imageRequired": "這題需要上傳圖片"
+  "v_live_validation_imageRequired": "這題需要上傳圖片",
+  "actKindPeer": "同儕互評",
+  "peerMode": "互評方式",
+  "peerModeInter": "組間互評",
+  "peerModeIntra": "組內互評",
+  "peerModeInterHint": "各組為正在報告的組別評分，老師可隨時切換報告組別。",
+  "peerModeIntraHint": "組員互相評分（不含自己）。",
+  "peerNeedsGroups": "開始前課程須已分組。",
+  "peerCriteria": "評分項目",
+  "peerCriterionNo": "項目 {n}",
+  "@peerCriterionNo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "peerCriterionName": "項目名稱",
+  "peerRatingEnabled": "評分",
+  "peerCommentEnabled": "評語",
+  "peerMaxScore": "滿分",
+  "peerDescriptions": "分數說明（選填）",
+  "peerDescriptionsHint": "每行一個，第 1 行說明 1 分，依序往上",
+  "peerAddCriterion": "新增項目",
+  "peerRemoveCriterion": "刪除項目",
+  "peerAnonymousHint": "結果不顯示評分者",
+  "peerReviewerCount": "已有 {n} 人評分",
+  "@peerReviewerCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "peerPresenting": "報告組別",
+  "peerOpenGroupsIntra": "開放互評的組別",
+  "peerTargetsHint": "點選組別開放或關閉評分",
+  "peerNoTargets": "尚未開放任何組別",
+  "peerMultiTargets": "同時多組",
+  "peerOpenAll": "全部開放",
+  "peerCloseAll": "全部關閉",
+  "peerHideReviewers": "隱藏評分者",
+  "peerResults": "互評結果",
+  "peerNoResults": "還沒有人評分",
+  "peerTotalOf": "{total} / {max}",
+  "@peerTotalOf": {
+    "placeholders": {
+      "total": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "peerUnrated": "未獲評分",
+  "peerReviewers": "{n} 人評分",
+  "@peerReviewers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "peerCriterionAvg": "{name}：平均 {avg} / {max}（{n} 人）",
+  "@peerCriterionAvg": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      },
+      "avg": {
+        "type": "String"
+      },
+      "max": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "peerComments": "評語",
+  "peerNoComments": "沒有評語",
+  "peerUnknownMember": "組員",
+  "peerPresentingNow": "報告中：{names}",
+  "@peerPresentingNow": {
+    "placeholders": {
+      "names": {
+        "type": "String"
+      }
+    }
+  },
+  "peerRateGroups": "選擇要評分的組別",
+  "peerRateTeammates": "為組員評分",
+  "peerOwnGroupLabel": "{name}（本組）",
+  "@peerOwnGroupLabel": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peerRating": "評分：{name}",
+  "@peerRating": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peerNotScored": "請拖曳評分",
+  "peerScoreOf": "{score} / {max} 分",
+  "@peerScoreOf": {
+    "placeholders": {
+      "score": {
+        "type": "int"
+      },
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "peerCommentHint": "評語（選填）",
+  "peerSubmit": "送出評分",
+  "peerScoreAll": "每個評分項目都要給分",
+  "peerRated": "已為 {name} 評分",
+  "@peerRated": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "peerWaitTargets": "等待老師開放報告組別",
+  "peerOwnGroupPresenting": "正在報告的是你的組別，不能為自己的組評分",
+  "peerNoTeammates": "你的組別沒有其他組員可評分",
+  "peerAnonymousNotice": "匿名評分",
+  "peerResultsTeacherOnly": "互評結果只有老師看得到",
+  "err_peer_errNotPeer": "這不是同儕互評活動",
+  "err_peer_errNotTarget": "目前不能為這個對象評分",
+  "err_peer_errOwnGroup": "不能為自己的組別評分",
+  "err_peer_errSelfReview": "不能為自己評分",
+  "v_peer_validation_commentDisabled": "這個項目不開放評語",
+  "v_peer_validation_commentEnabled": "評語開關設定不正確",
+  "v_peer_validation_commentTooLong": "評語最多 1000 字",
+  "v_peer_validation_criteriaIncomplete": "每個評分項目都要填寫",
+  "v_peer_validation_criteriaRequired": "至少需要一個評分項目",
+  "v_peer_validation_criterionEmpty": "評分與評語至少要開啟一項",
+  "v_peer_validation_criterionNameRequired": "請輸入項目名稱",
+  "v_peer_validation_criterionNameTooLong": "項目名稱最多 50 字",
+  "v_peer_validation_descriptionTooLong": "每個分數說明最多 200 字",
+  "v_peer_validation_descriptionsTooMany": "分數說明不能多於滿分",
+  "v_peer_validation_duplicateCriterion": "同一項目只能評一次",
+  "v_peer_validation_duplicateGroup": "組別重複",
+  "v_peer_validation_groupIds": "組別格式不正確",
+  "v_peer_validation_hideReviewers": "參數不正確",
+  "v_peer_validation_individualOnly": "同儕互評以個人為單位評分",
+  "v_peer_validation_maxScoreRange": "滿分須為 1～30",
+  "v_peer_validation_mode": "請選擇互評方式",
+  "v_peer_validation_noGroups": "課程還沒有分組，無法開始互評",
+  "v_peer_validation_noItems": "同儕互評不含題目",
+  "v_peer_validation_notPeer": "只有同儕互評可以設定評分項目",
+  "v_peer_validation_oneTarget": "請選擇一個評分對象",
+  "v_peer_validation_ratingDisabled": "這個項目不開放評分",
+  "v_peer_validation_ratingEnabled": "評分開關設定不正確",
+  "v_peer_validation_scoreRange": "分數超出範圍",
+  "v_peer_validation_scoreRequired": "請給分",
+  "v_peer_validation_scoresRequired": "請填寫評分",
+  "v_peer_validation_settingsRequired": "請設定評分項目",
+  "v_peer_validation_tooManyCriteria": "評分項目最多 20 個",
+  "v_peer_validation_tooManyTargets": "開放的組別太多",
+  "v_peer_validation_unknownCriterion": "評分項目不存在",
+  "v_peer_validation_unknownGroup": "組別不存在"
 }

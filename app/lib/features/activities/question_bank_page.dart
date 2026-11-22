@@ -118,7 +118,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
             itemBuilder: (context, a) => ListTile(
               key: ValueKey('activity-${a.id}'),
               selected: a.id == _selected,
-              leading: Icon(actTypeIcon(a.isSet ? 'set' : a.itemType)),
+              leading: Icon(actTypeIcon(a.isPeer ? 'peer' : (a.isSet ? 'set' : a.itemType))),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status), if (a.anonymous) l10n.actAnonymousShort].join(' · ')),
               trailing: a.responseCount == null ? null : Text(l10n.actResponseCount(a.responseCount!)),
@@ -279,7 +279,10 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                 if (a.status == 'closed' || a.runNo > 1) ...[
                   OutlinedButton.icon(
                     key: const ValueKey('act-review'),
-                    onPressed: () => context.push('/courses/${widget.courseId}/activities/${a.id}/review'),
+                    // M5-F05: peer results live in the peer console (ranking, averages, comments).
+                    onPressed: () => a.isPeer
+                        ? context.go('/courses/${widget.courseId}/live/${a.id}')
+                        : context.push('/courses/${widget.courseId}/activities/${a.id}/review'),
                     icon: const Icon(Icons.insights_outlined),
                     label: Text(l10n.liveReview),
                   ),
@@ -316,6 +319,16 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: ErrorBanner(error: _error),
+          ),
+        // M5-F05: playing a peer review needs course groups (`fields.peer`).
+        if (ErrorCodeMapper.fieldError(l10n, _error, 'peer') case final e?)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: Text(
+              e,
+              key: const ValueKey('play-peer-error'),
+              style: TextStyle(color: Theme.of(context).colorScheme.error),
+            ),
           ),
         Expanded(
           child: ActivityEditor(

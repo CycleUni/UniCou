@@ -20,6 +20,7 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
+import '../peer/student_peer_view.dart';
 import 'vote_bars.dart';
 
 /// Retry delays for network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
@@ -38,6 +39,9 @@ class StudentLivePage extends ConsumerStatefulWidget {
 class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   String? _last;
 
+  /// Peer reviews seen live (M5-F05), so the view stays a peer view after the DO lets go.
+  final Set<String> _peer = {};
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -51,6 +55,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     }
     current ??= live.activities.containsKey(_last) ? _last : (live.activities.isEmpty ? _last : live.activities.keys.first);
     _last = current;
+    if (live.activities[current]?.kind == 'peer') _peer.add(current!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -60,6 +65,8 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
               ? (live.synced
                     ? EmptyView(key: const ValueKey('no-open-activity'), icon: Icons.quiz_outlined, message: l10n.liveNoneOpen)
                     : const Center(child: CircularProgressIndicator()))
+              : _peer.contains(current)
+              ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
       ],

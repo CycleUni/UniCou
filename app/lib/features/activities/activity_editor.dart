@@ -8,6 +8,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../courses/courses_repository.dart';
+import '../peer/peer_editor.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
@@ -120,7 +121,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _formGen++;
     _saved = a;
     _title.text = a?.title ?? '';
-    _kind = a == null ? widget.initialKind : (a.isSet ? 'set' : 'question');
+    _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isSet ? 'set' : 'question'));
     _answerMode = a?.answerMode ?? 'individual';
     for (final i in _items) {
       i.dispose();
@@ -378,11 +379,33 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     );
   }
 
+  /// Kind of a new activity: question / set / peer review (M5-F05).
+  Widget _kindPicker(AppLocalizations l10n, bool editable) => SegmentedButton<String>(
+    key: const ValueKey('act-kind'),
+    segments: [
+      ButtonSegment(value: 'question', icon: const Icon(Icons.quiz_outlined), label: Text(l10n.actKindQuestion)),
+      ButtonSegment(value: 'set', icon: const Icon(Icons.library_books_outlined), label: Text(l10n.actKindSet)),
+      ButtonSegment(value: 'peer', icon: Icon(actTypeIcon('peer')), label: Text(l10n.actKindPeer)),
+    ],
+    selected: {_kind},
+    onSelectionChanged: editable ? (s) => setState(() => _kind = s.first) : null,
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final editable = _contentEditable && !_busy;
+    // M5-F05: a peer review has criteria instead of items.
+    if (_kind == 'peer') {
+      return PeerEditor(
+        key: ValueKey('peer-editor-${_saved?.id}'),
+        courseId: widget.courseId,
+        activity: _saved,
+        onSaved: widget.onSaved,
+        header: _saved == null ? _kindPicker(l10n, editable) : null,
+      );
+    }
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final durations = {...durationPresets, _durationSec}.toList();
     final isSet = _kind == 'set';
@@ -400,18 +423,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodySmall),
                 ),
-              if (_saved == null) ...[
-                SegmentedButton<String>(
-                  key: const ValueKey('act-kind'),
-                  segments: [
-                    ButtonSegment(value: 'question', icon: const Icon(Icons.quiz_outlined), label: Text(l10n.actKindQuestion)),
-                    ButtonSegment(value: 'set', icon: const Icon(Icons.library_books_outlined), label: Text(l10n.actKindSet)),
-                  ],
-                  selected: {_kind},
-                  onSelectionChanged: editable ? (s) => setState(() => _kind = s.first) : null,
-                ),
-                const SizedBox(height: 16),
-              ],
+              if (_saved == null) ...[_kindPicker(l10n, editable), const SizedBox(height: 16)],
               if (!isSet)
                 _itemEditor(context, 0, editable)
               else ...[

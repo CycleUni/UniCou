@@ -1,0 +1,142 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/layout/theme.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/countdown.dart';
+import '../activities/activities_repository.dart';
+import '../activities/activity_labels.dart';
+import '../activities/activity_models.dart';
+import 'peer_console.dart' show peerResultsPollInterval;
+import 'peer_models.dart';
+import 'peer_repository.dart';
+import 'peer_results_view.dart';
+
+/// T-PEER-03/04 projector: who is presenting (big), how many rated, and the ranking. Reviewer names
+/// and comments never go on the projector (`hide_reviewers`).
+class PeerProjectorPage extends ConsumerStatefulWidget {
+  const PeerProjectorPage({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  ConsumerState<PeerProjectorPage> createState() => _PeerProjectorPageState();
+}
+
+class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
+  Activity? _activity;
+  PeerResults? _results;
+  Timer? _poll;
+  LiveController? _live;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final live = ref.read(liveProvider(widget.courseId).notifier);
+      _live = live;
+      live.setView('projector');
+    });
+    _refresh();
+    _poll = Timer.periodic(peerResultsPollInterval, (_) {
+      if (ref.read(liveProvider(widget.courseId)).activities[widget.activityId]?.isOpen ?? false) _refresh();
+    });
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _live?.setView('console');
+    super.dispose();
+  }
+
+  Future<void> _refresh() async {
+    try {
+      final a = _activity ?? await ref.read(activitiesRepositoryProvider).get(widget.activityId);
+      final r = await ref.read(peerRepositoryProvider).results(widget.activityId, hideReviewers: true);
+      if (!mounted) return;
+      setState(() {
+        _activity = a;
+        _results = r;
+      });
+    } on Object {
+      // Keep what is on screen; the next change refreshes.
+    }
+  }
+
+  void _onLive(LiveActivity? prev, LiveActivity? next) {
+    if ((next == null && prev != null) || (next != null && prev?.peer?['targets'] != next.peer?['targets'])) _refresh();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final live = ref.watch(liveProvider(widget.courseId));
+    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[widget.activityId]), _onLive);
+    final a = _activity;
+    final r = _results;
+    final liveAct = live.activities[widget.activityId];
+    final livePeer = liveAct?.peer == null ? null : LivePeer.fromJson(liveAct!.peer!);
+    final phase = liveAct?.phase ?? r?.phase ?? a?.status ?? 'open';
+    final endsAt = liveAct?.endsAt ?? a?.endsAt;
+    final presenting = livePeer?.targets ?? r?.currentTargets ?? const <PeerTarget>[];
+    return ProjectorMode(
+      child: Builder(
+        builder: (context) {
+          final theme = Theme.of(context);
+          return Scaffold(
+            appBar: AppBar(
+              leading: IconButton(
+                key: const ValueKey('projector-close'),
+                icon: const Icon(Icons.close),
+                onPressed: () => Navigator.of(context).maybePop(),
+              ),
+              title: Text(a?.title ?? ''),
+              actions: [
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  child: Center(
+                    child: phase == 'open' && endsAt != null
+                        ? Countdown(
+                            key: ValueKey('cd-$endsAt'),
+                            endsAt: endsAt,
+                            offsetMs: live.offsetMs,
+                            style: theme.textTheme.headlineMedium,
+                          )
+                        : Text(actStatusLabel(l10n, phase), key: const ValueKey('projector-phase')),
+                  ),
+                ),
+              ],
+            ),
+            body: r == null
+                ? const Center(child: CircularProgressIndicator())
+                : ListView(
+                    padding: const EdgeInsets.all(32),
+                    children: [
+                      if (phase == 'open' && !r.isIntra)
+                        Text(
+                          presenting.isEmpty ? l10n.peerNoTargets : l10n.peerPresentingNow(presenting.map((t) => t.groupName).join('、')),
+                          key: const ValueKey('projector-presenting'),
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.peerReviewerCount(r.reviewerCount),
+                        key: const ValueKey('projector-reviewers'),
+                        style: theme.textTheme.titleLarge,
+                      ),
+                      const SizedBox(height: 24),
+                      PeerResultsView(results: r, large: true, inline: true),
+                    ],
+                  ),
+          );
+        },
+      ),
+    );
+  }
+}

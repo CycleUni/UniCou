@@ -2661,4 +2661,285 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_live_validation_imageRequired => 'This question needs an image';
+
+  @override
+  String get actKindPeer => 'Peer review';
+
+  @override
+  String get peerMode => 'Mode';
+
+  @override
+  String get peerModeInter => 'Between groups';
+
+  @override
+  String get peerModeIntra => 'Within groups';
+
+  @override
+  String get peerModeInterHint => 'Groups rate the presenting group(s); you switch them live.';
+
+  @override
+  String get peerModeIntraHint => 'Members rate their teammates (not themselves).';
+
+  @override
+  String get peerNeedsGroups => 'The course needs groups before you play it.';
+
+  @override
+  String get peerCriteria => 'Criteria';
+
+  @override
+  String peerCriterionNo(int n) {
+    return 'Criterion $n';
+  }
+
+  @override
+  String get peerCriterionName => 'Name';
+
+  @override
+  String get peerRatingEnabled => 'Score';
+
+  @override
+  String get peerCommentEnabled => 'Comment';
+
+  @override
+  String get peerMaxScore => 'Max score';
+
+  @override
+  String get peerDescriptions => 'Score descriptions (optional)';
+
+  @override
+  String get peerDescriptionsHint => 'One per line: line 1 describes score 1, and so on';
+
+  @override
+  String get peerAddCriterion => 'Add criterion';
+
+  @override
+  String get peerRemoveCriterion => 'Remove criterion';
+
+  @override
+  String get peerAnonymousHint => 'Results never show who rated';
+
+  @override
+  String peerReviewerCount(int n) {
+    return '$n reviewers so far';
+  }
+
+  @override
+  String get peerPresenting => 'Presenting';
+
+  @override
+  String get peerOpenGroupsIntra => 'Groups rating each other';
+
+  @override
+  String get peerTargetsHint => 'Tap a group to open or close it for rating';
+
+  @override
+  String get peerNoTargets => 'No group is open for rating';
+
+  @override
+  String get peerMultiTargets => 'Several at once';
+
+  @override
+  String get peerOpenAll => 'Open all';
+
+  @override
+  String get peerCloseAll => 'Close all';
+
+  @override
+  String get peerHideReviewers => 'Hide reviewers';
+
+  @override
+  String get peerResults => 'Results';
+
+  @override
+  String get peerNoResults => 'No ratings yet';
+
+  @override
+  String peerTotalOf(String total, int max) {
+    return '$total / $max';
+  }
+
+  @override
+  String get peerUnrated => 'Not rated yet';
+
+  @override
+  String peerReviewers(int n) {
+    return '$n reviewers';
+  }
+
+  @override
+  String peerCriterionAvg(String name, String avg, int max, int n) {
+    return '$name: average $avg / $max ($n)';
+  }
+
+  @override
+  String get peerComments => 'Comments';
+
+  @override
+  String get peerNoComments => 'No comments';
+
+  @override
+  String get peerUnknownMember => 'Member';
+
+  @override
+  String peerPresentingNow(String names) {
+    return 'Presenting: $names';
+  }
+
+  @override
+  String get peerRateGroups => 'Pick a group to rate';
+
+  @override
+  String get peerRateTeammates => 'Rate your teammates';
+
+  @override
+  String peerOwnGroupLabel(String name) {
+    return '$name (your group)';
+  }
+
+  @override
+  String peerRating(String name) {
+    return 'Rating $name';
+  }
+
+  @override
+  String get peerNotScored => 'Drag to score';
+
+  @override
+  String peerScoreOf(int score, int max) {
+    return '$score / $max';
+  }
+
+  @override
+  String get peerCommentHint => 'Comment (optional)';
+
+  @override
+  String get peerSubmit => 'Submit rating';
+
+  @override
+  String get peerScoreAll => 'Score every criterion first';
+
+  @override
+  String peerRated(String name) {
+    return 'You rated $name';
+  }
+
+  @override
+  String get peerWaitTargets => 'Waiting for the teacher to open a group';
+
+  @override
+  String get peerOwnGroupPresenting => 'Your group is presenting; you can\'t rate your own group';
+
+  @override
+  String get peerNoTeammates => 'Your group has no one else to rate';
+
+  @override
+  String get peerAnonymousNotice => 'Anonymous rating';
+
+  @override
+  String get peerResultsTeacherOnly => 'Only the teacher sees the results';
+
+  @override
+  String get err_peer_errNotPeer => 'This is not a peer review';
+
+  @override
+  String get err_peer_errNotTarget => 'You can\'t rate this one right now';
+
+  @override
+  String get err_peer_errOwnGroup => 'You can\'t rate your own group';
+
+  @override
+  String get err_peer_errSelfReview => 'You can\'t rate yourself';
+
+  @override
+  String get v_peer_validation_commentDisabled => 'This criterion takes no comment';
+
+  @override
+  String get v_peer_validation_commentEnabled => 'Invalid comment setting';
+
+  @override
+  String get v_peer_validation_commentTooLong => 'Comments are at most 1000 characters';
+
+  @override
+  String get v_peer_validation_criteriaIncomplete => 'Fill in every criterion';
+
+  @override
+  String get v_peer_validation_criteriaRequired => 'Add at least one criterion';
+
+  @override
+  String get v_peer_validation_criterionEmpty => 'Turn on scoring or comments';
+
+  @override
+  String get v_peer_validation_criterionNameRequired => 'Enter a name';
+
+  @override
+  String get v_peer_validation_criterionNameTooLong => 'Names are at most 50 characters';
+
+  @override
+  String get v_peer_validation_descriptionTooLong => 'Each description is at most 200 characters';
+
+  @override
+  String get v_peer_validation_descriptionsTooMany => 'More descriptions than scores';
+
+  @override
+  String get v_peer_validation_duplicateCriterion => 'Each criterion can be scored once';
+
+  @override
+  String get v_peer_validation_duplicateGroup => 'A group is listed twice';
+
+  @override
+  String get v_peer_validation_groupIds => 'Invalid groups';
+
+  @override
+  String get v_peer_validation_hideReviewers => 'Invalid option';
+
+  @override
+  String get v_peer_validation_individualOnly => 'Peer reviews are rated individually';
+
+  @override
+  String get v_peer_validation_maxScoreRange => 'Max score must be 1–30';
+
+  @override
+  String get v_peer_validation_mode => 'Choose a mode';
+
+  @override
+  String get v_peer_validation_noGroups => 'The course has no groups yet';
+
+  @override
+  String get v_peer_validation_noItems => 'A peer review has no questions';
+
+  @override
+  String get v_peer_validation_notPeer => 'Only peer reviews have criteria';
+
+  @override
+  String get v_peer_validation_oneTarget => 'Pick one target';
+
+  @override
+  String get v_peer_validation_ratingDisabled => 'This criterion takes no score';
+
+  @override
+  String get v_peer_validation_ratingEnabled => 'Invalid scoring setting';
+
+  @override
+  String get v_peer_validation_scoreRange => 'Score out of range';
+
+  @override
+  String get v_peer_validation_scoreRequired => 'Give a score';
+
+  @override
+  String get v_peer_validation_scoresRequired => 'Fill in the rating';
+
+  @override
+  String get v_peer_validation_settingsRequired => 'Set up the criteria';
+
+  @override
+  String get v_peer_validation_tooManyCriteria => 'At most 20 criteria';
+
+  @override
+  String get v_peer_validation_tooManyTargets => 'Too many groups';
+
+  @override
+  String get v_peer_validation_unknownCriterion => 'Unknown criterion';
+
+  @override
+  String get v_peer_validation_unknownGroup => 'Unknown group';
 }

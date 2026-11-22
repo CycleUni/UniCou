@@ -109,6 +109,7 @@ class LiveActivity {
     this.answerMode = 'individual',
     this.group,
     this.submissionRev = 0,
+    this.peer,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -131,6 +132,7 @@ class LiveActivity {
     kind: j['kind'] as String? ?? 'question',
     answerMode: j['answer_mode'] as String? ?? 'individual',
     group: j['group'] is Map ? _map(j['group']) : null,
+    peer: j['peer'] is Map ? _map(j['peer']) : null,
   );
 
   final String id;
@@ -166,6 +168,9 @@ class LiveActivity {
   /// Rev of my (group's) last accepted set submission (`submission.accepted`).
   final int submissionRev;
 
+  /// M5-F05 peer reviews: `{mode, criteria, targets, my_group?, reviewed?, reviewer_count?}` (raw).
+  final Map<String, dynamic>? peer;
+
   bool get isOpen => phase == 'open';
   bool get isSet => kind == 'set';
   bool get isGroup => answerMode == 'group';
@@ -183,6 +188,7 @@ class LiveActivity {
     Map<String, dynamic>? stats,
     bool clearStats = false,
     int? submissionRev,
+    Map<String, dynamic>? peer,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -202,6 +208,7 @@ class LiveActivity {
     answerMode: answerMode,
     group: group,
     submissionRev: submissionRev ?? this.submissionRev,
+    peer: peer ?? this.peer,
   );
 }
 
@@ -420,6 +427,30 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return cur == null
           ? s
           : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submissionRev: _int(d['rev'], cur.submissionRev + 1))));
+    // M5-F05: groups open for rating (all), and a review sent from my other device (key only).
+    case 'peer.targets' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(
+              activities: act((m) => m[actId] = cur.copyWith(peer: {...?cur.peer, 'targets': d['targets'], 'group_ids': d['group_ids']})),
+            );
+    case 'peer.reviewed' when actId != null:
+      final cur = s.activities[actId];
+      final reviewed = [for (final k in (cur?.peer?['reviewed'] as List<dynamic>? ?? const [])) '$k'];
+      final key = d['target_key'] as String?;
+      return cur == null || key == null || reviewed.contains(key)
+          ? s
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  peer: {
+                    ...?cur.peer,
+                    'reviewed': [...reviewed, key],
+                  },
+                ),
+              ),
+            );
     case 'draw.result':
       return s.copyWith(
         lastDraw: LiveDraw(data: Map<String, dynamic>.of(d), serial: (s.lastDraw?.serial ?? 0) + 1),
