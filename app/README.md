@@ -12,6 +12,12 @@ M2 完成 F01～F05：`core/realtime`（LiveSocket：ticket＋子協定、hello�
 
 M3 完成 F01～F05：題庫與出題編輯器（單選／多選／問答、正解、記名／匿名、草稿、複製、刪除、`rev` 衝突時重新載入或覆蓋；expanded 以上 list-detail）、教師即時控制台（播放、倒數、延長、停止、公布正解、開放修改、投影顯示姓名、作答名單與票數圖、結算後保留結果並可再次開放、結束本堂課；large 斷點三欄）、投影模式與開放式回答牆（大字高對比、姓名預設隱藏）、學生作答（即時接收、倒數與已作答、修改、匿名提示、公布後看正解與分布、Idempotency-Key 重試）、整合測試 `integration_test/live_flow_test.dart`。票數圖以內建元件繪製，未引入 fl_chart。
 
+M4 完成 F01～F04：統計分頁（成績總表、個人與章節作答、可排序、章節篩選、202 計算中輪詢）、匯出與下載紀錄（CSV／xlsx、狀態輪詢、7 天過期）、兩段式上傳元件（型別與大小前端檢查、進度、取消、重試）、作業（教師建立／發布／繳交清單，學生上傳與重傳、逾期鎖定）。
+
+M5 完成 F01～F07：忘記／重設密碼、帳號語系同步、個人資料與推播偏好、助教管理；課程顯示與歷史開關、刪除課程、跨課程複製題目、貼上匯入、座號排序、分組與「我的組別」；快問快答、題組、分組作答、圖片作答與題目附圖、檢討頁、清除紀錄、單題匯出、抽點翻牌；計分考卷（出卷、作答與本機草稿、批改、測驗統計、成績與詳解）；同儕互評（評分項目、切換報告組別、學生評分、排名結果與投影）；排程點名、GPS 核對圖、學生出缺席與統計；公告（未讀、附件）與 FCM 推播。實作與 SDD 的差異見後端 repo 的 `docs/02-SDD.md` §22。
+
+推播需要 Firebase 設定才會啟用（沒有設定檔時 App 照常運作、不推播）：Android 放 `android/app/google-services.json` 並在 `android/settings.gradle.kts`、`android/app/build.gradle.kts` 加 Google Services plugin（minSdk ≥ 24）；iOS 把 `GoogleService-Info.plist` 加進 Runner target，開啟 Push Notifications 與 Background Modes › Remote notifications，並把 APNs 金鑰上傳到 Firebase；後端 `FCM_SERVICE_ACCOUNT` 要用同一個 Firebase 專案。
+
 語言：繁體中文（預設）與英文，可在登入畫面右上角或「個人設定」切換，預設跟隨裝置語言。新增文字一律寫進 `lib/l10n/app_zh.arb` 與 `app_en.arb`；`tool/check_error_codes.dart` 會在英文缺翻譯時失敗。
 
 中文字型：依 SDD §7.1（字型自帶、不連 gstatic），`assets/fonts/NotoSansTC-Regular.otf`（Noto CJK 的 TC subset，SIL OFL，授權見同目錄）作為所有平台的 CJK fallback；只帶 Regular（約 5.7 MB），粗體由引擎合成。
