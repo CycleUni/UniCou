@@ -20,7 +20,8 @@ describe('CORS preflight (SDD §6.8.2)', () => {
     expect(h.get('Access-Control-Allow-Origin')).toBe(APP);
     expect(h.get('Access-Control-Allow-Credentials')).toBe('true');
     expect(h.get('Access-Control-Allow-Methods')).toBe('GET, POST, PUT, PATCH, DELETE');
-    expect(h.get('Access-Control-Allow-Headers')).toBe('Content-Type, Idempotency-Key, X-Request-Id');
+    // Authorization too: the upload PUT carries `Authorization: Upload <token>` even in cookie mode.
+    expect(h.get('Access-Control-Allow-Headers')).toBe('Content-Type, Idempotency-Key, X-Request-Id, Authorization');
     expect(h.get('Access-Control-Max-Age')).toBe('600');
     expect(h.get('Vary')).toContain('Origin');
     expect(h.get('X-Request-Id')).not.toBeNull();

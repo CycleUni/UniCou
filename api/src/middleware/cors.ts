@@ -14,7 +14,11 @@ import { ConfigError, getOriginConfig } from '../lib/origins';
 import { POLICY } from '../lib/policy';
 
 export const CORS_ALLOW_METHODS = 'GET, POST, PUT, PATCH, DELETE';
-export const CORS_ALLOW_HEADERS = ['Content-Type', 'Idempotency-Key', 'X-Request-Id'] as const;
+/**
+ * `Authorization` is allowed in both modes: cookie-mode web still sends `Authorization: Upload <token>` on
+ * the upload PUT (SDD §13.1). Allowing the header grants nothing by itself — the token is the credential.
+ */
+export const CORS_ALLOW_HEADERS = ['Content-Type', 'Idempotency-Key', 'X-Request-Id', 'Authorization'] as const;
 export const CORS_EXPOSE_HEADERS = 'X-Request-Id, Retry-After, X-Cache-Version, Idempotent-Replayed';
 
 function appendVary(headers: Headers, value: string): void {
@@ -37,7 +41,7 @@ export const cors = (): MiddlewareHandler<AppEnv> => async (c, next) => {
     const headers = new Headers({
       'Access-Control-Allow-Origin': origin,
       'Access-Control-Allow-Methods': CORS_ALLOW_METHODS,
-      'Access-Control-Allow-Headers': [...CORS_ALLOW_HEADERS, ...(credentials ? [] : ['Authorization'])].join(', '),
+      'Access-Control-Allow-Headers': CORS_ALLOW_HEADERS.join(', '),
       'Access-Control-Max-Age': String(POLICY.CORS_MAX_AGE_SECONDS),
       Vary: 'Origin',
     });

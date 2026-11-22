@@ -224,13 +224,16 @@ export async function listAssignments(
 ): Promise<Page<ReturnType<typeof toJson>>> {
   const t = now();
   const { results } = await env.DB.prepare(
-    `SELECT a.*, s.file_id AS my_file_id, s.submitted_at AS my_submitted_at, s.version AS my_version
+    `SELECT a.*, s.file_id AS my_file_id, s.submitted_at AS my_submitted_at, s.version AS my_version, f.original_name AS my_file_name
        FROM assignments a LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.user_id = ?2
+       LEFT JOIN files f ON f.id = s.file_id
       WHERE a.course_id = ?1 AND a.deleted_at IS NULL ${viewer.staff ? '' : "AND a.status IN ('published', 'closed')"}
       ORDER BY COALESCE(a.due_at, 9e15), a.created_at DESC, a.id`,
   )
     .bind(courseId, viewer.userId)
-    .all<AssignmentRow & { my_file_id: string | null; my_submitted_at: number | null; my_version: number | null }>();
+    .all<
+      AssignmentRow & { my_file_id: string | null; my_submitted_at: number | null; my_version: number | null; my_file_name: string | null }
+    >();
   const att = await attachmentsOf(
     env,
     results.map((r) => r.id),
@@ -241,7 +244,10 @@ export async function listAssignments(
       ...(viewer.staff
         ? {}
         : {
-            my_submission: r.my_file_id === null ? null : { file_id: r.my_file_id, submitted_at: r.my_submitted_at, version: r.my_version },
+            my_submission:
+              r.my_file_id === null
+                ? null
+                : { file_id: r.my_file_id, file_name: r.my_file_name, submitted_at: r.my_submitted_at, version: r.my_version },
           }),
     })),
     next_cursor: null,
