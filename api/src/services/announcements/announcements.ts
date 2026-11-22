@@ -233,6 +233,25 @@ export async function getAnnouncement(env: Env, id: string, viewer: { userId: st
   return readOne(env, id, viewer.userId, viewer.staff);
 }
 
+/** GET /me/home (SDD §22.10): latest announcements across courses, unread first, then newest. */
+export function latestAcrossStmt(env: Env, courseIds: readonly string[], userId: string, limit: number): D1PreparedStatement {
+  return env.DB.prepare(
+    `SELECT * FROM (
+       SELECT n.id, n.course_id, n.title, n.published_at,
+              EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = ?2) AS is_read
+         FROM announcements n WHERE n.course_id IN (SELECT value FROM json_each(?1)) AND n.deleted_at IS NULL)
+      ORDER BY is_read, published_at DESC, id DESC LIMIT ?3`,
+  ).bind(JSON.stringify(courseIds), userId, limit);
+}
+
+/** Unread count across courses (the per-course list's `unread_count`, summed). */
+export function unreadAcrossStmt(env: Env, courseIds: readonly string[], userId: string): D1PreparedStatement {
+  return env.DB.prepare(
+    `SELECT COUNT(*) AS n FROM announcements n WHERE n.course_id IN (SELECT value FROM json_each(?1)) AND n.deleted_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = ?2)`,
+  ).bind(JSON.stringify(courseIds), userId);
+}
+
 /** S-FBK-01 unread marks. Idempotent. */
 export async function markRead(env: Env, id: string, userId: string): Promise<void> {
   await env.DB.prepare(`INSERT OR IGNORE INTO announcement_reads (announcement_id, user_id, read_at) VALUES (?, ?, ?)`)

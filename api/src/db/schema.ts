@@ -177,6 +177,24 @@ export const folders = sqliteTable('folders', {
   deletedAt: integer('deleted_at'),
 });
 
+/** Weekly meeting times (timetable, SDD §22.10): Asia/Taipei wall clock, weekday 0 = Sunday. */
+export const courseMeetings = sqliteTable(
+  'course_meetings',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    weekday: integer('weekday').notNull(),
+    startTime: text('start_time').notNull(),
+    endTime: text('end_time').notNull(),
+    location: text('location'),
+    sort: integer('sort').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.startTime)],
+);
+
 // ── 稽核與佇列 ──────────────────────────────────────────
 export const auditEvents = sqliteTable('audit_events', {
   id: text('id').primaryKey(),
@@ -610,6 +628,7 @@ export const allTables = {
   groups,
   groupMembers,
   folders,
+  courseMeetings,
   auditEvents,
   queueDedupe,
   classSessions,

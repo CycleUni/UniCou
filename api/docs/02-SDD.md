@@ -760,6 +760,8 @@ erDiagram
 索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL`。
 約束：每課程恰一個 owner：`ux_cm_owner (course_id) WHERE course_role='owner'`。
 
+**course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`start_time`、`end_time`（`TEXT HH:MM`，`Asia/Taipei` 牆上時間，與 `attendance_schedules` 相同慣例；`CHECK (end_time > start_time)`）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, start_time)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天時段不可重疊（相接可以），由 zod 檢查。
+
 **roster_imports**（T-ROS-02/05 預覽暫存）：`id PK`、`course_id`、`created_by`、`rows_json`（解析後列，≤ 政策值上限）、`summary_json`（新建／既有／錯誤筆數）、`status CHECK IN ('preview','committed','expired')`、`expires_at`、`created_at`。
 
 **groups**（v1.1 T-ROS-08～10）：`id PK`、`course_id`、`name ≤ 30`、`sort INTEGER`、`created_at`、`deleted_at`。索引：`ux_groups_name (course_id, name) WHERE deleted_at IS NULL`。
@@ -984,6 +986,7 @@ erDiagram
 | POST | `/auth/password/reset` | pub | 10/min | token 單次 | C-AUTH-04 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
+| GET | `/me/home` | auth | R；120/min | — | 首頁摘要（22.10） |
 | PUT | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等（PUT） | C-FBK-01 |
 | DELETE | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等 | C-FBK-01 |
 
@@ -991,9 +994,10 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses` | auth | R | — | S-CRS-02 |
+| GET | `/courses` | auth | R | — | S-CRS-02（每列含 `meetings`，22.10） |
 | POST | `/courses` | T | 30/min | — | T-CRS-01 |
-| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02 |
+| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `meetings`，22.10） |
+| PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
 | PATCH | `/courses/{cid}` | S（需 `rev`） | 60/min | 樂觀鎖 | T-CRS-02、T-CRS-06、T-CRS-08 |
 | DELETE | `/courses/{cid}` | O＋近期登入 | 10/min | — | T-CRS-05 |
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
@@ -1636,7 +1640,7 @@ stateDiagram-v2
 | namespace | 內容 | 失效時機 |
 |---|---|---|
 | `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`invalidates('course:<cid>')`） |
-| `user-courses:<uid>` | 我的課程清單 | 加入／退選／課程可見性變更 |
+| `user-courses:<uid>` | 我的課程清單（含上課時段） | 加入／退選／課程可見性變更／上課時段變更（22.10） |
 | `fcm-token` | FCM OAuth access token | 過期前 5 分鐘 |
 
 - 版本號在 isolate 內記憶 30 秒；KV 失敗退回直接計算（承襲）。
@@ -1732,6 +1736,10 @@ stateDiagram-v2
 | `SUBMISSION_BODY_MAX` | 256 KB（整份交卷） | 建議 |
 | `ROSTER_IMPORT_BODY_MAX` | 1 MB | 建議 |
 | `ROSTER_MAX` | 500 名學生 / 課程 | 建議（規模估算 300 人＋餘裕） |
+| `COURSE_MEETINGS_MAX` | 14 個上課時段 / 課程（22.10） | 建議 |
+| `HOME_LIST_MAX` / `HOME_LIVE_MAX` | 首頁待辦、公告各 10 筆；進行中 20 筆（22.10） | 建議 |
+| `HOME_LIVE_COURSES_MAX` | 首頁 `done` 最多詢問 10 門課的 CourseLive DO（22.10） | 建議 |
+| `HOME_REVIEW_WINDOW` | 首頁 staff 待辦納入截止 7 天內的作業（22.10） | 建議 |
 | `TEXT_ANSWER_MAX_CHARS` | 1,000 字 | 功能清單 D-02（已決定；研究：實測約 1,452 字） |
 | `PROMPT_MAX_CHARS` | 5,000 字 | 建議 |
 | `OPTIONS_MAX` | 20 個 / 題 | 建議 |
@@ -2400,6 +2408,39 @@ job build-mobile (tag):
 | 測試雜訊 | 後端測試輸出有一則來自既有測試的 `CourseLive course mismatch` 未捕捉例外，不影響結果 |
 | 推播實機驗證 | 需 Firebase 專案、`google-services.json`、`GoogleService-Info.plist`、APNs 金鑰與後端 `FCM_SERVICE_ACCOUNT` |
 | staging 項目 | M0-B12、M1-B03 smoke、M3-B07 k6、M4-B09 D 階段切換 |
+
+### 22.10 首頁與課表（v0.3 之後新增）
+
+**課表**
+
+- 新表 `course_meetings`（migration 0016，見 8.3）：每週固定的上課時段，`weekday` 0＝週日～6＝週六，`start_time`／`end_time` 為 `Asia/Taipei` 的 `HH:MM`，`location` 選填（≤ 50 字，空字串存為 NULL）。
+- 時段是課程的一部分：`GET /courses` 每列與 `GET /courses/{cid}`（以及 `POST`／`PATCH /courses` 的回應）都帶 `meetings: [{id, weekday, start_time, end_time, location}]`，依 `(weekday, start_time)` 排序，所有成員角色都看得到。
+- `PUT /courses/{cid}/meetings`（S，與編輯課程相同角色）body `{meetings: [{weekday, start_time, end_time, location?}]}`，整批取代並回 `{meetings: [...]}`；空陣列＝清除。驗證鍵：`courses.validation.meetingTimeFormat`、`meetingEndBeforeStart`（`end_time` ≤ `start_time`）、`meetingWeekday`、`meetingLocationTooLong`、`meetingsOverlap`（同一天重疊，欄位為 `meetings.<i>`；相接如 10:00–12:00 與 12:00–13:00 允許）、`meetingsTooMany`（超過 `COURSE_MEETINGS_MAX`）；全部走 `common.errValidation`，沒有新增錯誤碼。稽核 `course.meetings`（`details.count`）。
+- 失效：與編輯課程相同的 `course:<cid>`，另外因為「我的課程」清單帶時段，也 bump 所有在籍成員的 `user-courses:<uid>`。KV 鍵改為 `detail2`／`list2`，部署後不會讀到沒有 `meetings` 的舊項目。
+- **不另開 `GET /me/timetable`**：`GET /courses` 已含每門課的時段，App 直接組出週課表，另開端點只會多一份要失效的快取。
+
+**首頁 `GET /me/home`**（auth；R＋120/min；`Cache-Control: private, no-store`）
+
+```jsonc
+{
+  "server_now": 0,
+  "live": [{ "course_id", "course_title", "kind": "attendance|activity", "id", "title",
+             "activity_kind": "question|quick|set|exam|peer|null", "phase": "open",
+             "opened_at", "ends_at",   // 點名單為 closes_at；活動為 ends_at（無倒數為 null）
+             "role": "owner|ta|student", "done": false }],          // ≤ 20，新開的在前
+  "today": [{ "course_id", "course_title", "meeting_id", "start_time", "end_time", "location" }],
+  "todo": [{ "kind": "submit", "course_id", "course_title", "assignment_id", "title", "due_at" },
+           { "kind": "review", "course_id", "course_title", "assignment_id", "title", "due_at",
+             "submitted_count", "roster_count" }],                   // ≤ 10，截止早的在前、無期限最後
+  "announcements": [{ "course_id", "course_title", "id", "title", "published_at", "is_read" }],  // ≤ 10，未讀在前再依新到舊
+  "unread_count": 0                                                  // 所有課程未讀公告總數
+}
+```
+
+- 課程範圍就是 `listMyCourses`（在籍、未刪除、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheetsStmt`、`openActivitiesStmt`、`studentTodoStmt`、`staffTodoStmt`、`latestAcrossStmt`、`unreadAcrossStmt`），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
+- `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
+- `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
+- `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
 
 ---
 

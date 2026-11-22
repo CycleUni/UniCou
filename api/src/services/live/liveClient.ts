@@ -33,3 +33,13 @@ export async function onlineUserIds(env: Env, courseId: string): Promise<Set<str
     return new Set();
   }
 }
+
+/** Open units (attendance / activity ids) of the course the student already did (GET /me/home). Errors → empty set. */
+export async function doneUnitIds(env: Env, courseId: string, userId: string, unitIds: string[]): Promise<Set<string>> {
+  try {
+    return new Set(unwrap(await liveStub(env, courseId).doneUnits({ userId, unitIds })));
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'live.done_query_failed', course_id: courseId, err: String(e) }));
+    return new Set();
+  }
+}
