@@ -1951,4 +1951,189 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taRemoved => 'TA removed';
+
+  @override
+  String get attSchedules => 'Scheduled attendance';
+
+  @override
+  String get attSchedulesEmpty => 'No scheduled attendance yet';
+
+  @override
+  String get attSchedulesHint => 'Attendance opens by itself at a fixed weekly time; nobody needs to start it.';
+
+  @override
+  String get attScheduleNew => 'New schedule';
+
+  @override
+  String get attScheduleCreate => 'Create schedule';
+
+  @override
+  String get attScheduleStartDate => 'Start date';
+
+  @override
+  String get attScheduleEndDate => 'End date';
+
+  @override
+  String get attScheduleWeekdays => 'Repeat on';
+
+  @override
+  String get attScheduleTime => 'Opens at';
+
+  @override
+  String get attScheduleTimezoneNote => 'Times are Taiwan time (Asia/Taipei); times already past are skipped.';
+
+  @override
+  String get attScheduleGpsHint => 'Your current position becomes the centre of every sheet: create it in the classroom.';
+
+  @override
+  String attSchedulePreview(int n) {
+    return '$n sheets will be created';
+  }
+
+  @override
+  String attScheduleTooMany(int max) {
+    return 'At most $max sheets at once: shorten the dates or pick fewer days';
+  }
+
+  @override
+  String get attScheduleNoDays => 'No matching day in this date range';
+
+  @override
+  String attScheduleRangeTooLong(int days) {
+    return 'The date range can be at most $days days';
+  }
+
+  @override
+  String attScheduleCreated(int n) {
+    return '$n scheduled sheets created';
+  }
+
+  @override
+  String attScheduleWindow(int onTime, int late) {
+    return 'On time $onTime min, late $late min';
+  }
+
+  @override
+  String attScheduleCounts(int scheduled, int started, int cancelled) {
+    return 'Pending $scheduled · opened $started · cancelled $cancelled';
+  }
+
+  @override
+  String attScheduleNext(String time) {
+    return 'Next opens $time';
+  }
+
+  @override
+  String get attScheduleDelete => 'Delete schedule';
+
+  @override
+  String get attScheduleDeleteConfirm => 'Sheets that have not opened yet are cancelled; opened and closed ones stay. Delete?';
+
+  @override
+  String attScheduleDeleted(int n) {
+    return 'Schedule deleted; $n pending sheets cancelled';
+  }
+
+  @override
+  String attScheduledFor(String time) {
+    return 'Opens $time';
+  }
+
+  @override
+  String get attWeekday0 => 'Sun';
+
+  @override
+  String get attWeekday1 => 'Mon';
+
+  @override
+  String get attWeekday2 => 'Tue';
+
+  @override
+  String get attWeekday3 => 'Wed';
+
+  @override
+  String get attWeekday4 => 'Thu';
+
+  @override
+  String get attWeekday5 => 'Fri';
+
+  @override
+  String get attWeekday6 => 'Sat';
+
+  @override
+  String get gpsMap => 'GPS map review';
+
+  @override
+  String gpsMapSummary(int radius, int n) {
+    return 'Radius $radius m · $n positions';
+  }
+
+  @override
+  String get gpsMapHint => 'North is up; the centre is the teacher\'s position when the sheet opened. Tap a dot to see the student.';
+
+  @override
+  String get gpsMapNoPins => 'No check-ins with a position yet';
+
+  @override
+  String get gpsMapPurged => 'Positions were deleted after the retention period';
+
+  @override
+  String get gpsMapNoCenter => 'This sheet has no centre, so there is no map';
+
+  @override
+  String get gpsMapInside => 'Inside';
+
+  @override
+  String gpsMapDistance(int n) {
+    return '$n m from the centre';
+  }
+
+  @override
+  String gpsMapAccuracy(int n) {
+    return 'Accuracy ±$n m';
+  }
+
+  @override
+  String get gpsMapMarkAbsent => 'Mark absent';
+
+  @override
+  String get myAttendance => 'My attendance';
+
+  @override
+  String get myAttendanceEmpty => 'No closed attendance yet';
+
+  @override
+  String myAttendanceRate(String rate) {
+    return 'Attendance $rate';
+  }
+
+  @override
+  String get myNotOnRoster => 'Not on the roster then';
+
+  @override
+  String get myHistoryDisabled => 'The teacher has turned off personal history for this course';
+
+  @override
+  String get myStats => 'My statistics';
+
+  @override
+  String get myStatsEmpty => 'No closed attendance or activities yet';
+
+  @override
+  String myStatsAnsweredOf(int answered, int total) {
+    return 'Answered $answered of $total';
+  }
+
+  @override
+  String myStatsCorrectOf(int n) {
+    return '$n correct (items with an answer key)';
+  }
+
+  @override
+  String myStatsAttendedOf(int n, int attended) {
+    return 'Present at $attended of $n';
+  }
+
+  @override
+  String get myStatsByFolder => 'By chapter';
 }

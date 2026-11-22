@@ -1,5 +1,6 @@
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
+double? _doubleOrNull(Object? v) => v is num ? v.toDouble() : null;
 
 /// `attendance_sessions` row as the API returns it (T-ATT-01～06).
 class AttendanceSheet {
@@ -20,6 +21,8 @@ class AttendanceSheet {
     this.recordCount,
     this.rev = 0,
     this.createdAt = 0,
+    this.scheduledOpenAt,
+    this.scheduleId,
   });
 
   factory AttendanceSheet.fromJson(Map<String, dynamic> j) => AttendanceSheet(
@@ -39,6 +42,8 @@ class AttendanceSheet {
     recordCount: _intOrNull(j['record_count']),
     rev: _int(j['rev']),
     createdAt: _int(j['created_at']),
+    scheduledOpenAt: _intOrNull(j['scheduled_open_at']),
+    scheduleId: j['schedule_id'] as String?,
   );
 
   final String id;
@@ -61,6 +66,10 @@ class AttendanceSheet {
   final int? recordCount;
   final int rev;
   final int createdAt;
+
+  /// When a scheduled sheet (T-ATT-09) opens by itself; null for sheets started by hand.
+  final int? scheduledOpenAt;
+  final String? scheduleId;
 
   bool get isLive => const {'open', 'closing', 'flushing', 'flush_failed'}.contains(status);
 }
@@ -188,4 +197,256 @@ class CheckInResult {
   final String status;
   final int? checkedInAt;
   final String gpsFlag;
+}
+
+/// `attendance_schedules` row (T-ATT-09): a weekly pattern expanded into `scheduled` sheets.
+class AttendanceSchedule {
+  const AttendanceSchedule({
+    required this.id,
+    required this.mode,
+    required this.startDate,
+    required this.endDate,
+    required this.weekdays,
+    required this.timeOfDay,
+    this.timezone = 'Asia/Taipei',
+    this.onTimeMin = 3,
+    this.lateMin = 5,
+    this.recordLate = true,
+    this.radiusM,
+    this.scheduled = 0,
+    this.started = 0,
+    this.cancelled = 0,
+    this.nextOpenAt,
+    this.createdAt = 0,
+    this.createdSessions,
+  });
+
+  factory AttendanceSchedule.fromJson(Map<String, dynamic> j) {
+    final sessions = j['sessions'] is Map ? Map<String, dynamic>.from(j['sessions'] as Map) : const <String, dynamic>{};
+    final created = j['created_sessions'];
+    return AttendanceSchedule(
+      id: j['id'] as String,
+      mode: j['mode'] as String? ?? 'quick',
+      startDate: j['start_date'] as String? ?? '',
+      endDate: j['end_date'] as String? ?? '',
+      weekdays: [for (final d in j['weekdays'] as List<dynamic>? ?? const []) (d as num).toInt()],
+      timeOfDay: j['time_of_day'] as String? ?? '',
+      timezone: j['timezone'] as String? ?? 'Asia/Taipei',
+      onTimeMin: _int(j['on_time_min'], 3),
+      lateMin: _int(j['late_min'], 5),
+      recordLate: j['record_late'] != false,
+      radiusM: _intOrNull(j['radius_m']),
+      scheduled: _int(sessions['scheduled']),
+      started: _int(sessions['started']),
+      cancelled: _int(sessions['cancelled']),
+      nextOpenAt: _intOrNull(j['next_open_at']),
+      createdAt: _int(j['created_at']),
+      createdSessions: created is List ? created.length : null,
+    );
+  }
+
+  final String id;
+
+  /// quick / gps
+  final String mode;
+
+  /// `YYYY-MM-DD`, inclusive.
+  final String startDate;
+  final String endDate;
+
+  /// 0 = Sunday … 6 = Saturday.
+  final List<int> weekdays;
+
+  /// `HH:MM` in [timezone].
+  final String timeOfDay;
+  final String timezone;
+  final int onTimeMin;
+  final int lateMin;
+  final bool recordLate;
+  final int? radiusM;
+
+  /// Sheet counts: not yet opened / opened (live or closed) / cancelled.
+  final int scheduled;
+  final int started;
+  final int cancelled;
+  final int? nextOpenAt;
+  final int createdAt;
+
+  /// Only on the create response: how many sheets were made.
+  final int? createdSessions;
+}
+
+/// One check-in with coordinates on the GPS map (T-ATT-08).
+class LocationPin {
+  const LocationPin({
+    required this.userId,
+    required this.displayName,
+    required this.status,
+    required this.lat,
+    required this.lng,
+    required this.rev,
+    this.studentNo,
+    this.seatNo,
+    this.checkedInAt,
+    this.accuracyM,
+    this.distanceM,
+    this.gpsFlag = 'none',
+  });
+
+  factory LocationPin.fromJson(Map<String, dynamic> j) => LocationPin(
+    userId: j['user_id'] as String,
+    displayName: j['display_name'] as String? ?? '',
+    studentNo: j['student_no'] as String?,
+    seatNo: _intOrNull(j['seat_no']),
+    status: j['status'] as String? ?? 'absent',
+    checkedInAt: _intOrNull(j['checked_in_at']),
+    lat: (j['lat'] as num).toDouble(),
+    lng: (j['lng'] as num).toDouble(),
+    accuracyM: _doubleOrNull(j['accuracy_m']),
+    distanceM: _doubleOrNull(j['distance_m']),
+    gpsFlag: j['gps_flag'] as String? ?? 'none',
+    rev: _int(j['rev']),
+  );
+
+  final String userId;
+  final String displayName;
+  final String? studentNo;
+  final int? seatNo;
+  final String status;
+  final int? checkedInAt;
+  final double lat;
+  final double lng;
+  final double? accuracyM;
+  final double? distanceM;
+
+  /// none / out_of_range / low_accuracy / confirmed
+  final String gpsFlag;
+  final int rev;
+
+  bool get suspicious => gpsFlag == 'out_of_range' || gpsFlag == 'low_accuracy';
+
+  /// Merge a PATCH response.
+  LocationPin merge(Map<String, dynamic> j) => LocationPin(
+    userId: userId,
+    displayName: displayName,
+    studentNo: studentNo,
+    seatNo: seatNo,
+    status: j['status'] as String? ?? status,
+    checkedInAt: j.containsKey('checked_in_at') ? _intOrNull(j['checked_in_at']) : checkedInAt,
+    lat: lat,
+    lng: lng,
+    accuracyM: accuracyM,
+    distanceM: distanceM,
+    gpsFlag: j['gps_flag'] as String? ?? gpsFlag,
+    rev: j.containsKey('rev') ? _int(j['rev']) : rev,
+  );
+}
+
+/// `GET /attendance/{id}/locations`.
+class SheetLocations {
+  const SheetLocations({
+    required this.attendanceId,
+    required this.mode,
+    required this.phase,
+    required this.pins,
+    this.radiusM,
+    this.centerLat,
+    this.centerLng,
+    this.purged = false,
+  });
+
+  factory SheetLocations.fromJson(Map<String, dynamic> j) {
+    final c = j['center'] is Map ? Map<String, dynamic>.from(j['center'] as Map) : null;
+    return SheetLocations(
+      attendanceId: j['attendance_id'] as String? ?? '',
+      mode: j['mode'] as String? ?? 'gps',
+      phase: j['phase'] as String? ?? 'closed',
+      radiusM: _intOrNull(j['radius_m']),
+      centerLat: _doubleOrNull(c?['lat']),
+      centerLng: _doubleOrNull(c?['lng']),
+      purged: j['purged'] == true,
+      pins: [for (final r in j['results'] as List<dynamic>? ?? const []) LocationPin.fromJson(Map<String, dynamic>.from(r as Map))],
+    );
+  }
+
+  final String attendanceId;
+  final String mode;
+  final String phase;
+  final int? radiusM;
+  final double? centerLat;
+  final double? centerLng;
+  final bool purged;
+  final List<LocationPin> pins;
+
+  bool get hasCenter => centerLat != null && centerLng != null;
+}
+
+/// S-ATT-03 row: one settled sheet and the student's own record (null status: not on the roster then).
+class MyAttendanceRow {
+  const MyAttendanceRow({
+    required this.attendanceId,
+    required this.mode,
+    this.title = '',
+    this.openedAt,
+    this.closedAt,
+    this.status,
+    this.leaveType,
+    this.checkedInAt,
+  });
+
+  factory MyAttendanceRow.fromJson(Map<String, dynamic> j) => MyAttendanceRow(
+    attendanceId: j['attendance_id'] as String,
+    title: j['title'] as String? ?? '',
+    mode: j['mode'] as String? ?? 'quick',
+    openedAt: _intOrNull(j['opened_at']),
+    closedAt: _intOrNull(j['closed_at']),
+    status: j['status'] as String?,
+    leaveType: j['leave_type'] as String?,
+    checkedInAt: _intOrNull(j['checked_in_at']),
+  );
+
+  final String attendanceId;
+  final String title;
+  final String mode;
+  final int? openedAt;
+  final int? closedAt;
+  final String? status;
+  final String? leaveType;
+  final int? checkedInAt;
+}
+
+/// `GET /courses/{cid}/me/attendance` (S-ATT-03).
+class MyAttendance {
+  const MyAttendance({
+    required this.rows,
+    this.closedSessions = 0,
+    this.onTime = 0,
+    this.late = 0,
+    this.absent = 0,
+    this.leave = 0,
+    this.attendanceRate,
+  });
+
+  factory MyAttendance.fromJson(Map<String, dynamic> j) {
+    final s = j['summary'] is Map ? Map<String, dynamic>.from(j['summary'] as Map) : const <String, dynamic>{};
+    return MyAttendance(
+      closedSessions: _int(s['closed_sessions']),
+      onTime: _int(s['on_time']),
+      late: _int(s['late']),
+      absent: _int(s['absent']),
+      leave: _int(s['leave']),
+      attendanceRate: _doubleOrNull(s['attendance_rate']),
+      rows: [for (final r in j['results'] as List<dynamic>? ?? const []) MyAttendanceRow.fromJson(Map<String, dynamic>.from(r as Map))],
+    );
+  }
+
+  final int closedSessions;
+  final int onTime;
+  final int late;
+  final int absent;
+  final int leave;
+
+  /// 0..1 (on time + late over closed sheets), null before any sheet closed.
+  final double? attendanceRate;
+  final List<MyAttendanceRow> rows;
 }

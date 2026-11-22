@@ -10,9 +10,12 @@ import 'records_list.dart';
 
 /// T-ATT-02/05/06: one sheet's records with overrides; works for live and closed sheets.
 class AttendanceRecordsPage extends ConsumerStatefulWidget {
-  const AttendanceRecordsPage({super.key, required this.courseId, required this.attendanceId});
+  const AttendanceRecordsPage({super.key, required this.courseId, required this.attendanceId, this.mode});
   final String courseId;
   final String attendanceId;
+
+  /// The sheet's mode when the opener knows it (`?mode=gps` adds the map review, T-ATT-08).
+  final String? mode;
 
   @override
   ConsumerState<AttendanceRecordsPage> createState() => _AttendanceRecordsPageState();
@@ -40,6 +43,13 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
       appBar: AppBar(
         title: Text(l10n.attRecords),
         actions: [
+          if (widget.mode == 'gps')
+            IconButton(
+              key: const ValueKey('gps-map'),
+              tooltip: l10n.gpsMap,
+              icon: const Icon(Icons.map_outlined),
+              onPressed: () => context.push('/courses/${widget.courseId}/attendance/${widget.attendanceId}/map'),
+            ),
           IconButton(
             key: const ValueKey('delete-sheet'),
             tooltip: l10n.attDelete,

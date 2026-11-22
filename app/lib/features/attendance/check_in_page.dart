@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
@@ -49,10 +50,33 @@ class CheckInPage extends ConsumerWidget {
         Expanded(
           child: sheet == null
               ? (live.synced
-                    ? EmptyView(key: const ValueKey('no-open-attendance'), icon: Icons.event_available_outlined, message: l10n.attNoneOpen)
+                    ? EmptyView(
+                        key: const ValueKey('no-open-attendance'),
+                        icon: Icons.event_available_outlined,
+                        message: l10n.attNoneOpen,
+                        // S-ATT-03: nothing to sign — the history is the useful thing here.
+                        action: FilledButton.tonalIcon(
+                          key: const ValueKey('my-attendance'),
+                          onPressed: () => context.push('/courses/$courseId/attendance/mine'),
+                          icon: const Icon(Icons.history),
+                          label: Text(l10n.myAttendance),
+                        ),
+                      )
                     : const Center(child: CircularProgressIndicator()))
               : _CheckInCard(key: ValueKey('checkin-${sheet.id}'), sheet: sheet, offsetMs: live.offsetMs),
         ),
+        if (sheet != null)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 8),
+            child: Center(
+              child: TextButton.icon(
+                key: const ValueKey('my-attendance'),
+                onPressed: () => context.push('/courses/$courseId/attendance/mine'),
+                icon: const Icon(Icons.history),
+                label: Text(l10n.myAttendance),
+              ),
+            ),
+          ),
       ],
     );
   }

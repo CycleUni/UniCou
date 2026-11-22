@@ -3775,6 +3775,312 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已移除助教'**
   String get taRemoved;
+
+  /// No description provided for @attSchedules.
+  ///
+  /// In zh, this message translates to:
+  /// **'排程點名'**
+  String get attSchedules;
+
+  /// No description provided for @attSchedulesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有排程點名'**
+  String get attSchedulesEmpty;
+
+  /// No description provided for @attSchedulesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'依每週固定時間自動開放點名，不需要在場操作。'**
+  String get attSchedulesHint;
+
+  /// No description provided for @attScheduleNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增排程'**
+  String get attScheduleNew;
+
+  /// No description provided for @attScheduleCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立排程'**
+  String get attScheduleCreate;
+
+  /// No description provided for @attScheduleStartDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始日期'**
+  String get attScheduleStartDate;
+
+  /// No description provided for @attScheduleEndDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期'**
+  String get attScheduleEndDate;
+
+  /// No description provided for @attScheduleWeekdays.
+  ///
+  /// In zh, this message translates to:
+  /// **'每週'**
+  String get attScheduleWeekdays;
+
+  /// No description provided for @attScheduleTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放時間'**
+  String get attScheduleTime;
+
+  /// No description provided for @attScheduleTimezoneNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。'**
+  String get attScheduleTimezoneNote;
+
+  /// No description provided for @attScheduleGpsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'以你現在的位置作為每一次點名的中心點，請在上課地點建立。'**
+  String get attScheduleGpsHint;
+
+  /// No description provided for @attSchedulePreview.
+  ///
+  /// In zh, this message translates to:
+  /// **'將建立 {n} 張點名單'**
+  String attSchedulePreview(int n);
+
+  /// No description provided for @attScheduleTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多 {max} 張，請縮短日期範圍或減少星期'**
+  String attScheduleTooMany(int max);
+
+  /// No description provided for @attScheduleNoDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期範圍內沒有符合的日子'**
+  String get attScheduleNoDays;
+
+  /// No description provided for @attScheduleRangeTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期範圍最長 {days} 天'**
+  String attScheduleRangeTooLong(int days);
+
+  /// No description provided for @attScheduleCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已建立 {n} 張排程點名單'**
+  String attScheduleCreated(int n);
+
+  /// No description provided for @attScheduleWindow.
+  ///
+  /// In zh, this message translates to:
+  /// **'準時 {onTime} 分鐘、遲到 {late} 分鐘'**
+  String attScheduleWindow(int onTime, int late);
+
+  /// No description provided for @attScheduleCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'待開放 {scheduled} · 已開放 {started} · 已取消 {cancelled}'**
+  String attScheduleCounts(int scheduled, int started, int cancelled);
+
+  /// No description provided for @attScheduleNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次開放 {time}'**
+  String attScheduleNext(String time);
+
+  /// No description provided for @attScheduleDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除排程'**
+  String get attScheduleDelete;
+
+  /// No description provided for @attScheduleDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未開放的點名單會一併取消，已開放或已結束的不受影響。確定刪除嗎？'**
+  String get attScheduleDeleteConfirm;
+
+  /// No description provided for @attScheduleDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除排程，取消 {n} 張未開放的點名單'**
+  String attScheduleDeleted(int n);
+
+  /// No description provided for @attScheduledFor.
+  ///
+  /// In zh, this message translates to:
+  /// **'預定 {time} 開放'**
+  String attScheduledFor(String time);
+
+  /// No description provided for @attWeekday0.
+  ///
+  /// In zh, this message translates to:
+  /// **'日'**
+  String get attWeekday0;
+
+  /// No description provided for @attWeekday1.
+  ///
+  /// In zh, this message translates to:
+  /// **'一'**
+  String get attWeekday1;
+
+  /// No description provided for @attWeekday2.
+  ///
+  /// In zh, this message translates to:
+  /// **'二'**
+  String get attWeekday2;
+
+  /// No description provided for @attWeekday3.
+  ///
+  /// In zh, this message translates to:
+  /// **'三'**
+  String get attWeekday3;
+
+  /// No description provided for @attWeekday4.
+  ///
+  /// In zh, this message translates to:
+  /// **'四'**
+  String get attWeekday4;
+
+  /// No description provided for @attWeekday5.
+  ///
+  /// In zh, this message translates to:
+  /// **'五'**
+  String get attWeekday5;
+
+  /// No description provided for @attWeekday6.
+  ///
+  /// In zh, this message translates to:
+  /// **'六'**
+  String get attWeekday6;
+
+  /// No description provided for @gpsMap.
+  ///
+  /// In zh, this message translates to:
+  /// **'GPS 地圖核對'**
+  String get gpsMap;
+
+  /// No description provided for @gpsMapSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'半徑 {radius} 公尺 · {n} 筆定位'**
+  String gpsMapSummary(int radius, int n);
+
+  /// No description provided for @gpsMapHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。'**
+  String get gpsMapHint;
+
+  /// No description provided for @gpsMapNoPins.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有附定位的簽到'**
+  String get gpsMapNoPins;
+
+  /// No description provided for @gpsMapPurged.
+  ///
+  /// In zh, this message translates to:
+  /// **'定位資料已超過保留期限，已清除'**
+  String get gpsMapPurged;
+
+  /// No description provided for @gpsMapNoCenter.
+  ///
+  /// In zh, this message translates to:
+  /// **'這張點名單沒有中心點，無法顯示地圖'**
+  String get gpsMapNoCenter;
+
+  /// No description provided for @gpsMapInside.
+  ///
+  /// In zh, this message translates to:
+  /// **'範圍內'**
+  String get gpsMapInside;
+
+  /// No description provided for @gpsMapDistance.
+  ///
+  /// In zh, this message translates to:
+  /// **'距中心 {n} 公尺'**
+  String gpsMapDistance(int n);
+
+  /// No description provided for @gpsMapAccuracy.
+  ///
+  /// In zh, this message translates to:
+  /// **'精度 ±{n} 公尺'**
+  String gpsMapAccuracy(int n);
+
+  /// No description provided for @gpsMapMarkAbsent.
+  ///
+  /// In zh, this message translates to:
+  /// **'改為未到'**
+  String get gpsMapMarkAbsent;
+
+  /// No description provided for @myAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的出缺席'**
+  String get myAttendance;
+
+  /// No description provided for @myAttendanceEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有已結束的點名'**
+  String get myAttendanceEmpty;
+
+  /// No description provided for @myAttendanceRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'出席率 {rate}'**
+  String myAttendanceRate(String rate);
+
+  /// No description provided for @myNotOnRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'當時不在名單上'**
+  String get myNotOnRoster;
+
+  /// No description provided for @myHistoryDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師已關閉這門課的個人紀錄查詢'**
+  String get myHistoryDisabled;
+
+  /// No description provided for @myStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的統計'**
+  String get myStats;
+
+  /// No description provided for @myStatsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有已結束的點名或活動'**
+  String get myStatsEmpty;
+
+  /// No description provided for @myStatsAnsweredOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答 {answered} / {total} 題'**
+  String myStatsAnsweredOf(int answered, int total);
+
+  /// No description provided for @myStatsCorrectOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {n} 題（有標準答案的題目）'**
+  String myStatsCorrectOf(int n);
+
+  /// No description provided for @myStatsAttendedOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 次點名中出席 {attended} 次'**
+  String myStatsAttendedOf(int n, int attended);
+
+  /// No description provided for @myStatsByFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'各章節'**
+  String get myStatsByFolder;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

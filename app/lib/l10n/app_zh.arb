@@ -480,12 +480,24 @@
   "statsAllFolders": "全部章節",
   "statsClosedOnly": "只計入已結束的活動與點名；進行中的活動與點名結束後計入",
   "statsRoster": "全班 {n} 人",
-  "@statsRoster": {"placeholders": {"n": {"type": "int"}}},
+  "@statsRoster": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "statsEmpty": "尚無已結束的活動或點名",
   "statsFolderEmpty": "這個章節尚無已結束的活動",
   "statsComputing": "課程資料量較大，統計計算中",
   "statsComputingRetry": "{n} 秒後自動重新整理",
-  "@statsComputingRetry": {"placeholders": {"n": {"type": "int"}}},
+  "@statsComputingRetry": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "statsRefreshNow": "立即重新整理",
   "exportTitle": "匯出與下載紀錄",
   "exportKind": "匯出類型",
@@ -500,7 +512,13 @@
   "exportCreated": "已建立匯出，完成後可從下載紀錄取回",
   "exportHistory": "下載紀錄",
   "exportRetention": "匯出檔保留 {days} 天，過期請重新匯出",
-  "@exportRetention": {"placeholders": {"days": {"type": "int"}}},
+  "@exportRetention": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
   "exportEmpty": "尚無匯出紀錄",
   "exportStatusQueued": "排隊中",
   "exportStatusRunning": "產生中",
@@ -508,11 +526,29 @@
   "exportStatusFailed": "失敗",
   "exportStatusExpired": "已過期",
   "exportRows": "{n} 列",
-  "@exportRows": {"placeholders": {"n": {"type": "int"}}},
+  "@exportRows": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "exportExpiresAt": "保留至 {time}",
-  "@exportExpiresAt": {"placeholders": {"time": {"type": "String"}}},
+  "@exportExpiresAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
   "exportFailedReason": "失敗原因：{reason}",
-  "@exportFailedReason": {"placeholders": {"reason": {"type": "String"}}},
+  "@exportFailedReason": {
+    "placeholders": {
+      "reason": {
+        "type": "String"
+      }
+    }
+  },
   "exportDownload": "下載",
   "exportDownloaded": "已下載",
   "attSummaryEmpty": "尚無已結束的點名",
@@ -941,5 +977,186 @@
       }
     }
   },
-  "taRemoved": "已移除助教"
+  "taRemoved": "已移除助教",
+  "attSchedules": "排程點名",
+  "attSchedulesEmpty": "還沒有排程點名",
+  "attSchedulesHint": "依每週固定時間自動開放點名，不需要在場操作。",
+  "attScheduleNew": "新增排程",
+  "attScheduleCreate": "建立排程",
+  "attScheduleStartDate": "開始日期",
+  "attScheduleEndDate": "結束日期",
+  "attScheduleWeekdays": "每週",
+  "attScheduleTime": "開放時間",
+  "attScheduleTimezoneNote": "時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。",
+  "attScheduleGpsHint": "以你現在的位置作為每一次點名的中心點，請在上課地點建立。",
+  "attSchedulePreview": "將建立 {n} 張點名單",
+  "@attSchedulePreview": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attScheduleTooMany": "一次最多 {max} 張，請縮短日期範圍或減少星期",
+  "@attScheduleTooMany": {
+    "placeholders": {
+      "max": {
+        "type": "int"
+      }
+    }
+  },
+  "attScheduleNoDays": "日期範圍內沒有符合的日子",
+  "attScheduleRangeTooLong": "日期範圍最長 {days} 天",
+  "@attScheduleRangeTooLong": {
+    "placeholders": {
+      "days": {
+        "type": "int"
+      }
+    }
+  },
+  "attScheduleCreated": "已建立 {n} 張排程點名單",
+  "@attScheduleCreated": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attScheduleWindow": "準時 {onTime} 分鐘、遲到 {late} 分鐘",
+  "@attScheduleWindow": {
+    "placeholders": {
+      "onTime": {
+        "type": "int"
+      },
+      "late": {
+        "type": "int"
+      }
+    }
+  },
+  "attScheduleCounts": "待開放 {scheduled} · 已開放 {started} · 已取消 {cancelled}",
+  "@attScheduleCounts": {
+    "placeholders": {
+      "scheduled": {
+        "type": "int"
+      },
+      "started": {
+        "type": "int"
+      },
+      "cancelled": {
+        "type": "int"
+      }
+    }
+  },
+  "attScheduleNext": "下次開放 {time}",
+  "@attScheduleNext": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attScheduleDelete": "刪除排程",
+  "attScheduleDeleteConfirm": "尚未開放的點名單會一併取消，已開放或已結束的不受影響。確定刪除嗎？",
+  "attScheduleDeleted": "已刪除排程，取消 {n} 張未開放的點名單",
+  "@attScheduleDeleted": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "attScheduledFor": "預定 {time} 開放",
+  "@attScheduledFor": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "attWeekday0": "日",
+  "attWeekday1": "一",
+  "attWeekday2": "二",
+  "attWeekday3": "三",
+  "attWeekday4": "四",
+  "attWeekday5": "五",
+  "attWeekday6": "六",
+  "gpsMap": "GPS 地圖核對",
+  "gpsMapSummary": "半徑 {radius} 公尺 · {n} 筆定位",
+  "@gpsMapSummary": {
+    "placeholders": {
+      "radius": {
+        "type": "int"
+      },
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "gpsMapHint": "北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。",
+  "gpsMapNoPins": "還沒有附定位的簽到",
+  "gpsMapPurged": "定位資料已超過保留期限，已清除",
+  "gpsMapNoCenter": "這張點名單沒有中心點，無法顯示地圖",
+  "gpsMapInside": "範圍內",
+  "gpsMapDistance": "距中心 {n} 公尺",
+  "@gpsMapDistance": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "gpsMapAccuracy": "精度 ±{n} 公尺",
+  "@gpsMapAccuracy": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "gpsMapMarkAbsent": "改為未到",
+  "myAttendance": "我的出缺席",
+  "myAttendanceEmpty": "還沒有已結束的點名",
+  "myAttendanceRate": "出席率 {rate}",
+  "@myAttendanceRate": {
+    "placeholders": {
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "myNotOnRoster": "當時不在名單上",
+  "myHistoryDisabled": "教師已關閉這門課的個人紀錄查詢",
+  "myStats": "我的統計",
+  "myStatsEmpty": "還沒有已結束的點名或活動",
+  "myStatsAnsweredOf": "已作答 {answered} / {total} 題",
+  "@myStatsAnsweredOf": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "myStatsCorrectOf": "答對 {n} 題（有標準答案的題目）",
+  "@myStatsCorrectOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "myStatsAttendedOf": "{n} 次點名中出席 {attended} 次",
+  "@myStatsAttendedOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "attended": {
+        "type": "int"
+      }
+    }
+  },
+  "myStatsByFolder": "各章節"
 }

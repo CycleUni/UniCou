@@ -1,0 +1,315 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/config/app_config.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/platform/location.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import 'attendance_labels.dart';
+import 'attendance_models.dart';
+import 'attendance_repository.dart';
+import 'location_problem_text.dart';
+
+/// Backend limits (POLICY.ATT_SCHEDULE_MAX_SESSIONS, SCHEDULE_MAX_SPAN_DAYS): checked here too so the
+/// teacher sees the problem before sending.
+const scheduleMaxSessions = 120;
+const scheduleMaxSpanDays = 366;
+
+/// Dates from [start] to [end] (inclusive, local calendar days) whose weekday (0 = Sunday) is in [weekdays].
+int countScheduleDates(DateTime start, DateTime end, Set<int> weekdays) {
+  var n = 0;
+  for (var d = DateTime(start.year, start.month, start.day); !d.isAfter(end); d = DateTime(d.year, d.month, d.day + 1)) {
+    if (weekdays.contains(d.weekday % 7)) n++;
+  }
+  return n;
+}
+
+/// T-ATT-09: a weekly pattern of quick / GPS sheets that open by themselves. GPS schedules take the
+/// teacher's current position as every sheet's centre (nobody is at the device when they open, D-03).
+Future<AttendanceSchedule?> showCreateScheduleDialog(BuildContext context, {required String courseId}) => showDialog<AttendanceSchedule>(
+  context: context,
+  builder: (_) => _CreateScheduleDialog(courseId: courseId),
+);
+
+class _CreateScheduleDialog extends ConsumerStatefulWidget {
+  const _CreateScheduleDialog({required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<_CreateScheduleDialog> createState() => _CreateScheduleDialogState();
+}
+
+class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
+  String _mode = 'quick';
+  late final AppConfig _cfg = ref.read(appConfigProvider);
+  late final _onTime = TextEditingController(text: '${_cfg.attOnTimeMinDefault}');
+  late final _late = TextEditingController(text: '${_cfg.attLateMinDefault}');
+  late double _radius = _cfg.gpsRadiusDefault.toDouble();
+  bool _recordLate = true;
+  late DateTime _start = _today();
+  // About one semester of weekly classes.
+  late DateTime _end = DateTime(_start.year, _start.month, _start.day + 7 * 18 - 1);
+  late final Set<int> _weekdays = {_start.weekday % 7};
+  TimeOfDay _time = const TimeOfDay(hour: 8, minute: 10);
+  bool _busy = false;
+  Object? _error;
+  LocationProblem? _locationProblem;
+
+  static DateTime _today() {
+    final n = DateTime.now();
+    return DateTime(n.year, n.month, n.day);
+  }
+
+  @override
+  void dispose() {
+    _onTime.dispose();
+    _late.dispose();
+    super.dispose();
+  }
+
+  int get _count => countScheduleDates(_start, _end, _weekdays);
+  bool get _tooLong => _end.difference(_start).inDays > scheduleMaxSpanDays;
+
+  /// The local reason the form cannot be sent, or null.
+  String? _problem(AppLocalizations l10n) {
+    if (_tooLong) return l10n.attScheduleRangeTooLong(scheduleMaxSpanDays);
+    if (_count == 0) return l10n.attScheduleNoDays;
+    if (_count > scheduleMaxSessions) return l10n.attScheduleTooMany(scheduleMaxSessions);
+    return null;
+  }
+
+  String get _timeText => '${_time.hour.toString().padLeft(2, '0')}:${_time.minute.toString().padLeft(2, '0')}';
+
+  Future<void> _pickDate({required bool start}) async {
+    final first = _today();
+    final current = start ? _start : _end;
+    final picked = await showDatePicker(
+      context: context,
+      initialDate: current.isBefore(first) ? first : current,
+      firstDate: first,
+      lastDate: DateTime(first.year + 2, first.month, first.day),
+    );
+    if (picked == null || !mounted) return;
+    setState(() {
+      if (start) {
+        _start = picked;
+        if (_end.isBefore(_start)) _end = _start;
+      } else {
+        _end = picked.isBefore(_start) ? _start : picked;
+      }
+    });
+  }
+
+  Future<void> _pickTime() async {
+    final picked = await showTimePicker(context: context, initialTime: _time);
+    if (picked != null && mounted) setState(() => _time = picked);
+  }
+
+  Future<void> _create() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+      _locationProblem = null;
+    });
+    try {
+      final center = _mode == 'gps' ? await ref.read(locationServiceProvider).current() : null;
+      final created = await ref
+          .read(attendanceRepositoryProvider)
+          .createSchedule(
+            widget.courseId,
+            ScheduleInput(
+              mode: _mode,
+              startDate: isoDate(_start),
+              endDate: isoDate(_end),
+              weekdays: _weekdays.toList()..sort(),
+              timeOfDay: _timeText,
+              onTimeMin: int.tryParse(_onTime.text) ?? _cfg.attOnTimeMinDefault,
+              lateMin: int.tryParse(_late.text) ?? _cfg.attLateMinDefault,
+              recordLate: _recordLate,
+              radiusM: _mode == 'gps' ? _radius.round() : null,
+              center: center,
+            ),
+          );
+      if (mounted) Navigator.of(context).pop(created);
+    } on LocationException catch (e) {
+      if (mounted) setState(() => _locationProblem = e.problem);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
+    final problem = _problem(l10n);
+    return AlertDialog(
+      title: Text(l10n.attScheduleNew),
+      content: SizedBox(
+        width: 520,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              SegmentedButton<String>(
+                key: const ValueKey('schedule-mode'),
+                segments: [
+                  for (final m in const ['quick', 'gps']) ButtonSegment(value: m, label: Text(attModeLabel(l10n, m))),
+                ],
+                selected: {_mode},
+                onSelectionChanged: _busy ? null : (s) => setState(() => _mode = s.first),
+              ),
+              const SizedBox(height: 8),
+              Text(_mode == 'gps' ? l10n.attScheduleGpsHint : l10n.attModeQuickHint, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 12),
+              Wrap(
+                spacing: 12,
+                runSpacing: 8,
+                children: [
+                  _PickerField(
+                    key: const ValueKey('schedule-start'),
+                    label: l10n.attScheduleStartDate,
+                    value: isoDate(_start),
+                    icon: Icons.event_outlined,
+                    errorText: err('start_date'),
+                    onTap: _busy ? null : () => _pickDate(start: true),
+                  ),
+                  _PickerField(
+                    key: const ValueKey('schedule-end'),
+                    label: l10n.attScheduleEndDate,
+                    value: isoDate(_end),
+                    icon: Icons.event_outlined,
+                    errorText: err('end_date'),
+                    onTap: _busy ? null : () => _pickDate(start: false),
+                  ),
+                  _PickerField(
+                    key: const ValueKey('schedule-time'),
+                    label: l10n.attScheduleTime,
+                    value: _timeText,
+                    icon: Icons.schedule,
+                    errorText: err('time_of_day'),
+                    onTap: _busy ? null : _pickTime,
+                  ),
+                ],
+              ),
+              const SizedBox(height: 12),
+              Text(l10n.attScheduleWeekdays, style: theme.textTheme.labelLarge),
+              const SizedBox(height: 4),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final d in weekdayOrder)
+                    FilterChip(
+                      key: ValueKey('weekday-$d'),
+                      label: Text(weekdayLabel(l10n, d)),
+                      selected: _weekdays.contains(d),
+                      onSelected: _busy ? null : (on) => setState(() => on ? _weekdays.add(d) : _weekdays.remove(d)),
+                    ),
+                ],
+              ),
+              if (err('weekdays') != null) Text(err('weekdays')!, style: TextStyle(color: theme.colorScheme.error)),
+              const SizedBox(height: 4),
+              Text(l10n.attScheduleTimezoneNote, style: theme.textTheme.bodySmall),
+              const SizedBox(height: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('schedule-on-time-min'),
+                      controller: _onTime,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(
+                        labelText: l10n.attOnTimeMin,
+                        suffixText: l10n.minutesUnit,
+                        errorText: err('on_time_min'),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: TextField(
+                      key: const ValueKey('schedule-late-min'),
+                      controller: _late,
+                      enabled: !_busy,
+                      keyboardType: TextInputType.number,
+                      inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+                      decoration: InputDecoration(labelText: l10n.attLateMin, suffixText: l10n.minutesUnit, errorText: err('late_min')),
+                    ),
+                  ),
+                ],
+              ),
+              SwitchListTile(
+                contentPadding: EdgeInsets.zero,
+                value: _recordLate,
+                onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
+                title: Text(l10n.attRecordLate),
+              ),
+              if (_mode == 'gps') ...[
+                Text(l10n.attRadius(_radius.round())),
+                Slider(
+                  key: const ValueKey('schedule-radius'),
+                  value: _radius,
+                  min: _cfg.gpsRadiusMin.toDouble(),
+                  max: _cfg.gpsRadiusMax.toDouble(),
+                  divisions: ((_cfg.gpsRadiusMax - _cfg.gpsRadiusMin) / 10).round(),
+                  label: '${_radius.round()} m',
+                  onChanged: _busy ? null : (v) => setState(() => _radius = v),
+                ),
+              ],
+              const SizedBox(height: 4),
+              Text(
+                problem ?? l10n.attSchedulePreview(_count),
+                key: const ValueKey('schedule-preview'),
+                style: problem == null ? theme.textTheme.bodyMedium : theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+              ),
+              if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
+              ErrorBanner(error: _error),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        SubmitButton(
+          key: const ValueKey('create-schedule'),
+          label: l10n.attScheduleCreate,
+          busy: _busy,
+          onPressed: problem == null ? _create : null,
+        ),
+      ],
+    );
+  }
+}
+
+/// A read-only field that opens a picker.
+class _PickerField extends StatelessWidget {
+  const _PickerField({super.key, required this.label, required this.value, required this.icon, required this.onTap, this.errorText});
+  final String label;
+  final String value;
+  final IconData icon;
+  final VoidCallback? onTap;
+  final String? errorText;
+
+  @override
+  Widget build(BuildContext context) => SizedBox(
+    width: 150,
+    child: InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(4),
+      child: InputDecorator(
+        decoration: InputDecoration(labelText: label, suffixIcon: Icon(icon), errorText: errorText, enabled: onTap != null),
+        child: Text(value),
+      ),
+    ),
+  );
+}
