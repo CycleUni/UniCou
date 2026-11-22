@@ -295,6 +295,7 @@ export class CourseLive extends DurableObject<Env> {
     input: OpenAttendanceInput,
   ): Promise<RpcResult<{ phase: string; opened_at: number; on_time_until: number; closes_at: number }>> {
     this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
     const existing = this.store.unit(input.attendanceId);
     if (existing !== null) {
       const c = attCfg(existing);
@@ -548,6 +549,7 @@ export class CourseLive extends DurableObject<Env> {
   // ── activities (T-LIVE-01～08, S-LIVE-01～06) ─────────
   async openActivity(input: OpenActivityInput): Promise<RpcResult<ActivityLiveState>> {
     this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
     const existing = this.store.unit(input.activityId);
     if (existing !== null) {
       if (existing.phase === 'open' && existing.run_no === input.runNo) return ok(this.activityState(existing));
@@ -1209,6 +1211,46 @@ export class CourseLive extends DurableObject<Env> {
       }
     }
     return ok(n);
+  }
+
+  // ── course deletion (T-CRS-05) ───────────────────────
+  /**
+   * Course deleted: begin closing every open unit with reason `course_deleted` (sealing and the D1 flush
+   * continue on alarms exactly as for any other close, so no accepted write is lost), refuse new opens,
+   * then close every socket with 4010. `units` are D1's live units for this course, adopted if this
+   * object does not know them. Idempotent.
+   */
+  async teardown(input: {
+    courseId: string;
+    reason: 'course_deleted';
+    units?: { unitId: string; kind: UnitKind }[];
+  }): Promise<RpcResult<{ closed: string[]; kicked: number }>> {
+    this.bindCourse(input.courseId);
+    for (const r of input.units ?? []) if (this.store.unit(r.unitId) === null) await this.adopt(r.unitId, r.kind);
+    const t = clockNow();
+    if (this.store.meta('torn_down_at') === null) this.store.setMeta('torn_down_at', String(t));
+    const closed: string[] = [];
+    for (const u of this.store.units()) {
+      if (u.phase !== 'open') continue;
+      this.beginClose(u, input.reason, t);
+      closed.push(u.unit_id);
+    }
+    this.push('course.deleted', { course_id: input.courseId }, 'all');
+    await this.evaluate();
+    let kicked = 0;
+    for (const { ws } of this.sockets()) {
+      try {
+        ws.close(CLOSE.COURSE_ENDED, 'course ended');
+        kicked++;
+      } catch {
+        // already closing
+      }
+    }
+    return ok({ closed, kicked });
+  }
+
+  private tornDown(): boolean {
+    return this.store.meta('torn_down_at') !== null;
   }
 
   // ── WebSocket ────────────────────────────────────────

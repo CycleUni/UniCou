@@ -6,6 +6,7 @@
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
+import { teardownCourseLive } from '../services/courses/lifecycle';
 import { liveStub } from '../services/live/liveClient';
 
 export interface SweepReport {
@@ -13,6 +14,8 @@ export interface SweepReport {
   settled: number;
   failed: number;
   backlog: boolean;
+  /** Deleted courses whose live units were (re)torn down (T-CRS-05 retry). */
+  tornDown: number;
 }
 
 export async function liveSweeper(env: Env): Promise<SweepReport> {
@@ -42,5 +45,27 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
       console.error(JSON.stringify({ level: 'error', msg: 'live.sweep_failed', unit: r.id, course_id: r.course_id, err: String(e) }));
     }
   }
-  return { examined: batch.length, settled, failed, backlog: results.length > POLICY.CRON_BATCH_LIMIT };
+  const tornDown = await retryTeardowns(env);
+  return { examined: batch.length, settled, failed, backlog: results.length > POLICY.CRON_BATCH_LIMIT, tornDown };
+}
+
+/** A deleted course must not keep open units (its teardown RPC may have failed): tear down again. */
+async function retryTeardowns(env: Env): Promise<number> {
+  const { results } = await env.DB.prepare(
+    `SELECT DISTINCT c.id FROM courses c
+      WHERE c.deleted_at IS NOT NULL
+        AND (EXISTS (SELECT 1 FROM activities a WHERE a.course_id = c.id AND a.status = 'open')
+          OR EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.course_id = c.id AND s.status = 'open'))
+      LIMIT 20`,
+  ).all<{ id: string }>();
+  let n = 0;
+  for (const r of results) {
+    try {
+      await teardownCourseLive(env, r.id);
+      n++;
+    } catch (e) {
+      console.error(JSON.stringify({ level: 'error', msg: 'live.teardown_retry_failed', course_id: r.id, err: String(e) }));
+    }
+  }
+  return n;
 }

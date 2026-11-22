@@ -11,14 +11,26 @@ import { noBody, validate } from '../middleware/validate';
 import {
   activateBody,
   changePasswordBody,
+  forgotPasswordBody,
   loginBody,
   logoutBody,
   refreshBody,
   registerBody,
   resendActivationBody,
+  resetPasswordBody,
   verifyEmailBody,
 } from '../schemas/auth';
-import { activate, changePassword, login, logoutAll, register, resendActivation, verifyEmail } from '../services/accounts/auth';
+import {
+  activate,
+  changePassword,
+  forgotPassword,
+  login,
+  logoutAll,
+  register,
+  resendActivation,
+  resetPassword,
+  verifyEmail,
+} from '../services/accounts/auth';
 import { revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { findUserById } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
@@ -127,4 +139,18 @@ export const authRoutes = new Hono<AppEnv>()
       requestMeta(c),
     );
     return sessionResponse(c, session, user);
+  })
+
+  // C-AUTH-04: always 202 — never reveals whether the e-mail has an account (SDD §7 #8).
+  .post('/password/forgot', validate('json', forgotPasswordBody), async (c) => {
+    const body = c.req.valid('json');
+    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
+    await forgotPassword(c.env, body.email);
+    return c.json({ status: 'sent_if_applicable' }, 202);
+  })
+
+  .post('/password/reset', platformRateLimit('password-reset', '10/min'), validate('json', resetPasswordBody), async (c) => {
+    const body = c.req.valid('json');
+    await resetPassword(c.env, { token: body.token, password: body.password }, requestMeta(c));
+    return c.body(null, 204);
   });

@@ -34,6 +34,12 @@ export const ERROR_CODES = {
   'courses.errJoinCodeInvalid': 404,
   'courses.errRosterFull': 409,
   'courses.errNotStudentAccount': 403,
+  /** T-CRS-08 (D-19): the course hides students' own history. */
+  'courses.errHistoryDisabled': 403,
+
+  /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
+  'tas.errNotEligible': 409,
+  'tas.errIsOwner': 409,
 
   'roster.errNotStudentAccount': 409,
   'roster.errCannotRemoveStaff': 409,

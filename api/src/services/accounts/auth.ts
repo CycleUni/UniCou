@@ -172,3 +172,36 @@ export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Pr
     auditStmt(env, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);
 }
+
+// ── forgot / reset password (C-AUTH-04) ─────────────────
+/**
+ * Never reveals whether the e-mail exists (SDD §7 #8): the caller always answers 202. Activated
+ * accounts get a reset link; never-activated ones get a fresh activation link instead (same outcome
+ * for the user: a link to set a password). Limited per e-mail (MAIL_SEND_LIMIT, shared with resend).
+ */
+export async function forgotPassword(env: Env, emailRaw: string): Promise<void> {
+  const email = normaliseEmail(emailRaw);
+  await hitLimit(env, 'mail-send', POLICY.MAIL_SEND_LIMIT, email);
+  const user = await findUserByEmail(env, email);
+  if (user === null || user.is_banned === 1 || user.is_active === 0) return;
+  await enqueueEmail(env, user.activated_at === null ? 'activate' : 'reset_password', user.id);
+}
+
+/**
+ * Consume the link, set the password, and sign the user out everywhere (token_version + 1, all refresh
+ * families revoked) — a reset usually means the old password may be compromised. No session is issued:
+ * the client signs in with the new password.
+ */
+export async function resetPassword(env: Env, input: { token: string; password: string }, meta: RequestMeta): Promise<void> {
+  const userId = await consumeOneTimeToken(env, input.token, 'reset_password');
+  if (userId === null) throw new AppError('auth.errInvalidToken');
+  const { hash, params } = await hashPassword(input.password);
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(
+      `UPDATE users SET password_hash = ?, password_params = ?, email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?`,
+    ).bind(hash, params, t, t, userId),
+    ...revokeAllForUserStmts(env, userId),
+    auditStmt(env, { actorId: userId, action: 'auth.password_reset', targetType: 'user', targetId: userId, ...meta }),
+  ]);
+}
