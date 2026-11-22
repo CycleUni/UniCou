@@ -138,6 +138,10 @@
       "status": 400
     },
     {
+      "code": "courses.errHistoryDisabled",
+      "status": 403
+    },
+    {
       "code": "courses.errJoinCodeInvalid",
       "status": 404
     },
@@ -235,6 +239,14 @@
     },
     {
       "code": "roster.errNotStudentAccount",
+      "status": 409
+    },
+    {
+      "code": "tas.errIsOwner",
+      "status": 409
+    },
+    {
+      "code": "tas.errNotEligible",
       "status": 409
     },
     {

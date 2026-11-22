@@ -41,6 +41,7 @@ export interface UserRow {
   email_verified_at: number | null;
   activated_at: number | null;
   locale: 'zh-TW' | 'en';
+  notify_prefs_json: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -57,6 +58,23 @@ export async function findUserById(env: Env, id: string): Promise<UserRow | null
   return env.DB.prepare(`SELECT * FROM users WHERE id = ? AND deleted_at IS NULL`).bind(id).first<UserRow>();
 }
 
+/** S-AUTH-02 push preferences, one switch per PUSH_TRIGGERS category (D-18). Missing keys = on. */
+export const NOTIFY_PREF_KEYS = ['announcement', 'attendance_open', 'activity_open'] as const;
+export type NotifyPrefs = Record<(typeof NOTIFY_PREF_KEYS)[number], boolean>;
+
+export function parseNotifyPrefs(raw: string | null): NotifyPrefs {
+  let stored: Record<string, unknown> = {};
+  if (raw !== null) {
+    try {
+      const v: unknown = JSON.parse(raw);
+      if (v !== null && typeof v === 'object') stored = v as Record<string, unknown>;
+    } catch {
+      // corrupt value → defaults
+    }
+  }
+  return Object.fromEntries(NOTIFY_PREF_KEYS.map((k) => [k, stored[k] !== false])) as NotifyPrefs;
+}
+
 /** Public profile shape (GET /me, login responses). */
 export function toMe(u: UserRow) {
   return {
@@ -68,5 +86,6 @@ export function toMe(u: UserRow) {
     locale: u.locale,
     default_student_no: u.default_student_no,
     email_verified: u.email_verified_at !== null,
+    notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
   };
 }

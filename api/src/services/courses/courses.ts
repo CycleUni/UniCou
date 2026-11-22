@@ -66,15 +66,16 @@ async function readCourse(env: Env, cid: string): Promise<CourseRow | null> {
 export async function listMyCourses(env: Env, userId: string) {
   return cached(env, userCoursesNs(userId), 'list', CACHE_TTL_S, async () => {
     const { results } = await env.DB.prepare(
-      `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role
+      `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role, c.visible_to_students
          FROM course_members cm JOIN courses c ON c.id = cm.course_id
         WHERE cm.user_id = ? AND cm.status = 'active' AND c.deleted_at IS NULL
           AND (cm.course_role <> 'student' OR c.visible_to_students = 1)
         ORDER BY c.created_at DESC, c.id DESC`,
     )
       .bind(userId)
-      .all<{ id: string; title: string; semester: string | null; created_at: number; role: CourseRole }>();
-    return results;
+      .all<{ id: string; title: string; semester: string | null; created_at: number; role: CourseRole; visible_to_students: number }>();
+    // T-CRS-06: staff see hidden courses marked as such.
+    return results.map((r) => ({ ...r, visible_to_students: r.visible_to_students === 1 }));
   });
 }
 
@@ -122,7 +123,16 @@ export async function updateCourse(
   env: Env,
   cid: string,
   role: CourseRole,
-  input: { rev: number; title?: string | undefined; semester?: string | null | undefined; description?: string | null | undefined },
+  input: {
+    rev: number;
+    title?: string | undefined;
+    semester?: string | null | undefined;
+    description?: string | null | undefined;
+    visible_to_students?: boolean | undefined;
+    student_history_enabled?: boolean | undefined;
+  },
+  actorId?: string,
+  meta: RequestMeta = {},
 ) {
   const sets: string[] = [];
   const args: unknown[] = [];
@@ -138,6 +148,15 @@ export async function updateCourse(
     sets.push('description = ?');
     args.push(input.description);
   }
+  if (input.visible_to_students !== undefined) {
+    sets.push('visible_to_students = ?');
+    args.push(Number(input.visible_to_students));
+  }
+  if (input.student_history_enabled !== undefined) {
+    sets.push('student_history_enabled = ?');
+    args.push(Number(input.student_history_enabled));
+  }
+  const before = await readCourse(env, cid);
   const row = await env.DB.prepare(
     `UPDATE courses SET ${sets.join(', ')}, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ? AND deleted_at IS NULL RETURNING *`,
   )
@@ -148,8 +167,38 @@ export async function updateCourse(
     if (current === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: current.rev } });
   }
+  const visibilityChanged = before !== null && before.visible_to_students !== row.visible_to_students;
+  const historyChanged = before !== null && before.student_history_enabled !== row.student_history_enabled;
+  if ((visibilityChanged || historyChanged) && actorId !== undefined) {
+    await auditStmt(env, {
+      actorId,
+      courseId: cid,
+      action: 'course.settings',
+      targetType: 'course',
+      targetId: cid,
+      details: { visible_to_students: row.visible_to_students === 1, student_history_enabled: row.student_history_enabled === 1 },
+      ...meta,
+    }).run();
+  }
   await bumpVersion(env, courseNs(cid));
+  // Students' "my courses" lists filter on visibility (T-CRS-06).
+  if (visibilityChanged) await bumpMemberCourseLists(env, cid, 'student');
   return toCourseJson(row, role);
+}
+
+/** Invalidate the "my courses" cache of a course's active members (all, or one course role). Best effort. */
+export async function bumpMemberCourseLists(env: Env, cid: string, role?: CourseRole): Promise<void> {
+  const { results } = await env.DB.prepare(
+    `SELECT user_id FROM course_members WHERE course_id = ? AND status = 'active' ${role ? 'AND course_role = ?' : ''}`,
+  )
+    .bind(...(role ? [cid, role] : [cid]))
+    .all<{ user_id: string }>();
+  for (let i = 0; i < results.length; i += 50) {
+    const settled = await Promise.allSettled(results.slice(i, i + 50).map((r) => bumpVersion(env, userCoursesNs(r.user_id))));
+    for (const s of settled)
+      if (s.status === 'rejected')
+        console.warn(JSON.stringify({ level: 'warn', msg: 'kv version bump failed', course_id: cid, err: String(s.reason) }));
+  }
 }
 
 // ── join codes (T-CRS-03) ───────────────────────────────

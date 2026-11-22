@@ -51,7 +51,7 @@ interface Row {
   expect: Record<Persona, Expect> | 'pub';
   body?: (f: Fixture) => unknown;
   /** Resolve path params from the fixture (defaults handle :cid, :fid, :iid, :uid). */
-  uid?: 'targetStudent' | 'adminTarget' | 'cstudent';
+  uid?: 'targetStudent' | 'adminTarget' | 'cstudent' | 'ta';
   /** Which attendance sheet :atid points to (default: the open one). */
   sheet?: 'open' | 'scheduled';
   /** Which activity :aid points to (default: the open one). */
@@ -68,6 +68,7 @@ const staff = { ...member, cstudent: 403 } as const;
 const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
 const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
+const ownerOnly = { ...staff, ta: 403 } as const;
 const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
 
 const PW = 'matrix password 1';
@@ -84,6 +85,8 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/password/forgot', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/password/reset', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
   {
@@ -93,6 +96,7 @@ export const ROUTES: Row[] = [
     body: () => ({ current_password: PW, new_password: 'another matrix pw' }),
   },
   { method: 'GET', path: '/api/v1/me', expect: authed },
+  { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
@@ -105,6 +109,20 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },
   { method: 'PATCH', path: '/api/v1/folders/:fid', expect: staff, body: () => ({ name: 'Ch2' }) },
   { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
+  // courses v1.1 (M5-B02)
+  { method: 'DELETE', path: '/api/v1/courses/:cid', expect: ownerOnly },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/copy-activities',
+    expect: staff,
+    body: (f) => ({ source_course_id: f.ids.cid, activity_ids: [f.ids.readyAid] }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/me/attendance', expect: courseStudentOnly },
+  { method: 'GET', path: '/api/v1/courses/:cid/me/stats', expect: courseStudentOnly },
+  // TAs (M5-B01, T-AUTH-02)
+  { method: 'GET', path: '/api/v1/courses/:cid/tas', expect: ownerOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/tas', expect: ownerOnly, body: () => ({ email: `ta-${uuidv7()}@school.edu` }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/tas/:uid', expect: ownerOnly, uid: 'ta' },
   // roster
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
@@ -348,7 +366,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
     .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : f.ids.openAid)
-    .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : f.ids[row.uid ?? 'targetStudent']);
+    .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent']);
 }
 
 describe('route table coverage', () => {

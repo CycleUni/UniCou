@@ -1,12 +1,16 @@
 /** /api/v1/courses, /api/v1/folders (SDD §9.2 課程). */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth, requireGlobalRole } from '../middleware/auth';
+import { getAuth, requireAuth, requireGlobalRole, requireRecentSignIn } from '../middleware/auth';
 import { getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+
+const OWNER = ['owner'] as const;
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
-import { createCourseBody, createFolderBody, joinBody, updateCourseBody, updateFolderBody } from '../schemas/courses';
+import { copyActivitiesBody, createCourseBody, createFolderBody, joinBody, updateCourseBody, updateFolderBody } from '../schemas/courses';
+import { copyActivities } from '../services/courses/copy';
+import { deleteCourse } from '../services/courses/lifecycle';
 import {
   createCourse,
   createFolder,
@@ -57,8 +61,34 @@ export const courseRoutes = new Hono<AppEnv>()
     validate('json', updateCourseBody),
     async (c) => {
       const course = getCourse(c);
-      return c.json(await updateCourse(c.env, course.courseId, course.role, c.req.valid('json')));
+      return c.json(await updateCourse(c.env, course.courseId, course.role, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
     },
+  )
+
+  // T-CRS-05: owner + recent sign-in; live units are settled and sockets closed with 4010.
+  .delete(
+    '/:cid',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    requireRecentSignIn(),
+    platformRateLimit('course-delete', '10/min'),
+    noBody(),
+    async (c) => {
+      await deleteCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
+  // T-CRS-07: staff of the target course (here) and of the source course (checked in the service).
+  .post(
+    '/:cid/copy-activities',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('copy-activities', '10/min'),
+    validate('json', copyActivitiesBody),
+    async (c) => c.json(await copyActivities(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
 
   .post(
