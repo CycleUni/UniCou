@@ -3277,6 +3277,504 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重新送出'**
   String get hwSubmitRetry;
+
+  /// No description provided for @err_tas_errIsOwner.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程擁有者不能再被加為助教'**
+  String get err_tas_errIsOwner;
+
+  /// No description provided for @err_tas_errNotEligible.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個帳號不能擔任助教（限助教或教師帳號）'**
+  String get err_tas_errNotEligible;
+
+  /// No description provided for @err_courses_errHistoryDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師已關閉這門課的歷史紀錄'**
+  String get err_courses_errHistoryDisabled;
+
+  /// No description provided for @err_group_errNameTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有同名的組別'**
+  String get err_group_errNameTaken;
+
+  /// No description provided for @err_group_errTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別數量已達上限'**
+  String get err_group_errTooMany;
+
+  /// No description provided for @v_attendance_validation_dateFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'日期格式不正確'**
+  String get v_attendance_validation_dateFormat;
+
+  /// No description provided for @v_attendance_validation_dateRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束日期不能早於開始日期'**
+  String get v_attendance_validation_dateRange;
+
+  /// No description provided for @v_attendance_validation_scheduleEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這段期間沒有任何符合的點名時間'**
+  String get v_attendance_validation_scheduleEmpty;
+
+  /// No description provided for @v_attendance_validation_scheduleTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'排程的點名次數太多，請縮短期間'**
+  String get v_attendance_validation_scheduleTooMany;
+
+  /// No description provided for @v_attendance_validation_timeFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間格式不正確（HH:mm）'**
+  String get v_attendance_validation_timeFormat;
+
+  /// No description provided for @v_attendance_validation_timezone.
+  ///
+  /// In zh, this message translates to:
+  /// **'時區不正確'**
+  String get v_attendance_validation_timezone;
+
+  /// No description provided for @v_attendance_validation_weekdays.
+  ///
+  /// In zh, this message translates to:
+  /// **'請至少選擇一個星期'**
+  String get v_attendance_validation_weekdays;
+
+  /// No description provided for @v_auth_validation_invalidLocale.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援的語言'**
+  String get v_auth_validation_invalidLocale;
+
+  /// No description provided for @v_common_validation_duplicateIds.
+  ///
+  /// In zh, this message translates to:
+  /// **'清單中有重複的項目'**
+  String get v_common_validation_duplicateIds;
+
+  /// No description provided for @v_courses_validation_copyActivityNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'有題目已不存在，請重新選擇'**
+  String get v_courses_validation_copyActivityNotFound;
+
+  /// No description provided for @v_courses_validation_copyDuplicateIds.
+  ///
+  /// In zh, this message translates to:
+  /// **'重複選擇了相同的題目'**
+  String get v_courses_validation_copyDuplicateIds;
+
+  /// No description provided for @v_courses_validation_copyNothingSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'請至少選擇一題'**
+  String get v_courses_validation_copyNothingSelected;
+
+  /// No description provided for @v_courses_validation_copyTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次複製的題目太多'**
+  String get v_courses_validation_copyTooMany;
+
+  /// No description provided for @v_group_validation_countRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'組數超出允許範圍'**
+  String get v_group_validation_countRange;
+
+  /// No description provided for @v_group_validation_countTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'組數不能多於學生人數'**
+  String get v_group_validation_countTooLarge;
+
+  /// No description provided for @v_group_validation_nameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入組名'**
+  String get v_group_validation_nameRequired;
+
+  /// No description provided for @v_group_validation_nameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'組名最多 30 個字'**
+  String get v_group_validation_nameTooLong;
+
+  /// No description provided for @v_group_validation_notStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能將學生分組'**
+  String get v_group_validation_notStudent;
+
+  /// No description provided for @v_group_validation_tooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別數量超過上限'**
+  String get v_group_validation_tooMany;
+
+  /// No description provided for @v_group_validation_tooManyMembers.
+  ///
+  /// In zh, this message translates to:
+  /// **'人數超過上限'**
+  String get v_group_validation_tooManyMembers;
+
+  /// No description provided for @v_roster_validation_emailDomainInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'電子郵件網域格式不正確'**
+  String get v_roster_validation_emailDomainInvalid;
+
+  /// No description provided for @v_roster_validation_emailDomainRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有學號時請填寫電子郵件網域'**
+  String get v_roster_validation_emailDomainRequired;
+
+  /// No description provided for @v_roster_validation_groupNameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'組名最多 30 個字'**
+  String get v_roster_validation_groupNameTooLong;
+
+  /// No description provided for @v_roster_validation_notMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位不是本課程的學生'**
+  String get v_roster_validation_notMember;
+
+  /// No description provided for @v_roster_validation_pasteEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'請貼上名單內容'**
+  String get v_roster_validation_pasteEmpty;
+
+  /// No description provided for @v_roster_validation_reorderMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單已變動，請重新整理後再排序'**
+  String get v_roster_validation_reorderMismatch;
+
+  /// No description provided for @err_live_errKindMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個操作不適用於此題型'**
+  String get err_live_errKindMismatch;
+
+  /// No description provided for @err_live_errNotClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先結束作答再重設'**
+  String get err_live_errNotClosed;
+
+  /// No description provided for @v_activities_validation_duplicateLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案重複了'**
+  String get v_activities_validation_duplicateLabel;
+
+  /// No description provided for @v_activities_validation_itemsRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'題組至少要有一題'**
+  String get v_activities_validation_itemsRequired;
+
+  /// No description provided for @v_activities_validation_kind.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目類型不正確'**
+  String get v_activities_validation_kind;
+
+  /// No description provided for @v_activities_validation_quickLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'快問快答的選項不正確'**
+  String get v_activities_validation_quickLabel;
+
+  /// No description provided for @v_activities_validation_tooManyItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'題組的題數超過上限'**
+  String get v_activities_validation_tooManyItems;
+
+  /// No description provided for @v_live_validation_answersRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請至少作答一題'**
+  String get v_live_validation_answersRequired;
+
+  /// No description provided for @v_live_validation_duplicateItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一題作答了兩次'**
+  String get v_live_validation_duplicateItem;
+
+  /// No description provided for @err_announce_errFileInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'附件無效或不屬於這門課，請重新上傳'**
+  String get err_announce_errFileInvalid;
+
+  /// No description provided for @err_draw_errAnonymous.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名題目不能抽已作答的學生'**
+  String get err_draw_errAnonymous;
+
+  /// No description provided for @err_draw_errEmptyPool.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可以抽的學生'**
+  String get err_draw_errEmptyPool;
+
+  /// No description provided for @v_announce_validation_bodyTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告內容最多 10000 個字'**
+  String get v_announce_validation_bodyTooLong;
+
+  /// No description provided for @v_announce_validation_titleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入公告標題'**
+  String get v_announce_validation_titleRequired;
+
+  /// No description provided for @v_announce_validation_titleTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告標題最多 100 個字'**
+  String get v_announce_validation_titleTooLong;
+
+  /// No description provided for @v_announce_validation_tooManyAttachments.
+  ///
+  /// In zh, this message translates to:
+  /// **'附件最多 5 個'**
+  String get v_announce_validation_tooManyAttachments;
+
+  /// No description provided for @v_draw_validation_activityNotAllowed.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有「已作答者」範圍需要指定題目'**
+  String get v_draw_validation_activityNotAllowed;
+
+  /// No description provided for @v_draw_validation_activityRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇要從哪一題的作答者抽'**
+  String get v_draw_validation_activityRequired;
+
+  /// No description provided for @v_draw_validation_countRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽取人數需為 1 到 10 人'**
+  String get v_draw_validation_countRange;
+
+  /// No description provided for @v_draw_validation_scope.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤範圍不正確'**
+  String get v_draw_validation_scope;
+
+  /// No description provided for @v_push_validation_appVersionInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'App 版本格式不正確'**
+  String get v_push_validation_appVersionInvalid;
+
+  /// No description provided for @v_push_validation_platformInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置平台不正確'**
+  String get v_push_validation_platformInvalid;
+
+  /// No description provided for @v_push_validation_tokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'推播憑證無效'**
+  String get v_push_validation_tokenInvalid;
+
+  /// No description provided for @goForgotPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'忘記密碼？'**
+  String get goForgotPassword;
+
+  /// No description provided for @forgotPasswordTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'忘記密碼'**
+  String get forgotPasswordTitle;
+
+  /// No description provided for @forgotPasswordIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入帳號的電子郵件，我們會寄送重設密碼的連結。'**
+  String get forgotPasswordIntro;
+
+  /// No description provided for @forgotPasswordAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'寄送重設連結'**
+  String get forgotPasswordAction;
+
+  /// No description provided for @forgotPasswordSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'如果這個電子郵件有帳號，重設連結已經寄出，請到信箱查看。'**
+  String get forgotPasswordSent;
+
+  /// No description provided for @resetPasswordIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'請設定新的密碼。重設後所有裝置都需要重新登入。'**
+  String get resetPasswordIntro;
+
+  /// No description provided for @resetPasswordAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'重設密碼'**
+  String get resetPasswordAction;
+
+  /// No description provided for @resetLinkExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'重設連結無效、已使用或已過期，請重新申請。'**
+  String get resetLinkExpired;
+
+  /// No description provided for @passwordResetNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'密碼已重設，請用新密碼登入。'**
+  String get passwordResetNotice;
+
+  /// No description provided for @profileTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人資料'**
+  String get profileTitle;
+
+  /// No description provided for @fieldDefaultStudentNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'預設學號'**
+  String get fieldDefaultStudentNo;
+
+  /// No description provided for @defaultStudentNoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入課程時預先帶入；可留空'**
+  String get defaultStudentNoHint;
+
+  /// No description provided for @profileSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存個人資料'**
+  String get profileSave;
+
+  /// No description provided for @profileSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存個人資料'**
+  String get profileSaved;
+
+  /// No description provided for @notifyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'推播通知'**
+  String get notifyTitle;
+
+  /// No description provided for @notifyAnnouncement.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程公告'**
+  String get notifyAnnouncement;
+
+  /// No description provided for @notifyAttendanceOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名開始'**
+  String get notifyAttendanceOpen;
+
+  /// No description provided for @notifyActivityOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目開放作答'**
+  String get notifyActivityOpen;
+
+  /// No description provided for @tasManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理助教'**
+  String get tasManage;
+
+  /// No description provided for @tasTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'助教'**
+  String get tasTitle;
+
+  /// No description provided for @tasIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'助教可以協助點名、出題與管理名單。沒有帳號的電子郵件會建立助教帳號並寄出啟用信。'**
+  String get tasIntro;
+
+  /// No description provided for @tasEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有助教'**
+  String get tasEmpty;
+
+  /// No description provided for @taInvite.
+  ///
+  /// In zh, this message translates to:
+  /// **'邀請助教'**
+  String get taInvite;
+
+  /// No description provided for @taInvited.
+  ///
+  /// In zh, this message translates to:
+  /// **'已加入助教'**
+  String get taInvited;
+
+  /// No description provided for @taInvitedNewAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已建立助教帳號並寄出啟用信'**
+  String get taInvitedNewAccount;
+
+  /// No description provided for @taAlreadyMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位已經是本課程的助教'**
+  String get taAlreadyMember;
+
+  /// No description provided for @taRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除助教'**
+  String get taRemove;
+
+  /// No description provided for @taRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定將「{name}」從助教移除？之後將無法管理這門課。'**
+  String taRemoveConfirm(String name);
+
+  /// No description provided for @taRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除助教'**
+  String get taRemoved;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

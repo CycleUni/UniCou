@@ -1699,4 +1699,256 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwSubmitRetry => 'Submit again';
+
+  @override
+  String get err_tas_errIsOwner => 'The course owner can\'t also be added as a TA';
+
+  @override
+  String get err_tas_errNotEligible => 'This account can\'t be a TA (TA or teacher accounts only)';
+
+  @override
+  String get err_courses_errHistoryDisabled => 'The teacher has turned off history for this course';
+
+  @override
+  String get err_group_errNameTaken => 'A group with this name already exists';
+
+  @override
+  String get err_group_errTooMany => 'This course has reached the maximum number of groups';
+
+  @override
+  String get v_attendance_validation_dateFormat => 'Invalid date';
+
+  @override
+  String get v_attendance_validation_dateRange => 'The end date can\'t be before the start date';
+
+  @override
+  String get v_attendance_validation_scheduleEmpty => 'No sessions fall within these dates';
+
+  @override
+  String get v_attendance_validation_scheduleTooMany => 'Too many scheduled sessions; shorten the date range';
+
+  @override
+  String get v_attendance_validation_timeFormat => 'Invalid time (HH:mm)';
+
+  @override
+  String get v_attendance_validation_timezone => 'Invalid time zone';
+
+  @override
+  String get v_attendance_validation_weekdays => 'Pick at least one weekday';
+
+  @override
+  String get v_auth_validation_invalidLocale => 'Unsupported language';
+
+  @override
+  String get v_common_validation_duplicateIds => 'The list has duplicate entries';
+
+  @override
+  String get v_courses_validation_copyActivityNotFound => 'Some questions no longer exist; select again';
+
+  @override
+  String get v_courses_validation_copyDuplicateIds => 'The same question is selected more than once';
+
+  @override
+  String get v_courses_validation_copyNothingSelected => 'Select at least one question';
+
+  @override
+  String get v_courses_validation_copyTooMany => 'Too many questions to copy at once';
+
+  @override
+  String get v_group_validation_countRange => 'The number of groups is out of range';
+
+  @override
+  String get v_group_validation_countTooLarge => 'There can\'t be more groups than students';
+
+  @override
+  String get v_group_validation_nameRequired => 'Enter a group name';
+
+  @override
+  String get v_group_validation_nameTooLong => 'Group names can be at most 30 characters';
+
+  @override
+  String get v_group_validation_notStudent => 'Only students can be put in groups';
+
+  @override
+  String get v_group_validation_tooMany => 'Too many groups';
+
+  @override
+  String get v_group_validation_tooManyMembers => 'Too many members';
+
+  @override
+  String get v_roster_validation_emailDomainInvalid => 'Invalid email domain';
+
+  @override
+  String get v_roster_validation_emailDomainRequired => 'Enter an email domain for rows with only a student ID';
+
+  @override
+  String get v_roster_validation_groupNameTooLong => 'Group names can be at most 30 characters';
+
+  @override
+  String get v_roster_validation_notMember => 'This person isn\'t a student in this course';
+
+  @override
+  String get v_roster_validation_pasteEmpty => 'Paste the roster first';
+
+  @override
+  String get v_roster_validation_reorderMismatch => 'The roster has changed; reload and sort again';
+
+  @override
+  String get err_live_errKindMismatch => 'This action doesn\'t apply to this kind of question';
+
+  @override
+  String get err_live_errNotClosed => 'Close the question before resetting it';
+
+  @override
+  String get v_activities_validation_duplicateLabel => 'The correct answer is listed twice';
+
+  @override
+  String get v_activities_validation_itemsRequired => 'A question set needs at least one question';
+
+  @override
+  String get v_activities_validation_kind => 'Invalid question kind';
+
+  @override
+  String get v_activities_validation_quickLabel => 'Invalid quick-question option';
+
+  @override
+  String get v_activities_validation_tooManyItems => 'Too many questions in this set';
+
+  @override
+  String get v_live_validation_answersRequired => 'Answer at least one question';
+
+  @override
+  String get v_live_validation_duplicateItem => 'The same question was answered twice';
+
+  @override
+  String get err_announce_errFileInvalid => 'An attachment is invalid or not in this course; upload it again';
+
+  @override
+  String get err_draw_errAnonymous => 'Can\'t draw from answers to an anonymous question';
+
+  @override
+  String get err_draw_errEmptyPool => 'There\'s no one to draw from';
+
+  @override
+  String get v_announce_validation_bodyTooLong => 'Announcements can be at most 10,000 characters';
+
+  @override
+  String get v_announce_validation_titleRequired => 'Enter a title';
+
+  @override
+  String get v_announce_validation_titleTooLong => 'Titles can be at most 100 characters';
+
+  @override
+  String get v_announce_validation_tooManyAttachments => 'At most 5 attachments';
+
+  @override
+  String get v_draw_validation_activityNotAllowed => 'Only the answered scope takes a question';
+
+  @override
+  String get v_draw_validation_activityRequired => 'Pick the question to draw answerers from';
+
+  @override
+  String get v_draw_validation_countRange => 'Draw between 1 and 10 people';
+
+  @override
+  String get v_draw_validation_scope => 'Invalid draw scope';
+
+  @override
+  String get v_push_validation_appVersionInvalid => 'Invalid app version';
+
+  @override
+  String get v_push_validation_platformInvalid => 'Invalid device platform';
+
+  @override
+  String get v_push_validation_tokenInvalid => 'Invalid push token';
+
+  @override
+  String get goForgotPassword => 'Forgot your password?';
+
+  @override
+  String get forgotPasswordTitle => 'Forgot password';
+
+  @override
+  String get forgotPasswordIntro => 'Enter your account\'s email and we\'ll send you a link to reset your password.';
+
+  @override
+  String get forgotPasswordAction => 'Send reset link';
+
+  @override
+  String get forgotPasswordSent => 'If this email has an account, a reset link is on its way. Check your inbox.';
+
+  @override
+  String get resetPasswordIntro => 'Choose a new password. You\'ll need to sign in again on every device.';
+
+  @override
+  String get resetPasswordAction => 'Reset password';
+
+  @override
+  String get resetLinkExpired => 'This reset link is invalid, used or expired. Request a new one.';
+
+  @override
+  String get passwordResetNotice => 'Your password has been reset. Sign in with the new password.';
+
+  @override
+  String get profileTitle => 'Profile';
+
+  @override
+  String get fieldDefaultStudentNo => 'Default student ID';
+
+  @override
+  String get defaultStudentNoHint => 'Filled in when you join a course; optional';
+
+  @override
+  String get profileSave => 'Save profile';
+
+  @override
+  String get profileSaved => 'Profile saved';
+
+  @override
+  String get notifyTitle => 'Push notifications';
+
+  @override
+  String get notifyAnnouncement => 'Course announcements';
+
+  @override
+  String get notifyAttendanceOpen => 'Attendance opens';
+
+  @override
+  String get notifyActivityOpen => 'Questions open';
+
+  @override
+  String get tasManage => 'Manage TAs';
+
+  @override
+  String get tasTitle => 'Teaching assistants';
+
+  @override
+  String get tasIntro =>
+      'TAs can help with attendance, questions and the roster. An email without an account gets a new TA account and an activation email.';
+
+  @override
+  String get tasEmpty => 'No TAs yet';
+
+  @override
+  String get taInvite => 'Invite a TA';
+
+  @override
+  String get taInvited => 'TA added';
+
+  @override
+  String get taInvitedNewAccount => 'TA account created; activation email sent';
+
+  @override
+  String get taAlreadyMember => 'Already a TA in this course';
+
+  @override
+  String get taRemove => 'Remove TA';
+
+  @override
+  String taRemoveConfirm(String name) {
+    return 'Remove “$name” as a TA? They will no longer be able to manage this course.';
+  }
+
+  @override
+  String get taRemoved => 'TA removed';
 }

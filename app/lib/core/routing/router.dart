@@ -16,6 +16,7 @@ import '../../features/auth/account_page.dart';
 import '../../features/auth/activate_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/auth/register_page.dart';
+import '../../features/auth/reset_password_page.dart';
 import '../../features/auth/splash_page.dart';
 import '../../features/auth/verify_email_page.dart';
 import '../../features/courses/course_list_page.dart';
@@ -27,6 +28,7 @@ import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
+import '../../features/roster/tas_page.dart';
 import '../../features/stats/stats_tab.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../auth/auth_state.dart';
@@ -60,7 +62,10 @@ final routerProvider = Provider<GoRouter>((ref) {
         path: Routes.activate,
         builder: (_, state) => ActivatePage(token: linkToken(state)),
       ),
-      GoRoute(path: Routes.resetPassword, builder: (context, _) => PlaceholderPage(AppLocalizations.of(context).resetPasswordTitle)),
+      GoRoute(
+        path: Routes.resetPassword,
+        builder: (_, state) => ResetPasswordPage(token: linkToken(state)),
+      ),
       GoRoute(
         path: Routes.verifyEmail,
         builder: (_, state) => VerifyEmailPage(token: linkToken(state)),
@@ -89,6 +94,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                               GoRoute(
                                 path: 'import',
                                 builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
+                              ),
+                            // T-AUTH-02: course owner manages TAs.
+                            if (t.path == 'roster')
+                              GoRoute(
+                                path: 'tas',
+                                builder: (_, state) => TasPage(courseId: state.pathParameters['cid']!),
                               ),
                             if (t.path == 'activities') ...[
                               GoRoute(

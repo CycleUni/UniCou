@@ -8,6 +8,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../courses/course_models.dart';
+import '../courses/courses_repository.dart';
 import 'add_member_dialog.dart';
 import 'roster_repository.dart';
 
@@ -90,9 +92,16 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     }
   }
 
+  /// T-AUTH-02: owner only (the backend refuses TAs anyway).
+  Future<void> _manageTas() async {
+    await context.push<void>('/courses/${widget.courseId}/roster/tas');
+    if (mounted && _role == 'staff') await _paged.reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final isOwner = ref.watch(courseProvider(widget.courseId)).value?.role == CourseRole.owner;
     final wide = WindowSize.of(context).showsTwoPanes;
     final students = _role == 'student';
     return Scaffold(
@@ -139,6 +148,13 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                     onPressed: _import,
                     icon: const Icon(Icons.upload_file),
                     label: Text(l10n.rosterImport),
+                  ),
+                if (!students && isOwner)
+                  OutlinedButton.icon(
+                    key: const ValueKey('manage-tas'),
+                    onPressed: _manageTas,
+                    icon: const Icon(Icons.supervisor_account_outlined),
+                    label: Text(l10n.tasManage),
                   ),
               ],
             ),

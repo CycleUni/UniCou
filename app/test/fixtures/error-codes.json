@@ -6,6 +6,10 @@
       "status": 409
     },
     {
+      "code": "announce.errFileInvalid",
+      "status": 400
+    },
+    {
       "code": "attendance.errAnotherOpen",
       "status": 409
     },
@@ -138,6 +142,10 @@
       "status": 400
     },
     {
+      "code": "courses.errHistoryDisabled",
+      "status": 403
+    },
+    {
       "code": "courses.errJoinCodeInvalid",
       "status": 404
     },
@@ -150,11 +158,27 @@
       "status": 409
     },
     {
+      "code": "draw.errAnonymous",
+      "status": 409
+    },
+    {
+      "code": "draw.errEmptyPool",
+      "status": 409
+    },
+    {
       "code": "export.errExpired",
       "status": 410
     },
     {
       "code": "export.errNotReady",
+      "status": 409
+    },
+    {
+      "code": "group.errNameTaken",
+      "status": 409
+    },
+    {
+      "code": "group.errTooMany",
       "status": 409
     },
     {
@@ -188,6 +212,14 @@
     {
       "code": "live.errInvalidAnswer",
       "status": 400
+    },
+    {
+      "code": "live.errKindMismatch",
+      "status": 409
+    },
+    {
+      "code": "live.errNotClosed",
+      "status": 409
     },
     {
       "code": "live.errNotEditable",
@@ -235,6 +267,14 @@
     },
     {
       "code": "roster.errNotStudentAccount",
+      "status": 409
+    },
+    {
+      "code": "tas.errIsOwner",
+      "status": 409
+    },
+    {
+      "code": "tas.errNotEligible",
       "status": 409
     },
     {
