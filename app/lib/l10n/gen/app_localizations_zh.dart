@@ -2655,6 +2655,338 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_live_validation_imageRequired => '這題需要上傳圖片';
+
+  @override
+  String get examKind => '考卷';
+
+  @override
+  String examKindCount(int n) {
+    return '考卷 · $n 題';
+  }
+
+  @override
+  String get examPoints => '配分';
+
+  @override
+  String get examPointsUnit => '分';
+
+  @override
+  String examPointsValue(String points) {
+    return '$points 分';
+  }
+
+  @override
+  String examTotalPoints(String points) {
+    return '總分 $points';
+  }
+
+  @override
+  String get examShuffleItems => '題目順序隨機';
+
+  @override
+  String get examShuffleOptions => '選項順序隨機';
+
+  @override
+  String get examMultiScoring => '多選題計分';
+
+  @override
+  String get examMultiAllOrNothing => '全對才給分';
+
+  @override
+  String get examMultiPerOption => '各選項獨立計分';
+
+  @override
+  String get examMultiAllOrNothingHint => '選項全部正確才得到該題配分。';
+
+  @override
+  String get examMultiPerOptionHint => '每個選項判斷對錯，依答對的比例給分，不倒扣。';
+
+  @override
+  String get examNamedNotice => '計分考卷一律記名、個人作答。';
+
+  @override
+  String get examExplanation => '詳解';
+
+  @override
+  String get examExplanationAdd => '上傳詳解（圖片或 PDF）';
+
+  @override
+  String get examExplanationRemove => '移除詳解';
+
+  @override
+  String get examExplanationPdf => '下載詳解（PDF）';
+
+  @override
+  String get examSubmit => '交卷';
+
+  @override
+  String get examSubmitTitle => '確定交卷？';
+
+  @override
+  String examSubmitAnswered(int answered, int total) {
+    return '已作答 $answered / $total 題';
+  }
+
+  @override
+  String examSubmitMissing(int n) {
+    return '還有 $n 題未作答';
+  }
+
+  @override
+  String get examSubmitFinal => '交卷後不能再修改。';
+
+  @override
+  String examSubmittedAt(String time) {
+    return '已於 $time 交卷';
+  }
+
+  @override
+  String get examDraftRestored => '已恢復上次未交卷的作答';
+
+  @override
+  String get examAwaitReveal => '已交卷，教師公布後可查看得分與詳解';
+
+  @override
+  String get examNotHandedIn => '考試已結束，未交卷';
+
+  @override
+  String get examMyScore => '我的得分';
+
+  @override
+  String examScoreOf(String score, String points) {
+    return '$score / $points 分';
+  }
+
+  @override
+  String examScoreBreakdown(String auto, String manual) {
+    return '自動 $auto · 人工 $manual';
+  }
+
+  @override
+  String get examStatusNotStarted => '未作答';
+
+  @override
+  String get examStatusInProgress => '作答中';
+
+  @override
+  String get examStatusSubmitted => '已交卷';
+
+  @override
+  String get examStatusGraded => '已批改';
+
+  @override
+  String examSubmittedCount(int n) {
+    return '已交卷 $n 人';
+  }
+
+  @override
+  String examSubmittedOf(int n, int total) {
+    return '已交卷 $n / $total 人';
+  }
+
+  @override
+  String get examStatsTitle => '測驗統計';
+
+  @override
+  String get examExportScores => '匯出成績';
+
+  @override
+  String examGradedPapers(int n) {
+    return '已批改 $n 份';
+  }
+
+  @override
+  String examInProgressPapers(int n) {
+    return '作答中 $n 人';
+  }
+
+  @override
+  String examNotSubmittedPapers(int n) {
+    return '未交卷 $n 人';
+  }
+
+  @override
+  String get examAverage => '平均';
+
+  @override
+  String get examMedian => '中位數';
+
+  @override
+  String get examMax => '最高';
+
+  @override
+  String get examMin => '最低';
+
+  @override
+  String get examStdev => '標準差';
+
+  @override
+  String get examDistribution => '成績分布';
+
+  @override
+  String get examByItem => '各題答題狀況';
+
+  @override
+  String get examByStudent => '個別學生得分';
+
+  @override
+  String examItemCorrect(int n, String rate) {
+    return '答對 $n 人（$rate）';
+  }
+
+  @override
+  String examItemGraded(int graded, int total) {
+    return '已批改 $graded / $total';
+  }
+
+  @override
+  String examItemAverage(String score, String rate) {
+    return '平均 $score（$rate）';
+  }
+
+  @override
+  String get examSeat => '座號';
+
+  @override
+  String get examStudent => '學生';
+
+  @override
+  String get examStatus => '狀態';
+
+  @override
+  String get examAutoScore => '自動';
+
+  @override
+  String get examManualScore => '人工';
+
+  @override
+  String get examTotalScore => '總分';
+
+  @override
+  String examTotalScoreValue(String score) {
+    return '總分 $score';
+  }
+
+  @override
+  String get gradingTitle => '批改';
+
+  @override
+  String get gradingByItem => '全班一題';
+
+  @override
+  String get gradingByStudent => '逐生批改';
+
+  @override
+  String get gradingPickItem => '題目';
+
+  @override
+  String get gradingPickStudent => '學生';
+
+  @override
+  String get gradingPrev => '上一位';
+
+  @override
+  String get gradingNext => '下一位';
+
+  @override
+  String gradingProgress(int graded, int total) {
+    return '已批改 $graded / $total';
+  }
+
+  @override
+  String get gradingFullMarks => '給滿分';
+
+  @override
+  String gradingAuto(String score) {
+    return '自動計分 $score';
+  }
+
+  @override
+  String gradingSaveN(int n) {
+    return '儲存 $n 筆';
+  }
+
+  @override
+  String gradingSaved(int n) {
+    return '已儲存 $n 筆分數';
+  }
+
+  @override
+  String gradingConflict(int n) {
+    return '$n 筆分數已被其他人修改，已重新載入，請確認後再儲存';
+  }
+
+  @override
+  String get gradingNothing => '這份考卷沒有需要人工批改的問答題';
+
+  @override
+  String get gradingNoAnswers => '沒有作答';
+
+  @override
+  String get gradingNoAnswer => '未選';
+
+  @override
+  String get gradingNotSettled => '考卷結束並結算完成後才能批改';
+
+  @override
+  String get gradingUnsavedTitle => '有未儲存的分數';
+
+  @override
+  String get gradingUnsavedMessage => '離開後未儲存的分數會遺失。';
+
+  @override
+  String get gradingDiscard => '放棄變更';
+
+  @override
+  String get err_exam_errAutoScored => '選擇題由系統自動計分，不能手動批改';
+
+  @override
+  String get err_exam_errNotExam => '這不是計分考卷';
+
+  @override
+  String get err_exam_errStaleRun => '這份作答屬於已清除的舊紀錄，無法批改';
+
+  @override
+  String get v_exam_validation_duplicateResponse => '同一份作答重複出現';
+
+  @override
+  String get v_exam_validation_gradesRequired => '請至少批改一份作答';
+
+  @override
+  String get v_exam_validation_individualOnly => '計分考卷只能個人作答';
+
+  @override
+  String get v_exam_validation_itemNotInExam => '題目不屬於這份考卷';
+
+  @override
+  String get v_exam_validation_keyRequired => '選擇題需設定正解才能自動計分';
+
+  @override
+  String get v_exam_validation_multiScoring => '多選計分規則不正確';
+
+  @override
+  String get v_exam_validation_notAnonymous => '計分考卷不能匿名';
+
+  @override
+  String get v_exam_validation_pointsRequired => '請設定配分';
+
+  @override
+  String get v_exam_validation_responseNotInItem => '作答不屬於這一題';
+
+  @override
+  String get v_exam_validation_scoreAbovePoints => '分數不能超過配分';
+
+  @override
+  String get v_exam_validation_scoreNumber => '請輸入數字';
+
+  @override
+  String get v_exam_validation_scorePrecision => '最多兩位小數';
+
+  @override
+  String get v_exam_validation_scoreRange => '分數須介於 0 到 1000';
+
+  @override
+  String get v_exam_validation_tooManyGrades => '一次最多批改 500 份';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

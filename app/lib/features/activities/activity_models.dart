@@ -1,5 +1,6 @@
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
+double? _doubleOrNull(Object? v) => v is num ? v.toDouble() : null;
 Map<String, dynamic> _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
 List<Map<String, dynamic>> _list(Object? v) => [for (final e in (v is List ? v : const <Object>[])) _map(e)];
 
@@ -38,6 +39,8 @@ class ActivityItem {
     this.options = const [],
     this.requireImage = false,
     this.mediaFileId,
+    this.points,
+    this.explanationFileId,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -48,6 +51,8 @@ class ActivityItem {
     options: [for (final o in _list(j['options'])) ActivityOption.fromJson(o)],
     requireImage: j['require_image'] == true,
     mediaFileId: j['media_file_id'] as String?,
+    points: _doubleOrNull(j['points']),
+    explanationFileId: j['explanation_file_id'] as String?,
   );
 
   final String? id;
@@ -62,6 +67,14 @@ class ActivityItem {
   /// T-QST-10: an `item_media` upload shown with the prompt.
   final String? mediaFileId;
 
+  /// Exam (T-EXAM-01): points of this item (≤ 2 decimals) and the `explanation` upload (S-EXAM-02; null for
+  /// students before reveal).
+  final double? points;
+  final String? explanationFileId;
+
+  /// Graded by hand in an exam (T-EXAM-05); choice items are scored automatically.
+  bool get isManual => type == 'text' || type == 'image';
+
   bool get isChoice => type == 'single' || type == 'multi';
   bool get hasKey => options.any((o) => o.isCorrect == true);
 
@@ -75,6 +88,8 @@ class ActivityItem {
     'options': isChoice ? [for (final o in options) o.toInput()] : const <Object>[],
     if (type == 'text' && requireImage) 'require_image': true,
     'media_file_id': ?mediaFileId,
+    'points': ?points,
+    'explanation_file_id': ?explanationFileId,
   };
 }
 
@@ -118,6 +133,10 @@ class Activity {
     this.itemCount,
     this.myGroup,
     this.hasMyGroup = false,
+    this.exam,
+    this.totalPoints,
+    this.orderSeed,
+    this.mySubmission,
   });
 
   factory Activity.fromJson(Map<String, dynamic> j) {
@@ -147,6 +166,10 @@ class Activity {
       itemCount: _intOrNull(j['item_count']) ?? (items.isEmpty ? null : items.length),
       myGroup: MyGroup.fromJson(j['my_group']),
       hasMyGroup: j.containsKey('my_group'),
+      exam: j['exam'] is Map ? ExamSettings.fromJson(_map(j['exam'])) : null,
+      totalPoints: _doubleOrNull(j['total_points']),
+      orderSeed: _intOrNull(j['order_seed']),
+      mySubmission: j['my_submission'] is Map ? MySubmission.fromJson(_map(j['my_submission'])) : null,
     );
   }
 
@@ -182,6 +205,18 @@ class Activity {
   final bool hasMyGroup;
 
   bool get isGroup => answerMode == 'group';
+
+  /// Exam extras (M5-F04): settings and Σ points; for a student also the stable order seed and the paper.
+  final ExamSettings? exam;
+  final double? totalPoints;
+  final int? orderSeed;
+  final MySubmission? mySubmission;
+
+  /// T-EXAM-01 scored exam (several items, handed in whole).
+  bool get isExam => kind == 'exam';
+
+  /// Several items answered together (question set or exam).
+  bool get isMultiItem => isSet || isExam;
 
   /// T-QST-11 question set: several items answered and submitted together.
   bool get isSet => kind == 'set';
@@ -230,6 +265,10 @@ class Activity {
     itemCount: itemCount,
     myGroup: myGroup,
     hasMyGroup: hasMyGroup,
+    exam: exam,
+    totalPoints: totalPoints,
+    orderSeed: orderSeed,
+    mySubmission: mySubmission,
   );
 }
 
@@ -245,9 +284,13 @@ class ActivityDraft {
     this.anonymous = false,
     this.allowRevise = false,
     this.durationSec,
+    this.exam,
   });
 
   final List<ActivityItem> items;
+
+  /// Exam settings (kind `exam` only).
+  final ExamSettings? exam;
 
   /// `question` / `set` (only sent on create).
   final String kind;
@@ -273,6 +316,7 @@ class ActivityDraft {
       'allow_revise': allowRevise,
       'duration_sec': durationSec,
       'items': [for (final i in items) i.toInput()],
+      'exam': ?exam?.toJson(),
     },
   };
 }
@@ -424,6 +468,7 @@ class MyAnswer {
     this.submittedAt = 0,
     this.isCorrect,
     this.submittedByMe = true,
+    this.score,
   });
 
   factory MyAnswer.fromJson(Map<String, dynamic> j) => MyAnswer(
@@ -433,6 +478,7 @@ class MyAnswer {
     submittedAt: _int(j['submitted_at']),
     isCorrect: j['is_correct'] as bool?,
     submittedByMe: j['submitted_by_me'] != false,
+    score: _doubleOrNull(j['score']),
   );
 
   final String itemId;
@@ -443,23 +489,30 @@ class MyAnswer {
 
   /// Group activities: false when a group mate sent it (S-LIVE-08).
   final bool submittedByMe;
+
+  /// Exam: this answer's score once settled and revealed (S-EXAM-02).
+  final double? score;
 }
 
 /// `GET /activities/{aid}/my-response`: my (or my group's) answers.
 class MyResponse {
-  const MyResponse({this.results = const [], this.answerMode = 'individual', this.group, this.runNo = 1});
+  const MyResponse({this.results = const [], this.answerMode = 'individual', this.group, this.runNo = 1, this.submission});
 
   factory MyResponse.fromJson(Map<String, dynamic> j) => MyResponse(
     results: [for (final r in _list(j['results'])) MyAnswer.fromJson(r)],
     answerMode: j['answer_mode'] as String? ?? 'individual',
     group: MyGroup.fromJson(j['group']),
     runNo: _int(j['run_no'], 1),
+    submission: j['submission'] is Map ? MySubmission.fromJson(_map(j['submission'])) : null,
   );
 
   final List<MyAnswer> results;
   final String answerMode;
   final MyGroup? group;
   final int runNo;
+
+  /// Exam: my paper (S-EXAM-01/02).
+  final MySubmission? submission;
 }
 
 /// `POST /activities/{aid}/submission` result (T-QST-11).
@@ -470,6 +523,7 @@ class SubmissionReceipt {
     this.acceptedAt = 0,
     this.reviseAllowed = false,
     this.answers = const {},
+    this.endsAt,
   });
 
   factory SubmissionReceipt.fromJson(Map<String, dynamic> j) => SubmissionReceipt(
@@ -478,6 +532,7 @@ class SubmissionReceipt {
     acceptedAt: _int(j['accepted_at']),
     reviseAllowed: j['revise_allowed'] == true,
     answers: {for (final a in _list(j['answers'])) '${a['item_id']}': _int(a['rev'], 1)},
+    endsAt: _intOrNull(j['ends_at']),
   );
 
   final String submissionId;
@@ -487,6 +542,7 @@ class SubmissionReceipt {
 
   /// item id → rev.
   final Map<String, int> answers;
+  final int? endsAt;
 }
 
 /// One student row of the review page (named activities only).
@@ -615,4 +671,68 @@ class AnswerReceipt {
   final int acceptedAt;
   final int? endsAt;
   final bool reviseAllowed;
+}
+
+// ── M5-F04 scored exams ─────────────────────────────────
+
+/// `exam` of an exam activity (T-EXAM-02 random order, T-EXAM-04 / D-06 multi-choice scoring).
+class ExamSettings {
+  const ExamSettings({this.shuffleItems = false, this.shuffleOptions = false, this.multiScoring = 'all_or_nothing'});
+
+  factory ExamSettings.fromJson(Map<String, dynamic> j) => ExamSettings(
+    shuffleItems: j['shuffle_items'] == true,
+    shuffleOptions: j['shuffle_options'] == true,
+    multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
+  );
+
+  final bool shuffleItems;
+  final bool shuffleOptions;
+
+  /// `all_or_nothing` / `per_option`.
+  final String multiScoring;
+
+  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring}) => ExamSettings(
+    shuffleItems: shuffleItems ?? this.shuffleItems,
+    shuffleOptions: shuffleOptions ?? this.shuffleOptions,
+    multiScoring: multiScoring ?? this.multiScoring,
+  );
+
+  Map<String, Object> toJson() => {'shuffle_items': shuffleItems, 'shuffle_options': shuffleOptions, 'multi_scoring': multiScoring};
+}
+
+/// A student's paper (`my_submission` / my-response `submission`; SDD §11.1 submission sub-states).
+class MySubmission {
+  const MySubmission({
+    required this.id,
+    this.status = 'in_progress',
+    this.startedAt,
+    this.submittedAt,
+    this.autoScore,
+    this.manualScore,
+    this.totalScore,
+  });
+
+  factory MySubmission.fromJson(Map<String, dynamic> j) => MySubmission(
+    id: j['submission_id'] as String? ?? '',
+    status: j['status'] as String? ?? 'in_progress',
+    startedAt: _intOrNull(j['started_at']),
+    submittedAt: _intOrNull(j['submitted_at']),
+    autoScore: _doubleOrNull(j['auto_score']),
+    manualScore: _doubleOrNull(j['manual_score']),
+    totalScore: _doubleOrNull(j['total_score']),
+  );
+
+  final String id;
+
+  /// `in_progress` / `submitted` / `graded`.
+  final String status;
+  final int? startedAt;
+  final int? submittedAt;
+
+  /// Only after settle + reveal (S-EXAM-02).
+  final double? autoScore;
+  final double? manualScore;
+  final double? totalScore;
+
+  bool get handedIn => status == 'submitted' || status == 'graded';
 }

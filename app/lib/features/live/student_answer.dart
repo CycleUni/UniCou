@@ -20,6 +20,7 @@ import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
+import '../exam/exam_answer_view.dart';
 import 'vote_bars.dart';
 
 /// Retry delays for network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
@@ -156,6 +157,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 
   /// One key per answer attempt, reused on every retry; a changed answer gets a new one.
   String? _key;
+
+  /// Seen as a scored exam once (M5-F04): stays on the exam paper through settling.
+  bool _isExam = false;
 
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
@@ -470,6 +474,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
     final live = liveState.activities[_aid];
     final rest = _rest;
+    // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
+    _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
+    if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
     if (live == null && rest == null) {
       return _restFailed
           ? EmptyView(key: const ValueKey('activity-ended'), icon: Icons.task_alt, message: l10n.liveEnded)

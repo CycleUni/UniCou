@@ -1,0 +1,262 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/error_view.dart';
+import '../activities/activities_repository.dart';
+import '../activities/activity_labels.dart';
+import '../activities/activity_models.dart';
+import 'exam_actions.dart';
+import 'exam_models.dart';
+import 'exam_repository.dart';
+
+/// T-EXAM-06 測驗統計 (`/courses/{cid}/activities/{aid}/exam-stats`): class average, median, spread, the
+/// score distribution, every item's answer status (correct rate / grading progress, average score) and
+/// each student's score. Settled data only (409 while the exam is open or settling). A student row opens
+/// their paper in grading; the score export is one tap away.
+class ExamStatsPage extends ConsumerStatefulWidget {
+  const ExamStatsPage({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  ConsumerState<ExamStatsPage> createState() => _ExamStatsPageState();
+}
+
+class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
+  ExamStats? _stats;
+  Activity? _activity;
+  Object? _error;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final results = await Future.wait<Object>([
+        ref.read(examRepositoryProvider).stats(widget.activityId),
+        ref.read(activitiesRepositoryProvider).get(widget.activityId),
+      ]);
+      if (!mounted) return;
+      setState(() {
+        _stats = results[0] as ExamStats;
+        _activity = results[1] as Activity;
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final s = _stats;
+    final title = _activity?.title;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(title == null ? l10n.examStatsTitle : '${l10n.examStatsTitle} · $title'),
+        actions: [
+          IconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: const Icon(Icons.refresh)),
+          IconButton(
+            key: const ValueKey('exam-stats-export'),
+            tooltip: l10n.examExportScores,
+            onPressed: () => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: widget.activityId),
+            icon: const Icon(Icons.file_download_outlined),
+          ),
+        ],
+      ),
+      body: _error != null
+          ? ErrorView(error: _error!, describe: ErrorCodeMapper.describe, onRetry: _load)
+          : s == null
+          ? const Center(child: CircularProgressIndicator())
+          : _StatsBody(
+              stats: s,
+              onStudent: (u) => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/grading?user=$u'),
+            ),
+    );
+  }
+}
+
+class _Tile extends StatelessWidget {
+  const _Tile({required this.label, required this.value, required this.valueKey});
+  final String label;
+  final String value;
+  final String valueKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: 132,
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(12),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.labelMedium),
+              const SizedBox(height: 4),
+              Text(value, key: ValueKey(valueKey), style: theme.textTheme.titleLarge),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _StatsBody extends StatelessWidget {
+  const _StatsBody({required this.stats, required this.onStudent});
+  final ExamStats stats;
+  final ValueChanged<String> onStudent;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final s = stats;
+    final maxBucket = s.distribution.fold<int>(0, (m, d) => d.count > m ? d.count : m);
+    String pct(double? r) => r == null ? '–' : '${(r * 100).round()}%';
+    return Center(
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 960),
+        child: ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            Text(
+              l10n.examSubmittedOf(s.submittedCount, s.rosterCount),
+              key: const ValueKey('exam-stats-submitted'),
+              style: theme.textTheme.titleLarge,
+            ),
+            Text(
+              [
+                l10n.examTotalPoints(formatScore(s.totalPoints)),
+                l10n.examGradedPapers(s.gradedCount),
+                l10n.examInProgressPapers(s.inProgressCount),
+                l10n.examNotSubmittedPapers(s.notSubmittedCount),
+              ].join(' · '),
+              style: theme.textTheme.bodyMedium,
+            ),
+            const SizedBox(height: 16),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                _Tile(label: l10n.examAverage, value: formatScore(s.average), valueKey: 'exam-stat-average'),
+                _Tile(label: l10n.examMedian, value: formatScore(s.median), valueKey: 'exam-stat-median'),
+                _Tile(label: l10n.examMax, value: formatScore(s.max), valueKey: 'exam-stat-max'),
+                _Tile(label: l10n.examMin, value: formatScore(s.min), valueKey: 'exam-stat-min'),
+                _Tile(label: l10n.examStdev, value: formatScore(s.stdev), valueKey: 'exam-stat-stdev'),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Text(l10n.examDistribution, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 8),
+            Column(
+              key: const ValueKey('exam-distribution'),
+              children: [
+                for (var i = 0; i < s.distribution.length; i++)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 2),
+                    child: Row(
+                      children: [
+                        SizedBox(width: 104, child: Text('${formatScore(s.distribution[i].from)}–${formatScore(s.distribution[i].to)}')),
+                        Expanded(
+                          child: LinearProgressIndicator(
+                            value: maxBucket == 0 ? 0 : s.distribution[i].count / maxBucket,
+                            minHeight: 14,
+                            borderRadius: BorderRadius.circular(4),
+                          ),
+                        ),
+                        SizedBox(
+                          width: 64,
+                          child: Text(
+                            l10n.reviewPeople(s.distribution[i].count),
+                            key: ValueKey('exam-bucket-$i'),
+                            textAlign: TextAlign.end,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+              ],
+            ),
+            const SizedBox(height: 24),
+            Text(l10n.examByItem, style: theme.textTheme.titleMedium),
+            for (var i = 0; i < s.items.length; i++)
+              ListTile(
+                key: ValueKey('exam-stat-item-$i'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(
+                  [
+                    l10n.actItemNo(i + 1),
+                    actTypeLabel(l10n, s.items[i].type),
+                    l10n.examPointsValue(formatScore(s.items[i].points)),
+                  ].join(' · '),
+                  style: theme.textTheme.labelLarge,
+                ),
+                subtitle: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    Text(
+                      s.items[i].isManual
+                          ? l10n.examItemGraded(
+                              s.items[i].gradedCount ?? 0,
+                              (s.items[i].gradedCount ?? 0) + (s.items[i].ungradedCount ?? 0),
+                            )
+                          : l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                      key: ValueKey('exam-stat-item-$i-status'),
+                    ),
+                  ],
+                ),
+                trailing: Text(
+                  l10n.examItemAverage(formatScore(s.items[i].averageScore), pct(s.items[i].scoreRate)),
+                  key: ValueKey('exam-stat-item-$i-avg'),
+                ),
+              ),
+            const Divider(height: 32),
+            Text(l10n.examByStudent, style: theme.textTheme.titleMedium),
+            SingleChildScrollView(
+              scrollDirection: Axis.horizontal,
+              child: DataTable(
+                key: const ValueKey('exam-students'),
+                showCheckboxColumn: false,
+                columns: [
+                  DataColumn(label: Text(l10n.examSeat)),
+                  DataColumn(label: Text(l10n.examStudent)),
+                  DataColumn(label: Text(l10n.examStatus)),
+                  DataColumn(label: Text(l10n.examAutoScore), numeric: true),
+                  DataColumn(label: Text(l10n.examManualScore), numeric: true),
+                  DataColumn(label: Text(l10n.examTotalScore), numeric: true),
+                ],
+                rows: [
+                  for (final st in s.students)
+                    DataRow(
+                      key: ValueKey('exam-student-${st.userId}'),
+                      onSelectChanged: st.submissionId == null ? null : (_) => onStudent(st.userId),
+                      cells: [
+                        DataCell(Text(st.seatNo?.toString() ?? '–')),
+                        DataCell(Text([st.displayName, if (st.studentNo != null) st.studentNo!].join(' '))),
+                        DataCell(Text(examSubmissionStatusLabel(l10n, st.status))),
+                        DataCell(Text(formatScore(st.autoScore))),
+                        DataCell(Text(formatScore(st.manualScore))),
+                        DataCell(Text(formatScore(st.totalScore), key: ValueKey('exam-student-${st.userId}-total'))),
+                      ],
+                    ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}

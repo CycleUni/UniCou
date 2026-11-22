@@ -109,6 +109,7 @@ class LiveActivity {
     this.answerMode = 'individual',
     this.group,
     this.submissionRev = 0,
+    this.submittedCount,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -131,6 +132,7 @@ class LiveActivity {
     kind: j['kind'] as String? ?? 'question',
     answerMode: j['answer_mode'] as String? ?? 'individual',
     group: j['group'] is Map ? _map(j['group']) : null,
+    submittedCount: _intOrNull(j['submitted_count']),
   );
 
   final String id;
@@ -166,8 +168,12 @@ class LiveActivity {
   /// Rev of my (group's) last accepted set submission (`submission.accepted`).
   final int submissionRev;
 
+  /// Exam (staff): papers handed in so far (`exam.submitted`).
+  final int? submittedCount;
+
   bool get isOpen => phase == 'open';
   bool get isSet => kind == 'set';
+  bool get isExam => kind == 'exam';
   bool get isGroup => answerMode == 'group';
 
   LiveActivity copyWith({
@@ -183,6 +189,7 @@ class LiveActivity {
     Map<String, dynamic>? stats,
     bool clearStats = false,
     int? submissionRev,
+    int? submittedCount,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -202,6 +209,7 @@ class LiveActivity {
     answerMode: answerMode,
     group: group,
     submissionRev: submissionRev ?? this.submissionRev,
+    submittedCount: submittedCount ?? this.submittedCount,
   );
 }
 
@@ -420,6 +428,11 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return cur == null
           ? s
           : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submissionRev: _int(d['rev'], cur.submissionRev + 1))));
+    case 'exam.submitted' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null || _int(d['run_no'], cur.runNo) != cur.runNo
+          ? s
+          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submittedCount: _int(d['submitted_count']))));
     case 'draw.result':
       return s.copyWith(
         lastDraw: LiveDraw(data: Map<String, dynamic>.of(d), serial: (s.lastDraw?.serial ?? 0) + 1),

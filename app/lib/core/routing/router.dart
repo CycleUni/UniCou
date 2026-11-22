@@ -29,7 +29,9 @@ import '../../features/courses/course_list_page.dart';
 import '../../features/courses/course_settings_page.dart';
 import '../../features/courses/course_shell.dart';
 import '../../features/courses/join_course_page.dart';
+import '../../features/exam/exam_stats_page.dart';
 import '../../features/exports/exports_page.dart';
+import '../../features/grading/grading_page.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
 import '../../features/live/review_page.dart';
@@ -130,6 +132,20 @@ final routerProvider = Provider<GoRouter>((ref) {
                                       courseId: state.pathParameters['cid']!,
                                       activityId: state.pathParameters['aid']!,
                                     ),
+                                  ),
+                                  // M5-F04 exams (staff): grading (T-EXAM-05) and statistics (T-EXAM-06).
+                                  GoRoute(
+                                    path: 'grading',
+                                    builder: (_, state) => GradingPage(
+                                      courseId: state.pathParameters['cid']!,
+                                      activityId: state.pathParameters['aid']!,
+                                      initialUserId: state.uri.queryParameters['user'],
+                                    ),
+                                  ),
+                                  GoRoute(
+                                    path: 'exam-stats',
+                                    builder: (_, state) =>
+                                        ExamStatsPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
                                   ),
                                 ],
                               ),

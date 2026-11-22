@@ -1509,5 +1509,279 @@
   "v_activities_validation_requireImageType": "只有問答題可以要求上傳圖片",
   "v_live_validation_answerShape": "答案格式不正確",
   "v_live_validation_imageNotUsable": "圖片無法使用，請重新上傳",
-  "v_live_validation_imageRequired": "這題需要上傳圖片"
+  "v_live_validation_imageRequired": "這題需要上傳圖片",
+  "examKind": "考卷",
+  "examKindCount": "考卷 · {n} 題",
+  "@examKindCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examPoints": "配分",
+  "examPointsUnit": "分",
+  "examPointsValue": "{points} 分",
+  "@examPointsValue": {
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "examTotalPoints": "總分 {points}",
+  "@examTotalPoints": {
+    "placeholders": {
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "examShuffleItems": "題目順序隨機",
+  "examShuffleOptions": "選項順序隨機",
+  "examMultiScoring": "多選題計分",
+  "examMultiAllOrNothing": "全對才給分",
+  "examMultiPerOption": "各選項獨立計分",
+  "examMultiAllOrNothingHint": "選項全部正確才得到該題配分。",
+  "examMultiPerOptionHint": "每個選項判斷對錯，依答對的比例給分，不倒扣。",
+  "examNamedNotice": "計分考卷一律記名、個人作答。",
+  "examExplanation": "詳解",
+  "examExplanationAdd": "上傳詳解（圖片或 PDF）",
+  "examExplanationRemove": "移除詳解",
+  "examExplanationPdf": "下載詳解（PDF）",
+  "examSubmit": "交卷",
+  "examSubmitTitle": "確定交卷？",
+  "examSubmitAnswered": "已作答 {answered} / {total} 題",
+  "@examSubmitAnswered": {
+    "placeholders": {
+      "answered": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "examSubmitMissing": "還有 {n} 題未作答",
+  "@examSubmitMissing": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examSubmitFinal": "交卷後不能再修改。",
+  "examSubmittedAt": "已於 {time} 交卷",
+  "@examSubmittedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examDraftRestored": "已恢復上次未交卷的作答",
+  "examAwaitReveal": "已交卷，教師公布後可查看得分與詳解",
+  "examNotHandedIn": "考試已結束，未交卷",
+  "examMyScore": "我的得分",
+  "examScoreOf": "{score} / {points} 分",
+  "@examScoreOf": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "points": {
+        "type": "String"
+      }
+    }
+  },
+  "examScoreBreakdown": "自動 {auto} · 人工 {manual}",
+  "@examScoreBreakdown": {
+    "placeholders": {
+      "auto": {
+        "type": "String"
+      },
+      "manual": {
+        "type": "String"
+      }
+    }
+  },
+  "examStatusNotStarted": "未作答",
+  "examStatusInProgress": "作答中",
+  "examStatusSubmitted": "已交卷",
+  "examStatusGraded": "已批改",
+  "examSubmittedCount": "已交卷 {n} 人",
+  "@examSubmittedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examSubmittedOf": "已交卷 {n} / {total} 人",
+  "@examSubmittedOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "examStatsTitle": "測驗統計",
+  "examExportScores": "匯出成績",
+  "examGradedPapers": "已批改 {n} 份",
+  "@examGradedPapers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examInProgressPapers": "作答中 {n} 人",
+  "@examInProgressPapers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examNotSubmittedPapers": "未交卷 {n} 人",
+  "@examNotSubmittedPapers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examAverage": "平均",
+  "examMedian": "中位數",
+  "examMax": "最高",
+  "examMin": "最低",
+  "examStdev": "標準差",
+  "examDistribution": "成績分布",
+  "examByItem": "各題答題狀況",
+  "examByStudent": "個別學生得分",
+  "examItemCorrect": "答對 {n} 人（{rate}）",
+  "@examItemCorrect": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "examItemGraded": "已批改 {graded} / {total}",
+  "@examItemGraded": {
+    "placeholders": {
+      "graded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "examItemAverage": "平均 {score}（{rate}）",
+  "@examItemAverage": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      },
+      "rate": {
+        "type": "String"
+      }
+    }
+  },
+  "examSeat": "座號",
+  "examStudent": "學生",
+  "examStatus": "狀態",
+  "examAutoScore": "自動",
+  "examManualScore": "人工",
+  "examTotalScore": "總分",
+  "examTotalScoreValue": "總分 {score}",
+  "@examTotalScoreValue": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "gradingTitle": "批改",
+  "gradingByItem": "全班一題",
+  "gradingByStudent": "逐生批改",
+  "gradingPickItem": "題目",
+  "gradingPickStudent": "學生",
+  "gradingPrev": "上一位",
+  "gradingNext": "下一位",
+  "gradingProgress": "已批改 {graded} / {total}",
+  "@gradingProgress": {
+    "placeholders": {
+      "graded": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "gradingFullMarks": "給滿分",
+  "gradingAuto": "自動計分 {score}",
+  "@gradingAuto": {
+    "placeholders": {
+      "score": {
+        "type": "String"
+      }
+    }
+  },
+  "gradingSaveN": "儲存 {n} 筆",
+  "@gradingSaveN": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "gradingSaved": "已儲存 {n} 筆分數",
+  "@gradingSaved": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "gradingConflict": "{n} 筆分數已被其他人修改，已重新載入，請確認後再儲存",
+  "@gradingConflict": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "gradingNothing": "這份考卷沒有需要人工批改的問答題",
+  "gradingNoAnswers": "沒有作答",
+  "gradingNoAnswer": "未選",
+  "gradingNotSettled": "考卷結束並結算完成後才能批改",
+  "gradingUnsavedTitle": "有未儲存的分數",
+  "gradingUnsavedMessage": "離開後未儲存的分數會遺失。",
+  "gradingDiscard": "放棄變更",
+  "err_exam_errAutoScored": "選擇題由系統自動計分，不能手動批改",
+  "err_exam_errNotExam": "這不是計分考卷",
+  "err_exam_errStaleRun": "這份作答屬於已清除的舊紀錄，無法批改",
+  "v_exam_validation_duplicateResponse": "同一份作答重複出現",
+  "v_exam_validation_gradesRequired": "請至少批改一份作答",
+  "v_exam_validation_individualOnly": "計分考卷只能個人作答",
+  "v_exam_validation_itemNotInExam": "題目不屬於這份考卷",
+  "v_exam_validation_keyRequired": "選擇題需設定正解才能自動計分",
+  "v_exam_validation_multiScoring": "多選計分規則不正確",
+  "v_exam_validation_notAnonymous": "計分考卷不能匿名",
+  "v_exam_validation_pointsRequired": "請設定配分",
+  "v_exam_validation_responseNotInItem": "作答不屬於這一題",
+  "v_exam_validation_scoreAbovePoints": "分數不能超過配分",
+  "v_exam_validation_scoreNumber": "請輸入數字",
+  "v_exam_validation_scorePrecision": "最多兩位小數",
+  "v_exam_validation_scoreRange": "分數須介於 0 到 1000",
+  "v_exam_validation_tooManyGrades": "一次最多批改 500 份"
 }

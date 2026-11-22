@@ -34,15 +34,25 @@ Future<Activity?> confirmResetActivity(BuildContext context, WidgetRef ref, Stri
 }
 
 /// T-LIVE-12: export one activity's results (csv / xlsx), wait for the job and save the file.
-Future<void> showActivityExport(BuildContext context, {required String courseId, required String activityId}) => showDialog<void>(
+/// [start] queues another kind of activity export (exam scores, M5-F04) instead of `activity_result`;
+/// [title] names it.
+Future<void> showActivityExport(
+  BuildContext context, {
+  required String courseId,
+  required String activityId,
+  Future<ExportJob> Function(String format)? start,
+  String? title,
+}) => showDialog<void>(
   context: context,
-  builder: (context) => ActivityExportDialog(courseId: courseId, activityId: activityId),
+  builder: (context) => ActivityExportDialog(courseId: courseId, activityId: activityId, start: start, title: title),
 );
 
 class ActivityExportDialog extends ConsumerStatefulWidget {
-  const ActivityExportDialog({super.key, required this.courseId, required this.activityId});
+  const ActivityExportDialog({super.key, required this.courseId, required this.activityId, this.start, this.title});
   final String courseId;
   final String activityId;
+  final Future<ExportJob> Function(String format)? start;
+  final String? title;
 
   @override
   ConsumerState<ActivityExportDialog> createState() => _ActivityExportDialogState();
@@ -67,7 +77,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
       _error = null;
     });
     try {
-      final job = await ref.read(activitiesRepositoryProvider).export(widget.activityId, format: _format);
+      final job = await (widget.start?.call(_format) ?? ref.read(activitiesRepositoryProvider).export(widget.activityId, format: _format));
       if (!mounted) return;
       setState(() => _job = job);
       if (job.isPending) _poll = Timer.periodic(exportPollInterval, (_) => _refresh());
@@ -119,7 +129,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
     final job = _job;
     final ready = job != null && job.status == 'done';
     return AlertDialog(
-      title: Text(l10n.liveExport),
+      title: Text(widget.title ?? l10n.liveExport),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
