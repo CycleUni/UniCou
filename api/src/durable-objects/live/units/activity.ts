@@ -5,6 +5,8 @@
  */
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, UnitAdapter } from './adapter';
+import type { ExamSettings } from '../policies/exam';
+import { examScoresStmt } from './examScores';
 
 /** One snapshotted default group (D-14): who may answer for `g:<id>`. */
 export interface LiveGroup {
@@ -16,7 +18,9 @@ export interface LiveGroup {
 export interface ActivityConfig {
   course_id: string;
   title: string;
-  kind: 'question' | 'quick' | 'set';
+  kind: 'question' | 'quick' | 'set' | 'exam';
+  /** M5-B06: scored exams (T-EXAM-02/04); absent for other kinds. */
+  exam?: ExamSettings;
   /** T-QST-09. Optional so configs stored before M5-B04 still parse (absent = individual). */
   answer_mode?: 'individual' | 'group';
   /** Group snapshot of this run (answer_mode = group only). */
@@ -37,6 +41,8 @@ export interface ActivityConfig {
     require_image?: boolean;
     /** T-QST-10. */
     media_file_id?: string | null;
+    /** M5-B06: exam points (decimals allowed); null/absent outside exams. */
+    points?: number | null;
     options: { id: string; label: string; is_correct: boolean; media_file_id?: string | null }[];
   }[];
 }
@@ -117,12 +123,14 @@ export async function d1Status(db: D1Database, id: string): Promise<{ status: st
 function submissionsStmt(db: D1Database, unit: UnitRow, rows: readonly SubmissionRow[]): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at, rev)
+      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at, rev, order_seed)
        SELECT json_extract(j.value, '$.id'), ?1, ?2, json_extract(j.value, '$.rk'), json_extract(j.value, '$.uid'), json_extract(j.value, '$.gid'),
-              json_extract(j.value, '$.st'), json_extract(j.value, '$.start'), json_extract(j.value, '$.at'), json_extract(j.value, '$.rev')
+              json_extract(j.value, '$.st'), json_extract(j.value, '$.start'), json_extract(j.value, '$.at'), json_extract(j.value, '$.rev'),
+              json_extract(j.value, '$.seed')
          FROM json_each(?3) AS j WHERE true
        ON CONFLICT (activity_id, run_no, respondent_key) DO UPDATE SET
-         user_id = excluded.user_id, group_id = excluded.group_id, status = excluded.status, submitted_at = excluded.submitted_at, rev = excluded.rev
+         user_id = excluded.user_id, group_id = excluded.group_id, status = excluded.status, submitted_at = excluded.submitted_at, rev = excluded.rev,
+         order_seed = COALESCE(submissions.order_seed, excluded.order_seed)
        WHERE excluded.rev > submissions.rev`,
     )
     .bind(
@@ -138,6 +146,7 @@ function submissionsStmt(db: D1Database, unit: UnitRow, rows: readonly Submissio
           start: r.started_at,
           at: r.submitted_at,
           rev: r.rev,
+          seed: r.order_seed ?? null,
         })),
       ),
     );
@@ -146,14 +155,15 @@ function submissionsStmt(db: D1Database, unit: UnitRow, rows: readonly Submissio
 function responsesStmt(db: D1Database, unit: UnitRow, rows: readonly AnswerRow[]): D1PreparedStatement {
   return db
     .prepare(
-      `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id, answer_json, is_correct, submitted_at, rev)
+      `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id, answer_json, is_correct, submitted_at, rev, score)
        SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.sid'), ?1, json_extract(j.value, '$.item'), ?2, json_extract(j.value, '$.rk'),
               json_extract(j.value, '$.uid'), json_extract(j.value, '$.gid'), json_extract(j.value, '$.ans'), json_extract(j.value, '$.ok'),
-              json_extract(j.value, '$.at'), json_extract(j.value, '$.rev')
+              json_extract(j.value, '$.at'), json_extract(j.value, '$.rev'), json_extract(j.value, '$.sc')
          FROM json_each(?3) AS j WHERE true
        ON CONFLICT (item_id, run_no, respondent_key) DO UPDATE SET
          answer_json = excluded.answer_json, is_correct = excluded.is_correct, submitted_at = excluded.submitted_at, rev = excluded.rev,
-         user_id = excluded.user_id, group_id = excluded.group_id, score = NULL, graded_by = NULL, graded_at = NULL
+         -- A changed answer voids the manual grade; exam choice items carry their new automatic score (M5-B06).
+         user_id = excluded.user_id, group_id = excluded.group_id, score = excluded.score, graded_by = NULL, graded_at = NULL
        WHERE excluded.rev > responses.rev`,
     )
     .bind(
@@ -171,6 +181,7 @@ function responsesStmt(db: D1Database, unit: UnitRow, rows: readonly AnswerRow[]
           ok: r.is_correct,
           at: r.submitted_at,
           rev: r.rev,
+          sc: r.score ?? null,
         })),
       ),
     );
@@ -207,6 +218,8 @@ export function verifyStmts(db: D1Database, unit: UnitRow, courseId: string, now
         `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND status = 'closed' AND flushed_at = ?)`,
       )
       .bind(courseId, unit.unit_id, now),
+    // M5-B06: exam submission scores, in the same transaction and only if the verify applied.
+    ...(c.kind === 'exam' ? [examScoresStmt(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now })] : []),
   ];
 }
 
@@ -226,7 +239,10 @@ export const activityAdapter: UnitAdapter = {
   settledData: (unit) => ({ activity_id: unit.unit_id, run_no: unit.run_no, response_count: unit.sealed_count ?? 0 }),
 };
 
-/** Hydration source for a re-open: the run's D1 rows, paged by id. */
+/**
+ * Hydration source for a re-open: the run's D1 rows, paged by id. Scores stay in D1: an unchanged answer
+ * flushes as a no-op (keeping its score and manual grade), a changed one carries the DO's new score.
+ */
 export async function hydrateRows(
   db: D1Database,
   activityId: string,
@@ -237,7 +253,7 @@ export async function hydrateRows(
   for (let after = ''; ;) {
     const { results } = await db
       .prepare(
-        `SELECT id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at, rev FROM submissions WHERE activity_id = ? AND run_no = ? AND id > ? ORDER BY id LIMIT 500`,
+        `SELECT id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at, rev, order_seed FROM submissions WHERE activity_id = ? AND run_no = ? AND id > ? ORDER BY id LIMIT 500`,
       )
       .bind(activityId, runNo, after)
       .all<Omit<SubmissionRow, 'lseq'>>();

@@ -166,6 +166,18 @@
       "status": 409
     },
     {
+      "code": "exam.errAutoScored",
+      "status": 409
+    },
+    {
+      "code": "exam.errNotExam",
+      "status": 409
+    },
+    {
+      "code": "exam.errStaleRun",
+      "status": 409
+    },
+    {
       "code": "export.errExpired",
       "status": 410
     },

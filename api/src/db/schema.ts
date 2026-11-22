@@ -415,6 +415,8 @@ export const responses = sqliteTable('responses', {
   gradedAt: integer('graded_at'),
   submittedAt: integer('submitted_at').notNull(),
   rev: integer('rev').notNull().default(1),
+  /** 0014: optimistic lock of manual grading (T-EXAM-05); never part of the flush rev sum. */
+  gradeRev: integer('grade_rev').notNull().default(0),
 });
 
 // ── 匯出、檔案、作業（0004～0006）─────────────────────────

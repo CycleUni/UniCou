@@ -77,6 +77,7 @@ export async function requestExport(
   meta: RequestMeta,
 ) {
   if (input.kind === 'activity_result') await assertActivityExportable(env, courseId, input.params.activity_id);
+  if (input.kind === 'exam_scores') await assertActivityExportable(env, courseId, input.params.activity_id, { examOnly: true });
   const id = uuidv7();
   const t = now();
   await env.DB.batch([

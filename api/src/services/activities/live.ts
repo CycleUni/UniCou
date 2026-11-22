@@ -18,7 +18,9 @@ import { ensureClassSession } from '../attendance/attendance';
 import { downloadUrlFor } from '../files/uploads';
 import { liveStub, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
+import { examMine } from '../exams/exams';
 import {
+  examSettingsOfRow,
   isLive,
   isSettling,
   itemsAsInput,
@@ -98,7 +100,8 @@ function configOf(
   return {
     course_id: r.course_id,
     title: r.title,
-    kind: r.kind === 'quick' || r.kind === 'set' ? r.kind : 'question',
+    kind: r.kind === 'quick' || r.kind === 'set' || r.kind === 'exam' ? r.kind : 'question',
+    ...(r.kind === 'exam' ? { exam: examSettingsOfRow(r) ?? undefined } : {}),
     answer_mode: group ? 'group' : 'individual',
     ...(group ? { groups } : {}),
     anonymous: r.anonymous === 1,
@@ -116,6 +119,7 @@ function configOf(
       max_chars: i.max_chars,
       require_image: i.type === 'image' || i.require_image === 1,
       media_file_id: i.media_file_id,
+      ...(r.kind === 'exam' ? { points: i.points } : {}),
       options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
     })),
   };
@@ -146,7 +150,7 @@ export async function openActivity(
       };
   }
   if (r.status !== 'ready' && r.status !== 'closed' && r.status !== 'open') throw new AppError('live.errNotOpenable');
-  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick' });
+  const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   const groups = r.answer_mode === 'group' ? await groupsForPlay(env, a) : [];
   // A group activity without any (non-empty) group could never be answered.
@@ -295,6 +299,7 @@ async function answerOut(env: Env, viewerId: string, answerJson: string): Promis
 
 // ── reads (SDD §10.6) ───────────────────────────────────
 type Source = 'live' | 'd1' | 'none';
+type GradeCols = { graded_by: string | null; graded_at: number | null; grade_rev: number };
 
 async function d1Answers(env: Env, id: string, runNo: number): Promise<(StatAnswer & LiveAnswer)[]> {
   // respondent_key is selected so groups count once (T-QST-09).
@@ -355,14 +360,16 @@ export async function activityStats(
 export async function activityResponses(
   env: Env,
   id: string,
-  q: { item?: string | undefined; cursor?: Cursor | undefined; limit: number; view: 'console' | 'projector' },
+  q: { item?: string | undefined; cursor?: Cursor | undefined; limit: number; view: 'console' | 'projector'; user?: string | undefined },
   viewerId = '',
 ) {
   const a = await loadActivity(env, id);
   const r = a.row;
-  let rows: LiveAnswer[] = [];
+  let rows: (LiveAnswer & Partial<GradeCols>)[] = [];
   let source: Source = 'none';
   const after = q.cursor ? { at: Number(q.cursor.k), id: q.cursor.id } : undefined;
+  const userFilter = r.anonymous === 1 ? null : (q.user ?? null);
+  const exam = r.kind === 'exam';
   if (isLive(r.status)) {
     const live = unwrap(
       await liveStub(env, r.course_id).readActivity({
@@ -375,18 +382,21 @@ export async function activityResponses(
       }),
     );
     if (!live.gone && live.view === 'responses') {
-      rows = live.answers;
+      // M5-B06 逐生: while live the user filter applies to the page (grading happens on settled D1 data).
+      rows = userFilter === null ? live.answers : live.answers.filter((x) => x.user_id === userFilter);
       source = 'live';
     }
   }
   if (source === 'none' && r.status !== 'draft' && r.status !== 'ready') {
     const { results } = await env.DB.prepare(
-      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev FROM responses
+      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev,
+              score, graded_by, graded_at, grade_rev FROM responses
         WHERE activity_id = ?1 AND run_no = ?2 AND (?3 IS NULL OR item_id = ?3) AND (?4 IS NULL OR submitted_at > ?4 OR (submitted_at = ?4 AND id > ?5))
+          AND (?7 IS NULL OR user_id = ?7)
         ORDER BY submitted_at, id LIMIT ?6`,
     )
-      .bind(id, r.run_no, q.item ?? null, after?.at ?? null, after?.id ?? null, q.limit + 1)
-      .all<LiveAnswer>();
+      .bind(id, r.run_no, q.item ?? null, after?.at ?? null, after?.id ?? null, q.limit + 1, userFilter)
+      .all<LiveAnswer & GradeCols>();
     rows = results;
     source = 'd1';
   }
@@ -425,6 +435,10 @@ export async function activityResponses(
         ...(group && !anonymous
           ? { group_id: p.group_id, group_name: p.group_id === null ? null : (groupNames.get(p.group_id) ?? null) }
           : {}),
+        // M5-B06 grading (T-EXAM-05): `grade_rev` is the lock for PATCH /responses/{rid}/grade.
+        ...(exam
+          ? { score: p.score ?? null, graded_by: p.graded_by ?? null, graded_at: p.graded_at ?? null, grade_rev: p.grade_rev ?? 0 }
+          : {}),
       })),
     ),
     next_cursor: more && last ? encodeCursor({ k: last.submitted_at, id: last.id }) : null,
@@ -449,7 +463,7 @@ export async function myResponse(env: Env, id: string, userId: string) {
   if (source === 'none' && r.status === 'closed') {
     const rk = r.answer_mode === 'group' ? (group === null ? null : `g:${group.group_id}`) : `u:${userId}`;
     const { results } = await env.DB.prepare(
-      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev FROM responses WHERE activity_id = ? AND run_no = ? AND respondent_key = ?`,
+      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev, score FROM responses WHERE activity_id = ? AND run_no = ? AND respondent_key = ?`,
     )
       .bind(id, r.run_no, rk)
       .all<LiveAnswer>();
@@ -457,12 +471,15 @@ export async function myResponse(env: Env, id: string, userId: string) {
     source = 'd1';
   }
   const revealed = r.revealed === 1;
+  // M5-B06 (S-EXAM-01/02): the paper's state; scores once revealed.
+  const exam = r.kind === 'exam' ? await examMine(env, a, userId, rows, source) : null;
   return {
     source,
     phase: r.status,
     run_no: r.run_no,
     answer_mode: r.answer_mode,
     ...(r.answer_mode === 'group' ? { group } : {}),
+    ...(exam !== null ? { submission: exam.submission } : {}),
     results: await Promise.all(
       rows.map(async (p) => ({
         response_id: p.id,
@@ -473,6 +490,7 @@ export async function myResponse(env: Env, id: string, userId: string) {
         // Only whether *this* student sent it — never who else did (D-05 holds for anonymous groups).
         submitted_by_me: p.user_id === userId,
         ...(revealed ? { is_correct: p.is_correct === null ? null : p.is_correct === 1 } : {}),
+        ...(exam !== null && revealed ? { score: exam.scoreOf(p) } : {}),
       })),
     ),
   };

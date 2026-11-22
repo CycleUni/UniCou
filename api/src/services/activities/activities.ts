@@ -9,8 +9,10 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { examSettingsOf, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
 import { auditStmt, type RequestMeta } from '../admin/audit';
+import { examStudentView } from '../exams/exams';
 import { bumpStatsRevStmt } from '../roster/members';
 
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
@@ -45,6 +47,8 @@ export interface ActivityRow {
   rev: number;
   created_at: number;
   updated_at: number;
+  /** quick: idempotency key; exam: ExamSettings (M5-B06). */
+  settings_json?: string | null;
 }
 
 export interface ItemRow {
@@ -56,6 +60,9 @@ export interface ItemRow {
   max_chars: number;
   require_image: number;
   media_file_id: string | null;
+  /** M5-B06 (exam). */
+  points: number | null;
+  explanation_file_id: string | null;
 }
 
 export interface OptionRow {
@@ -80,7 +87,7 @@ export async function loadActivity(env: Env, id: string): Promise<FullActivity> 
   const [a, items, opts] = await env.DB.batch([
     env.DB.prepare(`SELECT * FROM activities WHERE id = ? AND deleted_at IS NULL`).bind(id),
     env.DB.prepare(
-      `SELECT id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
+      `SELECT id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id, points, explanation_file_id FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
     ).bind(id),
     env.DB.prepare(
       `SELECT o.id, o.item_id, o.sort, o.label, o.is_correct, o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
@@ -100,14 +107,22 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     max_chars: i.max_chars,
     require_image: i.require_image === 1,
     media_file_id: i.media_file_id,
+    points: i.points,
+    explanation_file_id: i.explanation_file_id,
     options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
   }));
+}
+
+/** M5-B06: exam settings of an exam activity (null for other kinds). */
+export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
+  return r.kind === 'exam' ? examSettingsOf(r.settings_json) : null;
 }
 
 /** Staff see everything; students never see correct answers before `revealed` (S-LIVE, T-LIVE-07). */
 export function toActivityJson(a: FullActivity, view: 'staff' | 'student', extra: { myGroup?: MyGroup | null } = {}) {
   const r = a.row;
   const showCorrect = view === 'staff' || r.revealed === 1;
+  const exam = examSettingsOfRow(r);
   return {
     id: r.id,
     course_id: r.course_id,
@@ -117,6 +132,7 @@ export function toActivityJson(a: FullActivity, view: 'staff' | 'student', extra
     status: r.status,
     answer_mode: r.answer_mode,
     ...(extra.myGroup !== undefined ? { my_group: extra.myGroup } : {}),
+    ...(exam !== null ? { exam, total_points: totalPoints(a) } : {}),
     anonymous: r.anonymous === 1,
     allow_revise: r.allow_revise === 1,
     revealed: r.revealed === 1,
@@ -136,6 +152,10 @@ export function toActivityJson(a: FullActivity, view: 'staff' | 'student', extra
       max_chars: i.max_chars,
       require_image: i.type === 'image' || i.require_image === 1,
       media_file_id: i.media_file_id,
+      ...(exam !== null
+        ? // S-EXAM-02: the explanation file is visible to students only after reveal.
+          { points: i.points, explanation_file_id: showCorrect ? i.explanation_file_id : null }
+        : {}),
       options: i.options.map((o) => ({
         id: o.id,
         label: o.label,
@@ -144,6 +164,11 @@ export function toActivityJson(a: FullActivity, view: 'staff' | 'student', extra
       })),
     })),
   };
+}
+
+/** Σ points of an exam (T-EXAM-01). */
+export function totalPoints(a: FullActivity): number {
+  return Math.round(a.items.reduce((s, i) => s + (i.points ?? 0), 0) * 100) / 100;
 }
 
 export interface MyGroup {
@@ -183,9 +208,10 @@ export async function snapshotGroups(
  * (item_media / option_media). Throws a field-level validation error otherwise.
  */
 async function assertMedia(env: Env, courseId: string, items: readonly ItemInput[]): Promise<void> {
-  const refs: { field: string; id: string; purpose: 'item_media' | 'option_media' }[] = [];
+  const refs: { field: string; id: string; purpose: 'item_media' | 'option_media' | 'explanation' }[] = [];
   items.forEach((it, i) => {
     if (it.media_file_id) refs.push({ field: `items.${i}.media_file_id`, id: it.media_file_id, purpose: 'item_media' });
+    if (it.explanation_file_id) refs.push({ field: `items.${i}.explanation_file_id`, id: it.explanation_file_id, purpose: 'explanation' });
     it.options.forEach((o, j) => {
       if (o.media_file_id) refs.push({ field: `items.${i}.options.${j}.media_file_id`, id: o.media_file_id, purpose: 'option_media' });
     });
@@ -207,12 +233,17 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
 export function readinessErrors(
-  items: readonly Pick<ItemInput, 'type' | 'prompt' | 'options'>[],
-  opts: { promptOptional?: boolean } = {},
+  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options'> & { points?: number | null | undefined })[],
+  opts: { promptOptional?: boolean; exam?: boolean } = {},
 ): Record<string, string> | null {
   const fields: Record<string, string> = {};
   items.forEach((it, i) => {
     if (it.prompt.trim() === '' && opts.promptOptional !== true) fields[`items.${i}.prompt`] = 'activities.validation.promptRequired';
+    // M5-B06: every exam item has points; choice items need a key to be scored automatically (T-EXAM-03).
+    if (opts.exam === true && (it.points === null || it.points === undefined))
+      fields[`items.${i}.points`] = 'exam.validation.pointsRequired';
+    if (opts.exam === true && (it.type === 'single' || it.type === 'multi') && !it.options.some((o) => o.is_correct))
+      fields[`items.${i}.options`] = 'exam.validation.keyRequired';
     if (it.type === 'text' || it.type === 'image') {
       if (it.options.length > 0) fields[`items.${i}.options`] = 'activities.validation.textHasNoOptions';
       return;
@@ -230,7 +261,7 @@ function itemStmts(env: Env, activityId: string, items: readonly ItemInput[]): D
     const itemId = uuidv7();
     stmts.push(
       env.DB.prepare(
-        `INSERT INTO activity_items (id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+        `INSERT INTO activity_items (id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id, points, explanation_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       ).bind(
         itemId,
         activityId,
@@ -240,6 +271,8 @@ function itemStmts(env: Env, activityId: string, items: readonly ItemInput[]): D
         it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
         Number(it.type === 'image' || it.require_image === true),
         it.media_file_id ?? null,
+        it.points ?? null,
+        it.explanation_file_id ?? null,
       ),
     );
     if (it.options.length > 0) {
@@ -288,7 +321,7 @@ export async function createActivity(
 ) {
   assertItemCount(input.kind, input.items);
   if (input.status === 'ready') {
-    const errs = readinessErrors(input.items, { promptOptional: input.kind === 'quick' });
+    const errs = readinessErrors(input.items, { promptOptional: input.kind === 'quick', exam: input.kind === 'exam' });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
   await assertFolder(env, courseId, input.folder_id);
@@ -315,7 +348,7 @@ export async function createActivity(
       actorId,
       t,
       t,
-      extra.settingsJson ?? null,
+      input.kind === 'exam' ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam ?? {}))) : (extra.settingsJson ?? null),
     ),
     ...itemStmts(env, id, input.items),
     auditStmt(env, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
@@ -386,6 +419,8 @@ export async function getActivityFor(env: Env, id: string, view: { staff: boolea
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && view.studentHistory);
     if (!visible) throw new AppError('common.errNotFound');
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
+    // T-EXAM-02 / S-EXAM-01: the student's own order; opening an open exam starts the paper.
+    if (a.row.kind === 'exam' && view.userId !== undefined) return examStudentView(env, a, toActivityJson(a, 'student'), view.userId);
     if (a.row.answer_mode === 'group' && view.userId !== undefined)
       return toActivityJson(a, 'student', { myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
   }
@@ -405,8 +440,14 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     input.anonymous !== undefined ||
     input.allow_revise !== undefined ||
     input.show_names !== undefined ||
-    input.duration_sec !== undefined;
+    input.duration_sec !== undefined ||
+    input.exam !== undefined;
   if (!editable && contentChange) throw new AppError('live.errNotEditable');
+  // T-EXAM-01: an exam stays named and individual.
+  if (r.kind === 'exam' && input.anonymous === true)
+    throw new AppError('common.errValidation', { extra: { fields: { anonymous: 'exam.validation.notAnonymous' } } });
+  if (r.kind === 'exam' && input.answer_mode === 'group')
+    throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'exam.validation.individualOnly' } } });
   assertItemCount(r.kind, input.items);
   // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
   // (those responses reference them) and it counts as played for D-05.
@@ -420,16 +461,18 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const status = input.status ?? (r.status === 'draft' || r.status === 'ready' ? r.status : undefined);
   const items = input.items;
   if (editable && status === 'ready') {
-    const errs = readinessErrors(items ?? itemsAsInput(a), { promptOptional: r.kind === 'quick' });
+    const errs = readinessErrors(items ?? itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
     if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
   }
+  const settingsJson =
+    r.kind === 'exam' && input.exam !== undefined && editable ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam))) : null;
   const t = now();
   const res = await env.DB.batch([
     env.DB.prepare(
       `UPDATE activities SET title = COALESCE(?, title), folder_id = CASE WHEN ? THEN ? ELSE folder_id END,
               status = COALESCE(?, status), answer_mode = COALESCE(?, answer_mode), anonymous = COALESCE(?, anonymous), allow_revise = COALESCE(?, allow_revise),
               show_names = COALESCE(?, show_names), duration_sec = CASE WHEN ? THEN ? ELSE duration_sec END,
-              rev = rev + 1, updated_at = ?
+              settings_json = COALESCE(?, settings_json), rev = rev + 1, updated_at = ?
         WHERE id = ? AND rev = ? AND deleted_at IS NULL AND status = ?`,
     ).bind(
       input.title ?? null,
@@ -442,6 +485,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
       input.show_names === undefined ? null : Number(input.show_names),
       input.duration_sec !== undefined ? 1 : 0,
       input.duration_sec ?? null,
+      settingsJson,
       t,
       id,
       input.rev,
@@ -490,7 +534,8 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
     a.row.course_id,
     actorId,
     {
-      kind: a.row.kind === 'set' || a.row.kind === 'quick' ? a.row.kind : 'question',
+      kind: a.row.kind === 'set' || a.row.kind === 'quick' || a.row.kind === 'exam' ? a.row.kind : 'question',
+      exam: examSettingsOfRow(a.row) ?? undefined,
       title: a.row.title,
       folder_id: a.row.folder_id,
       status: a.row.status === 'draft' ? 'draft' : 'ready',

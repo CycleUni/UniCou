@@ -1,0 +1,16 @@
+/**
+ * M5-B06 additions to the CourseLive SQLite storage: `live_answers.score` (automatic exam score) and
+ * `live_submissions.order_seed`. Added with guarded ALTERs so objects created before this change gain them
+ * on their next construction; existing rows read NULL.
+ */
+const COLUMNS: { table: string; column: string; type: string }[] = [
+  { table: 'live_answers', column: 'score', type: 'REAL' },
+  { table: 'live_submissions', column: 'order_seed', type: 'INTEGER' },
+];
+
+export function ensureExamColumns(sql: SqlStorage): void {
+  for (const c of COLUMNS) {
+    const has = sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM pragma_table_info(?) WHERE name = ?`, c.table, c.column).one().n > 0;
+    if (!has) sql.exec(`ALTER TABLE ${c.table} ADD COLUMN ${c.column} ${c.type}`);
+  }
+}

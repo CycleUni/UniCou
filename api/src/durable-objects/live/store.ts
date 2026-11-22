@@ -166,6 +166,8 @@ export type SubmissionRow = {
   started_at: number | null;
   submitted_at: number | null;
   rev: number;
+  /** M5-B06 (column added by units/examStore): exam order seed. */
+  order_seed?: number | null;
 };
 
 export type AnswerRow = {
@@ -182,6 +184,8 @@ export type AnswerRow = {
   is_correct: number | null;
   submitted_at: number;
   rev: number;
+  /** M5-B06 (column added by units/examStore): automatic exam score. */
+  score?: number | null;
 };
 
 export type OutboxRow = {

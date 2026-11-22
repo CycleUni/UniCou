@@ -124,6 +124,10 @@ export const POLICY = {
   // ── 題目與計分 ─────────────────────────────────────────
   MULTI_SCORING_DEFAULT: 'all_or_nothing',
   SCORE_DECIMALS: 2,
+  /** M5-B06: upper bound of one exam item's points (T-EXAM-01, decimals allowed). */
+  EXAM_POINTS_MAX: 1000,
+  /** M5-B06: grades per POST /activities/{aid}/grades:bulk (one item, whole class ≤ ROSTER_MAX). */
+  GRADES_BULK_MAX: 500,
   PEER_MAX_SCORE_MIN: 1,
   PEER_MAX_SCORE_MAX: 30,
   PEER_MAX_SCORE_DEFAULT: 10,

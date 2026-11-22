@@ -107,6 +107,14 @@ export const ERROR_CODES = {
   // M5-B04: group answering
   /** Group activity and the student is in no group of its D-14 snapshot (SDD §10.4 rule 4). */
   'live.errNoGroup': 409,
+
+  // M5-B06: scored exams and grading
+  /** Grading / exam statistics on an activity that is not a scored exam. */
+  'exam.errNotExam': 409,
+  /** Choice items are scored automatically (T-EXAM-03); only text / image items are graded by hand. */
+  'exam.errAutoScored': 409,
+  /** The response belongs to an earlier run (before a reset, T-LIVE-13); it can no longer be graded. */
+  'exam.errStaleRun': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;
