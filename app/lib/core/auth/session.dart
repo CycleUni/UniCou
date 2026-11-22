@@ -104,7 +104,7 @@ class SessionService {
     _auth.set(const SignedOut());
   }
 
-  /// `POST /auth/logout-all` — needs a recent sign-in (403 `auth.errRecentSignInRequired` otherwise).
+  /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise).
   Future<void> logoutAll() async {
     await _api.dio.post<void>('/auth/logout-all');
     await _store.clear();
