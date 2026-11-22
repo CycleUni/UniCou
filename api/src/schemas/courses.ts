@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 
 const title = z.string().trim().min(1, 'courses.validation.titleRequired').max(100, 'courses.validation.titleTooLong');
@@ -52,4 +53,43 @@ export const copyActivitiesBody = z.object({
     .max(COPY_ACTIVITIES_MAX, 'courses.validation.copyTooMany')
     .refine((ids) => new Set(ids).size === ids.length, 'courses.validation.copyDuplicateIds'),
   folder_id: uuid.nullable().optional(),
+});
+
+/** Timetable (SDD §22.10): Asia/Taipei wall-clock `HH:MM`, weekday 0 = Sunday … 6 = Saturday. */
+const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'courses.validation.meetingTimeFormat');
+const meeting = z
+  .object({
+    weekday: z
+      .number()
+      .int('courses.validation.meetingWeekday')
+      .min(0, 'courses.validation.meetingWeekday')
+      .max(6, 'courses.validation.meetingWeekday'),
+    start_time: hhmm,
+    end_time: hhmm,
+    location: z
+      .string()
+      .trim()
+      .max(50, 'courses.validation.meetingLocationTooLong')
+      .nullable()
+      .optional()
+      .transform((l) => (l === undefined || l === null || l === '' ? null : l)),
+  })
+  .refine((m) => m.end_time > m.start_time, { message: 'courses.validation.meetingEndBeforeStart', path: ['end_time'] });
+
+export const putMeetingsBody = z.object({
+  meetings: z
+    .array(meeting)
+    .max(POLICY.COURSE_MEETINGS_MAX, 'courses.validation.meetingsTooMany')
+    .superRefine((list, ctx) => {
+      // Same weekday: [start, end) intervals may touch (10:00–12:00 then 12:00–13:00) but not overlap.
+      for (let i = 0; i < list.length; i++)
+        for (let j = 0; j < i; j++) {
+          const a = list[i];
+          const b = list[j];
+          if (a && b && a.weekday === b.weekday && a.start_time < b.end_time && b.start_time < a.end_time) {
+            ctx.addIssue({ code: 'custom', message: 'courses.validation.meetingsOverlap', path: [i] });
+            return;
+          }
+        }
+    }),
 });

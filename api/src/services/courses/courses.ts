@@ -9,6 +9,7 @@ import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditStmt, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
 import { activeStudentCount, bumpStatsRevStmt, isUniqueViolation, membershipOf, upsertStudentStmt } from '../roster/members';
+import { groupMeetings, listMeetings, type MeetingJson, type MeetingRow, meetingsStmt } from './meetings';
 import type { CourseRole } from './membership';
 
 export const courseNs = (cid: string) => `course:${cid}`;
@@ -37,7 +38,7 @@ interface CourseRow {
   updated_at: number;
 }
 
-export function toCourseJson(row: CourseRow, role: CourseRole) {
+export function toCourseJson(row: CourseRow, role: CourseRole, meetings: MeetingJson[]) {
   const base = {
     id: row.id,
     title: row.title,
@@ -47,6 +48,7 @@ export function toCourseJson(row: CourseRow, role: CourseRole) {
     visible_to_students: row.visible_to_students === 1,
     student_history_enabled: row.student_history_enabled === 1,
     created_at: row.created_at,
+    meetings,
   };
   if (role === 'student') return base;
   return {
@@ -63,19 +65,50 @@ async function readCourse(env: Env, cid: string): Promise<CourseRow | null> {
 }
 
 // ── my courses (S-CRS-02) ───────────────────────────────
-export async function listMyCourses(env: Env, userId: string) {
-  return cached(env, userCoursesNs(userId), 'list', CACHE_TTL_S, async () => {
-    const { results } = await env.DB.prepare(
-      `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role, c.visible_to_students
-         FROM course_members cm JOIN courses c ON c.id = cm.course_id
-        WHERE cm.user_id = ? AND cm.status = 'active' AND c.deleted_at IS NULL
-          AND (cm.course_role <> 'student' OR c.visible_to_students = 1)
-        ORDER BY c.created_at DESC, c.id DESC`,
-    )
-      .bind(userId)
-      .all<{ id: string; title: string; semester: string | null; created_at: number; role: CourseRole; visible_to_students: number }>();
+export interface MyCourse {
+  id: string;
+  title: string;
+  semester: string | null;
+  created_at: number;
+  role: CourseRole;
+  visible_to_students: boolean;
+  meetings: MeetingJson[];
+}
+
+/**
+ * The caller's courses: active memberships of undeleted courses; students only see courses visible to
+ * students (T-CRS-06). Also the course set of GET /me/home, so these rules live here only.
+ */
+export async function listMyCourses(env: Env, userId: string): Promise<MyCourse[]> {
+  // Cache key 'list2': entries carry `meetings` (SDD §22.10); older 'list' entries are never read again.
+  return cached(env, userCoursesNs(userId), 'list2', CACHE_TTL_S, async () => {
+    const mine = `SELECT c.id FROM course_members cm JOIN courses c ON c.id = cm.course_id
+        WHERE cm.user_id = ?1 AND cm.status = 'active' AND c.deleted_at IS NULL
+          AND (cm.course_role <> 'student' OR c.visible_to_students = 1)`;
+    const [courses, meetings] = await env.DB.batch([
+      env.DB.prepare(
+        `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role, c.visible_to_students
+           FROM course_members cm JOIN courses c ON c.id = cm.course_id
+          WHERE cm.user_id = ?1 AND cm.status = 'active' AND c.deleted_at IS NULL
+            AND (cm.course_role <> 'student' OR c.visible_to_students = 1)
+          ORDER BY c.created_at DESC, c.id DESC`,
+      ).bind(userId),
+      env.DB.prepare(
+        `SELECT course_id, id, weekday, start_time, end_time, location FROM course_meetings
+          WHERE course_id IN (${mine}) ORDER BY weekday, start_time, sort, id`,
+      ).bind(userId),
+    ]);
+    const byCourse = groupMeetings((meetings?.results ?? []) as MeetingRow[]);
+    const rows = (courses?.results ?? []) as {
+      id: string;
+      title: string;
+      semester: string | null;
+      created_at: number;
+      role: CourseRole;
+      visible_to_students: number;
+    }[];
     // T-CRS-06: staff see hidden courses marked as such.
-    return results.map((r) => ({ ...r, visible_to_students: r.visible_to_students === 1 }));
+    return rows.map((r) => ({ ...r, visible_to_students: r.visible_to_students === 1, meetings: byCourse.get(r.id) ?? [] }));
   });
 }
 
@@ -109,14 +142,22 @@ export async function createCourse(
   await bumpVersion(env, userCoursesNs(ownerId));
   const row = await readCourse(env, id);
   if (row === null) throw new AppError('common.errInternal');
-  return toCourseJson(row, 'owner');
+  return toCourseJson(row, 'owner', []);
 }
 
 // ── detail / edit (T-CRS-02) ────────────────────────────
 export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
-  const row = await cached(env, courseNs(cid), 'detail', CACHE_TTL_S, () => readCourse(env, cid));
-  if (row === null) throw new AppError('common.errNotFound');
-  return toCourseJson(row, role);
+  // Cache key 'detail2': the entry carries the meetings (SDD §22.10).
+  const hit = await cached(env, courseNs(cid), 'detail2', CACHE_TTL_S, async () => {
+    const [course, meetings] = await env.DB.batch([
+      env.DB.prepare(`SELECT * FROM courses WHERE id = ? AND deleted_at IS NULL`).bind(cid),
+      meetingsStmt(env, [cid]),
+    ]);
+    const row = (course?.results[0] as CourseRow | undefined) ?? null;
+    return row === null ? null : { row, meetings: groupMeetings((meetings?.results ?? []) as MeetingRow[]).get(cid) ?? [] };
+  });
+  if (hit === null) throw new AppError('common.errNotFound');
+  return toCourseJson(hit.row, role, hit.meetings);
 }
 
 export async function updateCourse(
@@ -183,7 +224,47 @@ export async function updateCourse(
   await bumpVersion(env, courseNs(cid));
   // Students' "my courses" lists filter on visibility (T-CRS-06).
   if (visibilityChanged) await bumpMemberCourseLists(env, cid, 'student');
-  return toCourseJson(row, role);
+  return toCourseJson(row, role, await listMeetings(env, cid));
+}
+
+// ── meeting times (timetable, SDD §22.10) ───────────────
+/** Replace the whole set (validated by putMeetingsBody: times, overlaps, count). */
+export async function replaceMeetings(
+  env: Env,
+  cid: string,
+  actorId: string,
+  meetings: { weekday: number; start_time: string; end_time: string; location: string | null }[],
+  meta: RequestMeta,
+): Promise<{ meetings: MeetingJson[] }> {
+  const t = now();
+  const rows = [...meetings]
+    .sort((a, b) => a.weekday - b.weekday || a.start_time.localeCompare(b.start_time))
+    .map((m, i) => ({ id: uuidv7(), ...m, sort: i }));
+  const res = await env.DB.batch([
+    // Guarded on the course still existing, so a concurrent delete cannot leave orphan rows.
+    env.DB.prepare(`DELETE FROM course_meetings WHERE course_id = ?`).bind(cid),
+    env.DB.prepare(
+      `INSERT INTO course_meetings (id, course_id, weekday, start_time, end_time, location, sort, created_at)
+       SELECT json_extract(value, '$.id'), ?1, json_extract(value, '$.weekday'), json_extract(value, '$.start_time'),
+              json_extract(value, '$.end_time'), json_extract(value, '$.location'), json_extract(value, '$.sort'), ?3
+         FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM courses WHERE id = ?1 AND deleted_at IS NULL)`,
+    ).bind(cid, JSON.stringify(rows), t),
+    env.DB.prepare(`UPDATE courses SET updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(t, cid),
+    auditStmt(env, {
+      actorId,
+      courseId: cid,
+      action: 'course.meetings',
+      targetType: 'course',
+      targetId: cid,
+      details: { count: rows.length },
+      ...meta,
+    }),
+  ]);
+  if ((res[2]?.meta.changes ?? 0) === 0) throw new AppError('common.errNotFound');
+  // Same caches as a course edit, plus every member's "my courses" list (it carries the meetings).
+  await bumpVersion(env, courseNs(cid));
+  await bumpMemberCourseLists(env, cid);
+  return { meetings: rows.map(({ id, weekday, start_time, end_time, location }) => ({ id, weekday, start_time, end_time, location })) };
 }
 
 /** Invalidate the "my courses" cache of a course's active members (all, or one course role). Best effort. */

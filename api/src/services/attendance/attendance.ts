@@ -78,6 +78,15 @@ export function toAttendanceJson(r: AttendanceRow) {
   };
 }
 
+/** GET /me/home (SDD §22.10): sheets open for check-in in the given courses, newest first. */
+export function openSheetsStmt(env: Env, courseIds: readonly string[], limit: number): D1PreparedStatement {
+  return env.DB.prepare(
+    `SELECT id, course_id, title, status, opened_at, closes_at FROM attendance_sessions
+      WHERE course_id IN (SELECT value FROM json_each(?1)) AND status = 'open' AND deleted_at IS NULL
+      ORDER BY opened_at DESC, id DESC LIMIT ?2`,
+  ).bind(JSON.stringify(courseIds), limit);
+}
+
 export async function getAttendance(env: Env, id: string): Promise<AttendanceRow | null> {
   return env.DB.prepare(`SELECT * FROM attendance_sessions WHERE id = ? AND deleted_at IS NULL`).bind(id).first<AttendanceRow>();
 }

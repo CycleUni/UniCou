@@ -102,6 +102,8 @@ export const ROUTES: Row[] = [
   },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
+  // home summary (SDD §22.10)
+  { method: 'GET', path: '/api/v1/me/home', expect: authed },
   // push device tokens (M5-B10)
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
@@ -112,6 +114,13 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid', expect: member },
   { method: 'PATCH', path: '/api/v1/courses/:cid', expect: staff, body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'POST', path: '/api/v1/courses/:cid/join-code', expect: staff },
+  // timetable (SDD §22.10)
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/meetings',
+    expect: staff,
+    body: () => ({ meetings: [{ weekday: 1, start_time: '09:00', end_time: '10:00', location: 'R1' }] }),
+  },
   { method: 'DELETE', path: '/api/v1/courses/:cid/join-code', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/folders', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },

@@ -27,6 +27,39 @@ export function effectiveStatus(a: Pick<AssignmentRow, 'status' | 'due_at'>, at:
   return a.status === 'published' && a.due_at !== null && a.due_at <= at ? 'closed' : a.status;
 }
 
+/**
+ * GET /me/home (SDD §22.10) — the student's to-do: published assignments still taking uploads (the
+ * effectiveStatus rule above in SQL) without their submission; soonest due first, no due date last.
+ */
+export function studentTodoStmt(env: Env, courseIds: readonly string[], userId: string, at: number, limit: number): D1PreparedStatement {
+  return env.DB.prepare(
+    `SELECT a.id, a.course_id, a.title, a.due_at FROM assignments a
+      WHERE a.course_id IN (SELECT value FROM json_each(?1)) AND a.deleted_at IS NULL
+        AND a.status = 'published' AND (a.due_at IS NULL OR a.due_at > ?3)
+        AND NOT EXISTS (SELECT 1 FROM assignment_submissions s WHERE s.assignment_id = a.id AND s.user_id = ?2)
+      ORDER BY COALESCE(a.due_at, 9e15), a.created_at, a.id LIMIT ?4`,
+  ).bind(JSON.stringify(courseIds), userId, at, limit);
+}
+
+/**
+ * GET /me/home — staff to-do: non-draft assignments with at least one submission, still open or due
+ * within `since`; counts use the active roster (as listSubmissions does). Due first, then no due date.
+ */
+export function staffTodoStmt(env: Env, courseIds: readonly string[], since: number, limit: number): D1PreparedStatement {
+  return env.DB.prepare(
+    `SELECT a.id, a.course_id, a.title, a.due_at,
+            (SELECT COUNT(*) FROM assignment_submissions s JOIN course_members cm
+                ON cm.course_id = a.course_id AND cm.user_id = s.user_id AND cm.course_role = 'student' AND cm.status = 'active'
+              WHERE s.assignment_id = a.id) AS submitted_count,
+            (SELECT COUNT(*) FROM course_members cm WHERE cm.course_id = a.course_id AND cm.course_role = 'student' AND cm.status = 'active') AS roster_count
+       FROM assignments a
+      WHERE a.course_id IN (SELECT value FROM json_each(?1)) AND a.deleted_at IS NULL AND a.status <> 'draft'
+        AND (a.due_at IS NULL OR a.due_at > ?2)
+        AND EXISTS (SELECT 1 FROM assignment_submissions s WHERE s.assignment_id = a.id)
+      ORDER BY COALESCE(a.due_at, 9e15), a.created_at DESC, a.id LIMIT ?3`,
+  ).bind(JSON.stringify(courseIds), since, limit);
+}
+
 async function attachmentsOf(
   env: Env,
   ids: string[],

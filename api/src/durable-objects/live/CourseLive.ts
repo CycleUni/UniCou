@@ -1955,6 +1955,33 @@ export class CourseLive extends DurableObject<Env> {
     return ok([...ids]);
   }
 
+  /**
+   * GET /me/home (SDD §22.10): which of the given units the student has already done — checked in (or put
+   * on leave), answered (their group's answer for group mode), handed in the exam paper, or rated at least
+   * one peer target. Read-only and no course binding, like onlineUsers(). Units not live here are skipped.
+   */
+  doneUnits(input: { userId: string; unitIds: string[] }): RpcResult<string[]> {
+    const done: string[] = [];
+    for (const id of input.unitIds.slice(0, 100)) {
+      const u = this.store.unit(id);
+      if (u === null || u.phase === 'closed') continue;
+      if (u.kind === 'attendance') {
+        const r = this.store.checkin(id, input.userId);
+        if (r !== null && r.status !== 'absent') done.push(id);
+      } else {
+        const c = actCfg(u);
+        if (isPeerConfig(c)) {
+          if (this.peer.reviewedKeys(id, u.run_no, input.userId).length > 0) done.push(id);
+          continue;
+        }
+        const who = respondentOf(c, input.userId);
+        const sub = who === null ? null : this.store.submission(id, u.run_no, who.key);
+        if (sub !== null && (c.kind !== 'exam' || sub.status !== 'in_progress')) done.push(id);
+      }
+    }
+    return ok(done);
+  }
+
   kick(input: { userId: string; code: 4003 | 4010 }): RpcResult<number> {
     let n = 0;
     for (const { ws, att } of this.sockets()) {

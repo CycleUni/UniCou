@@ -8,7 +8,15 @@ const OWNER = ['owner'] as const;
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
-import { copyActivitiesBody, createCourseBody, createFolderBody, joinBody, updateCourseBody, updateFolderBody } from '../schemas/courses';
+import {
+  copyActivitiesBody,
+  createCourseBody,
+  createFolderBody,
+  joinBody,
+  putMeetingsBody,
+  updateCourseBody,
+  updateFolderBody,
+} from '../schemas/courses';
 import { copyActivities } from '../services/courses/copy';
 import { deleteCourse } from '../services/courses/lifecycle';
 import {
@@ -20,6 +28,7 @@ import {
   joinByCode,
   listFolders,
   listMyCourses,
+  replaceMeetings,
   resetJoinCode,
   updateCourse,
   updateFolder,
@@ -63,6 +72,18 @@ export const courseRoutes = new Hono<AppEnv>()
       const course = getCourse(c);
       return c.json(await updateCourse(c.env, course.courseId, course.role, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
     },
+  )
+
+  // Timetable (SDD §22.10): staff replace the weekly meeting times; same role as editing course info.
+  .put(
+    '/:cid/meetings',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('course-update', '60/min'),
+    validate('json', putMeetingsBody),
+    async (c) =>
+      c.json(await replaceMeetings(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').meetings, requestMeta(c))),
   )
 
   // T-CRS-05: owner + recent sign-in; live units are settled and sockets closed with 4010.

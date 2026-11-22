@@ -74,6 +74,14 @@ export const POLICY = {
   SUBMISSION_BODY_MAX: 256 * KB,
   ROSTER_IMPORT_BODY_MAX: 1 * MB,
   ROSTER_MAX: 500,
+  /** Weekly meeting times per course (timetable, SDD §22.10; 建議). */
+  COURSE_MEETINGS_MAX: 14,
+  /** GET /me/home: entries per list (todo, announcements) / live entries / courses asked for `done` (建議). */
+  HOME_LIST_MAX: 10,
+  HOME_LIVE_MAX: 20,
+  HOME_LIVE_COURSES_MAX: 10,
+  /** GET /me/home staff todo: assignments with submissions, open or due within this long ago (建議). */
+  HOME_REVIEW_WINDOW: 7 * DAY,
   TEXT_ANSWER_MAX_CHARS: 1000,
   PROMPT_MAX_CHARS: 5000,
   OPTIONS_MAX: 20,
@@ -175,6 +183,7 @@ export const PUBLIC_POLICY = {
   PROMPT_MAX_CHARS: POLICY.PROMPT_MAX_CHARS,
   OPTIONS_MAX: POLICY.OPTIONS_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
+  COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
   JOIN_CODE_LENGTH: POLICY.JOIN_CODE_LENGTH,
   ATT_ON_TIME_MIN_DEFAULT: POLICY.ATT_ON_TIME_MIN_DEFAULT,
   ATT_LATE_MIN_DEFAULT: POLICY.ATT_LATE_MIN_DEFAULT,
