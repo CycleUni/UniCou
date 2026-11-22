@@ -1105,6 +1105,156 @@ class AppLocalizationsEn extends AppLocalizations {
   String get exportSaved => 'Exported';
 
   @override
+  String get statsTabSummary => 'Grade summary';
+
+  @override
+  String get statsTabStudents => 'By student';
+
+  @override
+  String get statsTabFolders => 'By chapter';
+
+  @override
+  String get statsSeat => 'Seat';
+
+  @override
+  String get statsStudent => 'Student';
+
+  @override
+  String get statsItems => 'Items';
+
+  @override
+  String get statsAnswered => 'Answered';
+
+  @override
+  String get statsAnswerRate => 'Answer rate';
+
+  @override
+  String get statsCorrect => 'Correct';
+
+  @override
+  String get statsCorrectRate => 'Correct rate';
+
+  @override
+  String get statsAttendanceRate => 'Attendance rate';
+
+  @override
+  String get statsFolder => 'Chapter';
+
+  @override
+  String get statsActivities => 'Activities';
+
+  @override
+  String get statsUnfiled => 'Unfiled';
+
+  @override
+  String get statsAllFolders => 'All chapters';
+
+  @override
+  String get statsClosedOnly => 'Only closed activities and attendance count; live ones count once they end';
+
+  @override
+  String statsRoster(int n) {
+    return '$n students';
+  }
+
+  @override
+  String get statsEmpty => 'No closed activities or attendance yet';
+
+  @override
+  String get statsFolderEmpty => 'No closed activities in this chapter yet';
+
+  @override
+  String get statsComputing => 'This course has a lot of data; statistics are being computed';
+
+  @override
+  String statsComputingRetry(int n) {
+    return 'Refreshing automatically in $n s';
+  }
+
+  @override
+  String get statsRefreshNow => 'Refresh now';
+
+  @override
+  String get exportTitle => 'Exports & downloads';
+
+  @override
+  String get exportKind => 'Export type';
+
+  @override
+  String get exportFormat => 'Format';
+
+  @override
+  String get exportKindGradeSummary => 'Grade summary';
+
+  @override
+  String get exportKindAttendance => 'Attendance';
+
+  @override
+  String get exportKindActivityResult => 'Activity results';
+
+  @override
+  String get exportFormatCsv => 'CSV';
+
+  @override
+  String get exportFormatXlsx => 'Excel (xlsx)';
+
+  @override
+  String get exportCreate => 'Create export';
+
+  @override
+  String get exportCreating => 'Creating';
+
+  @override
+  String get exportCreated => 'Export requested; download it from the history when it\'s ready';
+
+  @override
+  String get exportHistory => 'Download history';
+
+  @override
+  String exportRetention(int days) {
+    return 'Exports are kept for $days days; export again after that';
+  }
+
+  @override
+  String get exportEmpty => 'No exports yet';
+
+  @override
+  String get exportStatusQueued => 'Queued';
+
+  @override
+  String get exportStatusRunning => 'Generating';
+
+  @override
+  String get exportStatusDone => 'Ready';
+
+  @override
+  String get exportStatusFailed => 'Failed';
+
+  @override
+  String get exportStatusExpired => 'Expired';
+
+  @override
+  String exportRows(int n) {
+    return '$n rows';
+  }
+
+  @override
+  String exportExpiresAt(String time) {
+    return 'Available until $time';
+  }
+
+  @override
+  String exportFailedReason(String reason) {
+    return 'Reason: $reason';
+  }
+
+  @override
+  String get exportDownload => 'Download';
+
+  @override
+  String get exportDownloaded => 'Downloaded';
+
+  @override
   String get attSummaryEmpty => 'No finished attendance yet';
 
   @override

@@ -1104,6 +1104,156 @@ class AppLocalizationsZh extends AppLocalizations {
   String get exportSaved => '已匯出';
 
   @override
+  String get statsTabSummary => '成績總表';
+
+  @override
+  String get statsTabStudents => '學生作答';
+
+  @override
+  String get statsTabFolders => '章節作答';
+
+  @override
+  String get statsSeat => '座號';
+
+  @override
+  String get statsStudent => '學生';
+
+  @override
+  String get statsItems => '題數';
+
+  @override
+  String get statsAnswered => '作答數';
+
+  @override
+  String get statsAnswerRate => '作答率';
+
+  @override
+  String get statsCorrect => '答對數';
+
+  @override
+  String get statsCorrectRate => '答對率';
+
+  @override
+  String get statsAttendanceRate => '出席率';
+
+  @override
+  String get statsFolder => '章節';
+
+  @override
+  String get statsActivities => '活動數';
+
+  @override
+  String get statsUnfiled => '未分類';
+
+  @override
+  String get statsAllFolders => '全部章節';
+
+  @override
+  String get statsClosedOnly => '只計入已結束的活動與點名；進行中的活動與點名結束後計入';
+
+  @override
+  String statsRoster(int n) {
+    return '全班 $n 人';
+  }
+
+  @override
+  String get statsEmpty => '尚無已結束的活動或點名';
+
+  @override
+  String get statsFolderEmpty => '這個章節尚無已結束的活動';
+
+  @override
+  String get statsComputing => '課程資料量較大，統計計算中';
+
+  @override
+  String statsComputingRetry(int n) {
+    return '$n 秒後自動重新整理';
+  }
+
+  @override
+  String get statsRefreshNow => '立即重新整理';
+
+  @override
+  String get exportTitle => '匯出與下載紀錄';
+
+  @override
+  String get exportKind => '匯出類型';
+
+  @override
+  String get exportFormat => '檔案格式';
+
+  @override
+  String get exportKindGradeSummary => '成績總表';
+
+  @override
+  String get exportKindAttendance => '出缺席';
+
+  @override
+  String get exportKindActivityResult => '作答結果';
+
+  @override
+  String get exportFormatCsv => 'CSV';
+
+  @override
+  String get exportFormatXlsx => 'Excel（xlsx）';
+
+  @override
+  String get exportCreate => '建立匯出';
+
+  @override
+  String get exportCreating => '建立中';
+
+  @override
+  String get exportCreated => '已建立匯出，完成後可從下載紀錄取回';
+
+  @override
+  String get exportHistory => '下載紀錄';
+
+  @override
+  String exportRetention(int days) {
+    return '匯出檔保留 $days 天，過期請重新匯出';
+  }
+
+  @override
+  String get exportEmpty => '尚無匯出紀錄';
+
+  @override
+  String get exportStatusQueued => '排隊中';
+
+  @override
+  String get exportStatusRunning => '產生中';
+
+  @override
+  String get exportStatusDone => '已完成';
+
+  @override
+  String get exportStatusFailed => '失敗';
+
+  @override
+  String get exportStatusExpired => '已過期';
+
+  @override
+  String exportRows(int n) {
+    return '$n 列';
+  }
+
+  @override
+  String exportExpiresAt(String time) {
+    return '保留至 $time';
+  }
+
+  @override
+  String exportFailedReason(String reason) {
+    return '失敗原因：$reason';
+  }
+
+  @override
+  String get exportDownload => '下載';
+
+  @override
+  String get exportDownloaded => '已下載';
+
+  @override
   String get attSummaryEmpty => '尚無已結束的點名';
 
   @override

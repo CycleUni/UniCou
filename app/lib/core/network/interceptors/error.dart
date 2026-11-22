@@ -1,3 +1,5 @@
+import 'dart:convert';
+
 import 'package:dio/dio.dart';
 
 import '../../errors/app_error.dart';
@@ -6,7 +8,7 @@ import '../../errors/app_error.dart';
 AppError toAppError(DioException e) {
   final res = e.response;
   if (res == null) return const AppError.network();
-  final body = res.data;
+  final body = _decodeBytes(res.data);
   final err = body is Map && body['error'] is Map ? Map<String, dynamic>.from(body['error'] as Map) : const <String, dynamic>{};
   final retryHeader = int.tryParse(res.headers.value('retry-after') ?? '');
   final wait = err['wait'] is int ? err['wait'] as int : retryHeader;
@@ -17,6 +19,16 @@ AppError toAppError(DioException e) {
     fields: err['fields'] is Map ? Map<String, String>.from((err['fields'] as Map).map((k, v) => MapEntry('$k', '$v'))) : const {},
     retryAfter: wait == null ? null : Duration(seconds: wait),
   );
+}
+
+/// Downloads (`ResponseType.bytes`) receive their error body as bytes: decode the JSON envelope.
+Object? _decodeBytes(Object? data) {
+  if (data is! List<int>) return data;
+  try {
+    return jsonDecode(utf8.decode(data));
+  } on FormatException {
+    return null;
+  }
 }
 
 class ErrorInterceptor extends Interceptor {

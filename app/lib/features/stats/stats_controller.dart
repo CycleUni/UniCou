@@ -1,0 +1,112 @@
+import 'dart:async';
+
+import 'package:material_ui/material_ui.dart';
+
+import 'stats_models.dart';
+
+typedef StatsFetcher<T> = Future<StatsFetch<T>> Function(String? cursor);
+
+/// Loads every page of a stats table (sorting needs all rows). A 202 "computing" answer schedules a
+/// poll after `retry_after` seconds (SDD §12.2 #6); [retryNow] skips the wait. A failed page keeps the
+/// rows loaded so far and resumes from its cursor.
+class StatsController<T> extends ChangeNotifier {
+  StatsController(this._fetch, {required this.idOf});
+
+  StatsFetcher<T> _fetch;
+
+  /// Row identity: pages are de-duplicated by it.
+  final String Function(T) idOf;
+
+  final List<T> items = [];
+
+  /// `closed_sessions` / `roster_count` from the latest page.
+  int? total;
+  Object? error;
+  bool loading = false;
+
+  /// Seconds until the next poll while the backend computes; null otherwise.
+  int? computingSeconds;
+
+  String? _cursor;
+  bool _done = false;
+  bool _started = false;
+  Timer? _poll;
+  int _generation = 0;
+
+  bool get done => _done;
+  bool get isComputing => computingSeconds != null;
+  bool get isInitialLoad => !_started && error == null && !isComputing;
+
+  /// Swap the query (e.g. the chapter filter) and start over.
+  void setFetcher(StatsFetcher<T> fetch) {
+    _fetch = fetch;
+    reload();
+  }
+
+  Future<void> reload() {
+    _generation++;
+    _poll?.cancel();
+    items.clear();
+    total = null;
+    error = null;
+    computingSeconds = null;
+    loading = false;
+    _cursor = null;
+    _done = false;
+    _started = false;
+    notifyListeners();
+    return _load();
+  }
+
+  /// Poll right away (computing view's button) or retry a failed page.
+  Future<void> retryNow() {
+    _poll?.cancel();
+    return _load();
+  }
+
+  Future<void> _load() async {
+    if (loading || _done) return;
+    final gen = _generation;
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      while (!_done) {
+        final sent = _cursor;
+        final r = await _fetch(sent);
+        if (gen != _generation) return;
+        switch (r) {
+          case StatsComputing(:final retryAfter):
+            computingSeconds = retryAfter;
+            _poll = Timer(Duration(seconds: retryAfter), () {
+              if (gen == _generation) _load();
+            });
+            return;
+          case StatsReady(items: final rows, :final nextCursor, total: final t):
+            computingSeconds = null;
+            _started = true;
+            final seen = {for (final x in items) idOf(x)};
+            items.addAll(rows.where((x) => seen.add(idOf(x))));
+            total = t ?? total;
+            _cursor = nextCursor;
+            // A cursor that comes back unchanged would loop forever: treat it as the end.
+            _done = nextCursor == null || nextCursor == sent;
+        }
+      }
+    } on Object catch (e) {
+      if (gen == _generation) error = e;
+    } finally {
+      if (gen == _generation) {
+        loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  @override
+  void dispose() {
+    _generation++;
+    _poll?.cancel();
+    super.dispose();
+  }
+}

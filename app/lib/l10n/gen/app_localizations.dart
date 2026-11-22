@@ -2204,6 +2204,282 @@ abstract class AppLocalizations {
   /// **'已匯出'**
   String get exportSaved;
 
+  /// No description provided for @statsTabSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績總表'**
+  String get statsTabSummary;
+
+  /// No description provided for @statsTabStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生作答'**
+  String get statsTabStudents;
+
+  /// No description provided for @statsTabFolders.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節作答'**
+  String get statsTabFolders;
+
+  /// No description provided for @statsSeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'座號'**
+  String get statsSeat;
+
+  /// No description provided for @statsStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get statsStudent;
+
+  /// No description provided for @statsItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'題數'**
+  String get statsItems;
+
+  /// No description provided for @statsAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答數'**
+  String get statsAnswered;
+
+  /// No description provided for @statsAnswerRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答率'**
+  String get statsAnswerRate;
+
+  /// No description provided for @statsCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對數'**
+  String get statsCorrect;
+
+  /// No description provided for @statsCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對率'**
+  String get statsCorrectRate;
+
+  /// No description provided for @statsAttendanceRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'出席率'**
+  String get statsAttendanceRate;
+
+  /// No description provided for @statsFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節'**
+  String get statsFolder;
+
+  /// No description provided for @statsActivities.
+  ///
+  /// In zh, this message translates to:
+  /// **'活動數'**
+  String get statsActivities;
+
+  /// No description provided for @statsUnfiled.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分類'**
+  String get statsUnfiled;
+
+  /// No description provided for @statsAllFolders.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部章節'**
+  String get statsAllFolders;
+
+  /// No description provided for @statsClosedOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只計入已結束的活動與點名；進行中的活動與點名結束後計入'**
+  String get statsClosedOnly;
+
+  /// No description provided for @statsRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班 {n} 人'**
+  String statsRoster(int n);
+
+  /// No description provided for @statsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無已結束的活動或點名'**
+  String get statsEmpty;
+
+  /// No description provided for @statsFolderEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個章節尚無已結束的活動'**
+  String get statsFolderEmpty;
+
+  /// No description provided for @statsComputing.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程資料量較大，統計計算中'**
+  String get statsComputing;
+
+  /// No description provided for @statsComputingRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 秒後自動重新整理'**
+  String statsComputingRetry(int n);
+
+  /// No description provided for @statsRefreshNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'立即重新整理'**
+  String get statsRefreshNow;
+
+  /// No description provided for @exportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出與下載紀錄'**
+  String get exportTitle;
+
+  /// No description provided for @exportKind.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出類型'**
+  String get exportKind;
+
+  /// No description provided for @exportFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案格式'**
+  String get exportFormat;
+
+  /// No description provided for @exportKindGradeSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績總表'**
+  String get exportKindGradeSummary;
+
+  /// No description provided for @exportKindAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'出缺席'**
+  String get exportKindAttendance;
+
+  /// No description provided for @exportKindActivityResult.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答結果'**
+  String get exportKindActivityResult;
+
+  /// No description provided for @exportFormatCsv.
+  ///
+  /// In zh, this message translates to:
+  /// **'CSV'**
+  String get exportFormatCsv;
+
+  /// No description provided for @exportFormatXlsx.
+  ///
+  /// In zh, this message translates to:
+  /// **'Excel（xlsx）'**
+  String get exportFormatXlsx;
+
+  /// No description provided for @exportCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立匯出'**
+  String get exportCreate;
+
+  /// No description provided for @exportCreating.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立中'**
+  String get exportCreating;
+
+  /// No description provided for @exportCreated.
+  ///
+  /// In zh, this message translates to:
+  /// **'已建立匯出，完成後可從下載紀錄取回'**
+  String get exportCreated;
+
+  /// No description provided for @exportHistory.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載紀錄'**
+  String get exportHistory;
+
+  /// No description provided for @exportRetention.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出檔保留 {days} 天，過期請重新匯出'**
+  String exportRetention(int days);
+
+  /// No description provided for @exportEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無匯出紀錄'**
+  String get exportEmpty;
+
+  /// No description provided for @exportStatusQueued.
+  ///
+  /// In zh, this message translates to:
+  /// **'排隊中'**
+  String get exportStatusQueued;
+
+  /// No description provided for @exportStatusRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'產生中'**
+  String get exportStatusRunning;
+
+  /// No description provided for @exportStatusDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已完成'**
+  String get exportStatusDone;
+
+  /// No description provided for @exportStatusFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'失敗'**
+  String get exportStatusFailed;
+
+  /// No description provided for @exportStatusExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'已過期'**
+  String get exportStatusExpired;
+
+  /// No description provided for @exportRows.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 列'**
+  String exportRows(int n);
+
+  /// No description provided for @exportExpiresAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'保留至 {time}'**
+  String exportExpiresAt(String time);
+
+  /// No description provided for @exportFailedReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'失敗原因：{reason}'**
+  String exportFailedReason(String reason);
+
+  /// No description provided for @exportDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載'**
+  String get exportDownload;
+
+  /// No description provided for @exportDownloaded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下載'**
+  String get exportDownloaded;
+
   /// No description provided for @attSummaryEmpty.
   ///
   /// In zh, this message translates to:

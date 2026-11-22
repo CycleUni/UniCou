@@ -20,10 +20,12 @@ import '../../features/courses/course_list_page.dart';
 import '../../features/courses/course_settings_page.dart';
 import '../../features/courses/course_shell.dart';
 import '../../features/courses/join_course_page.dart';
+import '../../features/exports/exports_page.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
+import '../../features/stats/stats_tab.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
@@ -112,6 +114,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                                   ),
                                 ],
                               ),
+                            if (t.path == 'stats') ...[
+                              // T-GRD-03 reuses the attendance summary (also reachable from the attendance tab).
+                              GoRoute(
+                                path: 'attendance',
+                                builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
+                              ),
+                              GoRoute(
+                                path: 'exports',
+                                builder: (_, state) => ExportsPage(courseId: state.pathParameters['cid']!),
+                              ),
+                            ],
                             if (t.path == 'attendance') ...[
                               GoRoute(
                                 path: 'summary',
@@ -159,5 +172,6 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'attendance' => AttendanceTab(courseId: cid),
   'live' => LiveTab(courseId: cid),
   'activities' => ActivitiesTab(courseId: cid),
+  'stats' => StatsTab(courseId: cid),
   _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
 };

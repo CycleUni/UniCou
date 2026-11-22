@@ -7,6 +7,7 @@ import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/auth/login_page.dart';
 import 'package:unicou_app/features/live/live_tab.dart';
+import 'package:unicou_app/features/stats/stats_tab.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -35,7 +36,7 @@ void main() {
     expect(find.byType(LoginPage), findsOneWidget);
     c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u', role: GlobalRole.teacher, displayName: 'T'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('page:統計')), findsOneWidget);
+    expect(find.byType(StatsTab), findsOneWidget);
     // The course list under the course page (parent route) starts its request in the last frame.
     await tester.pump(const Duration(milliseconds: 1));
   });
@@ -49,9 +50,9 @@ void main() {
     expect(find.byType(LiveTab), findsOneWidget);
     await tester.tap(find.text('統計'));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('page:統計')), findsOneWidget);
+    expect(find.byType(StatsTab), findsOneWidget);
     expect(c.read(routerProvider).routerDelegate.currentConfiguration.uri.path, '/courses/c1/stats');
     expect(find.byType(NavigationBar), findsOneWidget);
-    expect(GoRouter.of(tester.element(find.byKey(const ValueKey('page:統計')))), isNotNull);
+    expect(GoRouter.of(tester.element(find.byType(StatsTab))), isNotNull);
   });
 }
