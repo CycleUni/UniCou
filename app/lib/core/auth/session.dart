@@ -51,6 +51,12 @@ class SessionService {
     while (true) {
       try {
         final res = await _api.dio.get<Map<String, dynamic>>('/me');
+        // Cookie web after a reload with a still-valid access cookie: no refresh happened, so the store has
+        // no expiry yet. Record that this run holds a session (the exact expiry is unknown; the cookie's
+        // Max-Age governs), so a later expired cookie is refreshed instead of surfacing as an error.
+        if (_store.clientKind == ClientKind.web && _store.accessExpiresAt == null) {
+          await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
+        }
         _auth.set(SignedIn.fromJson(res.data!));
         return;
       } on DioException catch (e) {

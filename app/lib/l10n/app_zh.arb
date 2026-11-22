@@ -2100,5 +2100,8 @@
   "v_courses_validation_meetingTimeFormat": "時間格式為 HH:MM",
   "v_courses_validation_meetingWeekday": "星期不正確",
   "v_courses_validation_meetingsOverlap": "與同一天的其他時段重疊",
-  "v_courses_validation_meetingsTooMany": "上課時段太多"
+  "v_courses_validation_meetingsTooMany": "上課時段太多",
+  "timetableShowDay": "顯示單日",
+  "timetableShowWeek": "顯示整週",
+  "timetableOpenCourse": "進入課程"
 }

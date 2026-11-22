@@ -6463,6 +6463,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'上課時段太多'**
   String get v_courses_validation_meetingsTooMany;
+
+  /// No description provided for @timetableShowDay.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示單日'**
+  String get timetableShowDay;
+
+  /// No description provided for @timetableShowWeek.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示整週'**
+  String get timetableShowWeek;
+
+  /// No description provided for @timetableOpenCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'進入課程'**
+  String get timetableOpenCourse;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

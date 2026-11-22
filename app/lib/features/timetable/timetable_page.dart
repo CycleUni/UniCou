@@ -46,7 +46,7 @@ List<int> timetableDays(List<TimetableEntry> entries) {
 }
 
 /// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own).
-/// Expanded and up: a week grid with a "now" line; below that a day picker and the day's list.
+/// Every size opens on the whole week (days as columns, a "now" line); compact can switch to a day list.
 class TimetablePage extends ConsumerStatefulWidget {
   const TimetablePage({super.key});
 
@@ -57,6 +57,9 @@ class TimetablePage extends ConsumerStatefulWidget {
 class _TimetablePageState extends ConsumerState<TimetablePage> {
   /// Day picked on compact; null = today.
   int? _day;
+
+  /// Compact only: the day list instead of the week (the week is the default everywhere).
+  bool _dayView = false;
   Timer? _minute;
 
   @override
@@ -81,8 +84,20 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch);
     final me = ref.watch(authStateProvider);
     final staffish = (me is SignedIn && me.canCreateCourses) || (courses.value?.any((c) => c.role.isStaff) ?? false);
+    final compact = !WindowSize.of(context).showsTwoPanes;
     return Scaffold(
-      appBar: AppBar(title: Text(l10n.timetableTitle)),
+      appBar: AppBar(
+        title: Text(l10n.timetableTitle),
+        actions: [
+          if (compact)
+            IconButton(
+              key: const ValueKey('timetable-toggle-view'),
+              tooltip: _dayView ? l10n.timetableShowWeek : l10n.timetableShowDay,
+              icon: Icon(_dayView ? Icons.calendar_view_week_outlined : Icons.view_agenda_outlined),
+              onPressed: () => setState(() => _dayView = !_dayView),
+            ),
+        ],
+      ),
       body: RefreshIndicator(
         onRefresh: () async {
           try {
@@ -107,7 +122,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
           data: (list) {
             final entries = timetableEntries(list);
-            if (WindowSize.of(context).showsTwoPanes) return _WeekGrid(entries: entries, now: now);
+            if (!compact || !_dayView) return _WeekGrid(entries: entries, now: now, compact: compact);
             final day = _day ?? backendWeekday(now);
             return _DayList(entries: entries, day: day, now: now, onDay: (d) => setState(() => _day = d));
           },
@@ -228,17 +243,20 @@ class _DayList extends StatelessWidget {
 
 /// Expanded and up: days as columns, hours as rows, a block per meeting and a line at "now" today.
 class _WeekGrid extends StatelessWidget {
-  const _WeekGrid({required this.entries, required this.now});
+  const _WeekGrid({required this.entries, required this.now, this.compact = false});
   final List<TimetableEntry> entries;
   final DateTime now;
 
-  static const hourHeight = 56.0;
-  static const gutter = 52.0;
+  /// Phone width: narrow columns, short day names, blocks show the title and open a details sheet.
+  final bool compact;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final hourHeight = compact ? 52.0 : 56.0;
+    final gutter = compact ? 34.0 : 52.0;
+    final side = compact ? 8.0 : 16.0;
     final days = timetableDays(entries);
     final first = entries.map((e) => e.meeting.startMinute).reduce((a, b) => a < b ? a : b);
     final last = entries.map((e) => e.meeting.endMinute).reduce((a, b) => a > b ? a : b);
@@ -254,21 +272,21 @@ class _WeekGrid extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 8),
           child: Row(
             children: [
-              const SizedBox(width: gutter),
+              SizedBox(width: gutter),
               for (final d in days)
                 Expanded(
                   child: Center(
                     child: Container(
                       key: ValueKey('timetable-head-$d'),
-                      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+                      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: 4),
                       decoration: d == today
                           ? BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(16))
                           : null,
                       child: Text(
-                        l10n.weekdayFull(weekdayLabel(l10n, d)),
+                        compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
                         style: theme.textTheme.titleSmall?.copyWith(color: d == today ? theme.colorScheme.onPrimary : null),
                       ),
                     ),
@@ -281,7 +299,7 @@ class _WeekGrid extends StatelessWidget {
         Expanded(
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: const EdgeInsets.fromLTRB(16, 12, 16, 24),
+            padding: EdgeInsets.fromLTRB(side, 12, side, 24),
             child: SizedBox(
               height: height,
               child: Row(
@@ -297,7 +315,7 @@ class _WeekGrid extends StatelessWidget {
                             top: (h - startHour) * hourHeight - 8,
                             left: 0,
                             child: Text(
-                              '${h.toString().padLeft(2, '0')}:00',
+                              compact ? h.toString().padLeft(2, '0') : '${h.toString().padLeft(2, '0')}:00',
                               style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
                             ),
                           ),
@@ -329,9 +347,9 @@ class _WeekGrid extends StatelessWidget {
                                   Positioned(
                                     top: y(dayEntries[i].meeting.startMinute),
                                     height: (dayEntries[i].meeting.endMinute - dayEntries[i].meeting.startMinute) / 60 * hourHeight,
-                                    left: c.maxWidth * lanes[i].lane / lanes[i].of + 2,
-                                    width: c.maxWidth / lanes[i].of - 4,
-                                    child: _Block(entry: dayEntries[i]),
+                                    left: c.maxWidth * lanes[i].lane / lanes[i].of + (compact ? 1 : 2),
+                                    width: c.maxWidth / lanes[i].of - (compact ? 2 : 4),
+                                    child: _Block(entry: dayEntries[i], compact: compact),
                                   ),
                                 if (d == today && nowMin >= startHour * 60 && nowMin <= endHour * 60)
                                   Positioned(
@@ -393,8 +411,48 @@ class _WeekGrid extends StatelessWidget {
 }
 
 class _Block extends StatelessWidget {
-  const _Block({required this.entry});
+  const _Block({required this.entry, this.compact = false});
   final TimetableEntry entry;
+  final bool compact;
+
+  /// Phone: the block is too small for time and room, so a tap shows them before opening the course.
+  Future<void> _details(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    // Above the bottom navigation, and as wide as the screen.
+    useRootNavigator: true,
+    builder: (sheet) {
+      final l10n = AppLocalizations.of(sheet);
+      final m = entry.meeting;
+      final location = m.location;
+      return SafeArea(
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          child: Column(
+            key: ValueKey('timetable-details-${entry.key}'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(entry.course.title, style: Theme.of(sheet).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text([l10n.weekdayFull(weekdayLabel(l10n, m.weekday)), _range(m)].join(' ')),
+              if (location != null && location.isNotEmpty) Text(location),
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const ValueKey('timetable-open-course'),
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  context.go(Routes.course(entry.course.id));
+                },
+                child: Text(l10n.timetableOpenCourse),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
 
   @override
   Widget build(BuildContext context) {
@@ -409,12 +467,14 @@ class _Block extends StatelessWidget {
       borderRadius: BorderRadius.circular(6),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: () => context.go(Routes.course(entry.course.id)),
+        onTap: compact ? () => _details(context) : () => context.go(Routes.course(entry.course.id)),
         child: Container(
           decoration: BoxDecoration(
-            border: Border(left: BorderSide(color: colors.accent, width: 3)),
+            border: Border(
+              left: BorderSide(color: colors.accent, width: compact ? 2 : 3),
+            ),
           ),
-          padding: const EdgeInsets.fromLTRB(6, 4, 4, 4),
+          padding: compact ? const EdgeInsets.fromLTRB(3, 2, 2, 2) : const EdgeInsets.fromLTRB(6, 4, 4, 4),
           // Short meetings show what fits; the rest is clipped rather than overflowing.
           child: ClipRect(
             child: OverflowBox(
@@ -426,12 +486,17 @@ class _Block extends StatelessWidget {
                 children: [
                   Text(
                     entry.course.title,
-                    maxLines: 2,
+                    maxLines: compact ? 4 : 2,
                     overflow: TextOverflow.ellipsis,
-                    style: theme.textTheme.labelMedium?.copyWith(color: colors.foreground, fontWeight: FontWeight.bold),
+                    style: (compact ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)?.copyWith(
+                      color: colors.foreground,
+                      fontWeight: FontWeight.bold,
+                    ),
                   ),
-                  Text(_range(m), style: style),
-                  if (location != null && location.isNotEmpty) Text(location, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                  if (!compact) ...[
+                    Text(_range(m), style: style),
+                    if (location != null && location.isNotEmpty) Text(location, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
+                  ],
                 ],
               ),
             ),

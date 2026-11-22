@@ -43,7 +43,12 @@ class RefreshInterceptor extends Interceptor {
     final res = err.response;
     final data = res?.data;
     final code = data is Map && data['error'] is Map ? (data['error'] as Map)['code'] : null;
-    final expired = res?.statusCode == 401 && code == 'auth.errTokenExpired';
+    // Cookie web: the browser drops `__Host-uc_at` the moment it expires (Max-Age = access TTL), so the API
+    // sees no token and answers `common.errUnauthorized`, not `auth.errTokenExpired`. Treat that as expiry
+    // too — but only once this run holds a session (accessExpiresAt set by sign-in / refresh), so a visitor
+    // who never signed in is not told their session ended.
+    final cookieExpired = code == 'common.errUnauthorized' && store.clientKind == ClientKind.web && store.accessExpiresAt != null;
+    final expired = res?.statusCode == 401 && (code == 'auth.errTokenExpired' || cookieExpired);
     if (!expired || err.requestOptions.extra[_retried] == true || err.requestOptions.path == '/auth/refresh') {
       return handler.next(err);
     }

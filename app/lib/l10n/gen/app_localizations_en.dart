@@ -3472,4 +3472,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_courses_validation_meetingsTooMany => 'Too many meeting times';
+
+  @override
+  String get timetableShowDay => 'Show one day';
+
+  @override
+  String get timetableShowWeek => 'Show the week';
+
+  @override
+  String get timetableOpenCourse => 'Open course';
 }

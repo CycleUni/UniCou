@@ -3466,6 +3466,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_courses_validation_meetingsTooMany => '上課時段太多';
+
+  @override
+  String get timetableShowDay => '顯示單日';
+
+  @override
+  String get timetableShowWeek => '顯示整週';
+
+  @override
+  String get timetableOpenCourse => '進入課程';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

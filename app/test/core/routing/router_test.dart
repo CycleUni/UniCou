@@ -107,6 +107,9 @@ void topLevelShellTests() {
       await tester.pumpAndSettle();
       expect(currentPath(c), '/timetable');
       expect(find.byType(TimetablePage), findsOneWidget);
+      // The week is the default; switch to the day view so there is state worth keeping.
+      await tester.tap(find.byKey(const ValueKey('timetable-toggle-view')));
+      await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('timetable-day-3')));
       await tester.pumpAndSettle();
       expect(find.text('10:00–12:00'), findsOneWidget);

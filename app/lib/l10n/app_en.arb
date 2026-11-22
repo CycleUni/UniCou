@@ -1061,5 +1061,8 @@
   "v_courses_validation_meetingTimeFormat": "Times are written HH:MM",
   "v_courses_validation_meetingWeekday": "Invalid day",
   "v_courses_validation_meetingsOverlap": "Overlaps another time on the same day",
-  "v_courses_validation_meetingsTooMany": "Too many meeting times"
+  "v_courses_validation_meetingsTooMany": "Too many meeting times",
+  "timetableShowDay": "Show one day",
+  "timetableShowWeek": "Show the week",
+  "timetableOpenCourse": "Open course"
 }

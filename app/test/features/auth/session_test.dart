@@ -52,6 +52,25 @@ void main() {
       final s = c.read(authStateProvider) as SignedIn;
       expect(s.role, GlobalRole.teacher);
       expect(s.displayName, '王老師');
+      // The run now holds a session, so a later dropped access cookie is refreshed (refresh interceptor).
+      expect(api.store.accessExpiresAt, isNotNull);
+    });
+
+    test('after a reload with a valid cookie, the cookie expiring later is refreshed, not shown as an error', () async {
+      var expired = false;
+      final api = FakeApi({
+        'GET /me': me,
+        'GET /me/home': (o) async =>
+            expired && o.extra['refreshRetried'] != true ? FakeResponse.error(401, 'common.errUnauthorized') : json({'ok': true}),
+        'POST /auth/refresh': (o) async => json({'access_expires_at': 99}),
+      }, store: WebTokenStore(sameOrigin: false, readCookieHints: () => ''));
+      final c = containerFor(api);
+      await c.read(sessionProvider).bootstrap();
+      expired = true;
+      final res = await api.client.dio.get<dynamic>('/me/home');
+      expect(res.data, {'ok': true});
+      expect(api.calls('POST', '/auth/refresh'), hasLength(1));
+      expect(c.read(authStateProvider), isA<SignedIn>());
     });
 
     test('expired access cookie: /me 401 → one refresh → /me again', () async {

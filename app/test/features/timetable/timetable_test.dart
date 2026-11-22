@@ -49,9 +49,29 @@ void main() {
     expect(timetableDays(weekend), [1, 2, 3, 4, 5, 6, 0]);
   });
 
-  testWidgets('compact: today is picked; its meetings in time order; other days by chip; tap opens the course', (tester) async {
+  testWidgets('compact: opens on the whole week; a block shows its details, then opens the course', (tester) async {
+    final c = await openTimetable(tester, [calculus, algebra]);
+    expect(find.byKey(const ValueKey('timetable-week')), findsOneWidget);
+    for (final d in [1, 2, 3, 4, 5]) {
+      expect(find.byKey(ValueKey('timetable-head-$d')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('timetable-block-c1-m1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timetable-block-c2-m3')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('timetable-block-c1-m1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('timetable-details-c1-m1')), findsOneWidget);
+    expect(find.text('週一 10:10–12:00'), findsOneWidget);
+    expect(find.text('R101'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('timetable-open-course')));
+    await pumpFrames(tester);
+    expect(currentPath(c), '/courses/c1/live');
+  });
+
+  testWidgets('compact day view: today is picked; its meetings in time order; other days by chip; tap opens the course', (tester) async {
     final c = await openTimetable(tester, [calculus, algebra]);
     expect(currentPath(c), '/timetable');
+    await tester.tap(find.byKey(const ValueKey('timetable-toggle-view')));
+    await tester.pumpAndSettle();
     expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('timetable-day-1'))).selected, isTrue);
     expect(find.text('週一'), findsOneWidget);
     final first = tester.getTopLeft(find.byKey(const ValueKey('timetable-item-c2-m3'))).dy;
