@@ -1372,4 +1372,181 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveDone => 'Done';
+
+  @override
+  String get tabAssignments => 'Assignments';
+
+  @override
+  String get uploadPickFile => 'Choose a file';
+
+  @override
+  String get uploadPickPhoto => 'Choose from photos';
+
+  @override
+  String get uploadTakePhoto => 'Take a photo';
+
+  @override
+  String get uploadPreparing => 'Preparing…';
+
+  @override
+  String uploadProgress(int pct) {
+    return 'Uploading $pct%';
+  }
+
+  @override
+  String get uploadDone => 'Uploaded';
+
+  @override
+  String get uploadCancelled => 'Upload cancelled';
+
+  @override
+  String get uploadCancel => 'Cancel upload';
+
+  @override
+  String get uploadRemove => 'Remove';
+
+  @override
+  String get uploadEmpty => 'The file is empty';
+
+  @override
+  String uploadTooLarge(String max) {
+    return 'The file is too large (limit $max)';
+  }
+
+  @override
+  String uploadMaxSize(String max) {
+    return 'Up to $max per file';
+  }
+
+  @override
+  String get uploadDownload => 'Download';
+
+  @override
+  String uploadSaved(String name) {
+    return 'Downloaded $name';
+  }
+
+  @override
+  String get hwNew => 'New assignment';
+
+  @override
+  String get hwEdit => 'Edit assignment';
+
+  @override
+  String get hwEmpty => 'No assignments yet. Use “New assignment” to create one.';
+
+  @override
+  String get hwStudentEmpty => 'No assignments';
+
+  @override
+  String get hwMissing => 'This assignment was not found; it may have been deleted';
+
+  @override
+  String get hwTitle => 'Title';
+
+  @override
+  String get hwBody => 'Description';
+
+  @override
+  String get hwHasDue => 'Set a deadline';
+
+  @override
+  String get hwDue => 'Deadline';
+
+  @override
+  String hwDueAt(String time) {
+    return 'Due $time';
+  }
+
+  @override
+  String get hwNoDue => 'No deadline';
+
+  @override
+  String get hwDueInPast => 'This deadline has passed; students will not be able to submit';
+
+  @override
+  String get hwAttachments => 'Attachments';
+
+  @override
+  String get hwAddAttachment => 'Add attachment';
+
+  @override
+  String hwAttachmentsHint(int n) {
+    return 'Up to $n files of any type';
+  }
+
+  @override
+  String get hwSaveDraft => 'Save draft';
+
+  @override
+  String get hwPublish => 'Publish';
+
+  @override
+  String get hwClose => 'Close submissions';
+
+  @override
+  String get hwCloseConfirm => 'Students will no longer be able to submit. Close submissions?';
+
+  @override
+  String get hwDeleteConfirm => 'Students will no longer see this assignment. Delete it?';
+
+  @override
+  String get hwStatusDraft => 'Draft';
+
+  @override
+  String get hwStatusPublished => 'Open';
+
+  @override
+  String get hwStatusClosed => 'Closed';
+
+  @override
+  String get hwSubmissions => 'Submissions';
+
+  @override
+  String hwSubmittedCount(int n, int total) {
+    return '$n of $total submitted';
+  }
+
+  @override
+  String get hwNoStudents => 'This course has no students yet';
+
+  @override
+  String get hwNotSubmitted => 'Not submitted';
+
+  @override
+  String get hwSubmitted => 'Submitted';
+
+  @override
+  String get hwMissed => 'Missed';
+
+  @override
+  String hwSubmittedAt(String time, int version) {
+    return 'Submitted $time (version $version)';
+  }
+
+  @override
+  String hwVersion(int version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get hwMySubmission => 'My submission';
+
+  @override
+  String get hwUpload => 'Upload';
+
+  @override
+  String get hwReupload => 'Upload again';
+
+  @override
+  String get hwReuploadHint => 'A new upload replaces the previous file; only the last one is kept';
+
+  @override
+  String get hwPastDue => 'The deadline has passed; uploads are closed';
+
+  @override
+  String get hwSubmitDone => 'Assignment submitted';
+
+  @override
+  String get hwSubmitRetry => 'Submit again';
 }

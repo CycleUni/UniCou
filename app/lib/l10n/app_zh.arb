@@ -677,5 +677,127 @@
       }
     }
   },
-  "liveDone": "完成"
+  "liveDone": "完成",
+  "tabAssignments": "作業",
+  "uploadPickFile": "選擇檔案",
+  "uploadPickPhoto": "從相簿選擇",
+  "uploadTakePhoto": "拍照",
+  "uploadPreparing": "準備上傳…",
+  "uploadProgress": "上傳中 {pct}%",
+  "uploadDone": "上傳完成",
+  "uploadCancelled": "已取消上傳",
+  "uploadCancel": "取消上傳",
+  "uploadRemove": "移除",
+  "uploadEmpty": "檔案是空的",
+  "uploadTooLarge": "檔案太大，單檔上限 {max}",
+  "uploadMaxSize": "單檔上限 {max}",
+  "uploadDownload": "下載",
+  "uploadSaved": "已下載 {name}",
+  "hwNew": "新增作業",
+  "hwEdit": "編輯作業",
+  "hwEmpty": "還沒有作業，按「新增作業」建立第一份",
+  "hwStudentEmpty": "目前沒有作業",
+  "hwMissing": "找不到這份作業，可能已被刪除",
+  "hwTitle": "作業名稱",
+  "hwBody": "說明",
+  "hwHasDue": "設定截止時間",
+  "hwDue": "截止時間",
+  "hwDueAt": "截止 {time}",
+  "hwNoDue": "無期限",
+  "hwDueInPast": "截止時間已過，學生將無法繳交",
+  "hwAttachments": "附件",
+  "hwAddAttachment": "加入附件",
+  "hwAttachmentsHint": "最多 {n} 個，任何格式",
+  "hwSaveDraft": "儲存草稿",
+  "hwPublish": "發布",
+  "hwClose": "關閉繳交",
+  "hwCloseConfirm": "關閉後學生就不能再繳交，確定關閉嗎？",
+  "hwDeleteConfirm": "刪除後學生將看不到這份作業，確定刪除嗎？",
+  "hwStatusDraft": "草稿",
+  "hwStatusPublished": "繳交中",
+  "hwStatusClosed": "已截止",
+  "hwSubmissions": "繳交狀況",
+  "hwSubmittedCount": "已繳 {n} / {total} 人",
+  "hwNoStudents": "課程還沒有學生",
+  "hwNotSubmitted": "未繳交",
+  "hwSubmitted": "已繳交",
+  "hwMissed": "逾期未繳",
+  "hwSubmittedAt": "{time} 繳交（第 {version} 版）",
+  "hwVersion": "第 {version} 版",
+  "hwMySubmission": "我的繳交",
+  "hwUpload": "上傳作業",
+  "hwReupload": "重新上傳",
+  "hwReuploadHint": "重新上傳會取代前一次的檔案，只保留最後一次",
+  "hwPastDue": "已超過繳交期限，無法再上傳",
+  "hwSubmitDone": "已繳交作業",
+  "hwSubmitRetry": "重新送出",
+  "@uploadProgress": {
+    "placeholders": {
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "@uploadTooLarge": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "@uploadMaxSize": {
+    "placeholders": {
+      "max": {
+        "type": "String"
+      }
+    }
+  },
+  "@uploadSaved": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "@hwDueAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "@hwAttachmentsHint": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@hwSubmittedCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@hwSubmittedAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      },
+      "version": {
+        "type": "int"
+      }
+    }
+  },
+  "@hwVersion": {
+    "placeholders": {
+      "version": {
+        "type": "int"
+      }
+    }
+  }
 }

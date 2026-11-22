@@ -26,6 +26,7 @@ final courseTabs = [
   CourseTab('live', Icons.bolt_outlined, (l) => l.tabLive),
   CourseTab('activities', Icons.quiz_outlined, (l) => l.tabActivities),
   CourseTab('attendance', Icons.how_to_reg_outlined, (l) => l.tabAttendance),
+  CourseTab('assignments', Icons.assignment_outlined, (l) => l.tabAssignments),
   CourseTab('roster', Icons.people_outline, (l) => l.tabRoster, staffOnly: true),
   CourseTab('stats', Icons.bar_chart_outlined, (l) => l.tabStats, staffOnly: true),
   CourseTab('settings', Icons.settings_outlined, (l) => l.tabSettings, staffOnly: true),

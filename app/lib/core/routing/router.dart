@@ -6,6 +6,8 @@ import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
 import '../../features/admin/admin_audit_page.dart';
 import '../../features/admin/admin_users_page.dart';
+import '../../features/assignments/assignment_editor_page.dart';
+import '../../features/assignments/assignments_tab.dart';
 import '../../features/attendance/attendance_code_page.dart';
 import '../../features/attendance/attendance_records_page.dart';
 import '../../features/attendance/attendance_summary_page.dart';
@@ -112,6 +114,26 @@ final routerProvider = Provider<GoRouter>((ref) {
                                   ),
                                 ],
                               ),
+                            if (t.path == 'assignments') ...[
+                              GoRoute(
+                                path: 'new',
+                                builder: (_, state) => AssignmentEditorPage(courseId: state.pathParameters['cid']!),
+                              ),
+                              GoRoute(
+                                path: ':hid',
+                                builder: (_, state) =>
+                                    AssignmentRoutePage(courseId: state.pathParameters['cid']!, assignmentId: state.pathParameters['hid']!),
+                                routes: [
+                                  GoRoute(
+                                    path: 'edit',
+                                    builder: (_, state) => AssignmentEditorPage(
+                                      courseId: state.pathParameters['cid']!,
+                                      assignmentId: state.pathParameters['hid']!,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             if (t.path == 'attendance') ...[
                               GoRoute(
                                 path: 'summary',
@@ -157,6 +179,7 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'settings' => CourseSettingsPage(courseId: cid),
   'roster' => RosterPage(courseId: cid),
   'attendance' => AttendanceTab(courseId: cid),
+  'assignments' => AssignmentsTab(courseId: cid),
   'live' => LiveTab(courseId: cid),
   'activities' => ActivitiesTab(courseId: cid),
   _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),

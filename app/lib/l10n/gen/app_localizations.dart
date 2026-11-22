@@ -2683,6 +2683,324 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'完成'**
   String get liveDone;
+
+  /// No description provided for @tabAssignments.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get tabAssignments;
+
+  /// No description provided for @uploadPickFile.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇檔案'**
+  String get uploadPickFile;
+
+  /// No description provided for @uploadPickPhoto.
+  ///
+  /// In zh, this message translates to:
+  /// **'從相簿選擇'**
+  String get uploadPickPhoto;
+
+  /// No description provided for @uploadTakePhoto.
+  ///
+  /// In zh, this message translates to:
+  /// **'拍照'**
+  String get uploadTakePhoto;
+
+  /// No description provided for @uploadPreparing.
+  ///
+  /// In zh, this message translates to:
+  /// **'準備上傳…'**
+  String get uploadPreparing;
+
+  /// No description provided for @uploadProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳中 {pct}%'**
+  String uploadProgress(int pct);
+
+  /// No description provided for @uploadDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳完成'**
+  String get uploadDone;
+
+  /// No description provided for @uploadCancelled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消上傳'**
+  String get uploadCancelled;
+
+  /// No description provided for @uploadCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消上傳'**
+  String get uploadCancel;
+
+  /// No description provided for @uploadRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get uploadRemove;
+
+  /// No description provided for @uploadEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案是空的'**
+  String get uploadEmpty;
+
+  /// No description provided for @uploadTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案太大，單檔上限 {max}'**
+  String uploadTooLarge(String max);
+
+  /// No description provided for @uploadMaxSize.
+  ///
+  /// In zh, this message translates to:
+  /// **'單檔上限 {max}'**
+  String uploadMaxSize(String max);
+
+  /// No description provided for @uploadDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載'**
+  String get uploadDownload;
+
+  /// No description provided for @uploadSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已下載 {name}'**
+  String uploadSaved(String name);
+
+  /// No description provided for @hwNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增作業'**
+  String get hwNew;
+
+  /// No description provided for @hwEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯作業'**
+  String get hwEdit;
+
+  /// No description provided for @hwEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有作業，按「新增作業」建立第一份'**
+  String get hwEmpty;
+
+  /// No description provided for @hwStudentEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有作業'**
+  String get hwStudentEmpty;
+
+  /// No description provided for @hwMissing.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到這份作業，可能已被刪除'**
+  String get hwMissing;
+
+  /// No description provided for @hwTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業名稱'**
+  String get hwTitle;
+
+  /// No description provided for @hwBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明'**
+  String get hwBody;
+
+  /// No description provided for @hwHasDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定截止時間'**
+  String get hwHasDue;
+
+  /// No description provided for @hwDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'截止時間'**
+  String get hwDue;
+
+  /// No description provided for @hwDueAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'截止 {time}'**
+  String hwDueAt(String time);
+
+  /// No description provided for @hwNoDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'無期限'**
+  String get hwNoDue;
+
+  /// No description provided for @hwDueInPast.
+  ///
+  /// In zh, this message translates to:
+  /// **'截止時間已過，學生將無法繳交'**
+  String get hwDueInPast;
+
+  /// No description provided for @hwAttachments.
+  ///
+  /// In zh, this message translates to:
+  /// **'附件'**
+  String get hwAttachments;
+
+  /// No description provided for @hwAddAttachment.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入附件'**
+  String get hwAddAttachment;
+
+  /// No description provided for @hwAttachmentsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {n} 個，任何格式'**
+  String hwAttachmentsHint(int n);
+
+  /// No description provided for @hwSaveDraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存草稿'**
+  String get hwSaveDraft;
+
+  /// No description provided for @hwPublish.
+  ///
+  /// In zh, this message translates to:
+  /// **'發布'**
+  String get hwPublish;
+
+  /// No description provided for @hwClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉繳交'**
+  String get hwClose;
+
+  /// No description provided for @hwCloseConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉後學生就不能再繳交，確定關閉嗎？'**
+  String get hwCloseConfirm;
+
+  /// No description provided for @hwDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後學生將看不到這份作業，確定刪除嗎？'**
+  String get hwDeleteConfirm;
+
+  /// No description provided for @hwStatusDraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'草稿'**
+  String get hwStatusDraft;
+
+  /// No description provided for @hwStatusPublished.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交中'**
+  String get hwStatusPublished;
+
+  /// No description provided for @hwStatusClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已截止'**
+  String get hwStatusClosed;
+
+  /// No description provided for @hwSubmissions.
+  ///
+  /// In zh, this message translates to:
+  /// **'繳交狀況'**
+  String get hwSubmissions;
+
+  /// No description provided for @hwSubmittedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已繳 {n} / {total} 人'**
+  String hwSubmittedCount(int n, int total);
+
+  /// No description provided for @hwNoStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程還沒有學生'**
+  String get hwNoStudents;
+
+  /// No description provided for @hwNotSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'未繳交'**
+  String get hwNotSubmitted;
+
+  /// No description provided for @hwSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已繳交'**
+  String get hwSubmitted;
+
+  /// No description provided for @hwMissed.
+  ///
+  /// In zh, this message translates to:
+  /// **'逾期未繳'**
+  String get hwMissed;
+
+  /// No description provided for @hwSubmittedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{time} 繳交（第 {version} 版）'**
+  String hwSubmittedAt(String time, int version);
+
+  /// No description provided for @hwVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {version} 版'**
+  String hwVersion(int version);
+
+  /// No description provided for @hwMySubmission.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的繳交'**
+  String get hwMySubmission;
+
+  /// No description provided for @hwUpload.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳作業'**
+  String get hwUpload;
+
+  /// No description provided for @hwReupload.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新上傳'**
+  String get hwReupload;
+
+  /// No description provided for @hwReuploadHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新上傳會取代前一次的檔案，只保留最後一次'**
+  String get hwReuploadHint;
+
+  /// No description provided for @hwPastDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'已超過繳交期限，無法再上傳'**
+  String get hwPastDue;
+
+  /// No description provided for @hwSubmitDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已繳交作業'**
+  String get hwSubmitDone;
+
+  /// No description provided for @hwSubmitRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新送出'**
+  String get hwSubmitRetry;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
