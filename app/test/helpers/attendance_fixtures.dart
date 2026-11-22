@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'course_fixtures.dart';
 import 'fake_api.dart';
 
@@ -71,4 +73,67 @@ Routes attendanceRoutes({
   'GET /courses/c1/attendance': (o) async => json({'results': history, 'next_cursor': null}),
   'GET /attendance/a1/records': (o) async =>
       json({'results': records, 'next_cursor': null, 'phase': 'open', 'counts': null, 'source': 'live'}),
+};
+
+/// `attendance_schedules` row (T-ATT-09).
+Map<String, dynamic> scheduleJson({
+  String id = 'sc1',
+  String mode = 'quick',
+  List<int> weekdays = const [2],
+  int scheduled = 10,
+  int started = 2,
+  int cancelled = 0,
+  int? nextOpenAt,
+}) => {
+  'id': id,
+  'course_id': 'c1',
+  'mode': mode,
+  'start_date': '2026-09-01',
+  'end_date': '2027-01-10',
+  'weekdays': weekdays,
+  'time_of_day': '08:10',
+  'timezone': 'Asia/Taipei',
+  'on_time_min': 3,
+  'late_min': 5,
+  'record_late': true,
+  'radius_m': 100,
+  'center': mode == 'gps' ? {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10} : null,
+  'sessions': {'scheduled': scheduled, 'started': started, 'cancelled': cancelled},
+  'next_open_at': nextOpenAt,
+  'created_at': _now,
+};
+
+/// One `GET /attendance/{id}/locations` row; [north]/[east] are metres from the centre (25.0, 121.5).
+Map<String, dynamic> pinJson(
+  String uid, {
+  double north = 0,
+  double east = 0,
+  String gps = 'none',
+  String status = 'on_time',
+  int rev = 1,
+  double? distance,
+  int seat = 1,
+}) => {
+  'user_id': uid,
+  'display_name': '學生$uid',
+  'student_no': 'B$uid',
+  'seat_no': seat,
+  'status': status,
+  'checked_in_at': _now,
+  'lat': 25.0 + north / 110574,
+  'lng': 121.5 + east / (111320 * 0.9063077870366499),
+  'accuracy_m': 10,
+  'distance_m': distance ?? math.sqrt(north * north + east * east),
+  'gps_flag': gps,
+  'rev': rev,
+};
+
+Map<String, dynamic> locationsJson(List<Map<String, dynamic>> pins, {bool purged = false, int radius = 100}) => {
+  'attendance_id': 'a1',
+  'mode': 'gps',
+  'phase': 'closed',
+  'radius_m': radius,
+  'center': {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10},
+  'purged': purged,
+  'results': pins,
 };

@@ -10,8 +10,11 @@ import '../../features/assignments/assignment_editor_page.dart';
 import '../../features/assignments/assignments_tab.dart';
 import '../../features/attendance/attendance_code_page.dart';
 import '../../features/attendance/attendance_records_page.dart';
+import '../../features/attendance/attendance_schedules_page.dart';
 import '../../features/attendance/attendance_summary_page.dart';
 import '../../features/attendance/attendance_tab.dart';
+import '../../features/attendance/gps_map_page.dart';
+import '../../features/attendance/my_attendance_page.dart';
 import '../../features/auth/account_page.dart';
 import '../../features/auth/activate_page.dart';
 import '../../features/auth/login_page.dart';
@@ -153,12 +156,26 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
                               ),
                               GoRoute(
+                                path: 'schedules',
+                                builder: (_, state) => AttendanceSchedulesPage(courseId: state.pathParameters['cid']!),
+                              ),
+                              GoRoute(
+                                path: 'mine',
+                                builder: (_, state) => MyAttendancePage(courseId: state.pathParameters['cid']!),
+                              ),
+                              GoRoute(
                                 path: ':atid',
                                 builder: (_, state) => AttendanceRecordsPage(
                                   courseId: state.pathParameters['cid']!,
                                   attendanceId: state.pathParameters['atid']!,
+                                  mode: state.uri.queryParameters['mode'],
                                 ),
                                 routes: [
+                                  GoRoute(
+                                    path: 'map',
+                                    builder: (_, state) =>
+                                        GpsMapPage(courseId: state.pathParameters['cid']!, attendanceId: state.pathParameters['atid']!),
+                                  ),
                                   // Full screen for the projector: above the course shell.
                                   GoRoute(
                                     path: 'code',

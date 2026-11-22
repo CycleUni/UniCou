@@ -88,6 +88,16 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                   label: Text(l10n.attStart),
                 ),
                 OutlinedButton.icon(
+                  key: const ValueKey('attendance-schedules'),
+                  onPressed: () async {
+                    await context.push('/courses/${widget.courseId}/attendance/schedules');
+                    // New or cancelled scheduled sheets show up in the history.
+                    if (mounted) await _history.reload();
+                  },
+                  icon: const Icon(Icons.event_repeat_outlined),
+                  label: Text(l10n.attSchedules),
+                ),
+                OutlinedButton.icon(
                   key: const ValueKey('attendance-summary'),
                   onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
                   icon: const Icon(Icons.table_chart_outlined),
@@ -106,10 +116,17 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                 leading: Icon(s.mode == 'gps' ? Icons.location_on_outlined : (s.mode == 'manual' ? Icons.edit_note : Icons.bolt)),
                 title: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
                 subtitle: Text(
-                  [dateTime(s.openedAt ?? s.createdAt), attModeLabel(l10n, s.mode), attPhaseLabel(l10n, s.status)].join(' · '),
+                  [
+                    if (s.status == 'scheduled' && s.scheduledOpenAt != null)
+                      l10n.attScheduledFor(dateTime(s.scheduledOpenAt!))
+                    else
+                      dateTime(s.openedAt ?? s.createdAt),
+                    attModeLabel(l10n, s.mode),
+                    attPhaseLabel(l10n, s.status),
+                  ].join(' · '),
                 ),
                 trailing: s.recordCount == null ? null : Text(l10n.attRecordCount(s.recordCount!)),
-                onTap: () => context.push('/courses/${widget.courseId}/attendance/${s.id}'),
+                onTap: () => context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}'),
               ),
             ),
           ),
@@ -214,6 +231,13 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                         onPressed: _closing ? null : _close,
                         icon: const Icon(Icons.stop_circle_outlined),
                         label: Text(l10n.attClose),
+                      ),
+                    if (s.mode == 'gps')
+                      OutlinedButton.icon(
+                        key: const ValueKey('live-gps-map'),
+                        onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
+                        icon: const Icon(Icons.map_outlined),
+                        label: Text(l10n.gpsMap),
                       ),
                     if (s.isOpen && s.codeRequired)
                       OutlinedButton.icon(

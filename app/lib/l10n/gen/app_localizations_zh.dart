@@ -1697,6 +1697,196 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwSubmitRetry => '重新送出';
+
+  @override
+  String get attSchedules => '排程點名';
+
+  @override
+  String get attSchedulesEmpty => '還沒有排程點名';
+
+  @override
+  String get attSchedulesHint => '依每週固定時間自動開放點名，不需要在場操作。';
+
+  @override
+  String get attScheduleNew => '新增排程';
+
+  @override
+  String get attScheduleCreate => '建立排程';
+
+  @override
+  String get attScheduleStartDate => '開始日期';
+
+  @override
+  String get attScheduleEndDate => '結束日期';
+
+  @override
+  String get attScheduleWeekdays => '每週';
+
+  @override
+  String get attScheduleTime => '開放時間';
+
+  @override
+  String get attScheduleTimezoneNote => '時間以台灣時間（Asia/Taipei）計算；已經過去的時間不會建立。';
+
+  @override
+  String get attScheduleGpsHint => '以你現在的位置作為每一次點名的中心點，請在上課地點建立。';
+
+  @override
+  String attSchedulePreview(int n) {
+    return '將建立 $n 張點名單';
+  }
+
+  @override
+  String attScheduleTooMany(int max) {
+    return '一次最多 $max 張，請縮短日期範圍或減少星期';
+  }
+
+  @override
+  String get attScheduleNoDays => '日期範圍內沒有符合的日子';
+
+  @override
+  String attScheduleRangeTooLong(int days) {
+    return '日期範圍最長 $days 天';
+  }
+
+  @override
+  String attScheduleCreated(int n) {
+    return '已建立 $n 張排程點名單';
+  }
+
+  @override
+  String attScheduleWindow(int onTime, int late) {
+    return '準時 $onTime 分鐘、遲到 $late 分鐘';
+  }
+
+  @override
+  String attScheduleCounts(int scheduled, int started, int cancelled) {
+    return '待開放 $scheduled · 已開放 $started · 已取消 $cancelled';
+  }
+
+  @override
+  String attScheduleNext(String time) {
+    return '下次開放 $time';
+  }
+
+  @override
+  String get attScheduleDelete => '刪除排程';
+
+  @override
+  String get attScheduleDeleteConfirm => '尚未開放的點名單會一併取消，已開放或已結束的不受影響。確定刪除嗎？';
+
+  @override
+  String attScheduleDeleted(int n) {
+    return '已刪除排程，取消 $n 張未開放的點名單';
+  }
+
+  @override
+  String attScheduledFor(String time) {
+    return '預定 $time 開放';
+  }
+
+  @override
+  String get attWeekday0 => '日';
+
+  @override
+  String get attWeekday1 => '一';
+
+  @override
+  String get attWeekday2 => '二';
+
+  @override
+  String get attWeekday3 => '三';
+
+  @override
+  String get attWeekday4 => '四';
+
+  @override
+  String get attWeekday5 => '五';
+
+  @override
+  String get attWeekday6 => '六';
+
+  @override
+  String get gpsMap => 'GPS 地圖核對';
+
+  @override
+  String gpsMapSummary(int radius, int n) {
+    return '半徑 $radius 公尺 · $n 筆定位';
+  }
+
+  @override
+  String get gpsMapHint => '北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。';
+
+  @override
+  String get gpsMapNoPins => '還沒有附定位的簽到';
+
+  @override
+  String get gpsMapPurged => '定位資料已超過保留期限，已清除';
+
+  @override
+  String get gpsMapNoCenter => '這張點名單沒有中心點，無法顯示地圖';
+
+  @override
+  String get gpsMapInside => '範圍內';
+
+  @override
+  String gpsMapDistance(int n) {
+    return '距中心 $n 公尺';
+  }
+
+  @override
+  String gpsMapAccuracy(int n) {
+    return '精度 ±$n 公尺';
+  }
+
+  @override
+  String get gpsMapMarkAbsent => '改為未到';
+
+  @override
+  String gpsMapOffChart(int n) {
+    return '在圖外（$n 公尺）';
+  }
+
+  @override
+  String get myAttendance => '我的出缺席';
+
+  @override
+  String get myAttendanceEmpty => '還沒有已結束的點名';
+
+  @override
+  String myAttendanceRate(String rate) {
+    return '出席率 $rate';
+  }
+
+  @override
+  String get myNotOnRoster => '當時不在名單上';
+
+  @override
+  String get myHistoryDisabled => '教師已關閉這門課的個人紀錄查詢';
+
+  @override
+  String get myStats => '我的統計';
+
+  @override
+  String get myStatsEmpty => '還沒有已結束的點名或活動';
+
+  @override
+  String myStatsAnsweredOf(int answered, int total) {
+    return '已作答 $answered / $total 題';
+  }
+
+  @override
+  String myStatsCorrectOf(int n) {
+    return '答對 $n 題（有標準答案的題目）';
+  }
+
+  @override
+  String myStatsAttendedOf(int n, int attended) {
+    return '$n 次點名中出席 $attended 次';
+  }
+
+  @override
+  String get myStatsByFolder => '各章節';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

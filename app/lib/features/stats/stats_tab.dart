@@ -6,12 +6,13 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
+import 'my_stats_view.dart';
 import 'stats_controller.dart';
 import 'stats_models.dart';
 import 'stats_repository.dart';
 import 'stats_table.dart';
 
-/// Course "stats" tab (staff, T-GRD-01～04): grade summary, per-student and per-chapter answering, links
+/// Course "stats" tab: for students their own statistics (S-GRD-01); for staff (T-GRD-01～04): grade summary, per-student and per-chapter answering, links
 /// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06).
 class StatsTab extends ConsumerWidget {
   const StatsTab({super.key, required this.courseId});
@@ -25,7 +26,8 @@ class StatsTab extends ConsumerWidget {
     return Material(
       child: switch (role) {
         null => const Center(child: CircularProgressIndicator()),
-        final r when !r.isStaff => EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly),
+        // S-GRD-01: students read their own numbers here.
+        final r when !r.isStaff => MyStatsView(courseId: courseId),
         _ => DefaultTabController(
           length: 3,
           child: Column(

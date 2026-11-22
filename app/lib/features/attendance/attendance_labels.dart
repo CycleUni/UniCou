@@ -51,3 +51,23 @@ String dateTime(int ms) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
 }
+
+/// 0 = Sunday … 6 = Saturday (the backend's numbering).
+String weekdayLabel(AppLocalizations l, int d) => switch (d) {
+  0 => l.attWeekday0,
+  1 => l.attWeekday1,
+  2 => l.attWeekday2,
+  3 => l.attWeekday3,
+  4 => l.attWeekday4,
+  5 => l.attWeekday5,
+  _ => l.attWeekday6,
+};
+
+/// Monday-first display order of the 0 = Sunday weekday numbers.
+const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
+
+/// `YYYY-MM-DD` of a local date.
+String isoDate(DateTime d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year}-${two(d.month)}-${two(d.day)}';
+}

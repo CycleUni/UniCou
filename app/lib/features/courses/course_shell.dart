@@ -28,7 +28,8 @@ final courseTabs = [
   CourseTab('attendance', Icons.how_to_reg_outlined, (l) => l.tabAttendance),
   CourseTab('assignments', Icons.assignment_outlined, (l) => l.tabAssignments),
   CourseTab('roster', Icons.people_outline, (l) => l.tabRoster, staffOnly: true),
-  CourseTab('stats', Icons.bar_chart_outlined, (l) => l.tabStats, staffOnly: true),
+  // Students see their own statistics here (S-GRD-01).
+  CourseTab('stats', Icons.bar_chart_outlined, (l) => l.tabStats),
   CourseTab('settings', Icons.settings_outlined, (l) => l.tabSettings, staffOnly: true),
 ];
 

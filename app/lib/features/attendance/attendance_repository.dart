@@ -130,4 +130,80 @@ class AttendanceRepository {
   });
 }
 
+/// T-ATT-09 schedule input. [weekdays] use 0 = Sunday … 6 = Saturday; dates are `YYYY-MM-DD`.
+class ScheduleInput {
+  const ScheduleInput({
+    required this.mode,
+    required this.startDate,
+    required this.endDate,
+    required this.weekdays,
+    required this.timeOfDay,
+    required this.onTimeMin,
+    required this.lateMin,
+    this.recordLate = true,
+    this.radiusM,
+    this.center,
+  });
+
+  final String mode;
+  final String startDate;
+  final String endDate;
+  final List<int> weekdays;
+  final String timeOfDay;
+  final int onTimeMin;
+  final int lateMin;
+  final bool recordLate;
+  final int? radiusM;
+  final GeoPoint? center;
+
+  /// The time zone is left to the backend default (Asia/Taipei, the deployment's only zone).
+  Map<String, Object?> toJson() => {
+    'mode': mode,
+    'start_date': startDate,
+    'end_date': endDate,
+    'weekdays': weekdays,
+    'time_of_day': timeOfDay,
+    'on_time_min': onTimeMin,
+    'late_min': lateMin,
+    'record_late': recordLate,
+    'radius_m': ?radiusM,
+    'center': ?center?.toJson(),
+  };
+}
+
+/// Scheduled attendance (T-ATT-09), GPS map review (T-ATT-08) and the student's own history (S-ATT-03).
+extension AttendanceExtras on AttendanceRepository {
+  Future<List<AttendanceSchedule>> schedules(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/attendance-schedules');
+    return [for (final r in res.data!['results'] as List<dynamic>) AttendanceSchedule.fromJson(Map<String, dynamic>.from(r as Map))];
+  });
+
+  Future<AttendanceSchedule> createSchedule(String cid, ScheduleInput input) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/attendance-schedules', data: input.toJson());
+    return AttendanceSchedule.fromJson(res.data!);
+  });
+
+  /// Cancels the schedule's sheets that have not opened yet; returns how many.
+  Future<int> deleteSchedule(String sid) => apiCall(() async {
+    final res = await _api.dio.delete<Map<String, dynamic>>('/attendance-schedules/$sid');
+    return (res.data?['cancelled'] as num?)?.toInt() ?? 0;
+  });
+
+  Future<SheetLocations> locations(String atid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/attendance/$atid/locations');
+    return SheetLocations.fromJson(res.data!);
+  });
+
+  /// S-ATT-03; 403 `courses.errHistoryDisabled` when the course turned student history off (D-19).
+  Future<MyAttendance> myAttendance(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/me/attendance');
+    return MyAttendance.fromJson(res.data!);
+  });
+}
+
 final attendanceRepositoryProvider = Provider<AttendanceRepository>((ref) => AttendanceRepository(ref.watch(apiClientProvider)));
+
+final myAttendanceProvider = FutureProvider.autoDispose.family<MyAttendance, String>(
+  (ref, cid) => ref.watch(attendanceRepositoryProvider).myAttendance(cid),
+  retry: noRetry,
+);
