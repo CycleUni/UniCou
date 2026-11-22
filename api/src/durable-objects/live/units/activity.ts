@@ -9,7 +9,7 @@ import type { FlushRow, UnitAdapter } from './adapter';
 export interface ActivityConfig {
   course_id: string;
   title: string;
-  kind: 'question' | 'quick';
+  kind: 'question' | 'quick' | 'set';
   anonymous: boolean;
   allow_revise: boolean;
   revealed: boolean;
