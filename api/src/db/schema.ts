@@ -469,6 +469,38 @@ export const assignmentSubmissions = sqliteTable(
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
 
+// ── 公告與推播（M5-B10）──────────────────────────────────
+export const announcements = sqliteTable('announcements', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  authorId: text('author_id').notNull(),
+  rev: integer('rev').notNull().default(0),
+  publishedAt: integer('published_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+export const announcementReads = sqliteTable(
+  'announcement_reads',
+  {
+    announcementId: text('announcement_id').notNull(),
+    userId: text('user_id').notNull(),
+    readAt: integer('read_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.announcementId, t.userId] })],
+);
+
+export const deviceTokens = sqliteTable('device_tokens', {
+  token: text('token').primaryKey(),
+  userId: text('user_id').notNull(),
+  platform: text('platform', { enum: ['ios', 'android'] }).notNull(),
+  appVersion: text('app_version'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
 export const allTables = {
   exportJobs,
   files,
@@ -494,4 +526,7 @@ export const allTables = {
   attendanceSchedules,
   attendanceSessions,
   attendanceRecords,
+  announcements,
+  announcementReads,
+  deviceTokens,
 };

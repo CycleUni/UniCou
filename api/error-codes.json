@@ -6,6 +6,10 @@
       "status": 409
     },
     {
+      "code": "announce.errFileInvalid",
+      "status": 400
+    },
+    {
       "code": "attendance.errAnotherOpen",
       "status": 409
     },

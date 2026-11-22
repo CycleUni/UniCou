@@ -15,6 +15,7 @@ import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditStmt, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
+import { enqueuePush } from '../notify/push';
 import { bumpStatsRevStmt } from '../roster/members';
 
 export const LIVE_STATUSES = ['open', 'closing', 'flushing', 'flush_failed'] as const;
@@ -220,6 +221,7 @@ export async function openAttendance(
       classSessionId,
     }),
   );
+  await enqueuePush(env, { event: 'attendance', course_id: row.course_id, ref_id: id }); // D-18
   return toAttendanceJson(await mustGet(env, id));
 }
 

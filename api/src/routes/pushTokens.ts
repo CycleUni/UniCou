@@ -1,0 +1,31 @@
+/** /api/v1/me/push-tokens/{token} (SDD §9.2 帳號; C-FBK-01). Native apps only; Web has no push (A-15). */
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { noBody, validate } from '../middleware/validate';
+import { registerDeviceToken, unregisterDeviceToken } from '../services/notify/deviceTokens';
+
+/** FCM registration tokens: URL-safe characters plus ':' (path segment, so no '/'). */
+const tokenParam = z.object({
+  token: z.string().regex(/^[A-Za-z0-9_:.-]{20,4096}$/, 'push.validation.tokenInvalid'),
+});
+const registerBody = z.object({
+  platform: z.enum(['ios', 'android'], 'push.validation.platformInvalid'),
+  app_version: z.string().trim().min(1).max(40, 'push.validation.appVersionInvalid').optional(),
+});
+
+export const pushTokenRoutes = new Hono<AppEnv>()
+  .put(
+    '/:token',
+    requireAuth(),
+    validate('param', tokenParam),
+    platformRateLimit('push-tokens', '10/min'),
+    validate('json', registerBody),
+    async (c) => c.json(await registerDeviceToken(c.env, getAuth(c).userId, c.req.valid('param').token, c.req.valid('json'))),
+  )
+  .delete('/:token', requireAuth(), validate('param', tokenParam), platformRateLimit('push-tokens', '10/min'), noBody(), async (c) => {
+    await unregisterDeviceToken(c.env, getAuth(c).userId, c.req.valid('param').token);
+    return c.body(null, 204);
+  });

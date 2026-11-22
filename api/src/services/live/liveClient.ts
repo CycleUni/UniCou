@@ -23,3 +23,13 @@ export async function notifyRosterChanged(env: Env, courseId: string): Promise<v
     console.warn(JSON.stringify({ level: 'warn', msg: 'live.roster_notify_failed', course_id: courseId, err: String(e) }));
   }
 }
+
+/** Users connected to the course's live socket (push online-exclusion, SDD §14.2). Errors → empty set. */
+export async function onlineUserIds(env: Env, courseId: string): Promise<Set<string>> {
+  try {
+    return new Set(unwrap(await liveStub(env, courseId).onlineUsers()));
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'live.online_query_failed', course_id: courseId, err: String(e) }));
+    return new Set();
+  }
+}
