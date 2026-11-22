@@ -4441,6 +4441,420 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'對學生隱藏'**
   String get courseHiddenFromStudents;
+
+  /// No description provided for @actTypeImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片題'**
+  String get actTypeImage;
+
+  /// No description provided for @actKindQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'單題'**
+  String get actKindQuestion;
+
+  /// No description provided for @actKindSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'題組'**
+  String get actKindSet;
+
+  /// No description provided for @actSetCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'題組 · {n} 題'**
+  String actSetCount(int n);
+
+  /// No description provided for @actItemNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 題'**
+  String actItemNo(int n);
+
+  /// No description provided for @actAddItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增小題'**
+  String get actAddItem;
+
+  /// No description provided for @actRemoveItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除小題'**
+  String get actRemoveItem;
+
+  /// No description provided for @actQuickShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'快問快答'**
+  String get actQuickShort;
+
+  /// No description provided for @actGroupShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'分組'**
+  String get actGroupShort;
+
+  /// No description provided for @actGroupMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'分組作答'**
+  String get actGroupMode;
+
+  /// No description provided for @actGroupModeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每組一份答案，以播放當下的分組為準；組員都看得到組內答案'**
+  String get actGroupModeHint;
+
+  /// No description provided for @actRequireImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'需上傳圖片'**
+  String get actRequireImage;
+
+  /// No description provided for @actRequireImageHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生以照片或圖片作答，可附文字說明'**
+  String get actRequireImageHint;
+
+  /// No description provided for @actImageAnswerHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生上傳一張圖片作答，可附文字說明'**
+  String get actImageAnswerHint;
+
+  /// No description provided for @actAddImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入圖片'**
+  String get actAddImage;
+
+  /// No description provided for @actPromptImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目圖片'**
+  String get actPromptImage;
+
+  /// No description provided for @actOptionImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項圖片'**
+  String get actOptionImage;
+
+  /// No description provided for @actRemoveImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除圖片'**
+  String get actRemoveImage;
+
+  /// No description provided for @liveQuickTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'快問快答'**
+  String get liveQuickTitle;
+
+  /// No description provided for @liveQuickHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇題型後立即開始作答，題目請口頭說明'**
+  String get liveQuickHint;
+
+  /// No description provided for @liveQuickChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'{type}（A–D）'**
+  String liveQuickChoice(String type);
+
+  /// No description provided for @liveAnsweredGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答 {n} 組'**
+  String liveAnsweredGroups(int n);
+
+  /// No description provided for @liveAnsweredGroupsOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答 {n} / {total} 組'**
+  String liveAnsweredGroupsOf(int n, int total);
+
+  /// No description provided for @liveNoGroupName.
+  ///
+  /// In zh, this message translates to:
+  /// **'未分組'**
+  String get liveNoGroupName;
+
+  /// No description provided for @liveImageRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片作答'**
+  String get liveImageRequired;
+
+  /// No description provided for @liveUploadImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳圖片作答'**
+  String get liveUploadImage;
+
+  /// No description provided for @liveImageNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字說明（選填）'**
+  String get liveImageNote;
+
+  /// No description provided for @liveSubmitSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出全部答案'**
+  String get liveSubmitSet;
+
+  /// No description provided for @liveMyGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的組別：{name}'**
+  String liveMyGroup(String name);
+
+  /// No description provided for @liveGroupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'組內任一人送出即代表全組作答'**
+  String get liveGroupHint;
+
+  /// No description provided for @liveAnsweredByGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'組員已替全組作答'**
+  String get liveAnsweredByGroup;
+
+  /// No description provided for @liveReview.
+  ///
+  /// In zh, this message translates to:
+  /// **'檢討'**
+  String get liveReview;
+
+  /// No description provided for @liveExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出結果'**
+  String get liveExport;
+
+  /// No description provided for @liveExportDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載'**
+  String get liveExportDownload;
+
+  /// No description provided for @liveReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除紀錄'**
+  String get liveReset;
+
+  /// No description provided for @liveResetConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'清除後這題回到可播放狀態，重新開始新的一輪作答；先前的紀錄仍可在檢討頁查看。確定清除嗎？'**
+  String get liveResetConfirm;
+
+  /// No description provided for @liveResetDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已清除紀錄，可以重新播放'**
+  String get liveResetDone;
+
+  /// No description provided for @liveRunNo.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 輪'**
+  String liveRunNo(int n);
+
+  /// No description provided for @liveCloseDialog.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉'**
+  String get liveCloseDialog;
+
+  /// No description provided for @reviewScoreDistribution.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對題數分布'**
+  String get reviewScoreDistribution;
+
+  /// No description provided for @reviewCorrectItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {n} / {total}'**
+  String reviewCorrectItems(int n, int total);
+
+  /// No description provided for @reviewAnsweredItems.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答 {n} / {total} 題'**
+  String reviewAnsweredItems(int n, int total);
+
+  /// No description provided for @reviewPeople.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人'**
+  String reviewPeople(int n);
+
+  /// No description provided for @reviewGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 組'**
+  String reviewGroups(int n);
+
+  /// No description provided for @reviewNotAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'未作答'**
+  String get reviewNotAnswered;
+
+  /// No description provided for @reviewByStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生作答情形'**
+  String get reviewByStudent;
+
+  /// No description provided for @reviewByGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'各組作答情形'**
+  String get reviewByGroup;
+
+  /// No description provided for @reviewAnonymous.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名題目不列出作答者'**
+  String get reviewAnonymous;
+
+  /// No description provided for @drawTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤'**
+  String get drawTitle;
+
+  /// No description provided for @drawScope.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤範圍'**
+  String get drawScope;
+
+  /// No description provided for @drawScopeAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班'**
+  String get drawScopeAll;
+
+  /// No description provided for @drawScopeGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'組別'**
+  String get drawScopeGroup;
+
+  /// No description provided for @drawScopeAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答者'**
+  String get drawScopeAnswered;
+
+  /// No description provided for @drawCountPeople.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽 {n} 人'**
+  String drawCountPeople(int n);
+
+  /// No description provided for @drawCountGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽 {n} 組'**
+  String drawCountGroups(int n);
+
+  /// No description provided for @drawGo.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始抽籤'**
+  String get drawGo;
+
+  /// No description provided for @drawResultTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽籤結果'**
+  String get drawResultTitle;
+
+  /// No description provided for @drawYou.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽到你了！'**
+  String get drawYou;
+
+  /// No description provided for @drawSeat.
+  ///
+  /// In zh, this message translates to:
+  /// **'座號 {n}'**
+  String drawSeat(int n);
+
+  /// No description provided for @drawPool.
+  ///
+  /// In zh, this message translates to:
+  /// **'從 {n} 個候選中抽出'**
+  String drawPool(int n);
+
+  /// No description provided for @err_live_errNoGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'你不在這題的任何組別，無法作答'**
+  String get err_live_errNoGroup;
+
+  /// No description provided for @v_activities_validation_answerMode.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答方式不正確'**
+  String get v_activities_validation_answerMode;
+
+  /// No description provided for @v_activities_validation_mediaNotUsable.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片無法使用，請重新上傳'**
+  String get v_activities_validation_mediaNotUsable;
+
+  /// No description provided for @v_activities_validation_noGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程還沒有分組，無法分組作答'**
+  String get v_activities_validation_noGroups;
+
+  /// No description provided for @v_activities_validation_requireImage.
+  ///
+  /// In zh, this message translates to:
+  /// **'「需上傳圖片」設定不正確'**
+  String get v_activities_validation_requireImage;
+
+  /// No description provided for @v_activities_validation_requireImageType.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有問答題可以要求上傳圖片'**
+  String get v_activities_validation_requireImageType;
+
+  /// No description provided for @v_live_validation_answerShape.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案格式不正確'**
+  String get v_live_validation_answerShape;
+
+  /// No description provided for @v_live_validation_imageNotUsable.
+  ///
+  /// In zh, this message translates to:
+  /// **'圖片無法使用，請重新上傳'**
+  String get v_live_validation_imageNotUsable;
+
+  /// No description provided for @v_live_validation_imageRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題需要上傳圖片'**
+  String get v_live_validation_imageRequired;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

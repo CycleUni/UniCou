@@ -2339,4 +2339,242 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get courseHiddenFromStudents => 'Hidden from students';
+
+  @override
+  String get actTypeImage => 'Image answer';
+
+  @override
+  String get actKindQuestion => 'Question';
+
+  @override
+  String get actKindSet => 'Question set';
+
+  @override
+  String actSetCount(int n) {
+    return 'Set · $n items';
+  }
+
+  @override
+  String actItemNo(int n) {
+    return 'Item $n';
+  }
+
+  @override
+  String get actAddItem => 'Add item';
+
+  @override
+  String get actRemoveItem => 'Remove item';
+
+  @override
+  String get actQuickShort => 'Quick';
+
+  @override
+  String get actGroupShort => 'Group';
+
+  @override
+  String get actGroupMode => 'Answer as groups';
+
+  @override
+  String get actGroupModeHint => 'One answer per group, using the groups at play time; members see their group\'s answer';
+
+  @override
+  String get actRequireImage => 'Require an image';
+
+  @override
+  String get actRequireImageHint => 'Students answer with a photo or image and an optional note';
+
+  @override
+  String get actImageAnswerHint => 'Students upload one image, with an optional note';
+
+  @override
+  String get actAddImage => 'Add image';
+
+  @override
+  String get actPromptImage => 'Question image';
+
+  @override
+  String get actOptionImage => 'Option image';
+
+  @override
+  String get actRemoveImage => 'Remove image';
+
+  @override
+  String get liveQuickTitle => 'Quick question';
+
+  @override
+  String get liveQuickHint => 'Pick a type and it starts right away; ask the question aloud';
+
+  @override
+  String liveQuickChoice(String type) {
+    return '$type (A–D)';
+  }
+
+  @override
+  String liveAnsweredGroups(int n) {
+    return '$n groups answered';
+  }
+
+  @override
+  String liveAnsweredGroupsOf(int n, int total) {
+    return '$n / $total groups answered';
+  }
+
+  @override
+  String get liveNoGroupName => 'No group';
+
+  @override
+  String get liveImageRequired => 'Image answer';
+
+  @override
+  String get liveUploadImage => 'Upload an image';
+
+  @override
+  String get liveImageNote => 'Note (optional)';
+
+  @override
+  String get liveSubmitSet => 'Submit all answers';
+
+  @override
+  String liveMyGroup(String name) {
+    return 'Your group: $name';
+  }
+
+  @override
+  String get liveGroupHint => 'Any member\'s answer counts for the whole group';
+
+  @override
+  String get liveAnsweredByGroup => 'A group mate answered for your group';
+
+  @override
+  String get liveReview => 'Review';
+
+  @override
+  String get liveExport => 'Export results';
+
+  @override
+  String get liveExportDownload => 'Download';
+
+  @override
+  String get liveReset => 'Clear records';
+
+  @override
+  String get liveResetConfirm =>
+      'The question becomes playable again as a new run; earlier records stay in the review page. Clear records?';
+
+  @override
+  String get liveResetDone => 'Records cleared; ready to play again';
+
+  @override
+  String liveRunNo(int n) {
+    return 'Run $n';
+  }
+
+  @override
+  String get liveCloseDialog => 'Close';
+
+  @override
+  String get reviewScoreDistribution => 'Score distribution';
+
+  @override
+  String reviewCorrectItems(int n, int total) {
+    return '$n / $total correct';
+  }
+
+  @override
+  String reviewAnsweredItems(int n, int total) {
+    return '$n / $total answered';
+  }
+
+  @override
+  String reviewPeople(int n) {
+    return '$n';
+  }
+
+  @override
+  String reviewGroups(int n) {
+    return '$n groups';
+  }
+
+  @override
+  String get reviewNotAnswered => 'Not answered';
+
+  @override
+  String get reviewByStudent => 'By student';
+
+  @override
+  String get reviewByGroup => 'By group';
+
+  @override
+  String get reviewAnonymous => 'Anonymous: respondents are not listed';
+
+  @override
+  String get drawTitle => 'Draw';
+
+  @override
+  String get drawScope => 'Draw from';
+
+  @override
+  String get drawScopeAll => 'Whole class';
+
+  @override
+  String get drawScopeGroup => 'Groups';
+
+  @override
+  String get drawScopeAnswered => 'Respondents';
+
+  @override
+  String drawCountPeople(int n) {
+    return 'Draw $n';
+  }
+
+  @override
+  String drawCountGroups(int n) {
+    return 'Draw $n groups';
+  }
+
+  @override
+  String get drawGo => 'Draw';
+
+  @override
+  String get drawResultTitle => 'Draw result';
+
+  @override
+  String get drawYou => 'It\'s you!';
+
+  @override
+  String drawSeat(int n) {
+    return 'Seat $n';
+  }
+
+  @override
+  String drawPool(int n) {
+    return 'Drawn from $n';
+  }
+
+  @override
+  String get err_live_errNoGroup => 'You are not in any group for this question';
+
+  @override
+  String get v_activities_validation_answerMode => 'Invalid answer mode';
+
+  @override
+  String get v_activities_validation_mediaNotUsable => 'This image can\'t be used; upload it again';
+
+  @override
+  String get v_activities_validation_noGroups => 'The course has no groups yet';
+
+  @override
+  String get v_activities_validation_requireImage => 'Invalid \"require an image\" setting';
+
+  @override
+  String get v_activities_validation_requireImageType => 'Only open-answer items can require an image';
+
+  @override
+  String get v_live_validation_answerShape => 'Invalid answer format';
+
+  @override
+  String get v_live_validation_imageNotUsable => 'This image can\'t be used; upload it again';
+
+  @override
+  String get v_live_validation_imageRequired => 'This question needs an image';
 }

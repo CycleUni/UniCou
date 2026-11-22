@@ -14,6 +14,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
+import '../live/activity_actions.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
 import 'activity_labels.dart';
@@ -117,11 +118,9 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
             itemBuilder: (context, a) => ListTile(
               key: ValueKey('activity-${a.id}'),
               selected: a.id == _selected,
-              leading: Icon(actTypeIcon(a.itemType)),
+              leading: Icon(actTypeIcon(a.isSet ? 'set' : a.itemType)),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(
-                [actTypeLabel(l10n, a.itemType), actStatusLabel(l10n, a.status), if (a.anonymous) l10n.actAnonymousShort].join(' · '),
-              ),
+              subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status), if (a.anonymous) l10n.actAnonymousShort].join(' · ')),
               trailing: a.responseCount == null ? null : Text(l10n.actResponseCount(a.responseCount!)),
               onTap: () => _open(a.id),
             ),
@@ -224,6 +223,13 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     widget.onDuplicated(copy);
   });
 
+  Future<void> _reset(Activity a) async {
+    final reset = await confirmResetActivity(context, ref, a.id);
+    if (reset == null || !mounted) return;
+    setState(() => _activity = reset);
+    widget.onSaved(reset);
+  }
+
   Future<void> _delete(Activity a) async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.actDelete, message: l10n.actDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) {
@@ -270,6 +276,27 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     icon: const Icon(Icons.play_arrow),
                     label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
                   ),
+                if (a.status == 'closed' || a.runNo > 1) ...[
+                  OutlinedButton.icon(
+                    key: const ValueKey('act-review'),
+                    onPressed: () => context.push('/courses/${widget.courseId}/activities/${a.id}/review'),
+                    icon: const Icon(Icons.insights_outlined),
+                    label: Text(l10n.liveReview),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('act-export'),
+                    onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
+                    icon: const Icon(Icons.file_download_outlined),
+                    label: Text(l10n.liveExport),
+                  ),
+                ],
+                if (a.status == 'closed')
+                  OutlinedButton.icon(
+                    key: const ValueKey('act-reset'),
+                    onPressed: _busy ? null : () => _reset(a),
+                    icon: const Icon(Icons.restart_alt),
+                    label: Text(l10n.liveReset),
+                  ),
                 OutlinedButton.icon(
                   key: const ValueKey('act-duplicate'),
                   onPressed: _busy ? null : () => _duplicate(a),
@@ -292,7 +319,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
           ),
         Expanded(
           child: ActivityEditor(
-            key: ValueKey('editor-${a?.id ?? 'new'}'),
+            key: ValueKey('editor-${a?.id ?? 'new'}-${a?.runNo}'),
             courseId: widget.courseId,
             activity: a,
             onSaved: (saved) {

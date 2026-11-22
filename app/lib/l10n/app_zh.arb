@@ -1301,5 +1301,188 @@
   "groupDisbandConfirm": "確定解散所有組別？學生會變成未分組。",
   "myGroup": "我的組別",
   "myGroupNone": "你還沒有被分到組別",
-  "courseHiddenFromStudents": "對學生隱藏"
+  "courseHiddenFromStudents": "對學生隱藏",
+  "actTypeImage": "圖片題",
+  "actKindQuestion": "單題",
+  "actKindSet": "題組",
+  "actSetCount": "題組 · {n} 題",
+  "@actSetCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "actItemNo": "第 {n} 題",
+  "@actItemNo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "actAddItem": "新增小題",
+  "actRemoveItem": "刪除小題",
+  "actQuickShort": "快問快答",
+  "actGroupShort": "分組",
+  "actGroupMode": "分組作答",
+  "actGroupModeHint": "每組一份答案，以播放當下的分組為準；組員都看得到組內答案",
+  "actRequireImage": "需上傳圖片",
+  "actRequireImageHint": "學生以照片或圖片作答，可附文字說明",
+  "actImageAnswerHint": "學生上傳一張圖片作答，可附文字說明",
+  "actAddImage": "加入圖片",
+  "actPromptImage": "題目圖片",
+  "actOptionImage": "選項圖片",
+  "actRemoveImage": "移除圖片",
+  "liveQuickTitle": "快問快答",
+  "liveQuickHint": "選擇題型後立即開始作答，題目請口頭說明",
+  "liveQuickChoice": "{type}（A–D）",
+  "@liveQuickChoice": {
+    "placeholders": {
+      "type": {
+        "type": "String"
+      }
+    }
+  },
+  "liveAnsweredGroups": "已作答 {n} 組",
+  "@liveAnsweredGroups": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "liveAnsweredGroupsOf": "已作答 {n} / {total} 組",
+  "@liveAnsweredGroupsOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "liveNoGroupName": "未分組",
+  "liveImageRequired": "圖片作答",
+  "liveUploadImage": "上傳圖片作答",
+  "liveImageNote": "文字說明（選填）",
+  "liveSubmitSet": "送出全部答案",
+  "liveMyGroup": "你的組別：{name}",
+  "@liveMyGroup": {
+    "placeholders": {
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "liveGroupHint": "組內任一人送出即代表全組作答",
+  "liveAnsweredByGroup": "組員已替全組作答",
+  "liveReview": "檢討",
+  "liveExport": "匯出結果",
+  "liveExportDownload": "下載",
+  "liveReset": "清除紀錄",
+  "liveResetConfirm": "清除後這題回到可播放狀態，重新開始新的一輪作答；先前的紀錄仍可在檢討頁查看。確定清除嗎？",
+  "liveResetDone": "已清除紀錄，可以重新播放",
+  "liveRunNo": "第 {n} 輪",
+  "@liveRunNo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "liveCloseDialog": "關閉",
+  "reviewScoreDistribution": "答對題數分布",
+  "reviewCorrectItems": "答對 {n} / {total}",
+  "@reviewCorrectItems": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewAnsweredItems": "作答 {n} / {total} 題",
+  "@reviewAnsweredItems": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewPeople": "{n} 人",
+  "@reviewPeople": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewGroups": "{n} 組",
+  "@reviewGroups": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "reviewNotAnswered": "未作答",
+  "reviewByStudent": "學生作答情形",
+  "reviewByGroup": "各組作答情形",
+  "reviewAnonymous": "匿名題目不列出作答者",
+  "drawTitle": "抽籤",
+  "drawScope": "抽籤範圍",
+  "drawScopeAll": "全班",
+  "drawScopeGroup": "組別",
+  "drawScopeAnswered": "已作答者",
+  "drawCountPeople": "抽 {n} 人",
+  "@drawCountPeople": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "drawCountGroups": "抽 {n} 組",
+  "@drawCountGroups": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "drawGo": "開始抽籤",
+  "drawResultTitle": "抽籤結果",
+  "drawYou": "抽到你了！",
+  "drawSeat": "座號 {n}",
+  "@drawSeat": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "drawPool": "從 {n} 個候選中抽出",
+  "@drawPool": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "err_live_errNoGroup": "你不在這題的任何組別，無法作答",
+  "v_activities_validation_answerMode": "作答方式不正確",
+  "v_activities_validation_mediaNotUsable": "圖片無法使用，請重新上傳",
+  "v_activities_validation_noGroups": "課程還沒有分組，無法分組作答",
+  "v_activities_validation_requireImage": "「需上傳圖片」設定不正確",
+  "v_activities_validation_requireImageType": "只有問答題可以要求上傳圖片",
+  "v_live_validation_answerShape": "答案格式不正確",
+  "v_live_validation_imageNotUsable": "圖片無法使用，請重新上傳",
+  "v_live_validation_imageRequired": "這題需要上傳圖片"
 }

@@ -87,9 +87,17 @@ Map<String, dynamic> liveActivity({
   int? endsAt,
   int? answered,
   List<Map<String, Object>>? mine,
+  String kind = 'question',
+  String answerMode = 'individual',
+  Map<String, Object?>? group,
+  List<Map<String, dynamic>>? items,
+  int runNo = 1,
 }) => {
   'activity_id': id,
-  'run_no': 1,
+  'run_no': runNo,
+  'kind': kind,
+  'answer_mode': answerMode,
+  'group': ?group,
   'phase': phase,
   'title': '1+1=?',
   'anonymous': anonymous,
@@ -97,7 +105,7 @@ Map<String, dynamic> liveActivity({
   'revealed': revealed,
   'opened_at': _now,
   'ends_at': endsAt ?? _now + 60000,
-  'items': [itemJson(type: type, withKey: withKey)],
+  'items': items ?? [itemJson(type: type, withKey: withKey)],
   'answered_count': ?answered,
   'mine': ?mine,
 };
@@ -155,4 +163,17 @@ Routes activityRoutes({
   'GET /activities/q1/stats': (o) async => json({'source': 'live', 'phase': 'open', 'stats': stats ?? statsJson()}),
   'GET /activities/q1/responses': (o) async =>
       json({'source': 'live', 'phase': 'open', 'anonymous': anonymous, 'results': responses, 'next_cursor': null}),
+};
+
+/// Item [id] of a set (`{id}a` / `{id}b` options; the first is the key when [withKey]).
+Map<String, dynamic> setItemJson(String id, {String type = 'single', String prompt = '題目', bool withKey = true}) => {
+  'id': id,
+  'type': type,
+  'prompt': prompt,
+  'max_chars': 1000,
+  'require_image': type == 'image',
+  'media_file_id': null,
+  'options': type == 'single' || type == 'multi'
+      ? [optionJson('${id}a', '甲', correct: withKey ? true : null), optionJson('${id}b', '乙', correct: withKey ? false : null)]
+      : <Object>[],
 };

@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
@@ -18,8 +19,11 @@ import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/live_banner.dart';
+import 'activity_actions.dart';
+import 'draws.dart';
 import 'vote_bars.dart';
 
 /// Staff "live" tab: the console of the activity being played ([activityId], else the first live one),
@@ -128,6 +132,43 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
     }
   }
 
+  /// T-QST-07: pick the kind, one tap creates and opens it (fixed A–D options or a text answer).
+  Future<void> _quick() async {
+    final l10n = AppLocalizations.of(context);
+    final type = await showModalBottomSheet<String>(
+      context: context,
+      showDragHandle: true,
+      builder: (context) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(title: Text(l10n.liveQuickTitle), subtitle: Text(l10n.liveQuickHint)),
+            for (final t in const ['single', 'multi', 'text'])
+              ListTile(
+                key: ValueKey('quick-$t'),
+                leading: Icon(actTypeIcon(t)),
+                title: Text(t == 'text' ? actTypeLabel(l10n, t) : l10n.liveQuickChoice(actTypeLabel(l10n, t))),
+                onTap: () => Navigator.of(context).pop(t),
+              ),
+          ],
+        ),
+      ),
+    );
+    if (type == null || !mounted) return;
+    setState(() {
+      _busy = 'quick';
+      _error = null;
+    });
+    try {
+      final a = await ref.read(activitiesRepositoryProvider).quick(widget.courseId, type: type, idempotencyKey: const Uuid().v7());
+      if (mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
   Future<void> _endClass() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.liveEndClass, message: l10n.liveEndClassConfirm, confirmLabel: l10n.liveEndClass)) return;
@@ -157,6 +198,13 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
+              IconButton(
+                key: const ValueKey('draw-open'),
+                tooltip: l10n.drawTitle,
+                onPressed: () => showDrawDialog(context, ref, widget.courseId),
+                icon: const Icon(Icons.casino_outlined),
+              ),
+              const SizedBox(width: 8),
               OutlinedButton.icon(
                 key: const ValueKey('end-class'),
                 onPressed: _endClass,
@@ -164,6 +212,15 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                 label: Text(l10n.liveEndClass),
               ),
             ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: FilledButton.tonalIcon(
+            key: const ValueKey('quick-question'),
+            onPressed: _busy == null ? _quick : null,
+            icon: const Icon(Icons.flash_on),
+            label: Text(l10n.liveQuickTitle),
           ),
         ),
         if (_error != null)
@@ -182,9 +239,9 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
             empty: EmptyView(key: const ValueKey('no-ready'), icon: Icons.quiz_outlined, message: l10n.liveNoReady),
             itemBuilder: (context, a) => ListTile(
               key: ValueKey('ready-${a.id}'),
-              leading: Icon(actTypeIcon(a.itemType)),
+              leading: Icon(actTypeIcon(a.isSet ? 'set' : a.itemType)),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text(actTypeLabel(l10n, a.itemType)),
+              subtitle: Text(actKindLabel(l10n, a)),
               trailing: IconButton.filled(
                 key: ValueKey('play-${a.id}'),
                 tooltip: l10n.actPlay,
@@ -327,6 +384,16 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     }
   }
 
+  Future<void> _reset() async {
+    final reset = await confirmResetActivity(context, ref, _aid);
+    if (reset == null || !mounted) return;
+    setState(() {
+      _activity = reset;
+      _stats = null;
+      _responses = const [];
+    });
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -342,9 +409,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final phase = liveAct?.phase ?? a.status;
     final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
     final item = a.item;
-    final itemStats = stats?.item(item?.id);
     final open = phase == 'open';
     final settling = settlingStatuses.contains(phase);
+    final anyChoice = a.items.any((i) => i.isChoice);
 
     final header = _Header(
       activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
@@ -352,6 +419,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       offsetMs: liveState.offsetMs,
       answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
       roster: stats?.rosterCount,
+      group: a.isGroup,
     );
     final controls = Wrap(
       spacing: 8,
@@ -377,7 +445,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             child: Text(l10n.liveExtend(60)),
           ),
         ],
-        if (phase == 'closed')
+        if (phase == 'closed' || phase == 'ready')
           FilledButton.icon(
             key: const ValueKey('live-reopen'),
             onPressed: _busy
@@ -386,9 +454,29 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                     final r = await _repo.open(_aid);
                     return {...r, 'status': r['phase']};
                   }),
-            icon: const Icon(Icons.replay),
-            label: Text(l10n.actReplay),
+            icon: Icon(phase == 'ready' ? Icons.play_arrow : Icons.replay),
+            label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
+        if (phase == 'closed') ...[
+          OutlinedButton.icon(
+            key: const ValueKey('live-review'),
+            onPressed: () => context.push('/courses/${widget.courseId}/activities/$_aid/review'),
+            icon: const Icon(Icons.insights_outlined),
+            label: Text(l10n.liveReview),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('live-export'),
+            onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: _aid),
+            icon: const Icon(Icons.file_download_outlined),
+            label: Text(l10n.liveExport),
+          ),
+          OutlinedButton.icon(
+            key: const ValueKey('live-reset'),
+            onPressed: _busy ? null : _reset,
+            icon: const Icon(Icons.restart_alt),
+            label: Text(l10n.liveReset),
+          ),
+        ],
         if (phase == 'closed' && widget.onDone != null)
           TextButton.icon(
             key: const ValueKey('console-done'),
@@ -397,7 +485,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             label: Text(l10n.liveDone),
           ),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
-        if (item?.isChoice ?? false)
+        if (anyChoice)
           FilterChip(
             key: const ValueKey('live-reveal'),
             label: Text(l10n.liveReveal),
@@ -419,6 +507,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, showNames: v)),
           ),
         OutlinedButton.icon(
+          key: const ValueKey('live-draw'),
+          onPressed: () => showDrawDialog(context, ref, widget.courseId, activityId: _aid),
+          icon: const Icon(Icons.casino_outlined),
+          label: Text(l10n.drawTitle),
+        ),
+        OutlinedButton.icon(
           key: const ValueKey('live-projector'),
           onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/projector'),
           icon: const Icon(Icons.present_to_all),
@@ -426,10 +520,35 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       ],
     );
-    final question = _QuestionPanel(item: item, showKey: true);
-    final chart = _ChartPanel(item: item, stats: itemStats, showCorrect: true);
-    final answers = _ResponsesPanel(item: item, responses: _responses, anonymous: _anonymous);
-    final answersInline = _ResponsesPanel(item: item, responses: _responses, anonymous: _anonymous, inline: true);
+    final items = a.isSet ? a.items : [?item];
+    final question = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++)
+          Padding(
+            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 24),
+            child: _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isSet ? i : null, showKey: true),
+          ),
+      ],
+    );
+    final chart = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        for (var i = 0; i < items.length; i++)
+          Padding(
+            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 24),
+            child: _ChartPanel(
+              key: ValueKey('chart-$i'),
+              item: items[i],
+              index: a.isSet ? i : null,
+              stats: stats?.item(items[i].id),
+              showCorrect: true,
+            ),
+          ),
+      ],
+    );
+    final answers = _ResponsesPanel(items: items, responses: _responses, anonymous: _anonymous, group: a.isGroup);
+    final answersInline = _ResponsesPanel(items: items, responses: _responses, anonymous: _anonymous, group: a.isGroup, inline: true);
 
     final size = WindowSize.of(context);
     final top = Padding(
@@ -510,12 +629,22 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
 }
 
 class _Header extends StatelessWidget {
-  const _Header({required this.activity, required this.phase, required this.offsetMs, required this.answered, this.roster});
+  const _Header({
+    required this.activity,
+    required this.phase,
+    required this.offsetMs,
+    required this.answered,
+    this.roster,
+    this.group = false,
+  });
   final Activity activity;
   final String phase;
   final int offsetMs;
   final int answered;
   final int? roster;
+
+  /// Counts groups (T-QST-09).
+  final bool group;
 
   @override
   Widget build(BuildContext context) {
@@ -530,12 +659,16 @@ class _Header extends StatelessWidget {
         Text(activity.title, style: theme.textTheme.titleLarge),
         Chip(key: const ValueKey('live-phase'), label: Text(actStatusLabel(l10n, phase))),
         if (activity.anonymous) Chip(label: Text(l10n.actAnonymousShort)),
+        if (activity.isSet || activity.isQuick || activity.isGroup)
+          Chip(key: const ValueKey('live-kind'), label: Text(actKindLabel(l10n, activity))),
         if (phase == 'open')
           endsAt == null
               ? Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
               : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
         Text(
-          roster == null ? l10n.liveAnsweredCount(answered) : l10n.liveAnsweredOf(answered, roster!),
+          group
+              ? (roster == null ? l10n.liveAnsweredGroups(answered) : l10n.liveAnsweredGroupsOf(answered, roster!))
+              : (roster == null ? l10n.liveAnsweredCount(answered) : l10n.liveAnsweredOf(answered, roster!)),
           key: const ValueKey('answered-count'),
           style: theme.textTheme.titleMedium,
         ),
@@ -545,9 +678,12 @@ class _Header extends StatelessWidget {
 }
 
 class _QuestionPanel extends StatelessWidget {
-  const _QuestionPanel({required this.item, required this.showKey});
+  const _QuestionPanel({super.key, required this.item, required this.showKey, this.index});
   final ActivityItem? item;
   final bool showKey;
+
+  /// Item number in a set.
+  final int? index;
 
   @override
   Widget build(BuildContext context) {
@@ -558,16 +694,38 @@ class _QuestionPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        Text(actTypeLabel(l10n, it.type), style: theme.textTheme.labelLarge),
+        Text(
+          [if (index != null) l10n.actItemNo(index! + 1), actTypeLabel(l10n, it.type), if (it.isImage) l10n.liveImageRequired].join(' · '),
+          style: theme.textTheme.labelLarge,
+        ),
         const SizedBox(height: 4),
-        Text(it.prompt, key: const ValueKey('live-prompt'), style: theme.textTheme.titleMedium),
+        Text(
+          it.prompt,
+          key: ValueKey(index == null || index == 0 ? 'live-prompt' : 'live-prompt-$index'),
+          style: theme.textTheme.titleMedium,
+        ),
+        if (it.mediaFileId != null) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MediaImage(fileId: it.mediaFileId!),
+          ),
+        ],
         const SizedBox(height: 8),
         for (var i = 0; i < it.options.length; i++)
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
             leading: CircleAvatar(radius: 14, child: Text(optionLetter(i))),
-            title: Text(it.options[i].label),
+            title: it.options[i].mediaFileId == null
+                ? Text(it.options[i].label)
+                : Row(
+                    children: [
+                      Flexible(child: Text(it.options[i].label)),
+                      const SizedBox(width: 8),
+                      MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
+                    ],
+                  ),
             trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: Colors.green.shade600) : null,
           ),
       ],
@@ -576,10 +734,11 @@ class _QuestionPanel extends StatelessWidget {
 }
 
 class _ChartPanel extends StatelessWidget {
-  const _ChartPanel({required this.item, required this.stats, required this.showCorrect});
+  const _ChartPanel({super.key, required this.item, required this.stats, required this.showCorrect, this.index});
   final ActivityItem? item;
   final ItemStats? stats;
   final bool showCorrect;
+  final int? index;
 
   @override
   Widget build(BuildContext context) {
@@ -587,12 +746,18 @@ class _ChartPanel extends StatelessWidget {
     final it = item;
     if (it == null) return const SizedBox.shrink();
     final s = stats;
+    final label = index == null ? null : Text(l10n.actItemNo(index! + 1), style: Theme.of(context).textTheme.labelLarge);
     if (!it.isChoice) {
-      return Text(l10n.liveTextAnswers(s?.answeredCount ?? 0), key: const ValueKey('text-count'));
+      final count = Text(
+        l10n.liveTextAnswers(s?.answeredCount ?? 0),
+        key: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
+      );
+      return label == null ? count : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [label, count]);
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        ?label,
         VoteBars(options: it.options, counts: s?.optionCounts ?? const {}, answered: s?.answeredCount ?? 0, showCorrect: showCorrect),
         if (s?.correctCount != null && s!.answeredCount > 0)
           Padding(
@@ -608,26 +773,50 @@ class _ChartPanel extends StatelessWidget {
 }
 
 class _ResponsesPanel extends StatelessWidget {
-  const _ResponsesPanel({required this.item, required this.responses, required this.anonymous, this.inline = false});
-  final ActivityItem? item;
+  const _ResponsesPanel({required this.items, required this.responses, required this.anonymous, this.group = false, this.inline = false});
+  final List<ActivityItem> items;
   final List<ResponseEntry> responses;
   final bool anonymous;
+
+  /// Group activities name the group (T-QST-09).
+  final bool group;
 
   /// Part of an outer scroll view (compact) instead of scrolling itself.
   final bool inline;
 
   Widget _tile(BuildContext context, ResponseEntry r) {
     final l10n = AppLocalizations.of(context);
+    final index = items.indexWhere((i) => i.id == r.itemId);
+    final item = index < 0 ? (items.isEmpty ? null : items.first) : items[index];
+    final who = anonymous
+        ? l10n.liveAnonymousRespondent
+        : group
+        ? [r.groupName ?? l10n.liveNoGroupName, if (r.displayName != null) r.displayName!].join(' · ')
+        : (r.displayName ?? '–');
+    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item);
+    final prefix = items.length > 1 && index >= 0 ? '${l10n.actItemNo(index + 1)}：' : '';
     return ListTile(
       key: ValueKey('resp-${r.id}'),
       dense: true,
       leading: switch (r.isCorrect) {
         true => Icon(Icons.check_circle, color: Colors.green.shade600),
         false => Icon(Icons.cancel, color: Theme.of(context).colorScheme.error),
-        null => const Icon(Icons.chat_bubble_outline),
+        null => Icon(r.answer.isImage ? Icons.image_outlined : Icons.chat_bubble_outline),
       },
-      title: Text(anonymous ? l10n.liveAnonymousRespondent : (r.displayName ?? '–')),
-      subtitle: Text(answerSummary(r.answer, item)),
+      title: Text(who),
+      subtitle: r.answer.isImage
+          ? Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                if (prefix.isNotEmpty) Text(prefix),
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 4),
+                  child: MediaImage(key: ValueKey('resp-image-${r.id}'), fileId: r.answer.fileId!, url: r.answer.fileUrl, height: 96),
+                ),
+                if (summary.isNotEmpty) Text(summary),
+              ],
+            )
+          : Text('$prefix$summary'),
       trailing: Text(clockTime(r.submittedAt)),
     );
   }

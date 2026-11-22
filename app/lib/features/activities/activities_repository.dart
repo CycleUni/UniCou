@@ -5,6 +5,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/idempotency.dart' as idem;
 import '../../core/network/providers.dart';
 import '../../shared/paging/paged.dart';
+import '../exports/export_models.dart';
 import 'activity_models.dart';
 
 /// Question bank and live activity endpoints (SDD §9.2 題目與活動).
@@ -26,7 +27,7 @@ class ActivitiesRepository {
   });
 
   Future<Activity> create(String cid, ActivityDraft draft) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/activities', data: {'kind': 'question', ...draft.toJson()});
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/activities', data: {'kind': draft.kind, ...draft.toJson()});
     return Activity.fromJson(res.data!);
   });
 
@@ -113,9 +114,54 @@ class ActivitiesRepository {
         return AnswerReceipt.fromJson(res.data!);
       });
 
-  Future<List<MyAnswer>> myResponse(String aid) => apiCall(() async {
+  /// My accepted answers — for a group activity, my group's, whoever sent them (S-LIVE-08).
+  Future<MyResponse> myResponse(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/my-response');
-    return [for (final r in res.data!['results'] as List<dynamic>) MyAnswer.fromJson(Map<String, dynamic>.from(r as Map))];
+    return MyResponse.fromJson(res.data!);
+  });
+
+  /// T-QST-07 / S-LIVE-10: create and open a quick question in one tap (fixed A–D options or a text
+  /// answer). [idempotencyKey] makes a retried tap return the same question.
+  Future<Activity> quick(String cid, {String type = 'single', String? prompt, required String idempotencyKey}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/quick',
+      data: {'type': type, if (prompt != null && prompt.trim().isNotEmpty) 'prompt': prompt.trim()},
+      options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+    );
+    return Activity.fromJson(res.data!);
+  });
+
+  /// T-QST-11: the whole question set at once (items left out keep their earlier answer).
+  Future<SubmissionReceipt> submitSet(String aid, {required Map<String, Answer> answers, required String idempotencyKey}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/activities/$aid/submission',
+          data: {
+            'answers': [
+              for (final e in answers.entries) {'item_id': e.key, 'answer': e.value.toJson()},
+            ],
+          },
+          options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
+        );
+        return SubmissionReceipt.fromJson(res.data!);
+      });
+
+  /// T-LIVE-11: settled results of [runNo] (default the current run); 409 while it is still open / settling.
+  Future<ActivityReview> review(String aid, {int? runNo}) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/review', queryParameters: {'run_no': ?runNo});
+    return ActivityReview.fromJson(res.data!);
+  });
+
+  /// T-LIVE-12: queues an `activity_result` export job (202); poll the course's export history for it.
+  Future<ExportJob> export(String aid, {String format = 'csv'}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/export', data: {'format': format});
+    return ExportJob.fromJson(res.data!);
+  });
+
+  /// T-LIVE-13: clears the records — `closed` → `ready` with run_no + 1 (earlier runs stay readable).
+  Future<Activity> reset(String aid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/reset');
+    return Activity.fromJson(res.data!);
   });
 }
 

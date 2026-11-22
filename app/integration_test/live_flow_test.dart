@@ -113,14 +113,16 @@ void main() {
       course.id,
       const ActivityDraft(
         durationSec: 120,
-        item: ActivityItem(
-          type: 'single',
-          prompt: '1 + 1 = ?',
-          options: [
-            ActivityOption(label: '2', isCorrect: true),
-            ActivityOption(label: '3', isCorrect: false),
-          ],
-        ),
+        items: [
+          ActivityItem(
+            type: 'single',
+            prompt: '1 + 1 = ?',
+            options: [
+              ActivityOption(label: '2', isCorrect: true),
+              ActivityOption(label: '3', isCorrect: false),
+            ],
+          ),
+        ],
       ),
     );
     expect(q.status, 'ready');
@@ -156,7 +158,7 @@ void main() {
     final keyed = ActivityItem.fromJson(revealed.activities[q.id]!.items.single);
     expect(keyed.options.first.isCorrect, isTrue);
     final mine = await student.read(activitiesRepositoryProvider).myResponse(q.id);
-    expect(mine.single.isCorrect, isTrue);
+    expect(mine.results.single.isCorrect, isTrue);
 
     // T-LIVE-02: stop → settles to D1; the results read the same from there.
     await repo.close(q.id);

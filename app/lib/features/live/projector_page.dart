@@ -9,6 +9,7 @@ import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
+import '../activities/media_image.dart';
 import 'vote_bars.dart';
 
 /// T-LIVE-09 projector: large type, high contrast, the question, countdown, answered count and either
@@ -163,6 +164,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                       Text(
                         stats == null
                             ? l10n.liveAnsweredCount(itemStats?.answeredCount ?? 0)
+                            : (a?.isGroup ?? false)
+                            ? l10n.liveAnsweredGroupsOf(stats.answeredCount, stats.rosterCount)
                             : l10n.liveAnsweredOf(stats.answeredCount, stats.rosterCount),
                         key: const ValueKey('projector-answered'),
                         style: theme.textTheme.titleLarge,
@@ -213,10 +216,21 @@ class _AnswerWall extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    Text(e.answer.text ?? '', style: theme.textTheme.titleLarge),
-                    if (e.displayName != null) ...[
+                    if (e.answer.isImage) ...[
+                      MediaImage(fileId: e.answer.fileId!, url: e.answer.fileUrl, height: 200),
+                      if (e.answer.note != null && e.answer.note!.isNotEmpty) ...[
+                        const SizedBox(height: 8),
+                        Text(e.answer.note!, style: theme.textTheme.titleMedium),
+                      ],
+                    ] else
+                      Text(e.answer.text ?? '', style: theme.textTheme.titleLarge),
+                    if ((e.groupName ?? e.displayName) != null) ...[
                       const SizedBox(height: 8),
-                      Text(e.displayName!, key: ValueKey('wall-name-${e.id}'), style: theme.textTheme.bodyMedium),
+                      Text(
+                        [?e.groupName, ?e.displayName].join(' · '),
+                        key: ValueKey('wall-name-${e.id}'),
+                        style: theme.textTheme.bodyMedium,
+                      ),
                     ],
                   ],
                 ),

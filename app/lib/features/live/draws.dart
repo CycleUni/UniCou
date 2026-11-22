@@ -1,0 +1,365 @@
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+
+int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
+Map<String, dynamic> _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
+List<Map<String, dynamic>> _list(Object? v) => [for (final e in (v is List ? v : const <Object>[])) _map(e)];
+
+class DrawUser {
+  const DrawUser({required this.userId, required this.displayName, this.seatNo});
+  factory DrawUser.fromJson(Map<String, dynamic> j) => DrawUser(
+    userId: j['user_id'] as String? ?? '',
+    displayName: j['display_name'] as String? ?? '',
+    seatNo: (j['seat_no'] as num?)?.toInt(),
+  );
+  final String userId;
+  final String displayName;
+  final int? seatNo;
+}
+
+class DrawGroup {
+  const DrawGroup({required this.id, required this.name, this.members = const []});
+  factory DrawGroup.fromJson(Map<String, dynamic> j) => DrawGroup(
+    id: j['group_id'] as String? ?? '',
+    name: j['name'] as String? ?? '',
+    members: [for (final m in _list(j['members'])) DrawUser.fromJson(m)],
+  );
+  final String id;
+  final String name;
+  final List<DrawUser> members;
+}
+
+/// `POST /courses/{cid}/draws` result and the `draw.result` event (T-INT-01/02; SDD §10.10).
+class DrawResult {
+  const DrawResult({
+    required this.id,
+    required this.scope,
+    this.activityId,
+    this.requested = 1,
+    this.poolSize = 0,
+    this.drawnAt = 0,
+    this.users = const [],
+    this.groups = const [],
+    this.you = false,
+  });
+
+  factory DrawResult.fromJson(Map<String, dynamic> j) => DrawResult(
+    id: j['draw_id'] as String? ?? '',
+    scope: j['scope'] as String? ?? 'all',
+    activityId: j['activity_id'] as String?,
+    requested: _int(j['requested'], 1),
+    poolSize: _int(j['pool_size']),
+    drawnAt: _int(j['drawn_at']),
+    users: [for (final u in _list(j['users'])) DrawUser.fromJson(u)],
+    groups: [for (final g in _list(j['groups'])) DrawGroup.fromJson(g)],
+    you: j['you'] == true,
+  );
+
+  final String id;
+  final String scope;
+  final String? activityId;
+  final int requested;
+  final int poolSize;
+  final int drawnAt;
+  final List<DrawUser> users;
+  final List<DrawGroup> groups;
+
+  /// The viewer was drawn (or is in a drawn group); only on the pushed event.
+  final bool you;
+}
+
+class DrawsRepository {
+  DrawsRepository(this._api);
+  final ApiClient _api;
+
+  /// [scope] `all` / `group` / `answered` (with [activityId]); [count] 1…10.
+  Future<DrawResult> draw(String cid, {required String scope, required int count, String? activityId}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/draws',
+      data: {'scope': scope, 'count': count, 'activity_id': ?activityId},
+    );
+    return DrawResult.fromJson(res.data!);
+  });
+}
+
+final drawsRepositoryProvider = Provider<DrawsRepository>((ref) => DrawsRepository(ref.watch(apiClientProvider)));
+
+/// Draw ids already revealed on this device (the staff who drew sees it from the POST, then the event).
+final seenDrawsProvider = Provider.family<Set<String>, String>((ref, cid) => <String>{});
+
+/// Most people one draw picks (POLICY.DRAW_COUNT_MAX).
+const drawCountMax = 10;
+
+/// T-INT-01/02: choose who to draw from and how many, draw, then reveal.
+Future<void> showDrawDialog(BuildContext context, WidgetRef ref, String courseId, {String? activityId}) async {
+  final result = await showDialog<DrawResult>(
+    context: context,
+    builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId),
+  );
+  if (result == null || !context.mounted) return;
+  // The pushed event may have beaten the response here and been revealed already.
+  if (ref.read(seenDrawsProvider(courseId)).add(result.id)) await showDrawReveal(context, result);
+}
+
+class _DrawDialog extends ConsumerStatefulWidget {
+  const _DrawDialog({required this.courseId, this.activityId});
+  final String courseId;
+  final String? activityId;
+
+  @override
+  ConsumerState<_DrawDialog> createState() => _DrawDialogState();
+}
+
+class _DrawDialogState extends ConsumerState<_DrawDialog> {
+  String _scope = 'all';
+  int _count = 1;
+  bool _busy = false;
+  Object? _error;
+
+  Future<void> _draw() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final r = await ref
+          .read(drawsRepositoryProvider)
+          .draw(widget.courseId, scope: _scope, count: _count, activityId: _scope == 'answered' ? widget.activityId : null);
+      if (mounted) Navigator.of(context).pop(r);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return AlertDialog(
+      title: Text(l10n.drawTitle),
+      content: SingleChildScrollView(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(l10n.drawScope, style: Theme.of(context).textTheme.labelLarge),
+            const SizedBox(height: 8),
+            SegmentedButton<String>(
+              key: const ValueKey('draw-scope'),
+              showSelectedIcon: false,
+              segments: [
+                ButtonSegment(value: 'all', label: Text(l10n.drawScopeAll)),
+                ButtonSegment(value: 'group', label: Text(l10n.drawScopeGroup)),
+                if (widget.activityId != null) ButtonSegment(value: 'answered', label: Text(l10n.drawScopeAnswered)),
+              ],
+              selected: {_scope},
+              onSelectionChanged: _busy ? null : (s) => setState(() => _scope = s.first),
+            ),
+            const SizedBox(height: 16),
+            Row(
+              children: [
+                Expanded(
+                  child: Text(
+                    _scope == 'group' ? l10n.drawCountGroups(_count) : l10n.drawCountPeople(_count),
+                    key: const ValueKey('draw-count'),
+                  ),
+                ),
+                IconButton(
+                  key: const ValueKey('draw-count-minus'),
+                  onPressed: _busy || _count <= 1 ? null : () => setState(() => _count--),
+                  icon: const Icon(Icons.remove),
+                ),
+                IconButton(
+                  key: const ValueKey('draw-count-plus'),
+                  onPressed: _busy || _count >= drawCountMax ? null : () => setState(() => _count++),
+                  icon: const Icon(Icons.add),
+                ),
+              ],
+            ),
+            ErrorBanner(error: _error),
+          ],
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        SubmitButton(key: const ValueKey('draw-go'), label: l10n.drawGo, busy: _busy, onPressed: _draw),
+      ],
+    );
+  }
+}
+
+/// The card-flip reveal: one face-down card per drawn student / group, turned over one after another.
+Future<void> showDrawReveal(BuildContext context, DrawResult result) => showDialog<void>(
+  context: context,
+  builder: (context) => DrawReveal(result: result),
+);
+
+class DrawReveal extends StatefulWidget {
+  const DrawReveal({super.key, required this.result});
+  final DrawResult result;
+
+  @override
+  State<DrawReveal> createState() => _DrawRevealState();
+}
+
+class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateMixin {
+  static const _perCard = Duration(milliseconds: 600);
+  late final int _cards = math.max(1, widget.result.groups.isNotEmpty ? widget.result.groups.length : widget.result.users.length);
+  late final AnimationController _flip = AnimationController(vsync: this, duration: _perCard * _cards + const Duration(milliseconds: 300))
+    ..forward();
+
+  @override
+  void dispose() {
+    _flip.dispose();
+    super.dispose();
+  }
+
+  /// 0 (face down) … 1 (face up) for card [i]: cards start 0.3 s apart-ish, each flips in [_perCard].
+  double _progress(int i) {
+    final total = _flip.duration!.inMilliseconds;
+    final start = 300 + i * _perCard.inMilliseconds * 0.6;
+    final t = (_flip.value * total - start) / _perCard.inMilliseconds;
+    return Curves.easeInOut.transform(t.clamp(0.0, 1.0));
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final r = widget.result;
+    final faces = <({String title, String? subtitle})>[
+      if (r.groups.isNotEmpty)
+        for (final g in r.groups) (title: g.name, subtitle: g.members.map((m) => m.displayName).join('、'))
+      else
+        for (final u in r.users) (title: u.displayName, subtitle: u.seatNo == null ? null : l10n.drawSeat(u.seatNo!)),
+    ];
+    return AlertDialog(
+      key: const ValueKey('draw-reveal'),
+      title: Text(l10n.drawResultTitle),
+      content: SizedBox(
+        width: 480,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (r.you)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(
+                    l10n.drawYou,
+                    key: const ValueKey('draw-you'),
+                    style: theme.textTheme.headlineSmall?.copyWith(color: theme.colorScheme.primary),
+                  ),
+                ),
+              AnimatedBuilder(
+                animation: _flip,
+                builder: (context, _) => Wrap(
+                  alignment: WrapAlignment.center,
+                  spacing: 12,
+                  runSpacing: 12,
+                  children: [
+                    for (var i = 0; i < faces.length; i++)
+                      _FlipCard(key: ValueKey('draw-card-$i'), progress: _progress(i), title: faces[i].title, subtitle: faces[i].subtitle),
+                  ],
+                ),
+              ),
+              const SizedBox(height: 12),
+              Text(l10n.drawPool(r.poolSize), style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(key: const ValueKey('draw-close'), onPressed: () => Navigator.of(context).pop(), child: Text(l10n.liveCloseDialog)),
+      ],
+    );
+  }
+}
+
+class _FlipCard extends StatelessWidget {
+  const _FlipCard({super.key, required this.progress, required this.title, this.subtitle});
+  final double progress;
+  final String title;
+  final String? subtitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final angle = progress * math.pi;
+    final faceUp = angle > math.pi / 2;
+    final card = Container(
+      width: 132,
+      height: 168,
+      padding: const EdgeInsets.all(12),
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        color: faceUp ? scheme.primaryContainer : scheme.primary,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x33000000), offset: Offset(0, 2))],
+      ),
+      child: faceUp
+          // The front is mirrored back so its text reads normally.
+          ? Transform(
+              alignment: Alignment.center,
+              transform: Matrix4.rotationY(math.pi),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    title,
+                    textAlign: TextAlign.center,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(color: scheme.onPrimaryContainer),
+                  ),
+                  if (subtitle != null && subtitle!.isNotEmpty) ...[
+                    const SizedBox(height: 6),
+                    Text(
+                      subtitle!,
+                      textAlign: TextAlign.center,
+                      maxLines: 4,
+                      overflow: TextOverflow.ellipsis,
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onPrimaryContainer),
+                    ),
+                  ],
+                ],
+              ),
+            )
+          : Icon(Icons.help_outline, size: 48, color: scheme.onPrimary),
+    );
+    return Transform(
+      alignment: Alignment.center,
+      transform: Matrix4.identity()
+        ..setEntry(3, 2, 0.001)
+        ..rotateY(angle),
+      child: card,
+    );
+  }
+}
+
+/// Reveals every `draw.result` of the course to whoever is watching (students see "you" when drawn).
+class DrawListener extends ConsumerWidget {
+  const DrawListener({super.key, required this.courseId, required this.child});
+  final String courseId;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    ref.listen<LiveDraw?>(liveProvider(courseId).select((s) => s.lastDraw), (prev, next) {
+      if (next == null || next.serial == prev?.serial) return;
+      final seen = ref.read(seenDrawsProvider(courseId));
+      if (!seen.add(next.drawId)) return;
+      showDrawReveal(context, DrawResult.fromJson(next.data));
+    });
+    return child;
+  }
+}

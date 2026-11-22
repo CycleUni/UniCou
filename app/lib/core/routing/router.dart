@@ -29,6 +29,7 @@ import '../../features/courses/join_course_page.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
+import '../../features/live/review_page.dart';
 import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
@@ -118,6 +119,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 path: ':aid',
                                 builder: (_, state) =>
                                     ActivityRoutePage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
+                                routes: [
+                                  // T-LIVE-11 review page (staff).
+                                  GoRoute(
+                                    path: 'review',
+                                    builder: (_, state) => ActivityReviewPage(
+                                      courseId: state.pathParameters['cid']!,
+                                      activityId: state.pathParameters['aid']!,
+                                    ),
+                                  ),
+                                ],
                               ),
                             ],
                             if (t.path == 'live')

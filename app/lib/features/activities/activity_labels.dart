@@ -1,16 +1,27 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import 'activity_models.dart';
 
 String actTypeLabel(AppLocalizations l, String? t) => switch (t) {
   'multi' => l.actTypeMulti,
   'text' => l.actTypeText,
+  'image' => l.actTypeImage,
   _ => l.actTypeSingle,
 };
+
+/// Type line of a list row / console: the item type, or "set · N items"; quick and group marked.
+String actKindLabel(AppLocalizations l, Activity a) => [
+  if (a.isSet) l.actSetCount(a.itemCount ?? a.items.length) else actTypeLabel(l, a.itemType),
+  if (a.isQuick) l.actQuickShort,
+  if (a.isGroup) l.actGroupShort,
+].join(' · ');
 
 IconData actTypeIcon(String? t) => switch (t) {
   'multi' => Icons.check_box_outlined,
   'text' => Icons.short_text,
+  'image' => Icons.image_outlined,
+  'set' => Icons.library_books_outlined,
   _ => Icons.radio_button_checked,
 };
 
