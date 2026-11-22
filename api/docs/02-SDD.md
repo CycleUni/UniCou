@@ -2325,7 +2325,7 @@ job build-mobile (tag):
 | M0～M2 | 完成（M0-B12、M1-B03 的 staging smoke 待部署後執行） | 完成 |
 | M3 | 完成（M3-B07 k6 腳本已在 `loadtest/`，待對 staging 執行） | 完成 |
 | M4 | 完成（M4-B09 D 階段切換需 A-08 網域） | 完成 |
-| M5 | B01～B10 完成 | F01～F07 完成；F08 整合測試見 README |
+| M5 | B01～B10 完成 | F01～F08 完成（F08 未涵蓋組內互評：本機無法啟用第二位學生帳號） |
 
 前端整合測試一律以 `-d flutter-tester` 在 Dart VM 上對本機 API 執行：Flutter 不支援以 Web 裝置跑 integration test，且測試頁面的 origin 不在 `APP_ORIGINS` 內。
 
