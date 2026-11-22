@@ -37,6 +37,16 @@ class Member {
   /// False for imported accounts that have not used their activation link yet (D-13).
   final bool activated;
 
+  Member withSeat(int? seat) => Member(
+    userId: userId,
+    displayName: displayName,
+    email: email,
+    courseRole: courseRole,
+    studentNo: studentNo,
+    seatNo: seat,
+    activated: activated,
+  );
+
   bool matches(String q) {
     final s = q.trim().toLowerCase();
     return s.isEmpty ||
@@ -54,13 +64,14 @@ class AddMemberResult {
 
 /// One previewed CSV row (T-ROS-02). `status`: new_account / existing_account / already_member / error.
 class ImportRow {
-  const ImportRow({required this.line, required this.email, required this.status, this.name, this.studentNo, this.error});
+  const ImportRow({required this.line, required this.email, required this.status, this.name, this.studentNo, this.group, this.error});
 
   factory ImportRow.fromJson(Map<String, dynamic> j) => ImportRow(
     line: (j['line'] as num).toInt(),
     email: j['email'] as String? ?? '',
     name: j['name'] as String?,
     studentNo: j['student_no'] as String?,
+    group: j['group'] as String?,
     status: j['status'] as String,
     error: j['error'] as String?,
   );
@@ -69,6 +80,9 @@ class ImportRow {
   final String email;
   final String? name;
   final String? studentNo;
+
+  /// T-ROS-10: group named in the file; null = none.
+  final String? group;
   final String status;
 
   /// Validation i18n key when [status] is `error`.
@@ -78,12 +92,13 @@ class ImportRow {
 }
 
 class ImportPreview {
-  const ImportPreview({required this.importId, required this.rows, required this.summary});
+  const ImportPreview({required this.importId, required this.rows, required this.summary, this.groups = const []});
 
   factory ImportPreview.fromJson(Map<String, dynamic> j) => ImportPreview(
     importId: j['import_id'] as String,
     rows: [for (final r in j['rows'] as List<dynamic>) ImportRow.fromJson(Map<String, dynamic>.from(r as Map))],
     summary: Map<String, int>.from((j['summary'] as Map).map((k, v) => MapEntry('$k', (v as num).toInt()))),
+    groups: [for (final g in j['groups'] as List<dynamic>? ?? const []) ImportGroup.fromJson(Map<String, dynamic>.from(g as Map))],
   );
 
   final String importId;
@@ -92,14 +107,31 @@ class ImportPreview {
   /// total, new_accounts, existing_accounts, already_members, errors.
   final Map<String, int> summary;
 
+  /// Groups named in the file (T-ROS-10), created on commit when they do not exist yet.
+  final List<ImportGroup> groups;
+
   int get importable => (summary['new_accounts'] ?? 0) + (summary['existing_accounts'] ?? 0);
 }
 
+class ImportGroup {
+  const ImportGroup({required this.name, required this.rows, required this.exists});
+
+  factory ImportGroup.fromJson(Map<String, dynamic> j) =>
+      ImportGroup(name: j['name'] as String, rows: (j['rows'] as num?)?.toInt() ?? 0, exists: j['exists'] as bool? ?? false);
+
+  final String name;
+  final int rows;
+  final bool exists;
+}
+
 class ImportResult {
-  const ImportResult({required this.createdAccounts, required this.added, required this.activationEmails});
+  const ImportResult({required this.createdAccounts, required this.added, required this.activationEmails, this.grouped = 0});
   final int createdAccounts;
   final int added;
   final int activationEmails;
+
+  /// Students placed in a group from the file (T-ROS-10).
+  final int grouped;
 }
 
 class RosterRepository {
@@ -130,13 +162,35 @@ class RosterRepository {
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/members/$uid'));
 
   /// Uploads the CSV as `text/csv` (the server also accepts `{csv}` JSON) and returns the preview.
-  Future<ImportPreview> preview(String cid, String csv) => apiCall(() async {
+  /// [emailDomain] (T-ROS-06) turns bare student numbers into `<no>@<domain>`.
+  Future<ImportPreview> preview(String cid, String csv, {String? emailDomain}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/roster-imports',
       data: csv,
+      queryParameters: {'email_domain': ?_domain(emailDomain)},
       options: Options(contentType: 'text/csv; charset=utf-8'),
     );
     return ImportPreview.fromJson(res.data!);
+  });
+
+  /// T-ROS-05: lines of "<學號 or email>\t<姓名>[\t<組別>]" pasted from a spreadsheet.
+  Future<ImportPreview> previewPaste(String cid, String paste, {String? emailDomain}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/roster-imports',
+      data: {'paste': paste, 'email_domain': ?_domain(emailDomain)},
+    );
+    return ImportPreview.fromJson(res.data!);
+  });
+
+  String? _domain(String? d) => d == null || d.trim().isEmpty ? null : d.trim();
+
+  /// T-ROS-07: put [userId] right after [afterUserId] (null = first seat). Returns user id → new seat.
+  Future<Map<String, int>> moveSeat(String cid, {required String userId, required String? afterUserId}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/members/reorder',
+      data: {'user_id': userId, 'after_user_id': afterUserId},
+    );
+    return {for (final r in res.data!['students'] as List<dynamic>) (r as Map)['user_id'] as String: (r['seat_no'] as num).toInt()};
   });
 
   Future<ImportResult> commit(String importId) => apiCall(() async {
@@ -146,6 +200,7 @@ class RosterRepository {
       createdAccounts: (d['created_accounts'] as num?)?.toInt() ?? 0,
       added: (d['added'] as num?)?.toInt() ?? 0,
       activationEmails: (d['activation_emails'] as num?)?.toInt() ?? 0,
+      grouped: (d['grouped'] as num?)?.toInt() ?? 0,
     );
   });
 }

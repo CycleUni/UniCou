@@ -132,7 +132,11 @@ class _CourseCards extends StatelessWidget {
                   Text(c.title, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.titleMedium),
                   const SizedBox(height: 4),
                   Text(
-                    [if (c.semester != null && c.semester!.isNotEmpty) c.semester!, courseRoleLabel(l10n, c.role)].join(' · '),
+                    [
+                      if (c.semester != null && c.semester!.isNotEmpty) c.semester!,
+                      courseRoleLabel(l10n, c.role),
+                      if (!c.visibleToStudents) l10n.courseHiddenFromStudents,
+                    ].join(' · '),
                     style: Theme.of(context).textTheme.bodySmall,
                   ),
                 ],
@@ -168,7 +172,11 @@ class _CourseTable extends StatelessWidget {
             for (final c in courses)
               DataRow(
                 onSelectChanged: (_) => context.go(Routes.course(c.id)),
-                cells: [DataCell(Text(c.title)), DataCell(Text(c.semester ?? '')), DataCell(Text(courseRoleLabel(l10n, c.role)))],
+                cells: [
+                  DataCell(Text(c.title)),
+                  DataCell(Text(c.semester ?? '')),
+                  DataCell(Text([courseRoleLabel(l10n, c.role), if (!c.visibleToStudents) l10n.courseHiddenFromStudents].join(' · '))),
+                ],
               ),
           ],
         ),

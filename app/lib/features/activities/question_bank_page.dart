@@ -12,6 +12,7 @@ import '../../shared/paging/paged.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../courses/course_settings_extras.dart' show activitiesCopiedProvider;
 import '../courses/courses_repository.dart';
 import 'activities_repository.dart';
 import 'activity_editor.dart';
@@ -74,6 +75,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

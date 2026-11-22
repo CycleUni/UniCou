@@ -8,6 +8,7 @@ import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -63,6 +64,7 @@ class CourseShell extends ConsumerWidget {
     return AdaptiveScaffold(
       leading: BackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
       title: Text(course.value?.title ?? '', key: const ValueKey('course-title')),
+      actions: [if (isStudent) MyGroupButton(courseId: courseId)],
       selectedIndex: selected < 0 ? 0 : selected,
       onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current),
       destinations: [for (final i in visible) AdaptiveDestination(icon: courseTabs[i].icon, label: courseTabs[i].label(l10n))],

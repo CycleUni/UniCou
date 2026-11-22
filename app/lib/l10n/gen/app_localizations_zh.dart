@@ -1697,6 +1697,208 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwSubmitRetry => '重新送出';
+
+  @override
+  String get courseStudentAccess => '學生權限';
+
+  @override
+  String get courseVisibleToStudents => '課程對學生顯示';
+
+  @override
+  String get courseVisibleToStudentsHint => '關閉後學生的課程列表看不到這門課，也無法進入';
+
+  @override
+  String get courseHistoryEnabled => '學生可查看歷史紀錄';
+
+  @override
+  String get courseHistoryEnabledHint => '讓學生回顧自己過去的作答與出缺席';
+
+  @override
+  String get courseDelete => '刪除課程';
+
+  @override
+  String get courseDeleteHint => '刪除後學生與助教都無法再進入，進行中的點名與題目會被結束。';
+
+  @override
+  String get courseDeleteOwnerOnly => '只有課程擁有者可以刪除課程';
+
+  @override
+  String courseDeleteConfirmTitle(String title) {
+    return '確定刪除「$title」？';
+  }
+
+  @override
+  String get courseDeleteTypeName => '請輸入課程名稱以確認';
+
+  @override
+  String get courseDeleted => '已刪除課程';
+
+  @override
+  String get copyActivities => '從其他課程複製題目';
+
+  @override
+  String get copyActivitiesHint => '複製的題目會成為草稿，作答紀錄不會一起複製';
+
+  @override
+  String get copySourceCourse => '來源課程';
+
+  @override
+  String get copyNoActivities => '這門課沒有題目';
+
+  @override
+  String get copyTargetFolder => '放入章節';
+
+  @override
+  String get copyNoFolder => '不分章節';
+
+  @override
+  String copySelected(int n, int max) {
+    return '已選 $n 題（最多 $max 題）';
+  }
+
+  @override
+  String copyAction(int n) {
+    return '複製 $n 題';
+  }
+
+  @override
+  String copyDone(int n) {
+    return '已複製 $n 題';
+  }
+
+  @override
+  String get rosterReorder => '調整座號';
+
+  @override
+  String get rosterReorderDone => '完成';
+
+  @override
+  String get rosterReorderHint => '拖曳或使用箭頭調整順序，座號會自動重新編排';
+
+  @override
+  String get seatMoveUp => '上移';
+
+  @override
+  String get seatMoveDown => '下移';
+
+  @override
+  String get rosterGroups => '分組';
+
+  @override
+  String get importModeFile => 'CSV 檔案';
+
+  @override
+  String get importModePaste => '貼上名單';
+
+  @override
+  String get importPasteIntro => '從試算表複製「學號或 Email、姓名、組別（選填）」欄位後貼上，每列一位學生。';
+
+  @override
+  String get importPasteLabel => '名單內容';
+
+  @override
+  String get importPastePreview => '預覽';
+
+  @override
+  String get importEmailDomain => 'Email 網域';
+
+  @override
+  String get importEmailDomainHint => '只有學號時，以「學號@網域」作為 Email，例如 school.edu.tw';
+
+  @override
+  String get importGroupNote => '可加上 group（或 組別）欄，匯入時一併分組。';
+
+  @override
+  String get importGroupsTitle => '組別';
+
+  @override
+  String importGroupChip(String name, int n) {
+    return '$name（$n 人）';
+  }
+
+  @override
+  String get importGroupNew => '新組別';
+
+  @override
+  String importGrouped(int n) {
+    return '已將 $n 位學生分組';
+  }
+
+  @override
+  String get groupsTitle => '分組';
+
+  @override
+  String get groupsEmpty => '還沒有分組';
+
+  @override
+  String get groupAdd => '新增組別';
+
+  @override
+  String get groupName => '組別名稱';
+
+  @override
+  String get groupNameHint => '留白會自動命名';
+
+  @override
+  String get groupDelete => '刪除組別';
+
+  @override
+  String groupDeleteConfirm(String name) {
+    return '確定刪除「$name」？組員會變成未分組。';
+  }
+
+  @override
+  String get groupEditMembers => '編輯組員';
+
+  @override
+  String groupMemberCount(int n) {
+    return '$n 人';
+  }
+
+  @override
+  String get groupUngrouped => '未分組';
+
+  @override
+  String groupInOther(String name) {
+    return '目前在「$name」';
+  }
+
+  @override
+  String get groupNoMembers => '尚無組員';
+
+  @override
+  String get groupAuto => '自動分組';
+
+  @override
+  String get groupAutoCount => '組數';
+
+  @override
+  String groupAutoHint(int n) {
+    return '隨機平均分配 $n 位學生，會取代現有的所有分組。';
+  }
+
+  @override
+  String groupAutoCountInvalid(int max) {
+    return '請輸入 1～$max';
+  }
+
+  @override
+  String get groupAutoAction => '開始分組';
+
+  @override
+  String get groupDisband => '解散全部';
+
+  @override
+  String get groupDisbandConfirm => '確定解散所有組別？學生會變成未分組。';
+
+  @override
+  String get myGroup => '我的組別';
+
+  @override
+  String get myGroupNone => '你還沒有被分到組別';
+
+  @override
+  String get courseHiddenFromStudents => '對學生隱藏';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
