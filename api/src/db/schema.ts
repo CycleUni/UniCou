@@ -137,6 +137,34 @@ export const rosterImports = sqliteTable('roster_imports', {
   createdAt: integer('created_at').notNull(),
 });
 
+// ── 分組（0008，T-ROS-08～10）─────────────────────────────
+export const groups = sqliteTable('groups', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+export const groupMembers = sqliteTable(
+  'group_members',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
+);
+
 export const folders = sqliteTable('folders', {
   id: text('id').primaryKey(),
   courseId: text('course_id')
@@ -200,6 +228,10 @@ export const attendanceSchedules = sqliteTable('attendance_schedules', {
     .references(() => users.id),
   createdAt: integer('created_at').notNull(),
   deletedAt: integer('deleted_at'),
+  // 0009: fixed classroom centre for unattended GPS sheets.
+  centerLat: real('center_lat'),
+  centerLng: real('center_lng'),
+  centerAccuracyM: real('center_accuracy_m'),
 });
 
 export const ATTENDANCE_STATUSES = ['scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled'] as const;
@@ -236,6 +268,8 @@ export const attendanceSessions = sqliteTable('attendance_sessions', {
     .references(() => users.id),
   createdAt: integer('created_at').notNull(),
   deletedAt: integer('deleted_at'),
+  // 0009: ATT_GPS_RETENTION_DAYS purge marker.
+  coordsPurgedAt: integer('coords_purged_at'),
 });
 
 export const attendanceRecords = sqliteTable(
@@ -487,6 +521,8 @@ export const allTables = {
   courses,
   courseMembers,
   rosterImports,
+  groups,
+  groupMembers,
   folders,
   auditEvents,
   queueDedupe,

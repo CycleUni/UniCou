@@ -2,6 +2,7 @@
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
+import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
 
@@ -9,6 +10,8 @@ export interface CleanupReport {
   queueDedupe: number;
   exportsExpired: number;
   filesDeleted: number;
+  /** Closed sheets whose GPS coordinates were cleared (ATT_GPS_RETENTION_DAYS). */
+  coordsPurged: number;
   /** True when the batch limit was hit and rows remain for the next run. */
   backlog: boolean;
 }
@@ -24,10 +27,12 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     await env.DB.prepare(`DELETE FROM queue_dedupe WHERE key IN (SELECT value FROM json_each(?))`).bind(JSON.stringify(keys)).run();
   }
   const files = await cleanupFiles(env);
+  const coords = await purgeAttendanceCoords(env);
   return {
     queueDedupe: keys.length,
     exportsExpired: await expireExports(env),
     filesDeleted: files.pending + files.orphaned,
-    backlog: results.length > POLICY.CRON_BATCH_LIMIT,
+    coordsPurged: coords.sheets,
+    backlog: results.length > POLICY.CRON_BATCH_LIMIT || coords.backlog,
   };
 }

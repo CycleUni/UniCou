@@ -43,6 +43,8 @@ export interface AttendanceRow {
   status_changed_at: number;
   flushed_at: number | null;
   record_count: number;
+  schedule_id: string | null;
+  coords_purged_at: number | null;
   rev: number;
   created_by: string;
   created_at: number;
@@ -62,6 +64,8 @@ export function toAttendanceJson(r: AttendanceRow) {
     radius_m: r.radius_m,
     center:
       r.center_lat !== null && r.center_lng !== null ? { lat: r.center_lat, lng: r.center_lng, accuracy_m: r.center_accuracy_m } : null,
+    scheduled_open_at: r.scheduled_open_at,
+    schedule_id: r.schedule_id,
     opened_at: r.opened_at,
     on_time_until: r.opened_at === null ? null : r.opened_at + r.on_time_min * 60_000,
     closes_at: r.closes_at,
@@ -201,8 +205,29 @@ export async function openAttendance(
     throw new AppError('attendance.errClosed');
   }
   if (row.status !== 'scheduled' || row.mode === 'manual') throw new AppError('attendance.errNotOpenable');
-  if (row.mode === 'gps' && input.center === undefined)
+  // Scheduled GPS sheets carry the schedule's fixed centre (T-ATT-09); an explicit centre always wins.
+  const center =
+    input.center ??
+    (row.center_lat !== null && row.center_lng !== null
+      ? { lat: row.center_lat, lng: row.center_lng, accuracy_m: row.center_accuracy_m ?? 0 }
+      : undefined);
+  if (row.mode === 'gps' && center === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { center: 'attendance.validation.centerRequired' } } });
+  // Sheets created ahead of time (schedules, open:false) take the roster as it is now: add `absent` rows for
+  // students who joined since, drop untouched rows of students who left (SDD §10.3.8 class-wide defaults).
+  const t = now();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO attendance_records (attendance_id, user_id, status, source, updated_at, rev)
+       SELECT ?1, user_id, 'absent', 'system', ?3, 0 FROM course_members WHERE course_id = ?2 AND course_role = 'student' AND status = 'active'
+       ON CONFLICT DO NOTHING`,
+    ).bind(id, row.course_id, t),
+    env.DB.prepare(
+      `DELETE FROM attendance_records WHERE attendance_id = ?1 AND rev = 0
+          AND user_id NOT IN (SELECT user_id FROM course_members WHERE course_id = ?2 AND course_role = 'student' AND status = 'active')
+          AND EXISTS (SELECT 1 FROM attendance_sessions WHERE id = ?1 AND status = 'scheduled')`,
+    ).bind(id, row.course_id),
+  ]);
   const classSessionId = await ensureClassSession(env, row.course_id);
   unwrap(
     await liveStub(env, row.course_id).openAttendance({
@@ -215,7 +240,7 @@ export async function openAttendance(
       recordLate: row.record_late === 1,
       codeRequired: row.code_required === 1,
       radiusM: input.radius_m ?? row.radius_m,
-      center: row.mode === 'gps' ? (input.center ?? null) : null,
+      center: row.mode === 'gps' ? (center ?? null) : null,
       rosterCount: await rosterCount(env, row.course_id),
       classSessionId,
     }),
@@ -517,4 +542,109 @@ export async function currentCode(env: Env, id: string): Promise<{ code: string;
   if (row.code_required !== 1 || row.status !== 'open') throw new AppError('attendance.errCodeNotEnabled');
   const t = now();
   return { code: await attendCode(env.SECRET_KEY, id, codeStep(t)), expires_in_ms: codeExpiresInMs(t) };
+}
+
+// ── GPS map review (T-ATT-08) ───────────────────────────
+/**
+ * Every check-in that carries coordinates, in one response (a map needs all pins at once; at most ROSTER_MAX).
+ * Live sheets overlay the DO's records like listRecords(). After ATT_GPS_RETENTION_DAYS the coordinates are
+ * purged and `purged` is true.
+ */
+export async function listLocations(env: Env, id: string) {
+  const row = await mustGet(env, id);
+  const { results } = await env.DB.prepare(
+    `SELECT ar.user_id AS id, ar.user_id, u.display_name, cm.student_no, cm.seat_no, ar.status, ar.leave_type, ar.checked_in_at, ar.source,
+            ar.lat, ar.lng, ar.accuracy_m, ar.distance_m, ar.gps_flag, ar.rev
+       FROM attendance_records ar JOIN users u ON u.id = ar.user_id
+       LEFT JOIN course_members cm ON cm.course_id = ?1 AND cm.user_id = ar.user_id
+      WHERE ar.attendance_id = ?2
+      ORDER BY COALESCE(cm.seat_no, 1000000000), ar.user_id`,
+  )
+    .bind(row.course_id, id)
+    .all<RecordRow>();
+  let phase: string = row.status;
+  if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
+    const live = unwrap(await liveStub(env, row.course_id).readAttendance({ courseId: row.course_id, attendanceId: id }));
+    if (!live.gone) {
+      phase = live.phase;
+      const byUser = new Map(live.records.map((r) => [r.user_id, r]));
+      for (const r of results) {
+        const o = byUser.get(r.user_id);
+        if (o)
+          Object.assign(r, {
+            status: o.status,
+            checked_in_at: o.checked_in_at,
+            lat: o.lat,
+            lng: o.lng,
+            accuracy_m: o.accuracy_m,
+            distance_m: o.distance_m,
+            gps_flag: o.gps_flag,
+            rev: o.rev,
+          });
+      }
+    }
+  }
+  return {
+    attendance_id: row.id,
+    mode: row.mode,
+    phase,
+    radius_m: row.radius_m,
+    center:
+      row.center_lat !== null && row.center_lng !== null
+        ? { lat: row.center_lat, lng: row.center_lng, accuracy_m: row.center_accuracy_m }
+        : null,
+    purged: row.coords_purged_at !== null,
+    results: results
+      .filter((r) => r.lat !== null && r.lng !== null)
+      .map((r) => ({
+        user_id: r.user_id,
+        display_name: r.display_name,
+        student_no: r.student_no,
+        seat_no: r.seat_no,
+        status: r.status,
+        checked_in_at: r.checked_in_at,
+        lat: r.lat as number,
+        lng: r.lng as number,
+        accuracy_m: r.accuracy_m,
+        distance_m: r.distance_m,
+        gps_flag: r.gps_flag,
+        rev: r.rev,
+      })),
+  };
+}
+
+// ── coordinate retention (ATT_GPS_RETENTION_DAYS, R-14) ─
+/**
+ * Clears check-in and centre coordinates of closed sheets in courses whose most recent attendance closed more
+ * than ATT_GPS_RETENTION_DAYS ago ("課程最後一次點名後 30 天"). Statuses and flags stay. At most
+ * CRON_BATCH_LIMIT sheets per run; `backlog` says more remain.
+ */
+export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; backlog: boolean }> {
+  const cutoff = now() - POLICY.ATT_GPS_RETENTION_DAYS * 86_400_000;
+  const { results } = await env.DB.prepare(
+    `SELECT s.id FROM attendance_sessions s
+      WHERE s.status = 'closed' AND s.coords_purged_at IS NULL
+        AND NOT EXISTS (SELECT 1 FROM attendance_sessions x WHERE x.course_id = s.course_id AND x.status <> 'cancelled' AND x.deleted_at IS NULL
+                          AND (x.status <> 'closed' OR COALESCE(x.closed_at, x.flushed_at, x.created_at) >= ?1)
+                          AND x.status <> 'scheduled')
+      LIMIT ?2`,
+  )
+    .bind(cutoff, POLICY.CRON_BATCH_LIMIT + 1)
+    .all<{ id: string }>();
+  const ids = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
+  if (ids.length > 0) {
+    const json = JSON.stringify(ids);
+    const t = now();
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE attendance_records SET lat = NULL, lng = NULL, accuracy_m = NULL, distance_m = NULL
+          WHERE attendance_id IN (SELECT value FROM json_each(?)) AND (lat IS NOT NULL OR lng IS NOT NULL OR distance_m IS NOT NULL)`,
+      ).bind(json),
+      env.DB.prepare(
+        `UPDATE attendance_sessions SET center_lat = NULL, center_lng = NULL, center_accuracy_m = NULL, coords_purged_at = ?
+          WHERE id IN (SELECT value FROM json_each(?)) AND status = 'closed' AND coords_purged_at IS NULL`,
+      ).bind(t, json),
+    ]);
+  }
+  return { sheets: ids.length, backlog: results.length > POLICY.CRON_BATCH_LIMIT };
 }

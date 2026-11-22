@@ -77,3 +77,53 @@ export const patchRecordBody = z
   });
 
 export const listQuery = pageQuery;
+
+// ── schedules (T-ATT-09) ────────────────────────────────
+function isTimeZone(tz: string): boolean {
+  try {
+    new Intl.DateTimeFormat('en-US', { timeZone: tz });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const isoDate = z
+  .string()
+  .regex(/^\d{4}-\d{2}-\d{2}$/, 'attendance.validation.dateFormat')
+  .refine((d) => !Number.isNaN(Date.parse(`${d}T00:00:00Z`)) && new Date(`${d}T00:00:00Z`).toISOString().startsWith(d), {
+    message: 'attendance.validation.dateFormat',
+  });
+const SCHEDULE_MAX_SPAN_DAYS = 366;
+
+export const createScheduleBody = z
+  .object({
+    mode: z.enum(['quick', 'gps']),
+    start_date: isoDate,
+    end_date: isoDate,
+    /** 0 = Sunday … 6 = Saturday. */
+    weekdays: z
+      .array(z.number().int().min(0, 'attendance.validation.weekdays').max(6, 'attendance.validation.weekdays'))
+      .min(1, 'attendance.validation.weekdays')
+      .max(7, 'attendance.validation.weekdays'),
+    time_of_day: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'attendance.validation.timeFormat'),
+    timezone: z
+      .string()
+      .min(1)
+      .max(64)
+      .refine((tz) => isTimeZone(tz), { message: 'attendance.validation.timezone' })
+      .default('Asia/Taipei'),
+    on_time_min: minutes.default(POLICY.ATT_ON_TIME_MIN_DEFAULT),
+    late_min: minutes.default(POLICY.ATT_LATE_MIN_DEFAULT),
+    record_late: z.boolean().default(true),
+    radius_m: radius.optional(),
+    /** Required for GPS: unattended sheets have no teacher device at open time. */
+    center: center.optional(),
+  })
+  .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
+  .refine((b) => b.mode !== 'gps' || b.center !== undefined, { message: 'attendance.validation.centerRequired', path: ['center'] })
+  .refine((b) => b.end_date >= b.start_date, { message: 'attendance.validation.dateRange', path: ['end_date'] })
+  .refine((b) => Date.parse(b.end_date) - Date.parse(b.start_date) <= SCHEDULE_MAX_SPAN_DAYS * 86_400_000, {
+    message: 'attendance.validation.dateRange',
+    path: ['end_date'],
+  });

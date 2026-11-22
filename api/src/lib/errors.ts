@@ -47,6 +47,9 @@ export const ERROR_CODES = {
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
 
+  'group.errNameTaken': 409,
+  'group.errTooMany': 409,
+
   'admin.errSelfModify': 409,
 
   'attendance.errClosed': 409,

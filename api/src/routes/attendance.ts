@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/attendance*, /api/v1/attendance/* (SDD §9.2 點名). Schedules arrive with T-ATT-09 (v1.1). */
+/** /api/v1/courses/{cid}/attendance*, /api/v1/attendance/*, /api/v1/attendance-schedules/* (SDD §9.2 點名). */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
@@ -10,6 +10,7 @@ import { noBody, validate } from '../middleware/validate';
 import {
   checkInBody,
   createAttendanceBody,
+  createScheduleBody,
   listQuery,
   openAttendanceBody,
   patchRecordBody,
@@ -25,11 +26,13 @@ import {
   currentCode,
   deleteAttendance,
   listAttendance,
+  listLocations,
   listRecords,
   openAttendance,
   patchRecord,
   updateAttendance,
 } from '../services/attendance/attendance';
+import { createSchedule, deleteSchedule, listSchedules, scheduleCourseId } from '../services/attendance/schedules';
 import { attendanceCsv, attendanceSummary } from '../services/attendance/summary';
 import { requestMeta } from './helpers';
 import type { Actor } from '../durable-objects/live/protocol';
@@ -69,6 +72,18 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireCourseRole(STAFF),
     viewerEdgeCache('attendance-summary'),
     async (c) => c.json(await attendanceSummary(c.env, getCourse(c).courseId)),
+  )
+  .get('/:cid/attendance-schedules', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) =>
+    c.json(await listSchedules(c.env, getCourse(c).courseId)),
+  )
+  .post(
+    '/:cid/attendance-schedules',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('attendance-schedules', '10/min'),
+    validate('json', createScheduleBody),
+    async (c) => c.json(await createSchedule(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
   )
   .get(
     '/:cid/attendance/export',
@@ -130,6 +145,10 @@ export const attendanceRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listRecords(c.env, c.req.valid('param').atid, c.req.valid('query')));
   })
+  .get('/:atid/locations', requireAuth(), validate('param', atidParam), byAttendance(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listLocations(c.env, c.req.valid('param').atid));
+  })
   .patch(
     '/:atid/records/:uid',
     requireAuth(),
@@ -168,3 +187,15 @@ export const attendanceRoutes = new Hono<AppEnv>()
       return c.json(await currentCode(c.env, c.req.valid('param').atid));
     },
   );
+
+const sidParam = z.object({ sid: uuid });
+
+export const attendanceScheduleRoutes = new Hono<AppEnv>().delete(
+  '/:sid',
+  requireAuth(),
+  validate('param', sidParam),
+  requireCourseRole(STAFF, (c) => scheduleCourseId(c.env, c.req.param('sid') ?? '')),
+  platformRateLimit('attendance-schedules', '10/min'),
+  noBody(),
+  async (c) => c.json(await deleteSchedule(c.env, c.req.valid('param').sid, getAuth(c).userId, requestMeta(c))),
+);

@@ -162,6 +162,14 @@
       "status": 409
     },
     {
+      "code": "group.errNameTaken",
+      "status": 409
+    },
+    {
+      "code": "group.errTooMany",
+      "status": 409
+    },
+    {
       "code": "hw.errFileInvalid",
       "status": 400
     },

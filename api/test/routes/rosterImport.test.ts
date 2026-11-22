@@ -66,7 +66,7 @@ describe('roster import (T-ROS-02)', () => {
     const q = fakeEmailQueue();
     const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h, env: testEnv({ EMAIL_QUEUE: q.queue }) });
     expect(commit.status).toBe(200);
-    expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, activation_emails: 1 });
+    expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, activation_emails: 1, grouped: 0 });
     expect(q.sent).toHaveLength(1);
 
     const seats = await env.DB.prepare(
@@ -141,7 +141,7 @@ describe('roster import (T-ROS-02)', () => {
     expect(p.summary.new_accounts).toBe(POLICY.ROSTER_MAX);
     const q = fakeEmailQueue();
     const res = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h, env: testEnv({ EMAIL_QUEUE: q.queue }) });
-    expect(await res.json()).toEqual({ created_accounts: 500, added: 500, activation_emails: 500 });
+    expect(await res.json()).toEqual({ created_accounts: 500, added: 500, activation_emails: 500, grouped: 0 });
     expect(q.sent).toHaveLength(500);
     const seats = await env.DB.prepare(
       `SELECT MIN(seat_no) AS lo, MAX(seat_no) AS hi, COUNT(DISTINCT seat_no) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`,
