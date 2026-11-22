@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
+import 'draws.dart';
 import 'live_console.dart';
 import 'student_answer.dart';
 
@@ -18,7 +19,10 @@ class LiveTab extends ConsumerWidget {
     return Material(
       child: role == null
           ? const Center(child: CircularProgressIndicator())
-          : (role.isStaff ? LiveConsole(courseId: courseId, activityId: activityId) : StudentLivePage(courseId: courseId)),
+          : DrawListener(
+              courseId: courseId,
+              child: role.isStaff ? LiveConsole(courseId: courseId, activityId: activityId) : StudentLivePage(courseId: courseId),
+            ),
     );
   }
 }

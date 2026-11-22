@@ -1,0 +1,279 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/realtime/live_socket.dart';
+import 'package:unicou_app/core/realtime/live_state.dart';
+
+import '../../helpers/activity_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+const large = Size(1280, 900);
+
+Future<FakeApi> staffApi(Routes extra, {Map<String, dynamic>? activity, List<Map<String, dynamic>> responses = const []}) => signedInApi({
+  ...activityRoutes(
+    list: [activityRow()],
+    activity: activity ?? activityJson(status: 'open'),
+    responses: responses,
+  ),
+  ...extra,
+});
+
+Future<void> tapKey(WidgetTester tester, String key) async {
+  await tester.ensureVisible(find.byKey(ValueKey(key)));
+  await tester.tap(find.byKey(ValueKey(key)));
+  await tester.pumpAndSettle();
+}
+
+Future<void> frames(WidgetTester tester) async {
+  for (var i = 0; i < 6; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+Map<String, Object?> drawJson({String id = 'd1', bool you = false}) => {
+  'draw_id': id,
+  'scope': 'all',
+  'activity_id': null,
+  'requested': 1,
+  'pool_size': 30,
+  'drawn_at': 0,
+  'users': [
+    {'user_id': 's7', 'display_name': '學生庚', 'seat_no': 7},
+  ],
+  'groups': <Object>[],
+  if (you) 'you': true,
+};
+
+Map<String, dynamic> closedActivity() => activityJson(status: 'closed');
+
+void main() {
+  testWidgets('quick question: one tap creates and opens it, then the console (T-QST-07)', (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await staffApi({
+      'POST /courses/c1/quick': (o) async {
+        sent = bodyOf(o);
+        return json({...activityJson(id: 'q9', status: 'open'), 'kind': 'quick'}, 201);
+      },
+      'GET /activities/q9': (o) async => json({...activityJson(id: 'q9', status: 'open'), 'kind': 'quick'}),
+      'GET /activities/q9/stats': (o) async => json({'source': 'live', 'phase': 'open', 'stats': statsJson()}),
+      'GET /activities/q9/responses': (o) async =>
+          json({'source': 'live', 'phase': 'open', 'anonymous': false, 'results': <Object>[], 'next_cursor': null}),
+    });
+    final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api);
+    await tapKey(tester, 'quick-question');
+    expect(find.text('多選題（A–D）'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quick-multi')));
+    await frames(tester);
+    expect(sent, {'type': 'multi'});
+    expect(api.calls('POST', '/courses/c1/quick').single.headers['Idempotency-Key'], isA<String>());
+    expect(currentPath(c), '/courses/c1/live/q9');
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-kind')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('group activity: the console counts groups and names the answering group (T-QST-09)', (tester) async {
+    final api = await staffApi(
+      {
+        'GET /activities/q1/stats': (o) async => json({
+          'source': 'live',
+          'phase': 'open',
+          'stats': {...statsJson(o1: 1, o2: 1, roster: 5), 'answered_count': 2},
+        }),
+      },
+      activity: {
+        ...activityJson(status: 'open'),
+        'answer_mode': 'group',
+      },
+      responses: [
+        {...responseJson('r1'), 'group_id': 'g1', 'group_name': '第一組'},
+      ],
+    );
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true, answerMode: 'group')]);
+    expect(find.text('已作答 2 / 5 組'), findsOneWidget);
+    expect(find.text('第一組 · 學生甲'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('image answers appear in the answer list with their note (T-QST-08)', (tester) async {
+    final api = await staffApi(
+      {},
+      activity: {
+        ...activityJson(status: 'open'),
+        'items': [setItemJson('i1', type: 'image')],
+      },
+      responses: [
+        {
+          ...responseJson('r1'),
+          'answer': {'file_id': 'f1', 'note': '我的草圖', 'file_url': '/api/v1/files/f1?t=x'},
+        },
+      ],
+    );
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(items: [setItemJson('i1', type: 'image')]),
+      ],
+    );
+    expect(find.byKey(const ValueKey('resp-image-r1')), findsOneWidget);
+    expect(find.text('我的草圖'), findsOneWidget);
+    // The signed URL from the list is used directly (no extra download-url request).
+    expect([for (final r in api.requests) r.path].where((p) => p.startsWith('/files/f1')), hasLength(1));
+    expect(api.calls('POST', '/uploads/f1/download-url'), isEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('question set: every item and its chart in the console', (tester) async {
+    final api = await staffApi(
+      {},
+      activity: {
+        ...activityJson(status: 'open'),
+        'kind': 'set',
+        'items': [setItemJson('a1', prompt: '第一題'), setItemJson('a2', type: 'text', prompt: '第二題')],
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(
+          kind: 'set',
+          items: [
+            setItemJson('a1'),
+            setItemJson('a2', type: 'text'),
+          ],
+        ),
+      ],
+    );
+    expect(find.text('第一題'), findsOneWidget);
+    expect(find.text('第二題'), findsOneWidget);
+    expect(find.text('題組 · 2 題'), findsOneWidget);
+    expect(find.byKey(const ValueKey('chart-1')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('closed: clear records → a new run ready to play (T-LIVE-13)', (tester) async {
+    final api = await staffApi({
+      'POST /activities/q1/reset': (o) async => json({...activityJson(status: 'ready'), 'run_no': 2}),
+    }, activity: closedActivity());
+    await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
+    await connectLive(tester, api);
+    expect(find.byKey(const ValueKey('live-review')), findsOneWidget);
+    await tapKey(tester, 'live-reset');
+    expect(find.text('清除後這題回到可播放狀態，重新開始新的一輪作答；先前的紀錄仍可在檢討頁查看。確定清除嗎？'), findsOneWidget);
+    await tester.tap(find.text('清除紀錄').last);
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/reset'), hasLength(1));
+    expect(find.text('已清除紀錄，可以重新播放'), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-reset')), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('live-reopen')), matching: find.text('播放')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('export one activity: queue, wait for the job, download (T-LIVE-12)', (tester) async {
+    var status = 'queued';
+    final job = {'id': 'e1', 'kind': 'activity_result', 'format': 'xlsx', 'created_at': 0, 'file_name': '題目結果.xlsx'};
+    final api = await staffApi({
+      'POST /activities/q1/export': (o) async => json({...job, 'status': 'queued'}, 202),
+      'GET /courses/c1/exports': (o) async => json({
+        'results': [
+          {...job, 'status': status},
+        ],
+        'next_cursor': null,
+      }),
+      'GET /exports/e1/download': (o) async => FakeResponse(200, null, const {}, Uint8List.fromList([1, 2, 3])),
+    }, activity: closedActivity());
+    await bootApp(tester, api, location: '/courses/c1/live/q1', settle: false);
+    await connectLive(tester, api);
+    await tapKey(tester, 'live-export');
+    await tester.tap(find.text('XLSX'));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('export-start')));
+    await frames(tester);
+    expect(bodyOf(api.calls('POST', '/activities/q1/export').single), {'format': 'xlsx'});
+    expect(find.text('排隊中'), findsOneWidget);
+    status = 'done';
+    await tester.pump(const Duration(seconds: 3));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('export-download')));
+    await tester.pumpAndSettle();
+    expect(api.saved.single.name, '題目結果.xlsx');
+    expect(find.byKey(const ValueKey('export-download')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('draw from the console: the reveal shows once even when the event follows (T-INT-01)', (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await staffApi({
+      'POST /courses/c1/draws': (o) async {
+        sent = bodyOf(o);
+        return json(drawJson());
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tapKey(tester, 'live-draw');
+    await tapKey(tester, 'draw-count-plus');
+    expect(find.text('抽 2 人'), findsOneWidget);
+    await tester.tap(find.text('已作答者'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'draw-go');
+    expect(sent, {'scope': 'answered', 'count': 2, 'activity_id': 'q1'});
+    expect(find.text('學生庚'), findsOneWidget);
+    expect(find.byKey(const ValueKey('draw-you')), findsNothing);
+    api.live.last.push('draw.result', seq: 5, data: drawJson());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('draw-reveal')), findsOneWidget);
+    await tapKey(tester, 'draw-close');
+    expect(find.byKey(const ValueKey('draw-reveal')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('draw errors show in the dialog (empty pool)', (tester) async {
+    final api = await staffApi({'POST /courses/c1/draws': (o) async => FakeResponse.error(409, 'draw.errEmptyPool')});
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api);
+    await tapKey(tester, 'draw-open');
+    await tapKey(tester, 'draw-go');
+    expect(find.text('沒有可以抽的學生'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  group('reducer', () {
+    LiveEnvelope env(String type, Map<String, Object?> data) => LiveEnvelope(type: type, seq: 1, ts: 0, data: data);
+
+    test('snapshot carries kind, answer mode and my group; submission.accepted bumps the rev', () {
+      var s = reduceLive(
+        const LiveState(),
+        env('snapshot', {
+          'activities': [
+            liveActivity(kind: 'set', answerMode: 'group', group: {'group_id': 'g1', 'group_name': 'A'}),
+          ],
+        }),
+      );
+      final a = s.activities['q1']!;
+      expect(a.isSet, isTrue);
+      expect(a.isGroup, isTrue);
+      expect(a.group, {'group_id': 'g1', 'group_name': 'A'});
+      s = reduceLive(s, env('submission.accepted', {'activity_id': 'q1', 'submission_id': 'x', 'rev': 3}));
+      expect(s.activities['q1']!.submissionRev, 3);
+      s = reduceLive(s, env('activity.reset', {'activity_id': 'q1', 'run_no': 2}));
+      expect(s.activities['q1']!.submissionRev, 0);
+      expect(s.activities['q1']!.runNo, 2);
+    });
+
+    test('draw.result is kept with a serial per event', () {
+      var s = reduceLive(const LiveState(), env('draw.result', drawJson(you: true)));
+      expect(s.lastDraw!.drawId, 'd1');
+      expect(s.lastDraw!.data['you'], true);
+      s = reduceLive(s, env('draw.result', drawJson(id: 'd2')));
+      expect(s.lastDraw!.serial, 2);
+    });
+  });
+}

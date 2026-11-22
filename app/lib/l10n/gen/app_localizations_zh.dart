@@ -2418,6 +2418,243 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get pushOpen => '查看';
+
+  @override
+  String get actTypeImage => '圖片題';
+
+  @override
+  String get actKindQuestion => '單題';
+
+  @override
+  String get actKindSet => '題組';
+
+  @override
+  String actSetCount(int n) {
+    return '題組 · $n 題';
+  }
+
+  @override
+  String actItemNo(int n) {
+    return '第 $n 題';
+  }
+
+  @override
+  String get actAddItem => '新增小題';
+
+  @override
+  String get actRemoveItem => '刪除小題';
+
+  @override
+  String get actQuickShort => '快問快答';
+
+  @override
+  String get actGroupShort => '分組';
+
+  @override
+  String get actGroupMode => '分組作答';
+
+  @override
+  String get actGroupModeHint => '每組一份答案，以播放當下的分組為準；組員都看得到組內答案';
+
+  @override
+  String get actRequireImage => '需上傳圖片';
+
+  @override
+  String get actRequireImageHint => '學生以照片或圖片作答，可附文字說明';
+
+  @override
+  String get actImageAnswerHint => '學生上傳一張圖片作答，可附文字說明';
+
+  @override
+  String get actAddImage => '加入圖片';
+
+  @override
+  String get actPromptImage => '題目圖片';
+
+  @override
+  String get actOptionImage => '選項圖片';
+
+  @override
+  String get actRemoveImage => '移除圖片';
+
+  @override
+  String get liveQuickTitle => '快問快答';
+
+  @override
+  String get liveQuickHint => '選擇題型後立即開始作答，題目請口頭說明';
+
+  @override
+  String liveQuickChoice(String type) {
+    return '$type（A–D）';
+  }
+
+  @override
+  String liveAnsweredGroups(int n) {
+    return '已作答 $n 組';
+  }
+
+  @override
+  String liveAnsweredGroupsOf(int n, int total) {
+    return '已作答 $n / $total 組';
+  }
+
+  @override
+  String get liveNoGroupName => '未分組';
+
+  @override
+  String get liveImageRequired => '圖片作答';
+
+  @override
+  String get liveUploadImage => '上傳圖片作答';
+
+  @override
+  String get liveImageNote => '文字說明（選填）';
+
+  @override
+  String get liveSubmitSet => '送出全部答案';
+
+  @override
+  String liveMyGroup(String name) {
+    return '你的組別：$name';
+  }
+
+  @override
+  String get liveGroupHint => '組內任一人送出即代表全組作答';
+
+  @override
+  String get liveAnsweredByGroup => '組員已替全組作答';
+
+  @override
+  String get liveReview => '檢討';
+
+  @override
+  String get liveExport => '匯出結果';
+
+  @override
+  String get liveExportDownload => '下載';
+
+  @override
+  String get liveReset => '清除紀錄';
+
+  @override
+  String get liveResetConfirm => '清除後這題回到可播放狀態，重新開始新的一輪作答；先前的紀錄仍可在檢討頁查看。確定清除嗎？';
+
+  @override
+  String get liveResetDone => '已清除紀錄，可以重新播放';
+
+  @override
+  String liveRunNo(int n) {
+    return '第 $n 輪';
+  }
+
+  @override
+  String get liveCloseDialog => '關閉';
+
+  @override
+  String get reviewScoreDistribution => '答對題數分布';
+
+  @override
+  String reviewCorrectItems(int n, int total) {
+    return '答對 $n / $total';
+  }
+
+  @override
+  String reviewAnsweredItems(int n, int total) {
+    return '作答 $n / $total 題';
+  }
+
+  @override
+  String reviewPeople(int n) {
+    return '$n 人';
+  }
+
+  @override
+  String reviewGroups(int n) {
+    return '$n 組';
+  }
+
+  @override
+  String get reviewNotAnswered => '未作答';
+
+  @override
+  String get reviewByStudent => '學生作答情形';
+
+  @override
+  String get reviewByGroup => '各組作答情形';
+
+  @override
+  String get reviewAnonymous => '匿名題目不列出作答者';
+
+  @override
+  String get drawTitle => '抽籤';
+
+  @override
+  String get drawScope => '抽籤範圍';
+
+  @override
+  String get drawScopeAll => '全班';
+
+  @override
+  String get drawScopeGroup => '組別';
+
+  @override
+  String get drawScopeAnswered => '已作答者';
+
+  @override
+  String drawCountPeople(int n) {
+    return '抽 $n 人';
+  }
+
+  @override
+  String drawCountGroups(int n) {
+    return '抽 $n 組';
+  }
+
+  @override
+  String get drawGo => '開始抽籤';
+
+  @override
+  String get drawResultTitle => '抽籤結果';
+
+  @override
+  String get drawYou => '抽到你了！';
+
+  @override
+  String drawSeat(int n) {
+    return '座號 $n';
+  }
+
+  @override
+  String drawPool(int n) {
+    return '從 $n 個候選中抽出';
+  }
+
+  @override
+  String get err_live_errNoGroup => '你不在這題的任何組別，無法作答';
+
+  @override
+  String get v_activities_validation_answerMode => '作答方式不正確';
+
+  @override
+  String get v_activities_validation_mediaNotUsable => '圖片無法使用，請重新上傳';
+
+  @override
+  String get v_activities_validation_noGroups => '課程還沒有分組，無法分組作答';
+
+  @override
+  String get v_activities_validation_requireImage => '「需上傳圖片」設定不正確';
+
+  @override
+  String get v_activities_validation_requireImageType => '只有問答題可以要求上傳圖片';
+
+  @override
+  String get v_live_validation_answerShape => '答案格式不正確';
+
+  @override
+  String get v_live_validation_imageNotUsable => '圖片無法使用，請重新上傳';
+
+  @override
+  String get v_live_validation_imageRequired => '這題需要上傳圖片';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

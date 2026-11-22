@@ -105,6 +105,10 @@ class LiveActivity {
     this.mine = const {},
     this.answeredCount,
     this.stats,
+    this.kind = 'question',
+    this.answerMode = 'individual',
+    this.group,
+    this.submissionRev = 0,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -124,6 +128,9 @@ class LiveActivity {
         if (m is Map) '${m['item_id']}': _int(m['rev']),
     },
     answeredCount: _intOrNull(j['answered_count']),
+    kind: j['kind'] as String? ?? 'question',
+    answerMode: j['answer_mode'] as String? ?? 'individual',
+    group: j['group'] is Map ? _map(j['group']) : null,
   );
 
   final String id;
@@ -147,7 +154,21 @@ class LiveActivity {
   /// Latest `stats.update` payload.
   final Map<String, dynamic>? stats;
 
+  /// `question` / `quick` / `set`.
+  final String kind;
+
+  /// `individual` / `group` (T-QST-09).
+  final String answerMode;
+
+  /// Student snapshot of a group activity: `{group_id, group_name}` (null: none known / in no group).
+  final Map<String, dynamic>? group;
+
+  /// Rev of my (group's) last accepted set submission (`submission.accepted`).
+  final int submissionRev;
+
   bool get isOpen => phase == 'open';
+  bool get isSet => kind == 'set';
+  bool get isGroup => answerMode == 'group';
 
   LiveActivity copyWith({
     int? runNo,
@@ -161,6 +182,7 @@ class LiveActivity {
     int? answeredCount,
     Map<String, dynamic>? stats,
     bool clearStats = false,
+    int? submissionRev,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -176,6 +198,10 @@ class LiveActivity {
     mine: mine ?? this.mine,
     answeredCount: answeredCount ?? this.answeredCount,
     stats: clearStats ? null : (stats ?? this.stats),
+    kind: kind,
+    answerMode: answerMode,
+    group: group,
+    submissionRev: submissionRev ?? this.submissionRev,
   );
 }
 
@@ -197,6 +223,15 @@ class AttendanceChange {
   final int serial;
 }
 
+/// The latest `draw.result` (T-INT-01/02, SDD §10.10): raw data plus `you`, with a serial per event.
+class LiveDraw {
+  const LiveDraw({required this.data, required this.serial});
+  final Map<String, dynamic> data;
+  final int serial;
+
+  String get drawId => data['draw_id'] as String? ?? '';
+}
+
 /// Everything live about one course, folded from envelopes by [reduceLive].
 class LiveState {
   const LiveState({
@@ -210,6 +245,7 @@ class LiveState {
     this.lastChange,
     this.settledRevision = 0,
     this.rosterRevision = 0,
+    this.lastDraw,
   });
 
   final LiveStatus status;
@@ -231,6 +267,9 @@ class LiveState {
   final int settledRevision;
   final int rosterRevision;
 
+  /// Most recent draw pushed to this course.
+  final LiveDraw? lastDraw;
+
   int serverNow([DateTime? local]) => (local ?? DateTime.now()).millisecondsSinceEpoch + offsetMs;
 
   LiveAttendance? get openAttendance {
@@ -251,6 +290,7 @@ class LiveState {
     AttendanceChange? lastChange,
     int? settledRevision,
     int? rosterRevision,
+    LiveDraw? lastDraw,
   }) => LiveState(
     status: status ?? this.status,
     degraded: degraded ?? this.degraded,
@@ -262,6 +302,7 @@ class LiveState {
     lastChange: lastChange ?? this.lastChange,
     settledRevision: settledRevision ?? this.settledRevision,
     rosterRevision: rosterRevision ?? this.rosterRevision,
+    lastDraw: lastDraw ?? this.lastDraw,
   );
 }
 
@@ -356,7 +397,9 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return cur == null
           ? s
           : s.copyWith(
-              activities: act((m) => m[actId] = cur.copyWith(runNo: _int(d['run_no'], cur.runNo), mine: const {}, clearStats: true)),
+              activities: act(
+                (m) => m[actId] = cur.copyWith(runNo: _int(d['run_no'], cur.runNo), mine: const {}, clearStats: true, submissionRev: 0),
+              ),
             );
     case 'stats.update' when actId != null:
       final cur = s.activities[actId];
@@ -372,6 +415,15 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return cur == null
           ? s
           : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(mine: {...cur.mine, '${d['item_id']}': _int(d['rev'])})));
+    case 'submission.accepted' when actId != null:
+      final cur = s.activities[actId];
+      return cur == null
+          ? s
+          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submissionRev: _int(d['rev'], cur.submissionRev + 1))));
+    case 'draw.result':
+      return s.copyWith(
+        lastDraw: LiveDraw(data: Map<String, dynamic>.of(d), serial: (s.lastDraw?.serial ?? 0) + 1),
+      );
     case 'roster.changed':
       return s.copyWith(rosterRevision: s.rosterRevision + 1);
     default:

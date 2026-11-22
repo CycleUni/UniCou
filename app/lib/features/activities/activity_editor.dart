@@ -6,22 +6,77 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/uploads/upload_policy.dart';
 import '../courses/courses_repository.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
+import 'image_upload_field.dart';
 
 class _OptionEdit {
-  _OptionEdit(String label, this.correct) : text = TextEditingController(text: label);
+  _OptionEdit(String label, this.correct, [this.mediaFileId]) : text = TextEditingController(text: label);
   final TextEditingController text;
   bool correct;
+  String? mediaFileId;
 }
 
-/// T-QST-01～06 editor for one `question`: type, prompt, options with the key, anonymity, revising,
-/// time limit, title and folder. Saves as draft or ready; a stale `rev` asks whether to reload or overwrite.
-/// After the first play only title and folder stay editable.
+/// One item being edited (a question has one, a set 1…100).
+class _ItemEdit {
+  _ItemEdit([ActivityItem? item])
+    : type = item?.type ?? 'single',
+      prompt = TextEditingController(text: item?.prompt ?? ''),
+      requireImage = item?.requireImage ?? false,
+      mediaFileId = item?.mediaFileId,
+      maxChars = item?.maxChars,
+      options = item == null || !item.isChoice
+          ? [_OptionEdit('', false), _OptionEdit('', false)]
+          : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
+
+  String type;
+  final TextEditingController prompt;
+  final List<_OptionEdit> options;
+  bool requireImage;
+  String? mediaFileId;
+  int? maxChars;
+
+  /// Survives reordering / removal so per-item widgets keep their state.
+  final Key key = UniqueKey();
+
+  ActivityItem toItem() => ActivityItem(
+    type: type,
+    prompt: prompt.text,
+    maxChars: type == 'text' || type == 'image' ? maxChars : null,
+    requireImage: type == 'text' && requireImage,
+    mediaFileId: mediaFileId,
+    options: type == 'single' || type == 'multi'
+        ? [for (final o in options) ActivityOption(label: o.text.text.trim(), isCorrect: o.correct, mediaFileId: o.mediaFileId)]
+        : const [],
+  );
+
+  void dispose() {
+    prompt.dispose();
+    for (final o in options) {
+      o.text.dispose();
+    }
+  }
+}
+
+/// Item types the editor offers (T-QST-02～04, T-QST-08).
+const _itemTypes = ['single', 'multi', 'text', 'image'];
+
+/// Most items in a set (POLICY.ITEMS_PER_ACTIVITY_MAX).
+const maxSetItems = 100;
+
+/// Keys of the first item stay unprefixed (a plain question has only that one); later items get `item{i}-`.
+String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
+
+/// T-QST-01～11 editor: a `question` (one item) or a question `set` (several items, T-QST-11); per item
+/// the type (single / multi / text / image), prompt, options with the key, "require an image" (T-QST-08)
+/// and pictures for the prompt and options (T-QST-10); answering alone or per group (T-QST-09),
+/// anonymity, revising, time limit, title and folder. Saves as draft or ready; a stale `rev` asks whether
+/// to reload or overwrite. After the first play only title and folder stay editable.
 class ActivityEditor extends ConsumerStatefulWidget {
-  const ActivityEditor({super.key, required this.courseId, this.activity, required this.onSaved});
+  const ActivityEditor({super.key, required this.courseId, this.activity, required this.onSaved, this.initialKind = 'question'});
 
   final String courseId;
 
@@ -29,15 +84,18 @@ class ActivityEditor extends ConsumerStatefulWidget {
   final Activity? activity;
   final ValueChanged<Activity> onSaved;
 
+  /// Kind of a new one (`question` / `set`).
+  final String initialKind;
+
   @override
   ConsumerState<ActivityEditor> createState() => _ActivityEditorState();
 }
 
 class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   final _title = TextEditingController();
-  final _prompt = TextEditingController();
-  final List<_OptionEdit> _options = [];
-  String _type = 'single';
+  final List<_ItemEdit> _items = [];
+  String _kind = 'question';
+  String _answerMode = 'individual';
   String? _folderId;
   bool _anonymous = false;
   bool _allowRevise = false;
@@ -62,19 +120,14 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _formGen++;
     _saved = a;
     _title.text = a?.title ?? '';
-    final item = a?.item;
-    _type = item?.type ?? 'single';
-    _prompt.text = item?.prompt ?? '';
-    for (final o in _options) {
-      o.text.dispose();
+    _kind = a == null ? widget.initialKind : (a.isSet ? 'set' : 'question');
+    _answerMode = a?.answerMode ?? 'individual';
+    for (final i in _items) {
+      i.dispose();
     }
-    _options
+    _items
       ..clear()
-      ..addAll(
-        item == null || !item.isChoice
-            ? [_OptionEdit('', false), _OptionEdit('', false)]
-            : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false)],
-      );
+      ..addAll(a == null || a.items.isEmpty ? [_ItemEdit()] : [for (final i in a.items) _ItemEdit(i)]);
     _folderId = a?.folderId;
     _anonymous = a?.anonymous ?? false;
     _allowRevise = a?.allowRevise ?? false;
@@ -85,9 +138,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   @override
   void dispose() {
     _title.dispose();
-    _prompt.dispose();
-    for (final o in _options) {
-      o.text.dispose();
+    for (final i in _items) {
+      i.dispose();
     }
     super.dispose();
   }
@@ -95,17 +147,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   bool get _contentEditable => _saved?.contentEditable ?? true;
 
   ActivityDraft _draft(String status) => ActivityDraft(
+    kind: _kind,
     title: _title.text,
     folderId: _folderId,
     status: status,
+    // Sent when it matters: group, or switching an existing group activity back.
+    answerMode: _answerMode == 'group' || (_saved?.isGroup ?? false) ? _answerMode : null,
     anonymous: _anonymous,
     allowRevise: _allowRevise,
     durationSec: _durationSec,
-    item: ActivityItem(
-      type: _type,
-      prompt: _prompt.text,
-      options: _type == 'text' ? const [] : [for (final o in _options) ActivityOption(label: o.text.text.trim(), isCorrect: o.correct)],
-    ),
+    items: [for (final i in _kind == 'set' ? _items : _items.take(1)) i.toItem()],
   );
 
   Future<void> _save(String status) async {
@@ -181,26 +232,151 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     }
   }
 
-  void _setType(String t) => setState(() {
-    _type = t;
+  void _setType(_ItemEdit item, String t) => setState(() {
+    item.type = t;
     if (t == 'single') {
       var seen = false;
-      for (final o in _options) {
+      for (final o in item.options) {
         if (o.correct && seen) o.correct = false;
         seen = seen || o.correct;
       }
     }
   });
 
-  void _toggleCorrect(int i) => setState(() {
-    final now = !_options[i].correct;
-    if (_type == 'single' && now) {
-      for (final o in _options) {
+  void _toggleCorrect(_ItemEdit item, int i) => setState(() {
+    final now = !item.options[i].correct;
+    if (item.type == 'single' && now) {
+      for (final o in item.options) {
         o.correct = false;
       }
     }
-    _options[i].correct = now;
+    item.options[i].correct = now;
   });
+
+  Widget _itemEditor(BuildContext context, int index, bool editable) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final item = _items[index];
+    final optionsError = ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.options');
+    final isChoice = item.type == 'single' || item.type == 'multi';
+    return Column(
+      key: item.key,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<String>(
+          key: ValueKey(_k(index, 'act-type')),
+          showSelectedIcon: false,
+          segments: [for (final t in _itemTypes) ButtonSegment(value: t, icon: Icon(actTypeIcon(t)), label: Text(actTypeLabel(l10n, t)))],
+          selected: {item.type},
+          onSelectionChanged: editable ? (s) => _setType(item, s.first) : null,
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: ValueKey(_k(index, 'act-prompt')),
+          controller: item.prompt,
+          enabled: editable,
+          minLines: 2,
+          maxLines: 8,
+          decoration: InputDecoration(
+            labelText: l10n.actPrompt,
+            border: const OutlineInputBorder(),
+            errorText: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.prompt'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ImageUploadField(
+          key: ValueKey('${item.key}-media'),
+          courseId: widget.courseId,
+          purpose: UploadPurpose.itemMedia,
+          fileId: item.mediaFileId,
+          enabled: editable,
+          keyPrefix: _k(index, 'item-media'),
+          label: l10n.actPromptImage,
+          onChanged: (id) => setState(() => item.mediaFileId = id),
+        ),
+        if (ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.media_file_id') case final e?)
+          Text(e, style: TextStyle(color: theme.colorScheme.error)),
+        if (item.type == 'text')
+          SwitchListTile(
+            key: ValueKey(_k(index, 'act-require-image')),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.actRequireImage),
+            subtitle: Text(l10n.actRequireImageHint),
+            value: item.requireImage,
+            onChanged: editable ? (v) => setState(() => item.requireImage = v) : null,
+          ),
+        if (item.type == 'image')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(l10n.actImageAnswerHint, style: theme.textTheme.bodySmall),
+          ),
+        if (isChoice) ...[
+          const SizedBox(height: 16),
+          Text(item.type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          for (var i = 0; i < item.options.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: ValueKey(_k(index, 'opt-correct-$i')),
+                    tooltip: l10n.actMarkCorrect,
+                    isSelected: item.options[i].correct,
+                    onPressed: editable ? () => _toggleCorrect(item, i) : null,
+                    icon: Icon(item.type == 'single' ? Icons.radio_button_unchecked : Icons.check_box_outline_blank),
+                    selectedIcon: Icon(
+                      item.type == 'single' ? Icons.radio_button_checked : Icons.check_box,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      key: ValueKey(_k(index, 'opt-$i')),
+                      controller: item.options[i].text,
+                      enabled: editable,
+                      decoration: InputDecoration(labelText: l10n.actOption(optionLetter(i)), isDense: true),
+                    ),
+                  ),
+                  ImageUploadField(
+                    key: ValueKey('${item.key}-opt-media-${identityHashCode(item.options[i])}'),
+                    courseId: widget.courseId,
+                    purpose: UploadPurpose.optionMedia,
+                    fileId: item.options[i].mediaFileId,
+                    enabled: editable,
+                    compact: true,
+                    keyPrefix: _k(index, 'opt-media-$i'),
+                    label: l10n.actOptionImage,
+                    onChanged: (id) => setState(() => item.options[i].mediaFileId = id),
+                  ),
+                  IconButton(
+                    key: ValueKey(_k(index, 'opt-del-$i')),
+                    tooltip: l10n.delete,
+                    onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).text.dispose()) : null,
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          if (optionsError != null)
+            Text(
+              optionsError,
+              key: ValueKey(_k(index, 'options-error')),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: ValueKey(_k(index, 'opt-add')),
+              onPressed: editable ? () => setState(() => item.options.add(_OptionEdit('', false))) : null,
+              icon: const Icon(Icons.add),
+              label: Text(l10n.actAddOption),
+            ),
+          ),
+        ],
+      ],
+    );
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -208,8 +384,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     final theme = Theme.of(context);
     final editable = _contentEditable && !_busy;
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
-    final optionsError = ErrorCodeMapper.fieldError(l10n, _error, 'items.0.options');
     final durations = {...durationPresets, _durationSec}.toList();
+    final isSet = _kind == 'set';
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Center(
@@ -224,82 +400,71 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   padding: const EdgeInsets.only(bottom: 12),
                   child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodySmall),
                 ),
-              SegmentedButton<String>(
-                key: const ValueKey('act-type'),
-                segments: [
-                  for (final t in const ['single', 'multi', 'text'])
-                    ButtonSegment(value: t, icon: Icon(actTypeIcon(t)), label: Text(actTypeLabel(l10n, t))),
-                ],
-                selected: {_type},
-                onSelectionChanged: editable ? (s) => _setType(s.first) : null,
-              ),
-              const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('act-prompt'),
-                controller: _prompt,
-                enabled: editable,
-                minLines: 2,
-                maxLines: 8,
-                decoration: InputDecoration(
-                  labelText: l10n.actPrompt,
-                  border: const OutlineInputBorder(),
-                  errorText: ErrorCodeMapper.fieldError(l10n, _error, 'items.0.prompt'),
+              if (_saved == null) ...[
+                SegmentedButton<String>(
+                  key: const ValueKey('act-kind'),
+                  segments: [
+                    ButtonSegment(value: 'question', icon: const Icon(Icons.quiz_outlined), label: Text(l10n.actKindQuestion)),
+                    ButtonSegment(value: 'set', icon: const Icon(Icons.library_books_outlined), label: Text(l10n.actKindSet)),
+                  ],
+                  selected: {_kind},
+                  onSelectionChanged: editable ? (s) => setState(() => _kind = s.first) : null,
                 ),
-              ),
-              if (_type != 'text') ...[
                 const SizedBox(height: 16),
-                Text(_type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: theme.textTheme.bodySmall),
-                const SizedBox(height: 8),
-                for (var i = 0; i < _options.length; i++)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Row(
-                      children: [
-                        IconButton(
-                          key: ValueKey('opt-correct-$i'),
-                          tooltip: l10n.actMarkCorrect,
-                          isSelected: _options[i].correct,
-                          onPressed: editable ? () => _toggleCorrect(i) : null,
-                          icon: Icon(_type == 'single' ? Icons.radio_button_unchecked : Icons.check_box_outline_blank),
-                          selectedIcon: Icon(
-                            _type == 'single' ? Icons.radio_button_checked : Icons.check_box,
-                            color: theme.colorScheme.primary,
-                          ),
-                        ),
-                        Expanded(
-                          child: TextField(
-                            key: ValueKey('opt-$i'),
-                            controller: _options[i].text,
-                            enabled: editable,
-                            decoration: InputDecoration(labelText: l10n.actOption(optionLetter(i)), isDense: true),
-                          ),
-                        ),
-                        IconButton(
-                          key: ValueKey('opt-del-$i'),
-                          tooltip: l10n.delete,
-                          onPressed: editable && _options.length > 2 ? () => setState(() => _options.removeAt(i).text.dispose()) : null,
-                          icon: const Icon(Icons.close),
-                        ),
-                      ],
-                    ),
-                  ),
-                if (optionsError != null)
+              ],
+              if (!isSet)
+                _itemEditor(context, 0, editable)
+              else ...[
+                if (ErrorCodeMapper.fieldError(l10n, _error, 'items') case final e?)
                   Text(
-                    optionsError,
-                    key: const ValueKey('options-error'),
+                    e,
+                    key: const ValueKey('items-error'),
                     style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                for (var i = 0; i < _items.length; i++)
+                  Card(
+                    key: ValueKey('set-item-$i'),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
+                              IconButton(
+                                key: ValueKey('item-del-$i'),
+                                tooltip: l10n.actRemoveItem,
+                                onPressed: editable && _items.length > 1 ? () => setState(() => _items.removeAt(i).dispose()) : null,
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ],
+                          ),
+                          _itemEditor(context, i, editable),
+                        ],
+                      ),
+                    ),
                   ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: TextButton.icon(
-                    key: const ValueKey('opt-add'),
-                    onPressed: editable ? () => setState(() => _options.add(_OptionEdit('', false))) : null,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('item-add'),
+                    onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
                     icon: const Icon(Icons.add),
-                    label: Text(l10n.actAddOption),
+                    label: Text(l10n.actAddItem),
                   ),
                 ),
               ],
               const Divider(height: 32),
+              SwitchListTile(
+                key: const ValueKey('act-group'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.actGroupMode),
+                subtitle: Text(ErrorCodeMapper.fieldError(l10n, _error, 'answer_mode') ?? l10n.actGroupModeHint),
+                value: _answerMode == 'group',
+                onChanged: editable ? (v) => setState(() => _answerMode = v ? 'group' : 'individual') : null,
+              ),
               SwitchListTile(
                 key: const ValueKey('act-anonymous'),
                 contentPadding: EdgeInsets.zero,

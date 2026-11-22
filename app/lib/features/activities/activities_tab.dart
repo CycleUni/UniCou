@@ -82,9 +82,9 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
       empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: Icons.quiz_outlined, message: l10n.actStudentEmpty),
       itemBuilder: (context, a) => ListTile(
         key: ValueKey('activity-${a.id}'),
-        leading: Icon(actTypeIcon(a.itemType)),
+        leading: Icon(actTypeIcon(a.isSet ? 'set' : a.itemType)),
         title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-        subtitle: Text([actTypeLabel(l10n, a.itemType), actStatusLabel(l10n, a.status)].join(' · ')),
+        subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
         trailing: a.status == 'open' ? const Icon(Icons.bolt) : null,
         onTap: () => a.status == 'open'
             ? context.go('/courses/${widget.courseId}/live')

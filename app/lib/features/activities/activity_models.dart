@@ -9,21 +9,36 @@ const settlingStatuses = {'closing', 'flushing', 'flush_failed'};
 
 /// One choice of a single / multi item. [isCorrect] is null when the viewer may not see the key.
 class ActivityOption {
-  const ActivityOption({this.id, required this.label, this.isCorrect});
+  const ActivityOption({this.id, required this.label, this.isCorrect, this.mediaFileId});
 
-  factory ActivityOption.fromJson(Map<String, dynamic> j) =>
-      ActivityOption(id: j['id'] as String?, label: j['label'] as String? ?? '', isCorrect: j['is_correct'] as bool?);
+  factory ActivityOption.fromJson(Map<String, dynamic> j) => ActivityOption(
+    id: j['id'] as String?,
+    label: j['label'] as String? ?? '',
+    isCorrect: j['is_correct'] as bool?,
+    mediaFileId: j['media_file_id'] as String?,
+  );
 
   final String? id;
   final String label;
   final bool? isCorrect;
 
-  Map<String, Object?> toInput() => {'label': label, 'is_correct': isCorrect ?? false};
+  /// T-QST-10: an `option_media` upload shown with the option.
+  final String? mediaFileId;
+
+  Map<String, Object?> toInput() => {'label': label, 'is_correct': isCorrect ?? false, 'media_file_id': ?mediaFileId};
 }
 
-/// `single` / `multi` / `text` (T-QST-02～04).
+/// `single` / `multi` / `text` / `image` (T-QST-02～04, T-QST-08).
 class ActivityItem {
-  const ActivityItem({this.id, required this.type, this.prompt = '', this.maxChars, this.options = const []});
+  const ActivityItem({
+    this.id,
+    required this.type,
+    this.prompt = '',
+    this.maxChars,
+    this.options = const [],
+    this.requireImage = false,
+    this.mediaFileId,
+  });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
     id: j['id'] as String?,
@@ -31,6 +46,8 @@ class ActivityItem {
     prompt: j['prompt'] as String? ?? '',
     maxChars: _intOrNull(j['max_chars']),
     options: [for (final o in _list(j['options'])) ActivityOption.fromJson(o)],
+    requireImage: j['require_image'] == true,
+    mediaFileId: j['media_file_id'] as String?,
   );
 
   final String? id;
@@ -39,15 +56,39 @@ class ActivityItem {
   final int? maxChars;
   final List<ActivityOption> options;
 
+  /// T-QST-08: the answer is an uploaded image plus an optional note (`image`, or `text` + this flag).
+  final bool requireImage;
+
+  /// T-QST-10: an `item_media` upload shown with the prompt.
+  final String? mediaFileId;
+
   bool get isChoice => type == 'single' || type == 'multi';
   bool get hasKey => options.any((o) => o.isCorrect == true);
+
+  /// Answered with `{file_id, note?}`.
+  bool get isImage => type == 'image' || (type == 'text' && requireImage);
 
   Map<String, Object?> toInput() => {
     'type': type,
     'prompt': prompt,
     'max_chars': ?maxChars,
     'options': isChoice ? [for (final o in options) o.toInput()] : const <Object>[],
+    if (type == 'text' && requireImage) 'require_image': true,
+    'media_file_id': ?mediaFileId,
   };
+}
+
+/// The group a student answers for (S-LIVE-08; D-14 snapshot of the run).
+class MyGroup {
+  const MyGroup({required this.id, required this.name});
+
+  static MyGroup? fromJson(Object? v) {
+    if (v is! Map) return null;
+    return MyGroup(id: v['group_id'] as String? ?? '', name: v['group_name'] as String? ?? '');
+  }
+
+  final String id;
+  final String name;
 }
 
 /// `GET /activities/{aid}` (full) or a list row (no items; [itemType] instead).
@@ -73,6 +114,10 @@ class Activity {
     this.createdAt = 0,
     this.items = const [],
     this.itemType,
+    this.answerMode = 'individual',
+    this.itemCount,
+    this.myGroup,
+    this.hasMyGroup = false,
   });
 
   factory Activity.fromJson(Map<String, dynamic> j) {
@@ -98,6 +143,10 @@ class Activity {
       createdAt: _int(j['created_at']),
       items: items,
       itemType: j['item_type'] as String? ?? (items.isEmpty ? null : items.first.type),
+      answerMode: j['answer_mode'] as String? ?? 'individual',
+      itemCount: _intOrNull(j['item_count']) ?? (items.isEmpty ? null : items.length),
+      myGroup: MyGroup.fromJson(j['my_group']),
+      hasMyGroup: j.containsKey('my_group'),
     );
   }
 
@@ -123,6 +172,20 @@ class Activity {
   final int createdAt;
   final List<ActivityItem> items;
   final String? itemType;
+
+  /// `individual` / `group` (T-QST-09).
+  final String answerMode;
+  final int? itemCount;
+
+  /// Student copy of a group activity: my group in this run (null: in none).
+  final MyGroup? myGroup;
+  final bool hasMyGroup;
+
+  bool get isGroup => answerMode == 'group';
+
+  /// T-QST-11 question set: several items answered and submitted together.
+  bool get isSet => kind == 'set';
+  bool get isQuick => kind == 'quick';
 
   bool get isLive => liveStatuses.contains(status);
   bool get isSettling => settlingStatuses.contains(status);
@@ -163,13 +226,19 @@ class Activity {
     createdAt: createdAt,
     items: items ?? this.items,
     itemType: itemType,
+    answerMode: answerMode,
+    itemCount: itemCount,
+    myGroup: myGroup,
+    hasMyGroup: hasMyGroup,
   );
 }
 
 /// What the editor sends (`POST /courses/{cid}/activities`, `PUT /activities/{aid}`).
 class ActivityDraft {
   const ActivityDraft({
-    required this.item,
+    required this.items,
+    this.kind = 'question',
+    this.answerMode,
     this.title,
     this.folderId,
     this.status = 'ready',
@@ -178,7 +247,13 @@ class ActivityDraft {
     this.durationSec,
   });
 
-  final ActivityItem item;
+  final List<ActivityItem> items;
+
+  /// `question` / `set` (only sent on create).
+  final String kind;
+
+  /// null: leave as is (individual for a new one).
+  final String? answerMode;
   final String? title;
   final String? folderId;
 
@@ -193,10 +268,11 @@ class ActivityDraft {
     'folder_id': folderId,
     if (content) ...{
       'status': status,
+      'answer_mode': ?answerMode,
       'anonymous': anonymous,
       'allow_revise': allowRevise,
       'duration_sec': durationSec,
-      'items': [item.toInput()],
+      'items': [for (final i in items) i.toInput()],
     },
   };
 }
@@ -210,6 +286,7 @@ class ItemStats {
     this.optionCounts = const {},
     this.correctCount,
     this.answeredUserIds,
+    this.answeredGroupIds,
   });
 
   factory ItemStats.fromJson(Map<String, dynamic> j) => ItemStats(
@@ -219,6 +296,7 @@ class ItemStats {
     optionCounts: {for (final e in _map(j['option_counts']).entries) e.key: _int(e.value)},
     correctCount: _intOrNull(j['correct_count']),
     answeredUserIds: j['answered_user_ids'] is List ? (j['answered_user_ids'] as List<dynamic>).cast<String>() : null,
+    answeredGroupIds: j['answered_group_ids'] is List ? (j['answered_group_ids'] as List<dynamic>).cast<String>() : null,
   );
 
   final String itemId;
@@ -229,6 +307,9 @@ class ItemStats {
 
   /// Staff only, named activities only (D-05).
   final List<String>? answeredUserIds;
+
+  /// Group activities: the groups that answered (staff, named only).
+  final List<String>? answeredGroupIds;
 }
 
 class ActivityStats {
@@ -252,19 +333,35 @@ class ActivityStats {
   }
 }
 
-/// `{options: [...]}` or `{text: "..."}`.
+/// `{options: [...]}`, `{text: "..."}` or an image `{file_id, note?}` (S-LIVE-07).
 class Answer {
-  const Answer({this.options = const [], this.text});
+  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl});
 
   factory Answer.fromJson(Object? v) {
     final j = _map(v);
-    return Answer(options: j['options'] is List ? (j['options'] as List<dynamic>).cast<String>() : const [], text: j['text'] as String?);
+    return Answer(
+      options: j['options'] is List ? (j['options'] as List<dynamic>).cast<String>() : const [],
+      text: j['text'] as String?,
+      fileId: j['file_id'] as String?,
+      note: j['note'] as String?,
+      fileUrl: j['file_url'] as String?,
+    );
   }
 
   final List<String> options;
   final String? text;
+  final String? fileId;
+  final String? note;
 
-  Map<String, Object> toJson() => text != null ? {'text': text!} : {'options': options};
+  /// 5-minute signed `/api/v1/files/{fid}?t=…` for the viewer (output only).
+  final String? fileUrl;
+
+  bool get isImage => fileId != null;
+
+  Map<String, Object> toJson() {
+    if (fileId != null) return {'file_id': fileId!, if (note != null && note!.isNotEmpty) 'note': note!};
+    return text != null ? {'text': text!} : {'options': options};
+  }
 }
 
 /// One row of `GET /activities/{aid}/responses` (T-LIVE-06/10). No user for anonymous activities.
@@ -278,6 +375,8 @@ class ResponseEntry {
     this.rev = 1,
     this.userId,
     this.displayName,
+    this.groupId,
+    this.groupName,
   });
 
   factory ResponseEntry.fromJson(Map<String, dynamic> j) => ResponseEntry(
@@ -289,6 +388,8 @@ class ResponseEntry {
     rev: _int(j['rev'], 1),
     userId: j['user_id'] as String?,
     displayName: j['display_name'] as String?,
+    groupId: j['group_id'] as String?,
+    groupName: j['group_name'] as String?,
   );
 
   final String id;
@@ -299,6 +400,10 @@ class ResponseEntry {
   final int rev;
   final String? userId;
   final String? displayName;
+
+  /// Named group activities: which group the answer is for.
+  final String? groupId;
+  final String? groupName;
 }
 
 /// `GET /activities/{aid}/responses` page plus its source and anonymity.
@@ -312,7 +417,14 @@ class ResponsesPage {
 
 /// My accepted answer (`GET /activities/{aid}/my-response`; `is_correct` only after reveal).
 class MyAnswer {
-  const MyAnswer({required this.itemId, required this.answer, this.rev = 1, this.submittedAt = 0, this.isCorrect});
+  const MyAnswer({
+    required this.itemId,
+    required this.answer,
+    this.rev = 1,
+    this.submittedAt = 0,
+    this.isCorrect,
+    this.submittedByMe = true,
+  });
 
   factory MyAnswer.fromJson(Map<String, dynamic> j) => MyAnswer(
     itemId: j['item_id'] as String? ?? '',
@@ -320,6 +432,7 @@ class MyAnswer {
     rev: _int(j['rev'], 1),
     submittedAt: _int(j['submitted_at']),
     isCorrect: j['is_correct'] as bool?,
+    submittedByMe: j['submitted_by_me'] != false,
   );
 
   final String itemId;
@@ -327,6 +440,164 @@ class MyAnswer {
   final int rev;
   final int submittedAt;
   final bool? isCorrect;
+
+  /// Group activities: false when a group mate sent it (S-LIVE-08).
+  final bool submittedByMe;
+}
+
+/// `GET /activities/{aid}/my-response`: my (or my group's) answers.
+class MyResponse {
+  const MyResponse({this.results = const [], this.answerMode = 'individual', this.group, this.runNo = 1});
+
+  factory MyResponse.fromJson(Map<String, dynamic> j) => MyResponse(
+    results: [for (final r in _list(j['results'])) MyAnswer.fromJson(r)],
+    answerMode: j['answer_mode'] as String? ?? 'individual',
+    group: MyGroup.fromJson(j['group']),
+    runNo: _int(j['run_no'], 1),
+  );
+
+  final List<MyAnswer> results;
+  final String answerMode;
+  final MyGroup? group;
+  final int runNo;
+}
+
+/// `POST /activities/{aid}/submission` result (T-QST-11).
+class SubmissionReceipt {
+  const SubmissionReceipt({
+    required this.submissionId,
+    required this.rev,
+    this.acceptedAt = 0,
+    this.reviseAllowed = false,
+    this.answers = const {},
+  });
+
+  factory SubmissionReceipt.fromJson(Map<String, dynamic> j) => SubmissionReceipt(
+    submissionId: j['submission_id'] as String? ?? '',
+    rev: _int(j['rev'], 1),
+    acceptedAt: _int(j['accepted_at']),
+    reviseAllowed: j['revise_allowed'] == true,
+    answers: {for (final a in _list(j['answers'])) '${a['item_id']}': _int(a['rev'], 1)},
+  );
+
+  final String submissionId;
+  final int rev;
+  final int acceptedAt;
+  final bool reviseAllowed;
+
+  /// item id → rev.
+  final Map<String, int> answers;
+}
+
+/// One student row of the review page (named activities only).
+class ReviewStudent {
+  const ReviewStudent({
+    required this.userId,
+    required this.displayName,
+    this.seatNo,
+    this.studentNo,
+    this.groupId,
+    this.answered = false,
+    this.answeredItems = 0,
+    this.correctItems,
+  });
+
+  factory ReviewStudent.fromJson(Map<String, dynamic> j) => ReviewStudent(
+    userId: j['user_id'] as String? ?? '',
+    displayName: j['display_name'] as String? ?? '',
+    seatNo: _intOrNull(j['seat_no']),
+    studentNo: j['student_no'] as String?,
+    groupId: j['group_id'] as String?,
+    answered: j['answered'] == true,
+    answeredItems: _int(j['answered_items']),
+    correctItems: _intOrNull(j['correct_items']),
+  );
+
+  final String userId;
+  final String displayName;
+  final int? seatNo;
+  final String? studentNo;
+  final String? groupId;
+  final bool answered;
+  final int answeredItems;
+  final int? correctItems;
+}
+
+class ReviewGroup {
+  const ReviewGroup({
+    required this.id,
+    required this.name,
+    this.memberIds = const [],
+    this.answered = false,
+    this.answeredItems = 0,
+    this.correctItems,
+  });
+
+  factory ReviewGroup.fromJson(Map<String, dynamic> j) => ReviewGroup(
+    id: j['group_id'] as String? ?? '',
+    name: j['group_name'] as String? ?? '',
+    memberIds: j['member_ids'] is List ? (j['member_ids'] as List<dynamic>).cast<String>() : const [],
+    answered: j['answered'] == true,
+    answeredItems: _int(j['answered_items']),
+    correctItems: _intOrNull(j['correct_items']),
+  );
+
+  final String id;
+  final String name;
+  final List<String> memberIds;
+  final bool answered;
+  final int answeredItems;
+  final int? correctItems;
+}
+
+/// `GET /activities/{aid}/review` (T-LIVE-11): settled results of one run.
+class ActivityReview {
+  const ActivityReview({
+    required this.activity,
+    required this.runNo,
+    required this.currentRunNo,
+    this.itemCount = 0,
+    this.keyedItemCount = 0,
+    this.respondentCount = 0,
+    this.rosterCount = 0,
+    this.groupCount,
+    this.stats,
+    this.scoreDistribution = const [],
+    this.students,
+    this.groups,
+  });
+
+  factory ActivityReview.fromJson(Map<String, dynamic> j) => ActivityReview(
+    activity: Activity.fromJson(_map(j['activity'])),
+    runNo: _int(j['run_no'], 1),
+    currentRunNo: _int(j['current_run_no'], 1),
+    itemCount: _int(j['item_count']),
+    keyedItemCount: _int(j['keyed_item_count']),
+    respondentCount: _int(j['respondent_count']),
+    rosterCount: _int(j['roster_count']),
+    groupCount: _intOrNull(j['group_count']),
+    stats: j['stats'] is Map ? ActivityStats.fromJson(_map(j['stats'])) : null,
+    scoreDistribution: [for (final d in _list(j['score_distribution'])) (correct: _int(d['correct']), count: _int(d['count']))],
+    students: j['students'] is List ? [for (final s in _list(j['students'])) ReviewStudent.fromJson(s)] : null,
+    groups: j['groups'] is List ? [for (final g in _list(j['groups'])) ReviewGroup.fromJson(g)] : null,
+  );
+
+  final Activity activity;
+  final int runNo;
+  final int currentRunNo;
+  final int itemCount;
+  final int keyedItemCount;
+
+  /// Students, or groups for a group activity.
+  final int respondentCount;
+  final int rosterCount;
+  final int? groupCount;
+  final ActivityStats? stats;
+  final List<({int correct, int count})> scoreDistribution;
+
+  /// null for anonymous activities (D-05).
+  final List<ReviewStudent>? students;
+  final List<ReviewGroup>? groups;
 }
 
 /// `POST /activities/{aid}/responses` result (SDD §9.3).

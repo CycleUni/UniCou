@@ -101,8 +101,11 @@ class UploadRepository {
   });
 
   /// The file's bytes, through a fresh download token.
-  Future<Uint8List> download(String fileId, {ProgressCallback? onProgress}) async {
-    final url = await downloadUrl(fileId);
+  Future<Uint8List> download(String fileId, {ProgressCallback? onProgress}) async =>
+      fetchUrl(await downloadUrl(fileId), onProgress: onProgress);
+
+  /// Bytes behind a signed `/api/v1/files/{fid}?t=…` URL the backend already handed out (e.g. `file_url`).
+  Future<Uint8List> fetchUrl(String url, {ProgressCallback? onProgress}) async {
     return apiCall(() async {
       final res = await _bytes.get<List<int>>(
         _local(url),
