@@ -1520,6 +1520,183 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveDone => '完成';
+
+  @override
+  String get tabAssignments => '作業';
+
+  @override
+  String get uploadPickFile => '選擇檔案';
+
+  @override
+  String get uploadPickPhoto => '從相簿選擇';
+
+  @override
+  String get uploadTakePhoto => '拍照';
+
+  @override
+  String get uploadPreparing => '準備上傳…';
+
+  @override
+  String uploadProgress(int pct) {
+    return '上傳中 $pct%';
+  }
+
+  @override
+  String get uploadDone => '上傳完成';
+
+  @override
+  String get uploadCancelled => '已取消上傳';
+
+  @override
+  String get uploadCancel => '取消上傳';
+
+  @override
+  String get uploadRemove => '移除';
+
+  @override
+  String get uploadEmpty => '檔案是空的';
+
+  @override
+  String uploadTooLarge(String max) {
+    return '檔案太大，單檔上限 $max';
+  }
+
+  @override
+  String uploadMaxSize(String max) {
+    return '單檔上限 $max';
+  }
+
+  @override
+  String get uploadDownload => '下載';
+
+  @override
+  String uploadSaved(String name) {
+    return '已下載 $name';
+  }
+
+  @override
+  String get hwNew => '新增作業';
+
+  @override
+  String get hwEdit => '編輯作業';
+
+  @override
+  String get hwEmpty => '還沒有作業，按「新增作業」建立第一份';
+
+  @override
+  String get hwStudentEmpty => '目前沒有作業';
+
+  @override
+  String get hwMissing => '找不到這份作業，可能已被刪除';
+
+  @override
+  String get hwTitle => '作業名稱';
+
+  @override
+  String get hwBody => '說明';
+
+  @override
+  String get hwHasDue => '設定截止時間';
+
+  @override
+  String get hwDue => '截止時間';
+
+  @override
+  String hwDueAt(String time) {
+    return '截止 $time';
+  }
+
+  @override
+  String get hwNoDue => '無期限';
+
+  @override
+  String get hwDueInPast => '截止時間已過，學生將無法繳交';
+
+  @override
+  String get hwAttachments => '附件';
+
+  @override
+  String get hwAddAttachment => '加入附件';
+
+  @override
+  String hwAttachmentsHint(int n) {
+    return '最多 $n 個，任何格式';
+  }
+
+  @override
+  String get hwSaveDraft => '儲存草稿';
+
+  @override
+  String get hwPublish => '發布';
+
+  @override
+  String get hwClose => '關閉繳交';
+
+  @override
+  String get hwCloseConfirm => '關閉後學生就不能再繳交，確定關閉嗎？';
+
+  @override
+  String get hwDeleteConfirm => '刪除後學生將看不到這份作業，確定刪除嗎？';
+
+  @override
+  String get hwStatusDraft => '草稿';
+
+  @override
+  String get hwStatusPublished => '繳交中';
+
+  @override
+  String get hwStatusClosed => '已截止';
+
+  @override
+  String get hwSubmissions => '繳交狀況';
+
+  @override
+  String hwSubmittedCount(int n, int total) {
+    return '已繳 $n / $total 人';
+  }
+
+  @override
+  String get hwNoStudents => '課程還沒有學生';
+
+  @override
+  String get hwNotSubmitted => '未繳交';
+
+  @override
+  String get hwSubmitted => '已繳交';
+
+  @override
+  String get hwMissed => '逾期未繳';
+
+  @override
+  String hwSubmittedAt(String time, int version) {
+    return '$time 繳交（第 $version 版）';
+  }
+
+  @override
+  String hwVersion(int version) {
+    return '第 $version 版';
+  }
+
+  @override
+  String get hwMySubmission => '我的繳交';
+
+  @override
+  String get hwUpload => '上傳作業';
+
+  @override
+  String get hwReupload => '重新上傳';
+
+  @override
+  String get hwReuploadHint => '重新上傳會取代前一次的檔案，只保留最後一次';
+
+  @override
+  String get hwPastDue => '已超過繳交期限，無法再上傳';
+
+  @override
+  String get hwSubmitDone => '已繳交作業';
+
+  @override
+  String get hwSubmitRetry => '重新送出';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

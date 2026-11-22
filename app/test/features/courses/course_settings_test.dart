@@ -8,7 +8,7 @@ void main() {
   testWidgets('staff see every tab', (tester) async {
     final staff = await signedInApi(courseRoutes());
     await bootApp(tester, staff, location: '/courses/c1', size: const Size(1280, 800), settle: false);
-    for (final t in ['即時', '題目', '點名', '名單', '統計', '設定']) {
+    for (final t in ['即時', '題目', '點名', '作業', '名單', '統計', '設定']) {
       expect(find.text(t), findsWidgets);
     }
   });
@@ -22,6 +22,7 @@ void main() {
     expect(find.text('名單'), findsNothing);
     expect(find.text('設定'), findsNothing);
     expect(find.text('即時'), findsWidgets);
+    expect(find.text('作業'), findsWidgets);
   });
 
   testWidgets('a student deep-linking a staff tab sees a lock, not the page', (tester) async {
