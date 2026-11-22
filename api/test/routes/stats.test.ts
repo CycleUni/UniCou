@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
+import { computeStatsRoute } from '../../src/services/stats/stats';
 import { call } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { liveCourse } from '../helpers/live';
@@ -44,5 +45,20 @@ describe('stats routes', () => {
     expect(res.status).toBe(202);
     expect(res.headers.get('Retry-After')).toBe('5');
     expect(sent).toEqual([expect.objectContaining({ type: 'stats_warm', routeId: 'stats-folders', courseId: lc.cid })]);
+  });
+
+  it('background computation returns the requested page, not always the first', async () => {
+    const lc = await liveCourse(3);
+    const first = await (
+      await call('GET', `/courses/${lc.cid}/stats/students?limit=1`, { headers: lc.staffHeaders })
+    ).json<{ results: { user_id: string }[]; next_cursor: string }>();
+    const second = await (
+      await call('GET', `/courses/${lc.cid}/stats/students?limit=1&cursor=${first.next_cursor}`, { headers: lc.staffHeaders })
+    ).json<{ results: { user_id: string }[] }>();
+    const bg = (await computeStatsRoute(env, 'stats-students', lc.cid, new URLSearchParams({ limit: '1', cursor: first.next_cursor }))) as {
+      results: { user_id: string }[];
+    };
+    expect(bg.results.map((r) => r.user_id)).toEqual(second.results.map((r) => r.user_id));
+    expect(bg.results[0]?.user_id).not.toBe(first.results[0]?.user_id);
   });
 });

@@ -8,7 +8,7 @@
  * the answers (D-05). Folder-level aggregates include them.
  */
 import type { Env } from '../../env';
-import { type Cursor, type Page, toPage } from '../../lib/cursor';
+import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
 import { POLICY } from '../../lib/policy';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
@@ -166,10 +166,18 @@ export async function summaryStats(env: Env, courseId: string, q: { cursor?: Cur
   };
 }
 
-/** Background computation for the 202 path (EXPORT_QUEUE consumer); first page only for paged routes. */
+/**
+ * Background computation for the 202 path (EXPORT_QUEUE consumer). Computes the exact page the request
+ * asked for (limit + cursor): the result is stored under that request's cache key, so computing another
+ * page there would hand the client the wrong rows and a cursor that loops.
+ */
 export async function computeStatsRoute(env: Env, routeId: string, courseId: string, search: URLSearchParams): Promise<unknown> {
+  const rawCursor = search.get('cursor');
+  const cursor = rawCursor ? decodeCursor(rawCursor) : null;
+  if (rawCursor && cursor === null) return null; // the route validated it; a bad one never gets here
   const page = {
     limit: Math.min(Number(search.get('limit') ?? POLICY.PAGE_LIMIT_DEFAULT) || POLICY.PAGE_LIMIT_DEFAULT, POLICY.PAGE_LIMIT_MAX),
+    ...(cursor ? { cursor } : {}),
   };
   const folder = search.get('folder');
   switch (routeId) {
