@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
 import 'core/layout/theme.dart';
+import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'l10n/gen/app_localizations.dart';
 
@@ -15,8 +16,11 @@ class UniCouApp extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     // C-AUTH-05: account language ⇄ UI language.
     ref.watch(localeSyncProvider);
+    // C-FBK-01: device token registration and notification deep links.
+    ref.watch(pushServiceProvider);
     return MaterialApp.router(
       routerConfig: ref.watch(routerProvider),
+      scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

@@ -1,0 +1,196 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import '../auth/auth_state.dart';
+import '../network/api_client.dart';
+import '../network/providers.dart';
+import '../routing/router.dart';
+import 'push_messaging.dart';
+
+/// Messenger of the root MaterialApp: foreground pushes show as a snack bar on whatever page is open.
+final rootMessengerKeyProvider = Provider<GlobalKey<ScaffoldMessengerState>>((ref) => GlobalKey<ScaffoldMessengerState>());
+
+/// Push notifications (C-FBK-01, SDD §14.2): registers the device token after sign-in (and again when
+/// FCM rotates it), unregisters it on sign-out, and opens a tapped notification's deep link. Watched by
+/// the root widget so it lives as long as the app.
+final pushServiceProvider = Provider<PushService>((ref) {
+  final s = PushService(ref);
+  ref.onDispose(s.dispose);
+  unawaited(s.start());
+  return s;
+});
+
+/// The in-app route of a push, or null when it is not one the app should open. Only course pages
+/// (`/courses/…`), never another host or a path escaping it.
+String? pushRoute(PushMessage m) {
+  final r = m.route;
+  if (r == null || !r.startsWith('/courses/') || r.contains('//') || r.contains('..') || r.contains('\\')) return null;
+  final uri = Uri.tryParse(r);
+  if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
+  return r;
+}
+
+/// Whether the user's notify prefs (S-AUTH-02) allow this kind of push. The backend already skips
+/// disabled kinds; this only keeps the foreground banner consistent with the settings.
+bool pushAllowedByPrefs(NotifyPrefs prefs, String? type) => switch (type) {
+  'announcement' => prefs.announcement,
+  'attendance' => prefs.attendanceOpen,
+  'activity' => prefs.activityOpen,
+  _ => true,
+};
+
+final _tokenShape = RegExp(r'^[A-Za-z0-9_:.-]{20,4096}$');
+
+class PushService {
+  PushService(this._ref);
+
+  final Ref _ref;
+  final _subs = <StreamSubscription<Object?>>[];
+  bool _ready = false;
+  bool _disposed = false;
+  bool _permissionAsked = false;
+
+  /// The token registered with the backend, and for whom.
+  String? _token;
+  String? _tokenUser;
+
+  /// A tapped notification waiting for the session bootstrap.
+  String? _pendingRoute;
+
+  PushMessaging get _push => _ref.read(pushMessagingProvider);
+  ApiClient get _api => _ref.read(apiClientProvider);
+
+  /// Push is set up and usable on this device.
+  bool get available => _ready;
+
+  /// The token currently registered with the backend (tests, diagnostics).
+  String? get registeredToken => _token;
+
+  Future<void> start() async {
+    _ref.listen<AuthState>(authStateProvider, (prev, next) => _onAuth(prev, next));
+    final ok = await _push.init();
+    if (!ok || _disposed) return;
+    _ready = true;
+    _subs
+      ..add(_push.onTokenRefresh.listen(_onTokenRefresh))
+      ..add(_push.onMessageOpenedApp.listen(open))
+      ..add(_push.onForegroundMessage.listen(_onForeground));
+    final initial = await _push.getInitialMessage();
+    if (_disposed) return;
+    if (initial != null) open(initial);
+    await _sync();
+  }
+
+  void _onAuth(AuthState? prev, AuthState next) {
+    if (next is SignedOut) {
+      // Signed out without [unregister] (refresh failure): the backend token row stays until FCM reports it.
+      _token = null;
+      _tokenUser = null;
+    }
+    if (prev is AuthUnknown && next is! AuthUnknown) _flushPending();
+    unawaited(_sync());
+  }
+
+  /// Registers the token for the signed-in user if it is not yet.
+  Future<void> _sync() async {
+    final auth = _ref.read(authStateProvider);
+    if (!_ready || _disposed || auth is! SignedIn) return;
+    if (_tokenUser == auth.userId && _token != null) return;
+    if (!_permissionAsked) {
+      _permissionAsked = true;
+      await _push.requestPermission();
+    }
+    final token = await _push.getToken();
+    if (token == null || _disposed) return;
+    await _register(token, auth.userId);
+  }
+
+  Future<void> _register(String token, String userId) async {
+    // The backend's shape for FCM tokens (a path segment: no '/').
+    if (!_tokenShape.hasMatch(token)) return;
+    try {
+      await _api.dio.put<void>('/me/push-tokens/$token', data: {'platform': _push.platform});
+      _token = token;
+      _tokenUser = userId;
+    } on Object catch (e) {
+      debugPrint('push token registration failed (${ApiClient.errorOf(e).code})');
+    }
+  }
+
+  Future<void> _onTokenRefresh(String token) async {
+    final auth = _ref.read(authStateProvider);
+    if (auth is! SignedIn || token == _token) return;
+    final old = _token;
+    await _register(token, auth.userId);
+    if (old != null && old != token) await _delete(old);
+  }
+
+  Future<void> _delete(String token) async {
+    try {
+      await _api.dio.delete<void>('/me/push-tokens/$token');
+    } on Object {
+      // Best effort: FCM reports dead tokens and the backend drops them (SDD §14.2).
+    }
+  }
+
+  /// Sign-out (called while the session is still valid): removes the token from the account and drops
+  /// it locally so the next user on this device registers a fresh one.
+  Future<void> unregister() async {
+    final token = _token;
+    _token = null;
+    _tokenUser = null;
+    if (!_ready) return;
+    if (token != null) await _delete(token);
+    await _push.deleteToken();
+  }
+
+  /// Opens a notification's deep link; waits for the session bootstrap on a cold start.
+  void open(PushMessage m) {
+    final route = pushRoute(m);
+    if (route == null) return;
+    if (_ref.read(authStateProvider) is AuthUnknown) {
+      _pendingRoute = route;
+      return;
+    }
+    _ref.read(routerProvider).go(route);
+  }
+
+  void _flushPending() {
+    final route = _pendingRoute;
+    if (route == null) return;
+    _pendingRoute = null;
+    // After the router has handled the auth change (splash → courses / login), so ours wins.
+    Future<void>.delayed(Duration.zero, () {
+      if (!_disposed) _ref.read(routerProvider).go(route);
+    });
+  }
+
+  void _onForeground(PushMessage m) {
+    final auth = _ref.read(authStateProvider);
+    if (auth is! SignedIn || !pushAllowedByPrefs(auth.notifyPrefs, m.type)) return;
+    final messenger = _ref.read(rootMessengerKeyProvider).currentState;
+    final context = _ref.read(rootMessengerKeyProvider).currentContext;
+    if (messenger == null || context == null) return;
+    final text = [?m.title, ?m.body].join('\n');
+    if (text.isEmpty) return;
+    final route = pushRoute(m);
+    messenger.showSnackBar(
+      SnackBar(
+        key: const ValueKey('push-foreground'),
+        content: Text(text),
+        action: route == null ? null : SnackBarAction(label: AppLocalizations.of(context).pushOpen, onPressed: () => open(m)),
+      ),
+    );
+  }
+
+  void dispose() {
+    _disposed = true;
+    for (final s in _subs) {
+      unawaited(s.cancel());
+    }
+    _subs.clear();
+  }
+}

@@ -1,3 +1,4 @@
+import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_web_plugins/url_strategy.dart';
 import 'package:material_ui/material_ui.dart';
@@ -10,6 +11,8 @@ import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
 import 'core/platform/browser_stub.dart' if (dart.library.js_interop) 'core/platform/browser_web.dart';
 import 'core/platform/device_id.dart';
+import 'core/push/firebase_push_messaging.dart';
+import 'core/push/push_messaging.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -33,6 +36,8 @@ Future<void> main() async {
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),
         deviceIdProvider.overrideWithValue(deviceId),
+        // C-FBK-01: FCM on iOS / Android; it disables itself when Firebase is not configured. No push on Web.
+        if (!kIsWeb) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
       ],
       child: const UniCouApp(),
     ),

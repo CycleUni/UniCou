@@ -941,5 +941,30 @@
       }
     }
   },
-  "taRemoved": "已移除助教"
+  "taRemoved": "已移除助教",
+  "tabAnnouncements": "公告",
+  "annTitle": "公告",
+  "annNew": "發布公告",
+  "annEdit": "編輯公告",
+  "annDelete": "刪除公告",
+  "annDeleteConfirm": "刪除後學生將看不到這則公告，附件也會一併移除。確定刪除嗎？",
+  "annDeleted": "已刪除公告",
+  "annEditedAt": "已編輯 {time}",
+  "annAttachments": "附件",
+  "annAttachmentCount": "{n} 個附件",
+  "annUnread": "未讀",
+  "annMarkAllRead": "全部標為已讀（{n}）",
+  "annEmpty": "還沒有公告",
+  "annPickOne": "選一則公告查看內容",
+  "annFieldTitle": "標題",
+  "annFieldBody": "內容",
+  "annAddAttachment": "加入附件",
+  "annAttachmentsHint": "最多 {n} 個，PDF 或圖片",
+  "annPost": "發布",
+  "annPosted": "已發布公告",
+  "annSaved": "已儲存公告",
+  "annConflictTitle": "公告已被修改",
+  "annConflictMessage": "這則公告剛在其他地方被修改。要載入最新版本（放棄你的修改），還是以你的版本覆蓋？",
+  "annConflictOverwrite": "以我的版本覆蓋",
+  "pushOpen": "查看"
 }

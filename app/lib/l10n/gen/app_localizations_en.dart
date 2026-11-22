@@ -1951,4 +1951,88 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get taRemoved => 'TA removed';
+
+  @override
+  String get tabAnnouncements => 'Announcements';
+
+  @override
+  String get annTitle => 'Announcement';
+
+  @override
+  String get annNew => 'New announcement';
+
+  @override
+  String get annEdit => 'Edit announcement';
+
+  @override
+  String get annDelete => 'Delete announcement';
+
+  @override
+  String get annDeleteConfirm => 'Students will no longer see this announcement and its attachments will be removed. Delete it?';
+
+  @override
+  String get annDeleted => 'Announcement deleted';
+
+  @override
+  String annEditedAt(Object time) {
+    return 'Edited $time';
+  }
+
+  @override
+  String get annAttachments => 'Attachments';
+
+  @override
+  String annAttachmentCount(Object n) {
+    return '$n attachment(s)';
+  }
+
+  @override
+  String get annUnread => 'Unread';
+
+  @override
+  String annMarkAllRead(Object n) {
+    return 'Mark all read ($n)';
+  }
+
+  @override
+  String get annEmpty => 'No announcements yet';
+
+  @override
+  String get annPickOne => 'Pick an announcement to read it';
+
+  @override
+  String get annFieldTitle => 'Title';
+
+  @override
+  String get annFieldBody => 'Message';
+
+  @override
+  String get annAddAttachment => 'Add attachment';
+
+  @override
+  String annAttachmentsHint(Object n) {
+    return 'Up to $n files, PDF or images';
+  }
+
+  @override
+  String get annPost => 'Post';
+
+  @override
+  String get annPosted => 'Announcement posted';
+
+  @override
+  String get annSaved => 'Announcement saved';
+
+  @override
+  String get annConflictTitle => 'Announcement changed';
+
+  @override
+  String get annConflictMessage =>
+      'This announcement was just changed elsewhere. Load the latest version (discarding your changes) or overwrite it with yours?';
+
+  @override
+  String get annConflictOverwrite => 'Overwrite with mine';
+
+  @override
+  String get pushOpen => 'View';
 }

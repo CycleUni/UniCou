@@ -6,6 +6,9 @@ import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
 import '../../features/admin/admin_audit_page.dart';
 import '../../features/admin/admin_users_page.dart';
+import '../../features/announcements/announcement_detail.dart';
+import '../../features/announcements/announcement_editor_page.dart';
+import '../../features/announcements/announcements_tab.dart';
 import '../../features/assignments/assignment_editor_page.dart';
 import '../../features/assignments/assignments_tab.dart';
 import '../../features/attendance/attendance_code_page.dart';
@@ -158,6 +161,28 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 ],
                               ),
                             ],
+                            if (t.path == 'announcements') ...[
+                              GoRoute(
+                                path: 'new',
+                                builder: (_, state) => AnnouncementEditorPage(courseId: state.pathParameters['cid']!),
+                              ),
+                              GoRoute(
+                                path: ':nid',
+                                builder: (_, state) => AnnouncementRoutePage(
+                                  courseId: state.pathParameters['cid']!,
+                                  announcementId: state.pathParameters['nid']!,
+                                ),
+                                routes: [
+                                  GoRoute(
+                                    path: 'edit',
+                                    builder: (_, state) => AnnouncementEditorPage(
+                                      courseId: state.pathParameters['cid']!,
+                                      announcementId: state.pathParameters['nid']!,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ],
                             if (t.path == 'attendance') ...[
                               GoRoute(
                                 path: 'summary',
@@ -207,5 +232,6 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'live' => LiveTab(courseId: cid),
   'activities' => ActivitiesTab(courseId: cid),
   'stats' => StatsTab(courseId: cid),
+  'announcements' => AnnouncementsTab(courseId: cid),
   _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
 };

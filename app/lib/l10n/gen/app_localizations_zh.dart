@@ -1948,6 +1948,89 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get taRemoved => '已移除助教';
+
+  @override
+  String get tabAnnouncements => '公告';
+
+  @override
+  String get annTitle => '公告';
+
+  @override
+  String get annNew => '發布公告';
+
+  @override
+  String get annEdit => '編輯公告';
+
+  @override
+  String get annDelete => '刪除公告';
+
+  @override
+  String get annDeleteConfirm => '刪除後學生將看不到這則公告，附件也會一併移除。確定刪除嗎？';
+
+  @override
+  String get annDeleted => '已刪除公告';
+
+  @override
+  String annEditedAt(Object time) {
+    return '已編輯 $time';
+  }
+
+  @override
+  String get annAttachments => '附件';
+
+  @override
+  String annAttachmentCount(Object n) {
+    return '$n 個附件';
+  }
+
+  @override
+  String get annUnread => '未讀';
+
+  @override
+  String annMarkAllRead(Object n) {
+    return '全部標為已讀（$n）';
+  }
+
+  @override
+  String get annEmpty => '還沒有公告';
+
+  @override
+  String get annPickOne => '選一則公告查看內容';
+
+  @override
+  String get annFieldTitle => '標題';
+
+  @override
+  String get annFieldBody => '內容';
+
+  @override
+  String get annAddAttachment => '加入附件';
+
+  @override
+  String annAttachmentsHint(Object n) {
+    return '最多 $n 個，PDF 或圖片';
+  }
+
+  @override
+  String get annPost => '發布';
+
+  @override
+  String get annPosted => '已發布公告';
+
+  @override
+  String get annSaved => '已儲存公告';
+
+  @override
+  String get annConflictTitle => '公告已被修改';
+
+  @override
+  String get annConflictMessage => '這則公告剛在其他地方被修改。要載入最新版本（放棄你的修改），還是以你的版本覆蓋？';
+
+  @override
+  String get annConflictOverwrite => '以我的版本覆蓋';
+
+  @override
+  String get pushOpen => '查看';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
