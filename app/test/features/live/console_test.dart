@@ -1,0 +1,205 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/activity_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+const large = Size(1280, 900);
+
+Future<FakeApi> staffApi(
+  Routes extra, {
+  Map<String, dynamic>? activity,
+  List<Map<String, dynamic>> responses = const [],
+  bool anonymous = false,
+}) => signedInApi({
+  ...activityRoutes(
+    list: [activityRow()],
+    activity: activity ?? activityJson(status: 'open'),
+    responses: responses,
+    anonymous: anonymous,
+  ),
+  ...extra,
+});
+
+Map<String, Object?> staffStats({int o1 = 0, int o2 = 0, int correct = 0}) => {
+  'activity_id': 'q1',
+  'run_no': 1,
+  ...statsJson(o1: o1, o2: o2, correct: correct, users: [for (var i = 0; i < o1 + o2; i++) 's$i']),
+};
+
+Future<void> settle(WidgetTester tester) async {
+  for (var i = 0; i < 5; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
+}
+
+void main() {
+  testWidgets('nothing playing: ready questions; play → the console of that question', (tester) async {
+    final api = await staffApi({
+      'POST /activities/q1/open': (o) async => json({'activity_id': 'q1', 'run_no': 1, 'phase': 'open', 'ends_at': null}),
+    });
+    final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api);
+    expect(find.byKey(const ValueKey('nothing-playing')), findsOneWidget);
+    expect(find.byKey(const ValueKey('ready-q1')), findsOneWidget);
+    expect(api.calls('GET', '/courses/c1/activities').single.queryParameters['status'], 'ready');
+
+    await tester.tap(find.byKey(const ValueKey('play-q1')));
+    await settle(tester);
+    expect(api.calls('POST', '/activities/q1/open'), hasLength(1));
+    expect(currentPath(c), '/courses/c1/live/q1');
+    api.live.last.push('activity.opened', seq: 2, data: liveActivity(withKey: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-stop')), findsOneWidget);
+    expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('large: three columns; stats push updates the chart and refetches the answer list', (tester) async {
+    var responses = <Map<String, dynamic>>[];
+    final api = await staffApi({
+      'GET /activities/q1/responses': (o) async =>
+          json({'source': 'live', 'phase': 'open', 'anonymous': false, 'results': responses, 'next_cursor': null}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true, answered: 0)]);
+    expect(find.byKey(const ValueKey('console-three-columns')), findsOneWidget);
+    expect(find.text('已作答 0 / 30'), findsOneWidget);
+    expect(find.byKey(const ValueKey('no-responses')), findsOneWidget);
+    expect(api.live.last.sent.map((m) => m['type']), contains('view'));
+
+    responses = [
+      responseJson('r1', correct: true),
+      responseJson('r2', user: 's2', name: '學生乙', options: ['o2'], correct: false),
+      responseJson('r3', user: 's3', name: '學生丙', correct: true),
+    ];
+    api.live.last.push('stats.update', seq: 2, data: staffStats(o1: 2, o2: 1, correct: 2));
+    await tester.pumpAndSettle();
+    expect(find.text('已作答 3 / 30'), findsOneWidget);
+    expect(find.text('2 票 · 67%'), findsOneWidget);
+    expect(find.text('1 票 · 33%'), findsOneWidget);
+    expect(find.text('答對 2 人（67%）'), findsOneWidget);
+    expect(find.text('學生乙'), findsOneWidget);
+    expect(find.text('作答名單（3）'), findsOneWidget);
+
+    // After reveal the de-identified student copy follows the staff one; the console keeps its own.
+    api.live.last.push(
+      'stats.update',
+      seq: 3,
+      data: {...statsJson(o1: 2, o2: 1), 'activity_id': 'q1', 'run_no': 1, 'audience': 'students'},
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('答對 2 人（67%）'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('controls: extend, allow revise, reveal, names on projector, stop → settling → settled → reopen', (tester) async {
+    final patches = <Map<String, dynamic>>[];
+    var activity = activityJson(status: 'open');
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(activity),
+      'PATCH /activities/q1/live': (o) async {
+        final b = bodyOf(o);
+        patches.add(b);
+        return json({
+          'activity_id': 'q1',
+          'run_no': 1,
+          'phase': 'open',
+          'opened_at': 0,
+          'ends_at': DateTime.now().millisecondsSinceEpoch + 120000,
+          'allow_revise': b['allow_revise'] ?? false,
+          'revealed': b['revealed'] ?? false,
+          'show_names': b['show_names'] ?? false,
+        });
+      },
+      'POST /activities/q1/close': (o) async => json({'status': 'closing', 'closed_at': DateTime.now().millisecondsSinceEpoch}),
+      'POST /activities/q1/open': (o) async => json({'activity_id': 'q1', 'run_no': 1, 'phase': 'open', 'ends_at': null}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+
+    await tester.tap(find.byKey(const ValueKey('live-extend-30')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-allow-revise')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-reveal')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('live-show-names')));
+    await tester.pumpAndSettle();
+    expect(patches, [
+      {'extend_sec': 30},
+      {'allow_revise': true},
+      {'revealed': true},
+      {'show_names': true},
+    ]);
+    expect(tester.widget<FilterChip>(find.byKey(const ValueKey('live-show-names'))).selected, isTrue);
+
+    await tester.tap(find.byKey(const ValueKey('live-stop')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-settling')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-stop')), findsNothing);
+
+    // Settled: the console keeps the question and reads the results from D1.
+    activity = activityJson(status: 'closed', revealed: true);
+    final gets = api.calls('GET', '/activities/q1').length;
+    api.live.last.push('activity.settled', seq: 3, data: {'activity_id': 'q1', 'run_no': 1, 'response_count': 0});
+    await tester.pumpAndSettle();
+    expect(api.calls('GET', '/activities/q1').length, gets + 1);
+    expect(find.byKey(const ValueKey('live-reopen')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('live-reopen')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/open'), hasLength(1));
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('extending past the hard cap is explained', (tester) async {
+    final api = await staffApi({'PATCH /activities/q1/live': (o) async => FakeResponse.error(409, 'live.errExtendBeyondCap')});
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tester.tap(find.byKey(const ValueKey('live-extend-60')));
+    await tester.pumpAndSettle();
+    expect(find.text('延長後會超過最長開放時間'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('anonymous: answers without names and no "names on projector"', (tester) async {
+    final api = await staffApi(
+      {},
+      activity: activityJson(status: 'open', anonymous: true),
+      anonymous: true,
+      responses: [
+        {...responseJson('r1', correct: true)}
+          ..remove('user_id')
+          ..remove('display_name'),
+      ],
+    );
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(anonymous: true, withKey: true)]);
+    expect(find.byKey(const ValueKey('live-show-names')), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('resp-r1')), matching: find.text('匿名')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('compact: question, chart and answers stack; end class asks first', (tester) async {
+    final api = await staffApi({
+      'POST /courses/c1/class-sessions/current/end': (o) async => json({'class_session_id': 'cs1', 'closed': <String>[]}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('end-class')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/courses/c1/class-sessions/current/end'), hasLength(1));
+    expect(find.text('已結束本堂課'), findsOneWidget);
+
+    api.live.last.push('activity.opened', seq: 2, data: liveActivity(withKey: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('console-three-columns')), findsNothing);
+    expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

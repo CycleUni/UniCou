@@ -507,5 +507,175 @@
         "type": "int"
       }
     }
-  }
+  },
+  "actTypeSingle": "單選題",
+  "actTypeMulti": "多選題",
+  "actTypeText": "問答題",
+  "actStatusDraft": "草稿",
+  "actStatusReady": "已儲存",
+  "actStatusOpen": "作答中",
+  "actStatusSettling": "結算中…",
+  "actStatusClosed": "已結束",
+  "actNoLimit": "不限時",
+  "actMinutes": "{n} 分鐘",
+  "actSeconds": "{n} 秒",
+  "actNew": "新增題目",
+  "actEdit": "編輯題目",
+  "actAllFolders": "全部章節",
+  "actEmpty": "還沒有題目",
+  "actStudentEmpty": "目前沒有可查看的題目",
+  "actPickOne": "選擇左側題目，或新增一題",
+  "actAnonymousShort": "匿名",
+  "actResponseCount": "{n} 人作答",
+  "actPrompt": "題目",
+  "actOption": "選項 {letter}",
+  "actAddOption": "新增選項",
+  "actMarkCorrect": "設為正解",
+  "actOptionsSingleHint": "點選圓圈標記正解（可不設正解）",
+  "actOptionsMultiHint": "勾選所有正解（可不設正解）",
+  "actAnonymous": "匿名作答",
+  "actAnonymousHint": "教師與助教看不到作答者；播放後不能改回記名",
+  "actAllowRevise": "開放修改答案",
+  "actDuration": "作答時間",
+  "actTitle": "標題",
+  "actTitleHint": "留空則以題目開頭作為標題",
+  "actFolder": "章節",
+  "actFolderAuto": "依播放日期自動歸類",
+  "actSaveDraft": "儲存草稿",
+  "actLockedNotice": "這題已播放過，只能修改標題與章節；要改內容請先複製。",
+  "actConflictTitle": "題目已被修改",
+  "actConflictMessage": "這題剛在其他地方被修改。要重新載入最新版本（放棄你的修改），還是以你的版本覆蓋？",
+  "actConflictOverwrite": "以我的版本覆蓋",
+  "actPlay": "播放",
+  "actReplay": "再次開放",
+  "actOpenConsole": "即時控制台",
+  "actDuplicate": "複製",
+  "actDelete": "刪除題目",
+  "actDeleteConfirm": "刪除後這題與作答紀錄都不再列入統計，確定刪除嗎？",
+  "liveNothingPlaying": "目前沒有作答中的題目",
+  "liveEndClass": "結束本堂課",
+  "liveEndClassConfirm": "結束後，本堂課所有作答中的題目都會停止收件。確定結束嗎？",
+  "liveClassEnded": "已結束本堂課",
+  "liveReadyToPlay": "可播放的題目",
+  "liveNoReady": "沒有已儲存的題目，請到「題目」新增",
+  "liveStop": "停止作答",
+  "liveExtend": "延長 {n} 秒",
+  "liveReveal": "公布正解",
+  "liveShowNames": "投影顯示姓名",
+  "liveProjector": "投影模式",
+  "liveAnsweredCount": "已作答 {n} 人",
+  "liveAnsweredOf": "已作答 {n} / {total}",
+  "liveTextAnswers": "共 {n} 則回答",
+  "liveCorrectRate": "答對 {n} 人（{pct}%）",
+  "liveResponses": "作答名單（{n}）",
+  "liveNoResponses": "還沒有人作答",
+  "liveAnonymousRespondent": "匿名",
+  "liveVotes": "{n} 票 · {pct}%",
+  "liveYourChoice": "你的選擇",
+  "liveNoneOpen": "目前沒有作答中的題目",
+  "liveEnded": "作答已結束",
+  "liveAnonymousNotice": "匿名作答：教師看不到你的姓名",
+  "liveTextHint": "輸入你的回答",
+  "liveCorrect": "答對了",
+  "liveWrong": "答錯了",
+  "liveAnswered": "已作答",
+  "liveAnsweredAt": "已作答 {time}（伺服器時間）",
+  "liveOfflineNotice": "目前離線，連線後才能送出",
+  "liveSubmit": "送出",
+  "liveSubmitRevision": "送出修改",
+  "liveRevise": "修改答案",
+  "@actMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@actSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@actResponseCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@actOption": {
+    "placeholders": {
+      "letter": {
+        "type": "String"
+      }
+    }
+  },
+  "@liveExtend": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@liveAnsweredCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@liveAnsweredOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "@liveTextAnswers": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@liveCorrectRate": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "@liveResponses": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@liveVotes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "@liveAnsweredAt": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "liveDone": "完成"
 }

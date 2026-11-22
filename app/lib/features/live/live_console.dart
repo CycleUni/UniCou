@@ -1,0 +1,669 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/paging/paged.dart';
+import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/countdown.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
+import '../activities/activities_repository.dart';
+import '../activities/activity_labels.dart';
+import '../activities/activity_models.dart';
+import '../attendance/attendance_labels.dart' show clockTime;
+import '../attendance/live_banner.dart';
+import 'vote_bars.dart';
+
+/// Staff "live" tab: the console of the activity being played ([activityId], else the first live one),
+/// or — when nothing is playing — the questions ready to play and "end class".
+class LiveConsole extends ConsumerStatefulWidget {
+  const LiveConsole({super.key, required this.courseId, this.activityId});
+  final String courseId;
+  final String? activityId;
+
+  @override
+  ConsumerState<LiveConsole> createState() => _LiveConsoleState();
+}
+
+class _LiveConsoleState extends ConsumerState<LiveConsole> {
+  /// The console stays on a question after it settles, until the teacher leaves it.
+  String? _last;
+
+  String get courseId => widget.courseId;
+
+  void _done() {
+    setState(() => _last = null);
+    if (widget.activityId != null) context.go('/courses/$courseId/live');
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final activityId = widget.activityId;
+    final live = ref.watch(liveProvider(courseId));
+    final playing = live.activities.values.toList()..sort((a, b) => (a.isOpen ? 0 : 1).compareTo(b.isOpen ? 0 : 1));
+    final id = _last = activityId ?? (playing.isEmpty ? _last : playing.first.id);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LiveBanner(state: live),
+        if (activityId == null && playing.length > 1)
+          SizedBox(
+            height: 56,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+              children: [
+                for (final a in playing)
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      key: ValueKey('pick-${a.id}'),
+                      label: Text(a.title),
+                      selected: a.id == id,
+                      onSelected: (_) => context.go('/courses/$courseId/live/${a.id}'),
+                    ),
+                  ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: id == null
+              ? (live.synced ? _IdlePanel(courseId: courseId) : const Center(child: CircularProgressIndicator()))
+              : ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done),
+        ),
+      ],
+    );
+  }
+}
+
+/// Nothing playing: ready questions with a play button, and "end class" (closes this class's
+/// questions, SDD §10.3.2).
+class _IdlePanel extends ConsumerStatefulWidget {
+  const _IdlePanel({required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<_IdlePanel> createState() => _IdlePanelState();
+}
+
+class _IdlePanelState extends ConsumerState<_IdlePanel> {
+  late final PagedController<Activity> _ready = PagedController(
+    (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, status: 'ready', cursor: cursor),
+  );
+  Object? _error;
+  String? _busy;
+
+  @override
+  void initState() {
+    super.initState();
+    _ready.loadMore();
+  }
+
+  @override
+  void dispose() {
+    _ready.dispose();
+    super.dispose();
+  }
+
+  Future<void> _play(Activity a) async {
+    setState(() {
+      _busy = a.id;
+      _error = null;
+    });
+    try {
+      await ref.read(activitiesRepositoryProvider).open(a.id);
+      if (mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = null);
+    }
+  }
+
+  Future<void> _endClass() async {
+    final l10n = AppLocalizations.of(context);
+    if (!await confirm(context, title: l10n.liveEndClass, message: l10n.liveEndClassConfirm, confirmLabel: l10n.liveEndClass)) return;
+    setState(() => _error = null);
+    try {
+      await ref.read(activitiesRepositoryProvider).endClassSession(widget.courseId);
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.liveClassEnded)));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: Text(
+                  l10n.liveNothingPlaying,
+                  key: const ValueKey('nothing-playing'),
+                  style: Theme.of(context).textTheme.titleMedium,
+                ),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('end-class'),
+                onPressed: _endClass,
+                icon: const Icon(Icons.logout),
+                label: Text(l10n.liveEndClass),
+              ),
+            ],
+          ),
+        ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ErrorBanner(error: _error),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 4),
+          child: Text(l10n.liveReadyToPlay, style: Theme.of(context).textTheme.labelLarge),
+        ),
+        Expanded(
+          child: PagedListView<Activity>(
+            controller: _ready,
+            padding: EdgeInsets.zero,
+            empty: EmptyView(key: const ValueKey('no-ready'), icon: Icons.quiz_outlined, message: l10n.liveNoReady),
+            itemBuilder: (context, a) => ListTile(
+              key: ValueKey('ready-${a.id}'),
+              leading: Icon(actTypeIcon(a.itemType)),
+              title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(actTypeLabel(l10n, a.itemType)),
+              trailing: IconButton.filled(
+                key: ValueKey('play-${a.id}'),
+                tooltip: l10n.actPlay,
+                onPressed: _busy == null ? () => _play(a) : null,
+                icon: const Icon(Icons.play_arrow),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// T-LIVE-01～08 console for one activity: countdown, stop, extend, reveal, allow revise, names on the
+/// projector, the vote chart and the answer list. Large windows show question | chart | answers.
+class ActivityConsole extends ConsumerStatefulWidget {
+  const ActivityConsole({super.key, required this.courseId, required this.activityId, this.onDone});
+  final String courseId;
+  final String activityId;
+
+  /// Leave the console of a finished question.
+  final VoidCallback? onDone;
+
+  @override
+  ConsumerState<ActivityConsole> createState() => _ActivityConsoleState();
+}
+
+class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
+  Activity? _activity;
+  ActivityStats? _stats;
+  List<ResponseEntry> _responses = const [];
+  bool _anonymous = false;
+  Object? _loadError;
+  Object? _error;
+  bool _busy = false;
+  bool _loadingResponses = false;
+  bool _responsesDirty = false;
+
+  String get _aid => widget.activityId;
+  ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _refreshAll();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) ref.read(liveProvider(widget.courseId).notifier).setView('console');
+    });
+  }
+
+  Future<void> _refreshAll() async {
+    try {
+      final results = await Future.wait([_repo.get(_aid), _repo.stats(_aid)]);
+      if (!mounted) return;
+      setState(() {
+        _activity = results[0] as Activity?;
+        _stats = results[1] as ActivityStats?;
+        _anonymous = _activity!.anonymous;
+        _loadError = null;
+      });
+      await _loadResponses();
+    } on Object catch (e) {
+      if (mounted) setState(() => _loadError = e);
+    }
+  }
+
+  /// Coalesced: at most one request in flight, one more queued.
+  Future<void> _loadResponses() async {
+    if (_loadingResponses) {
+      _responsesDirty = true;
+      return;
+    }
+    _loadingResponses = true;
+    try {
+      do {
+        _responsesDirty = false;
+        final page = await _repo.responses(_aid);
+        if (!mounted) return;
+        setState(() {
+          _responses = page.items;
+          _anonymous = page.anonymous;
+        });
+      } while (_responsesDirty && mounted);
+    } on Object {
+      // Keep the last list; the next stats change retries.
+    } finally {
+      _loadingResponses = false;
+    }
+  }
+
+  void _onLive(LiveActivity? prev, LiveActivity? next) {
+    final a = _activity;
+    if (next == null) {
+      // Settled (or gone): results now come from D1.
+      if (prev != null) _refreshAll();
+      return;
+    }
+    if (a != null) {
+      setState(
+        () => _activity = a.copyWith(
+          status: next.phase,
+          revealed: next.revealed,
+          allowRevise: next.allowRevise,
+          endsAt: next.endsAt,
+          clearEndsAt: next.endsAt == null,
+          runNo: next.runNo,
+        ),
+      );
+    }
+    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null)) _loadResponses();
+    if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
+      // Replayed / reset: a new run starts empty.
+      _refreshAll();
+    }
+  }
+
+  Future<void> _act(Future<Map<String, dynamic>> Function() call) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final s = await call();
+      final a = _activity;
+      if (!mounted || a == null) return;
+      setState(
+        () => _activity = a.copyWith(
+          status: s['phase'] as String? ?? s['status'] as String?,
+          revealed: s['revealed'] as bool?,
+          allowRevise: s['allow_revise'] as bool?,
+          showNames: s['show_names'] as bool?,
+          endsAt: (s['ends_at'] as num?)?.toInt(),
+        ),
+      );
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final liveState = ref.watch(liveProvider(widget.courseId));
+    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    final a = _activity;
+    if (a == null) {
+      return _loadError == null
+          ? const Center(child: CircularProgressIndicator())
+          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
+    }
+    final liveAct = liveState.activities[_aid];
+    final phase = liveAct?.phase ?? a.status;
+    final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
+    final item = a.item;
+    final itemStats = stats?.item(item?.id);
+    final open = phase == 'open';
+    final settling = settlingStatuses.contains(phase);
+
+    final header = _Header(
+      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
+      phase: phase,
+      offsetMs: liveState.offsetMs,
+      answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
+      roster: stats?.rosterCount,
+    );
+    final controls = Wrap(
+      spacing: 8,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        if (open) ...[
+          FilledButton.icon(
+            key: const ValueKey('live-stop'),
+            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+            onPressed: _busy ? null : () => _act(() => _repo.close(_aid)),
+            icon: const Icon(Icons.stop),
+            label: Text(l10n.liveStop),
+          ),
+          OutlinedButton(
+            key: const ValueKey('live-extend-30'),
+            onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 30)),
+            child: Text(l10n.liveExtend(30)),
+          ),
+          OutlinedButton(
+            key: const ValueKey('live-extend-60'),
+            onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 60)),
+            child: Text(l10n.liveExtend(60)),
+          ),
+        ],
+        if (phase == 'closed')
+          FilledButton.icon(
+            key: const ValueKey('live-reopen'),
+            onPressed: _busy
+                ? null
+                : () => _act(() async {
+                    final r = await _repo.open(_aid);
+                    return {...r, 'status': r['phase']};
+                  }),
+            icon: const Icon(Icons.replay),
+            label: Text(l10n.actReplay),
+          ),
+        if (phase == 'closed' && widget.onDone != null)
+          TextButton.icon(
+            key: const ValueKey('console-done'),
+            onPressed: widget.onDone,
+            icon: const Icon(Icons.done),
+            label: Text(l10n.liveDone),
+          ),
+        if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
+        if (item?.isChoice ?? false)
+          FilterChip(
+            key: const ValueKey('live-reveal'),
+            label: Text(l10n.liveReveal),
+            selected: a.revealed,
+            onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, revealed: v)),
+          ),
+        if (open)
+          FilterChip(
+            key: const ValueKey('live-allow-revise'),
+            label: Text(l10n.actAllowRevise),
+            selected: a.allowRevise,
+            onSelected: _busy ? null : (v) => _act(() => _repo.patchLive(_aid, allowRevise: v)),
+          ),
+        if (!a.anonymous)
+          FilterChip(
+            key: const ValueKey('live-show-names'),
+            label: Text(l10n.liveShowNames),
+            selected: a.showNames,
+            onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, showNames: v)),
+          ),
+        OutlinedButton.icon(
+          key: const ValueKey('live-projector'),
+          onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/projector'),
+          icon: const Icon(Icons.present_to_all),
+          label: Text(l10n.liveProjector),
+        ),
+      ],
+    );
+    final question = _QuestionPanel(item: item, showKey: true);
+    final chart = _ChartPanel(item: item, stats: itemStats, showCorrect: true);
+    final answers = _ResponsesPanel(item: item, responses: _responses, anonymous: _anonymous);
+    final answersInline = _ResponsesPanel(item: item, responses: _responses, anonymous: _anonymous, inline: true);
+
+    final size = WindowSize.of(context);
+    final top = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          header,
+          const SizedBox(height: 8),
+          controls,
+          ErrorBanner(error: _error),
+        ],
+      ),
+    );
+    if (size == WindowSize.large) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          top,
+          const Divider(height: 1),
+          Expanded(
+            child: Row(
+              key: const ValueKey('console-three-columns'),
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: question),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(
+                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: chart),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: answers),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    if (size.showsTwoPanes) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          top,
+          const Divider(height: 1),
+          Expanded(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Expanded(
+                  child: SingleChildScrollView(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [question, const SizedBox(height: 24), chart]),
+                  ),
+                ),
+                const VerticalDivider(width: 1),
+                Expanded(child: answers),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return ListView(
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        top,
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [question, const SizedBox(height: 16), chart]),
+        ),
+        const Divider(height: 32),
+        answersInline,
+      ],
+    );
+  }
+}
+
+class _Header extends StatelessWidget {
+  const _Header({required this.activity, required this.phase, required this.offsetMs, required this.answered, this.roster});
+  final Activity activity;
+  final String phase;
+  final int offsetMs;
+  final int answered;
+  final int? roster;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final endsAt = activity.endsAt;
+    return Wrap(
+      spacing: 16,
+      runSpacing: 8,
+      crossAxisAlignment: WrapCrossAlignment.center,
+      children: [
+        Text(activity.title, style: theme.textTheme.titleLarge),
+        Chip(key: const ValueKey('live-phase'), label: Text(actStatusLabel(l10n, phase))),
+        if (activity.anonymous) Chip(label: Text(l10n.actAnonymousShort)),
+        if (phase == 'open')
+          endsAt == null
+              ? Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
+              : Countdown(key: ValueKey('cd-$endsAt'), endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.headlineMedium),
+        Text(
+          roster == null ? l10n.liveAnsweredCount(answered) : l10n.liveAnsweredOf(answered, roster!),
+          key: const ValueKey('answered-count'),
+          style: theme.textTheme.titleMedium,
+        ),
+      ],
+    );
+  }
+}
+
+class _QuestionPanel extends StatelessWidget {
+  const _QuestionPanel({required this.item, required this.showKey});
+  final ActivityItem? item;
+  final bool showKey;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final it = item;
+    if (it == null) return const SizedBox.shrink();
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(actTypeLabel(l10n, it.type), style: theme.textTheme.labelLarge),
+        const SizedBox(height: 4),
+        Text(it.prompt, key: const ValueKey('live-prompt'), style: theme.textTheme.titleMedium),
+        const SizedBox(height: 8),
+        for (var i = 0; i < it.options.length; i++)
+          ListTile(
+            dense: true,
+            contentPadding: EdgeInsets.zero,
+            leading: CircleAvatar(radius: 14, child: Text(optionLetter(i))),
+            title: Text(it.options[i].label),
+            trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: Colors.green.shade600) : null,
+          ),
+      ],
+    );
+  }
+}
+
+class _ChartPanel extends StatelessWidget {
+  const _ChartPanel({required this.item, required this.stats, required this.showCorrect});
+  final ActivityItem? item;
+  final ItemStats? stats;
+  final bool showCorrect;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final it = item;
+    if (it == null) return const SizedBox.shrink();
+    final s = stats;
+    if (!it.isChoice) {
+      return Text(l10n.liveTextAnswers(s?.answeredCount ?? 0), key: const ValueKey('text-count'));
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        VoteBars(options: it.options, counts: s?.optionCounts ?? const {}, answered: s?.answeredCount ?? 0, showCorrect: showCorrect),
+        if (s?.correctCount != null && s!.answeredCount > 0)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              l10n.liveCorrectRate(s.correctCount!, (s.correctCount! * 100 / s.answeredCount).round()),
+              key: const ValueKey('correct-rate'),
+            ),
+          ),
+      ],
+    );
+  }
+}
+
+class _ResponsesPanel extends StatelessWidget {
+  const _ResponsesPanel({required this.item, required this.responses, required this.anonymous, this.inline = false});
+  final ActivityItem? item;
+  final List<ResponseEntry> responses;
+  final bool anonymous;
+
+  /// Part of an outer scroll view (compact) instead of scrolling itself.
+  final bool inline;
+
+  Widget _tile(BuildContext context, ResponseEntry r) {
+    final l10n = AppLocalizations.of(context);
+    return ListTile(
+      key: ValueKey('resp-${r.id}'),
+      dense: true,
+      leading: switch (r.isCorrect) {
+        true => Icon(Icons.check_circle, color: Colors.green.shade600),
+        false => Icon(Icons.cancel, color: Theme.of(context).colorScheme.error),
+        null => const Icon(Icons.chat_bubble_outline),
+      },
+      title: Text(anonymous ? l10n.liveAnonymousRespondent : (r.displayName ?? '–')),
+      subtitle: Text(answerSummary(r.answer, item)),
+      trailing: Text(clockTime(r.submittedAt)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final header = Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+      child: Text(l10n.liveResponses(responses.length), style: Theme.of(context).textTheme.titleSmall),
+    );
+    final empty = Padding(
+      padding: const EdgeInsets.all(24),
+      child: Center(child: Text(l10n.liveNoResponses, key: const ValueKey('no-responses'))),
+    );
+    if (inline) {
+      return Column(
+        key: const ValueKey('responses'),
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [header, if (responses.isEmpty) empty, for (final r in responses) _tile(context, r)],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        header,
+        Expanded(
+          child: responses.isEmpty
+              ? empty
+              : ListView.builder(
+                  key: const ValueKey('responses'),
+                  itemCount: responses.length,
+                  itemBuilder: (context, i) => _tile(context, responses[i]),
+                ),
+        ),
+      ],
+    );
+  }
+}

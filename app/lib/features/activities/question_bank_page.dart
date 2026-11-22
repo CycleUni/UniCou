@@ -1,0 +1,347 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
+import '../../core/layout/list_detail.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/paging/paged.dart';
+import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
+import '../courses/courses_repository.dart';
+import 'activities_repository.dart';
+import 'activity_editor.dart';
+import 'activity_labels.dart';
+import 'activity_models.dart';
+
+/// Marker for "new question" in the selection.
+const _newId = 'new';
+
+/// T-QST-01～06 staff question bank: folder filter, list, and the editor beside it from `expanded` up
+/// (SDD §16.5); on smaller windows a row opens its own page.
+class QuestionBankPage extends ConsumerStatefulWidget {
+  const QuestionBankPage({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<QuestionBankPage> createState() => _QuestionBankPageState();
+}
+
+class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
+  String? _folder;
+  String? _selected;
+  late final PagedController<Activity> _list = PagedController(_fetch);
+
+  PageFetcher<Activity> get _fetch =>
+      (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, folder: _folder, cursor: cursor);
+
+  @override
+  void initState() {
+    super.initState();
+    _list.loadMore();
+  }
+
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
+  Future<void> _open(String id) async {
+    if (WindowSize.of(context).showsTwoPanes) {
+      setState(() => _selected = id);
+      return;
+    }
+    await context.push('/courses/${widget.courseId}/activities/$id');
+    if (mounted) await _list.reload();
+  }
+
+  void _onSaved(Activity a) {
+    final known = _list.items.any((x) => x.id == a.id);
+    if (known) {
+      _list.replaceWhere((x) => x.id == a.id, a);
+    } else {
+      _list.reload();
+    }
+    if (_selected == _newId) setState(() => _selected = a.id);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
+    final list = Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Row(
+            children: [
+              Expanded(
+                child: DropdownButton<String?>(
+                  key: const ValueKey('folder-filter'),
+                  isExpanded: true,
+                  value: folders.any((f) => f.id == _folder) ? _folder : null,
+                  items: [
+                    DropdownMenuItem(value: null, child: Text(l10n.actAllFolders)),
+                    for (final f in folders) DropdownMenuItem(value: f.id, child: Text(f.name)),
+                  ],
+                  onChanged: (v) {
+                    setState(() => _folder = v);
+                    _list.setFetcher(_fetch);
+                  },
+                ),
+              ),
+              const SizedBox(width: 12),
+              FilledButton.icon(
+                key: const ValueKey('new-activity'),
+                onPressed: () => _open(_newId),
+                icon: const Icon(Icons.add),
+                label: Text(l10n.actNew),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: PagedListView<Activity>(
+            controller: _list,
+            padding: EdgeInsets.zero,
+            empty: EmptyView(key: const ValueKey('activities-empty'), icon: Icons.quiz_outlined, message: l10n.actEmpty),
+            itemBuilder: (context, a) => ListTile(
+              key: ValueKey('activity-${a.id}'),
+              selected: a.id == _selected,
+              leading: Icon(actTypeIcon(a.itemType)),
+              title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+              subtitle: Text(
+                [actTypeLabel(l10n, a.itemType), actStatusLabel(l10n, a.status), if (a.anonymous) l10n.actAnonymousShort].join(' · '),
+              ),
+              trailing: a.responseCount == null ? null : Text(l10n.actResponseCount(a.responseCount!)),
+              onTap: () => _open(a.id),
+            ),
+          ),
+        ),
+      ],
+    );
+    final sel = _selected;
+    return ListDetail(
+      list: list,
+      placeholder: EmptyView(icon: Icons.edit_note, message: l10n.actPickOne),
+      detail: sel == null
+          ? null
+          : ActivityDetailPanel(
+              key: ValueKey('detail-$sel'),
+              courseId: widget.courseId,
+              activityId: sel == _newId ? null : sel,
+              onSaved: _onSaved,
+              onDeleted: () {
+                setState(() => _selected = null);
+                _list.reload();
+              },
+              onDuplicated: (a) {
+                setState(() => _selected = a.id);
+                _list.reload();
+              },
+            ),
+    );
+  }
+}
+
+/// One question: actions (play, console, duplicate, delete) above the editor.
+class ActivityDetailPanel extends ConsumerStatefulWidget {
+  const ActivityDetailPanel({
+    super.key,
+    required this.courseId,
+    required this.activityId,
+    required this.onSaved,
+    required this.onDeleted,
+    required this.onDuplicated,
+  });
+
+  final String courseId;
+
+  /// null = new question.
+  final String? activityId;
+  final ValueChanged<Activity> onSaved;
+  final VoidCallback onDeleted;
+  final ValueChanged<Activity> onDuplicated;
+
+  @override
+  ConsumerState<ActivityDetailPanel> createState() => _ActivityDetailPanelState();
+}
+
+class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
+  Activity? _activity;
+  Object? _loadError;
+  Object? _error;
+  bool _busy = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (widget.activityId != null) _fetch();
+  }
+
+  Future<void> _fetch() async {
+    setState(() => _loadError = null);
+    try {
+      final a = await ref.read(activitiesRepositoryProvider).get(widget.activityId!);
+      if (mounted) setState(() => _activity = a);
+    } on Object catch (e) {
+      if (mounted) setState(() => _loadError = e);
+    }
+  }
+
+  Future<void> _run(Future<void> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await action();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _console(String id) => context.go('/courses/${widget.courseId}/live/$id');
+
+  Future<void> _play(Activity a) => _run(() async {
+    await ref.read(activitiesRepositoryProvider).open(a.id);
+    if (mounted) _console(a.id);
+  });
+
+  Future<void> _duplicate(Activity a) => _run(() async {
+    final copy = await ref.read(activitiesRepositoryProvider).duplicate(a.id);
+    widget.onDuplicated(copy);
+  });
+
+  Future<void> _delete(Activity a) async {
+    final l10n = AppLocalizations.of(context);
+    if (!await confirm(context, title: l10n.actDelete, message: l10n.actDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) {
+      return;
+    }
+    await _run(() async {
+      await ref.read(activitiesRepositoryProvider).delete(a.id);
+      widget.onDeleted();
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    if (widget.activityId != null && _activity == null) {
+      return _loadError == null
+          ? const Center(child: CircularProgressIndicator())
+          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _fetch);
+    }
+    final a = _activity;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (a != null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              crossAxisAlignment: WrapCrossAlignment.center,
+              children: [
+                Chip(key: const ValueKey('act-status'), label: Text(actStatusLabel(l10n, a.status))),
+                if (a.isLive)
+                  FilledButton.icon(
+                    key: const ValueKey('act-console'),
+                    onPressed: () => _console(a.id),
+                    icon: const Icon(Icons.bolt),
+                    label: Text(l10n.actOpenConsole),
+                  )
+                else
+                  FilledButton.icon(
+                    key: const ValueKey('act-play'),
+                    onPressed: _busy || !a.playable ? null : () => _play(a),
+                    icon: const Icon(Icons.play_arrow),
+                    label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
+                  ),
+                OutlinedButton.icon(
+                  key: const ValueKey('act-duplicate'),
+                  onPressed: _busy ? null : () => _duplicate(a),
+                  icon: const Icon(Icons.copy),
+                  label: Text(l10n.actDuplicate),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('act-delete'),
+                  onPressed: _busy || a.isLive ? null : () => _delete(a),
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(l10n.delete),
+                ),
+              ],
+            ),
+          ),
+        if (_error != null)
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ErrorBanner(error: _error),
+          ),
+        Expanded(
+          child: ActivityEditor(
+            key: ValueKey('editor-${a?.id ?? 'new'}'),
+            courseId: widget.courseId,
+            activity: a,
+            onSaved: (saved) {
+              setState(() => _activity = saved);
+              widget.onSaved(saved);
+            },
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Compact-window page for one question (`/courses/{cid}/activities/{aid|new}`).
+class ActivityEditorPage extends StatelessWidget {
+  const ActivityEditorPage({super.key, required this.courseId, this.activityId});
+  final String courseId;
+  final String? activityId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Scaffold(
+      appBar: AppBar(title: Text(activityId == null ? l10n.actNew : l10n.actEdit)),
+      body: _EditorPageBody(courseId: courseId, activityId: activityId),
+    );
+  }
+}
+
+class _EditorPageBody extends StatefulWidget {
+  const _EditorPageBody({required this.courseId, this.activityId});
+  final String courseId;
+  final String? activityId;
+
+  @override
+  State<_EditorPageBody> createState() => _EditorPageBodyState();
+}
+
+class _EditorPageBodyState extends State<_EditorPageBody> {
+  late String? _id = widget.activityId;
+
+  @override
+  Widget build(BuildContext context) => ActivityDetailPanel(
+    key: ValueKey('page-detail-$_id'),
+    courseId: widget.courseId,
+    activityId: _id,
+    onSaved: (a) {
+      // A new question becomes an existing one: actions appear above the editor.
+      if (_id == null) setState(() => _id = a.id);
+    },
+    onDeleted: () => Navigator.of(context).maybePop(),
+    onDuplicated: (a) => context.pushReplacement('/courses/${widget.courseId}/activities/${a.id}'),
+  );
+}

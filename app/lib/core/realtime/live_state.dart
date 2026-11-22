@@ -360,7 +360,9 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             );
     case 'stats.update' when actId != null:
       final cur = s.activities[actId];
-      return cur == null
+      // After reveal staff get the de-identified student copy right after their own: keep theirs.
+      final staffCopy = cur?.stats != null && cur!.stats!['audience'] == null && cur.stats!['run_no'] == d['run_no'];
+      return cur == null || (d['audience'] == 'students' && staffCopy)
           ? s
           : s.copyWith(
               activities: act((m) => m[actId] = cur.copyWith(stats: d, answeredCount: _intOrNull(d['answered_count']))),

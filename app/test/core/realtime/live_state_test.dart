@@ -106,6 +106,31 @@ void main() {
     expect(s.activities, isEmpty);
   });
 
+  test('after reveal, staff keep their own stats.update over the de-identified student copy', () {
+    var s = reduceLive(const LiveState(), ev('activity.opened', {'activity_id': 'q1', 'run_no': 1, 'items': <Object>[]}));
+    final staff = {
+      'activity_id': 'q1',
+      'run_no': 1,
+      'answered_count': 2,
+      'items': [
+        {
+          'item_id': 'i1',
+          'answered_user_ids': ['s1', 's2'],
+        },
+      ],
+    };
+    s = reduceLive(s, ev('stats.update', staff));
+    s = reduceLive(
+      s,
+      ev('stats.update', {'activity_id': 'q1', 'run_no': 1, 'answered_count': 2, 'items': <Object>[], 'audience': 'students'}),
+    );
+    expect(s.activities['q1']!.stats, staff);
+    // A student only ever gets the student copy.
+    var st = reduceLive(const LiveState(), ev('activity.opened', {'activity_id': 'q1', 'run_no': 1, 'items': <Object>[]}));
+    st = reduceLive(st, ev('stats.update', {'activity_id': 'q1', 'run_no': 1, 'answered_count': 3, 'audience': 'students'}));
+    expect(st.activities['q1']!.answeredCount, 3);
+  });
+
   test('events for unknown units and unknown types leave the state alone', () {
     const s = LiveState();
     expect(identical(reduceLive(s, ev('attendance.closed', {'attendance_id': 'nope'})), s), isTrue);

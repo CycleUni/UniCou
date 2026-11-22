@@ -10,6 +10,8 @@ M1 完成 F01～F06：登入／註冊（教師申請）／驗證 email／啟用�
 
 M2 完成 F01～F05：`core/realtime`（LiveSocket：ticket＋子協定、hello／snapshot／依 `last_seq` 續傳、關閉碼、退避＋抖動、時鐘偏移、連續失敗 3 次改輪詢 `GET /live`；`LiveState` reducer；App 回前景／網路恢復立即重連）、教師點名控制台（快速／GPS／人工、即時計數與名單、疑似場外、人工覆寫與請假、投影點名碼）、學生簽到（定位授權引導、點名碼、Idempotency-Key 重試）、點名紀錄／出缺席統計／CSV 匯出、整合測試。
 
+M3 完成 F01～F05：題庫與出題編輯器（單選／多選／問答、正解、記名／匿名、草稿、複製、刪除、`rev` 衝突時重新載入或覆蓋；expanded 以上 list-detail）、教師即時控制台（播放、倒數、延長、停止、公布正解、開放修改、投影顯示姓名、作答名單與票數圖、結算後保留結果並可再次開放、結束本堂課；large 斷點三欄）、投影模式與開放式回答牆（大字高對比、姓名預設隱藏）、學生作答（即時接收、倒數與已作答、修改、匿名提示、公布後看正解與分布、Idempotency-Key 重試）、整合測試 `integration_test/live_flow_test.dart`。票數圖以內建元件繪製，未引入 fl_chart。
+
 語言：繁體中文（預設）與英文，可在登入畫面右上角或「個人設定」切換，預設跟隨裝置語言。新增文字一律寫進 `lib/l10n/app_zh.arb` 與 `app_en.arb`；`tool/check_error_codes.dart` 會在英文缺翻譯時失敗。
 
 中文字型：依 SDD §7.1（字型自帶、不連 gstatic），`assets/fonts/NotoSansTC-Regular.otf`（Noto CJK 的 TC subset，SIL OFL，授權見同目錄）作為所有平台的 CJK fallback；只帶 Regular（約 5.7 MB），粗體由引擎合成。
@@ -32,7 +34,7 @@ flutter analyze && flutter test
 | `npx wrangler dev --port 8080` | 以 App Worker 在本機提供 `build/site`（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
 | `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |
-| `flutter test integration_test/attendance_flow_test.dart -d flutter-tester` | 對本機 API 的點名整合測試（先在後端 `seed-local` 並 `npm run dev`；API 沒開會自動略過）。Flutter 不支援以 Web 裝置跑 integration test，因此不用 `-d chrome` |
+| `flutter test integration_test/attendance_flow_test.dart -d flutter-tester` / `integration_test/live_flow_test.dart` | 對本機 API 的點名／即時題目整合測試（先在後端 `seed-local` 並 `npm run dev`；API 沒開會自動略過）。Flutter 不支援以 Web 裝置跑 integration test，因此不用 `-d chrome` |
 
 本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test，`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
 

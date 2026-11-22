@@ -6,6 +6,7 @@ import 'package:unicou_app/app.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/auth/login_page.dart';
+import 'package:unicou_app/features/live/live_tab.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -44,8 +45,8 @@ void main() {
     c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u', role: GlobalRole.teacher, displayName: 'T'));
     await tester.pumpAndSettle();
     c.read(routerProvider).go('/courses/c1');
-    await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('page:即時')), findsOneWidget);
+    await pumpFrames(tester);
+    expect(find.byType(LiveTab), findsOneWidget);
     await tester.tap(find.text('統計'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('page:統計')), findsOneWidget);

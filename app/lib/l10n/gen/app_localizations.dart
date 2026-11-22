@@ -2221,6 +2221,468 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{n} 秒後更新'**
   String attCodeRefreshIn(int n);
+
+  /// No description provided for @actTypeSingle.
+  ///
+  /// In zh, this message translates to:
+  /// **'單選題'**
+  String get actTypeSingle;
+
+  /// No description provided for @actTypeMulti.
+  ///
+  /// In zh, this message translates to:
+  /// **'多選題'**
+  String get actTypeMulti;
+
+  /// No description provided for @actTypeText.
+  ///
+  /// In zh, this message translates to:
+  /// **'問答題'**
+  String get actTypeText;
+
+  /// No description provided for @actStatusDraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'草稿'**
+  String get actStatusDraft;
+
+  /// No description provided for @actStatusReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存'**
+  String get actStatusReady;
+
+  /// No description provided for @actStatusOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答中'**
+  String get actStatusOpen;
+
+  /// No description provided for @actStatusSettling.
+  ///
+  /// In zh, this message translates to:
+  /// **'結算中…'**
+  String get actStatusSettling;
+
+  /// No description provided for @actStatusClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已結束'**
+  String get actStatusClosed;
+
+  /// No description provided for @actNoLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'不限時'**
+  String get actNoLimit;
+
+  /// No description provided for @actMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 分鐘'**
+  String actMinutes(int n);
+
+  /// No description provided for @actSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 秒'**
+  String actSeconds(int n);
+
+  /// No description provided for @actNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增題目'**
+  String get actNew;
+
+  /// No description provided for @actEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯題目'**
+  String get actEdit;
+
+  /// No description provided for @actAllFolders.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部章節'**
+  String get actAllFolders;
+
+  /// No description provided for @actEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有題目'**
+  String get actEmpty;
+
+  /// No description provided for @actStudentEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有可查看的題目'**
+  String get actStudentEmpty;
+
+  /// No description provided for @actPickOne.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇左側題目，或新增一題'**
+  String get actPickOne;
+
+  /// No description provided for @actAnonymousShort.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名'**
+  String get actAnonymousShort;
+
+  /// No description provided for @actResponseCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人作答'**
+  String actResponseCount(int n);
+
+  /// No description provided for @actPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get actPrompt;
+
+  /// No description provided for @actOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {letter}'**
+  String actOption(String letter);
+
+  /// No description provided for @actAddOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增選項'**
+  String get actAddOption;
+
+  /// No description provided for @actMarkCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'設為正解'**
+  String get actMarkCorrect;
+
+  /// No description provided for @actOptionsSingleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'點選圓圈標記正解（可不設正解）'**
+  String get actOptionsSingleHint;
+
+  /// No description provided for @actOptionsMultiHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'勾選所有正解（可不設正解）'**
+  String get actOptionsMultiHint;
+
+  /// No description provided for @actAnonymous.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名作答'**
+  String get actAnonymous;
+
+  /// No description provided for @actAnonymousHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師與助教看不到作答者；播放後不能改回記名'**
+  String get actAnonymousHint;
+
+  /// No description provided for @actAllowRevise.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放修改答案'**
+  String get actAllowRevise;
+
+  /// No description provided for @actDuration.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答時間'**
+  String get actDuration;
+
+  /// No description provided for @actTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'標題'**
+  String get actTitle;
+
+  /// No description provided for @actTitleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'留空則以題目開頭作為標題'**
+  String get actTitleHint;
+
+  /// No description provided for @actFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節'**
+  String get actFolder;
+
+  /// No description provided for @actFolderAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'依播放日期自動歸類'**
+  String get actFolderAuto;
+
+  /// No description provided for @actSaveDraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存草稿'**
+  String get actSaveDraft;
+
+  /// No description provided for @actLockedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題已播放過，只能修改標題與章節；要改內容請先複製。'**
+  String get actLockedNotice;
+
+  /// No description provided for @actConflictTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目已被修改'**
+  String get actConflictTitle;
+
+  /// No description provided for @actConflictMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題剛在其他地方被修改。要重新載入最新版本（放棄你的修改），還是以你的版本覆蓋？'**
+  String get actConflictMessage;
+
+  /// No description provided for @actConflictOverwrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'以我的版本覆蓋'**
+  String get actConflictOverwrite;
+
+  /// No description provided for @actPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'播放'**
+  String get actPlay;
+
+  /// No description provided for @actReplay.
+  ///
+  /// In zh, this message translates to:
+  /// **'再次開放'**
+  String get actReplay;
+
+  /// No description provided for @actOpenConsole.
+  ///
+  /// In zh, this message translates to:
+  /// **'即時控制台'**
+  String get actOpenConsole;
+
+  /// No description provided for @actDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製'**
+  String get actDuplicate;
+
+  /// No description provided for @actDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除題目'**
+  String get actDelete;
+
+  /// No description provided for @actDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後這題與作答紀錄都不再列入統計，確定刪除嗎？'**
+  String get actDeleteConfirm;
+
+  /// No description provided for @liveNothingPlaying.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有作答中的題目'**
+  String get liveNothingPlaying;
+
+  /// No description provided for @liveEndClass.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束本堂課'**
+  String get liveEndClass;
+
+  /// No description provided for @liveEndClassConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後，本堂課所有作答中的題目都會停止收件。確定結束嗎？'**
+  String get liveEndClassConfirm;
+
+  /// No description provided for @liveClassEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已結束本堂課'**
+  String get liveClassEnded;
+
+  /// No description provided for @liveReadyToPlay.
+  ///
+  /// In zh, this message translates to:
+  /// **'可播放的題目'**
+  String get liveReadyToPlay;
+
+  /// No description provided for @liveNoReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有已儲存的題目，請到「題目」新增'**
+  String get liveNoReady;
+
+  /// No description provided for @liveStop.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止作答'**
+  String get liveStop;
+
+  /// No description provided for @liveExtend.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長 {n} 秒'**
+  String liveExtend(int n);
+
+  /// No description provided for @liveReveal.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布正解'**
+  String get liveReveal;
+
+  /// No description provided for @liveShowNames.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影顯示姓名'**
+  String get liveShowNames;
+
+  /// No description provided for @liveProjector.
+  ///
+  /// In zh, this message translates to:
+  /// **'投影模式'**
+  String get liveProjector;
+
+  /// No description provided for @liveAnsweredCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答 {n} 人'**
+  String liveAnsweredCount(int n);
+
+  /// No description provided for @liveAnsweredOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答 {n} / {total}'**
+  String liveAnsweredOf(int n, int total);
+
+  /// No description provided for @liveTextAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {n} 則回答'**
+  String liveTextAnswers(int n);
+
+  /// No description provided for @liveCorrectRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對 {n} 人（{pct}%）'**
+  String liveCorrectRate(int n, int pct);
+
+  /// No description provided for @liveResponses.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答名單（{n}）'**
+  String liveResponses(int n);
+
+  /// No description provided for @liveNoResponses.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有人作答'**
+  String get liveNoResponses;
+
+  /// No description provided for @liveAnonymousRespondent.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名'**
+  String get liveAnonymousRespondent;
+
+  /// No description provided for @liveVotes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 票 · {pct}%'**
+  String liveVotes(int n, int pct);
+
+  /// No description provided for @liveYourChoice.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的選擇'**
+  String get liveYourChoice;
+
+  /// No description provided for @liveNoneOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有作答中的題目'**
+  String get liveNoneOpen;
+
+  /// No description provided for @liveEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答已結束'**
+  String get liveEnded;
+
+  /// No description provided for @liveAnonymousNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名作答：教師看不到你的姓名'**
+  String get liveAnonymousNotice;
+
+  /// No description provided for @liveTextHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入你的回答'**
+  String get liveTextHint;
+
+  /// No description provided for @liveCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對了'**
+  String get liveCorrect;
+
+  /// No description provided for @liveWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯了'**
+  String get liveWrong;
+
+  /// No description provided for @liveAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答'**
+  String get liveAnswered;
+
+  /// No description provided for @liveAnsweredAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'已作答 {time}（伺服器時間）'**
+  String liveAnsweredAt(String time);
+
+  /// No description provided for @liveOfflineNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前離線，連線後才能送出'**
+  String get liveOfflineNotice;
+
+  /// No description provided for @liveSubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出'**
+  String get liveSubmit;
+
+  /// No description provided for @liveSubmitRevision.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出修改'**
+  String get liveSubmitRevision;
+
+  /// No description provided for @liveRevise.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改答案'**
+  String get liveRevise;
+
+  /// No description provided for @liveDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成'**
+  String get liveDone;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

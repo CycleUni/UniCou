@@ -159,11 +159,16 @@ Future<ProviderContainer> bootApp(
     await tester.pumpAndSettle();
   } else {
     // Pages waiting on the live socket show a spinner; let routing and the bootstrap finish.
-    for (var i = 0; i < 10; i++) {
-      await tester.pump(const Duration(milliseconds: 50));
-    }
+    await pumpFrames(tester);
   }
   return c;
+}
+
+/// A few frames without settling: course pages land on the live tab, whose spinner waits for a socket.
+Future<void> pumpFrames(WidgetTester tester, [int n = 10]) async {
+  for (var i = 0; i < n; i++) {
+    await tester.pump(const Duration(milliseconds: 50));
+  }
 }
 
 String currentPath(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.uri.toString();

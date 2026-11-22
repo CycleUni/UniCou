@@ -1,0 +1,95 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/realtime/live_controller.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paging/paged.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../courses/course_models.dart';
+import '../courses/courses_repository.dart';
+import '../live/student_answer.dart';
+import 'activities_repository.dart';
+import 'activity_labels.dart';
+import 'activity_models.dart';
+import 'question_bank_page.dart';
+
+/// Course "questions" tab: the question bank for staff, the list of played questions for students.
+class ActivitiesTab extends ConsumerWidget {
+  const ActivitiesTab({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final role = ref.watch(courseProvider(courseId)).value?.role;
+    return Material(
+      child: role == null
+          ? const Center(child: CircularProgressIndicator())
+          : (role.isStaff ? QuestionBankPage(courseId: courseId) : StudentActivitiesList(courseId: courseId)),
+    );
+  }
+}
+
+/// `/courses/{cid}/activities/{aid}`: the editor for staff, the answer / result for students.
+class ActivityRoutePage extends ConsumerWidget {
+  const ActivityRoutePage({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final role = ref.watch(courseProvider(courseId)).value?.role;
+    if (role == null) return const Scaffold(body: Center(child: CircularProgressIndicator()));
+    return role.isStaff
+        ? ActivityEditorPage(courseId: courseId, activityId: activityId)
+        : StudentActivityPage(courseId: courseId, activityId: activityId);
+  }
+}
+
+/// Questions a student can see: the ones playing, plus closed ones when the course keeps history.
+class StudentActivitiesList extends ConsumerStatefulWidget {
+  const StudentActivitiesList({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<StudentActivitiesList> createState() => _StudentActivitiesListState();
+}
+
+class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
+  late final PagedController<Activity> _list = PagedController(
+    (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, cursor: cursor),
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _list.loadMore();
+  }
+
+  @override
+  void dispose() {
+    _list.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    return PagedListView<Activity>(
+      controller: _list,
+      padding: EdgeInsets.zero,
+      empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: Icons.quiz_outlined, message: l10n.actStudentEmpty),
+      itemBuilder: (context, a) => ListTile(
+        key: ValueKey('activity-${a.id}'),
+        leading: Icon(actTypeIcon(a.itemType)),
+        title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+        subtitle: Text([actTypeLabel(l10n, a.itemType), actStatusLabel(l10n, a.status)].join(' · ')),
+        trailing: a.status == 'open' ? const Icon(Icons.bolt) : null,
+        onTap: () => a.status == 'open'
+            ? context.go('/courses/${widget.courseId}/live')
+            : context.push('/courses/${widget.courseId}/activities/${a.id}'),
+      ),
+    );
+  }
+}

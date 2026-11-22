@@ -1116,4 +1116,260 @@ class AppLocalizationsEn extends AppLocalizations {
   String attCodeRefreshIn(int n) {
     return 'Refreshes in $n s';
   }
+
+  @override
+  String get actTypeSingle => 'Single choice';
+
+  @override
+  String get actTypeMulti => 'Multiple choice';
+
+  @override
+  String get actTypeText => 'Open answer';
+
+  @override
+  String get actStatusDraft => 'Draft';
+
+  @override
+  String get actStatusReady => 'Saved';
+
+  @override
+  String get actStatusOpen => 'Live';
+
+  @override
+  String get actStatusSettling => 'Finalizing…';
+
+  @override
+  String get actStatusClosed => 'Closed';
+
+  @override
+  String get actNoLimit => 'No time limit';
+
+  @override
+  String actMinutes(int n) {
+    return '$n min';
+  }
+
+  @override
+  String actSeconds(int n) {
+    return '$n s';
+  }
+
+  @override
+  String get actNew => 'New question';
+
+  @override
+  String get actEdit => 'Edit question';
+
+  @override
+  String get actAllFolders => 'All chapters';
+
+  @override
+  String get actEmpty => 'No questions yet';
+
+  @override
+  String get actStudentEmpty => 'No questions to show yet';
+
+  @override
+  String get actPickOne => 'Pick a question on the left, or add one';
+
+  @override
+  String get actAnonymousShort => 'Anonymous';
+
+  @override
+  String actResponseCount(int n) {
+    return '$n answered';
+  }
+
+  @override
+  String get actPrompt => 'Question';
+
+  @override
+  String actOption(String letter) {
+    return 'Option $letter';
+  }
+
+  @override
+  String get actAddOption => 'Add option';
+
+  @override
+  String get actMarkCorrect => 'Mark as correct';
+
+  @override
+  String get actOptionsSingleHint => 'Tap the circle to mark the correct answer (optional)';
+
+  @override
+  String get actOptionsMultiHint => 'Tick every correct answer (optional)';
+
+  @override
+  String get actAnonymous => 'Anonymous answers';
+
+  @override
+  String get actAnonymousHint => 'Staff can\'t see who answered; can\'t be turned off after playing';
+
+  @override
+  String get actAllowRevise => 'Allow changing answers';
+
+  @override
+  String get actDuration => 'Time limit';
+
+  @override
+  String get actTitle => 'Title';
+
+  @override
+  String get actTitleHint => 'Leave empty to use the start of the question';
+
+  @override
+  String get actFolder => 'Chapter';
+
+  @override
+  String get actFolderAuto => 'Automatic (by play date)';
+
+  @override
+  String get actSaveDraft => 'Save draft';
+
+  @override
+  String get actLockedNotice => 'This question has been played: only title and chapter can change. Duplicate it to edit the content.';
+
+  @override
+  String get actConflictTitle => 'Question changed';
+
+  @override
+  String get actConflictMessage =>
+      'Someone else just saved this question. Reload their version (discarding your edits), or overwrite it with yours?';
+
+  @override
+  String get actConflictOverwrite => 'Overwrite with mine';
+
+  @override
+  String get actPlay => 'Play';
+
+  @override
+  String get actReplay => 'Open again';
+
+  @override
+  String get actOpenConsole => 'Live console';
+
+  @override
+  String get actDuplicate => 'Duplicate';
+
+  @override
+  String get actDelete => 'Delete question';
+
+  @override
+  String get actDeleteConfirm => 'The question and its answers will no longer count in statistics. Delete it?';
+
+  @override
+  String get liveNothingPlaying => 'No question is live';
+
+  @override
+  String get liveEndClass => 'End class';
+
+  @override
+  String get liveEndClassConfirm => 'Every live question of this class stops accepting answers. End the class?';
+
+  @override
+  String get liveClassEnded => 'Class ended';
+
+  @override
+  String get liveReadyToPlay => 'Ready to play';
+
+  @override
+  String get liveNoReady => 'No saved questions; add some under Questions';
+
+  @override
+  String get liveStop => 'Stop';
+
+  @override
+  String liveExtend(int n) {
+    return '+$n s';
+  }
+
+  @override
+  String get liveReveal => 'Reveal answer';
+
+  @override
+  String get liveShowNames => 'Names on projector';
+
+  @override
+  String get liveProjector => 'Projector';
+
+  @override
+  String liveAnsweredCount(int n) {
+    return '$n answered';
+  }
+
+  @override
+  String liveAnsweredOf(int n, int total) {
+    return '$n / $total answered';
+  }
+
+  @override
+  String liveTextAnswers(int n) {
+    return '$n answers';
+  }
+
+  @override
+  String liveCorrectRate(int n, int pct) {
+    return '$n correct ($pct%)';
+  }
+
+  @override
+  String liveResponses(int n) {
+    return 'Answers ($n)';
+  }
+
+  @override
+  String get liveNoResponses => 'No answers yet';
+
+  @override
+  String get liveAnonymousRespondent => 'Anonymous';
+
+  @override
+  String liveVotes(int n, int pct) {
+    return '$n · $pct%';
+  }
+
+  @override
+  String get liveYourChoice => 'Your choice';
+
+  @override
+  String get liveNoneOpen => 'No question is live right now';
+
+  @override
+  String get liveEnded => 'Answering has ended';
+
+  @override
+  String get liveAnonymousNotice => 'Anonymous: staff can\'t see your name';
+
+  @override
+  String get liveTextHint => 'Type your answer';
+
+  @override
+  String get liveCorrect => 'Correct';
+
+  @override
+  String get liveWrong => 'Incorrect';
+
+  @override
+  String get liveAnswered => 'Answered';
+
+  @override
+  String liveAnsweredAt(String time) {
+    return 'Answered $time (server time)';
+  }
+
+  @override
+  String get liveOfflineNotice => 'You\'re offline; reconnect to submit';
+
+  @override
+  String get liveSubmit => 'Submit';
+
+  @override
+  String get liveSubmitRevision => 'Submit change';
+
+  @override
+  String get liveRevise => 'Change answer';
+
+  @override
+  String get liveDone => 'Done';
 }

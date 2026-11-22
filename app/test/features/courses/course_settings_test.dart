@@ -7,7 +7,7 @@ import '../../helpers/fake_api.dart';
 void main() {
   testWidgets('staff see every tab', (tester) async {
     final staff = await signedInApi(courseRoutes());
-    await bootApp(tester, staff, location: '/courses/c1', size: const Size(1280, 800));
+    await bootApp(tester, staff, location: '/courses/c1', size: const Size(1280, 800), settle: false);
     for (final t in ['即時', '題目', '點名', '名單', '統計', '設定']) {
       expect(find.text(t), findsWidgets);
     }
@@ -18,7 +18,7 @@ void main() {
       courseRoutes(detail: courseDetail(role: 'student')),
       me: meJson(role: 'student'),
     );
-    await bootApp(tester, student, location: '/courses/c1', size: const Size(1280, 800));
+    await bootApp(tester, student, location: '/courses/c1', size: const Size(1280, 800), settle: false);
     expect(find.text('名單'), findsNothing);
     expect(find.text('設定'), findsNothing);
     expect(find.text('即時'), findsWidgets);

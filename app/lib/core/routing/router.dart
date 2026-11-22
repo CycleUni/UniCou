@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../features/activities/activities_tab.dart';
+import '../../features/activities/question_bank_page.dart';
 import '../../features/admin/admin_audit_page.dart';
 import '../../features/admin/admin_users_page.dart';
 import '../../features/attendance/attendance_code_page.dart';
@@ -18,6 +20,8 @@ import '../../features/courses/course_list_page.dart';
 import '../../features/courses/course_settings_page.dart';
 import '../../features/courses/course_shell.dart';
 import '../../features/courses/join_course_page.dart';
+import '../../features/live/live_tab.dart';
+import '../../features/live/projector_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -82,6 +86,32 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 path: 'import',
                                 builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
                               ),
+                            if (t.path == 'activities') ...[
+                              GoRoute(
+                                path: 'new',
+                                builder: (_, state) => ActivityEditorPage(courseId: state.pathParameters['cid']!),
+                              ),
+                              GoRoute(
+                                path: ':aid',
+                                builder: (_, state) =>
+                                    ActivityRoutePage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
+                              ),
+                            ],
+                            if (t.path == 'live')
+                              GoRoute(
+                                path: ':aid',
+                                builder: (_, state) =>
+                                    LiveTab(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']),
+                                routes: [
+                                  // Full screen for the projector: above the course shell.
+                                  GoRoute(
+                                    path: 'projector',
+                                    parentNavigatorKey: rootNavigatorKey,
+                                    builder: (_, state) =>
+                                        ProjectorPage(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']!),
+                                  ),
+                                ],
+                              ),
                             if (t.path == 'attendance') ...[
                               GoRoute(
                                 path: 'summary',
@@ -127,5 +157,7 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'settings' => CourseSettingsPage(courseId: cid),
   'roster' => RosterPage(courseId: cid),
   'attendance' => AttendanceTab(courseId: cid),
+  'live' => LiveTab(courseId: cid),
+  'activities' => ActivitiesTab(courseId: cid),
   _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
 };

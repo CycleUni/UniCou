@@ -1115,6 +1115,261 @@ class AppLocalizationsZh extends AppLocalizations {
   String attCodeRefreshIn(int n) {
     return '$n 秒後更新';
   }
+
+  @override
+  String get actTypeSingle => '單選題';
+
+  @override
+  String get actTypeMulti => '多選題';
+
+  @override
+  String get actTypeText => '問答題';
+
+  @override
+  String get actStatusDraft => '草稿';
+
+  @override
+  String get actStatusReady => '已儲存';
+
+  @override
+  String get actStatusOpen => '作答中';
+
+  @override
+  String get actStatusSettling => '結算中…';
+
+  @override
+  String get actStatusClosed => '已結束';
+
+  @override
+  String get actNoLimit => '不限時';
+
+  @override
+  String actMinutes(int n) {
+    return '$n 分鐘';
+  }
+
+  @override
+  String actSeconds(int n) {
+    return '$n 秒';
+  }
+
+  @override
+  String get actNew => '新增題目';
+
+  @override
+  String get actEdit => '編輯題目';
+
+  @override
+  String get actAllFolders => '全部章節';
+
+  @override
+  String get actEmpty => '還沒有題目';
+
+  @override
+  String get actStudentEmpty => '目前沒有可查看的題目';
+
+  @override
+  String get actPickOne => '選擇左側題目，或新增一題';
+
+  @override
+  String get actAnonymousShort => '匿名';
+
+  @override
+  String actResponseCount(int n) {
+    return '$n 人作答';
+  }
+
+  @override
+  String get actPrompt => '題目';
+
+  @override
+  String actOption(String letter) {
+    return '選項 $letter';
+  }
+
+  @override
+  String get actAddOption => '新增選項';
+
+  @override
+  String get actMarkCorrect => '設為正解';
+
+  @override
+  String get actOptionsSingleHint => '點選圓圈標記正解（可不設正解）';
+
+  @override
+  String get actOptionsMultiHint => '勾選所有正解（可不設正解）';
+
+  @override
+  String get actAnonymous => '匿名作答';
+
+  @override
+  String get actAnonymousHint => '教師與助教看不到作答者；播放後不能改回記名';
+
+  @override
+  String get actAllowRevise => '開放修改答案';
+
+  @override
+  String get actDuration => '作答時間';
+
+  @override
+  String get actTitle => '標題';
+
+  @override
+  String get actTitleHint => '留空則以題目開頭作為標題';
+
+  @override
+  String get actFolder => '章節';
+
+  @override
+  String get actFolderAuto => '依播放日期自動歸類';
+
+  @override
+  String get actSaveDraft => '儲存草稿';
+
+  @override
+  String get actLockedNotice => '這題已播放過，只能修改標題與章節；要改內容請先複製。';
+
+  @override
+  String get actConflictTitle => '題目已被修改';
+
+  @override
+  String get actConflictMessage => '這題剛在其他地方被修改。要重新載入最新版本（放棄你的修改），還是以你的版本覆蓋？';
+
+  @override
+  String get actConflictOverwrite => '以我的版本覆蓋';
+
+  @override
+  String get actPlay => '播放';
+
+  @override
+  String get actReplay => '再次開放';
+
+  @override
+  String get actOpenConsole => '即時控制台';
+
+  @override
+  String get actDuplicate => '複製';
+
+  @override
+  String get actDelete => '刪除題目';
+
+  @override
+  String get actDeleteConfirm => '刪除後這題與作答紀錄都不再列入統計，確定刪除嗎？';
+
+  @override
+  String get liveNothingPlaying => '目前沒有作答中的題目';
+
+  @override
+  String get liveEndClass => '結束本堂課';
+
+  @override
+  String get liveEndClassConfirm => '結束後，本堂課所有作答中的題目都會停止收件。確定結束嗎？';
+
+  @override
+  String get liveClassEnded => '已結束本堂課';
+
+  @override
+  String get liveReadyToPlay => '可播放的題目';
+
+  @override
+  String get liveNoReady => '沒有已儲存的題目，請到「題目」新增';
+
+  @override
+  String get liveStop => '停止作答';
+
+  @override
+  String liveExtend(int n) {
+    return '延長 $n 秒';
+  }
+
+  @override
+  String get liveReveal => '公布正解';
+
+  @override
+  String get liveShowNames => '投影顯示姓名';
+
+  @override
+  String get liveProjector => '投影模式';
+
+  @override
+  String liveAnsweredCount(int n) {
+    return '已作答 $n 人';
+  }
+
+  @override
+  String liveAnsweredOf(int n, int total) {
+    return '已作答 $n / $total';
+  }
+
+  @override
+  String liveTextAnswers(int n) {
+    return '共 $n 則回答';
+  }
+
+  @override
+  String liveCorrectRate(int n, int pct) {
+    return '答對 $n 人（$pct%）';
+  }
+
+  @override
+  String liveResponses(int n) {
+    return '作答名單（$n）';
+  }
+
+  @override
+  String get liveNoResponses => '還沒有人作答';
+
+  @override
+  String get liveAnonymousRespondent => '匿名';
+
+  @override
+  String liveVotes(int n, int pct) {
+    return '$n 票 · $pct%';
+  }
+
+  @override
+  String get liveYourChoice => '你的選擇';
+
+  @override
+  String get liveNoneOpen => '目前沒有作答中的題目';
+
+  @override
+  String get liveEnded => '作答已結束';
+
+  @override
+  String get liveAnonymousNotice => '匿名作答：教師看不到你的姓名';
+
+  @override
+  String get liveTextHint => '輸入你的回答';
+
+  @override
+  String get liveCorrect => '答對了';
+
+  @override
+  String get liveWrong => '答錯了';
+
+  @override
+  String get liveAnswered => '已作答';
+
+  @override
+  String liveAnsweredAt(String time) {
+    return '已作答 $time（伺服器時間）';
+  }
+
+  @override
+  String get liveOfflineNotice => '目前離線，連線後才能送出';
+
+  @override
+  String get liveSubmit => '送出';
+
+  @override
+  String get liveSubmitRevision => '送出修改';
+
+  @override
+  String get liveRevise => '修改答案';
+
+  @override
+  String get liveDone => '完成';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

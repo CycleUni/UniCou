@@ -19,7 +19,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('join-code')), 'abc123');
     await tester.pump();
     await tester.tap(button);
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(currentPath(c), '/courses/c1/live');
   });
 

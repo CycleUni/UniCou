@@ -33,7 +33,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('course-title')), '微積分');
     await tester.enterText(find.byKey(const ValueKey('course-semester')), '114-1');
     await tester.tap(find.text('儲存'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(sent, {'title': '微積分', 'semester': '114-1'});
     expect(currentPath(c), '/courses/c1/live');
   });
@@ -82,7 +82,7 @@ void main() {
     expect(find.byKey(const ValueKey('course-table')), findsOneWidget);
     expect(find.text('助教'), findsOneWidget);
     await tester.tap(find.text('微積分'));
-    await tester.pumpAndSettle();
+    await pumpFrames(tester);
     expect(currentPath(c), '/courses/c1/live');
     expect(find.byKey(const ValueKey('course-title')), findsOneWidget);
   });
