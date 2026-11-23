@@ -88,35 +88,29 @@ class SignedIn extends AuthState {
   bool get canJoinCourses => role == GlobalRole.student;
 }
 
-/// Push notification preferences (S-AUTH-02, D-18); every kind is on by default.
+/// Push notification preferences (S-AUTH-02, D-18: new announcements and question opening; attendance
+/// never pushes); every kind is on by default. Keys the app does not know (such as the removed
+/// `attendance_open` an older server may still send) are ignored.
 class NotifyPrefs {
-  const NotifyPrefs({this.announcement = true, this.attendanceOpen = true, this.activityOpen = true});
+  const NotifyPrefs({this.announcement = true, this.activityOpen = true});
 
-  factory NotifyPrefs.fromJson(Map<String, dynamic> j) => NotifyPrefs(
-    announcement: j['announcement'] as bool? ?? true,
-    attendanceOpen: j['attendance_open'] as bool? ?? true,
-    activityOpen: j['activity_open'] as bool? ?? true,
-  );
+  factory NotifyPrefs.fromJson(Map<String, dynamic> j) =>
+      NotifyPrefs(announcement: j['announcement'] as bool? ?? true, activityOpen: j['activity_open'] as bool? ?? true);
 
   final bool announcement;
-  final bool attendanceOpen;
   final bool activityOpen;
 
   /// Wire keys, in display order.
-  static const keys = ['announcement', 'attendance_open', 'activity_open'];
+  static const keys = ['announcement', 'activity_open'];
 
   bool operator [](String key) => switch (key) {
     'announcement' => announcement,
-    'attendance_open' => attendanceOpen,
     'activity_open' => activityOpen,
     _ => false,
   };
 
-  NotifyPrefs withValue(String key, bool v) => NotifyPrefs(
-    announcement: key == 'announcement' ? v : announcement,
-    attendanceOpen: key == 'attendance_open' ? v : attendanceOpen,
-    activityOpen: key == 'activity_open' ? v : activityOpen,
-  );
+  NotifyPrefs withValue(String key, bool v) =>
+      NotifyPrefs(announcement: key == 'announcement' ? v : announcement, activityOpen: key == 'activity_open' ? v : activityOpen);
 }
 
 /// Filled by the session bootstrap; routing reacts to changes.

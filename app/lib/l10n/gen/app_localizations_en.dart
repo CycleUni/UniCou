@@ -1911,9 +1911,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifyAnnouncement => 'Course announcements';
 
   @override
-  String get notifyAttendanceOpen => 'Attendance opens';
-
-  @override
   String get notifyActivityOpen => 'Questions open';
 
   @override
@@ -3781,4 +3778,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String homeSectionCount(int n) {
     return '$n items';
   }
+
+  @override
+  String get attShowOnHome => 'Show on students\' Home page';
+
+  @override
+  String get attShowOnHomeHint => 'When off, students only see this attendance after opening the course';
 }

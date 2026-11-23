@@ -49,7 +49,9 @@ void main() {
     test('notify prefs decide the foreground banner', () {
       const off = NotifyPrefs(announcement: false);
       expect(pushAllowedByPrefs(off, 'announcement'), isFalse);
+      // Unknown types (attendance no longer pushes, D-18) are tolerated.
       expect(pushAllowedByPrefs(off, 'attendance'), isTrue);
+      expect(pushAllowedByPrefs(off, 'something_new'), isTrue);
       expect(pushAllowedByPrefs(const NotifyPrefs(activityOpen: false), 'activity'), isFalse);
     });
   });
@@ -165,7 +167,7 @@ void main() {
       final push = FakePushMessaging();
       final me = {
         ...meJson(),
-        'notify_prefs': {'announcement': false, 'attendance_open': true, 'activity_open': true},
+        'notify_prefs': {'announcement': false, 'activity_open': true},
       };
       final api = await signedInApi({...courseRoutes(), ...pushRoutes([], [])}, me: me);
       await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);

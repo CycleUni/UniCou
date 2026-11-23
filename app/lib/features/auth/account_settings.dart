@@ -139,7 +139,6 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
     final prefs = _pending ?? widget.me.notifyPrefs;
     String label(String key) => switch (key) {
       'announcement' => l10n.notifyAnnouncement,
-      'attendance_open' => l10n.notifyAttendanceOpen,
       _ => l10n.notifyActivityOpen,
     };
     return Column(

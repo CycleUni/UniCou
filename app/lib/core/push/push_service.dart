@@ -37,7 +37,6 @@ String? pushRoute(PushMessage m) {
 /// disabled kinds; this only keeps the foreground banner consistent with the settings.
 bool pushAllowedByPrefs(NotifyPrefs prefs, String? type) => switch (type) {
   'announcement' => prefs.announcement,
-  'attendance' => prefs.attendanceOpen,
   'activity' => prefs.activityOpen,
   _ => true,
 };

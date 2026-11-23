@@ -12,6 +12,7 @@ import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
 import 'location_problem_text.dart';
+import 'show_on_home_switch.dart';
 
 /// T-ATT-01～04: start a sheet. Quick and GPS open at once; GPS first reads the teacher's position as
 /// the circle centre (D-03). Manual creates a closed sheet to mark by hand.
@@ -36,6 +37,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
   bool _recordLate = true;
   bool _codeRequired = false;
+  bool _showOnHome = true;
   bool _busy = false;
   Object? _error;
   LocationProblem? _locationProblem;
@@ -67,6 +69,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
             codeRequired: _mode != 'manual' && _codeRequired,
             radiusM: _mode == 'gps' ? _radius.round() : null,
             center: center,
+            showOnHome: _showOnHome,
           );
       if (mounted) Navigator.of(context).pop(sheet);
     } on LocationException catch (e) {
@@ -150,6 +153,8 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
                   title: Text(l10n.attCodeRequired),
                   subtitle: Text(l10n.attCodeRequiredHint),
                 ),
+                // Manual sheets are closed on creation and never open for check-in, so they have no Home entry.
+                ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
               ],
               if (_mode == 'gps') ...[
                 Text(l10n.attRadius(_radius.round())),

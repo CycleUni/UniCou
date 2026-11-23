@@ -1909,9 +1909,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notifyAnnouncement => '課程公告';
 
   @override
-  String get notifyAttendanceOpen => '點名開始';
-
-  @override
   String get notifyActivityOpen => '題目開放作答';
 
   @override
@@ -3768,6 +3765,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String homeSectionCount(int n) {
     return '$n 項';
   }
+
+  @override
+  String get attShowOnHome => '顯示在學生首頁';
+
+  @override
+  String get attShowOnHomeHint => '關閉後，學生需點開課程才會看到這次點名';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

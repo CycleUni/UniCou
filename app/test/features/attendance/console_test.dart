@@ -35,7 +35,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-attendance')));
     await tester.pumpAndSettle();
-    expect(created, {'mode': 'quick', 'on_time_min': 3, 'late_min': 5, 'record_late': true, 'code_required': false});
+    expect(created, {'mode': 'quick', 'on_time_min': 3, 'late_min': 5, 'record_late': true, 'code_required': false, 'show_on_home': true});
 
     api.live.last.push('attendance.opened', seq: 2, data: liveSheet());
     await tester.pumpAndSettle();
@@ -55,6 +55,67 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('準時 1'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('record-u1')), matching: find.text('準時')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('create: 「顯示在學生首頁」 is on by default, can be unticked, and is not offered for manual sheets', (tester) async {
+    Map<String, dynamic>? created;
+    final api = await staffApi({
+      'POST /courses/c1/attendance': (o) async {
+        created = bodyOf(o);
+        return json(sheetJson(status: 'open', showOnHome: false), 201);
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    await tester.tap(find.byKey(const ValueKey('start-attendance')));
+    await tester.pumpAndSettle();
+    final sw = find.byKey(const ValueKey('show-on-home'));
+    expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+    expect(find.text('顯示在學生首頁'), findsOneWidget);
+    expect(find.text('關閉後，學生需點開課程才會看到這次點名'), findsOneWidget);
+    await tester.tap(find.text('人工點名'));
+    await tester.pumpAndSettle();
+    expect(sw, findsNothing);
+    await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('快速點名')));
+    await tester.pumpAndSettle();
+    await tester.ensureVisible(sw);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-attendance')));
+    await tester.pumpAndSettle();
+    expect(created!['show_on_home'], isFalse);
+  });
+
+  testWidgets('live panel: shows the sheet\'s 「顯示在學生首頁」 and toggles it while open', (tester) async {
+    final patches = <Map<String, dynamic>>[];
+    var fail = false;
+    final api = await staffApi(
+      {
+        'PATCH /attendance/a1': (o) async {
+          patches.add(bodyOf(o));
+          if (fail) return FakeResponse.error(500, 'common.errInternal');
+          return json(sheetJson(status: 'open', showOnHome: bodyOf(o)['show_on_home'] as bool));
+        },
+      },
+      [recordJson('u1')],
+    );
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet()]);
+    final sw = find.byKey(const ValueKey('show-on-home'));
+    expect(api.calls('GET', '/attendance/a1'), hasLength(1));
+    expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(patches.single, {'show_on_home': false});
+    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    // A failed save puts the switch back and explains.
+    fail = true;
+    await tester.tap(sw);
+    await tester.pumpAndSettle();
+    expect(patches, hasLength(2));
+    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    expect(find.textContaining('系統發生錯誤'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

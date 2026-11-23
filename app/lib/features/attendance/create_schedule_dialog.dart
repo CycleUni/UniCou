@@ -12,6 +12,7 @@ import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
 import 'location_problem_text.dart';
+import 'show_on_home_switch.dart';
 
 /// Backend limits (POLICY.ATT_SCHEDULE_MAX_SESSIONS, SCHEDULE_MAX_SPAN_DAYS): checked here too so the
 /// teacher sees the problem before sending.
@@ -49,6 +50,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   late final _late = TextEditingController(text: '${_cfg.attLateMinDefault}');
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
   bool _recordLate = true;
+  bool _showOnHome = true;
   late DateTime _start = _today();
   // About one semester of weekly classes.
   late DateTime _end = DateTime(_start.year, _start.month, _start.day + 7 * 18 - 1);
@@ -131,6 +133,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               recordLate: _recordLate,
               radiusM: _mode == 'gps' ? _radius.round() : null,
               center: center,
+              showOnHome: _showOnHome,
             ),
           );
       if (mounted) Navigator.of(context).pop(created);
@@ -254,6 +257,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                 onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
                 title: Text(l10n.attRecordLate),
               ),
+              ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
               if (_mode == 'gps') ...[
                 Text(l10n.attRadius(_radius.round())),
                 Slider(

@@ -3,7 +3,8 @@ import 'dart:async';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 /// A received push (FCM data payload, all strings; SDD §14.2):
-/// `{v: "1", type: announcement|attendance|activity, course_id, <type>_id, route}`.
+/// `{v: "1", type: announcement|activity, course_id, <type>_id, route}`. Attendance never pushes (D-18);
+/// any other `type` is tolerated (only the route is used).
 class PushMessage {
   const PushMessage({this.data = const {}, this.title, this.body});
 
