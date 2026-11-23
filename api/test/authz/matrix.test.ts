@@ -137,6 +137,9 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
   // courses v1.1 (M5-B02)
   { method: 'DELETE', path: '/api/v1/courses/:cid', expect: ownerOnly },
+  // course archive (SDD §22.11)
+  { method: 'POST', path: '/api/v1/courses/:cid/archive', expect: ownerOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/unarchive', expect: ownerOnly },
   {
     method: 'POST',
     path: '/api/v1/courses/:cid/copy-activities',

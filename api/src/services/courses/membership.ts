@@ -11,13 +11,21 @@ export interface CourseAccess {
   visibleToStudents: boolean;
   /** T-CRS-08: students may see closed activities / their history. */
   studentHistory: boolean;
+  /** SDD §22.11: archived courses are read-only (requireActiveCourse). */
+  archived: boolean;
 }
 
 export async function loadCourseAccess(env: Env, courseId: string, userId: string): Promise<CourseAccess | null> {
-  let row: { course_role: CourseRole; stats_rev: number; visible_to_students: number; student_history_enabled: number } | null;
+  let row: {
+    course_role: CourseRole;
+    stats_rev: number;
+    visible_to_students: number;
+    student_history_enabled: number;
+    archived_at: number | null;
+  } | null;
   try {
     row = await env.DB.prepare(
-      `SELECT cm.course_role, c.stats_rev, c.visible_to_students, c.student_history_enabled
+      `SELECT cm.course_role, c.stats_rev, c.visible_to_students, c.student_history_enabled, c.archived_at
          FROM course_members cm JOIN courses c ON c.id = cm.course_id
         WHERE cm.course_id = ? AND cm.user_id = ? AND cm.status = 'active' AND c.deleted_at IS NULL`,
     )
@@ -33,6 +41,7 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
     statsRev: row.stats_rev,
     visibleToStudents: row.visible_to_students === 1,
     studentHistory: row.student_history_enabled === 1,
+    archived: row.archived_at !== null,
   };
 }
 

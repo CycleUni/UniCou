@@ -2,7 +2,7 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth, requireGlobalRole, requireRecentSignIn } from '../middleware/auth';
-import { getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { getCourse, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 
 const OWNER = ['owner'] as const;
 import { platformRateLimit } from '../middleware/rateLimit';
@@ -13,13 +13,14 @@ import {
   createCourseBody,
   createFolderBody,
   joinBody,
+  listCoursesQuery,
   putCoursePeriodsBody,
   putMeetingsBody,
   updateCourseBody,
   updateFolderBody,
 } from '../schemas/courses';
 import { copyActivities } from '../services/courses/copy';
-import { deleteCourse } from '../services/courses/lifecycle';
+import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
 import {
   createCourse,
   createFolder,
@@ -41,7 +42,10 @@ import { requestMeta } from './helpers';
 const folderCourse = requireCourseRole(STAFF, (c) => folderCourseId(c.env, c.req.param('fid') ?? ''));
 
 export const courseRoutes = new Hono<AppEnv>()
-  .get('/', requireAuth(), async (c) => c.json({ results: await listMyCourses(c.env, getAuth(c).userId) }))
+  // `archived=true`: the archived list (SDD §22.11); default: active courses only.
+  .get('/', requireAuth(), validate('query', listCoursesQuery), async (c) =>
+    c.json({ results: await listMyCourses(c.env, getAuth(c).userId, { archived: c.req.valid('query').archived }) }),
+  )
 
   .post(
     '/',
@@ -68,6 +72,7 @@ export const courseRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('course-update', '60/min'),
     validate('json', updateCourseBody),
     async (c) => {
@@ -82,6 +87,7 @@ export const courseRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('course-update', '60/min'),
     validate('json', putMeetingsBody),
     async (c) =>
@@ -95,6 +101,7 @@ export const courseRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('course-update', '60/min'),
     validate('json', putCoursePeriodsBody),
     async (c) => {
@@ -108,6 +115,7 @@ export const courseRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('course-update', '60/min'),
     noBody(),
     async (c) => c.json(await setCoursePeriods(c.env, getCourse(c).courseId, getAuth(c).userId, null, undefined, requestMeta(c))),
@@ -128,12 +136,40 @@ export const courseRoutes = new Hono<AppEnv>()
     },
   )
 
+  // SDD §22.11: owner only (like delete); idempotent; returns the course (GET /courses/{cid} shape).
+  .post(
+    '/:cid/archive',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    platformRateLimit('course-update', '60/min'),
+    noBody(),
+    async (c) => {
+      const course = getCourse(c);
+      return c.json(await setCourseArchived(c.env, course.courseId, course.role, true, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+
+  .post(
+    '/:cid/unarchive',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    platformRateLimit('course-update', '60/min'),
+    noBody(),
+    async (c) => {
+      const course = getCourse(c);
+      return c.json(await setCourseArchived(c.env, course.courseId, course.role, false, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+
   // T-CRS-07: staff of the target course (here) and of the source course (checked in the service).
   .post(
     '/:cid/copy-activities',
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('copy-activities', '10/min'),
     validate('json', copyActivitiesBody),
     async (c) => c.json(await copyActivities(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
@@ -144,6 +180,7 @@ export const courseRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('join-code', '10/min'),
     noBody(),
     async (c) => c.json(await resetJoinCode(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
@@ -171,6 +208,7 @@ export const courseRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('folders', '60/min'),
     validate('json', createFolderBody),
     async (c) => c.json(await createFolder(c.env, getCourse(c).courseId, c.req.valid('json')), 201),

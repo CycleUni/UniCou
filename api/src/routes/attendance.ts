@@ -3,7 +3,7 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
-import { getCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { getCourse, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
@@ -62,6 +62,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('attendance', '30/min'),
     validate('json', createAttendanceBody),
     async (c) => c.json(await createAttendance(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
@@ -82,6 +83,7 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('attendance-schedules', '10/min'),
     validate('json', createScheduleBody),
     async (c) => c.json(await createSchedule(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
@@ -133,6 +135,7 @@ export const attendanceRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', atidParam),
     byAttendance(STAFF),
+    requireActiveCourse(),
     platformRateLimit('attendance', '30/min'),
     validate('json', openAttendanceBody, { optional: true }),
     async (c) => c.json(await openAttendance(c.env, c.req.valid('param').atid, c.req.valid('json'))),

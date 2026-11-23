@@ -5,7 +5,7 @@ import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { POLICY } from '../lib/policy';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params, uuid } from '../schemas/common';
@@ -54,6 +54,7 @@ export const courseAnnouncementRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('announcements', '30/min'),
     validate('json', createBody),
     async (c) =>

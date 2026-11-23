@@ -142,6 +142,10 @@
       "status": 400
     },
     {
+      "code": "course.errArchived",
+      "status": 409
+    },
+    {
       "code": "courses.errHistoryDisabled",
       "status": 403
     },
