@@ -35,10 +35,14 @@ Map<String, dynamic> live(
   'done': done,
 };
 
-Map<String, dynamic> today(String id, String start, String end, {String title = '微積分', String? location = 'R101'}) => {
+Map<String, dynamic> today(String id, int from, int to, String start, String end, {String title = '微積分', String? location = 'R101'}) => {
   'course_id': 'c1',
   'course_title': title,
   'meeting_id': id,
+  'period_from': from,
+  'period_to': to,
+  'from_label': '${from + 1}',
+  'to_label': '${to + 1}',
   'start_time': start,
   'end_time': end,
   'location': location,
@@ -121,10 +125,10 @@ void main() {
       () => homeJson(
         serverNow: mondayMorning.millisecondsSinceEpoch,
         today: [
-          today('m1', '08:10', '09:00', title: '英文'),
-          today('m2', '10:10', '12:00'),
-          today('m3', '13:20', '15:10', title: '線性代數', location: null),
-          today('m4', '15:30', '17:00', title: '普通物理'),
+          today('m1', 0, 0, '08:10', '09:00', title: '英文'),
+          today('m2', 2, 3, '10:20', '12:10'),
+          today('m3', 5, 6, '13:20', '15:10', title: '線性代數', location: null),
+          today('m4', 7, 8, '15:30', '17:20', title: '普通物理'),
         ],
       ),
     );
@@ -134,6 +138,10 @@ void main() {
     expect(find.text('上課中'), findsOneWidget);
     expect(find.text('下一堂'), findsOneWidget);
     expect(tester.widget<ListTile>(find.byKey(const ValueKey('home-today-m2'))).selected, isTrue);
+    // Class periods with the course's times.
+    expect(find.descendant(of: find.byKey(const ValueKey('home-today-m1')), matching: find.text('第1節')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('home-today-m2')), matching: find.text('第3–4節')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('home-today-m2')), matching: find.text('10:20–12:10 · R101')), findsOneWidget);
     final ys = [
       for (final id in ['m1', 'm2', 'm3', 'm4']) tester.getTopLeft(find.byKey(ValueKey('home-today-$id'))).dy,
     ];

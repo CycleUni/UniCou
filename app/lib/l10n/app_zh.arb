@@ -2076,14 +2076,12 @@
   "timetableDayEmpty": "這天沒有課",
   "timetableNow": "現在",
   "meetingsTitle": "上課時間",
-  "meetingsHint": "以台北時間（UTC+8）為準，學生會在課表與首頁看到。",
+  "meetingsHint": "以節次設定，時間依本課程的節次表（台北時間）；學生會在課表與首頁看到。",
   "meetingsEmpty": "尚未設定上課時間",
   "meetingsAdd": "新增時段",
   "meetingsSave": "儲存上課時間",
   "meetingsSaved": "已儲存上課時間",
   "meetingWeekday": "星期",
-  "meetingStart": "上課",
-  "meetingEnd": "下課",
   "meetingLocation": "地點（選填）",
   "meetingRemove": "移除時段",
   "meetingsMax": "最多 {n} 個時段",
@@ -2095,13 +2093,173 @@
     }
   },
   "close": "關閉",
-  "v_courses_validation_meetingEndBeforeStart": "下課時間需晚於上課時間",
   "v_courses_validation_meetingLocationTooLong": "地點最多 50 字",
-  "v_courses_validation_meetingTimeFormat": "時間格式為 HH:MM",
   "v_courses_validation_meetingWeekday": "星期不正確",
   "v_courses_validation_meetingsOverlap": "與同一天的其他時段重疊",
   "v_courses_validation_meetingsTooMany": "上課時段太多",
   "timetableShowDay": "顯示單日",
   "timetableShowWeek": "顯示整週",
-  "timetableOpenCourse": "進入課程"
+  "timetableOpenCourse": "進入課程",
+  "periodNth": "第{label}節",
+  "@periodNth": {
+    "placeholders": {
+      "label": {
+        "type": "String"
+      }
+    }
+  },
+  "periodRangeNth": "第{from}–{to}節",
+  "@periodRangeNth": {
+    "placeholders": {
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "periodSourceCourse": "本課程自訂",
+  "periodSourceUser": "個人自訂",
+  "periodSourceSchool": "學校預設",
+  "periodSourceBuiltin": "內建",
+  "periodsTitle": "節次表",
+  "periodsSource": "來源：{source}",
+  "@periodsSource": {
+    "placeholders": {
+      "source": {
+        "type": "String"
+      }
+    }
+  },
+  "periodsSummary": "共 {n} 節，{from}–{to}",
+  "@periodsSummary": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "from": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "periodEditorHint": "名稱可用數字或字母（例如 1–10、A–D），最多 {n} 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（相連可以）。",
+  "@periodEditorHint": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "periodLabel": "名稱",
+  "periodStart": "開始",
+  "periodEnd": "結束",
+  "periodAdd": "新增節次",
+  "periodRemove": "移除此節",
+  "periodsMax": "最多 {n} 節",
+  "@periodsMax": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "periodsFromMine": "從我的節次表帶入",
+  "periodsFromSchool": "從學校預設帶入",
+  "periodsFromBuiltin": "從內建表帶入",
+  "periodsSaved": "已儲存節次表",
+  "coursePeriodsHint": "上課時間以節次記錄；修改節次表後，所有上課時間都會依新的節次時間顯示。",
+  "coursePeriodsCustomize": "自訂本課程節次",
+  "coursePeriodsEditTitle": "本課程節次表",
+  "coursePeriodsReset": "改回學校預設",
+  "coursePeriodsResetConfirm": "本課程將改用學校預設節次表，上課時間會依預設的節次時間顯示。",
+  "coursePeriodsResetRefused": "學校預設的節次比本課程的上課時間少。請先到「上課時間」調整，再改回學校預設。",
+  "coursePeriodsFitTitle": "有上課時間超出新的節次表",
+  "coursePeriodsFitBody": "新的節次表只有 {n} 節，儲存時會一併調整這些上課時間：",
+  "@coursePeriodsFitBody": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "coursePeriodsFitRemove": "{meeting}：移除",
+  "@coursePeriodsFitRemove": {
+    "placeholders": {
+      "meeting": {
+        "type": "String"
+      }
+    }
+  },
+  "coursePeriodsFitTrim": "{meeting}：改到{to}結束",
+  "@coursePeriodsFitTrim": {
+    "placeholders": {
+      "meeting": {
+        "type": "String"
+      },
+      "to": {
+        "type": "String"
+      }
+    }
+  },
+  "coursePeriodsFitHint": "若不想這樣調整，請取消，先到「上課時間」修改後再儲存節次表。",
+  "coursePeriodsFitSave": "調整並儲存",
+  "myPeriodsTitle": "我的節次表",
+  "myPeriodsNote": "只會改變你自己課表的列（節次與時間），不會改變任何課程的上課時間；設定課程節次時也可以當作範本帶入。",
+  "myPeriodsCustomize": "自訂節次",
+  "myPeriodsReset": "改回學校預設",
+  "myPeriodsResetConfirm": "你的課表將改用學校預設節次表。",
+  "adminPeriods": "節次表",
+  "adminPeriodsTitle": "學校預設節次表",
+  "adminPeriodsHint": "沒有自訂節次表的課程與使用者都使用這份表；未設定時使用內建表（14 節，08:10–22:00）。",
+  "adminPeriodsEdit": "編輯節次表",
+  "adminPeriodsReset": "改回內建",
+  "adminPeriodsResetConfirm": "學校預設將改回內建節次表（14 節，08:10–22:00）。",
+  "adminPeriodsUpdated": "最後更新：{at}",
+  "@adminPeriodsUpdated": {
+    "placeholders": {
+      "at": {
+        "type": "String"
+      }
+    }
+  },
+  "adminPeriodsConflict": "有 {n} 門沿用學校預設的課程，上課時間超出新的節次表，因此沒有儲存。請保留足夠的節次，或請這些課程先調整上課時間或改用自己的節次表。",
+  "@adminPeriodsConflict": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "meetingFrom": "開始節次",
+  "meetingTo": "結束節次",
+  "meetingSummary": "{day} {periods}（{times}）",
+  "@meetingSummary": {
+    "placeholders": {
+      "day": {
+        "type": "String"
+      },
+      "periods": {
+        "type": "String"
+      },
+      "times": {
+        "type": "String"
+      }
+    }
+  },
+  "timetableCourseOwnTimes": "這門課使用自己的節次時間，與你的節次表不同。",
+  "v_periods_validation_required": "至少需要一節",
+  "v_periods_validation_tooMany": "節次太多",
+  "v_periods_validation_labelRequired": "請輸入名稱",
+  "v_periods_validation_labelTooLong": "名稱太長",
+  "v_periods_validation_labelDuplicate": "名稱重複",
+  "v_periods_validation_timeFormat": "時間格式為 HH:MM",
+  "v_periods_validation_endBeforeStart": "結束時間需晚於開始時間",
+  "v_periods_validation_overlap": "與上一節重疊或順序錯誤",
+  "v_courses_validation_meetingPeriodRange": "節次超出本課程的節次表",
+  "v_courses_validation_meetingPeriodOrder": "結束節次不可早於開始節次",
+  "v_courses_validation_periodsMeetingOutOfRange": "有上課時間超出新的節次表，請先調整上課時間"
 }

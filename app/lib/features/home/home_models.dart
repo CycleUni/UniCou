@@ -60,6 +60,10 @@ class HomeToday {
     required this.meetingId,
     required this.startTime,
     required this.endTime,
+    this.periodFrom = 0,
+    this.periodTo = 0,
+    this.fromLabel = '',
+    this.toLabel = '',
     this.location,
   });
 
@@ -69,14 +73,26 @@ class HomeToday {
     meetingId: j['meeting_id'] as String? ?? '',
     startTime: j['start_time'] as String,
     endTime: j['end_time'] as String,
+    periodFrom: _intOrNull(j['period_from']) ?? 0,
+    periodTo: _intOrNull(j['period_to']) ?? 0,
+    fromLabel: j['from_label'] as String? ?? '',
+    toLabel: j['to_label'] as String? ?? '',
     location: j['location'] as String?,
   );
 
   final String courseId;
   final String courseTitle;
   final String meetingId;
+
+  /// The course's own times (Asia/Taipei `HH:MM`).
   final String startTime;
   final String endTime;
+
+  /// Class periods of the course's table (0-based, inclusive) and their labels.
+  final int periodFrom;
+  final int periodTo;
+  final String fromLabel;
+  final String toLabel;
   final String? location;
 }
 

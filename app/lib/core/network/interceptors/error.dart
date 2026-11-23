@@ -18,6 +18,7 @@ AppError toAppError(DioException e) {
     status: res.statusCode,
     fields: err['fields'] is Map ? Map<String, String>.from((err['fields'] as Map).map((k, v) => MapEntry('$k', '$v'))) : const {},
     retryAfter: wait == null ? null : Duration(seconds: wait),
+    courseCount: err['course_count'] is int ? err['course_count'] as int : null,
   );
 }
 

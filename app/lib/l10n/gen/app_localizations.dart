@@ -6359,7 +6359,7 @@ abstract class AppLocalizations {
   /// No description provided for @meetingsHint.
   ///
   /// In zh, this message translates to:
-  /// **'以台北時間（UTC+8）為準，學生會在課表與首頁看到。'**
+  /// **'以節次設定，時間依本課程的節次表（台北時間）；學生會在課表與首頁看到。'**
   String get meetingsHint;
 
   /// No description provided for @meetingsEmpty.
@@ -6392,18 +6392,6 @@ abstract class AppLocalizations {
   /// **'星期'**
   String get meetingWeekday;
 
-  /// No description provided for @meetingStart.
-  ///
-  /// In zh, this message translates to:
-  /// **'上課'**
-  String get meetingStart;
-
-  /// No description provided for @meetingEnd.
-  ///
-  /// In zh, this message translates to:
-  /// **'下課'**
-  String get meetingEnd;
-
   /// No description provided for @meetingLocation.
   ///
   /// In zh, this message translates to:
@@ -6428,23 +6416,11 @@ abstract class AppLocalizations {
   /// **'關閉'**
   String get close;
 
-  /// No description provided for @v_courses_validation_meetingEndBeforeStart.
-  ///
-  /// In zh, this message translates to:
-  /// **'下課時間需晚於上課時間'**
-  String get v_courses_validation_meetingEndBeforeStart;
-
   /// No description provided for @v_courses_validation_meetingLocationTooLong.
   ///
   /// In zh, this message translates to:
   /// **'地點最多 50 字'**
   String get v_courses_validation_meetingLocationTooLong;
-
-  /// No description provided for @v_courses_validation_meetingTimeFormat.
-  ///
-  /// In zh, this message translates to:
-  /// **'時間格式為 HH:MM'**
-  String get v_courses_validation_meetingTimeFormat;
 
   /// No description provided for @v_courses_validation_meetingWeekday.
   ///
@@ -6481,6 +6457,366 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'進入課程'**
   String get timetableOpenCourse;
+
+  /// No description provided for @periodNth.
+  ///
+  /// In zh, this message translates to:
+  /// **'第{label}節'**
+  String periodNth(String label);
+
+  /// No description provided for @periodRangeNth.
+  ///
+  /// In zh, this message translates to:
+  /// **'第{from}–{to}節'**
+  String periodRangeNth(String from, String to);
+
+  /// No description provided for @periodSourceCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'本課程自訂'**
+  String get periodSourceCourse;
+
+  /// No description provided for @periodSourceUser.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人自訂'**
+  String get periodSourceUser;
+
+  /// No description provided for @periodSourceSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校預設'**
+  String get periodSourceSchool;
+
+  /// No description provided for @periodSourceBuiltin.
+  ///
+  /// In zh, this message translates to:
+  /// **'內建'**
+  String get periodSourceBuiltin;
+
+  /// No description provided for @periodsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次表'**
+  String get periodsTitle;
+
+  /// No description provided for @periodsSource.
+  ///
+  /// In zh, this message translates to:
+  /// **'來源：{source}'**
+  String periodsSource(String source);
+
+  /// No description provided for @periodsSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {n} 節，{from}–{to}'**
+  String periodsSummary(int n, String from, String to);
+
+  /// No description provided for @periodEditorHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱可用數字或字母（例如 1–10、A–D），最多 {n} 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（相連可以）。'**
+  String periodEditorHint(int n);
+
+  /// No description provided for @periodLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱'**
+  String get periodLabel;
+
+  /// No description provided for @periodStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始'**
+  String get periodStart;
+
+  /// No description provided for @periodEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束'**
+  String get periodEnd;
+
+  /// No description provided for @periodAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增節次'**
+  String get periodAdd;
+
+  /// No description provided for @periodRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除此節'**
+  String get periodRemove;
+
+  /// No description provided for @periodsMax.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {n} 節'**
+  String periodsMax(int n);
+
+  /// No description provided for @periodsFromMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'從我的節次表帶入'**
+  String get periodsFromMine;
+
+  /// No description provided for @periodsFromSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'從學校預設帶入'**
+  String get periodsFromSchool;
+
+  /// No description provided for @periodsFromBuiltin.
+  ///
+  /// In zh, this message translates to:
+  /// **'從內建表帶入'**
+  String get periodsFromBuiltin;
+
+  /// No description provided for @periodsSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存節次表'**
+  String get periodsSaved;
+
+  /// No description provided for @coursePeriodsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課時間以節次記錄；修改節次表後，所有上課時間都會依新的節次時間顯示。'**
+  String get coursePeriodsHint;
+
+  /// No description provided for @coursePeriodsCustomize.
+  ///
+  /// In zh, this message translates to:
+  /// **'自訂本課程節次'**
+  String get coursePeriodsCustomize;
+
+  /// No description provided for @coursePeriodsEditTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本課程節次表'**
+  String get coursePeriodsEditTitle;
+
+  /// No description provided for @coursePeriodsReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'改回學校預設'**
+  String get coursePeriodsReset;
+
+  /// No description provided for @coursePeriodsResetConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'本課程將改用學校預設節次表，上課時間會依預設的節次時間顯示。'**
+  String get coursePeriodsResetConfirm;
+
+  /// No description provided for @coursePeriodsResetRefused.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校預設的節次比本課程的上課時間少。請先到「上課時間」調整，再改回學校預設。'**
+  String get coursePeriodsResetRefused;
+
+  /// No description provided for @coursePeriodsFitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'有上課時間超出新的節次表'**
+  String get coursePeriodsFitTitle;
+
+  /// No description provided for @coursePeriodsFitBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'新的節次表只有 {n} 節，儲存時會一併調整這些上課時間：'**
+  String coursePeriodsFitBody(int n);
+
+  /// No description provided for @coursePeriodsFitRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'{meeting}：移除'**
+  String coursePeriodsFitRemove(String meeting);
+
+  /// No description provided for @coursePeriodsFitTrim.
+  ///
+  /// In zh, this message translates to:
+  /// **'{meeting}：改到{to}結束'**
+  String coursePeriodsFitTrim(String meeting, String to);
+
+  /// No description provided for @coursePeriodsFitHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'若不想這樣調整，請取消，先到「上課時間」修改後再儲存節次表。'**
+  String get coursePeriodsFitHint;
+
+  /// No description provided for @coursePeriodsFitSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'調整並儲存'**
+  String get coursePeriodsFitSave;
+
+  /// No description provided for @myPeriodsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的節次表'**
+  String get myPeriodsTitle;
+
+  /// No description provided for @myPeriodsNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'只會改變你自己課表的列（節次與時間），不會改變任何課程的上課時間；設定課程節次時也可以當作範本帶入。'**
+  String get myPeriodsNote;
+
+  /// No description provided for @myPeriodsCustomize.
+  ///
+  /// In zh, this message translates to:
+  /// **'自訂節次'**
+  String get myPeriodsCustomize;
+
+  /// No description provided for @myPeriodsReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'改回學校預設'**
+  String get myPeriodsReset;
+
+  /// No description provided for @myPeriodsResetConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的課表將改用學校預設節次表。'**
+  String get myPeriodsResetConfirm;
+
+  /// No description provided for @adminPeriods.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次表'**
+  String get adminPeriods;
+
+  /// No description provided for @adminPeriodsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校預設節次表'**
+  String get adminPeriodsTitle;
+
+  /// No description provided for @adminPeriodsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有自訂節次表的課程與使用者都使用這份表；未設定時使用內建表（14 節，08:10–22:00）。'**
+  String get adminPeriodsHint;
+
+  /// No description provided for @adminPeriodsEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯節次表'**
+  String get adminPeriodsEdit;
+
+  /// No description provided for @adminPeriodsReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'改回內建'**
+  String get adminPeriodsReset;
+
+  /// No description provided for @adminPeriodsResetConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校預設將改回內建節次表（14 節，08:10–22:00）。'**
+  String get adminPeriodsResetConfirm;
+
+  /// No description provided for @adminPeriodsUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'最後更新：{at}'**
+  String adminPeriodsUpdated(String at);
+
+  /// No description provided for @adminPeriodsConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'有 {n} 門沿用學校預設的課程，上課時間超出新的節次表，因此沒有儲存。請保留足夠的節次，或請這些課程先調整上課時間或改用自己的節次表。'**
+  String adminPeriodsConflict(int n);
+
+  /// No description provided for @meetingFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始節次'**
+  String get meetingFrom;
+
+  /// No description provided for @meetingTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束節次'**
+  String get meetingTo;
+
+  /// No description provided for @meetingSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'{day} {periods}（{times}）'**
+  String meetingSummary(String day, String periods, String times);
+
+  /// No description provided for @timetableCourseOwnTimes.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課使用自己的節次時間，與你的節次表不同。'**
+  String get timetableCourseOwnTimes;
+
+  /// No description provided for @v_periods_validation_required.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少需要一節'**
+  String get v_periods_validation_required;
+
+  /// No description provided for @v_periods_validation_tooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次太多'**
+  String get v_periods_validation_tooMany;
+
+  /// No description provided for @v_periods_validation_labelRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入名稱'**
+  String get v_periods_validation_labelRequired;
+
+  /// No description provided for @v_periods_validation_labelTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱太長'**
+  String get v_periods_validation_labelTooLong;
+
+  /// No description provided for @v_periods_validation_labelDuplicate.
+  ///
+  /// In zh, this message translates to:
+  /// **'名稱重複'**
+  String get v_periods_validation_labelDuplicate;
+
+  /// No description provided for @v_periods_validation_timeFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間格式為 HH:MM'**
+  String get v_periods_validation_timeFormat;
+
+  /// No description provided for @v_periods_validation_endBeforeStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束時間需晚於開始時間'**
+  String get v_periods_validation_endBeforeStart;
+
+  /// No description provided for @v_periods_validation_overlap.
+  ///
+  /// In zh, this message translates to:
+  /// **'與上一節重疊或順序錯誤'**
+  String get v_periods_validation_overlap;
+
+  /// No description provided for @v_courses_validation_meetingPeriodRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次超出本課程的節次表'**
+  String get v_courses_validation_meetingPeriodRange;
+
+  /// No description provided for @v_courses_validation_meetingPeriodOrder.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束節次不可早於開始節次'**
+  String get v_courses_validation_meetingPeriodOrder;
+
+  /// No description provided for @v_courses_validation_periodsMeetingOutOfRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'有上課時間超出新的節次表，請先調整上課時間'**
+  String get v_courses_validation_periodsMeetingOutOfRange;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -8,6 +8,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
+import '../periods/period_models.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -15,21 +16,27 @@ import 'courses_repository.dart';
 const meetingLocationMax = 50;
 
 /// The checks `PUT /courses/{cid}/meetings` makes, with the same field names and keys, so client and
-/// server problems show in the same place: end after start, no overlap on a day (touching is fine),
-/// at most [max] meetings.
-Map<String, String> validateMeetings(List<CourseMeeting> meetings, int max) {
+/// server problems show in the same place: periods inside the course's table of [periodCount] periods,
+/// first ≤ last, no shared period on a day (1–2 then 3–4 is fine), at most [max] meetings.
+Map<String, String> validateMeetings(List<CourseMeeting> meetings, int max, int periodCount) {
   final f = <String, String>{};
   if (meetings.length > max) f['meetings'] = 'courses.validation.meetingsTooMany';
   for (var i = 0; i < meetings.length; i++) {
     final m = meetings[i];
-    if (m.endMinute <= m.startMinute) f['meetings.$i.end_time'] = 'courses.validation.meetingEndBeforeStart';
+    if (m.periodFrom >= periodCount) {
+      f['meetings.$i.period_from'] = 'courses.validation.meetingPeriodRange';
+    } else if (m.periodTo >= periodCount) {
+      f['meetings.$i.period_to'] = 'courses.validation.meetingPeriodRange';
+    } else if (m.periodTo < m.periodFrom) {
+      f['meetings.$i.period_to'] = 'courses.validation.meetingPeriodOrder';
+    }
     if ((m.location ?? '').trim().length > meetingLocationMax) f['meetings.$i.location'] = 'courses.validation.meetingLocationTooLong';
   }
   for (var i = 0; i < meetings.length; i++) {
     for (var j = 0; j < i; j++) {
       final a = meetings[i];
       final b = meetings[j];
-      if (a.weekday == b.weekday && a.startMinute < b.endMinute && b.startMinute < a.endMinute) {
+      if (a.weekday == b.weekday && a.periodFrom <= b.periodTo && b.periodFrom <= a.periodTo) {
         f.putIfAbsent('meetings.$i', () => 'courses.validation.meetingsOverlap');
         break;
       }
@@ -38,21 +45,30 @@ Map<String, String> validateMeetings(List<CourseMeeting> meetings, int max) {
   return f;
 }
 
-/// `週一 10:00–12:00`.
-String meetingLabel(AppLocalizations l, CourseMeeting m) => '${l.weekdayFull(weekdayLabel(l, m.weekday))} ${m.startTime}–${m.endTime}';
+/// 「第3–4節」 of a meeting, from the labels the server derived.
+String meetingPeriods(AppLocalizations l, CourseMeeting m) =>
+    periodRangeName(l, m.fromLabel.isEmpty ? '${m.periodFrom + 1}' : m.fromLabel, m.toLabel.isEmpty ? '${m.periodTo + 1}' : m.toLabel);
+
+/// `週二 第3–4節（10:20–12:10）`: the course's own times.
+String meetingLabel(AppLocalizations l, CourseMeeting m) {
+  final day = l.weekdayFull(weekdayLabel(l, m.weekday));
+  final periods = meetingPeriods(l, m);
+  return m.startTime.isEmpty ? '$day $periods' : l.meetingSummary(day, periods, '${m.startTime}–${m.endTime}');
+}
 
 class _Row {
-  _Row(this.weekday, this.start, this.end, String? location) : location = TextEditingController(text: location ?? '');
+  _Row(this.weekday, this.from, this.to, String? location) : location = TextEditingController(text: location ?? '');
   int weekday;
-  int start;
-  int end;
+  int from;
+  int to;
   final TextEditingController location;
   final key = UniqueKey();
 
-  CourseMeeting toMeeting() => CourseMeeting(weekday: weekday, startTime: hhmmOf(start), endTime: hhmmOf(end), location: location.text);
+  CourseMeeting toMeeting() => CourseMeeting(weekday: weekday, periodFrom: from, periodTo: to, location: location.text);
 }
 
-/// Course settings (owner + TA): the weekly meeting times, saved as a whole (SDD §22.10).
+/// Course settings (owner + TA): the weekly meetings as class-period ranges of the course's table, saved as a
+/// whole (SDD §22.10).
 class MeetingTimesCard extends ConsumerStatefulWidget {
   const MeetingTimesCard({super.key, required this.course});
   final CourseDetail course;
@@ -68,6 +84,8 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
   Object? _error;
   Map<String, String> _clientFields = const {};
 
+  List<ClassPeriod> get _periods => widget.course.periods.periods;
+
   @override
   void initState() {
     super.initState();
@@ -78,7 +96,9 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
   void didUpdateWidget(MeetingTimesCard old) {
     super.didUpdateWidget(old);
     // The server's version (after saving or a reload) replaces the list unless there are unsaved edits.
-    if (!_dirty && !identical(old.course.meetings, widget.course.meetings)) _reset();
+    if (!_dirty && (!identical(old.course.meetings, widget.course.meetings) || !identical(old.course.periods, widget.course.periods))) {
+      _reset();
+    }
   }
 
   void _reset() {
@@ -87,7 +107,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
     }
     _rows
       ..clear()
-      ..addAll([for (final m in widget.course.meetings) _Row(m.weekday, m.startMinute, m.endMinute, m.location)]);
+      ..addAll([for (final m in widget.course.meetings) _Row(m.weekday, m.periodFrom, m.periodTo, m.location)]);
   }
 
   @override
@@ -105,38 +125,20 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
     _error = null;
   });
 
+  /// A new row continues after the last one (same day, the next two periods), or Monday 1–2.
   void _add() => _edit(() {
+    final n = _periods.length;
     final last = _rows.isEmpty ? null : _rows.last;
-    var start = last?.end ?? 9 * 60;
-    if (start > 22 * 60) start = 9 * 60;
-    _rows.add(_Row(last?.weekday ?? 1, start, (start + 60).clamp(0, 23 * 60 + 59), null));
+    var from = last == null ? 0 : last.to + 1;
+    if (from >= n) from = 0;
+    _rows.add(_Row(last?.weekday ?? 1, from, (from + 1).clamp(0, n - 1), null));
   });
 
   void _remove(int i) => _edit(() => _rows.removeAt(i).location.dispose());
 
-  Future<void> _pickTime(int i, {required bool start}) async {
-    final r = _rows[i];
-    final m = start ? r.start : r.end;
-    final picked = await showTimePicker(
-      context: context,
-      initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60),
-      helpText: start ? AppLocalizations.of(context).meetingStart : AppLocalizations.of(context).meetingEnd,
-      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
-    );
-    if (picked == null || !mounted) return;
-    _edit(() {
-      final v = picked.hour * 60 + picked.minute;
-      if (start) {
-        r.start = v;
-      } else {
-        r.end = v;
-      }
-    });
-  }
-
   Future<void> _save() async {
     final meetings = [for (final r in _rows) r.toMeeting()];
-    final problems = validateMeetings(meetings, ref.read(appConfigProvider).courseMeetingsMax);
+    final problems = validateMeetings(meetings, ref.read(appConfigProvider).courseMeetingsMax, _periods.length);
     if (problems.isNotEmpty) {
       setState(() => _clientFields = problems);
       return;
@@ -193,12 +195,17 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
                 key: _rows[i].key,
                 index: i,
                 row: _rows[i],
+                periods: _periods,
                 enabled: !_busy,
                 fields: fields,
                 errorStyle: errorStyle,
                 onWeekday: (d) => _edit(() => _rows[i].weekday = d),
-                onPickStart: () => _pickTime(i, start: true),
-                onPickEnd: () => _pickTime(i, start: false),
+                onFrom: (p) => _edit(() {
+                  _rows[i].from = p;
+                  // Keep the range the right way round.
+                  if (_rows[i].to < p) _rows[i].to = p;
+                }),
+                onTo: (p) => _edit(() => _rows[i].to = p),
                 onLocation: () => _edit(() {}),
                 onRemove: () => _remove(i),
               ),
@@ -244,26 +251,42 @@ class _MeetingRow extends StatelessWidget {
     super.key,
     required this.index,
     required this.row,
+    required this.periods,
     required this.enabled,
     required this.fields,
     required this.errorStyle,
     required this.onWeekday,
-    required this.onPickStart,
-    required this.onPickEnd,
+    required this.onFrom,
+    required this.onTo,
     required this.onLocation,
     required this.onRemove,
   });
 
   final int index;
   final _Row row;
+  final List<ClassPeriod> periods;
   final bool enabled;
   final Map<String, String> fields;
   final TextStyle? errorStyle;
   final ValueChanged<int> onWeekday;
-  final VoidCallback onPickStart;
-  final VoidCallback onPickEnd;
+  final ValueChanged<int> onFrom;
+  final ValueChanged<int> onTo;
   final VoidCallback onLocation;
   final VoidCallback onRemove;
+
+  /// One item per period of the table (label and start or end time); an index beyond the table (the table
+  /// was shortened) stays selectable as 「第N節」 so the row can be fixed.
+  List<DropdownMenuItem<int>> _items(AppLocalizations l10n, int current, {required bool start}) => [
+    for (var p = 0; p < periods.length || p <= current; p++)
+      DropdownMenuItem(
+        value: p,
+        child: Text(
+          p < periods.length
+              ? '${periodName(l10n, periods[p].label)} ${start ? periods[p].startTime : periods[p].endTime}'
+              : l10n.periodNth('${p + 1}'),
+        ),
+      ),
+  ];
 
   @override
   Widget build(BuildContext context) {
@@ -271,7 +294,7 @@ class _MeetingRow extends StatelessWidget {
     final i = index;
     String? f(String name) => fields['meetings.$i.$name'];
     final rowErrors = [
-      for (final k in [f('weekday'), f('start_time'), f('end_time'), fields['meetings.$i']])
+      for (final k in [f('weekday'), f('period_from'), f('period_to'), fields['meetings.$i']])
         if (k != null) ErrorCodeMapper.field(l10n, k),
     ];
     return Container(
@@ -287,28 +310,40 @@ class _MeetingRow extends StatelessWidget {
         children: [
           Row(
             children: [
-              DropdownButton<int>(
-                key: ValueKey('meeting-weekday-$i'),
-                value: row.weekday,
-                underline: const SizedBox.shrink(),
-                onChanged: enabled ? (d) => d == null ? null : onWeekday(d) : null,
-                items: [for (final d in weekdayOrder) DropdownMenuItem(value: d, child: Text(l10n.weekdayFull(weekdayLabel(l10n, d))))],
-              ),
-              const SizedBox(width: 8),
-              Flexible(
+              Expanded(
                 child: Wrap(
                   crossAxisAlignment: WrapCrossAlignment.center,
+                  spacing: 8,
                   children: [
-                    TextButton(
-                      key: ValueKey('meeting-start-$i'),
-                      onPressed: enabled ? onPickStart : null,
-                      child: Semantics(label: l10n.meetingStart, child: Text(hhmmOf(row.start))),
+                    DropdownButton<int>(
+                      key: ValueKey('meeting-weekday-$i'),
+                      value: row.weekday,
+                      underline: const SizedBox.shrink(),
+                      onChanged: enabled ? (d) => d == null ? null : onWeekday(d) : null,
+                      items: [
+                        for (final d in weekdayOrder) DropdownMenuItem(value: d, child: Text(l10n.weekdayFull(weekdayLabel(l10n, d)))),
+                      ],
+                    ),
+                    Semantics(
+                      label: l10n.meetingFrom,
+                      child: DropdownButton<int>(
+                        key: ValueKey('meeting-from-$i'),
+                        value: row.from,
+                        underline: const SizedBox.shrink(),
+                        onChanged: enabled ? (p) => p == null ? null : onFrom(p) : null,
+                        items: _items(l10n, row.from, start: true),
+                      ),
                     ),
                     const Text('–'),
-                    TextButton(
-                      key: ValueKey('meeting-end-$i'),
-                      onPressed: enabled ? onPickEnd : null,
-                      child: Semantics(label: l10n.meetingEnd, child: Text(hhmmOf(row.end))),
+                    Semantics(
+                      label: l10n.meetingTo,
+                      child: DropdownButton<int>(
+                        key: ValueKey('meeting-to-$i'),
+                        value: row.to,
+                        underline: const SizedBox.shrink(),
+                        onChanged: enabled ? (p) => p == null ? null : onTo(p) : null,
+                        items: _items(l10n, row.to, start: false),
+                      ),
                     ),
                   ],
                 ),

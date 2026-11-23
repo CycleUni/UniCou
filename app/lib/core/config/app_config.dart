@@ -22,6 +22,8 @@ class AppConfig {
     this.imageMaxBytes = 10 * 1024 * 1024,
     this.homeworkMaxBytes = 100 * 1024 * 1024,
     this.courseMeetingsMax = 14,
+    this.periodsMax = 20,
+    this.periodLabelMax = 8,
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -45,6 +47,8 @@ class AppConfig {
       imageMaxBytes: policyInt('IMAGE_MAX_BYTES', 10 * 1024 * 1024),
       homeworkMaxBytes: policyInt('HOMEWORK_MAX_BYTES', 100 * 1024 * 1024),
       courseMeetingsMax: policyInt('COURSE_MEETINGS_MAX', 14),
+      periodsMax: policyInt('PERIODS_MAX', 20),
+      periodLabelMax: policyInt('PERIOD_LABEL_MAX', 8),
     );
   }
 
@@ -75,6 +79,10 @@ class AppConfig {
 
   /// Timetable: meeting times per course (SDD §22.10).
   final int courseMeetingsMax;
+
+  /// Class-period tables (SDD §22.10): periods per table and label length.
+  final int periodsMax;
+  final int periodLabelMax;
 }
 
 /// Overridden in main() with the fetched config.
