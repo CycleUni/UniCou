@@ -10,12 +10,13 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'course_form_dialog.dart';
 import 'course_models.dart';
+import 'course_periods_card.dart';
 import 'course_settings_extras.dart';
 import 'courses_repository.dart';
 import 'folders_panel.dart';
 import 'meetings_editor.dart';
 
-/// Staff-only course settings tab: details (T-CRS-02), meeting times (timetable, SDD §22.10), join code (T-CRS-03), chapters (M1-F05), student
+/// Staff-only course settings tab: details (T-CRS-02), period table and meeting times (timetable, SDD §22.10), join code (T-CRS-03), chapters (M1-F05), student
 /// access switches (T-CRS-06, T-CRS-08), copying questions in (T-CRS-07) and deleting the course (T-CRS-05).
 class CourseSettingsPage extends ConsumerWidget {
   const CourseSettingsPage({super.key, required this.courseId});
@@ -33,6 +34,8 @@ class CourseSettingsPage extends ConsumerWidget {
         padding: const EdgeInsets.all(16),
         children: [
           _CourseInfoCard(course: c),
+          const SizedBox(height: 12),
+          CoursePeriodsCard(course: c),
           const SizedBox(height: 12),
           MeetingTimesCard(course: c),
           const SizedBox(height: 12),

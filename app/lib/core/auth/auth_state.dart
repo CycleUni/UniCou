@@ -1,5 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/periods/period_models.dart';
+
 /// Global roles (SDD §6.6).
 enum GlobalRole { student, ta, teacher, admin }
 
@@ -29,6 +31,7 @@ class SignedIn extends AuthState {
     this.locale,
     this.defaultStudentNo,
     this.notifyPrefs = const NotifyPrefs(),
+    this.periods = PeriodTable.builtin,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -42,6 +45,7 @@ class SignedIn extends AuthState {
     locale: j['locale'] as String?,
     defaultStudentNo: j['default_student_no'] as String?,
     notifyPrefs: j['notify_prefs'] is Map ? NotifyPrefs.fromJson(Map<String, dynamic>.from(j['notify_prefs'] as Map)) : const NotifyPrefs(),
+    periods: PeriodTable.fromJson(j['periods']),
   );
 
   final String userId;
@@ -59,6 +63,24 @@ class SignedIn extends AuthState {
   /// Pre-filled when joining a course (S-AUTH-02).
   final String? defaultStudentNo;
   final NotifyPrefs notifyPrefs;
+
+  /// The effective period table for this user (personal → school → built-in, SDD §22.10): the rows of their
+  /// timetable. It never changes a course's times.
+  final PeriodTable periods;
+
+  /// After `PUT|DELETE /me/periods`.
+  SignedIn withPeriods(PeriodTable next) => SignedIn(
+    userId: userId,
+    role: role,
+    displayName: displayName,
+    email: email,
+    teacherStatus: teacherStatus,
+    emailVerified: emailVerified,
+    locale: locale,
+    defaultStudentNo: defaultStudentNo,
+    notifyPrefs: notifyPrefs,
+    periods: next,
+  );
 
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
 

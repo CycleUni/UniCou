@@ -53,6 +53,9 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/settings');
     expect(find.text('ABC123'), findsOneWidget);
 
+    // Below the period table and meeting times.
+    await tester.ensureVisible(find.byKey(const ValueKey('reset-join-code')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('reset-join-code')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));

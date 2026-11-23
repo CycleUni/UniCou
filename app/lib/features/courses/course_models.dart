@@ -1,3 +1,7 @@
+import '../periods/period_models.dart';
+
+export '../periods/period_models.dart' show hhmmOf, minuteOfDay;
+
 /// Course-level role (SDD §6.6). `owner` and `ta` are staff.
 enum CourseRole { owner, ta, student }
 
@@ -11,49 +15,72 @@ extension CourseRoleX on CourseRole {
   bool get isStaff => this != CourseRole.student;
 }
 
-/// Weekly meeting time (timetable, SDD §22.10): Asia/Taipei wall clock, weekday 0 = Sunday … 6 = Saturday.
+/// Weekly meeting (timetable, SDD §22.10): weekday 0 = Sunday … 6 = Saturday and a range of class periods,
+/// [periodFrom]…[periodTo] (0-based, inclusive) of the course's effective period table. The times and labels are
+/// derived by the server from that table (Asia/Taipei wall clock).
 class CourseMeeting {
-  const CourseMeeting({required this.weekday, required this.startTime, required this.endTime, this.id = '', this.location});
+  const CourseMeeting({
+    required this.weekday,
+    required this.periodFrom,
+    required this.periodTo,
+    this.id = '',
+    this.startTime = '',
+    this.endTime = '',
+    this.fromLabel = '',
+    this.toLabel = '',
+    this.location,
+  });
 
   factory CourseMeeting.fromJson(Map<String, dynamic> j) => CourseMeeting(
     id: j['id'] as String? ?? '',
     weekday: (j['weekday'] as num).toInt(),
-    startTime: j['start_time'] as String,
-    endTime: j['end_time'] as String,
+    periodFrom: (j['period_from'] as num?)?.toInt() ?? 0,
+    periodTo: (j['period_to'] as num?)?.toInt() ?? 0,
+    startTime: j['start_time'] as String? ?? '',
+    endTime: j['end_time'] as String? ?? '',
+    fromLabel: j['from_label'] as String? ?? '',
+    toLabel: j['to_label'] as String? ?? '',
     location: j['location'] as String?,
   );
 
   final String id;
   final int weekday;
+  final int periodFrom;
+  final int periodTo;
 
-  /// `HH:MM`.
+  /// `HH:MM`, from the course's table.
   final String startTime;
   final String endTime;
+  final String fromLabel;
+  final String toLabel;
   final String? location;
 
   int get startMinute => minuteOfDay(startTime);
   int get endMinute => minuteOfDay(endTime);
 
+  /// The `PUT /courses/{cid}/meetings` item.
   Map<String, dynamic> toJson() => {
     'weekday': weekday,
-    'start_time': startTime,
-    'end_time': endTime,
+    'period_from': periodFrom,
+    'period_to': periodTo,
     'location': (location == null || location!.trim().isEmpty) ? null : location!.trim(),
   };
 }
 
-/// `HH:MM` → minutes since midnight.
-int minuteOfDay(String hhmm) {
-  final parts = hhmm.split(':');
-  return int.parse(parts[0]) * 60 + int.parse(parts[1]);
-}
-
-/// Minutes since midnight → `HH:MM`.
-String hhmmOf(int minute) => '${(minute ~/ 60).toString().padLeft(2, '0')}:${(minute % 60).toString().padLeft(2, '0')}';
-
 List<CourseMeeting> meetingsFromJson(Object? raw) => [
   for (final m in (raw as List<dynamic>? ?? const [])) CourseMeeting.fromJson(Map<String, dynamic>.from(m as Map)),
 ];
+
+/// `PUT /courses/{cid}/meetings` and `/periods` answer: the course's effective table and its meetings.
+class CourseTimetable {
+  const CourseTimetable({required this.periods, required this.meetings});
+
+  factory CourseTimetable.fromJson(Map<String, dynamic>? j) =>
+      CourseTimetable(periods: PeriodTable.fromJson(j?['periods']), meetings: meetingsFromJson(j?['meetings']));
+
+  final PeriodTable periods;
+  final List<CourseMeeting> meetings;
+}
 
 /// `GET /courses` row (S-CRS-02).
 class CourseSummary {
@@ -65,6 +92,7 @@ class CourseSummary {
     this.createdAt = 0,
     this.visibleToStudents = true,
     this.meetings = const [],
+    this.periods = PeriodTable.builtin,
   });
 
   factory CourseSummary.fromJson(Map<String, dynamic> j) => CourseSummary(
@@ -75,6 +103,7 @@ class CourseSummary {
     createdAt: (j['created_at'] as num?)?.toInt() ?? 0,
     visibleToStudents: j['visible_to_students'] as bool? ?? true,
     meetings: meetingsFromJson(j['meetings']),
+    periods: PeriodTable.fromJson(j['periods']),
   );
 
   final String id;
@@ -86,8 +115,11 @@ class CourseSummary {
   /// T-CRS-06: false = hidden from students (they no longer get it in their list).
   final bool visibleToStudents;
 
-  /// Sorted by (weekday, start time).
+  /// Sorted by (weekday, first period).
   final List<CourseMeeting> meetings;
+
+  /// The course's effective period table (course → school → built-in).
+  final PeriodTable periods;
 }
 
 /// `GET /courses/{cid}`. Staff also see `rev` (optimistic lock) and the join code.
@@ -104,6 +136,7 @@ class CourseDetail {
     this.visibleToStudents = true,
     this.studentHistoryEnabled = true,
     this.meetings = const [],
+    this.periods = PeriodTable.builtin,
   });
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
@@ -118,6 +151,7 @@ class CourseDetail {
     visibleToStudents: j['visible_to_students'] as bool? ?? true,
     studentHistoryEnabled: j['student_history_enabled'] as bool? ?? true,
     meetings: meetingsFromJson(j['meetings']),
+    periods: PeriodTable.fromJson(j['periods']),
   );
 
   final String id;
@@ -135,8 +169,11 @@ class CourseDetail {
   /// T-CRS-08 (D-19): students may look back at their own answers and attendance.
   final bool studentHistoryEnabled;
 
-  /// Weekly meeting times, sorted by (weekday, start time); every member sees them.
+  /// Weekly meetings, sorted by (weekday, first period); every member sees them.
   final List<CourseMeeting> meetings;
+
+  /// The course's effective period table (course → school → built-in); its source says which.
+  final PeriodTable periods;
 }
 
 /// Chapter folder (T-QST-01 grouping).

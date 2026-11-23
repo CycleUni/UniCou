@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../periods/period_models.dart';
 import 'course_models.dart';
 
 class CoursesRepository {
@@ -59,15 +60,35 @@ class CoursesRepository {
         return CourseDetail.fromJson(res.data!);
       });
 
-  /// Timetable (SDD §22.10): replaces every meeting time of the course (staff); an empty list clears them.
-  Future<List<CourseMeeting>> replaceMeetings(String cid, List<CourseMeeting> meetings) => apiCall(() async {
+  /// Timetable (SDD §22.10): replaces every meeting of the course (staff); an empty list clears them.
+  Future<CourseTimetable> replaceMeetings(String cid, List<CourseMeeting> meetings) => apiCall(() async {
     final res = await _api.dio.put<Map<String, dynamic>>(
       '/courses/$cid/meetings',
       data: {
         'meetings': [for (final m in meetings) m.toJson()],
       },
     );
-    return meetingsFromJson(res.data?['meetings']);
+    return CourseTimetable.fromJson(res.data);
+  });
+
+  /// The course's own period table (staff). Without [meetings] every existing meeting must fit the new table
+  /// (else 400 `fields.periods` = `courses.validation.periodsMeetingOutOfRange`); with them they replace the
+  /// meetings in the same write, checked against the new table.
+  Future<CourseTimetable> setPeriods(String cid, List<ClassPeriod> periods, {List<CourseMeeting>? meetings}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/courses/$cid/periods',
+      data: {
+        'periods': [for (final p in periods) p.toJson()],
+        if (meetings != null) 'meetings': [for (final m in meetings) m.toJson()],
+      },
+    );
+    return CourseTimetable.fromJson(res.data);
+  });
+
+  /// Back to the school default (or built-in) table; refused like [setPeriods] when a meeting would not fit.
+  Future<CourseTimetable> resetPeriods(String cid) => apiCall(() async {
+    final res = await _api.dio.delete<Map<String, dynamic>>('/courses/$cid/periods');
+    return CourseTimetable.fromJson(res.data);
   });
 
   /// T-CRS-05: owner only; needs a sign-in within the last 15 minutes (401 `auth.errRecentSignInRequired`).

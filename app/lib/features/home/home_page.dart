@@ -13,6 +13,7 @@ import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../courses/course_models.dart';
+import '../periods/period_models.dart' show periodRangeName;
 import 'home_labels.dart';
 import 'home_models.dart';
 import 'home_repository.dart';
@@ -297,7 +298,14 @@ class _TodaySection extends ConsumerWidget {
                 selected: i == current,
                 selectedTileColor: theme.colorScheme.primaryContainer,
                 selectedColor: theme.colorScheme.onPrimaryContainer,
-                leading: Text(t.startTime, style: theme.textTheme.titleMedium?.copyWith(color: muted)),
+                leading: Text(
+                  periodRangeName(
+                    l10n,
+                    t.fromLabel.isEmpty ? '${t.periodFrom + 1}' : t.fromLabel,
+                    t.toLabel.isEmpty ? '${t.periodTo + 1}' : t.toLabel,
+                  ),
+                  style: theme.textTheme.titleSmall?.copyWith(color: muted),
+                ),
                 title: Text(t.courseTitle, style: TextStyle(color: muted)),
                 subtitle: Text(['${t.startTime}–${t.endTime}', if (t.location != null && t.location!.isNotEmpty) t.location!].join(' · ')),
                 trailing: tag == null

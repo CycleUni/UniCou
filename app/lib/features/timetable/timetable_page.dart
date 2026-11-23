@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
@@ -16,6 +17,8 @@ import '../../shared/widgets/skeleton.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
+import '../courses/meetings_editor.dart' show meetingLabel, meetingPeriods;
+import '../periods/period_models.dart';
 import 'course_colors.dart';
 
 /// One meeting of one course.
@@ -24,10 +27,10 @@ class TimetableEntry {
   final CourseSummary course;
   final CourseMeeting meeting;
 
-  String get key => '${course.id}-${meeting.id.isEmpty ? '${meeting.weekday}-${meeting.startTime}' : meeting.id}';
+  String get key => '${course.id}-${meeting.id.isEmpty ? '${meeting.weekday}-${meeting.periodFrom}' : meeting.id}';
 }
 
-/// Every meeting of [courses], sorted by (weekday, start, title).
+/// Every meeting of [courses], sorted by (weekday, first period, title).
 List<TimetableEntry> timetableEntries(List<CourseSummary> courses) =>
     [
       for (final c in courses)
@@ -35,7 +38,7 @@ List<TimetableEntry> timetableEntries(List<CourseSummary> courses) =>
     ]..sort((a, b) {
       final d = a.meeting.weekday.compareTo(b.meeting.weekday);
       if (d != 0) return d;
-      final s = a.meeting.startMinute.compareTo(b.meeting.startMinute);
+      final s = a.meeting.periodFrom.compareTo(b.meeting.periodFrom);
       return s != 0 ? s : a.course.title.compareTo(b.course.title);
     });
 
@@ -45,8 +48,10 @@ List<int> timetableDays(List<TimetableEntry> entries) {
   return weekend ? weekdayOrder : weekdayOrder.take(5).toList();
 }
 
-/// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own).
-/// Every size opens on the whole week (days as columns, a "now" line); compact can switch to a day list.
+/// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). Rows are the
+/// viewer's class periods (their effective table); a meeting spans its periods by index, also when its course
+/// uses another table (its own times are shown on the block). Every size opens on the whole week (days as
+/// columns, the current period highlighted today); compact can switch to a day list.
 class TimetablePage extends ConsumerStatefulWidget {
   const TimetablePage({super.key});
 
@@ -65,7 +70,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   @override
   void initState() {
     super.initState();
-    // Moves the now line / today's highlight.
+    // Moves the current-period / today's highlight.
     _minute = Timer.periodic(const Duration(minutes: 1), (_) {
       if (mounted) setState(() {});
     });
@@ -85,6 +90,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final me = ref.watch(authStateProvider);
     final staffish = (me is SignedIn && me.canCreateCourses) || (courses.value?.any((c) => c.role.isStaff) ?? false);
     final compact = !WindowSize.of(context).showsTwoPanes;
+    final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.timetableTitle),
@@ -122,7 +128,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           ),
           data: (list) {
             final entries = timetableEntries(list);
-            if (!compact || !_dayView) return _WeekGrid(entries: entries, now: now, compact: compact);
+            if (!compact || !_dayView) return _WeekGrid(entries: entries, periods: periods, now: now, compact: compact);
             final day = _day ?? backendWeekday(now);
             return _DayList(entries: entries, day: day, now: now, onDay: (d) => setState(() => _day = d));
           },
@@ -149,6 +155,10 @@ class _ScrollableEmpty extends StatelessWidget {
 }
 
 String _range(CourseMeeting m) => '${m.startTime}–${m.endTime}';
+
+/// Rows of the week: the viewer's periods, plus numbered rows when a course's meeting reaches further.
+int timetableRowCount(PeriodTable periods, List<TimetableEntry> entries) =>
+    entries.fold(periods.length, (n, e) => math.max(n, e.meeting.periodTo + 1));
 
 /// Compact / medium: a chip per day (today preselected) and that day's meetings.
 class _DayList extends StatelessWidget {
@@ -226,7 +236,7 @@ class _DayList extends StatelessWidget {
                   child: ListTile(
                     textColor: colors.foreground,
                     iconColor: colors.foreground,
-                    leading: Text(e.meeting.startTime, style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground)),
+                    leading: Text(meetingPeriods(l10n, e.meeting), style: theme.textTheme.titleSmall?.copyWith(color: colors.foreground)),
                     title: Text(e.course.title),
                     subtitle: Text([_range(e.meeting), if (location != null && location.isNotEmpty) location].join(' · ')),
                     trailing: current ? Text(AppLocalizations.of(context).homeInProgress) : const Icon(Icons.chevron_right),
@@ -241,10 +251,12 @@ class _DayList extends StatelessWidget {
   }
 }
 
-/// Expanded and up: days as columns, hours as rows, a block per meeting and a line at "now" today.
+/// The week: days as columns, the viewer's periods as equal-height rows, a block per meeting over its periods
+/// and today's current period highlighted.
 class _WeekGrid extends StatelessWidget {
-  const _WeekGrid({required this.entries, required this.now, this.compact = false});
+  const _WeekGrid({required this.entries, required this.periods, required this.now, this.compact = false});
   final List<TimetableEntry> entries;
+  final PeriodTable periods;
   final DateTime now;
 
   /// Phone width: narrow columns, short day names, blocks show the title and open a details sheet.
@@ -254,19 +266,16 @@ class _WeekGrid extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final hourHeight = compact ? 52.0 : 56.0;
-    final gutter = compact ? 34.0 : 52.0;
+    final rowHeight = compact ? 54.0 : 56.0;
+    final gutter = compact ? 40.0 : 96.0;
     final side = compact ? 8.0 : 16.0;
     final days = timetableDays(entries);
-    final first = entries.map((e) => e.meeting.startMinute).reduce((a, b) => a < b ? a : b);
-    final last = entries.map((e) => e.meeting.endMinute).reduce((a, b) => a > b ? a : b);
-    final startHour = (first ~/ 60).clamp(0, 8);
-    final endHour = ((last + 59) ~/ 60).clamp(18, 24);
-    final height = (endHour - startHour) * hourHeight;
+    final rows = timetableRowCount(periods, entries);
+    final height = rows * rowHeight;
     final today = backendWeekday(now);
-    final nowMin = minuteOfDayOf(now);
-    double y(int minute) => (minute - startHour * 60) / 60 * hourHeight;
+    final current = periods.indexAt(minuteOfDayOf(now));
     final line = theme.colorScheme.outlineVariant;
+    final muted = theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     return Column(
       key: const ValueKey('timetable-week'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -299,7 +308,7 @@ class _WeekGrid extends StatelessWidget {
         Expanded(
           child: SingleChildScrollView(
             physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(side, 12, side, 24),
+            padding: EdgeInsets.fromLTRB(side, 0, side, 24),
             child: SizedBox(
               height: height,
               child: Row(
@@ -307,17 +316,17 @@ class _WeekGrid extends StatelessWidget {
                 children: [
                   SizedBox(
                     width: gutter,
-                    child: Stack(
-                      clipBehavior: Clip.none,
+                    child: Column(
                       children: [
-                        for (var h = startHour; h < endHour; h++)
-                          Positioned(
-                            top: (h - startHour) * hourHeight - 8,
-                            left: 0,
-                            child: Text(
-                              compact ? h.toString().padLeft(2, '0') : '${h.toString().padLeft(2, '0')}:00',
-                              style: theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                            ),
+                        for (var i = 0; i < rows; i++)
+                          _PeriodHead(
+                            key: ValueKey('timetable-period-$i'),
+                            period: i < periods.length ? periods.periods[i] : null,
+                            number: i + 1,
+                            height: rowHeight,
+                            current: i == current,
+                            compact: compact,
+                            muted: muted,
                           ),
                       ],
                     ),
@@ -336,31 +345,37 @@ class _WeekGrid extends StatelessWidget {
                             return Stack(
                               clipBehavior: Clip.none,
                               children: [
-                                for (var h = startHour; h < endHour; h++)
+                                for (var i = 1; i < rows; i++)
                                   Positioned(
-                                    top: (h - startHour) * hourHeight,
+                                    top: i * rowHeight,
                                     left: 0,
                                     right: 0,
                                     child: Container(height: 1, color: line),
                                   ),
-                                for (var i = 0; i < dayEntries.length; i++)
+                                if (d == today && current >= 0)
                                   Positioned(
-                                    top: y(dayEntries[i].meeting.startMinute),
-                                    height: (dayEntries[i].meeting.endMinute - dayEntries[i].meeting.startMinute) / 60 * hourHeight,
-                                    left: c.maxWidth * lanes[i].lane / lanes[i].of + (compact ? 1 : 2),
-                                    width: c.maxWidth / lanes[i].of - (compact ? 2 : 4),
-                                    child: _Block(entry: dayEntries[i], compact: compact),
-                                  ),
-                                if (d == today && nowMin >= startHour * 60 && nowMin <= endHour * 60)
-                                  Positioned(
-                                    key: const ValueKey('timetable-now'),
-                                    top: y(nowMin) - 1,
+                                    key: const ValueKey('timetable-current-period'),
+                                    top: current * rowHeight,
+                                    height: rowHeight,
                                     left: 0,
                                     right: 0,
                                     child: Semantics(
                                       label: l10n.timetableNow,
-                                      child: Container(height: 2, color: theme.colorScheme.error),
+                                      child: Container(
+                                        decoration: BoxDecoration(
+                                          color: theme.colorScheme.primary.withValues(alpha: 0.12),
+                                          border: Border(left: BorderSide(color: theme.colorScheme.primary, width: 3)),
+                                        ),
+                                      ),
                                     ),
+                                  ),
+                                for (var i = 0; i < dayEntries.length; i++)
+                                  Positioned(
+                                    top: dayEntries[i].meeting.periodFrom * rowHeight + 1,
+                                    height: (dayEntries[i].meeting.periodTo - dayEntries[i].meeting.periodFrom + 1) * rowHeight - 2,
+                                    left: c.maxWidth * lanes[i].lane / lanes[i].of + (compact ? 1 : 2),
+                                    width: c.maxWidth / lanes[i].of - (compact ? 2 : 4),
+                                    child: _Block(entry: dayEntries[i], viewer: periods, compact: compact),
                                   ),
                               ],
                             );
@@ -377,28 +392,30 @@ class _WeekGrid extends StatelessWidget {
     );
   }
 
-  /// Side-by-side lanes for meetings of different courses at the same time on one day.
+  /// Side-by-side lanes for meetings of different courses sharing a period on one day.
   static List<({int lane, int of})> _lanes(List<TimetableEntry> day) {
     final lane = List.filled(day.length, 0);
     final of = List.filled(day.length, 1);
+    int start(int k) => day[k].meeting.periodFrom;
+    int end(int k) => day[k].meeting.periodTo + 1;
     var i = 0;
     while (i < day.length) {
-      // A cluster: meetings chained by overlap.
-      var end = day[i].meeting.endMinute;
+      // A cluster: meetings chained by shared periods.
+      var clusterEnd = end(i);
       var j = i + 1;
-      while (j < day.length && day[j].meeting.startMinute < end) {
-        if (day[j].meeting.endMinute > end) end = day[j].meeting.endMinute;
+      while (j < day.length && start(j) < clusterEnd) {
+        clusterEnd = math.max(clusterEnd, end(j));
         j++;
       }
       final laneEnds = <int>[];
       for (var k = i; k < j; k++) {
-        final free = laneEnds.indexWhere((e) => e <= day[k].meeting.startMinute);
+        final free = laneEnds.indexWhere((e) => e <= start(k));
         if (free < 0) {
           lane[k] = laneEnds.length;
-          laneEnds.add(day[k].meeting.endMinute);
+          laneEnds.add(end(k));
         } else {
           lane[k] = free;
-          laneEnds[free] = day[k].meeting.endMinute;
+          laneEnds[free] = end(k);
         }
       }
       for (var k = i; k < j; k++) {
@@ -410,10 +427,80 @@ class _WeekGrid extends StatelessWidget {
   }
 }
 
-class _Block extends StatelessWidget {
-  const _Block({required this.entry, this.compact = false});
-  final TimetableEntry entry;
+/// A row head: 「第1節」 and its times (phone: the label, start and end on three short lines).
+class _PeriodHead extends StatelessWidget {
+  const _PeriodHead({
+    super.key,
+    required this.period,
+    required this.number,
+    required this.height,
+    required this.current,
+    required this.compact,
+    required this.muted,
+  });
+
+  /// Null for a row beyond the viewer's table (a course's meeting reaches further).
+  final ClassPeriod? period;
+  final int number;
+  final double height;
+  final bool current;
   final bool compact;
+  final TextStyle? muted;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final p = period;
+    final label = p?.label ?? '$number';
+    final name = periodName(l10n, label);
+    final strong = (compact ? theme.textTheme.labelMedium : theme.textTheme.titleSmall)?.copyWith(
+      fontWeight: FontWeight.bold,
+      color: current ? theme.colorScheme.onPrimaryContainer : null,
+    );
+    final small = current ? muted?.copyWith(color: theme.colorScheme.onPrimaryContainer) : muted;
+    return Semantics(
+      label: p == null ? name : '$name ${p.startTime}–${p.endTime}',
+      excludeSemantics: true,
+      child: Container(
+        height: height,
+        width: double.infinity,
+        margin: const EdgeInsets.only(right: 4),
+        padding: const EdgeInsets.symmetric(horizontal: 2),
+        decoration: current ? BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(6)) : null,
+        // Large text scales shrink to fit instead of overflowing the fixed row height.
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(compact ? label : name, maxLines: 1, overflow: TextOverflow.ellipsis, style: strong),
+              if (p != null && compact) ...[
+                Text(p.startTime, style: small?.copyWith(fontSize: 10)),
+                Text(p.endTime, style: small?.copyWith(fontSize: 10)),
+              ],
+              if (p != null && !compact) Text('${p.startTime}–${p.endTime}', style: small),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _Block extends StatelessWidget {
+  const _Block({required this.entry, required this.viewer, this.compact = false});
+  final TimetableEntry entry;
+
+  /// The viewer's table: when the course's times differ, the details say the times are the course's own.
+  final PeriodTable viewer;
+  final bool compact;
+
+  bool get _ownTimes {
+    final m = entry.meeting;
+    if (m.periodTo >= viewer.length) return true;
+    return viewer.periods[m.periodFrom].startTime != m.startTime || viewer.periods[m.periodTo].endTime != m.endTime;
+  }
 
   /// Phone: the block is too small for time and room, so a tap shows them before opening the course.
   Future<void> _details(BuildContext context) => showModalBottomSheet<void>(
@@ -436,8 +523,17 @@ class _Block extends StatelessWidget {
             children: [
               Text(entry.course.title, style: Theme.of(sheet).textTheme.titleLarge),
               const SizedBox(height: 8),
-              Text([l10n.weekdayFull(weekdayLabel(l10n, m.weekday)), _range(m)].join(' ')),
+              Text(meetingLabel(l10n, m)),
               if (location != null && location.isNotEmpty) Text(location),
+              if (_ownTimes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    l10n.timetableCourseOwnTimes,
+                    key: const ValueKey('timetable-own-times'),
+                    style: Theme.of(sheet).textTheme.bodySmall,
+                  ),
+                ),
               const SizedBox(height: 16),
               FilledButton(
                 key: const ValueKey('timetable-open-course'),

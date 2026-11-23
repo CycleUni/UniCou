@@ -45,3 +45,49 @@ Routes courseRoutes({List<Map<String, dynamic>> list = const [], Map<String, dyn
   'GET /courses/c1': (o) async => json(detail ?? courseDetail()),
   'GET /courses/c1/folders': (o) async => json({'results': <Object>[]}),
 };
+
+/// The backend's built-in class-period table (SDD §22.10) as JSON rows.
+const builtinPeriodRows = [
+  ['1', '08:10', '09:00'],
+  ['2', '09:10', '10:00'],
+  ['3', '10:20', '11:10'],
+  ['4', '11:20', '12:10'],
+  ['5', '12:20', '13:10'],
+  ['6', '13:20', '14:10'],
+  ['7', '14:20', '15:10'],
+  ['8', '15:30', '16:20'],
+  ['9', '16:30', '17:20'],
+  ['10', '17:30', '18:20'],
+  ['11', '18:25', '19:15'],
+  ['12', '19:20', '20:10'],
+  ['13', '20:15', '21:05'],
+  ['14', '21:10', '22:00'],
+];
+
+/// `{periods, source}` from `[label, start, end]` rows (the built-in table by default).
+Map<String, dynamic> periodTable({List<List<String>> rows = builtinPeriodRows, String source = 'default'}) => {
+  'periods': [
+    for (final r in rows) {'label': r[0], 'start_time': r[1], 'end_time': r[2]},
+  ],
+  'source': source,
+};
+
+/// A meeting over periods [from]…[to] with times and labels derived from [rows], as the server sends it.
+Map<String, dynamic> meetingJson(
+  String id,
+  int weekday,
+  int from,
+  int to, {
+  String? location,
+  List<List<String>> rows = builtinPeriodRows,
+}) => {
+  'id': id,
+  'weekday': weekday,
+  'period_from': from,
+  'period_to': to,
+  'start_time': rows[from][1],
+  'end_time': rows[to][2],
+  'from_label': rows[from][0],
+  'to_label': rows[to][0],
+  'location': location,
+};

@@ -13,6 +13,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/widgets/language_menu.dart';
+import '../periods/personal_periods.dart';
 import 'account_settings.dart';
 
 String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
@@ -22,7 +23,8 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.admin => l10n.roleAdmin,
 };
 
-/// `/me` (top-level 帳號): who am I, the admin entry for admins, language, personal settings and push preferences (S-AUTH-02), change password,
+/// `/me` (top-level 帳號): who am I, the admin entry for admins, language, personal settings and push preferences (S-AUTH-02), the personal
+/// period table (SDD §22.10), change password,
 /// sign out (this device / everywhere).
 class AccountPage extends ConsumerWidget {
   const AccountPage({super.key});
@@ -71,6 +73,8 @@ class AccountPage extends ConsumerWidget {
               ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me),
               const Divider(),
               NotifySettings(me: me),
+              const Divider(),
+              PersonalPeriodsSection(me: me),
               const Divider(),
               const _ChangePassword(),
               const Divider(),

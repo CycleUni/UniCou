@@ -20,6 +20,7 @@ class Routes {
   static const me = '/me';
   static const adminUsers = '/admin/users';
   static const adminAudit = '/admin/audit';
+  static const adminPeriods = '/admin/periods';
 
   /// Reachable without a session.
   static const public = {login, register, activate, resetPassword, verifyEmail};

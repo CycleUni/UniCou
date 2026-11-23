@@ -3418,7 +3418,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingsTitle => 'Meeting times';
 
   @override
-  String get meetingsHint => 'Taipei time (UTC+8). Students see these in their timetable and on the home page.';
+  String get meetingsHint =>
+      'Set as class periods; times follow this course\'s period table (Taipei time). Students see them in their timetable and on the home page.';
 
   @override
   String get meetingsEmpty => 'No meeting times';
@@ -3436,12 +3437,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get meetingWeekday => 'Day';
 
   @override
-  String get meetingStart => 'Start';
-
-  @override
-  String get meetingEnd => 'End';
-
-  @override
   String get meetingLocation => 'Location (optional)';
 
   @override
@@ -3456,13 +3451,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get close => 'Close';
 
   @override
-  String get v_courses_validation_meetingEndBeforeStart => 'The end must be after the start';
-
-  @override
   String get v_courses_validation_meetingLocationTooLong => 'The location can be at most 50 characters';
-
-  @override
-  String get v_courses_validation_meetingTimeFormat => 'Times are written HH:MM';
 
   @override
   String get v_courses_validation_meetingWeekday => 'Invalid day';
@@ -3481,4 +3470,211 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get timetableOpenCourse => 'Open course';
+
+  @override
+  String periodNth(String label) {
+    return 'Period $label';
+  }
+
+  @override
+  String periodRangeNth(String from, String to) {
+    return 'Periods $from–$to';
+  }
+
+  @override
+  String get periodSourceCourse => 'This course\'s own';
+
+  @override
+  String get periodSourceUser => 'Your own';
+
+  @override
+  String get periodSourceSchool => 'School default';
+
+  @override
+  String get periodSourceBuiltin => 'Built-in';
+
+  @override
+  String get periodsTitle => 'Class periods';
+
+  @override
+  String periodsSource(String source) {
+    return 'Source: $source';
+  }
+
+  @override
+  String periodsSummary(int n, String from, String to) {
+    return '$n periods, $from–$to';
+  }
+
+  @override
+  String periodEditorHint(int n) {
+    return 'Labels can be numbers or letters (e.g. 1–10, A–D), at most $n characters. Times are Taipei time (UTC+8); periods go in order and may not overlap (touching is fine).';
+  }
+
+  @override
+  String get periodLabel => 'Label';
+
+  @override
+  String get periodStart => 'Start';
+
+  @override
+  String get periodEnd => 'End';
+
+  @override
+  String get periodAdd => 'Add a period';
+
+  @override
+  String get periodRemove => 'Remove this period';
+
+  @override
+  String periodsMax(int n) {
+    return 'At most $n periods';
+  }
+
+  @override
+  String get periodsFromMine => 'Copy my own table';
+
+  @override
+  String get periodsFromSchool => 'Copy the school default';
+
+  @override
+  String get periodsFromBuiltin => 'Copy the built-in table';
+
+  @override
+  String get periodsSaved => 'Period table saved';
+
+  @override
+  String get coursePeriodsHint => 'Meeting times are stored as periods; after changing the table every meeting shows the new period times.';
+
+  @override
+  String get coursePeriodsCustomize => 'Customise this course\'s periods';
+
+  @override
+  String get coursePeriodsEditTitle => 'This course\'s periods';
+
+  @override
+  String get coursePeriodsReset => 'Use the school default';
+
+  @override
+  String get coursePeriodsResetConfirm => 'This course will use the school default table; meeting times follow its period times.';
+
+  @override
+  String get coursePeriodsResetRefused =>
+      'The school default has fewer periods than this course\'s meeting times use. Adjust the meeting times first, then switch back.';
+
+  @override
+  String get coursePeriodsFitTitle => 'Some meeting times fall outside the new table';
+
+  @override
+  String coursePeriodsFitBody(int n) {
+    return 'The new table has only $n periods. Saving also adjusts these meeting times:';
+  }
+
+  @override
+  String coursePeriodsFitRemove(String meeting) {
+    return '$meeting: removed';
+  }
+
+  @override
+  String coursePeriodsFitTrim(String meeting, String to) {
+    return '$meeting: ends at $to';
+  }
+
+  @override
+  String get coursePeriodsFitHint => 'To adjust them yourself, cancel and edit the meeting times first.';
+
+  @override
+  String get coursePeriodsFitSave => 'Adjust and save';
+
+  @override
+  String get myPeriodsTitle => 'My class periods';
+
+  @override
+  String get myPeriodsNote =>
+      'Only changes the rows of your own timetable, never a course\'s times; you can also copy it into a course\'s period table.';
+
+  @override
+  String get myPeriodsCustomize => 'Customise';
+
+  @override
+  String get myPeriodsReset => 'Use the school default';
+
+  @override
+  String get myPeriodsResetConfirm => 'Your timetable will use the school default table.';
+
+  @override
+  String get adminPeriods => 'Class periods';
+
+  @override
+  String get adminPeriodsTitle => 'School period table';
+
+  @override
+  String get adminPeriodsHint =>
+      'Courses and users without their own table use this one; when unset, the built-in table (14 periods, 08:10–22:00) applies.';
+
+  @override
+  String get adminPeriodsEdit => 'Edit the table';
+
+  @override
+  String get adminPeriodsReset => 'Use the built-in table';
+
+  @override
+  String get adminPeriodsResetConfirm => 'The school default goes back to the built-in table (14 periods, 08:10–22:00).';
+
+  @override
+  String adminPeriodsUpdated(String at) {
+    return 'Last updated $at';
+  }
+
+  @override
+  String adminPeriodsConflict(int n) {
+    return '$n courses that use the school default have meeting times outside the new table, so nothing was saved. Keep enough periods, or have those courses adjust their meeting times or use their own table first.';
+  }
+
+  @override
+  String get meetingFrom => 'First period';
+
+  @override
+  String get meetingTo => 'Last period';
+
+  @override
+  String meetingSummary(String day, String periods, String times) {
+    return '$day $periods ($times)';
+  }
+
+  @override
+  String get timetableCourseOwnTimes => 'This course uses its own period times, different from your table.';
+
+  @override
+  String get v_periods_validation_required => 'Add at least one period';
+
+  @override
+  String get v_periods_validation_tooMany => 'Too many periods';
+
+  @override
+  String get v_periods_validation_labelRequired => 'Enter a label';
+
+  @override
+  String get v_periods_validation_labelTooLong => 'The label is too long';
+
+  @override
+  String get v_periods_validation_labelDuplicate => 'Duplicate label';
+
+  @override
+  String get v_periods_validation_timeFormat => 'Times are written HH:MM';
+
+  @override
+  String get v_periods_validation_endBeforeStart => 'The end must be after the start';
+
+  @override
+  String get v_periods_validation_overlap => 'Overlaps the previous period or is out of order';
+
+  @override
+  String get v_courses_validation_meetingPeriodRange => 'The period is outside this course\'s table';
+
+  @override
+  String get v_courses_validation_meetingPeriodOrder => 'The last period cannot be before the first';
+
+  @override
+  String get v_courses_validation_periodsMeetingOutOfRange => 'Some meeting times fall outside the new table; adjust them first';
 }

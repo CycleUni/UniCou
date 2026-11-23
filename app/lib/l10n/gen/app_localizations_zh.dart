@@ -3412,7 +3412,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingsTitle => '上課時間';
 
   @override
-  String get meetingsHint => '以台北時間（UTC+8）為準，學生會在課表與首頁看到。';
+  String get meetingsHint => '以節次設定，時間依本課程的節次表（台北時間）；學生會在課表與首頁看到。';
 
   @override
   String get meetingsEmpty => '尚未設定上課時間';
@@ -3430,12 +3430,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get meetingWeekday => '星期';
 
   @override
-  String get meetingStart => '上課';
-
-  @override
-  String get meetingEnd => '下課';
-
-  @override
   String get meetingLocation => '地點（選填）';
 
   @override
@@ -3450,13 +3444,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get close => '關閉';
 
   @override
-  String get v_courses_validation_meetingEndBeforeStart => '下課時間需晚於上課時間';
-
-  @override
   String get v_courses_validation_meetingLocationTooLong => '地點最多 50 字';
-
-  @override
-  String get v_courses_validation_meetingTimeFormat => '時間格式為 HH:MM';
 
   @override
   String get v_courses_validation_meetingWeekday => '星期不正確';
@@ -3475,6 +3463,210 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get timetableOpenCourse => '進入課程';
+
+  @override
+  String periodNth(String label) {
+    return '第$label節';
+  }
+
+  @override
+  String periodRangeNth(String from, String to) {
+    return '第$from–$to節';
+  }
+
+  @override
+  String get periodSourceCourse => '本課程自訂';
+
+  @override
+  String get periodSourceUser => '個人自訂';
+
+  @override
+  String get periodSourceSchool => '學校預設';
+
+  @override
+  String get periodSourceBuiltin => '內建';
+
+  @override
+  String get periodsTitle => '節次表';
+
+  @override
+  String periodsSource(String source) {
+    return '來源：$source';
+  }
+
+  @override
+  String periodsSummary(int n, String from, String to) {
+    return '共 $n 節，$from–$to';
+  }
+
+  @override
+  String periodEditorHint(int n) {
+    return '名稱可用數字或字母（例如 1–10、A–D），最多 $n 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（相連可以）。';
+  }
+
+  @override
+  String get periodLabel => '名稱';
+
+  @override
+  String get periodStart => '開始';
+
+  @override
+  String get periodEnd => '結束';
+
+  @override
+  String get periodAdd => '新增節次';
+
+  @override
+  String get periodRemove => '移除此節';
+
+  @override
+  String periodsMax(int n) {
+    return '最多 $n 節';
+  }
+
+  @override
+  String get periodsFromMine => '從我的節次表帶入';
+
+  @override
+  String get periodsFromSchool => '從學校預設帶入';
+
+  @override
+  String get periodsFromBuiltin => '從內建表帶入';
+
+  @override
+  String get periodsSaved => '已儲存節次表';
+
+  @override
+  String get coursePeriodsHint => '上課時間以節次記錄；修改節次表後，所有上課時間都會依新的節次時間顯示。';
+
+  @override
+  String get coursePeriodsCustomize => '自訂本課程節次';
+
+  @override
+  String get coursePeriodsEditTitle => '本課程節次表';
+
+  @override
+  String get coursePeriodsReset => '改回學校預設';
+
+  @override
+  String get coursePeriodsResetConfirm => '本課程將改用學校預設節次表，上課時間會依預設的節次時間顯示。';
+
+  @override
+  String get coursePeriodsResetRefused => '學校預設的節次比本課程的上課時間少。請先到「上課時間」調整，再改回學校預設。';
+
+  @override
+  String get coursePeriodsFitTitle => '有上課時間超出新的節次表';
+
+  @override
+  String coursePeriodsFitBody(int n) {
+    return '新的節次表只有 $n 節，儲存時會一併調整這些上課時間：';
+  }
+
+  @override
+  String coursePeriodsFitRemove(String meeting) {
+    return '$meeting：移除';
+  }
+
+  @override
+  String coursePeriodsFitTrim(String meeting, String to) {
+    return '$meeting：改到$to結束';
+  }
+
+  @override
+  String get coursePeriodsFitHint => '若不想這樣調整，請取消，先到「上課時間」修改後再儲存節次表。';
+
+  @override
+  String get coursePeriodsFitSave => '調整並儲存';
+
+  @override
+  String get myPeriodsTitle => '我的節次表';
+
+  @override
+  String get myPeriodsNote => '只會改變你自己課表的列（節次與時間），不會改變任何課程的上課時間；設定課程節次時也可以當作範本帶入。';
+
+  @override
+  String get myPeriodsCustomize => '自訂節次';
+
+  @override
+  String get myPeriodsReset => '改回學校預設';
+
+  @override
+  String get myPeriodsResetConfirm => '你的課表將改用學校預設節次表。';
+
+  @override
+  String get adminPeriods => '節次表';
+
+  @override
+  String get adminPeriodsTitle => '學校預設節次表';
+
+  @override
+  String get adminPeriodsHint => '沒有自訂節次表的課程與使用者都使用這份表；未設定時使用內建表（14 節，08:10–22:00）。';
+
+  @override
+  String get adminPeriodsEdit => '編輯節次表';
+
+  @override
+  String get adminPeriodsReset => '改回內建';
+
+  @override
+  String get adminPeriodsResetConfirm => '學校預設將改回內建節次表（14 節，08:10–22:00）。';
+
+  @override
+  String adminPeriodsUpdated(String at) {
+    return '最後更新：$at';
+  }
+
+  @override
+  String adminPeriodsConflict(int n) {
+    return '有 $n 門沿用學校預設的課程，上課時間超出新的節次表，因此沒有儲存。請保留足夠的節次，或請這些課程先調整上課時間或改用自己的節次表。';
+  }
+
+  @override
+  String get meetingFrom => '開始節次';
+
+  @override
+  String get meetingTo => '結束節次';
+
+  @override
+  String meetingSummary(String day, String periods, String times) {
+    return '$day $periods（$times）';
+  }
+
+  @override
+  String get timetableCourseOwnTimes => '這門課使用自己的節次時間，與你的節次表不同。';
+
+  @override
+  String get v_periods_validation_required => '至少需要一節';
+
+  @override
+  String get v_periods_validation_tooMany => '節次太多';
+
+  @override
+  String get v_periods_validation_labelRequired => '請輸入名稱';
+
+  @override
+  String get v_periods_validation_labelTooLong => '名稱太長';
+
+  @override
+  String get v_periods_validation_labelDuplicate => '名稱重複';
+
+  @override
+  String get v_periods_validation_timeFormat => '時間格式為 HH:MM';
+
+  @override
+  String get v_periods_validation_endBeforeStart => '結束時間需晚於開始時間';
+
+  @override
+  String get v_periods_validation_overlap => '與上一節重疊或順序錯誤';
+
+  @override
+  String get v_courses_validation_meetingPeriodRange => '節次超出本課程的節次表';
+
+  @override
+  String get v_courses_validation_meetingPeriodOrder => '結束節次不可早於開始節次';
+
+  @override
+  String get v_courses_validation_periodsMeetingOutOfRange => '有上課時間超出新的節次表，請先調整上課時間';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
