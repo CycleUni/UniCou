@@ -60,8 +60,11 @@ export async function findUserById(env: Env, id: string): Promise<UserRow | null
   return env.DB.prepare(`SELECT * FROM users WHERE id = ? AND deleted_at IS NULL`).bind(id).first<UserRow>();
 }
 
-/** S-AUTH-02 push preferences, one switch per PUSH_TRIGGERS category (D-18). Missing keys = on. */
-export const NOTIFY_PREF_KEYS = ['announcement', 'attendance_open', 'activity_open'] as const;
+/**
+ * S-AUTH-02 push preferences, one switch per push trigger (D-18: announcements and question opening; attendance
+ * never pushes). Missing keys = on; keys no longer listed (the old `attendance_open`) are dropped on read.
+ */
+export const NOTIFY_PREF_KEYS = ['announcement', 'activity_open'] as const;
 export type NotifyPrefs = Record<(typeof NOTIFY_PREF_KEYS)[number], boolean>;
 
 export function parseNotifyPrefs(raw: string | null): NotifyPrefs {

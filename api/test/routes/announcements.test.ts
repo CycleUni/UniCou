@@ -199,13 +199,13 @@ describe('push trigger (C-FBK-01, D-18)', () => {
     expect(q.sent).toEqual([]);
   });
 
-  it('opening attendance enqueues an attendance fanout', async () => {
+  it('opening attendance never enqueues a push (D-18)', async () => {
     const s = await setup();
     const q = capture();
     const res = await call('POST', `/courses/${s.cid}/attendance`, { headers: s.th, body: { mode: 'quick' }, env: q.env });
     expect(res.status).toBe(201);
-    const sheet = await res.json<{ id: string }>();
-    expect(q.sent).toEqual([{ v: 1, kind: 'fanout', event: 'attendance', course_id: s.cid, ref_id: sheet.id }]);
+    expect(await res.json()).toMatchObject({ status: 'open', show_on_home: true });
+    expect(q.sent).toEqual([]);
   });
 });
 

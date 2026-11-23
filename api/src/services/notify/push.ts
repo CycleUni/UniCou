@@ -4,22 +4,23 @@
  * Two message kinds on one queue:
  *  - `fanout` (one per event): the consumer resolves recipients — active students of a course visible to
  *    students, with a device token, whose push preference allows the event, minus users currently
- *    connected to the CourseLive DO for live events (activity / attendance open) — and enqueues …
+ *    connected to the CourseLive DO for live events (activity open) — and enqueues …
  *  - `deliver` (one per recipient, dedupe key `push:<event>:<ref>[:<run>]:<uid>`): sends to each of
  *    the user's device tokens, deleting tokens FCM reports as invalid.
  * Messages carry ids and display titles only: never answers, scores or device tokens (SDD §14.2).
  * Producers are best-effort: a failed enqueue never fails the write that triggered it.
+ * Attendance never sends push (D-18): students see an open sheet on Home (show_on_home) or inside the course.
  */
 import { z } from 'zod';
 import type { Env } from '../../env';
 import { log } from '../../lib/log';
 import { parseNotifyPrefs } from '../accounts/users';
 
-export const PUSH_EVENTS = ['announcement', 'attendance', 'activity'] as const;
+export const PUSH_EVENTS = ['announcement', 'activity'] as const;
 export type PushEvent = (typeof PUSH_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
-export const ONLINE_EXCLUDED: Record<PushEvent, boolean> = { announcement: false, attendance: true, activity: true };
+export const ONLINE_EXCLUDED: Record<PushEvent, boolean> = { announcement: false, activity: true };
 
 export const fanoutMessage = z.object({
   v: z.literal(1),
@@ -56,9 +57,9 @@ export function eventKey(m: Pick<FanoutMessage, 'event' | 'ref_id' | 'run'>): st
 
 /**
  * Push preference (S-AUTH-02): the user's `notify_prefs_json` as M5-B01 stores it — one switch per trigger
- * (`announcement`, `attendance_open`, `activity_open`); anything missing or unparsable means "enabled".
+ * (`announcement`, `activity_open`); anything missing or unparsable means "enabled".
  */
-const PREF_OF_EVENT = { announcement: 'announcement', attendance: 'attendance_open', activity: 'activity_open' } as const;
+const PREF_OF_EVENT = { announcement: 'announcement', activity: 'activity_open' } as const;
 
 export function pushAllowed(prefsJson: string | null | undefined, event: PushEvent): boolean {
   return parseNotifyPrefs(prefsJson ?? null)[PREF_OF_EVENT[event]];
@@ -71,7 +72,6 @@ export function pushRoute(event: PushEvent, courseId: string): string {
 
 const PREFIX: Record<PushEvent, Record<'zh-TW' | 'en', string>> = {
   announcement: { 'zh-TW': '新公告：', en: 'New announcement: ' },
-  attendance: { 'zh-TW': '點名開始：', en: 'Attendance open: ' },
   activity: { 'zh-TW': '題目開放作答：', en: 'Question open: ' },
 };
 
@@ -79,7 +79,7 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 
 /** Notification text + data payload. Course name and title only (SDD §14.2). */
 export function pushContent(m: DeliverMessage) {
-  const idKey = m.event === 'announcement' ? 'announcement_id' : m.event === 'attendance' ? 'attendance_id' : 'activity_id';
+  const idKey = m.event === 'announcement' ? 'announcement_id' : 'activity_id';
   return {
     title: clip(m.course_title, 80),
     body: clip(`${PREFIX[m.event][m.locale]}${m.ref_title}`, 150),

@@ -164,7 +164,8 @@ export const POLICY = {
   EXPORT_RETENTION_DAYS: 7,
   HOMEWORK_ZIP_MAX: 2 * GB,
   CSV_ENCODING: 'utf-8-bom',
-  PUSH_TRIGGERS: ['announcement.created', 'attendance.opened', 'activity.opened'],
+  /** D-18: attendance never pushes. */
+  PUSH_TRIGGERS: ['announcement.created', 'activity.opened'],
   /** FCM OAuth access token cache in KV `fcm-token` (SDD §12.1, §14.2: 50 minutes). */
   FCM_TOKEN_CACHE_TTL: 50 * MINUTE,
   PUSH_SEND_TIMEOUT: 10 * SECOND,

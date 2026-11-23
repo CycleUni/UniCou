@@ -3,7 +3,8 @@
  * (active memberships, undeleted courses, students only see visible courses — T-CRS-06), so every list
  * below is limited to courses the per-course endpoints would let the caller read. Each list comes from a
  * statement owned by its domain service; all of them run in one db.batch. `done` asks the CourseLive DO
- * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX).
+ * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not
+ * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
  */
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
@@ -117,7 +118,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
   const [sheets, acts, ann, unread, studentTodo, staffTodo] = await env.DB.batch([
-    openSheetsStmt(env, ids, POLICY.HOME_LIVE_MAX),
+    openSheetsStmt(env, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivitiesStmt(env, ids, POLICY.HOME_LIVE_MAX),
     latestAcrossStmt(env, ids, userId, N),
     unreadAcrossStmt(env, ids, userId),

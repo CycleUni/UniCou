@@ -871,6 +871,7 @@ erDiagram
 | opened_at, closes_at, closed_at | 伺服器時間；`closes_at = opened_at + (on_time+late) 分`（上限 `ATT_WINDOW_MAX`，同時是點名單的硬上限） |
 | close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝DO 端 rev ≥ 1 的紀錄筆數 |
 | schedule_id NULL | |
+| show_on_home INTEGER | 預設 1；0＝開放中不列入學生的 `GET /me/home`（學生要點開課程才看得到），staff 首頁不受影響；任何狀態皆可切換；由排程展開的點名單繼承排程的值（migration 0018，22.10） |
 | created_by, created_at, deleted_at | |
 
 索引：`ix_att_course (course_id, created_at DESC)`；`ix_att_due (scheduled_open_at) WHERE status='scheduled'`；`ux_att_open (course_id) WHERE status IN ('open','closing','flushing','flush_failed')`（同時只開一張，結算完成前不能開下一張，A-10）；`ix_att_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）。
@@ -891,7 +892,7 @@ erDiagram
 
 索引：`ix_ar_user (user_id, attendance_id)`（S-ATT-03）；`ix_ar_flag (attendance_id, gps_flag) WHERE gps_flag='out_of_range'`。
 
-**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
+**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
 
 #### 檔案、公告、作業
 
@@ -1079,8 +1080,9 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/courses/{cid}/attendance?cursor=` | S | R | — | T-ATT-06 |
-| POST | `/courses/{cid}/attendance` | S（mode, on_time_min, late_min, record_late, code_required, radius_m?（GPS，50～500，預設 100）, center?） | 30/min | `Idempotency-Key` 選填 | T-ATT-01～04 |
-| PATCH | `/attendance/{atid}` | S（title, on_time_min, late_min, record_late, code_required, radius_m；只在 `scheduled` 或尚未開放時；需 `rev`） | 30/min | 樂觀鎖 | T-ATT-01、T-ATT-04 |
+| POST | `/courses/{cid}/attendance` | S（mode, on_time_min, late_min, record_late, code_required, radius_m?（GPS，50～500，預設 100）, center?, show_on_home?（預設 true）） | 30/min | `Idempotency-Key` 選填 | T-ATT-01～04 |
+| GET | `/attendance/{atid}` | S；單張點名單（含 `show_on_home`、`rev`） | R | — | T-ATT-03（點名中面板讀取首頁開關） |
+| PATCH | `/attendance/{atid}` | S（title, on_time_min, late_min, record_late, code_required, radius_m；只在 `scheduled` 或尚未開放時；需 `rev`）；`show_on_home` 任何狀態皆可改（含開放中），只帶 `show_on_home` 時 `rev` 可省略 | 30/min | 樂觀鎖 | T-ATT-01、T-ATT-04、22.10 |
 | POST | `/attendance/{atid}/open` | S（GPS 模式需帶教師座標；可帶 radius_m 覆寫本張的半徑） | 30/min | 已 open 回 200 | T-ATT-03、T-ATT-04 |
 | POST | `/attendance/{atid}/close` | S；回 `{status, closed_at}` | 30/min | 已在 `closing` 以後回 200 與目前狀態 | T-ATT-03 |
 | DELETE | `/attendance/{atid}` | S | 30/min | — | T-ATT-09（單筆刪除） |
@@ -1089,7 +1091,7 @@ erDiagram
 | POST | `/attendance/{atid}/check-in` | M（body: lat?, lng?, accuracy_m?, code?, device_id） | 10/min per user；動態碼 DO fail:10/10分 | **必填** | S-ATT-01、S-ATT-02 |
 | GET | `/attendance/{atid}/code` | S | 30/min | — | 技術需求（A-04，動態點名碼投影） |
 | GET | `/courses/{cid}/attendance-schedules` | S | R | — | T-ATT-09 |
-| POST | `/courses/{cid}/attendance-schedules` | S | 10/min | — | T-ATT-09 |
+| POST | `/courses/{cid}/attendance-schedules` | S（…, show_on_home?（預設 true，展開的點名單繼承）） | 10/min | — | T-ATT-09 |
 | DELETE | `/attendance-schedules/{sid}` | S | 10/min | — | T-ATT-09 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
@@ -1815,7 +1817,7 @@ stateDiagram-v2
 | `EXPORT_RETENTION_DAYS` | 7 天 | 建議 |
 | `HOMEWORK_ZIP_MAX` | 2 GB / 包，超過分卷（v2） | 建議 |
 | `CSV_ENCODING` | UTF-8 含 BOM | 功能清單（GRD 規則） |
-| `PUSH_TRIGGERS` | 新公告、點名開放、題目開放（v1.1） | 功能清單 D-18 |
+| `PUSH_TRIGGERS` | 新公告、題目開放（v1.1）；點名不推播 | 功能清單 D-18 |
 | `AUDIT_RETENTION_DAYS` | 365 天 | 建議 |
 | `QUEUE_DEDUPE_TTL` | 7 天 | 建議 |
 | `CRON_BATCH_LIMIT` | 200 筆 / 次 | 建議（UniBooks 有上限概念） |
@@ -1891,7 +1893,7 @@ sequenceDiagram
 
 ### 14.2 推播（`PUSH_QUEUE` → FCM HTTP v1，v1.1 C-FBK-01）
 
-- 觸發（D-18）：新公告（T-FBK-01）、點名開放（T-ATT-03/04/09）、題目開放（T-LIVE-01）。題目與點名開放時，**已在線（WS 連線中）的使用者不推**，由 DO 提供在線名單排除。
+- 觸發（D-18，已決定）：新公告（T-FBK-01）、題目開放（T-LIVE-01）。**點名不推播**（手動開放、建立即開放、排程自動開放皆不推）；學生在首頁（點名單 `show_on_home`）或課程內看到點名。題目開放時，**已在線（WS 連線中）的使用者不推**，由 DO 提供在線名單排除。
 - consumer 以 Service Account 簽 JWT 換取 OAuth token（快取於 KV 50 分鐘），每則 FCM 請求一個 device token；`UNREGISTERED` / `INVALID_ARGUMENT` 時刪除該 token。
 - 推播內容不含答案、成績；只含課程名稱與標題，App 開啟後再以 API 取資料。
 - 使用者可於 `notify_prefs_json` 關閉各類推播（S-AUTH-02）。
@@ -2269,7 +2271,7 @@ job build-mobile (tag):
 | D-21 | 投影是否顯示姓名 | P1 | 預設不顯示，教師手動切換 | `activities.show_names` |
 | D-11 | 助教帳號格式 | P1 | v1.1；email 登入，不造 `ta_` 帳號 | 6.6、T-AUTH-02 端點 |
 | D-15 | 檔案格式與大小 | P1 | 圖片 jpg/png/webp/heic 10 MB；作業 100 MB；逾期禁止上傳 | 13.2、政策值表 |
-| D-18 | 推播觸發範圍 | P1 | v1.1：新公告、點名開放、題目開放（在線者不推） | 14.2 |
+| D-18 | 推播觸發範圍 | **P1（已決定）** | 新公告、題目開放；點名不推播（題目開放時在線者不推） | 14.2 |
 | D-19 | 學生歷史紀錄／免登入 | P1 | 歷史紀錄預設開；免登入作答不做 | `courses.student_history_enabled` |
 | D-20 | 快問快答與題型邊界 | P1 | 快問快答 v1.1；不計分問卷＝題組問答 | `activities.kind` |
 | D-06 | 多選計分 | P1 | 全對才給分；v1.1 可選獨立計分，不倒扣 | `settings_json.multi_scoring` |
@@ -2369,7 +2371,7 @@ job build-mobile (tag):
 ### 22.4 帳號、課程、名單（M5-B01～B03、B09）
 
 - **重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。
-- **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, attendance_open, activity_open}`（未設定為 true）。
+- **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open}`（未設定為 true）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
 - **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
 - **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
 - **複製題目**（T-CRS-07）上限 50 題，不複製附圖與詳解檔（檔案權限以課程為單位）。
@@ -2406,7 +2408,8 @@ job build-mobile (tag):
 
 - 公告表加 `rev`（樂觀鎖）；為未讀標記新增 `announcement_reads` 與 `GET /announcements/{nid}`、`PUT /announcements/{nid}/read`、`PUT /courses/{cid}/announcements/read`。
 - 裝置 token：`PUT|DELETE /me/push-tokens/{token}`；每人最多 10 個；同一 token 換帳號註冊時轉給新帳號。
-- 推播偏好讀 `users.notify_prefs_json`（22.4 的三個開關）。公告推播不做在線排除；點名與題目開放排除目前連在 CourseLive DO 的使用者。
+- 推播偏好讀 `users.notify_prefs_json`（22.4 的兩個開關）。公告推播不做在線排除；題目開放排除目前連在 CourseLive DO 的使用者。
+- 點名不推播（D-18 已決定）：開放點名（手動、建立即開放、排程）不入列 `PUSH_QUEUE`；推播事件只剩 `announcement`、`activity`，`data.type` 不會再出現 `attendance`。
 - 推播 `data.route` 只會是 `/courses/{cid}/announcements` 或 `/courses/{cid}/live`；App 只接受 `/courses/` 開頭、不含 `//`、`..` 或 scheme 的路由。未設定 `FCM_SERVICE_ACCOUNT` 時不推播；App 沒有 Firebase 設定檔時停用推播、其他功能照常。
 
 ### 22.9 待處理
@@ -2472,7 +2475,7 @@ job build-mobile (tag):
 ```
 
 - 課程範圍就是 `listMyCourses`（在籍、未刪除、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheetsStmt`、`openActivitiesStmt`、`studentTodoStmt`、`staffTodoStmt`、`latestAcrossStmt`、`unreadAcrossStmt`），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
-- `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
+- `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0018：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
 - `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
 

@@ -46,7 +46,6 @@ async function remember(env: Env, key: string): Promise<void> {
 
 const REF_TITLE: Record<PushEvent, string> = {
   announcement: `SELECT title FROM announcements WHERE id = ? AND course_id = ? AND deleted_at IS NULL`,
-  attendance: `SELECT title FROM attendance_sessions WHERE id = ? AND course_id = ? AND deleted_at IS NULL`,
   activity: `SELECT title FROM activities WHERE id = ? AND course_id = ? AND deleted_at IS NULL`,
 };
 

@@ -309,16 +309,16 @@ describe('fanout', () => {
     const { socket } = await connect(lc, online);
     socket?.send('hello', {});
     await socket?.next('snapshot');
-    const atid = crypto.randomUUID();
+    const aid = crypto.randomUUID();
     await env.DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, record_late, code_required, radius_m, status_changed_at, created_by, created_at)
-       VALUES (?, ?, 'Week 1', 'quick', 'scheduled', 3, 5, 1, 0, 100, ?, ?, ?)`,
+      `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, created_by, created_at, updated_at)
+       VALUES (?, ?, 'question', 'Q1', 'ready', 1, ?, 1, 1)`,
     )
-      .bind(atid, lc.cid, Date.now(), lc.teacher.id, Date.now())
+      .bind(aid, lc.cid, lc.teacher.id)
       .run();
-    const live = await fanoutRecipients(env, { v: 1, kind: 'fanout', event: 'attendance', course_id: lc.cid, ref_id: atid });
+    const live = await fanoutRecipients(env, { v: 1, kind: 'fanout', event: 'activity', course_id: lc.cid, ref_id: aid, run: 1 });
     expect(live.map((d) => d.user_id)).toEqual([offline.id]);
-    expect(live[0]?.dedupe_key).toBe(`push:attendance:${atid}:${offline.id}`);
+    expect(live[0]?.dedupe_key).toBe(`push:activity:${aid}:1:${offline.id}`);
     socket?.ws.close(1000);
   });
 
@@ -350,8 +350,9 @@ describe('helpers', () => {
     expect(pushAllowed('garbage', 'announcement')).toBe(true);
     expect(pushAllowed('{}', 'activity')).toBe(true);
     expect(pushAllowed('{"activity_open":false}', 'activity')).toBe(false);
-    expect(pushAllowed('{"attendance_open":false}', 'attendance')).toBe(false);
+    // The old attendance switch (D-18: attendance never pushes) no longer affects anything.
     expect(pushAllowed('{"attendance_open":false}', 'announcement')).toBe(true);
+    expect(pushAllowed('{"attendance_open":false}', 'activity')).toBe(true);
     expect(pushAllowed('{"announcement":false}', 'announcement')).toBe(false);
   });
 
