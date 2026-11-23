@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
@@ -95,7 +96,7 @@ class CourseListPage extends ConsumerWidget {
                 ? FilledButton(onPressed: () => context.go(Routes.joinCourse), child: Text(l10n.courseJoin))
                 : null,
           ),
-          data: (list) => _CourseCards(list),
+          data: (list) => CourseCardGrid(courses: list),
         ),
       ),
     );
@@ -108,15 +109,18 @@ String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
   return meetings.map((m) => '${l.weekdayFull(weekdayLabel(l, m.weekday))} ${meetingPeriods(l, m)}').join(' · ');
 }
 
-class _CourseCards extends StatelessWidget {
-  const _CourseCards(this.courses);
+/// Responsive grid of [CourseCard]s: one column on phones, more as the window widens.
+class CourseCardGrid extends StatelessWidget {
+  const CourseCardGrid({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false});
   final List<CourseSummary> courses;
+
+  /// Archived list: muted bands and the archive date instead of meeting times.
+  final bool archived;
 
   @override
   Widget build(BuildContext context) {
     final compact = WindowSize.of(context) == WindowSize.compact;
     return GridView.builder(
-      key: const ValueKey('course-cards'),
       padding: EdgeInsets.fromLTRB(compact ? 16 : 24, 16, compact ? 16 : 24, 96),
       gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
         maxCrossAxisExtent: 360,
@@ -126,7 +130,8 @@ class _CourseCards extends StatelessWidget {
         crossAxisSpacing: 16,
       ),
       itemCount: courses.length,
-      itemBuilder: (context, i) => CourseCard(course: courses[i]),
+      itemBuilder: (context, i) =>
+          CourseCard(key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'), course: courses[i]),
     );
   }
 }
@@ -146,8 +151,15 @@ class CourseCard extends StatelessWidget {
     final c = course;
     final meetings = courseMeetingsLine(l10n, c.meetings);
     final initial = c.title.trim().isEmpty ? '?' : c.title.trim().characters.first.toUpperCase();
+    final archived = c.isArchived;
+    final bandColors = archived
+        ? [colors.surfaceContainerHighest, colors.surfaceContainerHigh]
+        : [colors.primaryContainer, colors.tertiaryContainer];
+    final footIcon = archived ? Icons.archive_outlined : (meetings == null ? Icons.event_busy_outlined : Icons.schedule_outlined);
+    final footText = archived
+        ? l10n.courseArchivedOn(DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(c.archivedAt!)))
+        : (meetings ?? l10n.courseNoMeetings);
     return Card(
-      key: ValueKey('course-card-${c.id}'),
       margin: EdgeInsets.zero,
       clipBehavior: Clip.antiAlias,
       child: InkWell(
@@ -159,17 +171,13 @@ class CourseCard extends StatelessWidget {
               height: 56,
               padding: const EdgeInsets.symmetric(horizontal: 16),
               decoration: BoxDecoration(
-                gradient: LinearGradient(
-                  begin: Alignment.centerLeft,
-                  end: Alignment.centerRight,
-                  colors: [colors.primaryContainer, colors.tertiaryContainer],
-                ),
+                gradient: LinearGradient(begin: Alignment.centerLeft, end: Alignment.centerRight, colors: bandColors),
               ),
               child: Row(
                 children: [
                   CircleAvatar(
                     radius: 16,
-                    backgroundColor: colors.primary,
+                    backgroundColor: archived ? colors.outline : colors.primary,
                     foregroundColor: colors.onPrimary,
                     child: Text(
                       initial,
@@ -204,15 +212,11 @@ class CourseCard extends StatelessWidget {
                     const Spacer(),
                     Row(
                       children: [
-                        Icon(
-                          meetings == null ? Icons.event_busy_outlined : Icons.schedule_outlined,
-                          size: 16,
-                          color: scheme.onSurfaceVariant,
-                        ),
+                        Icon(footIcon, size: 16, color: scheme.onSurfaceVariant),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(
-                            meetings ?? l10n.courseNoMeetings,
+                            footText,
                             maxLines: 1,
                             overflow: TextOverflow.ellipsis,
                             style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
