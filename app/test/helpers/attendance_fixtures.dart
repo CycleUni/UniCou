@@ -25,7 +25,13 @@ Map<String, dynamic> liveSheet({
   'mine': ?mine,
 };
 
-Map<String, dynamic> sheetJson({String id = 'a1', String mode = 'quick', String status = 'closed', int? records = 30}) => {
+Map<String, dynamic> sheetJson({
+  String id = 'a1',
+  String mode = 'quick',
+  String status = 'closed',
+  int? records = 30,
+  bool showOnHome = true,
+}) => {
   'id': id,
   'course_id': 'c1',
   'title': '',
@@ -43,6 +49,7 @@ Map<String, dynamic> sheetJson({String id = 'a1', String mode = 'quick', String 
   'closed_at': null,
   'close_reason': null,
   'record_count': records,
+  'show_on_home': showOnHome,
   'rev': 0,
   'created_at': _now - 86400000,
 };
@@ -71,6 +78,7 @@ Routes attendanceRoutes({
   ...courseRoutes(detail: courseDetail(role: role)),
   ...liveTicketRoutes(),
   'GET /courses/c1/attendance': (o) async => json({'results': history, 'next_cursor': null}),
+  'GET /attendance/a1': (o) async => json(sheetJson(status: 'open')),
   'GET /attendance/a1/records': (o) async =>
       json({'results': records, 'next_cursor': null, 'phase': 'open', 'counts': null, 'source': 'live'}),
 };

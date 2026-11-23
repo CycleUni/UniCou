@@ -23,6 +23,7 @@ class AttendanceSheet {
     this.createdAt = 0,
     this.scheduledOpenAt,
     this.scheduleId,
+    this.showOnHome = true,
   });
 
   factory AttendanceSheet.fromJson(Map<String, dynamic> j) => AttendanceSheet(
@@ -44,6 +45,7 @@ class AttendanceSheet {
     createdAt: _int(j['created_at']),
     scheduledOpenAt: _intOrNull(j['scheduled_open_at']),
     scheduleId: j['schedule_id'] as String?,
+    showOnHome: j['show_on_home'] != false,
   );
 
   final String id;
@@ -70,6 +72,9 @@ class AttendanceSheet {
   /// When a scheduled sheet (T-ATT-09) opens by itself; null for sheets started by hand.
   final int? scheduledOpenAt;
   final String? scheduleId;
+
+  /// Listed on students' Home page while open (SDD §22.10); off = only inside the course.
+  final bool showOnHome;
 
   bool get isLive => const {'open', 'closing', 'flushing', 'flush_failed'}.contains(status);
 }
@@ -219,6 +224,7 @@ class AttendanceSchedule {
     this.nextOpenAt,
     this.createdAt = 0,
     this.createdSessions,
+    this.showOnHome = true,
   });
 
   factory AttendanceSchedule.fromJson(Map<String, dynamic> j) {
@@ -242,6 +248,7 @@ class AttendanceSchedule {
       nextOpenAt: _intOrNull(j['next_open_at']),
       createdAt: _int(j['created_at']),
       createdSessions: created is List ? created.length : null,
+      showOnHome: j['show_on_home'] != false,
     );
   }
 
@@ -264,6 +271,9 @@ class AttendanceSchedule {
   final int lateMin;
   final bool recordLate;
   final int? radiusM;
+
+  /// Inherited by every sheet the schedule creates (SDD §22.10).
+  final bool showOnHome;
 
   /// Sheet counts: not yet opened / opened (live or closed) / cancelled.
   final int scheduled;

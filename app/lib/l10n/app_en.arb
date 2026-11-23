@@ -601,7 +601,6 @@
   "profileSaved": "Profile saved",
   "notifyTitle": "Push notifications",
   "notifyAnnouncement": "Course announcements",
-  "notifyAttendanceOpen": "Attendance opens",
   "notifyActivityOpen": "Questions open",
   "tasManage": "Manage TAs",
   "tasTitle": "Teaching assistants",
@@ -1145,5 +1144,7 @@
   "homeRelYesterday": "Yesterday",
   "homeRelDays": "{n, plural, =1{1 day ago} other{{n} days ago}}",
   "homeMarkAllRead": "Mark all read",
-  "homeSectionCount": "{n} items"
+  "homeSectionCount": "{n} items",
+  "attShowOnHome": "Show on students' Home page",
+  "attShowOnHomeHint": "When off, students only see this attendance after opening the course"
 }

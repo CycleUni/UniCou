@@ -38,6 +38,7 @@ class AttendanceRepository {
     bool codeRequired = false,
     int? radiusM,
     GeoPoint? center,
+    bool showOnHome = true,
   }) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/attendance',
@@ -49,8 +50,20 @@ class AttendanceRepository {
         'code_required': codeRequired,
         'radius_m': ?radiusM,
         'center': ?center?.toJson(),
+        'show_on_home': showOnHome,
       },
     );
+    return AttendanceSheet.fromJson(res.data!);
+  });
+
+  Future<AttendanceSheet> get(String atid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/attendance/$atid');
+    return AttendanceSheet.fromJson(res.data!);
+  });
+
+  /// Whether students see the sheet on their Home page; works in any status, also while open (SDD §22.10).
+  Future<AttendanceSheet> setShowOnHome(String atid, bool value) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>('/attendance/$atid', data: {'show_on_home': value});
     return AttendanceSheet.fromJson(res.data!);
   });
 
@@ -143,6 +156,7 @@ class ScheduleInput {
     this.recordLate = true,
     this.radiusM,
     this.center,
+    this.showOnHome = true,
   });
 
   final String mode;
@@ -155,6 +169,7 @@ class ScheduleInput {
   final bool recordLate;
   final int? radiusM;
   final GeoPoint? center;
+  final bool showOnHome;
 
   /// The time zone is left to the backend default (Asia/Taipei, the deployment's only zone).
   Map<String, Object?> toJson() => {
@@ -168,6 +183,7 @@ class ScheduleInput {
     'record_late': recordLate,
     'radius_m': ?radiusM,
     'center': ?center?.toJson(),
+    'show_on_home': showOnHome,
   };
 }
 

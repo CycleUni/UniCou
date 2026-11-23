@@ -16,6 +16,7 @@ import 'attendance_repository.dart';
 import 'create_attendance_dialog.dart';
 import 'live_banner.dart';
 import 'records_list.dart';
+import 'show_on_home_switch.dart';
 
 /// T-ATT-02～08 staff console: the live sheet (countdown, counts, live roster, close, code) or, when none
 /// is open, "start attendance" plus the history of sheets.
@@ -151,6 +152,57 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
   Object? _error;
   Map<String, int>? _restCounts;
 
+  /// 「顯示在學生首頁」 of this sheet (SDD §22.10); null until read (the live snapshot does not carry it).
+  bool? _showOnHome;
+  bool _savingShowOnHome = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadShowOnHome();
+  }
+
+  @override
+  void didUpdateWidget(_LiveSheetPanel old) {
+    super.didUpdateWidget(old);
+    if (old.sheet.id != widget.sheet.id) {
+      _showOnHome = null;
+      _loadShowOnHome();
+    }
+  }
+
+  Future<void> _loadShowOnHome() async {
+    final id = widget.sheet.id;
+    try {
+      final sheet = await ref.read(attendanceRepositoryProvider).get(id);
+      if (mounted && widget.sheet.id == id) setState(() => _showOnHome = sheet.showOnHome);
+    } on Object {
+      // The switch just stays hidden; the rest of the panel works without it.
+    }
+  }
+
+  Future<void> _setShowOnHome(bool v) async {
+    final before = _showOnHome;
+    setState(() {
+      _showOnHome = v;
+      _savingShowOnHome = true;
+      _error = null;
+    });
+    try {
+      final sheet = await ref.read(attendanceRepositoryProvider).setShowOnHome(widget.sheet.id, v);
+      if (mounted) setState(() => _showOnHome = sheet.showOnHome);
+    } on Object catch (e) {
+      if (mounted) {
+        setState(() {
+          _showOnHome = before;
+          _error = e;
+        });
+      }
+    } finally {
+      if (mounted) setState(() => _savingShowOnHome = false);
+    }
+  }
+
   Future<void> _close() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.attClose, message: l10n.attCloseConfirm, confirmLabel: l10n.attClose)) return;
@@ -221,6 +273,8 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                     _CountChip(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor),
                   ],
                 ),
+                if (s.isOpen && _showOnHome != null)
+                  ShowOnHomeSwitch(value: _showOnHome!, onChanged: _savingShowOnHome ? null : _setShowOnHome),
                 const SizedBox(height: 12),
                 Wrap(
                   spacing: 8,

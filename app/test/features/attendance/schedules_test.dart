@@ -105,6 +105,7 @@ void main() {
       'on_time_min': 3,
       'late_min': 10,
       'record_late': true,
+      'show_on_home': true,
     });
     expect(find.text('已建立 18 張排程點名單'), findsOneWidget);
     expect(find.byKey(const ValueKey('schedule-sc1')), findsOneWidget);
@@ -144,9 +145,18 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('以你現在的位置作為每一次點名的中心點，請在上課地點建立。'), findsOneWidget);
     await onlyWeekday(tester, 3);
+    // 「顯示在學生首頁」 is on by default; unticked, every sheet of the schedule stays off students' Home page.
+    final showOnHome = find.byKey(const ValueKey('show-on-home'));
+    await tester.ensureVisible(showOnHome);
+    await tester.pumpAndSettle();
+    expect(find.text('關閉後，學生需點開課程才會看到這次點名'), findsOneWidget);
+    expect(tester.widget<SwitchListTile>(showOnHome).value, isTrue);
+    await tester.tap(showOnHome);
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-schedule')));
     await tester.pumpAndSettle();
     expect(api.location.calls, 1);
+    expect(body!['show_on_home'], isFalse);
     expect(body!['mode'], 'gps');
     expect(body!['weekdays'], [3]);
     expect(body!['radius_m'], 100);

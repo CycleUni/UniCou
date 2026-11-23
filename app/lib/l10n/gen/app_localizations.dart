@@ -3698,12 +3698,6 @@ abstract class AppLocalizations {
   /// **'課程公告'**
   String get notifyAnnouncement;
 
-  /// No description provided for @notifyAttendanceOpen.
-  ///
-  /// In zh, this message translates to:
-  /// **'點名開始'**
-  String get notifyAttendanceOpen;
-
   /// No description provided for @notifyActivityOpen.
   ///
   /// In zh, this message translates to:
@@ -6967,6 +6961,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{n} 項'**
   String homeSectionCount(int n);
+
+  /// No description provided for @attShowOnHome.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示在學生首頁'**
+  String get attShowOnHome;
+
+  /// No description provided for @attShowOnHomeHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉後，學生需點開課程才會看到這次點名'**
+  String get attShowOnHomeHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

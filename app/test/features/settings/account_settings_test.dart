@@ -18,7 +18,7 @@ Future<FakeResponse> Function(RequestOptions) patchMe(Map<String, dynamic> me, L
   return json(me);
 };
 
-const defaultPrefs = {'announcement': true, 'attendance_open': true, 'activity_open': true};
+const defaultPrefs = {'announcement': true, 'activity_open': true};
 
 Map<String, dynamic> studentMe({String? studentNo = 'B11001'}) => {
   ...meJson(role: 'student', name: '林同學', teacherStatus: 'none'),
@@ -80,7 +80,7 @@ void main() {
     final sent = <Map<String, dynamic>>[];
     final api = await signedInApi({'PATCH /me': patchMe(me, sent)}, me: me);
     final c = await bootApp(tester, api, location: '/me');
-    final tile = find.byKey(const ValueKey('notify-attendance_open'));
+    final tile = find.byKey(const ValueKey('notify-activity_open'));
     await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     expect(find.text('推播通知'), findsOneWidget);
@@ -88,11 +88,25 @@ void main() {
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(sent.single, {
-      'notify_prefs': {'attendance_open': false},
+      'notify_prefs': {'activity_open': false},
     });
     expect(tester.widget<SwitchListTile>(tile).value, isFalse);
     final prefs = (c.read(authStateProvider) as SignedIn).notifyPrefs;
-    expect([prefs.announcement, prefs.attendanceOpen, prefs.activityOpen], [true, false, true]);
+    expect([prefs.announcement, prefs.activityOpen], [true, false]);
+  });
+
+  testWidgets('notify prefs: only 新公告 and 題目開放; no attendance switch (D-18), old key tolerated', (tester) async {
+    final me = studentMe()..['notify_prefs'] = {'announcement': false, 'attendance_open': false, 'activity_open': true};
+    final api = await signedInApi({}, me: me);
+    final c = await bootApp(tester, api, location: '/me');
+    final tile = find.byKey(const ValueKey('notify-announcement'));
+    await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('notify-attendance_open')), findsNothing);
+    expect(find.byKey(const ValueKey('notify-activity_open')), findsOneWidget);
+    expect(find.text('點名開始'), findsNothing);
+    final prefs = (c.read(authStateProvider) as SignedIn).notifyPrefs;
+    expect([prefs.announcement, prefs.activityOpen], [false, true]);
   });
 
   testWidgets('notify prefs: a failed save puts the switch back and explains', (tester) async {
@@ -112,6 +126,6 @@ void main() {
     final api = await signedInApi({});
     final c = await bootApp(tester, api, location: '/me');
     final prefs = (c.read(authStateProvider) as SignedIn).notifyPrefs;
-    expect([prefs.announcement, prefs.attendanceOpen, prefs.activityOpen], [true, true, true]);
+    expect([prefs.announcement, prefs.activityOpen], [true, true]);
   });
 }

@@ -958,7 +958,6 @@
   "profileSaved": "已儲存個人資料",
   "notifyTitle": "推播通知",
   "notifyAnnouncement": "課程公告",
-  "notifyAttendanceOpen": "點名開始",
   "notifyActivityOpen": "題目開放作答",
   "tasManage": "管理助教",
   "tasTitle": "助教",
@@ -2386,5 +2385,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "attShowOnHome": "顯示在學生首頁",
+  "attShowOnHomeHint": "關閉後，學生需點開課程才會看到這次點名"
 }
