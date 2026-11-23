@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
@@ -61,6 +62,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(state: live),
+        if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
         Expanded(
           child: current == null
               ? (live.synced
@@ -707,4 +709,42 @@ class StudentActivityPage extends StatelessWidget {
     appBar: AppBar(title: Text(AppLocalizations.of(context).tabActivities)),
     body: StudentActivityView(courseId: courseId, activityId: activityId),
   );
+}
+
+/// "Attendance is open" prompt on the student's Live page: a sheet hidden from Home is otherwise easy to miss.
+class _CheckInPrompt extends StatelessWidget {
+  const _CheckInPrompt({required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final scheme = Theme.of(context).colorScheme;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Card(
+        key: const ValueKey('check-in-prompt'),
+        margin: EdgeInsets.zero,
+        color: scheme.secondaryContainer,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              Icon(Icons.how_to_reg_outlined, color: scheme.onSecondaryContainer),
+              const SizedBox(width: 12),
+              Expanded(
+                child: Text(l10n.liveCheckInPrompt, style: TextStyle(color: scheme.onSecondaryContainer)),
+              ),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const ValueKey('go-check-in'),
+                onPressed: () => context.go('/courses/$courseId/attendance'),
+                child: Text(l10n.liveGoCheckIn),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
 }

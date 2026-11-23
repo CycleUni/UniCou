@@ -1483,6 +1483,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveYourChoice => 'Your choice';
 
   @override
+  String get liveCheckInPrompt => 'Attendance is open and you haven\'t checked in';
+
+  @override
+  String get liveGoCheckIn => 'Check in';
+
+  @override
   String get liveNoneOpen => 'No question is live right now';
 
   @override

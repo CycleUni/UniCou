@@ -85,6 +85,19 @@ class LiveController extends Notifier<LiveState> {
     return (res.data!['protocols'] as List<dynamic>).cast<String>();
   });
 
+  /// The student's own check-in succeeded: no event carries it back, so fold it in here (the course
+  /// "attendance" dot and the Live prompt go away at once).
+  void recordMyCheckIn(String attendanceId, MyCheckIn mine) {
+    final cur = state.attendance[attendanceId];
+    if (cur == null) return;
+    state = state.copyWith(
+      attendance: {
+        ...state.attendance,
+        attendanceId: cur.copyWith(mine: mine),
+      },
+    );
+  }
+
   void _apply(LiveEnvelope e) => state = reduceLive(state, e).copyWith(offsetMs: _socket.clockOffsetMs);
 
   void _syncStatus() => state = state.copyWith(status: _socket.status.value, stop: _socket.stopReason);

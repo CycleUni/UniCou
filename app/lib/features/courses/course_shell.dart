@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/adaptive_scaffold.dart';
+import '../../core/realtime/live_controller.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -60,6 +61,8 @@ class CourseShell extends ConsumerWidget {
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
     final isStudent = role == CourseRole.student;
+    // Attendance may be hidden from Home (show_on_home): inside the course a student must still notice it.
+    final checkInDue = isStudent && ref.watch(liveProvider(courseId).select((s) => s.pendingCheckIn != null));
     final visible = [
       for (var i = 0; i < courseTabs.length; i++)
         if (!(isStudent && courseTabs[i].staffOnly)) i,
@@ -82,6 +85,7 @@ class CourseShell extends ConsumerWidget {
             icon: courseTabs[i].icon,
             label: courseTabs[i].label(l10n),
             badge: courseTabs[i].path == 'announcements' ? unread : null,
+            dot: courseTabs[i].path == 'attendance' && checkInDue,
           ),
       ],
       body: blocked ? EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly) : shell,

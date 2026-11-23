@@ -660,6 +660,8 @@
   "liveAnonymousRespondent": "匿名",
   "liveVotes": "{n} 票 · {pct}%",
   "liveYourChoice": "你的選擇",
+  "liveCheckInPrompt": "點名進行中，你還沒簽到",
+  "liveGoCheckIn": "前往簽到",
   "liveNoneOpen": "目前沒有作答中的題目",
   "liveEnded": "作答已結束",
   "liveAnonymousNotice": "匿名作答：教師看不到你的姓名",

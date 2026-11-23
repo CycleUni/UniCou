@@ -294,6 +294,14 @@ class LiveState {
     return attendance.values.isEmpty ? null : attendance.values.first;
   }
 
+  /// An open sheet this student has not signed yet: drives the course "attendance" dot and the Live prompt.
+  LiveAttendance? get pendingCheckIn {
+    for (final a in attendance.values) {
+      if (a.isOpen && !(a.mine?.checkedIn ?? false)) return a;
+    }
+    return null;
+  }
+
   LiveState copyWith({
     LiveStatus? status,
     bool? degraded,

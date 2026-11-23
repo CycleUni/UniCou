@@ -63,7 +63,7 @@ class CheckInPage extends ConsumerWidget {
                         ),
                       )
                     : const Center(child: CircularProgressIndicator()))
-              : _CheckInCard(key: ValueKey('checkin-${sheet.id}'), sheet: sheet, offsetMs: live.offsetMs),
+              : _CheckInCard(key: ValueKey('checkin-${sheet.id}'), courseId: courseId, sheet: sheet, offsetMs: live.offsetMs),
         ),
         if (sheet != null)
           Padding(
@@ -83,7 +83,8 @@ class CheckInPage extends ConsumerWidget {
 }
 
 class _CheckInCard extends ConsumerStatefulWidget {
-  const _CheckInCard({super.key, required this.sheet, required this.offsetMs});
+  const _CheckInCard({super.key, required this.courseId, required this.sheet, required this.offsetMs});
+  final String courseId;
   final LiveAttendance sheet;
   final int offsetMs;
 
@@ -146,6 +147,9 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
             _key = null;
             _position = null;
           });
+          ref
+              .read(liveProvider(widget.courseId).notifier)
+              .recordMyCheckIn(s.id, MyCheckIn(status: r.status, checkedInAt: r.checkedInAt, gpsFlag: r.gpsFlag));
           return;
         } on AppError catch (e) {
           final transient = e.isUnavailable || (e.status ?? 0) >= 500;

@@ -1481,6 +1481,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveYourChoice => '你的選擇';
 
   @override
+  String get liveCheckInPrompt => '點名進行中，你還沒簽到';
+
+  @override
+  String get liveGoCheckIn => '前往簽到';
+
+  @override
   String get liveNoneOpen => '目前沒有作答中的題目';
 
   @override

@@ -2882,6 +2882,18 @@ abstract class AppLocalizations {
   /// **'你的選擇'**
   String get liveYourChoice;
 
+  /// No description provided for @liveCheckInPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名進行中，你還沒簽到'**
+  String get liveCheckInPrompt;
+
+  /// No description provided for @liveGoCheckIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往簽到'**
+  String get liveGoCheckIn;
+
   /// No description provided for @liveNoneOpen.
   ///
   /// In zh, this message translates to:

@@ -3,7 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'breakpoints.dart';
 
 class AdaptiveDestination {
-  const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge});
+  const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge, this.dot = false});
 
   final IconData icon;
   final IconData? selectedIcon;
@@ -12,12 +12,15 @@ class AdaptiveDestination {
   /// Count badge on the icon (e.g. unread announcements); null or 0 = none.
   final int? badge;
 
+  /// A plain dot without a number (e.g. attendance open and not signed yet); a count badge wins.
+  final bool dot;
+
   Widget get iconWidget => _badged(icon);
   Widget get selectedIconWidget => _badged(selectedIcon ?? icon);
 
   Widget _badged(IconData i) {
     final n = badge ?? 0;
-    if (n <= 0) return Icon(i);
+    if (n <= 0) return dot ? Badge(key: ValueKey('nav-dot-$label'), child: Icon(i)) : Icon(i);
     return Badge(key: ValueKey('nav-badge-$label'), label: Text(n > 99 ? '99+' : '$n'), child: Icon(i));
   }
 }

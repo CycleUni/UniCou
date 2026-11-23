@@ -465,6 +465,8 @@
   "liveAnonymousRespondent": "Anonymous",
   "liveVotes": "{n} · {pct}%",
   "liveYourChoice": "Your choice",
+  "liveCheckInPrompt": "Attendance is open and you haven't checked in",
+  "liveGoCheckIn": "Check in",
   "liveNoneOpen": "No question is live right now",
   "liveEnded": "Answering has ended",
   "liveAnonymousNotice": "Anonymous: staff can't see your name",
