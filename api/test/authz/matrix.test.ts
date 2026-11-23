@@ -8,6 +8,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { uuidv7 } from '../../src/lib/ids';
+import { BUILTIN_PERIODS } from '../../src/lib/policy';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { previewImport } from '../../src/services/roster/roster';
 import { openAttendance } from '../../src/services/attendance/attendance';
@@ -77,12 +78,15 @@ const ownerOnly = { ...staff, ta: 403 } as const;
 const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
 
 const PW = 'matrix password 1';
+/** Same length as the built-in table, so a school / course change never conflicts with matrix meetings. */
+const PERIODS = BUILTIN_PERIODS.map((p) => ({ ...p }));
 
 export const ROUTES: Row[] = [
   // system
   { method: 'GET', path: '/api/v1/health', expect: 'pub' },
   { method: 'GET', path: '/api/v1/config', expect: 'pub' },
   { method: 'GET', path: '/api/v1/error-codes', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/periods', expect: 'pub' },
   // auth (public flows: covered by test/routes/auth*.test.ts)
   { method: 'POST', path: '/api/v1/auth/register', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/verify-email', expect: 'pub' },
@@ -104,6 +108,9 @@ export const ROUTES: Row[] = [
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
+  // personal class-period table (SDD §22.10)
+  { method: 'PUT', path: '/api/v1/me/periods', expect: authed, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/me/periods', expect: authed },
   // push device tokens (M5-B10)
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
@@ -119,8 +126,10 @@ export const ROUTES: Row[] = [
     method: 'PUT',
     path: '/api/v1/courses/:cid/meetings',
     expect: staff,
-    body: () => ({ meetings: [{ weekday: 1, start_time: '09:00', end_time: '10:00', location: 'R1' }] }),
+    body: () => ({ meetings: [{ weekday: 1, period_from: 0, period_to: 1, location: 'R1' }] }),
   },
+  { method: 'PUT', path: '/api/v1/courses/:cid/periods', expect: staff, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/periods', expect: staff },
   { method: 'DELETE', path: '/api/v1/courses/:cid/join-code', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/folders', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },
@@ -319,6 +328,10 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  // school default class-period table (SDD §22.10)
+  { method: 'GET', path: '/api/v1/admin/settings/periods', expect: adminOnly },
+  { method: 'PUT', path: '/api/v1/admin/settings/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/admin/settings/periods', expect: adminOnly },
 ];
 
 let pwCache: Promise<{ hash: string; params: string }> | undefined;

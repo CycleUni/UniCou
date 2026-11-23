@@ -76,6 +76,9 @@ export const POLICY = {
   ROSTER_MAX: 500,
   /** Weekly meeting times per course (timetable, SDD §22.10; 建議). */
   COURSE_MEETINGS_MAX: 14,
+  /** Class-period tables (school / course / personal, SDD §22.10): periods per table, label length in characters. */
+  PERIODS_MAX: 20,
+  PERIOD_LABEL_MAX: 8,
   /** GET /me/home: entries per list (todo, announcements) / live entries / courses asked for `done` (建議). */
   HOME_LIST_MAX: 10,
   HOME_LIVE_MAX: 20,
@@ -174,6 +177,28 @@ export const POLICY = {
   EMAIL_SEND_TIMEOUT: 10 * SECOND,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 
+/**
+ * Built-in class-period table (SDD §12.5, §22.10): used when neither the course / user nor the school
+ * (platform_settings `school.periods`) sets one. A common Taiwan university schedule, Asia/Taipei wall clock.
+ * Migration 0017 maps the old free-time meetings onto this table, so keep the two in step.
+ */
+export const BUILTIN_PERIODS: readonly { label: string; start_time: string; end_time: string }[] = [
+  ['08:10', '09:00'],
+  ['09:10', '10:00'],
+  ['10:20', '11:10'],
+  ['11:20', '12:10'],
+  ['12:20', '13:10'],
+  ['13:20', '14:10'],
+  ['14:20', '15:10'],
+  ['15:30', '16:20'],
+  ['16:30', '17:20'],
+  ['17:30', '18:20'],
+  ['18:25', '19:15'],
+  ['19:20', '20:10'],
+  ['20:15', '21:05'],
+  ['21:10', '22:00'],
+].map(([start_time = '', end_time = ''], i) => ({ label: String(i + 1), start_time, end_time }));
+
 export type PolicyKey = keyof typeof POLICY;
 
 /** Policy values the client needs for display/validation; served by GET /api/v1/config. */
@@ -184,6 +209,8 @@ export const PUBLIC_POLICY = {
   OPTIONS_MAX: POLICY.OPTIONS_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
+  PERIODS_MAX: POLICY.PERIODS_MAX,
+  PERIOD_LABEL_MAX: POLICY.PERIOD_LABEL_MAX,
   JOIN_CODE_LENGTH: POLICY.JOIN_CODE_LENGTH,
   ATT_ON_TIME_MIN_DEFAULT: POLICY.ATT_ON_TIME_MIN_DEFAULT,
   ATT_LATE_MIN_DEFAULT: POLICY.ATT_LATE_MIN_DEFAULT,

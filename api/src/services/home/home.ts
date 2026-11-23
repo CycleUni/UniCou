@@ -37,6 +37,11 @@ export interface HomeToday {
   course_id: string;
   course_title: string;
   meeting_id: string;
+  period_from: number;
+  period_to: number;
+  from_label: string;
+  to_label: string;
+  /** Derived from the course's effective period table (Asia/Taipei `HH:MM`). */
   start_time: string;
   end_time: string;
   location: string | null;
@@ -91,6 +96,10 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
           course_id: c.id,
           course_title: c.title,
           meeting_id: m.id,
+          period_from: m.period_from,
+          period_to: m.period_to,
+          from_label: m.from_label,
+          to_label: m.to_label,
           start_time: m.start_time,
           end_time: m.end_time,
           location: m.location,
