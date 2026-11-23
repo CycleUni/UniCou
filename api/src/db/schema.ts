@@ -35,6 +35,8 @@ export const users = sqliteTable(
       .notNull()
       .default('zh-TW'),
     notifyPrefsJson: text('notify_prefs_json'),
+    /** Personal class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
+    periodsJson: text('periods_json'),
     ...timestamps,
   },
   (t) => [index('ix_users_role').on(t.role, t.createdAt)],
@@ -90,6 +92,8 @@ export const courses = sqliteTable('courses', {
   studentHistoryEnabled: integer('student_history_enabled', { mode: 'boolean' }).notNull().default(true),
   settingsJson: text('settings_json'),
   statsRev: integer('stats_rev').notNull().default(0),
+  /** Course class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
+  periodsJson: text('periods_json'),
   rev: integer('rev').notNull().default(0),
   ...timestamps,
 });
@@ -177,7 +181,7 @@ export const folders = sqliteTable('folders', {
   deletedAt: integer('deleted_at'),
 });
 
-/** Weekly meeting times (timetable, SDD §22.10): Asia/Taipei wall clock, weekday 0 = Sunday. */
+/** Weekly meetings (timetable, SDD §22.10) as class-period ranges; weekday 0 = Sunday. */
 export const courseMeetings = sqliteTable(
   'course_meetings',
   {
@@ -186,14 +190,23 @@ export const courseMeetings = sqliteTable(
       .notNull()
       .references(() => courses.id),
     weekday: integer('weekday').notNull(),
-    startTime: text('start_time').notNull(),
-    endTime: text('end_time').notNull(),
+    /** 0-based inclusive indices into the course's effective period table (migration 0017). */
+    periodFrom: integer('period_from').notNull(),
+    periodTo: integer('period_to').notNull(),
     location: text('location'),
     sort: integer('sort').notNull().default(0),
     createdAt: integer('created_at').notNull(),
   },
-  (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.startTime)],
+  (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.periodFrom)],
 );
+
+/** Deployment-wide settings set by platform admins (migration 0017); key `school.periods` = school period table. */
+export const platformSettings = sqliteTable('platform_settings', {
+  key: text('key').primaryKey(),
+  valueJson: text('value_json').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBy: text('updated_by'),
+});
 
 // ── 稽核與佇列 ──────────────────────────────────────────
 export const auditEvents = sqliteTable('audit_events', {
@@ -629,6 +642,7 @@ export const allTables = {
   groupMembers,
   folders,
   courseMeetings,
+  platformSettings,
   auditEvents,
   queueDedupe,
   classSessions,

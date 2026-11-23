@@ -1,6 +1,7 @@
 import { z } from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
+import { periodTable } from './periods';
 
 const title = z.string().trim().min(1, 'courses.validation.titleRequired').max(100, 'courses.validation.titleTooLong');
 const semester = z.string().trim().max(20, 'courses.validation.semesterTooLong');
@@ -55,8 +56,16 @@ export const copyActivitiesBody = z.object({
   folder_id: uuid.nullable().optional(),
 });
 
-/** Timetable (SDD §22.10): Asia/Taipei wall-clock `HH:MM`, weekday 0 = Sunday … 6 = Saturday. */
-const hhmm = z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/, 'courses.validation.meetingTimeFormat');
+/**
+ * Timetable (SDD §22.10): meetings are class-period ranges, weekday 0 = Sunday … 6 = Saturday;
+ * `period_from`／`period_to` are 0-based inclusive indices into the course's effective period table.
+ * Indices beyond that table are rejected by the service (it knows the table).
+ */
+const periodIndex = z
+  .number('courses.validation.meetingPeriodRange')
+  .int('courses.validation.meetingPeriodRange')
+  .min(0, 'courses.validation.meetingPeriodRange')
+  .max(POLICY.PERIODS_MAX - 1, 'courses.validation.meetingPeriodRange');
 const meeting = z
   .object({
     weekday: z
@@ -64,8 +73,8 @@ const meeting = z
       .int('courses.validation.meetingWeekday')
       .min(0, 'courses.validation.meetingWeekday')
       .max(6, 'courses.validation.meetingWeekday'),
-    start_time: hhmm,
-    end_time: hhmm,
+    period_from: periodIndex,
+    period_to: periodIndex,
     location: z
       .string()
       .trim()
@@ -74,22 +83,26 @@ const meeting = z
       .optional()
       .transform((l) => (l === undefined || l === null || l === '' ? null : l)),
   })
-  .refine((m) => m.end_time > m.start_time, { message: 'courses.validation.meetingEndBeforeStart', path: ['end_time'] });
+  .refine((m) => m.period_to >= m.period_from, { message: 'courses.validation.meetingPeriodOrder', path: ['period_to'] });
 
-export const putMeetingsBody = z.object({
-  meetings: z
-    .array(meeting)
-    .max(POLICY.COURSE_MEETINGS_MAX, 'courses.validation.meetingsTooMany')
-    .superRefine((list, ctx) => {
-      // Same weekday: [start, end) intervals may touch (10:00–12:00 then 12:00–13:00) but not overlap.
-      for (let i = 0; i < list.length; i++)
-        for (let j = 0; j < i; j++) {
-          const a = list[i];
-          const b = list[j];
-          if (a && b && a.weekday === b.weekday && a.start_time < b.end_time && b.start_time < a.end_time) {
-            ctx.addIssue({ code: 'custom', message: 'courses.validation.meetingsOverlap', path: [i] });
-            return;
-          }
+export const meetingsList = z
+  .array(meeting)
+  .max(POLICY.COURSE_MEETINGS_MAX, 'courses.validation.meetingsTooMany')
+  .superRefine((list, ctx) => {
+    // Same weekday: inclusive period ranges may not share a period (1–2 then 3–4 is fine).
+    for (let i = 0; i < list.length; i++)
+      for (let j = 0; j < i; j++) {
+        const a = list[i];
+        const b = list[j];
+        if (a && b && a.weekday === b.weekday && a.period_from <= b.period_to && b.period_from <= a.period_to) {
+          ctx.addIssue({ code: 'custom', message: 'courses.validation.meetingsOverlap', path: [i] });
+          return;
         }
-    }),
-});
+      }
+  });
+export type MeetingInput = z.output<typeof meeting>;
+
+export const putMeetingsBody = z.object({ meetings: meetingsList });
+
+/** PUT /courses/{cid}/periods: the course's own table, optionally with replacement meetings (validated against it). */
+export const putCoursePeriodsBody = z.object({ periods: periodTable, meetings: meetingsList.optional() });

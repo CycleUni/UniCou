@@ -1,5 +1,5 @@
 /**
- * System routes (SDD §9.2 系統): /health, /config, /error-codes.
+ * System routes (SDD §9.2 系統): /health, /config, /error-codes, /periods.
  * /config and /error-codes are viewer-independent and edge-cached (SDD §12.2); the cache key embeds the
  * deployment version, so a deploy never serves a previous version's config. (Cache API is a no-op on
  * *.workers.dev hosts, so in the W phase these are simply computed per request.)
@@ -9,6 +9,7 @@ import type { AppEnv, Env } from '../env';
 import { edgeCached } from '../lib/edgeCache';
 import { ERROR_CODES } from '../lib/errors';
 import { PUBLIC_POLICY } from '../lib/policy';
+import { readSchoolPeriods, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 
 export const API_VERSION = 'v1';
 
@@ -43,6 +44,9 @@ export function configDocument(env: Env) {
 
 const deployKey = (env: Env) => `${env.ENVIRONMENT}/${env.CF_VERSION_METADATA.id}`;
 
+/** Shorter than PUBLIC_CACHE_CONTROL: an admin change should reach clients within a minute. */
+const PERIODS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
+
 export const systemRoutes = new Hono<AppEnv>()
   .get('/health', async (c) => {
     const [d1, kv] = await Promise.all([check(() => c.env.DB.prepare('SELECT 1').first()), check(() => c.env.KV.get('health:probe'))]);
@@ -51,4 +55,14 @@ export const systemRoutes = new Hono<AppEnv>()
     return c.json({ status: ok ? 'ok' : 'degraded', checks: { d1, kv }, version: c.env.CF_VERSION_METADATA.id }, ok ? 200 : 503);
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
-  .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())));
+  .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))
+  // School default period table, or the built-in one (SDD §22.10). Public: the App needs it before sign-in.
+  // Not part of /config, which is cached per deployment; this key embeds the school table's KV version.
+  .get('/periods', async (c) =>
+    edgeCached(
+      c,
+      `periods/${deployKey(c.env)}/${await schoolPeriodsRev(c.env)}`,
+      async () => Response.json(schoolLevel(await readSchoolPeriods(c.env))),
+      PERIODS_CACHE_CONTROL,
+    ),
+  );

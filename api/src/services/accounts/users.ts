@@ -1,6 +1,7 @@
 /** User lookups shared by auth middleware and account services. */
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
+import { parsePeriods, type Period, readSchoolPeriods, resolvePeriods } from '../periods/periods';
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
@@ -42,6 +43,7 @@ export interface UserRow {
   activated_at: number | null;
   locale: 'zh-TW' | 'en';
   notify_prefs_json: string | null;
+  periods_json: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -75,8 +77,11 @@ export function parseNotifyPrefs(raw: string | null): NotifyPrefs {
   return Object.fromEntries(NOTIFY_PREF_KEYS.map((k) => [k, stored[k] !== false])) as NotifyPrefs;
 }
 
-/** Public profile shape (GET /me, login responses). */
-export function toMe(u: UserRow) {
+/**
+ * Public profile shape (GET /me, PATCH /me, login responses). `periods` is the user's effective class-period
+ * table (personal → school → built-in, SDD §22.10); `school` is the school table (readSchoolPeriods).
+ */
+export function toMe(u: UserRow, school: Period[] | null) {
   return {
     id: u.id,
     email: u.email,
@@ -87,5 +92,10 @@ export function toMe(u: UserRow) {
     default_student_no: u.default_student_no,
     email_verified: u.email_verified_at !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
+    periods: resolvePeriods(parsePeriods(u.periods_json), 'user', school),
   };
+}
+
+export async function loadMe(env: Env, u: UserRow) {
+  return toMe(u, await readSchoolPeriods(env));
 }

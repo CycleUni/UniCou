@@ -10,7 +10,17 @@ import { answer, checkIn, clock, createQuestion, liveCourse, openSheet, opt, pla
 interface Home {
   server_now: number;
   live: { course_id: string; course_title: string; kind: string; id: string; title: string; phase: string; role: string; done: boolean }[];
-  today: { course_id: string; meeting_id: string; start_time: string; end_time: string; location: string | null }[];
+  today: {
+    course_id: string;
+    meeting_id: string;
+    period_from: number;
+    period_to: number;
+    from_label: string;
+    to_label: string;
+    start_time: string;
+    end_time: string;
+    location: string | null;
+  }[];
   todo: Record<string, unknown>[];
   announcements: { id: string; title: string; is_read: boolean; course_id: string }[];
   unread_count: number;
@@ -78,20 +88,23 @@ describe('GET /me/home', () => {
     await call('PUT', `/courses/${c1}/meetings`, {
       body: {
         meetings: [
-          { weekday: wd, start_time: '13:00', end_time: '15:00', location: 'P1' },
-          { weekday: (wd + 1) % 7, start_time: '08:00', end_time: '09:00' },
+          { weekday: wd, period_from: 5, period_to: 6, location: 'P1' },
+          { weekday: (wd + 1) % 7, period_from: 0, period_to: 0 },
         ],
       },
       headers: oh,
     });
     await call('PUT', `/courses/${c2}/meetings`, {
-      body: { meetings: [{ weekday: wd, start_time: '09:10', end_time: '10:00' }] },
+      body: { meetings: [{ weekday: wd, period_from: 1, period_to: 1 }] },
       headers: oh,
     });
     const h = await home(student);
-    expect(h.today.map((t) => [t.course_id, t.start_time, t.end_time, t.location])).toEqual([
-      [c2, '09:10', '10:00', null],
-      [c1, '13:00', '15:00', 'P1'],
+    // Built-in table: period 2 = 09:10–10:00, periods 6–7 = 13:20–15:10.
+    expect(
+      h.today.map((t) => [t.course_id, t.period_from, t.period_to, t.from_label, t.to_label, t.start_time, t.end_time, t.location]),
+    ).toEqual([
+      [c2, 1, 1, '2', '2', '09:10', '10:00', null],
+      [c1, 5, 6, '6', '7', '13:20', '15:10', 'P1'],
     ]);
     expect(h.today[0]).toMatchObject({ course_title: 'Algebra', meeting_id: expect.any(String) });
   });

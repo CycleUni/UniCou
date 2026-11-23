@@ -713,6 +713,7 @@ erDiagram
 | activated_at | INTEGER | NULL |
 | locale | TEXT | `zh-TW` / `en`（C-AUTH-05） |
 | notify_prefs_json | TEXT | 推播偏好（S-AUTH-02，v1.1） |
+| periods_json | TEXT | NULL；個人節次表（JSON `[{label, start_time, end_time}]`，migration 0017，22.10）。只用於使用者自己的課表顯示與複製到課程的範本，不改變任何課程的時間 |
 | created_at, updated_at, deleted_at | INTEGER | |
 
 索引：`ux_users_email (email) WHERE deleted_at IS NULL`；`ix_users_role (role, created_at)`（admin 列表）。
@@ -739,6 +740,7 @@ erDiagram
 | visible_to_students | INTEGER | 預設 1（T-CRS-06） |
 | student_history_enabled | INTEGER | 預設 1（T-CRS-08，D-19） |
 | settings_json | TEXT | 其他非索引設定（例如投影預設不顯示姓名 D-21） |
+| periods_json | TEXT | NULL＝沿用學校預設→內建；課程自己的節次表（JSON `[{label, start_time, end_time}]`，migration 0017，22.10） |
 | stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
 | rev | INTEGER | 樂觀並發（與 `stats_rev` 無關，`stats_rev` 遞增不檢查 `rev`） |
 | created_at, updated_at, deleted_at | INTEGER | 刪除＝軟刪除（T-CRS-05） |
@@ -760,7 +762,9 @@ erDiagram
 索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL`。
 約束：每課程恰一個 owner：`ux_cm_owner (course_id) WHERE course_role='owner'`。
 
-**course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`start_time`、`end_time`（`TEXT HH:MM`，`Asia/Taipei` 牆上時間，與 `attendance_schedules` 相同慣例；`CHECK (end_time > start_time)`）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, start_time)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天時段不可重疊（相接可以），由 zod 檢查。
+**course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`period_from`、`period_to`（`INTEGER CHECK BETWEEN 0 AND 19`，`CHECK (period_to >= period_from)`；課程「有效節次表」的 0 起算索引，含頭含尾）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, period_from)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天節次範圍不可重疊（相鄰可以），由 zod 檢查；索引不可超出課程有效節次表，由 service 檢查。**不存時間**：`start_time`／`end_time` 一律由節次表推導（migration 0017 移除舊欄位，舊資料換算見 22.10）。
+
+**platform_settings**（migration 0017）：`key TEXT PK`、`value_json TEXT NOT NULL`、`updated_at`、`updated_by`（users.id，NULL 可）。目前只有 `school.periods`＝學校預設節次表（平台管理員設定，22.10）。
 
 **roster_imports**（T-ROS-02/05 預覽暫存）：`id PK`、`course_id`、`created_by`、`rows_json`（解析後列，≤ 政策值上限）、`summary_json`（新建／既有／錯誤筆數）、`status CHECK IN ('preview','committed','expired')`、`expires_at`、`created_at`。
 
@@ -967,6 +971,7 @@ erDiagram
 | GET | `/health` | pub | R | — | 技術需求 |
 | GET | `/config` | pub | R（Edge 快取） | — | 技術需求（Turnstile site key、min_app_version、`web_auth_mode`、政策值子集） |
 | GET | `/error-codes` | pub | R（Edge 快取） | — | 技術需求（前端翻譯對照檢查） |
+| GET | `/periods` | pub | R（Edge 快取，鍵含 `school-periods` 版本；`public, max-age=60`） | — | 學校預設節次表，未設定時為內建表（22.10） |
 | POST／GET | `/_smoke/cookie`、`/_smoke/echo`、`/auth/_smoke/echo` | pub（只在 `SMOKE_ENABLED=1`，否則 404） | 10/min | — | 技術需求（6.8.3 same-site 驗證；設定與正式相同屬性的測試 cookie 並回報收到哪些 cookie 與 `Sec-Fetch-Site`） |
 
 #### 帳號（AUTH）
@@ -987,6 +992,8 @@ erDiagram
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
 | GET | `/me/home` | auth | R；120/min | — | 首頁摘要（22.10） |
+| PUT | `/me/periods` | auth（body `{periods}`） | 30/min | 天然冪等（PUT 覆蓋） | 個人節次表（22.10） |
+| DELETE | `/me/periods` | auth | 30/min | 天然冪等 | 清除個人節次表，回落學校預設→內建（22.10） |
 | PUT | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等（PUT） | C-FBK-01 |
 | DELETE | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等 | C-FBK-01 |
 
@@ -994,10 +1001,12 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses` | auth | R | — | S-CRS-02（每列含 `meetings`，22.10） |
+| GET | `/courses` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10） |
 | POST | `/courses` | T | 30/min | — | T-CRS-01 |
-| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `meetings`，22.10） |
-| PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
+| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10） |
+| PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，節次範圍，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
+| PUT | `/courses/{cid}/periods` | S（body `{periods, meetings?}`） | 60/min | 天然冪等（PUT 覆蓋） | 課程節次表（22.10） |
+| DELETE | `/courses/{cid}/periods` | S | 60/min | 天然冪等 | 清除課程節次表，回落學校預設→內建（22.10） |
 | PATCH | `/courses/{cid}` | S（需 `rev`） | 60/min | 樂觀鎖 | T-CRS-02、T-CRS-06、T-CRS-08 |
 | DELETE | `/courses/{cid}` | O＋近期登入 | 10/min | — | T-CRS-05 |
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
@@ -1121,6 +1130,9 @@ erDiagram
 | GET | `/admin/users?q=&role=&cursor=` | A | R | — | C-AUTH-03 |
 | PATCH | `/admin/users/{uid}` | A＋近期登入（role、teacher_status、is_banned、is_active） | 30/min | 樂觀鎖 | T-AUTH-01（教師開通）、C-AUTH-03 |
 | GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
+| GET | `/admin/settings/periods` | A | R | — | 學校預設節次表（22.10） |
+| PUT | `/admin/settings/periods` | A（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
+| DELETE | `/admin/settings/periods` | A（稽核 `settings.periods`） | 30/min | 天然冪等 | 回落內建節次表（22.10） |
 
 > v2 端點（回饋、討論區、作答監控、搶答）不在此列，屆時以同一慣例新增。
 
@@ -1640,10 +1652,12 @@ stateDiagram-v2
 | namespace | 內容 | 失效時機 |
 |---|---|---|
 | `course:<cid>` | 課程詳情、資料夾、活動清單、名單摘要 | 該課程任何寫入（`invalidates('course:<cid>')`） |
-| `user-courses:<uid>` | 我的課程清單（含上課時段） | 加入／退選／課程可見性變更／上課時段變更（22.10） |
+| `user-courses:<uid>` | 我的課程清單（含節次表與上課時段） | 加入／退選／課程可見性變更／上課時段或課程節次表變更（22.10） |
+| `school-periods` | 只有版本號，沒有項目 | 學校預設節次表變更（`PUT`／`DELETE /admin/settings/periods`） |
 | `fcm-token` | FCM OAuth access token | 過期前 5 分鐘 |
 
 - 版本號在 isolate 內記憶 30 秒；KV 失敗退回直接計算（承襲）。
+- **學校節次表版本當鍵的一部分**：課程詳情與我的課程清單的項目帶「由節次表推導的時間」，而學校預設表影響所有沿用它的課程。不逐一刪除，改把 `school-periods` 的版本號放進項目鍵（`detail3:<rev>`、`list3:<rev>`）；學校表一變，所有課程快取自動換鍵，舊項目等 TTL 過期。`GET /periods` 的 Edge 快取鍵同樣含此版本。
 - **不快取**：任何含作答內容、正解（學生視角）、點名紀錄的回應；權限判斷永遠先於快取查詢。
 - 成績統計（D-16）不在本表，見 12.2（Cache API＋D1 `courses.stats_rev` 版本鍵）。
 
@@ -1737,6 +1751,8 @@ stateDiagram-v2
 | `ROSTER_IMPORT_BODY_MAX` | 1 MB | 建議 |
 | `ROSTER_MAX` | 500 名學生 / 課程 | 建議（規模估算 300 人＋餘裕） |
 | `COURSE_MEETINGS_MAX` | 14 個上課時段 / 課程（22.10） | 建議 |
+| `PERIODS_MAX` / `PERIOD_LABEL_MAX` | 每張節次表 1～20 節；節次名稱 ≤ 8 字（22.10，`/config` 公開） | 建議 |
+| `BUILTIN_PERIODS` | 內建 14 節（台灣大學常見節次，`Asia/Taipei`）：1 08:10–09:00、2 09:10–10:00、3 10:20–11:10、4 11:20–12:10、5 12:20–13:10、6 13:20–14:10、7 14:20–15:10、8 15:30–16:20、9 16:30–17:20、10 17:30–18:20、11 18:25–19:15、12 19:20–20:10、13 20:15–21:05、14 21:10–22:00（`policy.ts` 的獨立常數；migration 0017 的換算表與它相同） | 建議 |
 | `HOME_LIST_MAX` / `HOME_LIVE_MAX` | 首頁待辦、公告各 10 筆；進行中 20 筆（22.10） | 建議 |
 | `HOME_LIVE_COURSES_MAX` | 首頁 `done` 最多詢問 10 門課的 CourseLive DO（22.10） | 建議 |
 | `HOME_REVIEW_WINDOW` | 首頁 staff 待辦納入截止 7 天內的作業（22.10） | 建議 |
@@ -2411,13 +2427,30 @@ job build-mobile (tag):
 
 ### 22.10 首頁與課表（v0.3 之後新增）
 
-**課表**
+**課表：以節次表示（migration 0016 → 0017）**
 
-- 新表 `course_meetings`（migration 0016，見 8.3）：每週固定的上課時段，`weekday` 0＝週日～6＝週六，`start_time`／`end_time` 為 `Asia/Taipei` 的 `HH:MM`，`location` 選填（≤ 50 字，空字串存為 NULL）。
-- 時段是課程的一部分：`GET /courses` 每列與 `GET /courses/{cid}`（以及 `POST`／`PATCH /courses` 的回應）都帶 `meetings: [{id, weekday, start_time, end_time, location}]`，依 `(weekday, start_time)` 排序，所有成員角色都看得到。
-- `PUT /courses/{cid}/meetings`（S，與編輯課程相同角色）body `{meetings: [{weekday, start_time, end_time, location?}]}`，整批取代並回 `{meetings: [...]}`；空陣列＝清除。驗證鍵：`courses.validation.meetingTimeFormat`、`meetingEndBeforeStart`（`end_time` ≤ `start_time`）、`meetingWeekday`、`meetingLocationTooLong`、`meetingsOverlap`（同一天重疊，欄位為 `meetings.<i>`；相接如 10:00–12:00 與 12:00–13:00 允許）、`meetingsTooMany`（超過 `COURSE_MEETINGS_MAX`）；全部走 `common.errValidation`，沒有新增錯誤碼。稽核 `course.meetings`（`details.count`）。
-- 失效：與編輯課程相同的 `course:<cid>`，另外因為「我的課程」清單帶時段，也 bump 所有在籍成員的 `user-courses:<uid>`。KV 鍵改為 `detail2`／`list2`，部署後不會讀到沒有 `meetings` 的舊項目。
-- **不另開 `GET /me/timetable`**：`GET /courses` 已含每門課的時段，App 直接組出週課表，另開端點只會多一份要失效的快取。
+- 上課時段以**節次**輸入：`weekday`（0＝週日～6＝週六）＋`period_from`／`period_to`（0 起算、含頭含尾的節次索引，`from ≤ to`）＋`location`（選填，≤ 50 字，空字串存為 NULL）。時間不儲存，一律由課程的「有效節次表」推導，所以改節次表會讓所有用到它的時段一起移動。
+- **節次表**＝有序的 `[{label, start_time, end_time}]`：`label` 自由文字 ≤ `PERIOD_LABEL_MAX`（8）字且表內不重複（如 `1`…`10`、`A`…`D`、`午休`）；1～`PERIODS_MAX`（20）節；每節 `end_time > start_time`；嚴格遞增且不重疊（相接可以）；`Asia/Taipei` 牆上時間 `HH:MM`。
+- **三個層級與解析順序**
+  - 課程：`courses.periods_json`（owner＋TA 設定）→ 學校預設 → 內建。
+  - 學校預設：`platform_settings` 的 `school.periods`（平台管理員設定，每個部署一份）→ 內建 `BUILTIN_PERIODS`（12.5）。
+  - 個人：`users.periods_json`（給學校尚未合作的使用者）→ 學校預設 → 內建。只用於 App 上使用者自己的課表列，以及教師複製到課程的範本；**不會改變任何課程對其他人的時間**（課程時間永遠依課程的有效表）。
+- 所有節次 JSON 一律為 `{"periods": [{"label", "start_time", "end_time"}], "source": "course" | "user" | "school" | "default"}`（`source` 為實際採用的層級）。
+- **讀取**
+  - `GET /courses` 每列與 `GET /courses/{cid}`（以及 `POST`／`PATCH /courses` 回應）帶 `periods`（課程有效表）與 `meetings: [{id, weekday, period_from, period_to, start_time, end_time, from_label, to_label, location}]`（時間與名稱由有效表推導），依 `(weekday, period_from)` 排序，所有成員角色都看得到。
+  - `GET /me`（以及 `PATCH /me` 與登入／refresh 回應的 `user`）帶 `periods`（使用者有效表）。
+  - **學校表給 App 的位置：`GET /api/v1/periods`**（pub，不需登入）回 `{periods, source: "school" | "default"}`。不放進 `/config`，因為 `/config` 的 Edge 快取以部署版本為鍵，而學校表會在部署之間改變；`/periods` 的 Edge 快取鍵含 `school-periods` 版本，`Cache-Control: public, max-age=60, stale-while-revalidate=300`。`PERIODS_MAX`、`PERIOD_LABEL_MAX` 在 `/config` 的公開 policy。
+- **寫入**（皆回傳新的有效結果，`Cache-Control: private, no-store`；驗證錯誤一律 400 `common.errValidation`，沒有新增錯誤碼）
+  - `PUT /courses/{cid}/meetings`（S）body `{meetings: [{weekday, period_from, period_to, location?}]}`，整批取代，回 `{periods, meetings}`；空陣列＝清除。舊的 `start_time`／`end_time` 輸入格式已移除。稽核 `course.meetings`（`details.count`）。
+  - `PUT /courses/{cid}/periods`（S）body `{periods, meetings?}`、`DELETE /courses/{cid}/periods`（S，回落學校→內建），皆回 `{periods, meetings}`。**改課程表時既有時段必須仍有效**：若有時段的 `period_to` 超出新表長度，回 `fields.periods = courses.validation.periodsMeetingOutOfRange`；或在同一請求帶 `meetings` 一併取代（依新表驗證，與節次表寫在同一個 batch）。檢查寫在 `UPDATE ... WHERE NOT EXISTS (...)` 內，不會與並行的時段編輯競爭。稽核 `course.periods`（`details.count` 或 `cleared`，帶 `meetings` 時另有 `details.meetings`）。
+  - `PUT /me/periods` body `{periods}`、`DELETE /me/periods`（auth），回使用者有效表 `{periods, source}`。
+  - `GET`／`PUT`／`DELETE /admin/settings/periods`（A；PUT body `{periods}`），回 `{periods, source: "school" | "default", updated_at, updated_by}`（未設定時兩者為 null）。學校表變更時，所有沿用它的課程（`periods_json IS NULL`）的時段仍須有效，否則回 `fields.periods = courses.validation.periodsMeetingOutOfRange` 並附 `course_count`。稽核 `settings.periods`（`details.count` 或 `cleared`）。
+- **驗證鍵**
+  - 節次表（欄位 `periods`、`periods.<i>`、`periods.<i>.<field>`）：`periods.validation.required`（缺少或空陣列）、`tooMany`、`labelRequired`、`labelTooLong`、`labelDuplicate`、`timeFormat`、`endBeforeStart`（欄位 `end_time`）、`overlap`（欄位 `periods.<i>`，與前一節重疊或順序倒置）。
+  - 時段：`courses.validation.meetingPeriodRange`（索引不是 0～19 的整數，或超出課程有效表；欄位 `meetings.<i>.period_from|period_to`）、`meetingPeriodOrder`（`period_to < period_from`）、`meetingsOverlap`（同一天節次範圍重疊，欄位 `meetings.<i>`）、`meetingsTooMany`、`meetingWeekday`、`meetingLocationTooLong`、`periodsMeetingOutOfRange`（見上）。舊的 `meetingTimeFormat`、`meetingEndBeforeStart` 後端已不再使用（App 翻譯可保留）。
+- **失效**：時段或課程表變更 bump `course:<cid>` 與所有在籍成員的 `user-courses:<uid>`；學校表變更只 bump `school-periods` 版本，課程快取鍵含此版本（`detail3:<rev>`、`list3:<rev>`），所有沿用學校表的課程自動讀到新時間（12.1）；個人表不進任何快取。
+- **migration 0017**：新增 `platform_settings`、`courses.periods_json`、`users.periods_json`；以重建表的方式把 `course_meetings` 換成節次欄位。舊資料依內建表換算：`period_from`＝第一個「結束時間晚於 `start_time`」的節次（即包含開始時間的那一節，落在下課時間則取下一節；晚於全部節次取最後一節）；`period_to`＝最後一個「結束時間不晚於 `end_time`」的節次，且不小於 `period_from`。例：10:00–12:00 → 第 3 節（3–3）；13:00–15:00 → 第 5–6 節；09:05–09:30 → 第 2 節。換算後同一天可能出現重疊範圍（例如兩段短時段落在同一節），只在下次寫入時由驗證擋下。
+- **不另開 `GET /me/timetable`**：`GET /courses` 已含每門課的節次表與時段，App 直接組出週課表。
 
 **首頁 `GET /me/home`**（auth；R＋120/min；`Cache-Control: private, no-store`）
 
@@ -2428,7 +2461,8 @@ job build-mobile (tag):
              "activity_kind": "question|quick|set|exam|peer|null", "phase": "open",
              "opened_at", "ends_at",   // 點名單為 closes_at；活動為 ends_at（無倒數為 null）
              "role": "owner|ta|student", "done": false }],          // ≤ 20，新開的在前
-  "today": [{ "course_id", "course_title", "meeting_id", "start_time", "end_time", "location" }],
+  "today": [{ "course_id", "course_title", "meeting_id", "period_from", "period_to", "from_label", "to_label",
+              "start_time", "end_time", "location" }],          // 時間與名稱由課程有效節次表推導，依 start_time 排序
   "todo": [{ "kind": "submit", "course_id", "course_title", "assignment_id", "title", "due_at" },
            { "kind": "review", "course_id", "course_title", "assignment_id", "title", "due_at",
              "submitted_count", "roster_count" }],                   // ≤ 10，截止早的在前、無期限最後

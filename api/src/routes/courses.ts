@@ -13,6 +13,7 @@ import {
   createCourseBody,
   createFolderBody,
   joinBody,
+  putCoursePeriodsBody,
   putMeetingsBody,
   updateCourseBody,
   updateFolderBody,
@@ -30,6 +31,7 @@ import {
   listMyCourses,
   replaceMeetings,
   resetJoinCode,
+  setCoursePeriods,
   updateCourse,
   updateFolder,
 } from '../services/courses/courses';
@@ -74,7 +76,7 @@ export const courseRoutes = new Hono<AppEnv>()
     },
   )
 
-  // Timetable (SDD §22.10): staff replace the weekly meeting times; same role as editing course info.
+  // Timetable (SDD §22.10): staff replace the weekly meetings (period ranges); same role as editing course info.
   .put(
     '/:cid/meetings',
     requireAuth(),
@@ -84,6 +86,31 @@ export const courseRoutes = new Hono<AppEnv>()
     validate('json', putMeetingsBody),
     async (c) =>
       c.json(await replaceMeetings(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').meetings, requestMeta(c))),
+  )
+
+  // The course's own period table (SDD §22.10). Optional `meetings` replace the meetings in the same write;
+  // without them every existing meeting must fit the new table (DELETE: the inherited school / built-in table).
+  .put(
+    '/:cid/periods',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('course-update', '60/min'),
+    validate('json', putCoursePeriodsBody),
+    async (c) => {
+      const body = c.req.valid('json');
+      return c.json(await setCoursePeriods(c.env, getCourse(c).courseId, getAuth(c).userId, body.periods, body.meetings, requestMeta(c)));
+    },
+  )
+
+  .delete(
+    '/:cid/periods',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('course-update', '60/min'),
+    noBody(),
+    async (c) => c.json(await setCoursePeriods(c.env, getCourse(c).courseId, getAuth(c).userId, null, undefined, requestMeta(c))),
   )
 
   // T-CRS-05: owner + recent sign-in; live units are settled and sockets closed with 4010.

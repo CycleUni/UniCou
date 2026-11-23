@@ -6,7 +6,7 @@ import { getOriginConfig } from '../lib/origins';
 import { setWebSession } from '../lib/session';
 import type { RequestMeta } from '../services/admin/audit';
 import type { ClientKind, IssuedSession } from '../services/accounts/sessions';
-import { toMe, type UserRow } from '../services/accounts/users';
+import { loadMe, type UserRow } from '../services/accounts/users';
 
 export function requestMeta(c: Context<AppEnv>): RequestMeta {
   const ua = c.req.header('User-Agent');
@@ -32,11 +32,12 @@ export function assertClientAllowed(c: Context<AppEnv>, client: ClientKind): voi
 }
 
 /** web → cookies + {access_expires_at}; native / web_bearer → tokens in the body, no cookies. */
-export function sessionResponse(c: Context<AppEnv>, s: IssuedSession, user: UserRow, status: 200 | 201 = 200): Response {
+export async function sessionResponse(c: Context<AppEnv>, s: IssuedSession, user: UserRow, status: 200 | 201 = 200): Promise<Response> {
+  const me = await loadMe(c.env, user);
   const accessExpiresAt = s.accessExp * 1000;
   if (s.clientKind === 'web') {
     setWebSession(c, { access: s.accessToken, refresh: s.refreshToken, accessExp: s.accessExp, refreshExp: s.refreshExp, now: s.issuedAt });
-    return c.json({ access_expires_at: accessExpiresAt, user: toMe(user) }, status);
+    return c.json({ access_expires_at: accessExpiresAt, user: me }, status);
   }
   return c.json(
     {
@@ -44,7 +45,7 @@ export function sessionResponse(c: Context<AppEnv>, s: IssuedSession, user: User
       refresh_token: s.refreshToken,
       expires_in: s.accessExp - s.issuedAt,
       access_expires_at: accessExpiresAt,
-      user: toMe(user),
+      user: me,
     },
     status,
   );

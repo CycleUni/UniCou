@@ -2,7 +2,7 @@
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import { findUserById, parseNotifyPrefs, toMe, type NotifyPrefs } from './users';
+import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs } from './users';
 
 export interface ProfilePatch {
   display_name?: string | undefined;
@@ -38,7 +38,7 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
     .run();
   const fresh = await findUserById(env, userId);
   if (fresh === null) throw new AppError('common.errUnauthorized');
-  return toMe(fresh);
+  return loadMe(env, fresh);
 }
 
 function stripUndefined<T extends object>(o: T): Partial<T> {
