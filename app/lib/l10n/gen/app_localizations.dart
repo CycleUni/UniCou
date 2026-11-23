@@ -6991,6 +6991,102 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'缺少版本資訊，請重新整理後再試'**
   String get v_attendance_validation_revRequired;
+
+  /// No description provided for @err_courses_errArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程已封存，無法進行此操作'**
+  String get err_courses_errArchived;
+
+  /// No description provided for @archivedCoursesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'封存的課程'**
+  String get archivedCoursesTitle;
+
+  /// No description provided for @archivedCoursesEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有封存的課程'**
+  String get archivedCoursesEmpty;
+
+  /// No description provided for @courseArchivedOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'封存於 {date}'**
+  String courseArchivedOn(String date);
+
+  /// No description provided for @courseArchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'封存課程'**
+  String get courseArchive;
+
+  /// No description provided for @courseArchiveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'封存後課程會移到「封存的課程」並變成唯讀，紀錄仍可查看，隨時可以取消封存。'**
+  String get courseArchiveHint;
+
+  /// No description provided for @courseArchiveOwnerOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有課程擁有者可以封存課程'**
+  String get courseArchiveOwnerOnly;
+
+  /// No description provided for @courseArchiveConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'封存「{title}」？'**
+  String courseArchiveConfirmTitle(String title);
+
+  /// No description provided for @courseArchiveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程會移到「封存的課程」並變成唯讀：無法再點名、出題、新增作業或公告，學生也無法用加課碼加入。已有的紀錄仍可查看與匯出，隨時可以取消封存。'**
+  String get courseArchiveConfirm;
+
+  /// No description provided for @courseArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'已封存課程'**
+  String get courseArchived;
+
+  /// No description provided for @courseUnarchive.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消封存'**
+  String get courseUnarchive;
+
+  /// No description provided for @courseUnarchiveHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課程已封存，目前為唯讀。取消封存後即可恢復正常使用。'**
+  String get courseUnarchiveHint;
+
+  /// No description provided for @courseUnarchiveConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消封存「{title}」？'**
+  String courseUnarchiveConfirmTitle(String title);
+
+  /// No description provided for @courseUnarchiveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程會回到「我的課程」，可以再點名、出題與新增內容。'**
+  String get courseUnarchiveConfirm;
+
+  /// No description provided for @courseUnarchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'已取消封存'**
+  String get courseUnarchived;
+
+  /// No description provided for @courseArchivedBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'此課程已封存，僅供檢視'**
+  String get courseArchivedBanner;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

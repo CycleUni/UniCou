@@ -93,6 +93,7 @@ class CourseSummary {
     this.visibleToStudents = true,
     this.meetings = const [],
     this.periods = PeriodTable.builtin,
+    this.archivedAt,
   });
 
   factory CourseSummary.fromJson(Map<String, dynamic> j) => CourseSummary(
@@ -104,6 +105,7 @@ class CourseSummary {
     visibleToStudents: j['visible_to_students'] as bool? ?? true,
     meetings: meetingsFromJson(j['meetings']),
     periods: PeriodTable.fromJson(j['periods']),
+    archivedAt: (j['archived_at'] as num?)?.toInt(),
   );
 
   final String id;
@@ -111,6 +113,10 @@ class CourseSummary {
   final String? semester;
   final CourseRole role;
   final int createdAt;
+
+  /// When the owner archived the course (ms); null = active.
+  final int? archivedAt;
+  bool get isArchived => archivedAt != null;
 
   /// T-CRS-06: false = hidden from students (they no longer get it in their list).
   final bool visibleToStudents;
@@ -137,6 +143,7 @@ class CourseDetail {
     this.studentHistoryEnabled = true,
     this.meetings = const [],
     this.periods = PeriodTable.builtin,
+    this.archivedAt,
   });
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
@@ -152,6 +159,7 @@ class CourseDetail {
     studentHistoryEnabled: j['student_history_enabled'] as bool? ?? true,
     meetings: meetingsFromJson(j['meetings']),
     periods: PeriodTable.fromJson(j['periods']),
+    archivedAt: (j['archived_at'] as num?)?.toInt(),
   );
 
   final String id;
@@ -174,6 +182,11 @@ class CourseDetail {
 
   /// The course's effective period table (course → school → built-in); its source says which.
   final PeriodTable periods;
+
+  /// When the owner archived the course (ms); null = active. An archived course is read-only (409
+  /// `courses.errArchived` on writes) until the owner restores it.
+  final int? archivedAt;
+  bool get isArchived => archivedAt != null;
 }
 
 /// Chapter folder (T-QST-01 grouping).

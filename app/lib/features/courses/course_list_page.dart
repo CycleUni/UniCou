@@ -58,6 +58,12 @@ class CourseListPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.coursesTitle),
         actions: [
+          IconButton(
+            key: const ValueKey('go-archived'),
+            tooltip: l10n.archivedCoursesTitle,
+            icon: const Icon(Icons.archive_outlined),
+            onPressed: () => context.go(Routes.archivedCourses),
+          ),
           if (user?.role == GlobalRole.admin)
             IconButton(
               key: const ValueKey('go-admin'),

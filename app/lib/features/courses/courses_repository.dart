@@ -13,8 +13,15 @@ class CoursesRepository {
     for (final r in (body?['results'] as List<dynamic>? ?? const [])) Map<String, dynamic>.from(r as Map),
   ];
 
+  /// Active courses only (the server's default), which also feed the timetable.
   Future<List<CourseSummary>> list() => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/courses');
+    return _results(res.data).map(CourseSummary.fromJson).toList();
+  });
+
+  /// Archived courses, newest archived first (no pagination).
+  Future<List<CourseSummary>> listArchived() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses', queryParameters: {'archived': 'true'});
     return _results(res.data).map(CourseSummary.fromJson).toList();
   });
 
@@ -94,6 +101,18 @@ class CoursesRepository {
   /// T-CRS-05: owner only; needs a sign-in within the last 15 minutes (401 `auth.errRecentSignInRequired`).
   Future<void> delete(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid'));
 
+  /// Owner only, idempotent: the course becomes read-only and leaves the lists, Home and the timetable.
+  Future<CourseDetail> archive(String cid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/archive', data: const <String, Object?>{});
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  /// Owner only, idempotent: back to an active course.
+  Future<CourseDetail> unarchive(String cid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/unarchive', data: const <String, Object?>{});
+    return CourseDetail.fromJson(res.data!);
+  });
+
   /// T-CRS-07: copies [activityIds] of [sourceCourseId] into [cid] as drafts; returns the new activity ids.
   Future<List<String>> copyActivities(String cid, {required String sourceCourseId, required List<String> activityIds, String? folderId}) =>
       apiCall(() async {
@@ -140,9 +159,19 @@ final coursesRepositoryProvider = Provider<CoursesRepository>((ref) => CoursesRe
 
 final coursesProvider = FutureProvider<List<CourseSummary>>((ref) => ref.watch(coursesRepositoryProvider).list(), retry: noRetry);
 
+final archivedCoursesProvider = FutureProvider<List<CourseSummary>>(
+  (ref) => ref.watch(coursesRepositoryProvider).listArchived(),
+  retry: noRetry,
+);
+
 final courseProvider = FutureProvider.family<CourseDetail, String>(
   (ref, cid) => ref.watch(coursesRepositoryProvider).get(cid),
   retry: noRetry,
+);
+
+/// The opened course is archived (read-only): staff create/open actions hide. False until it has loaded.
+final courseArchivedProvider = Provider.family<bool, String>(
+  (ref, cid) => ref.watch(courseProvider(cid).select((c) => c.value?.isArchived ?? false)),
 );
 
 final foldersProvider = FutureProvider.family<List<Folder>, String>(

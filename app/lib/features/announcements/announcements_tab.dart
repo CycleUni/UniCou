@@ -80,6 +80,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
     final l10n = AppLocalizations.of(context);
     final role = ref.watch(courseProvider(widget.courseId)).value?.role;
     final staff = role?.isStaff ?? false;
+    final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final unread = ref.watch(announcementUnreadProvider(widget.courseId)) ?? 0;
     final twoPanes = WindowSize.of(context).showsTwoPanes;
 
@@ -93,7 +94,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (staff)
+              if (staff && !archived)
                 FilledButton.icon(key: const ValueKey('ann-new'), onPressed: _new, icon: const Icon(Icons.add), label: Text(l10n.annNew)),
               if (unread > 0)
                 TextButton.icon(

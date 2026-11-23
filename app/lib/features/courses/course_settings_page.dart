@@ -8,6 +8,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/skeleton.dart';
+import 'course_archive.dart';
 import 'course_form_dialog.dart';
 import 'course_models.dart';
 import 'course_periods_card.dart';
@@ -17,7 +18,7 @@ import 'folders_panel.dart';
 import 'meetings_editor.dart';
 
 /// Staff-only course settings tab: details (T-CRS-02), period table and meeting times (timetable, SDD §22.10), join code (T-CRS-03), chapters (M1-F05), student
-/// access switches (T-CRS-06, T-CRS-08), copying questions in (T-CRS-07) and deleting the course (T-CRS-05).
+/// access switches (T-CRS-06, T-CRS-08), copying questions in (T-CRS-07), archiving / restoring and deleting the course (T-CRS-05).
 class CourseSettingsPage extends ConsumerWidget {
   const CourseSettingsPage({super.key, required this.courseId});
   final String courseId;
@@ -33,6 +34,8 @@ class CourseSettingsPage extends ConsumerWidget {
       data: (c) => ListView(
         padding: const EdgeInsets.all(16),
         children: [
+          // Archived: read-only, so restoring comes first.
+          if (c.isArchived) ...[ArchiveCourseCard(course: c), const SizedBox(height: 12)],
           _CourseInfoCard(course: c),
           const SizedBox(height: 12),
           CoursePeriodsCard(course: c),
@@ -47,6 +50,7 @@ class CourseSettingsPage extends ConsumerWidget {
           const SizedBox(height: 12),
           CopyActivitiesCard(courseId: courseId),
           const SizedBox(height: 12),
+          if (!c.isArchived) ...[ArchiveCourseCard(course: c), const SizedBox(height: 12)],
           DeleteCourseCard(course: c),
         ],
       ),

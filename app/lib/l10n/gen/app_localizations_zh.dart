@@ -3780,6 +3780,60 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_attendance_validation_revRequired => '缺少版本資訊，請重新整理後再試';
+
+  @override
+  String get err_courses_errArchived => '課程已封存，無法進行此操作';
+
+  @override
+  String get archivedCoursesTitle => '封存的課程';
+
+  @override
+  String get archivedCoursesEmpty => '沒有封存的課程';
+
+  @override
+  String courseArchivedOn(String date) {
+    return '封存於 $date';
+  }
+
+  @override
+  String get courseArchive => '封存課程';
+
+  @override
+  String get courseArchiveHint => '封存後課程會移到「封存的課程」並變成唯讀，紀錄仍可查看，隨時可以取消封存。';
+
+  @override
+  String get courseArchiveOwnerOnly => '只有課程擁有者可以封存課程';
+
+  @override
+  String courseArchiveConfirmTitle(String title) {
+    return '封存「$title」？';
+  }
+
+  @override
+  String get courseArchiveConfirm => '課程會移到「封存的課程」並變成唯讀：無法再點名、出題、新增作業或公告，學生也無法用加課碼加入。已有的紀錄仍可查看與匯出，隨時可以取消封存。';
+
+  @override
+  String get courseArchived => '已封存課程';
+
+  @override
+  String get courseUnarchive => '取消封存';
+
+  @override
+  String get courseUnarchiveHint => '這門課程已封存，目前為唯讀。取消封存後即可恢復正常使用。';
+
+  @override
+  String courseUnarchiveConfirmTitle(String title) {
+    return '取消封存「$title」？';
+  }
+
+  @override
+  String get courseUnarchiveConfirm => '課程會回到「我的課程」，可以再點名、出題與新增內容。';
+
+  @override
+  String get courseUnarchived => '已取消封存';
+
+  @override
+  String get courseArchivedBanner => '此課程已封存，僅供檢視';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

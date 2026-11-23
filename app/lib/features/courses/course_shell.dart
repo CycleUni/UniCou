@@ -11,6 +11,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../announcements/announcements_repository.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
+import 'course_archive.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 import 'meetings_editor.dart';
@@ -58,6 +59,12 @@ class CourseShell extends ConsumerWidget {
       );
     }
     final role = course.value?.role;
+    // The owner archived the course while it was open (`course.archived`, then close 4010): reload it so
+    // the read-only banner shows. `course.deleted` is unchanged.
+    ref.listen(courseArchivedLiveProvider, (_, e) {
+      if (e?.courseId == courseId) invalidateCourseArchive(ref, courseId);
+    });
+    final archived = course.value?.isArchived ?? false;
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
     final isStudent = role == CourseRole.student;
@@ -88,7 +95,15 @@ class CourseShell extends ConsumerWidget {
             dot: courseTabs[i].path == 'attendance' && checkInDue,
           ),
       ],
-      body: blocked ? EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly) : shell,
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (archived) ArchivedCourseBanner(course: course.value!),
+          Expanded(
+            child: blocked ? EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly) : shell,
+          ),
+        ],
+      ),
     );
   }
 }
