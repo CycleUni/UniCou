@@ -3784,4 +3784,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attShowOnHomeHint => 'When off, students only see this attendance after opening the course';
+
+  @override
+  String get v_attendance_validation_revRequired => 'Missing version; refresh and try again';
 }

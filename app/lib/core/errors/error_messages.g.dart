@@ -126,6 +126,7 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_attendance_validation_dateFormat' => l.v_attendance_validation_dateFormat,
   'v_attendance_validation_dateRange' => l.v_attendance_validation_dateRange,
   'v_attendance_validation_leaveTypeOnlyForLeave' => l.v_attendance_validation_leaveTypeOnlyForLeave,
+  'v_attendance_validation_revRequired' => l.v_attendance_validation_revRequired,
   'v_attendance_validation_scheduleEmpty' => l.v_attendance_validation_scheduleEmpty,
   'v_attendance_validation_scheduleTooMany' => l.v_attendance_validation_scheduleTooMany,
   'v_attendance_validation_timeFormat' => l.v_attendance_validation_timeFormat,

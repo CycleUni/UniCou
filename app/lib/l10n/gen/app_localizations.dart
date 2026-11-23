@@ -6973,6 +6973,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'關閉後，學生需點開課程才會看到這次點名'**
   String get attShowOnHomeHint;
+
+  /// No description provided for @v_attendance_validation_revRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺少版本資訊，請重新整理後再試'**
+  String get v_attendance_validation_revRequired;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -2387,5 +2387,6 @@
     }
   },
   "attShowOnHome": "顯示在學生首頁",
-  "attShowOnHomeHint": "關閉後，學生需點開課程才會看到這次點名"
+  "attShowOnHomeHint": "關閉後，學生需點開課程才會看到這次點名",
+  "v_attendance_validation_revRequired": "缺少版本資訊，請重新整理後再試"
 }

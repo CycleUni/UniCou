@@ -32,6 +32,7 @@
     "attendance.validation.dateFormat",
     "attendance.validation.dateRange",
     "attendance.validation.leaveTypeOnlyForLeave",
+    "attendance.validation.revRequired",
     "attendance.validation.scheduleEmpty",
     "attendance.validation.scheduleTooMany",
     "attendance.validation.timeFormat",

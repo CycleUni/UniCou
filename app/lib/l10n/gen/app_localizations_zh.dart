@@ -3771,6 +3771,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attShowOnHomeHint => '關閉後，學生需點開課程才會看到這次點名';
+
+  @override
+  String get v_attendance_validation_revRequired => '缺少版本資訊，請重新整理後再試';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

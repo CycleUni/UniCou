@@ -1146,5 +1146,6 @@
   "homeMarkAllRead": "Mark all read",
   "homeSectionCount": "{n} items",
   "attShowOnHome": "Show on students' Home page",
-  "attShowOnHomeHint": "When off, students only see this attendance after opening the course"
+  "attShowOnHomeHint": "When off, students only see this attendance after opening the course",
+  "v_attendance_validation_revRequired": "Missing version; refresh and try again"
 }
