@@ -1030,6 +1030,7 @@ erDiagram
 | POST | `/courses/{cid}/roster-imports` | S | 10/min；body 上限 1MB | — | T-ROS-02、T-ROS-05、T-ROS-06、T-ROS-10（回預覽） |
 | POST | `/roster-imports/{iid}/commit` | S | 10/min | 條件式 UPDATE（只成功一次） | T-ROS-02 |
 | DELETE | `/courses/{cid}/members/{uid}` | S | 60/min | 天然冪等 | T-ROS-04 |
+| POST | `/courses/{cid}/leave` | 學生本人 | 60/min | 已退出後回 404 | 學生自行退出課程（22.12） |
 | POST | `/courses/{cid}/members/reorder` | S | 30/min | — | T-ROS-07 |
 | GET | `/courses/{cid}/groups` | S / M（M 只見自己組） | R | — | T-ROS-08、S-ROS-01 |
 | POST | `/courses/{cid}/groups` | S | 60/min | — | T-ROS-08 |
@@ -2495,6 +2496,14 @@ job build-mobile (tag):
 - **清單**：`GET /courses` 新增 query `archived`＝`false`（預設）| `true`；預設只列使用中課程，`true` 只列封存課程（依 `archived_at` 新到舊）。其他值回 400（`courses.validation.archivedFlag`）。此端點沒有分頁，兩種清單皆一次回傳。快取鍵改為 `list4:<a|n>:<school rev>`。`GET /me/home`（今日課程、live、todo、公告、未讀數）與週課表（App 由 `GET /courses` 組出）都只用使用中課程，所以封存課程自動排除。
 - **唯讀**：新增錯誤碼 `courses.errArchived`（409）。集中在 middleware `requireActiveCourse()`（掛在 `requireCourseRole` 之後，`loadCourseAccess` 一併讀 `archived_at`），套用於：建立點名（`POST /courses/{cid}/attendance`）、開始點名（`POST /attendance/{atid}/open`）、建立點名排程、建立活動／快速提問、複製活動、開放活動（含題組、考卷、互評）、重設活動、建立作業、建立公告、抽籤，以及課程設定的寫入（`PATCH /courses/{cid}`、時段、節次表、重設加入碼、建立資料夾、`copy-activities` 的目標課程）。以加入碼加入（`POST /courses/join`）時，若課程已封存回 409 `courses.errArchived`（已是成員者仍回 200 `already_member`）。排程開放的 cron 遇到封存課程會把到期的點名單改為 `cancelled`（missed）而不開放。
 - **仍允許**：所有讀取（歷史、統計、紀錄、匯出、名單）、批改與覆寫紀錄、刪除活動／點名單／課程、停用加入碼、封存與取消封存。推播：公告與活動推播只在建立／開放時發送，封存課程無法建立或開放，因此不會再發推播。
+
+### 22.12 學生退出課程（v0.3 之後新增）
+
+- **分工**：封存只由課程擁有者（教師）操作（22.11）；學生不能封存，但可以自行**退出**課程。
+- **端點**：`POST /courses/{cid}/leave`，只有該課的學生可用（TA／擁有者 403，非成員 404），無 body，成功回 204。
+- **行為**：與教師退選（T-ROS-04）相同的軟移除：`course_members.status = 'removed'`、`removed_at = now`，離開所有分組，`stats_rev + 1`，清除課程與該學生的課程清單快取；稽核動作為 `roster.leave`（actor 為學生本人）。作答、點名、作業等歷史紀錄保留。
+- **之後**：課程從學生的使用中與封存清單消失，課程內頁回 404；再次呼叫也回 404。日後以加入碼加入會重新啟用（座號排到最後，沿用 T-ROS-04 的規則）。
+- **封存課程**：封存課程也可以退出（不經 `requireActiveCourse`），讓學生整理自己的封存清單。
 
 ---
 

@@ -143,6 +143,26 @@ export async function removeMember(env: Env, cid: string, actorId: string, userI
   const existing = await membershipOf(env, cid, userId);
   if (existing === null || existing.status === 'removed') return; // idempotent
   if (existing.course_role !== 'student') throw new AppError('roster.errCannotRemoveStaff');
+  await markRemoved(env, cid, actorId, userId, 'roster.remove', meta);
+}
+
+/**
+ * A student leaves the course on their own (22.12): the same soft removal as T-ROS-04 (history kept,
+ * groups left, the join code re-activates them). Allowed on archived courses too. Staff never get here
+ * (the route only admits students).
+ */
+export async function leaveCourse(env: Env, cid: string, userId: string, meta: RequestMeta): Promise<void> {
+  await markRemoved(env, cid, userId, userId, 'roster.leave', meta);
+}
+
+async function markRemoved(
+  env: Env,
+  cid: string,
+  actorId: string,
+  userId: string,
+  action: 'roster.remove' | 'roster.leave',
+  meta: RequestMeta,
+): Promise<void> {
   const t = now();
   await env.DB.batch([
     env.DB.prepare(
@@ -150,7 +170,7 @@ export async function removeMember(env: Env, cid: string, actorId: string, userI
     ).bind(t, cid, userId),
     env.DB.prepare(`DELETE FROM group_members WHERE course_id = ? AND user_id = ?`).bind(cid, userId),
     bumpStatsRevStmt(env, cid),
-    auditStmt(env, { actorId, courseId: cid, action: 'roster.remove', targetType: 'user', targetId: userId, ...meta }),
+    auditStmt(env, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
   ]);
   await invalidateCourse(env, cid, [userId]);
 }

@@ -33,7 +33,7 @@ import {
 } from '../services/roster/groups';
 import type { ImportSource } from '../services/roster/importParse';
 import { rosterImportCourseId } from '../services/courses/membership';
-import { addMember, commitImport, listMembers, previewImport, removeMember, reorderMembers } from '../services/roster/roster';
+import { addMember, commitImport, leaveCourse, listMembers, previewImport, removeMember, reorderMembers } from '../services/roster/roster';
 import { requestMeta } from './helpers';
 
 /**
@@ -101,6 +101,20 @@ export const memberRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) => {
       await removeMember(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').uid, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
+  // A student leaves the course (22.12); works on archived courses too.
+  .post(
+    '/:cid/leave',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(['student']),
+    platformRateLimit('members', '60/min'),
+    noBody(),
+    async (c) => {
+      await leaveCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },
   )

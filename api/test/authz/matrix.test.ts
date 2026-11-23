@@ -140,6 +140,7 @@ export const ROUTES: Row[] = [
   // course archive (SDD §22.11)
   { method: 'POST', path: '/api/v1/courses/:cid/archive', expect: ownerOnly },
   { method: 'POST', path: '/api/v1/courses/:cid/unarchive', expect: ownerOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/leave', expect: courseStudentOnly },
   {
     method: 'POST',
     path: '/api/v1/courses/:cid/copy-activities',
