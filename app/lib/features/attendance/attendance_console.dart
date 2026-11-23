@@ -10,6 +10,7 @@ import '../../shared/paging/paged.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -67,6 +68,8 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final live = ref.watch(liveProvider(widget.courseId));
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _history.reload());
     final current = live.openAttendance;
+    // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
+    final archived = ref.watch(courseArchivedProvider(widget.courseId));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -82,12 +85,13 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
               spacing: 8,
               runSpacing: 8,
               children: [
-                FilledButton.icon(
-                  key: const ValueKey('start-attendance'),
-                  onPressed: _start,
-                  icon: const Icon(Icons.how_to_reg),
-                  label: Text(l10n.attStart),
-                ),
+                if (!archived)
+                  FilledButton.icon(
+                    key: const ValueKey('start-attendance'),
+                    onPressed: _start,
+                    icon: const Icon(Icons.how_to_reg),
+                    label: Text(l10n.attStart),
+                  ),
                 OutlinedButton.icon(
                   key: const ValueKey('attendance-schedules'),
                   onPressed: () async {

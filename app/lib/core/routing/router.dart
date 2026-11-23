@@ -26,6 +26,7 @@ import '../../features/auth/register_page.dart';
 import '../../features/auth/reset_password_page.dart';
 import '../../features/auth/splash_page.dart';
 import '../../features/auth/verify_email_page.dart';
+import '../../features/courses/archived_courses_page.dart';
 import '../../features/courses/course_list_page.dart';
 import '../../features/courses/course_settings_page.dart';
 import '../../features/courses/course_shell.dart';
@@ -100,6 +101,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                 builder: (_, _) => const CourseListPage(),
                 routes: [
                   GoRoute(path: 'join', builder: (_, _) => const JoinCoursePage()),
+                  // Before :cid so `archived` is never read as a course id.
+                  GoRoute(path: 'archived', builder: (_, _) => const ArchivedCoursesPage()),
                   // :cid lives on the parent so each branch's default route is parameter-free (go_router rule).
                   GoRoute(
                     path: ':cid',

@@ -35,6 +35,17 @@ const liveBackgroundGrace = Duration(seconds: 30);
 
 String _clientName() => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
 
+/// The latest course whose live channel ended because it was archived (`course.archived` + close 4010),
+/// with a serial so the same course archived twice still notifies. The course shell reloads the course.
+class CourseArchivedLive extends Notifier<({String courseId, int serial})?> {
+  @override
+  ({String courseId, int serial})? build() => null;
+
+  void signal(String courseId) => state = (courseId: courseId, serial: (state?.serial ?? 0) + 1);
+}
+
+final courseArchivedLiveProvider = NotifierProvider<CourseArchivedLive, ({String courseId, int serial})?>(CourseArchivedLive.new);
+
 /// Live state of one course, kept while a course page watches it.
 final liveProvider = NotifierProvider.autoDispose.family<LiveController, LiveState, String>(LiveController.new);
 
@@ -100,7 +111,16 @@ class LiveController extends Notifier<LiveState> {
 
   void _apply(LiveEnvelope e) => state = reduceLive(state, e).copyWith(offsetMs: _socket.clockOffsetMs);
 
-  void _syncStatus() => state = state.copyWith(status: _socket.status.value, stop: _socket.stopReason);
+  void _syncStatus() {
+    final stop = _socket.stopReason;
+    final archivedNow = stop == LiveStop.courseArchived && state.stop != LiveStop.courseArchived;
+    state = state.copyWith(status: _socket.status.value, stop: stop);
+    if (archivedNow) {
+      // Archiving closed every open sheet and activity on the server; no closing events follow.
+      state = state.copyWith(attendance: const {}, activities: const {});
+      ref.read(courseArchivedLiveProvider.notifier).signal(courseId);
+    }
+  }
 
   void _onDegraded() {
     final degraded = _socket.degraded.value;

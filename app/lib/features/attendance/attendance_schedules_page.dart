@@ -7,6 +7,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -66,12 +67,14 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     final schedules = ref.watch(attendanceSchedulesProvider(widget.courseId));
     return Scaffold(
       appBar: AppBar(title: Text(l10n.attSchedules)),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const ValueKey('new-schedule'),
-        onPressed: _create,
-        icon: const Icon(Icons.add),
-        label: Text(l10n.attScheduleNew),
-      ),
+      floatingActionButton: ref.watch(courseArchivedProvider(widget.courseId))
+          ? null
+          : FloatingActionButton.extended(
+              key: const ValueKey('new-schedule'),
+              onPressed: _create,
+              icon: const Icon(Icons.add),
+              label: Text(l10n.attScheduleNew),
+            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

@@ -22,6 +22,7 @@ import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/live_banner.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../peer/peer_console.dart';
 import 'activity_actions.dart';
@@ -186,6 +187,8 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // Archived: read-only, no quick question or draw (409 `courses.errArchived`).
+    final archived = ref.watch(courseArchivedProvider(widget.courseId));
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -200,12 +203,13 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                   style: Theme.of(context).textTheme.titleMedium,
                 ),
               ),
-              IconButton(
-                key: const ValueKey('draw-open'),
-                tooltip: l10n.drawTitle,
-                onPressed: () => showDrawDialog(context, ref, widget.courseId),
-                icon: const Icon(Icons.casino_outlined),
-              ),
+              if (!archived)
+                IconButton(
+                  key: const ValueKey('draw-open'),
+                  tooltip: l10n.drawTitle,
+                  onPressed: () => showDrawDialog(context, ref, widget.courseId),
+                  icon: const Icon(Icons.casino_outlined),
+                ),
               const SizedBox(width: 8),
               OutlinedButton.icon(
                 key: const ValueKey('end-class'),
@@ -216,15 +220,16 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
             ],
           ),
         ),
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-          child: FilledButton.tonalIcon(
-            key: const ValueKey('quick-question'),
-            onPressed: _busy == null ? _quick : null,
-            icon: const Icon(Icons.flash_on),
-            label: Text(l10n.liveQuickTitle),
+        if (!archived)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            child: FilledButton.tonalIcon(
+              key: const ValueKey('quick-question'),
+              onPressed: _busy == null ? _quick : null,
+              icon: const Icon(Icons.flash_on),
+              label: Text(l10n.liveQuickTitle),
+            ),
           ),
-        ),
         if (_error != null)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),

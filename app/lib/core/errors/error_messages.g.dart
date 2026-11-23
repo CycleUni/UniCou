@@ -42,6 +42,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_common_errUnavailable' => l.err_common_errUnavailable,
   'err_common_errUnsupportedMediaType' => l.err_common_errUnsupportedMediaType,
   'err_common_errValidation' => l.err_common_errValidation,
+  'err_courses_errArchived' => l.err_courses_errArchived,
   'err_courses_errHistoryDisabled' => l.err_courses_errHistoryDisabled,
   'err_courses_errJoinCodeInvalid' => l.err_courses_errJoinCodeInvalid,
   'err_courses_errNotStudentAccount' => l.err_courses_errNotStudentAccount,

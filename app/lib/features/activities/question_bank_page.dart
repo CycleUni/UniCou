@@ -79,6 +79,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
     ref.listen(activitiesCopiedProvider, (_, _) => _list.reload());
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
+    final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final list = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -101,13 +102,15 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                   },
                 ),
               ),
-              const SizedBox(width: 12),
-              FilledButton.icon(
-                key: const ValueKey('new-activity'),
-                onPressed: () => _open(_newId),
-                icon: const Icon(Icons.add),
-                label: Text(l10n.actNew),
-              ),
+              if (!archived) ...[
+                const SizedBox(width: 12),
+                FilledButton.icon(
+                  key: const ValueKey('new-activity'),
+                  onPressed: () => _open(_newId),
+                  icon: const Icon(Icons.add),
+                  label: Text(l10n.actNew),
+                ),
+              ],
             ],
           ),
         ),

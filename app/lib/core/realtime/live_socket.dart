@@ -31,7 +31,10 @@ class LiveEnvelope {
 enum LiveStatus { idle, connecting, open, reconnecting, closed }
 
 /// Why the socket stopped for good (no reconnect).
-enum LiveStop { none, normal, forbidden, courseGone, replaced }
+///
+/// [courseGone] is close 4010 after `course.deleted`; [courseArchived] is the same close code after
+/// `course.archived` (the course still exists, read-only).
+enum LiveStop { none, normal, forbidden, courseGone, courseArchived, replaced }
 
 /// Close codes (SDD §9.4).
 abstract final class LiveClose {
@@ -98,6 +101,9 @@ class LiveSocket {
   StreamSubscription<Object?>? _sub;
   bool _stopped = false;
   String? _view;
+
+  /// `course.archived` was pushed: the 4010 close that follows means archived, not deleted.
+  bool _archived = false;
 
   /// Median of (server ts − local now) over recent messages.
   int get clockOffsetMs {
@@ -200,6 +206,7 @@ class LiveSocket {
     }
     final e = LiveEnvelope.fromJson(json);
     if (e.ts > 0) observeServerTime(e.ts);
+    if (e.type == 'course.archived') _archived = true;
     switch (e.type) {
       case 'resync':
         // Server asks for a fresh start: a hello without last_seq always yields a snapshot.
@@ -229,7 +236,7 @@ class LiveSocket {
       case LiveClose.forbidden:
         return _terminal(LiveStop.forbidden);
       case LiveClose.courseGone:
-        return _terminal(LiveStop.courseGone);
+        return _terminal(_archived ? LiveStop.courseArchived : LiveStop.courseGone);
       case LiveClose.replaced:
         return _terminal(LiveStop.replaced);
       case LiveClose.expired:

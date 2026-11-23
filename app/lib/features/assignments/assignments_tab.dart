@@ -26,6 +26,7 @@ class AssignmentsTab extends ConsumerWidget {
     final role = ref.watch(courseProvider(courseId)).value?.role;
     final list = ref.watch(assignmentsProvider(courseId));
     final staff = role?.isStaff ?? false;
+    final archived = ref.watch(courseArchivedProvider(courseId));
     Future<void> open(String path) async {
       await context.push(path);
       ref.invalidate(assignmentsProvider(courseId));
@@ -38,7 +39,7 @@ class AssignmentsTab extends ConsumerWidget {
           : Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                if (staff)
+                if (staff && !archived)
                   Padding(
                     padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
                     child: Align(

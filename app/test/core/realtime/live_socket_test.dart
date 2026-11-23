@@ -154,6 +154,23 @@ void main() {
     });
   }
 
+  for (final (event, reason) in [('course.archived', LiveStop.courseArchived), ('course.deleted', LiveStop.courseGone)]) {
+    test('$event then close 4010 stops as $reason', () {
+      fakeAsync((t) {
+        final h = Harness()..socket.start();
+        t.flushMicrotasks();
+        h.connector.last.open();
+        t.flushMicrotasks();
+        h.connector.last.push(event, seq: 5, data: {'course_id': 'c1'});
+        t.flushMicrotasks();
+        h.connector.last.serverClose(4010);
+        t.flushMicrotasks();
+        expect(h.socket.status.value, LiveStatus.closed);
+        expect(h.socket.stopReason, reason);
+      });
+    });
+  }
+
   test('a 403 ticket (removed from the course) stops without opening a socket', () {
     fakeAsync((t) {
       final h = Harness(ticketError: const AppError(code: 'common.errForbidden', status: 403))..socket.start();

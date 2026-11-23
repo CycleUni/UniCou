@@ -3793,4 +3793,60 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_attendance_validation_revRequired => 'Missing version; refresh and try again';
+
+  @override
+  String get err_courses_errArchived => 'This course is archived and is read-only';
+
+  @override
+  String get archivedCoursesTitle => 'Archived courses';
+
+  @override
+  String get archivedCoursesEmpty => 'No archived courses';
+
+  @override
+  String courseArchivedOn(String date) {
+    return 'Archived $date';
+  }
+
+  @override
+  String get courseArchive => 'Archive course';
+
+  @override
+  String get courseArchiveHint =>
+      'An archived course moves to Archived courses and becomes read-only; records stay viewable and you can restore it any time.';
+
+  @override
+  String get courseArchiveOwnerOnly => 'Only the course owner can archive the course';
+
+  @override
+  String courseArchiveConfirmTitle(String title) {
+    return 'Archive “$title”?';
+  }
+
+  @override
+  String get courseArchiveConfirm =>
+      'The course moves to Archived courses and becomes read-only: no new attendance, questions, assignments or announcements, and students cannot join with the code. Existing records stay viewable and exportable, and you can restore it any time.';
+
+  @override
+  String get courseArchived => 'Course archived';
+
+  @override
+  String get courseUnarchive => 'Restore';
+
+  @override
+  String get courseUnarchiveHint => 'This course is archived and read-only. Restore it to use it normally again.';
+
+  @override
+  String courseUnarchiveConfirmTitle(String title) {
+    return 'Restore “$title”?';
+  }
+
+  @override
+  String get courseUnarchiveConfirm => 'The course returns to My courses and you can take attendance, ask questions and add content again.';
+
+  @override
+  String get courseUnarchived => 'Course restored';
+
+  @override
+  String get courseArchivedBanner => 'This course is archived and is view-only';
 }
