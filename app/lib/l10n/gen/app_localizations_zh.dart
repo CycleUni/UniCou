@@ -3288,9 +3288,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeLiveTitle => '現在進行中';
 
   @override
-  String get homeLiveEmpty => '目前沒有進行中的點名或題目';
-
-  @override
   String get homeTodayTitle => '今天的課';
 
   @override
@@ -3300,13 +3297,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeTodoTitle => '待辦';
 
   @override
-  String get homeTodoEmpty => '沒有待辦事項';
-
-  @override
   String get homeAnnTitle => '最新公告';
-
-  @override
-  String get homeAnnEmpty => '尚無公告';
 
   @override
   String homeUnreadCount(int n) {
@@ -3667,6 +3658,116 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_courses_validation_periodsMeetingOutOfRange => '有上課時間超出新的節次表，請先調整上課時間';
+
+  @override
+  String get homeGreetingMorning => '早安';
+
+  @override
+  String get homeGreetingAfternoon => '午安';
+
+  @override
+  String get homeGreetingEvening => '晚安';
+
+  @override
+  String homeGreetingNamed(String greeting, String name) {
+    return '$greeting，$name';
+  }
+
+  @override
+  String homeDate(int month, int day, String weekday) {
+    return '$month月$day日 $weekday';
+  }
+
+  @override
+  String homeSummaryLive(int n) {
+    return '$n 項進行中';
+  }
+
+  @override
+  String homeSummaryClasses(int n) {
+    return '今天 $n 堂課';
+  }
+
+  @override
+  String homeSummaryTodo(int n) {
+    return '$n 項待辦';
+  }
+
+  @override
+  String homeSummaryUnread(int n) {
+    return '$n 則未讀公告';
+  }
+
+  @override
+  String get homeActionCheckIn => '簽到';
+
+  @override
+  String get homeActionAnswer => '作答';
+
+  @override
+  String get homeActionView => '查看';
+
+  @override
+  String get homeActionConsole => '開啟控制台';
+
+  @override
+  String homeTimeLeft(String time) {
+    return '剩餘時間 $time';
+  }
+
+  @override
+  String get homeOpenNoTimer => '開放中';
+
+  @override
+  String homeClassStartsIn(int n) {
+    return '還有 $n 分鐘';
+  }
+
+  @override
+  String homeClassEndsIn(int n) {
+    return '還剩 $n 分鐘';
+  }
+
+  @override
+  String get homeClassFinished => '已結束';
+
+  @override
+  String get homeOpenTimetable => '查看課表';
+
+  @override
+  String get homeAllClearTitle => '一切就緒';
+
+  @override
+  String get homeAllClearBody => '今天沒有課，也沒有待辦或新公告。好好休息吧！';
+
+  @override
+  String get homeRelJustNow => '剛剛';
+
+  @override
+  String homeRelMinutes(int n) {
+    return '$n 分鐘前';
+  }
+
+  @override
+  String homeRelHours(int n) {
+    return '$n 小時前';
+  }
+
+  @override
+  String get homeRelYesterday => '昨天';
+
+  @override
+  String homeRelDays(int n) {
+    return '$n 天前';
+  }
+
+  @override
+  String get homeMarkAllRead => '全部標為已讀';
+
+  @override
+  String homeSectionCount(int n) {
+    return '$n 項';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
