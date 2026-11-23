@@ -1,6 +1,6 @@
 /**
  * GET /me/home (SDD §22.10): one request for the App's home page. The course set is listMyCourses
- * (active memberships, undeleted courses, students only see visible courses — T-CRS-06), so every list
+ * (active memberships, undeleted and unarchived courses — SDD §22.11, students only see visible courses — T-CRS-06), so every list
  * below is limited to courses the per-course endpoints would let the caller read. Each list comes from a
  * statement owned by its domain service; all of them run in one db.batch. `done` asks the CourseLive DO
  * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not

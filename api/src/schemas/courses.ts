@@ -106,3 +106,11 @@ export const putMeetingsBody = z.object({ meetings: meetingsList });
 
 /** PUT /courses/{cid}/periods: the course's own table, optionally with replacement meetings (validated against it). */
 export const putCoursePeriodsBody = z.object({ periods: periodTable, meetings: meetingsList.optional() });
+
+/** GET /courses — `archived=true` lists only archived courses; default (false) only active ones (SDD §22.11). */
+export const listCoursesQuery = z.object({
+  archived: z
+    .enum(['true', 'false'], 'courses.validation.archivedFlag')
+    .optional()
+    .transform((v) => v === 'true'),
+});

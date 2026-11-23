@@ -741,6 +741,7 @@ erDiagram
 | student_history_enabled | INTEGER | 預設 1（T-CRS-08，D-19） |
 | settings_json | TEXT | 其他非索引設定（例如投影預設不顯示姓名 D-21） |
 | periods_json | TEXT | NULL＝沿用學校預設→內建；課程自己的節次表（JSON `[{label, start_time, end_time}]`，migration 0017，22.10） |
+| archived_at | INTEGER | NULL＝使用中；非 NULL＝封存時間（migration 0019，22.11）。封存課程不出現在預設的「我的課程」、首頁與課表，且為唯讀 |
 | stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
 | rev | INTEGER | 樂觀並發（與 `stats_rev` 無關，`stats_rev` 遞增不檢查 `rev`） |
 | created_at, updated_at, deleted_at | INTEGER | 刪除＝軟刪除（T-CRS-05） |
@@ -1002,14 +1003,16 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10） |
+| GET | `/courses?archived=` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10；`archived_at`，預設只列使用中課程，`archived=true` 只列封存課程，22.11） |
 | POST | `/courses` | T | 30/min | — | T-CRS-01 |
 | GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10） |
 | PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，節次範圍，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
 | PUT | `/courses/{cid}/periods` | S（body `{periods, meetings?}`） | 60/min | 天然冪等（PUT 覆蓋） | 課程節次表（22.10） |
 | DELETE | `/courses/{cid}/periods` | S | 60/min | 天然冪等 | 清除課程節次表，回落學校預設→內建（22.10） |
 | PATCH | `/courses/{cid}` | S（需 `rev`） | 60/min | 樂觀鎖 | T-CRS-02、T-CRS-06、T-CRS-08 |
-| DELETE | `/courses/{cid}` | O＋近期登入 | 10/min | — | T-CRS-05 |
+| DELETE | `/courses/{cid}` | O＋近期登入 | 10/min | — | T-CRS-05（封存中的課程也可刪除） |
+| POST | `/courses/{cid}/archive` | O | 60/min | 天然冪等（已封存回 200、內容不變） | 封存課程（22.11），回課程物件 |
+| POST | `/courses/{cid}/unarchive` | O | 60/min | 天然冪等 | 取消封存（22.11），回課程物件 |
 | POST | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（重設） |
 | DELETE | `/courses/{cid}/join-code` | S | 10/min | — | T-CRS-03（停用） |
 | POST | `/courses/join` | auth（student） | 10/min；DO fail:10/時 | 已加入則回 200 | S-CRS-01 |
@@ -2474,10 +2477,24 @@ job build-mobile (tag):
 }
 ```
 
-- 課程範圍就是 `listMyCourses`（在籍、未刪除、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheetsStmt`、`openActivitiesStmt`、`studentTodoStmt`、`staffTodoStmt`、`latestAcrossStmt`、`unreadAcrossStmt`），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
+- 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheetsStmt`、`openActivitiesStmt`、`studentTodoStmt`、`staffTodoStmt`、`latestAcrossStmt`、`unreadAcrossStmt`），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
 - `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0018：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
 - `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
+
+### 22.11 課程封存（v0.3 之後新增）
+
+教師可把已結束的課程（例如上學期）封存：課程移出一般清單、改列在「已封存」清單，並成為唯讀。
+
+- **資料**：migration 0019 新增 `courses.archived_at INTEGER`（NULL＝使用中）。課程 JSON（`GET /courses` 每列、`GET /courses/{cid}`、`POST`／`PATCH /courses` 與封存端點的回應）一律帶 `archived_at`（number | null），所有成員角色都看得到。
+- **端點**（owner 限定，與刪除課程同一權限；TA、學生回 403 `common.errForbidden`，非成員 404）
+  - `POST /courses/{cid}/archive`：設 `archived_at = now`、`rev + 1`、更新 `updated_at`，稽核 `course.archive`；同一 batch 把 `scheduled` 的點名單改為 `cancelled`（與刪除課程相同；尚未開放的單不影響統計，所以不遞增 `stats_rev`，進行中單元結算時照常遞增）。之後以 `teardownCourseLive(env, cid, 'archive')` 關閉所有進行中的點名與活動並以 4010 斷開 WebSocket（推送 `course.archived`）；與刪除不同的是 close reason 記為 `manual`（`close_reason` 的 CHECK 不變），且 DO 不寫 `torn_down_at`，取消封存後可再開放。teardown 失敗只記 log，live sweeper 會對「已刪除或已封存且仍有 open 單元」的課程重試。不停用加入碼、不刪任何資料。
+  - `POST /courses/{cid}/unarchive`：`archived_at = NULL`、`rev + 1`，稽核 `course.unarchive`；**不恢復**已取消的排程點名單。
+  - 兩者皆冪等：狀態已符合時回 200 與目前課程，不寫稽核、不遞增 `rev`。回應形狀同 `GET /courses/{cid}`。
+  - 失效：bump `course:<cid>` 與所有在籍成員的 `user-courses:<uid>`。
+- **清單**：`GET /courses` 新增 query `archived`＝`false`（預設）| `true`；預設只列使用中課程，`true` 只列封存課程（依 `archived_at` 新到舊）。其他值回 400（`courses.validation.archivedFlag`）。此端點沒有分頁，兩種清單皆一次回傳。快取鍵改為 `list4:<a|n>:<school rev>`。`GET /me/home`（今日課程、live、todo、公告、未讀數）與週課表（App 由 `GET /courses` 組出）都只用使用中課程，所以封存課程自動排除。
+- **唯讀**：新增錯誤碼 `course.errArchived`（409）。集中在 middleware `requireActiveCourse()`（掛在 `requireCourseRole` 之後，`loadCourseAccess` 一併讀 `archived_at`），套用於：建立點名（`POST /courses/{cid}/attendance`）、開始點名（`POST /attendance/{atid}/open`）、建立點名排程、建立活動／快速提問、複製活動、開放活動（含題組、考卷、互評）、重設活動、建立作業、建立公告、抽籤，以及課程設定的寫入（`PATCH /courses/{cid}`、時段、節次表、重設加入碼、建立資料夾、`copy-activities` 的目標課程）。以加入碼加入（`POST /courses/join`）時，若課程已封存回 409 `course.errArchived`（已是成員者仍回 200 `already_member`）。排程開放的 cron 遇到封存課程會把到期的點名單改為 `cancelled`（missed）而不開放。
+- **仍允許**：所有讀取（歷史、統計、紀錄、匯出、名單）、批改與覆寫紀錄、刪除活動／點名單／課程、停用加入碼、封存與取消封存。推播：公告與活動推播只在建立／開放時發送，封存課程無法建立或開放，因此不會再發推播。
 
 ---
 

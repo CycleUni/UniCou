@@ -1993,29 +1993,32 @@ export class CourseLive extends DurableObject<Env> {
     return ok(n);
   }
 
-  // ── course deletion (T-CRS-05) ───────────────────────
+  // ── course deletion (T-CRS-05) and archive (SDD §22.11) ──
   /**
    * Course deleted: begin closing every open unit with reason `course_deleted` (sealing and the D1 flush
    * continue on alarms exactly as for any other close, so no accepted write is lost), refuse new opens,
    * then close every socket with 4010. `units` are D1's live units for this course, adopted if this
    * object does not know them. Idempotent.
+   * Course archived: the same, but units close with reason `manual` and new opens stay possible (the
+   * Worker refuses them while the course is archived; unarchive makes the course usable again).
    */
   async teardown(input: {
     courseId: string;
-    reason: 'course_deleted';
+    reason: 'course_deleted' | 'course_archived';
     units?: { unitId: string; kind: UnitKind }[];
   }): Promise<RpcResult<{ closed: string[]; kicked: number }>> {
     this.bindCourse(input.courseId);
     for (const r of input.units ?? []) if (this.store.unit(r.unitId) === null) await this.adopt(r.unitId, r.kind);
     const t = clockNow();
-    if (this.store.meta('torn_down_at') === null) this.store.setMeta('torn_down_at', String(t));
+    const deleted = input.reason === 'course_deleted';
+    if (deleted && this.store.meta('torn_down_at') === null) this.store.setMeta('torn_down_at', String(t));
     const closed: string[] = [];
     for (const u of this.store.units()) {
       if (u.phase !== 'open') continue;
-      this.beginClose(u, input.reason, t);
+      this.beginClose(u, deleted ? 'course_deleted' : 'manual', t);
       closed.push(u.unit_id);
     }
-    this.push('course.deleted', { course_id: input.courseId }, 'all');
+    this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
     await this.evaluate();
     let kicked = 0;
     for (const { ws } of this.sockets()) {

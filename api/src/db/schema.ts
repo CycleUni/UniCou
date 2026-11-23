@@ -94,6 +94,8 @@ export const courses = sqliteTable('courses', {
   statsRev: integer('stats_rev').notNull().default(0),
   /** Course class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
   periodsJson: text('periods_json'),
+  /** Course archive (SDD §22.11, migration 0019); NULL = active. */
+  archivedAt: integer('archived_at'),
   rev: integer('rev').notNull().default(0),
   ...timestamps,
 });

@@ -4,7 +4,7 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import type { Actor } from '../durable-objects/live/protocol';
 import { getAuth, requireAuth } from '../middleware/auth';
-import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
 import { optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
@@ -71,6 +71,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('activities', '60/min'),
     validate('json', createActivityBody),
     async (c) => c.json(await createActivity(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
@@ -81,6 +82,7 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', params.cid),
     requireCourseRole(STAFF),
+    requireActiveCourse(),
     platformRateLimit('activities-quick', '30/min'),
     optionalIdempotencyKey(),
     validate('json', quickBody, { optional: true }),
@@ -138,6 +140,7 @@ export const activityRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', aidParam),
     byActivity(STAFF),
+    requireActiveCourse(),
     platformRateLimit('activities-dup', '30/min'),
     noBody(),
     async (c) => c.json(await duplicateActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c)), 201),
@@ -147,6 +150,7 @@ export const activityRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', aidParam),
     byActivity(STAFF),
+    requireActiveCourse(),
     platformRateLimit('activities-live', '60/min'),
     validate('json', openActivityBody, { optional: true }),
     async (c) => c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
@@ -206,6 +210,7 @@ export const activityRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', aidParam),
     byActivity(STAFF),
+    requireActiveCourse(),
     platformRateLimit('activities-reset', '10/min'),
     noBody(),
     async (c) => c.json(await resetActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c))),
