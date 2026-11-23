@@ -612,6 +612,9 @@ class _TodoRow extends StatelessWidget {
                       overflow: TextOverflow.ellipsis,
                       style: theme.textTheme.bodySmall?.copyWith(color: scheme.onSurfaceVariant),
                     ),
+                    // Under the course line, so the due text never gets cut off and the title keeps the width.
+                    const SizedBox(height: 8),
+                    Align(alignment: AlignmentDirectional.centerStart, child: chip),
                     if (t.isReview) ...[
                       const SizedBox(height: 8),
                       Row(
@@ -639,11 +642,6 @@ class _TodoRow extends StatelessWidget {
                     ],
                   ],
                 ),
-              ),
-              const SizedBox(width: 12),
-              Align(
-                alignment: Alignment.topRight,
-                child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 128), child: chip),
               ),
             ],
           ),

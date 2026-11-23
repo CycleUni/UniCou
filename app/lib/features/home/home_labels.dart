@@ -46,8 +46,8 @@ String relativeDue(AppLocalizations l, int dueAt, DateTime now) {
 /// 早安 / 午安 / 晚安 by the hour of [taipei] (a Taipei wall-clock time).
 String homeGreeting(AppLocalizations l, DateTime taipei) {
   final h = taipei.hour;
-  if (h >= 5 && h < 11) return l.homeGreetingMorning;
-  if (h >= 11 && h < 18) return l.homeGreetingAfternoon;
+  if (h >= 5 && h < 12) return l.homeGreetingMorning;
+  if (h >= 12 && h < 18) return l.homeGreetingAfternoon;
   return l.homeGreetingEvening;
 }
 

@@ -51,7 +51,8 @@ void main() {
       expect(homeGreeting(l, at(4)), '晚安');
       expect(homeGreeting(l, at(5)), '早安');
       expect(homeGreeting(l, at(10)), '早安');
-      expect(homeGreeting(l, at(11)), '午安');
+      expect(homeGreeting(l, at(11)), '早安');
+      expect(homeGreeting(l, at(12)), '午安');
       expect(homeGreeting(l, at(17)), '午安');
       expect(homeGreeting(l, at(18)), '晚安');
       expect(homeGreetingLine(l, at(9), '王老師'), '早安，王老師');
