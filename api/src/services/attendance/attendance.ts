@@ -15,7 +15,6 @@ import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { auditStmt, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
-import { enqueuePush } from '../notify/push';
 import { bumpStatsRevStmt } from '../roster/members';
 
 export const LIVE_STATUSES = ['open', 'closing', 'flushing', 'flush_failed'] as const;
@@ -46,6 +45,7 @@ export interface AttendanceRow {
   record_count: number;
   schedule_id: string | null;
   coords_purged_at: number | null;
+  show_on_home: number;
   rev: number;
   created_by: string;
   created_at: number;
@@ -73,18 +73,29 @@ export function toAttendanceJson(r: AttendanceRow) {
     closed_at: r.closed_at,
     close_reason: r.close_reason,
     record_count: r.record_count,
+    show_on_home: r.show_on_home === 1,
     rev: r.rev,
     created_at: r.created_at,
   };
 }
 
-/** GET /me/home (SDD §22.10): sheets open for check-in in the given courses, newest first. */
-export function openSheetsStmt(env: Env, courseIds: readonly string[], limit: number): D1PreparedStatement {
+/**
+ * GET /me/home (SDD §22.10): sheets open for check-in in the given courses, newest first. In student courses a
+ * sheet whose teacher unticked `show_on_home` is left out (students find it inside the course); staff courses
+ * list every open sheet (the teacher's own reminder).
+ */
+export function openSheetsStmt(
+  env: Env,
+  courseIds: readonly string[],
+  staffCourseIds: readonly string[],
+  limit: number,
+): D1PreparedStatement {
   return env.DB.prepare(
     `SELECT id, course_id, title, status, opened_at, closes_at FROM attendance_sessions
       WHERE course_id IN (SELECT value FROM json_each(?1)) AND status = 'open' AND deleted_at IS NULL
-      ORDER BY opened_at DESC, id DESC LIMIT ?2`,
-  ).bind(JSON.stringify(courseIds), limit);
+        AND (show_on_home = 1 OR course_id IN (SELECT value FROM json_each(?2)))
+      ORDER BY opened_at DESC, id DESC LIMIT ?3`,
+  ).bind(JSON.stringify(courseIds), JSON.stringify(staffCourseIds), limit);
 }
 
 export async function getAttendance(env: Env, id: string): Promise<AttendanceRow | null> {
@@ -153,6 +164,7 @@ export interface CreateInput {
   radius_m?: number | undefined;
   center?: { lat: number; lng: number; accuracy_m: number } | undefined;
   open: boolean;
+  show_on_home: boolean;
 }
 
 export async function createAttendance(env: Env, courseId: string, actorId: string, input: CreateInput, meta: RequestMeta) {
@@ -164,8 +176,8 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, record_late, code_required, radius_m, status_changed_at,
-                                        opened_at, closed_at, flushed_at, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                        opened_at, closed_at, flushed_at, show_on_home, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       courseId,
@@ -181,6 +193,7 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
       manual ? t : null,
       manual ? t : null,
       manual ? t : null, // manual sheets never pass through the DO (SDD §10.3.8)
+      Number(input.show_on_home),
       actorId,
       t,
     ),
@@ -255,7 +268,7 @@ export async function openAttendance(
       classSessionId,
     }),
   );
-  await enqueuePush(env, { event: 'attendance', course_id: row.course_id, ref_id: id }); // D-18
+  // No push: attendance never notifies (D-18); students see it on Home (show_on_home) or inside the course.
   return toAttendanceJson(await mustGet(env, id));
 }
 
@@ -267,28 +280,45 @@ export async function closeAttendance(env: Env, id: string): Promise<{ status: s
   return unwrap(await liveStub(env, row.course_id).closeAttendance({ courseId: row.course_id, attendanceId: id, reason: 'manual' }));
 }
 
+export async function readAttendance(env: Env, id: string) {
+  return toAttendanceJson(await mustGet(env, id));
+}
+
+/**
+ * PATCH /attendance/{atid}. Window/mode settings are editable only while `scheduled`; `show_on_home` alone may be
+ * toggled in any status (also while open, SDD §22.10) and then `rev` is optional (a plain switch, last write wins).
+ */
 export async function updateAttendance(
   env: Env,
   id: string,
   input: {
-    rev: number;
+    rev?: number | undefined;
     title?: string | undefined;
     on_time_min?: number | undefined;
     late_min?: number | undefined;
     record_late?: boolean | undefined;
     code_required?: boolean | undefined;
     radius_m?: number | undefined;
+    show_on_home?: boolean | undefined;
   },
 ) {
   const row = await mustGet(env, id);
-  if (row.status !== 'scheduled') throw new AppError('attendance.errNotEditable');
+  const settings =
+    input.title !== undefined ||
+    input.on_time_min !== undefined ||
+    input.late_min !== undefined ||
+    input.record_late !== undefined ||
+    input.code_required !== undefined ||
+    input.radius_m !== undefined;
+  if (settings && row.status !== 'scheduled') throw new AppError('attendance.errNotEditable');
   const onTime = input.on_time_min ?? row.on_time_min;
   const late = input.late_min ?? row.late_min;
-  if (onTime + late < 1 || onTime + late > POLICY.ATT_WINDOW_MAX_MIN)
+  if (settings && (onTime + late < 1 || onTime + late > POLICY.ATT_WINDOW_MAX_MIN))
     throw new AppError('common.errValidation', { extra: { fields: { late_min: 'attendance.validation.windowRange' } } });
   const updated = await env.DB.prepare(
-    `UPDATE attendance_sessions SET title = ?, on_time_min = ?, late_min = ?, record_late = ?, code_required = ?, radius_m = ?, rev = rev + 1
-      WHERE id = ? AND rev = ? AND status = 'scheduled' AND deleted_at IS NULL RETURNING *`,
+    `UPDATE attendance_sessions SET title = ?1, on_time_min = ?2, late_min = ?3, record_late = ?4, code_required = ?5, radius_m = ?6,
+            show_on_home = ?7, rev = rev + 1
+      WHERE id = ?8 AND deleted_at IS NULL AND (?9 IS NULL OR rev = ?9) AND (?10 = 0 OR status = 'scheduled') RETURNING *`,
   )
     .bind(
       input.title ?? row.title,
@@ -297,13 +327,15 @@ export async function updateAttendance(
       input.record_late === undefined ? row.record_late : Number(input.record_late),
       input.code_required === undefined ? row.code_required : Number(input.code_required),
       input.radius_m ?? row.radius_m,
+      input.show_on_home === undefined ? row.show_on_home : Number(input.show_on_home),
       id,
-      input.rev,
+      input.rev ?? null,
+      Number(settings),
     )
     .first<AttendanceRow>();
   if (updated === null) {
     const cur = await mustGet(env, id);
-    if (cur.status !== 'scheduled') throw new AppError('attendance.errNotEditable');
+    if (settings && cur.status !== 'scheduled') throw new AppError('attendance.errNotEditable');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
   return toAttendanceJson(updated);

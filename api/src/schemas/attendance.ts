@@ -29,6 +29,8 @@ export const createAttendanceBody = z
     center: center.optional(),
     /** quick/gps open immediately unless false (SDD §11.2). */
     open: z.boolean().default(true),
+    /** false = students only see the open sheet inside the course, not on GET /me/home (SDD §22.10). */
+    show_on_home: z.boolean().default(true),
   })
   .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
   .refine((b) => !(b.mode === 'gps' && b.open && b.center === undefined), {
@@ -38,15 +40,23 @@ export const createAttendanceBody = z
 
 export const updateAttendanceBody = z
   .object({
-    rev: z.number().int().min(0),
+    /** Required for settings changes; optional when the body only toggles `show_on_home`. */
+    rev: z.number().int().min(0).optional(),
     title: z.string().trim().min(1).max(100).optional(),
     on_time_min: minutes.optional(),
     late_min: minutes.optional(),
     record_late: z.boolean().optional(),
     code_required: z.boolean().optional(),
     radius_m: radius.optional(),
+    /** Any status, also while open (SDD §22.10). */
+    show_on_home: z.boolean().optional(),
   })
-  .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] });
+  .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
+  .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { message: 'common.validation.nothingToUpdate' })
+  .refine((b) => b.rev !== undefined || Object.keys(b).every((k) => k === 'show_on_home'), {
+    message: 'attendance.validation.revRequired',
+    path: ['rev'],
+  });
 
 export const openAttendanceBody = z.object({ center: center.optional(), radius_m: radius.optional() });
 
@@ -119,6 +129,8 @@ export const createScheduleBody = z
     radius_m: radius.optional(),
     /** Required for GPS: unattended sheets have no teacher device at open time. */
     center: center.optional(),
+    /** Inherited by every expanded sheet (SDD §22.10). */
+    show_on_home: z.boolean().default(true),
   })
   .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
   .refine((b) => b.mode !== 'gps' || b.center !== undefined, { message: 'attendance.validation.centerRequired', path: ['center'] })

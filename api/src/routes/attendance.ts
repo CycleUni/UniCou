@@ -30,6 +30,7 @@ import {
   listRecords,
   openAttendance,
   patchRecord,
+  readAttendance,
   updateAttendance,
 } from '../services/attendance/attendance';
 import { createSchedule, deleteSchedule, listSchedules, scheduleCourseId } from '../services/attendance/schedules';
@@ -102,6 +103,10 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
   );
 
 export const attendanceRoutes = new Hono<AppEnv>()
+  .get('/:atid', requireAuth(), validate('param', atidParam), byAttendance(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await readAttendance(c.env, c.req.valid('param').atid));
+  })
   .patch(
     '/:atid',
     requireAuth(),

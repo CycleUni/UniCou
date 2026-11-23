@@ -54,6 +54,37 @@ describe('create / open / close (T-ATT-01, T-ATT-03)', () => {
     );
   });
 
+  it('show_on_home: default true, set on create, readable via GET and toggled by PATCH in any status', async () => {
+    const lc = await liveCourse(1);
+    const h = lc.staffHeaders;
+    const hidden = await openSheet(lc, { show_on_home: false });
+    expect(hidden).toMatchObject({ status: 'open', show_on_home: false });
+    const got = await call('GET', `/attendance/${hidden.id}`, { headers: h });
+    expect(got.status).toBe(200);
+    expect(await got.json()).toMatchObject({ id: hidden.id, status: 'open', show_on_home: false, rev: 0 });
+    // While open: the switch alone, with or without rev; settings stay locked.
+    const on = await call('PATCH', `/attendance/${hidden.id}`, { body: { show_on_home: true }, headers: h });
+    expect(await on.json()).toMatchObject({ status: 'open', show_on_home: true, rev: 1 });
+    const off = await call('PATCH', `/attendance/${hidden.id}`, { body: { rev: 1, show_on_home: false }, headers: h });
+    expect(await off.json()).toMatchObject({ show_on_home: false, rev: 2 });
+    expect((await call('PATCH', `/attendance/${hidden.id}`, { body: { rev: 1, show_on_home: true }, headers: h })).status).toBe(409);
+    expect(
+      await errCode(await call('PATCH', `/attendance/${hidden.id}`, { body: { rev: 2, show_on_home: true, title: 'x' }, headers: h })),
+    ).toBe('attendance.errNotEditable');
+    // Settings without rev, or an empty body → 400.
+    expect((await call('PATCH', `/attendance/${hidden.id}`, { body: { title: 'x' }, headers: h })).status).toBe(400);
+    expect((await call('PATCH', `/attendance/${hidden.id}`, { body: { rev: 2 }, headers: h })).status).toBe(400);
+    // Closed sheets too.
+    await closeAndSettle(lc, hidden.id);
+    const closed = await call('PATCH', `/attendance/${hidden.id}`, { body: { show_on_home: true }, headers: h });
+    expect(await closed.json()).toMatchObject({ status: 'closed', show_on_home: true });
+    expect((await openSheet(lc, { mode: 'manual' })).show_on_home).toBe(true);
+    // Students cannot read or toggle.
+    const st = await bearer(lc.students[0] ?? lc.teacher);
+    expect((await call('GET', `/attendance/${hidden.id}`, { headers: st })).status).toBe(403);
+    expect((await call('PATCH', `/attendance/${hidden.id}`, { body: { show_on_home: false }, headers: st })).status).toBe(403);
+  });
+
   it('close → closing → … → closed with record_count, and close is idempotent', async () => {
     const lc = await liveCourse(3);
     const s = await openSheet(lc);

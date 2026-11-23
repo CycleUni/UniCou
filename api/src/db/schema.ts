@@ -263,6 +263,8 @@ export const attendanceSchedules = sqliteTable('attendance_schedules', {
   centerLat: real('center_lat'),
   centerLng: real('center_lng'),
   centerAccuracyM: real('center_accuracy_m'),
+  // 0018: sheets expanded from the schedule inherit it.
+  showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const ATTENDANCE_STATUSES = ['scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled'] as const;
@@ -301,6 +303,8 @@ export const attendanceSessions = sqliteTable('attendance_sessions', {
   deletedAt: integer('deleted_at'),
   // 0009: ATT_GPS_RETENTION_DAYS purge marker.
   coordsPurgedAt: integer('coords_purged_at'),
+  // 0018: 0 = not listed in students' GET /me/home (they see it only inside the course).
+  showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
 });
 
 export const attendanceRecords = sqliteTable(

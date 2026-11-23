@@ -24,6 +24,7 @@ export interface ScheduleInput {
   record_late: boolean;
   radius_m?: number | undefined;
   center?: { lat: number; lng: number; accuracy_m: number } | undefined;
+  show_on_home: boolean;
 }
 
 interface ScheduleRow {
@@ -42,6 +43,7 @@ interface ScheduleRow {
   center_lat: number | null;
   center_lng: number | null;
   center_accuracy_m: number | null;
+  show_on_home: number;
   created_by: string;
   created_at: number;
 }
@@ -71,6 +73,7 @@ function toScheduleJson(r: ScheduleRow, counts: ScheduleCounts) {
     radius_m: r.radius_m,
     center:
       r.center_lat !== null && r.center_lng !== null ? { lat: r.center_lat, lng: r.center_lng, accuracy_m: r.center_accuracy_m } : null,
+    show_on_home: r.show_on_home === 1,
     sessions: { scheduled: counts.scheduled, started: counts.started, cancelled: counts.cancelled },
     next_open_at: counts.next_open_at,
     created_at: r.created_at,
@@ -166,8 +169,8 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, timezone, on_time_min, late_min, record_late,
-                                         radius_m, center_lat, center_lng, center_accuracy_m, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                                         radius_m, center_lat, center_lng, center_accuracy_m, show_on_home, created_by, created_at)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(
       id,
       courseId,
@@ -184,15 +187,16 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       center?.lat ?? null,
       center?.lng ?? null,
       center?.accuracy_m ?? null,
+      Number(input.show_on_home),
       actorId,
       t,
     ),
     // Records are not created here: openAttendance() fills the class-wide `absent` rows from the roster at open time.
     env.DB.prepare(
       `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, record_late, code_required, center_lat, center_lng,
-                                        center_accuracy_m, radius_m, scheduled_open_at, status_changed_at, schedule_id, created_by, created_at)
+                                        center_accuracy_m, radius_m, scheduled_open_at, status_changed_at, schedule_id, show_on_home, created_by, created_at)
        SELECT json_extract(value, '$.id'), ?1, json_extract(value, '$.title'), ?2, 'scheduled', ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9,
-              json_extract(value, '$.at'), ?10, ?11, ?12, ?10
+              json_extract(value, '$.at'), ?10, ?11, ?14, ?12, ?10
          FROM json_each(?13)`,
     ).bind(
       courseId,
@@ -208,6 +212,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       id,
       actorId,
       JSON.stringify(sessions),
+      Number(input.show_on_home),
     ),
     auditStmt(env, {
       actorId,

@@ -47,7 +47,8 @@ export const updateMeBody = z
     notify_prefs: z
       .object({
         announcement: z.boolean().optional(),
-        attendance_open: z.boolean().optional(),
+        // `attendance_open` was removed (D-18: attendance never pushes); old clients sending it are not rejected,
+        // the key is stripped like any unknown key.
         activity_open: z.boolean().optional(),
       })
       .optional(),

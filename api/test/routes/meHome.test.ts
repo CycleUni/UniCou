@@ -76,6 +76,19 @@ describe('GET /me/home', () => {
     );
   });
 
+  it('live: sheets with show_on_home off are left out for students (staff still see them); the switch works while open', async () => {
+    const lc = await liveCourse(1);
+    const [s1] = lc.students;
+    if (!s1) throw new Error('fixture');
+    const sheet = await openSheet(lc, { show_on_home: false });
+    expect((await home(s1)).live).toEqual([]);
+    expect((await home(lc.teacher)).live.map((l) => [l.kind, l.id])).toEqual([['attendance', sheet.id]]);
+    // Still reachable inside the course: check-in works.
+    expect((await checkIn(lc, s1, sheet.id)).status).toBe(200);
+    await call('PATCH', `/attendance/${sheet.id}`, { body: { show_on_home: true }, headers: lc.staffHeaders });
+    expect((await home(s1)).live.map((l) => [l.id, l.done])).toEqual([[sheet.id, true]]);
+  });
+
   it("today: today's meetings (Asia/Taipei) across my courses, sorted by start", async () => {
     const owner = await createUser({ role: 'teacher' });
     const oh = await bearer(owner);

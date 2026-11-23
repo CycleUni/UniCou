@@ -174,6 +174,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/attendance', expect: staff, body: () => ({ mode: 'manual' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/attendance/summary', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/attendance/export', expect: staff },
+  { method: 'GET', path: '/api/v1/attendance/:atid', expect: staff },
   { method: 'PATCH', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled' },
   // The fixture's other sheet is already live (A-10), so `open` targets it and is the idempotent 200 path.

@@ -56,6 +56,7 @@ describe('attendance schedules (T-ATT-09)', () => {
     );
     expect(s.created_sessions[0]).toMatchObject({ title: `${start} 08:10`, scheduled_open_at: zonedTime(start, '08:10', 'Asia/Taipei') });
     expect(s.next_open_at).toBe(s.created_sessions[0]?.scheduled_open_at);
+    expect(s).toMatchObject({ show_on_home: true });
 
     const sheets = await env.DB.prepare(
       `SELECT status, mode, on_time_min, late_min, schedule_id, (SELECT COUNT(*) FROM attendance_records r WHERE r.attendance_id = s.id) AS records
@@ -76,6 +77,34 @@ describe('attendance schedules (T-ATT-09)', () => {
       results: { schedule_id: string | null; scheduled_open_at: number | null }[];
     }>();
     expect(att.results.filter((r) => r.schedule_id === s.id)).toHaveLength(s.created_sessions.length);
+  });
+
+  it('show_on_home=false is stored on the schedule and inherited by every expanded sheet', async () => {
+    const lc = await liveCourse(1);
+    const start = taipeiDate(1);
+    const res = await call('POST', `/courses/${lc.cid}/attendance-schedules`, {
+      body: {
+        mode: 'quick',
+        start_date: start,
+        end_date: taipeiDate(8),
+        weekdays: [weekday(start)],
+        time_of_day: '08:10',
+        show_on_home: false,
+      },
+      headers: lc.staffHeaders,
+    });
+    expect(res.status).toBe(201);
+    const s = await res.json<Schedule & { show_on_home: boolean }>();
+    expect(s.show_on_home).toBe(false);
+    const rows = await env.DB.prepare(`SELECT show_on_home FROM attendance_sessions WHERE schedule_id = ?`)
+      .bind(s.id)
+      .all<{ show_on_home: number }>();
+    expect(rows.results.length).toBeGreaterThan(0);
+    expect(rows.results.every((r) => r.show_on_home === 0)).toBe(true);
+    const list = await (
+      await call('GET', `/courses/${lc.cid}/attendance-schedules`, { headers: lc.staffHeaders })
+    ).json<{ results: { show_on_home: boolean }[] }>();
+    expect(list.results[0]?.show_on_home).toBe(false);
   });
 
   it('validates the request', async () => {

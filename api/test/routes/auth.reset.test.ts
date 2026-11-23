@@ -120,7 +120,8 @@ describe('PATCH /me (S-AUTH-02, C-AUTH-05)', () => {
   it('GET /me exposes locale and default push preferences', async () => {
     const u = await createUser();
     const me = await (await call('GET', '/me', { headers: await bearer(u) })).json();
-    expect(me).toMatchObject({ locale: 'zh-TW', notify_prefs: { announcement: true, attendance_open: true, activity_open: true } });
+    expect(me).toMatchObject({ locale: 'zh-TW', notify_prefs: { announcement: true, activity_open: true } });
+    expect((me as { notify_prefs: object }).notify_prefs).not.toHaveProperty('attendance_open');
   });
 
   it('updates profile fields, locale and merges push preferences', async () => {
@@ -135,14 +136,18 @@ describe('PATCH /me (S-AUTH-02, C-AUTH-05)', () => {
       display_name: '新名字',
       locale: 'en',
       default_student_no: 'B1234',
-      notify_prefs: { announcement: false, attendance_open: true, activity_open: true },
+      notify_prefs: { announcement: false, activity_open: true },
     });
     const r2 = await call('PATCH', '/me', { headers, body: { notify_prefs: { activity_open: false }, default_student_no: null } });
     expect(await r2.json()).toMatchObject({
       display_name: '新名字',
       default_student_no: null,
-      notify_prefs: { announcement: false, attendance_open: true, activity_open: false },
+      notify_prefs: { announcement: false, activity_open: false },
     });
+    // The removed `attendance_open` switch (D-18) from an old client is ignored, not rejected.
+    const r3 = await call('PATCH', '/me', { headers, body: { notify_prefs: { attendance_open: false } } });
+    expect(r3.status).toBe(200);
+    expect((await r3.json<{ notify_prefs: object }>()).notify_prefs).toEqual({ announcement: false, activity_open: false });
   });
 
   it('validates input', async () => {
