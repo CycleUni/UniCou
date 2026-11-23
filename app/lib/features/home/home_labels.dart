@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel;
+import '../courses/course_models.dart';
 import 'home_models.dart';
 
 String _two(int n) => n.toString().padLeft(2, '0');
@@ -42,8 +43,69 @@ String relativeDue(AppLocalizations l, int dueAt, DateTime now) {
   return l.homeDueDate(date, time);
 }
 
-/// `M/D HH:MM` (device local time) for announcement rows.
-String shortDateTime(int ms) {
+/// 早安 / 午安 / 晚安 by the hour of [taipei] (a Taipei wall-clock time).
+String homeGreeting(AppLocalizations l, DateTime taipei) {
+  final h = taipei.hour;
+  if (h >= 5 && h < 11) return l.homeGreetingMorning;
+  if (h >= 11 && h < 18) return l.homeGreetingAfternoon;
+  return l.homeGreetingEvening;
+}
+
+/// 早安，王老師 (just the greeting without a name).
+String homeGreetingLine(AppLocalizations l, DateTime taipei, String name) {
+  final g = homeGreeting(l, taipei);
+  return name.trim().isEmpty ? g : l.homeGreetingNamed(g, name.trim());
+}
+
+/// 11月23日 週一 for a Taipei wall-clock time.
+String homeDateLine(AppLocalizations l, DateTime taipei) =>
+    l.homeDate(taipei.month, taipei.day, l.weekdayFull(weekdayLabel(l, taipei.weekday % 7)));
+
+/// 今天 3 堂課 · 2 項待辦 · 1 則未讀公告 (parts that are zero are left out; no classes says so).
+String homeSummaryLine(AppLocalizations l, HomeSummary s) => [
+  if (s.live.any((x) => x.role.isStaff || !x.done)) l.homeSummaryLive(s.live.where((x) => x.role.isStaff || !x.done).length),
+  if (s.today.isEmpty) l.homeTodayEmpty else l.homeSummaryClasses(s.today.length),
+  if (s.todo.isNotEmpty) l.homeSummaryTodo(s.todo.length),
+  if (s.unreadCount > 0) l.homeSummaryUnread(s.unreadCount),
+].join(' · ');
+
+/// Filled action of a live card: 開啟控制台 (staff), 簽到 (attendance), 查看 (peer review), else 作答.
+String homeLiveActionLabel(AppLocalizations l, HomeLive item) {
+  if (item.role.isStaff) return l.homeActionConsole;
+  if (item.isAttendance) return l.homeActionCheckIn;
+  if (item.activityKind == 'peer') return l.homeActionView;
+  return l.homeActionAnswer;
+}
+
+/// How urgent a due time is: drives the colour of the due chip.
+enum DueUrgency {
+  /// Past or within 24 h.
+  urgent,
+
+  /// Within 3 days.
+  soon,
+
+  /// Later, or no due time.
+  later,
+}
+
+DueUrgency dueUrgency(int? dueAt, DateTime now) {
+  if (dueAt == null) return DueUrgency.later;
+  final left = dueAt - now.millisecondsSinceEpoch;
+  if (left <= const Duration(hours: 24).inMilliseconds) return DueUrgency.urgent;
+  if (left <= const Duration(days: 3).inMilliseconds) return DueUrgency.soon;
+  return DueUrgency.later;
+}
+
+/// How long ago [ms] was, from [now] (device local time): 剛剛 / 5 分鐘前 / 3 小時前 / 昨天 / 4 天前 / 11/2.
+String relativePast(AppLocalizations l, int ms, DateTime now) {
   final t = DateTime.fromMillisecondsSinceEpoch(ms);
-  return '${t.month}/${t.day} ${_two(t.hour)}:${_two(t.minute)}';
+  final ago = now.difference(t);
+  if (ago.inMinutes < 1) return l.homeRelJustNow;
+  if (ago.inMinutes < 60) return l.homeRelMinutes(ago.inMinutes);
+  final days = DateTime(now.year, now.month, now.day).difference(DateTime(t.year, t.month, t.day)).inDays;
+  if (days <= 0) return l.homeRelHours(ago.inHours);
+  if (days == 1) return l.homeRelYesterday;
+  if (days < 7) return l.homeRelDays(days);
+  return t.year == now.year ? '${t.month}/${t.day}' : '${t.year}/${t.month}/${t.day}';
 }

@@ -3294,9 +3294,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeLiveTitle => 'Happening now';
 
   @override
-  String get homeLiveEmpty => 'Nothing is open right now';
-
-  @override
   String get homeTodayTitle => 'Today\'s classes';
 
   @override
@@ -3306,13 +3303,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeTodoTitle => 'To do';
 
   @override
-  String get homeTodoEmpty => 'Nothing to do';
-
-  @override
   String get homeAnnTitle => 'Latest announcements';
-
-  @override
-  String get homeAnnEmpty => 'No announcements yet';
 
   @override
   String homeUnreadCount(int n) {
@@ -3677,4 +3668,117 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_courses_validation_periodsMeetingOutOfRange => 'Some meeting times fall outside the new table; adjust them first';
+
+  @override
+  String get homeGreetingMorning => 'Good morning';
+
+  @override
+  String get homeGreetingAfternoon => 'Good afternoon';
+
+  @override
+  String get homeGreetingEvening => 'Good evening';
+
+  @override
+  String homeGreetingNamed(String greeting, String name) {
+    return '$greeting, $name';
+  }
+
+  @override
+  String homeDate(int month, int day, String weekday) {
+    return '$weekday $month/$day';
+  }
+
+  @override
+  String homeSummaryLive(int n) {
+    return '$n happening now';
+  }
+
+  @override
+  String homeSummaryClasses(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n classes today', one: '1 class today');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSummaryTodo(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n to-dos', one: '1 to-do');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSummaryUnread(int n) {
+    return '$n unread';
+  }
+
+  @override
+  String get homeActionCheckIn => 'Check in';
+
+  @override
+  String get homeActionAnswer => 'Answer';
+
+  @override
+  String get homeActionView => 'View';
+
+  @override
+  String get homeActionConsole => 'Open console';
+
+  @override
+  String homeTimeLeft(String time) {
+    return '$time left';
+  }
+
+  @override
+  String get homeOpenNoTimer => 'Open';
+
+  @override
+  String homeClassStartsIn(int n) {
+    return 'In $n min';
+  }
+
+  @override
+  String homeClassEndsIn(int n) {
+    return '$n min left';
+  }
+
+  @override
+  String get homeClassFinished => 'Finished';
+
+  @override
+  String get homeOpenTimetable => 'Open timetable';
+
+  @override
+  String get homeAllClearTitle => 'All clear';
+
+  @override
+  String get homeAllClearBody => 'No classes, to-dos or new announcements today. Enjoy the break!';
+
+  @override
+  String get homeRelJustNow => 'Just now';
+
+  @override
+  String homeRelMinutes(int n) {
+    return '$n min ago';
+  }
+
+  @override
+  String homeRelHours(int n) {
+    return '$n h ago';
+  }
+
+  @override
+  String get homeRelYesterday => 'Yesterday';
+
+  @override
+  String homeRelDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n days ago', one: '1 day ago');
+    return '$_temp0';
+  }
+
+  @override
+  String get homeMarkAllRead => 'Mark all read';
+
+  @override
+  String homeSectionCount(int n) {
+    return '$n items';
+  }
 }

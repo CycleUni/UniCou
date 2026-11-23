@@ -6140,12 +6140,6 @@ abstract class AppLocalizations {
   /// **'現在進行中'**
   String get homeLiveTitle;
 
-  /// No description provided for @homeLiveEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前沒有進行中的點名或題目'**
-  String get homeLiveEmpty;
-
   /// No description provided for @homeTodayTitle.
   ///
   /// In zh, this message translates to:
@@ -6164,23 +6158,11 @@ abstract class AppLocalizations {
   /// **'待辦'**
   String get homeTodoTitle;
 
-  /// No description provided for @homeTodoEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'沒有待辦事項'**
-  String get homeTodoEmpty;
-
   /// No description provided for @homeAnnTitle.
   ///
   /// In zh, this message translates to:
   /// **'最新公告'**
   String get homeAnnTitle;
-
-  /// No description provided for @homeAnnEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'尚無公告'**
-  String get homeAnnEmpty;
 
   /// No description provided for @homeUnreadCount.
   ///
@@ -6817,6 +6799,174 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'有上課時間超出新的節次表，請先調整上課時間'**
   String get v_courses_validation_periodsMeetingOutOfRange;
+
+  /// No description provided for @homeGreetingMorning.
+  ///
+  /// In zh, this message translates to:
+  /// **'早安'**
+  String get homeGreetingMorning;
+
+  /// No description provided for @homeGreetingAfternoon.
+  ///
+  /// In zh, this message translates to:
+  /// **'午安'**
+  String get homeGreetingAfternoon;
+
+  /// No description provided for @homeGreetingEvening.
+  ///
+  /// In zh, this message translates to:
+  /// **'晚安'**
+  String get homeGreetingEvening;
+
+  /// No description provided for @homeGreetingNamed.
+  ///
+  /// In zh, this message translates to:
+  /// **'{greeting}，{name}'**
+  String homeGreetingNamed(String greeting, String name);
+
+  /// No description provided for @homeDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'{month}月{day}日 {weekday}'**
+  String homeDate(int month, int day, String weekday);
+
+  /// No description provided for @homeSummaryLive.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 項進行中'**
+  String homeSummaryLive(int n);
+
+  /// No description provided for @homeSummaryClasses.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天 {n} 堂課'**
+  String homeSummaryClasses(int n);
+
+  /// No description provided for @homeSummaryTodo.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 項待辦'**
+  String homeSummaryTodo(int n);
+
+  /// No description provided for @homeSummaryUnread.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 則未讀公告'**
+  String homeSummaryUnread(int n);
+
+  /// No description provided for @homeActionCheckIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'簽到'**
+  String get homeActionCheckIn;
+
+  /// No description provided for @homeActionAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答'**
+  String get homeActionAnswer;
+
+  /// No description provided for @homeActionView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看'**
+  String get homeActionView;
+
+  /// No description provided for @homeActionConsole.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟控制台'**
+  String get homeActionConsole;
+
+  /// No description provided for @homeTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'剩餘時間 {time}'**
+  String homeTimeLeft(String time);
+
+  /// No description provided for @homeOpenNoTimer.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放中'**
+  String get homeOpenNoTimer;
+
+  /// No description provided for @homeClassStartsIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {n} 分鐘'**
+  String homeClassStartsIn(int n);
+
+  /// No description provided for @homeClassEndsIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'還剩 {n} 分鐘'**
+  String homeClassEndsIn(int n);
+
+  /// No description provided for @homeClassFinished.
+  ///
+  /// In zh, this message translates to:
+  /// **'已結束'**
+  String get homeClassFinished;
+
+  /// No description provided for @homeOpenTimetable.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看課表'**
+  String get homeOpenTimetable;
+
+  /// No description provided for @homeAllClearTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'一切就緒'**
+  String get homeAllClearTitle;
+
+  /// No description provided for @homeAllClearBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天沒有課，也沒有待辦或新公告。好好休息吧！'**
+  String get homeAllClearBody;
+
+  /// No description provided for @homeRelJustNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'剛剛'**
+  String get homeRelJustNow;
+
+  /// No description provided for @homeRelMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 分鐘前'**
+  String homeRelMinutes(int n);
+
+  /// No description provided for @homeRelHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 小時前'**
+  String homeRelHours(int n);
+
+  /// No description provided for @homeRelYesterday.
+  ///
+  /// In zh, this message translates to:
+  /// **'昨天'**
+  String get homeRelYesterday;
+
+  /// No description provided for @homeRelDays.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 天前'**
+  String homeRelDays(int n);
+
+  /// No description provided for @homeMarkAllRead.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部標為已讀'**
+  String get homeMarkAllRead;
+
+  /// No description provided for @homeSectionCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 項'**
+  String homeSectionCount(int n);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

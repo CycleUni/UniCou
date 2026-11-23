@@ -25,10 +25,15 @@ int courseColorIndex(String courseId) {
   return h % _seeds.length;
 }
 
-/// Container / on-container colours of a course in the current brightness.
-({Color background, Color foreground, Color accent}) courseColors(BuildContext context, String courseId) {
+/// The whole colour scheme of a course in the current brightness (for filled course-coloured surfaces).
+ColorScheme courseScheme(BuildContext context, String courseId) {
   final brightness = Theme.of(context).brightness;
   final i = courseColorIndex(courseId);
-  final scheme = _cache.putIfAbsent((i, brightness), () => ColorScheme.fromSeed(seedColor: _seeds[i], brightness: brightness));
+  return _cache.putIfAbsent((i, brightness), () => ColorScheme.fromSeed(seedColor: _seeds[i], brightness: brightness));
+}
+
+/// Container / on-container colours of a course in the current brightness.
+({Color background, Color foreground, Color accent}) courseColors(BuildContext context, String courseId) {
+  final scheme = courseScheme(context, courseId);
   return (background: scheme.primaryContainer, foreground: scheme.onPrimaryContainer, accent: scheme.primary);
 }

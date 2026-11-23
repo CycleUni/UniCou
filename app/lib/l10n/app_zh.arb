@@ -1974,13 +1974,10 @@
   },
   "homeTitle": "首頁",
   "homeLiveTitle": "現在進行中",
-  "homeLiveEmpty": "目前沒有進行中的點名或題目",
   "homeTodayTitle": "今天的課",
   "homeTodayEmpty": "今天沒有課",
   "homeTodoTitle": "待辦",
-  "homeTodoEmpty": "沒有待辦事項",
   "homeAnnTitle": "最新公告",
-  "homeAnnEmpty": "尚無公告",
   "homeUnreadCount": "{n} 則未讀",
   "@homeUnreadCount": {
     "placeholders": {
@@ -2261,5 +2258,133 @@
   "v_periods_validation_overlap": "與上一節重疊或順序錯誤",
   "v_courses_validation_meetingPeriodRange": "節次超出本課程的節次表",
   "v_courses_validation_meetingPeriodOrder": "結束節次不可早於開始節次",
-  "v_courses_validation_periodsMeetingOutOfRange": "有上課時間超出新的節次表，請先調整上課時間"
+  "v_courses_validation_periodsMeetingOutOfRange": "有上課時間超出新的節次表，請先調整上課時間",
+  "homeGreetingMorning": "早安",
+  "homeGreetingAfternoon": "午安",
+  "homeGreetingEvening": "晚安",
+  "homeGreetingNamed": "{greeting}，{name}",
+  "@homeGreetingNamed": {
+    "placeholders": {
+      "greeting": {
+        "type": "String"
+      },
+      "name": {
+        "type": "String"
+      }
+    }
+  },
+  "homeDate": "{month}月{day}日 {weekday}",
+  "@homeDate": {
+    "placeholders": {
+      "month": {
+        "type": "int"
+      },
+      "day": {
+        "type": "int"
+      },
+      "weekday": {
+        "type": "String"
+      }
+    }
+  },
+  "homeSummaryLive": "{n} 項進行中",
+  "@homeSummaryLive": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeSummaryClasses": "今天 {n} 堂課",
+  "@homeSummaryClasses": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeSummaryTodo": "{n} 項待辦",
+  "@homeSummaryTodo": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeSummaryUnread": "{n} 則未讀公告",
+  "@homeSummaryUnread": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeActionCheckIn": "簽到",
+  "homeActionAnswer": "作答",
+  "homeActionView": "查看",
+  "homeActionConsole": "開啟控制台",
+  "homeTimeLeft": "剩餘時間 {time}",
+  "@homeTimeLeft": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "homeOpenNoTimer": "開放中",
+  "homeClassStartsIn": "還有 {n} 分鐘",
+  "@homeClassStartsIn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeClassEndsIn": "還剩 {n} 分鐘",
+  "@homeClassEndsIn": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeClassFinished": "已結束",
+  "homeOpenTimetable": "查看課表",
+  "homeAllClearTitle": "一切就緒",
+  "homeAllClearBody": "今天沒有課，也沒有待辦或新公告。好好休息吧！",
+  "homeRelJustNow": "剛剛",
+  "homeRelMinutes": "{n} 分鐘前",
+  "@homeRelMinutes": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeRelHours": "{n} 小時前",
+  "@homeRelHours": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeRelYesterday": "昨天",
+  "homeRelDays": "{n} 天前",
+  "@homeRelDays": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeMarkAllRead": "全部標為已讀",
+  "homeSectionCount": "{n} 項",
+  "@homeSectionCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  }
 }
