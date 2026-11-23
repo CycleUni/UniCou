@@ -75,12 +75,26 @@ void main() {
     expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
   });
 
-  testWidgets('a table from expanded; tapping a row opens the course', (tester) async {
-    final list = [courseSummary('c1', '微積分'), courseSummary('c2', '線性代數', role: 'ta')];
+  testWidgets('cards on desktop too: several per row with role, semester and meetings; tapping opens the course', (tester) async {
+    final list = [
+      {
+        ...courseSummary('c1', '微積分'),
+        'meetings': [
+          {'weekday': 2, 'period_from': 2, 'period_to': 3, 'start_time': '10:20', 'end_time': '12:10'},
+          {'weekday': 4, 'period_from': 1, 'period_to': 1, 'start_time': '09:10', 'end_time': '10:00'},
+        ],
+      },
+      courseSummary('c2', '線性代數', role: 'ta'),
+    ];
     final wide = await signedInApi(courseRoutes(list: list));
     final c = await bootApp(tester, wide, location: '/courses', size: const Size(1280, 800));
-    expect(find.byKey(const ValueKey('course-table')), findsOneWidget);
+    expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
+    final a = tester.getTopLeft(find.byKey(const ValueKey('course-card-c1')));
+    final b = tester.getTopLeft(find.byKey(const ValueKey('course-card-c2')));
+    expect(a.dy, b.dy, reason: 'two cards side by side');
     expect(find.text('助教'), findsOneWidget);
+    expect(find.text('週二 第3–4節 · 週四 第2節'), findsOneWidget);
+    expect(find.text('尚未設定上課時間'), findsOneWidget);
     await tester.tap(find.text('微積分'));
     await pumpFrames(tester);
     expect(currentPath(c), '/courses/c1/live');

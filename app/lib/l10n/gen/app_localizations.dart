@@ -4442,6 +4442,12 @@ abstract class AppLocalizations {
   /// **'你還沒有被分到組別'**
   String get myGroupNone;
 
+  /// No description provided for @courseNoMeetings.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未設定上課時間'**
+  String get courseNoMeetings;
+
   /// No description provided for @courseHiddenFromStudents.
   ///
   /// In zh, this message translates to:

@@ -725,6 +725,7 @@
   "groupDisbandConfirm": "Disband every group? All students become ungrouped.",
   "myGroup": "My group",
   "myGroupNone": "You are not in a group yet",
+  "courseNoMeetings": "No class times yet",
   "courseHiddenFromStudents": "Hidden from students",
   "tabAnnouncements": "Announcements",
   "annTitle": "Announcement",

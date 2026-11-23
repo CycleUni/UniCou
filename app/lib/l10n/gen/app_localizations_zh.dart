@@ -2337,6 +2337,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get myGroupNone => '你還沒有被分到組別';
 
   @override
+  String get courseNoMeetings => '尚未設定上課時間';
+
+  @override
   String get courseHiddenFromStudents => '對學生隱藏';
 
   @override

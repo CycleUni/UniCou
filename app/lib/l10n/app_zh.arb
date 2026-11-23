@@ -1302,6 +1302,7 @@
   "groupDisbandConfirm": "確定解散所有組別？學生會變成未分組。",
   "myGroup": "我的組別",
   "myGroupNone": "你還沒有被分到組別",
+  "courseNoMeetings": "尚未設定上課時間",
   "courseHiddenFromStudents": "對學生隱藏",
   "tabAnnouncements": "公告",
   "annTitle": "公告",

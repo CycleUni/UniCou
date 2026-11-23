@@ -2341,6 +2341,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get myGroupNone => 'You are not in a group yet';
 
   @override
+  String get courseNoMeetings => 'No class times yet';
+
+  @override
   String get courseHiddenFromStudents => 'Hidden from students';
 
   @override
