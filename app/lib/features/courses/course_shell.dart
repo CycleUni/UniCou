@@ -83,6 +83,7 @@ class CourseShell extends ConsumerWidget {
       actions: [
         MeetingTimesButton(courseId: courseId),
         if (isStudent) MyGroupButton(courseId: courseId),
+        if (isStudent && course.value != null) LeaveCourseMenu(course: course.value!),
       ],
       selectedIndex: selected < 0 ? 0 : selected,
       onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current),

@@ -211,4 +211,50 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('課程已封存，無法進行此操作'), findsOneWidget);
   });
+
+  testWidgets('student leaves: menu → confirm → POST leave, back to the course list with a snackbar', (tester) async {
+    var left = false;
+    final api = await signedInApi({
+      ...courseRoutes(detail: courseDetail(role: 'student')),
+      ...announcementRoutes(),
+      'GET /courses': (o) async => json({
+        'results': left || o.queryParameters['archived'] == 'true' ? <Object>[] : [courseSummary('c1', '微積分')],
+      }),
+      'POST /courses/c1/leave': (o) async {
+        left = true;
+        return const FakeResponse(204);
+      },
+    }, me: meJson(role: 'student'));
+    final c = await bootApp(tester, api, location: '/courses/c1/announcements');
+    await tester.tap(find.byKey(const ValueKey('course-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('leave-course')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('之後可以用加入碼重新加入'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/courses/c1/leave'), hasLength(1));
+    expect(currentPath(c), '/courses');
+    expect(find.text('已退出課程'), findsOneWidget);
+    expect(find.text('微積分'), findsNothing);
+  });
+
+  testWidgets('a student can leave an archived course too; staff get no leave menu', (tester) async {
+    final api = await signedInApi({
+      ...courseRoutes(
+        detail: {
+          ...courseDetail(role: 'student'),
+          'archived_at': archivedAt,
+        },
+      ),
+      ...announcementRoutes(),
+    }, me: meJson(role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/announcements');
+    expect(find.byKey(const ValueKey('course-menu')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+
+    final staff = await signedInApi({...courseRoutes(), ...announcementRoutes()});
+    await bootApp(tester, staff, location: '/courses/c1/announcements');
+    expect(find.byKey(const ValueKey('course-menu')), findsNothing);
+  });
 }

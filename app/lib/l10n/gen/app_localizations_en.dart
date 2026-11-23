@@ -3828,6 +3828,24 @@ class AppLocalizationsEn extends AppLocalizations {
       'The course moves to Archived courses and becomes read-only: no new attendance, questions, assignments or announcements, and students cannot join with the code. Existing records stay viewable and exportable, and you can restore it any time.';
 
   @override
+  String get courseLeave => 'Leave course';
+
+  @override
+  String courseLeaveConfirmTitle(String title) {
+    return 'Leave “$title”?';
+  }
+
+  @override
+  String get courseLeaveConfirm =>
+      'The course is removed from your course list. Your answers and attendance stay in the course, and you can rejoin with the join code.';
+
+  @override
+  String get courseLeft => 'You left the course';
+
+  @override
+  String get courseMenu => 'Course menu';
+
+  @override
   String get courseArchived => 'Course archived';
 
   @override

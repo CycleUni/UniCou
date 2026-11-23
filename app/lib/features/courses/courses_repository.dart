@@ -101,6 +101,9 @@ class CoursesRepository {
   /// T-CRS-05: owner only; needs a sign-in within the last 15 minutes (401 `auth.errRecentSignInRequired`).
   Future<void> delete(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid'));
 
+  /// Student only (SDD 22.12): leave the course; history is kept and the join code lets them back in.
+  Future<void> leave(String cid) => apiCall(() => _api.dio.post<void>('/courses/$cid/leave', data: const <String, Object?>{}));
+
   /// Owner only, idempotent: the course becomes read-only and leaves the lists, Home and the timetable.
   Future<CourseDetail> archive(String cid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/archive', data: const <String, Object?>{});

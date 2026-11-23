@@ -172,3 +172,54 @@ class _ArchivedCourseBannerState extends ConsumerState<ArchivedCourseBanner> {
     );
   }
 }
+
+/// Student: confirm, `POST /courses/{cid}/leave`, back to the course list (works on archived courses too).
+Future<bool> leaveCourse(BuildContext context, WidgetRef ref, CourseDetail course) async {
+  final l10n = AppLocalizations.of(context);
+  final ok = await confirm(
+    context,
+    title: l10n.courseLeaveConfirmTitle(course.title),
+    message: l10n.courseLeaveConfirm,
+    confirmLabel: l10n.courseLeave,
+    destructive: true,
+  );
+  if (!ok || !context.mounted) return false;
+  await ref.read(coursesRepositoryProvider).leave(course.id);
+  if (!context.mounted) return true;
+  final messenger = ScaffoldMessenger.of(context);
+  context.go(Routes.courses);
+  invalidateCourseArchive(ref, course.id);
+  messenger.showSnackBar(SnackBar(content: Text(l10n.courseLeft)));
+  return true;
+}
+
+/// Student's course menu in the app bar: 退出課程.
+class LeaveCourseMenu extends ConsumerWidget {
+  const LeaveCourseMenu({super.key, required this.course});
+  final CourseDetail course;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return PopupMenuButton<String>(
+      key: const ValueKey('course-menu'),
+      tooltip: l10n.courseMenu,
+      onSelected: (_) async {
+        try {
+          await leaveCourse(context, ref, course);
+        } on Object catch (e) {
+          if (context.mounted) {
+            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+          }
+        }
+      },
+      itemBuilder: (_) => [
+        PopupMenuItem(
+          key: const ValueKey('leave-course'),
+          value: 'leave',
+          child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.logout), title: Text(l10n.courseLeave)),
+        ),
+      ],
+    );
+  }
+}

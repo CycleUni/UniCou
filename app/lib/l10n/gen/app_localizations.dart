@@ -7046,6 +7046,36 @@ abstract class AppLocalizations {
   /// **'課程會移到「封存的課程」並變成唯讀：無法再點名、出題、新增作業或公告，學生也無法用加課碼加入。已有的紀錄仍可查看與匯出，隨時可以取消封存。'**
   String get courseArchiveConfirm;
 
+  /// No description provided for @courseLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出課程'**
+  String get courseLeave;
+
+  /// No description provided for @courseLeaveConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出「{title}」？'**
+  String courseLeaveConfirmTitle(String title);
+
+  /// No description provided for @courseLeaveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'退出後這門課會從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可以用加入碼重新加入。'**
+  String get courseLeaveConfirm;
+
+  /// No description provided for @courseLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'已退出課程'**
+  String get courseLeft;
+
+  /// No description provided for @courseMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程選單'**
+  String get courseMenu;
+
   /// No description provided for @courseArchived.
   ///
   /// In zh, this message translates to:
