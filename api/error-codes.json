@@ -142,7 +142,7 @@
       "status": 400
     },
     {
-      "code": "course.errArchived",
+      "code": "courses.errArchived",
       "status": 409
     },
     {

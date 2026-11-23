@@ -197,7 +197,7 @@ describe('POST /courses/{cid}/archive | /unarchive', () => {
     expect((await d1Sheet(id))?.status).toBe('cancelled');
   });
 
-  it('read-only: join, attendance, activities, announcements, assignments, draws and settings are refused with course.errArchived', async () => {
+  it('read-only: join, attendance, activities, announcements, assignments, draws and settings are refused with courses.errArchived', async () => {
     const lc = await liveCourse(1);
     const h = lc.staffHeaders;
     const q = await createQuestion(lc);
@@ -227,14 +227,14 @@ describe('POST /courses/{cid}/archive | /unarchive', () => {
     ];
     for (const [method, path, body] of refused) {
       const res = await call(method, path, { headers: h, ...(body !== undefined ? { body } : {}) });
-      expect([path, res.status, await errCode(res)]).toEqual([path, 409, 'course.errArchived']);
+      expect([path, res.status, await errCode(res)]).toEqual([path, 409, 'courses.errArchived']);
     }
 
     // joining by code
     const newcomer = await createUser();
     const join = await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(newcomer) });
     expect(join.status).toBe(409);
-    expect(await errCode(join)).toBe('course.errArchived');
+    expect(await errCode(join)).toBe('courses.errArchived');
 
     // after unarchive the same writes work again
     expect((await unarchive(lc)).status).toBe(200);

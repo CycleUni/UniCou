@@ -37,7 +37,7 @@ export const ERROR_CODES = {
   /** T-CRS-08 (D-19): the course hides students' own history. */
   'courses.errHistoryDisabled': 403,
   /** SDD §22.11: the course is archived (read-only): no joining, live units, assignments, announcements or draws. */
-  'course.errArchived': 409,
+  'courses.errArchived': 409,
 
   /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
   'tas.errNotEligible': 409,

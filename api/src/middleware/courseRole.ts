@@ -35,10 +35,10 @@ export const requireCourseRole =
 /**
  * SDD §22.11: archived courses are read-only. Mount after requireCourseRole on every route that creates or
  * opens something (attendance, activities, assignments, announcements, draws) or edits course settings;
- * reads, grading, exports, deletes and archive/unarchive stay allowed. 409 course.errArchived.
+ * reads, grading, exports, deletes and archive/unarchive stay allowed. 409 courses.errArchived.
  */
 export const requireActiveCourse = (): MiddlewareHandler<AppEnv> => async (c, next) => {
-  if (getCourse(c).archived) throw new AppError('course.errArchived');
+  if (getCourse(c).archived) throw new AppError('courses.errArchived');
   await next();
 };
 

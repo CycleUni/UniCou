@@ -468,7 +468,7 @@ export async function joinByCode(
   // SDD §22.11: an archived course keeps its join code but refuses new members (existing ones are unaffected).
   if (course.archived_at !== null) {
     if ((await membershipOf(env, course.id, user.id))?.status === 'active') return { course_id: course.id, already_member: true };
-    throw new AppError('course.errArchived');
+    throw new AppError('courses.errArchived');
   }
   const existing = await membershipOf(env, course.id, user.id);
   if (existing?.status === 'active') return { course_id: course.id, already_member: true };
