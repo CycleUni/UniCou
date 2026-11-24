@@ -24,7 +24,7 @@ class FormCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  const Center(child: UniCouLogo(key: ValueKey('brand-logo'))),
+                  const Center(child: UniCouLogo(key: ValueKey('brand-logo'), markSize: 72)),
                   const SizedBox(height: 8),
                   Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 24),
