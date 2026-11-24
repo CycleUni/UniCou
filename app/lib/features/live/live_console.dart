@@ -530,7 +530,18 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           ),
         OutlinedButton.icon(
           key: const ValueKey('live-draw'),
-          onPressed: () => showDrawDialog(context, ref, widget.courseId, activityId: _aid),
+          onPressed: () => showDrawDialog(
+            context,
+            ref,
+            widget.courseId,
+            activityId: _aid,
+            options: a.anonymous
+                ? const []
+                : [
+                    for (final i in a.items)
+                      if (i.isChoice) ...i.options,
+                  ],
+          ),
           icon: const Icon(Icons.casino_outlined),
           label: Text(l10n.drawTitle),
         ),

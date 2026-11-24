@@ -125,6 +125,8 @@ class Activity {
     this.openedAt,
     this.endsAt,
     this.closedAt,
+    this.scheduledOpenAt,
+    this.scheduledCloseAt,
     this.runNo = 1,
     this.rev = 0,
     this.responseCount,
@@ -159,6 +161,8 @@ class Activity {
       openedAt: _intOrNull(j['opened_at']),
       endsAt: _intOrNull(j['ends_at']),
       closedAt: _intOrNull(j['closed_at']),
+      scheduledOpenAt: _intOrNull(j['scheduled_open_at']),
+      scheduledCloseAt: _intOrNull(j['scheduled_close_at']),
       runNo: _int(j['run_no'], 1),
       rev: _int(j['rev']),
       responseCount: _intOrNull(j['response_count']),
@@ -193,6 +197,10 @@ class Activity {
   final int? openedAt;
   final int? endsAt;
   final int? closedAt;
+
+  /// T-LIVE-14: when a `scheduled` activity plays itself (epoch ms; staff only) and when it stops, if set.
+  final int? scheduledOpenAt;
+  final int? scheduledCloseAt;
   final int runNo;
   final int rev;
   final int? responseCount;
@@ -236,6 +244,7 @@ class Activity {
   /// Content (prompt, options, key, anonymity, timing) is editable only before the first play (T-QST-06).
   bool get contentEditable => status == 'draft' || status == 'ready';
   bool get playable => status == 'ready' || status == 'closed';
+  bool get isScheduled => status == 'scheduled';
   ActivityItem? get item => items.isEmpty ? null : items.first;
 
   /// Live flags from `PATCH /live` results and `activity.*` events.
@@ -263,6 +272,8 @@ class Activity {
     openedAt: openedAt,
     endsAt: clearEndsAt ? null : (endsAt ?? this.endsAt),
     closedAt: closedAt,
+    scheduledOpenAt: scheduledOpenAt,
+    scheduledCloseAt: scheduledCloseAt,
     runNo: runNo ?? this.runNo,
     rev: rev,
     responseCount: responseCount,

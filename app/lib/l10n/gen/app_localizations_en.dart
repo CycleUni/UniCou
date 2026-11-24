@@ -1430,6 +1430,32 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actReplay => 'Open again';
 
   @override
+  String get actStatusScheduled => 'Scheduled';
+
+  @override
+  String get actSchedule => 'Schedule play';
+
+  @override
+  String get actScheduleEdit => 'Change schedule';
+
+  @override
+  String get actScheduleCancel => 'Cancel schedule';
+
+  @override
+  String get actScheduleZone => 'Times are Taipei time (UTC+8).';
+
+  @override
+  String get actScheduleTitle => 'Schedule play';
+
+  @override
+  String get actScheduleDuration => 'Open for (stops by itself)';
+
+  @override
+  String actScheduledAt(String at) {
+    return 'Plays itself on $at';
+  }
+
+  @override
   String get actOpenConsole => 'Live console';
 
   @override
@@ -2647,6 +2673,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get drawScopeAnswered => 'Respondents';
+
+  @override
+  String get drawScopeOption => 'Picked an option';
+
+  @override
+  String get drawOptionLabel => 'Option';
 
   @override
   String drawCountPeople(int n) {

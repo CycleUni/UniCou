@@ -60,6 +60,19 @@ class ActivitiesRepository {
     return res.data!;
   });
 
+  /// T-LIVE-14: `ready` → `scheduled`; the server opens it at [openAt] and, when [closeAt] is given, stops it then.
+  Future<void> schedule(String aid, {required DateTime openAt, DateTime? closeAt}) => apiCall(() async {
+    await _api.dio.put<Map<String, dynamic>>(
+      '/activities/$aid/schedule',
+      data: {'open_at': openAt.millisecondsSinceEpoch, 'close_at': closeAt?.millisecondsSinceEpoch},
+    );
+  });
+
+  /// T-LIVE-14: `scheduled` → `ready`.
+  Future<void> unschedule(String aid) => apiCall(() async {
+    await _api.dio.delete<Map<String, dynamic>>('/activities/$aid/schedule');
+  });
+
   /// T-LIVE-02: stops accepting; settling continues in the background (`activity.settled`).
   Future<Map<String, dynamic>> close(String aid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/close', data: const <String, Object?>{});

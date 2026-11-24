@@ -11,6 +11,7 @@ import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../activities/activity_models.dart';
 
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
 Map<String, dynamic> _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
@@ -83,14 +84,16 @@ class DrawsRepository {
   DrawsRepository(this._api);
   final ApiClient _api;
 
-  /// [scope] `all` / `group` / `answered` (with [activityId]); [count] 1…10.
-  Future<DrawResult> draw(String cid, {required String scope, required int count, String? activityId}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/draws',
-      data: {'scope': scope, 'count': count, 'activity_id': ?activityId},
-    );
-    return DrawResult.fromJson(res.data!);
-  });
+  /// [scope] `all` / `group` / `answered` (with [activityId]) / `option` (with [activityId] and [optionId], T-INT-03);
+  /// [count] 1…10.
+  Future<DrawResult> draw(String cid, {required String scope, required int count, String? activityId, String? optionId}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/draws',
+          data: {'scope': scope, 'count': count, 'activity_id': ?activityId, 'option_id': ?optionId},
+        );
+        return DrawResult.fromJson(res.data!);
+      });
 }
 
 final drawsRepositoryProvider = Provider<DrawsRepository>((ref) => DrawsRepository(ref.watch(apiClientProvider)));
@@ -102,10 +105,19 @@ final seenDrawsProvider = Provider.family<Set<String>, String>((ref, cid) => <St
 const drawCountMax = 10;
 
 /// T-INT-01/02: choose who to draw from and how many, draw, then reveal.
-Future<void> showDrawDialog(BuildContext context, WidgetRef ref, String courseId, {String? activityId}) async {
+///
+/// [options] are the choice options of the activity being played (with ids); non-empty enables the T-INT-03
+/// "draw among those who picked option X" scope.
+Future<void> showDrawDialog(
+  BuildContext context,
+  WidgetRef ref,
+  String courseId, {
+  String? activityId,
+  List<ActivityOption> options = const [],
+}) async {
   final result = await showDialog<DrawResult>(
     context: context,
-    builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId),
+    builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId, options: options),
   );
   if (result == null || !context.mounted) return;
   // The pushed event may have beaten the response here and been revealed already.
@@ -113,9 +125,10 @@ Future<void> showDrawDialog(BuildContext context, WidgetRef ref, String courseId
 }
 
 class _DrawDialog extends ConsumerStatefulWidget {
-  const _DrawDialog({required this.courseId, this.activityId});
+  const _DrawDialog({required this.courseId, this.activityId, this.options = const []});
   final String courseId;
   final String? activityId;
+  final List<ActivityOption> options;
 
   @override
   ConsumerState<_DrawDialog> createState() => _DrawDialogState();
@@ -123,9 +136,16 @@ class _DrawDialog extends ConsumerStatefulWidget {
 
 class _DrawDialogState extends ConsumerState<_DrawDialog> {
   String _scope = 'all';
+  String? _optionId;
   int _count = 1;
   bool _busy = false;
   Object? _error;
+
+  /// Options that exist on the server (have an id) and can therefore be drawn from.
+  List<ActivityOption> get _pickable => [
+    for (final o in widget.options)
+      if (o.id != null) o,
+  ];
 
   Future<void> _draw() async {
     setState(() {
@@ -135,7 +155,13 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
     try {
       final r = await ref
           .read(drawsRepositoryProvider)
-          .draw(widget.courseId, scope: _scope, count: _count, activityId: _scope == 'answered' ? widget.activityId : null);
+          .draw(
+            widget.courseId,
+            scope: _scope,
+            count: _count,
+            activityId: _scope == 'answered' || _scope == 'option' ? widget.activityId : null,
+            optionId: _scope == 'option' ? _optionId : null,
+          );
       if (mounted) Navigator.of(context).pop(r);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -163,10 +189,32 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
                 ButtonSegment(value: 'all', label: Text(l10n.drawScopeAll)),
                 ButtonSegment(value: 'group', label: Text(l10n.drawScopeGroup)),
                 if (widget.activityId != null) ButtonSegment(value: 'answered', label: Text(l10n.drawScopeAnswered)),
+                if (widget.activityId != null && _pickable.isNotEmpty) ButtonSegment(value: 'option', label: Text(l10n.drawScopeOption)),
               ],
               selected: {_scope},
-              onSelectionChanged: _busy ? null : (s) => setState(() => _scope = s.first),
+              onSelectionChanged: _busy
+                  ? null
+                  : (s) => setState(() {
+                      _scope = s.first;
+                      if (_scope == 'option') _optionId ??= _pickable.first.id;
+                    }),
             ),
+            if (_scope == 'option') ...[
+              const SizedBox(height: 12),
+              DropdownButtonFormField<String>(
+                key: const ValueKey('draw-option'),
+                initialValue: _optionId,
+                decoration: InputDecoration(labelText: l10n.drawOptionLabel),
+                items: [
+                  for (final o in _pickable)
+                    DropdownMenuItem(
+                      value: o.id,
+                      child: Text(o.label, overflow: TextOverflow.ellipsis),
+                    ),
+                ],
+                onChanged: _busy ? null : (v) => setState(() => _optionId = v),
+              ),
+            ],
             const SizedBox(height: 16),
             Row(
               children: [

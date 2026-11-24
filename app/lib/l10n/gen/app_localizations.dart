@@ -2804,6 +2804,54 @@ abstract class AppLocalizations {
   /// **'再次開放'**
   String get actReplay;
 
+  /// No description provided for @actStatusScheduled.
+  ///
+  /// In zh, this message translates to:
+  /// **'已排程'**
+  String get actStatusScheduled;
+
+  /// No description provided for @actSchedule.
+  ///
+  /// In zh, this message translates to:
+  /// **'排程播放'**
+  String get actSchedule;
+
+  /// No description provided for @actScheduleEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改排程'**
+  String get actScheduleEdit;
+
+  /// No description provided for @actScheduleCancel.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消排程'**
+  String get actScheduleCancel;
+
+  /// No description provided for @actScheduleZone.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間以台北時間（UTC+8）計。'**
+  String get actScheduleZone;
+
+  /// No description provided for @actScheduleTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'排程播放'**
+  String get actScheduleTitle;
+
+  /// No description provided for @actScheduleDuration.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放時間（到時自動結束）'**
+  String get actScheduleDuration;
+
+  /// No description provided for @actScheduledAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'將於 {at} 自動播放'**
+  String actScheduledAt(String at);
+
   /// No description provided for @actOpenConsole.
   ///
   /// In zh, this message translates to:
@@ -4993,6 +5041,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已作答者'**
   String get drawScopeAnswered;
+
+  /// No description provided for @drawScopeOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'選了某選項的人'**
+  String get drawScopeOption;
+
+  /// No description provided for @drawOptionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項'**
+  String get drawOptionLabel;
 
   /// No description provided for @drawCountPeople.
   ///
