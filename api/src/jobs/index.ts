@@ -7,6 +7,7 @@ import { runAlone } from '../lib/jobLock';
 import { cleanup } from './cleanup';
 import { consistencyCheck } from './consistency';
 import { liveSweeper } from './liveSweeper';
+import { scheduledActivityPlay } from './scheduledActivities';
 import { scheduledAttendanceOpen } from './scheduledAttendance';
 
 export interface Job {
@@ -15,10 +16,10 @@ export interface Job {
 }
 
 export const CRON_JOBS: Record<string, Job[]> = {
-  // v2 scheduled play joins here.
   '* * * * *': [
     { name: 'live-sweeper', run: liveSweeper },
     { name: 'scheduled-attendance', run: scheduledAttendanceOpen },
+    { name: 'scheduled-activities', run: scheduledActivityPlay },
   ],
   '17 * * * *': [{ name: 'cleanup', run: cleanup }],
   // Daily at 03:00 Taipei.

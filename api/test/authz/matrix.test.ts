@@ -228,6 +228,14 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
   { method: 'POST', path: '/api/v1/activities/:aid/duplicate', expect: staff },
   { method: 'POST', path: '/api/v1/activities/:aid/open', expect: staff, activity: 'ready' },
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/schedule',
+    expect: staff,
+    activity: 'ready',
+    body: () => ({ open_at: Date.now() + 3_600_000 }),
+  },
+  { method: 'DELETE', path: '/api/v1/activities/:aid/schedule', expect: staff, activity: 'ready' },
   { method: 'POST', path: '/api/v1/activities/:aid/close', expect: staff },
   { method: 'PATCH', path: '/api/v1/activities/:aid/live', expect: staff, body: () => ({ revealed: true }) },
   {

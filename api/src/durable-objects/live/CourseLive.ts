@@ -28,7 +28,7 @@ import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } f
 import { statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
-import { DRAW_EVENT, personalizeDraw, runDraw, type DrawInput, type DrawResult } from './units/draw';
+import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
   acceptPeerReview,
   hydratePeerReviews,
@@ -1927,10 +1927,18 @@ export class CourseLive extends DurableObject<Env> {
     this.bindCourse(input.courseId);
     if (this.tornDown()) return fail('common.errNotFound');
     let answered: Set<string> | null = null;
-    if (input.scope === 'answered' && input.answeredLive) {
+    if ((input.scope === 'answered' || input.scope === 'option') && input.answeredLive) {
       const u = input.activityId === null ? null : this.store.unit(input.activityId);
       if (u === null || u.kind !== 'activity') return ok({ gone: true });
-      answered = new Set(this.store.answers(u.unit_id, u.run_no).map((a) => a.user_id));
+      const optionId = input.scope === 'option' ? (input.optionId ?? null) : null;
+      // A group answer counts for every snapshotted member of the group (S-LIVE-08, D-14).
+      const groups = actCfg(u).groups ?? [];
+      answered = new Set<string>();
+      for (const a of this.store.answers(u.unit_id, u.run_no)) {
+        if (optionId !== null && !pickedOption(a.answer_json, optionId)) continue;
+        const members = a.group_id === null ? undefined : groups.find((g) => g.id === a.group_id)?.user_ids;
+        for (const uid of members ?? [a.user_id]) answered.add(uid);
+      }
     }
     const result = runDraw(input, answered, clockNow());
     if (result === null) return fail('draw.errEmptyPool');

@@ -50,11 +50,30 @@ async function activeGroups(env: Env, cid: string): Promise<DrawGroup[]> {
     .filter((x) => x.members.length > 0);
 }
 
-async function d1Respondents(env: Env, activityId: string, runNo: number): Promise<Set<string>> {
-  const { results } = await env.DB.prepare(`SELECT DISTINCT user_id FROM responses WHERE activity_id = ? AND run_no = ?`)
-    .bind(activityId, runNo)
+async function d1Respondents(env: Env, activityId: string, runNo: number, optionId: string | null): Promise<Set<string>> {
+  // A group answer counts for every member of the run's group snapshot (S-LIVE-08, D-14); individual answers for the answerer.
+  const pick =
+    optionId === null ? '' : `AND EXISTS (SELECT 1 FROM json_each(json_extract(r.answer_json, '$.options')) o WHERE o.value = ?3)`;
+  const binds: (string | number)[] = optionId === null ? [activityId, runNo] : [activityId, runNo, optionId];
+  const { results } = await env.DB.prepare(
+    `SELECT r.user_id AS user_id FROM responses r WHERE r.activity_id = ?1 AND r.run_no = ?2 AND r.group_id IS NULL ${pick}
+     UNION
+     SELECT s.user_id FROM responses r JOIN activity_group_snapshots s ON s.activity_id = r.activity_id AND s.run_no = r.run_no AND s.group_id = r.group_id
+      WHERE r.activity_id = ?1 AND r.run_no = ?2 AND r.group_id IS NOT NULL ${pick}`,
+  )
+    .bind(...binds)
     .all<{ user_id: string }>();
   return new Set(results.map((r) => r.user_id));
+}
+
+/** T-INT-03: the option must belong to one of the activity's items. */
+async function optionInActivity(env: Env, aid: string, optionId: string): Promise<boolean> {
+  const hit = await env.DB.prepare(
+    `SELECT 1 AS ok FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE o.id = ? AND i.activity_id = ?`,
+  )
+    .bind(optionId, aid)
+    .first();
+  return hit !== null;
 }
 
 interface ActivityRef {
@@ -72,12 +91,15 @@ async function activityInCourse(env: Env, cid: string, aid: string): Promise<Act
 }
 
 export async function createDraw(env: Env, cid: string, actorId: string, body: DrawBody, meta: RequestMeta): Promise<DrawResult> {
-  const activityId = body.scope === 'answered' ? (body.activity_id ?? null) : null;
+  const fromActivity = body.scope === 'answered' || body.scope === 'option';
+  const activityId = fromActivity ? (body.activity_id ?? null) : null;
+  const optionId = body.scope === 'option' ? (body.option_id ?? null) : null;
   const base: Omit<DrawInput, 'students' | 'groups' | 'answeredLive'> = {
     courseId: cid,
     drawId: uuidv7(),
     scope: body.scope,
     activityId,
+    optionId,
     count: body.count,
   };
   const stub = liveStub(env, cid);
@@ -91,6 +113,8 @@ export async function createDraw(env: Env, cid: string, actorId: string, body: D
     const aid = activityId ?? '';
     let a = await activityInCourse(env, cid, aid);
     if (a.anonymous === 1) throw new AppError('draw.errAnonymous');
+    if (optionId !== null && !(await optionInActivity(env, aid, optionId)))
+      throw new AppError('common.errValidation', { extra: { fields: { option_id: 'draw.validation.optionUnknown' } } });
     const students = await activeStudents(env, cid);
     if (isLive(a.status)) {
       result = drawn(unwrap(await stub.draw({ ...base, students, groups: [], answeredLive: true })));
@@ -101,7 +125,7 @@ export async function createDraw(env: Env, cid: string, actorId: string, body: D
       const answered =
         a.status === 'draft' || a.status === 'ready' || a.status === 'scheduled'
           ? new Set<string>()
-          : await d1Respondents(env, aid, a.run_no);
+          : await d1Respondents(env, aid, a.run_no, optionId);
       const pool = students.filter((s) => answered.has(s.user_id));
       // An empty pool is reported by the DO with the same code; skip the round trip.
       if (pool.length === 0) throw new AppError('draw.errEmptyPool');
@@ -119,6 +143,7 @@ export async function createDraw(env: Env, cid: string, actorId: string, body: D
     details: {
       scope: result.scope,
       activity_id: result.activity_id,
+      option_id: result.option_id,
       requested: result.requested,
       pool_size: result.pool_size,
       ...(result.scope === 'group'

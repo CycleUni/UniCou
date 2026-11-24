@@ -5,8 +5,10 @@ import { uuid } from './common';
 
 export const drawBody = z
   .object({
-    scope: z.enum(['all', 'group', 'answered'], 'draw.validation.scope'),
+    scope: z.enum(['all', 'group', 'answered', 'option'], 'draw.validation.scope'),
     activity_id: uuid.optional(),
+    /** scope `option` (T-INT-03): draw only among students who picked this option of the activity. */
+    option_id: uuid.optional(),
     count: z
       .number('draw.validation.countRange')
       .int('draw.validation.countRange')
@@ -14,9 +16,14 @@ export const drawBody = z
       .max(POLICY.DRAW_COUNT_MAX, 'draw.validation.countRange'),
   })
   .superRefine((b, ctx) => {
-    if (b.scope === 'answered' && b.activity_id === undefined)
+    const needsActivity = b.scope === 'answered' || b.scope === 'option';
+    if (needsActivity && b.activity_id === undefined)
       ctx.addIssue({ code: 'custom', path: ['activity_id'], message: 'draw.validation.activityRequired' });
-    if (b.scope !== 'answered' && b.activity_id !== undefined)
+    if (!needsActivity && b.activity_id !== undefined)
       ctx.addIssue({ code: 'custom', path: ['activity_id'], message: 'draw.validation.activityNotAllowed' });
+    if (b.scope === 'option' && b.option_id === undefined)
+      ctx.addIssue({ code: 'custom', path: ['option_id'], message: 'draw.validation.optionRequired' });
+    if (b.scope !== 'option' && b.option_id !== undefined)
+      ctx.addIssue({ code: 'custom', path: ['option_id'], message: 'draw.validation.optionNotAllowed' });
   });
 export type DrawBody = z.output<typeof drawBody>;

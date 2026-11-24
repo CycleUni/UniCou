@@ -5,7 +5,7 @@
  * one `draw.result` event. The event is stored once; `you` is added per recipient when it is sent.
  */
 
-export type DrawScope = 'all' | 'group' | 'answered';
+export type DrawScope = 'all' | 'group' | 'answered' | 'option';
 
 export interface DrawUser {
   user_id: string;
@@ -24,14 +24,16 @@ export interface DrawInput {
   drawId: string;
   scope: DrawScope;
   activityId: string | null;
+  /** scope option (T-INT-03): the option whose pickers form the pool. */
+  optionId?: string | null;
   count: number;
   /** Active students of the course (scope all / answered). */
   students: DrawUser[];
   /** Default groups that have at least one active student (scope group). */
   groups: DrawGroup[];
   /**
-   * scope answered while the activity is live: the DO keeps only students with an answer in the unit's
-   * current run. false → `students` is already the respondent list (read from D1 after settle).
+   * scope answered / option while the activity is live: the DO keeps only students with an answer (that
+   * picked `optionId`) in the unit's current run. false → `students` is already the respondent list (read from D1 after settle).
    */
   answeredLive: boolean;
 }
@@ -41,6 +43,7 @@ export interface DrawResult {
   draw_id: string;
   scope: DrawScope;
   activity_id: string | null;
+  option_id: string | null;
   requested: number;
   pool_size: number;
   drawn_at: number;
@@ -48,6 +51,16 @@ export interface DrawResult {
   users: DrawUser[];
   /** Drawn groups in draw order (scope group; empty otherwise). */
   groups: DrawGroup[];
+}
+
+/** True when a stored `answer_json` (`{options: [...]}`) picked the option (T-INT-03). */
+export function pickedOption(answerJson: string, optionId: string): boolean {
+  try {
+    const a = JSON.parse(answerJson) as { options?: unknown };
+    return Array.isArray(a.options) && a.options.includes(optionId);
+  } catch {
+    return false;
+  }
 }
 
 export const DRAW_EVENT = 'draw.result';
@@ -79,7 +92,14 @@ export function pickDistinct<T>(pool: readonly T[], k: number): T[] {
 
 /** Builds the result; `answered` (live respondents) narrows `students` when given. */
 export function runDraw(input: DrawInput, answered: ReadonlySet<string> | null, t: number): DrawResult | null {
-  const base = { draw_id: input.drawId, scope: input.scope, activity_id: input.activityId, requested: input.count, drawn_at: t };
+  const base = {
+    draw_id: input.drawId,
+    scope: input.scope,
+    activity_id: input.activityId,
+    option_id: input.optionId ?? null,
+    requested: input.count,
+    drawn_at: t,
+  };
   if (input.scope === 'group') {
     const pool = input.groups.filter((g) => g.members.length > 0);
     if (pool.length === 0) return null;
