@@ -1,0 +1,58 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import 'activity_models.dart';
+
+String actTypeLabel(AppLocalizations l, String? t) => switch (t) {
+  'multi' => l.actTypeMulti,
+  'text' => l.actTypeText,
+  'image' => l.actTypeImage,
+  _ => l.actTypeSingle,
+};
+
+/// Type line of a list row / console: the item type, or "set · N items"; quick and group marked.
+String actKindLabel(AppLocalizations l, Activity a) => [
+  if (a.isPeer)
+    l.actKindPeer
+  else if (a.isExam)
+    l.examKindCount(a.itemCount ?? a.items.length)
+  else if (a.isSet)
+    l.actSetCount(a.itemCount ?? a.items.length)
+  else
+    actTypeLabel(l, a.itemType),
+  if (a.isQuick) l.actQuickShort,
+  if (a.isGroup) l.actGroupShort,
+].join(' · ');
+
+IconData actTypeIcon(String? t) => switch (t) {
+  'multi' => Icons.check_box_outlined,
+  'text' => Icons.short_text,
+  'image' => Icons.image_outlined,
+  'set' => Icons.library_books_outlined,
+  'peer' => Icons.reviews_outlined,
+  'exam' => Icons.assignment_outlined,
+  _ => Icons.radio_button_checked,
+};
+
+String actStatusLabel(AppLocalizations l, String s) => switch (s) {
+  'draft' => l.actStatusDraft,
+  'ready' || 'scheduled' => l.actStatusReady,
+  'open' => l.actStatusOpen,
+  'closing' || 'flushing' || 'flush_failed' => l.actStatusSettling,
+  _ => l.actStatusClosed,
+};
+
+String actDurationLabel(AppLocalizations l, int? sec) {
+  if (sec == null) return l.actNoLimit;
+  if (sec % 60 == 0) return l.actMinutes(sec ~/ 60);
+  return l.actSeconds(sec);
+}
+
+/// Duration presets for the editor (seconds; null = no limit, T-LIVE-03).
+const durationPresets = <int?>[null, 30, 60, 120, 180, 300, 600];
+
+/// A, B, C … Z, then 27, 28 …
+String optionLetter(int i) => i < 26 ? String.fromCharCode(65 + i) : '${i + 1}';
+
+/// List / console icon of an activity: its kind for sets and exams, else the item type.
+IconData actIcon(Activity a) => actTypeIcon(a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : a.itemType)));

@@ -1,0 +1,592 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/app_error.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import '../../shared/uploads/upload_policy.dart';
+import '../courses/courses_repository.dart';
+import '../exam/exam_editor_fields.dart';
+import '../exam/exam_models.dart' show formatScore, parseScore;
+import '../peer/peer_editor.dart';
+import 'activities_repository.dart';
+import 'activity_labels.dart';
+import 'activity_models.dart';
+import 'image_upload_field.dart';
+
+class _OptionEdit {
+  _OptionEdit(String label, this.correct, [this.mediaFileId]) : text = TextEditingController(text: label);
+  final TextEditingController text;
+  bool correct;
+  String? mediaFileId;
+}
+
+/// One item being edited (a question has one, a set 1…100).
+class _ItemEdit {
+  _ItemEdit([ActivityItem? item])
+    : type = item?.type ?? 'single',
+      prompt = TextEditingController(text: item?.prompt ?? ''),
+      requireImage = item?.requireImage ?? false,
+      mediaFileId = item?.mediaFileId,
+      maxChars = item?.maxChars,
+      points = TextEditingController(text: item?.points == null ? '' : formatScore(item!.points)),
+      explanationFileId = item?.explanationFileId,
+      options = item == null || !item.isChoice
+          ? [_OptionEdit('', false), _OptionEdit('', false)]
+          : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
+
+  String type;
+  final TextEditingController prompt;
+  final List<_OptionEdit> options;
+  bool requireImage;
+  String? mediaFileId;
+  int? maxChars;
+
+  /// Exam only (T-EXAM-01, S-EXAM-02).
+  final TextEditingController points;
+  String? explanationFileId;
+
+  /// Survives reordering / removal so per-item widgets keep their state.
+  final Key key = UniqueKey();
+
+  ActivityItem toItem({bool exam = false}) => ActivityItem(
+    points: exam ? parseScore(points.text).value : null,
+    explanationFileId: exam ? explanationFileId : null,
+    type: type,
+    prompt: prompt.text,
+    maxChars: type == 'text' || type == 'image' ? maxChars : null,
+    requireImage: type == 'text' && requireImage,
+    mediaFileId: mediaFileId,
+    options: type == 'single' || type == 'multi'
+        ? [for (final o in options) ActivityOption(label: o.text.text.trim(), isCorrect: o.correct, mediaFileId: o.mediaFileId)]
+        : const [],
+  );
+
+  void dispose() {
+    prompt.dispose();
+    points.dispose();
+    for (final o in options) {
+      o.text.dispose();
+    }
+  }
+}
+
+/// Item types the editor offers (T-QST-02～04, T-QST-08).
+const _itemTypes = ['single', 'multi', 'text', 'image'];
+
+/// Most items in a set (POLICY.ITEMS_PER_ACTIVITY_MAX).
+const maxSetItems = 100;
+
+/// Keys of the first item stay unprefixed (a plain question has only that one); later items get `item{i}-`.
+String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
+
+/// T-QST-01～11 editor: a `question` (one item) or a question `set` (several items, T-QST-11); per item
+/// the type (single / multi / text / image), prompt, options with the key, "require an image" (T-QST-08)
+/// and pictures for the prompt and options (T-QST-10); answering alone or per group (T-QST-09),
+/// anonymity, revising, time limit, title and folder. Saves as draft or ready; a stale `rev` asks whether
+/// to reload or overwrite. After the first play only title and folder stay editable.
+class ActivityEditor extends ConsumerStatefulWidget {
+  const ActivityEditor({super.key, required this.courseId, this.activity, required this.onSaved, this.initialKind = 'question'});
+
+  final String courseId;
+
+  /// null = new question.
+  final Activity? activity;
+  final ValueChanged<Activity> onSaved;
+
+  /// Kind of a new one (`question` / `set`).
+  final String initialKind;
+
+  @override
+  ConsumerState<ActivityEditor> createState() => _ActivityEditorState();
+}
+
+class _ActivityEditorState extends ConsumerState<ActivityEditor> {
+  final _title = TextEditingController();
+  final List<_ItemEdit> _items = [];
+  String _kind = 'question';
+  String _answerMode = 'individual';
+  String? _folderId;
+  bool _anonymous = false;
+  bool _allowRevise = false;
+  int? _durationSec;
+  int _rev = 0;
+  ExamSettings _exam = const ExamSettings();
+
+  /// Bumped on every load so form fields that keep their own value (dropdowns) pick up the new one.
+  int _formGen = 0;
+  bool _busy = false;
+  Object? _error;
+
+  /// Current server copy (null until the first save of a new question).
+  Activity? _saved;
+
+  @override
+  void initState() {
+    super.initState();
+    _load(widget.activity);
+  }
+
+  void _load(Activity? a) {
+    _formGen++;
+    _saved = a;
+    _title.text = a?.title ?? '';
+    _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : 'question')));
+    _exam = a?.exam ?? const ExamSettings();
+    _answerMode = a?.answerMode ?? 'individual';
+    for (final i in _items) {
+      i.dispose();
+    }
+    _items
+      ..clear()
+      ..addAll(a == null || a.items.isEmpty ? [_ItemEdit()] : [for (final i in a.items) _ItemEdit(i)]);
+    _folderId = a?.folderId;
+    _anonymous = a?.anonymous ?? false;
+    _allowRevise = a?.allowRevise ?? false;
+    _durationSec = a?.durationSec ?? (a == null ? 60 : null);
+    _rev = a?.rev ?? 0;
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    for (final i in _items) {
+      i.dispose();
+    }
+    super.dispose();
+  }
+
+  bool get _contentEditable => _saved?.contentEditable ?? true;
+
+  bool get _isExam => _kind == 'exam';
+
+  /// Items edited together: a set or an exam.
+  bool get _multiItem => _kind == 'set' || _isExam;
+
+  ActivityDraft _draft(String status) => ActivityDraft(
+    kind: _kind,
+    title: _title.text,
+    folderId: _folderId,
+    status: status,
+    // Sent when it matters: group, or switching an existing group activity back.
+    answerMode: _answerMode == 'group' || (_saved?.isGroup ?? false) ? _answerMode : null,
+    anonymous: _anonymous && !_isExam,
+    allowRevise: _allowRevise,
+    durationSec: _durationSec,
+    items: [for (final i in _multiItem ? _items : _items.take(1)) i.toItem(exam: _isExam)],
+    exam: _isExam ? _exam : null,
+  );
+
+  Future<void> _save(String status) async {
+    // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
+    if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final repo = ref.read(activitiesRepositoryProvider);
+    final draft = _draft(status);
+    try {
+      final saved = _saved;
+      final result = saved == null
+          ? await repo.create(widget.courseId, draft)
+          : await repo.update(saved.id, rev: _rev, draft: draft, content: _contentEditable);
+      if (!mounted) return;
+      setState(() => _load(result));
+      widget.onSaved(result);
+    } on AppError catch (e) {
+      if (!mounted) return;
+      if (e.code == 'common.errConflict' && _saved != null) {
+        setState(() => _busy = false);
+        await _resolveConflict(draft);
+      } else {
+        setState(() => _error = e);
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Someone else saved first (rev moved): reload theirs, or put mine on top of the new rev.
+  Future<void> _resolveConflict(ActivityDraft draft) async {
+    final l10n = AppLocalizations.of(context);
+    final choice = await showDialog<String>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.actConflictTitle),
+        content: Text(l10n.actConflictMessage),
+        actions: [
+          TextButton(
+            key: const ValueKey('conflict-reload'),
+            onPressed: () => Navigator.of(context).pop('reload'),
+            child: Text(l10n.reload),
+          ),
+          FilledButton(
+            key: const ValueKey('conflict-overwrite'),
+            onPressed: () => Navigator.of(context).pop('overwrite'),
+            child: Text(l10n.actConflictOverwrite),
+          ),
+        ],
+      ),
+    );
+    if (choice == null || !mounted) return;
+    final repo = ref.read(activitiesRepositoryProvider);
+    setState(() => _busy = true);
+    try {
+      final current = await repo.get(_saved!.id);
+      if (choice == 'reload') {
+        if (mounted) setState(() => _load(current));
+        widget.onSaved(current);
+        return;
+      }
+      final result = await repo.update(current.id, rev: current.rev, draft: draft, content: current.contentEditable);
+      if (!mounted) return;
+      setState(() => _load(result));
+      widget.onSaved(result);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _setType(_ItemEdit item, String t) => setState(() {
+    item.type = t;
+    if (t == 'single') {
+      var seen = false;
+      for (final o in item.options) {
+        if (o.correct && seen) o.correct = false;
+        seen = seen || o.correct;
+      }
+    }
+  });
+
+  void _toggleCorrect(_ItemEdit item, int i) => setState(() {
+    final now = !item.options[i].correct;
+    if (item.type == 'single' && now) {
+      for (final o in item.options) {
+        o.correct = false;
+      }
+    }
+    item.options[i].correct = now;
+  });
+
+  Widget _itemEditor(BuildContext context, int index, bool editable) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final item = _items[index];
+    final optionsError = ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.options');
+    final isChoice = item.type == 'single' || item.type == 'multi';
+    return Column(
+      key: item.key,
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        SegmentedButton<String>(
+          key: ValueKey(_k(index, 'act-type')),
+          showSelectedIcon: false,
+          segments: [for (final t in _itemTypes) ButtonSegment(value: t, icon: Icon(actTypeIcon(t)), label: Text(actTypeLabel(l10n, t)))],
+          selected: {item.type},
+          onSelectionChanged: editable ? (s) => _setType(item, s.first) : null,
+        ),
+        const SizedBox(height: 16),
+        TextField(
+          key: ValueKey(_k(index, 'act-prompt')),
+          controller: item.prompt,
+          enabled: editable,
+          minLines: 2,
+          maxLines: 8,
+          decoration: InputDecoration(
+            labelText: l10n.actPrompt,
+            border: const OutlineInputBorder(),
+            errorText: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.prompt'),
+          ),
+        ),
+        const SizedBox(height: 8),
+        ImageUploadField(
+          key: ValueKey('${item.key}-media'),
+          courseId: widget.courseId,
+          purpose: UploadPurpose.itemMedia,
+          fileId: item.mediaFileId,
+          enabled: editable,
+          keyPrefix: _k(index, 'item-media'),
+          label: l10n.actPromptImage,
+          onChanged: (id) => setState(() => item.mediaFileId = id),
+        ),
+        if (ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.media_file_id') case final e?)
+          Text(e, style: TextStyle(color: theme.colorScheme.error)),
+        if (item.type == 'text')
+          SwitchListTile(
+            key: ValueKey(_k(index, 'act-require-image')),
+            contentPadding: EdgeInsets.zero,
+            title: Text(l10n.actRequireImage),
+            subtitle: Text(l10n.actRequireImageHint),
+            value: item.requireImage,
+            onChanged: editable ? (v) => setState(() => item.requireImage = v) : null,
+          ),
+        if (item.type == 'image')
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(l10n.actImageAnswerHint, style: theme.textTheme.bodySmall),
+          ),
+        if (isChoice) ...[
+          const SizedBox(height: 16),
+          Text(item.type == 'single' ? l10n.actOptionsSingleHint : l10n.actOptionsMultiHint, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          for (var i = 0; i < item.options.length; i++)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 8),
+              child: Row(
+                children: [
+                  IconButton(
+                    key: ValueKey(_k(index, 'opt-correct-$i')),
+                    tooltip: l10n.actMarkCorrect,
+                    isSelected: item.options[i].correct,
+                    onPressed: editable ? () => _toggleCorrect(item, i) : null,
+                    icon: Icon(item.type == 'single' ? Icons.radio_button_unchecked : Icons.check_box_outline_blank),
+                    selectedIcon: Icon(
+                      item.type == 'single' ? Icons.radio_button_checked : Icons.check_box,
+                      color: theme.colorScheme.primary,
+                    ),
+                  ),
+                  Expanded(
+                    child: TextField(
+                      key: ValueKey(_k(index, 'opt-$i')),
+                      controller: item.options[i].text,
+                      enabled: editable,
+                      decoration: InputDecoration(labelText: l10n.actOption(optionLetter(i)), isDense: true),
+                    ),
+                  ),
+                  ImageUploadField(
+                    key: ValueKey('${item.key}-opt-media-${identityHashCode(item.options[i])}'),
+                    courseId: widget.courseId,
+                    purpose: UploadPurpose.optionMedia,
+                    fileId: item.options[i].mediaFileId,
+                    enabled: editable,
+                    compact: true,
+                    keyPrefix: _k(index, 'opt-media-$i'),
+                    label: l10n.actOptionImage,
+                    onChanged: (id) => setState(() => item.options[i].mediaFileId = id),
+                  ),
+                  IconButton(
+                    key: ValueKey(_k(index, 'opt-del-$i')),
+                    tooltip: l10n.delete,
+                    onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).text.dispose()) : null,
+                    icon: const Icon(Icons.close),
+                  ),
+                ],
+              ),
+            ),
+          if (optionsError != null)
+            Text(
+              optionsError,
+              key: ValueKey(_k(index, 'options-error')),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: TextButton.icon(
+              key: ValueKey(_k(index, 'opt-add')),
+              onPressed: editable ? () => setState(() => item.options.add(_OptionEdit('', false))) : null,
+              icon: const Icon(Icons.add),
+              label: Text(l10n.actAddOption),
+            ),
+          ),
+        ],
+        if (_isExam)
+          ExamItemFields(
+            courseId: widget.courseId,
+            keyPrefix: index == 0 ? '' : 'item$index-',
+            points: item.points,
+            explanationFileId: item.explanationFileId,
+            enabled: editable,
+            pointsError: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.points'),
+            explanationError: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.explanation_file_id'),
+            onPointsChanged: () => setState(() {}),
+            onExplanationChanged: (id) => setState(() => item.explanationFileId = id),
+          ),
+      ],
+    );
+  }
+
+  /// Kind of a new activity: question / set / peer review (M5-F05).
+  Widget _kindPicker(AppLocalizations l10n, bool editable) => SegmentedButton<String>(
+    key: const ValueKey('act-kind'),
+    segments: [
+      ButtonSegment(value: 'question', icon: const Icon(Icons.quiz_outlined), label: Text(l10n.actKindQuestion)),
+      ButtonSegment(value: 'set', icon: const Icon(Icons.library_books_outlined), label: Text(l10n.actKindSet)),
+      ButtonSegment(value: 'exam', icon: const Icon(Icons.assignment_outlined), label: Text(l10n.examKind)),
+      ButtonSegment(value: 'peer', icon: Icon(actTypeIcon('peer')), label: Text(l10n.actKindPeer)),
+    ],
+    selected: {_kind},
+    onSelectionChanged: editable ? (s) => setState(() => _kind = s.first) : null,
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final editable = _contentEditable && !_busy;
+    // M5-F05: a peer review has criteria instead of items.
+    if (_kind == 'peer') {
+      return PeerEditor(
+        key: ValueKey('peer-editor-${_saved?.id}'),
+        courseId: widget.courseId,
+        activity: _saved,
+        onSaved: widget.onSaved,
+        header: _saved == null ? _kindPicker(l10n, editable) : null,
+      );
+    }
+    final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
+    final durations = {...durationPresets, _durationSec}.toList();
+    final isSet = _multiItem;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            key: ValueKey('editor-form-$_formGen'),
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              if (!_contentEditable)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 12),
+                  child: Text(l10n.actLockedNotice, key: const ValueKey('act-locked'), style: theme.textTheme.bodySmall),
+                ),
+              if (_saved == null) ...[_kindPicker(l10n, editable), const SizedBox(height: 16)],
+              if (!isSet)
+                _itemEditor(context, 0, editable)
+              else ...[
+                if (ErrorCodeMapper.fieldError(l10n, _error, 'items') case final e?)
+                  Text(
+                    e,
+                    key: const ValueKey('items-error'),
+                    style: TextStyle(color: theme.colorScheme.error),
+                  ),
+                for (var i = 0; i < _items.length; i++)
+                  Card(
+                    key: ValueKey('set-item-$i'),
+                    margin: const EdgeInsets.only(bottom: 12),
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
+                              IconButton(
+                                key: ValueKey('item-del-$i'),
+                                tooltip: l10n.actRemoveItem,
+                                onPressed: editable && _items.length > 1 ? () => setState(() => _items.removeAt(i).dispose()) : null,
+                                icon: const Icon(Icons.delete_outline),
+                              ),
+                            ],
+                          ),
+                          _itemEditor(context, i, editable),
+                        ],
+                      ),
+                    ),
+                  ),
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: OutlinedButton.icon(
+                    key: const ValueKey('item-add'),
+                    onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
+                    icon: const Icon(Icons.add),
+                    label: Text(l10n.actAddItem),
+                  ),
+                ),
+              ],
+              const Divider(height: 32),
+              if (_isExam) ...[
+                ExamSettingsFields(
+                  settings: _exam,
+                  enabled: editable,
+                  total: _items.fold(0, (s, i) => s + (parseScore(i.points.text).value ?? 0)),
+                  onChanged: (v) => setState(() => _exam = v),
+                ),
+                const Divider(height: 32),
+              ],
+              if (!_isExam) ...[
+                SwitchListTile(
+                  key: const ValueKey('act-group'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.actGroupMode),
+                  subtitle: Text(ErrorCodeMapper.fieldError(l10n, _error, 'answer_mode') ?? l10n.actGroupModeHint),
+                  value: _answerMode == 'group',
+                  onChanged: editable ? (v) => setState(() => _answerMode = v ? 'group' : 'individual') : null,
+                ),
+                SwitchListTile(
+                  key: const ValueKey('act-anonymous'),
+                  contentPadding: EdgeInsets.zero,
+                  title: Text(l10n.actAnonymous),
+                  subtitle: Text(l10n.actAnonymousHint),
+                  value: _anonymous,
+                  onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
+                ),
+              ],
+              SwitchListTile(
+                key: const ValueKey('act-allow-revise'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.actAllowRevise),
+                value: _allowRevise,
+                onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
+              ),
+              const SizedBox(height: 8),
+              DropdownButtonFormField<int?>(
+                key: const ValueKey('act-duration'),
+                initialValue: _durationSec,
+                decoration: InputDecoration(
+                  labelText: l10n.actDuration,
+                  errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
+                ),
+                items: [for (final d in durations) DropdownMenuItem(value: d, child: Text(actDurationLabel(l10n, d)))],
+                onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
+              ),
+              const SizedBox(height: 16),
+              TextField(
+                key: const ValueKey('act-title'),
+                controller: _title,
+                enabled: !_busy,
+                maxLength: 200,
+                decoration: InputDecoration(labelText: l10n.actTitle, helperText: l10n.actTitleHint),
+              ),
+              DropdownButtonFormField<String?>(
+                key: const ValueKey('act-folder'),
+                initialValue: folders.any((f) => f.id == _folderId) ? _folderId : null,
+                decoration: InputDecoration(labelText: l10n.actFolder, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id')),
+                items: [
+                  DropdownMenuItem(value: null, child: Text(l10n.actFolderAuto)),
+                  for (final f in folders) DropdownMenuItem(value: f.id, child: Text(f.name)),
+                ],
+                onChanged: _busy ? null : (v) => setState(() => _folderId = v),
+              ),
+              const SizedBox(height: 8),
+              ErrorBanner(error: _error is AppError && (_error! as AppError).fields.isNotEmpty ? null : _error),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
+                    OutlinedButton(
+                      key: const ValueKey('act-save-draft'),
+                      onPressed: _busy ? null : () => _save('draft'),
+                      child: Text(l10n.actSaveDraft),
+                    ),
+                  SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

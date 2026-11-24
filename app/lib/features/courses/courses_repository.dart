@@ -1,0 +1,183 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+import '../periods/period_models.dart';
+import 'course_models.dart';
+
+class CoursesRepository {
+  CoursesRepository(this._api);
+  final ApiClient _api;
+
+  List<Map<String, dynamic>> _results(Map<String, dynamic>? body) => [
+    for (final r in (body?['results'] as List<dynamic>? ?? const [])) Map<String, dynamic>.from(r as Map),
+  ];
+
+  /// Active courses only (the server's default), which also feed the timetable.
+  Future<List<CourseSummary>> list() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses');
+    return _results(res.data).map(CourseSummary.fromJson).toList();
+  });
+
+  /// Archived courses, newest archived first (no pagination).
+  Future<List<CourseSummary>> listArchived() => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses', queryParameters: {'archived': 'true'});
+    return _results(res.data).map(CourseSummary.fromJson).toList();
+  });
+
+  Future<CourseDetail> get(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid');
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  Future<CourseDetail> create({required String title, String? semester, String? description}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses',
+      data: {
+        'title': title,
+        if (semester != null && semester.isNotEmpty) 'semester': semester,
+        if (description != null && description.isNotEmpty) 'description': description,
+      },
+    );
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  /// PATCH with the `rev` that was loaded; a concurrent edit answers 409 `common.errConflict`.
+  Future<CourseDetail> update(String cid, {required int rev, required String title, String? semester, String? description}) =>
+      apiCall(() async {
+        final res = await _api.dio.patch<Map<String, dynamic>>(
+          '/courses/$cid',
+          data: {
+            'rev': rev,
+            'title': title,
+            'semester': (semester == null || semester.isEmpty) ? null : semester,
+            'description': (description == null || description.isEmpty) ? null : description,
+          },
+        );
+        return CourseDetail.fromJson(res.data!);
+      });
+
+  /// T-CRS-06 / T-CRS-08: the two switches, guarded by `rev` like the details.
+  Future<CourseDetail> updateSwitches(String cid, {required int rev, bool? visibleToStudents, bool? studentHistoryEnabled}) =>
+      apiCall(() async {
+        final res = await _api.dio.patch<Map<String, dynamic>>(
+          '/courses/$cid',
+          data: {'rev': rev, 'visible_to_students': ?visibleToStudents, 'student_history_enabled': ?studentHistoryEnabled},
+        );
+        return CourseDetail.fromJson(res.data!);
+      });
+
+  /// Timetable (SDD §22.10): replaces every meeting of the course (staff); an empty list clears them.
+  Future<CourseTimetable> replaceMeetings(String cid, List<CourseMeeting> meetings) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/courses/$cid/meetings',
+      data: {
+        'meetings': [for (final m in meetings) m.toJson()],
+      },
+    );
+    return CourseTimetable.fromJson(res.data);
+  });
+
+  /// The course's own period table (staff). Without [meetings] every existing meeting must fit the new table
+  /// (else 400 `fields.periods` = `courses.validation.periodsMeetingOutOfRange`); with them they replace the
+  /// meetings in the same write, checked against the new table.
+  Future<CourseTimetable> setPeriods(String cid, List<ClassPeriod> periods, {List<CourseMeeting>? meetings}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/courses/$cid/periods',
+      data: {
+        'periods': [for (final p in periods) p.toJson()],
+        if (meetings != null) 'meetings': [for (final m in meetings) m.toJson()],
+      },
+    );
+    return CourseTimetable.fromJson(res.data);
+  });
+
+  /// Back to the school default (or built-in) table; refused like [setPeriods] when a meeting would not fit.
+  Future<CourseTimetable> resetPeriods(String cid) => apiCall(() async {
+    final res = await _api.dio.delete<Map<String, dynamic>>('/courses/$cid/periods');
+    return CourseTimetable.fromJson(res.data);
+  });
+
+  /// T-CRS-05: owner only; needs a sign-in within the last 15 minutes (401 `auth.errRecentSignInRequired`).
+  Future<void> delete(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid'));
+
+  /// Student only (SDD 22.12): leave the course; history is kept and the join code lets them back in.
+  Future<void> leave(String cid) => apiCall(() => _api.dio.post<void>('/courses/$cid/leave', data: const <String, Object?>{}));
+
+  /// Owner only, idempotent: the course becomes read-only and leaves the lists, Home and the timetable.
+  Future<CourseDetail> archive(String cid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/archive', data: const <String, Object?>{});
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  /// Owner only, idempotent: back to an active course.
+  Future<CourseDetail> unarchive(String cid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/unarchive', data: const <String, Object?>{});
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  /// T-CRS-07: copies [activityIds] of [sourceCourseId] into [cid] as drafts; returns the new activity ids.
+  Future<List<String>> copyActivities(String cid, {required String sourceCourseId, required List<String> activityIds, String? folderId}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/copy-activities',
+          data: {'source_course_id': sourceCourseId, 'activity_ids': activityIds, 'folder_id': folderId},
+        );
+        return [for (final r in _results(res.data)) r['id'] as String];
+      });
+
+  /// New code (also re-enables a disabled one).
+  Future<String> resetJoinCode(String cid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/join-code');
+    return res.data!['join_code'] as String;
+  });
+
+  Future<void> disableJoinCode(String cid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/join-code'));
+
+  /// S-CRS-01. Returns the course id (also when already a member).
+  Future<String> join(String code) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/join', data: {'code': code});
+    return res.data!['course_id'] as String;
+  });
+
+  Future<List<Folder>> folders(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/folders');
+    return _results(res.data).map(Folder.fromJson).toList();
+  });
+
+  Future<Folder> createFolder(String cid, {required String name, int? sort}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/folders', data: {'name': name, 'sort': ?sort});
+    return Folder.fromJson(res.data!);
+  });
+
+  Future<Folder> updateFolder(String fid, {String? name, int? sort}) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>('/folders/$fid', data: {'name': ?name, 'sort': ?sort});
+    return Folder.fromJson(res.data!);
+  });
+
+  Future<void> deleteFolder(String fid) => apiCall(() => _api.dio.delete<void>('/folders/$fid'));
+}
+
+final coursesRepositoryProvider = Provider<CoursesRepository>((ref) => CoursesRepository(ref.watch(apiClientProvider)));
+
+final coursesProvider = FutureProvider<List<CourseSummary>>((ref) => ref.watch(coursesRepositoryProvider).list(), retry: noRetry);
+
+final archivedCoursesProvider = FutureProvider<List<CourseSummary>>(
+  (ref) => ref.watch(coursesRepositoryProvider).listArchived(),
+  retry: noRetry,
+);
+
+final courseProvider = FutureProvider.family<CourseDetail, String>(
+  (ref, cid) => ref.watch(coursesRepositoryProvider).get(cid),
+  retry: noRetry,
+);
+
+/// The opened course is archived (read-only): staff create/open actions hide. False until it has loaded.
+final courseArchivedProvider = Provider.family<bool, String>(
+  (ref, cid) => ref.watch(courseProvider(cid).select((c) => c.value?.isArchived ?? false)),
+);
+
+final foldersProvider = FutureProvider.family<List<Folder>, String>(
+  (ref, cid) => ref.watch(coursesRepositoryProvider).folders(cid),
+  retry: noRetry,
+);

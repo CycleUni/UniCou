@@ -1,0 +1,86 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_colors.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
+
+String attStatusLabel(AppLocalizations l, String s) => switch (s) {
+  'on_time' => l.attOnTime,
+  'late' => l.attLate,
+  'leave' => l.attLeave,
+  _ => l.attAbsent,
+};
+
+String attModeLabel(AppLocalizations l, String m) => switch (m) {
+  'gps' => l.attModeGps,
+  'manual' => l.attModeManual,
+  _ => l.attModeQuick,
+};
+
+String attPhaseLabel(AppLocalizations l, String p) => switch (p) {
+  'open' => l.attPhaseOpen,
+  'closing' || 'flushing' || 'flush_failed' => l.attPhaseSettling,
+  'scheduled' => l.attPhaseScheduled,
+  'cancelled' => l.attPhaseCancelled,
+  _ => l.attPhaseClosed,
+};
+
+String? gpsFlagLabel(AppLocalizations l, String f) => switch (f) {
+  'out_of_range' => l.gpsOutOfRange,
+  'low_accuracy' => l.gpsLowAccuracy,
+  'confirmed' => l.gpsConfirmed,
+  _ => null,
+};
+
+/// Suspected out-of-range rows are orange (SDD §16.10).
+Color statusColor(BuildContext context, String s) {
+  final c = context.appColors;
+  final scheme = Theme.of(context).colorScheme;
+  return switch (s) {
+    'on_time' => c.success,
+    'late' => c.warning,
+    'leave' => scheme.tertiary,
+    _ => scheme.outline,
+  };
+}
+
+Color suspiciousColor(BuildContext context) => context.appColors.caution;
+
+String clockTime(int ms) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${two(t.hour)}:${two(t.minute)}:${two(t.second)}';
+}
+
+String dateTime(int ms) {
+  final t = DateTime.fromMillisecondsSinceEpoch(ms);
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${t.year}-${two(t.month)}-${two(t.day)} ${two(t.hour)}:${two(t.minute)}';
+}
+
+/// 0 = Sunday … 6 = Saturday (the backend's numbering).
+String weekdayLabel(AppLocalizations l, int d) => switch (d) {
+  0 => l.attWeekday0,
+  1 => l.attWeekday1,
+  2 => l.attWeekday2,
+  3 => l.attWeekday3,
+  4 => l.attWeekday4,
+  5 => l.attWeekday5,
+  _ => l.attWeekday6,
+};
+
+/// Monday-first display order of the 0 = Sunday weekday numbers.
+const weekdayOrder = [1, 2, 3, 4, 5, 6, 0];
+
+/// `YYYY-MM-DD` of a local date.
+String isoDate(DateTime d) {
+  String two(int n) => n.toString().padLeft(2, '0');
+  return '${d.year}-${two(d.month)}-${two(d.day)}';
+}
+
+/// Tag variant of an attendance status: on time green, absent brick, the rest plain ink.
+PaperTagVariant statusTagVariant(String s) => switch (s) {
+  'on_time' => PaperTagVariant.success,
+  'absent' => PaperTagVariant.brick,
+  _ => PaperTagVariant.normal,
+};

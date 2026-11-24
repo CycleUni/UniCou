@@ -7,7 +7,11 @@ environment:
   sdk: ^3.14.0
 
 dependencies:
+  connectivity_plus: ^7.3.2
   dio: ^5.11.1
+  file_picker: ^13.4.0
+  firebase_core: ^5.2.0
+  firebase_messaging: ^17.1.0
   flutter:
     sdk: flutter
   flutter_localizations:
@@ -17,14 +21,18 @@ dependencies:
   flutter_web_plugins:
     sdk: flutter
   freezed_annotation: ^3.1.0
+  geolocator: ^14.0.1
   go_router: ^18.1.4
+  image_picker: ^1.2.4
   intl: ^0.20.3
   json_annotation: ^4.12.0
   material_ui: ^1.1.0
   riverpod_annotation: ^4.0.8
+  shared_preferences: ^2.5.6
   uuid: ^4.6.0
   web: ^1.1.2
   web_socket_channel: ^3.0.3
+  webview_flutter: ^4.14.1
 
 dev_dependencies:
   flutter_test:
@@ -34,7 +42,27 @@ dev_dependencies:
   riverpod_generator: ^4.0.10
   freezed: ^4.0.3
   json_serializable: ^6.15.2
+  integration_test:
+    sdk: flutter
+  fake_async: ^1.3.3
 
 flutter:
   uses-material-design: true
   generate: true
+  # Chinese glyphs for every platform, bundled because the web build may not fetch fonts (SDD §7.1).
+  # Source: github.com/notofonts/noto-cjk Sans/SubsetOTF/TC; license in assets/fonts/NotoSansTC-LICENSE.txt.
+  fonts:
+    - family: NotoSansTC
+      fonts:
+        - asset: assets/fonts/NotoSansTC-Regular.otf
+        # Bold subset (~6k chars: Big5 common set + punctuation + app strings), pyftsubset of the upstream Bold.
+        - asset: assets/fonts/NotoSansTC-Bold.otf
+          weight: 700
+    # Headings (display / headline / title): serif, Bold only. pyftsubset of the upstream Noto Serif TC Bold:
+    # ~4.8k glyphs (first 4200 of Big5 level-1 hanzi + Big5 symbols + ASCII + full-width + every character in
+    # lib/ arb/dart), layout features and hinting removed, ~1.4 MB. Anything missing falls back to NotoSansTC.
+    # Source: github.com/notofonts/noto-cjk Serif/SubsetOTF/TC; license (SIL OFL 1.1) in assets/fonts/NotoSerifTC-LICENSE.txt.
+    - family: NotoSerifTC
+      fonts:
+        - asset: assets/fonts/NotoSerifTC-Bold.otf
+          weight: 700

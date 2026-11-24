@@ -1,0 +1,583 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/app_error.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_colors.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/error_view.dart';
+import '../activities/activities_repository.dart';
+import '../activities/activity_labels.dart';
+import '../activities/activity_models.dart';
+import '../activities/media_image.dart';
+import '../exam/exam_models.dart';
+import '../exam/exam_repository.dart';
+
+/// T-EXAM-05 批改 (`/courses/{cid}/activities/{aid}/grading`) of a settled exam: a whole class per item
+/// (一次批改全班某題, saved with `grades:bulk`) or one student at a time (逐生, one PATCH per answer).
+/// Scores may carry two decimals and never exceed the item's points; every grade is guarded by its
+/// `grade_rev`, so a grade someone else changed meanwhile is reported and reloaded instead of overwritten.
+class GradingPage extends ConsumerStatefulWidget {
+  const GradingPage({super.key, required this.courseId, required this.activityId, this.initialUserId});
+  final String courseId;
+  final String activityId;
+
+  /// Opens straight on this student (from the statistics page).
+  final String? initialUserId;
+
+  @override
+  ConsumerState<GradingPage> createState() => _GradingPageState();
+}
+
+class _GradingPageState extends ConsumerState<GradingPage> {
+  Activity? _activity;
+  List<ExamStudentScore> _students = const [];
+  Object? _loadError;
+
+  /// `item` / `student`.
+  late String _mode = widget.initialUserId == null ? 'item' : 'student';
+  String? _itemId;
+  late String? _userId = widget.initialUserId;
+
+  List<GradeEntry> _rows = const [];
+  bool _loadingRows = false;
+  Object? _rowsError;
+  final Map<String, TextEditingController> _scores = {};
+
+  /// Server validation per response id (`exam.validation.*`).
+  final Map<String, String> _serverErrors = {};
+  bool _saving = false;
+  Object? _error;
+  String? _notice;
+
+  /// Last known paper total of the student being graded (from the grade results).
+  double? _studentTotal;
+
+  String get _aid => widget.activityId;
+  ExamRepository get _repo => ref.read(examRepositoryProvider);
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    for (final c in _scores.values) {
+      c.dispose();
+    }
+    super.dispose();
+  }
+
+  List<ActivityItem> get _manualItems => [
+    for (final i in _activity?.items ?? const <ActivityItem>[])
+      if (i.isManual && i.id != null) i,
+  ];
+
+  List<ExamStudentScore> get _handedIn => [
+    for (final s in _students)
+      if (s.submissionId != null) s,
+  ];
+
+  ActivityItem? _itemOf(String id) {
+    for (final i in _activity?.items ?? const <ActivityItem>[]) {
+      if (i.id == id) return i;
+    }
+    return null;
+  }
+
+  Future<void> _load() async {
+    setState(() => _loadError = null);
+    try {
+      final a = await ref.read(activitiesRepositoryProvider).get(_aid);
+      var students = const <ExamStudentScore>[];
+      if (a.status == 'closed') {
+        try {
+          students = (await _repo.stats(_aid)).students;
+        } on Object {
+          // Per-item grading still works; the student picker stays empty.
+        }
+      }
+      if (!mounted) return;
+      setState(() {
+        _activity = a;
+        _students = students;
+        _itemId ??= _manualItems.isEmpty ? null : _manualItems.first.id;
+        _userId ??= _handedIn.isEmpty ? null : _handedIn.first.userId;
+      });
+      if (a.status == 'closed') await _loadRows();
+    } on Object catch (e) {
+      if (mounted) setState(() => _loadError = e);
+    }
+  }
+
+  Future<void> _loadRows() async {
+    final item = _mode == 'item' ? _itemId : null;
+    final user = _mode == 'student' ? _userId : null;
+    if (item == null && user == null) {
+      setState(() => _rows = const []);
+      return;
+    }
+    setState(() {
+      _loadingRows = true;
+      _rowsError = null;
+    });
+    try {
+      final rows = await _repo.responses(_aid, item: item, user: user);
+      if (!mounted) return;
+      setState(() {
+        _rows = rows;
+        _serverErrors.clear();
+        for (final c in _scores.values) {
+          c.dispose();
+        }
+        _scores
+          ..clear()
+          ..addAll({for (final r in rows) r.responseId: TextEditingController(text: r.score == null ? '' : formatScore(r.score))});
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _rowsError = e);
+    } finally {
+      if (mounted) setState(() => _loadingRows = false);
+    }
+  }
+
+  ({double? value, String? error}) _parsed(GradeEntry r) => parseScore(_scores[r.responseId]?.text ?? '', max: _itemOf(r.itemId)?.points);
+
+  bool _isDirty(GradeEntry r) {
+    final item = _itemOf(r.itemId);
+    if (item == null || !item.isManual) return false;
+    final p = _parsed(r);
+    if (p.error != null) return true;
+    return p.value != r.score || (p.value != null && !r.graded);
+  }
+
+  List<GradeEntry> get _dirtyRows => [
+    for (final r in _rows)
+      if (_isDirty(r)) r,
+  ];
+
+  bool get _hasErrors => _rows.any((r) => _parsed(r).error != null);
+
+  /// Leaving a page of unsaved grades asks first.
+  Future<bool> _canLeave() async {
+    if (_dirtyRows.isEmpty) return true;
+    final l10n = AppLocalizations.of(context);
+    return confirm(context, title: l10n.gradingUnsavedTitle, message: l10n.gradingUnsavedMessage, confirmLabel: l10n.gradingDiscard);
+  }
+
+  Future<void> _switch(VoidCallback f) async {
+    if (!await _canLeave() || !mounted) return;
+    setState(() {
+      f();
+      _notice = null;
+      _error = null;
+      _studentTotal = null;
+    });
+    await _loadRows();
+  }
+
+  void _applyResult(GradeResult g) {
+    _rows = [
+      for (final r in _rows)
+        r.responseId == g.responseId ? r.withGrade(score: g.score, gradeRev: g.gradeRev, gradedBy: g.gradedBy, gradedAt: g.gradedAt) : r,
+    ];
+    _scores[g.responseId]?.text = g.score == null ? '' : formatScore(g.score);
+  }
+
+  Future<void> _save() async {
+    final l10n = AppLocalizations.of(context);
+    final dirty = _dirtyRows;
+    if (dirty.isEmpty || _hasErrors) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+      _notice = null;
+      _serverErrors.clear();
+    });
+    var conflicts = 0;
+    var saved = 0;
+    try {
+      if (_mode == 'item') {
+        for (var start = 0; start < dirty.length; start += gradesBulkMax) {
+          final chunk = dirty.sublist(start, (start + gradesBulkMax).clamp(0, dirty.length));
+          try {
+            final res = await _repo.bulkGrade(
+              _aid,
+              itemId: _itemId!,
+              grades: [for (final r in chunk) (responseId: r.responseId, score: _parsed(r).value, rev: r.gradeRev)],
+            );
+            if (!mounted) return;
+            setState(() => res.results.forEach(_applyResult));
+            saved += res.updated;
+            conflicts += res.conflicts.length;
+          } on AppError catch (e) {
+            _mapFieldErrors(e, chunk);
+            rethrow;
+          }
+        }
+      } else {
+        for (final r in dirty) {
+          try {
+            final g = await _repo.grade(r.responseId, score: _parsed(r).value, rev: r.gradeRev);
+            if (!mounted) return;
+            setState(() {
+              _applyResult(g);
+              _studentTotal = g.totalScore;
+            });
+            saved++;
+          } on AppError catch (e) {
+            if (e.code != 'common.errConflict') {
+              _mapFieldErrors(e, [r], single: true);
+              rethrow;
+            }
+            conflicts++;
+          }
+        }
+      }
+      if (!mounted) return;
+      if (conflicts > 0) {
+        // Someone else graded these meanwhile: show their scores, keep nothing of ours for them.
+        await _loadRows();
+        if (mounted) setState(() => _notice = l10n.gradingConflict(conflicts));
+      } else {
+        setState(() => _notice = l10n.gradingSaved(saved));
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  void _mapFieldErrors(AppError e, List<GradeEntry> sent, {bool single = false}) {
+    if (e.fields.isEmpty || !mounted) return;
+    setState(() {
+      for (final f in e.fields.entries) {
+        if (single && f.key == 'score') _serverErrors[sent.first.responseId] = f.value;
+        final m = RegExp(r'^grades\.(\d+)\.').firstMatch(f.key);
+        final i = m == null ? null : int.tryParse(m.group(1)!);
+        if (i != null && i < sent.length) _serverErrors[sent[i].responseId] = f.value;
+      }
+    });
+  }
+
+  Widget _answer(BuildContext context, GradeEntry r, ActivityItem? item) {
+    final l10n = AppLocalizations.of(context);
+    final a = r.answer;
+    if (a.isImage) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          MediaImage(key: ValueKey('grade-image-${r.responseId}'), fileId: a.fileId!, url: a.fileUrl, height: 120),
+          if (a.note != null && a.note!.isNotEmpty) Text(a.note!),
+        ],
+      );
+    }
+    if (a.text != null) return SelectableText(a.text!, key: ValueKey('grade-text-${r.responseId}'));
+    return Text(answerSummaryOrEmpty(l10n, a, item));
+  }
+
+  Widget _scoreField(BuildContext context, GradeEntry r, ActivityItem item) {
+    final l10n = AppLocalizations.of(context);
+    final local = _parsed(r).error;
+    final server = _serverErrors[r.responseId];
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        SizedBox(
+          width: 120,
+          child: TextField(
+            key: ValueKey('grade-${r.responseId}'),
+            controller: _scores[r.responseId],
+            enabled: !_saving,
+            keyboardType: const TextInputType.numberWithOptions(decimal: true),
+            decoration: InputDecoration(
+              isDense: true,
+              suffixText: '/ ${formatScore(item.points)}',
+              errorText: local != null ? ErrorCodeMapper.field(l10n, local) : (server == null ? null : ErrorCodeMapper.field(l10n, server)),
+              errorMaxLines: 2,
+            ),
+            onChanged: (_) => setState(() => _serverErrors.remove(r.responseId)),
+          ),
+        ),
+        IconButton(
+          key: ValueKey('grade-full-${r.responseId}'),
+          tooltip: l10n.gradingFullMarks,
+          onPressed: _saving || item.points == null ? null : () => setState(() => _scores[r.responseId]!.text = formatScore(item.points)),
+          icon: const Icon(Icons.done_all),
+        ),
+      ],
+    );
+  }
+
+  Widget _row(BuildContext context, GradeEntry r, {required bool byItem}) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final item = _itemOf(r.itemId);
+    final index = _activity!.items.indexWhere((i) => i.id == r.itemId);
+    final title = byItem
+        ? (r.displayName ?? '–')
+        : [l10n.actItemNo(index + 1), if (item != null) actTypeLabel(l10n, item.type)].join(' · ');
+    final manual = item?.isManual ?? false;
+    return Card(
+      key: ValueKey('grade-row-${r.responseId}'),
+      margin: const EdgeInsets.only(bottom: 8),
+      child: Padding(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Icon(
+                  manual ? (r.graded ? Icons.check_circle : Icons.pending_outlined) : Icons.auto_awesome_outlined,
+                  size: 18,
+                  color: r.graded ? context.appColors.success : theme.colorScheme.outline,
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+                if (!manual) Text(l10n.gradingAuto(examScoreOf(l10n, r.score, item?.points)), key: ValueKey('grade-auto-${r.responseId}')),
+              ],
+            ),
+            if (!byItem && item != null) ...[
+              const SizedBox(height: 4),
+              Text(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+            ],
+            const SizedBox(height: 8),
+            _answer(context, r, item),
+            if (manual && item != null) ...[
+              const SizedBox(height: 8),
+              Align(alignment: AlignmentDirectional.centerEnd, child: _scoreField(context, r, item)),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _byItem(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final items = _manualItems;
+    final graded = _rows.where((r) => r.graded).length;
+    final item = _itemId == null ? null : _itemOf(_itemId!);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        DropdownButtonFormField<String>(
+          key: const ValueKey('grading-item'),
+          initialValue: _itemId,
+          isExpanded: true,
+          decoration: InputDecoration(labelText: l10n.gradingPickItem),
+          items: [
+            for (final i in items)
+              DropdownMenuItem(
+                value: i.id,
+                child: Text(
+                  '${l10n.actItemNo(_activity!.items.indexOf(i) + 1)} · ${i.prompt}',
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                ),
+              ),
+          ],
+          onChanged: _saving ? null : (v) => _switch(() => _itemId = v),
+        ),
+        if (item != null) ...[
+          const SizedBox(height: 8),
+          Text(item.prompt, style: theme.textTheme.titleMedium),
+          if (item.mediaFileId != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MediaImage(fileId: item.mediaFileId!, height: 120),
+            ),
+        ],
+        const SizedBox(height: 8),
+        Text(l10n.gradingProgress(graded, _rows.length), key: const ValueKey('grading-progress')),
+        const SizedBox(height: 4),
+        LinearProgressIndicator(value: _rows.isEmpty ? 0 : graded / _rows.length, minHeight: 6, borderRadius: BorderRadius.circular(3)),
+      ],
+    );
+  }
+
+  Widget _byStudent(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final students = _handedIn;
+    final i = students.indexWhere((s) => s.userId == _userId);
+    final current = i < 0 ? null : students[i];
+    final total = _studentTotal ?? current?.totalScore;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Row(
+          children: [
+            IconButton(
+              key: const ValueKey('grading-prev'),
+              tooltip: l10n.gradingPrev,
+              onPressed: _saving || i <= 0 ? null : () => _switch(() => _userId = students[i - 1].userId),
+              icon: const Icon(Icons.chevron_left),
+            ),
+            Expanded(
+              child: DropdownButtonFormField<String>(
+                key: ValueKey('grading-student-$_userId'),
+                initialValue: current?.userId,
+                isExpanded: true,
+                decoration: InputDecoration(labelText: l10n.gradingPickStudent),
+                items: [
+                  for (final s in students)
+                    DropdownMenuItem(
+                      value: s.userId,
+                      child: Text(
+                        [if (s.seatNo != null) l10n.drawSeat(s.seatNo!), s.displayName].join(' · '),
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                ],
+                onChanged: _saving ? null : (v) => _switch(() => _userId = v),
+              ),
+            ),
+            IconButton(
+              key: const ValueKey('grading-next'),
+              tooltip: l10n.gradingNext,
+              onPressed: _saving || i < 0 || i >= students.length - 1 ? null : () => _switch(() => _userId = students[i + 1].userId),
+              icon: const Icon(Icons.chevron_right),
+            ),
+          ],
+        ),
+        if (current != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              [
+                examSubmissionStatusLabel(l10n, current.status),
+                l10n.examTotalScoreValue(examScoreOf(l10n, total, _activity?.totalPoints)),
+              ].join(' · '),
+              key: const ValueKey('grading-student-total'),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final a = _activity;
+    Widget body;
+    if (a == null) {
+      body = _loadError == null
+          ? const Center(child: CircularProgressIndicator())
+          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _load);
+    } else if (a.status != 'closed') {
+      body = EmptyView(
+        key: const ValueKey('grading-not-settled'),
+        icon: Icons.hourglass_empty,
+        message: a.isLive ? l10n.gradingNotSettled : l10n.err_live_errNotClosed,
+      );
+    } else if (_manualItems.isEmpty && _mode == 'item') {
+      body = EmptyView(key: const ValueKey('grading-empty'), icon: Icons.task_alt, message: l10n.gradingNothing);
+    } else {
+      final byItem = _mode == 'item';
+      final rows = byItem
+          ? _rows
+          : ([..._rows]
+              ..sort((x, y) => a.items.indexWhere((i) => i.id == x.itemId).compareTo(a.items.indexWhere((i) => i.id == y.itemId))));
+      final dirty = _dirtyRows.length;
+      body = Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Expanded(
+            child: Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 840),
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    SegmentedButton<String>(
+                      key: const ValueKey('grading-mode'),
+                      segments: [
+                        ButtonSegment(value: 'item', icon: const Icon(Icons.view_list_outlined), label: Text(l10n.gradingByItem)),
+                        ButtonSegment(value: 'student', icon: const Icon(Icons.person_outline), label: Text(l10n.gradingByStudent)),
+                      ],
+                      selected: {_mode},
+                      onSelectionChanged: _saving ? null : (s) => _switch(() => _mode = s.first),
+                    ),
+                    const SizedBox(height: 16),
+                    if (byItem) _byItem(context) else _byStudent(context),
+                    const SizedBox(height: 16),
+                    if (_loadingRows)
+                      const Padding(
+                        padding: EdgeInsets.all(24),
+                        child: Center(child: CircularProgressIndicator()),
+                      )
+                    else if (_rowsError != null)
+                      ErrorView(error: _rowsError!, describe: ErrorCodeMapper.describe, onRetry: _loadRows)
+                    else if (rows.isEmpty)
+                      Padding(
+                        padding: const EdgeInsets.all(24),
+                        child: Center(child: Text(l10n.gradingNoAnswers, key: const ValueKey('grading-no-answers'))),
+                      )
+                    else
+                      for (final r in rows) _row(context, r, byItem: byItem),
+                  ],
+                ),
+              ),
+            ),
+          ),
+          const Divider(height: 1),
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_notice != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(_notice!, key: const ValueKey('grading-notice')),
+                  ),
+                ErrorBanner(error: _error),
+                Align(
+                  alignment: AlignmentDirectional.centerEnd,
+                  child: SubmitButton(
+                    key: const ValueKey('grading-save'),
+                    label: dirty == 0 ? l10n.save : l10n.gradingSaveN(dirty),
+                    busy: _saving,
+                    onPressed: dirty == 0 || _hasErrors ? null : _save,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      );
+    }
+    return PopScope(
+      canPop: _dirtyRows.isEmpty,
+      onPopInvokedWithResult: (didPop, _) async {
+        if (didPop) return;
+        if (await _canLeave() && context.mounted) Navigator.of(context).pop();
+      },
+      child: Scaffold(
+        appBar: AppBar(title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}')),
+        body: body,
+      ),
+    );
+  }
+}
+
+/// Summary of a choice / text answer for the grading list.
+String answerSummaryOrEmpty(AppLocalizations l10n, Answer a, ActivityItem? item) {
+  if (a.text != null) return a.text!;
+  if (item == null) return a.options.join(', ');
+  final letters = <String>[
+    for (var i = 0; i < item.options.length; i++)
+      if (a.options.contains(item.options[i].id)) optionLetter(i),
+  ];
+  return letters.isEmpty ? l10n.gradingNoAnswer : letters.join(', ');
+}

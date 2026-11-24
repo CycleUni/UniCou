@@ -1,0 +1,100 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import 'roster_repository.dart';
+
+/// T-ROS-01: add one student by email. Unknown emails get an account and an activation mail (D-13).
+Future<AddMemberResult?> showAddMemberDialog(BuildContext context, {required String courseId}) => showDialog<AddMemberResult>(
+  context: context,
+  builder: (_) => _AddMemberDialog(courseId: courseId),
+);
+
+class _AddMemberDialog extends ConsumerStatefulWidget {
+  const _AddMemberDialog({required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<_AddMemberDialog> createState() => _AddMemberDialogState();
+}
+
+class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
+  final _email = TextEditingController();
+  final _name = TextEditingController();
+  final _studentNo = TextEditingController();
+  bool _busy = false;
+  Object? _error;
+
+  @override
+  void dispose() {
+    _email.dispose();
+    _name.dispose();
+    _studentNo.dispose();
+    super.dispose();
+  }
+
+  Future<void> _save() async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final r = await ref
+          .read(rosterRepositoryProvider)
+          .add(widget.courseId, email: _email.text.trim(), displayName: _name.text.trim(), studentNo: _studentNo.text.trim());
+      if (mounted) Navigator.of(context).pop(r);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
+    return AlertDialog(
+      title: Text(l10n.memberAdd),
+      content: SizedBox(
+        width: 420,
+        child: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                key: const ValueKey('member-email'),
+                controller: _email,
+                enabled: !_busy,
+                autofocus: true,
+                keyboardType: TextInputType.emailAddress,
+                decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: err('email')),
+              ),
+              TextField(
+                key: const ValueKey('member-name'),
+                controller: _name,
+                enabled: !_busy,
+                decoration: InputDecoration(labelText: l10n.fieldDisplayName, helperText: l10n.optional, errorText: err('display_name')),
+              ),
+              TextField(
+                key: const ValueKey('member-student-no'),
+                controller: _studentNo,
+                enabled: !_busy,
+                decoration: InputDecoration(labelText: l10n.fieldStudentNo, helperText: l10n.optional, errorText: err('student_no')),
+              ),
+              const SizedBox(height: 8),
+              ErrorBanner(error: _error),
+            ],
+          ),
+        ),
+      ),
+      actions: [
+        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        SubmitButton(label: l10n.memberAddAction, busy: _busy, onPressed: _save),
+      ],
+    );
+  }
+}

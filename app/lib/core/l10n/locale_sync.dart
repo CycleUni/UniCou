@@ -1,0 +1,48 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../auth/auth_state.dart';
+import '../auth/session.dart';
+import 'locale.dart';
+
+/// Account language on the wire (`PATCH /me` `locale`).
+String localeWire(Locale l) => l.languageCode == 'en' ? 'en' : 'zh-TW';
+
+LanguagePref languageFromWire(String? w) => w == 'en' ? LanguagePref.en : LanguagePref.zhTw;
+
+/// Device languages; overridable in tests.
+final deviceLocalesProvider = Provider<List<Locale>>((ref) => WidgetsBinding.instance.platformDispatcher.locales);
+
+/// C-AUTH-05: keeps the account's `locale` (used for mails) and the UI language in step.
+///  - after sign-in: a device following the system language takes the account's language; a language
+///    chosen on this device (e.g. on the sign-in screen) is kept and saved to the account;
+///  - while signed in: every language change is saved with `PATCH /me`.
+/// Failures are silent — the UI language still applies locally.
+final localeSyncProvider = Provider<void>((ref) {
+  String effectiveWire(LanguagePref p) => localeWire(p.locale ?? resolveLocale(ref.read(deviceLocalesProvider)));
+
+  Future<void> push(String wire) async {
+    final me = ref.read(authStateProvider);
+    if (me is! SignedIn || me.locale == wire) return;
+    try {
+      await ref.read(sessionProvider).updateMe(locale: wire);
+    } on Object {
+      // Not saved on the server; retried on the next change or sign-in.
+    }
+  }
+
+  ref.listen<AuthState>(authStateProvider, (prev, next) {
+    if (next is! SignedIn || prev is SignedIn) return;
+    final pref = ref.read(languageProvider);
+    final server = next.locale;
+    if (pref == LanguagePref.system) {
+      if (server != null && server != effectiveWire(pref)) ref.read(languageProvider.notifier).set(languageFromWire(server));
+    } else {
+      push(effectiveWire(pref));
+    }
+  });
+
+  ref.listen<LanguagePref>(languageProvider, (prev, next) {
+    if (prev != next) push(effectiveWire(next));
+  });
+});

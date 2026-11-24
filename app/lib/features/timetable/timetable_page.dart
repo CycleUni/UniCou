@@ -1,0 +1,754 @@
+import 'dart:async';
+import 'dart:math' as math;
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/auth/auth_state.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
+import '../../core/routing/routes.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/typography.dart';
+import '../../core/time/clock.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/async_view.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/skeleton.dart';
+import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
+import '../courses/course_models.dart';
+import '../courses/courses_repository.dart';
+import '../courses/meetings_editor.dart' show meetingLabel;
+import '../periods/period_models.dart';
+import 'course_colors.dart';
+
+/// One meeting of one course.
+class TimetableEntry {
+  const TimetableEntry(this.course, this.meeting);
+  final CourseSummary course;
+  final CourseMeeting meeting;
+
+  String get key => '${course.id}-${meeting.id.isEmpty ? '${meeting.weekday}-${meeting.periodFrom}' : meeting.id}';
+}
+
+/// Every meeting of [courses], sorted by (weekday, first period, title).
+List<TimetableEntry> timetableEntries(List<CourseSummary> courses) =>
+    [
+      for (final c in courses)
+        for (final m in c.meetings) TimetableEntry(c, m),
+    ]..sort((a, b) {
+      final d = a.meeting.weekday.compareTo(b.meeting.weekday);
+      if (d != 0) return d;
+      final s = a.meeting.periodFrom.compareTo(b.meeting.periodFrom);
+      return s != 0 ? s : a.course.title.compareTo(b.course.title);
+    });
+
+/// Columns of the week grid: Monday–Friday, plus the weekend when anything meets then.
+List<int> timetableDays(List<TimetableEntry> entries) {
+  final weekend = entries.any((e) => e.meeting.weekday == 6 || e.meeting.weekday == 0);
+  return weekend ? weekdayOrder : weekdayOrder.take(5).toList();
+}
+
+/// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). The vertical
+/// axis is continuous time marked at full hours; a meeting is placed by [meetingSpan] (its periods in the viewer's
+/// table). Every size opens on the whole week (days as columns, the current time drawn on today); compact can
+/// switch to a day list.
+class TimetablePage extends ConsumerStatefulWidget {
+  const TimetablePage({super.key});
+
+  @override
+  ConsumerState<TimetablePage> createState() => _TimetablePageState();
+}
+
+class _TimetablePageState extends ConsumerState<TimetablePage> {
+  /// Day picked on compact; null = today.
+  int? _day;
+
+  /// Compact only: the day list instead of the week (the week is the default everywhere).
+  bool _dayView = false;
+  Timer? _minute;
+
+  @override
+  void initState() {
+    super.initState();
+    // Moves the current-period / today's highlight.
+    _minute = Timer.periodic(const Duration(minutes: 1), (_) {
+      if (mounted) setState(() {});
+    });
+  }
+
+  @override
+  void dispose() {
+    _minute?.cancel();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final courses = ref.watch(coursesProvider);
+    final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch);
+    final me = ref.watch(authStateProvider);
+    final staffish = (me is SignedIn && me.canCreateCourses) || (courses.value?.any((c) => c.role.isStaff) ?? false);
+    final compact = !WindowSize.of(context).showsTwoPanes;
+    final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.timetableTitle),
+        actions: [
+          if (compact)
+            IconButton(
+              key: const ValueKey('timetable-toggle-view'),
+              tooltip: _dayView ? l10n.timetableShowWeek : l10n.timetableShowDay,
+              icon: Icon(_dayView ? Icons.calendar_view_week_outlined : Icons.view_agenda_outlined),
+              onPressed: () => setState(() => _dayView = !_dayView),
+            ),
+        ],
+      ),
+      body: RefreshIndicator(
+        onRefresh: () async {
+          try {
+            final done = ref.refresh(coursesProvider.future);
+            await done;
+          } on Object {
+            // The error view shows it.
+          }
+        },
+        child: AsyncView<List<CourseSummary>>(
+          value: courses,
+          loading: const SkeletonList(),
+          onRetry: () => ref.invalidate(coursesProvider),
+          describeError: ErrorCodeMapper.describe,
+          isEmpty: (list) => list.every((c) => c.meetings.isEmpty),
+          empty: _ScrollableEmpty(
+            child: EmptyView(
+              key: const ValueKey('timetable-empty'),
+              icon: Icons.calendar_view_week_outlined,
+              message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
+            ),
+          ),
+          data: (list) {
+            final entries = timetableEntries(list);
+            if (!compact || !_dayView) return _WeekGrid(entries: entries, periods: periods, now: now, compact: compact);
+            final day = _day ?? backendWeekday(now);
+            return _DayList(entries: entries, day: day, now: now, onDay: (d) => setState(() => _day = d));
+          },
+        ),
+      ),
+    );
+  }
+}
+
+class _ScrollableEmpty extends StatelessWidget {
+  const _ScrollableEmpty({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => LayoutBuilder(
+    builder: (context, c) => SingleChildScrollView(
+      physics: const AlwaysScrollableScrollPhysics(),
+      child: ConstrainedBox(
+        constraints: BoxConstraints(minHeight: c.maxHeight),
+        child: Center(child: child),
+      ),
+    ),
+  );
+}
+
+
+/// Minutes since midnight a meeting occupies, in the viewer's [periods]: from the start of its first period to the
+/// end of its last. The single place positions and heights come from, so a course with its own times can later
+/// replace it. A period the table lacks falls back to the meeting's own times, else an hourly estimate past the
+/// table's last period; never throws, and the end is always after the start.
+({int startMin, int endMin}) meetingSpan(TimetableEntry e, PeriodTable periods) {
+  final m = e.meeting;
+  final list = periods.periods;
+  final from = math.max(0, m.periodFrom);
+  final to = math.max(from, m.periodTo);
+  final lastEnd = list.isEmpty ? 8 * 60 : list.last.endMinute;
+  int estimate(int i) => lastEnd + 10 + (i - list.length) * 60;
+  final start = from < list.length ? list[from].startMinute : (m.startTime.isNotEmpty ? m.startMinute : estimate(from));
+  final end = to < list.length ? list[to].endMinute : (m.endTime.isNotEmpty ? m.endMinute : estimate(to) + 50);
+  return (startMin: start, endMin: end > start ? end : start + 50);
+}
+
+/// Smallest and largest hour range the week shows.
+const timetableMinStartHour = 8;
+const timetableMinEndHour = 17;
+const timetableMaxStartHour = 6;
+const timetableMaxEndHour = 24;
+
+/// Hours the week shows, `[startHour, endHour]`: earliest start rounded down and latest end rounded up to the
+/// hour, never smaller than 8:00–17:00 and never beyond 6:00–24:00.
+({int startHour, int endHour}) timetableHourRange(PeriodTable periods, List<TimetableEntry> entries) {
+  var start = timetableMinStartHour;
+  var end = timetableMinEndHour;
+  for (final e in entries) {
+    final s = meetingSpan(e, periods);
+    start = math.min(start, s.startMin ~/ 60);
+    end = math.max(end, (s.endMin + 59) ~/ 60);
+  }
+  return (startHour: math.max(timetableMaxStartHour, start), endHour: math.min(timetableMaxEndHour, end));
+}
+
+/// Compact / medium: a chip per day (today preselected) and that day's meetings.
+class _DayList extends StatelessWidget {
+  const _DayList({required this.entries, required this.day, required this.now, required this.onDay});
+  final List<TimetableEntry> entries;
+  final int day;
+  final DateTime now;
+  final ValueChanged<int> onDay;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final today = backendWeekday(now);
+    final nowMin = minuteOfDayOf(now);
+    final rows = entries.where((e) => e.meeting.weekday == day).toList();
+    return ListView(
+      key: const ValueKey('timetable-day-list'),
+      physics: const AlwaysScrollableScrollPhysics(),
+      padding: const EdgeInsets.only(bottom: 24),
+      children: [
+        SingleChildScrollView(
+          scrollDirection: Axis.horizontal,
+          padding: const EdgeInsets.fromLTRB(12, 12, 12, 4),
+          child: Row(
+            children: [
+              for (final d in weekdayOrder)
+                Padding(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                  child: ChoiceChip(
+                    key: ValueKey('timetable-day-$d'),
+                    label: Text(weekdayLabel(l10n, d)),
+                    selected: d == day,
+                    avatar: d == today && d != day ? Icon(Icons.today, size: 16, color: theme.colorScheme.primary) : null,
+                    onSelected: (_) => onDay(d),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 4),
+          child: Text(l10n.weekdayFull(weekdayLabel(l10n, day)), style: theme.textTheme.titleMedium),
+        ),
+        if (rows.isEmpty)
+          Padding(
+            padding: const EdgeInsets.all(24),
+            child: Center(
+              child: Text(
+                l10n.timetableDayEmpty,
+                key: const ValueKey('timetable-day-empty'),
+                style: theme.textTheme.bodyLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+              ),
+            ),
+          ),
+        for (final e in rows)
+          Builder(
+            builder: (context) {
+              final colors = courseColors(context, e.course.id);
+              final current = day == today && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
+              final location = e.meeting.location;
+              return Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+                child: Card(
+                  key: ValueKey('timetable-item-${e.key}'),
+                  margin: EdgeInsets.zero,
+                  clipBehavior: Clip.antiAlias,
+                  color: colors.background,
+                  // Tint ground, 4px course-colour spine on the left; the class in progress gets a brick frame.
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(_blockRadius),
+                    side: current ? BorderSide(color: context.appColors.brick, width: 1.5) : BorderSide.none,
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: colors.accent, width: _spineWidth),
+                      ),
+                    ),
+                    child: ListTile(
+                      textColor: colors.foreground,
+                      iconColor: colors.foreground,
+                      // Clock times instead of period numbers: start over end, like the hour axis of the week view.
+                      leading: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            e.meeting.startTime,
+                            key: ValueKey('timetable-item-start-${e.key}'),
+                            style: AppTypography.serifStyle(17, colors.foreground),
+                          ),
+                          Text(
+                            e.meeting.endTime,
+                            style: theme.textTheme.labelSmall?.copyWith(color: colors.foreground.withValues(alpha: 0.7)),
+                          ),
+                        ],
+                      ),
+                      title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground)),
+                      subtitle: Text(
+                        [
+                          if (location != null && location.isNotEmpty) location,
+                          if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
+                        ].join(' · '),
+                      ),
+                      trailing: current ? Text(AppLocalizations.of(context).homeInProgress) : const Icon(Icons.chevron_right),
+                      onTap: () => context.go(Routes.course(e.course.id)),
+                    ),
+                  ),
+                ),
+              );
+            },
+          ),
+      ],
+    );
+  }
+}
+
+/// Corner radius and spine width of timetable blocks (tint ground, 3px course-colour line on the left).
+const _blockRadius = 3.0;
+const _spineWidth = 3.0;
+
+/// The week as a sheet of dot-grid paper: days as columns, a continuous time axis marked at full hours, a block
+/// per meeting sized by its minutes. Today's column head is underlined and washed; a brick line marks the current
+/// time across today's column.
+class _WeekGrid extends StatefulWidget {
+  const _WeekGrid({required this.entries, required this.periods, required this.now, this.compact = false});
+  final List<TimetableEntry> entries;
+  final PeriodTable periods;
+  final DateTime now;
+
+  /// Phone width: narrow columns, short day names, blocks show the title and open a details sheet.
+  final bool compact;
+
+  @override
+  State<_WeekGrid> createState() => _WeekGridState();
+}
+
+class _WeekGridState extends State<_WeekGrid> {
+  late final ScrollController _scroll;
+
+  /// Top padding of the scrolling area: room for the first hour label, which is centred on its line.
+  static const _topPad = 8.0;
+
+  double get _hourHeight => widget.compact ? 56.0 : 64.0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Opens an hour above the current time (today with classes, inside the range), else above the earliest meeting.
+    final range = timetableHourRange(widget.periods, widget.entries);
+    final nowMin = minuteOfDayOf(widget.now);
+    final today = backendWeekday(widget.now);
+    final spans = [for (final e in widget.entries) meetingSpan(e, widget.periods)];
+    final earliest = spans.isEmpty ? range.startHour * 60 : spans.map((s) => s.startMin).reduce(math.min);
+    final inRange = nowMin >= range.startHour * 60 && nowMin <= range.endHour * 60;
+    final anchor = (inRange && widget.entries.any((e) => e.meeting.weekday == today)) ? nowMin : earliest;
+    _scroll = ScrollController(initialScrollOffset: math.max(0, (anchor - range.startHour * 60 - 60) * _hourHeight / 60));
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final c = context.appColors;
+    final compact = widget.compact;
+    final entries = widget.entries;
+    final periods = widget.periods;
+    final gutter = compact ? 30.0 : 48.0;
+    final side = compact ? 8.0 : 16.0;
+    final days = timetableDays(entries);
+    final range = timetableHourRange(periods, entries);
+    final hours = range.endHour - range.startHour;
+    final today = backendWeekday(widget.now);
+    final nowMin = minuteOfDayOf(widget.now);
+    final rangeStartMin = range.startHour * 60;
+    final nowVisible = nowMin >= rangeStartMin && nowMin <= range.endHour * 60;
+    return Column(
+      key: const ValueKey('timetable-week'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: EdgeInsets.fromLTRB(side, 8, side, 0),
+          child: Row(
+            children: [
+              SizedBox(width: gutter),
+              for (final d in days)
+                Expanded(
+                  child: Container(
+                    key: ValueKey('timetable-head-$d'),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.only(top: 4, bottom: 6),
+                    // Today: accent underline and accent text; the column itself stays plain paper.
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: d == today ? c.accent : Colors.transparent, width: 2)),
+                    ),
+                    child: Text(
+                      compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
+                      style: AppTypography.serifStyle(compact ? 15 : 16, d == today ? c.accent : c.ink),
+                    ),
+                  ),
+                ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: LayoutBuilder(
+            builder: (context, viewport) {
+              // Few hours leave the page half empty: stretch the hours to fill the height (capped), else scroll.
+              final hourHeight = math.min(math.max(_hourHeight, (viewport.maxHeight - _topPad - 24) / hours), _hourHeight * 1.5);
+              final minuteHeight = hourHeight / 60;
+              double yOf(int minute) => (minute - rangeStartMin) * minuteHeight;
+              return SingleChildScrollView(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(side, _topPad, side, 24),
+                child: SizedBox(
+                  height: hours * hourHeight,
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final colWidth = (box.maxWidth - gutter) / days.length;
+                      final todayIndex = days.indexOf(today);
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          // No grid lines. Today's column gets a faint wash; a dot sits where each full hour meets
+                          // each column's centre (dot-grid paper); the hour numbers on the left give the scale.
+                          if (todayIndex >= 0)
+                            Positioned(
+                              key: const ValueKey('timetable-today-wash'),
+                              left: gutter + todayIndex * colWidth,
+                              width: colWidth,
+                              top: 0,
+                              bottom: 0,
+                              child: ColoredBox(color: c.accentSoft.withValues(alpha: 0.55)),
+                            ),
+                          Positioned(
+                            left: gutter,
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            child: CustomPaint(
+                              painter: _DotGridPainter(hours: hours + 1, hourHeight: hourHeight, cols: days.length, color: c.line),
+                            ),
+                          ),
+                          for (var h = range.startHour; h <= range.endHour; h++)
+                            Positioned(
+                              key: ValueKey('timetable-hour-$h'),
+                              top: (h - range.startHour) * hourHeight - 8,
+                              left: 0,
+                              width: gutter - 10,
+                              height: 16,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Text('$h', maxLines: 1, style: AppTypography.serifStyle(compact ? 13 : 14, c.muted)),
+                              ),
+                            ),
+                          for (var di = 0; di < days.length; di++)
+                            ..._dayBlocks(days[di], di, colWidth, gutter, minuteHeight, rangeStartMin, range.endHour * 60, nowMin, today),
+                          if (todayIndex >= 0 && nowVisible) ...[
+                            Positioned(
+                              key: const ValueKey('timetable-now-line'),
+                              left: gutter + todayIndex * colWidth,
+                              width: colWidth,
+                              top: yOf(nowMin),
+                              height: 1,
+                              child: ColoredBox(color: c.brick),
+                            ),
+                            Positioned(
+                              left: gutter - 8,
+                              top: yOf(nowMin) - 3,
+                              width: 6,
+                              height: 6,
+                              child: ColoredBox(key: const ValueKey('timetable-now'), color: c.brick),
+                            ),
+                          ],
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
+          ),
+        ),
+      ],
+    );
+  }
+
+  List<Widget> _dayBlocks(
+    int day,
+    int dayIndex,
+    double colWidth,
+    double gutter,
+    double minuteHeight,
+    int rangeStartMin,
+    int rangeEndMin,
+    int nowMin,
+    int today,
+  ) {
+    final dayEntries = widget.entries.where((e) => e.meeting.weekday == day).toList();
+    final spans = [for (final e in dayEntries) meetingSpan(e, widget.periods)];
+    final lanes = _lanes(spans);
+    return [
+      for (var i = 0; i < dayEntries.length; i++)
+        if (math.min(spans[i].endMin, rangeEndMin) > math.max(spans[i].startMin, rangeStartMin))
+          Positioned(
+            // 1px of paper between neighbouring cells.
+            top: (math.max(spans[i].startMin, rangeStartMin) - rangeStartMin) * minuteHeight + 0.5,
+            height: (math.min(spans[i].endMin, rangeEndMin) - math.max(spans[i].startMin, rangeStartMin)) * minuteHeight - 1,
+            left: gutter + dayIndex * colWidth + colWidth * lanes[i].lane / lanes[i].of + 0.5,
+            width: colWidth / lanes[i].of - 1,
+            child: _Block(
+              entry: dayEntries[i],
+              viewer: widget.periods,
+              compact: widget.compact,
+              current: day == today && spans[i].startMin <= nowMin && nowMin < spans[i].endMin,
+            ),
+          ),
+    ];
+  }
+
+  /// Side-by-side lanes for meetings whose time ranges overlap on one day (input in start order).
+  static List<({int lane, int of})> _lanes(List<({int startMin, int endMin})> day) {
+    final lane = List.filled(day.length, 0);
+    final of = List.filled(day.length, 1);
+    final order = List.generate(day.length, (i) => i)
+      ..sort(
+        (a, b) => day[a].startMin != day[b].startMin ? day[a].startMin.compareTo(day[b].startMin) : day[a].endMin.compareTo(day[b].endMin),
+      );
+    var i = 0;
+    while (i < order.length) {
+      // A cluster: meetings chained by overlapping times.
+      var clusterEnd = day[order[i]].endMin;
+      var j = i + 1;
+      while (j < order.length && day[order[j]].startMin < clusterEnd) {
+        clusterEnd = math.max(clusterEnd, day[order[j]].endMin);
+        j++;
+      }
+      final laneEnds = <int>[];
+      for (var k = i; k < j; k++) {
+        final idx = order[k];
+        final free = laneEnds.indexWhere((e) => e <= day[idx].startMin);
+        if (free < 0) {
+          lane[idx] = laneEnds.length;
+          laneEnds.add(day[idx].endMin);
+        } else {
+          lane[idx] = free;
+          laneEnds[free] = day[idx].endMin;
+        }
+      }
+      for (var k = i; k < j; k++) {
+        of[order[k]] = laneEnds.length;
+      }
+      i = j;
+    }
+    return [for (var k = 0; k < day.length; k++) (lane: lane[k], of: of[k])];
+  }
+}
+
+/// A filled-in cell: tint ground, 3px spine, the course title on top and the room as a small square tag at the
+/// bottom left. The class in progress gets a 1.5px brick frame.
+class _Block extends StatelessWidget {
+  const _Block({required this.entry, required this.viewer, this.compact = false, this.current = false});
+  final TimetableEntry entry;
+
+  /// The viewer's table: when the course's times differ, the details say the times are the course's own.
+  final PeriodTable viewer;
+  final bool compact;
+  final bool current;
+
+  /// Instructor display name, null when the server sent none or it is blank.
+  String? get _ownerName {
+    final n = entry.course.ownerName?.trim();
+    return (n == null || n.isEmpty) ? null : n;
+  }
+
+  bool get _ownTimes {
+    final m = entry.meeting;
+    if (m.periodTo >= viewer.length) return true;
+    return viewer.periods[m.periodFrom].startTime != m.startTime || viewer.periods[m.periodTo].endTime != m.endTime;
+  }
+
+  /// Phone: the block is too small for time and room, so a tap shows them before opening the course.
+  Future<void> _details(BuildContext context) => showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    // Above the bottom navigation, and as wide as the screen.
+    useRootNavigator: true,
+    builder: (sheet) {
+      final l10n = AppLocalizations.of(sheet);
+      final m = entry.meeting;
+      final location = m.location;
+      final owner = _ownerName;
+      return SafeArea(
+        child: Container(
+          width: double.infinity,
+          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+          child: Column(
+            key: ValueKey('timetable-details-${entry.key}'),
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(entry.course.title, style: Theme.of(sheet).textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Text(meetingLabel(l10n, m)),
+              if (location != null && location.isNotEmpty) Text(location),
+              if (owner != null) Text('${l10n.timetableInstructor} $owner', key: const ValueKey('timetable-details-instructor')),
+              if (_ownTimes)
+                Padding(
+                  padding: const EdgeInsets.only(top: 4),
+                  child: Text(
+                    l10n.timetableCourseOwnTimes,
+                    key: const ValueKey('timetable-own-times'),
+                    style: Theme.of(sheet).textTheme.bodySmall,
+                  ),
+                ),
+              const SizedBox(height: 16),
+              FilledButton(
+                key: const ValueKey('timetable-open-course'),
+                onPressed: () {
+                  Navigator.of(sheet).pop();
+                  context.go(Routes.course(entry.course.id));
+                },
+                child: Text(l10n.timetableOpenCourse),
+              ),
+            ],
+          ),
+        ),
+      );
+    },
+  );
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    final hue = courseHue(entry.course.id);
+    final brightness = theme.brightness;
+    final location = entry.meeting.location;
+    final hasRoom = location != null && location.isNotEmpty;
+    final owner = _ownerName;
+    final titleStyle = theme.textTheme.labelMedium?.copyWith(color: c.ink, fontWeight: FontWeight.w700, height: 1.3);
+    return Material(
+      key: ValueKey('timetable-block-${entry.key}'),
+      color: hue.tintOf(brightness),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_blockRadius),
+        side: current ? BorderSide(color: c.brick, width: 1.5) : BorderSide.none,
+      ),
+      clipBehavior: Clip.antiAlias,
+      child: InkWell(
+        onTap: compact ? () => _details(context) : () => context.go(Routes.course(entry.course.id)),
+        child: Container(
+          decoration: BoxDecoration(
+            border: Border(
+              left: BorderSide(color: hue.spineOf(brightness), width: _spineWidth),
+            ),
+          ),
+          padding: EdgeInsets.fromLTRB(compact ? 3 : 6, 3, 2, 3),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Cells shorter than ~40dp keep only the title; taller ones add the instructor and the room tag.
+              final tall = box.maxHeight + 6 >= 40;
+              final showRoom = hasRoom && tall;
+              // Lines of title that fit above the room tag; short cells keep at least one.
+              final avail = box.maxHeight - (showRoom ? 21 : 0);
+              // The instructor line (11px) is dropped when the cell is too short to keep a title line above it.
+              final showOwner = owner != null && tall && avail >= 16 + 14;
+              final lines = math.max(1, ((avail - (showOwner ? 14 : 0)) / 16).floor());
+              return Stack(
+                children: [
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(entry.course.title, maxLines: lines, overflow: TextOverflow.ellipsis, style: titleStyle),
+                        if (showOwner)
+                          Text(
+                            owner,
+                            key: ValueKey('timetable-owner-${entry.key}'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(color: c.muted, fontSize: 11, height: 1.2),
+                          ),
+                      ],
+                    ),
+                  ),
+                  if (showRoom)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: DecoratedBox(
+                              key: ValueKey('timetable-room-${entry.key}'),
+                              decoration: BoxDecoration(
+                                color: c.paper,
+                                border: Border.all(color: c.ink, width: context.ruleWidth),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                                child: Text(
+                                  location,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(color: c.ink, fontSize: 11, height: 1.2),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                ],
+              );
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// One small dot where every full hour meets every day column's centre: the paper's texture instead of grid lines.
+class _DotGridPainter extends CustomPainter {
+  const _DotGridPainter({required this.hours, required this.hourHeight, required this.cols, required this.color});
+
+  /// Hour lines to dot (range hours + 1, the closing line included).
+  final int hours;
+  final double hourHeight;
+  final int cols;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (hours <= 0 || cols == 0) return;
+    final cw = size.width / cols;
+    final paint = Paint()..color = color;
+    for (var r = 0; r < hours; r++) {
+      for (var k = 0; k < cols; k++) {
+        canvas.drawCircle(Offset((k + 0.5) * cw, r * hourHeight), 1.4, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotGridPainter old) => old.hours != hours || old.hourHeight != hourHeight || old.cols != cols || old.color != color;
+}

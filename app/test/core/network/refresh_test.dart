@@ -73,7 +73,7 @@ void main() {
     expect(calls, 2); // original + exactly one replay
   });
 
-  test('cookie web refresh sends no body', () async {
+  test('cookie web refresh sends an empty JSON object (the cookie carries the token)', () async {
     final a = FakeAdapter(
       (o) async => o.path == '/auth/refresh'
           ? const FakeResponse(200, {'access_expires_at': 99})
@@ -81,7 +81,33 @@ void main() {
     );
     final store = WebTokenStore(sameOrigin: false, readCookieHints: () => '');
     await ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a).dio.get<dynamic>('/me');
-    expect(a.requests.firstWhere((r) => r.path == '/auth/refresh').data, isNull);
+    expect(a.requests.firstWhere((r) => r.path == '/auth/refresh').data, isEmpty);
     expect(store.accessExpiresAt, DateTime.fromMillisecondsSinceEpoch(99));
+  });
+
+  test('cookie web: an expired access cookie (browser dropped it → common.errUnauthorized) refreshes and replays', () async {
+    final a = FakeAdapter(
+      (o) async => o.path == '/auth/refresh'
+          ? const FakeResponse(200, {'access_expires_at': 99})
+          : (o.extra['refreshRetried'] == true ? const FakeResponse(200, {'ok': true}) : FakeResponse.error(401, 'common.errUnauthorized')),
+    );
+    final store = WebTokenStore(sameOrigin: false, readCookieHints: () => '');
+    // Signed in during this run (sign-in / refresh recorded an expiry).
+    await store.save(SessionTokens(accessExpiresAt: DateTime.fromMillisecondsSinceEpoch(1)));
+    final res = await ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a).dio.get<dynamic>('/me/home');
+    expect(res.data, {'ok': true});
+    expect(a.requests.where((r) => r.path == '/auth/refresh'), hasLength(1));
+  });
+
+  test('cookie web: common.errUnauthorized without a session this run is not refreshed (no false "signed out")', () async {
+    var ended = false;
+    final a = FakeAdapter((o) async => FakeResponse.error(401, 'common.errUnauthorized'));
+    final store = WebTokenStore(sameOrigin: false, readCookieHints: () => '');
+    final e = await failureOf(
+      ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a, onSessionEnded: () => ended = true).dio.get<dynamic>('/me'),
+    );
+    expect(e?.code, 'common.errUnauthorized');
+    expect(a.requests.where((r) => r.path == '/auth/refresh'), isEmpty);
+    expect(ended, isFalse);
   });
 }

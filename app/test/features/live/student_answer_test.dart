@@ -1,0 +1,255 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../helpers/activity_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+Map<String, Object?> receipt({int rev = 1, bool revise = false}) => {
+  'response_id': 'r1',
+  'rev': rev,
+  'accepted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+  'ends_at': null,
+  'revise_allowed': revise,
+};
+
+Map<String, Object?> mine(List<Map<String, Object?>> results) => {'source': 'live', 'phase': 'open', 'run_no': 1, 'results': results};
+
+Future<FakeApi> studentApi([Routes extra = const {}]) => signedInApi({
+  ...activityRoutes(
+    role: 'student',
+    activity: activityJson(status: 'open', withKey: false),
+  ),
+  'GET /activities/q1/my-response': (o) async => json(mine(const [])),
+  ...extra,
+}, me: meJson(id: 's1', role: 'student'));
+
+Future<void> open(WidgetTester tester, FakeApi api, [List<Object> activities = const []]) async {
+  await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+  await connectLive(tester, api, activities: activities);
+}
+
+FilledButton submitButton(WidgetTester tester) =>
+    tester.widget<FilledButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(FilledButton)));
+
+void main() {
+  testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {
+    final api = await studentApi();
+    await open(tester, api);
+    expect(find.byKey(const ValueKey('no-open-activity')), findsOneWidget);
+    api.live.last.push('activity.opened', seq: 2, data: liveActivity());
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('answer-prompt')), findsOneWidget);
+    expect(find.byKey(const ValueKey('countdown')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('single choice: pick one, submit with an Idempotency-Key, then "answered" and locked', (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await studentApi({
+      'POST /activities/q1/responses': (o) async {
+        sent = bodyOf(o);
+        return json(receipt());
+      },
+    });
+    await open(tester, api, [liveActivity()]);
+    expect(submitButton(tester).onPressed, isNull);
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.tap(find.byKey(const ValueKey('option-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    expect(sent, {
+      'item_id': 'i1',
+      'answer': {
+        'options': ['o2'],
+      },
+    });
+    expect(api.calls('POST', '/activities/q1/responses').single.headers['Idempotency-Key'], isA<String>());
+    expect(find.text('已作答 10:00:05（伺服器時間）'), findsOneWidget);
+    expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
+    expect(find.byKey(const ValueKey('revise-answer')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('multi choice sends every option; open answer sends the text', (tester) async {
+    final bodies = <Map<String, dynamic>>[];
+    final api = await studentApi({
+      'POST /activities/q1/responses': (o) async {
+        bodies.add(bodyOf(o));
+        return json(receipt());
+      },
+      'POST /activities/q2/responses': (o) async {
+        bodies.add(bodyOf(o));
+        return json(receipt());
+      },
+    });
+    await open(tester, api, [liveActivity(type: 'multi')]);
+    await tester.tap(find.byKey(const ValueKey('option-1')));
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    expect(bodies.last['answer'], {
+      'options': ['o1', 'o2'],
+    });
+
+    api.live.last.push('activity.settled', seq: 2, data: {'activity_id': 'q1', 'run_no': 1, 'response_count': 1});
+    api.live.last.push(
+      'activity.opened',
+      seq: 3,
+      data: liveActivity(id: 'q2', type: 'text'),
+    );
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('answer-text')), '  很有收穫  ');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    expect(bodies.last, {
+      'item_id': 'i1',
+      'answer': {'text': '很有收穫'},
+    });
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a 503 is retried with the same Idempotency-Key', (tester) async {
+    var n = 0;
+    final api = await studentApi({
+      'POST /activities/q1/responses': (o) async => n++ == 0 ? FakeResponse.error(503, 'common.errUnavailable') : json(receipt()),
+    });
+    await open(tester, api, [liveActivity()]);
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(seconds: 2));
+    await tester.pumpAndSettle();
+    final keys = [for (final r in api.calls('POST', '/activities/q1/responses')) r.headers['Idempotency-Key']];
+    expect(keys, hasLength(2));
+    expect(keys.toSet(), hasLength(1));
+    expect(find.byKey(const ValueKey('answered')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('revise allowed: change the answer, a new request key (S-LIVE-05)', (tester) async {
+    var rev = 0;
+    final api = await studentApi({'POST /activities/q1/responses': (o) async => json(receipt(rev: ++rev, revise: true))});
+    await open(tester, api, [liveActivity(allowRevise: true)]);
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('revise-answer')));
+    await tester.pumpAndSettle();
+    expect(find.text('送出修改'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('option-1')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    final calls = api.calls('POST', '/activities/q1/responses');
+    expect(calls, hasLength(2));
+    expect(calls[0].headers['Idempotency-Key'], isNot(calls[1].headers['Idempotency-Key']));
+    expect(bodyOf(calls[1])['answer'], {
+      'options': ['o2'],
+    });
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('already answered (snapshot): my answer is loaded; anonymous notice shows (S-LIVE-06)', (tester) async {
+    final api = await studentApi({
+      'GET /activities/q1/my-response': (o) async => json(
+        mine([
+          {
+            'response_id': 'r1',
+            'item_id': 'i1',
+            'answer': {
+              'options': ['o1'],
+            },
+            'rev': 1,
+            'submitted_at': DateTime(2026, 11, 22, 10, 0, 5).millisecondsSinceEpoch,
+          },
+        ]),
+      ),
+    });
+    await open(tester, api, [
+      liveActivity(
+        anonymous: true,
+        mine: [
+          {'item_id': 'i1', 'rev': 1},
+        ],
+      ),
+    ]);
+    expect(find.byKey(const ValueKey('anonymous-notice')), findsOneWidget);
+    expect(find.byKey(const ValueKey('answered')), findsOneWidget);
+    // my choice is highlighted: the selected option shows the filled mark and the accent line
+    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(Icons.radio_button_checked)), findsOneWidget);
+    expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('closed: no more answers; reveal shows the key, the distribution and my result', (tester) async {
+    var revealed = false;
+    final api = await studentApi({
+      'POST /activities/q1/responses': (o) async => json(receipt()),
+      'GET /activities/q1/my-response': (o) async => json(
+        mine([
+          if (revealed)
+            {
+              'response_id': 'r1',
+              'item_id': 'i1',
+              'answer': {
+                'options': ['o1'],
+              },
+              'rev': 1,
+              'submitted_at': 0,
+              'is_correct': true,
+            },
+        ]),
+      ),
+      'GET /activities/q1/stats': (o) async => json({'source': 'live', 'phase': 'closing', 'stats': statsJson(o1: 20, o2: 5)}),
+    });
+    await open(tester, api, [liveActivity()]);
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+
+    api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'timer'});
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('activity-closed')), findsOneWidget);
+
+    revealed = true;
+    api.live.last.push(
+      'activity.updated',
+      seq: 3,
+      data: {
+        'activity_id': 'q1',
+        'run_no': 1,
+        'phase': 'closing',
+        'ends_at': null,
+        'allow_revise': false,
+        'revealed': true,
+        'show_names': false,
+        'items': [itemJson()],
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
+    expect(find.byKey(const ValueKey('correct-0')), findsOneWidget);
+    expect(find.text('20 票 · 80%'), findsOneWidget);
+    expect(find.text('你的選擇'), findsOneWidget);
+    expect(find.byKey(const ValueKey('answer-correct')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('server says already answered: the message and my stored answer', (tester) async {
+    final api = await studentApi({'POST /activities/q1/responses': (o) async => FakeResponse.error(409, 'live.errAlreadyAnswered')});
+    await open(tester, api, [liveActivity()]);
+    await tester.tap(find.byKey(const ValueKey('option-0')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('submit-answer')));
+    await tester.pumpAndSettle();
+    expect(find.text('已作答，這題不開放修改'), findsOneWidget);
+    expect(api.calls('GET', '/activities/q1/my-response'), isNotEmpty);
+    await tester.pumpWidget(const SizedBox());
+  });
+}

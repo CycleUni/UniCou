@@ -1,0 +1,768 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/errors/app_error.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/tokens.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/uploads/upload_policy.dart';
+import '../../shared/widgets/countdown.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../activities/activities_repository.dart';
+import '../activities/activity_labels.dart';
+import '../activities/activity_models.dart';
+import '../activities/image_upload_field.dart';
+import '../activities/media_image.dart';
+import '../attendance/attendance_labels.dart' show clockTime;
+import '../attendance/check_in_page.dart' show onlineProvider;
+import '../attendance/live_banner.dart';
+import '../exam/exam_answer_view.dart';
+import '../peer/student_peer_view.dart';
+import 'vote_bars.dart';
+
+/// Retry delays for network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
+const answerRetryDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)];
+
+/// Student "live" tab (S-LIVE-01): the question being played, pushed over the socket. Keeps showing the
+/// last one after it ends so the student sees their answer and, once revealed, the result.
+class StudentLivePage extends ConsumerStatefulWidget {
+  const StudentLivePage({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<StudentLivePage> createState() => _StudentLivePageState();
+}
+
+class _StudentLivePageState extends ConsumerState<StudentLivePage> {
+  String? _last;
+
+  /// Peer reviews seen live (M5-F05), so the view stays a peer view after the DO lets go.
+  final Set<String> _peer = {};
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final live = ref.watch(liveProvider(widget.courseId));
+    String? current;
+    for (final a in live.activities.values) {
+      if (a.isOpen) {
+        current = a.id;
+        break;
+      }
+    }
+    current ??= live.activities.containsKey(_last) ? _last : (live.activities.isEmpty ? _last : live.activities.keys.first);
+    _last = current;
+    if (live.activities[current]?.kind == 'peer') _peer.add(current!);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        LiveBanner(state: live),
+        if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+        Expanded(
+          child: current == null
+              ? (live.synced
+                    ? EmptyView(key: const ValueKey('no-open-activity'), icon: Icons.quiz_outlined, message: l10n.liveNoneOpen)
+                    : const Center(child: CircularProgressIndicator()))
+              : _peer.contains(current)
+              ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+              : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+        ),
+      ],
+    );
+  }
+}
+
+/// The answer being composed for one item.
+class _ItemInput {
+  final Set<String> chosen = {};
+  final TextEditingController text = TextEditingController();
+  final TextEditingController note = TextEditingController();
+  String? fileId;
+
+  void clear() {
+    chosen.clear();
+    text.clear();
+    note.clear();
+    fileId = null;
+  }
+
+  void fill(Answer a) {
+    chosen
+      ..clear()
+      ..addAll(a.options);
+    if (a.text != null) text.text = a.text!;
+    note.text = a.note ?? '';
+    fileId = a.fileId;
+  }
+
+  Answer answerFor(ActivityItem item) {
+    if (item.isImage) {
+      final n = note.text.trim();
+      return Answer(fileId: fileId, note: n.isEmpty ? null : n);
+    }
+    if (item.type == 'text') return Answer(text: text.text.trim());
+    return Answer(options: chosen.toList()..sort());
+  }
+
+  /// Something was entered (a set sends only these items).
+  bool touched(ActivityItem item) =>
+      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty);
+
+  bool valid(ActivityItem item) {
+    final max = item.maxChars ?? 1000;
+    if (item.isImage) return fileId != null && note.text.trim().runes.length <= max;
+    if (item.type == 'text') return text.text.trim().isNotEmpty && text.text.trim().runes.length <= max;
+    return item.type == 'single' ? chosen.length == 1 : chosen.isNotEmpty;
+  }
+
+  void dispose() {
+    text.dispose();
+    note.dispose();
+  }
+}
+
+/// Keys of the first item stay unprefixed (a plain question has only that one); later items get `item{i}-`.
+String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
+
+/// S-LIVE-02～10 for one activity: single / multi / text / image answers (S-LIVE-07), a whole question set
+/// submitted at once (T-QST-11), group answering with the group's shared answer (S-LIVE-08), countdown,
+/// "answered", revise when allowed, the anonymity notice and, after reveal, the key and the class
+/// distribution (S-LIVE-09, also from the history). Works from the live state while the activity is
+/// played and from REST afterwards.
+class StudentActivityView extends ConsumerStatefulWidget {
+  const StudentActivityView({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  ConsumerState<StudentActivityView> createState() => _StudentActivityViewState();
+}
+
+class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
+  final Map<String, _ItemInput> _inputs = {};
+
+  /// REST copy, used once the DO no longer holds the activity.
+  Activity? _rest;
+  bool _restFailed = false;
+  ActivityStats? _restStats;
+
+  /// My (group's) accepted answers by item (from my-response or the last successful submit).
+  final Map<String, MyAnswer> _mine = {};
+
+  /// Group activities: my group from my-response / REST (the snapshot carries it too).
+  MyGroup? _myGroup;
+  bool _groupKnown = false;
+  bool _editing = false;
+  bool _busy = false;
+  Object? _error;
+
+  /// Item ids in the order of the last set submission (maps `answers.N.*` field errors back).
+  List<String> _sentItems = const [];
+
+  /// One key per answer attempt, reused on every retry; a changed answer gets a new one.
+  String? _key;
+
+  /// Seen as a scored exam once (M5-F04): stays on the exam paper through settling.
+  bool _isExam = false;
+
+  String get _aid => widget.activityId;
+  ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
+
+  _ItemInput _input(String itemId) => _inputs.putIfAbsent(itemId, _ItemInput.new);
+
+  @override
+  void initState() {
+    super.initState();
+    final live = ref.read(liveProvider(widget.courseId)).activities[_aid];
+    if (live == null) _fetchRest();
+    if (live == null || live.mine.isNotEmpty || live.revealed || live.isGroup || live.submissionRev > 0) _fetchMine();
+    if (live?.revealed ?? false) _fetchStats();
+  }
+
+  @override
+  void dispose() {
+    for (final i in _inputs.values) {
+      i.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _fetchRest() async {
+    try {
+      final a = await _repo.get(_aid);
+      if (!mounted) return;
+      setState(() {
+        _rest = a;
+        if (a.hasMyGroup) {
+          _myGroup = a.myGroup;
+          _groupKnown = true;
+        }
+      });
+      if (a.revealed) await _fetchStats();
+    } on Object {
+      if (mounted) setState(() => _restFailed = true);
+    }
+  }
+
+  Future<void> _fetchMine() async {
+    try {
+      final res = await _repo.myResponse(_aid);
+      if (!mounted) return;
+      setState(() {
+        if (res.answerMode == 'group') {
+          _myGroup = res.group;
+          _groupKnown = true;
+        }
+        if (res.results.isEmpty) return;
+        for (final r in res.results) {
+          _mine[r.itemId] = r;
+          if (!_editing) _input(r.itemId).fill(r.answer);
+        }
+      });
+    } on Object {
+      // The "answered" flag from the live state still shows.
+    }
+  }
+
+  Future<void> _fetchStats() async {
+    try {
+      final s = await _repo.stats(_aid);
+      if (mounted) setState(() => _restStats = s);
+    } on Object {
+      // Distribution is optional.
+    }
+  }
+
+  void _onLive(LiveActivity? prev, LiveActivity? next) {
+    if (next == null) {
+      if (prev != null) {
+        _fetchRest();
+        _fetchMine();
+      }
+      return;
+    }
+    if (next.revealed && !(prev?.revealed ?? false)) {
+      _fetchMine(); // is_correct appears only after reveal
+      _fetchStats();
+    }
+    if (prev != null && next.runNo != prev.runNo) {
+      // Reset (T-LIVE-13): a new run starts unanswered.
+      setState(() {
+        _mine.clear();
+        for (final i in _inputs.values) {
+          i.clear();
+        }
+        _editing = false;
+      });
+      return;
+    }
+    if (_busy) return;
+    // Answered on another device, or by a group mate (S-LIVE-08).
+    final newer = next.mine.entries.any((e) => (_mine[e.key]?.rev ?? 0) < e.value);
+    if (newer || next.submissionRev > (prev?.submissionRev ?? 0)) _fetchMine();
+  }
+
+  /// Sends with retries on network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
+  Future<void> _send(Future<void> Function(String key) call) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final key = _key ??= const Uuid().v7();
+    try {
+      for (var attempt = 0; ; attempt++) {
+        try {
+          await call(key);
+          if (!mounted) return;
+          setState(() {
+            _editing = false;
+            _key = null;
+          });
+          return;
+        } on AppError catch (e) {
+          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
+          if (!transient || attempt >= answerRetryDelays.length) rethrow;
+          await Future<void>.delayed(answerRetryDelays[attempt]);
+          if (!mounted) return;
+        }
+      }
+    } on AppError catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e);
+      if (e.code == 'live.errAlreadyAnswered') {
+        _key = null;
+        await _fetchMine();
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _submitOne(ActivityItem item) {
+    final answer = _input(item.id!).answerFor(item);
+    _sentItems = [item.id!];
+    return _send((key) async {
+      final r = await _repo.answer(_aid, itemId: item.id!, answer: answer, idempotencyKey: key);
+      if (!mounted) return;
+      setState(() => _mine[item.id!] = MyAnswer(itemId: item.id!, answer: answer, rev: r.rev, submittedAt: r.acceptedAt));
+    });
+  }
+
+  /// T-QST-11: every item with an answer in one submission.
+  Future<void> _submitSet(List<ActivityItem> items) {
+    final answers = <String, Answer>{
+      for (final i in items)
+        if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+    };
+    _sentItems = answers.keys.toList();
+    return _send((key) async {
+      final r = await _repo.submitSet(_aid, answers: answers, idempotencyKey: key);
+      if (!mounted) return;
+      setState(() {
+        for (final e in answers.entries) {
+          _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
+        }
+      });
+    });
+  }
+
+  void _changed(VoidCallback f) => setState(() {
+    f();
+    _key = null; // a different answer is a different request (body hash)
+    _error = null;
+  });
+
+  /// Field message for [itemId] from a `live.errInvalidAnswer` (`answer…` / `answers.N.answer…`).
+  String? _fieldError(AppLocalizations l10n, String itemId, bool isSet) {
+    final e = _error;
+    if (e is! AppError || e.fields.isEmpty) return null;
+    final n = _sentItems.indexOf(itemId);
+    if (n < 0) return null;
+    final prefix = isSet ? 'answers.$n.' : '';
+    for (final f in e.fields.entries) {
+      if (f.key.startsWith('${prefix}answer')) return ErrorCodeMapper.field(l10n, f.value);
+    }
+    return null;
+  }
+
+  Widget _itemView(
+    BuildContext context, {
+    required int index,
+    required ActivityItem item,
+    required bool isSet,
+    required bool canEdit,
+    required bool revealed,
+    required ItemStats? itemStats,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final input = _input(item.id!);
+    final mine = _mine[item.id];
+    final mineOptions = mine?.answer.options.toSet() ?? const <String>{};
+    final fieldError = _fieldError(l10n, item.id!, isSet);
+    return Column(
+      key: ValueKey('answer-item-$index'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (isSet)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
+          ),
+        Text(item.prompt, key: ValueKey(_k(index, 'answer-prompt')), style: theme.textTheme.titleMedium),
+        if (item.mediaFileId != null) ...[
+          const SizedBox(height: 8),
+          Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: MediaImage(fileId: item.mediaFileId!),
+          ),
+        ],
+        const SizedBox(height: 12),
+        if (revealed && item.isChoice && itemStats != null)
+          VoteBars(
+            options: item.options,
+            counts: itemStats.optionCounts,
+            answered: itemStats.answeredCount,
+            showCorrect: true,
+            mine: mineOptions,
+          )
+        else if (item.isChoice)
+          for (var i = 0; i < item.options.length; i++)
+            _OptionTile(
+              key: ValueKey(_k(index, 'option-$i')),
+              letter: optionLetter(i),
+              option: item.options[i],
+              multi: item.type == 'multi',
+              selected: input.chosen.contains(item.options[i].id),
+              showCorrect: revealed,
+              onTap: canEdit && !_busy
+                  ? () => _changed(() {
+                      final id = item.options[i].id!;
+                      if (item.type == 'single') {
+                        input.chosen
+                          ..clear()
+                          ..add(id);
+                      } else if (!input.chosen.remove(id)) {
+                        input.chosen.add(id);
+                      }
+                    })
+                  : null,
+            )
+        else if (item.isImage) ...[
+          if (canEdit)
+            ImageUploadField(
+              key: ValueKey('upload-${item.id}'),
+              courseId: widget.courseId,
+              purpose: UploadPurpose.answerImage,
+              fileId: input.fileId,
+              enabled: !_busy,
+              keyPrefix: _k(index, 'answer-image'),
+              label: l10n.liveUploadImage,
+              onChanged: (id) => _changed(() => input.fileId = id),
+            )
+          else if (mine?.answer.fileId != null)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MediaImage(key: ValueKey(_k(index, 'my-image')), fileId: mine!.answer.fileId!, url: mine.answer.fileUrl),
+            ),
+          const SizedBox(height: 8),
+          if (canEdit)
+            TextField(
+              key: ValueKey(_k(index, 'answer-note')),
+              controller: input.note,
+              enabled: !_busy,
+              maxLength: item.maxChars ?? 1000,
+              decoration: InputDecoration(labelText: l10n.liveImageNote, border: const OutlineInputBorder()),
+              onChanged: (_) => _changed(() {}),
+            )
+          else if (mine?.answer.note != null)
+            Text(mine!.answer.note!, key: ValueKey(_k(index, 'my-note'))),
+        ] else
+          TextField(
+            key: ValueKey(_k(index, 'answer-text')),
+            controller: input.text,
+            enabled: canEdit && !_busy,
+            minLines: 3,
+            maxLines: 8,
+            maxLength: item.maxChars ?? 1000,
+            decoration: InputDecoration(hintText: l10n.liveTextHint, border: const OutlineInputBorder()),
+            onChanged: (_) => _changed(() {}),
+          ),
+        if (fieldError != null)
+          Text(
+            fieldError,
+            key: ValueKey(_k(index, 'answer-field-error')),
+            style: TextStyle(color: theme.colorScheme.error),
+          ),
+        if (revealed && mine?.isCorrect != null)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: Text(
+              mine!.isCorrect! ? l10n.liveCorrect : l10n.liveWrong,
+              key: ValueKey(_k(index, mine.isCorrect! ? 'answer-correct' : 'answer-wrong')),
+              textAlign: TextAlign.center,
+              style: theme.textTheme.titleLarge?.copyWith(color: mine.isCorrect! ? context.appColors.success : context.appColors.danger),
+            ),
+          ),
+      ],
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final liveState = ref.watch(liveProvider(widget.courseId));
+    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    final live = liveState.activities[_aid];
+    final rest = _rest;
+    // M5-F04: a scored exam has its own paper (student order, drafts, whole-paper hand-in).
+    _isExam = _isExam || (live?.isExam ?? false) || (rest?.isExam ?? false);
+    if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
+    if (live == null && rest == null) {
+      return _restFailed
+          ? EmptyView(key: const ValueKey('activity-ended'), icon: Icons.task_alt, message: l10n.liveEnded)
+          : const Center(child: CircularProgressIndicator());
+    }
+    final allItems = live != null ? [for (final i in live.items) ActivityItem.fromJson(i)] : rest!.items;
+    final isSet = live?.isSet ?? rest!.isSet;
+    final items = [
+      for (final i in isSet ? allItems : allItems.take(1))
+        if (i.id != null) i,
+    ];
+    if (items.isEmpty) return const SizedBox.shrink();
+    final phase = live?.phase ?? rest!.status;
+    final title = live?.title ?? rest!.title;
+    final anonymous = live?.anonymous ?? rest!.anonymous;
+    final allowRevise = live?.allowRevise ?? rest!.allowRevise;
+    final revealed = live?.revealed ?? rest!.revealed;
+    final group = live?.isGroup ?? rest!.isGroup;
+    final liveGroup = live?.group;
+    final myGroup = liveGroup != null ? MyGroup.fromJson(liveGroup) : _myGroup;
+    final noGroup = group && myGroup == null && _groupKnown;
+    final endsAt = live?.endsAt ?? rest?.endsAt;
+    final open = phase == 'open';
+    final timeUp = endsAt != null && liveState.serverNow() > endsAt;
+    final answered = _mine.isNotEmpty || (live?.mine.isNotEmpty ?? false) || (live?.submissionRev ?? 0) > 0;
+    final canEdit = open && !timeUp && !noGroup && (!answered || _editing);
+    final online = ref.watch(onlineProvider).value ?? true;
+    final statsMap = live?.stats;
+    final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
+    final ready = isSet
+        ? items.any((i) => _input(i.id!).valid(i)) && items.every((i) => !_input(i.id!).touched(i) || _input(i.id!).valid(i))
+        : _input(items.first.id!).valid(items.first);
+    MyAnswer? latest;
+    for (final m in _mine.values) {
+      if (latest == null || m.submittedAt > latest.submittedAt) latest = m;
+    }
+    final byMate = group && latest != null && !latest.submittedByMe;
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(24),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 560),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
+                  if (anonymous)
+                    PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: Icons.visibility_off_outlined),
+                  if (group && myGroup != null)
+                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: Icons.groups_outlined),
+                  if (open && endsAt != null)
+                    Countdown(
+                      key: ValueKey('cd-$endsAt'),
+                      endsAt: endsAt,
+                      offsetMs: liveState.offsetMs,
+                      style: theme.textTheme.headlineSmall,
+                    ),
+                ],
+              ),
+              if (group && myGroup != null && !answered && open)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    l10n.liveGroupHint,
+                    key: const ValueKey('group-hint'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              if (noGroup)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(l10n.err_live_errNoGroup, key: const ValueKey('no-group'), textAlign: TextAlign.center),
+                ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < items.length; i++) ...[
+                if (i > 0) const Divider(height: 32),
+                _itemView(
+                  context,
+                  index: i,
+                  item: items[i],
+                  isSet: isSet,
+                  canEdit: canEdit,
+                  revealed: revealed,
+                  itemStats: stats?.item(items[i].id),
+                ),
+              ],
+              const SizedBox(height: 12),
+              if (answered && !_editing)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    byMate
+                        ? l10n.liveAnsweredByGroup
+                        : latest != null && latest.submittedAt > 0
+                        ? l10n.liveAnsweredAt(clockTime(latest.submittedAt))
+                        : l10n.liveAnswered,
+                    key: const ValueKey('answered'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
+                  ),
+                ),
+              if (!open)
+                Text(
+                  settlingStatuses.contains(phase) || phase == 'closed' ? l10n.liveEnded : actStatusLabel(l10n, phase),
+                  key: const ValueKey('activity-closed'),
+                  textAlign: TextAlign.center,
+                )
+              else if (timeUp && !answered)
+                Text(l10n.err_live_errTimeUp, key: const ValueKey('time-up'), textAlign: TextAlign.center),
+              ErrorBanner(error: _error),
+              if (canEdit) ...[
+                if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                SubmitButton(
+                  key: const ValueKey('submit-answer'),
+                  label: _editing ? l10n.liveSubmitRevision : (isSet ? l10n.liveSubmitSet : l10n.liveSubmit),
+                  busy: _busy,
+                  onPressed: online && ready ? () => isSet ? _submitSet(items) : _submitOne(items.first) : null,
+                ),
+                if (_editing)
+                  TextButton(
+                    key: const ValueKey('cancel-revise'),
+                    onPressed: _busy
+                        ? null
+                        : () => setState(() {
+                            _editing = false;
+                            for (final m in _mine.values) {
+                              _input(m.itemId).fill(m.answer);
+                            }
+                          }),
+                    child: Text(l10n.cancel),
+                  ),
+              ] else if (answered && open && !timeUp && allowRevise && !noGroup)
+                OutlinedButton.icon(
+                  key: const ValueKey('revise-answer'),
+                  onPressed: () => setState(() => _editing = true),
+                  icon: const Icon(Icons.edit),
+                  label: Text(l10n.liveRevise),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _OptionTile extends StatelessWidget {
+  const _OptionTile({
+    super.key,
+    required this.letter,
+    required this.option,
+    required this.multi,
+    required this.selected,
+    required this.showCorrect,
+    required this.onTap,
+  });
+  final String letter;
+  final ActivityOption option;
+  final bool multi;
+  final bool selected;
+  final bool showCorrect;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final colors = context.appColors;
+    final lw = context.ruleWidth;
+    final correct = showCorrect && option.isCorrect == true;
+    final tone = selected ? colors.accent : colors.ink;
+    // A ruled row (no card): a line above, a 3px accent line and accent text when selected.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: colors.line, width: lw),
+          left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
+        ),
+      ),
+      child: ListTile(
+        onTap: onTap,
+        textColor: tone,
+        leading: Icon(
+          multi
+              ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
+              : (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          color: selected ? colors.accent : null,
+        ),
+        title: option.mediaFileId == null
+            ? Text('$letter. ${option.label}')
+            : Row(
+                children: [
+                  Flexible(child: Text('$letter. ${option.label}')),
+                  const SizedBox(width: 8),
+                  MediaImage(fileId: option.mediaFileId!, height: 48),
+                ],
+              ),
+        // Correct is marked with an icon and a label, never by colour alone.
+        trailing: correct
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle, color: colors.success),
+                  const SizedBox(width: 4),
+                  Text(
+                    AppLocalizations.of(context).liveCorrectAnswer,
+                    style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
+                  ),
+                ],
+              )
+            : null,
+      ),
+    );
+  }
+}
+
+/// Compact page for one activity from the student's list (`/courses/{cid}/activities/{aid}`).
+class StudentActivityPage extends StatelessWidget {
+  const StudentActivityPage({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  Widget build(BuildContext context) => Scaffold(
+    appBar: AppBar(title: Text(AppLocalizations.of(context).tabActivities)),
+    body: StudentActivityView(courseId: courseId, activityId: activityId),
+  );
+}
+
+/// "Attendance is open" prompt on the student's Live page: a sheet hidden from Home is otherwise easy to miss.
+class _CheckInPrompt extends StatelessWidget {
+  const _CheckInPrompt({required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final c = context.appColors;
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: Card(
+        key: const ValueKey('check-in-prompt'),
+        margin: EdgeInsets.zero,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: c.brick, width: context.ruleWidth),
+        ),
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            children: [
+              Icon(Icons.how_to_reg_outlined, color: c.brick),
+              const SizedBox(width: 12),
+              Expanded(child: Text(l10n.liveCheckInPrompt)),
+              const SizedBox(width: 8),
+              FilledButton(
+                key: const ValueKey('go-check-in'),
+                onPressed: () => context.go('/courses/$courseId/attendance'),
+                child: Text(l10n.liveGoCheckIn),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -1,0 +1,104 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/config/app_config.dart';
+
+import '../../helpers/fake_api.dart';
+
+Future<void> fillLogin(WidgetTester tester, {String email = 't@example.edu', String password = 'password123'}) async {
+  await tester.enterText(find.byKey(const ValueKey('login-email')), email);
+  await tester.enterText(find.byKey(const ValueKey('login-password')), password);
+}
+
+void main() {
+  testWidgets('signed out deep link → login → back to the deep link after signing in', (tester) async {
+    final api = FakeApi({
+      'POST /auth/login': (o) async {
+        expect(bodyOf(o), containsPair('turnstile_token', 'turnstile-ok'));
+        expect(bodyOf(o), containsPair('email', 't@example.edu'));
+        return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()});
+      },
+      'GET /courses': (o) async => json({'results': <Object>[]}),
+    });
+    final c = await bootApp(tester, api, location: '/me');
+    expect(currentPath(c), startsWith('/login'));
+    await fillLogin(tester);
+    await tester.tap(find.text('登入').last);
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/me');
+  });
+
+  testWidgets('wrong password: translated banner, a fresh challenge, form usable again', (tester) async {
+    var attempts = 0;
+    final api = FakeApi({
+      'POST /auth/login': (o) async {
+        attempts++;
+        return FakeResponse.error(401, 'auth.errInvalidCredentials');
+      },
+    });
+    await bootApp(tester, api, location: '/login');
+    await fillLogin(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(find.text('帳號或密碼錯誤'), findsOneWidget);
+    expect(find.text('錯誤代碼：req-401'), findsOneWidget);
+    // New turnstile token → the button works again.
+    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(attempts, 2);
+  });
+
+  testWidgets('validation errors land under their fields', (tester) async {
+    final api = FakeApi({
+      'POST /auth/login': (o) async => FakeResponse.error(
+        400,
+        'common.errValidation',
+        extra: {
+          'fields': {'email': 'common.validation.invalidEmail'},
+        },
+      ),
+    });
+    await bootApp(tester, api, location: '/login');
+    await fillLogin(tester, email: 'nope');
+    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(find.text('Email 格式不正確'), findsOneWidget);
+    expect(find.byKey(const ValueKey('error-banner')), findsNothing);
+  });
+
+  testWidgets('429 shows a countdown from the server wait', (tester) async {
+    final api = FakeApi({
+      'POST /auth/login': (o) async => FakeResponse.error(429, 'common.errRateLimited', extra: {'wait': 30}),
+    });
+    await bootApp(tester, api, location: '/login');
+    await fillLogin(tester);
+    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    for (var i = 0; i < 5; i++) {
+      await tester.pump(const Duration(milliseconds: 10));
+    }
+    expect(find.text('請在 30 秒後再試'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 1));
+    expect(find.text('請在 29 秒後再試'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('session-ended notice is shown on the login page', (tester) async {
+    final api = FakeApi({});
+    final c = await bootApp(tester, api, location: '/login');
+    c.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
+    await tester.pumpAndSettle();
+    expect(find.text('已在其他裝置登出或工作階段失效，請重新登入'), findsOneWidget);
+  });
+
+  testWidgets('without a Turnstile site key the form fails closed', (tester) async {
+    final api = FakeApi({});
+    await bootApp(
+      tester,
+      api,
+      location: '/login',
+      config: const AppConfig(turnstileSiteKey: '', webAuthMode: 'cookie'),
+    );
+    expect(find.text('人機驗證暫時無法使用，請稍後再試'), findsOneWidget);
+    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '登入')).onPressed, isNull);
+  });
+}

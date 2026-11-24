@@ -1,0 +1,196 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/api_client.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/uploads/file_download.dart';
+import '../../shared/uploads/upload_policy.dart';
+import '../../shared/widgets/async_view.dart';
+import '../../shared/widgets/confirm_dialog.dart';
+import '../attendance/attendance_labels.dart' show dateTime;
+import '../courses/course_models.dart';
+import '../courses/courses_repository.dart';
+import 'announcement_models.dart';
+import 'announcements_repository.dart';
+
+/// One announcement by id (detail route, editor).
+final announcementProvider = FutureProvider.autoDispose.family<Announcement, String>(
+  (ref, nid) => ref.watch(announcementsRepositoryProvider).get(nid),
+  retry: noRetry,
+);
+
+/// `/courses/{cid}/announcements/{nid}` (compact screens, push deep links to one announcement).
+class AnnouncementRoutePage extends ConsumerWidget {
+  const AnnouncementRoutePage({super.key, required this.courseId, required this.announcementId});
+  final String courseId;
+  final String announcementId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final value = ref.watch(announcementProvider(announcementId));
+    return Scaffold(
+      appBar: AppBar(title: Text(l10n.annTitle)),
+      body: AsyncView<Announcement>(
+        value: value,
+        onRetry: () => ref.invalidate(announcementProvider(announcementId)),
+        describeError: ErrorCodeMapper.describe,
+        data: (a) => SingleChildScrollView(
+          child: AnnouncementView(
+            courseId: courseId,
+            announcement: a,
+            onEdited: () => ref.invalidate(announcementProvider(announcementId)),
+            onDeleted: () {
+              if (context.mounted) context.pop(true);
+            },
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Title, author, times, body and attachments. Marks the announcement read when shown (S-FBK-01); staff
+/// get edit and delete.
+class AnnouncementView extends ConsumerStatefulWidget {
+  const AnnouncementView({super.key, required this.courseId, required this.announcement, this.onRead, this.onEdited, this.onDeleted});
+
+  final String courseId;
+  final Announcement announcement;
+  final VoidCallback? onRead;
+  final VoidCallback? onEdited;
+  final VoidCallback? onDeleted;
+
+  @override
+  ConsumerState<AnnouncementView> createState() => _AnnouncementViewState();
+}
+
+class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
+  bool _busy = false;
+  Object? _error;
+  final Set<String> _marked = {};
+
+  @override
+  void initState() {
+    super.initState();
+    _markRead();
+  }
+
+  @override
+  void didUpdateWidget(AnnouncementView old) {
+    super.didUpdateWidget(old);
+    if (old.announcement.id != widget.announcement.id) {
+      _error = null;
+      _markRead();
+    }
+  }
+
+  Future<void> _markRead() async {
+    final a = widget.announcement;
+    if (a.isRead || !_marked.add(a.id)) return;
+    try {
+      await ref.read(announcementsRepositoryProvider).markRead(a.id);
+      ref.read(announcementUnreadProvider(widget.courseId).notifier).decrement();
+      widget.onRead?.call();
+    } on Object {
+      // Stays unread; the next visit tries again.
+      _marked.remove(a.id);
+    }
+  }
+
+  Future<void> _edit() async {
+    final saved = await context.push<bool>('/courses/${widget.courseId}/announcements/${widget.announcement.id}/edit');
+    if (saved == true) widget.onEdited?.call();
+  }
+
+  Future<void> _delete() async {
+    final l10n = AppLocalizations.of(context);
+    if (!await confirm(context, title: l10n.annDelete, message: l10n.annDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) {
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(announcementsRepositoryProvider).delete(widget.announcement.id);
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.annDeleted)));
+      widget.onDeleted?.call();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final a = widget.announcement;
+    final staff = ref.watch(courseProvider(widget.courseId)).value?.role.isStaff ?? false;
+    final meta = [
+      if (a.authorName != null && a.authorName!.isNotEmpty) a.authorName!,
+      dateTime(a.publishedAt),
+      if (a.edited) l10n.annEditedAt(dateTime(a.updatedAt)),
+    ].join(' · ');
+    return Padding(
+      key: ValueKey('ann-view-${a.id}'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(a.title, key: const ValueKey('ann-view-title'), style: theme.textTheme.titleLarge),
+          const SizedBox(height: 4),
+          Text(meta, key: const ValueKey('ann-view-meta'), style: theme.textTheme.bodySmall),
+          if (staff) ...[
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              children: [
+                OutlinedButton.icon(
+                  key: const ValueKey('ann-edit'),
+                  onPressed: _busy ? null : _edit,
+                  icon: const Icon(Icons.edit_outlined),
+                  label: Text(l10n.annEdit),
+                ),
+                OutlinedButton.icon(
+                  key: const ValueKey('ann-delete'),
+                  onPressed: _busy ? null : _delete,
+                  icon: const Icon(Icons.delete_outline),
+                  label: Text(l10n.delete),
+                ),
+              ],
+            ),
+          ],
+          ErrorBanner(error: _error),
+          if (a.body.isNotEmpty) ...[const SizedBox(height: 16), SelectableText(a.body, key: const ValueKey('ann-view-body'))],
+          if (a.attachments.isNotEmpty) ...[
+            const SizedBox(height: 16),
+            Text(l10n.annAttachments, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            for (final f in a.attachments)
+              ListTile(
+                key: ValueKey('ann-attachment-${f.fileId}'),
+                contentPadding: EdgeInsets.zero,
+                leading: Icon(f.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
+                title: Text(f.displayName),
+                subtitle: f.sizeBytes == null ? null : Text(formatBytes(f.sizeBytes!)),
+                trailing: IconButton(
+                  key: ValueKey('ann-download-${f.fileId}'),
+                  tooltip: l10n.uploadDownload,
+                  onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
+                  icon: const Icon(Icons.download),
+                ),
+                onTap: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
+              ),
+          ],
+        ],
+      ),
+    );
+  }
+}

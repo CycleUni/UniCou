@@ -1,0 +1,381 @@
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:image_picker/image_picker.dart' show XFile;
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/uploads/file_source.dart';
+
+import '../../helpers/course_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+const future = 4102444800000; // 2100-01-01
+const past = 946684800000; // 2000-01-01
+
+Map<String, Object?> hwJson(
+  String id, {
+  String title = '作業一',
+  String status = 'published',
+  String? stored,
+  int? due = future,
+  int rev = 2,
+  bool staff = true,
+  Map<String, Object?>? mine,
+  List<Map<String, Object?>> attachments = const [],
+}) => {
+  'id': id,
+  'course_id': 'c1',
+  'title': title,
+  'body': '寫一篇心得',
+  'due_at': due,
+  'status': status,
+  'attachments': attachments,
+  'created_at': 1,
+  if (staff) ...{'rev': rev, 'stored_status': stored ?? status, 'updated_at': 1} else 'my_submission': mine,
+};
+
+Map<String, Object?> subJson(String uid, int seat, {String? fileId}) => {
+  'user_id': uid,
+  'display_name': '學生$uid',
+  'student_no': 'B$uid',
+  'seat_no': seat,
+  'submitted': fileId != null,
+  if (fileId != null) ...{'file_id': fileId, 'file_name': '報告.pdf', 'size_bytes': 2048, 'submitted_at': past, 'version': 2},
+};
+
+/// The two upload steps answering for file [fid].
+Routes uploadRoutes(String fid, {List<Map<String, dynamic>>? tickets}) => {
+  'POST /uploads': (o) async {
+    tickets?.add(bodyOf(o));
+    return json({'file_id': fid, 'upload_url': '/api/v1/uploads/$fid', 'upload_token': 'tok', 'expires_in': 900, 'max_bytes': 1}, 201);
+  },
+  'PUT /uploads/$fid': (o) async => json({'file_id': fid, 'size': 1}, 201),
+};
+
+Future<FakeApi> staffApi(Routes routes, {List<Map<String, Object?>>? list}) => signedInApi({
+  ...courseRoutes(),
+  'GET /courses/c1/assignments': (o) async => json({
+    'results': list ?? [hwJson('h1')],
+    'next_cursor': null,
+  }),
+  ...routes,
+});
+
+Future<FakeApi> studentApi(Routes routes, {required List<Map<String, Object?>> list}) => signedInApi({
+  ...courseRoutes(detail: courseDetail(role: 'student')),
+  'GET /courses/c1/assignments': (o) async => json({'results': list, 'next_cursor': null}),
+  ...routes,
+}, me: meJson(id: 's1', role: 'student', name: '小明'));
+
+final pickOverride = filePickerFnProvider.overrideWithValue(
+  (source, {imagesOnly = false}) async => PickedFile(
+    file: XFile.fromData(Uint8List.fromList(List.filled(1500, 7)), name: '心得.pdf'),
+    name: '心得.pdf',
+    size: 1500,
+  ),
+);
+
+void main() {
+  group('staff', () {
+    testWidgets('create: title, deadline, an uploaded attachment, publish', (tester) async {
+      Map<String, dynamic>? created;
+      final tickets = <Map<String, dynamic>>[];
+      final api = await staffApi({
+        ...uploadRoutes('f1', tickets: tickets),
+        'POST /courses/c1/assignments': (o) async {
+          created = bodyOf(o);
+          return json(hwJson('h2', title: '作業二'), 201);
+        },
+      }, list: []);
+      await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900), extra: [pickOverride]);
+      expect(find.byKey(const ValueKey('hw-empty')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-new')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-due-value')), findsOneWidget); // a deadline by default
+      await tester.enterText(find.byKey(const ValueKey('hw-title')), '作業二');
+      await tester.tap(find.byKey(const ValueKey('hw-add-attachment')));
+      await tester.pumpAndSettle();
+      expect(find.text('1 KB · 上傳完成'), findsOneWidget);
+      expect(tickets.single, containsPair('purpose', 'assignment_brief'));
+      expect(api.calls('PUT', '/uploads/f1').single.headers['Authorization'], 'Upload tok');
+      await tester.tap(find.byKey(const ValueKey('hw-save-publish')));
+      await tester.pumpAndSettle();
+      expect(created, containsPair('title', '作業二'));
+      expect(created, containsPair('status', 'published'));
+      expect(created, containsPair('attachment_ids', ['f1']));
+      expect(created!['due_at'], isA<int>());
+      expect(find.byKey(const ValueKey('hw-title')), findsNothing); // back on the list
+    });
+
+    testWidgets('create without a deadline as a draft; a missing title shows the field error', (tester) async {
+      final bodies = <Map<String, dynamic>>[];
+      final api = await staffApi({
+        'POST /courses/c1/assignments': (o) async {
+          bodies.add(bodyOf(o));
+          return bodies.length == 1
+              ? FakeResponse.error(
+                  400,
+                  'common.errValidation',
+                  extra: {
+                    'fields': {'title': 'hw.validation.titleRequired'},
+                  },
+                )
+              : json(hwJson('h2', status: 'draft'), 201);
+        },
+      });
+      await bootApp(tester, api, location: '/courses/c1/assignments/new');
+      await tester.tap(find.byKey(const ValueKey('hw-has-due')));
+      await tester.pumpAndSettle();
+      expect(find.text('無期限'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-save-draft')));
+      await tester.pumpAndSettle();
+      expect(find.text('請輸入作業名稱'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('hw-title')), '草稿');
+      await tester.tap(find.byKey(const ValueKey('hw-save-draft')));
+      await tester.pumpAndSettle();
+      expect(bodies.last, {'title': '草稿', 'body': '', 'due_at': null, 'status': 'draft', 'attachment_ids': <Object>[]});
+    });
+
+    testWidgets('list → submissions: who submitted, when; download a file', (tester) async {
+      final api = await staffApi({
+        'GET /assignments/h1/submissions': (o) async => json({
+          'results': [subJson('u1', 1, fileId: 'f9'), subJson('u2', 2)],
+          'next_cursor': null,
+        }),
+        'POST /uploads/f9/download-url': (o) async => json({'url': '/api/v1/files/f9?t=dl', 'expires_in': 300}),
+        'GET /files/f9?t=dl': (o) async => const FakeResponse(200, null, {}, [1, 2, 3]),
+      });
+      await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900));
+      expect(find.text('作業一'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-h1')));
+      await tester.pumpAndSettle();
+      expect(find.text('已繳 1 / 2 人'), findsOneWidget);
+      expect(find.text('1 Bu1 學生u1'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('報告.pdf · 2 KB')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('（第 2 版）')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u2')), matching: find.text('未繳交')), findsOneWidget);
+      expect(find.byKey(const ValueKey('sub-download-u2')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('sub-download-u1')));
+      await tester.pumpAndSettle();
+      expect(api.saved.single.name, '報告.pdf');
+      expect(api.saved.single.bytes, [1, 2, 3]);
+      expect(find.text('已下載 報告.pdf'), findsOneWidget);
+    });
+
+    testWidgets('publish a draft; close an open one after confirming', (tester) async {
+      final patches = <Map<String, dynamic>>[];
+      final api = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+          'GET /assignments/h2/submissions': (o) async => json({'results': <Object>[], 'next_cursor': null}),
+          'PATCH /assignments/h1': (o) async {
+            patches.add(bodyOf(o));
+            return json(hwJson('h1'));
+          },
+          'PATCH /assignments/h2': (o) async {
+            patches.add(bodyOf(o));
+            return json(hwJson('h2', status: 'closed'));
+          },
+        },
+        list: [
+          hwJson('h1', status: 'draft', rev: 4),
+          hwJson('h2', rev: 7),
+        ],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.byKey(const ValueKey('hw-close')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hw-publish')));
+      await tester.pumpAndSettle();
+      expect(patches.last, {'rev': 4, 'status': 'published'});
+
+      await bootApp(tester, api, location: '/courses/c1/assignments/h2');
+      expect(find.byKey(const ValueKey('hw-publish')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hw-close')));
+      await tester.pumpAndSettle();
+      expect(find.text('關閉後學生就不能再繳交，確定關閉嗎？'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(patches.last, {'rev': 7, 'status': 'closed'});
+    });
+
+    testWidgets('edit: keep an attachment, drop the deadline; a stale rev shows the conflict', (tester) async {
+      final patches = <Map<String, dynamic>>[];
+      final api = await staffApi(
+        {
+          'PATCH /assignments/h1': (o) async {
+            patches.add(bodyOf(o));
+            return patches.length == 1 ? FakeResponse.error(409, 'common.errConflict') : json(hwJson('h1'));
+          },
+        },
+        list: [
+          hwJson(
+            'h1',
+            rev: 3,
+            attachments: [
+              {'file_id': 'a1', 'name': '題目.pdf', 'content_type': 'application/pdf'},
+              {'file_id': 'a2', 'name': '範例.zip', 'content_type': 'application/zip'},
+            ],
+          ),
+        ],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
+      expect(find.text('題目.pdf'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('hw-title')), '作業一（修訂）');
+      await tester.tap(find.byKey(const ValueKey('hw-kept-remove-a2')));
+      await tester.tap(find.byKey(const ValueKey('hw-has-due')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-save-publish')), findsNothing); // already published
+      await tester.tap(find.byKey(const ValueKey('hw-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('資料已被其他人修改，請重新載入'), findsOneWidget);
+      expect(patches.single, {
+        'rev': 3,
+        'title': '作業一（修訂）',
+        'body': '寫一篇心得',
+        'due_at': null,
+        'attachment_ids': ['a1'],
+      });
+      await tester.tap(find.byKey(const ValueKey('hw-save')));
+      await tester.pumpAndSettle();
+      expect(patches, hasLength(2));
+      expect(find.byKey(const ValueKey('hw-title')), findsNothing);
+    });
+
+    testWidgets('a closed assignment saved with a later deadline is reopened', (tester) async {
+      Map<String, dynamic>? patch;
+      final api = await staffApi(
+        {
+          'PATCH /assignments/h1': (o) async {
+            patch = bodyOf(o);
+            return json(hwJson('h1'));
+          },
+        },
+        list: [hwJson('h1', status: 'closed', stored: 'published', due: past)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
+      expect(find.byKey(const ValueKey('hw-due-past')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-has-due'))); // no deadline any more
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-save')));
+      await tester.pumpAndSettle();
+      expect(patch, containsPair('status', 'published'));
+      expect(patch, containsPair('due_at', null));
+    });
+  });
+
+  group('student', () {
+    testWidgets('upload, then re-upload: the new file replaces the old one', (tester) async {
+      final submits = <Map<String, dynamic>>[];
+      final tickets = <Map<String, dynamic>>[];
+      var fid = 0;
+      final api = await studentApi(
+        {
+          'POST /uploads': (o) async {
+            tickets.add(bodyOf(o));
+            fid++;
+            return json({'file_id': 'f$fid', 'upload_url': '/api/v1/uploads/f$fid', 'upload_token': 'tok$fid', 'expires_in': 900}, 201);
+          },
+          'PUT /uploads/f1': (o) async => json({'file_id': 'f1'}, 201),
+          'PUT /uploads/f2': (o) async => json({'file_id': 'f2'}, 201),
+          'PUT /assignments/h1/my-submission': (o) async {
+            submits.add(bodyOf(o));
+            return json({'file_id': bodyOf(o)['file_id'], 'version': submits.length, 'replaced': submits.length > 1});
+          },
+        },
+        list: [hwJson('h1', staff: false)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments', extra: [pickOverride]);
+      expect(find.byKey(const ValueKey('hw-new')), findsNothing);
+      expect(find.textContaining('未繳交'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-h1')));
+      await tester.pumpAndSettle();
+      expect(find.text('上傳作業'), findsOneWidget);
+      expect(find.text('單檔上限 100 MB'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      expect(tickets.single, {
+        'purpose': 'assignment_submission',
+        'course_id': 'c1',
+        'content_type': 'application/pdf',
+        'size': 1500,
+        'name': '心得.pdf',
+      });
+      expect(submits.single, {'file_id': 'f1'});
+      expect(find.byKey(const ValueKey('hw-my-submission')), findsOneWidget);
+      expect(find.textContaining('（第 1 版）'), findsOneWidget);
+      expect(find.text('重新上傳'), findsOneWidget);
+      expect(find.textContaining('只保留最後一次'), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      expect(submits.last, {'file_id': 'f2'});
+      expect(find.textContaining('（第 2 版）'), findsOneWidget);
+    });
+
+    testWidgets('past the deadline: missed, no upload (D-15)', (tester) async {
+      final api = await studentApi(
+        {},
+        list: [hwJson('h1', staff: false, status: 'closed', due: past)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments');
+      expect(find.textContaining('逾期未繳'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-h1')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-past-due')), findsOneWidget);
+      expect(find.text('已超過繳交期限，無法再上傳'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-upload')), findsNothing);
+    });
+
+    testWidgets('a submission kept from before stays downloadable after the deadline', (tester) async {
+      final api = await studentApi(
+        {
+          'POST /uploads/f5/download-url': (o) async => json({'url': '/api/v1/files/f5?t=x', 'expires_in': 300}),
+          'GET /files/f5?t=x': (o) async => const FakeResponse(200, null, {}, [9]),
+        },
+        list: [
+          hwJson('h1', staff: false, status: 'closed', due: past, mine: {'file_id': 'f5', 'submitted_at': past, 'version': 3}),
+        ],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.byKey(const ValueKey('hw-my-submission')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-upload')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hw-my-download')));
+      await tester.pumpAndSettle();
+      expect(api.saved.single.bytes, [9]);
+    });
+
+    testWidgets('the deadline passing while the page is open: 403 hw.errPastDue locks the page', (tester) async {
+      final api = await studentApi(
+        {...uploadRoutes('f1'), 'PUT /assignments/h1/my-submission': (o) async => FakeResponse.error(403, 'hw.errPastDue')},
+        list: [hwJson('h1', staff: false)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
+      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
+      expect(find.text('已超過繳交期限'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-past-due')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-upload')), findsNothing);
+    });
+
+    testWidgets('a failed attach is retried without uploading again', (tester) async {
+      var attempts = 0;
+      final api = await studentApi(
+        {
+          ...uploadRoutes('f1'),
+          'PUT /assignments/h1/my-submission': (o) async =>
+              ++attempts == 1 ? FakeResponse.error(503, 'common.errUnavailable') : json({'file_id': 'f1', 'version': 1}),
+        },
+        list: [hwJson('h1', staff: false)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1', extra: [pickOverride]);
+      await tester.tap(find.byKey(const ValueKey('hw-upload')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-submit-retry')));
+      await tester.pumpAndSettle();
+      expect(attempts, 2);
+      expect(api.calls('PUT', '/uploads/f1'), hasLength(1));
+      expect(find.byKey(const ValueKey('hw-my-submission')), findsOneWidget);
+    });
+  });
+}

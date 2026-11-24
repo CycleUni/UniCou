@@ -1,0 +1,270 @@
+import 'dart:async';
+import 'dart:convert';
+import 'dart:math';
+
+import 'package:flutter/foundation.dart';
+
+import '../errors/app_error.dart';
+import 'live_connection.dart';
+
+/// One server message (SDD §9.4): `{v, type, seq, ts, data}`.
+class LiveEnvelope {
+  const LiveEnvelope({required this.type, required this.seq, required this.ts, this.data = const {}});
+
+  factory LiveEnvelope.fromJson(Map<String, dynamic> j) => LiveEnvelope(
+    type: j['type'] as String? ?? '',
+    seq: (j['seq'] as num?)?.toInt() ?? 0,
+    ts: (j['ts'] as num?)?.toInt() ?? 0,
+    data: j['data'] is Map ? Map<String, dynamic>.from(j['data'] as Map) : const {},
+  );
+
+  final String type;
+
+  /// Course-wide sequence; 0 for connection-local messages (`error`, `attendance.code`).
+  final int seq;
+
+  /// Server time (ms) — used for the clock offset (C-SYS-03).
+  final int ts;
+  final Map<String, dynamic> data;
+}
+
+enum LiveStatus { idle, connecting, open, reconnecting, closed }
+
+/// Why the socket stopped for good (no reconnect).
+///
+/// [courseGone] is close 4010 after `course.deleted`; [courseArchived] is the same close code after
+/// `course.archived` (the course still exists, read-only).
+enum LiveStop { none, normal, forbidden, courseGone, courseArchived, replaced }
+
+/// Close codes (SDD §9.4).
+abstract final class LiveClose {
+  static const normal = 1000;
+  static const expired = 4001;
+  static const forbidden = 4003;
+  static const rate = 4008;
+  static const replaced = 4009;
+  static const courseGone = 4010;
+}
+
+/// Reconnect delay: 0.5 s doubling to 30 s, ±30 % jitter (SDD §10.8). [attempt] starts at 1.
+Duration backoffDelay(int attempt, Random random) {
+  final base = min(30000, 500 * pow(2, max(0, attempt - 1)).toInt());
+  final jitter = 1 + (random.nextDouble() * 0.6 - 0.3);
+  return Duration(milliseconds: (base * jitter).round());
+}
+
+/// Course live channel (SDD §10.8, §16.7): ticket → `unicou.v1` + `ticket.<jwt>` subprotocols →
+/// `hello{last_seq}` → replay or snapshot. Reconnects with backoff, honours the close codes, tracks the
+/// server clock offset, and reports [degraded] after 3 consecutive failures so callers can poll.
+///
+/// Sequence gaps: `seq` is course-wide but events are filtered per audience (students never get staff
+/// events, nobody gets another user's `answer.accepted`), so gaps are normal on a healthy socket and are
+/// not treated as loss — a TCP stream does not drop frames. Missed events are recovered by resuming with
+/// `last_seq` on every reconnect; duplicates (`seq ≤ last_seq`) are dropped.
+class LiveSocket {
+  LiveSocket({
+    required this.uri,
+    required this.fetchProtocols,
+    required this.connector,
+    Map<String, Object?> Function()? helloExtra,
+    Random? random,
+    int Function()? nowMs,
+  }) : _helloExtra = helloExtra ?? (() => const {}),
+       _random = random ?? Random(),
+       _now = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
+
+  final Uri uri;
+
+  /// `POST /courses/{cid}/live/ticket` → the `protocols` array. Throws AppError.
+  final Future<List<String>> Function() fetchProtocols;
+  final LiveConnector connector;
+  final Map<String, Object?> Function() _helloExtra;
+  final Random _random;
+  final int Function() _now;
+
+  final _events = StreamController<LiveEnvelope>.broadcast();
+  final status = ValueNotifier<LiveStatus>(LiveStatus.idle);
+  final degraded = ValueNotifier<bool>(false);
+  LiveStop stopReason = LiveStop.none;
+
+  /// Last course-wide seq applied; null until the first snapshot or event.
+  int? lastSeq;
+
+  Stream<LiveEnvelope> get events => _events.stream;
+
+  final _offsets = <int>[];
+  int _failures = 0;
+  int _generation = 0;
+  int? _handled;
+  Timer? _retry;
+  LiveConnection? _conn;
+  StreamSubscription<Object?>? _sub;
+  bool _stopped = false;
+  String? _view;
+
+  /// `course.archived` was pushed: the 4010 close that follows means archived, not deleted.
+  bool _archived = false;
+
+  /// Median of (server ts − local now) over recent messages.
+  int get clockOffsetMs {
+    if (_offsets.isEmpty) return 0;
+    final sorted = [..._offsets]..sort();
+    return sorted[sorted.length ~/ 2];
+  }
+
+  int get failures => _failures;
+
+  /// Feed a server time seen elsewhere (e.g. the polling snapshot's `server_now`).
+  void observeServerTime(int serverMs) {
+    _offsets.add(serverMs - _now());
+    if (_offsets.length > 9) _offsets.removeAt(0);
+  }
+
+  void start() {
+    if (_stopped || status.value == LiveStatus.open || status.value == LiveStatus.connecting) return;
+    _connect();
+  }
+
+  /// App resumed / network restored: retry now instead of waiting for the backoff timer.
+  void reconnectNow() {
+    if (_stopped || status.value == LiveStatus.open || status.value == LiveStatus.connecting) return;
+    _retry?.cancel();
+    _connect();
+  }
+
+  /// Background on native (SDD §16.7): drop the socket but keep [lastSeq]; [reconnectNow] resumes.
+  void suspend() {
+    if (_stopped) return;
+    _retry?.cancel();
+    _generation++;
+    _teardown(LiveClose.normal);
+    status.value = LiveStatus.reconnecting;
+  }
+
+  /// Staff view mode (`console` / `projector`); re-sent after every reconnect.
+  void setView(String mode) {
+    _view = mode;
+    if (status.value == LiveStatus.open) _send('view', {'mode': mode});
+  }
+
+  Future<void> dispose() async {
+    _stopped = true;
+    _retry?.cancel();
+    _generation++;
+    _teardown(LiveClose.normal);
+    if (stopReason == LiveStop.none) stopReason = LiveStop.normal;
+    status.value = LiveStatus.closed;
+    await _events.close();
+  }
+
+  Future<void> _connect() async {
+    final gen = ++_generation;
+    status.value = LiveStatus.connecting;
+    final List<String> protocols;
+    try {
+      protocols = await fetchProtocols();
+    } on AppError catch (e) {
+      if (gen != _generation) return;
+      if (e.status == 403 || e.status == 404) return _terminal(LiveStop.forbidden);
+      return _lost(gen, null);
+    } on Object {
+      if (gen != _generation) return;
+      return _lost(gen, null);
+    }
+    if (gen != _generation || _stopped) return;
+    final conn = connector(uri, protocols);
+    _conn = conn;
+    _sub = conn.stream.listen(_onMessage, onDone: () => _lost(gen, conn.closeCode), onError: (Object _) {}, cancelOnError: false);
+    try {
+      await conn.ready;
+    } on Object {
+      return _lost(gen, conn.closeCode);
+    }
+    if (gen != _generation || _stopped) return;
+    _failures = 0;
+    degraded.value = false;
+    status.value = LiveStatus.open;
+    _send('hello', {'last_seq': lastSeq, ..._helloExtra()});
+    final view = _view;
+    if (view != null) _send('view', {'mode': view});
+  }
+
+  void _send(String type, Map<String, Object?> data) {
+    try {
+      _conn?.send(jsonEncode({'type': type, 'data': data}));
+    } on Object {
+      // A dead socket reports itself through onDone.
+    }
+  }
+
+  void _onMessage(Object? raw) {
+    final Map<String, dynamic> json;
+    try {
+      json = jsonDecode(raw is String ? raw : utf8.decode(raw! as List<int>)) as Map<String, dynamic>;
+    } on Object {
+      return;
+    }
+    final e = LiveEnvelope.fromJson(json);
+    if (e.ts > 0) observeServerTime(e.ts);
+    if (e.type == 'course.archived') _archived = true;
+    switch (e.type) {
+      case 'resync':
+        // Server asks for a fresh start: a hello without last_seq always yields a snapshot.
+        lastSeq = null;
+        _send('hello', {'last_seq': null, ..._helloExtra()});
+        return;
+      case 'snapshot':
+        lastSeq = e.seq;
+      default:
+        if (e.seq > 0) {
+          final last = lastSeq;
+          if (last != null && e.seq <= last) return; // replayed duplicate
+          lastSeq = e.seq;
+        }
+    }
+    _events.add(e);
+  }
+
+  void _lost(int gen, int? code) {
+    if (gen != _generation || _handled == gen) return;
+    _handled = gen;
+    _teardown(null);
+    if (_stopped) return;
+    switch (code) {
+      case LiveClose.normal:
+        return _terminal(LiveStop.normal);
+      case LiveClose.forbidden:
+        return _terminal(LiveStop.forbidden);
+      case LiveClose.courseGone:
+        return _terminal(_archived ? LiveStop.courseArchived : LiveStop.courseGone);
+      case LiveClose.replaced:
+        return _terminal(LiveStop.replaced);
+      case LiveClose.expired:
+        // Ticket / connection lifetime: a fresh ticket is fetched on every connect, so retry at once.
+        status.value = LiveStatus.reconnecting;
+        _retry = Timer(Duration.zero, _connect);
+        return;
+    }
+    _failures++;
+    if (_failures >= 3) degraded.value = true;
+    var delay = backoffDelay(_failures, _random);
+    if (code == LiveClose.rate && delay < const Duration(seconds: 10)) delay = const Duration(seconds: 10);
+    status.value = LiveStatus.reconnecting;
+    _retry = Timer(delay, _connect);
+  }
+
+  void _terminal(LiveStop reason) {
+    stopReason = reason;
+    _stopped = true;
+    _retry?.cancel();
+    status.value = LiveStatus.closed;
+  }
+
+  void _teardown(int? code) {
+    unawaited(_sub?.cancel());
+    _sub = null;
+    final conn = _conn;
+    _conn = null;
+    if (conn != null) unawaited(conn.close(code).catchError((Object _) {}));
+  }
+}

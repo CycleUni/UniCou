@@ -20,7 +20,7 @@ class ApiClient {
       dio.httpClientAdapter = adapter;
       _raw.httpClientAdapter = adapter;
     }
-    _raw.interceptors.add(RequestIdInterceptor());
+    _raw.interceptors.addAll([RequestIdInterceptor(), ErrorInterceptor()]);
     dio.interceptors.addAll([
       RequestIdInterceptor(),
       IdempotencyInterceptor(),
@@ -43,7 +43,26 @@ class ApiClient {
     extra: const {'withCredentials': true},
   );
 
+  /// One explicit refresh outside the 401 path — used by the session bootstrap, where the access token
+  /// (native memory, or an expired web cookie) is simply absent and the API answers `common.errUnauthorized`.
+  /// False when the session is gone; network / 5xx errors propagate (they are not a logout).
+  Future<bool> refreshSession() => store.refresh(_raw);
+
   /// Unwraps the AppError the ErrorInterceptor attached.
   static AppError errorOf(Object e) =>
       e is DioException && e.error is AppError ? e.error! as AppError : (e is AppError ? e : const AppError(code: 'client.errUnknown'));
 }
+
+/// Runs a request and rethrows its failure as the AppError the ErrorInterceptor attached, so feature
+/// code only ever sees AppError.
+Future<T> apiCall<T>(Future<T> Function() request) async {
+  try {
+    return await request();
+  } on DioException catch (e) {
+    throw ApiClient.errorOf(e);
+  }
+}
+
+/// Riverpod 3 retries failed providers by default; screens here retry explicitly (ErrorView's button),
+/// so automatic retries would only repeat 4xx answers.
+Duration? noRetry(int retryCount, Object error) => null;

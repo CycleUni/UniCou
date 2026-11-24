@@ -1,26 +1,32 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'core/layout/theme.dart';
+import 'core/l10n/locale.dart' as l10n;
+import 'core/l10n/locale_sync.dart';
+import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
-
+import 'core/theme/app_theme.dart';
 import 'l10n/gen/app_localizations.dart';
 
-/// Root widget: router, themes, zh_TW localisation.
+/// Root widget: router, themes, zh_TW / en localisation (user choice or device language).
 class UniCouApp extends ConsumerWidget {
   const UniCouApp({super.key});
 
-  static const supportedLocales = [Locale('zh', 'TW'), Locale('zh')];
-
   @override
   Widget build(BuildContext context, WidgetRef ref) {
+    // C-AUTH-05: account language ⇄ UI language.
+    ref.watch(localeSyncProvider);
+    // C-FBK-01: device token registration and notification deep links.
+    ref.watch(pushServiceProvider);
     return MaterialApp.router(
       routerConfig: ref.watch(routerProvider),
+      scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,
-      locale: const Locale('zh', 'TW'),
-      supportedLocales: supportedLocales,
+      locale: ref.watch(l10n.languageProvider).locale,
+      localeListResolutionCallback: (device, _) => l10n.resolveLocale(device),
+      supportedLocales: l10n.supportedLocales,
       // `.delegates` (plural) also registers the matching Cupertino localisations.
       localizationsDelegates: const [AppLocalizations.delegate, ...GlobalMaterialLocalizations.delegates],
     );

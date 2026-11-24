@@ -6,6 +6,10 @@
       "status": 409
     },
     {
+      "code": "announce.errFileInvalid",
+      "status": 400
+    },
+    {
       "code": "attendance.errAnotherOpen",
       "status": 409
     },
@@ -138,6 +142,14 @@
       "status": 400
     },
     {
+      "code": "courses.errArchived",
+      "status": 409
+    },
+    {
+      "code": "courses.errHistoryDisabled",
+      "status": 403
+    },
+    {
       "code": "courses.errJoinCodeInvalid",
       "status": 404
     },
@@ -150,11 +162,39 @@
       "status": 409
     },
     {
+      "code": "draw.errAnonymous",
+      "status": 409
+    },
+    {
+      "code": "draw.errEmptyPool",
+      "status": 409
+    },
+    {
+      "code": "exam.errAutoScored",
+      "status": 409
+    },
+    {
+      "code": "exam.errNotExam",
+      "status": 409
+    },
+    {
+      "code": "exam.errStaleRun",
+      "status": 409
+    },
+    {
       "code": "export.errExpired",
       "status": 410
     },
     {
       "code": "export.errNotReady",
+      "status": 409
+    },
+    {
+      "code": "group.errNameTaken",
+      "status": 409
+    },
+    {
+      "code": "group.errTooMany",
       "status": 409
     },
     {
@@ -190,6 +230,18 @@
       "status": 400
     },
     {
+      "code": "live.errKindMismatch",
+      "status": 409
+    },
+    {
+      "code": "live.errNoGroup",
+      "status": 409
+    },
+    {
+      "code": "live.errNotClosed",
+      "status": 409
+    },
+    {
       "code": "live.errNotEditable",
       "status": 409
     },
@@ -218,6 +270,22 @@
       "status": 409
     },
     {
+      "code": "peer.errNotPeer",
+      "status": 409
+    },
+    {
+      "code": "peer.errNotTarget",
+      "status": 409
+    },
+    {
+      "code": "peer.errOwnGroup",
+      "status": 409
+    },
+    {
+      "code": "peer.errSelfReview",
+      "status": 409
+    },
+    {
       "code": "roster.errCannotRemoveStaff",
       "status": 409
     },
@@ -235,6 +303,14 @@
     },
     {
       "code": "roster.errNotStudentAccount",
+      "status": 409
+    },
+    {
+      "code": "tas.errIsOwner",
+      "status": 409
+    },
+    {
+      "code": "tas.errNotEligible",
       "status": 409
     },
     {
