@@ -170,3 +170,53 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
     ]);
   });
 });
+
+describe('owner_name (course JSON)', () => {
+  const setName = (id: string, name: string) => env.DB.prepare(`UPDATE users SET display_name = ? WHERE id = ?`).bind(name, id).run();
+  type Row = { id: string; owner_name: string | null };
+
+  it('list and detail carry the owner display_name for owner, ta and student', async () => {
+    const t = await createUser({ role: 'teacher' });
+    await setName(t.id, 'Prof. Lin');
+    const cid = await createCourse(t);
+    const ta = await createUser({ role: 'ta' });
+    const s = await createUser();
+    await addMember(cid, ta, 'ta');
+    await addMember(cid, s, 'student', 1);
+    for (const u of [t, ta, s]) {
+      const list = await (await call('GET', '/courses', { headers: await bearer(u) })).json<{ results: Row[] }>();
+      expect(list.results.find((r) => r.id === cid)?.owner_name).toBe('Prof. Lin');
+      const detail = await (await call('GET', `/courses/${cid}`, { headers: await bearer(u) })).json<Record<string, unknown>>();
+      expect(detail.owner_name).toBe('Prof. Lin');
+      expect(JSON.stringify(detail)).not.toContain(t.email);
+    }
+  });
+
+  it('is null when the owner is deleted', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t);
+    const ta = await createUser({ role: 'ta' });
+    await addMember(cid, ta, 'ta');
+    await env.DB.prepare(`UPDATE users SET deleted_at = 1 WHERE id = ?`).bind(t.id).run();
+    const detail = await (await call('GET', `/courses/${cid}`, { headers: await bearer(ta) })).json<Record<string, unknown>>();
+    expect(detail.owner_name).toBeNull();
+    const list = await (await call('GET', '/courses', { headers: await bearer(ta) })).json<{ results: Row[] }>();
+    expect(list.results.find((r) => r.id === cid)?.owner_name).toBeNull();
+  });
+
+  it('follows a display_name change via PATCH /me despite the cache', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t);
+    const s = await createUser();
+    await addMember(cid, s, 'student', 1);
+    const read = async () =>
+      (await (await call('GET', `/courses/${cid}`, { headers: await bearer(s) })).json<{ owner_name: string }>()).owner_name;
+    await call('GET', '/courses', { headers: await bearer(s) });
+    const before = await read();
+    expect((await call('PATCH', '/me', { body: { display_name: 'Renamed Owner' }, headers: await bearer(t) })).status).toBe(200);
+    expect(before).not.toBe('Renamed Owner');
+    expect(await read()).toBe('Renamed Owner');
+    const list = await (await call('GET', '/courses', { headers: await bearer(s) })).json<{ results: Row[] }>();
+    expect(list.results.find((r) => r.id === cid)?.owner_name).toBe('Renamed Owner');
+  });
+});

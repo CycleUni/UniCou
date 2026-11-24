@@ -1003,9 +1003,9 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses?archived=` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10；`archived_at`，預設只列使用中課程，`archived=true` 只列封存課程，22.11） |
+| GET | `/courses?archived=` | auth | R | — | S-CRS-02（每列含 `periods`、`meetings`，22.10；`owner_name`，22.12；`archived_at`，預設只列使用中課程，`archived=true` 只列封存課程，22.11） |
 | POST | `/courses` | T | 30/min | — | T-CRS-01 |
-| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10） |
+| GET | `/courses/{cid}` | S / M（不可見課程對 M 回 404） | R | — | T-CRS-02、S-CRS-02（含 `periods`、`meetings`，22.10；`owner_name`，22.12） |
 | PUT | `/courses/{cid}/meetings` | S（body: `meetings[]`，節次範圍，整批取代） | 60/min | 天然冪等（PUT 覆蓋） | 課表（22.10） |
 | PUT | `/courses/{cid}/periods` | S（body `{periods, meetings?}`） | 60/min | 天然冪等（PUT 覆蓋） | 課程節次表（22.10） |
 | DELETE | `/courses/{cid}/periods` | S | 60/min | 天然冪等 | 清除課程節次表，回落學校預設→內建（22.10） |
@@ -2508,3 +2508,9 @@ job build-mobile (tag):
 ---
 
 > 功能 ID 與 D-xx 編號以 `docs/01-feature-list.md` 為準。若該文件更新編號或優先級，本 SDD 的 API 表與待決策表需同步修訂。
+
+### 22.12 課程回應的老師名稱 `owner_name`
+
+- 課程 JSON（`GET /courses` 每列、`GET /courses/{cid}`、`POST`／`PATCH /courses` 與封存端點的回應）新增唯讀欄位 `owner_name`（string | null）：課程擁有者（`courses.owner_id`）的 `users.display_name`；擁有者不存在或已刪除時為 `null`。所有成員角色（owner／ta／student）都看得到，沿用既有授權（只有能讀到該課程的人才讀得到），不新增端點，不回傳 email 等其他個資。display_name 在成員之間本來就可見（點名名單、live roster）。
+- 查詢：以 `LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL` 在原查詢內取得（列表仍是單一查詢，無 N+1；`users.id` 為主鍵，不需新索引）。
+- 快取：快取鍵改為 `list5:<a|n>:<school rev>`、`detail4:<school rev>`；擁有者修改 `display_name`（`PATCH /me`）時，best effort 遞增其擁有課程的 `course:{cid}` 與成員 `user-courses:{uid}` 版本，使名稱立即更新（失敗則最久等 TTL 300 秒）。

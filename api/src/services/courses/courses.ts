@@ -51,6 +51,11 @@ interface CourseRow {
   updated_at: number;
 }
 
+/** A course row plus its owner's display name (null: owner missing or deleted). */
+interface CourseViewRow extends CourseRow {
+  owner_name: string | null;
+}
+
 /** A course's timetable: effective period table (course → school → built-in) and meetings with derived times. */
 export interface Timetable {
   periods: EffectivePeriods;
@@ -62,7 +67,7 @@ export function timetableOf(coursePeriodsJson: string | null, school: Period[] |
   return { periods, meetings: rows.map((m) => deriveMeeting(m, periods.periods)) };
 }
 
-export function toCourseJson(row: CourseRow, role: CourseRole, { periods, meetings }: Timetable) {
+export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, meetings }: Timetable) {
   const base = {
     id: row.id,
     title: row.title,
@@ -72,6 +77,7 @@ export function toCourseJson(row: CourseRow, role: CourseRole, { periods, meetin
     visible_to_students: row.visible_to_students === 1,
     student_history_enabled: row.student_history_enabled === 1,
     archived_at: row.archived_at,
+    owner_name: row.owner_name,
     created_at: row.created_at,
     periods,
     meetings,
@@ -91,13 +97,17 @@ async function readCourse(env: Env, cid: string): Promise<CourseRow | null> {
 }
 
 /** Course row plus its timetable, in one D1 round trip. */
-export async function loadCourseView(env: Env, cid: string): Promise<({ row: CourseRow } & Timetable) | null> {
+export async function loadCourseView(env: Env, cid: string): Promise<({ row: CourseViewRow } & Timetable) | null> {
   const [course, meetings, school] = await env.DB.batch([
-    env.DB.prepare(`SELECT * FROM courses WHERE id = ? AND deleted_at IS NULL`).bind(cid),
+    env.DB.prepare(
+      `SELECT c.*, u.display_name AS owner_name FROM courses c
+         LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL
+        WHERE c.id = ? AND c.deleted_at IS NULL`,
+    ).bind(cid),
     meetingsStmt(env, [cid]),
     schoolPeriodsStmt(env),
   ]);
-  const row = (course?.results[0] as CourseRow | undefined) ?? null;
+  const row = (course?.results[0] as CourseViewRow | undefined) ?? null;
   if (row === null) return null;
   return { row, ...timetableOf(row.periods_json, schoolFromResult(school), (meetings?.results ?? []) as MeetingRow[]) };
 }
@@ -115,6 +125,8 @@ export interface MyCourse {
   visible_to_students: boolean;
   /** SDD §22.11: null = active. */
   archived_at: number | null;
+  /** Owner's display_name; null when the owner is missing or deleted. */
+  owner_name: string | null;
   periods: EffectivePeriods;
   meetings: MeetingJson[];
 }
@@ -126,16 +138,18 @@ export interface MyCourse {
  */
 export async function listMyCourses(env: Env, userId: string, opts: { archived?: boolean } = {}): Promise<MyCourse[]> {
   const archived = opts.archived === true;
-  // Cache key 'list4:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10) and archived_at.
-  return cached(env, userCoursesNs(userId), await timetableKey(env, `list4:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
+  // Cache key 'list5:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at and owner_name.
+  return cached(env, userCoursesNs(userId), await timetableKey(env, `list5:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
     const filter = `cm.user_id = ?1 AND cm.status = 'active' AND c.deleted_at IS NULL
           AND c.archived_at IS ${archived ? 'NOT NULL' : 'NULL'}
           AND (cm.course_role <> 'student' OR c.visible_to_students = 1)`;
     const mine = `SELECT c.id FROM course_members cm JOIN courses c ON c.id = cm.course_id WHERE ${filter}`;
     const [courses, meetings, school] = await env.DB.batch([
       env.DB.prepare(
-        `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role, c.visible_to_students, c.archived_at, c.periods_json
+        `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role, c.visible_to_students, c.archived_at, c.periods_json,
+               u.display_name AS owner_name
            FROM course_members cm JOIN courses c ON c.id = cm.course_id
+           LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL
           WHERE ${filter}
           ORDER BY ${archived ? 'c.archived_at DESC, ' : ''}c.created_at DESC, c.id DESC`,
       ).bind(userId),
@@ -152,6 +166,7 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
       role: CourseRole;
       visible_to_students: number;
       archived_at: number | null;
+      owner_name: string | null;
       periods_json: string | null;
     }[];
     // T-CRS-06: staff see hidden courses marked as such.
@@ -198,8 +213,8 @@ export async function createCourse(
 
 // ── detail / edit (T-CRS-02) ────────────────────────────
 export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
-  // Cache key 'detail3:<school rev>': the entry carries `periods` and derived meeting times (SDD §22.10).
-  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail3'), CACHE_TTL_S, () => loadCourseView(env, cid));
+  // Cache key 'detail4:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`.
+  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail4'), CACHE_TTL_S, () => loadCourseView(env, cid));
   if (hit === null) throw new AppError('common.errNotFound');
   return toCourseJson(hit.row, role, hit);
 }

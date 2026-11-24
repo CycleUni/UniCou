@@ -1,7 +1,9 @@
 /** Personal settings (S-AUTH-02) and interface language (C-AUTH-05): PATCH /me. */
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
+import { bumpVersion } from '../../lib/cache';
 import { now } from '../../lib/time';
+import { bumpMemberCourseLists, courseNs } from '../courses/courses';
 import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs } from './users';
 
 export interface ProfilePatch {
@@ -36,9 +38,23 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
       userId,
     )
     .run();
+  // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
+  if (patch.display_name !== undefined && patch.display_name !== user.display_name) await refreshOwnedCourseCaches(env, userId);
   const fresh = await findUserById(env, userId);
   if (fresh === null) throw new AppError('common.errUnauthorized');
   return loadMe(env, fresh);
+}
+
+/** Best effort: a failed bump only leaves the old name until the cache TTL. */
+async function refreshOwnedCourseCaches(env: Env, userId: string): Promise<void> {
+  try {
+    const { results } = await env.DB.prepare(`SELECT id FROM courses WHERE owner_id = ? AND deleted_at IS NULL`)
+      .bind(userId)
+      .all<{ id: string }>();
+    for (const { id } of results) await Promise.all([bumpVersion(env, courseNs(id)), bumpMemberCourseLists(env, id)]);
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'owner_name cache bump failed', user_id: userId, err: String(e) }));
+  }
 }
 
 function stripUndefined<T extends object>(o: T): Partial<T> {
