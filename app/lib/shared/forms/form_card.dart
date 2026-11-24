@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../brand/unicou_mark.dart';
 import '../widgets/language_menu.dart';
 
 /// Centered, width-capped form used by the auth screens on every breakpoint.
@@ -23,7 +24,7 @@ class FormCard extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  Text('UniCou', textAlign: TextAlign.center, style: Theme.of(context).textTheme.headlineMedium),
+                  const Center(child: UniCouLogo(key: ValueKey('brand-logo'))),
                   const SizedBox(height: 8),
                   Text(title, textAlign: TextAlign.center, style: Theme.of(context).textTheme.titleLarge),
                   const SizedBox(height: 24),
