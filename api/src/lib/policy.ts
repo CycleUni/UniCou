@@ -52,13 +52,22 @@ export const POLICY = {
   API_READ_LIMIT: { limit: 3000, windowMs: 60 * SECOND },
   API_WRITE_LIMIT: { limit: 1500, windowMs: 60 * SECOND },
   CACHE_BYPASS_LIMIT: { limit: 20, windowMs: 60 * SECOND },
-  LOGIN_IP_LIMIT: { limit: 10, windowMs: MINUTE },
+  /**
+   * Unauthenticated endpoints see only the client IP, and a campus NAT puts a whole classroom behind one. So the
+   * per-IP numbers are an abuse ceiling sized for a lecture hall (~300 students logging in together); the real
+   * per-identity guards are LOGIN_ACCOUNT_LIMIT, LOGIN_FAIL_LIMIT (per e-mail) and MAIL_SEND_LIMIT.
+   */
+  LOGIN_IP_LIMIT: { limit: 1200, windowMs: MINUTE },
+  LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
+  /** verify-email / activate / password reset / refresh: shared per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
+  AUTH_IP_LIMIT: { limit: 600, windowMs: MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
-  /** SDD §9.2 /auth/activate: DO fail:10/時 per IP. */
-  ACTIVATE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
+  /** SDD §9.2 /auth/activate: DO fail per IP; 100/時 because a whole class shares one campus IP (tokens are 256-bit). */
+  ACTIVATE_FAIL_LIMIT: { limit: 100, windowMs: HOUR },
   /** SDD §9.2 /auth/password/change: DO fail:5/15分 (per user). */
   PASSWORD_CHANGE_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
-  REGISTER_LIMIT: { limit: 5, windowMs: HOUR },
+  /** Per IP; 300/時 so a class can self-register from the campus network (mail is limited per e-mail). */
+  REGISTER_LIMIT: { limit: 300, windowMs: HOUR },
   MAIL_SEND_LIMIT: { limit: 3, windowMs: HOUR },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },

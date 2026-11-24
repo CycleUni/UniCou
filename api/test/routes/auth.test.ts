@@ -260,3 +260,27 @@ describe('GET /me', () => {
     expect(await res.json()).toMatchObject({ id: u.id, role: 'teacher', teacher_status: 'approved' });
   });
 });
+
+describe('campus NAT: many students behind one IP', () => {
+  it('a classroom sharing one IP can all log in (no 10/min per-IP cap)', async () => {
+    passTurnstile();
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });
+    const ip = `203.0.113.${Math.floor(Math.random() * 250)}`;
+    const students = await Promise.all(Array.from({ length: 25 }, () => userWithPassword()));
+    for (const u of students) {
+      const res = await login(u.email, 'web', {}, { env: e, headers: { 'CF-Connecting-IP': ip } });
+      expect(res.status, u.email).toBe(200);
+    }
+  });
+
+  it('one account is still limited to 10 logins a minute', async () => {
+    passTurnstile();
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1' });
+    const u = await userWithPassword();
+    const ip = `203.0.113.${Math.floor(Math.random() * 250)}`;
+    for (let i = 0; i < 10; i++)
+      expect((await login(u.email, 'web', {}, { env: e, headers: { 'CF-Connecting-IP': ip } })).status).toBe(200);
+    const blocked = await login(u.email, 'web', {}, { env: e, headers: { 'CF-Connecting-IP': ip } });
+    expect(blocked.status).toBe(429);
+  });
+});

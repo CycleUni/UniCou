@@ -980,17 +980,17 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | pub＋Turnstile | DO:5/時 per IP | — | S-AUTH-01、T-AUTH-01 |
-| POST | `/auth/verify-email` | pub | 10/min | token 單次 | S-AUTH-01 |
-| POST | `/auth/activate` | pub | 10/min；DO fail:10/時 per IP | token 單次 | C-AUTH-01（D-13） |
+| POST | `/auth/register` | pub＋Turnstile | DO:300/時 per IP（校園 NAT；寄信另限每 e-mail） | — | S-AUTH-01、T-AUTH-01 |
+| POST | `/auth/verify-email` | pub | DO:600/min per IP（校園 NAT） | token 單次 | S-AUTH-01 |
+| POST | `/auth/activate` | pub | DO:600/min per IP；DO fail:100/時 per IP（校園 NAT） | token 單次 | C-AUTH-01（D-13） |
 | POST | `/auth/activation/resend` | pub＋Turnstile | DO:3/時 per email | — | C-AUTH-01（D-13） |
-| POST | `/auth/login` | pub＋Turnstile | 10/min per IP；DO fail:5/15分 per email | — | C-AUTH-01 |
-| POST | `/auth/refresh` | refresh token | 60/min | 60 秒寬限 | C-AUTH-01 |
+| POST | `/auth/login` | pub＋Turnstile | DO:1200/min per IP（校園 NAT 上限）；DO:10/min per email；DO fail:5/15分 per email | — | C-AUTH-01 |
+| POST | `/auth/refresh` | refresh token | DO:600/min per IP（校園 NAT） | 60 秒寬限 | C-AUTH-01 |
 | POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
 | POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
 | POST | `/auth/password/change` | auth＋近期登入 | DO fail:5/15分 | — | C-AUTH-02 |
 | POST | `/auth/password/forgot` | pub＋Turnstile | DO:3/時 per email | — | C-AUTH-04 |
-| POST | `/auth/password/reset` | pub | 10/min | token 單次 | C-AUTH-04 |
+| POST | `/auth/password/reset` | pub | DO:600/min per IP（校園 NAT） | token 單次 | C-AUTH-04 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
 | GET | `/me/home` | auth | R；120/min | — | 首頁摘要（22.10） |

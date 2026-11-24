@@ -1,5 +1,6 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
 import { issueOneTimeToken } from '../../src/services/accounts/oneTimeTokens';
 import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
@@ -75,11 +76,11 @@ describe('POST /auth/activate (D-13)', () => {
     );
   });
 
-  it('counts failed attempts per IP (10/h) and then refuses', async () => {
+  it('counts failed attempts per IP (100/h) and then refuses', async () => {
     const e = testEnv({ RATE_LIMIT_IN_TEST: '1', LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
     const ip = `198.51.100.${Math.floor(Math.random() * 250)}`;
     const bad = { token: 'x'.repeat(43), password: PW, client: 'native' };
-    for (let i = 0; i < 10; i++) {
+    for (let i = 0; i < POLICY.ACTIVATE_FAIL_LIMIT.limit; i++) {
       expect(
         (await call('POST', '/auth/activate', { body: bad, browser: false, env: e, headers: { 'CF-Connecting-IP': ip } })).status,
       ).toBe(400);

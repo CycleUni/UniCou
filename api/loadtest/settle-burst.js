@@ -1,8 +1,11 @@
 // 20 courses stop a 300-answer question at the same moment (SDD §10.9 "下課整點"), and the D1 p95 of an
 // unrelated read is sampled during the flush storm.
-//   k6 run loadtest/settle-burst.js --env BASE_URL=$STAGING_API_URL --env SEED=loadtest/seed.json
+//   k6 run loadtest/settle-burst.js --env BASE_URL=$STAGING_API_URL --env SEED=./seed.json
+// Note: inside one course the students answer one after another, so this measures 20 DOs flushing at once, not
+// 300 concurrent answers in one DO — that is answer-300.js. Run all three before launch.
 // The "300 × 50-item exam" scenario needs exams (v1.1, M5-B06) and is added with them.
 import { check, sleep } from 'k6';
+import exec from 'k6/execution';
 import { Trend } from 'k6/metrics';
 import { api, login, uuid } from './lib.js';
 
@@ -28,7 +31,8 @@ export function setup() {
 }
 
 export function course(data) {
-  const c = COURSES[__VU - 1];
+  // __VU is numbered across all scenarios (the reader's VUs take ids too), so index by this scenario's iteration.
+  const c = COURSES[exec.scenario.iterationInTest];
   const teacher = login(c.teacher.email, c.teacher.password);
   const q = api('POST', `/courses/${c.course_id}/activities`, teacher, {
     items: [{ type: 'single', prompt: 'burst', options: [{ label: 'A' }, { label: 'B' }] }],

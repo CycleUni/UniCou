@@ -6,7 +6,7 @@ import { POLICY } from '../lib/policy';
 import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
 import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
-import { clientIp, outcomeLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { clientIp, hitLimit, outcomeLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import {
   activateBody,
@@ -32,10 +32,12 @@ import {
   verifyEmail,
 } from '../services/accounts/auth';
 import { revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
-import { findUserById } from '../services/accounts/users';
+import { findUserById, normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
 
 const byIp = (c: Parameters<typeof clientIp>[0]) => `ip:${clientIp(c)}`;
+/** Shared per-IP ceiling for the public token endpoints (see POLICY.AUTH_IP_LIMIT). */
+const authIp = (name: string) => rateLimit(name, POLICY.AUTH_IP_LIMIT, byIp);
 
 export const authRoutes = new Hono<AppEnv>()
   .post('/register', rateLimit('register', POLICY.REGISTER_LIMIT, byIp), validate('json', registerBody), async (c) => {
@@ -45,14 +47,14 @@ export const authRoutes = new Hono<AppEnv>()
     return c.json({ status: 'pending_verification' }, 202);
   })
 
-  .post('/verify-email', platformRateLimit('verify-email', '10/min'), validate('json', verifyEmailBody), async (c) => {
+  .post('/verify-email', authIp('verify-email'), validate('json', verifyEmailBody), async (c) => {
     await verifyEmail(c.env, c.req.valid('json').token);
     return c.json({ status: 'verified' });
   })
 
   .post(
     '/activate',
-    platformRateLimit('activate', '10/min'),
+    authIp('activate'),
     outcomeLimit('activate-fail', POLICY.ACTIVATE_FAIL_LIMIT, { key: byIp }),
     validate('json', activateBody),
     async (c) => {
@@ -75,8 +77,9 @@ export const authRoutes = new Hono<AppEnv>()
     return c.json({ status: 'sent_if_applicable' }, 202);
   })
 
-  .post('/login', platformRateLimit('login', '10/min'), validate('json', loginBody), async (c) => {
+  .post('/login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', loginBody), async (c) => {
     const body = c.req.valid('json');
+    await hitLimit(c.env, 'login-account', POLICY.LOGIN_ACCOUNT_LIMIT, normaliseEmail(body.email));
     assertClientAllowed(c, body.client);
     await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
     const { session, user } = await login(
@@ -87,7 +90,7 @@ export const authRoutes = new Hono<AppEnv>()
     return sessionResponse(c, session, user);
   })
 
-  .post('/refresh', platformRateLimit('refresh', '60/min'), validate('json', refreshBody, { optional: true }), async (c) => {
+  .post('/refresh', authIp('refresh'), validate('json', refreshBody, { optional: true }), async (c) => {
     const bodyToken = c.req.valid('json').refresh_token;
     const cookies = cookieValues(c.req.header('Cookie'), COOKIE_REFRESH);
     if (bodyToken === undefined && cookies.length > 1) {
@@ -149,7 +152,7 @@ export const authRoutes = new Hono<AppEnv>()
     return c.json({ status: 'sent_if_applicable' }, 202);
   })
 
-  .post('/password/reset', platformRateLimit('password-reset', '10/min'), validate('json', resetPasswordBody), async (c) => {
+  .post('/password/reset', authIp('password-reset'), validate('json', resetPasswordBody), async (c) => {
     const body = c.req.valid('json');
     await resetPassword(c.env, { token: body.token, password: body.password }, requestMeta(c));
     return c.body(null, 204);
