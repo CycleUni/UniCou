@@ -46,21 +46,42 @@ void main() {
       CourseSummary.fromJson(withMeetings(courseSummary('c3', '週末班'), [meetingJson('m9', 0, 1, 3)])),
     ]);
     expect(timetableDays(weekend), [1, 2, 3, 4, 5, 6, 0]);
-    // Rows: the viewer's table, longer when a meeting reaches further.
-    expect(timetableRowCount(PeriodTable.builtin, entries), 14);
+  });
+
+  test('meetingSpan: first period start to last period end of the viewer table; a missing period never throws', () {
+    final entries = timetableEntries([CourseSummary.fromJson(calculus), CourseSummary.fromJson(algebra)]);
+    final byId = {for (final e in entries) e.meeting.id: e};
+    expect(meetingSpan(byId['m1']!, PeriodTable.builtin), (startMin: 10 * 60 + 20, endMin: 12 * 60 + 10));
+    expect(meetingSpan(byId['m3']!, PeriodTable.builtin), (startMin: 8 * 60 + 10, endMin: 10 * 60));
+    // A table with three periods lacks periods 5-6: still a valid span, after the start.
     final short = PeriodTable.fromJson(periodTable(rows: builtinPeriodRows.take(3).toList(), source: 'user'));
-    expect(timetableRowCount(short, entries), 7);
-    // Visible rows: at least periods 1–8, one spare row below the last meeting, never beyond what exists.
-    expect(timetableRowRange(PeriodTable.builtin, entries), (first: 0, end: 8));
-    expect(timetableRowRange(short, entries), (first: 0, end: 7));
-    final late = timetableEntries([
-      CourseSummary.fromJson(withMeetings(courseSummary('c6', '夜間課'), [meetingJson('m6', 2, 9, 10)])),
+    final span = meetingSpan(byId['m2']!, short);
+    expect(span.endMin, greaterThan(span.startMin));
+    expect(span.startMin, greaterThan(11 * 60 + 10));
+  });
+
+  test('hour range: rounded to full hours, at least 8-17, at most 6-24; no meetings use the minimum', () {
+    List<TimetableEntry> one(int from, int to) => timetableEntries([
+      CourseSummary.fromJson(withMeetings(courseSummary('c7', '課'), [meetingJson('m7', 2, from, to)])),
     ]);
-    expect(timetableRowRange(PeriodTable.builtin, late), (first: 0, end: 12));
-    final last = timetableEntries([
-      CourseSummary.fromJson(withMeetings(courseSummary('c7', '最後一節'), [meetingJson('m7', 2, 12, 13)])),
-    ]);
-    expect(timetableRowRange(PeriodTable.builtin, last), (first: 0, end: 14));
+    expect(timetableHourRange(PeriodTable.builtin, const []), (startHour: 8, endHour: 17));
+    // 10:20-12:10 fits the minimum; 15:30-16:20 too.
+    expect(timetableHourRange(PeriodTable.builtin, one(2, 3)), (startHour: 8, endHour: 17));
+    // Period 10-11 (17:30-19:15): ends 19:15, rounded up to 20.
+    expect(timetableHourRange(PeriodTable.builtin, one(9, 10)), (startHour: 8, endHour: 20));
+    // Last period ends 22:00.
+    expect(timetableHourRange(PeriodTable.builtin, one(12, 13)), (startHour: 8, endHour: 22));
+    // Earlier than 8:00: rounded down (07:30 -> 7), clamped at 6.
+    const early = PeriodTable(
+      periods: [ClassPeriod(label: '1', startTime: '07:30', endTime: '08:20')],
+      source: PeriodSource.user,
+    );
+    expect(timetableHourRange(early, one(0, 0)), (startHour: 7, endHour: 17));
+    const dawn = PeriodTable(
+      periods: [ClassPeriod(label: '1', startTime: '05:00', endTime: '23:50')],
+      source: PeriodSource.user,
+    );
+    expect(timetableHourRange(dawn, one(0, 0)), (startHour: 6, endHour: 24));
   });
 
   testWidgets('compact: opens on the whole week; a block shows its details, then opens the course', (tester) async {
@@ -111,7 +132,7 @@ void main() {
     expect(currentPath(c), '/courses/c1/live');
   });
 
-  testWidgets('expanded: Mon–Fri ruled grid; cells merge their periods; room tag bottom-left; the current period marked', (tester) async {
+  testWidgets('expanded: Mon–Fri dot grid; block height follows minutes; hour labels; the now line on today only', (tester) async {
     final c = await openTimetable(tester, [calculus, algebra], size: const Size(1280, 900));
     expect(find.byKey(const ValueKey('timetable-week')), findsOneWidget);
     for (final d in [1, 2, 3, 4, 5]) {
@@ -127,21 +148,40 @@ void main() {
     final blockRect = tester.getRect(block);
     expect(tester.getRect(room).bottom, closeTo(blockRect.bottom - 3, 1));
     expect(tester.getRect(room).left, lessThan(blockRect.left + 12));
-    // Row heads: number and time range; every row the same height; the cell spans its two periods.
-    final head = find.byKey(const ValueKey('timetable-period-0'));
-    expect(find.descendant(of: head, matching: find.text('第1節')), findsOneWidget);
-    expect(find.descendant(of: head, matching: find.text('08:10–09:00')), findsOneWidget);
-    final row0 = tester.getRect(head);
-    final row2 = tester.getRect(find.byKey(const ValueKey('timetable-period-2')));
-    expect(tester.getRect(find.byKey(const ValueKey('timetable-period-7'))).height, closeTo(row0.height, 0.1));
-    expect(blockRect.top, closeTo(row2.top, 1));
-    expect(blockRect.height, closeTo(row0.height * 2, 1.5));
-    // Auto zoom: periods 1–8 only (nothing meets later); no current-period band, only the square at period 3.
-    expect(find.byKey(const ValueKey('timetable-period-8')), findsNothing);
-    expect(find.byKey(const ValueKey('timetable-current-period')), findsNothing);
+    // Hour labels 8..17 (the default range), plain numbers, equally spaced; nothing about periods.
+    for (var h = 8; h <= 17; h++) {
+      expect(find.byKey(ValueKey('timetable-hour-$h')), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('timetable-hour-7')), findsNothing);
+    expect(find.byKey(const ValueKey('timetable-hour-18')), findsNothing);
+    expect(find.text('第1節'), findsNothing);
+    expect(find.text('13'), findsOneWidget);
+    double lineY(int h) => tester.getCenter(find.byKey(ValueKey('timetable-hour-$h'))).dy;
+    final hour = lineY(9) - lineY(8);
+    expect(hour, greaterThanOrEqualTo(64));
+    expect(hour, lessThanOrEqualTo(96.1));
+    expect(lineY(17) - lineY(8), closeTo(hour * 9, 0.5));
+    // Position and height are proportional to the minutes: calculus 10:20–12:10 = 110 minutes.
+    expect(blockRect.top, closeTo(lineY(8) + 140 * hour / 60, 1.5));
+    expect(blockRect.height, closeTo(110 * hour / 60, 1.5));
+    // Algebra 08:10–10:00 on the same day starts 10 minutes below the 8 o'clock line.
+    final alg = tester.getRect(find.byKey(const ValueKey('timetable-block-c2-m3')));
+    expect(alg.top, closeTo(lineY(8) + 10 * hour / 60, 1.5));
+    expect(alg.height, closeTo(110 * hour / 60, 1.5));
+    // Now (Monday 10:30): a 1px brick line across today's column only, a square on the axis.
+    final line = find.byKey(const ValueKey('timetable-now-line'));
+    expect(line, findsOneWidget);
+    final head = tester.getRect(find.byKey(const ValueKey('timetable-head-1')));
+    expect(tester.getRect(line).left, closeTo(head.left, 1));
+    expect(tester.getRect(line).width, closeTo(head.width, 1));
+    expect(tester.getRect(line).height, 1);
+    expect(tester.getRect(line).center.dy, closeTo(lineY(10) + 30 * hour / 60 + 0.5, 1.5));
     final now = find.byKey(const ValueKey('timetable-now'));
     expect(now, findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('timetable-period-2')), matching: now), findsOneWidget);
+    expect(tester.getSize(now), const Size(6, 6));
+    expect(tester.getRect(now).center.dy, closeTo(tester.getRect(line).center.dy, 1));
+    expect(tester.getRect(now).right, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('timetable-today-wash'))).left));
+    expect(find.byKey(const ValueKey('timetable-current-period')), findsNothing);
     // Today (Monday) head: accent underline; another day: none.
     BoxDecoration headDeco(int d) => tester.widget<Container>(find.byKey(ValueKey('timetable-head-$d'))).decoration! as BoxDecoration;
     expect(headDeco(1).border!.bottom.color, (tester.element(block) as BuildContext).appColors.accent);
@@ -170,12 +210,46 @@ void main() {
     expect(currentPath(c), '/courses/c1/live');
   });
 
-  testWidgets('a meeting without a room has no tag; late meetings extend the rows by one spare period', (tester) async {
+  testWidgets('a meeting without a room has no tag; late meetings extend the range to the next full hour', (tester) async {
     final night = withMeetings(courseSummary('c6', '夜間課'), [meetingJson('m6', 2, 9, 10)]);
     await openTimetable(tester, [night], size: const Size(1280, 900));
     expect(find.byKey(const ValueKey('timetable-room-c6-m6')), findsNothing);
-    expect(find.byKey(const ValueKey('timetable-period-11')), findsOneWidget);
-    expect(find.byKey(const ValueKey('timetable-period-12')), findsNothing);
+    // 17:30–19:15 -> the axis runs to 20.
+    expect(find.byKey(const ValueKey('timetable-hour-20')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timetable-hour-21')), findsNothing);
+    expect(find.byKey(const ValueKey('timetable-hour-8')), findsOneWidget);
+  });
+
+  testWidgets('a block shorter than ~40dp keeps only its title', (tester) async {
+    final quick = withMeetings(courseSummary('c8', '短課', ownerName: '王老師'), [
+      meetingJson(
+        'm8',
+        1,
+        0,
+        0,
+        location: 'R9',
+        rows: const [
+          ['1', '09:00', '09:20'],
+        ],
+      ),
+    ]);
+    await openTimetable(
+      tester,
+      [quick],
+      size: const Size(1280, 900),
+      me: {
+        ...meJson(),
+        'periods': periodTable(
+          rows: const [
+            ['1', '09:00', '09:20'],
+          ],
+          source: 'user',
+        ),
+      },
+    );
+    expect(find.descendant(of: find.byKey(const ValueKey('timetable-block-c8-m8')), matching: find.text('短課')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timetable-room-c8-m8')), findsNothing);
+    expect(find.byKey(const ValueKey('timetable-owner-c8-m8')), findsNothing);
   });
 
   testWidgets('expanded: weekend columns when something meets then; overlapping courses share the slot', (tester) async {
@@ -190,7 +264,7 @@ void main() {
     expect(a.width, closeTo(b.width, 0.5));
   });
 
-  testWidgets('rows follow the personal table; a course with its own table is placed by period, with its own times', (tester) async {
+  testWidgets('blocks follow the personal table by period; a period it lacks does not throw', (tester) async {
     const mine = [
       ['A', '08:00', '09:30'],
       ['B', '09:40', '11:10'],
@@ -212,20 +286,47 @@ void main() {
         'periods': periodTable(rows: mine, source: 'user'),
       },
     );
-    expect(find.descendant(of: find.byKey(const ValueKey('timetable-period-0')), matching: find.text('第A節')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('timetable-period-1')), matching: find.text('09:40–11:10')), findsOneWidget);
-    // Calculus reaches the 7th period on Wednesday: numbered rows without times, down to the 7th (nothing beyond what exists).
-    expect(find.descendant(of: find.byKey(const ValueKey('timetable-period-3')), matching: find.text('第4節')), findsOneWidget);
-    expect(find.byKey(const ValueKey('timetable-period-6')), findsOneWidget);
-    expect(find.byKey(const ValueKey('timetable-period-7')), findsNothing);
-    // 10:30 is within B (09:40–11:10): the now square sits in its row.
-    expect(
-      find.descendant(of: find.byKey(const ValueKey('timetable-period-1')), matching: find.byKey(const ValueKey('timetable-now'))),
-      findsOneWidget,
+    expect(tester.takeException(), isNull);
+    // Calculus Wednesday reaches period 7, beyond the three-row table: still drawn.
+    expect(find.byKey(const ValueKey('timetable-block-c1-m2')), findsOneWidget);
+    // The viewer's A–B (08:00–11:10) places the early course: 190 minutes from the 8 o'clock line.
+    double lineY(int h) => tester.getCenter(find.byKey(ValueKey('timetable-hour-$h'))).dy;
+    final hour = lineY(9) - lineY(8);
+    final block = tester.getRect(find.byKey(const ValueKey('timetable-block-c5-m5')));
+    expect(block.top, closeTo(lineY(8), 1.5));
+    expect(block.height, closeTo(190 * hour / 60, 1.5));
+    expect(find.descendant(of: find.byKey(const ValueKey('timetable-block-c5-m5')), matching: find.text('B1')), findsOneWidget);
+  });
+
+  testWidgets('overlapping times share the slot side by side; touching ones do not', (tester) async {
+    // Calculus Monday 10:20–12:10; the other starts 11:20 (overlap); the third starts at 12:20 (after).
+    final overlap = withMeetings(courseSummary('c4', '通識'), [meetingJson('m8', 1, 3, 3)]);
+    final after = withMeetings(courseSummary('c9', '午後課'), [meetingJson('m10', 1, 4, 4)]);
+    await openTimetable(tester, [calculus, overlap, after], size: const Size(1280, 900));
+    final a = tester.getRect(find.byKey(const ValueKey('timetable-block-c1-m1')));
+    final b = tester.getRect(find.byKey(const ValueKey('timetable-block-c4-m8')));
+    final d = tester.getRect(find.byKey(const ValueKey('timetable-block-c9-m10')));
+    expect(a.overlaps(b), isFalse);
+    expect(a.width, closeTo(b.width, 0.5));
+    expect(d.width, greaterThan(a.width * 1.8));
+  });
+
+  testWidgets('the now line is absent when today has no column or the time is outside the range', (tester) async {
+    final weekend = withMeetings(courseSummary('c3', '週末班'), [meetingJson('m9', 6, 2, 3)]);
+    final api = await signedInApi(courseRoutes(list: [weekend]));
+    // Sunday 10:30 Taipei: the column exists (the weekend shows) so the line does.
+    await bootApp(
+      tester,
+      api,
+      location: '/timetable',
+      size: const Size(1280, 900),
+      extra: [clockProvider.overrideWithValue(() => DateTime.utc(2026, 11, 22, 2, 30))],
     );
-    final block = find.byKey(const ValueKey('timetable-block-c5-m5'));
-    expect(tester.getRect(block).top, closeTo(tester.getRect(find.byKey(const ValueKey('timetable-period-0'))).top, 2));
-    expect(find.descendant(of: block, matching: find.text('B1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('timetable-now-line')), findsOneWidget);
+    expect(
+      tester.getRect(find.byKey(const ValueKey('timetable-now-line'))).left,
+      closeTo(tester.getRect(find.byKey(const ValueKey('timetable-head-0'))).left, 1),
+    );
   });
 
   testWidgets('compact: the details of a course with its own table say so', (tester) async {

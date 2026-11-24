@@ -50,10 +50,10 @@ List<int> timetableDays(List<TimetableEntry> entries) {
   return weekend ? weekdayOrder : weekdayOrder.take(5).toList();
 }
 
-/// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). Rows are the
-/// viewer's class periods (their effective table); a meeting spans its periods by index, also when its course
-/// uses another table (its own times are shown on the block). Every size opens on the whole week (days as
-/// columns, the current period highlighted today); compact can switch to a day list.
+/// `/timetable` (SDD §22.10): the week built from GET /courses meetings (no endpoint of its own). The vertical
+/// axis is continuous time marked at full hours; a meeting is placed by [meetingSpan] (its periods in the viewer's
+/// table). Every size opens on the whole week (days as columns, the current time drawn on today); compact can
+/// switch to a day list.
 class TimetablePage extends ConsumerStatefulWidget {
   const TimetablePage({super.key});
 
@@ -158,20 +158,39 @@ class _ScrollableEmpty extends StatelessWidget {
 
 String _range(CourseMeeting m) => '${m.startTime}–${m.endTime}';
 
-/// Rows that exist: the viewer's periods, plus numbered rows when a course's meeting reaches further.
-int timetableRowCount(PeriodTable periods, List<TimetableEntry> entries) =>
-    entries.fold(periods.length, (n, e) => math.max(n, e.meeting.periodTo + 1));
+/// Minutes since midnight a meeting occupies, in the viewer's [periods]: from the start of its first period to the
+/// end of its last. The single place positions and heights come from, so a course with its own times can later
+/// replace it. A period the table lacks falls back to the meeting's own times, else an hourly estimate past the
+/// table's last period; never throws, and the end is always after the start.
+({int startMin, int endMin}) meetingSpan(TimetableEntry e, PeriodTable periods) {
+  final m = e.meeting;
+  final list = periods.periods;
+  final from = math.max(0, m.periodFrom);
+  final to = math.max(from, m.periodTo);
+  final lastEnd = list.isEmpty ? 8 * 60 : list.last.endMinute;
+  int estimate(int i) => lastEnd + 10 + (i - list.length) * 60;
+  final start = from < list.length ? list[from].startMinute : (m.startTime.isNotEmpty ? m.startMinute : estimate(from));
+  final end = to < list.length ? list[to].endMinute : (m.endTime.isNotEmpty ? m.endMinute : estimate(to) + 50);
+  return (startMin: start, endMin: end > start ? end : start + 50);
+}
 
-/// Fewest rows the week shows (periods 1–8).
-const timetableMinRows = 8;
+/// Smallest and largest hour range the week shows.
+const timetableMinStartHour = 8;
+const timetableMinEndHour = 17;
+const timetableMaxStartHour = 6;
+const timetableMaxEndHour = 24;
 
-/// Rows the week shows, `[first, end)`: from the first period to one past the last meeting's last period
-/// (one spare row below), never fewer than [timetableMinRows], never beyond [timetableRowCount]. The minimum
-/// starts at period 1, so nothing above the first meeting is ever trimmed.
-({int first, int end}) timetableRowRange(PeriodTable periods, List<TimetableEntry> entries) {
-  final total = timetableRowCount(periods, entries);
-  final lastTo = entries.fold(-1, (n, e) => math.max(n, e.meeting.periodTo));
-  return (first: 0, end: math.min(total, math.max(timetableMinRows, lastTo + 2)));
+/// Hours the week shows, `[startHour, endHour]`: earliest start rounded down and latest end rounded up to the
+/// hour, never smaller than 8:00–17:00 and never beyond 6:00–24:00.
+({int startHour, int endHour}) timetableHourRange(PeriodTable periods, List<TimetableEntry> entries) {
+  var start = timetableMinStartHour;
+  var end = timetableMinEndHour;
+  for (final e in entries) {
+    final s = meetingSpan(e, periods);
+    start = math.min(start, s.startMin ~/ 60);
+    end = math.max(end, (s.endMin + 59) ~/ 60);
+  }
+  return (startHour: math.max(timetableMaxStartHour, start), endHour: math.min(timetableMaxEndHour, end));
 }
 
 /// Compact / medium: a chip per day (today preselected) and that day's meetings.
@@ -275,9 +294,9 @@ class _DayList extends StatelessWidget {
 const _blockRadius = 3.0;
 const _spineWidth = 3.0;
 
-/// The week as a sheet of ruled paper: days as columns, the viewer's periods as equal-height rows, a merged
-/// cell per meeting over its periods. Today's column head is underlined; the period in progress carries a
-/// small brick square beside its number.
+/// The week as a sheet of dot-grid paper: days as columns, a continuous time axis marked at full hours, a block
+/// per meeting sized by its minutes. Today's column head is underlined and washed; a brick line marks the current
+/// time across today's column.
 class _WeekGrid extends StatefulWidget {
   const _WeekGrid({required this.entries, required this.periods, required this.now, this.compact = false});
   final List<TimetableEntry> entries;
@@ -294,18 +313,23 @@ class _WeekGrid extends StatefulWidget {
 class _WeekGridState extends State<_WeekGrid> {
   late final ScrollController _scroll;
 
-  double get _rowHeight => widget.compact ? 60.0 : 64.0;
+  /// Top padding of the scrolling area: room for the first hour label, which is centred on its line.
+  static const _topPad = 8.0;
+
+  double get _hourHeight => widget.compact ? 56.0 : 64.0;
 
   @override
   void initState() {
     super.initState();
-    // Opens near the period in progress (today), else near the first meeting.
-    final range = timetableRowRange(widget.periods, widget.entries);
-    final current = widget.periods.indexAt(minuteOfDayOf(widget.now));
+    // Opens an hour above the current time (today with classes, inside the range), else above the earliest meeting.
+    final range = timetableHourRange(widget.periods, widget.entries);
+    final nowMin = minuteOfDayOf(widget.now);
     final today = backendWeekday(widget.now);
-    final firstFrom = widget.entries.fold<int?>(null, (n, e) => n == null ? e.meeting.periodFrom : math.min(n, e.meeting.periodFrom));
-    final anchor = (current >= 0 && widget.entries.any((e) => e.meeting.weekday == today)) ? current : (firstFrom ?? 0);
-    _scroll = ScrollController(initialScrollOffset: math.max(0, (anchor - range.first - 1) * _rowHeight));
+    final spans = [for (final e in widget.entries) meetingSpan(e, widget.periods)];
+    final earliest = spans.isEmpty ? range.startHour * 60 : spans.map((s) => s.startMin).reduce(math.min);
+    final inRange = nowMin >= range.startHour * 60 && nowMin <= range.endHour * 60;
+    final anchor = (inRange && widget.entries.any((e) => e.meeting.weekday == today)) ? nowMin : earliest;
+    _scroll = ScrollController(initialScrollOffset: math.max(0, (anchor - range.startHour * 60 - 60) * _hourHeight / 60));
   }
 
   @override
@@ -321,14 +345,15 @@ class _WeekGridState extends State<_WeekGrid> {
     final compact = widget.compact;
     final entries = widget.entries;
     final periods = widget.periods;
-    final gutter = compact ? 40.0 : 88.0;
+    final gutter = compact ? 30.0 : 48.0;
     final side = compact ? 8.0 : 16.0;
     final days = timetableDays(entries);
-    final range = timetableRowRange(periods, entries);
-    final rows = range.end - range.first;
+    final range = timetableHourRange(periods, entries);
+    final hours = range.endHour - range.startHour;
     final today = backendWeekday(widget.now);
-    final current = periods.indexAt(minuteOfDayOf(widget.now));
-    final muted = Theme.of(context).textTheme.labelSmall?.copyWith(color: c.muted);
+    final nowMin = minuteOfDayOf(widget.now);
+    final rangeStartMin = range.startHour * 60;
+    final nowVisible = nowMin >= rangeStartMin && nowMin <= range.endHour * 60;
     return Column(
       key: const ValueKey('timetable-week'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -360,14 +385,16 @@ class _WeekGridState extends State<_WeekGrid> {
         Expanded(
           child: LayoutBuilder(
             builder: (context, viewport) {
-              // Few periods leave the page half empty: stretch the rows to fill the height (capped), else scroll.
-              final rowHeight = math.min(math.max(_rowHeight, (viewport.maxHeight - 24) / rows), _rowHeight * 1.5);
+              // Few hours leave the page half empty: stretch the hours to fill the height (capped), else scroll.
+              final hourHeight = math.min(math.max(_hourHeight, (viewport.maxHeight - _topPad - 24) / hours), _hourHeight * 1.5);
+              final minuteHeight = hourHeight / 60;
+              double yOf(int minute) => (minute - rangeStartMin) * minuteHeight;
               return SingleChildScrollView(
                 controller: _scroll,
                 physics: const AlwaysScrollableScrollPhysics(),
-                padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+                padding: EdgeInsets.fromLTRB(side, _topPad, side, 24),
                 child: SizedBox(
-                  height: rows * rowHeight,
+                  height: hours * hourHeight,
                   child: LayoutBuilder(
                     builder: (context, box) {
                       final colWidth = (box.maxWidth - gutter) / days.length;
@@ -375,8 +402,8 @@ class _WeekGridState extends State<_WeekGrid> {
                       return Stack(
                         clipBehavior: Clip.none,
                         children: [
-                          // No grid lines. Today's column gets a faint wash; the empty cells carry one dot each
-                          // (dot-grid paper); the period numbers on the left and the cells give the structure.
+                          // No grid lines. Today's column gets a faint wash; a dot sits where each full hour meets
+                          // each column's centre (dot-grid paper); the hour numbers on the left give the scale.
                           if (todayIndex >= 0)
                             Positioned(
                               key: const ValueKey('timetable-today-wash'),
@@ -392,26 +419,40 @@ class _WeekGridState extends State<_WeekGrid> {
                             top: 0,
                             bottom: 0,
                             child: CustomPaint(
-                              painter: _DotGridPainter(rows: rows, cols: days.length, color: c.line),
+                              painter: _DotGridPainter(hours: hours + 1, hourHeight: hourHeight, cols: days.length, color: c.line),
                             ),
                           ),
-                          for (var i = range.first; i < range.end; i++)
+                          for (var h = range.startHour; h <= range.endHour; h++)
                             Positioned(
-                              top: (i - range.first) * rowHeight,
+                              key: ValueKey('timetable-hour-$h'),
+                              top: (h - range.startHour) * hourHeight - 8,
                               left: 0,
-                              width: gutter,
-                              height: rowHeight,
-                              child: _PeriodHead(
-                                key: ValueKey('timetable-period-$i'),
-                                period: i < periods.length ? periods.periods[i] : null,
-                                number: i + 1,
-                                current: i == current,
-                                compact: compact,
-                                muted: muted,
+                              width: gutter - 10,
+                              height: 16,
+                              child: Align(
+                                alignment: Alignment.centerRight,
+                                child: Text('$h', maxLines: 1, style: AppTypography.serifStyle(compact ? 13 : 14, c.muted)),
                               ),
                             ),
                           for (var di = 0; di < days.length; di++)
-                            ..._dayBlocks(days[di], di, colWidth, gutter, rowHeight, range.first, current, today),
+                            ..._dayBlocks(days[di], di, colWidth, gutter, minuteHeight, rangeStartMin, range.endHour * 60, nowMin, today),
+                          if (todayIndex >= 0 && nowVisible) ...[
+                            Positioned(
+                              key: const ValueKey('timetable-now-line'),
+                              left: gutter + todayIndex * colWidth,
+                              width: colWidth,
+                              top: yOf(nowMin),
+                              height: 1,
+                              child: ColoredBox(color: c.brick),
+                            ),
+                            Positioned(
+                              left: gutter - 8,
+                              top: yOf(nowMin) - 3,
+                              width: 6,
+                              height: 6,
+                              child: ColoredBox(key: const ValueKey('timetable-now'), color: c.brick),
+                            ),
+                          ],
                         ],
                       );
                     },
@@ -425,123 +466,74 @@ class _WeekGridState extends State<_WeekGrid> {
     );
   }
 
-  List<Widget> _dayBlocks(int day, int dayIndex, double colWidth, double gutter, double rowHeight, int first, int current, int today) {
+  List<Widget> _dayBlocks(
+    int day,
+    int dayIndex,
+    double colWidth,
+    double gutter,
+    double minuteHeight,
+    int rangeStartMin,
+    int rangeEndMin,
+    int nowMin,
+    int today,
+  ) {
     final dayEntries = widget.entries.where((e) => e.meeting.weekday == day).toList();
-    final lanes = _lanes(dayEntries);
+    final spans = [for (final e in dayEntries) meetingSpan(e, widget.periods)];
+    final lanes = _lanes(spans);
     return [
       for (var i = 0; i < dayEntries.length; i++)
-        Positioned(
-          // 1px of paper between neighbouring cells.
-          top: (dayEntries[i].meeting.periodFrom - first) * rowHeight + 0.5,
-          height: (dayEntries[i].meeting.periodTo - dayEntries[i].meeting.periodFrom + 1) * rowHeight - 1,
-          left: gutter + dayIndex * colWidth + colWidth * lanes[i].lane / lanes[i].of + 0.5,
-          width: colWidth / lanes[i].of - 1,
-          child: _Block(
-            entry: dayEntries[i],
-            viewer: widget.periods,
-            compact: widget.compact,
-            current: day == today && current >= dayEntries[i].meeting.periodFrom && current <= dayEntries[i].meeting.periodTo,
+        if (math.min(spans[i].endMin, rangeEndMin) > math.max(spans[i].startMin, rangeStartMin))
+          Positioned(
+            // 1px of paper between neighbouring cells.
+            top: (math.max(spans[i].startMin, rangeStartMin) - rangeStartMin) * minuteHeight + 0.5,
+            height: (math.min(spans[i].endMin, rangeEndMin) - math.max(spans[i].startMin, rangeStartMin)) * minuteHeight - 1,
+            left: gutter + dayIndex * colWidth + colWidth * lanes[i].lane / lanes[i].of + 0.5,
+            width: colWidth / lanes[i].of - 1,
+            child: _Block(
+              entry: dayEntries[i],
+              viewer: widget.periods,
+              compact: widget.compact,
+              current: day == today && spans[i].startMin <= nowMin && nowMin < spans[i].endMin,
+            ),
           ),
-        ),
     ];
   }
 
-  /// Side-by-side lanes for meetings of different courses sharing a period on one day.
-  static List<({int lane, int of})> _lanes(List<TimetableEntry> day) {
+  /// Side-by-side lanes for meetings whose time ranges overlap on one day (input in start order).
+  static List<({int lane, int of})> _lanes(List<({int startMin, int endMin})> day) {
     final lane = List.filled(day.length, 0);
     final of = List.filled(day.length, 1);
-    int start(int k) => day[k].meeting.periodFrom;
-    int end(int k) => day[k].meeting.periodTo + 1;
+    final order = List.generate(day.length, (i) => i)
+      ..sort(
+        (a, b) => day[a].startMin != day[b].startMin ? day[a].startMin.compareTo(day[b].startMin) : day[a].endMin.compareTo(day[b].endMin),
+      );
     var i = 0;
-    while (i < day.length) {
-      // A cluster: meetings chained by shared periods.
-      var clusterEnd = end(i);
+    while (i < order.length) {
+      // A cluster: meetings chained by overlapping times.
+      var clusterEnd = day[order[i]].endMin;
       var j = i + 1;
-      while (j < day.length && start(j) < clusterEnd) {
-        clusterEnd = math.max(clusterEnd, end(j));
+      while (j < order.length && day[order[j]].startMin < clusterEnd) {
+        clusterEnd = math.max(clusterEnd, day[order[j]].endMin);
         j++;
       }
       final laneEnds = <int>[];
       for (var k = i; k < j; k++) {
-        final free = laneEnds.indexWhere((e) => e <= start(k));
+        final idx = order[k];
+        final free = laneEnds.indexWhere((e) => e <= day[idx].startMin);
         if (free < 0) {
-          lane[k] = laneEnds.length;
-          laneEnds.add(end(k));
+          lane[idx] = laneEnds.length;
+          laneEnds.add(day[idx].endMin);
         } else {
-          lane[k] = free;
-          laneEnds[free] = end(k);
+          lane[idx] = free;
+          laneEnds[free] = day[idx].endMin;
         }
       }
       for (var k = i; k < j; k++) {
-        of[k] = laneEnds.length;
+        of[order[k]] = laneEnds.length;
       }
       i = j;
     }
     return [for (var k = 0; k < day.length; k++) (lane: lane[k], of: of[k])];
-  }
-}
-
-/// A row head: the period number in serif with its start time below (wide: the full time range). The period
-/// in progress carries a small brick square.
-class _PeriodHead extends StatelessWidget {
-  const _PeriodHead({
-    super.key,
-    required this.period,
-    required this.number,
-    required this.current,
-    required this.compact,
-    required this.muted,
-  });
-
-  /// Null for a row beyond the viewer's table (a course's meeting reaches further).
-  final ClassPeriod? period;
-  final int number;
-  final bool current;
-  final bool compact;
-  final TextStyle? muted;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final c = context.appColors;
-    final p = period;
-    final label = p?.label ?? '$number';
-    final name = periodName(l10n, label);
-    final semantics = [if (current) l10n.timetableNow, if (p == null) name else '$name ${p.startTime}–${p.endTime}'].join(' ');
-    return Semantics(
-      label: semantics,
-      excludeSemantics: true,
-      child: Container(
-        alignment: Alignment.center,
-        padding: const EdgeInsets.symmetric(horizontal: 2),
-        // Large text scales shrink to fit instead of overflowing the fixed row height.
-        child: FittedBox(
-          fit: BoxFit.scaleDown,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Row(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  if (current) ...[
-                    Container(key: const ValueKey('timetable-now'), width: 6, height: 6, color: c.brick),
-                    const SizedBox(width: 3),
-                  ],
-                  Text(
-                    compact ? label : name,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
-                    style: AppTypography.serifStyle(compact ? 17 : 15, c.ink),
-                  ),
-                ],
-              ),
-              if (p != null && compact) Text(p.startTime, style: muted?.copyWith(fontSize: 10)),
-              if (p != null && !compact) Text('${p.startTime}–${p.endTime}', style: muted),
-            ],
-          ),
-        ),
-      ),
-    );
   }
 }
 
@@ -647,10 +639,13 @@ class _Block extends StatelessWidget {
           padding: EdgeInsets.fromLTRB(compact ? 3 : 6, 3, 2, 3),
           child: LayoutBuilder(
             builder: (context, box) {
+              // Cells shorter than ~40dp keep only the title; taller ones add the instructor and the room tag.
+              final tall = box.maxHeight + 6 >= 40;
+              final showRoom = hasRoom && tall;
               // Lines of title that fit above the room tag; short cells keep at least one.
-              final avail = box.maxHeight - (hasRoom ? 21 : 0);
+              final avail = box.maxHeight - (showRoom ? 21 : 0);
               // The instructor line (11px) is dropped when the cell is too short to keep a title line above it.
-              final showOwner = owner != null && avail >= 16 + 14;
+              final showOwner = owner != null && tall && avail >= 16 + 14;
               final lines = math.max(1, ((avail - (showOwner ? 14 : 0)) / 16).floor());
               return Stack(
                 children: [
@@ -673,7 +668,7 @@ class _Block extends StatelessWidget {
                       ],
                     ),
                   ),
-                  if (hasRoom)
+                  if (showRoom)
                     Positioned(
                       left: 0,
                       right: 0,
@@ -712,26 +707,28 @@ class _Block extends StatelessWidget {
   }
 }
 
-/// One small dot at the centre of every period × day cell: the paper's texture instead of grid lines.
+/// One small dot where every full hour meets every day column's centre: the paper's texture instead of grid lines.
 class _DotGridPainter extends CustomPainter {
-  const _DotGridPainter({required this.rows, required this.cols, required this.color});
-  final int rows;
+  const _DotGridPainter({required this.hours, required this.hourHeight, required this.cols, required this.color});
+
+  /// Hour lines to dot (range hours + 1, the closing line included).
+  final int hours;
+  final double hourHeight;
   final int cols;
   final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
-    if (rows == 0 || cols == 0) return;
+    if (hours <= 0 || cols == 0) return;
     final cw = size.width / cols;
-    final rh = size.height / rows;
     final paint = Paint()..color = color;
-    for (var r = 0; r < rows; r++) {
+    for (var r = 0; r < hours; r++) {
       for (var k = 0; k < cols; k++) {
-        canvas.drawCircle(Offset((k + 0.5) * cw, (r + 0.5) * rh), 1.4, paint);
+        canvas.drawCircle(Offset((k + 0.5) * cw, r * hourHeight), 1.4, paint);
       }
     }
   }
 
   @override
-  bool shouldRepaint(_DotGridPainter old) => old.rows != rows || old.cols != cols || old.color != color;
+  bool shouldRepaint(_DotGridPainter old) => old.hours != hours || old.hourHeight != hourHeight || old.cols != cols || old.color != color;
 }
