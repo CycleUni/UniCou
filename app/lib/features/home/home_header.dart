@@ -5,6 +5,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/brand/unicou_mark.dart';
 import '../../shared/paper/paper.dart';
 import 'home_labels.dart';
 import 'home_models.dart';
@@ -34,7 +35,8 @@ class HomeHeader extends ConsumerWidget {
         children: [
           Row(
             children: [
-              Text('UniCou', style: theme.textTheme.labelMedium?.copyWith(color: c.accent, letterSpacing: 0.5)),
+              // The logo stands in for the app name; the page itself is announced by the header's label.
+              const ExcludeSemantics(child: UniCouMark(key: ValueKey('home-logo'), size: 22)),
               const SizedBox(width: 8),
               Text('·', style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
               const SizedBox(width: 8),
