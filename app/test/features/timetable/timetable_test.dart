@@ -148,6 +148,11 @@ void main() {
     expect(headDeco(1).border!.bottom.width, 2);
     expect(headDeco(2).border!.bottom.color, Colors.transparent);
     expect(headDeco(1).color, isNull);
+    // The page has no grid lines; today's column carries a faint wash, spanning the column width of its head.
+    final wash = find.byKey(const ValueKey('timetable-today-wash'));
+    expect(wash, findsOneWidget);
+    expect(tester.getRect(wash).left, closeTo(tester.getRect(find.byKey(const ValueKey('timetable-head-1'))).left, 1));
+    expect(tester.getRect(wash).width, closeTo(tester.getRect(find.byKey(const ValueKey('timetable-head-1'))).width, 1));
     // The class in progress (calculus, 10:30) has a brick frame; the others none.
     BorderSide frame(String key) => (tester.widget<Material>(find.byKey(ValueKey(key))).shape! as RoundedRectangleBorder).side;
     expect(frame('timetable-block-c1-m1').color, (tester.element(block) as BuildContext).appColors.brick);

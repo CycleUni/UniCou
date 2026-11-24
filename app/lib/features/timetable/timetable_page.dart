@@ -321,7 +321,6 @@ class _WeekGridState extends State<_WeekGrid> {
     final compact = widget.compact;
     final entries = widget.entries;
     final periods = widget.periods;
-    final rowHeight = _rowHeight;
     final gutter = compact ? 40.0 : 88.0;
     final side = compact ? 8.0 : 16.0;
     final days = timetableDays(entries);
@@ -359,41 +358,67 @@ class _WeekGridState extends State<_WeekGrid> {
           ),
         ),
         Expanded(
-          child: SingleChildScrollView(
-            controller: _scroll,
-            physics: const AlwaysScrollableScrollPhysics(),
-            padding: EdgeInsets.fromLTRB(side, 0, side, 24),
-            child: SizedBox(
-              height: rows * rowHeight,
-              child: LayoutBuilder(
-                builder: (context, box) {
-                  final colWidth = (box.maxWidth - gutter) / days.length;
-                  return Stack(
-                    clipBehavior: Clip.none,
-                    children: [
-                      // No grid lines: the period numbers on the left and the cells carry the structure.
-                      for (var i = range.first; i < range.end; i++)
-                        Positioned(
-                          top: (i - range.first) * rowHeight,
-                          left: 0,
-                          width: gutter,
-                          height: rowHeight,
-                          child: _PeriodHead(
-                            key: ValueKey('timetable-period-$i'),
-                            period: i < periods.length ? periods.periods[i] : null,
-                            number: i + 1,
-                            current: i == current,
-                            compact: compact,
-                            muted: muted,
+          child: LayoutBuilder(
+            builder: (context, viewport) {
+              // Few periods leave the page half empty: stretch the rows to fill the height (capped), else scroll.
+              final rowHeight = math.min(math.max(_rowHeight, (viewport.maxHeight - 24) / rows), _rowHeight * 1.5);
+              return SingleChildScrollView(
+                controller: _scroll,
+                physics: const AlwaysScrollableScrollPhysics(),
+                padding: EdgeInsets.fromLTRB(side, 0, side, 24),
+                child: SizedBox(
+                  height: rows * rowHeight,
+                  child: LayoutBuilder(
+                    builder: (context, box) {
+                      final colWidth = (box.maxWidth - gutter) / days.length;
+                      final todayIndex = days.indexOf(today);
+                      return Stack(
+                        clipBehavior: Clip.none,
+                        children: [
+                          // No grid lines. Today's column gets a faint wash; the empty cells carry one dot each
+                          // (dot-grid paper); the period numbers on the left and the cells give the structure.
+                          if (todayIndex >= 0)
+                            Positioned(
+                              key: const ValueKey('timetable-today-wash'),
+                              left: gutter + todayIndex * colWidth,
+                              width: colWidth,
+                              top: 0,
+                              bottom: 0,
+                              child: ColoredBox(color: c.accentSoft.withValues(alpha: 0.55)),
+                            ),
+                          Positioned(
+                            left: gutter,
+                            right: 0,
+                            top: 0,
+                            bottom: 0,
+                            child: CustomPaint(
+                              painter: _DotGridPainter(rows: rows, cols: days.length, color: c.line),
+                            ),
                           ),
-                        ),
-                      for (var di = 0; di < days.length; di++)
-                        ..._dayBlocks(days[di], di, colWidth, gutter, rowHeight, range.first, current, today),
-                    ],
-                  );
-                },
-              ),
-            ),
+                          for (var i = range.first; i < range.end; i++)
+                            Positioned(
+                              top: (i - range.first) * rowHeight,
+                              left: 0,
+                              width: gutter,
+                              height: rowHeight,
+                              child: _PeriodHead(
+                                key: ValueKey('timetable-period-$i'),
+                                period: i < periods.length ? periods.periods[i] : null,
+                                number: i + 1,
+                                current: i == current,
+                                compact: compact,
+                                muted: muted,
+                              ),
+                            ),
+                          for (var di = 0; di < days.length; di++)
+                            ..._dayBlocks(days[di], di, colWidth, gutter, rowHeight, range.first, current, today),
+                        ],
+                      );
+                    },
+                  ),
+                ),
+              );
+            },
           ),
         ),
       ],
@@ -685,4 +710,28 @@ class _Block extends StatelessWidget {
       ),
     );
   }
+}
+
+/// One small dot at the centre of every period × day cell: the paper's texture instead of grid lines.
+class _DotGridPainter extends CustomPainter {
+  const _DotGridPainter({required this.rows, required this.cols, required this.color});
+  final int rows;
+  final int cols;
+  final Color color;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (rows == 0 || cols == 0) return;
+    final cw = size.width / cols;
+    final rh = size.height / rows;
+    final paint = Paint()..color = color;
+    for (var r = 0; r < rows; r++) {
+      for (var k = 0; k < cols; k++) {
+        canvas.drawCircle(Offset((k + 0.5) * cw, (r + 0.5) * rh), 1.4, paint);
+      }
+    }
+  }
+
+  @override
+  bool shouldRepaint(_DotGridPainter old) => old.rows != rows || old.cols != cols || old.color != color;
 }
