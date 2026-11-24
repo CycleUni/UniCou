@@ -6,7 +6,8 @@
 // transparent canvas) and then strips the alpha channel of the iOS icons with Pillow (iOS rejects alpha).
 //
 // Outputs: web/favicon.png, web/apple-touch-icon.png, web/icons/*, android mipmap-* (legacy launcher plus the
-// adaptive foreground), ios AppIcon.appiconset.
+// adaptive foreground), ios AppIcon.appiconset, splash logos (ios LaunchImage.imageset, android drawable-*dpi/launch_logo.png;
+// transparent, 120 logical units, same art proportion as the icons).
 import 'dart:io';
 import 'dart:ui';
 
@@ -57,6 +58,16 @@ void main() {
       for (final e in adaptive.entries) {
         // Design box 76dp of 108: art diameter ~60dp, inside the 66dp safe zone.
         await _png('android/app/src/main/res/mipmap-${e.key}/ic_launcher_foreground.png', e.value, tile: false, markBox: 76 / 108);
+      }
+
+      // Splash logo (transparent, 120pt/dp box, art fills the design box like the icons).
+      const launchIos = {'': 120, '@2x': 240, '@3x': 360};
+      for (final e in launchIos.entries) {
+        await _png('ios/Runner/Assets.xcassets/LaunchImage.imageset/LaunchImage${e.key}.png', e.value, tile: false);
+      }
+      const launchAndroid = {'mdpi': 120, 'hdpi': 180, 'xhdpi': 240, 'xxhdpi': 360, 'xxxhdpi': 480};
+      for (final e in launchAndroid.entries) {
+        await _png('android/app/src/main/res/drawable-${e.key}/launch_logo.png', e.value, tile: false);
       }
 
       // iOS: full-bleed blue, no rounding (alpha is stripped by generate_brand_icons.sh).

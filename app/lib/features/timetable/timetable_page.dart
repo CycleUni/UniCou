@@ -156,7 +156,6 @@ class _ScrollableEmpty extends StatelessWidget {
   );
 }
 
-
 /// Minutes since midnight a meeting occupies, in the viewer's [periods]: from the start of its first period to the
 /// end of its last. The single place positions and heights come from, so a course with its own times can later
 /// replace it. A period the table lacks falls back to the meeting's own times, else an hourly estimate past the

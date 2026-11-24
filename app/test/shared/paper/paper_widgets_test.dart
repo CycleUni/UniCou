@@ -76,8 +76,18 @@ void main() {
       await tester.pumpWidget(host(CourseCover(title: '資料結構', spine: courseHues[0].spine)));
       expect(tester.getSize(find.byType(CourseCover)).height, lessThan(withFooter));
       // No gradient, no shadow anywhere in the cover.
-      expect(find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).gradient != null), findsNothing);
-      expect(find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).boxShadow != null), findsNothing);
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).gradient != null,
+        ),
+        findsNothing,
+      );
+      expect(
+        find.byWidgetPredicate(
+          (w) => w is DecoratedBox && w.decoration is BoxDecoration && (w.decoration as BoxDecoration).boxShadow != null,
+        ),
+        findsNothing,
+      );
     });
 
     testWidgets('title is serif 20 between two 1px ink rules', (tester) async {
@@ -85,7 +95,11 @@ void main() {
       final style = tester.widget<Text>(find.text('微積分')).style!;
       expect(style.fontFamily, 'NotoSerifTC');
       expect(style.fontSize, 20);
-      final deco = tester.widgetList<DecoratedBox>(find.byType(DecoratedBox)).map((d) => d.decoration).whereType<BoxDecoration>().firstWhere((d) => d.border is Border && (d.border! as Border).top.color == AppTokens.light.ink);
+      final deco = tester
+          .widgetList<DecoratedBox>(find.byType(DecoratedBox))
+          .map((d) => d.decoration)
+          .whereType<BoxDecoration>()
+          .firstWhere((d) => d.border is Border && (d.border! as Border).top.color == AppTokens.light.ink);
       final b = deco.border! as Border;
       expect(b.top.width, 1);
       expect(b.bottom.width, 1);
@@ -105,7 +119,12 @@ void main() {
 
     testWidgets('renders in dark and projector themes', (tester) async {
       for (final t in [AppTheme.dark(), AppTheme.projector()]) {
-        await tester.pumpWidget(host(CourseCover(title: '線性代數', subtitle: 'MA101', spine: courseHues[1].spineDark), theme: t));
+        await tester.pumpWidget(
+          host(
+            CourseCover(title: '線性代數', subtitle: 'MA101', spine: courseHues[1].spineDark),
+            theme: t,
+          ),
+        );
         expect(tester.takeException(), isNull);
         expect(find.text('線性代數'), findsOneWidget);
       }
@@ -122,8 +141,17 @@ void main() {
         PaperTagVariant.muted: c.lineStrong,
       };
       for (final e in frames.entries) {
-        await tester.pumpWidget(host(Align(alignment: Alignment.topLeft, child: PaperTag('標籤', variant: e.key))));
-        final deco = tester.widget<DecoratedBox>(find.descendant(of: find.byType(PaperTag), matching: find.byType(DecoratedBox)).first).decoration as BoxDecoration;
+        await tester.pumpWidget(
+          host(
+            Align(
+              alignment: Alignment.topLeft,
+              child: PaperTag('標籤', variant: e.key),
+            ),
+          ),
+        );
+        final deco =
+            tester.widget<DecoratedBox>(find.descendant(of: find.byType(PaperTag), matching: find.byType(DecoratedBox)).first).decoration
+                as BoxDecoration;
         expect(deco.color, c.paper);
         expect(deco.borderRadius, BorderRadius.circular(2));
         expect((deco.border! as Border).top.color, e.value);
@@ -142,7 +170,14 @@ void main() {
   group('SectionHeading', () {
     testWidgets('serif title, 22x2 accent rule, trailing action', (tester) async {
       var tapped = false;
-      await tester.pumpWidget(host(SectionHeading('今日課程', action: TextButton(onPressed: () => tapped = true, child: const Text('全部')))));
+      await tester.pumpWidget(
+        host(
+          SectionHeading(
+            '今日課程',
+            action: TextButton(onPressed: () => tapped = true, child: const Text('全部')),
+          ),
+        ),
+      );
       final style = tester.widget<Text>(find.text('今日課程')).style!;
       expect(style.fontFamily, 'NotoSerifTC');
       final bar = find.byWidgetPredicate((w) => w is SizedBox && w.width == 22 && w.height == 2);
@@ -161,7 +196,10 @@ void main() {
           IntrinsicHeight(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [CourseSpine(color: courseHues[3].spine, showLine: true), const Expanded(child: SizedBox(height: 64))],
+              children: [
+                CourseSpine(color: courseHues[3].spine, showLine: true),
+                const Expanded(child: SizedBox(height: 64)),
+              ],
             ),
           ),
         ),
@@ -174,7 +212,9 @@ void main() {
 
     testWidgets('RuleDivider: 1px line / lineStrong, 2px in projector', (tester) async {
       await tester.pumpWidget(host(const Column(children: [RuleDivider(), RuleDivider(strong: true)])));
-      final boxes = tester.widgetList<ColoredBox>(find.descendant(of: find.byType(RuleDivider), matching: find.byType(ColoredBox))).toList();
+      final boxes = tester
+          .widgetList<ColoredBox>(find.descendant(of: find.byType(RuleDivider), matching: find.byType(ColoredBox)))
+          .toList();
       expect(boxes[0].color, AppTokens.light.line);
       expect(boxes[1].color, AppTokens.light.lineStrong);
       expect(tester.getSize(find.byType(RuleDivider).first).height, 1);
@@ -185,8 +225,12 @@ void main() {
   });
 
   group('StampMark', () {
-    double opacity(WidgetTester t) => t.widget<Opacity>(find.descendant(of: find.byType(StampMark), matching: find.byType(Opacity))).opacity;
-    double scale(WidgetTester t) => t.widget<Transform>(find.descendant(of: find.byType(StampMark), matching: find.byType(Transform)).first).transform.getMaxScaleOnAxis();
+    double opacity(WidgetTester t) =>
+        t.widget<Opacity>(find.descendant(of: find.byType(StampMark), matching: find.byType(Opacity))).opacity;
+    double scale(WidgetTester t) => t
+        .widget<Transform>(find.descendant(of: find.byType(StampMark), matching: find.byType(Transform)).first)
+        .transform
+        .getMaxScaleOnAxis();
 
     testWidgets('lands: scale 1.15 -> 1.0 and fade in over 200 ms', (tester) async {
       await tester.pumpWidget(host(const StampMark('已簽到', subtitle: '09:02')));
@@ -211,9 +255,14 @@ void main() {
       await tester.pumpWidget(host(const Align(alignment: Alignment.topLeft, child: StampMark('蓋章', size: 100, animate: false))));
       final box = tester.getSize(find.byWidgetPredicate((w) => w is SizedBox && w.width == 100 && w.height == 100));
       expect(box, const Size(100, 100));
-      final rot = tester.widgetList<Transform>(find.descendant(of: find.byType(StampMark), matching: find.byType(Transform))).map((t) => t.transform.entry(0, 1)).where((v) => v != 0);
+      final rot = tester
+          .widgetList<Transform>(find.descendant(of: find.byType(StampMark), matching: find.byType(Transform)))
+          .map((t) => t.transform.entry(0, 1))
+          .where((v) => v != 0);
       expect(rot.single, closeTo(-math.sin(-6 * math.pi / 180), 1e-6));
-      final deco = tester.widgetList<DecoratedBox>(find.descendant(of: find.byType(StampMark), matching: find.byType(DecoratedBox))).first.decoration as BoxDecoration;
+      final deco =
+          tester.widgetList<DecoratedBox>(find.descendant(of: find.byType(StampMark), matching: find.byType(DecoratedBox))).first.decoration
+              as BoxDecoration;
       expect((deco.border! as Border).top.width, 3);
       expect((deco.border! as Border).top.color, AppTokens.light.brick);
       final style = tester.widget<Text>(find.text('蓋章')).style!;
@@ -235,7 +284,14 @@ void main() {
     });
 
     testWidgets('wraps the child, brick pen, bigger than the child', (tester) async {
-      await tester.pumpWidget(host(const Align(alignment: Alignment.topLeft, child: RedPenCircle(child: Text('B')))));
+      await tester.pumpWidget(
+        host(
+          const Align(
+            alignment: Alignment.topLeft,
+            child: RedPenCircle(child: Text('B')),
+          ),
+        ),
+      );
       expect(find.text('B'), findsOneWidget);
       final p = painters<RedPenCirclePainter>(tester).single;
       expect(p.color, AppTokens.light.brick);
