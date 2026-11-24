@@ -1,0 +1,98 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/features/courses/course_hub_page.dart';
+
+import '../../helpers/course_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+Future<ProviderContainer> boot(WidgetTester tester, String role, String location, {Size size = const Size(390, 844), bool settle = true}) async {
+  final api = await signedInApi(
+    courseRoutes(detail: courseDetail(role: role)),
+    me: meJson(id: role == 'student' ? 's1' : 'u1', role: role == 'student' ? 'student' : 'teacher'),
+  );
+  final c = await bootApp(tester, api, location: location, size: size, settle: settle);
+  if (!settle) await pumpFrames(tester);
+  return c;
+}
+
+String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.uri.path;
+
+List<String> barLabels(WidgetTester tester) => [
+  for (final d in tester.widget<NavigationBar>(find.byType(NavigationBar)).destinations) (d as NavigationDestination).label,
+];
+
+void main() {
+  testWidgets('student phone: five slots ending in 紀錄, hub lists the three entries', (tester) async {
+    await boot(tester, 'student', '/courses/c1/hub');
+    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '紀錄']);
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 4);
+    expect(find.byType(CourseHubPage), findsOneWidget);
+    for (final k in ['hub-activities', 'hub-stats', 'hub-attendance-mine']) {
+      expect(find.byKey(ValueKey(k)), findsOneWidget);
+    }
+    expect(find.byKey(const ValueKey('hub-roster')), findsNothing);
+  });
+
+  testWidgets('staff phone: five slots ending in 管理, hub lists the four entries', (tester) async {
+    await boot(tester, 'owner', '/courses/c1/hub');
+    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '管理']);
+    for (final k in ['hub-activities', 'hub-roster', 'hub-stats', 'hub-settings']) {
+      expect(find.byKey(ValueKey(k)), findsOneWidget);
+    }
+  });
+
+  for (final p in ['activities', 'stats', 'roster', 'settings']) {
+    testWidgets('staff on $p: the hub slot is selected; tapping it returns to the hub', (tester) async {
+      final c = await boot(tester, 'owner', '/courses/c1/$p');
+      final bar = find.byType(NavigationBar);
+      expect(tester.widget<NavigationBar>(bar).selectedIndex, 4);
+      await tester.tap(find.descendant(of: bar, matching: find.text('管理')));
+      await pumpFrames(tester);
+      expect(path(c), '/courses/c1/hub');
+      expect(find.byType(CourseHubPage), findsOneWidget);
+    });
+  }
+
+  testWidgets('student on stats: hub slot selected', (tester) async {
+    await boot(tester, 'student', '/courses/c1/stats');
+    expect(tester.widget<NavigationBar>(find.byType(NavigationBar)).selectedIndex, 4);
+  });
+
+  testWidgets('hub entries navigate to the existing paths', (tester) async {
+    final expected = {
+      'owner': {
+        'hub-activities': '/courses/c1/activities',
+        'hub-roster': '/courses/c1/roster',
+        'hub-stats': '/courses/c1/stats',
+        'hub-settings': '/courses/c1/settings',
+      },
+      'student': {
+        'hub-activities': '/courses/c1/activities',
+        'hub-stats': '/courses/c1/stats',
+        'hub-attendance-mine': '/courses/c1/attendance/mine',
+      },
+    };
+    for (final MapEntry(key: role, value: entries) in expected.entries) {
+      for (final MapEntry(key: k, value: p) in entries.entries) {
+        final c = await boot(tester, role, '/courses/c1/hub');
+        await tester.tap(find.byKey(ValueKey(k)));
+        await pumpFrames(tester);
+        expect(path(c), p, reason: '$role $k');
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('wide screens keep every tab and no hub', (tester) async {
+    await boot(tester, 'owner', '/courses/c1/live', size: const Size(800, 900), settle: false);
+    expect(find.byType(NavigationBar), findsNothing);
+    final rail = tester.widget<NavigationRail>(find.byType(NavigationRail));
+    expect(rail.destinations.length, 8);
+    await tester.pumpWidget(const SizedBox());
+    await boot(tester, 'student', '/courses/c1/live', size: const Size(1280, 900), settle: false);
+    expect(tester.widget<NavigationDrawer>(find.byType(NavigationDrawer)).children.whereType<NavigationDrawerDestination>().length, 6);
+    expect(find.text('紀錄'), findsNothing);
+  });
+}

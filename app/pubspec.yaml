@@ -55,3 +55,14 @@ flutter:
     - family: NotoSansTC
       fonts:
         - asset: assets/fonts/NotoSansTC-Regular.otf
+        # Bold subset (~6k chars: Big5 common set + punctuation + app strings), pyftsubset of the upstream Bold.
+        - asset: assets/fonts/NotoSansTC-Bold.otf
+          weight: 700
+    # Headings (display / headline / title): serif, Bold only. pyftsubset of the upstream Noto Serif TC Bold:
+    # ~4.8k glyphs (first 4200 of Big5 level-1 hanzi + Big5 symbols + ASCII + full-width + every character in
+    # lib/ arb/dart), layout features and hinting removed, ~1.4 MB. Anything missing falls back to NotoSansTC.
+    # Source: github.com/notofonts/noto-cjk Serif/SubsetOTF/TC; license (SIL OFL 1.1) in assets/fonts/NotoSerifTC-LICENSE.txt.
+    - family: NotoSerifTC
+      fonts:
+        - asset: assets/fonts/NotoSerifTC-Bold.otf
+          weight: 700

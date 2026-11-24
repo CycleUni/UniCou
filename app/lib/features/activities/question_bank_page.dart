@@ -9,6 +9,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -265,7 +266,11 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Chip(key: const ValueKey('act-status'), label: Text(actStatusLabel(l10n, a.status))),
+                PaperTag(
+                  actStatusLabel(l10n, a.status),
+                  key: const ValueKey('act-status'),
+                  variant: a.status == 'open' ? PaperTagVariant.brick : PaperTagVariant.normal,
+                ),
                 if (a.isLive)
                   FilledButton.icon(
                     key: const ValueKey('act-console'),

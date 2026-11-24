@@ -69,7 +69,7 @@ void main() {
       final api = await studentApi({'GET /courses/c1/me/stats': (o) async => json(myStatsJson())});
       await bootApp(tester, api, location: '/courses/c1/stats', settle: false);
       await tester.pumpAndSettle();
-      expect(find.text('統計'), findsWidgets); // the tab is visible to students
+      expect(find.text('紀錄'), findsWidgets); // stats sit behind the students' hub slot
       expect(find.text('只有教師與助教可以使用這個頁面'), findsNothing);
       expect(find.descendant(of: find.byKey(const ValueKey('my-stats-attendance')), matching: find.text('87.5%')), findsOneWidget);
       expect(find.text('8 次點名中出席 7 次'), findsOneWidget);

@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import 'home_labels.dart';
 import 'home_models.dart';
 
-/// Top of the home page: date and weekday (Taipei), a time-of-day greeting with the user's name and a
+/// Top of the home page: date small, a big "Today" title, a time-of-day greeting with the user's name and a
 /// one-line summary of the day. Announced as the page title for screen readers.
 class HomeHeader extends ConsumerWidget {
   const HomeHeader({super.key, required this.summary});
@@ -17,53 +19,49 @@ class HomeHeader extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final c = context.appColors;
     final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch + summary.offsetMs);
     final auth = ref.watch(authStateProvider);
     final name = auth is SignedIn ? auth.displayName : '';
-    final evening = homeGreeting(l10n, now) == l10n.homeGreetingEvening;
     return Semantics(
       key: const ValueKey('home-header'),
       header: true,
       namesRoute: true,
       label: l10n.homeTitle,
       explicitChildNodes: true,
-      child: Row(
+      child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
+          Row(
+            children: [
+              Text('UniCou', style: theme.textTheme.labelMedium?.copyWith(color: c.accent, letterSpacing: 0.5)),
+              const SizedBox(width: 8),
+              Text('·', style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
+              const SizedBox(width: 8),
+              Flexible(
+                child: Text(
                   homeDateLine(l10n, now),
                   key: const ValueKey('home-date'),
-                  style: theme.textTheme.labelLarge?.copyWith(color: scheme.primary, fontWeight: FontWeight.w600),
+                  style: theme.textTheme.labelMedium?.copyWith(color: c.muted, fontWeight: FontWeight.w500),
                 ),
-                const SizedBox(height: 4),
-                Text(
-                  homeGreetingLine(l10n, now, name),
-                  key: const ValueKey('home-greeting'),
-                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w600, color: scheme.onSurface),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  homeSummaryLine(l10n, summary),
-                  key: const ValueKey('home-summary'),
-                  style: theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
-                ),
-              ],
-            ),
+              ),
+            ],
           ),
-          const SizedBox(width: 16),
-          ExcludeSemantics(
-            child: Container(
-              width: 56,
-              height: 56,
-              decoration: BoxDecoration(color: scheme.tertiaryContainer, shape: BoxShape.circle),
-              child: Icon(evening ? Icons.nightlight_outlined : Icons.wb_sunny_outlined, color: scheme.onTertiaryContainer, size: 28),
-            ),
+          const SizedBox(height: 4),
+          Text(l10n.homeHeadline, style: theme.textTheme.displaySmall),
+          const SizedBox(height: 6),
+          Text(
+            homeGreetingLine(l10n, now, name),
+            key: const ValueKey('home-greeting'),
+            style: theme.textTheme.bodyLarge?.copyWith(color: c.ink),
           ),
+          Text(
+            homeSummaryLine(l10n, summary),
+            key: const ValueKey('home-summary'),
+            style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+          ),
+          const SizedBox(height: 14),
+          const RuleDivider(strong: true),
         ],
       ),
     );

@@ -27,6 +27,7 @@ import '../../features/auth/reset_password_page.dart';
 import '../../features/auth/splash_page.dart';
 import '../../features/auth/verify_email_page.dart';
 import '../../features/courses/archived_courses_page.dart';
+import '../../features/courses/course_hub_page.dart';
 import '../../features/courses/course_list_page.dart';
 import '../../features/courses/course_settings_page.dart';
 import '../../features/courses/course_shell.dart';
@@ -332,5 +333,6 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'activities' => ActivitiesTab(courseId: cid),
   'stats' => StatsTab(courseId: cid),
   'announcements' => AnnouncementsTab(courseId: cid),
+  'hub' => CourseHubPage(courseId: cid),
   _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
 };

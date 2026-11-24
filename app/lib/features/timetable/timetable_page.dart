@@ -9,6 +9,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_colors.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/async_view.dart';
@@ -227,20 +228,26 @@ class _DayList extends StatelessWidget {
                   margin: EdgeInsets.zero,
                   clipBehavior: Clip.antiAlias,
                   color: colors.background,
-                  shape: current
-                      ? RoundedRectangleBorder(
-                          borderRadius: BorderRadius.circular(12),
-                          side: BorderSide(color: colors.accent, width: 2),
-                        )
-                      : null,
-                  child: ListTile(
-                    textColor: colors.foreground,
-                    iconColor: colors.foreground,
-                    leading: Text(meetingPeriods(l10n, e.meeting), style: theme.textTheme.titleSmall?.copyWith(color: colors.foreground)),
-                    title: Text(e.course.title),
-                    subtitle: Text([_range(e.meeting), if (location != null && location.isNotEmpty) location].join(' · ')),
-                    trailing: current ? Text(AppLocalizations.of(context).homeInProgress) : const Icon(Icons.chevron_right),
-                    onTap: () => context.go(Routes.course(e.course.id)),
+                  // Tint ground, 4px course-colour spine on the left; the class in progress gets an accent frame.
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(_blockRadius),
+                    side: current ? BorderSide(color: context.appColors.accent, width: 2) : BorderSide.none,
+                  ),
+                  child: DecoratedBox(
+                    decoration: BoxDecoration(
+                      border: Border(
+                        left: BorderSide(color: colors.accent, width: _spineWidth),
+                      ),
+                    ),
+                    child: ListTile(
+                      textColor: colors.foreground,
+                      iconColor: colors.foreground,
+                      leading: Text(meetingPeriods(l10n, e.meeting), style: theme.textTheme.titleSmall?.copyWith(color: colors.foreground)),
+                      title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground)),
+                      subtitle: Text([_range(e.meeting), if (location != null && location.isNotEmpty) location].join(' · ')),
+                      trailing: current ? Text(AppLocalizations.of(context).homeInProgress) : const Icon(Icons.chevron_right),
+                      onTap: () => context.go(Routes.course(e.course.id)),
+                    ),
                   ),
                 ),
               );
@@ -250,6 +257,10 @@ class _DayList extends StatelessWidget {
     );
   }
 }
+
+/// Corner radius and spine width of timetable blocks (tint ground, 4px course-colour line on the left).
+const _blockRadius = 4.0;
+const _spineWidth = 4.0;
 
 /// The week: days as columns, the viewer's periods as equal-height rows, a block per meeting over its periods
 /// and today's current period highlighted.
@@ -292,11 +303,13 @@ class _WeekGrid extends StatelessWidget {
                       key: ValueKey('timetable-head-$d'),
                       padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: 4),
                       decoration: d == today
-                          ? BoxDecoration(color: theme.colorScheme.primary, borderRadius: BorderRadius.circular(16))
+                          ? BoxDecoration(
+                              border: Border(bottom: BorderSide(color: context.appColors.accent, width: 2)),
+                            )
                           : null,
                       child: Text(
                         compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
-                        style: theme.textTheme.titleSmall?.copyWith(color: d == today ? theme.colorScheme.onPrimary : null),
+                        style: theme.textTheme.titleSmall?.copyWith(color: d == today ? context.appColors.accent : null),
                       ),
                     ),
                   ),
@@ -456,9 +469,9 @@ class _PeriodHead extends StatelessWidget {
     final name = periodName(l10n, label);
     final strong = (compact ? theme.textTheme.labelMedium : theme.textTheme.titleSmall)?.copyWith(
       fontWeight: FontWeight.bold,
-      color: current ? theme.colorScheme.onPrimaryContainer : null,
+      color: current ? context.appColors.accentInk : null,
     );
-    final small = current ? muted?.copyWith(color: theme.colorScheme.onPrimaryContainer) : muted;
+    final small = current ? muted?.copyWith(color: context.appColors.accentInk) : muted;
     return Semantics(
       label: p == null ? name : '$name ${p.startTime}–${p.endTime}',
       excludeSemantics: true,
@@ -467,7 +480,7 @@ class _PeriodHead extends StatelessWidget {
         width: double.infinity,
         margin: const EdgeInsets.only(right: 4),
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        decoration: current ? BoxDecoration(color: theme.colorScheme.primaryContainer, borderRadius: BorderRadius.circular(6)) : null,
+        decoration: current ? BoxDecoration(color: context.appColors.accentSoft, borderRadius: BorderRadius.circular(_blockRadius)) : null,
         // Large text scales shrink to fit instead of overflowing the fixed row height.
         child: FittedBox(
           fit: BoxFit.scaleDown,
@@ -560,14 +573,14 @@ class _Block extends StatelessWidget {
     return Material(
       key: ValueKey('timetable-block-${entry.key}'),
       color: colors.background,
-      borderRadius: BorderRadius.circular(6),
+      borderRadius: BorderRadius.circular(_blockRadius),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: compact ? () => _details(context) : () => context.go(Routes.course(entry.course.id)),
         child: Container(
           decoration: BoxDecoration(
             border: Border(
-              left: BorderSide(color: colors.accent, width: compact ? 2 : 3),
+              left: BorderSide(color: colors.accent, width: _spineWidth),
             ),
           ),
           padding: compact ? const EdgeInsets.fromLTRB(3, 2, 2, 2) : const EdgeInsets.fromLTRB(6, 4, 4, 4),
@@ -586,7 +599,7 @@ class _Block extends StatelessWidget {
                     overflow: TextOverflow.ellipsis,
                     style: (compact ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)?.copyWith(
                       color: colors.foreground,
-                      fontWeight: FontWeight.bold,
+                      fontWeight: FontWeight.w700,
                     ),
                   ),
                   if (!compact) ...[

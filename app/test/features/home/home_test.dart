@@ -11,6 +11,7 @@ import 'package:unicou_app/features/home/home_models.dart';
 import 'package:unicou_app/features/home/home_page.dart';
 import 'package:unicou_app/features/home/home_repository.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
+import 'package:unicou_app/shared/paper/paper.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -32,9 +33,7 @@ Future<ProviderContainer> bootAt(
   return bootApp(tester, api, size: size, extra: [clockProvider.overrideWithValue(() => now)]);
 }
 
-Color? boxColor(WidgetTester tester, Key key) => ((tester.widget<Container>(find.byKey(key)).decoration as BoxDecoration?)?.color);
-
-ColorScheme schemeOf(WidgetTester tester) => Theme.of(tester.element(find.byType(HomePage))).colorScheme;
+PaperTagVariant tagVariant(WidgetTester tester, Key key) => tester.widget<PaperTag>(find.byKey(key)).variant;
 
 class _SignedInAs extends AuthController {
   _SignedInAs(this.name);
@@ -304,13 +303,12 @@ void main() {
       expect(find.byKey(const ValueKey('home-today-starts-in')), findsNothing);
       // Finished: a check, labelled for screen readers.
       expect(inRow('m1', find.byWidgetPredicate((w) => w is Icon && w.semanticLabel == '已結束')), findsOneWidget);
-      expect(inRow('m4', find.byType(Icon)), findsOneWidget, reason: 'later classes: only the location icon');
-      // Rail: class periods and the course's times.
-      expect(inRow('m1', find.text('第1節')), findsOneWidget);
-      expect(inRow('m2', find.text('第3–4節')), findsOneWidget);
-      expect(inRow('m2', find.text('10:20')), findsOneWidget);
-      expect(inRow('m2', find.text('12:10')), findsOneWidget);
-      expect(inRow('m2', find.text('R101')), findsOneWidget);
+      expect(inRow('m4', find.byType(Icon)), findsNothing, reason: 'later classes: plain row, no icons');
+      // Period and room under the name; the time range in a tag.
+      expect(inRow('m1', find.textContaining('第1節')), findsOneWidget);
+      expect(inRow('m2', find.text('第3–4節 · R101')), findsOneWidget);
+      expect(inRow('m2', find.text('10:20–12:10')), findsOneWidget);
+      expect(inRow('m1', find.text('08:10–09:00')), findsOneWidget);
       final ys = [
         for (final id in ['m1', 'm2', 'm3', 'm4']) tester.getTopLeft(find.byKey(ValueKey('home-today-$id'))).dy,
       ];
@@ -326,7 +324,7 @@ void main() {
       await bootAt(tester, now, () => homeJson(serverNow: now.millisecondsSinceEpoch, today: rows));
       expect(find.byKey(const ValueKey('home-today-current')), findsNothing);
       expect(find.descendant(of: find.byKey(const ValueKey('home-today-m3')), matching: find.text('下一堂')), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('home-today-m3')), matching: find.text('還有 40 分鐘')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('home-today-m3')), matching: find.text('40 分鐘後')), findsOneWidget);
     });
   });
 
@@ -361,13 +359,12 @@ void main() {
           ],
         ),
       );
-      final scheme = schemeOf(tester);
-      Color? chip(String id) => boxColor(tester, ValueKey('home-todo-due-$id'));
-      expect(chip('late'), scheme.errorContainer);
-      expect(chip('h1'), scheme.errorContainer);
-      expect(chip('h2'), scheme.tertiaryContainer);
-      expect(chip('h3'), scheme.surfaceContainerHighest);
-      expect(chip('h4'), scheme.surfaceContainerHighest);
+      PaperTagVariant chip(String id) => tagVariant(tester, ValueKey('home-todo-due-$id'));
+      expect(chip('late'), PaperTagVariant.brick);
+      expect(chip('h1'), PaperTagVariant.brick);
+      expect(chip('h2'), PaperTagVariant.normal);
+      expect(chip('h3'), PaperTagVariant.muted);
+      expect(chip('h4'), PaperTagVariant.muted);
       Finder inRow(String id, Finder f) => find.descendant(of: find.byKey(ValueKey('home-todo-$id')), matching: f);
       expect(inRow('late', find.text('已截止')), findsOneWidget);
       expect(inRow('h1', find.text('明天 00:00')), findsOneWidget);
@@ -380,6 +377,8 @@ void main() {
       expect(bar.value, closeTo(0.3, 0.001));
       expect(inRow('h1', find.byType(LinearProgressIndicator)), findsNothing);
 
+      await tester.ensureVisible(find.text('期中報告'));
+      await tester.pump();
       await tester.tap(find.text('期中報告'));
       await pumpFrames(tester);
       expect(currentPath(c), '/courses/c2/assignments/r1');
@@ -431,7 +430,7 @@ void main() {
       expect(tester.widget<Text>(find.text('公告 n1')).style?.fontWeight, FontWeight.w700);
       expect(tester.widget<Text>(find.text('公告 n2')).style?.fontWeight, FontWeight.w400);
       expect(find.text('微積分 · 5 分鐘前'), findsOneWidget);
-      expect(find.descendant(of: find.byKey(const ValueKey('home-ann-n2')), matching: find.text('線')), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('home-ann-n2')), matching: find.byType(CourseSpine)), findsOneWidget);
 
       await tester.tap(find.text('公告 n1'));
       await pumpFrames(tester);

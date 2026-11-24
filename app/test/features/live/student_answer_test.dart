@@ -180,8 +180,8 @@ void main() {
     ]);
     expect(find.byKey(const ValueKey('anonymous-notice')), findsOneWidget);
     expect(find.byKey(const ValueKey('answered')), findsOneWidget);
-    final card = tester.widget<Card>(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byType(Card)));
-    expect(card.color, isNotNull); // my choice is highlighted
+    // my choice is highlighted: the selected option shows the filled mark and the accent line
+    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(Icons.radio_button_checked)), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

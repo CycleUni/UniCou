@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 
 String attStatusLabel(AppLocalizations l, String s) => switch (s) {
   'on_time' => l.attOnTime,
@@ -31,14 +33,18 @@ String? gpsFlagLabel(AppLocalizations l, String f) => switch (f) {
 };
 
 /// Suspected out-of-range rows are orange (SDD §16.10).
-Color statusColor(ColorScheme c, String s) => switch (s) {
-  'on_time' => Colors.green.shade600,
-  'late' => Colors.amber.shade800,
-  'leave' => c.tertiary,
-  _ => c.outline,
-};
+Color statusColor(BuildContext context, String s) {
+  final c = context.appColors;
+  final scheme = Theme.of(context).colorScheme;
+  return switch (s) {
+    'on_time' => c.success,
+    'late' => c.warning,
+    'leave' => scheme.tertiary,
+    _ => scheme.outline,
+  };
+}
 
-const suspiciousColor = Color(0xFFEF6C00);
+Color suspiciousColor(BuildContext context) => context.appColors.caution;
 
 String clockTime(int ms) {
   final t = DateTime.fromMillisecondsSinceEpoch(ms);
@@ -71,3 +77,10 @@ String isoDate(DateTime d) {
   String two(int n) => n.toString().padLeft(2, '0');
   return '${d.year}-${two(d.month)}-${two(d.day)}';
 }
+
+/// Tag variant of an attendance status: on time green, absent brick, the rest plain ink.
+PaperTagVariant statusTagVariant(String s) => switch (s) {
+  'on_time' => PaperTagVariant.success,
+  'absent' => PaperTagVariant.brick,
+  _ => PaperTagVariant.normal,
+};

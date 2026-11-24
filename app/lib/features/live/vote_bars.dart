@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 
@@ -28,14 +30,18 @@ class VoteBars extends StatelessWidget {
 
   /// Options the viewer chose (student view after reveal).
   final Set<String> mine;
+
+  /// Row size knob: above the default (projector) the text and padding grow.
   final double barHeight;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
-    final max = counts.values.fold<int>(0, (m, v) => v > m ? v : m);
+    final c = context.appColors;
+    final lw = context.ruleWidth;
+    final big = barHeight > 28;
+    final vpad = 10 + (barHeight - 28) / 2;
     return Column(
       key: const ValueKey('vote-bars'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -46,69 +52,125 @@ class VoteBars extends StatelessWidget {
               final o = options[i];
               final n = counts[o.id] ?? 0;
               final correct = showCorrect && o.isCorrect == true;
+              final chosen = mine.contains(o.id);
               final pct = answered == 0 ? 0 : (n * 100 / answered).round();
-              final color = correct ? Colors.green.shade600 : scheme.primary;
-              return Padding(
+              final letter = Text(
+                optionLetter(i),
+                style: (big ? theme.textTheme.headlineSmall : theme.textTheme.titleMedium)?.copyWith(color: chosen ? c.accent : c.ink),
+              );
+              // One ruled row, no card: a thin line above, the share as a 4px bar below.
+              return DecoratedBox(
                 key: ValueKey('bar-$i'),
-                padding: const EdgeInsets.symmetric(vertical: 6),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      children: [
-                        Text('${optionLetter(i)}. ', style: theme.textTheme.titleMedium),
-                        Expanded(child: Text(o.label, style: theme.textTheme.bodyLarge)),
-                        if (mine.contains(o.id))
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 4),
-                            child: Chip(label: Text(l10n.liveYourChoice), visualDensity: VisualDensity.compact),
-                          ),
-                        if (correct)
-                          Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 4),
-                            child: Icon(Icons.check_circle, key: ValueKey('correct-$i'), color: Colors.green.shade600),
-                          ),
-                      ],
-                    ),
-                    const SizedBox(height: 4),
-                    Row(
-                      children: [
-                        Expanded(
-                          child: ClipRRect(
-                            borderRadius: BorderRadius.circular(4),
-                            child: SizedBox(
-                              height: barHeight,
-                              child: Stack(
-                                fit: StackFit.expand,
+                decoration: BoxDecoration(
+                  border: Border(
+                    top: BorderSide(color: c.line, width: lw),
+                    bottom: i == options.length - 1 ? BorderSide(color: c.line, width: lw) : BorderSide.none,
+                  ),
+                ),
+                child: IntrinsicHeight(
+                  child: Row(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // The viewer's own choice: a 3px accent line on the left.
+                      SizedBox(width: 3, child: ColoredBox(color: chosen ? c.accent : Colors.transparent)),
+                      Expanded(
+                        child: Padding(
+                          padding: EdgeInsets.fromLTRB(chosen ? 9 : 12, vpad, 12, vpad),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.stretch,
+                            children: [
+                              Row(
+                                crossAxisAlignment: CrossAxisAlignment.start,
                                 children: [
-                                  ColoredBox(color: scheme.surfaceContainerHighest),
-                                  FractionallySizedBox(
-                                    alignment: AlignmentDirectional.centerStart,
-                                    widthFactor: max == 0 ? 0 : n / max,
-                                    child: ColoredBox(color: color),
+                                  SizedBox(
+                                    width: big ? 52 : 36,
+                                    child: Align(
+                                      alignment: AlignmentDirectional.centerStart,
+                                      child: correct
+                                          ? RedPenCircle(padding: const EdgeInsets.symmetric(horizontal: 9, vertical: 3), child: letter)
+                                          : letter,
+                                    ),
+                                  ),
+                                  Expanded(
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.start,
+                                      children: [
+                                        Text(
+                                          o.label,
+                                          style: (big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge)?.copyWith(
+                                            color: chosen ? c.accent : c.ink,
+                                          ),
+                                        ),
+                                        if (chosen || correct)
+                                          Wrap(
+                                            spacing: 12,
+                                            crossAxisAlignment: WrapCrossAlignment.center,
+                                            children: [
+                                              if (chosen)
+                                                Text(l10n.liveYourChoice, style: theme.textTheme.labelLarge?.copyWith(color: c.accent)),
+                                              // Correct is marked with a circled letter, an icon and a label, never by colour alone.
+                                              if (correct)
+                                                Text.rich(
+                                                  TextSpan(
+                                                    children: [
+                                                      WidgetSpan(
+                                                        alignment: PlaceholderAlignment.middle,
+                                                        child: Icon(
+                                                          Icons.check_circle_outline,
+                                                          key: ValueKey('correct-$i'),
+                                                          size: 18,
+                                                          color: c.success,
+                                                        ),
+                                                      ),
+                                                      TextSpan(text: ' ${l10n.liveCorrectAnswer}'),
+                                                    ],
+                                                  ),
+                                                  style: theme.textTheme.labelLarge?.copyWith(color: c.onSuccessContainer),
+                                                ),
+                                            ],
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                  // Grows with the text scale (projector) instead of wrapping.
+                                  Padding(
+                                    padding: const EdgeInsetsDirectional.only(start: 12),
+                                    child: Text(
+                                      l10n.liveVotes(n, pct),
+                                      key: ValueKey('bar-count-$i'),
+                                      textAlign: TextAlign.end,
+                                      softWrap: false,
+                                      style: theme.textTheme.titleMedium?.copyWith(
+                                        fontFamily: null,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: big ? 20 : 15,
+                                      ),
+                                    ),
                                   ),
                                 ],
                               ),
-                            ),
+                              const SizedBox(height: 8),
+                              SizedBox(
+                                height: 4,
+                                child: Stack(
+                                  children: [
+                                    Positioned.fill(child: ColoredBox(color: c.line)),
+                                    Positioned.fill(
+                                      child: FractionallySizedBox(
+                                        alignment: AlignmentDirectional.centerStart,
+                                        widthFactor: answered == 0 ? 0 : (n / answered).clamp(0.0, 1.0),
+                                        child: ColoredBox(color: c.ink),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
                           ),
                         ),
-                        // Grows with the text scale (projector) instead of wrapping.
-                        ConstrainedBox(
-                          constraints: const BoxConstraints(minWidth: 96),
-                          child: Padding(
-                            padding: const EdgeInsetsDirectional.only(start: 12),
-                            child: Text(
-                              l10n.liveVotes(n, pct),
-                              key: ValueKey('bar-count-$i'),
-                              textAlign: TextAlign.end,
-                              softWrap: false,
-                              style: theme.textTheme.titleMedium,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ],
+                      ),
+                    ],
+                  ),
                 ),
               );
             },

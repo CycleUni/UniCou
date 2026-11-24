@@ -732,6 +732,33 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabSettings => '設定';
 
   @override
+  String get tabHubStudent => '紀錄';
+
+  @override
+  String get tabHubStaff => '管理';
+
+  @override
+  String get hubActivityResults => '活動結果';
+
+  @override
+  String get hubMyStats => '我的統計';
+
+  @override
+  String get hubMyAttendance => '我的出席紀錄';
+
+  @override
+  String get hubQuestionBank => '題庫';
+
+  @override
+  String get hubRoster => '成員';
+
+  @override
+  String get hubStats => '統計';
+
+  @override
+  String get hubSettings => '設定';
+
+  @override
   String get backToCourses => '回到我的課程';
 
   @override
@@ -1079,6 +1106,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get attCheckIn => '簽到';
+
+  @override
+  String get attLiveTag => '點名中';
+
+  @override
+  String get attStampChar => '到';
 
   @override
   String attCheckedInAt(String time) {
@@ -1476,6 +1509,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String liveVotes(int n, int pct) {
     return '$n 票 · $pct%';
   }
+
+  @override
+  String get liveCorrectAnswer => '正確答案';
 
   @override
   String get liveYourChoice => '你的選擇';
@@ -3728,6 +3764,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String homeClassStartsIn(int n) {
     return '還有 $n 分鐘';
   }
+
+  @override
+  String homeClassStartsInBig(int n) {
+    return '$n 分鐘後';
+  }
+
+  @override
+  String get homeHeadline => '今天';
 
   @override
   String homeClassEndsIn(int n) {

@@ -7,6 +7,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -93,13 +94,13 @@ class TasPage extends ConsumerWidget {
                   for (final ta in list)
                     ListTile(
                       key: ValueKey('ta-${ta.userId}'),
-                      leading: const CircleAvatar(child: Icon(Icons.badge_outlined)),
+                      leading: const SizedBox(width: 40, child: Icon(Icons.badge_outlined)),
                       title: Text(ta.displayName),
                       subtitle: Text('${ta.email} · ${roleLabel(l10n, roleFromWire(ta.globalRole))}'),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (!ta.activated) Chip(label: Text(l10n.memberNotActivated), visualDensity: VisualDensity.compact),
+                          if (!ta.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
                           IconButton(
                             key: ValueKey('remove-ta-${ta.userId}'),
                             tooltip: l10n.taRemove,

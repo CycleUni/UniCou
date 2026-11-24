@@ -8,6 +8,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../auth/account_page.dart' show roleLabel;
@@ -101,9 +102,9 @@ class _AdminUsersPageState extends ConsumerState<AdminUsersPage> {
   };
 
   List<Widget> _badges(AppLocalizations l10n, AdminUser u) => [
-    if (u.teacherStatus == 'pending') Chip(label: Text(l10n.adminTeacherPending), visualDensity: VisualDensity.compact),
-    if (u.isBanned) Chip(label: Text(l10n.adminBanned), visualDensity: VisualDensity.compact),
-    if (!u.activated) Chip(label: Text(l10n.memberNotActivated), visualDensity: VisualDensity.compact),
+    if (u.teacherStatus == 'pending') PaperTag(l10n.adminTeacherPending),
+    if (u.isBanned) PaperTag(l10n.adminBanned, variant: PaperTagVariant.brick),
+    if (!u.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
   ];
 
   Widget _actionButtons(AppLocalizations l10n, AdminUser u) => Wrap(

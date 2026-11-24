@@ -7,6 +7,7 @@ import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -243,7 +244,7 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                 Row(
                   children: [
                     Expanded(child: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title, style: theme.textTheme.titleLarge)),
-                    Chip(label: Text(attModeLabel(l10n, s.mode))),
+                    PaperTag(attModeLabel(l10n, s.mode)),
                   ],
                 ),
                 const SizedBox(height: 8),
@@ -270,11 +271,11 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                   spacing: 8,
                   runSpacing: 8,
                   children: [
-                    _CountChip(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(theme.colorScheme, 'on_time')),
-                    _CountChip(label: l10n.attLate, value: counts['late'], color: statusColor(theme.colorScheme, 'late')),
+                    _CountChip(label: l10n.attOnTime, value: counts['on_time'], color: statusColor(context, 'on_time')),
+                    _CountChip(label: l10n.attLate, value: counts['late'], color: statusColor(context, 'late')),
                     _CountChip(label: l10n.attAbsent, value: counts['absent'], color: theme.colorScheme.outline),
                     _CountChip(label: l10n.attLeave, value: counts['leave'], color: theme.colorScheme.tertiary),
-                    _CountChip(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor),
+                    _CountChip(label: l10n.gpsOutOfRange, value: counts['out_of_range'], color: suspiciousColor(context)),
                   ],
                 ),
                 if (s.isOpen && _showOnHome != null)

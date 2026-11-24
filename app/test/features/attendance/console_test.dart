@@ -13,6 +13,12 @@ Future<FakeApi> staffApi([Routes extra = const {}, List<Map<String, dynamic>> re
   ...extra,
 });
 
+/// The projected code is one serif digit per underlined cell: read them back in order.
+String shownCode(WidgetTester tester) => tester
+    .widgetList<Text>(find.descendant(of: find.byKey(const ValueKey('projected-code')), matching: find.byType(Text)))
+    .map((t) => t.data)
+    .join();
+
 void main() {
   testWidgets('no open sheet: history and summary entry; start quick → live panel with counts and roster', (tester) async {
     Map<String, dynamic>? created;
@@ -245,7 +251,7 @@ void main() {
     await connectLive(tester, api, attendance: [liveSheet(code: true)]);
     await tester.tap(find.byKey(const ValueKey('show-code')));
     await tester.pumpAndSettle();
-    expect(find.text('120034'), findsOneWidget);
+    expect(shownCode(tester), '120034');
     expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'projector'});
     api.live.last.push(
       'attendance.code',
@@ -254,7 +260,7 @@ void main() {
     );
     await tester.pump();
     await tester.pump();
-    expect(find.text('998877'), findsOneWidget);
+    expect(shownCode(tester), '998877');
     await tester.pumpWidget(const SizedBox());
   });
 

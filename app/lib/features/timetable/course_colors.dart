@@ -1,18 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
-/// Seeds for course colours; a course keeps its colour wherever it appears (timetable blocks, lists).
-const _seeds = [
-  Color(0xFF1E88E5),
-  Color(0xFF43A047),
-  Color(0xFFF4511E),
-  Color(0xFF8E24AA),
-  Color(0xFF00897B),
-  Color(0xFFFFB300),
-  Color(0xFFD81B60),
-  Color(0xFF5E35B1),
-  Color(0xFF6D4C41),
-  Color(0xFF00ACC1),
-];
+import '../../core/theme/tokens.dart';
 
 final _cache = <(int, Brightness), ColorScheme>{};
 
@@ -22,14 +10,35 @@ int courseColorIndex(String courseId) {
   for (final c in courseId.codeUnits) {
     h = (h * 31 + c) & 0x7fffffff;
   }
-  return h % _seeds.length;
+  return h % courseHues.length;
 }
 
-/// The whole colour scheme of a course in the current brightness (for filled course-coloured surfaces).
+/// Book-spine pigment of a course (spine / spineDark / tint / tintDark).
+CourseHue courseHue(String courseId) => courseHues[courseColorIndex(courseId)];
+
+/// Compatibility scheme for a course: `primary` is the spine colour, `primaryContainer` the quiet tint.
+/// Prefer [courseHue] in new code.
 ColorScheme courseScheme(BuildContext context, String courseId) {
   final brightness = Theme.of(context).brightness;
   final i = courseColorIndex(courseId);
-  return _cache.putIfAbsent((i, brightness), () => ColorScheme.fromSeed(seedColor: _seeds[i], brightness: brightness));
+  return _cache.putIfAbsent((i, brightness), () {
+    final dark = brightness == Brightness.dark;
+    final h = courseHues[i];
+    final p = dark ? AppTokens.dark : AppTokens.light;
+    return ColorScheme(
+      brightness: brightness,
+      primary: h.spineOf(brightness),
+      onPrimary: dark ? p.paper : Colors.white,
+      primaryContainer: h.tintOf(brightness),
+      onPrimaryContainer: p.ink,
+      secondary: p.inkSoft,
+      onSecondary: p.card,
+      error: Colors.red,
+      onError: Colors.white,
+      surface: p.card,
+      onSurface: p.ink,
+    );
+  });
 }
 
 /// Container / on-container colours of a course in the current brightness.

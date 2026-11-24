@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -101,8 +102,8 @@ class _ReviewBody extends StatelessWidget {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Chip(label: Text(actKindLabel(l10n, a))),
-                if (a.anonymous) Chip(label: Text(l10n.actAnonymousShort)),
+                PaperTag(actKindLabel(l10n, a)),
+                if (a.anonymous) PaperTag(l10n.actAnonymousShort),
                 if (r.currentRunNo > 1)
                   DropdownButton<int>(
                     key: const ValueKey('review-run'),

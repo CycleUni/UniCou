@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -337,7 +338,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                 Icon(
                   manual ? (r.graded ? Icons.check_circle : Icons.pending_outlined) : Icons.auto_awesome_outlined,
                   size: 18,
-                  color: r.graded ? Colors.green.shade600 : theme.colorScheme.outline,
+                  color: r.graded ? context.appColors.success : theme.colorScheme.outline,
                 ),
                 const SizedBox(width: 8),
                 Expanded(child: Text(title, style: theme.textTheme.titleSmall)),

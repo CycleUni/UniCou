@@ -7,9 +7,12 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -468,7 +471,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
               mine!.isCorrect! ? l10n.liveCorrect : l10n.liveWrong,
               key: ValueKey(_k(index, mine.isCorrect! ? 'answer-correct' : 'answer-wrong')),
               textAlign: TextAlign.center,
-              style: theme.textTheme.titleLarge?.copyWith(color: mine.isCorrect! ? Colors.green.shade700 : theme.colorScheme.error),
+              style: theme.textTheme.titleLarge?.copyWith(color: mine.isCorrect! ? context.appColors.success : context.appColors.danger),
             ),
           ),
       ],
@@ -540,19 +543,11 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Chip(label: Text(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type))),
+                  PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
                   if (anonymous)
-                    Chip(
-                      key: const ValueKey('anonymous-notice'),
-                      avatar: const Icon(Icons.visibility_off_outlined, size: 18),
-                      label: Text(l10n.liveAnonymousNotice),
-                    ),
+                    PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: Icons.visibility_off_outlined),
                   if (group && myGroup != null)
-                    Chip(
-                      key: const ValueKey('my-group'),
-                      avatar: const Icon(Icons.groups_outlined, size: 18),
-                      label: Text(l10n.liveMyGroup(myGroup.name)),
-                    ),
+                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: Icons.groups_outlined),
                   if (open && endsAt != null)
                     Countdown(
                       key: ValueKey('cd-$endsAt'),
@@ -670,18 +665,27 @@ class _OptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final theme = Theme.of(context);
+    final colors = context.appColors;
+    final lw = context.ruleWidth;
     final correct = showCorrect && option.isCorrect == true;
-    return Card(
-      margin: const EdgeInsets.symmetric(vertical: 4),
-      color: selected ? scheme.primaryContainer : null,
+    final tone = selected ? colors.accent : colors.ink;
+    // A ruled row (no card): a line above, a 3px accent line and accent text when selected.
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: colors.line, width: lw),
+          left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
+        ),
+      ),
       child: ListTile(
         onTap: onTap,
+        textColor: tone,
         leading: Icon(
           multi
               ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
               : (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-          color: selected ? scheme.primary : null,
+          color: selected ? colors.accent : null,
         ),
         title: option.mediaFileId == null
             ? Text('$letter. ${option.label}')
@@ -692,7 +696,20 @@ class _OptionTile extends StatelessWidget {
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],
               ),
-        trailing: correct ? Icon(Icons.check_circle, color: Colors.green.shade600) : null,
+        // Correct is marked with an icon and a label, never by colour alone.
+        trailing: correct
+            ? Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(Icons.check_circle, color: colors.success),
+                  const SizedBox(width: 4),
+                  Text(
+                    AppLocalizations.of(context).liveCorrectAnswer,
+                    style: theme.textTheme.labelLarge?.copyWith(color: colors.onSuccessContainer),
+                  ),
+                ],
+              )
+            : null,
       ),
     );
   }
@@ -719,22 +736,23 @@ class _CheckInPrompt extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final c = context.appColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
       child: Card(
         key: const ValueKey('check-in-prompt'),
         margin: EdgeInsets.zero,
-        color: scheme.secondaryContainer,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(AppRadius.card),
+          side: BorderSide(color: c.brick, width: context.ruleWidth),
+        ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           child: Row(
             children: [
-              Icon(Icons.how_to_reg_outlined, color: scheme.onSecondaryContainer),
+              Icon(Icons.how_to_reg_outlined, color: c.brick),
               const SizedBox(width: 12),
-              Expanded(
-                child: Text(l10n.liveCheckInPrompt, style: TextStyle(color: scheme.onSecondaryContainer)),
-              ),
+              Expanded(child: Text(l10n.liveCheckInPrompt)),
               const SizedBox(width: 8),
               FilledButton(
                 key: const ValueKey('go-check-in'),

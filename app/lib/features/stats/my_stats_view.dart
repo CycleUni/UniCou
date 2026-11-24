@@ -47,35 +47,45 @@ class _Body extends StatelessWidget {
       children: [
         Text(l10n.myStats, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 12,
-          runSpacing: 12,
-          children: [
-            _RateCard(
-              key: const ValueKey('my-stats-attendance'),
-              label: l10n.statsAttendanceRate,
-              rate: s.attendanceRate,
-              detail: [
-                l10n.myStatsAttendedOf(s.closedSessions, s.onTime + s.late),
-                '${l10n.attOnTime} ${s.onTime} · ${l10n.attLate} ${s.late} · ${l10n.attAbsent} ${s.absent} · ${l10n.attLeave} ${s.leave}',
+        LayoutBuilder(
+          builder: (context, box) {
+            // Cards share the row: as many 260dp+ columns as fit, stretched to fill (one full-width column on phones).
+            final cols = ((box.maxWidth + 12) / (260 + 12)).floor().clamp(1, 3);
+            final cardWidth = (box.maxWidth - 12 * (cols - 1)) / cols;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _RateCard(
+                  width: cardWidth,
+                  key: const ValueKey('my-stats-attendance'),
+                  label: l10n.statsAttendanceRate,
+                  rate: s.attendanceRate,
+                  detail: [
+                    l10n.myStatsAttendedOf(s.closedSessions, s.onTime + s.late),
+                    '${l10n.attOnTime} ${s.onTime} · ${l10n.attLate} ${s.late} · ${l10n.attAbsent} ${s.absent} · ${l10n.attLeave} ${s.leave}',
+                  ],
+                  color: statusColor(context, 'on_time'),
+                ),
+                _RateCard(
+                  width: cardWidth,
+                  key: const ValueKey('my-stats-answer'),
+                  label: l10n.statsAnswerRate,
+                  rate: s.answerRate,
+                  detail: [l10n.myStatsAnsweredOf(s.answered, s.totalItems)],
+                  color: theme.colorScheme.primary,
+                ),
+                _RateCard(
+                  width: cardWidth,
+                  key: const ValueKey('my-stats-correct'),
+                  label: l10n.statsCorrectRate,
+                  rate: s.correctRate,
+                  detail: [l10n.myStatsCorrectOf(s.correct)],
+                  color: theme.colorScheme.tertiary,
+                ),
               ],
-              color: statusColor(theme.colorScheme, 'on_time'),
-            ),
-            _RateCard(
-              key: const ValueKey('my-stats-answer'),
-              label: l10n.statsAnswerRate,
-              rate: s.answerRate,
-              detail: [l10n.myStatsAnsweredOf(s.answered, s.totalItems)],
-              color: theme.colorScheme.primary,
-            ),
-            _RateCard(
-              key: const ValueKey('my-stats-correct'),
-              label: l10n.statsCorrectRate,
-              rate: s.correctRate,
-              detail: [l10n.myStatsCorrectOf(s.correct)],
-              color: theme.colorScheme.tertiary,
-            ),
-          ],
+            );
+          },
         ),
         if (s.folders.isNotEmpty) ...[
           const SizedBox(height: 16),
@@ -101,7 +111,8 @@ class _Body extends StatelessWidget {
 }
 
 class _RateCard extends StatelessWidget {
-  const _RateCard({super.key, required this.label, required this.rate, required this.detail, required this.color});
+  const _RateCard({super.key, required this.width, required this.label, required this.rate, required this.detail, required this.color});
+  final double width;
   final String label;
   final double? rate;
   final List<String> detail;
@@ -111,7 +122,7 @@ class _RateCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     return SizedBox(
-      width: 260,
+      width: width,
       child: Card(
         margin: EdgeInsets.zero,
         child: Padding(

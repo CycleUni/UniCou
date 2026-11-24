@@ -7,6 +7,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -306,7 +307,7 @@ class _FlipCard extends StatelessWidget {
       decoration: BoxDecoration(
         color: faceUp ? scheme.primaryContainer : scheme.primary,
         borderRadius: BorderRadius.circular(16),
-        boxShadow: const [BoxShadow(blurRadius: 6, color: Color(0x33000000), offset: Offset(0, 2))],
+        border: Border.all(color: context.appColors.line),
       ),
       child: faceUp
           // The front is mirrored back so its text reads normally.

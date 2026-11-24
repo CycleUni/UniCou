@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import 'attendance_labels.dart';
@@ -14,11 +16,13 @@ import 'attendance_models.dart';
 import 'attendance_repository.dart';
 
 /// Pin colour by `gps_flag` (orange = suspected out of range, SDD §16.10).
-Color gpsFlagColor(ColorScheme c, String flag) => switch (flag) {
-  'out_of_range' => suspiciousColor,
-  'low_accuracy' => Colors.deepPurple.shade400,
-  'confirmed' => c.primary,
-  _ => Colors.green.shade600,
+Color gpsFlagColor(BuildContext context, String flag) => gpsFlagColorOf(Theme.of(context).colorScheme, context.appColors, flag);
+
+Color gpsFlagColorOf(ColorScheme scheme, AppColors c, String flag) => switch (flag) {
+  'out_of_range' => c.caution,
+  'low_accuracy' => c.info,
+  'confirmed' => scheme.primary,
+  _ => c.success,
 };
 
 /// Metres east / north of the centre (equirectangular; exact enough within a few km).
@@ -202,7 +206,7 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
               Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  CircleAvatar(radius: 6, backgroundColor: gpsFlagColor(theme.colorScheme, f)),
+                  CircleAvatar(radius: 6, backgroundColor: gpsFlagColor(context, f)),
                   const SizedBox(width: 4),
                   Text(gpsFlagLabel(l10n, f) ?? l10n.gpsMapInside, style: theme.textTheme.bodySmall),
                 ],
@@ -219,7 +223,7 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
           ListTile(
             key: ValueKey('pin-${p.userId}'),
             contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(radius: 8, backgroundColor: gpsFlagColor(theme.colorScheme, p.gpsFlag)),
+            leading: CircleAvatar(radius: 8, backgroundColor: gpsFlagColor(context, p.gpsFlag)),
             title: Text([?p.studentNo, p.displayName].join(' ')),
             subtitle: Text(
               [
@@ -227,13 +231,9 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
                 if (p.accuracyM != null) l10n.gpsMapAccuracy(p.accuracyM!.round()),
                 ?gpsFlagLabel(l10n, p.gpsFlag),
               ].join(' · '),
-              style: p.suspicious ? const TextStyle(color: suspiciousColor) : null,
+              style: p.suspicious ? TextStyle(color: suspiciousColor(context)) : null,
             ),
-            trailing: Chip(
-              label: Text(attStatusLabel(l10n, p.status)),
-              side: BorderSide(color: statusColor(theme.colorScheme, p.status)),
-              visualDensity: VisualDensity.compact,
-            ),
+            trailing: PaperTag(attStatusLabel(l10n, p.status), variant: statusTagVariant(p.status)),
             onTap: () => _open(p),
           ),
       ],
@@ -287,7 +287,7 @@ class GpsPlot extends StatelessWidget {
             },
             child: CustomPaint(
               size: box.biggest,
-              painter: _GpsPainter(geo: geo, pins: pins, scheme: scheme),
+              painter: _GpsPainter(geo: geo, pins: pins, scheme: scheme, colors: context.appColors),
             ),
           ),
         );
@@ -297,10 +297,11 @@ class GpsPlot extends StatelessWidget {
 }
 
 class _GpsPainter extends CustomPainter {
-  _GpsPainter({required this.geo, required this.pins, required this.scheme});
+  _GpsPainter({required this.geo, required this.pins, required this.scheme, required this.colors});
   final GpsPlotGeometry geo;
   final List<LocationPin> pins;
   final ColorScheme scheme;
+  final AppColors colors;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -343,7 +344,7 @@ class _GpsPainter extends CustomPainter {
     for (var i = 0; i < pins.length; i++) {
       final p = pins[i];
       final pos = geo.toPixel(geo.offsets[i]);
-      final color = gpsFlagColor(scheme, p.gpsFlag);
+      final color = gpsFlagColorOf(scheme, colors, p.gpsFlag);
       final acc = (p.accuracyM ?? 0) * geo.scale;
       if (!pos.clamped && acc > 6 && acc < half) {
         canvas.drawCircle(pos.at, acc, Paint()..color = color.withValues(alpha: 0.12));
@@ -372,7 +373,7 @@ class _GpsPainter extends CustomPainter {
   }
 
   @override
-  bool shouldRepaint(_GpsPainter old) => old.pins != pins || old.geo.size != geo.size || old.scheme != scheme;
+  bool shouldRepaint(_GpsPainter old) => old.pins != pins || old.geo.size != geo.size || old.scheme != scheme || old.colors != colors;
 }
 
 enum _PinAction { confirm, absent }
@@ -405,7 +406,7 @@ class _PinSheet extends StatelessWidget {
                 if (p.accuracyM != null) l10n.gpsMapAccuracy(p.accuracyM!.round()),
               ].join(' · '),
             ),
-            if (flag != null) Text(flag, style: TextStyle(color: gpsFlagColor(theme.colorScheme, p.gpsFlag))),
+            if (flag != null) Text(flag, style: TextStyle(color: gpsFlagColor(context, p.gpsFlag))),
             const SizedBox(height: 12),
             Wrap(
               spacing: 8,

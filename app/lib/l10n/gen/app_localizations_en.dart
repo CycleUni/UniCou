@@ -732,6 +732,33 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabSettings => 'Settings';
 
   @override
+  String get tabHubStudent => 'Records';
+
+  @override
+  String get tabHubStaff => 'Manage';
+
+  @override
+  String get hubActivityResults => 'Activity results';
+
+  @override
+  String get hubMyStats => 'My stats';
+
+  @override
+  String get hubMyAttendance => 'My attendance';
+
+  @override
+  String get hubQuestionBank => 'Question bank';
+
+  @override
+  String get hubRoster => 'Roster';
+
+  @override
+  String get hubStats => 'Stats';
+
+  @override
+  String get hubSettings => 'Settings';
+
+  @override
   String get backToCourses => 'Back to my courses';
 
   @override
@@ -1080,6 +1107,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get attCheckIn => 'Check in';
+
+  @override
+  String get attLiveTag => 'Roll call';
+
+  @override
+  String get attStampChar => 'IN';
 
   @override
   String attCheckedInAt(String time) {
@@ -1478,6 +1511,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String liveVotes(int n, int pct) {
     return '$n · $pct%';
   }
+
+  @override
+  String get liveCorrectAnswer => 'Correct answer';
 
   @override
   String get liveYourChoice => 'Your choice';
@@ -2347,7 +2383,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseHiddenFromStudents => 'Hidden from students';
 
   @override
-  String get tabAnnouncements => 'Announcements';
+  String get tabAnnouncements => 'Notices';
 
   @override
   String get annTitle => 'Announcement';
@@ -3740,6 +3776,14 @@ class AppLocalizationsEn extends AppLocalizations {
   String homeClassStartsIn(int n) {
     return 'In $n min';
   }
+
+  @override
+  String homeClassStartsInBig(int n) {
+    return 'in $n min';
+  }
+
+  @override
+  String get homeHeadline => 'Today';
 
   @override
   String homeClassEndsIn(int n) {

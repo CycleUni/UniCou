@@ -3,9 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
-import 'core/layout/theme.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
+import 'core/theme/app_theme.dart';
 import 'l10n/gen/app_localizations.dart';
 
 /// Root widget: router, themes, zh_TW / en localisation (user choice or device language).

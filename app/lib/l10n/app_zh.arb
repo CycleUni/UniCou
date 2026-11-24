@@ -262,6 +262,15 @@
   "tabRoster": "名單",
   "tabStats": "統計",
   "tabSettings": "設定",
+  "tabHubStudent": "紀錄",
+  "tabHubStaff": "管理",
+  "hubActivityResults": "活動結果",
+  "hubMyStats": "我的統計",
+  "hubMyAttendance": "我的出席紀錄",
+  "hubQuestionBank": "題庫",
+  "hubRoster": "成員",
+  "hubStats": "統計",
+  "hubSettings": "設定",
   "backToCourses": "回到我的課程",
   "staffOnly": "只有教師與助教可以使用這個頁面",
   "@folderDeleteConfirm": {
@@ -456,6 +465,8 @@
   "offlineNotice": "目前離線，連線後才能簽到",
   "attLocating": "取得位置中…",
   "attCheckIn": "簽到",
+  "attLiveTag": "點名中",
+  "attStampChar": "到",
   "attCheckedInAt": "簽到時間 {time}（伺服器時間）",
   "attSubmittedTeacherWillCheck": "已送出，教師將確認你的位置",
   "attDelete": "刪除點名單",
@@ -659,6 +670,7 @@
   "liveNoResponses": "還沒有人作答",
   "liveAnonymousRespondent": "匿名",
   "liveVotes": "{n} 票 · {pct}%",
+  "liveCorrectAnswer": "正確答案",
   "liveYourChoice": "你的選擇",
   "liveCheckInPrompt": "點名進行中，你還沒簽到",
   "liveGoCheckIn": "前往簽到",
@@ -2342,6 +2354,15 @@
       }
     }
   },
+  "homeClassStartsInBig": "{n} 分鐘後",
+  "@homeClassStartsInBig": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "homeHeadline": "今天",
   "homeClassEndsIn": "還剩 {n} 分鐘",
   "@homeClassEndsIn": {
     "placeholders": {

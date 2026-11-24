@@ -3,10 +3,9 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
-
-/// Corner radius of every home card.
-const homeRadius = 16.0;
+import '../../shared/paper/paper.dart';
 
 /// Space between home sections.
 const homeSectionGap = 24.0;
@@ -41,10 +40,13 @@ class HomeFrame extends StatelessWidget {
   }
 }
 
-/// Section title (titleMedium) with an optional count and trailing actions.
+/// Section title: serif heading with the short accent underline ([SectionHeading]), an optional count
+/// (muted, tabular) and trailing actions on the right.
 class HomeSectionHeader extends StatelessWidget {
-  const HomeSectionHeader({super.key, required this.icon, required this.title, this.count, this.trailing = const []});
-  final IconData icon;
+  const HomeSectionHeader({super.key, this.icon, required this.title, this.count, this.trailing = const []});
+
+  /// Kept for call-site compatibility; the paper style has no icon in section titles.
+  final IconData? icon;
   final String title;
   final int? count;
   final List<Widget> trailing;
@@ -53,98 +55,38 @@ class HomeSectionHeader extends StatelessWidget {
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
     final l10n = AppLocalizations.of(context);
-    return Padding(
-      padding: EdgeInsets.only(bottom: trailing.isEmpty ? 12 : 4),
-      child: ConstrainedBox(
-        constraints: const BoxConstraints(minHeight: 32),
-        child: Row(
-          children: [
-            Icon(icon, size: 20, color: theme.colorScheme.primary),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Row(
-                children: [
-                  Flexible(
-                    child: Semantics(
-                      header: true,
-                      child: Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w600)),
-                    ),
-                  ),
-                  if (count != null) ...[
-                    const SizedBox(width: 8),
-                    Semantics(
-                      label: l10n.homeSectionCount(count!),
-                      excludeSemantics: true,
-                      child: HomePill(
-                        text: '$count',
-                        background: theme.colorScheme.secondaryContainer,
-                        foreground: theme.colorScheme.onSecondaryContainer,
-                      ),
-                    ),
-                  ],
-                ],
-              ),
-            ),
-            ...trailing,
-          ],
-        ),
-      ),
-    );
+    final action = (count == null && trailing.isEmpty)
+        ? null
+        : Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (count != null)
+                Semantics(
+                  label: l10n.homeSectionCount(count!),
+                  excludeSemantics: true,
+                  child: Text('$count', style: theme.textTheme.labelLarge?.copyWith(color: context.appColors.muted)),
+                ),
+              ...trailing,
+            ],
+          );
+    return SectionHeading(title, action: action, padding: const EdgeInsets.only(bottom: 10));
   }
 }
 
-/// Small rounded label (counts, 上課中 / 下一堂, unread totals).
-class HomePill extends StatelessWidget {
-  const HomePill({super.key, required this.text, required this.background, required this.foreground, this.icon});
-  final String text;
-  final Color background;
-  final Color foreground;
-  final IconData? icon;
-
-  @override
-  Widget build(BuildContext context) => Container(
-    padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-    decoration: BoxDecoration(color: background, borderRadius: BorderRadius.circular(999)),
-    child: Row(
-      mainAxisSize: MainAxisSize.min,
-      children: [
-        if (icon != null) ...[Icon(icon, size: 14, color: foreground), const SizedBox(width: 4)],
-        Flexible(
-          child: Text(
-            text,
-            maxLines: 1,
-            overflow: TextOverflow.ellipsis,
-            style: Theme.of(context).textTheme.labelMedium?.copyWith(color: foreground, fontWeight: FontWeight.w600),
-          ),
-        ),
-      ],
-    ),
-  );
-}
-
-/// A rounded surface holding list rows separated by inset dividers.
+/// List rows between 1px rules (no card, no fill): a line above, between and below every row.
 class HomeListCard extends StatelessWidget {
   const HomeListCard({super.key, required this.children});
   final List<Widget> children;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    return Material(
-      color: scheme.surfaceContainerLow,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(homeRadius)),
-      clipBehavior: Clip.antiAlias,
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          for (var i = 0; i < children.length; i++) ...[
-            if (i > 0) Divider(height: 1, indent: 16, endIndent: 16, color: scheme.outlineVariant.withValues(alpha: 0.6)),
-            children[i],
-          ],
-        ],
-      ),
-    );
-  }
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      const RuleDivider(strong: true),
+      for (var i = 0; i < children.length; i++) ...[if (i > 0) const RuleDivider(), children[i]],
+      const RuleDivider(),
+    ],
+  );
 }
 
 /// Shown instead of every section when nothing is open, due, new or scheduled today.
@@ -155,66 +97,24 @@ class HomeAllClear extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final scheme = theme.colorScheme;
+    final c = context.appColors;
     final l10n = AppLocalizations.of(context);
-    Widget bubble(double size, Color bg, Color fg, IconData icon, double iconSize) => Container(
-      width: size,
-      height: size,
-      decoration: BoxDecoration(color: bg, shape: BoxShape.circle),
-      child: Icon(icon, size: iconSize, color: fg),
-    );
     return Padding(
       key: const ValueKey('home-all-clear'),
-      padding: const EdgeInsets.symmetric(vertical: 32),
+      padding: const EdgeInsets.symmetric(vertical: 24),
       child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          ExcludeSemantics(
-            child: SizedBox(
-              width: 168,
-              height: 136,
-              child: Stack(
-                children: [
-                  Center(child: bubble(112, scheme.primaryContainer, scheme.onPrimaryContainer, Icons.wb_sunny_outlined, 56)),
-                  Positioned(
-                    right: 8,
-                    top: 4,
-                    child: bubble(44, scheme.tertiaryContainer, scheme.onTertiaryContainer, Icons.check_rounded, 24),
-                  ),
-                  Positioned(
-                    left: 8,
-                    bottom: 6,
-                    child: bubble(40, scheme.secondaryContainer, scheme.onSecondaryContainer, Icons.menu_book_outlined, 20),
-                  ),
-                  Positioned(
-                    left: 28,
-                    top: 14,
-                    child: Container(
-                      width: 12,
-                      height: 12,
-                      decoration: BoxDecoration(color: scheme.tertiary.withValues(alpha: 0.5), shape: BoxShape.circle),
-                    ),
-                  ),
-                ],
-              ),
-            ),
-          ),
-          const SizedBox(height: 24),
-          Text(
-            l10n.homeAllClearTitle,
-            textAlign: TextAlign.center,
-            style: theme.textTheme.headlineSmall?.copyWith(fontWeight: FontWeight.w600),
-          ),
+          const RuleDivider(strong: true),
+          const SizedBox(height: 20),
+          Text(l10n.homeAllClearTitle, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
           ConstrainedBox(
             constraints: const BoxConstraints(maxWidth: 360),
-            child: Text(
-              l10n.homeAllClearBody,
-              textAlign: TextAlign.center,
-              style: theme.textTheme.bodyLarge?.copyWith(color: scheme.onSurfaceVariant),
-            ),
+            child: Text(l10n.homeAllClearBody, style: theme.textTheme.bodyLarge?.copyWith(color: c.inkSoft)),
           ),
-          const SizedBox(height: 24),
-          FilledButton.tonalIcon(
+          const SizedBox(height: 20),
+          OutlinedButton.icon(
             onPressed: onOpenTimetable,
             icon: const Icon(Icons.calendar_view_week_outlined),
             label: Text(l10n.homeOpenTimetable),
@@ -231,14 +131,14 @@ class HomeSkeleton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    Widget block({double? width, double height = 16, double radius = 8}) => Align(
+    final c = context.appColors;
+    Widget block({double? width, double height = 16, double radius = 2}) => Align(
       alignment: AlignmentDirectional.centerStart,
       widthFactor: width == null ? null : 1,
       child: Container(
         width: width ?? double.infinity,
         height: height,
-        decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(radius)),
+        decoration: BoxDecoration(color: c.line, borderRadius: BorderRadius.circular(radius)),
       ),
     );
     Widget title() => Padding(padding: const EdgeInsets.only(bottom: 12), child: block(width: 120, height: 20));
@@ -248,19 +148,12 @@ class HomeSkeleton extends StatelessWidget {
         children: [
           block(width: 48, height: 32),
           const SizedBox(width: 24),
-          Expanded(child: block(height: 64, radius: homeRadius)),
+          Expanded(child: block(height: 64, radius: 2)),
         ],
       ),
     );
-    final left = [
-      title(),
-      block(height: 132, radius: homeRadius),
-      const SizedBox(height: homeSectionGap),
-      title(),
-      timelineRow(),
-      timelineRow(),
-    ];
-    final right = [title(), block(height: 168, radius: homeRadius)];
+    final left = [title(), block(height: 132, radius: 2), const SizedBox(height: homeSectionGap), title(), timelineRow(), timelineRow()];
+    final right = [title(), block(height: 168, radius: 2)];
     final header = [
       block(width: 96, height: 14),
       const SizedBox(height: 10),

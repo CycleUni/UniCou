@@ -6,6 +6,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
@@ -131,7 +132,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       final m = seats[i];
       return ListTile(
         key: ValueKey('seat-${m.userId}'),
-        leading: CircleAvatar(child: Text(m.seatNo?.toString() ?? '–')),
+        leading: SeatNo(m.seatNo),
         title: Text(m.displayName),
         subtitle: m.studentNo == null ? null : Text(m.studentNo!),
         trailing: trailing,
@@ -312,13 +313,13 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                           ),
                     itemBuilder: (context, m) => ListTile(
                       key: ValueKey('member-${m.userId}'),
-                      leading: CircleAvatar(child: Text(m.seatNo?.toString() ?? '–')),
+                      leading: SeatNo(m.seatNo),
                       title: Text(m.displayName),
                       subtitle: Text([if (m.studentNo != null) m.studentNo!, m.email].join(' · ')),
                       trailing: Row(
                         mainAxisSize: MainAxisSize.min,
                         children: [
-                          if (!m.activated) Chip(label: Text(l10n.memberNotActivated), visualDensity: VisualDensity.compact),
+                          if (!m.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
                           if (m.courseRole == 'student')
                             IconButton(
                               tooltip: l10n.memberRemove,

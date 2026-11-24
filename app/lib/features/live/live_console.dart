@@ -9,9 +9,11 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -685,10 +687,14 @@ class _Header extends StatelessWidget {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(activity.title, style: theme.textTheme.titleLarge),
-        Chip(key: const ValueKey('live-phase'), label: Text(actStatusLabel(l10n, phase))),
-        if (activity.anonymous) Chip(label: Text(l10n.actAnonymousShort)),
+        PaperTag(
+          actStatusLabel(l10n, phase),
+          key: const ValueKey('live-phase'),
+          variant: phase == 'open' ? PaperTagVariant.brick : PaperTagVariant.normal,
+        ),
+        if (activity.anonymous) PaperTag(l10n.actAnonymousShort),
         if (activity.isSet || activity.isQuick || activity.isGroup || activity.isExam)
-          Chip(key: const ValueKey('live-kind'), label: Text(actKindLabel(l10n, activity))),
+          PaperTag(actKindLabel(l10n, activity), key: const ValueKey('live-kind')),
         if (phase == 'open')
           endsAt == null
               ? Text(l10n.actNoLimit, key: const ValueKey('no-limit'))
@@ -744,7 +750,7 @@ class _QuestionPanel extends StatelessWidget {
           ListTile(
             dense: true,
             contentPadding: EdgeInsets.zero,
-            leading: CircleAvatar(radius: 14, child: Text(optionLetter(i))),
+            leading: SizedBox(width: 28, child: Text(optionLetter(i), style: Theme.of(context).textTheme.titleMedium)),
             title: it.options[i].mediaFileId == null
                 ? Text(it.options[i].label)
                 : Row(
@@ -754,7 +760,7 @@ class _QuestionPanel extends StatelessWidget {
                       MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
                     ],
                   ),
-            trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: Colors.green.shade600) : null,
+            trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: context.appColors.success) : null,
           ),
       ],
     );
@@ -827,7 +833,7 @@ class _ResponsesPanel extends StatelessWidget {
       key: ValueKey('resp-${r.id}'),
       dense: true,
       leading: switch (r.isCorrect) {
-        true => Icon(Icons.check_circle, color: Colors.green.shade600),
+        true => Icon(Icons.check_circle, color: context.appColors.success),
         false => Icon(Icons.cancel, color: Theme.of(context).colorScheme.error),
         null => Icon(r.answer.isImage ? Icons.image_outlined : Icons.chat_bubble_outline),
       },

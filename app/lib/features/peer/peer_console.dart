@@ -9,6 +9,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -166,9 +167,13 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         Text(a.title, style: theme.textTheme.titleLarge),
-        Chip(key: const ValueKey('live-phase'), label: Text(actStatusLabel(l10n, phase))),
-        Chip(key: const ValueKey('peer-mode-chip'), avatar: Icon(actTypeIcon('peer'), size: 18), label: Text(peerModeLabel(l10n, mode))),
-        if (a.anonymous) Chip(label: Text(l10n.actAnonymousShort)),
+        PaperTag(
+          actStatusLabel(l10n, phase),
+          key: const ValueKey('live-phase'),
+          variant: phase == 'open' ? PaperTagVariant.brick : PaperTagVariant.normal,
+        ),
+        PaperTag(peerModeLabel(l10n, mode), key: const ValueKey('peer-mode-chip'), icon: actTypeIcon('peer')),
+        if (a.anonymous) PaperTag(l10n.actAnonymousShort),
         if (open)
           endsAt == null
               ? Text(l10n.actNoLimit, key: const ValueKey('no-limit'))

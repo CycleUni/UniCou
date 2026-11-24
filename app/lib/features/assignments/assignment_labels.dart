@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import 'assignment_models.dart';
 
@@ -25,17 +26,11 @@ class HwStatusChip extends StatelessWidget {
   final String status;
 
   @override
-  Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
-    final (bg, fg) = switch (status) {
-      'published' => (scheme.primaryContainer, scheme.onPrimaryContainer),
-      'draft' => (scheme.surfaceContainerHighest, scheme.onSurfaceVariant),
-      _ => (scheme.errorContainer, scheme.onErrorContainer),
-    };
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
-      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(12)),
-      child: Text(hwStatusLabel(AppLocalizations.of(context), status), style: TextStyle(color: fg, fontSize: 12)),
-    );
-  }
+  Widget build(BuildContext context) => PaperTag(
+    hwStatusLabel(AppLocalizations.of(context), status),
+    variant: switch (status) {
+      'published' => PaperTagVariant.normal,
+      _ => PaperTagVariant.muted,
+    },
+  );
 }

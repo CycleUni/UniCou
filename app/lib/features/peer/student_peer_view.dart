@@ -10,6 +10,7 @@ import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../activities/activities_repository.dart';
@@ -351,19 +352,11 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Chip(key: const ValueKey('peer-mode-chip'), label: Text(peerModeLabel(l10n, mode))),
+                  PaperTag(peerModeLabel(l10n, mode), key: const ValueKey('peer-mode-chip')),
                   if (myGroup != null)
-                    Chip(
-                      key: const ValueKey('my-group'),
-                      avatar: const Icon(Icons.groups_outlined, size: 18),
-                      label: Text(l10n.liveMyGroup(myGroup.name)),
-                    ),
+                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: Icons.groups_outlined),
                   if (anonymous)
-                    Chip(
-                      key: const ValueKey('anonymous-notice'),
-                      avatar: const Icon(Icons.visibility_off_outlined, size: 18),
-                      label: Text(l10n.peerAnonymousNotice),
-                    ),
+                    PaperTag(l10n.peerAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: Icons.visibility_off_outlined),
                   if (open && endsAt != null)
                     Countdown(
                       key: ValueKey('cd-$endsAt'),

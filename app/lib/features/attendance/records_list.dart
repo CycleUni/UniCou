@@ -6,6 +6,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'attendance_labels.dart';
@@ -113,7 +114,6 @@ class RecordsListState extends ConsumerState<RecordsList> {
       if (_loadError != null) return ErrorView(error: _loadError!, onRetry: reload, describe: ErrorCodeMapper.describe);
       return const SkeletonList(count: 6, itemHeight: 56);
     }
-    final scheme = Theme.of(context).colorScheme;
     return Column(
       children: [
         if (_actionError != null)
@@ -132,8 +132,8 @@ class RecordsListState extends ConsumerState<RecordsList> {
                 final flag = gpsFlagLabel(l10n, r.gpsFlag);
                 return ListTile(
                   key: ValueKey('record-${r.userId}'),
-                  tileColor: r.suspicious ? suspiciousColor.withValues(alpha: 0.12) : null,
-                  leading: CircleAvatar(child: Text(r.seatNo?.toString() ?? '–')),
+                  tileColor: r.suspicious ? suspiciousColor(context).withValues(alpha: 0.12) : null,
+                  leading: SeatNo(r.seatNo),
                   title: Text(r.displayName),
                   subtitle: Text(
                     [
@@ -142,13 +142,9 @@ class RecordsListState extends ConsumerState<RecordsList> {
                       if (r.leaveType != null) r.leaveType!,
                       if (flag != null) r.distanceM == null ? flag : '$flag (${r.distanceM} m)',
                     ].join(' · '),
-                    style: r.suspicious ? const TextStyle(color: suspiciousColor) : null,
+                    style: r.suspicious ? TextStyle(color: suspiciousColor(context)) : null,
                   ),
-                  trailing: Chip(
-                    label: Text(attStatusLabel(l10n, r.status)),
-                    side: BorderSide(color: statusColor(scheme, r.status)),
-                    visualDensity: VisualDensity.compact,
-                  ),
+                  trailing: PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
                   onTap: () => _override(r),
                 );
               },

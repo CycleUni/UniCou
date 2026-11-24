@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'attendance_repository.dart';
 
@@ -23,6 +25,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   String? _code;
   int _expiresAt = 0;
   Timer? _tick;
+  int _periodMs = 30000; // longest code lifetime seen: the line's full width
 
   @override
   void initState() {
@@ -70,32 +73,71 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
       _expiresAt = pushed.codeExpiresAt!;
     }
     final left = ((_expiresAt - live.serverNow()) / 1000).ceil().clamp(0, 999);
+    // Projector: white on black, serif numerals on 3px underlines, a 3px line running down the refresh time.
     return ProjectorMode(
-      child: Scaffold(
-        appBar: AppBar(
-          leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).maybePop()),
-          title: Text(l10n.attCode),
-        ),
-        body: Center(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              FittedBox(
-                child: Text(
-                  _code ?? '······',
-                  key: const ValueKey('projected-code'),
-                  style: const TextStyle(
-                    fontSize: 160,
-                    fontWeight: FontWeight.w700,
-                    letterSpacing: 24,
-                    fontFeatures: [FontFeature.tabularFigures()],
-                  ),
+      child: Builder(
+        builder: (context) {
+          final c = context.appColors;
+          final leftMs = (_expiresAt - live.serverNow()).clamp(0, 1 << 30);
+          _periodMs = leftMs > _periodMs ? leftMs : _periodMs;
+          final code = _code ?? '······';
+          final digit = AppTypography.serifStyle(140, c.ink, height: 1.1);
+          return Scaffold(
+            backgroundColor: c.paper,
+            appBar: AppBar(
+              backgroundColor: c.paper,
+              foregroundColor: c.ink,
+              leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).maybePop()),
+              title: Text(l10n.attCode),
+            ),
+            body: Center(
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 24),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    FittedBox(
+                      child: Semantics(
+                        key: const ValueKey('projected-code'),
+                        label: code.split('').join(' '),
+                        excludeSemantics: true,
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            for (var i = 0; i < code.length; i++) ...[
+                              if (i > 0) const SizedBox(width: 28),
+                              DecoratedBox(
+                                decoration: BoxDecoration(
+                                  border: Border(bottom: BorderSide(color: c.ink, width: 4)),
+                                ),
+                                child: SizedBox(
+                                  width: 110,
+                                  child: Text(code[i], style: digit, textAlign: TextAlign.center),
+                                ),
+                              ),
+                            ],
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 32),
+                    Text(l10n.attCodeRefreshIn(left), style: AppTypography.serifStyle(28, c.ink)),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: 360,
+                      child: LinearProgressIndicator(
+                        value: (leftMs / _periodMs).clamp(0.0, 1.0),
+                        minHeight: 3,
+                        color: c.ink,
+                        backgroundColor: c.rule,
+                      ),
+                    ),
+                  ],
                 ),
               ),
-              Text(l10n.attCodeRefreshIn(left)),
-            ],
-          ),
-        ),
+            ),
+          );
+        },
       ),
     );
   }

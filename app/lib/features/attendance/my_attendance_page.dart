@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../stats/stats_models.dart' show formatRate;
@@ -84,10 +85,10 @@ class _Totals extends StatelessWidget {
               spacing: 8,
               runSpacing: 8,
               children: [
-                count(l10n.attOnTime, d.onTime, statusColor(theme.colorScheme, 'on_time')),
-                count(l10n.attLate, d.late, statusColor(theme.colorScheme, 'late')),
-                count(l10n.attAbsent, d.absent, statusColor(theme.colorScheme, 'absent')),
-                count(l10n.attLeave, d.leave, statusColor(theme.colorScheme, 'leave')),
+                count(l10n.attOnTime, d.onTime, statusColor(context, 'on_time')),
+                count(l10n.attLate, d.late, statusColor(context, 'late')),
+                count(l10n.attAbsent, d.absent, statusColor(context, 'absent')),
+                count(l10n.attLeave, d.leave, statusColor(context, 'leave')),
               ],
             ),
           ],
@@ -117,11 +118,7 @@ class _Row extends StatelessWidget {
       ),
       trailing: status == null
           ? Text(l10n.myNotOnRoster, style: TextStyle(color: scheme.outline))
-          : Chip(
-              label: Text(attStatusLabel(l10n, status)),
-              side: BorderSide(color: statusColor(scheme, status)),
-              visualDensity: VisualDensity.compact,
-            ),
+          : PaperTag(attStatusLabel(l10n, status), variant: statusTagVariant(status)),
     );
   }
 }

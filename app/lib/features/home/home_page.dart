@@ -7,6 +7,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/error_view.dart';
 import 'home_header.dart';
@@ -144,18 +146,16 @@ class _HomeContent extends StatelessWidget {
           padding: const EdgeInsets.only(top: 16),
           child: Container(
             key: const ValueKey('home-refresh-failed'),
-            padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-            decoration: BoxDecoration(color: theme.colorScheme.errorContainer, borderRadius: BorderRadius.circular(homeRadius)),
+            padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+            decoration: BoxDecoration(
+              border: Border.all(color: context.appColors.brick, width: context.ruleWidth),
+              borderRadius: BorderRadius.circular(AppRadius.tag),
+            ),
             child: Row(
               children: [
-                Icon(Icons.cloud_off_outlined, size: 20, color: theme.colorScheme.onErrorContainer),
+                Icon(Icons.cloud_off_outlined, size: 20, color: context.appColors.brick),
                 const SizedBox(width: 12),
-                Expanded(
-                  child: Text(
-                    l10n.homeRefreshFailed,
-                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.onErrorContainer),
-                  ),
-                ),
+                Expanded(child: Text(l10n.homeRefreshFailed, style: theme.textTheme.bodyMedium)),
               ],
             ),
           ),

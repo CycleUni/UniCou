@@ -1,5 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_colors.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import 'peer_models.dart';
@@ -26,13 +29,20 @@ class PeerResultsView extends StatelessWidget {
   Widget _rankBadge(BuildContext context, int? rank) {
     final scheme = Theme.of(context).colorScheme;
     final top = rank != null && rank <= 3;
-    return CircleAvatar(
-      radius: large ? 28 : 18,
-      backgroundColor: top ? scheme.primary : scheme.surfaceContainerHighest,
-      foregroundColor: top ? scheme.onPrimary : scheme.onSurfaceVariant,
+    // A square numeral cell (framed in accent for the top three), not a round avatar.
+    final c = context.appColors;
+    final side = large ? 56.0 : 36.0;
+    return Container(
+      width: side,
+      height: side,
+      alignment: Alignment.center,
+      decoration: BoxDecoration(
+        border: Border.all(color: top ? c.accent : c.lineStrong, width: top ? 2 * context.ruleWidth : context.ruleWidth),
+        borderRadius: BorderRadius.circular(AppRadius.tag),
+      ),
       child: Text(
         rank == null ? '–' : '$rank',
-        style: TextStyle(fontSize: large ? 24 : 14, fontWeight: FontWeight.bold),
+        style: AppTypography.serifStyle(large ? 24 : 15, top ? c.accent : scheme.onSurfaceVariant, height: 1.2),
       ),
     );
   }

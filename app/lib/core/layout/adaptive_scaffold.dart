@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../theme/app_colors.dart';
 import 'breakpoints.dart';
 
 class AdaptiveDestination {
@@ -57,12 +58,20 @@ class AdaptiveScaffold extends StatelessWidget {
         body: SafeArea(child: body),
         bottomNavigationBar: destinations.length < 2
             ? null
-            : NavigationBar(
-                selectedIndex: selectedIndex,
-                onDestinationSelected: onDestinationSelected,
-                destinations: [
-                  for (final d in destinations)
-                    NavigationDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: d.label),
+            // 1px lineStrong on top replaces the shadow (the NavigationBar theme has no border).
+            : Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Divider(color: context.appColors.lineStrong),
+                  NavigationBar(
+                    selectedIndex: selectedIndex,
+                    onDestinationSelected: onDestinationSelected,
+                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
+                    destinations: [
+                      for (final d in destinations)
+                        NavigationDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: d.label),
+                    ],
+                  ),
                 ],
               ),
       );
@@ -94,7 +103,7 @@ class AdaptiveScaffold extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             nav,
-            const VerticalDivider(width: 1),
+            VerticalDivider(width: 1, color: context.appColors.lineStrong),
             Expanded(child: body),
           ],
         ),

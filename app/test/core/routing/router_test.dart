@@ -55,7 +55,9 @@ void main() {
     c.read(routerProvider).go('/courses/c1');
     await pumpFrames(tester);
     expect(find.byType(LiveTab), findsOneWidget);
-    await tester.tap(find.text('統計'));
+    await tester.tap(find.text('管理'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('hub-stats')));
     await tester.pumpAndSettle();
     expect(find.byType(StatsTab), findsOneWidget);
     expect(c.read(routerProvider).routerDelegate.currentConfiguration.uri.path, '/courses/c1/stats');
@@ -149,7 +151,13 @@ void topLevelShellTests() {
       for (final size in [const Size(390, 844), const Size(800, 900), const Size(1280, 900)]) {
         final api = await signedInApi(courseRoutes());
         final c = await bootApp(tester, api, location: '/courses/c1/announcements', size: size);
-        await tester.tap(find.text('統計').last);
+        if (size.width < 600) {
+          await tester.tap(find.text('管理').last); // phones: stats sit behind the hub slot
+          await tester.pumpAndSettle();
+          await tester.tap(find.byKey(const ValueKey('hub-stats')));
+        } else {
+          await tester.tap(find.text('統計').last);
+        }
         await tester.pumpAndSettle();
         expect(currentPath(c), '/courses/c1/stats', reason: '$size');
         await tester.pumpWidget(const SizedBox());

@@ -1520,6 +1520,60 @@ abstract class AppLocalizations {
   /// **'設定'**
   String get tabSettings;
 
+  /// No description provided for @tabHubStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'紀錄'**
+  String get tabHubStudent;
+
+  /// No description provided for @tabHubStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理'**
+  String get tabHubStaff;
+
+  /// No description provided for @hubActivityResults.
+  ///
+  /// In zh, this message translates to:
+  /// **'活動結果'**
+  String get hubActivityResults;
+
+  /// No description provided for @hubMyStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的統計'**
+  String get hubMyStats;
+
+  /// No description provided for @hubMyAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的出席紀錄'**
+  String get hubMyAttendance;
+
+  /// No description provided for @hubQuestionBank.
+  ///
+  /// In zh, this message translates to:
+  /// **'題庫'**
+  String get hubQuestionBank;
+
+  /// No description provided for @hubRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'成員'**
+  String get hubRoster;
+
+  /// No description provided for @hubStats.
+  ///
+  /// In zh, this message translates to:
+  /// **'統計'**
+  String get hubStats;
+
+  /// No description provided for @hubSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定'**
+  String get hubSettings;
+
   /// No description provided for @backToCourses.
   ///
   /// In zh, this message translates to:
@@ -2161,6 +2215,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'簽到'**
   String get attCheckIn;
+
+  /// No description provided for @attLiveTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名中'**
+  String get attLiveTag;
+
+  /// No description provided for @attStampChar.
+  ///
+  /// In zh, this message translates to:
+  /// **'到'**
+  String get attStampChar;
 
   /// No description provided for @attCheckedInAt.
   ///
@@ -2875,6 +2941,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{n} 票 · {pct}%'**
   String liveVotes(int n, int pct);
+
+  /// No description provided for @liveCorrectAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案'**
+  String get liveCorrectAnswer;
 
   /// No description provided for @liveYourChoice.
   ///
@@ -6907,6 +6979,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'還有 {n} 分鐘'**
   String homeClassStartsIn(int n);
+
+  /// No description provided for @homeClassStartsInBig.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 分鐘後'**
+  String homeClassStartsInBig(int n);
+
+  /// No description provided for @homeHeadline.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天'**
+  String get homeHeadline;
 
   /// No description provided for @homeClassEndsIn.
   ///

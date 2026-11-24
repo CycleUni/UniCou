@@ -9,9 +9,11 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
@@ -505,9 +507,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 runSpacing: 8,
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
-                  Chip(
+                  PaperTag(
+                    [l10n.examKindCount(items.length), l10n.examTotalPoints(formatScore(a.totalPoints))].join(' · '),
                     key: const ValueKey('exam-chip'),
-                    label: Text([l10n.examKindCount(items.length), l10n.examTotalPoints(formatScore(a.totalPoints))].join(' · ')),
                   ),
                   if (open && endsAt != null && (!handedIn || _editing))
                     Countdown(
@@ -664,7 +666,7 @@ class _ExamOptionTile extends StatelessWidget {
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],
               ),
-        trailing: correct ? Icon(Icons.check_circle, color: Colors.green.shade600) : null,
+        trailing: correct ? Icon(Icons.check_circle, color: context.appColors.success) : null,
       ),
     );
   }
