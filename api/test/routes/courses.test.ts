@@ -1,0 +1,222 @@
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { POLICY } from '../../src/lib/policy';
+import { generateJoinCode } from '../../src/services/courses/courses';
+import { call, errCode, testEnv } from '../helpers/app';
+import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
+
+type Course = { id: string; title: string; role: string; rev: number; join_code: string | null; join_code_enabled: boolean };
+
+async function teacherWithCourse(title = 'Calculus') {
+  const t = await createUser({ role: 'teacher' });
+  const res = await call('POST', '/courses', { body: { title, semester: '115-1' }, headers: await bearer(t) });
+  expect(res.status).toBe(201);
+  return { t, course: await res.json<Course>() };
+}
+
+describe('POST /courses (T-CRS-01)', () => {
+  it('teachers create a course, become owner, and get a D-10 join code', async () => {
+    const { t, course } = await teacherWithCourse();
+    expect(course).toMatchObject({ title: 'Calculus', role: 'owner', rev: 0, join_code_enabled: true });
+    expect(course.join_code).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+    const mine = await (await call('GET', '/courses', { headers: await bearer(t) })).json<{ results: { id: string; role: string }[] }>();
+    expect(mine.results[0]).toMatchObject({ id: course.id, role: 'owner' });
+  });
+
+  it.each(['student', 'ta', 'admin'] as const)('%s accounts cannot create courses', async (role) => {
+    const u = await createUser({ role });
+    expect((await call('POST', '/courses', { body: { title: 'x' }, headers: await bearer(u) })).status).toBe(403);
+  });
+
+  it('validates the title', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const res = await call('POST', '/courses', { body: { title: 'x'.repeat(101) }, headers: await bearer(t) });
+    expect((await res.json<{ error: { fields: Record<string, string> } }>()).error.fields.title).toBe('courses.validation.titleTooLong');
+  });
+});
+
+describe('GET/PATCH /courses/{cid} (T-CRS-02)', () => {
+  it('students see the course without the join code; outsiders get 404', async () => {
+    const { course } = await teacherWithCourse();
+    const s = await createUser();
+    await addMember(course.id, s, 'student', 1);
+    const res = await call('GET', `/courses/${course.id}`, { headers: await bearer(s) });
+    const body = await res.json<Record<string, unknown>>();
+    expect(body.role).toBe('student');
+    expect(body).not.toHaveProperty('join_code');
+    const outsider = await createUser();
+    expect((await call('GET', `/courses/${course.id}`, { headers: await bearer(outsider) })).status).toBe(404);
+    expect((await call('GET', `/courses/not-a-uuid`, { headers: await bearer(outsider) })).status).toBe(404);
+  });
+
+  it('hidden courses are 404 for students', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t, { visible: false });
+    const s = await createUser();
+    await addMember(cid, s, 'student', 1);
+    expect((await call('GET', `/courses/${cid}`, { headers: await bearer(s) })).status).toBe(404);
+    expect((await (await call('GET', '/courses', { headers: await bearer(s) })).json<{ results: unknown[] }>()).results).toEqual([]);
+  });
+
+  it('staff edit with optimistic locking; stale rev is 409 with current_rev; students are 403', async () => {
+    const { t, course } = await teacherWithCourse();
+    const ta = await createUser({ role: 'ta' });
+    await addMember(course.id, ta, 'ta');
+    const ok = await call('PATCH', `/courses/${course.id}`, { body: { rev: 0, title: 'Calculus II' }, headers: await bearer(ta) });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ title: 'Calculus II', rev: 1 });
+    const stale = await call('PATCH', `/courses/${course.id}`, { body: { rev: 0, title: 'Old' }, headers: await bearer(t) });
+    expect(stale.status).toBe(409);
+    expect(await stale.json()).toMatchObject({ error: { code: 'common.errConflict', current_rev: 1 } });
+    // KV cache was invalidated: the next read sees the edit.
+    expect(await (await call('GET', `/courses/${course.id}`, { headers: await bearer(t) })).json()).toMatchObject({ title: 'Calculus II' });
+
+    const s = await createUser();
+    await addMember(course.id, s, 'student', 1);
+    expect((await call('PATCH', `/courses/${course.id}`, { body: { rev: 1, title: 'x' }, headers: await bearer(s) })).status).toBe(403);
+  });
+});
+
+describe('join codes (T-CRS-03, S-CRS-01)', () => {
+  it('generator uses only the D-10 alphabet', () => {
+    for (let i = 0; i < 500; i++) expect(generateJoinCode()).toMatch(/^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/);
+  });
+
+  it('students join with a code (case-insensitive), joining twice is 200, seats increment, stats_rev bumps', async () => {
+    const { course } = await teacherWithCourse();
+    const a = await createUser();
+    const b = await createUser();
+    const r1 = await call('POST', '/courses/join', { body: { code: (course.join_code ?? '').toLowerCase() }, headers: await bearer(a) });
+    expect(r1.status).toBe(201);
+    expect(await r1.json()).toEqual({ course_id: course.id, already_member: false });
+    expect((await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(a) })).status).toBe(200);
+    await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(b) });
+    const seats = await env.DB.prepare(
+      `SELECT user_id, seat_no, joined_via FROM course_members WHERE course_id = ? AND course_role = 'student' ORDER BY seat_no`,
+    )
+      .bind(course.id)
+      .all();
+    expect(seats.results).toEqual([
+      { user_id: a.id, seat_no: 1, joined_via: 'join_code' },
+      { user_id: b.id, seat_no: 2, joined_via: 'join_code' },
+    ]);
+    const rev = await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(course.id).first<{ stats_rev: number }>();
+    expect(rev?.stats_rev).toBe(2);
+    const list = await (await call('GET', '/courses', { headers: await bearer(a) })).json<{ results: { id: string }[] }>();
+    expect(list.results.map((c) => c.id)).toEqual([course.id]);
+  });
+
+  it('reset issues a new code and the old one stops working; disable turns joining off', async () => {
+    const { t, course } = await teacherWithCourse();
+    const reset = await call('POST', `/courses/${course.id}/join-code`, { headers: await bearer(t) });
+    const { join_code } = await reset.json<{ join_code: string }>();
+    expect(join_code).not.toBe(course.join_code);
+    const s = await createUser();
+    expect(await errCode(await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(s) }))).toBe(
+      'courses.errJoinCodeInvalid',
+    );
+    expect((await call('DELETE', `/courses/${course.id}/join-code`, { headers: await bearer(t) })).status).toBe(204);
+    expect((await call('POST', '/courses/join', { body: { code: join_code }, headers: await bearer(s) })).status).toBe(404);
+  });
+
+  it('global ta / teacher accounts cannot join as students', async () => {
+    const { course } = await teacherWithCourse();
+    for (const role of ['ta', 'teacher'] as const) {
+      const u = await createUser({ role });
+      expect(await errCode(await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(u) }))).toBe(
+        'courses.errNotStudentAccount',
+      );
+    }
+  });
+
+  it('wrong codes count toward JOIN_CODE_FAIL_LIMIT', async () => {
+    const s = await createUser();
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
+    for (let i = 0; i < POLICY.JOIN_CODE_FAIL_LIMIT.limit; i++) {
+      expect((await call('POST', '/courses/join', { body: { code: 'ZZZZZZ' }, headers: await bearer(s), env: e })).status).toBe(404);
+    }
+    expect((await call('POST', '/courses/join', { body: { code: 'ZZZZZZ' }, headers: await bearer(s), env: e })).status).toBe(429);
+  });
+
+  it('a removed student re-joins with history kept and a new seat', async () => {
+    const { course } = await teacherWithCourse();
+    const s = await createUser();
+    await addMember(course.id, s, 'student', 1);
+    await env.DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+      .bind(course.id, s.id)
+      .run();
+    expect((await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(s) })).status).toBe(201);
+    const row = await env.DB.prepare(`SELECT status, seat_no, removed_at FROM course_members WHERE course_id = ? AND user_id = ?`)
+      .bind(course.id, s.id)
+      .first();
+    expect(row).toEqual({ status: 'active', seat_no: 2, removed_at: null });
+  });
+
+  it('a duplicate default student number joins without it', async () => {
+    const { course } = await teacherWithCourse();
+    const a = await createUser();
+    const b = await createUser();
+    await env.DB.prepare(`UPDATE users SET default_student_no = 'B1100' WHERE id IN (?, ?)`).bind(a.id, b.id).run();
+    await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(a) });
+    expect((await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(b) })).status).toBe(201);
+    const nos = await env.DB.prepare(
+      `SELECT user_id, student_no FROM course_members WHERE course_id = ? AND course_role = 'student' ORDER BY seat_no`,
+    )
+      .bind(course.id)
+      .all();
+    expect(nos.results).toEqual([
+      { user_id: a.id, student_no: 'B1100' },
+      { user_id: b.id, student_no: null },
+    ]);
+  });
+});
+
+describe('owner_name (course JSON)', () => {
+  const setName = (id: string, name: string) => env.DB.prepare(`UPDATE users SET display_name = ? WHERE id = ?`).bind(name, id).run();
+  type Row = { id: string; owner_name: string | null };
+
+  it('list and detail carry the owner display_name for owner, ta and student', async () => {
+    const t = await createUser({ role: 'teacher' });
+    await setName(t.id, 'Prof. Lin');
+    const cid = await createCourse(t);
+    const ta = await createUser({ role: 'ta' });
+    const s = await createUser();
+    await addMember(cid, ta, 'ta');
+    await addMember(cid, s, 'student', 1);
+    for (const u of [t, ta, s]) {
+      const list = await (await call('GET', '/courses', { headers: await bearer(u) })).json<{ results: Row[] }>();
+      expect(list.results.find((r) => r.id === cid)?.owner_name).toBe('Prof. Lin');
+      const detail = await (await call('GET', `/courses/${cid}`, { headers: await bearer(u) })).json<Record<string, unknown>>();
+      expect(detail.owner_name).toBe('Prof. Lin');
+      expect(JSON.stringify(detail)).not.toContain(t.email);
+    }
+  });
+
+  it('is null when the owner is deleted', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t);
+    const ta = await createUser({ role: 'ta' });
+    await addMember(cid, ta, 'ta');
+    await env.DB.prepare(`UPDATE users SET deleted_at = 1 WHERE id = ?`).bind(t.id).run();
+    const detail = await (await call('GET', `/courses/${cid}`, { headers: await bearer(ta) })).json<Record<string, unknown>>();
+    expect(detail.owner_name).toBeNull();
+    const list = await (await call('GET', '/courses', { headers: await bearer(ta) })).json<{ results: Row[] }>();
+    expect(list.results.find((r) => r.id === cid)?.owner_name).toBeNull();
+  });
+
+  it('follows a display_name change via PATCH /me despite the cache', async () => {
+    const t = await createUser({ role: 'teacher' });
+    const cid = await createCourse(t);
+    const s = await createUser();
+    await addMember(cid, s, 'student', 1);
+    const read = async () =>
+      (await (await call('GET', `/courses/${cid}`, { headers: await bearer(s) })).json<{ owner_name: string }>()).owner_name;
+    await call('GET', '/courses', { headers: await bearer(s) });
+    const before = await read();
+    expect((await call('PATCH', '/me', { body: { display_name: 'Renamed Owner' }, headers: await bearer(t) })).status).toBe(200);
+    expect(before).not.toBe('Renamed Owner');
+    expect(await read()).toBe('Renamed Owner');
+    const list = await (await call('GET', '/courses', { headers: await bearer(s) })).json<{ results: Row[] }>();
+    expect(list.results.find((r) => r.id === cid)?.owner_name).toBe('Renamed Owner');
+  });
+});

@@ -1,0 +1,154 @@
+/**
+ * Scored exams (T-EXAM-02～04; D-06) — pure. Per-student order comes from a deterministic seed, so a reload
+ * (or a DO restart) shows the same order; answers reference option ids, so scoring never depends on order.
+ */
+import { POLICY } from '../../../lib/policy';
+
+export type MultiScoring = 'all_or_nothing' | 'per_option';
+
+export interface ExamSettings {
+  shuffle_items: boolean;
+  shuffle_options: boolean;
+  /** D-06: default all-or-nothing; per_option scores every option independently, never negative. */
+  multi_scoring: MultiScoring;
+}
+
+export const DEFAULT_EXAM_SETTINGS: ExamSettings = {
+  shuffle_items: false,
+  shuffle_options: false,
+  multi_scoring: POLICY.MULTI_SCORING_DEFAULT,
+};
+
+/** Exam settings out of activities.settings_json (unknown / missing keys → defaults). */
+export function examSettingsOf(settingsJson: string | null | undefined): ExamSettings {
+  let raw: Partial<ExamSettings> = {};
+  try {
+    raw = settingsJson ? (JSON.parse(settingsJson) as Partial<ExamSettings>) : {};
+  } catch {
+    raw = {};
+  }
+  return {
+    shuffle_items: raw.shuffle_items === true,
+    shuffle_options: raw.shuffle_options === true,
+    multi_scoring: raw.multi_scoring === 'per_option' ? 'per_option' : 'all_or_nothing',
+  };
+}
+
+/** Items graded by hand (T-EXAM-05); single / multi are scored automatically (T-EXAM-03). */
+export const isManualType = (type: string) => type === 'text' || type === 'image';
+
+/** Round to SCORE_DECIMALS (2) places. */
+export function roundScore(x: number): number {
+  const f = 10 ** POLICY.SCORE_DECIMALS;
+  return Math.round((x + Number.EPSILON) * f) / f;
+}
+
+/** At most SCORE_DECIMALS decimal places (points and grades). */
+export function hasScorePrecision(x: number): boolean {
+  const f = 10 ** POLICY.SCORE_DECIMALS;
+  return Math.abs(x * f - Math.round(x * f)) < 1e-6;
+}
+
+/** FNV-1a 32-bit. */
+function fnv1a(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return h >>> 0;
+}
+
+/** submissions.order_seed: stable per (activity, run, student), a positive 31-bit integer. */
+export function orderSeed(activityId: string, runNo: number, userId: string): number {
+  return fnv1a(`${activityId}:${runNo}:${userId}`) & 0x7fffffff || 1;
+}
+
+/** mulberry32 PRNG. */
+function rng(seed: number): () => number {
+  let a = seed >>> 0;
+  return () => {
+    a = (a + 0x6d2b79f5) >>> 0;
+    let t = a;
+    t = Math.imul(t ^ (t >>> 15), t | 1);
+    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
+    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+  };
+}
+
+export function shuffle<T>(xs: readonly T[], seed: number): T[] {
+  const out = [...xs];
+  const next = rng(seed);
+  for (let i = out.length - 1; i > 0; i--) {
+    const j = Math.floor(next() * (i + 1));
+    const tmp = out[i] as T;
+    out[i] = out[j] as T;
+    out[j] = tmp;
+  }
+  return out;
+}
+
+/** T-EXAM-02: the student's order of items and of each item's options. */
+export function examOrder<I extends { id: string; options: readonly unknown[] }>(
+  items: readonly I[],
+  seed: number,
+  s: Pick<ExamSettings, 'shuffle_items' | 'shuffle_options'>,
+): I[] {
+  const ordered = s.shuffle_items ? shuffle(items, seed) : [...items];
+  if (!s.shuffle_options) return ordered;
+  return ordered.map((i) => ({ ...i, options: shuffle(i.options, (seed ^ fnv1a(i.id)) >>> 0) }));
+}
+
+/**
+ * Automatic score of a choice answer (T-EXAM-03/04). `null` for manual items and for items without points.
+ *  - single, and multi with all_or_nothing: full points iff the chosen set equals the key.
+ *  - multi with per_option: points × (options judged right ÷ options), where an option is right when it is
+ *    chosen and correct or not chosen and incorrect. No negative marking (D-06).
+ */
+export function scoreChoice(
+  item: { type: string; points?: number | null | undefined; options: readonly { id: string; is_correct: boolean }[] },
+  chosen: readonly string[],
+  rule: MultiScoring,
+): number | null {
+  if (isManualType(item.type) || item.points === null || item.points === undefined) return null;
+  const key = new Set(item.options.filter((o) => o.is_correct).map((o) => o.id));
+  const picked = new Set(chosen);
+  if (item.type === 'multi' && rule === 'per_option' && item.options.length > 0) {
+    const right = item.options.filter((o) => key.has(o.id) === picked.has(o.id)).length;
+    return roundScore((item.points * right) / item.options.length);
+  }
+  const exact = key.size === picked.size && [...key].every((id) => picked.has(id));
+  return exact ? item.points : 0;
+}
+
+/** Score of an accepted answer JSON (the DO stores it with the answer and flushes it to responses.score). */
+export function scoreAnswerJson(
+  item: { type: string; points?: number | null | undefined; options: readonly { id: string; is_correct: boolean }[] },
+  answerJson: string,
+  rule: MultiScoring,
+): number | null {
+  const a = JSON.parse(answerJson) as { options?: string[] };
+  return Array.isArray(a.options) ? scoreChoice(item, a.options, rule) : null;
+}
+
+/**
+ * Hand-in window (SDD §10.4 rules 1, 2 and 5 for a whole paper, which may carry no answer at all).
+ * Returns the rejection code or null.
+ */
+export function examWindow(input: {
+  phase: string;
+  now: number;
+  endsAt: number | null;
+  effectiveEndAt: number | null;
+  closeReason: string | null;
+  handedIn: boolean;
+  allowRevise: boolean;
+}): 'live.errClosed' | 'live.errTimeUp' | 'live.errAlreadyAnswered' | null {
+  const grace = POLICY.LIVE_SUBMIT_GRACE_MS;
+  if (input.phase !== 'open' && input.phase !== 'closing') return 'live.errClosed';
+  if (input.endsAt !== null && input.now > input.endsAt + grace) return 'live.errTimeUp';
+  if (input.phase === 'closing' && (input.effectiveEndAt === null || input.now > input.effectiveEndAt + grace))
+    return input.closeReason === 'timer' ? 'live.errTimeUp' : 'live.errClosed';
+  if (input.handedIn && !input.allowRevise) return 'live.errAlreadyAnswered';
+  return null;
+}

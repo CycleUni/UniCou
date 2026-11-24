@@ -1,0 +1,50 @@
+/**
+ * Scored exams (M5-B06; SDD §9.2 EXAM): manual grading (T-EXAM-05) and exam statistics (T-EXAM-06).
+ * Creation, play and whole-paper hand-in reuse /courses/{cid}/activities, /activities/{aid}/open and
+ * /activities/{aid}/submission. Mounted at /activities and /responses.
+ */
+import { Hono, type MiddlewareHandler } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { viewerEdgeCache } from '../middleware/cache';
+import { requireCourseRole, STAFF } from '../middleware/courseRole';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { validate } from '../middleware/validate';
+import { bulkGradesBody, gradeBody } from '../schemas/activities';
+import { uuid } from '../schemas/common';
+import { activityCourseId } from '../services/courses/membership';
+import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
+import { examStats } from '../services/exams/stats';
+import { requestMeta } from './helpers';
+
+const aidParam = z.object({ aid: uuid });
+const ridParam = z.object({ rid: uuid });
+const examStatsCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`exam-stats/${c.req.param('aid') ?? ''}`)(c, next);
+const byActivity = requireCourseRole(STAFF, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+
+export const examActivityRoutes = new Hono<AppEnv>()
+  // T-EXAM-05 一次批改全班某題.
+  .post(
+    '/:aid/grades:bulk',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity,
+    platformRateLimit('grades-bulk', '30/min'),
+    validate('json', bulkGradesBody),
+    async (c) => c.json(await bulkGrade(c.env, c.req.valid('param').aid, c.req.valid('json'), getAuth(c).userId, requestMeta(c))),
+  )
+  // T-EXAM-06. Staff view shared per course and stats_rev; the activity id is part of the cache route id.
+  .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
+    c.json(await examStats(c.env, c.req.valid('param').aid)),
+  );
+
+export const responseRoutes = new Hono<AppEnv>().patch(
+  '/:rid/grade',
+  requireAuth(),
+  validate('param', ridParam),
+  requireCourseRole(STAFF, (c) => responseCourseId(c.env, c.req.param('rid') ?? '')),
+  platformRateLimit('grade', '120/min'),
+  validate('json', gradeBody),
+  async (c) => c.json(await gradeResponse(c.env, c.req.valid('param').rid, c.req.valid('json'), getAuth(c).userId, requestMeta(c))),
+);

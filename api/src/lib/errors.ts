@@ -1,0 +1,156 @@
+/**
+ * Error model (SDD §9.1, §7 #17). Response body: { error: { code, request_id, ...extra } }.
+ * Codes follow `<domain>.err<Name>`; the frontend maps them to `err_<domain>_err<Name>` l10n keys.
+ * Every code thrown anywhere must be listed in ERROR_CODES (exported for the client by M0-B09).
+ */
+import type { ContentfulStatusCode } from 'hono/utils/http-status';
+
+export const ERROR_CODES = {
+  'common.errNotFound': 404,
+  'common.errValidation': 400,
+  'common.errPayloadTooLarge': 413,
+  'common.errUnsupportedMediaType': 415,
+  'common.errForbiddenOrigin': 403,
+  'common.errForbidden': 403,
+  'common.errUnauthorized': 401,
+  'common.errThrottled': 429,
+  'common.errIdempotencyRequired': 400,
+  'common.errIdempotencyMismatch': 422,
+  'common.errConflict': 409,
+  'common.errInternal': 500,
+  'common.errUnavailable': 503,
+
+  'auth.errInvalidCredentials': 401,
+  'auth.errTokenExpired': 401,
+  'auth.errSessionRevoked': 401,
+  'auth.errSessionExpired': 401,
+  'auth.errRecentSignInRequired': 401,
+  'auth.errAccountDisabled': 403,
+  'auth.errClientMismatch': 400,
+  'auth.errTurnstileFailed': 400,
+  'auth.errInvalidToken': 400,
+  'auth.errDuplicateRefreshCookie': 400,
+
+  'courses.errJoinCodeInvalid': 404,
+  'courses.errRosterFull': 409,
+  'courses.errNotStudentAccount': 403,
+  /** T-CRS-08 (D-19): the course hides students' own history. */
+  'courses.errHistoryDisabled': 403,
+  /** SDD §22.11: the course is archived (read-only): no joining, live units, assignments, announcements or draws. */
+  'courses.errArchived': 409,
+
+  /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
+  'tas.errNotEligible': 409,
+  'tas.errIsOwner': 409,
+
+  'roster.errNotStudentAccount': 409,
+  'roster.errCannotRemoveStaff': 409,
+  'roster.errImportNotPending': 409,
+  'roster.errImportInProgress': 409,
+  'roster.errImportConflict': 409,
+
+  'group.errNameTaken': 409,
+  'group.errTooMany': 409,
+
+  'admin.errSelfModify': 409,
+
+  'attendance.errClosed': 409,
+  'attendance.errAnotherOpen': 409,
+  'attendance.errNotOpenable': 409,
+  'attendance.errNotStarted': 409,
+  'attendance.errNotEditable': 409,
+  'attendance.errSettling': 409,
+  'attendance.errLocationRequired': 400,
+  'attendance.errCodeInvalid': 400,
+  'attendance.errCodeNotEnabled': 409,
+  /** Used as the `fields.radius_m` key of common.errValidation (SDD §9.3, §10.12). */
+  'attendance.errRadiusRange': 422,
+
+  'live.errBadMessage': 400,
+  'live.errStillOpen': 409,
+  'live.errSettling': 409,
+  'live.errNotEditable': 409,
+  'live.errNotOpenable': 409,
+  'live.errClosed': 409,
+  'live.errTimeUp': 409,
+  'live.errAlreadyAnswered': 409,
+  'live.errInvalidAnswer': 400,
+  'live.errExtendBeyondCap': 422,
+  'live.errNotRevealed': 403,
+
+  /** T-INT-01/02: nobody eligible (no active students, no non-empty group, or no respondents in the current run). */
+  'draw.errEmptyPool': 409,
+  /** scope=answered on an anonymous activity would reveal who answered (D-05). */
+  'draw.errAnonymous': 409,
+
+  'export.errNotReady': 409,
+  'export.errExpired': 410,
+
+  'upload.errTypeNotAllowed': 415,
+  'upload.errContentMismatch': 415,
+  'upload.errAlreadyUploaded': 409,
+  'upload.errTokenInvalid': 401,
+  'upload.errLengthRequired': 411,
+  'upload.errNotAvailable': 404,
+
+  'hw.errPastDue': 403,
+  'hw.errNotPublished': 409,
+  'hw.errFileInvalid': 400,
+
+  'announce.errFileInvalid': 400,
+  'live.errTicketInvalid': 401,
+
+  // M5-B05: quick questions, question sets, review, reset
+  /** Sets are answered with POST /submission, question/quick with POST /responses. */
+  'live.errKindMismatch': 409,
+  /** Review data and reset need a settled (`closed`) run. */
+  'live.errNotClosed': 409,
+
+  // M5-B04: group answering
+  /** Group activity and the student is in no group of its D-14 snapshot (SDD §10.4 rule 4). */
+  'live.errNoGroup': 409,
+
+  // M5-B07: peer review (T-PEER-01～04, S-PEER-01～02)
+  /** A peer endpoint was called for an activity whose kind is not `peer`. */
+  'peer.errNotPeer': 409,
+  /** The target is not reviewable right now: group not among the open targets, wrong target type for the mode, or not a teammate. */
+  'peer.errNotTarget': 409,
+  /** Inter-group review of the reviewer's own group. */
+  'peer.errOwnGroup': 409,
+  /** Intra-group review of oneself. */
+  'peer.errSelfReview': 409,
+  // M5-B06: scored exams and grading
+  /** Grading / exam statistics on an activity that is not a scored exam. */
+  'exam.errNotExam': 409,
+  /** Choice items are scored automatically (T-EXAM-03); only text / image items are graded by hand. */
+  'exam.errAutoScored': 409,
+  /** The response belongs to an earlier run (before a reset, T-LIVE-13); it can no longer be graded. */
+  'exam.errStaleRun': 409,
+} as const satisfies Record<string, ContentfulStatusCode>;
+
+export type ErrorCode = keyof typeof ERROR_CODES;
+
+export type ErrorExtra = Record<string, unknown>;
+
+export class AppError extends Error {
+  readonly code: ErrorCode;
+  readonly status: ContentfulStatusCode;
+  readonly extra: ErrorExtra | undefined;
+  readonly headers: Record<string, string> | undefined;
+
+  constructor(
+    code: ErrorCode,
+    opts: { extra?: ErrorExtra; status?: ContentfulStatusCode; headers?: Record<string, string>; cause?: unknown } = {},
+  ) {
+    super(code, opts.cause === undefined ? undefined : { cause: opts.cause });
+    this.name = 'AppError';
+    this.code = code;
+    this.status = opts.status ?? ERROR_CODES[code];
+    this.extra = opts.extra;
+    this.headers = opts.headers;
+  }
+}
+
+export function isAppError(e: unknown): e is AppError {
+  return e instanceof AppError;
+}

@@ -1,0 +1,84 @@
+/**
+ * Streaming xlsx (SpreadsheetML) writer on fflate (SDD §15, A-16). Inline strings only (no sharedStrings),
+ * one worksheet, rows streamed through a deflate entry so memory stays flat regardless of row count.
+ * Text cells get the same formula-injection guard as CSV (SDD §7 #38).
+ */
+import { strToU8, Zip, ZipDeflate } from 'fflate';
+
+const STATIC: Record<string, string> = {
+  '[Content_Types].xml':
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/></Types>',
+  '_rels/.rels':
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>',
+  'xl/workbook.xml':
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="Sheet1" sheetId="1" r:id="rId1"/></sheets></workbook>',
+  'xl/_rels/workbook.xml.rels':
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>',
+  'xl/styles.xml':
+    '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><fonts count="1"><font><sz val="11"/><name val="Calibri"/></font></fonts><fills count="2"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/></cellXfs></styleSheet>',
+};
+
+const SHEET_HEAD =
+  '<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>';
+const SHEET_TAIL = '</sheetData></worksheet>';
+
+// eslint-disable-next-line no-control-regex
+const INVALID_XML = /[\u0000-\u0008\u000B\u000C\u000E-\u001F￾￿]/g;
+const FORMULA_START = /^[=+\-@\t\r]/;
+
+export function xmlEscape(s: string): string {
+  return s.replace(INVALID_XML, '').replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c] ?? c);
+}
+
+export function cellXml(v: unknown): string {
+  if (v === null || v === undefined || v === '') return '<c/>';
+  if (typeof v === 'number' && Number.isFinite(v)) return `<c t="n"><v>${v}</v></c>`;
+  if (typeof v === 'boolean') return `<c t="b"><v>${v ? 1 : 0}</v></c>`;
+  let s = typeof v === 'string' ? v : JSON.stringify(v);
+  if (FORMULA_START.test(s)) s = `'${s}`;
+  return `<c t="inlineStr"><is><t xml:space="preserve">${xmlEscape(s)}</t></is></c>`;
+}
+
+export class XlsxWriter {
+  private readonly zip: Zip;
+  private readonly sheet: ZipDeflate;
+  private readonly out: Uint8Array[] = [];
+  private done = false;
+  private error: Error | null = null;
+
+  constructor() {
+    this.zip = new Zip((err, chunk, final) => {
+      if (err) this.error = err;
+      else this.out.push(chunk);
+      if (final) this.done = true;
+    });
+    for (const [name, xml] of Object.entries(STATIC)) {
+      const f = new ZipDeflate(name, { level: 6 });
+      this.zip.add(f);
+      f.push(strToU8(xml), true);
+    }
+    this.sheet = new ZipDeflate('xl/worksheets/sheet1.xml', { level: 6 });
+    this.zip.add(this.sheet);
+    this.sheet.push(strToU8(SHEET_HEAD));
+  }
+
+  addRows(rows: readonly (readonly unknown[])[]): void {
+    if (rows.length === 0) return;
+    this.sheet.push(strToU8(rows.map((r) => `<row>${r.map(cellXml).join('')}</row>`).join('')));
+  }
+
+  finish(): void {
+    this.sheet.push(strToU8(SHEET_TAIL), true);
+    this.zip.end();
+  }
+
+  /** Bytes produced since the last drain. */
+  drain(): Uint8Array[] {
+    if (this.error) throw this.error;
+    return this.out.splice(0);
+  }
+
+  get finished(): boolean {
+    return this.done;
+  }
+}

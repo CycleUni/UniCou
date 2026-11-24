@@ -1,0 +1,112 @@
+# UniCou API Worker CI/CD (SDD §18.1).
+#   check              every push / PR: lint, typecheck, format, tests, error codes, wrangler env checks,
+#                      dry-run builds for both deployment phases.
+#   deploy-staging     main only, when repo var DEPLOY_ENABLED == 'true'.
+#   deploy-production  tags v*, GitHub environment "production" (manual approval).
+# DEPLOY_PHASE (repo var): 'workersdev' → --env <stage>, 'domain' → --env <stage>-domain (SDD §4.4).
+name: ci
+
+on:
+  push:
+    branches: [main]
+    tags: ['v*']
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run lint
+      - run: npm run typecheck
+      - run: npm run format:check
+      - run: npm test
+      - run: npm run error-codes:check
+      - run: node scripts/check-wrangler-envs.mjs
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+      - run: npx wrangler deploy --dry-run --outdir dist --env staging
+      - run: npx wrangler deploy --dry-run --outdir dist --env staging-domain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: error-codes
+          path: error-codes.json
+
+  deploy-staging:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: staging
+    concurrency:
+      group: deploy-staging
+      cancel-in-progress: false
+    env:
+      WRANGLER_ENV: ${{ vars.DEPLOY_PHASE == 'domain' && 'staging-domain' || 'staging' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      API_URL: ${{ vars.STAGING_API_URL }}
+      APP_URL: ${{ vars.STAGING_APP_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Placeholders (A-08 account subdomain / domain, resource IDs) must be gone before a real deploy.
+      - run: node scripts/check-wrangler-envs.mjs --strict
+      - run: npx wrangler d1 migrations apply DB --remote --env "$WRANGLER_ENV"
+      - run: npx wrangler deploy --env "$WRANGLER_ENV"
+      - name: smoke /health
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$API_URL/api/v1/health"
+      - name: smoke cross-origin (W phase, M0-B12)
+        if: vars.DEPLOY_PHASE != 'domain' && hashFiles('smoke/cross-origin.spec.ts') != ''
+        run: npx playwright install --with-deps chromium webkit firefox && npx playwright test smoke/cross-origin.spec.ts
+      - name: smoke route mode (D phase, M4-B09)
+        if: vars.DEPLOY_PHASE == 'domain' && hashFiles('smoke/route-mode.spec.ts') != ''
+        run: npx playwright install --with-deps chromium webkit firefox && npx playwright test smoke/route-mode.spec.ts
+
+  deploy-production:
+    if: startsWith(github.ref, 'refs/tags/v')
+    needs: check
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    environment: production
+    concurrency:
+      group: deploy-production
+      cancel-in-progress: false
+    env:
+      WRANGLER_ENV: ${{ vars.DEPLOY_PHASE == 'domain' && 'production-domain' || 'production' }}
+      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
+      API_URL: ${{ vars.PRODUCTION_API_URL }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: node scripts/check-wrangler-envs.mjs --strict
+      # Migrations are backward compatible: migrate first, then deploy (SDD §18.1).
+      - run: npx wrangler d1 migrations apply DB --remote --env "$WRANGLER_ENV"
+      - run: npx wrangler deploy --env "$WRANGLER_ENV"
+      # Production smoke must not write data.
+      - name: smoke /health
+        run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$API_URL/api/v1/health"

@@ -1,0 +1,2153 @@
+/**
+ * CourseLive — one Durable Object per course (SDD §10). Owns every live unit — attendance sheets and
+ * activities — from `open` until D1 verifies the flushed data and flips the unit to `closed`.
+ *
+ * Invariants
+ *  - Accepted writes (check-ins, answers, overrides) are committed to DO storage inside transactionSync
+ *    BEFORE replying.
+ *  - No D1 writes happen while a unit is open, except the synchronous open itself.
+ *  - The only way D1 reaches `closed` is the verification statement (counts + rev sum must match the seal).
+ *  - All state needed to resume lives in DO storage; the alarm is re-derived from it after every step.
+ */
+import { DurableObject } from 'cloudflare:workers';
+import type { Env } from '../../env';
+import { attendCode, codeExpiresInMs, codeStep } from '../../lib/attendCode';
+import { dbOf } from '../../lib/faults';
+import { uuidv7 } from '../../lib/ids';
+import { log } from '../../lib/log';
+import { POLICY } from '../../lib/policy';
+import { now as clockNow } from '../../lib/time';
+import { acceptAnswer, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
+import { backoffDelay, flushJitter } from './policies/backoff';
+import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
+import { chunkRows } from './policies/chunk';
+import { computeStats, type ActivityStats } from './policies/stats';
+import { wsAllow, type WindowState } from './policies/wsRate';
+import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
+import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } from './store';
+import { statusRank, type UnitAdapter } from './units/adapter';
+import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
+import { attendanceAdapter, openStmt } from './units/attendance';
+import { DRAW_EVENT, personalizeDraw, runDraw, type DrawInput, type DrawResult } from './units/draw';
+import {
+  acceptPeerReview,
+  hydratePeerReviews,
+  isPeerConfig,
+  isPeerUnit,
+  loadPeerConfig,
+  peerAdapter,
+  peerOf,
+  PEER_TARGETS_EVENT,
+  publicCriteria,
+  targetsEvent,
+  targetViews,
+  groupOfUser as peerGroupOf,
+  type PeerCriterion,
+  type PeerMode,
+  type PeerTargetView,
+  type ScoreInput,
+} from './units/peer';
+import { PeerStore, type PeerReviewRow } from './units/peerStore';
+import { examSettingsOf, examWindow, orderSeed, scoreAnswerJson } from './policies/exam';
+import { ensureExamColumns } from './units/examStore';
+
+const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
+// M5-B07: a `peer` activity flushes reviews instead of answers.
+const adapterOf = (u: { kind: UnitKind; config_json: string }): UnitAdapter => (isPeerUnit(u) ? peerAdapter : ADAPTERS[u.kind]);
+
+interface Attachment {
+  uid: string;
+  staff: boolean;
+  name: string;
+  device: string | null;
+  connectedAt: number;
+  expiresAt: number;
+  view: 'console' | 'projector' | 'student';
+  rate: WindowState;
+}
+
+export interface OpenAttendanceInput {
+  courseId: string;
+  attendanceId: string;
+  title: string;
+  mode: 'quick' | 'gps';
+  onTimeMin: number;
+  lateMin: number;
+  recordLate: boolean;
+  codeRequired: boolean;
+  radiusM: number;
+  center: { lat: number; lng: number; accuracy_m: number } | null;
+  rosterCount: number;
+  classSessionId: string | null;
+}
+
+export interface CheckInInput {
+  courseId: string;
+  attendanceId: string;
+  actor: Actor;
+  geo?: Geo;
+  deviceId: string | null;
+  idemKey: string;
+  bodyHash: string;
+}
+
+export interface CheckInResult {
+  status: 'on_time' | 'late' | 'absent' | 'leave';
+  checked_in_at: number | null;
+  gps_flag: CheckinRow['gps_flag'];
+  replayed: boolean;
+}
+
+export interface OverrideInput {
+  courseId: string;
+  attendanceId: string;
+  userId: string;
+  expectedRev: number;
+  status?: 'on_time' | 'late' | 'absent' | 'leave';
+  leaveType?: string | null;
+  gpsFlag?: 'confirmed';
+  actor: Actor;
+}
+
+export interface OpenActivityInput {
+  courseId: string;
+  activityId: string;
+  runNo: number;
+  /** true when the D1 row is `closed` (second play of the same run, SDD §10.3.7). */
+  reopen: boolean;
+  config: ActivityConfig;
+  folderId: string | null;
+}
+
+export interface ActivityLiveState {
+  activity_id: string;
+  run_no: number;
+  phase: string;
+  opened_at: number;
+  ends_at: number | null;
+  allow_revise: boolean;
+  revealed: boolean;
+  show_names: boolean;
+}
+
+export interface SubmitAnswerInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  itemId: string;
+  answer: Answer;
+  idemKey: string;
+  bodyHash: string;
+  /** Image answers: ids the Worker verified as the actor's committed answer_image uploads (SDD §13.1). */
+  usableFileIds?: string[];
+}
+
+export interface SubmitResult {
+  response_id: string;
+  rev: number;
+  accepted_at: number;
+  ends_at: number | null;
+  revise_allowed: boolean;
+  /** The group answered for (answer_mode = group), else null. */
+  group_id: string | null;
+  replayed: boolean;
+}
+
+/** Whole-set submission (T-QST-11): every answer is validated first, then all are written in one transaction. */
+export interface SubmitSetInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  answers: { itemId: string; answer: Answer }[];
+  idemKey: string;
+  bodyHash: string;
+  usableFileIds?: string[];
+}
+
+export interface SubmitSetResult {
+  submission_id: string;
+  rev: number;
+  accepted_at: number;
+  ends_at: number | null;
+  revise_allowed: boolean;
+  group_id: string | null;
+  answers: { item_id: string; response_id: string; rev: number }[];
+  replayed: boolean;
+}
+
+/** M5-B06: GET of an exam by a student (S-EXAM-01). */
+export type ExamStartResult =
+  | { gone: true }
+  | {
+      gone: false;
+      phase: string;
+      run_no: number;
+      order_seed: number;
+      submission: { submission_id: string; status: string; started_at: number | null; submitted_at: number | null; rev: number } | null;
+    };
+
+export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
+export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
+
+export type ReadAttendanceResult = { gone: true } | { gone: false; phase: string; records: LiveRecord[]; counts: Record<string, number> };
+
+export type ReadActivityResult =
+  | { gone: true }
+  | { gone: false; phase: string; run_no: number; view: 'stats'; stats: ActivityStats }
+  | { gone: false; phase: string; run_no: number; view: 'responses'; answers: LiveAnswer[] }
+  | { gone: false; phase: string; run_no: number; view: 'mine'; answers: LiveAnswer[] };
+
+export interface SnapshotAttendance {
+  attendance_id: string;
+  phase: string;
+  title: string;
+  mode: 'quick' | 'gps';
+  opened_at: number;
+  on_time_until: number;
+  closes_at: number;
+  code_required: boolean;
+  counts?: Record<string, number>;
+  mine?: { status: string; checked_in_at: number | null; gps_flag: string } | null;
+}
+
+export interface SnapshotActivity {
+  activity_id: string;
+  run_no: number;
+  phase: string;
+  title: string;
+  kind: ActivityConfig['kind'];
+  answer_mode: 'individual' | 'group';
+  anonymous: boolean;
+  allow_revise: boolean;
+  revealed: boolean;
+  opened_at: number;
+  ends_at: number | null;
+  items: PublicItem[];
+  /** Students: own answers, or the group's answers for answer_mode = group (S-LIVE-08). */
+  mine?: { item_id: string; rev: number }[];
+  /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
+  group?: { group_id: string; group_name: string } | null;
+  answered_count?: number;
+  /** M5-B07: peer activities only. */
+  peer?: SnapshotPeer;
+}
+
+/** Peer review state in the WS snapshot (T-PEER-03, S-PEER-01/02). */
+export interface SnapshotPeer {
+  mode: PeerMode;
+  criteria: PeerCriterion[];
+  /** Groups reviewable right now (same as the last `peer.targets`). */
+  targets: PeerTargetView[];
+  /** Students: their snapshotted group (intra: whose teammates they rate; inter: the group they may not rate). */
+  my_group?: { group_id: string; group_name: string; user_ids: string[] } | null;
+  /** Students: targets already rated, as `g:<group>` / `u:<user>` keys — never the scores (S-PEER-02). */
+  reviewed?: string[];
+  /** Staff: distinct reviewers so far. */
+  reviewer_count?: number;
+}
+
+export interface PeerTargetsInput {
+  courseId: string;
+  activityId: string;
+  groupIds: string[];
+}
+
+export interface PeerTargetsState {
+  activity_id: string;
+  run_no: number;
+  mode: PeerMode;
+  group_ids: string[];
+  targets: PeerTargetView[];
+}
+
+export interface SubmitPeerReviewInput {
+  courseId: string;
+  activityId: string;
+  actor: Actor;
+  targetGroupId?: string | undefined;
+  targetUserId?: string | undefined;
+  scores: ScoreInput[];
+  idemKey: string;
+  bodyHash: string;
+}
+
+export interface SubmitPeerReviewResult {
+  activity_id: string;
+  target_group_id: string | null;
+  target_user_id: string | null;
+  rev: number;
+  accepted_at: number;
+  ends_at: number | null;
+  revise_allowed: boolean;
+  replayed: boolean;
+}
+
+export type LivePeerReview = Omit<PeerReviewRow, 'lseq' | 'target_key'>;
+
+export type ReadPeerResult =
+  | { gone: true }
+  | { gone: false; phase: string; run_no: number; reviews: LivePeerReview[]; targets: PeerTargetView[]; groups: LiveGroup[] };
+
+export interface Snapshot {
+  server_now: number;
+  attendance: SnapshotAttendance[];
+  activities: SnapshotActivity[];
+}
+
+interface PublicItem {
+  id: string;
+  type: string;
+  prompt: string;
+  max_chars: number;
+  require_image: boolean;
+  media_file_id: string | null;
+  /** Exams only (M5-B06). */
+  points?: number | null;
+  options: { id: string; label: string; media_file_id: string | null; is_correct?: boolean }[];
+}
+
+const LIVE_KINDS = ['open', 'closing', 'flushing', 'flush_failed'];
+
+const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
+const actCfg = (u: UnitRow): ActivityConfig => JSON.parse(u.config_json) as ActivityConfig;
+
+function toLive(r: CheckinRow): LiveRecord {
+  const { lseq: _l, attendance_id: _a, ...rest } = r;
+  return rest;
+}
+
+function toLiveAnswer(r: AnswerRow): LiveAnswer {
+  const { lseq: _l, ...rest } = r;
+  return rest;
+}
+
+/** Items as students may see them: correct answers only after `revealed` (T-LIVE-07). */
+function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
+  return c.items.map((i) => ({
+    id: i.id,
+    type: i.type,
+    prompt: i.prompt,
+    max_chars: i.max_chars,
+    require_image: i.type === 'image' || i.require_image === true,
+    media_file_id: i.media_file_id ?? null,
+    ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
+    options: i.options.map((o) => ({
+      id: o.id,
+      label: o.label,
+      media_file_id: o.media_file_id ?? null,
+      ...(withCorrect ? { is_correct: o.is_correct } : {}),
+    })),
+  }));
+}
+
+const answerModeOf = (c: ActivityConfig): 'individual' | 'group' => c.answer_mode ?? 'individual';
+
+/** Users who share a respondent key: the group's snapshotted members, or the user alone. */
+function membersOf(c: ActivityConfig, who: Respondent, userId: string): string[] {
+  if (who.groupId === null) return [userId];
+  return c.groups?.find((g) => g.id === who.groupId)?.user_ids ?? [userId];
+}
+
+function groupOf(c: ActivityConfig, userId: string): LiveGroup | null {
+  return answerModeOf(c) === 'group' ? ((c.groups ?? []).find((g) => g.user_ids.includes(userId)) ?? null) : null;
+}
+
+export class CourseLive extends DurableObject<Env> {
+  private readonly store: Store;
+  private readonly peer: PeerStore;
+  private chain: Promise<unknown> = Promise.resolve();
+
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env);
+    this.store = new Store(ctx.storage.sql);
+    this.store.init();
+    this.peer = new PeerStore(ctx.storage.sql);
+    ensureExamColumns(ctx.storage.sql); // M5-B06
+    // Heartbeats never wake the object (SDD §10.8).
+    ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
+  }
+
+  private get db(): D1Database {
+    return dbOf(this.env.DB);
+  }
+
+  private bindCourse(courseId: string): void {
+    const current = this.store.meta('course_id');
+    if (current === null) this.store.setMeta('course_id', courseId);
+    else if (current !== courseId) throw new Error('CourseLive course mismatch');
+  }
+
+  private courseId(): string {
+    return this.store.meta('course_id') ?? '';
+  }
+
+  /** Serialise state-machine work (alarm, settle RPC) so two flush turns never overlap. */
+  private exclusive<T>(fn: () => Promise<T>): Promise<T> {
+    const p = this.chain.then(fn, fn);
+    this.chain = p.catch(() => undefined);
+    return p;
+  }
+
+  // ── events ───────────────────────────────────────────
+  private sockets(): { ws: WebSocket; att: Attachment }[] {
+    return this.ctx.getWebSockets().map((ws) => ({ ws, att: ws.deserializeAttachment() as Attachment }));
+  }
+
+  private push(type: string, data: unknown, audience: Audience): void {
+    const ts = clockNow();
+    const seq = this.store.next('seq');
+    this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER);
+    const msg = JSON.stringify({ v: 1, type, seq, ts, data });
+    for (const { ws, att } of this.sockets())
+      if (this.canSee(att, audience)) this.send(ws, type === DRAW_EVENT ? this.frameFor(att, type, seq, ts, data) : msg);
+  }
+
+  /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
+  private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
+    const d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
+    return JSON.stringify({ v: 1, type, seq, ts, data: d });
+  }
+
+  private canSee(att: Attachment, audience: string): boolean {
+    if (audience === 'all') return true;
+    if (audience === 'staff') return att.staff;
+    if (audience === 'projector') return att.staff && att.view === 'projector';
+    return audience === `user:${att.uid}`;
+  }
+
+  private send(ws: WebSocket, msg: string): void {
+    try {
+      ws.send(msg);
+    } catch {
+      // socket already closing
+    }
+  }
+
+  private blankUnit(
+    id: string,
+    kind: UnitKind,
+    t: number,
+  ): Omit<UnitRow, 'phase' | 'opened_at' | 'ends_at' | 'hard_close_at' | 'config_json'> {
+    return {
+      unit_id: id,
+      kind,
+      run_no: 1,
+      effective_end_at: null,
+      close_reason: null,
+      sealed_at: null,
+      sealed_count: null,
+      sealed_rev_sum: null,
+      sealed_sub_count: null,
+      flush_step: null,
+      flush_cursor: 0,
+      flush_attempts: 0,
+      next_retry_at: null,
+      purge_after: null,
+      phase_changed_at: t,
+    };
+  }
+
+  // ── attendance: open / close ─────────────────────────
+  async openAttendance(
+    input: OpenAttendanceInput,
+  ): Promise<RpcResult<{ phase: string; opened_at: number; on_time_until: number; closes_at: number }>> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    const existing = this.store.unit(input.attendanceId);
+    if (existing !== null) {
+      const c = attCfg(existing);
+      return existing.phase === 'open'
+        ? ok({ phase: 'open', opened_at: existing.opened_at, on_time_until: c.on_time_until, closes_at: c.closes_at })
+        : fail('attendance.errClosed');
+    }
+    if (this.store.units().some((u) => u.kind === 'attendance' && LIVE_KINDS.includes(u.phase))) return fail('attendance.errAnotherOpen');
+
+    const t = clockNow();
+    const onTimeUntil = t + input.onTimeMin * 60_000;
+    const closesAt = Math.min(onTimeUntil + input.lateMin * 60_000, t + POLICY.ATT_WINDOW_MAX_MIN * 60_000);
+    const config: AttendanceConfig = {
+      course_id: input.courseId,
+      title: input.title,
+      mode: input.mode,
+      on_time_until: onTimeUntil,
+      closes_at: closesAt,
+      record_late: input.recordLate,
+      code_required: input.codeRequired,
+      center: input.center,
+      radius_m: input.radiusM,
+      roster_count: input.rosterCount,
+    };
+    // 1) DO first …
+    this.store.insertUnit({
+      ...this.blankUnit(input.attendanceId, 'attendance', t),
+      phase: 'open',
+      opened_at: t,
+      ends_at: closesAt,
+      hard_close_at: t + POLICY.ATT_WINDOW_MAX_MIN * 60_000, // the attendance hard cap is ATT_WINDOW_MAX (SDD §10.3.2)
+      config_json: JSON.stringify(config),
+    });
+    // 2) … then D1; on failure undo the local open (SDD §10.3.6).
+    try {
+      const res = await openStmt(this.db, input.attendanceId, {
+        openedAt: t,
+        closesAt,
+        radiusM: input.radiusM,
+        center: input.center,
+        classSessionId: input.classSessionId,
+      }).run();
+      if (res.meta.changes !== 1) {
+        this.store.deleteUnit(input.attendanceId);
+        return fail('attendance.errNotOpenable');
+      }
+    } catch (e) {
+      this.store.deleteUnit(input.attendanceId);
+      if (String(e).includes('UNIQUE')) return fail('attendance.errAnotherOpen');
+      log('error', { msg: 'live.open_d1_failed', unit: input.attendanceId, err: String(e) });
+      return fail('common.errUnavailable');
+    }
+    this.push(
+      'attendance.opened',
+      {
+        attendance_id: input.attendanceId,
+        title: input.title,
+        mode: input.mode,
+        opened_at: t,
+        on_time_until: onTimeUntil,
+        closes_at: closesAt,
+        code_required: input.codeRequired,
+      },
+      'all',
+    );
+    await this.scheduleAlarm();
+    return ok({ phase: 'open', opened_at: t, on_time_until: onTimeUntil, closes_at: closesAt });
+  }
+
+  async closeAttendance(input: {
+    courseId: string;
+    attendanceId: string;
+    reason: CloseReason;
+  }): Promise<RpcResult<{ status: string; closed_at: number | null }>> {
+    return this.closeUnit(input.courseId, input.attendanceId, 'attendance', input.reason);
+  }
+
+  private async closeUnit(
+    courseId: string,
+    unitId: string,
+    kind: UnitKind,
+    reason: CloseReason | 'session_end',
+  ): Promise<RpcResult<{ status: string; closed_at: number | null }>> {
+    this.bindCourse(courseId);
+    const unit = this.store.unit(unitId) ?? (await this.adopt(unitId, kind));
+    if (unit === null) return fail('common.errNotFound');
+    if (unit.phase === 'open') this.beginClose(unit, reason, clockNow());
+    await this.evaluate();
+    const u = this.store.unit(unitId);
+    return ok({ status: u?.phase ?? 'closed', closed_at: u?.effective_end_at ?? unit.effective_end_at });
+  }
+
+  private beginClose(u: UnitRow, reason: CloseReason | 'session_end', effectiveEnd: number): void {
+    const t = clockNow();
+    this.ctx.storage.transactionSync(() => {
+      this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
+      this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], { close_reason: reason }, t);
+    });
+    const ev = adapterOf(u).events;
+    this.push(
+      `${ev}.closed`,
+      { [`${ev}_id`]: u.unit_id, ...(u.kind === 'activity' ? { run_no: u.run_no } : {}), closed_at: effectiveEnd, reason },
+      'all',
+    );
+  }
+
+  /** Seal the data set at effective_end + grace; no write is accepted afterwards (SDD §10.3.3). */
+  private seal(u: UnitRow): void {
+    const t = clockNow();
+    const a = adapterOf(u);
+    const totals = a.totals(this.store, u);
+    this.ctx.storage.transactionSync(() => {
+      this.store.patchUnit(u.unit_id, {
+        phase: 'flushing',
+        sealed_at: t,
+        sealed_count: totals.count,
+        sealed_rev_sum: totals.revSum,
+        sealed_sub_count: totals.subCount,
+        flush_step: a.steps[0] ?? 'verify',
+        flush_cursor: 0,
+        flush_attempts: 0,
+        next_retry_at: t + flushJitter(),
+        phase_changed_at: t,
+      });
+      this.store.enqueueOutbox(u.unit_id, u.kind, 'flushing', ['open', 'closing'], {}, t);
+    });
+    if (u.kind === 'activity' && !isPeerUnit(u)) this.store.setMeta(`stats_due:${u.unit_id}`, String(t)); // final counts to staff
+  }
+
+  // ── attendance: writes ───────────────────────────────
+  checkIn(input: CheckInInput): RpcResult<CheckInResult> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.attendanceId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as CheckInResult), replayed: true });
+    }
+    const unit = this.store.unit(input.attendanceId);
+    if (unit === null || unit.kind !== 'attendance') return fail('attendance.errClosed');
+    const existing = this.store.checkin(input.attendanceId, input.actor.userId);
+    let result: CheckInResult;
+    if (existing !== null && existing.source !== 'system') {
+      // Already checked in (or set by staff): report the current state, change nothing.
+      if (!['open', 'closing'].includes(unit.phase)) return fail('attendance.errClosed');
+      result = { status: existing.status, checked_in_at: existing.checked_in_at, gps_flag: existing.gps_flag, replayed: false };
+      this.store.putIdem(input.actor.userId, input.idemKey, input.attendanceId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      return ok(result);
+    }
+    const verdict = judgeCheckIn({
+      phase: unit.phase,
+      now: t,
+      effectiveEndAt: unit.effective_end_at,
+      config: attCfg(unit),
+      geo: input.geo,
+    });
+    if (!verdict.ok) return fail(verdict.code);
+    result = { status: verdict.status, checked_in_at: t, gps_flag: verdict.gps_flag, replayed: false };
+    this.ctx.storage.transactionSync(() => {
+      this.store.upsertCheckin({
+        attendance_id: input.attendanceId,
+        user_id: input.actor.userId,
+        lseq: this.store.next('lseq'),
+        status: verdict.status,
+        leave_type: null,
+        checked_in_at: t,
+        source: 'self',
+        lat: input.geo?.lat ?? null,
+        lng: input.geo?.lng ?? null,
+        accuracy_m: input.geo?.accuracy_m ?? null,
+        distance_m: verdict.distance_m,
+        gps_flag: verdict.gps_flag,
+        device_id: input.deviceId,
+        updated_by: input.actor.userId,
+        updated_at: t,
+        rev: (existing?.rev ?? 0) + 1,
+      });
+      this.store.putIdem(input.actor.userId, input.idemKey, input.attendanceId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+    });
+    this.pushAttendanceUpdate(input.attendanceId, { user_id: input.actor.userId, status: verdict.status, gps_flag: verdict.gps_flag });
+    return ok(result);
+  }
+
+  overrideAttendance(input: OverrideInput): RpcResult<LiveRecord> {
+    this.bindCourse(input.courseId);
+    const unit = this.store.unit(input.attendanceId);
+    if (unit?.phase !== 'open') return fail('attendance.errSettling');
+    const t = clockNow();
+    const existing = this.store.checkin(input.attendanceId, input.userId);
+    const currentRev = existing?.rev ?? 0;
+    if (currentRev !== input.expectedRev) return fail('common.errConflict', { current_rev: currentRev });
+    const status = input.status ?? existing?.status ?? 'absent';
+    const row: CheckinRow = {
+      attendance_id: input.attendanceId,
+      user_id: input.userId,
+      lseq: 0,
+      status,
+      leave_type: status === 'leave' ? (input.leaveType ?? existing?.leave_type ?? null) : null,
+      checked_in_at: existing?.checked_in_at ?? (status === 'on_time' || status === 'late' ? t : null),
+      source: 'staff',
+      lat: existing?.lat ?? null,
+      lng: existing?.lng ?? null,
+      accuracy_m: existing?.accuracy_m ?? null,
+      distance_m: existing?.distance_m ?? null,
+      gps_flag: input.gpsFlag ?? existing?.gps_flag ?? 'none',
+      device_id: existing?.device_id ?? null,
+      updated_by: input.actor.userId,
+      updated_at: t,
+      rev: currentRev + 1,
+    };
+    this.ctx.storage.transactionSync(() => {
+      row.lseq = this.store.next('lseq');
+      this.store.upsertCheckin(row);
+    });
+    this.pushAttendanceUpdate(input.attendanceId, { user_id: input.userId, status: row.status, gps_flag: row.gps_flag });
+    return ok(toLive(row));
+  }
+
+  private pushAttendanceUpdate(attendanceId: string, changed: { user_id: string; status: string; gps_flag: string }): void {
+    const unit = this.store.unit(attendanceId);
+    if (unit === null) return;
+    this.push('attendance.updated', { attendance_id: attendanceId, counts: this.counts(unit), changed }, 'staff');
+  }
+
+  private counts(u: UnitRow): Record<string, number> {
+    const c = this.store.statusCounts(u.unit_id);
+    const present = (c.on_time ?? 0) + (c.late ?? 0) + (c.leave ?? 0);
+    const roster = attCfg(u).roster_count;
+    return {
+      on_time: c.on_time ?? 0,
+      late: c.late ?? 0,
+      leave: c.leave ?? 0,
+      absent: Math.max(0, roster - present),
+      out_of_range: c.out_of_range ?? 0,
+      roster,
+    };
+  }
+
+  readAttendance(input: { courseId: string; attendanceId: string; userIds?: string[] }): RpcResult<ReadAttendanceResult> {
+    this.bindCourse(input.courseId);
+    const unit = this.store.unit(input.attendanceId);
+    if (unit === null) return ok({ gone: true });
+    return ok({
+      gone: false,
+      phase: unit.phase,
+      records: this.store.checkins(input.attendanceId, input.userIds).map(toLive),
+      counts: this.counts(unit),
+    });
+  }
+
+  // ── activities (T-LIVE-01～08, S-LIVE-01～06) ─────────
+  async openActivity(input: OpenActivityInput): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    const existing = this.store.unit(input.activityId);
+    if (existing !== null) {
+      if (existing.phase === 'open' && existing.run_no === input.runNo) return ok(this.activityState(existing));
+      if (existing.phase !== 'closed') return fail('live.errSettling');
+      // A closed local copy is never a data source for a re-open: discard it, hydrate from D1 (SDD §10.3.5).
+      this.store.deleteUnit(input.activityId);
+    }
+    const t = clockNow();
+    const endsAt = input.config.duration_sec === null ? null : t + input.config.duration_sec * 1000;
+    const hardCloseAt = t + POLICY.LIVE_HARD_CAP;
+    const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
+    const peer = isPeerConfig(input.config);
+    const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.db, input.activityId, input.runNo) : [];
+    this.ctx.storage.transactionSync(() => {
+      this.store.insertUnit({
+        ...this.blankUnit(input.activityId, 'activity', t),
+        run_no: input.runNo,
+        phase: 'open',
+        opened_at: t,
+        ends_at: endsAt,
+        hard_close_at: hardCloseAt,
+        config_json: JSON.stringify(input.config),
+      });
+      for (const s of hydrated.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
+      for (const a of hydrated.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
+      for (const r of peerReviews) this.peer.upsertReview({ ...r, lseq: this.store.next('lseq') });
+      // Intra-group review starts with every group open (組內互評預設全選所有組別); inter waits for the teacher.
+      if (peer && peerOf(input.config).mode === 'intra')
+        for (const g of input.config.groups ?? [])
+          this.peer.upsertTarget({
+            activity_id: input.activityId,
+            run_no: input.runNo,
+            group_id: g.id,
+            opened_at: t,
+            closed_at: null,
+            lseq: this.store.next('lseq'),
+          });
+    });
+    try {
+      const [res] = await this.db.batch(
+        activityOpenStmts(this.db, {
+          id: input.activityId,
+          runNo: input.runNo,
+          t,
+          endsAt,
+          hardCloseAt,
+          classSessionId: input.config.class_session_id,
+          folderId: input.folderId,
+          allowRevise: input.config.allow_revise,
+          durationSec: input.config.duration_sec,
+          reopen: input.reopen,
+          courseId: input.courseId,
+          groups: answerModeOf(input.config) === 'group' || peer ? input.config.groups : undefined,
+        }),
+      );
+      if ((res?.meta.changes ?? 0) !== 1) {
+        this.store.deleteUnit(input.activityId);
+        return fail('live.errNotOpenable');
+      }
+    } catch (e) {
+      this.store.deleteUnit(input.activityId);
+      log('error', { msg: 'live.open_d1_failed', unit: input.activityId, err: String(e) });
+      return fail('common.errUnavailable');
+    }
+    const unit = this.store.unit(input.activityId);
+    if (unit === null) return fail('common.errInternal');
+    const c = input.config;
+    this.push(
+      'activity.opened',
+      {
+        activity_id: input.activityId,
+        run_no: input.runNo,
+        title: c.title,
+        kind: c.kind,
+        answer_mode: answerModeOf(c),
+        anonymous: c.anonymous,
+        allow_revise: c.allow_revise,
+        revealed: c.revealed,
+        ends_at: endsAt,
+        items: publicItems(c, c.revealed),
+        ...(peer
+          ? {
+              peer: { mode: peerOf(c).mode, criteria: publicCriteria(c), targets: targetViews(c, this.peer.openTargets(input.activityId)) },
+            }
+          : {}),
+      },
+      'all',
+    );
+    await this.scheduleAlarm();
+    return ok(this.activityState(unit));
+  }
+
+  async closeActivity(input: {
+    courseId: string;
+    activityId: string;
+    reason: CloseReason;
+  }): Promise<RpcResult<{ status: string; closed_at: number | null }>> {
+    return this.closeUnit(input.courseId, input.activityId, 'activity', input.reason);
+  }
+
+  private activityState(u: UnitRow): ActivityLiveState {
+    const c = actCfg(u);
+    return {
+      activity_id: u.unit_id,
+      run_no: u.run_no,
+      phase: u.phase,
+      opened_at: u.opened_at,
+      ends_at: u.ends_at,
+      allow_revise: c.allow_revise,
+      revealed: c.revealed,
+      show_names: c.show_names,
+    };
+  }
+
+  /** T-LIVE-03/07/08: extend, reveal, allow revise, show names. Extending never passes hard_close_at. */
+  async updateActivityLive(input: {
+    courseId: string;
+    activityId: string;
+    revealed?: boolean;
+    showNames?: boolean;
+    allowRevise?: boolean;
+    extendSec?: number;
+  }): Promise<RpcResult<ActivityLiveState>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity' || !LIVE_KINDS.includes(u.phase)) return fail('live.errClosed');
+    if ((input.extendSec !== undefined || input.allowRevise !== undefined) && u.phase !== 'open') return fail('live.errSettling');
+    const c = actCfg(u);
+    let endsAt = u.ends_at;
+    if (input.extendSec !== undefined) {
+      endsAt = Math.max(endsAt ?? clockNow(), clockNow()) + input.extendSec * 1000;
+      if (endsAt > u.hard_close_at) return fail('live.errExtendBeyondCap');
+    }
+    const wasRevealed = c.revealed;
+    const next: ActivityConfig = {
+      ...c,
+      revealed: input.revealed ?? c.revealed,
+      show_names: input.showNames ?? c.show_names,
+      allow_revise: input.allowRevise ?? c.allow_revise,
+    };
+    this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), ends_at: endsAt });
+    const state = this.activityState({ ...u, config_json: JSON.stringify(next), ends_at: endsAt });
+    this.push('activity.updated', { ...state, ...(next.revealed && !wasRevealed ? { items: publicItems(next, true) } : {}) }, 'all');
+    if (next.revealed && !wasRevealed) this.store.setMeta(`stats_due:${u.unit_id}`, String(clockNow()));
+    await this.scheduleAlarm();
+    return ok(state);
+  }
+
+  async submitAnswer(input: SubmitAnswerInput): Promise<RpcResult<SubmitResult>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitResult), replayed: true });
+    }
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    // Sets, exams and peer reviews have their own submit paths (submitSet / submitExam / submitPeerReview).
+    if (c.kind === 'set' || c.kind === 'exam' || c.kind === 'peer') return fail('live.errKindMismatch');
+    const who = respondentOf(c, input.actor.userId);
+    const rk = who?.key ?? `u:${input.actor.userId}`;
+    const existing = who === null ? null : this.store.answer(input.itemId, u.run_no, rk);
+    const verdict = acceptAnswer({
+      phase: u.phase,
+      now: t,
+      endsAt: u.ends_at,
+      effectiveEndAt: u.effective_end_at,
+      closeReason: u.close_reason,
+      config: c,
+      itemId: input.itemId,
+      answer: input.answer,
+      alreadyAnswered: existing !== null,
+      noGroup: who === null,
+      usableFiles: new Set(input.usableFileIds ?? []),
+    });
+    if (!verdict.ok || who === null) {
+      if (verdict.ok) return fail('live.errNoGroup');
+      return fail(
+        verdict.code,
+        verdict.field ? { fields: { [verdict.field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined,
+      );
+    }
+    const sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const subId = sub?.id ?? uuidv7();
+    const responseId = existing?.id ?? uuidv7();
+    const rev = (existing?.rev ?? 0) + 1;
+    const result: SubmitResult = {
+      response_id: responseId,
+      rev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      group_id: who.groupId,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      this.store.upsertSubmission({
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        respondent_key: rk,
+        id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: who.groupId,
+        status: 'submitted',
+        started_at: sub?.started_at ?? t,
+        submitted_at: t,
+        rev: (sub?.rev ?? 0) + 1,
+      });
+      this.store.upsertAnswer({
+        item_id: input.itemId,
+        run_no: u.run_no,
+        respondent_key: rk,
+        activity_id: u.unit_id,
+        id: responseId,
+        submission_id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: who.groupId,
+        answer_json: verdict.answerJson,
+        is_correct: verdict.isCorrect,
+        submitted_at: t,
+        rev,
+      });
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      // Stats push is throttled (SDD §10.7): mark due, the alarm sends at most one per LIVE_STATS_THROTTLE_MS.
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+    });
+    // The answerer's other devices — and, for a group, every snapshotted member (S-LIVE-08).
+    for (const uid of membersOf(c, who, input.actor.userId))
+      this.push(
+        'answer.accepted',
+        { activity_id: u.unit_id, item_id: input.itemId, rev, ...(who.groupId !== null ? { group_id: who.groupId } : {}) },
+        `user:${uid}`,
+      );
+    // Await: the stats alarm must be durable before we acknowledge the answer.
+    await this.scheduleAlarm();
+    return ok(result);
+  }
+
+  // ── M5-B05: question sets (T-QST-11) and reset (T-LIVE-13) ──
+  /**
+   * Whole-set submission. Same acceptance rules as single answers (SDD §10.4) applied to every item; one
+   * submission row per respondent (rev +1 per accepted submission) and one answer row per item. Without
+   * allow_revise a respondent submits once. Nothing is written unless every answer is valid.
+   */
+  async submitSet(input: SubmitSetInput): Promise<RpcResult<SubmitSetResult>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitSetResult), replayed: true });
+    }
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (c.kind !== 'set') return fail('live.errKindMismatch');
+    const who = respondentOf(c, input.actor.userId);
+    const rk = who?.key ?? `u:${input.actor.userId}`;
+    const sub = who === null ? null : this.store.submission(u.unit_id, u.run_no, rk);
+    const usableFiles = new Set(input.usableFileIds ?? []);
+    const accepted: { itemId: string; answerJson: string; isCorrect: number | null; existing: AnswerRow | null }[] = [];
+    for (const [i, a] of input.answers.entries()) {
+      const verdict = acceptAnswer({
+        phase: u.phase,
+        now: t,
+        endsAt: u.ends_at,
+        effectiveEndAt: u.effective_end_at,
+        closeReason: u.close_reason,
+        config: c,
+        itemId: a.itemId,
+        answer: a.answer,
+        alreadyAnswered: sub !== null,
+        noGroup: who === null,
+        usableFiles,
+      });
+      if (!verdict.ok) {
+        const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
+        return fail(verdict.code, field ? { fields: { [field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined);
+      }
+      accepted.push({ itemId: a.itemId, ...verdict, existing: this.store.answer(a.itemId, u.run_no, rk) });
+    }
+    if (who === null) return fail('live.errNoGroup');
+    const subId = sub?.id ?? uuidv7();
+    const subRev = (sub?.rev ?? 0) + 1;
+    const answers = accepted.map((a) => ({ item_id: a.itemId, response_id: a.existing?.id ?? uuidv7(), rev: (a.existing?.rev ?? 0) + 1 }));
+    const result: SubmitSetResult = {
+      submission_id: subId,
+      rev: subRev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      group_id: who.groupId,
+      answers,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      this.store.upsertSubmission({
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        respondent_key: rk,
+        id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: who.groupId,
+        status: 'submitted',
+        started_at: sub?.started_at ?? t,
+        submitted_at: t,
+        rev: subRev,
+      });
+      accepted.forEach((a, i) => {
+        const out = answers[i];
+        if (out === undefined) return;
+        this.store.upsertAnswer({
+          item_id: a.itemId,
+          run_no: u.run_no,
+          respondent_key: rk,
+          activity_id: u.unit_id,
+          id: out.response_id,
+          submission_id: subId,
+          lseq: this.store.next('lseq'),
+          user_id: input.actor.userId,
+          group_id: who.groupId,
+          answer_json: a.answerJson,
+          is_correct: a.isCorrect,
+          submitted_at: t,
+          rev: out.rev,
+        });
+      });
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+    });
+    for (const uid of membersOf(c, who, input.actor.userId))
+      this.push(
+        'submission.accepted',
+        { activity_id: u.unit_id, submission_id: subId, rev: subRev, ...(who.groupId !== null ? { group_id: who.groupId } : {}) },
+        `user:${uid}`,
+      );
+    await this.scheduleAlarm();
+    return ok(result);
+  }
+
+  /**
+   * T-LIVE-13 清除紀錄: `closed` → `ready` with run_no + 1 (SDD §11.1). Only a settled run may be reset;
+   * the DO is the writer of every post-open transition, so the conditional D1 flip happens here. Earlier
+   * runs stay in D1 under their run_no; the local closed copy is dropped and everyone is told.
+   */
+  async resetActivity(input: { courseId: string; activityId: string; runNo: number }): Promise<RpcResult<{ run_no: number }>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u !== null && u.phase !== 'closed') return fail(u.phase === 'open' ? 'live.errStillOpen' : 'live.errSettling');
+    // Drop the closed local copy first (it is never a data source again, SDD §10.3.5), so an open that
+    // interleaves with the D1 round trip below cannot have its fresh unit deleted afterwards.
+    if (u !== null) this.store.deleteUnit(input.activityId);
+    const t = clockNow();
+    const next = input.runNo + 1;
+    try {
+      const [res] = await this.db.batch([
+        this.db
+          .prepare(
+            `UPDATE activities SET status = 'ready', run_no = ?1, revealed = 0, opened_at = NULL, ends_at = NULL, closed_at = NULL, hard_close_at = NULL,
+                    close_reason = NULL, flushed_at = NULL, response_count = NULL, submission_count = NULL, class_session_id = NULL,
+                    status_changed_at = ?2, rev = rev + 1, updated_at = ?2
+              WHERE id = ?3 AND course_id = ?4 AND run_no = ?5 AND status = 'closed' AND deleted_at IS NULL`,
+          )
+          .bind(next, t, input.activityId, input.courseId, input.runNo),
+        // The closed run leaves the course statistics (SDD §12.2).
+        this.db
+          .prepare(
+            `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND run_no = ? AND status_changed_at = ?)`,
+          )
+          .bind(input.courseId, input.activityId, next, t),
+      ]);
+      if ((res?.meta.changes ?? 0) !== 1) return fail('live.errNotClosed');
+    } catch (e) {
+      log('error', { msg: 'live.reset_d1_failed', unit: input.activityId, err: String(e) });
+      return fail('common.errUnavailable');
+    }
+    this.push('activity.reset', { activity_id: input.activityId, run_no: next }, 'all');
+    await this.scheduleAlarm();
+    return ok({ run_no: next });
+  }
+
+  // ── M5-B06: scored exams (T-EXAM-01～04, S-EXAM-01) ──
+  /**
+   * The student opened the paper (SDD §11.1 交卷子狀態 `[*] → in_progress`): record started_at and the
+   * order seed once. Idempotent; never creates anything outside `open`. `{gone: true}` = not live here.
+   */
+  startExam(input: { courseId: string; activityId: string; actor: Actor; create?: boolean }): RpcResult<ExamStartResult> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const c = actCfg(u);
+    if (c.kind !== 'exam') return fail('live.errKindMismatch');
+    const rk = `u:${input.actor.userId}`;
+    const seed = orderSeed(u.unit_id, u.run_no, input.actor.userId);
+    let sub = this.store.submission(u.unit_id, u.run_no, rk);
+    if (sub === null && input.create !== false && u.phase === 'open' && (u.ends_at === null || clockNow() <= u.ends_at)) {
+      const t = clockNow();
+      this.ctx.storage.transactionSync(() => {
+        this.store.upsertSubmission({
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          respondent_key: rk,
+          id: uuidv7(),
+          lseq: this.store.next('lseq'),
+          user_id: input.actor.userId,
+          group_id: null,
+          status: 'in_progress',
+          started_at: t,
+          submitted_at: null,
+          rev: 1,
+          order_seed: seed,
+        });
+      });
+      sub = this.store.submission(u.unit_id, u.run_no, rk);
+    }
+    return ok({
+      gone: false,
+      phase: u.phase,
+      run_no: u.run_no,
+      order_seed: sub?.order_seed ?? seed,
+      submission:
+        sub === null
+          ? null
+          : { submission_id: sub.id, status: sub.status, started_at: sub.started_at, submitted_at: sub.submitted_at, rev: sub.rev },
+    });
+  }
+
+  /**
+   * Whole-paper hand-in (S-EXAM-01). Rules as SDD §10.4 for every answer; one hand-in unless allow_revise
+   * (an `in_progress` paper is not yet handed in). Items left out stay unanswered (or keep a previous answer
+   * on a revision). Choice items get their automatic score now (D-06); nothing is written unless all is valid.
+   */
+  async submitExam(input: SubmitSetInput): Promise<RpcResult<SubmitSetResult>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitSetResult), replayed: true });
+    }
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (c.kind !== 'exam') return fail('live.errKindMismatch');
+    const rk = `u:${input.actor.userId}`;
+    const sub = this.store.submission(u.unit_id, u.run_no, rk);
+    const handedIn = sub !== null && sub.status !== 'in_progress';
+    const window = examWindow({
+      phase: u.phase,
+      now: t,
+      endsAt: u.ends_at,
+      effectiveEndAt: u.effective_end_at,
+      closeReason: u.close_reason,
+      handedIn,
+      allowRevise: c.allow_revise,
+    });
+    if (window !== null) return fail(window);
+    const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
+    const usableFiles = new Set(input.usableFileIds ?? []);
+    const accepted: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null; existing: AnswerRow | null }[] =
+      [];
+    for (const [i, a] of input.answers.entries()) {
+      const verdict = acceptAnswer({
+        phase: u.phase,
+        now: t,
+        endsAt: u.ends_at,
+        effectiveEndAt: u.effective_end_at,
+        closeReason: u.close_reason,
+        config: c,
+        itemId: a.itemId,
+        answer: a.answer,
+        alreadyAnswered: false,
+        usableFiles,
+      });
+      if (!verdict.ok) {
+        const field = verdict.field ? `answers.${i}.${verdict.field}` : undefined;
+        return fail(verdict.code, field ? { fields: { [field]: verdict.reason ?? 'live.validation.invalidAnswer' } } : undefined);
+      }
+      const item = c.items.find((x) => x.id === a.itemId);
+      accepted.push({
+        itemId: a.itemId,
+        answerJson: verdict.answerJson,
+        isCorrect: verdict.isCorrect,
+        score: item === undefined ? null : scoreAnswerJson(item, verdict.answerJson, rule),
+        existing: this.store.answer(a.itemId, u.run_no, rk),
+      });
+    }
+    const subId = sub?.id ?? uuidv7();
+    const subRev = (sub?.rev ?? 0) + 1;
+    const answers = accepted.map((a) => ({ item_id: a.itemId, response_id: a.existing?.id ?? uuidv7(), rev: (a.existing?.rev ?? 0) + 1 }));
+    const result: SubmitSetResult = {
+      submission_id: subId,
+      rev: subRev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      group_id: null,
+      answers,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      this.store.upsertSubmission({
+        activity_id: u.unit_id,
+        run_no: u.run_no,
+        respondent_key: rk,
+        id: subId,
+        lseq: this.store.next('lseq'),
+        user_id: input.actor.userId,
+        group_id: null,
+        status: 'submitted',
+        started_at: sub?.started_at ?? t,
+        submitted_at: t,
+        rev: subRev,
+        order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, input.actor.userId),
+      });
+      accepted.forEach((a, i) => {
+        const out = answers[i];
+        if (out === undefined) return;
+        this.store.upsertAnswer({
+          item_id: a.itemId,
+          run_no: u.run_no,
+          respondent_key: rk,
+          activity_id: u.unit_id,
+          id: out.response_id,
+          submission_id: subId,
+          lseq: this.store.next('lseq'),
+          user_id: input.actor.userId,
+          group_id: null,
+          answer_json: a.answerJson,
+          is_correct: a.isCorrect,
+          submitted_at: t,
+          rev: out.rev,
+          score: a.score,
+        });
+      });
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
+    });
+    this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
+    this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
+    await this.scheduleAlarm();
+    return ok(result);
+  }
+
+  private handedInCount(u: UnitRow): number {
+    return this.ctx.storage.sql
+      .exec<{ n: number }>(
+        `SELECT COUNT(*) AS n FROM live_submissions WHERE activity_id = ? AND run_no = ? AND status <> 'in_progress'`,
+        u.unit_id,
+        u.run_no,
+      )
+      .one().n;
+  }
+
+  readActivity(input: {
+    courseId: string;
+    activityId: string;
+    view: 'stats' | 'responses' | 'mine';
+    userId?: string;
+    itemId?: string;
+    after?: { at: number; id: string };
+    limit?: number;
+    includeUsers?: boolean;
+  }): RpcResult<ReadActivityResult> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const base = { gone: false as const, phase: u.phase, run_no: u.run_no };
+    if (input.view === 'stats')
+      return ok({
+        ...base,
+        view: 'stats',
+        stats: computeStats(actCfg(u), this.store.answers(u.unit_id, u.run_no), { includeUsers: input.includeUsers ?? false }),
+      });
+    if (input.view === 'mine') {
+      // Group activities: the group's answers, whoever of its members sent them (S-LIVE-08).
+      const who = respondentOf(actCfg(u), input.userId ?? '');
+      return ok({
+        ...base,
+        view: 'mine',
+        answers:
+          who === null
+            ? []
+            : this.store
+                .answers(u.unit_id, u.run_no)
+                .filter((a) => a.respondent_key === who.key)
+                .map(toLiveAnswer),
+      });
+    }
+    return ok({
+      ...base,
+      view: 'responses',
+      answers: this.store.answersPage(u.unit_id, u.run_no, input.itemId ?? null, input.after ?? null, input.limit ?? 50).map(toLiveAnswer),
+    });
+  }
+
+  /** Class ends: close its `question` / `quick` activities (SDD §10.3.2). Attendance is unaffected. */
+  async endClassSession(input: { courseId: string; classSessionId: string }): Promise<RpcResult<{ closed: string[] }>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const closed: string[] = [];
+    for (const u of this.store.units()) {
+      if (u.kind !== 'activity' || u.phase !== 'open') continue;
+      const c = actCfg(u);
+      // Only question/quick end with the class; set / exam / peer may outlive it (SDD §10.3.2).
+      if ((c.kind === 'question' || c.kind === 'quick') && c.class_session_id === input.classSessionId) {
+        this.beginClose(u, 'session_end', t);
+        closed.push(u.unit_id);
+      }
+    }
+    if (closed.length > 0) this.push('session.ended', { class_session_id: input.classSessionId }, 'all');
+    await this.evaluate();
+    return ok({ closed });
+  }
+
+  snapshot(actor: Actor): RpcResult<Snapshot> {
+    const staff = isStaffRole(actor.courseRole);
+    const units = this.store.units().filter((u) => u.phase !== 'closed');
+    const attendance = units
+      .filter((u) => u.kind === 'attendance')
+      .map((u): SnapshotAttendance => {
+        const c = attCfg(u);
+        const mine = staff ? undefined : this.store.checkin(u.unit_id, actor.userId);
+        return {
+          attendance_id: u.unit_id,
+          phase: u.phase,
+          title: c.title,
+          mode: c.mode,
+          opened_at: u.opened_at,
+          on_time_until: c.on_time_until,
+          closes_at: c.closes_at,
+          code_required: c.code_required,
+          ...(staff
+            ? { counts: this.counts(u) }
+            : { mine: mine ? { status: mine.status, checked_in_at: mine.checked_in_at, gps_flag: mine.gps_flag } : null }),
+        };
+      });
+    const activities = units
+      .filter((u) => u.kind === 'activity')
+      .map((u): SnapshotActivity => {
+        const c = actCfg(u);
+        const answers = this.store.answers(u.unit_id, u.run_no);
+        const who = respondentOf(c, actor.userId);
+        const group = groupOf(c, actor.userId);
+        return {
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          phase: u.phase,
+          title: c.title,
+          kind: c.kind,
+          answer_mode: answerModeOf(c),
+          anonymous: c.anonymous,
+          allow_revise: c.allow_revise,
+          revealed: c.revealed,
+          opened_at: u.opened_at,
+          ends_at: u.ends_at,
+          items: publicItems(c, staff || c.revealed),
+          ...(staff
+            ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }
+            : {
+                mine: answers.filter((a) => a.respondent_key === who?.key).map((a) => ({ item_id: a.item_id, rev: a.rev })),
+                ...(answerModeOf(c) === 'group' ? { group: group ? { group_id: group.id, group_name: group.name } : null } : {}),
+              }),
+          ...(isPeerConfig(c) ? { peer: this.peerSnapshot(u, c, actor.userId, staff) } : {}),
+        };
+      });
+    return ok({ server_now: clockNow(), attendance, activities });
+  }
+
+  // ── state machine ────────────────────────────────────
+  /** Re-evaluate every unit (sweeper entry point; SDD §10.3.6). Adopts `unitId` from D1 if unknown here. */
+  async settle(input: {
+    courseId: string;
+    unitId?: string;
+    kind?: UnitKind;
+  }): Promise<RpcResult<{ units: { unit_id: string; phase: string }[] }>> {
+    this.bindCourse(input.courseId);
+    if (input.unitId !== undefined && this.store.unit(input.unitId) === null) await this.adopt(input.unitId, input.kind ?? 'attendance');
+    await this.evaluate();
+    return ok({ units: this.store.units().map((u) => ({ unit_id: u.unit_id, phase: u.phase })) });
+  }
+
+  override async alarm(): Promise<void> {
+    await this.evaluate();
+  }
+
+  private evaluate(): Promise<void> {
+    return this.exclusive(async () => {
+      const t = clockNow();
+      this.store.expireIdem(t);
+      for (const initial of this.store.units()) {
+        let u: UnitRow | null = initial;
+        if (u.phase === 'open') {
+          const deadline = Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at);
+          if (t >= deadline) this.beginClose(u, u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap', deadline);
+          u = this.store.unit(u.unit_id);
+        }
+        if (u?.phase === 'closing' && u.effective_end_at !== null && t >= u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS) {
+          this.seal(u);
+          u = this.store.unit(u.unit_id);
+        }
+        if (u && (u.phase === 'flushing' || u.phase === 'flush_failed') && (u.next_retry_at ?? 0) <= t) {
+          await this.flushTurn(u);
+          u = this.store.unit(u.unit_id);
+        }
+        if (u?.phase === 'closed' && u.purge_after !== null && t >= u.purge_after) this.store.deleteUnit(u.unit_id);
+      }
+      this.pushDueStats(t);
+      await this.pushCodes(t);
+      await this.processOutbox(t);
+      this.expireSockets(t);
+      await this.scheduleAlarm();
+    });
+  }
+
+  /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. */
+  private pushDueStats(t: number): void {
+    for (const u of this.store.units()) {
+      if (u.kind !== 'activity') continue;
+      const due = this.store.meta(`stats_due:${u.unit_id}`);
+      if (due === null || Number(due) > t) continue;
+      this.store.setMeta(`stats_due:${u.unit_id}`, '');
+      this.ctx.storage.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${u.unit_id}`);
+      const c = actCfg(u);
+      const answers = this.store.answers(u.unit_id, u.run_no);
+      this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...computeStats(c, answers, { includeUsers: true }) }, 'staff');
+      if (c.revealed) {
+        const { items, answered_count, roster_count } = computeStats(c, answers, { includeUsers: false });
+        this.push(
+          'stats.update',
+          { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
+          'all',
+        );
+      }
+    }
+  }
+
+  private async flushTurn(u: UnitRow): Promise<void> {
+    const t = clockNow();
+    const a = adapterOf(u);
+    try {
+      const step = u.flush_step ?? 'verify';
+      if (step !== 'verify') {
+        const maxRows = POLICY.LIVE_FLUSH_CHUNK_ROWS * POLICY.LIVE_FLUSH_CHUNKS_PER_TURN;
+        const rows = a.rows(this.store, u, step, u.flush_cursor, maxRows + 1);
+        const chunks = chunkRows(rows.slice(0, maxRows)).slice(0, POLICY.LIVE_FLUSH_CHUNKS_PER_TURN);
+        const processed = chunks.flat();
+        if (processed.length > 0) await this.db.batch(chunks.map((c) => a.chunkStmt(this.db, u, step, c)));
+        const last = processed.at(-1);
+        const more = rows.length > processed.length;
+        // Each step restarts its own cursor; lseq is shared and monotonic, so 0 is always safe.
+        const nextStep = more ? step : (a.steps[a.steps.indexOf(step) + 1] ?? 'verify');
+        this.store.patchUnit(u.unit_id, {
+          flush_cursor: more ? (last?.lseq ?? u.flush_cursor) : 0,
+          flush_step: nextStep,
+          flush_attempts: 0,
+          next_retry_at: t,
+        });
+        return;
+      }
+      const [verified] = await this.db.batch(a.verifyStmts(this.db, u, this.courseId(), t));
+      if ((verified?.meta.changes ?? 0) === 1) {
+        this.markClosed(u, t);
+        return;
+      }
+      const row = await a.d1Status(this.db, u.unit_id);
+      if (row?.status === 'closed' && row.flushed_at !== null) {
+        // verified earlier; the DO restarted before recording it
+        this.markClosed(u, t);
+        return;
+      }
+      log('error', { msg: 'live.flushMismatch', unit: u.unit_id, sealed_count: u.sealed_count, d1_status: row?.status ?? null });
+      this.store.patchUnit(u.unit_id, { flush_step: a.steps[0] ?? 'verify', flush_cursor: 0 });
+      throw new Error('flush verification mismatch');
+    } catch (e) {
+      const attempts = u.flush_attempts + 1;
+      this.store.patchUnit(u.unit_id, { flush_attempts: attempts, next_retry_at: t + backoffDelay(attempts) });
+      log('warn', { msg: 'live.flush_retry', unit: u.unit_id, attempts, err: e instanceof Error ? e.message : String(e) });
+      const cur = this.store.unit(u.unit_id);
+      if (cur?.phase === 'flushing' && cur.sealed_at !== null && t - cur.sealed_at > POLICY.LIVE_FLUSH_FAILED_AFTER) {
+        this.ctx.storage.transactionSync(() => {
+          this.store.patchUnit(u.unit_id, { phase: 'flush_failed', phase_changed_at: t });
+          this.store.enqueueOutbox(u.unit_id, u.kind, 'flush_failed', ['closing', 'flushing'], {}, t);
+        });
+        log('error', { msg: 'live.flush_failed', unit: u.unit_id, attempts });
+        this.push(`${a.events}.settle_delayed`, { [`${a.events}_id`]: u.unit_id, attempts }, 'staff');
+      }
+    }
+  }
+
+  private markClosed(u: UnitRow, t: number): void {
+    this.ctx.storage.transactionSync(() => {
+      this.store.patchUnit(u.unit_id, {
+        phase: 'closed',
+        flush_step: null,
+        next_retry_at: null,
+        purge_after: t + POLICY.LIVE_PURGE_AFTER,
+        phase_changed_at: t,
+      });
+      // `closed` was written by the verify statement; pending transitions are moot now.
+      for (const o of this.store.outbox()) if (o.unit_id === u.unit_id) this.store.deleteOutbox(o.id);
+    });
+    // Attendance results are staff-only; activity settlement tells everyone to re-read from D1 (SDD §9.4).
+    this.push(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), u.kind === 'attendance' ? 'staff' : 'all');
+  }
+
+  private async processOutbox(t: number): Promise<void> {
+    for (const o of this.store.outbox()) {
+      if (o.next_at > t) continue;
+      const a = ADAPTERS[o.kind];
+      try {
+        const res = await a
+          .statusStmt(
+            this.db,
+            o.unit_id,
+            o.target,
+            JSON.parse(o.allowed_from) as string[],
+            JSON.parse(o.fields_json) as Record<string, unknown>,
+            t,
+          )
+          .run();
+        if (res.meta.changes === 1) {
+          this.store.deleteOutbox(o.id);
+          continue;
+        }
+        const row = await a.d1Status(this.db, o.unit_id);
+        if (row === null || statusRank(row.status) >= statusRank(o.target)) {
+          this.store.deleteOutbox(o.id);
+          continue;
+        }
+        throw new Error(`d1 status ${row.status} not in ${o.allowed_from}`);
+      } catch (e) {
+        const attempts = o.attempts + 1;
+        this.store.deferOutbox(o.id, attempts, t + backoffDelay(attempts));
+        log('warn', {
+          msg: 'live.outbox_retry',
+          unit: o.unit_id,
+          target: o.target,
+          attempts,
+          err: e instanceof Error ? e.message : String(e),
+        });
+      }
+    }
+  }
+
+  /** D1 says the unit is live but this DO has no local copy (storage loss): adopt it so it can converge. */
+  private async adopt(unitId: string, kind: UnitKind): Promise<UnitRow | null> {
+    const unit = kind === 'attendance' ? await this.adoptAttendance(unitId) : await this.adoptActivity(unitId);
+    if (unit === null) return null;
+    this.store.insertUnit(unit);
+    log('error', { msg: 'live.orphanUnit', unit: unitId, kind });
+    return unit;
+  }
+
+  private async adoptAttendance(unitId: string): Promise<UnitRow | null> {
+    const row = await this.db
+      .prepare(`SELECT * FROM attendance_sessions WHERE id = ? AND course_id = ?`)
+      .bind(unitId, this.courseId())
+      .first<{
+        status: string;
+        title: string;
+        mode: 'quick' | 'gps';
+        opened_at: number | null;
+        closes_at: number | null;
+        on_time_min: number;
+        record_late: number;
+        code_required: number;
+        center_lat: number | null;
+        center_lng: number | null;
+        center_accuracy_m: number | null;
+        radius_m: number;
+        close_reason: string | null;
+      }>();
+    if (row === null || !LIVE_KINDS.includes(row.status) || row.opened_at === null) return null;
+    const t = clockNow();
+    const closesAt = row.closes_at ?? t;
+    const config: AttendanceConfig = {
+      course_id: this.courseId(),
+      title: row.title,
+      mode: row.mode,
+      on_time_until: row.opened_at + row.on_time_min * 60_000,
+      closes_at: closesAt,
+      record_late: row.record_late === 1,
+      code_required: row.code_required === 1,
+      center:
+        row.center_lat !== null && row.center_lng !== null
+          ? { lat: row.center_lat, lng: row.center_lng, accuracy_m: row.center_accuracy_m ?? 0 }
+          : null,
+      radius_m: row.radius_m,
+      roster_count: 0,
+    };
+    return {
+      ...this.blankUnit(unitId, 'attendance', t),
+      phase: row.status === 'open' ? 'open' : 'closing',
+      opened_at: row.opened_at,
+      ends_at: closesAt,
+      hard_close_at: row.opened_at + POLICY.ATT_WINDOW_MAX_MIN * 60_000,
+      effective_end_at: row.status === 'open' ? null : Math.min(t, closesAt),
+      close_reason: row.status === 'open' ? null : (row.close_reason ?? 'hard_cap'),
+      config_json: JSON.stringify(config),
+    };
+  }
+
+  private async adoptActivity(unitId: string): Promise<UnitRow | null> {
+    const [a, items, opts, snap] = await this.db.batch([
+      this.db.prepare(`SELECT * FROM activities WHERE id = ? AND course_id = ?`).bind(unitId, this.courseId()),
+      this.db
+        .prepare(
+          `SELECT id, type, prompt, max_chars, require_image, media_file_id, points FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
+        )
+        .bind(unitId),
+      this.db
+        .prepare(
+          `SELECT o.id, o.item_id, o.label, o.is_correct, o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
+        )
+        .bind(unitId),
+      // D-14 snapshot of the current run (empty for individual activities).
+      this.db
+        .prepare(
+          `SELECT s.group_id, s.group_name, s.user_id FROM activity_group_snapshots s JOIN activities a ON a.id = s.activity_id AND a.run_no = s.run_no
+            WHERE s.activity_id = ? ORDER BY s.group_id, s.user_id`,
+        )
+        .bind(unitId),
+    ]);
+    const row = a?.results[0] as
+      | {
+          status: string;
+          title: string;
+          kind: 'question' | 'quick' | 'set' | 'peer' | 'exam';
+          settings_json: string | null;
+          answer_mode: 'individual' | 'group';
+          anonymous: number;
+          allow_revise: number;
+          revealed: number;
+          show_names: number;
+          duration_sec: number | null;
+          class_session_id: string | null;
+          opened_at: number | null;
+          ends_at: number | null;
+          hard_close_at: number | null;
+          close_reason: string | null;
+          run_no: number;
+        }
+      | undefined;
+    if (row === undefined || !LIVE_KINDS.includes(row.status) || row.opened_at === null || row.hard_close_at === null) return null;
+    const options = (opts?.results ?? []) as {
+      id: string;
+      item_id: string;
+      label: string;
+      is_correct: number;
+      media_file_id: string | null;
+    }[];
+    const groups = new Map<string, LiveGroup>();
+    for (const m of (snap?.results ?? []) as { group_id: string; group_name: string; user_id: string }[]) {
+      const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
+      g.user_ids.push(m.user_id);
+      groups.set(m.group_id, g);
+    }
+    const group = row.answer_mode === 'group';
+    const peer = row.kind === 'peer';
+    const config: ActivityConfig = {
+      course_id: this.courseId(),
+      title: row.title,
+      kind: row.kind,
+      ...(row.kind === 'exam' ? { exam: examSettingsOf(row.settings_json) } : {}),
+      answer_mode: group ? 'group' : 'individual',
+      ...(group || peer ? { groups: [...groups.values()] } : {}),
+      ...(peer ? { peer: await loadPeerConfig(this.db, unitId) } : {}),
+      anonymous: row.anonymous === 1,
+      allow_revise: row.allow_revise === 1,
+      revealed: row.revealed === 1,
+      show_names: row.show_names === 1,
+      duration_sec: row.duration_sec,
+      class_session_id: row.class_session_id,
+      roster_count: group ? groups.size : 0,
+      items: (
+        (items?.results ?? []) as {
+          id: string;
+          type: 'single' | 'multi' | 'text' | 'image';
+          prompt: string;
+          max_chars: number;
+          require_image: number;
+          media_file_id: string | null;
+          points: number | null;
+        }[]
+      ).map((i) => ({
+        ...i,
+        require_image: i.require_image === 1,
+        options: options
+          .filter((o) => o.item_id === i.id)
+          .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
+      })),
+    };
+    const t = clockNow();
+    return {
+      ...this.blankUnit(unitId, 'activity', t),
+      run_no: row.run_no,
+      phase: row.status === 'open' ? 'open' : 'closing',
+      opened_at: row.opened_at,
+      ends_at: row.ends_at,
+      hard_close_at: row.hard_close_at,
+      effective_end_at: row.status === 'open' ? null : Math.min(t, row.ends_at ?? t),
+      close_reason: row.status === 'open' ? null : (row.close_reason ?? 'hard_cap'),
+      config_json: JSON.stringify(config),
+    };
+  }
+
+  private async pushCodes(t: number): Promise<void> {
+    const projectors = this.sockets().some(({ att }) => att.staff && att.view === 'projector');
+    if (!projectors) return;
+    for (const u of this.store.units()) {
+      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
+      const step = String(codeStep(t));
+      if (this.store.meta(`code_step:${u.unit_id}`) === step) continue;
+      this.store.setMeta(`code_step:${u.unit_id}`, step);
+      this.push(
+        'attendance.code',
+        {
+          attendance_id: u.unit_id,
+          code: await attendCode(this.env.SECRET_KEY, u.unit_id, codeStep(t)),
+          expires_in_ms: codeExpiresInMs(t),
+        },
+        'projector',
+      );
+    }
+  }
+
+  private async scheduleAlarm(): Promise<void> {
+    const t = clockNow();
+    const candidates: number[] = [];
+    let codeUnits = false;
+    for (const u of this.store.units()) {
+      if (u.phase === 'open') {
+        candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
+        if (u.kind === 'attendance' && attCfg(u).code_required) codeUnits = true;
+      } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS);
+      else if ((u.phase === 'flushing' || u.phase === 'flush_failed') && u.next_retry_at !== null) candidates.push(u.next_retry_at);
+      else if (u.phase === 'closed' && u.purge_after !== null) candidates.push(u.purge_after);
+      const due = this.store.meta(`stats_due:${u.unit_id}`);
+      if (due !== null && due !== '') candidates.push(Number(due));
+    }
+    for (const o of this.store.outbox()) candidates.push(o.next_at);
+    const socks = this.sockets();
+    for (const { att } of socks) candidates.push(att.expiresAt);
+    if (codeUnits && socks.some(({ att }) => att.view === 'projector')) candidates.push((codeStep(t) + 1) * POLICY.ATT_CODE_STEP);
+    const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t));
+    else await this.ctx.storage.deleteAlarm();
+  }
+
+  // ── peer review (M5-B07: T-PEER-03, S-PEER-01/02) ─────
+  private peerUnit(activityId: string): RpcResult<{ u: UnitRow; c: ActivityConfig }> {
+    const u = this.store.unit(activityId);
+    if (u === null || u.kind !== 'activity') return fail('live.errClosed');
+    const c = actCfg(u);
+    if (!isPeerConfig(c)) return fail('peer.errNotPeer');
+    return ok({ u, c });
+  }
+
+  private peerSnapshot(u: UnitRow, c: ActivityConfig, userId: string, staff: boolean): SnapshotPeer {
+    const base = { mode: peerOf(c).mode, criteria: publicCriteria(c), targets: targetViews(c, this.peer.openTargets(u.unit_id)) };
+    if (staff) return { ...base, reviewer_count: new Set(this.peer.reviews(u.unit_id, u.run_no).map((r) => r.reviewer_id)).size };
+    const g = peerGroupOf(c, userId);
+    return {
+      ...base,
+      my_group: g === null ? null : { group_id: g.id, group_name: g.name, user_ids: g.user_ids },
+      reviewed: this.peer.reviewedKeys(u.unit_id, u.run_no, userId),
+    };
+  }
+
+  /**
+   * T-PEER-03: replace the set of reviewable groups (naturally idempotent). Groups no longer listed are
+   * closed first (換組須先取消上一組), new ones opened; everyone gets `peer.targets`. Only while `open`;
+   * the switches are flushed to D1 peer_targets when the activity settles.
+   */
+  setPeerTargets(input: PeerTargetsInput): RpcResult<PeerTargetsState> {
+    this.bindCourse(input.courseId);
+    const found = this.peerUnit(input.activityId);
+    if (!found.ok) return found;
+    const { u, c } = found.value;
+    if (u.phase !== 'open') return fail(LIVE_KINDS.includes(u.phase) ? 'live.errSettling' : 'live.errClosed');
+    const known = new Set((c.groups ?? []).map((g) => g.id));
+    const unknown = input.groupIds.findIndex((g) => !known.has(g));
+    if (unknown >= 0) return fail('common.errValidation', { fields: { [`group_ids.${unknown}`]: 'peer.validation.unknownGroup' } });
+    const t = clockNow();
+    const want = new Set(input.groupIds);
+    const current = this.peer.openTargets(u.unit_id);
+    const toClose = current.filter((r) => !want.has(r.group_id));
+    const have = new Set(current.map((r) => r.group_id));
+    const toOpen = input.groupIds.filter((g) => !have.has(g));
+    if (toClose.length > 0 || toOpen.length > 0) {
+      this.ctx.storage.transactionSync(() => {
+        for (const r of toClose) this.peer.upsertTarget({ ...r, closed_at: t, lseq: this.store.next('lseq') });
+        for (const g of toOpen)
+          this.peer.upsertTarget({
+            activity_id: u.unit_id,
+            run_no: u.run_no,
+            group_id: g,
+            opened_at: t,
+            closed_at: null,
+            lseq: this.store.next('lseq'),
+          });
+      });
+      this.push(PEER_TARGETS_EVENT, targetsEvent(u, c, this.peer.openTargets(u.unit_id)), 'all');
+    }
+    return ok(targetsEvent(u, c, this.peer.openTargets(u.unit_id)));
+  }
+
+  /** S-PEER-01/02: one reviewer rates one target on every criterion; committed before replying. */
+  submitPeerReview(input: SubmitPeerReviewInput): RpcResult<SubmitPeerReviewResult> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    const prior = this.store.idem(input.actor.userId, input.idemKey);
+    if (prior !== null) {
+      if (prior.hash !== input.bodyHash || prior.unit_id !== input.activityId) return fail('common.errIdempotencyMismatch');
+      return ok({ ...(JSON.parse(prior.response_json) as SubmitPeerReviewResult), replayed: true });
+    }
+    const found = this.peerUnit(input.activityId);
+    if (!found.ok) return found;
+    const { u, c } = found.value;
+    const verdict = acceptPeerReview({
+      phase: u.phase,
+      now: t,
+      endsAt: u.ends_at,
+      effectiveEndAt: u.effective_end_at,
+      closeReason: u.close_reason,
+      config: c,
+      reviewerId: input.actor.userId,
+      targetGroupId: input.targetGroupId,
+      targetUserId: input.targetUserId,
+      scores: input.scores,
+      openTargets: new Set(this.peer.openTargets(u.unit_id).map((r) => r.group_id)),
+      alreadyReviewed: (key) => this.peer.reviewsFor(u.unit_id, u.run_no, input.actor.userId, key).length > 0,
+    });
+    if (!verdict.ok) return fail(verdict.code, verdict.fields ? { fields: verdict.fields } : undefined);
+    const existing = new Map(
+      this.peer.reviewsFor(u.unit_id, u.run_no, input.actor.userId, verdict.targetKey).map((r) => [r.criterion_id, r]),
+    );
+    const rev = Math.max(0, ...[...existing.values()].map((r) => r.rev)) + 1;
+    const result: SubmitPeerReviewResult = {
+      activity_id: u.unit_id,
+      target_group_id: verdict.targetGroupId,
+      target_user_id: verdict.targetUserId,
+      rev,
+      accepted_at: t,
+      ends_at: u.ends_at,
+      revise_allowed: c.allow_revise,
+      replayed: false,
+    };
+    this.ctx.storage.transactionSync(() => {
+      for (const r of verdict.rows) {
+        const prev = existing.get(r.criterion_id);
+        this.peer.upsertReview({
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          reviewer_id: input.actor.userId,
+          target_key: verdict.targetKey,
+          criterion_id: r.criterion_id,
+          id: prev?.id ?? uuidv7(),
+          lseq: this.store.next('lseq'),
+          target_group_id: verdict.targetGroupId,
+          target_user_id: verdict.targetUserId,
+          score: r.score,
+          comment: r.comment,
+          submitted_at: t,
+          rev: (prev?.rev ?? 0) + 1,
+        });
+      }
+      this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+    });
+    // The reviewer's other devices mark the target as rated (key only, never the scores).
+    this.push(
+      'peer.reviewed',
+      {
+        activity_id: u.unit_id,
+        target_key: verdict.targetKey,
+        target_group_id: verdict.targetGroupId,
+        target_user_id: verdict.targetUserId,
+        rev,
+      },
+      `user:${input.actor.userId}`,
+    );
+    return ok(result);
+  }
+
+  /** Staff results while the unit lives here (SDD §10.6); `{gone: true}` → read D1. */
+  readPeer(input: { courseId: string; activityId: string }): RpcResult<ReadPeerResult> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const c = actCfg(u);
+    if (!isPeerConfig(c)) return fail('peer.errNotPeer');
+    return ok({
+      gone: false,
+      phase: u.phase,
+      run_no: u.run_no,
+      reviews: this.peer.reviews(u.unit_id, u.run_no).map(({ lseq: _l, target_key: _k, ...r }) => r),
+      targets: u.phase === 'open' ? targetViews(c, this.peer.openTargets(u.unit_id)) : [],
+      groups: c.groups ?? [],
+    });
+  }
+
+  // ── random draw (T-INT-01, T-INT-02; SDD §10.10) ──────
+  /**
+   * Draw without replacement and push `draw.result` to everyone. scope `answered` with `answeredLive`
+   * reads this unit's current-run respondents; `{gone: true}` means the unit is no longer here (settled
+   * and purged) and the Worker should retry with the D1 respondents.
+   */
+  draw(input: DrawInput): RpcResult<{ gone: true } | { gone: false; result: DrawResult }> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    let answered: Set<string> | null = null;
+    if (input.scope === 'answered' && input.answeredLive) {
+      const u = input.activityId === null ? null : this.store.unit(input.activityId);
+      if (u === null || u.kind !== 'activity') return ok({ gone: true });
+      answered = new Set(this.store.answers(u.unit_id, u.run_no).map((a) => a.user_id));
+    }
+    const result = runDraw(input, answered, clockNow());
+    if (result === null) return fail('draw.errEmptyPool');
+    this.push(DRAW_EVENT, result, 'all');
+    return ok({ gone: false, result });
+  }
+
+  // ── roster / admin ───────────────────────────────────
+  rosterChanged(input: { courseId: string }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    this.push('roster.changed', {}, 'staff');
+    return ok(null);
+  }
+
+  /**
+   * C-FBK-01 / D-18: ids of users with an open WebSocket to this course right now. Read-only (no storage
+   * writes, no course binding), so asking an idle course's DO is cheap. Used to skip push for live events.
+   */
+  onlineUsers(): RpcResult<string[]> {
+    const ids = new Set<string>();
+    for (const { ws, att } of this.sockets()) if (ws.readyState === WebSocket.READY_STATE_OPEN) ids.add(att.uid);
+    return ok([...ids]);
+  }
+
+  /**
+   * GET /me/home (SDD §22.10): which of the given units the student has already done — checked in (or put
+   * on leave), answered (their group's answer for group mode), handed in the exam paper, or rated at least
+   * one peer target. Read-only and no course binding, like onlineUsers(). Units not live here are skipped.
+   */
+  doneUnits(input: { userId: string; unitIds: string[] }): RpcResult<string[]> {
+    const done: string[] = [];
+    for (const id of input.unitIds.slice(0, 100)) {
+      const u = this.store.unit(id);
+      if (u === null || u.phase === 'closed') continue;
+      if (u.kind === 'attendance') {
+        const r = this.store.checkin(id, input.userId);
+        if (r !== null && r.status !== 'absent') done.push(id);
+      } else {
+        const c = actCfg(u);
+        if (isPeerConfig(c)) {
+          if (this.peer.reviewedKeys(id, u.run_no, input.userId).length > 0) done.push(id);
+          continue;
+        }
+        const who = respondentOf(c, input.userId);
+        const sub = who === null ? null : this.store.submission(id, u.run_no, who.key);
+        if (sub !== null && (c.kind !== 'exam' || sub.status !== 'in_progress')) done.push(id);
+      }
+    }
+    return ok(done);
+  }
+
+  kick(input: { userId: string; code: 4003 | 4010 }): RpcResult<number> {
+    let n = 0;
+    for (const { ws, att } of this.sockets()) {
+      if (att.uid === input.userId) {
+        ws.close(input.code, input.code === CLOSE.COURSE_ENDED ? 'course ended' : 'forbidden');
+        n++;
+      }
+    }
+    return ok(n);
+  }
+
+  // ── course deletion (T-CRS-05) and archive (SDD §22.11) ──
+  /**
+   * Course deleted: begin closing every open unit with reason `course_deleted` (sealing and the D1 flush
+   * continue on alarms exactly as for any other close, so no accepted write is lost), refuse new opens,
+   * then close every socket with 4010. `units` are D1's live units for this course, adopted if this
+   * object does not know them. Idempotent.
+   * Course archived: the same, but units close with reason `manual` and new opens stay possible (the
+   * Worker refuses them while the course is archived; unarchive makes the course usable again).
+   */
+  async teardown(input: {
+    courseId: string;
+    reason: 'course_deleted' | 'course_archived';
+    units?: { unitId: string; kind: UnitKind }[];
+  }): Promise<RpcResult<{ closed: string[]; kicked: number }>> {
+    this.bindCourse(input.courseId);
+    for (const r of input.units ?? []) if (this.store.unit(r.unitId) === null) await this.adopt(r.unitId, r.kind);
+    const t = clockNow();
+    const deleted = input.reason === 'course_deleted';
+    if (deleted && this.store.meta('torn_down_at') === null) this.store.setMeta('torn_down_at', String(t));
+    const closed: string[] = [];
+    for (const u of this.store.units()) {
+      if (u.phase !== 'open') continue;
+      this.beginClose(u, deleted ? 'course_deleted' : 'manual', t);
+      closed.push(u.unit_id);
+    }
+    this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
+    await this.evaluate();
+    let kicked = 0;
+    for (const { ws } of this.sockets()) {
+      try {
+        ws.close(CLOSE.COURSE_ENDED, 'course ended');
+        kicked++;
+      } catch {
+        // already closing
+      }
+    }
+    return ok({ closed, kicked });
+  }
+
+  private tornDown(): boolean {
+    return this.store.meta('torn_down_at') !== null;
+  }
+
+  // ── WebSocket ────────────────────────────────────────
+  /** Upgrade forwarded by the Worker after ticket + Origin + membership checks. Identity comes from the Worker. */
+  override async fetch(request: Request): Promise<Response> {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response(null, { status: 426 });
+    const actor = JSON.parse(request.headers.get('X-UniCou-Actor') ?? 'null') as Actor | null;
+    const courseId = request.headers.get('X-UniCou-Course');
+    if (actor === null || courseId === null) return new Response(null, { status: 400 });
+    this.bindCourse(courseId);
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    const staff = isStaffRole(actor.courseRole);
+    const t = clockNow();
+    this.ctx.acceptWebSocket(server, [staff ? 'role:staff' : 'role:student', `user:${actor.userId}`]);
+    const att: Attachment = {
+      uid: actor.userId,
+      staff,
+      name: actor.displayName,
+      device: null,
+      connectedAt: t,
+      expiresAt: t + POLICY.LIVE_CONN_MAX_AGE,
+      view: staff ? 'console' : 'student',
+      rate: { start: t, count: 0 },
+    };
+    server.serializeAttachment(att);
+    await this.scheduleAlarm();
+    return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
+  }
+
+  override async webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): Promise<void> {
+    const t = clockNow();
+    const att = ws.deserializeAttachment() as Attachment;
+    if (t >= att.expiresAt) {
+      ws.close(CLOSE.EXPIRED, 'expired');
+      return;
+    }
+    const rate = wsAllow(att.rate, t);
+    att.rate = rate.state;
+    if (!rate.allowed) {
+      ws.close(CLOSE.RATE, 'rate limited');
+      return;
+    }
+    let msg: { type?: unknown; data?: Record<string, unknown> };
+    try {
+      msg = JSON.parse(typeof message === 'string' ? message : new TextDecoder().decode(message)) as typeof msg;
+    } catch {
+      ws.serializeAttachment(att);
+      this.send(ws, JSON.stringify({ v: 1, type: 'error', seq: 0, ts: t, data: { code: 'live.errBadMessage' } }));
+      return;
+    }
+    const data = msg.data ?? {};
+    switch (msg.type) {
+      case 'hello': {
+        const device = typeof data.device_id === 'string' ? data.device_id.slice(0, 64) : null;
+        if (device !== null) {
+          for (const other of this.sockets())
+            if (other.ws !== ws && other.att.uid === att.uid && other.att.device === device) other.ws.close(CLOSE.REPLACED, 'replaced');
+        }
+        att.device = device;
+        ws.serializeAttachment(att);
+        this.resume(ws, att, typeof data.last_seq === 'number' ? data.last_seq : null);
+        return;
+      }
+      case 'view': {
+        if (att.staff && (data.mode === 'console' || data.mode === 'projector')) {
+          att.view = data.mode;
+          ws.serializeAttachment(att);
+          if (att.view === 'projector') await this.sendCurrentCodes(ws, t);
+          await this.scheduleAlarm();
+        } else ws.serializeAttachment(att);
+        return;
+      }
+      default:
+        ws.serializeAttachment(att);
+        this.send(ws, JSON.stringify({ v: 1, type: 'error', seq: 0, ts: t, data: { code: 'live.errBadMessage' } }));
+    }
+  }
+
+  /** Replay missed events if the buffer still covers last_seq, else send a snapshot (SDD §10.8). */
+  private resume(ws: WebSocket, att: Attachment, lastSeq: number | null): void {
+    const current = Number(this.store.meta('seq') ?? '0');
+    const oldest = this.store.oldestEventSeq();
+    const t = clockNow();
+    if (lastSeq !== null && lastSeq <= current && (lastSeq === current || (oldest !== null && oldest <= lastSeq + 1))) {
+      for (const e of this.store.eventsAfter(lastSeq)) {
+        if (this.canSee(att, e.audience)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, JSON.parse(e.data_json) as unknown));
+      }
+      return;
+    }
+    const snap = this.snapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });
+    this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: snap.ok ? snap.value : {} }));
+  }
+
+  private async sendCurrentCodes(ws: WebSocket, t: number): Promise<void> {
+    for (const u of this.store.units()) {
+      if (u.kind !== 'attendance' || u.phase !== 'open' || !attCfg(u).code_required) continue;
+      const data = {
+        attendance_id: u.unit_id,
+        code: await attendCode(this.env.SECRET_KEY, u.unit_id, codeStep(t)),
+        expires_in_ms: codeExpiresInMs(t),
+      };
+      this.send(ws, JSON.stringify({ v: 1, type: 'attendance.code', seq: 0, ts: t, data }));
+    }
+  }
+
+  private expireSockets(t: number): void {
+    for (const { ws, att } of this.sockets()) if (t >= att.expiresAt) ws.close(CLOSE.EXPIRED, 'expired');
+  }
+
+  override webSocketClose(): void {
+    // Hibernation API: nothing to clean up; attachments go away with the socket.
+  }
+}
+
+/** DO name for a course (SDD §10.1). */
+export const liveObjectName = (courseId: string) => `course:${courseId}`;

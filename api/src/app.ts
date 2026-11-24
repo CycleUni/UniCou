@@ -1,0 +1,90 @@
+/**
+ * Hono app and global middleware chain (SDD §5.3):
+ *   requestId → observe → secureHeaders → configGuard → cors → apiThrottle → sameOriginGuard → routes
+ * Everything outside /api/v1 is 404 (the workers.dev host only serves /api/*).
+ */
+import { Hono } from 'hono';
+import type { AppEnv } from './env';
+import { configGuard } from './middleware/config';
+import { cors } from './middleware/cors';
+import { errorHandler, notFound } from './middleware/error';
+import { sameOriginGuard } from './middleware/origin';
+import { apiThrottle } from './middleware/rateLimit';
+import { observe } from './middleware/observe';
+import { requestId } from './middleware/requestId';
+import { secureHeaders } from './middleware/secureHeaders';
+import { activityRoutes, courseActivityRoutes } from './routes/activities';
+import { drawRoutes } from './routes/draws';
+import { peerRoutes } from './routes/peer';
+import { examActivityRoutes, responseRoutes } from './routes/exams';
+import { adminRoutes } from './routes/admin';
+import { announcementRoutes, courseAnnouncementRoutes } from './routes/announcements';
+import { pushTokenRoutes } from './routes/pushTokens';
+import { assignmentRoutes, courseAssignmentRoutes } from './routes/assignments';
+import { courseExportRoutes, exportRoutes } from './routes/exports';
+import { statsRoutes } from './routes/stats';
+import { fileRoutes, uploadRoutes } from './routes/uploads';
+import { attendanceRoutes, attendanceScheduleRoutes, courseAttendanceRoutes } from './routes/attendance';
+import { liveRoutes } from './routes/live';
+import { authRoutes } from './routes/auth';
+import { courseRoutes, folderRoutes } from './routes/courses';
+import { historyRoutes } from './routes/history';
+import { taRoutes } from './routes/tas';
+import { meRoutes } from './routes/me';
+import { groupRoutes, memberRoutes, rosterImportRoutes } from './routes/members';
+import { systemRoutes } from './routes/system';
+
+export const API_PREFIX = '/api/v1';
+
+export function createApp(): Hono<AppEnv> {
+  const app = new Hono<AppEnv>();
+
+  app.use('*', requestId());
+  app.use('*', observe());
+  app.use('*', secureHeaders());
+  app.use('*', configGuard());
+  app.use('*', cors());
+  app.use(`${API_PREFIX}/*`, apiThrottle());
+  app.use(`${API_PREFIX}/*`, sameOriginGuard());
+
+  const api = new Hono<AppEnv>();
+  api.route('/', systemRoutes);
+  api.route('/auth', authRoutes);
+  api.route('/me', meRoutes);
+  api.route('/me/push-tokens', pushTokenRoutes);
+  api.route('/courses', courseRoutes);
+  api.route('/courses', memberRoutes);
+  api.route('/roster-imports', rosterImportRoutes);
+  api.route('/groups', groupRoutes);
+  api.route('/admin', adminRoutes);
+  api.route('/courses', courseAttendanceRoutes);
+  api.route('/attendance', attendanceRoutes);
+  api.route('/attendance-schedules', attendanceScheduleRoutes);
+  api.route('/courses', liveRoutes);
+  api.route('/courses', courseActivityRoutes);
+  api.route('/activities', activityRoutes);
+  api.route('/courses', statsRoutes);
+  api.route('/courses', courseExportRoutes);
+  api.route('/exports', exportRoutes);
+  api.route('/uploads', uploadRoutes);
+  api.route('/files', fileRoutes);
+  api.route('/courses', courseAssignmentRoutes);
+  api.route('/assignments', assignmentRoutes);
+  api.route('/courses', courseAnnouncementRoutes);
+  api.route('/announcements', announcementRoutes);
+  api.route('/folders', folderRoutes);
+  api.route('/courses', taRoutes);
+  api.route('/courses', historyRoutes);
+  api.route('/courses', drawRoutes);
+  api.route('/activities', peerRoutes);
+  // M5-B06: scored exams (grading, exam statistics).
+  api.route('/activities', examActivityRoutes);
+  api.route('/responses', responseRoutes);
+  app.route(API_PREFIX, api);
+
+  app.notFound(notFound);
+  app.onError(errorHandler);
+  return app;
+}
+
+export const app = createApp();

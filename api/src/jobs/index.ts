@@ -1,0 +1,58 @@
+/**
+ * Cron dispatch (SDD §4.2). Every job runs under runAlone(<job name>) so overlapping invocations
+ * (slow previous run, duplicate trigger) never execute the same job concurrently.
+ */
+import type { Env } from '../env';
+import { runAlone } from '../lib/jobLock';
+import { cleanup } from './cleanup';
+import { consistencyCheck } from './consistency';
+import { liveSweeper } from './liveSweeper';
+import { scheduledAttendanceOpen } from './scheduledAttendance';
+
+export interface Job {
+  name: string;
+  run: (env: Env) => Promise<unknown>;
+}
+
+export const CRON_JOBS: Record<string, Job[]> = {
+  // v2 scheduled play joins here.
+  '* * * * *': [
+    { name: 'live-sweeper', run: liveSweeper },
+    { name: 'scheduled-attendance', run: scheduledAttendanceOpen },
+  ],
+  '17 * * * *': [{ name: 'cleanup', run: cleanup }],
+  // Daily at 03:00 Taipei.
+  '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
+};
+
+export async function runCron(cron: string, env: Env): Promise<{ name: string; ran: boolean }[]> {
+  const jobs = CRON_JOBS[cron];
+  if (jobs === undefined) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'unknown cron', cron }));
+    return [];
+  }
+  const outcomes = await Promise.allSettled(
+    jobs.map(async (job) => {
+      const started = Date.now();
+      const res = await runAlone(env, `cron:${job.name}`, () => job.run(env));
+      console.log(
+        JSON.stringify({
+          level: 'info',
+          msg: 'cron job',
+          job: job.name,
+          cron,
+          ran: res.ran,
+          ms: Date.now() - started,
+          result: res.ran ? res.result : undefined,
+        }),
+      );
+      return { name: job.name, ran: res.ran };
+    }),
+  );
+  return outcomes.map((o, i) => {
+    if (o.status === 'fulfilled') return o.value;
+    const name = jobs[i]?.name ?? '?';
+    console.error(JSON.stringify({ level: 'error', msg: 'cron job failed', job: name, cron, err: String(o.reason) }));
+    return { name, ran: false };
+  });
+}

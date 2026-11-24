@@ -1,0 +1,661 @@
+/**
+ * Drizzle schema mirroring src/db/migrations (SDD §8.3). Migrations are hand-written SQL and are the
+ * source of truth for CHECKs and partial indexes; test/db/schema.test.ts fails if columns drift.
+ */
+import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+
+const timestamps = {
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+};
+
+// ── 帳號 ────────────────────────────────────────────────
+export const users = sqliteTable(
+  'users',
+  {
+    id: text('id').primaryKey(),
+    email: text('email').notNull(),
+    passwordHash: text('password_hash'),
+    passwordParams: text('password_params'),
+    displayName: text('display_name').notNull(),
+    defaultStudentNo: text('default_student_no'),
+    role: text('role', { enum: ['student', 'ta', 'teacher', 'admin'] })
+      .notNull()
+      .default('student'),
+    teacherStatus: text('teacher_status', { enum: ['none', 'pending', 'approved'] })
+      .notNull()
+      .default('none'),
+    isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
+    isBanned: integer('is_banned', { mode: 'boolean' }).notNull().default(false),
+    tokenVersion: integer('token_version').notNull().default(0),
+    emailVerifiedAt: integer('email_verified_at'),
+    activatedAt: integer('activated_at'),
+    locale: text('locale', { enum: ['zh-TW', 'en'] })
+      .notNull()
+      .default('zh-TW'),
+    notifyPrefsJson: text('notify_prefs_json'),
+    /** Personal class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
+    periodsJson: text('periods_json'),
+    ...timestamps,
+  },
+  (t) => [index('ix_users_role').on(t.role, t.createdAt)],
+);
+
+export const refreshTokens = sqliteTable(
+  'refresh_tokens',
+  {
+    jti: text('jti').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    familyId: text('family_id').notNull(),
+    clientKind: text('client_kind', { enum: ['web', 'native', 'web_bearer'] }).notNull(),
+    deviceLabel: text('device_label'),
+    issuedAt: integer('issued_at').notNull(),
+    expiresAt: integer('expires_at').notNull(),
+    rotatedAt: integer('rotated_at'),
+    replacedBy: text('replaced_by'),
+    revokedAt: integer('revoked_at'),
+  },
+  (t) => [index('ix_rt_family').on(t.familyId), index('ix_rt_user').on(t.userId, t.revokedAt), index('ix_rt_expiry').on(t.expiresAt)],
+);
+
+export const oneTimeTokens = sqliteTable(
+  'one_time_tokens',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    purpose: text('purpose', { enum: ['activate', 'verify_email', 'reset_password'] }).notNull(),
+    tokenHash: text('token_hash').notNull().unique(),
+    expiresAt: integer('expires_at').notNull(),
+    consumedAt: integer('consumed_at'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_ott_user_purpose').on(t.userId, t.purpose, t.consumedAt)],
+);
+
+// ── 課程與名單 ──────────────────────────────────────────
+export const courses = sqliteTable('courses', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id')
+    .notNull()
+    .references(() => users.id),
+  title: text('title').notNull(),
+  semester: text('semester'),
+  description: text('description'),
+  joinCode: text('join_code'),
+  joinCodeEnabled: integer('join_code_enabled', { mode: 'boolean' }).notNull().default(true),
+  visibleToStudents: integer('visible_to_students', { mode: 'boolean' }).notNull().default(true),
+  studentHistoryEnabled: integer('student_history_enabled', { mode: 'boolean' }).notNull().default(true),
+  settingsJson: text('settings_json'),
+  statsRev: integer('stats_rev').notNull().default(0),
+  /** Course class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
+  periodsJson: text('periods_json'),
+  /** Course archive (SDD §22.11, migration 0019); NULL = active. */
+  archivedAt: integer('archived_at'),
+  rev: integer('rev').notNull().default(0),
+  ...timestamps,
+});
+
+export const courseMembers = sqliteTable(
+  'course_members',
+  {
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    courseRole: text('course_role', { enum: ['owner', 'ta', 'student'] }).notNull(),
+    seatNo: integer('seat_no'),
+    studentNo: text('student_no'),
+    joinedVia: text('joined_via', { enum: ['import', 'manual', 'join_code', 'owner', 'invite'] }).notNull(),
+    status: text('status', { enum: ['active', 'removed'] })
+      .notNull()
+      .default('active'),
+    createdAt: integer('created_at').notNull(),
+    removedAt: integer('removed_at'),
+  },
+  (t) => [
+    primaryKey({ columns: [t.courseId, t.userId] }),
+    index('ix_cm_user').on(t.userId, t.status),
+    index('ix_cm_course_seat').on(t.courseId, t.status, t.seatNo),
+  ],
+);
+
+export const rosterImports = sqliteTable('roster_imports', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  rowsJson: text('rows_json').notNull(),
+  summaryJson: text('summary_json').notNull(),
+  status: text('status', { enum: ['preview', 'committed', 'expired'] })
+    .notNull()
+    .default('preview'),
+  expiresAt: integer('expires_at').notNull(),
+  createdAt: integer('created_at').notNull(),
+});
+
+// ── 分組（0008，T-ROS-08～10）─────────────────────────────
+export const groups = sqliteTable('groups', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+export const groupMembers = sqliteTable(
+  'group_members',
+  {
+    groupId: text('group_id')
+      .notNull()
+      .references(() => groups.id),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+  },
+  (t) => [primaryKey({ columns: [t.groupId, t.userId] })],
+);
+
+export const folders = sqliteTable('folders', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  name: text('name').notNull(),
+  sort: integer('sort').notNull().default(0),
+  autoDate: text('auto_date'),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+/** Weekly meetings (timetable, SDD §22.10) as class-period ranges; weekday 0 = Sunday. */
+export const courseMeetings = sqliteTable(
+  'course_meetings',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    weekday: integer('weekday').notNull(),
+    /** 0-based inclusive indices into the course's effective period table (migration 0017). */
+    periodFrom: integer('period_from').notNull(),
+    periodTo: integer('period_to').notNull(),
+    location: text('location'),
+    sort: integer('sort').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.periodFrom)],
+);
+
+/** Deployment-wide settings set by platform admins (migration 0017); key `school.periods` = school period table. */
+export const platformSettings = sqliteTable('platform_settings', {
+  key: text('key').primaryKey(),
+  valueJson: text('value_json').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBy: text('updated_by'),
+});
+
+// ── 稽核與佇列 ──────────────────────────────────────────
+export const auditEvents = sqliteTable('audit_events', {
+  id: text('id').primaryKey(),
+  actorId: text('actor_id'),
+  courseId: text('course_id'),
+  action: text('action').notNull(),
+  targetType: text('target_type'),
+  targetId: text('target_id'),
+  detailsJson: text('details_json'),
+  ip: text('ip'),
+  ua: text('ua'),
+  requestId: text('request_id'),
+  createdAt: integer('created_at').notNull(),
+});
+
+export const queueDedupe = sqliteTable('queue_dedupe', {
+  key: text('key').primaryKey(),
+  createdAt: integer('created_at').notNull(),
+});
+
+// ── 點名（0002）──────────────────────────────────────────
+export const classSessions = sqliteTable('class_sessions', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  date: text('date').notNull(),
+  startedAt: integer('started_at').notNull(),
+  endedAt: integer('ended_at'),
+});
+
+export const attendanceSchedules = sqliteTable('attendance_schedules', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  mode: text('mode', { enum: ['quick', 'gps'] }).notNull(),
+  startDate: text('start_date').notNull(),
+  endDate: text('end_date').notNull(),
+  weekdays: integer('weekdays').notNull(),
+  timeOfDay: text('time_of_day').notNull(),
+  timezone: text('timezone').notNull().default('Asia/Taipei'),
+  onTimeMin: integer('on_time_min').notNull(),
+  lateMin: integer('late_min').notNull(),
+  recordLate: integer('record_late', { mode: 'boolean' }).notNull().default(true),
+  radiusM: integer('radius_m').notNull().default(100),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+  // 0009: fixed classroom centre for unattended GPS sheets.
+  centerLat: real('center_lat'),
+  centerLng: real('center_lng'),
+  centerAccuracyM: real('center_accuracy_m'),
+  // 0018: sheets expanded from the schedule inherit it.
+  showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
+});
+
+export const ATTENDANCE_STATUSES = ['scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled'] as const;
+
+export const attendanceSessions = sqliteTable('attendance_sessions', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  classSessionId: text('class_session_id').references(() => classSessions.id),
+  title: text('title').notNull(),
+  mode: text('mode', { enum: ['manual', 'quick', 'gps'] }).notNull(),
+  status: text('status', { enum: ATTENDANCE_STATUSES }).notNull(),
+  onTimeMin: integer('on_time_min').notNull(),
+  lateMin: integer('late_min').notNull(),
+  recordLate: integer('record_late', { mode: 'boolean' }).notNull().default(true),
+  codeRequired: integer('code_required', { mode: 'boolean' }).notNull().default(false),
+  centerLat: real('center_lat'),
+  centerLng: real('center_lng'),
+  centerAccuracyM: real('center_accuracy_m'),
+  radiusM: integer('radius_m').notNull().default(100),
+  scheduledOpenAt: integer('scheduled_open_at'),
+  openedAt: integer('opened_at'),
+  closesAt: integer('closes_at'),
+  closedAt: integer('closed_at'),
+  closeReason: text('close_reason', { enum: ['manual', 'timer', 'hard_cap', 'course_deleted'] }),
+  statusChangedAt: integer('status_changed_at').notNull(),
+  flushedAt: integer('flushed_at'),
+  recordCount: integer('record_count').notNull().default(0),
+  scheduleId: text('schedule_id').references(() => attendanceSchedules.id),
+  rev: integer('rev').notNull().default(0),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  createdAt: integer('created_at').notNull(),
+  deletedAt: integer('deleted_at'),
+  // 0009: ATT_GPS_RETENTION_DAYS purge marker.
+  coordsPurgedAt: integer('coords_purged_at'),
+  // 0018: 0 = not listed in students' GET /me/home (they see it only inside the course).
+  showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
+});
+
+export const attendanceRecords = sqliteTable(
+  'attendance_records',
+  {
+    attendanceId: text('attendance_id')
+      .notNull()
+      .references(() => attendanceSessions.id),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    status: text('status', { enum: ['on_time', 'late', 'absent', 'leave'] }).notNull(),
+    leaveType: text('leave_type'),
+    checkedInAt: integer('checked_in_at'),
+    source: text('source', { enum: ['self', 'staff', 'system'] })
+      .notNull()
+      .default('system'),
+    lat: real('lat'),
+    lng: real('lng'),
+    accuracyM: real('accuracy_m'),
+    distanceM: real('distance_m'),
+    gpsFlag: text('gps_flag', { enum: ['none', 'out_of_range', 'low_accuracy', 'confirmed'] })
+      .notNull()
+      .default('none'),
+    deviceId: text('device_id'),
+    updatedBy: text('updated_by'),
+    updatedAt: integer('updated_at').notNull(),
+    rev: integer('rev').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.attendanceId, t.userId] }), index('ix_ar_user').on(t.userId, t.attendanceId)],
+);
+
+// ── 題目與作答（0003）────────────────────────────────────
+export const ACTIVITY_STATUSES = ['draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed'] as const;
+
+export const activities = sqliteTable('activities', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id')
+    .notNull()
+    .references(() => courses.id),
+  folderId: text('folder_id').references(() => folders.id),
+  kind: text('kind', { enum: ['question', 'quick', 'set', 'exam', 'peer'] }).notNull(),
+  title: text('title').notNull(),
+  status: text('status', { enum: ACTIVITY_STATUSES }).notNull(),
+  answerMode: text('answer_mode', { enum: ['individual', 'group'] })
+    .notNull()
+    .default('individual'),
+  anonymous: integer('anonymous', { mode: 'boolean' }).notNull().default(false),
+  allowRevise: integer('allow_revise', { mode: 'boolean' }).notNull().default(false),
+  revealed: integer('revealed', { mode: 'boolean' }).notNull().default(false),
+  showNames: integer('show_names', { mode: 'boolean' }).notNull().default(false),
+  durationSec: integer('duration_sec'),
+  scheduledOpenAt: integer('scheduled_open_at'),
+  scheduledCloseAt: integer('scheduled_close_at'),
+  openedAt: integer('opened_at'),
+  endsAt: integer('ends_at'),
+  closedAt: integer('closed_at'),
+  hardCloseAt: integer('hard_close_at'),
+  closeReason: text('close_reason', { enum: ['manual', 'timer', 'hard_cap', 'session_end', 'course_deleted'] }),
+  statusChangedAt: integer('status_changed_at').notNull(),
+  flushedAt: integer('flushed_at'),
+  responseCount: integer('response_count'),
+  submissionCount: integer('submission_count'),
+  classSessionId: text('class_session_id').references(() => classSessions.id),
+  runNo: integer('run_no').notNull().default(1),
+  settingsJson: text('settings_json'),
+  rev: integer('rev').notNull().default(0),
+  createdBy: text('created_by')
+    .notNull()
+    .references(() => users.id),
+  ...timestamps,
+});
+
+export const activityItems = sqliteTable('activity_items', {
+  id: text('id').primaryKey(),
+  activityId: text('activity_id')
+    .notNull()
+    .references(() => activities.id, { onDelete: 'cascade' }),
+  sort: integer('sort').notNull().default(0),
+  type: text('type', { enum: ['single', 'multi', 'text', 'image'] }).notNull(),
+  prompt: text('prompt').notNull().default(''),
+  mediaFileId: text('media_file_id'),
+  points: real('points'),
+  correctText: text('correct_text'),
+  requireImage: integer('require_image', { mode: 'boolean' }).notNull().default(false),
+  maxChars: integer('max_chars').notNull().default(1000),
+  explanationFileId: text('explanation_file_id'),
+});
+
+export const itemOptions = sqliteTable('item_options', {
+  id: text('id').primaryKey(),
+  itemId: text('item_id')
+    .notNull()
+    .references(() => activityItems.id, { onDelete: 'cascade' }),
+  sort: integer('sort').notNull().default(0),
+  label: text('label').notNull(),
+  mediaFileId: text('media_file_id'),
+  isCorrect: integer('is_correct', { mode: 'boolean' }).notNull().default(false),
+});
+
+export const activityGroupSnapshots = sqliteTable(
+  'activity_group_snapshots',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    groupId: text('group_id').notNull(),
+    groupName: text('group_name').notNull(),
+    userId: text('user_id').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId] }), index('ix_ags_group').on(t.activityId, t.runNo, t.groupId)],
+);
+
+export const submissions = sqliteTable('submissions', {
+  id: text('id').primaryKey(),
+  activityId: text('activity_id').notNull(),
+  runNo: integer('run_no').notNull(),
+  respondentKey: text('respondent_key').notNull(),
+  userId: text('user_id').notNull(),
+  groupId: text('group_id'),
+  status: text('status', { enum: ['in_progress', 'submitted', 'graded'] }).notNull(),
+  startedAt: integer('started_at'),
+  submittedAt: integer('submitted_at'),
+  autoScore: real('auto_score'),
+  manualScore: real('manual_score'),
+  totalScore: real('total_score'),
+  orderSeed: integer('order_seed'),
+  rev: integer('rev').notNull().default(1),
+});
+
+export const responses = sqliteTable('responses', {
+  id: text('id').primaryKey(),
+  submissionId: text('submission_id').notNull(),
+  activityId: text('activity_id').notNull(),
+  itemId: text('item_id').notNull(),
+  runNo: integer('run_no').notNull(),
+  respondentKey: text('respondent_key').notNull(),
+  userId: text('user_id').notNull(),
+  groupId: text('group_id'),
+  answerJson: text('answer_json').notNull(),
+  isCorrect: integer('is_correct', { mode: 'boolean' }),
+  score: real('score'),
+  gradedBy: text('graded_by'),
+  gradedAt: integer('graded_at'),
+  submittedAt: integer('submitted_at').notNull(),
+  rev: integer('rev').notNull().default(1),
+  /** 0014: optimistic lock of manual grading (T-EXAM-05); never part of the flush rev sum. */
+  gradeRev: integer('grade_rev').notNull().default(0),
+});
+
+// ── 同儕互評（0015, v1.1）────────────────────────────────
+export const peerCriteria = sqliteTable(
+  'peer_criteria',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id')
+      .notNull()
+      .references(() => activities.id, { onDelete: 'cascade' }),
+    sort: integer('sort').notNull().default(0),
+    name: text('name').notNull(),
+    maxScore: integer('max_score').notNull().default(10),
+    descriptionsJson: text('descriptions_json'),
+    ratingEnabled: integer('rating_enabled', { mode: 'boolean' }).notNull().default(true),
+    commentEnabled: integer('comment_enabled', { mode: 'boolean' }).notNull().default(true),
+  },
+  (t) => [index('ix_pc_activity').on(t.activityId, t.sort)],
+);
+
+export const peerTargets = sqliteTable(
+  'peer_targets',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull().default(1),
+    groupId: text('group_id').notNull(),
+    openedAt: integer('opened_at').notNull(),
+    closedAt: integer('closed_at'),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.groupId, t.openedAt] })],
+);
+
+/** ux_pr (expression index on COALESCE(target_group_id, target_user_id)) lives in the migration only. */
+export const peerReviews = sqliteTable(
+  'peer_reviews',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull().default(1),
+    reviewerId: text('reviewer_id').notNull(),
+    targetGroupId: text('target_group_id'),
+    targetUserId: text('target_user_id'),
+    criterionId: text('criterion_id').notNull(),
+    score: integer('score'),
+    comment: text('comment'),
+    submittedAt: integer('submitted_at').notNull(),
+    rev: integer('rev').notNull().default(1),
+  },
+  (t) => [index('ix_pr_activity').on(t.activityId, t.runNo, t.submittedAt)],
+);
+
+// ── 匯出、檔案、作業（0004～0006）─────────────────────────
+export const exportJobs = sqliteTable('export_jobs', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').notNull(),
+  requestedBy: text('requested_by').notNull(),
+  kind: text('kind', {
+    enum: ['grade_summary', 'attendance', 'activity_result', 'exam_scores', 'peer_result', 'roster_groups', 'homework_zip'],
+  }).notNull(),
+  format: text('format', { enum: ['csv', 'xlsx', 'zip'] }).notNull(),
+  paramsJson: text('params_json').notNull().default('{}'),
+  status: text('status', { enum: ['queued', 'running', 'done', 'failed', 'expired'] })
+    .notNull()
+    .default('queued'),
+  r2Key: text('r2_key'),
+  fileName: text('file_name'),
+  rowCount: integer('row_count'),
+  errorCode: text('error_code'),
+  attempts: integer('attempts').notNull().default(0),
+  createdAt: integer('created_at').notNull(),
+  finishedAt: integer('finished_at'),
+  expiresAt: integer('expires_at'),
+});
+
+export const FILE_PURPOSES = [
+  'item_media',
+  'option_media',
+  'answer_image',
+  'announcement',
+  'assignment_submission',
+  'assignment_brief',
+  'explanation',
+] as const;
+
+export const files = sqliteTable('files', {
+  id: text('id').primaryKey(),
+  ownerId: text('owner_id').notNull(),
+  courseId: text('course_id'),
+  purpose: text('purpose', { enum: FILE_PURPOSES }).notNull(),
+  r2Key: text('r2_key').notNull().unique(),
+  contentType: text('content_type').notNull(),
+  sizeBytes: integer('size_bytes').notNull(),
+  originalName: text('original_name'),
+  status: text('status', { enum: ['pending', 'committed', 'orphaned'] })
+    .notNull()
+    .default('pending'),
+  createdAt: integer('created_at').notNull(),
+  committedAt: integer('committed_at'),
+});
+
+export const attachments = sqliteTable(
+  'attachments',
+  {
+    ownerType: text('owner_type', { enum: ['announcement', 'assignment'] }).notNull(),
+    ownerId: text('owner_id').notNull(),
+    fileId: text('file_id').notNull(),
+    sort: integer('sort').notNull().default(0),
+  },
+  (t) => [primaryKey({ columns: [t.ownerType, t.ownerId, t.fileId] })],
+);
+
+export const assignments = sqliteTable('assignments', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  dueAt: integer('due_at'),
+  status: text('status', { enum: ['draft', 'published', 'closed'] })
+    .notNull()
+    .default('draft'),
+  rev: integer('rev').notNull().default(0),
+  createdBy: text('created_by').notNull(),
+  ...timestamps,
+});
+
+export const assignmentSubmissions = sqliteTable(
+  'assignment_submissions',
+  {
+    assignmentId: text('assignment_id').notNull(),
+    userId: text('user_id').notNull(),
+    fileId: text('file_id').notNull(),
+    submittedAt: integer('submitted_at').notNull(),
+    version: integer('version').notNull().default(1),
+  },
+  (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
+);
+
+// ── 公告與推播（M5-B10）──────────────────────────────────
+export const announcements = sqliteTable('announcements', {
+  id: text('id').primaryKey(),
+  courseId: text('course_id').notNull(),
+  title: text('title').notNull(),
+  body: text('body').notNull().default(''),
+  authorId: text('author_id').notNull(),
+  rev: integer('rev').notNull().default(0),
+  publishedAt: integer('published_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+  deletedAt: integer('deleted_at'),
+});
+
+export const announcementReads = sqliteTable(
+  'announcement_reads',
+  {
+    announcementId: text('announcement_id').notNull(),
+    userId: text('user_id').notNull(),
+    readAt: integer('read_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.announcementId, t.userId] })],
+);
+
+export const deviceTokens = sqliteTable('device_tokens', {
+  token: text('token').primaryKey(),
+  userId: text('user_id').notNull(),
+  platform: text('platform', { enum: ['ios', 'android'] }).notNull(),
+  appVersion: text('app_version'),
+  createdAt: integer('created_at').notNull(),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const allTables = {
+  exportJobs,
+  files,
+  attachments,
+  assignments,
+  assignmentSubmissions,
+  activities,
+  activityItems,
+  itemOptions,
+  activityGroupSnapshots,
+  peerCriteria,
+  peerTargets,
+  peerReviews,
+  submissions,
+  responses,
+  users,
+  refreshTokens,
+  oneTimeTokens,
+  courses,
+  courseMembers,
+  rosterImports,
+  groups,
+  groupMembers,
+  folders,
+  courseMeetings,
+  platformSettings,
+  auditEvents,
+  queueDedupe,
+  classSessions,
+  attendanceSchedules,
+  attendanceSessions,
+  attendanceRecords,
+  announcements,
+  announcementReads,
+  deviceTokens,
+};

@@ -1,0 +1,33 @@
+/** Shared zod pieces. Messages are i18n keys (SDD §7 #16). */
+import { z } from 'zod';
+import { UUID_RE } from '../lib/ids';
+import { POLICY } from '../lib/policy';
+
+export const uuid = z.string().regex(UUID_RE, 'common.validation.invalidId');
+export const email = z
+  .string()
+  .trim()
+  .max(254, 'common.validation.emailTooLong')
+  .pipe(z.email('common.validation.invalidEmail'))
+  .transform((e) => e.toLowerCase());
+export const password = z
+  .string()
+  .min(POLICY.PASSWORD_MIN_LEN, 'auth.validation.passwordTooShort')
+  .max(POLICY.PASSWORD_MAX_LEN, 'auth.validation.passwordTooLong');
+export const displayName = z.string().trim().min(1, 'auth.validation.displayNameRequired').max(50, 'auth.validation.displayNameTooLong');
+export const studentNo = z.string().trim().min(1, 'roster.validation.studentNoInvalid').max(20, 'roster.validation.studentNoInvalid');
+export const turnstileToken = z.string().min(1, 'auth.validation.turnstileRequired').max(2048, 'auth.validation.turnstileRequired');
+export const linkToken = z.string().min(20, 'auth.validation.invalidToken').max(200, 'auth.validation.invalidToken');
+export const clientKind = z.enum(['web', 'native', 'web_bearer'], 'auth.validation.invalidClient');
+export const deviceLabel = z.string().trim().max(60).optional();
+
+export const params = {
+  cid: z.object({ cid: uuid }),
+  fid: z.object({ fid: uuid }),
+  iid: z.object({ iid: uuid }),
+  uid: z.object({ uid: uuid }),
+  cidUid: z.object({ cid: uuid, uid: uuid }),
+};
+
+/** For bodyless writes: rejects any JSON body content beyond `{}`. */
+export const emptyBody = z.object({}).strict();

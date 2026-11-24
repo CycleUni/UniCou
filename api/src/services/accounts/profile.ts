@@ -1,0 +1,62 @@
+/** Personal settings (S-AUTH-02) and interface language (C-AUTH-05): PATCH /me. */
+import type { Env } from '../../env';
+import { AppError } from '../../lib/errors';
+import { bumpVersion } from '../../lib/cache';
+import { now } from '../../lib/time';
+import { bumpMemberCourseLists, courseNs } from '../courses/courses';
+import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs } from './users';
+
+export interface ProfilePatch {
+  display_name?: string | undefined;
+  default_student_no?: string | null | undefined;
+  locale?: 'zh-TW' | 'en' | undefined;
+  notify_prefs?: Partial<NotifyPrefs> | undefined;
+}
+
+export async function updateProfile(env: Env, userId: string, patch: ProfilePatch) {
+  const user = await findUserById(env, userId);
+  if (user === null) throw new AppError('common.errUnauthorized');
+  const prefs =
+    patch.notify_prefs === undefined
+      ? null
+      : JSON.stringify({ ...parseNotifyPrefs(user.notify_prefs_json), ...stripUndefined(patch.notify_prefs) });
+  await env.DB.prepare(
+    `UPDATE users SET display_name = COALESCE(?1, display_name),
+                      default_student_no = CASE WHEN ?2 THEN ?3 ELSE default_student_no END,
+                      locale = COALESCE(?4, locale),
+                      notify_prefs_json = COALESCE(?5, notify_prefs_json),
+                      updated_at = ?6
+      WHERE id = ?7 AND deleted_at IS NULL`,
+  )
+    .bind(
+      patch.display_name ?? null,
+      patch.default_student_no !== undefined ? 1 : 0,
+      patch.default_student_no ?? null,
+      patch.locale ?? null,
+      prefs,
+      now(),
+      userId,
+    )
+    .run();
+  // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
+  if (patch.display_name !== undefined && patch.display_name !== user.display_name) await refreshOwnedCourseCaches(env, userId);
+  const fresh = await findUserById(env, userId);
+  if (fresh === null) throw new AppError('common.errUnauthorized');
+  return loadMe(env, fresh);
+}
+
+/** Best effort: a failed bump only leaves the old name until the cache TTL. */
+async function refreshOwnedCourseCaches(env: Env, userId: string): Promise<void> {
+  try {
+    const { results } = await env.DB.prepare(`SELECT id FROM courses WHERE owner_id = ? AND deleted_at IS NULL`)
+      .bind(userId)
+      .all<{ id: string }>();
+    for (const { id } of results) await Promise.all([bumpVersion(env, courseNs(id)), bumpMemberCourseLists(env, id)]);
+  } catch (e) {
+    console.warn(JSON.stringify({ level: 'warn', msg: 'owner_name cache bump failed', user_id: userId, err: String(e) }));
+  }
+}
+
+function stripUndefined<T extends object>(o: T): Partial<T> {
+  return Object.fromEntries(Object.entries(o).filter(([, v]) => v !== undefined)) as Partial<T>;
+}

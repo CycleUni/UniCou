@@ -1,0 +1,673 @@
+/**
+ * Permission matrix (SDD §6.6, §17.1): every /api/v1 route × every persona, table-driven.
+ * A route registered in the app but missing from ROUTES fails the coverage test, so new routes must
+ * declare their expectations here. `allow` means a 2xx with a valid request; a number is the exact
+ * denial status. `pub` rows are public endpoints whose behaviour is covered by their own tests.
+ */
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { app } from '../../src/app';
+import { uuidv7 } from '../../src/lib/ids';
+import { BUILTIN_PERIODS } from '../../src/lib/policy';
+import { hashPassword } from '../../src/services/accounts/passwords';
+import { previewImport } from '../../src/services/roster/roster';
+import { openAttendance } from '../../src/services/attendance/attendance';
+import { createActivity } from '../../src/services/activities/activities';
+import { openActivity } from '../../src/services/activities/live';
+import { setPeerTargets } from '../../src/services/peer/peer';
+import { attendCode, codeStep } from '../../src/lib/attendCode';
+import { call, testEnv } from '../helpers/app';
+import { accessToken } from '../helpers/fixtures';
+
+const PERSONAS = ['anon', 'user', 'cstudent', 'ta', 'owner', 'otherOwner', 'admin'] as const;
+type Persona = (typeof PERSONAS)[number];
+type Expect = 'allow' | 401 | 403 | 404 | 409;
+
+interface Fixture {
+  ids: Record<
+    | 'cid'
+    | 'fid'
+    | 'iid'
+    | 'targetStudent'
+    | 'adminTarget'
+    | 'scheduledSheet'
+    | 'openSheet'
+    | 'readyAid'
+    | 'openAid'
+    | 'itemId'
+    | 'optionId'
+    | 'staffFile'
+    | 'studentHwFile'
+    | 'hid'
+    | 'eid'
+    | 'gid'
+    | 'sid'
+    | 'nid'
+    | 'rid',
+    string
+  > & { peerAid?: string; peerGroup?: string; peerCriterion?: string };
+  users: Record<Exclude<Persona, 'anon'>, { id: string }>;
+  joinCode: string;
+  adminTargetUpdatedAt: number;
+}
+
+interface Row {
+  method: string;
+  path: string;
+  expect: Record<Persona, Expect> | 'pub';
+  body?: (f: Fixture) => unknown;
+  /** Resolve path params from the fixture (defaults handle :cid, :fid, :iid, :uid). */
+  uid?: 'targetStudent' | 'adminTarget' | 'cstudent' | 'ta';
+  /** Which attendance sheet :atid points to (default: the open one). */
+  sheet?: 'open' | 'scheduled';
+  /** Which activity :aid points to (default: the open one); `peer` = an open inter-group peer review. */
+  activity?: 'open' | 'ready' | 'peer';
+  /** :fid means an uploaded file (not a folder) on upload routes. */
+  file?: boolean;
+  headers?: () => Record<string, string>;
+}
+
+const all = (e: Expect): Record<Persona, Expect> => Object.fromEntries(PERSONAS.map((p) => [p, e])) as Record<Persona, Expect>;
+const authed = { ...all('allow'), anon: 401 } as const;
+const member = { anon: 401, user: 404, cstudent: 'allow', ta: 'allow', owner: 'allow', otherOwner: 404, admin: 404 } as const;
+const staff = { ...member, cstudent: 403 } as const;
+const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
+const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
+const ownerOnly = { ...staff, ta: 403 } as const;
+const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
+
+const PW = 'matrix password 1';
+/** Same length as the built-in table, so a school / course change never conflicts with matrix meetings. */
+const PERIODS = BUILTIN_PERIODS.map((p) => ({ ...p }));
+
+export const ROUTES: Row[] = [
+  // system
+  { method: 'GET', path: '/api/v1/health', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/config', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/error-codes', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/periods', expect: 'pub' },
+  // auth (public flows: covered by test/routes/auth*.test.ts)
+  { method: 'POST', path: '/api/v1/auth/register', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/verify-email', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/activate', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/password/forgot', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/password/reset', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
+  { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/auth/password/change',
+    expect: authed,
+    body: () => ({ current_password: PW, new_password: 'another matrix pw' }),
+  },
+  { method: 'GET', path: '/api/v1/me', expect: authed },
+  { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
+  // home summary (SDD §22.10)
+  { method: 'GET', path: '/api/v1/me/home', expect: authed },
+  // personal class-period table (SDD §22.10)
+  { method: 'PUT', path: '/api/v1/me/periods', expect: authed, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/me/periods', expect: authed },
+  // push device tokens (M5-B10)
+  { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
+  { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
+  // courses
+  { method: 'GET', path: '/api/v1/courses', expect: authed },
+  { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
+  { method: 'POST', path: '/api/v1/courses/join', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
+  { method: 'GET', path: '/api/v1/courses/:cid', expect: member },
+  { method: 'PATCH', path: '/api/v1/courses/:cid', expect: staff, body: () => ({ rev: 0, title: 'Renamed' }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/join-code', expect: staff },
+  // timetable (SDD §22.10)
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/meetings',
+    expect: staff,
+    body: () => ({ meetings: [{ weekday: 1, period_from: 0, period_to: 1, location: 'R1' }] }),
+  },
+  { method: 'PUT', path: '/api/v1/courses/:cid/periods', expect: staff, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/periods', expect: staff },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/join-code', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/folders', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/folders', expect: staff, body: () => ({ name: 'Ch' }) },
+  { method: 'PATCH', path: '/api/v1/folders/:fid', expect: staff, body: () => ({ name: 'Ch2' }) },
+  { method: 'DELETE', path: '/api/v1/folders/:fid', expect: staff },
+  // courses v1.1 (M5-B02)
+  { method: 'DELETE', path: '/api/v1/courses/:cid', expect: ownerOnly },
+  // course archive (SDD §22.11)
+  { method: 'POST', path: '/api/v1/courses/:cid/archive', expect: ownerOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/unarchive', expect: ownerOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/leave', expect: courseStudentOnly },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/copy-activities',
+    expect: staff,
+    body: (f) => ({ source_course_id: f.ids.cid, activity_ids: [f.ids.readyAid] }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/me/attendance', expect: courseStudentOnly },
+  { method: 'GET', path: '/api/v1/courses/:cid/me/stats', expect: courseStudentOnly },
+  // TAs (M5-B01, T-AUTH-02)
+  { method: 'GET', path: '/api/v1/courses/:cid/tas', expect: ownerOnly },
+  { method: 'POST', path: '/api/v1/courses/:cid/tas', expect: ownerOnly, body: () => ({ email: `ta-${uuidv7()}@school.edu` }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/tas/:uid', expect: ownerOnly, uid: 'ta' },
+  // roster
+  { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/members/:uid', expect: staff, uid: 'targetStudent' },
+  { method: 'POST', path: '/api/v1/courses/:cid/roster-imports', expect: staff, body: () => ({ csv: `email\nr-${uuidv7()}@school.edu` }) },
+  { method: 'POST', path: '/api/v1/roster-imports/:iid/commit', expect: staff },
+  // roster v1.1 (M5-B03): seat order and groups
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/members/reorder',
+    expect: staff,
+    body: (f) => ({ user_id: f.users.cstudent.id, after_user_id: f.ids.targetStudent }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/groups', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/groups', expect: staff, body: () => ({ name: `g-${uuidv7().slice(-8)}` }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/groups/auto', expect: staff, body: () => ({ group_count: 1 }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/groups', expect: staff },
+  { method: 'PATCH', path: '/api/v1/groups/:gid', expect: staff, body: () => ({ name: `r-${uuidv7().slice(-8)}` }) },
+  { method: 'DELETE', path: '/api/v1/groups/:gid', expect: staff },
+  { method: 'PUT', path: '/api/v1/groups/:gid/members', expect: staff, body: (f) => ({ user_ids: [f.users.cstudent.id] }) },
+  // attendance (M2)
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/attendance', expect: staff, body: () => ({ mode: 'manual' }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance/summary', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance/export', expect: staff },
+  { method: 'GET', path: '/api/v1/attendance/:atid', expect: staff },
+  { method: 'PATCH', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled', body: () => ({ rev: 0, title: 'Renamed' }) },
+  { method: 'DELETE', path: '/api/v1/attendance/:atid', expect: staff, sheet: 'scheduled' },
+  // The fixture's other sheet is already live (A-10), so `open` targets it and is the idempotent 200 path.
+  { method: 'POST', path: '/api/v1/attendance/:atid/open', expect: staff },
+  { method: 'POST', path: '/api/v1/attendance/:atid/close', expect: staff },
+  { method: 'GET', path: '/api/v1/attendance/:atid/records', expect: staff },
+  {
+    method: 'PATCH',
+    path: '/api/v1/attendance/:atid/records/:uid',
+    expect: staff,
+    uid: 'cstudent',
+    body: () => ({ rev: 0, status: 'late' }),
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/attendance/:atid/check-in',
+    expect: courseStudentOnly,
+    body: async (f) => ({ code: await attendCode(env.SECRET_KEY, f.ids.openSheet, codeStep(Date.now())) }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  { method: 'GET', path: '/api/v1/attendance/:atid/code', expect: staff },
+  // attendance v1.1 (M5-B09): schedules and GPS map data
+  { method: 'GET', path: '/api/v1/attendance/:atid/locations', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/attendance-schedules', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/attendance-schedules',
+    expect: staff,
+    body: () => {
+      const d = new Date(Date.now() + 8 * 3_600_000 + 2 * 86_400_000).toISOString().slice(0, 10);
+      return { mode: 'quick', start_date: d, end_date: d, weekdays: [0, 1, 2, 3, 4, 5, 6], time_of_day: '09:00' };
+    },
+  },
+  { method: 'DELETE', path: '/api/v1/attendance-schedules/:sid', expect: staff },
+  // live (M2)
+  { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/live/ticket', expect: member },
+  { method: 'GET', path: '/api/v1/courses/:cid/live/ws', expect: 'pub' }, // ticket-authenticated; see test/do/courseLive.ws.test.ts
+  // activities (M3)
+  { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
+  // random draws (M5-B08)
+  { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },
+  { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
+  { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
+  { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
+  { method: 'POST', path: '/api/v1/activities/:aid/duplicate', expect: staff },
+  { method: 'POST', path: '/api/v1/activities/:aid/open', expect: staff, activity: 'ready' },
+  { method: 'POST', path: '/api/v1/activities/:aid/close', expect: staff },
+  { method: 'PATCH', path: '/api/v1/activities/:aid/live', expect: staff, body: () => ({ revealed: true }) },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/responses',
+    expect: courseStudentOnly,
+    body: (f) => ({ item_id: f.ids.itemId, answer: { options: [f.ids.optionId] } }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/my-response', expect: courseStudentOnly },
+  // students only after `revealed` → 403 live.errNotRevealed in this fixture
+  { method: 'GET', path: '/api/v1/activities/:aid/stats', expect: staff },
+  { method: 'GET', path: '/api/v1/activities/:aid/responses', expect: staff },
+  // activities v1.1 (M5-B05)
+  { method: 'POST', path: '/api/v1/courses/:cid/quick', expect: staff },
+  // The fixture's open activity is a `question`, so a set submission reaches the DO and is refused there (409).
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/submission',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: (f) => ({ answers: [{ item_id: f.ids.itemId, answer: { options: [f.ids.optionId] } }] }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  // Not closed in this fixture → staff get 409 live.errNotClosed / errStillOpen after passing authz.
+  { method: 'POST', path: '/api/v1/activities/:aid/reset', expect: { ...staff, ta: 409, owner: 409 }, activity: 'ready' },
+  { method: 'GET', path: '/api/v1/activities/:aid/review', expect: { ...staff, ta: 409, owner: 409 } },
+  { method: 'POST', path: '/api/v1/activities/:aid/export', expect: { ...staff, ta: 409, owner: 409 } },
+  // peer review (M5-B07): an open inter-group review presenting the target student's group
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/peer/targets',
+    expect: staff,
+    activity: 'peer',
+    body: (f) => ({ group_ids: [f.ids.peerGroup] }),
+  },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/peer-reviews',
+    expect: courseStudentOnly,
+    activity: 'peer',
+    body: (f) => ({ target_group_id: f.ids.peerGroup, scores: [{ criterion_id: f.ids.peerCriterion, score: 3 }] }),
+    headers: () => ({ 'Idempotency-Key': crypto.randomUUID() }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/peer/results', expect: staff, activity: 'peer' },
+  // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/grades:bulk',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PATCH',
+    path: '/api/v1/responses/:rid/grade',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ score: 1, rev: 0 }),
+  },
+  // statistics and exports (M4)
+  { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/stats/summary', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
+  { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
+  // uploads (M4)
+  {
+    method: 'POST',
+    path: '/api/v1/uploads',
+    expect: courseStudentOnly,
+    body: (f) => ({ purpose: 'answer_image', course_id: f.ids.cid, content_type: 'image/png', size: 10 }),
+  },
+  { method: 'PUT', path: '/api/v1/uploads/:fid', expect: 'pub' }, // upload-token authenticated; see test/routes/uploads.test.ts
+  { method: 'POST', path: '/api/v1/uploads/:fid/download-url', expect: member, file: true },
+  { method: 'GET', path: '/api/v1/files/:fid', expect: 'pub' }, // download-token authenticated
+  // assignments (M4)
+  { method: 'GET', path: '/api/v1/courses/:cid/assignments', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/assignments', expect: staff, body: () => ({ title: 'HW' }) },
+  { method: 'PATCH', path: '/api/v1/assignments/:hid', expect: staff, body: () => ({ rev: 0, title: 'HW2' }) },
+  { method: 'DELETE', path: '/api/v1/assignments/:hid', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/my-submission',
+    expect: courseStudentOnly,
+    body: (f) => ({ file_id: f.ids.studentHwFile }),
+  },
+  { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
+  // announcements (M5-B10)
+  { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/announcements', expect: staff, body: () => ({ title: 'News' }) },
+  { method: 'PUT', path: '/api/v1/courses/:cid/announcements/read', expect: member },
+  { method: 'GET', path: '/api/v1/announcements/:nid', expect: member },
+  { method: 'PATCH', path: '/api/v1/announcements/:nid', expect: staff, body: () => ({ rev: 0, title: 'News 2' }) },
+  { method: 'DELETE', path: '/api/v1/announcements/:nid', expect: staff },
+  { method: 'PUT', path: '/api/v1/announcements/:nid/read', expect: member },
+  // admin
+  { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
+  {
+    method: 'PATCH',
+    path: '/api/v1/admin/users/:uid',
+    expect: adminOnly,
+    uid: 'adminTarget',
+    body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
+  },
+  { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  // school default class-period table (SDD §22.10)
+  { method: 'GET', path: '/api/v1/admin/settings/periods', expect: adminOnly },
+  { method: 'PUT', path: '/api/v1/admin/settings/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/admin/settings/periods', expect: adminOnly },
+];
+
+let pwCache: Promise<{ hash: string; params: string }> | undefined;
+
+async function fixture(): Promise<Fixture> {
+  const pw = await (pwCache ??= hashPassword(PW));
+  const t = Date.now();
+  const mk = (role: string) => ({ id: uuidv7(), role });
+  const users = {
+    user: mk('student'),
+    cstudent: mk('student'),
+    ta: mk('ta'),
+    owner: mk('teacher'),
+    otherOwner: mk('teacher'),
+    admin: mk('admin'),
+  };
+  const target = mk('student');
+  const adminTarget = mk('student');
+  const cid = uuidv7();
+  const otherCid = uuidv7();
+  const fid = uuidv7();
+  const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
+  const insUser = (u: { id: string; role: string }) =>
+    env.DB.prepare(
+      `INSERT INTO users (id, email, display_name, role, teacher_status, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(u.id, `${u.id}@x.edu`, u.role, u.role === 'teacher' ? 'approved' : 'none', pw.hash, pw.params, t, t, t, t);
+  const insMember = (c: string, u: { id: string }, role: string, seat: number | null) =>
+    env.DB.prepare(
+      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at) VALUES (?, ?, ?, ?, 'manual', ?)`,
+    ).bind(c, u.id, role, seat, t);
+  await env.DB.batch([
+    ...[...Object.values(users), target, adminTarget].map(insUser),
+    env.DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
+      cid,
+      users.owner.id,
+      joinCode,
+      t,
+      t,
+    ),
+    env.DB.prepare(`INSERT INTO courses (id, owner_id, title, created_at, updated_at) VALUES (?, ?, 'Other', ?, ?)`).bind(
+      otherCid,
+      users.otherOwner.id,
+      t,
+      t,
+    ),
+    insMember(cid, users.owner, 'owner', null),
+    insMember(cid, users.ta, 'ta', null),
+    insMember(cid, users.cstudent, 'student', 1),
+    insMember(cid, target, 'student', 2),
+    insMember(otherCid, users.otherOwner, 'owner', null),
+    env.DB.prepare(`INSERT INTO folders (id, course_id, name, created_at) VALUES (?, ?, 'F', ?)`).bind(fid, cid, t),
+  ]);
+  const imp = await previewImport(env, cid, users.owner.id, `email\nimp-${uuidv7()}@school.edu`);
+  const sheet = (id: string, code: number) =>
+    env.DB.batch([
+      env.DB.prepare(
+        `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, code_required, status_changed_at, created_by, created_at) VALUES (?, ?, 'A', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
+      ).bind(id, cid, code, t, users.owner.id, t),
+      env.DB.prepare(
+        `INSERT INTO attendance_records (attendance_id, user_id, status, updated_at) SELECT ?, user_id, 'absent', ? FROM course_members WHERE course_id = ? AND course_role = 'student'`,
+      ).bind(id, t, cid),
+    ]);
+  const scheduledSheet = uuidv7();
+  const openSheetId = uuidv7();
+  await sheet(scheduledSheet, 0);
+  await sheet(openSheetId, 1);
+  await openAttendance(env, openSheetId, {});
+  const question = {
+    kind: 'question' as const,
+    status: 'ready' as const,
+    anonymous: false,
+    allow_revise: false,
+    show_names: false,
+    items: [
+      {
+        type: 'single' as const,
+        prompt: 'p',
+        options: [
+          { label: 'A', is_correct: true },
+          { label: 'B', is_correct: false },
+        ],
+      },
+    ],
+  };
+  const ready = await createActivity(env, cid, users.owner.id, question, {});
+  const live = await createActivity(env, cid, users.owner.id, question, {});
+  await openActivity(env, live.id, {});
+  const fileRow = (owner: string, purpose: string) => {
+    const id = uuidv7();
+    return [
+      id,
+      env.DB.prepare(
+        `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, ?, ?, 'image/png', 1, 'committed', ?, ?)`,
+      ).bind(id, owner, cid, purpose, `c/${cid}/${purpose}/${id}`, t, t),
+    ] as const;
+  };
+  const [staffFile, staffFileStmt] = fileRow(users.owner.id, 'item_media');
+  const [studentHwFile, hwFileStmt] = fileRow(users.cstudent.id, 'assignment_submission');
+  const hid = uuidv7();
+  const eid = uuidv7();
+  const gid = uuidv7();
+  const sid = uuidv7();
+  const nid = uuidv7();
+  const eKey = `exports/${cid}/${eid}.csv`;
+  // A settled response of the ready question (grading target for /responses/:rid/grade).
+  const rid = uuidv7();
+  const subId = uuidv7();
+  await env.DB.batch([
+    env.DB.prepare(
+      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
+    ).bind(subId, ready.id, `u:${users.cstudent.id}`, users.cstudent.id, t),
+    env.DB.prepare(
+      `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, answer_json, submitted_at) VALUES (?, ?, ?, ?, 1, ?, ?, '{"text":"x"}', ?)`,
+    ).bind(rid, subId, ready.id, ready.items[0]?.id ?? '', `u:${users.cstudent.id}`, users.cstudent.id, t),
+  ]);
+  await env.DB.batch([
+    staffFileStmt,
+    hwFileStmt,
+    env.DB.prepare(
+      `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
+    ).bind(hid, cid, users.owner.id, t, t),
+    env.DB.prepare(
+      `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`,
+    ).bind(nid, cid, users.owner.id, t, t),
+    env.DB.prepare(
+      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, file_name, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'csv', 'done', ?, 'x.csv', ?, ?)`,
+    ).bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
+  ]);
+  await env.R2_EXPORTS.put(eKey, 'a,b');
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G', 1, ?)`).bind(gid, cid, t),
+    env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, users.cstudent.id, cid),
+    env.DB.prepare(
+      `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, on_time_min, late_min, created_by, created_at)
+       VALUES (?, ?, 'quick', '2099-01-01', '2099-01-31', 127, '09:00', 3, 5, ?, ?)`,
+    ).bind(sid, cid, users.owner.id, t),
+  ]);
+  return {
+    ids: {
+      cid,
+      fid,
+      iid: imp.import_id,
+      targetStudent: target.id,
+      adminTarget: adminTarget.id,
+      scheduledSheet,
+      openSheet: openSheetId,
+      readyAid: ready.id,
+      openAid: live.id,
+      itemId: live.items[0]?.id ?? '',
+      optionId: live.items[0]?.options[0]?.id ?? '',
+      staffFile,
+      studentHwFile,
+      hid,
+      eid,
+      gid,
+      sid,
+      nid,
+      rid,
+    },
+    users,
+    joinCode,
+    adminTargetUpdatedAt: t,
+  };
+}
+
+/** M5-B07: an open inter-group peer review; cstudent's group (gid) rates the target student's group. */
+async function peerFixture(f: Fixture): Promise<{ peerAid: string; peerGroup: string; peerCriterion: string }> {
+  const cid = f.ids.cid;
+  const peerGroup = uuidv7();
+  await env.DB.batch([
+    env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G2', 2, ?)`).bind(peerGroup, cid, Date.now()),
+    env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(peerGroup, f.ids.targetStudent, cid),
+  ]);
+  const a = await createActivity(
+    env,
+    cid,
+    f.users.owner.id,
+    {
+      kind: 'peer',
+      status: 'ready',
+      anonymous: false,
+      allow_revise: false,
+      show_names: false,
+      items: [],
+      peer: { mode: 'inter', criteria: [{ name: 'C', max_score: 5, rating_enabled: true, comment_enabled: true }] },
+    },
+    {},
+  );
+  await openActivity(env, a.id, {});
+  await setPeerTargets(env, a.id, [peerGroup]);
+  return { peerAid: a.id, peerGroup, peerCriterion: (a as { peer?: { criteria: { id: string }[] } }).peer?.criteria[0]?.id ?? '' };
+}
+
+function resolvePath(row: Row, f: Fixture): string {
+  return row.path
+    .replace('/api/v1', '')
+    .replace(':cid', f.ids.cid)
+    .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
+    .replace(':hid', f.ids.hid)
+    .replace(':eid', f.ids.eid)
+    .replace(':gid', f.ids.gid)
+    .replace(':sid', f.ids.sid)
+    .replace(':nid', f.ids.nid)
+    .replace(':rid', f.ids.rid)
+    .replace(':token', `matrix-device-token-${uuidv7()}`)
+    .replace(':iid', f.ids.iid)
+    .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
+    .replace(':aid', row.activity === 'ready' ? f.ids.readyAid : row.activity === 'peer' ? (f.ids.peerAid ?? '') : f.ids.openAid)
+    .replace(':uid', row.uid === 'cstudent' ? f.users.cstudent.id : row.uid === 'ta' ? f.users.ta.id : f.ids[row.uid ?? 'targetStudent']);
+}
+
+describe('route table coverage', () => {
+  it('every registered /api/v1 route has a row (and no stale rows)', () => {
+    const registered = new Set(
+      app.routes.filter((r) => r.method !== 'ALL' && r.path.startsWith('/api/v1')).map((r) => `${r.method} ${r.path}`),
+    );
+    const declared = new Set(ROUTES.map((r) => `${r.method} ${r.path}`));
+    expect([...registered].filter((k) => !declared.has(k)).sort(), 'routes missing from the matrix').toEqual([]);
+    expect([...declared].filter((k) => !registered.has(k)).sort(), 'matrix rows without a route').toEqual([]);
+  });
+});
+
+describe('permission matrix', () => {
+  const cells = ROUTES.flatMap((row) => (row.expect === 'pub' ? [] : PERSONAS.map((p) => [row, p] as const)));
+  it.each(cells.map(([row, p]) => [`${row.method} ${row.path}`, p, row.expect === 'pub' ? 'allow' : row.expect[p], row] as const))(
+    '%s as %s → %s',
+    async (_name, persona, expected, row) => {
+      const f = await fixture();
+      if (row.activity === 'peer') Object.assign(f.ids, await peerFixture(f));
+      const headers: Record<string, string> = {
+        ...(row.headers?.() ?? {}),
+        ...(persona === 'anon' ? {} : { Authorization: `Bearer ${await accessToken(f.users[persona])}` }),
+      };
+      const res = await call(row.method, resolvePath(row, f), {
+        headers,
+        browser: false,
+        env: testEnv(),
+        ...(row.body ? { body: await row.body(f) } : {}),
+      });
+      if (expected === 'allow') {
+        expect(res.status, await res.clone().text()).toBeGreaterThanOrEqual(200);
+        expect(res.status, await res.clone().text()).toBeLessThan(300);
+      } else {
+        expect(res.status, await res.clone().text()).toBe(expected);
+      }
+    },
+  );
+});
+
+/**
+ * M5-B04: who may answer / read a group activity and its image answers (T-QST-09, S-LIVE-07/08, SDD §13.3).
+ * The route rows above cover course roles; these cells cover the group snapshot and file ownership.
+ */
+describe('group and image answer matrix (M5-B04)', () => {
+  type Who = 'sender' | 'teammate' | 'otherGroup' | 'ungrouped' | 'ta' | 'owner' | 'outsider';
+  const PNG = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52]);
+
+  async function groupFixture() {
+    const { liveCourse, createQuestion, playQuestion, uploadFile } = await import('../helpers/live');
+    const { addMember, bearer: b, createUser } = await import('../helpers/fixtures');
+    const lc = await liveCourse(4);
+    const [sender, teammate, otherGroup, ungrouped] = lc.students.map((u) => ({ id: u.id })) as [
+      { id: string },
+      { id: string },
+      { id: string },
+      { id: string },
+    ];
+    const ta = await createUser();
+    await addMember(lc.cid, ta, 'ta');
+    const outsider = await createUser();
+    await call('POST', `/courses/${lc.cid}/groups`, { body: { user_ids: [sender.id, teammate.id] }, headers: lc.staffHeaders });
+    await call('POST', `/courses/${lc.cid}/groups`, { body: { user_ids: [otherGroup.id] }, headers: lc.staffHeaders });
+    const q = await createQuestion(lc, { answer_mode: 'group' }, { type: 'image', prompt: 'photo', options: [] });
+    await playQuestion(lc, q);
+    const img = await uploadFile(lc, sender, 'answer_image', PNG, 'image/png', 'a.png');
+    const who: Record<Who, { id: string }> = { sender, teammate, otherGroup, ungrouped, ta, owner: lc.teacher, outsider };
+    return { lc, q, img, who, uploadFile, h: async (w: Who) => b(who[w]) };
+  }
+
+  it('answering a group activity: snapshot members only, own image only', async () => {
+    const f = await groupFixture();
+    const post = async (w: Who, fileId: string) =>
+      call('POST', `/activities/${f.q.id}/responses`, {
+        body: { item_id: f.q.items[0]?.id, answer: { file_id: fileId } },
+        headers: { ...(await f.h(w)), 'Idempotency-Key': crypto.randomUUID() },
+      });
+    // Everyone tries the sender's image (sender last): only the sender may use it (imageNotUsable / no group / role).
+    const expected: Record<Who, number> = {
+      teammate: 400,
+      otherGroup: 400,
+      ungrouped: 409,
+      ta: 403,
+      owner: 403,
+      outsider: 404,
+      sender: 200,
+    };
+    for (const w of Object.keys(expected) as Who[]) expect((await post(w, f.img)).status, w).toBe(expected[w]);
+    // Then the teammate is refused because the group already answered.
+    const own = await f.uploadFile(f.lc, f.who.teammate, 'answer_image', PNG, 'image/png', 'b.png');
+    expect((await post('teammate', own)).status).toBe(409);
+  });
+
+  it('reading the group answer and its image', async () => {
+    const f = await groupFixture();
+    await call('POST', `/activities/${f.q.id}/responses`, {
+      body: { item_id: f.q.items[0]?.id, answer: { file_id: f.img } },
+      headers: { ...(await f.h('sender')), 'Idempotency-Key': crypto.randomUUID() },
+    });
+    const sees: Record<Who, number | 'none'> = {
+      sender: 1,
+      teammate: 1,
+      otherGroup: 0,
+      ungrouped: 0,
+      ta: 'none',
+      owner: 'none',
+      outsider: 'none',
+    };
+    for (const w of Object.keys(sees) as Who[]) {
+      const res = await call('GET', `/activities/${f.q.id}/my-response`, { headers: await f.h(w) });
+      if (sees[w] === 'none') {
+        expect(res.status, w).toBe(w === 'outsider' ? 404 : 403);
+        continue;
+      }
+      const body = await res.json<{ results: { answer: { file_url?: string } }[] }>();
+      expect(body.results.length, w).toBe(sees[w]);
+      if (body.results[0]?.answer.file_url)
+        expect((await call('GET', body.results[0].answer.file_url.replace('/api/v1', ''))).status, w).toBe(200);
+    }
+    // Direct download tokens for an answer image: owner and staff only (SDD §13.3).
+    const direct: Record<Who, number> = { sender: 200, teammate: 404, otherGroup: 404, ungrouped: 404, ta: 200, owner: 200, outsider: 404 };
+    for (const w of Object.keys(direct) as Who[])
+      expect((await call('POST', `/uploads/${f.img}/download-url`, { headers: await f.h(w) })).status, w).toBe(direct[w]);
+  });
+});

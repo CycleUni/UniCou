@@ -1,0 +1,341 @@
+{
+  "version": 1,
+  "codes": [
+    {
+      "code": "admin.errSelfModify",
+      "status": 409
+    },
+    {
+      "code": "announce.errFileInvalid",
+      "status": 400
+    },
+    {
+      "code": "attendance.errAnotherOpen",
+      "status": 409
+    },
+    {
+      "code": "attendance.errClosed",
+      "status": 409
+    },
+    {
+      "code": "attendance.errCodeInvalid",
+      "status": 400
+    },
+    {
+      "code": "attendance.errCodeNotEnabled",
+      "status": 409
+    },
+    {
+      "code": "attendance.errLocationRequired",
+      "status": 400
+    },
+    {
+      "code": "attendance.errNotEditable",
+      "status": 409
+    },
+    {
+      "code": "attendance.errNotOpenable",
+      "status": 409
+    },
+    {
+      "code": "attendance.errNotStarted",
+      "status": 409
+    },
+    {
+      "code": "attendance.errRadiusRange",
+      "status": 422
+    },
+    {
+      "code": "attendance.errSettling",
+      "status": 409
+    },
+    {
+      "code": "auth.errAccountDisabled",
+      "status": 403
+    },
+    {
+      "code": "auth.errClientMismatch",
+      "status": 400
+    },
+    {
+      "code": "auth.errDuplicateRefreshCookie",
+      "status": 400
+    },
+    {
+      "code": "auth.errInvalidCredentials",
+      "status": 401
+    },
+    {
+      "code": "auth.errInvalidToken",
+      "status": 400
+    },
+    {
+      "code": "auth.errRecentSignInRequired",
+      "status": 401
+    },
+    {
+      "code": "auth.errSessionExpired",
+      "status": 401
+    },
+    {
+      "code": "auth.errSessionRevoked",
+      "status": 401
+    },
+    {
+      "code": "auth.errTokenExpired",
+      "status": 401
+    },
+    {
+      "code": "auth.errTurnstileFailed",
+      "status": 400
+    },
+    {
+      "code": "common.errConflict",
+      "status": 409
+    },
+    {
+      "code": "common.errForbidden",
+      "status": 403
+    },
+    {
+      "code": "common.errForbiddenOrigin",
+      "status": 403
+    },
+    {
+      "code": "common.errIdempotencyMismatch",
+      "status": 422
+    },
+    {
+      "code": "common.errIdempotencyRequired",
+      "status": 400
+    },
+    {
+      "code": "common.errInternal",
+      "status": 500
+    },
+    {
+      "code": "common.errNotFound",
+      "status": 404
+    },
+    {
+      "code": "common.errPayloadTooLarge",
+      "status": 413
+    },
+    {
+      "code": "common.errThrottled",
+      "status": 429
+    },
+    {
+      "code": "common.errUnauthorized",
+      "status": 401
+    },
+    {
+      "code": "common.errUnavailable",
+      "status": 503
+    },
+    {
+      "code": "common.errUnsupportedMediaType",
+      "status": 415
+    },
+    {
+      "code": "common.errValidation",
+      "status": 400
+    },
+    {
+      "code": "courses.errArchived",
+      "status": 409
+    },
+    {
+      "code": "courses.errHistoryDisabled",
+      "status": 403
+    },
+    {
+      "code": "courses.errJoinCodeInvalid",
+      "status": 404
+    },
+    {
+      "code": "courses.errNotStudentAccount",
+      "status": 403
+    },
+    {
+      "code": "courses.errRosterFull",
+      "status": 409
+    },
+    {
+      "code": "draw.errAnonymous",
+      "status": 409
+    },
+    {
+      "code": "draw.errEmptyPool",
+      "status": 409
+    },
+    {
+      "code": "exam.errAutoScored",
+      "status": 409
+    },
+    {
+      "code": "exam.errNotExam",
+      "status": 409
+    },
+    {
+      "code": "exam.errStaleRun",
+      "status": 409
+    },
+    {
+      "code": "export.errExpired",
+      "status": 410
+    },
+    {
+      "code": "export.errNotReady",
+      "status": 409
+    },
+    {
+      "code": "group.errNameTaken",
+      "status": 409
+    },
+    {
+      "code": "group.errTooMany",
+      "status": 409
+    },
+    {
+      "code": "hw.errFileInvalid",
+      "status": 400
+    },
+    {
+      "code": "hw.errNotPublished",
+      "status": 409
+    },
+    {
+      "code": "hw.errPastDue",
+      "status": 403
+    },
+    {
+      "code": "live.errAlreadyAnswered",
+      "status": 409
+    },
+    {
+      "code": "live.errBadMessage",
+      "status": 400
+    },
+    {
+      "code": "live.errClosed",
+      "status": 409
+    },
+    {
+      "code": "live.errExtendBeyondCap",
+      "status": 422
+    },
+    {
+      "code": "live.errInvalidAnswer",
+      "status": 400
+    },
+    {
+      "code": "live.errKindMismatch",
+      "status": 409
+    },
+    {
+      "code": "live.errNoGroup",
+      "status": 409
+    },
+    {
+      "code": "live.errNotClosed",
+      "status": 409
+    },
+    {
+      "code": "live.errNotEditable",
+      "status": 409
+    },
+    {
+      "code": "live.errNotOpenable",
+      "status": 409
+    },
+    {
+      "code": "live.errNotRevealed",
+      "status": 403
+    },
+    {
+      "code": "live.errSettling",
+      "status": 409
+    },
+    {
+      "code": "live.errStillOpen",
+      "status": 409
+    },
+    {
+      "code": "live.errTicketInvalid",
+      "status": 401
+    },
+    {
+      "code": "live.errTimeUp",
+      "status": 409
+    },
+    {
+      "code": "peer.errNotPeer",
+      "status": 409
+    },
+    {
+      "code": "peer.errNotTarget",
+      "status": 409
+    },
+    {
+      "code": "peer.errOwnGroup",
+      "status": 409
+    },
+    {
+      "code": "peer.errSelfReview",
+      "status": 409
+    },
+    {
+      "code": "roster.errCannotRemoveStaff",
+      "status": 409
+    },
+    {
+      "code": "roster.errImportConflict",
+      "status": 409
+    },
+    {
+      "code": "roster.errImportInProgress",
+      "status": 409
+    },
+    {
+      "code": "roster.errImportNotPending",
+      "status": 409
+    },
+    {
+      "code": "roster.errNotStudentAccount",
+      "status": 409
+    },
+    {
+      "code": "tas.errIsOwner",
+      "status": 409
+    },
+    {
+      "code": "tas.errNotEligible",
+      "status": 409
+    },
+    {
+      "code": "upload.errAlreadyUploaded",
+      "status": 409
+    },
+    {
+      "code": "upload.errContentMismatch",
+      "status": 415
+    },
+    {
+      "code": "upload.errLengthRequired",
+      "status": 411
+    },
+    {
+      "code": "upload.errNotAvailable",
+      "status": 404
+    },
+    {
+      "code": "upload.errTokenInvalid",
+      "status": 401
+    },
+    {
+      "code": "upload.errTypeNotAllowed",
+      "status": 415
+    }
+  ]
+}

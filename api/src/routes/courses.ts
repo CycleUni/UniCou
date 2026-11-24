@@ -1,0 +1,238 @@
+/** /api/v1/courses, /api/v1/folders (SDD §9.2 課程). */
+import { Hono } from 'hono';
+import type { AppEnv } from '../env';
+import { getAuth, requireAuth, requireGlobalRole, requireRecentSignIn } from '../middleware/auth';
+import { getCourse, MEMBER, requireCourseRole, STAFF, requireActiveCourse } from '../middleware/courseRole';
+
+const OWNER = ['owner'] as const;
+import { platformRateLimit } from '../middleware/rateLimit';
+import { noBody, validate } from '../middleware/validate';
+import { params } from '../schemas/common';
+import {
+  copyActivitiesBody,
+  createCourseBody,
+  createFolderBody,
+  joinBody,
+  listCoursesQuery,
+  putCoursePeriodsBody,
+  putMeetingsBody,
+  updateCourseBody,
+  updateFolderBody,
+} from '../schemas/courses';
+import { copyActivities } from '../services/courses/copy';
+import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
+import {
+  createCourse,
+  createFolder,
+  deleteFolder,
+  disableJoinCode,
+  getCourseDetail,
+  joinByCode,
+  listFolders,
+  listMyCourses,
+  replaceMeetings,
+  resetJoinCode,
+  setCoursePeriods,
+  updateCourse,
+  updateFolder,
+} from '../services/courses/courses';
+import { folderCourseId } from '../services/courses/membership';
+import { requestMeta } from './helpers';
+
+const folderCourse = requireCourseRole(STAFF, (c) => folderCourseId(c.env, c.req.param('fid') ?? ''));
+
+export const courseRoutes = new Hono<AppEnv>()
+  // `archived=true`: the archived list (SDD §22.11); default: active courses only.
+  .get('/', requireAuth(), validate('query', listCoursesQuery), async (c) =>
+    c.json({ results: await listMyCourses(c.env, getAuth(c).userId, { archived: c.req.valid('query').archived }) }),
+  )
+
+  .post(
+    '/',
+    requireAuth(),
+    requireGlobalRole('teacher'),
+    platformRateLimit('course-create', '30/min'),
+    validate('json', createCourseBody),
+    async (c) => c.json(await createCourse(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+
+  .post('/join', requireAuth(), platformRateLimit('join', '10/min'), validate('json', joinBody), async (c) => {
+    const auth = getAuth(c);
+    const result = await joinByCode(c.env, { id: auth.userId, role: auth.role }, c.req.valid('json').code);
+    return c.json(result, result.already_member ? 200 : 201);
+  })
+
+  .get('/:cid', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+    const course = getCourse(c);
+    return c.json(await getCourseDetail(c.env, course.courseId, course.role));
+  })
+
+  .patch(
+    '/:cid',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('course-update', '60/min'),
+    validate('json', updateCourseBody),
+    async (c) => {
+      const course = getCourse(c);
+      return c.json(await updateCourse(c.env, course.courseId, course.role, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+    },
+  )
+
+  // Timetable (SDD §22.10): staff replace the weekly meetings (period ranges); same role as editing course info.
+  .put(
+    '/:cid/meetings',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('course-update', '60/min'),
+    validate('json', putMeetingsBody),
+    async (c) =>
+      c.json(await replaceMeetings(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').meetings, requestMeta(c))),
+  )
+
+  // The course's own period table (SDD §22.10). Optional `meetings` replace the meetings in the same write;
+  // without them every existing meeting must fit the new table (DELETE: the inherited school / built-in table).
+  .put(
+    '/:cid/periods',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('course-update', '60/min'),
+    validate('json', putCoursePeriodsBody),
+    async (c) => {
+      const body = c.req.valid('json');
+      return c.json(await setCoursePeriods(c.env, getCourse(c).courseId, getAuth(c).userId, body.periods, body.meetings, requestMeta(c)));
+    },
+  )
+
+  .delete(
+    '/:cid/periods',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('course-update', '60/min'),
+    noBody(),
+    async (c) => c.json(await setCoursePeriods(c.env, getCourse(c).courseId, getAuth(c).userId, null, undefined, requestMeta(c))),
+  )
+
+  // T-CRS-05: owner + recent sign-in; live units are settled and sockets closed with 4010.
+  .delete(
+    '/:cid',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    requireRecentSignIn(),
+    platformRateLimit('course-delete', '10/min'),
+    noBody(),
+    async (c) => {
+      await deleteCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
+  // SDD §22.11: owner only (like delete); idempotent; returns the course (GET /courses/{cid} shape).
+  .post(
+    '/:cid/archive',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    platformRateLimit('course-update', '60/min'),
+    noBody(),
+    async (c) => {
+      const course = getCourse(c);
+      return c.json(await setCourseArchived(c.env, course.courseId, course.role, true, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+
+  .post(
+    '/:cid/unarchive',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole([...OWNER]),
+    platformRateLimit('course-update', '60/min'),
+    noBody(),
+    async (c) => {
+      const course = getCourse(c);
+      return c.json(await setCourseArchived(c.env, course.courseId, course.role, false, getAuth(c).userId, requestMeta(c)));
+    },
+  )
+
+  // T-CRS-07: staff of the target course (here) and of the source course (checked in the service).
+  .post(
+    '/:cid/copy-activities',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('copy-activities', '10/min'),
+    validate('json', copyActivitiesBody),
+    async (c) => c.json(await copyActivities(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+
+  .post(
+    '/:cid/join-code',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('join-code', '10/min'),
+    noBody(),
+    async (c) => c.json(await resetJoinCode(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c))),
+  )
+
+  .delete(
+    '/:cid/join-code',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('join-code', '10/min'),
+    noBody(),
+    async (c) => {
+      await disableJoinCode(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
+  .get('/:cid/folders', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) =>
+    c.json({ results: await listFolders(c.env, getCourse(c).courseId) }),
+  )
+
+  .post(
+    '/:cid/folders',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('folders', '60/min'),
+    validate('json', createFolderBody),
+    async (c) => c.json(await createFolder(c.env, getCourse(c).courseId, c.req.valid('json')), 201),
+  );
+
+export const folderRoutes = new Hono<AppEnv>()
+  .patch(
+    '/:fid',
+    requireAuth(),
+    validate('param', params.fid),
+    folderCourse,
+    platformRateLimit('folders', '60/min'),
+    validate('json', updateFolderBody),
+    async (c) => c.json(await updateFolder(c.env, c.req.valid('param').fid, c.req.valid('json'))),
+  )
+  .delete(
+    '/:fid',
+    requireAuth(),
+    validate('param', params.fid),
+    folderCourse,
+    platformRateLimit('folders', '60/min'),
+    noBody(),
+    async (c) => {
+      await deleteFolder(c.env, c.req.valid('param').fid);
+      return c.body(null, 204);
+    },
+  );

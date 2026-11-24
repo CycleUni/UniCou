@@ -1,0 +1,295 @@
+/**
+ * v1.1 activity features (M5-B05): quick questions (T-QST-07, S-LIVE-10), whole-set submission (T-QST-11,
+ * D-20), review data (T-LIVE-11), single-activity export (T-LIVE-12), reset (T-LIVE-13).
+ * Kept apart from activities.ts / live.ts so group answering and image answers can extend those freely.
+ */
+import type { Env } from '../../env';
+import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
+import { computeStats } from '../../durable-objects/live/policies/stats';
+import type { Actor } from '../../durable-objects/live/protocol';
+import { sha256Hex } from '../../lib/crypto';
+import { AppError } from '../../lib/errors';
+import { now } from '../../lib/time';
+import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schemas/activities';
+import { audit, type RequestMeta } from '../admin/audit';
+import { requestExport } from '../exports/exports';
+import { liveStub, unwrap } from '../live/liveClient';
+import { createActivity, isSettling, loadActivity, snapshotGroups, toActivityJson, type ActivityRow } from './activities';
+import { openActivity, usableAnswerFiles } from './live';
+
+// ── quick question (T-QST-07) ───────────────────────────
+function quickTitle(): string {
+  const hhmm = new Date(now() + 8 * 3_600_000).toISOString().slice(11, 16);
+  return `快問快答 ${hhmm}`;
+}
+
+interface QuickIdem {
+  id: string;
+  course_id: string;
+  status: ActivityRow['status'];
+  deleted_at: number | null;
+  idem_hash: string | null;
+}
+
+async function findQuick(env: Env, actorId: string, key: string): Promise<QuickIdem | null> {
+  return env.DB.prepare(
+    `SELECT id, course_id, status, deleted_at, json_extract(settings_json, '$.idem_hash') AS idem_hash FROM activities
+      WHERE created_by = ? AND kind = 'quick' AND json_extract(settings_json, '$.idem_key') = ?`,
+  )
+    .bind(actorId, key)
+    .first<QuickIdem>();
+}
+
+/**
+ * One tap: create a `quick` activity (fixed A–D options, or a text answer) and open it immediately
+ * (SDD §11.1: quick skips draft/ready). With an Idempotency-Key a retry returns the same activity —
+ * and finishes opening it if the first attempt created it but failed to open.
+ */
+export async function createQuick(
+  env: Env,
+  courseId: string,
+  actorId: string,
+  input: QuickInput,
+  idemKey: string | undefined,
+  meta: RequestMeta,
+): Promise<{ activity: ReturnType<typeof toActivityJson>; replayed: boolean }> {
+  const hash = idemKey === undefined ? null : await sha256Hex(JSON.stringify({ courseId, input }));
+  const replay = async (hit: QuickIdem) => {
+    if (hit.course_id !== courseId || hit.idem_hash !== hash) throw new AppError('common.errIdempotencyMismatch');
+    if (hit.deleted_at !== null) throw new AppError('common.errNotFound');
+    if (hit.status === 'ready') await openActivity(env, hit.id, {});
+    return { activity: toActivityJson(await loadActivity(env, hit.id), 'staff'), replayed: true };
+  };
+  if (idemKey !== undefined) {
+    const hit = await findQuick(env, actorId, idemKey);
+    if (hit) return replay(hit);
+  }
+  // A group quick question needs at least one non-empty group; refuse before creating anything.
+  if (input.answer_mode === 'group') {
+    const g = await env.DB.prepare(
+      `SELECT 1 AS x FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE g.course_id = ? AND g.deleted_at IS NULL LIMIT 1`,
+    )
+      .bind(courseId)
+      .first();
+    if (g === null) throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
+  }
+  let created: { id: string };
+  try {
+    created = await createActivity(
+      env,
+      courseId,
+      actorId,
+      {
+        kind: 'quick',
+        title: input.title ?? (input.prompt.trim() === '' ? quickTitle() : input.prompt.trim().slice(0, 50)),
+        folder_id: input.folder_id,
+        status: 'ready',
+        answer_mode: input.answer_mode,
+        anonymous: input.anonymous,
+        allow_revise: input.allow_revise,
+        show_names: input.show_names,
+        duration_sec: input.duration_sec ?? null,
+        items: [
+          {
+            type: input.type,
+            prompt: input.prompt,
+            max_chars: input.max_chars,
+            options: input.type === 'text' ? [] : QUICK_LABELS.map((label) => ({ label, is_correct: input.correct.includes(label) })),
+          },
+        ],
+      },
+      meta,
+      idemKey === undefined ? {} : { settingsJson: JSON.stringify({ idem_key: idemKey, idem_hash: hash }) },
+    );
+  } catch (e) {
+    // Lost a race with a concurrent request carrying the same key (ux_act_quick_idem).
+    if (idemKey !== undefined && String(e).includes('UNIQUE')) {
+      const hit = await findQuick(env, actorId, idemKey);
+      if (hit) return replay(hit);
+    }
+    throw e;
+  }
+  await openActivity(env, created.id, {});
+  return { activity: toActivityJson(await loadActivity(env, created.id), 'staff'), replayed: false };
+}
+
+// ── question set submission (T-QST-11) ──────────────────
+export async function submitSet(env: Env, id: string, actor: Actor, input: SubmissionInput, idemKey: string): Promise<SubmitSetResult> {
+  const act = await env.DB.prepare(`SELECT course_id, kind FROM activities WHERE id = ? AND deleted_at IS NULL`)
+    .bind(id)
+    .first<{ course_id: string; kind: string }>();
+  if (act === null) throw new AppError('common.errNotFound');
+  const courseId = act.course_id;
+  // M5-B06: an exam is handed in whole here too (S-EXAM-01) and may be blank; a set needs ≥ 1 answer.
+  const exam = act.kind === 'exam';
+  if (!exam && input.answers.length === 0)
+    throw new AppError('common.errValidation', { extra: { fields: { answers: 'live.validation.answersRequired' } } });
+  const bodyHash = await sha256Hex(JSON.stringify(input.answers.map((a) => ({ item_id: a.item_id, answer: a.answer }))));
+  const stub = liveStub(env, courseId);
+  return unwrap(
+    await stub[exam ? 'submitExam' : 'submitSet']({
+      courseId,
+      activityId: id,
+      actor,
+      answers: input.answers.map((a) => ({ itemId: a.item_id, answer: a.answer })),
+      idemKey,
+      bodyHash,
+      usableFileIds: await usableAnswerFiles(
+        env,
+        courseId,
+        actor.userId,
+        input.answers.map((a) => a.answer),
+      ),
+    }),
+  );
+}
+
+// ── reset (T-LIVE-13) ───────────────────────────────────
+function assertSettled(r: ActivityRow): void {
+  if (r.status === 'open') throw new AppError('live.errStillOpen');
+  if (isSettling(r.status)) throw new AppError('live.errSettling');
+  if (r.status !== 'closed') throw new AppError('live.errNotClosed');
+}
+
+export async function resetActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {
+  const a = await loadActivity(env, id);
+  const r = a.row;
+  assertSettled(r);
+  const res = unwrap(await liveStub(env, r.course_id).resetActivity({ courseId: r.course_id, activityId: id, runNo: r.run_no }));
+  await audit(env, {
+    actorId,
+    courseId: r.course_id,
+    action: 'activity.reset',
+    targetType: 'activity',
+    targetId: id,
+    details: { from_run_no: r.run_no, run_no: res.run_no },
+    ...meta,
+  });
+  return toActivityJson(await loadActivity(env, id), 'staff');
+}
+
+// ── single-activity export (T-LIVE-12) ──────────────────
+export async function exportActivity(env: Env, id: string, actorId: string, format: 'csv' | 'xlsx', meta: RequestMeta) {
+  const r = await env.DB.prepare(`SELECT course_id FROM activities WHERE id = ? AND deleted_at IS NULL`)
+    .bind(id)
+    .first<{ course_id: string }>();
+  if (r === null) throw new AppError('common.errNotFound');
+  return requestExport(env, r.course_id, actorId, { kind: 'activity_result', format, params: { activity_id: id } }, meta);
+}
+
+// ── review page (T-LIVE-11) ─────────────────────────────
+interface ReviewAnswer {
+  item_id: string;
+  user_id: string;
+  respondent_key: string;
+  answer_json: string;
+  is_correct: number | null;
+}
+
+/**
+ * Settled results from D1 only (SDD §10.6: `closed` → D1): per-item distribution and correct counts, the
+ * correct-count distribution over respondents, and — for named activities — who answered what share.
+ * Full per-item answers page through GET /activities/{aid}/responses. Earlier runs (before a reset) are
+ * readable with `run_no`. Anonymous activities never list students (D-05).
+ */
+export async function reviewActivity(env: Env, id: string, q: { run_no?: number | undefined }) {
+  const a = await loadActivity(env, id);
+  const r = a.row;
+  const runNo = q.run_no ?? r.run_no;
+  if (runNo > r.run_no) throw new AppError('common.errNotFound');
+  if (runNo === r.run_no) assertSettled(r);
+  const anonymous = r.anonymous === 1;
+  const [answersRes, rosterRes] = await env.DB.batch([
+    env.DB.prepare(
+      `SELECT item_id, user_id, respondent_key, answer_json, is_correct FROM responses WHERE activity_id = ? AND run_no = ?`,
+    ).bind(id, runNo),
+    env.DB.prepare(
+      `SELECT cm.user_id, cm.seat_no, cm.student_no, u.display_name FROM course_members cm JOIN users u ON u.id = cm.user_id
+        WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active'
+        ORDER BY COALESCE(cm.seat_no, 1000000000), cm.user_id`,
+    ).bind(r.course_id),
+  ]);
+  const answers = (answersRes?.results ?? []) as ReviewAnswer[];
+  const roster = (rosterRes?.results ?? []) as {
+    user_id: string;
+    seat_no: number | null;
+    student_no: string | null;
+    display_name: string;
+  }[];
+  const items = a.items.map((i) => ({
+    id: i.id,
+    type: i.type,
+    prompt: i.prompt,
+    max_chars: i.max_chars,
+    options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
+  }));
+  // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).
+  const group = r.answer_mode === 'group';
+  const groups = group ? await snapshotGroups(env, id, runNo) : [];
+  const groupOfUser = new Map(groups.flatMap((g) => g.user_ids.map((u) => [u, g.id] as const)));
+  const stats = computeStats(
+    { anonymous, answer_mode: r.answer_mode, roster_count: group ? groups.length : roster.length, items },
+    answers,
+    { includeUsers: false },
+  );
+  const keyed = new Set(items.filter((i) => i.options.some((o) => o.is_correct)).map((i) => i.id));
+
+  const perRespondent = new Map<string, { answered: number; correct: number }>();
+  for (const ans of answers) {
+    const p = perRespondent.get(ans.respondent_key) ?? { answered: 0, correct: 0 };
+    p.answered++;
+    if (keyed.has(ans.item_id) && ans.is_correct === 1) p.correct++;
+    perRespondent.set(ans.respondent_key, p);
+  }
+  const distribution = keyed.size === 0 ? [] : Array.from({ length: keyed.size + 1 }, (_, k) => ({ correct: k, count: 0 }));
+  for (const p of perRespondent.values()) {
+    const bucket = distribution[p.correct];
+    if (bucket) bucket.count++;
+  }
+  const keyOfUser = (uid: string) => (group ? (groupOfUser.has(uid) ? `g:${groupOfUser.get(uid) ?? ''}` : null) : `u:${uid}`);
+  const students = anonymous
+    ? null
+    : roster.map((m) => {
+        const k = keyOfUser(m.user_id);
+        const p = k === null ? undefined : perRespondent.get(k);
+        return {
+          user_id: m.user_id,
+          display_name: m.display_name,
+          seat_no: m.seat_no,
+          student_no: m.student_no,
+          ...(group ? { group_id: groupOfUser.get(m.user_id) ?? null } : {}),
+          answered: p !== undefined,
+          answered_items: p?.answered ?? 0,
+          correct_items: keyed.size === 0 ? null : (p?.correct ?? 0),
+        };
+      });
+  const groupRows =
+    group && !anonymous
+      ? groups.map((g) => {
+          const p = perRespondent.get(`g:${g.id}`);
+          return {
+            group_id: g.id,
+            group_name: g.name,
+            member_ids: g.user_ids,
+            answered: p !== undefined,
+            answered_items: p?.answered ?? 0,
+            correct_items: keyed.size === 0 ? null : (p?.correct ?? 0),
+          };
+        })
+      : null;
+  return {
+    activity: toActivityJson(a, 'staff'),
+    run_no: runNo,
+    current_run_no: r.run_no,
+    source: 'd1' as const,
+    answer_mode: r.answer_mode,
+    item_count: items.length,
+    keyed_item_count: keyed.size,
+    respondent_count: perRespondent.size,
+    roster_count: roster.length,
+    ...(group ? { group_count: groups.length, groups: groupRows } : {}),
+    stats,
+    score_distribution: distribution,
+    students,
+  };
+}

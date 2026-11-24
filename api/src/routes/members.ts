@@ -1,0 +1,215 @@
+/** /api/v1/courses/{cid}/members, /roster-imports, /groups (SDD §9.2 名單、分組). TAs arrive with M5-B02. */
+import { Hono, type Context } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import { readCappedText } from '../lib/body';
+import { AppError } from '../lib/errors';
+import { BODY_LIMITS } from '../lib/limits';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { issuesToFields, noBody, validate, validationError } from '../middleware/validate';
+import { params, uuid } from '../schemas/common';
+import {
+  addMemberBody,
+  autoGroupBody,
+  createGroupBody,
+  groupMembersBody,
+  listMembersQuery,
+  reorderBody,
+  rosterImportBody,
+  rosterImportQuery,
+  updateGroupBody,
+} from '../schemas/roster';
+import {
+  autoGroups,
+  createGroup,
+  deleteGroup,
+  disbandAll,
+  groupCourseId,
+  listGroups,
+  setGroupMembers,
+  updateGroup,
+} from '../services/roster/groups';
+import type { ImportSource } from '../services/roster/importParse';
+import { rosterImportCourseId } from '../services/courses/membership';
+import { addMember, commitImport, leaveCourse, listMembers, previewImport, removeMember, reorderMembers } from '../services/roster/roster';
+import { requestMeta } from './helpers';
+
+/**
+ * Accepts `text/csv` (raw file; `?email_domain=` optional) or JSON `{csv | paste, email_domain?}`;
+ * both capped at ROSTER_IMPORT_BODY_MAX.
+ */
+async function readImportBody(c: Context<AppEnv>): Promise<ImportSource> {
+  const ct = c.req.header('content-type') ?? '';
+  const text = await readCappedText(c.req.raw, BODY_LIMITS.rosterImport);
+  if (/^text\/(csv|plain)\b/i.test(ct)) {
+    const q = rosterImportQuery.safeParse(c.req.query());
+    if (!q.success) throw validationError(issuesToFields(q.error.issues));
+    return { csv: text, email_domain: q.data.email_domain };
+  }
+  if (/^application\/json\b/i.test(ct)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(text);
+    } catch {
+      throw validationError({ _: 'common.validation.invalidJson' });
+    }
+    const r = rosterImportBody.safeParse(parsed);
+    if (!r.success) throw validationError(issuesToFields(r.error.issues));
+    return r.data;
+  }
+  throw new AppError('common.errUnsupportedMediaType');
+}
+/** Marks the route as validated for the zod-coverage test (body checked inside readImportBody). */
+const csvBody = Object.assign(async (_c: Context<AppEnv>, next: () => Promise<void>) => next(), {
+  [Symbol.for('unicou.validates')]: 'json',
+});
+
+export const memberRoutes = new Hono<AppEnv>()
+  .get(
+    '/:cid/members',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    validate('query', listMembersQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await listMembers(c.env, getCourse(c).courseId, c.req.valid('query')));
+    },
+  )
+
+  .post(
+    '/:cid/members',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('members', '60/min'),
+    validate('json', addMemberBody),
+    async (c) => {
+      const result = await addMember(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c));
+      return c.json(result, result.already_member ? 200 : 201);
+    },
+  )
+
+  .delete(
+    '/:cid/members/:uid',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(STAFF),
+    platformRateLimit('members', '60/min'),
+    noBody(),
+    async (c) => {
+      await removeMember(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('param').uid, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
+  // A student leaves the course (22.12); works on archived courses too.
+  .post(
+    '/:cid/leave',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(['student']),
+    platformRateLimit('members', '60/min'),
+    noBody(),
+    async (c) => {
+      await leaveCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+
+  .post(
+    '/:cid/roster-imports',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('roster-import', '10/min'),
+    csvBody,
+    async (c) => c.json(await previewImport(c.env, getCourse(c).courseId, getAuth(c).userId, await readImportBody(c)), 201),
+  )
+
+  .post(
+    '/:cid/members/reorder',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('members-reorder', '30/min'),
+    validate('json', reorderBody),
+    async (c) => c.json(await reorderMembers(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+  )
+
+  // ── groups (T-ROS-08～09, S-ROS-01) ───────────────────
+  .get('/:cid/groups', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const course = getCourse(c);
+    return c.json(await listGroups(c.env, course.courseId, { userId: getAuth(c).userId, staff: isStaff(course.role) }));
+  })
+  .post(
+    '/:cid/groups',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('groups', '60/min'),
+    validate('json', createGroupBody, { optional: true }),
+    async (c) => c.json(await createGroup(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  .post(
+    '/:cid/groups/auto',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('groups-bulk', '10/min'),
+    validate('json', autoGroupBody),
+    async (c) => c.json(await autoGroups(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+  )
+  .delete(
+    '/:cid/groups',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    platformRateLimit('groups-bulk', '10/min'),
+    noBody(),
+    async (c) => {
+      await disbandAll(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  );
+
+const gidParam = z.object({ gid: uuid });
+const byGroup = requireCourseRole(STAFF, (c) => groupCourseId(c.env, c.req.param('gid') ?? ''));
+
+export const groupRoutes = new Hono<AppEnv>()
+  .patch(
+    '/:gid',
+    requireAuth(),
+    validate('param', gidParam),
+    byGroup,
+    platformRateLimit('groups', '60/min'),
+    validate('json', updateGroupBody),
+    async (c) => c.json(await updateGroup(c.env, c.req.valid('param').gid, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+  )
+  .delete('/:gid', requireAuth(), validate('param', gidParam), byGroup, platformRateLimit('groups', '60/min'), noBody(), async (c) => {
+    await deleteGroup(c.env, c.req.valid('param').gid, getAuth(c).userId, requestMeta(c));
+    return c.body(null, 204);
+  })
+  .put(
+    '/:gid/members',
+    requireAuth(),
+    validate('param', gidParam),
+    byGroup,
+    platformRateLimit('groups', '60/min'),
+    validate('json', groupMembersBody),
+    async (c) =>
+      c.json(await setGroupMembers(c.env, c.req.valid('param').gid, getAuth(c).userId, c.req.valid('json').user_ids, requestMeta(c))),
+  );
+
+export const rosterImportRoutes = new Hono<AppEnv>().post(
+  '/:iid/commit',
+  requireAuth(),
+  validate('param', params.iid),
+  requireCourseRole(STAFF, (c) => rosterImportCourseId(c.env, c.req.param('iid') ?? '')),
+  platformRateLimit('roster-import', '10/min'),
+  noBody(),
+  async (c) => c.json(await commitImport(c.env, c.req.valid('param').iid, getAuth(c).userId, requestMeta(c))),
+);

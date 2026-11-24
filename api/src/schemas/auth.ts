@@ -1,0 +1,59 @@
+import { z } from 'zod';
+import { clientKind, deviceLabel, displayName, email, linkToken, password, studentNo, turnstileToken } from './common';
+
+export const registerBody = z.object({
+  email,
+  password,
+  display_name: displayName,
+  is_teacher: z.boolean().default(false),
+  turnstile_token: turnstileToken,
+});
+
+export const verifyEmailBody = z.object({ token: linkToken });
+
+export const loginBody = z.object({
+  email,
+  password: z.string().min(1).max(256),
+  client: clientKind,
+  device_label: deviceLabel,
+  turnstile_token: turnstileToken,
+});
+
+export const activateBody = z.object({
+  token: linkToken,
+  password,
+  client: clientKind,
+  device_label: deviceLabel,
+});
+
+export const resendActivationBody = z.object({ email, turnstile_token: turnstileToken });
+
+export const refreshBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
+
+export const logoutBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
+
+export const changePasswordBody = z.object({ current_password: z.string().min(1).max(256), new_password: password });
+
+export const forgotPasswordBody = z.object({ email, turnstile_token: turnstileToken });
+
+export const resetPasswordBody = z.object({ token: linkToken, password });
+
+/** PATCH /me (S-AUTH-02, C-AUTH-05). */
+export const updateMeBody = z
+  .object({
+    display_name: displayName.optional(),
+    default_student_no: studentNo.nullable().optional(),
+    locale: z.enum(['zh-TW', 'en'], 'auth.validation.invalidLocale').optional(),
+    notify_prefs: z
+      .object({
+        announcement: z.boolean().optional(),
+        // `attendance_open` was removed (D-18: attendance never pushes); old clients sending it are not rejected,
+        // the key is stripped like any unknown key.
+        activity_open: z.boolean().optional(),
+      })
+      .optional(),
+  })
+  .refine(
+    (b) => b.display_name !== undefined || b.default_student_no !== undefined || b.locale !== undefined || b.notify_prefs !== undefined,
+    { message: 'common.validation.nothingToUpdate' },
+  );

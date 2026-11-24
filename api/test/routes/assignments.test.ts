@@ -1,0 +1,136 @@
+/** T-HW-01 / S-HW-01 (SDD §11.3, D-15). */
+import { env } from 'cloudflare:workers';
+import { describe, expect, it } from 'vitest';
+import { call, errCode } from '../helpers/app';
+import { bearer } from '../helpers/fixtures';
+import { advance, clock, liveCourse, uploadFile } from '../helpers/live';
+
+type Hw = { id: string; status: string; rev: number; attachments: { file_id: string }[]; my_submission?: { version: number } | null };
+
+describe('assignments', () => {
+  it('staff create with a brief attachment; students see only published ones with their own status', async () => {
+    const lc = await liveCourse(1);
+    const brief = await uploadFile(lc, lc.teacher, 'assignment_brief', new Uint8Array([1, 2, 3]), 'application/octet-stream', 'brief.docx');
+    const pub = await (
+      await call('POST', `/courses/${lc.cid}/assignments`, {
+        body: { title: 'HW1', body: 'Do it', status: 'published', due_at: clock() + 86_400_000, attachment_ids: [brief] },
+        headers: lc.staffHeaders,
+      })
+    ).json<Hw>();
+    expect(pub).toMatchObject({ status: 'published', attachments: [{ file_id: brief }] });
+    await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'Draft' }, headers: lc.staffHeaders });
+    const sh = await bearer(lc.students[0] ?? lc.teacher);
+    const list = await (await call('GET', `/courses/${lc.cid}/assignments`, { headers: sh })).json<{ results: Hw[] }>();
+    expect(list.results.map((r) => r.id)).toEqual([pub.id]);
+    expect(list.results[0]?.my_submission).toBeNull();
+    // attachments must be this course's committed brief files
+    const other = await liveCourse(0);
+    const foreign = await uploadFile(other, other.teacher, 'assignment_brief', new Uint8Array([1]), 'application/pdf', 'x.pdf');
+    expect(
+      await errCode(
+        await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'x', attachment_ids: [foreign] }, headers: lc.staffHeaders }),
+      ),
+    ).toBe('hw.errFileInvalid');
+  });
+
+  it('submit, resubmit (version + 1, old file orphaned), same file is a no-op; staff see the list', async () => {
+    const lc = await liveCourse(2);
+    const [a] = lc.students;
+    const hw = await (
+      await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'HW', status: 'published' }, headers: lc.staffHeaders })
+    ).json<Hw>();
+    const sh = await bearer(a ?? lc.teacher);
+    const f1 = await uploadFile(lc, a ?? lc.teacher, 'assignment_submission');
+    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f1 }, headers: sh })).json()).toEqual({
+      file_id: f1,
+      version: 1,
+      replaced: false,
+    });
+    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f1 }, headers: sh })).json()).toMatchObject({
+      version: 1,
+      replaced: false,
+    });
+    const f2 = await uploadFile(lc, a ?? lc.teacher, 'assignment_submission');
+    expect(await (await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f2 }, headers: sh })).json()).toEqual({
+      file_id: f2,
+      version: 2,
+      replaced: true,
+    });
+    expect((await env.DB.prepare(`SELECT status FROM files WHERE id = ?`).bind(f1).first())?.status).toBe('orphaned');
+    const mine = await (
+      await call('GET', `/courses/${lc.cid}/assignments`, { headers: sh })
+    ).json<{ results: { my_submission: { file_id: string; file_name: string | null; version: number } | null }[] }>();
+    const fileName = (
+      await env.DB.prepare(`SELECT original_name FROM files WHERE id = ?`).bind(f2).first<{ original_name: string | null }>()
+    )?.original_name;
+    expect(mine.results[0]?.my_submission).toMatchObject({ file_id: f2, file_name: fileName ?? null, version: 2 });
+
+    const subs = await (
+      await call('GET', `/assignments/${hw.id}/submissions`, { headers: lc.staffHeaders })
+    ).json<{ results: { user_id: string; submitted: boolean; version?: number }[] }>();
+    expect(subs.results).toHaveLength(2);
+    expect(subs.results.find((r) => r.user_id === a?.id)).toMatchObject({ submitted: true, version: 2 });
+    expect(subs.results.filter((r) => !r.submitted)).toHaveLength(1);
+  });
+
+  it('late uploads are refused once due_at passes (D-15); extending the due date reopens it', async () => {
+    const lc = await liveCourse(1);
+    const st = lc.students[0] ?? lc.teacher;
+    const hw = await (
+      await call('POST', `/courses/${lc.cid}/assignments`, {
+        body: { title: 'HW', status: 'published', due_at: clock() + 60_000 },
+        headers: lc.staffHeaders,
+      })
+    ).json<Hw>();
+    const f = await uploadFile(lc, st, 'assignment_submission');
+    advance(60_001);
+    const sh = await bearer(st);
+    expect(await errCode(await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f }, headers: sh }))).toBe(
+      'hw.errPastDue',
+    );
+    const list = await (await call('GET', `/courses/${lc.cid}/assignments`, { headers: sh })).json<{ results: Hw[] }>();
+    expect(list.results[0]?.status).toBe('closed');
+    const staff = await bearer(lc.teacher);
+    await call('PATCH', `/assignments/${hw.id}`, { body: { rev: 0, due_at: clock() + 3_600_000 }, headers: staff });
+    expect((await call('PUT', `/assignments/${hw.id}/my-submission`, { body: { file_id: f }, headers: sh })).status).toBe(200);
+  });
+
+  it('refuses drafts, other people’s files, wrong purposes; staff cannot submit; rev conflicts', async () => {
+    const lc = await liveCourse(2);
+    const [a, b] = lc.students;
+    const draft = await (
+      await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'D' }, headers: lc.staffHeaders })
+    ).json<Hw>();
+    const fb = await uploadFile(lc, b ?? lc.teacher, 'assignment_submission');
+    const sa = await bearer(a ?? lc.teacher);
+    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: fb }, headers: sa }))).toBe(
+      'hw.errNotPublished',
+    );
+    const pub = await (
+      await call('PATCH', `/assignments/${draft.id}`, { body: { rev: 0, status: 'published' }, headers: lc.staffHeaders })
+    ).json<Hw>();
+    expect(pub.status).toBe('published');
+    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: fb }, headers: sa }))).toBe(
+      'hw.errFileInvalid',
+    );
+    const img = await uploadFile(
+      lc,
+      a ?? lc.teacher,
+      'answer_image',
+      new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0]),
+      'image/png',
+      'a.png',
+    );
+    expect(await errCode(await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: img }, headers: sa }))).toBe(
+      'hw.errFileInvalid',
+    );
+    expect((await call('PUT', `/assignments/${draft.id}/my-submission`, { body: { file_id: fb }, headers: lc.staffHeaders })).status).toBe(
+      403,
+    );
+    expect(await errCode(await call('PATCH', `/assignments/${draft.id}`, { body: { rev: 0, title: 'x' }, headers: lc.staffHeaders }))).toBe(
+      'common.errConflict',
+    );
+    expect((await call('DELETE', `/assignments/${draft.id}`, { headers: lc.staffHeaders })).status).toBe(204);
+    expect((await call('GET', `/assignments/${draft.id}/submissions`, { headers: lc.staffHeaders })).status).toBe(404);
+  });
+});
