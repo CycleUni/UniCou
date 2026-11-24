@@ -371,23 +371,7 @@ class _WeekGridState extends State<_WeekGrid> {
                   return Stack(
                     clipBehavior: Clip.none,
                     children: [
-                      // Ruled lines: a rule under each period, a rule between day columns.
-                      for (var i = 0; i <= rows; i++)
-                        Positioned(
-                          top: i * rowHeight - (i == rows ? 1 : 0),
-                          left: 0,
-                          right: 0,
-                          height: 1,
-                          child: ColoredBox(color: c.line),
-                        ),
-                      for (var k = 0; k <= days.length; k++)
-                        Positioned(
-                          left: gutter + k * colWidth - (k == days.length ? 1 : 0),
-                          top: 0,
-                          bottom: 0,
-                          width: 1,
-                          child: ColoredBox(color: c.line),
-                        ),
+                      // No grid lines: the period numbers on the left and the cells carry the structure.
                       for (var i = range.first; i < range.end; i++)
                         Positioned(
                           top: (i - range.first) * rowHeight,
