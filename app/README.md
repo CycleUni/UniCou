@@ -42,6 +42,8 @@ flutter analyze && flutter test
 | `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |
 | `flutter test integration_test/attendance_flow_test.dart -d flutter-tester` / `integration_test/live_flow_test.dart` | 對本機 API 的點名／即時題目整合測試（先在後端 `seed-local` 並 `npm run dev`；API 沒開會自動略過）。Flutter 不支援以 Web 裝置跑 integration test，因此不用 `-d chrome` |
 
-本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test，`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
+本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test（密碼預設 `unicou-local-dev`，僅限本機開發；登入頁的 Cloudflare 驗證元件在本機是測試金鑰，會自動通過），`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
 
 `env/*.json` 的 `acct`、`unicou.example`、`TODO_TURNSTILE_SITE_KEY` 是佔位值，正式部署前要換成真實值（A-08）。
+
+用瀏覽器直接跑開發版（`flutter run -d web-server --web-port 8080 --dart-define-from-file=env/local.json`）時請固定使用 8080：本機 API 的 `APP_ORIGINS` 只允許 `http://localhost:8080`，其他 port 會因 CORS 顯示「離線」。
