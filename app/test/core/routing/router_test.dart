@@ -114,7 +114,8 @@ void topLevelShellTests() {
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('timetable-day-3')));
       await tester.pumpAndSettle();
-      expect(find.text('10:00–12:00'), findsOneWidget);
+      expect(find.text('10:00'), findsOneWidget);
+      expect(find.text('12:00'), findsOneWidget);
 
       await tester.tap(find.text('帳號'));
       await tester.pumpAndSettle();

@@ -114,8 +114,12 @@ void main() {
     final first = tester.getTopLeft(find.byKey(const ValueKey('timetable-item-c2-m3'))).dy;
     final second = tester.getTopLeft(find.byKey(const ValueKey('timetable-item-c1-m1'))).dy;
     expect(first, lessThan(second));
-    expect(find.text('10:20–12:10 · R101'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('timetable-item-c1-m1')), matching: find.text('第3–4節')), findsOneWidget);
+    // Clock times (start over end) lead the row, not the period numbers; the subtitle is the room.
+    final item = find.byKey(const ValueKey('timetable-item-c1-m1'));
+    expect(find.descendant(of: item, matching: find.text('10:20')), findsOneWidget);
+    expect(find.descendant(of: item, matching: find.text('12:10')), findsOneWidget);
+    expect(find.descendant(of: item, matching: find.text('R101')), findsOneWidget);
+    expect(find.descendant(of: item, matching: find.text('第3–4節')), findsNothing);
     // 10:30: the calculus class is in progress.
     expect(find.descendant(of: find.byKey(const ValueKey('timetable-item-c1-m1')), matching: find.text('上課中')), findsOneWidget);
 
@@ -125,8 +129,10 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('timetable-day-3')));
     await tester.pumpAndSettle();
-    expect(find.text('13:20–15:10 · R101'), findsOneWidget);
-    expect(find.text('第6–7節'), findsOneWidget);
+    expect(find.text('13:20'), findsOneWidget);
+    expect(find.text('15:10'), findsOneWidget);
+    expect(find.text('R101'), findsOneWidget);
+    expect(find.text('第6–7節'), findsNothing);
     await tester.tap(find.text('微積分'));
     await pumpFrames(tester);
     expect(currentPath(c), '/courses/c1/live');

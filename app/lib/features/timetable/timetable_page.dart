@@ -19,7 +19,7 @@ import '../../shared/widgets/skeleton.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
-import '../courses/meetings_editor.dart' show meetingLabel, meetingPeriods;
+import '../courses/meetings_editor.dart' show meetingLabel;
 import '../periods/period_models.dart';
 import 'course_colors.dart';
 
@@ -156,7 +156,6 @@ class _ScrollableEmpty extends StatelessWidget {
   );
 }
 
-String _range(CourseMeeting m) => '${m.startTime}–${m.endTime}';
 
 /// Minutes since midnight a meeting occupies, in the viewer's [periods]: from the start of its first period to the
 /// end of its last. The single place positions and heights come from, so a course with its own times can later
@@ -274,9 +273,30 @@ class _DayList extends StatelessWidget {
                     child: ListTile(
                       textColor: colors.foreground,
                       iconColor: colors.foreground,
-                      leading: Text(meetingPeriods(l10n, e.meeting), style: theme.textTheme.titleSmall?.copyWith(color: colors.foreground)),
+                      // Clock times instead of period numbers: start over end, like the hour axis of the week view.
+                      leading: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        mainAxisAlignment: MainAxisAlignment.center,
+                        crossAxisAlignment: CrossAxisAlignment.center,
+                        children: [
+                          Text(
+                            e.meeting.startTime,
+                            key: ValueKey('timetable-item-start-${e.key}'),
+                            style: AppTypography.serifStyle(17, colors.foreground),
+                          ),
+                          Text(
+                            e.meeting.endTime,
+                            style: theme.textTheme.labelSmall?.copyWith(color: colors.foreground.withValues(alpha: 0.7)),
+                          ),
+                        ],
+                      ),
                       title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground)),
-                      subtitle: Text([_range(e.meeting), if (location != null && location.isNotEmpty) location].join(' · ')),
+                      subtitle: Text(
+                        [
+                          if (location != null && location.isNotEmpty) location,
+                          if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
+                        ].join(' · '),
+                      ),
                       trailing: current ? Text(AppLocalizations.of(context).homeInProgress) : const Icon(Icons.chevron_right),
                       onTap: () => context.go(Routes.course(e.course.id)),
                     ),
