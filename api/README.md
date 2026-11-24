@@ -52,7 +52,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 npm ci
 cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
 npx wrangler d1 migrations apply DB --local
-node scripts/seed-local.mjs      # 本機帳號 admin／teacher／student@unicou.test（已啟用，可直接登入）
+node scripts/seed-local.mjs      # 本機帳號 admin／teacher／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
 
