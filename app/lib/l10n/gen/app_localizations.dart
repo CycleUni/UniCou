@@ -6524,6 +6524,18 @@ abstract class AppLocalizations {
   /// **'進入課程'**
   String get timetableOpenCourse;
 
+  /// No description provided for @timetableInstructor.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師'**
+  String get timetableInstructor;
+
+  /// No description provided for @courseInstructor.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師'**
+  String get courseInstructor;
+
   /// No description provided for @periodNth.
   ///
   /// In zh, this message translates to:

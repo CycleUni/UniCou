@@ -172,10 +172,17 @@ class CourseCard extends StatelessWidget {
         ? l10n.courseArchivedOn(DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(c.archivedAt!)))
         : (meetings ?? l10n.courseNoMeetings);
     final muted = context.appColors.muted;
+    // Students and TAs see who teaches it; the owner knows.
+    final ownerName = c.ownerName?.trim();
+    final instructor = (c.role != CourseRole.owner && ownerName != null && ownerName.isNotEmpty)
+        ? '${l10n.courseInstructor} $ownerName'
+        : null;
+    final semester = c.semester;
+    final subtitle = [if (semester != null && semester.isNotEmpty) semester, ?instructor].join(' · ');
     return CourseCover(
       title: c.title,
       spine: hue.spineOf(theme.brightness),
-      subtitle: c.semester,
+      subtitle: subtitle.isEmpty ? null : subtitle,
       archived: archived,
       onTap: () => context.go(Routes.course(c.id)),
       footer: Column(

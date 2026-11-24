@@ -2111,6 +2111,8 @@
   "timetableShowDay": "顯示單日",
   "timetableShowWeek": "顯示整週",
   "timetableOpenCourse": "進入課程",
+  "timetableInstructor": "老師",
+  "courseInstructor": "老師",
   "periodNth": "第{label}節",
   "@periodNth": {
     "placeholders": {

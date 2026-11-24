@@ -1,11 +1,12 @@
 import 'fake_api.dart';
 
-Map<String, dynamic> courseSummary(String id, String title, {String role = 'owner', String? semester = '114-1'}) => {
+Map<String, dynamic> courseSummary(String id, String title, {String role = 'owner', String? semester = '114-1', String? ownerName}) => {
   'id': id,
   'title': title,
   'semester': semester,
   'role': role,
   'created_at': 1,
+  'owner_name': ?ownerName,
 };
 
 Map<String, dynamic> courseDetail({

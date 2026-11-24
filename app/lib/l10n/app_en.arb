@@ -1072,6 +1072,8 @@
   "timetableShowDay": "Show one day",
   "timetableShowWeek": "Show the week",
   "timetableOpenCourse": "Open course",
+  "timetableInstructor": "Instructor",
+  "courseInstructor": "Instructor",
   "periodNth": "Period {label}",
   "periodRangeNth": "Periods {from}–{to}",
   "periodSourceCourse": "This course's own",

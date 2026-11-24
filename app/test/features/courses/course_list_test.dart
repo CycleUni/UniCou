@@ -106,4 +106,23 @@ void main() {
     await bootApp(tester, api, location: '/courses');
     expect(find.byKey(const ValueKey('go-admin')), findsOneWidget);
   });
+
+  testWidgets('cover: students and TAs see the instructor next to the semester; the owner does not; none without a name', (tester) async {
+    final api = await signedInApi(
+      courseRoutes(
+        list: [
+          courseSummary('c1', '微積分', role: 'student', ownerName: '王老師'),
+          courseSummary('c2', '線性代數', role: 'ta', ownerName: '李老師'),
+          courseSummary('c3', '機率', role: 'owner', ownerName: '自己'),
+          courseSummary('c4', '統計', role: 'student'),
+        ],
+      ),
+      me: meJson(role: 'student'),
+    );
+    await bootApp(tester, api, location: '/courses', size: const Size(390, 1600));
+    expect(find.text('114-1 · 老師 王老師'), findsOneWidget);
+    expect(find.text('114-1 · 老師 李老師'), findsOneWidget);
+    expect(find.textContaining('自己'), findsNothing);
+    expect(find.text('114-1'), findsNWidgets(2));
+  });
 }

@@ -3498,6 +3498,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get timetableOpenCourse => '進入課程';
 
   @override
+  String get timetableInstructor => '老師';
+
+  @override
+  String get courseInstructor => '老師';
+
+  @override
   String periodNth(String label) {
     return '第$label節';
   }

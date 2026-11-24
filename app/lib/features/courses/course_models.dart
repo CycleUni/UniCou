@@ -94,6 +94,7 @@ class CourseSummary {
     this.meetings = const [],
     this.periods = PeriodTable.builtin,
     this.archivedAt,
+    this.ownerName,
   });
 
   factory CourseSummary.fromJson(Map<String, dynamic> j) => CourseSummary(
@@ -106,6 +107,7 @@ class CourseSummary {
     meetings: meetingsFromJson(j['meetings']),
     periods: PeriodTable.fromJson(j['periods']),
     archivedAt: (j['archived_at'] as num?)?.toInt(),
+    ownerName: j['owner_name'] as String?,
   );
 
   final String id;
@@ -117,6 +119,9 @@ class CourseSummary {
   /// When the owner archived the course (ms); null = active.
   final int? archivedAt;
   bool get isArchived => archivedAt != null;
+
+  /// Display name of the course owner (read-only; null when missing or deleted).
+  final String? ownerName;
 
   /// T-CRS-06: false = hidden from students (they no longer get it in their list).
   final bool visibleToStudents;
@@ -144,6 +149,7 @@ class CourseDetail {
     this.meetings = const [],
     this.periods = PeriodTable.builtin,
     this.archivedAt,
+    this.ownerName,
   });
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
@@ -160,6 +166,7 @@ class CourseDetail {
     meetings: meetingsFromJson(j['meetings']),
     periods: PeriodTable.fromJson(j['periods']),
     archivedAt: (j['archived_at'] as num?)?.toInt(),
+    ownerName: j['owner_name'] as String?,
   );
 
   final String id;
@@ -187,6 +194,9 @@ class CourseDetail {
   /// `courses.errArchived` on writes) until the owner restores it.
   final int? archivedAt;
   bool get isArchived => archivedAt != null;
+
+  /// Display name of the course owner (read-only; null when missing or deleted).
+  final String? ownerName;
 }
 
 /// Chapter folder (T-QST-01 grouping).

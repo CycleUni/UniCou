@@ -3505,6 +3505,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timetableOpenCourse => 'Open course';
 
   @override
+  String get timetableInstructor => 'Instructor';
+
+  @override
+  String get courseInstructor => 'Instructor';
+
+  @override
   String periodNth(String label) {
     return 'Period $label';
   }

@@ -10,6 +10,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/async_view.dart';
@@ -157,9 +158,21 @@ class _ScrollableEmpty extends StatelessWidget {
 
 String _range(CourseMeeting m) => '${m.startTime}–${m.endTime}';
 
-/// Rows of the week: the viewer's periods, plus numbered rows when a course's meeting reaches further.
+/// Rows that exist: the viewer's periods, plus numbered rows when a course's meeting reaches further.
 int timetableRowCount(PeriodTable periods, List<TimetableEntry> entries) =>
     entries.fold(periods.length, (n, e) => math.max(n, e.meeting.periodTo + 1));
+
+/// Fewest rows the week shows (periods 1–8).
+const timetableMinRows = 8;
+
+/// Rows the week shows, `[first, end)`: from the first period to one past the last meeting's last period
+/// (one spare row below), never fewer than [timetableMinRows], never beyond [timetableRowCount]. The minimum
+/// starts at period 1, so nothing above the first meeting is ever trimmed.
+({int first, int end}) timetableRowRange(PeriodTable periods, List<TimetableEntry> entries) {
+  final total = timetableRowCount(periods, entries);
+  final lastTo = entries.fold(-1, (n, e) => math.max(n, e.meeting.periodTo));
+  return (first: 0, end: math.min(total, math.max(timetableMinRows, lastTo + 2)));
+}
 
 /// Compact / medium: a chip per day (today preselected) and that day's meetings.
 class _DayList extends StatelessWidget {
@@ -228,10 +241,10 @@ class _DayList extends StatelessWidget {
                   margin: EdgeInsets.zero,
                   clipBehavior: Clip.antiAlias,
                   color: colors.background,
-                  // Tint ground, 4px course-colour spine on the left; the class in progress gets an accent frame.
+                  // Tint ground, 4px course-colour spine on the left; the class in progress gets a brick frame.
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(_blockRadius),
-                    side: current ? BorderSide(color: context.appColors.accent, width: 2) : BorderSide.none,
+                    side: current ? BorderSide(color: context.appColors.brick, width: 1.5) : BorderSide.none,
                   ),
                   child: DecoratedBox(
                     decoration: BoxDecoration(
@@ -258,13 +271,14 @@ class _DayList extends StatelessWidget {
   }
 }
 
-/// Corner radius and spine width of timetable blocks (tint ground, 4px course-colour line on the left).
-const _blockRadius = 4.0;
-const _spineWidth = 4.0;
+/// Corner radius and spine width of timetable blocks (tint ground, 3px course-colour line on the left).
+const _blockRadius = 3.0;
+const _spineWidth = 3.0;
 
-/// The week: days as columns, the viewer's periods as equal-height rows, a block per meeting over its periods
-/// and today's current period highlighted.
-class _WeekGrid extends StatelessWidget {
+/// The week as a sheet of ruled paper: days as columns, the viewer's periods as equal-height rows, a merged
+/// cell per meeting over its periods. Today's column head is underlined; the period in progress carries a
+/// small brick square beside its number.
+class _WeekGrid extends StatefulWidget {
   const _WeekGrid({required this.entries, required this.periods, required this.now, this.compact = false});
   final List<TimetableEntry> entries;
   final PeriodTable periods;
@@ -274,135 +288,153 @@ class _WeekGrid extends StatelessWidget {
   final bool compact;
 
   @override
+  State<_WeekGrid> createState() => _WeekGridState();
+}
+
+class _WeekGridState extends State<_WeekGrid> {
+  late final ScrollController _scroll;
+
+  double get _rowHeight => widget.compact ? 60.0 : 64.0;
+
+  @override
+  void initState() {
+    super.initState();
+    // Opens near the period in progress (today), else near the first meeting.
+    final range = timetableRowRange(widget.periods, widget.entries);
+    final current = widget.periods.indexAt(minuteOfDayOf(widget.now));
+    final today = backendWeekday(widget.now);
+    final firstFrom = widget.entries.fold<int?>(null, (n, e) => n == null ? e.meeting.periodFrom : math.min(n, e.meeting.periodFrom));
+    final anchor = (current >= 0 && widget.entries.any((e) => e.meeting.weekday == today)) ? current : (firstFrom ?? 0);
+    _scroll = ScrollController(initialScrollOffset: math.max(0, (anchor - range.first - 1) * _rowHeight));
+  }
+
+  @override
+  void dispose() {
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final rowHeight = compact ? 54.0 : 56.0;
-    final gutter = compact ? 40.0 : 96.0;
+    final c = context.appColors;
+    final compact = widget.compact;
+    final entries = widget.entries;
+    final periods = widget.periods;
+    final rowHeight = _rowHeight;
+    final gutter = compact ? 40.0 : 88.0;
     final side = compact ? 8.0 : 16.0;
     final days = timetableDays(entries);
-    final rows = timetableRowCount(periods, entries);
-    final height = rows * rowHeight;
-    final today = backendWeekday(now);
-    final current = periods.indexAt(minuteOfDayOf(now));
-    final line = theme.colorScheme.outlineVariant;
-    final muted = theme.textTheme.labelSmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
+    final range = timetableRowRange(periods, entries);
+    final rows = range.end - range.first;
+    final today = backendWeekday(widget.now);
+    final current = periods.indexAt(minuteOfDayOf(widget.now));
+    final muted = Theme.of(context).textTheme.labelSmall?.copyWith(color: c.muted);
     return Column(
       key: const ValueKey('timetable-week'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Padding(
-          padding: EdgeInsets.fromLTRB(side, 8, side, 8),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 0),
           child: Row(
             children: [
               SizedBox(width: gutter),
               for (final d in days)
                 Expanded(
-                  child: Center(
-                    child: Container(
-                      key: ValueKey('timetable-head-$d'),
-                      padding: EdgeInsets.symmetric(horizontal: compact ? 8 : 12, vertical: 4),
-                      decoration: d == today
-                          ? BoxDecoration(
-                              border: Border(bottom: BorderSide(color: context.appColors.accent, width: 2)),
-                            )
-                          : null,
-                      child: Text(
-                        compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
-                        style: theme.textTheme.titleSmall?.copyWith(color: d == today ? context.appColors.accent : null),
-                      ),
+                  child: Container(
+                    key: ValueKey('timetable-head-$d'),
+                    alignment: Alignment.center,
+                    padding: const EdgeInsets.only(top: 4, bottom: 6),
+                    // Today: accent underline and accent text; the column itself stays plain paper.
+                    decoration: BoxDecoration(
+                      border: Border(bottom: BorderSide(color: d == today ? c.accent : Colors.transparent, width: 2)),
+                    ),
+                    child: Text(
+                      compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
+                      style: AppTypography.serifStyle(compact ? 15 : 16, d == today ? c.accent : c.ink),
                     ),
                   ),
                 ),
             ],
           ),
         ),
-        const Divider(height: 1),
         Expanded(
           child: SingleChildScrollView(
+            controller: _scroll,
             physics: const AlwaysScrollableScrollPhysics(),
             padding: EdgeInsets.fromLTRB(side, 0, side, 24),
             child: SizedBox(
-              height: height,
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  SizedBox(
-                    width: gutter,
-                    child: Column(
-                      children: [
-                        for (var i = 0; i < rows; i++)
-                          _PeriodHead(
+              height: rows * rowHeight,
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  final colWidth = (box.maxWidth - gutter) / days.length;
+                  return Stack(
+                    clipBehavior: Clip.none,
+                    children: [
+                      // Ruled lines: a rule under each period, a rule between day columns.
+                      for (var i = 0; i <= rows; i++)
+                        Positioned(
+                          top: i * rowHeight - (i == rows ? 1 : 0),
+                          left: 0,
+                          right: 0,
+                          height: 1,
+                          child: ColoredBox(color: c.line),
+                        ),
+                      for (var k = 0; k <= days.length; k++)
+                        Positioned(
+                          left: gutter + k * colWidth - (k == days.length ? 1 : 0),
+                          top: 0,
+                          bottom: 0,
+                          width: 1,
+                          child: ColoredBox(color: c.line),
+                        ),
+                      for (var i = range.first; i < range.end; i++)
+                        Positioned(
+                          top: (i - range.first) * rowHeight,
+                          left: 0,
+                          width: gutter,
+                          height: rowHeight,
+                          child: _PeriodHead(
                             key: ValueKey('timetable-period-$i'),
                             period: i < periods.length ? periods.periods[i] : null,
                             number: i + 1,
-                            height: rowHeight,
                             current: i == current,
                             compact: compact,
                             muted: muted,
                           ),
-                      ],
-                    ),
-                  ),
-                  for (final d in days)
-                    Expanded(
-                      child: Container(
-                        decoration: BoxDecoration(
-                          color: d == today ? theme.colorScheme.primary.withValues(alpha: 0.04) : null,
-                          border: Border(left: BorderSide(color: line)),
                         ),
-                        child: LayoutBuilder(
-                          builder: (context, c) {
-                            final dayEntries = entries.where((e) => e.meeting.weekday == d).toList();
-                            final lanes = _lanes(dayEntries);
-                            return Stack(
-                              clipBehavior: Clip.none,
-                              children: [
-                                for (var i = 1; i < rows; i++)
-                                  Positioned(
-                                    top: i * rowHeight,
-                                    left: 0,
-                                    right: 0,
-                                    child: Container(height: 1, color: line),
-                                  ),
-                                if (d == today && current >= 0)
-                                  Positioned(
-                                    key: const ValueKey('timetable-current-period'),
-                                    top: current * rowHeight,
-                                    height: rowHeight,
-                                    left: 0,
-                                    right: 0,
-                                    child: Semantics(
-                                      label: l10n.timetableNow,
-                                      child: Container(
-                                        decoration: BoxDecoration(
-                                          color: theme.colorScheme.primary.withValues(alpha: 0.12),
-                                          border: Border(left: BorderSide(color: theme.colorScheme.primary, width: 3)),
-                                        ),
-                                      ),
-                                    ),
-                                  ),
-                                for (var i = 0; i < dayEntries.length; i++)
-                                  Positioned(
-                                    top: dayEntries[i].meeting.periodFrom * rowHeight + 1,
-                                    height: (dayEntries[i].meeting.periodTo - dayEntries[i].meeting.periodFrom + 1) * rowHeight - 2,
-                                    left: c.maxWidth * lanes[i].lane / lanes[i].of + (compact ? 1 : 2),
-                                    width: c.maxWidth / lanes[i].of - (compact ? 2 : 4),
-                                    child: _Block(entry: dayEntries[i], viewer: periods, compact: compact),
-                                  ),
-                              ],
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-                ],
+                      for (var di = 0; di < days.length; di++)
+                        ..._dayBlocks(days[di], di, colWidth, gutter, rowHeight, range.first, current, today),
+                    ],
+                  );
+                },
               ),
             ),
           ),
         ),
       ],
     );
+  }
+
+  List<Widget> _dayBlocks(int day, int dayIndex, double colWidth, double gutter, double rowHeight, int first, int current, int today) {
+    final dayEntries = widget.entries.where((e) => e.meeting.weekday == day).toList();
+    final lanes = _lanes(dayEntries);
+    return [
+      for (var i = 0; i < dayEntries.length; i++)
+        Positioned(
+          // 1px of paper between neighbouring cells.
+          top: (dayEntries[i].meeting.periodFrom - first) * rowHeight + 0.5,
+          height: (dayEntries[i].meeting.periodTo - dayEntries[i].meeting.periodFrom + 1) * rowHeight - 1,
+          left: gutter + dayIndex * colWidth + colWidth * lanes[i].lane / lanes[i].of + 0.5,
+          width: colWidth / lanes[i].of - 1,
+          child: _Block(
+            entry: dayEntries[i],
+            viewer: widget.periods,
+            compact: widget.compact,
+            current: day == today && current >= dayEntries[i].meeting.periodFrom && current <= dayEntries[i].meeting.periodTo,
+          ),
+        ),
+    ];
   }
 
   /// Side-by-side lanes for meetings of different courses sharing a period on one day.
@@ -440,13 +472,13 @@ class _WeekGrid extends StatelessWidget {
   }
 }
 
-/// A row head: 「第1節」 and its times (phone: the label, start and end on three short lines).
+/// A row head: the period number in serif with its start time below (wide: the full time range). The period
+/// in progress carries a small brick square.
 class _PeriodHead extends StatelessWidget {
   const _PeriodHead({
     super.key,
     required this.period,
     required this.number,
-    required this.height,
     required this.current,
     required this.compact,
     required this.muted,
@@ -455,7 +487,6 @@ class _PeriodHead extends StatelessWidget {
   /// Null for a row beyond the viewer's table (a course's meeting reaches further).
   final ClassPeriod? period;
   final int number;
-  final double height;
   final bool current;
   final bool compact;
   final TextStyle? muted;
@@ -463,36 +494,40 @@ class _PeriodHead extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final c = context.appColors;
     final p = period;
     final label = p?.label ?? '$number';
     final name = periodName(l10n, label);
-    final strong = (compact ? theme.textTheme.labelMedium : theme.textTheme.titleSmall)?.copyWith(
-      fontWeight: FontWeight.bold,
-      color: current ? context.appColors.accentInk : null,
-    );
-    final small = current ? muted?.copyWith(color: context.appColors.accentInk) : muted;
+    final semantics = [if (current) l10n.timetableNow, if (p == null) name else '$name ${p.startTime}–${p.endTime}'].join(' ');
     return Semantics(
-      label: p == null ? name : '$name ${p.startTime}–${p.endTime}',
+      label: semantics,
       excludeSemantics: true,
       child: Container(
-        height: height,
-        width: double.infinity,
-        margin: const EdgeInsets.only(right: 4),
+        alignment: Alignment.center,
         padding: const EdgeInsets.symmetric(horizontal: 2),
-        decoration: current ? BoxDecoration(color: context.appColors.accentSoft, borderRadius: BorderRadius.circular(_blockRadius)) : null,
         // Large text scales shrink to fit instead of overflowing the fixed row height.
         child: FittedBox(
           fit: BoxFit.scaleDown,
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              Text(compact ? label : name, maxLines: 1, overflow: TextOverflow.ellipsis, style: strong),
-              if (p != null && compact) ...[
-                Text(p.startTime, style: small?.copyWith(fontSize: 10)),
-                Text(p.endTime, style: small?.copyWith(fontSize: 10)),
-              ],
-              if (p != null && !compact) Text('${p.startTime}–${p.endTime}', style: small),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (current) ...[
+                    Container(key: const ValueKey('timetable-now'), width: 6, height: 6, color: c.brick),
+                    const SizedBox(width: 3),
+                  ],
+                  Text(
+                    compact ? label : name,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: AppTypography.serifStyle(compact ? 17 : 15, c.ink),
+                  ),
+                ],
+              ),
+              if (p != null && compact) Text(p.startTime, style: muted?.copyWith(fontSize: 10)),
+              if (p != null && !compact) Text('${p.startTime}–${p.endTime}', style: muted),
             ],
           ),
         ),
@@ -501,13 +536,22 @@ class _PeriodHead extends StatelessWidget {
   }
 }
 
+/// A filled-in cell: tint ground, 3px spine, the course title on top and the room as a small square tag at the
+/// bottom left. The class in progress gets a 1.5px brick frame.
 class _Block extends StatelessWidget {
-  const _Block({required this.entry, required this.viewer, this.compact = false});
+  const _Block({required this.entry, required this.viewer, this.compact = false, this.current = false});
   final TimetableEntry entry;
 
   /// The viewer's table: when the course's times differ, the details say the times are the course's own.
   final PeriodTable viewer;
   final bool compact;
+  final bool current;
+
+  /// Instructor display name, null when the server sent none or it is blank.
+  String? get _ownerName {
+    final n = entry.course.ownerName?.trim();
+    return (n == null || n.isEmpty) ? null : n;
+  }
 
   bool get _ownTimes {
     final m = entry.meeting;
@@ -525,6 +569,7 @@ class _Block extends StatelessWidget {
       final l10n = AppLocalizations.of(sheet);
       final m = entry.meeting;
       final location = m.location;
+      final owner = _ownerName;
       return SafeArea(
         child: Container(
           width: double.infinity,
@@ -538,6 +583,7 @@ class _Block extends StatelessWidget {
               const SizedBox(height: 8),
               Text(meetingLabel(l10n, m)),
               if (location != null && location.isNotEmpty) Text(location),
+              if (owner != null) Text('${l10n.timetableInstructor} $owner', key: const ValueKey('timetable-details-instructor')),
               if (_ownTimes)
                 Padding(
                   padding: const EdgeInsets.only(top: 4),
@@ -566,49 +612,90 @@ class _Block extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final colors = courseColors(context, entry.course.id);
-    final m = entry.meeting;
-    final location = m.location;
-    final style = theme.textTheme.labelSmall?.copyWith(color: colors.foreground);
+    final c = context.appColors;
+    final hue = courseHue(entry.course.id);
+    final brightness = theme.brightness;
+    final location = entry.meeting.location;
+    final hasRoom = location != null && location.isNotEmpty;
+    final owner = _ownerName;
+    final titleStyle = theme.textTheme.labelMedium?.copyWith(color: c.ink, fontWeight: FontWeight.w700, height: 1.3);
     return Material(
       key: ValueKey('timetable-block-${entry.key}'),
-      color: colors.background,
-      borderRadius: BorderRadius.circular(_blockRadius),
+      color: hue.tintOf(brightness),
+      shape: RoundedRectangleBorder(
+        borderRadius: BorderRadius.circular(_blockRadius),
+        side: current ? BorderSide(color: c.brick, width: 1.5) : BorderSide.none,
+      ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
         onTap: compact ? () => _details(context) : () => context.go(Routes.course(entry.course.id)),
         child: Container(
           decoration: BoxDecoration(
             border: Border(
-              left: BorderSide(color: colors.accent, width: _spineWidth),
+              left: BorderSide(color: hue.spineOf(brightness), width: _spineWidth),
             ),
           ),
-          padding: compact ? const EdgeInsets.fromLTRB(3, 2, 2, 2) : const EdgeInsets.fromLTRB(6, 4, 4, 4),
-          // Short meetings show what fits; the rest is clipped rather than overflowing.
-          child: ClipRect(
-            child: OverflowBox(
-              alignment: Alignment.topLeft,
-              maxHeight: double.infinity,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                crossAxisAlignment: CrossAxisAlignment.start,
+          padding: EdgeInsets.fromLTRB(compact ? 3 : 6, 3, 2, 3),
+          child: LayoutBuilder(
+            builder: (context, box) {
+              // Lines of title that fit above the room tag; short cells keep at least one.
+              final avail = box.maxHeight - (hasRoom ? 21 : 0);
+              // The instructor line (11px) is dropped when the cell is too short to keep a title line above it.
+              final showOwner = owner != null && avail >= 16 + 14;
+              final lines = math.max(1, ((avail - (showOwner ? 14 : 0)) / 16).floor());
+              return Stack(
                 children: [
-                  Text(
-                    entry.course.title,
-                    maxLines: compact ? 4 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    style: (compact ? theme.textTheme.labelSmall : theme.textTheme.labelMedium)?.copyWith(
-                      color: colors.foreground,
-                      fontWeight: FontWeight.w700,
+                  Positioned(
+                    top: 0,
+                    left: 0,
+                    right: 0,
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(entry.course.title, maxLines: lines, overflow: TextOverflow.ellipsis, style: titleStyle),
+                        if (showOwner)
+                          Text(
+                            owner,
+                            key: ValueKey('timetable-owner-${entry.key}'),
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelSmall?.copyWith(color: c.muted, fontSize: 11, height: 1.2),
+                          ),
+                      ],
                     ),
                   ),
-                  if (!compact) ...[
-                    Text(_range(m), style: style),
-                    if (location != null && location.isNotEmpty) Text(location, maxLines: 1, overflow: TextOverflow.ellipsis, style: style),
-                  ],
+                  if (hasRoom)
+                    Positioned(
+                      left: 0,
+                      right: 0,
+                      bottom: 0,
+                      child: Row(
+                        children: [
+                          Flexible(
+                            child: DecoratedBox(
+                              key: ValueKey('timetable-room-${entry.key}'),
+                              decoration: BoxDecoration(
+                                color: c.paper,
+                                border: Border.all(color: c.ink, width: context.ruleWidth),
+                                borderRadius: BorderRadius.circular(2),
+                              ),
+                              child: Padding(
+                                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                                child: Text(
+                                  location,
+                                  maxLines: 1,
+                                  overflow: TextOverflow.ellipsis,
+                                  style: theme.textTheme.labelSmall?.copyWith(color: c.ink, fontSize: 11, height: 1.2),
+                                ),
+                              ),
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
                 ],
-              ),
-            ),
+              );
+            },
           ),
         ),
       ),
