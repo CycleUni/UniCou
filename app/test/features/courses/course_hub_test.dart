@@ -7,7 +7,13 @@ import 'package:unicou_app/features/courses/course_hub_page.dart';
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
-Future<ProviderContainer> boot(WidgetTester tester, String role, String location, {Size size = const Size(390, 844), bool settle = true}) async {
+Future<ProviderContainer> boot(
+  WidgetTester tester,
+  String role,
+  String location, {
+  Size size = const Size(390, 844),
+  bool settle = true,
+}) async {
   final api = await signedInApi(
     courseRoutes(detail: courseDetail(role: role)),
     me: meJson(id: role == 'student' ? 's1' : 'u1', role: role == 'student' ? 'student' : 'teacher'),
