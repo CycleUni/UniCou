@@ -50,7 +50,10 @@ import Layout from '../layouts/Layout.astro';
     });
     widget = window.turnstile?.render($('#ts'), { sitekey: cfg.turnstile_site_key, callback: (t) => (token = t), 'expired-callback': () => (token = '') });
   }
-  loadTurnstile().catch(() => show('無法載入人機驗證，請檢查網路或 API 設定。'));
+  // No answer from the config endpoint = the backend is unreachable; a reachable backend with a blocked widget is the other case.
+  loadTurnstile().catch((e: unknown) =>
+    show(e instanceof TypeError ? `無法連線到後端服務（${API_BASE}），請確認網路與 API 是否正在運行，然後重新整理頁面。` : '無法載入人機驗證，請檢查網路或 API 設定。'),
+  );
 
   $<HTMLFormElement>('#form').addEventListener('submit', async (e) => {
     e.preventDefault();

@@ -1,5 +1,5 @@
 /** Tiny DOM helpers. Server data is only ever inserted via textContent — never innerHTML. */
-import { ApiError } from './api';
+import { API_BASE, ApiError } from './api';
 
 type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, string | boolean | number | ((e: Event) => void) | undefined>;
@@ -143,6 +143,30 @@ export function pager<T>(load: (cursor: string | undefined) => Promise<{ results
 export function errText(e: unknown): string {
   if (e instanceof ApiError) return e.requestId ? `${e.message}（請求編號 ${e.requestId}）` : e.message;
   return e instanceof Error ? e.message : String(e);
+}
+
+/**
+ * Replaces the page content with a "backend unreachable" card and a retry button. Used when the first request of a page
+ * (the session check) fails without an answer, so the page never sits blank.
+ */
+export function showOffline(err?: unknown): void {
+  document.body.dataset.state = 'offline';
+  const down = err instanceof ApiError && err.status >= 500;
+  const main = document.querySelector('main');
+  if (!main) return;
+  const title = main.querySelector('h1');
+  clear(main);
+  if (title) main.append(title);
+  main.append(
+    h(
+      'div',
+      { class: 'alert bad offline', role: 'alert' },
+      h('strong', {}, down ? '後端服務發生錯誤' : '無法連線到後端服務'),
+      h('p', {}, down ? '伺服器暫時無法處理請求，請稍後再試。' : '請確認網路連線，以及 API 是否正在運行，然後重試。'),
+      h('p', { class: 'muted' }, `API 位置：${API_BASE}`),
+      h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, '重試'),
+    ),
+  );
 }
 
 let bannerTimer: number | undefined;

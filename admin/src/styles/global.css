@@ -55,6 +55,12 @@ h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.35; mar
 .brand img { width: 28px; height: 28px; display: block; }
 .brand-name { font-size: 22px; }
 /* product tag next to the wordmark, like UniBooks' "EVENT" chip */
+/* top right: the account name (links to the account page) */
+.who { padding: 6px 12px; border-radius: var(--r-button); color: var(--ink-soft); text-decoration: none; max-width: 40vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.who:hover { background: var(--accent-soft); color: var(--ink); }
+.who[aria-current='page'] { color: var(--accent); font-weight: 700; }
+.offline p { margin: 6px 0; }
+.offline .btn { margin-top: 6px; }
 .brand-tag { font: 700 11px/1 var(--sans); letter-spacing: 0.14em; padding: 5px 8px; border-radius: 4px; background: var(--accent-soft); color: var(--accent); }
 nav { display: flex; gap: 2px; flex-wrap: wrap; }
 nav a { padding: 6px 12px; border-radius: var(--r-button); text-decoration: none; color: var(--ink-soft); border-bottom: 2px solid transparent; border-radius: var(--r-button) var(--r-button) 0 0; }

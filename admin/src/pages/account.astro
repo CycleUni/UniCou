@@ -1,0 +1,32 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="帳號">
+  <div class="card">
+    <dl class="kv" id="info"></dl>
+    <div class="row" style="margin-top: 16px"><button id="logout" class="btn danger" type="button">登出</button></div>
+  </div>
+</Layout>
+
+<script>
+  import { api, loginUrl } from '../lib/api';
+  import { bootstrap } from '../lib/shell';
+  import { $, clear, guarded, h, roleLabel } from '../lib/ui';
+
+  const me = await bootstrap();
+  const info = $('#info');
+  clear(info);
+  const row = (k: string, v: string) => info.append(h('dt', {}, k), h('dd', {}, v));
+  row('名稱', me.display_name);
+  row('Email', me.email);
+  row('身分', roleLabel(me.role, me.admin_scope));
+  row('學校', me.school?.name ?? '—');
+
+  $<HTMLButtonElement>('#logout').addEventListener('click', (e) =>
+    guarded(e.currentTarget as HTMLButtonElement, async () => {
+      await api('POST', '/auth/logout').catch(() => undefined);
+      location.assign(loginUrl());
+    }),
+  );
+</script>
