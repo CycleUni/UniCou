@@ -24,6 +24,8 @@ node scripts/seed-local.mjs   # admin@ / school@ / teacher@ / pending@ / student
 npm run dev
 ```
 
+測試帳號（密碼皆為 `unicou-local-dev`，僅限本機）：`admin@unicou.test`（平台管理員）、`school@unicou.test`（校方）。完整清單見 `../UniCou/README.md` 的「本機測試帳號」。
+
 `wrangler.jsonc` 的開發 `APP_ORIGINS` 已包含 `http://localhost:4321`。若 8787 被占用，把 `.env` 的 `PUBLIC_API_BASE` 改成實際埠。
 
 ## 檢查與部署
