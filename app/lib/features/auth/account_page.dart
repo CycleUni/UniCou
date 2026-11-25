@@ -22,7 +22,7 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.admin => l10n.roleAdmin,
 };
 
-/// `/me` (top-level 帳號): who am I, a pointer to the web console for admins, language, personal settings and push preferences (S-AUTH-02), the personal
+/// `/me` (top-level 帳號): who am I, language, personal settings and push preferences (S-AUTH-02), the personal
 /// period table (SDD §22.10), change password,
 /// sign out (this device / everywhere).
 class AccountPage extends ConsumerWidget {
@@ -60,14 +60,6 @@ class AccountPage extends ConsumerWidget {
                 subtitle: Text(languageLabel(l10n, ref.watch(languageProvider))),
                 trailing: const LanguageMenuButton(),
               ),
-              if (me.role == GlobalRole.admin)
-                // Platform administration lives in the web admin console (UniCou-Admin), not in the app.
-                ListTile(
-                  key: const ValueKey('account-admin-moved'),
-                  leading: const Icon(Icons.admin_panel_settings_outlined),
-                  title: Text(l10n.adminMovedTitle),
-                  subtitle: Text(l10n.adminMovedNote),
-                ),
               const Divider(),
               ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me),
               const Divider(),

@@ -3904,12 +3904,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get schoolsEmpty => '目前沒有可選的學校';
-
-  @override
-  String get adminMovedTitle => '平台管理已移到網頁後台';
-
-  @override
-  String get adminMovedNote => '平台管理（使用者、稽核、學校與節次表）請使用網頁版管理後台。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

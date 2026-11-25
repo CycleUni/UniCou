@@ -7231,18 +7231,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'目前沒有可選的學校'**
   String get schoolsEmpty;
-
-  /// No description provided for @adminMovedTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'平台管理已移到網頁後台'**
-  String get adminMovedTitle;
-
-  /// No description provided for @adminMovedNote.
-  ///
-  /// In zh, this message translates to:
-  /// **'平台管理（使用者、稽核、學校與節次表）請使用網頁版管理後台。'**
-  String get adminMovedNote;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

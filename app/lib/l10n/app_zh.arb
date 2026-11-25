@@ -2444,7 +2444,5 @@
   "schoolPickerTitle": "選擇學校",
   "schoolPickerNone": "不選擇",
   "schoolSearch": "搜尋學校",
-  "schoolsEmpty": "目前沒有可選的學校",
-  "adminMovedTitle": "平台管理已移到網頁後台",
-  "adminMovedNote": "平台管理（使用者、稽核、學校與節次表）請使用網頁版管理後台。"
+  "schoolsEmpty": "目前沒有可選的學校"
 }
