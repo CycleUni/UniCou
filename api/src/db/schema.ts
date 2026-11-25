@@ -2,7 +2,8 @@
  * Drizzle schema mirroring src/db/migrations (SDD §8.3). Migrations are hand-written SQL and are the
  * source of truth for CHECKs and partial indexes; test/db/schema.test.ts fails if columns drift.
  */
-import { index, integer, primaryKey, real, sqliteTable, text } from 'drizzle-orm/sqlite-core';
+import { sql } from 'drizzle-orm';
+import { type AnySQLiteColumn, index, integer, primaryKey, real, sqliteTable, text, uniqueIndex } from 'drizzle-orm/sqlite-core';
 
 const timestamps = {
   createdAt: integer('created_at').notNull(),
@@ -41,9 +42,11 @@ export const users = sqliteTable(
     notifyPrefsJson: text('notify_prefs_json'),
     /** Personal class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
     periodsJson: text('periods_json'),
+    /** Self-selected or admin-assigned school (migration 0021); NULL = none. A school admin manages this school. */
+    schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
     ...timestamps,
   },
-  (t) => [index('ix_users_role').on(t.role, t.createdAt)],
+  (t) => [index('ix_users_role').on(t.role, t.createdAt), index('ix_users_school').on(t.schoolId)],
 );
 
 export const refreshTokens = sqliteTable(
@@ -204,6 +207,20 @@ export const courseMeetings = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.periodFrom)],
+);
+
+/** A school (migration 0021): its own class-period table, else the platform default (platform_settings) → built-in. */
+export const schools = sqliteTable(
+  'schools',
+  {
+    id: text('id').primaryKey(),
+    name: text('name').notNull(),
+    periodsJson: text('periods_json'),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    updatedBy: text('updated_by'),
+  },
+  (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
 );
 
 /** Deployment-wide settings set by platform admins (migration 0017); key `school.periods` = school period table. */

@@ -55,6 +55,11 @@ export const ERROR_CODES = {
   'admin.errSelfModify': 409,
   /** Docs/04-admin.md §2: school admins cannot modify admin accounts, grant roles above teacher, or set admin_scope. */
   'admin.errForbiddenTarget': 403,
+  /** Docs/04-admin.md §4.3: a school admin that is not assigned to a school has nothing to manage. */
+  'admin.errNoSchool': 403,
+  /** A school that still has members cannot be deleted. */
+  'admin.errSchoolInUse': 409,
+  'admin.errSchoolNameTaken': 409,
 
   'attendance.errClosed': 409,
   'attendance.errAnotherOpen': 409,

@@ -4,17 +4,27 @@
  */
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
-import { getAuth, requireAuth, requireGlobalRole, requirePlatformAdmin, requireRecentSignIn } from '../middleware/auth';
+import { type AuthContext, getAuth, requireAuth, requireGlobalRole, requirePlatformAdmin, requireRecentSignIn } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { auditQuery, listCoursesQuery, listUsersQuery, patchCourseBody, updateUserBody } from '../schemas/admin';
 import { params } from '../schemas/common';
+import { AppError } from '../lib/errors';
 import { putPeriodsBody } from '../schemas/periods';
+import { createSchoolBody, updateSchoolBody } from '../schemas/schools';
 import { getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
 import { adminOverview } from '../services/admin/overview';
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
-import { getSchoolPeriods, setSchoolPeriods } from '../services/periods/periods';
+import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
+import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
 import { requestMeta } from './helpers';
+
+/** Platform admins reach every school; a school admin only the one they belong to (403 admin.errNoSchool without one). */
+function assertSchoolAccess(auth: AuthContext, schoolId: string): void {
+  if (auth.adminScope === 'platform') return;
+  if (auth.schoolId === null) throw new AppError('admin.errNoSchool');
+  if (auth.schoolId !== schoolId) throw new AppError('admin.errForbiddenTarget');
+}
 
 export const adminRoutes = new Hono<AppEnv>()
   .use('*', requireAuth(), requireGlobalRole('admin'))
@@ -66,16 +76,96 @@ export const adminRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listAudit(c.env, c.req.valid('query')));
   })
-  // School default class-period table (SDD §22.10); DELETE falls back to the built-in table.
-  .get('/settings/periods', async (c) => {
+  // Schools (docs/04-admin.md §4.3): the list is platform-managed; a school admin sees only their own.
+  .get('/schools', async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getSchoolPeriods(c.env));
+    const a = getAuth(c);
+    if (a.adminScope === 'platform') return c.json({ results: await listAdminSchools(c.env) });
+    return c.json({ results: a.schoolId === null ? [] : await listAdminSchools(c.env, a.schoolId) });
   })
-  .put('/settings/periods', platformRateLimit('admin-settings', '30/min'), validate('json', putPeriodsBody), async (c) => {
+  .post(
+    '/schools',
+    requirePlatformAdmin(),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', createSchoolBody),
+    async (c) => c.json(await createSchool(c.env, getAuth(c).userId, c.req.valid('json').name, requestMeta(c)), 201),
+  )
+  .patch(
+    '/schools/:schoolId',
+    requirePlatformAdmin(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', updateSchoolBody),
+    async (c) =>
+      c.json(await renameSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json').name, requestMeta(c))),
+  )
+  .delete(
+    '/schools/:schoolId',
+    requirePlatformAdmin(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => {
+      await deleteSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+  // One school's class-period table; DELETE falls back to the platform default.
+  .get('/schools/:schoolId/periods', validate('param', params.schoolId), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await setSchoolPeriods(c.env, getAuth(c).userId, c.req.valid('json').periods, requestMeta(c)));
+    const { schoolId } = c.req.valid('param');
+    assertSchoolAccess(getAuth(c), schoolId);
+    const res = await getSchoolPeriods(c.env, schoolId);
+    if (res === null) throw new AppError('common.errNotFound');
+    return c.json(res);
   })
-  .delete('/settings/periods', platformRateLimit('admin-settings', '30/min'), noBody(), async (c) => {
+  .put(
+    '/schools/:schoolId/periods',
+    validate('param', params.schoolId),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', putPeriodsBody),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { schoolId } = c.req.valid('param');
+      assertSchoolAccess(getAuth(c), schoolId);
+      const res = await setSchoolPeriods(c.env, schoolId, getAuth(c).userId, c.req.valid('json').periods, requestMeta(c));
+      if (res === null) throw new AppError('common.errNotFound');
+      return c.json(res);
+    },
+  )
+  .delete(
+    '/schools/:schoolId/periods',
+    validate('param', params.schoolId),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      const { schoolId } = c.req.valid('param');
+      assertSchoolAccess(getAuth(c), schoolId);
+      const res = await setSchoolPeriods(c.env, schoolId, getAuth(c).userId, null, requestMeta(c));
+      if (res === null) throw new AppError('common.errNotFound');
+      return c.json(res);
+    },
+  )
+  // Platform default class-period table (SDD §22.10), platform admins only; DELETE falls back to the built-in table.
+  .get('/settings/periods', requirePlatformAdmin(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await setSchoolPeriods(c.env, getAuth(c).userId, null, requestMeta(c)));
+    return c.json(await getDefaultPeriods(c.env));
+  })
+  .put(
+    '/settings/periods',
+    requirePlatformAdmin(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', putPeriodsBody),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await setDefaultPeriods(c.env, getAuth(c).userId, c.req.valid('json').periods, requestMeta(c)));
+    },
+  )
+  .delete('/settings/periods', requirePlatformAdmin(), platformRateLimit('admin-settings', '30/min'), noBody(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await setDefaultPeriods(c.env, getAuth(c).userId, null, requestMeta(c)));
   });

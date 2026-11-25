@@ -765,7 +765,7 @@ erDiagram
 
 **course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`period_from`、`period_to`（`INTEGER CHECK BETWEEN 0 AND 19`，`CHECK (period_to >= period_from)`；課程「有效節次表」的 0 起算索引，含頭含尾）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, period_from)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天節次範圍不可重疊（相鄰可以），由 zod 檢查；索引不可超出課程有效節次表，由 service 檢查。**不存時間**：`start_time`／`end_time` 一律由節次表推導（migration 0017 移除舊欄位，舊資料換算見 22.10）。
 
-**platform_settings**（migration 0017）：`key TEXT PK`、`value_json TEXT NOT NULL`、`updated_at`、`updated_by`（users.id，NULL 可）。目前只有 `school.periods`＝學校預設節次表（平台管理員設定，22.10）。
+**platform_settings**（migration 0017）：`key TEXT PK`、`value_json TEXT NOT NULL`、`updated_at`、`updated_by`（users.id，NULL 可）。目前只有 `school.periods`＝平台預設節次表（平台管理員設定，22.10）；各校自己的表在 `schools.periods_json`（migration 0021，docs/04-admin.md §4.3）。
 
 **roster_imports**（T-ROS-02/05 預覽暫存）：`id PK`、`course_id`、`created_by`、`rows_json`（解析後列，≤ 政策值上限）、`summary_json`（新建／既有／錯誤筆數）、`status CHECK IN ('preview','committed','expired')`、`expires_at`、`created_at`。
 
@@ -973,7 +973,7 @@ erDiagram
 | GET | `/health` | pub | R | — | 技術需求 |
 | GET | `/config` | pub | R（Edge 快取） | — | 技術需求（Turnstile site key、min_app_version、`web_auth_mode`、政策值子集） |
 | GET | `/error-codes` | pub | R（Edge 快取） | — | 技術需求（前端翻譯對照檢查） |
-| GET | `/periods` | pub | R（Edge 快取，鍵含 `school-periods` 版本；`public, max-age=60`） | — | 學校預設節次表，未設定時為內建表（22.10） |
+| GET | `/periods` | pub | R（Edge 快取，鍵含 `school-periods` 版本；`public, max-age=60`） | — | 平台預設節次表，未設定時為內建表（22.10）；各校的表由使用者／課程 JSON 帶出 |
 | POST／GET | `/_smoke/cookie`、`/_smoke/echo`、`/auth/_smoke/echo` | pub（只在 `SMOKE_ENABLED=1`，否則 404） | 10/min | — | 技術需求（6.8.3 same-site 驗證；設定與正式相同屬性的測試 cookie 並回報收到哪些 cookie 與 `Sec-Fetch-Site`） |
 
 #### 帳號（AUTH）
@@ -2440,7 +2440,7 @@ job build-mobile (tag):
 - **節次表**＝有序的 `[{label, start_time, end_time}]`：`label` 自由文字 ≤ `PERIOD_LABEL_MAX`（8）字且表內不重複（如 `1`…`10`、`A`…`D`、`午休`）；1～`PERIODS_MAX`（20）節；每節 `end_time > start_time`；嚴格遞增且不重疊（相接可以）；`Asia/Taipei` 牆上時間 `HH:MM`。
 - **三個層級與解析順序**
   - 課程：`courses.periods_json`（owner＋TA 設定）→ 學校預設 → 內建。
-  - 學校預設：`platform_settings` 的 `school.periods`（平台管理員設定，每個部署一份）→ 內建 `BUILTIN_PERIODS`（12.5）。
+  - 學校層：所屬學校的 `schools.periods_json`（課程看開課教師所屬學校；個人看自己所屬學校）→ 平台預設 `platform_settings` 的 `school.periods`（平台管理員設定，每個部署一份）→ 內建 `BUILTIN_PERIODS`（12.5）。詳見 docs/04-admin.md §4.3。
   - 個人：`users.periods_json`（給學校尚未合作的使用者）→ 學校預設 → 內建。只用於 App 上使用者自己的課表列，以及教師複製到課程的範本；**不會改變任何課程對其他人的時間**（課程時間永遠依課程的有效表）。
 - 所有節次 JSON 一律為 `{"periods": [{"label", "start_time", "end_time"}], "source": "course" | "user" | "school" | "default"}`（`source` 為實際採用的層級）。
 - **讀取**

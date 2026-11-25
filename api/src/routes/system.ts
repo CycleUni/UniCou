@@ -9,7 +9,8 @@ import type { AppEnv, Env } from '../env';
 import { edgeCached } from '../lib/edgeCache';
 import { ERROR_CODES } from '../lib/errors';
 import { PUBLIC_POLICY } from '../lib/policy';
-import { readSchoolPeriods, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
+import { readDefaultPeriods, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
+import { listPublicSchools } from '../services/schools/schools';
 
 export const API_VERSION = 'v1';
 
@@ -56,13 +57,18 @@ export const systemRoutes = new Hono<AppEnv>()
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))
-  // School default period table, or the built-in one (SDD §22.10). Public: the App needs it before sign-in.
+  // Schools for the picker (docs/04-admin.md §4.3). Public: shown before sign-in too. Short TTL, no per-user data.
+  .get('/schools', async (c) => {
+    c.header('Cache-Control', 'public, max-age=60');
+    return c.json({ results: await listPublicSchools(c.env) });
+  })
+  // Platform default period table, or the built-in one (SDD §22.10); a school's own table comes with the user / course JSON. Public: the App needs it before sign-in.
   // Not part of /config, which is cached per deployment; this key embeds the school table's KV version.
   .get('/periods', async (c) =>
     edgeCached(
       c,
       `periods/${deployKey(c.env)}/${await schoolPeriodsRev(c.env)}`,
-      async () => Response.json(schoolLevel(await readSchoolPeriods(c.env))),
+      async () => Response.json(schoolLevel(await readDefaultPeriods(c.env))),
       PERIODS_CACHE_CONTROL,
     ),
   );

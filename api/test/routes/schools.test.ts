@@ -1,0 +1,348 @@
+/**
+ * Schools (docs/04-admin.md §4.3): platform-managed list, per-school class-period tables, self-selected membership,
+ * resolution course|user → school → platform default → built-in, and the guards that keep stored meetings valid.
+ */
+import { env } from 'cloudflare:workers';
+import { afterEach, describe, expect, it } from 'vitest';
+import { BUILTIN_PERIODS } from '../../src/lib/policy';
+import { call, errCode } from '../helpers/app';
+import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
+
+type P = { label: string; start_time: string; end_time: string };
+interface Eff {
+  periods: P[];
+  source: string;
+}
+
+/** n periods of 50 minutes from 08:00, 10-minute breaks; labels A, B, C… */
+function table(n: number, startHour = 8): P[] {
+  return Array.from({ length: n }, (_, i) => {
+    const s = startHour * 60 + i * 60;
+    const hm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`;
+    return { label: String.fromCharCode(65 + i), start_time: hm(s), end_time: hm(s + 50) };
+  });
+}
+
+const platform = async () => bearer(await createUser({ role: 'admin' }));
+const schoolAdmin = async (schoolId: string | null) => {
+  const u = await createUser({ role: 'admin', adminScope: 'school', schoolId });
+  return { u, h: await bearer(u) };
+};
+const fields = async (res: Response) => (await res.json<{ error: { fields: Record<string, string>; course_count?: number } }>()).error;
+const uname = () => `Sch ${crypto.randomUUID().slice(0, 8)}`;
+
+// The platform default is deployment-wide and meetings guard it: every test leaves both empty.
+afterEach(async () => {
+  await env.DB.prepare(`DELETE FROM course_meetings`).run();
+  await call('DELETE', '/admin/settings/periods', { headers: await platform() });
+});
+
+describe('school list and CRUD (platform admin)', () => {
+  it('public list shows id and name only, sorted by name', async () => {
+    const a = await createSchool('Zeta University');
+    const b = await createSchool('alpha college');
+    const res = await call('GET', '/schools');
+    expect(res.status).toBe(200);
+    const names = (await res.json<{ results: { id: string; name: string }[] }>()).results;
+    expect(names.map((s) => s.id)).toEqual(expect.arrayContaining([a, b]));
+    expect(Object.keys(names[0] ?? {}).sort()).toEqual(['id', 'name']);
+    const order = names.map((s) => s.name.toLowerCase());
+    expect(order).toEqual([...order].sort());
+  });
+
+  it('create → rename → delete, audited; names are unique ignoring case', async () => {
+    const h = await platform();
+    const name = uname();
+    const made = await call('POST', '/admin/schools', { headers: h, body: { name } });
+    expect(made.status).toBe(201);
+    const school = await made.json<{ id: string; name: string; member_count: number; has_periods: boolean }>();
+    expect(school).toMatchObject({ name, member_count: 0, has_periods: false });
+
+    expect(await errCode(await call('POST', '/admin/schools', { headers: h, body: { name: name.toUpperCase() } }))).toBe(
+      'admin.errSchoolNameTaken',
+    );
+    expect((await call('POST', '/admin/schools', { headers: h, body: { name: '   ' } })).status).toBe(400);
+
+    const other = uname();
+    const renamed = await call('PATCH', `/admin/schools/${school.id}`, { headers: h, body: { name: other } });
+    expect(await renamed.json()).toMatchObject({ id: school.id, name: other });
+    const clash = await createSchool(uname());
+    expect(await errCode(await call('PATCH', `/admin/schools/${clash}`, { headers: h, body: { name: other } }))).toBe(
+      'admin.errSchoolNameTaken',
+    );
+
+    expect((await call('DELETE', `/admin/schools/${school.id}`, { headers: h })).status).toBe(204);
+    expect((await call('DELETE', `/admin/schools/${school.id}`, { headers: h })).status).toBe(404);
+    const actions = await env.DB.prepare(`SELECT action FROM audit_events WHERE target_id = ? ORDER BY created_at, id`)
+      .bind(school.id)
+      .all<{ action: string }>();
+    expect(actions.results.map((r) => r.action)).toEqual(['school.create', 'school.update', 'school.delete']);
+  });
+
+  it('a school with live members cannot be deleted; soft-deleted members do not block and are detached', async () => {
+    const h = await platform();
+    const sid = await createSchool(uname());
+    const member = await createUser({ schoolId: sid });
+    expect(await errCode(await call('DELETE', `/admin/schools/${sid}`, { headers: h }))).toBe('admin.errSchoolInUse');
+    const list = await (await call('GET', '/admin/schools', { headers: h })).json<{ results: { id: string; member_count: number }[] }>();
+    expect(list.results.find((s) => s.id === sid)?.member_count).toBe(1);
+
+    await env.DB.prepare(`UPDATE users SET deleted_at = ? WHERE id = ?`).bind(Date.now(), member.id).run();
+    expect((await call('DELETE', `/admin/schools/${sid}`, { headers: h })).status).toBe(204);
+    const row = await env.DB.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(member.id).first<{ school_id: string | null }>();
+    expect(row?.school_id).toBeNull();
+  });
+});
+
+describe('school admins', () => {
+  it('see and edit only their own school; others get 403, an unassigned school admin gets admin.errNoSchool', async () => {
+    const mine = await createSchool(uname());
+    const theirs = await createSchool(uname());
+    const { h } = await schoolAdmin(mine);
+
+    const list = await (await call('GET', '/admin/schools', { headers: h })).json<{ results: { id: string }[] }>();
+    expect(list.results.map((s) => s.id)).toEqual([mine]);
+
+    const t = table(6);
+    const put = await call('PUT', `/admin/schools/${mine}/periods`, { headers: h, body: { periods: t } });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ periods: t, source: 'school', own: true });
+    expect((await call('GET', `/admin/schools/${mine}/periods`, { headers: h })).status).toBe(200);
+    expect((await call('DELETE', `/admin/schools/${mine}/periods`, { headers: h })).status).toBe(200);
+
+    for (const [method, body] of [['GET'], ['PUT', { periods: t }], ['DELETE']] as const) {
+      const res = await call(method, `/admin/schools/${theirs}/periods`, { headers: h, ...(body ? { body } : {}) });
+      expect(res.status, method).toBe(403);
+      expect(await errCode(res)).toBe('admin.errForbiddenTarget');
+    }
+
+    const none = await schoolAdmin(null);
+    expect((await (await call('GET', '/admin/schools', { headers: none.h })).json<{ results: unknown[] }>()).results).toEqual([]);
+    expect(await errCode(await call('GET', `/admin/schools/${mine}/periods`, { headers: none.h }))).toBe('admin.errNoSchool');
+  });
+
+  it('cannot manage the school list or the platform default', async () => {
+    const sid = await createSchool(uname());
+    const { h } = await schoolAdmin(sid);
+    expect((await call('POST', '/admin/schools', { headers: h, body: { name: uname() } })).status).toBe(403);
+    expect((await call('PATCH', `/admin/schools/${sid}`, { headers: h, body: { name: uname() } })).status).toBe(403);
+    expect((await call('DELETE', `/admin/schools/${sid}`, { headers: h })).status).toBe(403);
+    for (const method of ['GET', 'DELETE'] as const)
+      expect((await call(method, '/admin/settings/periods', { headers: h })).status).toBe(403);
+    expect((await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(5) } })).status).toBe(403);
+  });
+
+  it('platform admins reach every school; unknown ids are 404', async () => {
+    const h = await platform();
+    const sid = await createSchool(uname());
+    expect((await call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: table(7) } })).status).toBe(200);
+    expect((await call('GET', `/admin/schools/${crypto.randomUUID()}/periods`, { headers: h })).status).toBe(404);
+    expect((await call('PUT', `/admin/schools/${crypto.randomUUID()}/periods`, { headers: h, body: { periods: table(7) } })).status).toBe(
+      404,
+    );
+  });
+
+  it('a school table is audited as school.periods; inherited tables report own = false', async () => {
+    const h = await platform();
+    const sid = await createSchool(uname());
+    expect(await (await call('GET', `/admin/schools/${sid}/periods`, { headers: h })).json()).toMatchObject({
+      periods: BUILTIN_PERIODS,
+      source: 'default',
+      own: false,
+    });
+    await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(9) } });
+    expect(await (await call('GET', `/admin/schools/${sid}/periods`, { headers: h })).json()).toMatchObject({
+      periods: table(9),
+      source: 'school',
+      own: false,
+    });
+    await call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: table(4) } });
+    const audit = await env.DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'school.periods' AND target_id = ?`)
+      .bind(sid)
+      .all<{ details_json: string }>();
+    expect(audit.results.map((r) => JSON.parse(r.details_json) as unknown)).toEqual([{ count: 4 }]);
+  });
+});
+
+describe('membership', () => {
+  it('PATCH /me picks, changes and clears the school; GET /me shows it; unknown ids are rejected', async () => {
+    const sid = await createSchool('Pick U', table(6));
+    const u = await createUser();
+    const h = await bearer(u);
+    expect((await (await call('GET', '/me', { headers: h })).json<{ school: unknown }>()).school).toBeNull();
+
+    const picked = await call('PATCH', '/me', { headers: h, body: { school_id: sid } });
+    expect(picked.status).toBe(200);
+    expect(await picked.json()).toMatchObject({ school: { id: sid, name: 'Pick U' }, periods: { periods: table(6), source: 'school' } });
+
+    const bad = await call('PATCH', '/me', { headers: h, body: { school_id: crypto.randomUUID() } });
+    expect(bad.status).toBe(400);
+    expect((await fields(bad)).fields.school_id).toBe('schools.validation.unknown');
+    expect((await call('PATCH', '/me', { headers: h, body: { school_id: 'nope' } })).status).toBe(400);
+
+    const cleared = await call('PATCH', '/me', { headers: h, body: { school_id: null } });
+    expect(await cleared.json()).toMatchObject({ school: null, periods: { periods: BUILTIN_PERIODS, source: 'default' } });
+  });
+
+  it("a user's personal table still wins over the school's", async () => {
+    const sid = await createSchool(uname(), table(6));
+    const u = await createUser({ schoolId: sid });
+    const h = await bearer(u);
+    const mine = table(3, 14);
+    await call('PUT', '/me/periods', { headers: h, body: { periods: mine } });
+    expect((await (await call('GET', '/me', { headers: h })).json<{ periods: Eff }>()).periods).toEqual({ periods: mine, source: 'user' });
+  });
+
+  it('admin PATCH /admin/users assigns a school (platform only) and honours the optimistic lock', async () => {
+    const sid = await createSchool(uname());
+    const target = await createUser();
+    const platformH = await platform();
+    const current = async () =>
+      (await env.DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(target.id).first<{ updated_at: number }>())?.updated_at ?? 0;
+
+    const res = await call('PATCH', `/admin/users/${target.id}`, {
+      headers: platformH,
+      body: { expected_updated_at: await current(), school_id: sid },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ school: { id: sid, name: expect.any(String) as string } });
+
+    const stale = await call('PATCH', `/admin/users/${target.id}`, {
+      headers: platformH,
+      body: { expected_updated_at: 1, school_id: null },
+    });
+    expect(stale.status).toBe(409);
+    expect(
+      (await env.DB.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(target.id).first<{ school_id: string | null }>())?.school_id,
+    ).toBe(sid);
+
+    const { h } = await schoolAdmin(sid);
+    expect(
+      await errCode(
+        await call('PATCH', `/admin/users/${target.id}`, { headers: h, body: { expected_updated_at: await current(), school_id: null } }),
+      ),
+    ).toBe('admin.errForbiddenTarget');
+
+    const list = await (
+      await call('GET', `/admin/users?school_id=${sid}`, { headers: platformH })
+    ).json<{ results: { id: string; school: { id: string } }[] }>();
+    expect(list.results.map((u) => u.id)).toContain(target.id);
+    expect(list.results.every((u) => u.school.id === sid)).toBe(true);
+  });
+});
+
+describe("resolution through the owner's school", () => {
+  async function courseOf(ownerSchool: string | null) {
+    const owner = await createUser({ role: 'teacher', schoolId: ownerSchool });
+    const cid = await createCourse(owner);
+    const oh = await bearer(owner);
+    const read = async () => (await call('GET', `/courses/${cid}`, { headers: oh })).json<{ periods: Eff }>();
+    const listRow = async () =>
+      (await (await call('GET', '/courses', { headers: oh })).json<{ results: { id: string; periods: Eff }[] }>()).results.find(
+        (c) => c.id === cid,
+      );
+    return { owner, cid, oh, read, listRow };
+  }
+
+  it("course → owner's school → platform default → built-in, through warm caches", async () => {
+    const h = await platform();
+    const sid = await createSchool(uname());
+    const inSchool = await courseOf(sid);
+    const loner = await courseOf(null);
+
+    expect((await inSchool.read()).periods.source).toBe('default'); // warm both caches
+    expect((await loner.listRow())?.periods.source).toBe('default');
+
+    await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(9) } });
+    expect((await inSchool.read()).periods).toEqual({ periods: table(9), source: 'school' }); // inherits the default
+    expect((await loner.read()).periods).toEqual({ periods: table(9), source: 'school' });
+
+    await call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: table(5, 9) } });
+    expect((await inSchool.read()).periods).toEqual({ periods: table(5, 9), source: 'school' });
+    expect((await inSchool.listRow())?.periods.periods).toEqual(table(5, 9));
+    expect((await loner.read()).periods.periods).toEqual(table(9)); // other schools unaffected
+
+    await call('DELETE', `/admin/schools/${sid}/periods`, { headers: h });
+    expect((await inSchool.read()).periods.periods).toEqual(table(9)); // back to the default
+  });
+
+  it('moving the owner to another school re-keys their courses', async () => {
+    const a = await createSchool(uname(), table(5));
+    const b = await createSchool(uname(), table(7, 9));
+    const c = await courseOf(a);
+    expect((await c.read()).periods.periods).toEqual(table(5));
+    expect((await call('PATCH', '/me', { headers: c.oh, body: { school_id: b } })).status).toBe(200);
+    expect((await c.read()).periods.periods).toEqual(table(7, 9));
+    expect((await c.listRow())?.periods.periods).toEqual(table(7, 9));
+  });
+
+  it('a school table shorter than an inheriting meeting is rejected; the owner cannot move to such a school either', async () => {
+    const h = await platform();
+    const sid = await createSchool(uname());
+    const other = await createSchool(uname(), table(3));
+    const c = await courseOf(sid);
+    expect(
+      (
+        await call('PUT', `/courses/${c.cid}/meetings`, {
+          headers: c.oh,
+          body: { meetings: [{ weekday: 1, period_from: 4, period_to: 5 }] },
+        })
+      ).status,
+    ).toBe(200);
+
+    const short = await call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: table(4) } });
+    expect(short.status).toBe(400);
+    const err = await fields(short);
+    expect(err.fields.periods).toBe('courses.validation.periodsMeetingOutOfRange');
+    expect(err.course_count).toBe(1);
+    expect((await call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: table(6) } })).status).toBe(200);
+
+    const move = await call('PATCH', '/me', { headers: c.oh, body: { school_id: other } });
+    expect(move.status).toBe(400);
+    expect((await fields(move)).fields.school_id).toBe('courses.validation.periodsMeetingOutOfRange');
+    expect(
+      (await env.DB.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(c.owner.id).first<{ school_id: string }>())?.school_id,
+    ).toBe(sid);
+
+    // Courses of other schools never block this school's table.
+    const unrelated = await courseOf(await createSchool(uname()));
+    await call('PUT', `/courses/${unrelated.cid}/meetings`, {
+      headers: unrelated.oh,
+      body: { meetings: [{ weekday: 2, period_from: 8, period_to: 9 }] },
+    });
+    expect((await call('PUT', `/admin/schools/${sid}/periods`, { headers: h, body: { periods: table(6) } })).status).toBe(200);
+  });
+
+  it('the default table is blocked only by courses that actually use it', async () => {
+    const h = await platform();
+    const ownTable = await createSchool(uname(), table(12));
+    const inherits = await createSchool(uname());
+    const withOwn = await courseOf(ownTable);
+    const usesDefault = await courseOf(inherits);
+    await call('PUT', `/courses/${withOwn.cid}/meetings`, {
+      headers: withOwn.oh,
+      body: { meetings: [{ weekday: 1, period_from: 10, period_to: 11 }] },
+    });
+
+    // Only the course on the default table (built-in length 14 here) has a short meeting; the school with its own table is untouched.
+    await call('PUT', `/courses/${usesDefault.cid}/meetings`, {
+      headers: usesDefault.oh,
+      body: { meetings: [{ weekday: 1, period_from: 4, period_to: 5 }] },
+    });
+    expect((await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(6) } })).status).toBe(200);
+    const blocked = await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(4) } });
+    expect(blocked.status).toBe(400);
+    expect((await fields(blocked)).course_count).toBe(1);
+    await call('PUT', `/courses/${usesDefault.cid}/meetings`, { headers: usesDefault.oh, body: { meetings: [] } });
+  });
+});
+
+describe('public /periods', () => {
+  it('serves the platform default only (read before sign-in)', async () => {
+    const h = await platform();
+    await createSchool(uname(), table(3));
+    await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(6) } });
+    const res = await call('GET', '/periods');
+    expect(await res.json()).toEqual({ periods: table(6), source: 'school' });
+  });
+});

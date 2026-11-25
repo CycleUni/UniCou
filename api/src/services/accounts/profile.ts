@@ -4,18 +4,22 @@ import { AppError } from '../../lib/errors';
 import { bumpVersion } from '../../lib/cache';
 import { now } from '../../lib/time';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
+import { setUserSchool } from '../schools/schools';
 import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs } from './users';
 
 export interface ProfilePatch {
   display_name?: string | undefined;
   default_student_no?: string | null | undefined;
   locale?: 'zh-TW' | 'en' | undefined;
+  school_id?: string | null | undefined;
   notify_prefs?: Partial<NotifyPrefs> | undefined;
 }
 
 export async function updateProfile(env: Env, userId: string, patch: ProfilePatch) {
   const user = await findUserById(env, userId);
   if (user === null) throw new AppError('common.errUnauthorized');
+  // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
+  if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
   const prefs =
     patch.notify_prefs === undefined
       ? null

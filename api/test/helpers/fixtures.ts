@@ -24,14 +24,15 @@ export async function createUser(
     passwordHash?: string | null;
     teacherStatus?: string;
     adminScope?: 'platform' | 'school';
+    schoolId?: string | null;
   } = {},
 ): Promise<TestUser> {
   const id = uuidv7();
   const email = opts.email ?? `${id}@example.edu`;
   const role = opts.role ?? 'student';
   await env.DB.prepare(
-    `INSERT INTO users (id, email, display_name, role, admin_scope, teacher_status, is_active, is_banned, token_version, activated_at, email_verified_at, password_hash, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, teacher_status, is_active, is_banned, token_version, activated_at, email_verified_at, password_hash, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -39,6 +40,7 @@ export async function createUser(
       `User ${id.slice(-4)}`,
       role,
       opts.adminScope ?? 'platform',
+      opts.schoolId ?? null,
       opts.teacherStatus ?? (role === 'teacher' ? 'approved' : 'none'),
       opts.active === false ? 0 : 1,
       opts.banned ? 1 : 0,
@@ -51,6 +53,15 @@ export async function createUser(
     )
     .run();
   return { id, email, role };
+}
+
+/** A school row; `periods` = its own class-period table (omit to inherit the platform default). */
+export async function createSchool(name?: string, periods?: { label: string; start_time: string; end_time: string }[]): Promise<string> {
+  const id = uuidv7();
+  await env.DB.prepare(`INSERT INTO schools (id, name, periods_json, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+    .bind(id, name ?? `School ${id.slice(-8)}`, periods ? JSON.stringify(periods) : null, T(), T())
+    .run();
+  return id;
 }
 
 export async function accessToken(

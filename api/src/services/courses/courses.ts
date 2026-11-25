@@ -10,16 +10,7 @@ import { auditStmt, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
 import { activeStudentCount, bumpStatsRevStmt, isUniqueViolation, membershipOf, upsertStudentStmt } from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
-import {
-  type EffectivePeriods,
-  type Period,
-  parsePeriods,
-  readSchoolPeriods,
-  resolvePeriods,
-  schoolFromResult,
-  schoolPeriodsRev,
-  schoolPeriodsStmt,
-} from '../periods/periods';
+import { type EffectivePeriods, type Period, parsePeriods, effectiveSchoolSql, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, MEETING_COLUMNS, MEETING_ORDER, type MeetingJson, type MeetingRow, meetingsStmt } from './meetings';
 import type { CourseRole } from './membership';
 
@@ -54,16 +45,18 @@ interface CourseRow {
 /** A course row plus its owner's display name (null: owner missing or deleted). */
 interface CourseViewRow extends CourseRow {
   owner_name: string | null;
+  /** School-level table of the owner's school (own → platform default); NULL = built-in. Not part of the JSON. */
+  school_periods_json: string | null;
 }
 
-/** A course's timetable: effective period table (course → school → built-in) and meetings with derived times. */
+/** A course's timetable: effective period table (course → owner's school → platform default → built-in) and meetings with derived times. */
 export interface Timetable {
   periods: EffectivePeriods;
   meetings: MeetingJson[];
 }
 
-export function timetableOf(coursePeriodsJson: string | null, school: Period[] | null, rows: readonly MeetingRow[]): Timetable {
-  const periods = resolvePeriods(parsePeriods(coursePeriodsJson), 'course', school);
+export function timetableOf(coursePeriodsJson: string | null, schoolPeriodsJson: string | null, rows: readonly MeetingRow[]): Timetable {
+  const periods = resolvePeriods(parsePeriods(coursePeriodsJson), 'course', parsePeriods(schoolPeriodsJson));
   return { periods, meetings: rows.map((m) => deriveMeeting(m, periods.periods)) };
 }
 
@@ -96,20 +89,35 @@ async function readCourse(env: Env, cid: string): Promise<CourseRow | null> {
   return env.DB.prepare(`SELECT * FROM courses WHERE id = ? AND deleted_at IS NULL`).bind(cid).first<CourseRow>();
 }
 
+/** The course's own table and the school-level table it would fall back to (owner's school → platform default). */
+async function readCoursePeriodsRow(
+  env: Env,
+  cid: string,
+): Promise<{ periods_json: string | null; school_periods_json: string | null } | null> {
+  return env.DB.prepare(
+    `SELECT c.periods_json, ${effectiveSchoolSql('s')} AS school_periods_json FROM courses c
+       LEFT JOIN users u ON u.id = c.owner_id
+       LEFT JOIN schools s ON s.id = u.school_id
+      WHERE c.id = ? AND c.deleted_at IS NULL`,
+  )
+    .bind(cid)
+    .first();
+}
+
 /** Course row plus its timetable, in one D1 round trip. */
 export async function loadCourseView(env: Env, cid: string): Promise<({ row: CourseViewRow } & Timetable) | null> {
-  const [course, meetings, school] = await env.DB.batch([
+  const [course, meetings] = await env.DB.batch([
     env.DB.prepare(
-      `SELECT c.*, u.display_name AS owner_name FROM courses c
+      `SELECT c.*, u.display_name AS owner_name, ${effectiveSchoolSql('s')} AS school_periods_json FROM courses c
          LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL
+         LEFT JOIN schools s ON s.id = u.school_id
         WHERE c.id = ? AND c.deleted_at IS NULL`,
     ).bind(cid),
     meetingsStmt(env, [cid]),
-    schoolPeriodsStmt(env),
   ]);
   const row = (course?.results[0] as CourseViewRow | undefined) ?? null;
   if (row === null) return null;
-  return { row, ...timetableOf(row.periods_json, schoolFromResult(school), (meetings?.results ?? []) as MeetingRow[]) };
+  return { row, ...timetableOf(row.periods_json, row.school_periods_json, (meetings?.results ?? []) as MeetingRow[]) };
 }
 
 /** Cache keys embed the school table's version: a school change re-keys every course cache (SDD §12.1). */
@@ -144,20 +152,19 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
           AND c.archived_at IS ${archived ? 'NOT NULL' : 'NULL'}
           AND (cm.course_role <> 'student' OR c.visible_to_students = 1)`;
     const mine = `SELECT c.id FROM course_members cm JOIN courses c ON c.id = cm.course_id WHERE ${filter}`;
-    const [courses, meetings, school] = await env.DB.batch([
+    const [courses, meetings] = await env.DB.batch([
       env.DB.prepare(
         `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role, c.visible_to_students, c.archived_at, c.periods_json,
-               u.display_name AS owner_name
+               u.display_name AS owner_name, ${effectiveSchoolSql('s')} AS school_periods_json
            FROM course_members cm JOIN courses c ON c.id = cm.course_id
            LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL
+           LEFT JOIN schools s ON s.id = u.school_id
           WHERE ${filter}
           ORDER BY ${archived ? 'c.archived_at DESC, ' : ''}c.created_at DESC, c.id DESC`,
       ).bind(userId),
       env.DB.prepare(`SELECT ${MEETING_COLUMNS} FROM course_meetings WHERE course_id IN (${mine}) ${MEETING_ORDER}`).bind(userId),
-      schoolPeriodsStmt(env),
     ]);
     const byCourse = groupMeetings((meetings?.results ?? []) as MeetingRow[]);
-    const schoolTable = schoolFromResult(school);
     const rows = (courses?.results ?? []) as {
       id: string;
       title: string;
@@ -168,12 +175,13 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
       archived_at: number | null;
       owner_name: string | null;
       periods_json: string | null;
+      school_periods_json: string | null;
     }[];
     // T-CRS-06: staff see hidden courses marked as such.
-    return rows.map(({ periods_json, ...r }) => ({
+    return rows.map(({ periods_json, school_periods_json, ...r }) => ({
       ...r,
       visible_to_students: r.visible_to_students === 1,
-      ...timetableOf(periods_json, schoolTable, byCourse.get(r.id) ?? []),
+      ...timetableOf(periods_json, school_periods_json, byCourse.get(r.id) ?? []),
     }));
   });
 }
@@ -338,13 +346,12 @@ export async function replaceMeetings(
   meetings: MeetingInput[],
   meta: RequestMeta,
 ): Promise<Timetable> {
-  const [course, school] = await env.DB.batch([
-    env.DB.prepare(`SELECT periods_json FROM courses WHERE id = ? AND deleted_at IS NULL`).bind(cid),
-    schoolPeriodsStmt(env),
-  ]);
-  const row = course?.results[0] as { periods_json: string | null } | undefined;
-  if (row === undefined) throw new AppError('common.errNotFound');
-  checkMeetingsFit(meetings, resolvePeriods(parsePeriods(row.periods_json), 'course', schoolFromResult(school)).periods.length);
+  const row = await readCoursePeriodsRow(env, cid);
+  if (row === null) throw new AppError('common.errNotFound');
+  checkMeetingsFit(
+    meetings,
+    resolvePeriods(parsePeriods(row.periods_json), 'course', parsePeriods(row.school_periods_json)).periods.length,
+  );
 
   const t = now();
   const rows = meetingRows(meetings);
@@ -380,7 +387,9 @@ export async function setCoursePeriods(
   meetings: MeetingInput[] | undefined,
   meta: RequestMeta,
 ): Promise<Timetable> {
-  const length = periods?.length ?? resolvePeriods(null, 'course', await readSchoolPeriods(env)).periods.length;
+  const row = await readCoursePeriodsRow(env, cid);
+  if (row === null) throw new AppError('common.errNotFound');
+  const length = periods?.length ?? resolvePeriods(null, 'course', parsePeriods(row.school_periods_json)).periods.length;
   if (meetings !== undefined) checkMeetingsFit(meetings, length);
   const t = now();
   const json = periods === null ? null : JSON.stringify(periods);

@@ -1,3 +1,4 @@
+import { schoolIdOrNull } from './schools';
 import { z } from 'zod';
 import { clientKind, deviceLabel, displayName, email, linkToken, password, studentNo, turnstileToken } from './common';
 
@@ -44,6 +45,8 @@ export const updateMeBody = z
     display_name: displayName.optional(),
     default_student_no: studentNo.nullable().optional(),
     locale: z.enum(['zh-TW', 'en'], 'auth.validation.invalidLocale').optional(),
+    /** Pick a school, or null for none (docs/04-admin.md §4.3). */
+    school_id: schoolIdOrNull.optional(),
     notify_prefs: z
       .object({
         announcement: z.boolean().optional(),
@@ -54,6 +57,11 @@ export const updateMeBody = z
       .optional(),
   })
   .refine(
-    (b) => b.display_name !== undefined || b.default_student_no !== undefined || b.locale !== undefined || b.notify_prefs !== undefined,
+    (b) =>
+      b.display_name !== undefined ||
+      b.default_student_no !== undefined ||
+      b.locale !== undefined ||
+      b.school_id !== undefined ||
+      b.notify_prefs !== undefined,
     { message: 'common.validation.nothingToUpdate' },
   );

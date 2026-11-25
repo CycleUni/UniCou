@@ -26,6 +26,7 @@ export const params = {
   fid: z.object({ fid: uuid }),
   iid: z.object({ iid: uuid }),
   uid: z.object({ uid: uuid }),
+  schoolId: z.object({ schoolId: uuid }),
   cidUid: z.object({ cid: uuid, uid: uuid }),
 };
 

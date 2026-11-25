@@ -27,6 +27,7 @@ export interface AuthContext {
   userId: string;
   role: GlobalRole;
   adminScope: AdminScope;
+  schoolId: string | null;
   authTime: number;
   family: string;
   via: 'bearer' | 'cookie';
@@ -64,6 +65,7 @@ async function authenticate(c: Context<AppEnv>): Promise<AuthContext | null> {
     userId: user.id,
     role: user.role,
     adminScope: user.adminScope,
+    schoolId: user.schoolId,
     authTime: claims.auth_time,
     family: claims.fam,
     via: found.via,

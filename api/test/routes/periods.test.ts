@@ -64,7 +64,7 @@ describe('school default (platform admin)', () => {
     const h = await admin();
     const empty = await call('GET', '/admin/settings/periods', { headers: h });
     expect(empty.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await empty.json()).toEqual({ periods: BUILTIN_PERIODS, source: 'default', updated_at: null, updated_by: null });
+    expect(await empty.json()).toEqual({ periods: BUILTIN_PERIODS, source: 'default', own: false, updated_at: null, updated_by: null });
 
     const t = table(10);
     const put = await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: t } });

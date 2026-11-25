@@ -1,7 +1,7 @@
 /** User lookups shared by auth middleware and account services. */
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
-import { parsePeriods, type Period, readSchoolPeriods, resolvePeriods } from '../periods/periods';
+import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
@@ -11,6 +11,8 @@ export interface AuthUser {
   id: string;
   role: GlobalRole;
   adminScope: AdminScope;
+  /** The school the user belongs to (migration 0021); a school admin manages this one. */
+  schoolId: string | null;
   isActive: boolean;
   isBanned: boolean;
   tokenVersion: number;
@@ -18,10 +20,18 @@ export interface AuthUser {
 
 /** Per-request re-read (SDD §6.6). Soft-deleted users are treated as absent. D1 failure → 503. */
 export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | null> {
-  let row: { id: string; role: GlobalRole; admin_scope: AdminScope; is_active: number; is_banned: number; token_version: number } | null;
+  let row: {
+    id: string;
+    role: GlobalRole;
+    admin_scope: AdminScope;
+    school_id: string | null;
+    is_active: number;
+    is_banned: number;
+    token_version: number;
+  } | null;
   try {
     row = await env.DB.prepare(
-      `SELECT id, role, admin_scope, is_active, is_banned, token_version FROM users WHERE id = ? AND deleted_at IS NULL`,
+      `SELECT id, role, admin_scope, school_id, is_active, is_banned, token_version FROM users WHERE id = ? AND deleted_at IS NULL`,
     )
       .bind(id)
       .first();
@@ -33,6 +43,7 @@ export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | nul
     id: row.id,
     role: row.role,
     adminScope: row.admin_scope,
+    schoolId: row.school_id,
     isActive: row.is_active === 1,
     isBanned: row.is_banned === 1,
     tokenVersion: row.token_version,
@@ -57,6 +68,7 @@ export interface UserRow {
   locale: 'zh-TW' | 'en';
   notify_prefs_json: string | null;
   periods_json: string | null;
+  school_id: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -95,9 +107,10 @@ export function parseNotifyPrefs(raw: string | null): NotifyPrefs {
 
 /**
  * Public profile shape (GET /me, PATCH /me, login responses). `periods` is the user's effective class-period
- * table (personal → school → built-in, SDD §22.10); `school` is the school table (readSchoolPeriods).
+ * table (personal → school level → built-in, SDD §22.10); `schoolTable` is the school-level table (readSchoolTable) and
+ * `school` the school the user chose (null = none).
  */
-export function toMe(u: UserRow, school: Period[] | null) {
+export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: string | null) {
   return {
     id: u.id,
     email: u.email,
@@ -109,10 +122,12 @@ export function toMe(u: UserRow, school: Period[] | null) {
     default_student_no: u.default_student_no,
     email_verified: u.email_verified_at !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
-    periods: resolvePeriods(parsePeriods(u.periods_json), 'user', school),
+    school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
+    periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),
   };
 }
 
 export async function loadMe(env: Env, u: UserRow) {
-  return toMe(u, await readSchoolPeriods(env));
+  const school = await readSchoolTable(env, u.school_id);
+  return toMe(u, school.periods, school.name);
 }

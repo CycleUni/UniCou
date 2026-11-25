@@ -9,14 +9,18 @@ import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import type { AdminScope, GlobalRole, UserRow } from '../accounts/users';
 import { enqueueEmail } from '../notify/enqueue';
+import { setUserSchool } from '../schools/schools';
 import { auditStmt, type RequestMeta } from './audit';
 
-const toAdminUser = (u: UserRow & { id: string }) => ({
+type AdminUserRow = UserRow & { school_name: string | null };
+
+const toAdminUser = (u: AdminUserRow) => ({
   id: u.id,
   email: u.email,
   display_name: u.display_name,
   role: u.role,
   admin_scope: u.admin_scope,
+  school: u.school_id === null ? null : { id: u.school_id, name: u.school_name ?? '' },
   teacher_status: u.teacher_status,
   is_active: u.is_active === 1,
   is_banned: u.is_banned === 1,
@@ -36,37 +40,45 @@ export async function listUsers(
     role?: GlobalRole | undefined;
     admin_scope?: AdminScope | undefined;
     teacher_status?: string | undefined;
+    school_id?: string | undefined;
     cursor?: Cursor | undefined;
     limit: number;
   },
 ): Promise<Page<ReturnType<typeof toAdminUser>>> {
   // Newest first; cursor = (created_at, id) descending.
-  const where = ['deleted_at IS NULL'];
+  const where = ['u.deleted_at IS NULL'];
   const args: unknown[] = [];
   if (q.role) {
-    where.push('role = ?');
+    where.push('u.role = ?');
     args.push(q.role);
   }
   if (q.admin_scope) {
-    where.push('admin_scope = ?');
+    where.push('u.admin_scope = ?');
     args.push(q.admin_scope);
   }
   if (q.teacher_status) {
-    where.push('teacher_status = ?');
+    where.push('u.teacher_status = ?');
     args.push(q.teacher_status);
+  }
+  if (q.school_id) {
+    where.push('u.school_id = ?');
+    args.push(q.school_id);
   }
   if (q.q) {
     const pat = `%${likeEscape(q.q.toLowerCase())}%`;
-    where.push(`(email LIKE ? ESCAPE '\\' OR lower(display_name) LIKE ? ESCAPE '\\')`);
+    where.push(`(u.email LIKE ? ESCAPE '\\' OR lower(u.display_name) LIKE ? ESCAPE '\\')`);
     args.push(pat, pat);
   }
   if (q.cursor) {
-    where.push('(created_at < ? OR (created_at = ? AND id < ?))');
+    where.push('(u.created_at < ? OR (u.created_at = ? AND u.id < ?))');
     args.push(q.cursor.k, q.cursor.k, q.cursor.id);
   }
-  const { results } = await env.DB.prepare(`SELECT * FROM users WHERE ${where.join(' AND ')} ORDER BY created_at DESC, id DESC LIMIT ?`)
+  const { results } = await env.DB.prepare(
+    `SELECT u.*, s.name AS school_name FROM users u LEFT JOIN schools s ON s.id = u.school_id
+      WHERE ${where.join(' AND ')} ORDER BY u.created_at DESC, u.id DESC LIMIT ?`,
+  )
     .bind(...args, q.limit + 1)
-    .all<UserRow>();
+    .all<AdminUserRow>();
   return toPage(results, q.limit, (u) => u.created_at, toAdminUser);
 }
 
@@ -79,6 +91,7 @@ export async function updateUser(
     role?: GlobalRole | undefined;
     admin_scope?: AdminScope | undefined;
     teacher_status?: 'none' | 'pending' | 'approved' | undefined;
+    school_id?: string | null | undefined;
     is_banned?: boolean | undefined;
     is_active?: boolean | undefined;
   },
@@ -90,9 +103,15 @@ export async function updateUser(
   if (before === null) throw new AppError('common.errNotFound');
   // School admins manage ordinary accounts only: never other admins, never admin grants or scopes (docs/04-admin.md §2).
   if (actor.scope === 'school') {
-    if (before.role === 'admin' || input.role === 'admin' || input.admin_scope !== undefined)
+    if (before.role === 'admin' || input.role === 'admin' || input.admin_scope !== undefined || input.school_id !== undefined)
       throw new AppError('admin.errForbiddenTarget');
   }
+
+  if (before.updated_at !== input.expected_updated_at)
+    throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
+  // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's table. Done before the
+  // optimistic UPDATE below, which bumps updated_at itself.
+  if (input.school_id !== undefined) await setUserSchool(env, userId, input.school_id, { touch: false });
 
   // A-07: approving a teacher application also grants the teacher role unless a role is given explicitly.
   const role = input.role ?? (input.teacher_status === 'approved' && before.role === 'student' ? 'teacher' : undefined);
@@ -118,6 +137,7 @@ export async function updateUser(
     role,
     admin_scope: input.admin_scope,
     teacher_status: input.teacher_status,
+    school_id: input.school_id,
     is_banned: input.is_banned,
     is_active: input.is_active,
   };
@@ -136,7 +156,11 @@ export async function updateUser(
   if ((results[0]?.meta.changes ?? 0) === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   await auditStmt(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta }).run();
   if (input.teacher_status === 'approved' && before.teacher_status !== 'approved') await enqueueEmail(env, 'teacher_approved', userId);
-  const after = await env.DB.prepare(`SELECT * FROM users WHERE id = ?`).bind(userId).first<UserRow>();
+  const after = await env.DB.prepare(
+    `SELECT u.*, s.name AS school_name FROM users u LEFT JOIN schools s ON s.id = u.school_id WHERE u.id = ?`,
+  )
+    .bind(userId)
+    .first<AdminUserRow>();
   if (after === null) throw new AppError('common.errNotFound');
   return toAdminUser(after);
 }

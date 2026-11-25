@@ -43,7 +43,8 @@ interface Fixture {
     | 'gid'
     | 'sid'
     | 'nid'
-    | 'rid',
+    | 'rid'
+    | 'schoolId',
     string
   > & { peerAid?: string; peerGroup?: string; peerCriterion?: string };
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
@@ -87,6 +88,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/config', expect: 'pub' },
   { method: 'GET', path: '/api/v1/error-codes', expect: 'pub' },
   { method: 'GET', path: '/api/v1/periods', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/schools', expect: 'pub' },
   // auth (public flows: covered by test/routes/auth*.test.ts)
   { method: 'POST', path: '/api/v1/auth/register', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/verify-email', expect: 'pub' },
@@ -346,7 +348,15 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/courses', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/courses/:cid', expect: adminOnly },
   { method: 'PATCH', path: '/api/v1/admin/courses/:cid', expect: adminOnly, body: () => ({ archived: false }) },
-  // school default class-period table (SDD §22.10)
+  // schools and their class-period tables (docs/04-admin.md §4.3); the platform/school admin split is covered in test/routes/schools.test.ts
+  { method: 'GET', path: '/api/v1/admin/schools', expect: adminOnly },
+  { method: 'POST', path: '/api/v1/admin/schools', expect: adminOnly, body: () => ({ name: `Matrix ${uuidv7()}` }) },
+  { method: 'PATCH', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly, body: () => ({ name: `Renamed ${uuidv7()}` }) },
+  { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
+  { method: 'PUT', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
+  { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
+  // platform default class-period table (SDD §22.10)
   { method: 'GET', path: '/api/v1/admin/settings/periods', expect: adminOnly },
   { method: 'PUT', path: '/api/v1/admin/settings/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/admin/settings/periods', expect: adminOnly },
@@ -452,11 +462,15 @@ async function fixture(): Promise<Fixture> {
   const eid = uuidv7();
   const gid = uuidv7();
   const sid = uuidv7();
+  const schoolId = uuidv7();
   const nid = uuidv7();
   const eKey = `exports/${cid}/${eid}.csv`;
   // A settled response of the ready question (grading target for /responses/:rid/grade).
   const rid = uuidv7();
   const subId = uuidv7();
+  await env.DB.prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
+    .bind(schoolId, `Matrix School ${schoolId}`, t, t)
+    .run();
   await env.DB.batch([
     env.DB.prepare(
       `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
@@ -508,6 +522,7 @@ async function fixture(): Promise<Fixture> {
       sid,
       nid,
       rid,
+      schoolId,
     },
     users,
     joinCode,
@@ -552,6 +567,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':eid', f.ids.eid)
     .replace(':gid', f.ids.gid)
     .replace(':sid', f.ids.sid)
+    .replace(':schoolId', f.ids.schoolId)
     .replace(':nid', f.ids.nid)
     .replace(':rid', f.ids.rid)
     .replace(':token', `matrix-device-token-${uuidv7()}`)
