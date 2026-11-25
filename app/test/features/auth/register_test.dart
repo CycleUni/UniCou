@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../helpers/fake_api.dart';
 
 void main() {
-  testWidgets('teacher application: sends is_teacher and explains the approval wait', (tester) async {
+  testWidgets('teacher sign-up: sends is_teacher, no approval wait', (tester) async {
     Map<String, dynamic>? sent;
     final api = FakeApi({
       'POST /auth/register': (o) async {
@@ -27,7 +27,8 @@ void main() {
       'is_teacher': true,
       'turnstile_token': 'turnstile-ok',
     });
-    expect(find.textContaining('教師身分需等待管理員審核'), findsOneWidget);
+    expect(find.textContaining('以教師身分建立課程'), findsOneWidget);
+    expect(find.textContaining('審核'), findsNothing);
   });
 
   testWidgets('password too short is shown under the password field', (tester) async {

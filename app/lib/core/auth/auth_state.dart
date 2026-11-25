@@ -106,9 +106,15 @@ class SignedIn extends AuthState {
 
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
 
-  /// Global `ta` accounts never use student pages such as joining a course (C-AUTH-03).
-  bool get canJoinCourses => role == GlobalRole.student;
+  /// Students and teachers can join courses by code (a teacher may take another teacher's course); global `ta`
+  /// and admin accounts never use student pages (C-AUTH-03).
+  bool get canJoinCourses => canJoinCoursesAs(role);
+
+  /// A student account can switch itself to a teacher account in settings (`POST /me/become-teacher`).
+  bool get canBecomeTeacher => role == GlobalRole.student;
 }
+
+bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == GlobalRole.teacher;
 
 /// Push notification preferences (S-AUTH-02, D-18: new announcements and question opening; attendance
 /// never pushes); every kind is on by default. Keys the app does not know (such as the removed

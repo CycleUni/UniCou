@@ -151,7 +151,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => '加課碼錯誤或已停用';
 
   @override
-  String get err_courses_errNotStudentAccount => '只有學生帳號可以加入課程';
+  String get err_courses_errNotStudentAccount => '這個帳號無法以學生身分加入課程';
 
   @override
   String get err_courses_errRosterFull => '課程人數已達上限';
@@ -501,10 +501,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get registerAction => '註冊';
 
   @override
-  String get registerAsTeacher => '我是教師，申請教師帳號';
+  String get registerAsTeacher => '我是教師';
 
   @override
-  String get registerAsTeacherHint => '教師帳號需由管理員審核開通，通過前以學生身分使用';
+  String get registerAsTeacherHint => '直接以教師帳號開通，可建立課程，也能用加課碼加入其他課程';
 
   @override
   String get registerDoneTitle => '請驗證 Email';
@@ -513,7 +513,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get registerDone => '驗證信已寄出，請到信箱點擊連結完成驗證後登入。';
 
   @override
-  String get registerDoneTeacher => '驗證信已寄出，請到信箱點擊連結完成驗證。教師身分需等待管理員審核。';
+  String get registerDoneTeacher => '驗證信已寄出，請到信箱點擊連結完成驗證，之後即可以教師身分建立課程。';
 
   @override
   String passwordHint(int n) {
@@ -570,6 +570,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get teacherPending => '教師身分審核中';
+
+  @override
+  String get becomeTeacherTitle => '轉為教師帳號';
+
+  @override
+  String get becomeTeacherHint => '可建立與管理自己的課程，已加入的課程與加課功能都會保留';
+
+  @override
+  String get becomeTeacherConfirm => '轉為教師帳號後即可建立課程，已加入的課程不受影響。此操作無法自行改回學生帳號，確定要轉換嗎？';
+
+  @override
+  String get becomeTeacherAction => '轉換';
+
+  @override
+  String get becomeTeacherDone => '已轉為教師帳號';
 
   @override
   String get emailNotVerified => 'Email 尚未驗證，請到信箱點擊驗證連結';

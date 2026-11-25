@@ -50,6 +50,31 @@ void main() {
     expect(currentPath(c), startsWith('/login'));
   });
 
+  testWidgets('student switches to a teacher account in settings after confirming', (tester) async {
+    var calls = 0;
+    final api = await signedInApi({
+      'POST /me/become-teacher': (o) async {
+        calls++;
+        return json(meJson(role: 'teacher', name: '林同學'));
+      },
+    }, me: meJson(role: 'student', name: '林同學', teacherStatus: 'none'));
+    final c = await bootApp(tester, api, location: '/me');
+    await tester.tap(find.byKey(const ValueKey('become-teacher')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(calls, 1);
+    expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.teacher);
+    expect(find.text('已轉為教師帳號'), findsOneWidget);
+    expect(find.byKey(const ValueKey('become-teacher')), findsNothing);
+  });
+
+  testWidgets('teachers do not see the switch', (tester) async {
+    final api = await signedInApi({});
+    await bootApp(tester, api, location: '/me');
+    expect(find.byKey(const ValueKey('become-teacher')), findsNothing);
+  });
+
   testWidgets('pending teacher application is visible; logout returns to login with a notice', (tester) async {
     final api = await signedInApi({
       'POST /auth/logout': (o) async => const FakeResponse(204),

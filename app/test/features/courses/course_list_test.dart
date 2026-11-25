@@ -45,6 +45,15 @@ void main() {
     expect(find.byKey(const ValueKey('join-course')), findsOneWidget);
   });
 
+  testWidgets('teacher: create FAB plus a join action in the app bar', (tester) async {
+    final teacher = await signedInApi(courseRoutes());
+    final c = await bootApp(tester, teacher, location: '/courses');
+    expect(find.byKey(const ValueKey('create-course')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('join-course-action')));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/courses/join');
+  });
+
   testWidgets('empty global ta: no create or join action', (tester) async {
     final ta = await signedInApi(courseRoutes(), me: meJson(role: 'ta'));
     await bootApp(tester, ta, location: '/courses');

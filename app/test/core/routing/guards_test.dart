@@ -50,5 +50,7 @@ void main() {
   test('role gates: student-only pages', () {
     expect(go(ta, '/courses/join'), '/courses');
     expect(go(student, '/courses/join'), isNull);
+    expect(go(const SignedIn(userId: 'k', role: GlobalRole.teacher, displayName: 'K'), '/courses/join'), isNull);
+    expect(go(const SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A'), '/courses/join'), '/courses');
   });
 }
