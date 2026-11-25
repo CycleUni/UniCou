@@ -197,6 +197,46 @@ describe('POST /courses/{cid}/draws', () => {
     expect(await errCode(empty)).toBe('draw.errEmptyPool');
   });
 
+  it('scope=option (T-INT-03) draws only among students who picked that option, live and after settle', async () => {
+    const lc = await liveCourse(4);
+    const [s0, s1, s2, s3] = lc.students as [
+      LiveCourse['students'][number],
+      LiveCourse['students'][number],
+      LiveCourse['students'][number],
+      LiveCourse['students'][number],
+    ];
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    for (const s of [s0, s1]) expect((await answer(s, q, { options: [opt(q, 'A')] })).status).toBe(200);
+    expect((await answer(s2, q, { options: [opt(q, 'B')] })).status).toBe(200);
+    expect((await answer(s3, q, { options: [opt(q, 'A')] })).status).toBe(200);
+    await removeMember(lc.cid, s3.id);
+
+    const st = await socketFor(lc, s0);
+    const live = await (await draw(lc, { scope: 'option', activity_id: q.id, option_id: opt(q, 'A'), count: 10 })).json<DrawResult>();
+    expect(live).toMatchObject({ scope: 'option', activity_id: q.id, option_id: opt(q, 'A'), pool_size: 2 });
+    expect(live.users.map((u) => u.user_id).sort()).toEqual([s0.id, s1.id].sort());
+    expect((await st.next('draw.result')).data).toMatchObject({ you: true, option_id: opt(q, 'A') });
+
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    await drainAlarms(lc.stub);
+    const d1 = await (await draw(lc, { scope: 'option', activity_id: q.id, option_id: opt(q, 'B'), count: 10 })).json<DrawResult>();
+    expect(d1.users.map((u) => u.user_id)).toEqual([s2.id]);
+
+    const none = await draw(lc, { scope: 'option', activity_id: q.id, option_id: opt(q, 'D'), count: 1 });
+    expect(await errCode(none)).toBe('draw.errEmptyPool');
+    const bogus = await draw(lc, { scope: 'option', activity_id: q.id, option_id: uuidv7(), count: 1 });
+    expect(bogus.status).toBe(400);
+  });
+
+  it('scope=option validates option_id', async () => {
+    const lc = await liveCourse(1);
+    const a = await draw(lc, { scope: 'option', activity_id: uuidv7(), count: 1 });
+    expect(a.status).toBe(400);
+    const b = await draw(lc, { scope: 'answered', activity_id: uuidv7(), option_id: uuidv7(), count: 1 });
+    expect(b.status).toBe(400);
+  });
+
   it('the DO reports gone for an unknown live unit (Worker falls back to D1)', async () => {
     const lc = await liveCourse(1);
     const r = await lc.stub.draw({

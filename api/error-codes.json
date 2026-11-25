@@ -254,6 +254,10 @@
       "status": 403
     },
     {
+      "code": "live.errNotSchedulable",
+      "status": 409
+    },
+    {
       "code": "live.errSettling",
       "status": 409
     },

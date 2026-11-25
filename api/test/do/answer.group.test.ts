@@ -318,3 +318,31 @@ describe('group answering (T-QST-09, S-LIVE-08)', () => {
     expect(await errCode(await answer(s(4), q, { options: [opt(q, 'B')] }))).toBe('live.errNoGroup');
   });
 });
+
+describe('draws over group answers (T-INT-03 × S-LIVE-08)', () => {
+  it('scope=option / answered cover every member of the answering group, live and after settle', async () => {
+    const { lc, s, g1, g2 } = await setup();
+    const q = await createQuestion(lc, { answer_mode: 'group' });
+    await playQuestion(lc, q, { duration_sec: 60 });
+    // s1 answers A for G1, s2 answers B for G2; s4 has no group and cannot answer.
+    expect((await answer(s(1), q, { options: [opt(q, 'A')] })).status).toBe(200);
+    expect((await answer(s(2), q, { options: [opt(q, 'B')] })).status).toBe(200);
+    const draw = (body: Record<string, unknown>) => call('POST', `/courses/${lc.cid}/draws`, { body, headers: lc.staffHeaders });
+    const ids = async (body: Record<string, unknown>) => {
+      const res = await draw({ count: 10, activity_id: q.id, ...body });
+      const out = await res.json<{ users: { user_id: string }[] }>();
+      return out.users.map((u) => u.user_id).sort();
+    };
+
+    const liveA = await ids({ scope: 'option', option_id: opt(q, 'A') });
+    expect(liveA).toEqual([s(0).id, s(1).id].sort());
+    expect(await ids({ scope: 'answered' })).toEqual([s(0).id, s(1).id, s(2).id, s(3).id].sort());
+
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    await drainAlarms(lc.stub);
+    expect((await d1Activity(q.id))?.status).toBe('closed');
+    expect(await ids({ scope: 'option', option_id: opt(q, 'B') })).toEqual([s(2).id, s(3).id].sort());
+    expect(await ids({ scope: 'answered' })).toEqual([s(0).id, s(1).id, s(2).id, s(3).id].sort());
+    expect(g1.id).not.toBe(g2.id);
+  });
+});

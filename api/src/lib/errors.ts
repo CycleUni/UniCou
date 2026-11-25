@@ -71,6 +71,7 @@ export const ERROR_CODES = {
   'live.errSettling': 409,
   'live.errNotEditable': 409,
   'live.errNotOpenable': 409,
+  'live.errNotSchedulable': 409,
   'live.errClosed': 409,
   'live.errTimeUp': 409,
   'live.errAlreadyAnswered': 409,

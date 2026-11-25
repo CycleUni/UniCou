@@ -20,6 +20,7 @@ import {
   liveActivityBody,
   openActivityBody,
   responsesQuery,
+  scheduleActivityBody,
   updateActivityBody,
 } from '../schemas/activities';
 import { params, uuid } from '../schemas/common';
@@ -41,6 +42,7 @@ import {
   patchLive,
   submitAnswer,
 } from '../services/activities/live';
+import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/v11';
 import { activityCourseId } from '../services/courses/membership';
 import { requestMeta } from './helpers';
@@ -154,6 +156,26 @@ export const activityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities-live', '60/min'),
     validate('json', openActivityBody, { optional: true }),
     async (c) => c.json(await openActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  // T-LIVE-14: scheduled play (ready ⇄ scheduled).
+  .put(
+    '/:aid/schedule',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('activities-live', '60/min'),
+    validate('json', scheduleActivityBody),
+    async (c) => c.json(await scheduleActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  .delete(
+    '/:aid/schedule',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities-live', '60/min'),
+    noBody(),
+    async (c) => c.json(await unscheduleActivity(c.env, c.req.valid('param').aid)),
   )
   .post(
     '/:aid/close',

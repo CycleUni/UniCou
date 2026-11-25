@@ -143,12 +143,23 @@ export type UpdateActivityInput = z.output<typeof updateActivityBody>;
 
 export const listActivitiesQuery = pageQuery.extend({
   folder: uuid.optional(),
-  status: z.enum(['draft', 'ready', 'open', 'closing', 'flushing', 'flush_failed', 'closed']).optional(),
+  status: z.enum(['draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed']).optional(),
 });
 
 export const openActivityBody = z.object({
   duration_sec: definition.duration_sec,
   allow_revise: z.boolean().optional(),
+});
+
+/** T-LIVE-14: epoch milliseconds, like every other timestamp in the API. */
+export const scheduleActivityBody = z.object({
+  open_at: z.number('live.validation.openAtPast').int('live.validation.openAtPast').positive('live.validation.openAtPast'),
+  close_at: z
+    .number('live.validation.closeAtRange')
+    .int('live.validation.closeAtRange')
+    .positive('live.validation.closeAtRange')
+    .nullable()
+    .optional(),
 });
 
 export const liveActivityBody = z

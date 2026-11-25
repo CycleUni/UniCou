@@ -42,6 +42,9 @@ export interface ActivityRow {
   revealed: number;
   show_names: number;
   duration_sec: number | null;
+  /** T-LIVE-14: set while `scheduled`. */
+  scheduled_open_at?: number | null;
+  scheduled_close_at?: number | null;
   opened_at: number | null;
   ends_at: number | null;
   closed_at: number | null;
@@ -156,7 +159,14 @@ export function toActivityJson(
     allow_revise: r.allow_revise === 1,
     revealed: r.revealed === 1,
     ...(view === 'staff'
-      ? { show_names: r.show_names === 1, rev: r.rev, response_count: r.response_count, close_reason: r.close_reason }
+      ? {
+          show_names: r.show_names === 1,
+          rev: r.rev,
+          response_count: r.response_count,
+          close_reason: r.close_reason,
+          scheduled_open_at: r.scheduled_open_at ?? null,
+          scheduled_close_at: r.scheduled_close_at ?? null,
+        }
       : {}),
     duration_sec: r.duration_sec,
     opened_at: r.opened_at,
@@ -436,7 +446,9 @@ export async function listActivities(
       closed_at: r.closed_at,
       run_no: r.run_no,
       created_at: r.created_at,
-      ...(view.staff ? { response_count: r.response_count, rev: r.rev } : {}),
+      ...(view.staff
+        ? { response_count: r.response_count, rev: r.rev, scheduled_open_at: r.scheduled_open_at, scheduled_close_at: r.scheduled_close_at }
+        : {}),
     }),
   );
 }
