@@ -66,7 +66,6 @@ export interface Env {
 }
 
 export interface AppVariables {
-  requestId: string;
   /** Set by the auth middleware (M1-B01) once a user is authenticated. */
   userId?: string;
   auth?: AuthContext;

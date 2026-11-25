@@ -11,7 +11,7 @@ import { loadMe, type UserRow } from '../services/accounts/users';
 export function requestMeta(c: Context<AppEnv>): RequestMeta {
   const ua = c.req.header('User-Agent');
   const ip = c.req.header('CF-Connecting-IP');
-  return { requestId: c.get('requestId'), ...(ip !== undefined ? { ip } : {}), ...(ua !== undefined ? { ua } : {}) };
+  return { ...(ip !== undefined ? { ip } : {}), ...(ua !== undefined ? { ua } : {}) };
 }
 
 /** Origin header ∈ API_ORIGIN ∪ APP_ORIGINS. */

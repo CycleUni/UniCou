@@ -16,12 +16,11 @@ export interface AuditEntry {
   details?: Record<string, unknown>;
   ip?: string;
   ua?: string;
-  requestId?: string;
 }
 
 export function auditStmt(env: Env, e: AuditEntry): D1PreparedStatement {
   return env.DB.prepare(
-    `INSERT INTO audit_events (id, actor_id, course_id, action, target_type, target_id, details_json, ip, ua, request_id, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO audit_events (id, actor_id, course_id, action, target_type, target_id, details_json, ip, ua, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   ).bind(
     uuidv7(),
     e.actorId,
@@ -32,7 +31,6 @@ export function auditStmt(env: Env, e: AuditEntry): D1PreparedStatement {
     e.details ? JSON.stringify(e.details) : null,
     e.ip ?? null,
     e.ua?.slice(0, 200) ?? null,
-    e.requestId ?? null,
     now(),
   );
 }
@@ -45,5 +43,4 @@ export async function audit(env: Env, e: AuditEntry): Promise<void> {
 export interface RequestMeta {
   ip?: string;
   ua?: string;
-  requestId?: string;
 }

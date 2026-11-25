@@ -18,8 +18,8 @@ export const CORS_ALLOW_METHODS = 'GET, POST, PUT, PATCH, DELETE';
  * `Authorization` is allowed in both modes: cookie-mode web still sends `Authorization: Upload <token>` on
  * the upload PUT (SDD §13.1). Allowing the header grants nothing by itself — the token is the credential.
  */
-export const CORS_ALLOW_HEADERS = ['Content-Type', 'Idempotency-Key', 'X-Request-Id', 'Authorization'] as const;
-export const CORS_EXPOSE_HEADERS = 'X-Request-Id, Retry-After, X-Cache-Version, Idempotent-Replayed';
+export const CORS_ALLOW_HEADERS = ['Content-Type', 'Idempotency-Key', 'Authorization'] as const;
+export const CORS_EXPOSE_HEADERS = 'Retry-After, X-Cache-Version, Idempotent-Replayed';
 
 function appendVary(headers: Headers, value: string): void {
   const current = headers.get('Vary');

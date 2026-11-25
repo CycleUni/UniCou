@@ -1,5 +1,5 @@
 /**
- * Per-request structured log line + Analytics Engine point (SDD §19). Runs right after requestId,
+ * Per-request structured log line + Analytics Engine point (SDD §19). Runs first,
  * so throttled and rejected requests are measured too. Metrics are written after the response.
  */
 import type { MiddlewareHandler } from 'hono';
@@ -17,7 +17,6 @@ export const observe = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const route = status === 404 && c.get('errorCode') === 'common.errNotFound' ? '(unmatched)' : routePath(c);
   const code = c.get('errorCode');
   log(status >= 500 ? 'error' : 'info', {
-    request_id: c.get('requestId'),
     route,
     method: c.req.method,
     status,

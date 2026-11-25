@@ -74,9 +74,7 @@ export const invalidates =
       try {
         last = await bumpVersion(c.env, ns);
       } catch (e) {
-        console.error(
-          JSON.stringify({ level: 'error', msg: 'kv version bump failed', ns, request_id: c.get('requestId'), err: String(e) }),
-        );
+        console.error(JSON.stringify({ level: 'error', msg: 'kv version bump failed', ns, err: String(e) }));
       }
     }
     if (last !== '') c.res.headers.set(CACHE_VERSION_HEADER, last);

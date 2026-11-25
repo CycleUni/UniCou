@@ -5,7 +5,6 @@ import { app } from '../../src/app';
 import type { AppEnv, Env } from '../../src/env';
 import { errorHandler } from '../../src/middleware/error';
 import { outcomeLimit, platformRateLimit, rateLimit } from '../../src/middleware/rateLimit';
-import { requestId } from '../../src/middleware/requestId';
 import { testEnv } from '../helpers/app';
 
 type Call = { binding: string; key: string };
@@ -89,7 +88,6 @@ describe('apiThrottle (第 1 層)', () => {
 
 function harness(setUser?: string) {
   const h = new Hono<AppEnv>();
-  h.use('*', requestId());
   if (setUser !== undefined) {
     h.use('*', async (c, next) => {
       c.set('userId', setUser);

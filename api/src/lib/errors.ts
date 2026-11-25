@@ -1,5 +1,5 @@
 /**
- * Error model (SDD §9.1, §7 #17). Response body: { error: { code, request_id, ...extra } }.
+ * Error model (SDD §9.1, §7 #17). Response body: { error: { code, ...extra } }.
  * Codes follow `<domain>.err<Name>`; the frontend maps them to `err_<domain>_err<Name>` l10n keys.
  * Every code thrown anywhere must be listed in ERROR_CODES (exported for the client by M0-B09).
  */

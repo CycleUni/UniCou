@@ -5,7 +5,6 @@ import type { AppEnv } from '../../src/env';
 import { parseOriginConfig } from '../../src/lib/origins';
 import { errorHandler } from '../../src/middleware/error';
 import { judgeOrigin, sameOriginGuard } from '../../src/middleware/origin';
-import { requestId } from '../../src/middleware/requestId';
 import { testEnv } from '../helpers/app';
 
 const API = 'https://unicou-api.acct.workers.dev';
@@ -105,7 +104,6 @@ describe('judgeOrigin (SDD §6.2 #4, §6.8.1)', () => {
 
 describe('sameOriginGuard middleware', () => {
   const h = new Hono<AppEnv>();
-  h.use('*', requestId());
   h.use('*', sameOriginGuard());
   h.post('/w', (c) => c.json({ ok: true }));
   h.onError(errorHandler);

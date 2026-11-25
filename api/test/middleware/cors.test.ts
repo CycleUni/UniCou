@@ -21,10 +21,11 @@ describe('CORS preflight (SDD §6.8.2)', () => {
     expect(h.get('Access-Control-Allow-Credentials')).toBe('true');
     expect(h.get('Access-Control-Allow-Methods')).toBe('GET, POST, PUT, PATCH, DELETE');
     // Authorization too: the upload PUT carries `Authorization: Upload <token>` even in cookie mode.
-    expect(h.get('Access-Control-Allow-Headers')).toBe('Content-Type, Idempotency-Key, X-Request-Id, Authorization');
+    expect(h.get('Access-Control-Allow-Headers')).toBe('Content-Type, Idempotency-Key, Authorization');
     expect(h.get('Access-Control-Max-Age')).toBe('600');
     expect(h.get('Vary')).toContain('Origin');
-    expect(h.get('X-Request-Id')).not.toBeNull();
+    // No request-id header: error monitoring is external (Sentry), nothing is correlated per request.
+    expect(h.get('X-Request-Id')).toBeNull();
   });
 
   it('bearer mode allows Authorization and omits credentials', async () => {
@@ -57,7 +58,7 @@ describe('CORS on actual responses', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(APP);
     expect(res.headers.get('Access-Control-Allow-Credentials')).toBe('true');
-    expect(res.headers.get('Access-Control-Expose-Headers')).toBe('X-Request-Id, Retry-After, X-Cache-Version, Idempotent-Replayed');
+    expect(res.headers.get('Access-Control-Expose-Headers')).toBe('Retry-After, X-Cache-Version, Idempotent-Replayed');
     expect(res.headers.get('Vary')).toContain('Origin');
   });
 

@@ -26,9 +26,8 @@ export function sentryOptions(env: Env): Sentry.CloudflareOptions {
 }
 
 /** Report an error with request context. Safe to call when Sentry is disabled. */
-export function captureError(err: unknown, ctx: { requestId?: string; userId?: string; route?: string }): void {
+export function captureError(err: unknown, ctx: { userId?: string; route?: string }): void {
   Sentry.withScope((scope) => {
-    if (ctx.requestId) scope.setTag('request_id', ctx.requestId);
     if (ctx.route) scope.setTag('route', ctx.route);
     if (ctx.userId) scope.setUser({ id: ctx.userId });
     Sentry.captureException(err);

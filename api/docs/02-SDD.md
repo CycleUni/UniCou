@@ -293,7 +293,6 @@ UniCou/
 │  ├─ app.ts               # Hono app、全域中介層、路由掛載
 │  ├─ env.ts               # Env / AppEnv 型別
 │  ├─ middleware/
-│  │  ├─ requestId.ts      # 新增
 │  │  ├─ secureHeaders.ts  # 新增
 │  │  ├─ cors.ts           # APP_ORIGINS 白名單 CORS；空白名單＝完全關閉（新增，6.8）
 │  │  ├─ origin.ts         # sameOriginGuard（改寫：接受白名單 origin）
@@ -343,11 +342,11 @@ UniCou/
 ### 5.3 全域中介層順序
 
 ```
-requestId → secureHeaders → cors → apiThrottle → sameOriginGuard → (route) auth → courseRole → platformRateLimit → idempotency → handler
+observe → secureHeaders → cors → apiThrottle → sameOriginGuard → (route) auth → courseRole → platformRateLimit → idempotency → handler
 onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* 標頭，前端才讀得到 error code
 ```
 
-- `requestId` 最前，確保限流與錯誤回應也帶 `X-Request-Id`。
+- 不產生、不儲存每請求編號（`X-Request-Id`／`request_id`）：錯誤監測交給外部服務（Sentry），暫不做使用者自行回報的機制。`observe` 最前，確保限流與錯誤回應也被記錄與量測。
 - `cors` 在 `apiThrottle` 之前：預檢 `OPTIONS` 不帶 cookie、不碰 D1，直接由 cors 回應（白名單外或白名單為空 → 404，不帶任何 `Access-Control-*`）。
 - `apiThrottle` 在 `sameOriginGuard` 之前（承襲 UniBooks 順序），被擋的請求不碰 D1。
 - 路由只掛在 `/api/*`；其他路徑一律 404（W 階段的 workers.dev 主機也只服務 `/api/*`）。
@@ -480,8 +479,8 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 - `APP_ORIGINS` 為空 → middleware 完全不輸出任何 `Access-Control-*`，`OPTIONS` 一律 404。
 - 請求 `Origin` 與白名單逐字比對（scheme＋host＋port，大小寫正規化後比對；不做後綴或萬用字元比對）。不在白名單 → 不加 CORS 標頭（瀏覽器自然擋下讀取），預檢回 404。
 - 命中時：`Access-Control-Allow-Origin: <該 origin>`（絕不回 `*`）、`Vary: Origin`、cookie 模式另加 `Access-Control-Allow-Credentials: true`。
-- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers: Content-Type, Idempotency-Key, X-Request-Id, Authorization`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
-- `Access-Control-Expose-Headers: X-Request-Id, Retry-After, X-Cache-Version, Idempotent-Replayed`（前端需讀 request_id 與 429 等待時間）。
+- 預檢：`Access-Control-Allow-Methods: GET, POST, PUT, PATCH, DELETE`；`Allow-Headers: Content-Type, Idempotency-Key, Authorization`（cookie 模式也需要 `Authorization`：上傳 PUT 以 `Authorization: Upload <token>` 帶上傳 token，見 13.1；允許此標頭本身不授予任何權限）；`Max-Age: CORS_MAX_AGE`（600 秒）。
+- `Access-Control-Expose-Headers: Retry-After, X-Cache-Version, Idempotent-Replayed`（前端需讀 429 等待時間）。
 - 錯誤回應（含 401、429、5xx）同樣加 CORS 標頭，否則前端只看到 network error。
 - CORS 只決定「瀏覽器能否讀回應」，不是 CSRF 防線；寫入仍由 sameOriginGuard 檢查 Origin（6.2 第 4 點）。
 
@@ -522,7 +521,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝`API_ORIGIN` ∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只在 bearer 後備模式且以 Bearer 認證時放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
 | 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 同；原生 App 以 WebView 元件取得 token（A-09） | 承襲＋改寫 |
 | 16 | readCapped + 驗證 | 串流讀 body，64KB 上限；部分路由手寫驗證 | 同；**全部路由**用 zod（body、query、path、header），issue message 即 i18n key；交卷 body 上限另設 256KB | 改寫 |
-| 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同；另附 `request_id`，前端錯誤畫面可顯示給使用者回報 | 承襲＋新增 |
+| 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同（不附 request_id；錯誤追蹤交給 Sentry） | 承襲 |
 | 18 | SQL injection | drizzle 參數化、frag、`json_each` 繞 100 參數 | 同 | 承襲 |
 | 19 | 兩段式 R2 上傳 + sniff | token 綁 user/content_type/max_bytes；魔術位元組；`If-None-Match: *` | 同；sniff 擴充 webp、heic（D-15）、pdf、mp3/wav（v2 音檔）；作業檔（任意格式）不 sniff 型別但強制 `Content-Disposition: attachment` | 改寫 |
 | 20 | 私有檔案讀取 | private bucket、`no-store`、`nosniff`、CSP sandbox | 全部檔案私有；下載前檢查課程成員資格；回應加 `nosniff`、`CSP: sandbox`；圖片以短效 `download` token 讓 `<img>` 可直接載入 | 改寫 |
@@ -533,11 +532,11 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 25 | Queue 去重 | 至少一次投遞 → dedupe 表 | 同（`queue_dedupe`）；寄信成功後才記錄（承襲 UniBooks `email_sent` 的順序） | 承襲 |
 | 26 | cron 互斥 | `runAlone`（OrderLock DO） | 改用 `JobLock` DO，同語意 | 承襲 |
 | 27 | DO WebSocket 安全 | 每連線 20 則／10 秒；4001 過期、4003 停用；Worker 只轉可信值 | 同；改用 DO RPC 傳遞已驗證的身分（不靠 header）；upgrade 的 Origin 以 CORS 同一份白名單檢查；新增 4009 被取代、4010 課程結束 | 承襲＋改寫 |
-| 28 | Sentry | `@sentry/cloudflare` | 同；附 request_id、不送 PII（只送 user id） | 承襲 |
+| 28 | Sentry | `@sentry/cloudflare` | 同；不送 PII（只送 user id 與 route） | 承襲 |
 | 29 | 整合測試 | vitest-pool-workers、applyD1Migrations | 同 | 承襲 |
 | 30 | CI 閘門 | typecheck、format:check、test、deploy --dry-run | 同，加 `lint` 與錯誤碼同步檢查 | 承襲＋新增 |
 | 31 | secureHeaders | 無（Worker 層） | Hono `secureHeaders`：HSTS、`X-Content-Type-Options`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy`（只開 `geolocation=(self)`、`camera=(self)`）、`X-Frame-Options: DENY`（API Worker 回應）；`Cross-Origin-Resource-Policy` 設 `same-site`（Hono 預設 `same-origin` 會讓 W 階段 App 以 `<img>` 載入 API 主機的 `/api/v1/files/*` 失敗；bearer 後備模式為 cross-site，`/files/*` 改 `cross-origin`，檔案仍由短效 download token 保護）；Web 文件的 CSP 與 Permissions-Policy 由 App Worker 的 `_headers` 提供（7.1） | 新增 |
-| 32 | Request ID | 無 | 接受用戶端 `X-Request-Id`（UUID 格式才接受，否則重產），回應與日誌、Sentry、錯誤 body 皆帶 | 新增 |
+| 32 | Request ID | 無 | 取消：不產生、不儲存每請求編號（避免每筆都存 ID 佔空間）；錯誤監測交給外部服務（Sentry），暫不做使用者自行回報機制 | 取消 |
 | 33 | Idempotency-Key | 無 | 送出答案、交卷、簽到、互評必填；DO 內以 `(user_id, key)` 存 24 小時；同 key 不同 body → 422 `common.errIdempotencyMismatch` | 新增（技術需求） |
 | 34 | Cursor 分頁 | `page/page_size` | 高頻清單（名單、作答、點名紀錄、稽核）一律 cursor | 新增 |
 | 35 | ESLint | 無 | typescript-eslint strict；禁止 `any`、禁止 routes import db | 新增 |
@@ -919,7 +918,7 @@ erDiagram
 
 **device_tokens**（v1.1 C-FBK-01）：`token PK`、`user_id`、`platform CHECK IN ('ios','android')`、`app_version`、`updated_at`。索引：`ix_dt_user (user_id)`。FCM 回 `UNREGISTERED` 時刪除。
 
-**audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`request_id`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
+**audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
 
 **queue_dedupe**：`key PK`、`created_at`；cron 清除超過 7 天的列。
 
@@ -956,8 +955,8 @@ erDiagram
 - 欄位 snake_case；路徑參數一律 UUID（zod 驗證，不符回 404 `common.errNotFound`）。
 - 單筆回傳物件本身；清單回 `{ "results": [...], "next_cursor": "<opaque>|null" }`（cursor 分頁，新增）。少量固定清單（選項、資料夾）不分頁，回 `{ "results": [...] }`。
 - cursor 為 base64url(JSON `{k: 排序鍵, id}`)，zod 驗證格式；`limit` 預設 20、上限 100。
-- 錯誤：`{ "error": { "code": "<domain>.err<Name>", "request_id": "...", ...extra } }`；驗證錯誤 `common.errValidation` + `fields: {name: i18nKey}`；429 另附 `wait` 與 `Retry-After`。
-- 寫入回應帶 `X-Cache-Version`（承襲）；所有回應帶 `X-Request-Id`。
+- 錯誤：`{ "error": { "code": "<domain>.err<Name>", ...extra } }`；驗證錯誤 `common.errValidation` + `fields: {name: i18nKey}`；429 另附 `wait` 與 `Retry-After`。
+- 寫入回應帶 `X-Cache-Version`（承襲）。
 - `Idempotency-Key`：UUID。標「必填」的端點缺少時回 400 `common.errIdempotencyRequired`。重送同 key 回第一次的回應（含狀態碼），並加 `Idempotent-Replayed: true`。
 
 **角色記號**：`pub` 未登入可用；`auth` 任何登入者；`T` 全域 teacher；`O` 課程 owner；`S` 課程 staff（owner＋ta）；`M` 課程學生；`A` admin。
@@ -1153,16 +1152,16 @@ erDiagram
 { "response_id": "0193...", "rev": 1, "accepted_at": 1763540000123, "ends_at": 1763540060000, "revise_allowed": true }
 
 // 409 已作答且未開放修改
-{ "error": { "code": "live.errAlreadyAnswered", "request_id": "..." } }
+{ "error": { "code": "live.errAlreadyAnswered" } }
 // 409 已關閉
-{ "error": { "code": "live.errClosed", "request_id": "..." } }
+{ "error": { "code": "live.errClosed" } }
 ```
 
 ```jsonc
 // POST /api/v1/courses/{cid}/attendance（GPS，半徑逐張設定，D-03）
 { "mode": "gps", "on_time_min": 3, "late_min": 5, "record_late": 1, "code_required": 0, "radius_m": 150 }
 // 422 半徑超出 50～500
-{ "error": { "code": "common.errValidation", "request_id": "...", "fields": { "radius_m": "attendance.errRadiusRange" } } }
+{ "error": { "code": "common.errValidation", "fields": { "radius_m": "attendance.errRadiusRange" } } }
 
 // POST /api/v1/activities/{aid}/close
 // 200（停止收件；結算在背景完成，完成時推送 activity.settled）
@@ -1892,7 +1891,7 @@ sequenceDiagram
 - **去重**：至少一次投遞 → consumer 先查 `queue_dedupe`（key＝`dedupe_key`，無則 message id）；已存在 → ack 不寄。寄送**成功後**才 `INSERT OR IGNORE` 記錄（承襲 UniBooks `email_sent` 順序：寧可極少數重複，也不在寄送失敗時把訊息標成已寄）。dedupe 讀寫失敗只記警告，不阻擋寄送。
 - **重試分類**（承襲）：逾時（`EMAIL_SEND_TIMEOUT` 10 秒）、5xx、`401/403`（金鑰設定錯誤，修好後可成功）、`408`、`429` → `message.retry()`（退避，`max_retries` 5 後進 DLQ）；其他 4xx（例如無效地址）為**永久失敗** → 直接 ack，寫 `audit_events`（`mail.rejected`，只記 user id 與狀態碼）並在教師端「啟用信狀態」顯示失敗。
 - 收件者不存在、已停權或已啟用（啟用信）→ ack 不寄。
-- **日誌**：只記 template、user id、HTTP 狀態碼與 request id；**絕不記錄** email 地址、信件內容、連結或 token；供應商的錯誤 body 可能回顯地址，一律不記。金鑰未設定（local）→ 只記「未設定，未寄出」。
+- **日誌**：只記 template、user id與 HTTP 狀態碼；**絕不記錄** email 地址、信件內容、連結或 token；供應商的錯誤 body 可能回顯地址，一律不記。金鑰未設定（local）→ 只記「未設定，未寄出」。
 - 匯入 500 人時，producer 以 `sendBatch`（每批 ≤ 100 則）入列；consumer `max_batch_size` 25，逐則呼叫 API（Mailjet 單次可帶多則，但逐則才能精確分類重試與去重）。
 
 ### 14.2 推播（`PUSH_QUEUE` → FCM HTTP v1，v1.1 C-FBK-01）
@@ -2045,11 +2044,10 @@ UniCou-App/
 
 ```
 dio
- ├─ RequestIdInterceptor     每請求產生 UUIDv7 → X-Request-Id
  ├─ IdempotencyInterceptor   對標記 idempotent 的請求附 Idempotency-Key（由呼叫端產生並在重試時沿用）
  ├─ AuthInterceptor          native／web_bearer：附 Bearer；web cookie 模式：不附，Web adapter 設 withCredentials=true（跨 origin 時 cookie 才會送出）
  ├─ RefreshInterceptor       401 auth.errTokenExpired → 單飛（single-flight）refresh → 重送原請求一次
- └─ ErrorInterceptor         DioException → AppError(code, requestId, retryAfter)
+ └─ ErrorInterceptor         DioException → AppError(code, retryAfter)
 ```
 
 - `TokenStore` 介面兩種實作，以條件 import 切換：
@@ -2057,7 +2055,7 @@ dio
   - `MemoryTokenStore`（bearer 後備，6.8.4）：access 與 refresh 只在記憶體，頁面重新整理即清空並導向登入。
   - `NativeTokenStore`：access 只放記憶體；refresh 存 `flutter_secure_storage`（iOS `first_unlock_this_device`、Android `encryptedSharedPreferences`）；另存 `device_id`。
 - 登入 body 帶 `client: kIsWeb ? (webAuthMode == bearer ? "web_bearer" : "web") : "native"`；`webAuthMode` 由 `/api/v1/config` 取得（後端 `WEB_AUTH_MODE`）。
-- `API_BASE` 與目前頁面不同 origin 時，dio 走 CORS；所有自訂標頭（`Idempotency-Key`、`X-Request-Id`）都已在後端預檢允許清單內（6.8.2）。
+- `API_BASE` 與目前頁面不同 origin 時，dio 走 CORS；所有自訂標頭（`Idempotency-Key`）都已在後端預檢允許清單內（6.8.2）。
 - refresh 單飛：同時多個 401 只發一次 refresh，其餘等待結果；refresh 失敗（`auth.errSessionRevoked`）→ 清除 token、導回登入並顯示「已在其他裝置登出或工作階段失效」。
 - 原生 App 啟動：有 refresh → 先 refresh 再進首頁；Web 啟動：同源且無 `uc_session` → 直接顯示登入；其餘情況 `GET /me`（401 → 登入）。
 - 原生 App 不設 cookie jar，避免與 Bearer 混用（後端也會在有 Bearer 時忽略 cookie）。
@@ -2082,7 +2080,7 @@ dio
 ### 16.9 i18n 與錯誤碼翻譯
 
 - `flutter gen-l10n`，主語系 `zh_TW`，v1.1 加 `en`（C-AUTH-05）。
-- 後端錯誤碼 `attendance.errClosed` → ARB key `err_attendance_errClosed`（`.` 轉 `_`，前綴 `err_`），由 `ErrorCodeMapper` 查表；未知碼顯示通用訊息並附 request_id。
+- 後端錯誤碼 `attendance.errClosed` → ARB key `err_attendance_errClosed`（`.` 轉 `_`，前綴 `err_`），由 `ErrorCodeMapper` 查表；未知碼顯示通用訊息。
 - 後端 `scripts/export-error-codes.ts` 產生 `error-codes.json`（隨 `/error-codes` 提供，也作為 CI artifact）；前端 CI 的 `tool/check_error_codes.dart` 比對 ARB，缺任何一個翻譯即失敗。
 - zod issue message 也是 i18n key，`fields` 內的值同樣映射到表單欄位錯誤。
 
@@ -2092,7 +2090,7 @@ dio
 |---|---|---|---|---|
 | 登入（C-AUTH-01） | 按鈕轉圈、表單停用 | — | 欄位錯誤；`auth.errInvalidCredentials`；429 倒數；Turnstile 失敗重試 | 依角色導向課程列表 |
 | 啟用帳號（D-13） | 驗證連結中骨架 | — | 連結過期 → 「重寄啟用信」按鈕 | 設定密碼後自動登入 |
-| 課程列表（S-CRS-02） | 卡片骨架 3 張 | 學生：「輸入加課碼加入課程」；教師：「建立第一門課」 | 重試按鈕＋request_id | 卡片／expanded 以上為表格 |
+| 課程列表（S-CRS-02） | 卡片骨架 3 張 | 學生：「輸入加課碼加入課程」；教師：「建立第一門課」 | 重試按鈕 | 卡片／expanded 以上為表格 |
 | 加入課程（S-CRS-01） | 送出中 | — | 碼錯誤、已停用、失敗過多（429） | 進入課程首頁 |
 | 名單（T-ROS-03） | 表格骨架 | 「匯入名單」「單筆加入」兩個入口 | 重試 | 依編號排序、可搜尋、cursor 無限捲動 |
 | 名單匯入（T-ROS-02） | 解析中進度 | 檔案無資料列 | 逐列錯誤標示（格式、重複學號） | 預覽摘要（新建／既有／錯誤）→ 確認 → 完成數 |
@@ -2112,7 +2110,7 @@ dio
 | 作業（T-HW-01、S-HW-01） | 清單骨架 | 「尚無作業」 | 檔案過大、逾期、上傳中斷 | 學生：已繳時間與檔名、可重傳；教師：繳交清單 |
 | 設定（C-AUTH-02、S-AUTH-02） | — | — | 舊密碼錯誤、近期登入要求 → 重新登入 | 儲存提示 |
 
-共用元件：`AsyncView<T>(value, data:, empty:, error:)` 統一四態；`ErrorView` 顯示翻譯後訊息、重試按鈕、可複製的 request_id。
+共用元件：`AsyncView<T>(value, data:, empty:, error:)` 統一四態；`ErrorView` 顯示翻譯後訊息、重試按鈕。
 
 ---
 
@@ -2241,15 +2239,15 @@ job build-mobile (tag):
 
 | 面向 | 做法 |
 |---|---|
-| Request ID | 每請求 `X-Request-Id`（第 7 章 #32）；寫入日誌、Sentry tag、錯誤 body、audit、DO RPC 參數 |
-| 結構化日誌 | 單行 JSON：`{ts, level, request_id, route, method, status, ms, user_id?, course_id?, code?}`；不記 body、token、座標、email |
+| Request ID | 不做：不產生、不儲存每請求編號；錯誤監測交給外部服務（Sentry） |
+| 結構化日誌 | 單行 JSON：`{ts, level, route, method, status, ms, user_id?, course_id?, code?}`；不記 body、token、座標、email |
 | Workers Logs / Traces | `observability.enabled`；head sampling：production 10%、staging 100%；錯誤 100% |
 | Analytics Engine `API_METRICS` | 每請求一點：blobs=[route, method, status_class, error_code]、doubles=[ms, d1_queries]、index=route |
 | Analytics Engine `LIVE_METRICS` | 每個轉存回合：rows、ms、attempts；每次結算：觸發種類、封存到 `closed` 的時間、是否進入 `flush_failed`；每分鐘：連線數（staff／student）、送出數、拒絕數（依 code） |
 | Sentry | 未處理例外、`flush_failed`、`live.flushMismatch`、`live.orphanUnit`、`live.statusLag`、Queue DLQ；`environment`、`release`（git sha） |
 | 健康檢查 | `/api/v1/health`：D1 `SELECT 1`、KV 讀、版本 |
 | 告警（建議） | 5xx 比例 > 1%（5 分鐘）；任何單位進入 `flush_failed`（`LIVE_FLUSH_FAILED_AFTER`）；sweeper 連續 3 次看到同一單位卡住；DLQ 有訊息；送出 p95 > 800 ms；登入失敗率突增；CORS 拒絕數突增 |
-| 前端 | 錯誤畫面顯示 request_id；原生 App 以 Sentry Flutter SDK 回報崩潰（不含 PII） |
+| 前端 | 錯誤畫面只顯示翻譯後的訊息（暫不做使用者自行回報機制）；原生 App 以 Sentry Flutter SDK 回報崩潰（不含 PII） |
 | 每日一致性檢查（cron） | 抽查 `closed` 活動的 D1 實際筆數＝`response_count`；開放超過 `LIVE_HARD_CAP` 仍未結算的單位（sweeper 應已處理，出現即告警）；`pending` 孤兒檔案；結果寫 Sentry breadcrumb 與 AE |
 
 ---

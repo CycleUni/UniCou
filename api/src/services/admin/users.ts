@@ -173,7 +173,6 @@ interface AuditRow {
   target_type: string | null;
   target_id: string | null;
   details_json: string | null;
-  request_id: string | null;
   created_at: number;
 }
 
@@ -212,7 +211,6 @@ export async function listAudit(
       target_type: r.target_type,
       target_id: r.target_id,
       details: r.details_json === null ? null : (JSON.parse(r.details_json) as unknown),
-      request_id: r.request_id,
       created_at: r.created_at,
     }),
   );

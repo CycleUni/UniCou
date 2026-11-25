@@ -40,7 +40,7 @@ export function uuidv7(ms: number = now()): string {
   return out;
 }
 
-/** Any RFC 9562 UUID (versions 1–8), lowercase or uppercase. Used for path params and X-Request-Id. */
+/** Any RFC 9562 UUID (versions 1–8), lowercase or uppercase. Used for path params. */
 export const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
 export function isUuid(value: string): boolean {

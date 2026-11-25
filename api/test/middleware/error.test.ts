@@ -4,14 +4,12 @@ import { app } from '../../src/app';
 import type { AppEnv } from '../../src/env';
 import { AppError } from '../../src/lib/errors';
 import { errorHandler, notFound } from '../../src/middleware/error';
-import { requestId } from '../../src/middleware/requestId';
 import { API, testEnv } from '../helpers/app';
 
-type ErrBody = { error: { code: string; request_id: string; stack?: string; [k: string]: unknown } };
+type ErrBody = { error: { code: string; stack?: string; [k: string]: unknown } };
 
 function harness() {
   const h = new Hono<AppEnv>();
-  h.use('*', requestId());
   h.get('/app-error', () => {
     throw new AppError('common.errThrottled', { extra: { wait: 12 }, headers: { 'Retry-After': '12' } });
   });
@@ -24,14 +22,15 @@ function harness() {
 }
 
 describe('errorHandler / notFound (SDD §9.1)', () => {
-  it('serialises AppError with code, request_id, extra and headers', async () => {
+  it('serialises AppError with code, extra and headers (no request id)', async () => {
     const res = await harness().request('/app-error', {}, testEnv());
     expect(res.status).toBe(429);
     expect(res.headers.get('Retry-After')).toBe('12');
     const body = await res.json<ErrBody>();
     expect(body.error.code).toBe('common.errThrottled');
     expect(body.error.wait).toBe(12);
-    expect(body.error.request_id).toBe(res.headers.get('X-Request-Id'));
+    expect(body.error).not.toHaveProperty('request_id');
+    expect(res.headers.get('X-Request-Id')).toBeNull();
   });
 
   it('maps unknown errors to 500 common.errInternal, stack only outside staging/production', async () => {

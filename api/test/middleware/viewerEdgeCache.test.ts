@@ -8,13 +8,11 @@ import { requireAuth } from '../../src/middleware/auth';
 import { viewerCacheKey, viewerEdgeCache } from '../../src/middleware/cache';
 import { MEMBER, requireCourseRole } from '../../src/middleware/courseRole';
 import { errorHandler } from '../../src/middleware/error';
-import { requestId } from '../../src/middleware/requestId';
 import { testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 let computed = 0;
 const h = new Hono<AppEnv>();
-h.use('*', requestId());
 h.get('/c/:cid/me', requireAuth(), requireCourseRole(MEMBER), viewerEdgeCache(`test-${crypto.randomUUID()}`), (c) => {
   computed++;
   return c.json({ viewer: c.get('userId'), n: computed });

@@ -6,7 +6,6 @@ import { readCapped } from '../../src/lib/body';
 import { AppError } from '../../src/lib/errors';
 import { POLICY } from '../../src/lib/policy';
 import { errorHandler } from '../../src/middleware/error';
-import { requestId } from '../../src/middleware/requestId';
 import { validate } from '../../src/middleware/validate';
 import { testEnv } from '../helpers/app';
 
@@ -18,7 +17,6 @@ const bodySchema = z.object({
 });
 
 const h = new Hono<AppEnv>()
-  .use('*', requestId())
   .post('/json', validate('json', bodySchema), (c) => c.json(c.req.valid('json')))
   .post('/submission', validate('json', z.object({ blob: z.string() }), { limit: 'submission' }), (c) =>
     c.json({ n: c.req.valid('json').blob.length }),

@@ -3,13 +3,11 @@ import { describe, expect, it } from 'vitest';
 import type { AppEnv } from '../../src/env';
 import { errorHandler } from '../../src/middleware/error';
 import { getAuth, optionalAuth, requireAuth, requireGlobalRole, requireRecentSignIn } from '../../src/middleware/auth';
-import { requestId } from '../../src/middleware/requestId';
 import { nowSeconds } from '../../src/lib/time';
 import { testEnv } from '../helpers/app';
 import { accessToken, bearer, createUser } from '../helpers/fixtures';
 
 const h = new Hono<AppEnv>();
-h.use('*', requestId());
 h.get('/who', requireAuth(), (c) => c.json(getAuth(c)));
 h.get('/maybe', optionalAuth(), (c) => c.json({ user: c.get('userId') ?? null }));
 h.get('/teacher', requireAuth(), requireGlobalRole('teacher'), (c) => c.json({ ok: true }));

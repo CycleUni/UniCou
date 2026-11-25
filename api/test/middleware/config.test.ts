@@ -75,7 +75,7 @@ describe('configGuard fails closed', () => {
   ])('503 on %s', async (_name, overrides) => {
     const res = await app.request(`${API}/api/v1/health`, {}, testEnv(overrides));
     expect(res.status).toBe(503);
-    const body = await res.json<{ error: { code: string; request_id: string } }>();
+    const body = await res.json<{ error: { code: string } }>();
     expect(body.error.code).toBe('common.errUnavailable');
     expect(res.headers.get('X-Content-Type-Options')).toBe('nosniff');
   });

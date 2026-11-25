@@ -120,7 +120,6 @@ CREATE TABLE audit_events (
   details_json TEXT,
   ip           TEXT,
   ua           TEXT CHECK (ua IS NULL OR length(ua) <= 200),
-  request_id   TEXT,
   created_at   INTEGER NOT NULL
 );
 

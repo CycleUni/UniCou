@@ -242,7 +242,6 @@ export const auditEvents = sqliteTable('audit_events', {
   detailsJson: text('details_json'),
   ip: text('ip'),
   ua: text('ua'),
-  requestId: text('request_id'),
   createdAt: integer('created_at').notNull(),
 });
 
