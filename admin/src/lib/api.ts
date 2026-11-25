@@ -30,9 +30,6 @@ export class ApiError extends Error {
     super(describe(code, extra));
   }
 
-  get requestId(): string | undefined {
-    return typeof this.extra.request_id === 'string' ? this.extra.request_id : undefined;
-  }
 }
 
 export const loginUrl = (extra = ''): string => `${BASE}/login/${extra}`;

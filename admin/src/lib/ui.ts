@@ -139,9 +139,8 @@ export function pager<T>(load: (cursor: string | undefined) => Promise<{ results
   return { reload: () => run(true) };
 }
 
-/** One-line error text for toasts: the translated message plus the request id (for support), like the app's ErrorBanner. */
+/** One-line error text for toasts: the translated message. */
 export function errText(e: unknown): string {
-  if (e instanceof ApiError) return e.requestId ? `${e.message}（請求編號 ${e.requestId}）` : e.message;
   return e instanceof Error ? e.message : String(e);
 }
 
@@ -170,7 +169,7 @@ export function showOffline(err?: unknown): void {
 }
 
 let bannerTimer: number | undefined;
-/** Form-level error banner (mirrors the app's ErrorBanner): message, live "retry in N s" countdown on 429, request id. */
+/** Form-level error banner (mirrors the app's ErrorBanner): message and a live "retry in N s" countdown on 429. */
 export function showErrorBanner(el: HTMLElement, message: string, err?: unknown): void {
   clearInterval(bannerTimer);
   const api = err instanceof ApiError ? err : undefined;
@@ -178,7 +177,6 @@ export function showErrorBanner(el: HTMLElement, message: string, err?: unknown)
     clear(el);
     el.append(h('div', {}, message));
     if (left > 0) el.append(h('div', {}, `請於 ${left} 秒後再試`));
-    if (api?.requestId) el.append(h('div', { class: 'reqid' }, `請求編號：${api.requestId}`));
   };
   let left = api?.status === 429 ? api.retryAfter : 0;
   render(left);

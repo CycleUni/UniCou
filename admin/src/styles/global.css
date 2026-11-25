@@ -43,7 +43,6 @@ a { color: var(--accent); text-underline-offset: 2px; }
 a:hover { color: var(--accent-ink); }
 h2.section { font-size: 17px; margin: 0 0 16px; }
 h2.section::after { content: ''; display: block; width: 22px; height: 2px; background: var(--accent); margin-top: 4px; }
-.alert .reqid { font-size: 12px; margin-top: 4px; user-select: all; }
 h1, h2, h3 { font-family: var(--serif); font-weight: 700; line-height: 1.35; margin: 0; }
 :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
 .muted { color: var(--muted); }
