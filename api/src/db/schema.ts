@@ -23,6 +23,10 @@ export const users = sqliteTable(
     role: text('role', { enum: ['student', 'ta', 'teacher', 'admin'] })
       .notNull()
       .default('student'),
+    /** Only meaningful for role 'admin' (migration 0020): 'platform' = site owner, 'school' = school staff. */
+    adminScope: text('admin_scope', { enum: ['platform', 'school'] })
+      .notNull()
+      .default('platform'),
     teacherStatus: text('teacher_status', { enum: ['none', 'pending', 'approved'] })
       .notNull()
       .default('none'),

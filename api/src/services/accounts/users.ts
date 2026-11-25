@@ -5,9 +5,12 @@ import { parsePeriods, type Period, readSchoolPeriods, resolvePeriods } from '..
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
+export type AdminScope = 'platform' | 'school';
+
 export interface AuthUser {
   id: string;
   role: GlobalRole;
+  adminScope: AdminScope;
   isActive: boolean;
   isBanned: boolean;
   tokenVersion: number;
@@ -15,16 +18,25 @@ export interface AuthUser {
 
 /** Per-request re-read (SDD §6.6). Soft-deleted users are treated as absent. D1 failure → 503. */
 export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | null> {
-  let row: { id: string; role: GlobalRole; is_active: number; is_banned: number; token_version: number } | null;
+  let row: { id: string; role: GlobalRole; admin_scope: AdminScope; is_active: number; is_banned: number; token_version: number } | null;
   try {
-    row = await env.DB.prepare(`SELECT id, role, is_active, is_banned, token_version FROM users WHERE id = ? AND deleted_at IS NULL`)
+    row = await env.DB.prepare(
+      `SELECT id, role, admin_scope, is_active, is_banned, token_version FROM users WHERE id = ? AND deleted_at IS NULL`,
+    )
       .bind(id)
       .first();
   } catch (e) {
     throw new AppError('common.errUnavailable', { cause: e });
   }
   if (row === null) return null;
-  return { id: row.id, role: row.role, isActive: row.is_active === 1, isBanned: row.is_banned === 1, tokenVersion: row.token_version };
+  return {
+    id: row.id,
+    role: row.role,
+    adminScope: row.admin_scope,
+    isActive: row.is_active === 1,
+    isBanned: row.is_banned === 1,
+    tokenVersion: row.token_version,
+  };
 }
 
 export interface UserRow {
@@ -35,6 +47,7 @@ export interface UserRow {
   display_name: string;
   default_student_no: string | null;
   role: GlobalRole;
+  admin_scope: AdminScope;
   teacher_status: 'none' | 'pending' | 'approved';
   is_active: number;
   is_banned: number;
@@ -90,6 +103,7 @@ export function toMe(u: UserRow, school: Period[] | null) {
     email: u.email,
     display_name: u.display_name,
     role: u.role,
+    admin_scope: u.admin_scope,
     teacher_status: u.teacher_status,
     locale: u.locale,
     default_student_no: u.default_student_no,

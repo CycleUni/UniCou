@@ -341,6 +341,11 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  // admin overview / course views (docs/04-admin.md §4.2); the school-admin split is covered in test/routes/admin.test.ts
+  { method: 'GET', path: '/api/v1/admin/overview', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/courses', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/courses/:cid', expect: adminOnly },
+  { method: 'PATCH', path: '/api/v1/admin/courses/:cid', expect: adminOnly, body: () => ({ archived: false }) },
   // school default class-period table (SDD §22.10)
   { method: 'GET', path: '/api/v1/admin/settings/periods', expect: adminOnly },
   { method: 'PUT', path: '/api/v1/admin/settings/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },

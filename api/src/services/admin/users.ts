@@ -7,7 +7,7 @@ import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import type { GlobalRole, UserRow } from '../accounts/users';
+import type { AdminScope, GlobalRole, UserRow } from '../accounts/users';
 import { enqueueEmail } from '../notify/enqueue';
 import { auditStmt, type RequestMeta } from './audit';
 
@@ -16,6 +16,7 @@ const toAdminUser = (u: UserRow & { id: string }) => ({
   email: u.email,
   display_name: u.display_name,
   role: u.role,
+  admin_scope: u.admin_scope,
   teacher_status: u.teacher_status,
   is_active: u.is_active === 1,
   is_banned: u.is_banned === 1,
@@ -33,6 +34,7 @@ export async function listUsers(
   q: {
     q?: string | undefined;
     role?: GlobalRole | undefined;
+    admin_scope?: AdminScope | undefined;
     teacher_status?: string | undefined;
     cursor?: Cursor | undefined;
     limit: number;
@@ -44,6 +46,10 @@ export async function listUsers(
   if (q.role) {
     where.push('role = ?');
     args.push(q.role);
+  }
+  if (q.admin_scope) {
+    where.push('admin_scope = ?');
+    args.push(q.admin_scope);
   }
   if (q.teacher_status) {
     where.push('teacher_status = ?');
@@ -66,30 +72,38 @@ export async function listUsers(
 
 export async function updateUser(
   env: Env,
-  actorId: string,
+  actor: { id: string; scope: AdminScope },
   userId: string,
   input: {
     expected_updated_at: number;
     role?: GlobalRole | undefined;
+    admin_scope?: AdminScope | undefined;
     teacher_status?: 'none' | 'pending' | 'approved' | undefined;
     is_banned?: boolean | undefined;
     is_active?: boolean | undefined;
   },
   meta: RequestMeta,
 ) {
+  const actorId = actor.id;
   if (userId === actorId) throw new AppError('admin.errSelfModify');
   const before = await env.DB.prepare(`SELECT * FROM users WHERE id = ? AND deleted_at IS NULL`).bind(userId).first<UserRow>();
   if (before === null) throw new AppError('common.errNotFound');
+  // School admins manage ordinary accounts only: never other admins, never admin grants or scopes (docs/04-admin.md §2).
+  if (actor.scope === 'school') {
+    if (before.role === 'admin' || input.role === 'admin' || input.admin_scope !== undefined)
+      throw new AppError('admin.errForbiddenTarget');
+  }
 
   // A-07: approving a teacher application also grants the teacher role unless a role is given explicitly.
   const role = input.role ?? (input.teacher_status === 'approved' && before.role === 'student' ? 'teacher' : undefined);
   const t = now();
   const update = env.DB.prepare(
-    `UPDATE users SET role = COALESCE(?, role), teacher_status = COALESCE(?, teacher_status),
+    `UPDATE users SET role = COALESCE(?, role), admin_scope = COALESCE(?, admin_scope), teacher_status = COALESCE(?, teacher_status),
             is_banned = COALESCE(?, is_banned), is_active = COALESCE(?, is_active), updated_at = ?
       WHERE id = ? AND updated_at = ? AND deleted_at IS NULL`,
   ).bind(
     role ?? null,
+    input.admin_scope ?? null,
     input.teacher_status ?? null,
     input.is_banned === undefined ? null : Number(input.is_banned),
     input.is_active === undefined ? null : Number(input.is_active),
@@ -100,7 +114,13 @@ export async function updateUser(
   // Role changes need no revocation: auth re-reads the role on every request. Bans and deactivation
   // additionally kill every session so refresh tokens die too.
   const losesAccess = input.is_banned === true || input.is_active === false;
-  const changes = { role, teacher_status: input.teacher_status, is_banned: input.is_banned, is_active: input.is_active };
+  const changes = {
+    role,
+    admin_scope: input.admin_scope,
+    teacher_status: input.teacher_status,
+    is_banned: input.is_banned,
+    is_active: input.is_active,
+  };
   // The session revocations are guarded by `updated_at = t`, so they only apply if the optimistic UPDATE did.
   const results = await env.DB.batch([
     update,

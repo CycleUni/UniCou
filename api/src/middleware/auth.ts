@@ -12,7 +12,7 @@ import { JwtError, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
 import { COOKIE_ACCESS, cookieValues } from '../lib/session';
 import { nowSeconds } from '../lib/time';
-import { loadAuthUser, type GlobalRole } from '../services/accounts/users';
+import { type AdminScope, loadAuthUser, type GlobalRole } from '../services/accounts/users';
 
 export interface AccessExtra {
   /** Epoch seconds of the interactive sign-in that started this session (requireRecentSignIn). */
@@ -26,6 +26,7 @@ export interface AccessExtra {
 export interface AuthContext {
   userId: string;
   role: GlobalRole;
+  adminScope: AdminScope;
   authTime: number;
   family: string;
   via: 'bearer' | 'cookie';
@@ -59,7 +60,14 @@ async function authenticate(c: Context<AppEnv>): Promise<AuthContext | null> {
   if (user === null) throw new AppError('common.errUnauthorized');
   if (user.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
-  const ctx: AuthContext = { userId: user.id, role: user.role, authTime: claims.auth_time, family: claims.fam, via: found.via };
+  const ctx: AuthContext = {
+    userId: user.id,
+    role: user.role,
+    adminScope: user.adminScope,
+    authTime: claims.auth_time,
+    family: claims.fam,
+    via: found.via,
+  };
   c.set('userId', ctx.userId);
   c.set('auth', ctx);
   return ctx;
@@ -88,6 +96,13 @@ export const requireGlobalRole =
     if (!roles.includes(getAuth(c).role)) throw new AppError('common.errForbidden');
     await next();
   };
+
+/** Site owner / ops only (admin_scope = 'platform'); school staff are admins too but get 403 here. */
+export const requirePlatformAdmin = (): MiddlewareHandler<AppEnv> => async (c, next) => {
+  const a = getAuth(c);
+  if (a.role !== 'admin' || a.adminScope !== 'platform') throw new AppError('common.errForbidden');
+  await next();
+};
 
 /** auth_time within RECENT_SIGNIN_WINDOW (delete course, change password, logout-all, admin edits). */
 export const requireRecentSignIn = (): MiddlewareHandler<AppEnv> => async (c, next) => {
