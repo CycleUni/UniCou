@@ -1,0 +1,69 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="學校節次表">
+  <p class="muted">這是全校預設的上課節次。課程與個人若自訂節次，會優先使用自己的。修改後所有沿用學校表的課程會立即套用新時間。</p>
+  <div id="src" class="muted" style="margin-bottom: 8px"></div>
+  <div class="table-wrap">
+    <table class="periods">
+      <thead><tr><th>節次名稱</th><th>開始</th><th>結束</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+  </div>
+  <div class="row" style="margin-top: 14px">
+    <button id="add" class="btn">新增節次</button>
+    <span class="grow"></span>
+    <button id="reset" class="btn danger">還原內建節次</button>
+    <button id="save" class="btn primary">儲存</button>
+  </div>
+</Layout>
+
+<script>
+  import { api } from '../../lib/api';
+  import { bootstrap } from '../../lib/shell';
+  import { $, clear, confirmDialog, fmtTime, guarded, h, toast } from '../../lib/ui';
+
+  interface Period { label: string; start_time: string; end_time: string }
+  interface Table { periods: Period[]; source: 'school' | 'default'; updated_at: number | null }
+  await bootstrap();
+  const rows = $('#rows');
+
+  function addRow(p: Period = { label: '', start_time: '', end_time: '' }) {
+    const inp = (name: keyof Period, type: string, extra: Record<string, string> = {}) => h('input', { type, 'data-k': name, value: p[name], ...extra }) as HTMLInputElement;
+    const tr = h('tr', {}, h('td', {}, inp('label', 'text', { maxlength: '8', size: '8' })), h('td', {}, inp('start_time', 'time')), h('td', {}, inp('end_time', 'time')), h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => tr.remove() }, '刪除')));
+    rows.append(tr);
+  }
+  const collect = (): Period[] =>
+    [...rows.querySelectorAll('tr')].map((tr) => {
+      const v = (k: string) => tr.querySelector<HTMLInputElement>(`[data-k="${k}"]`)?.value.trim() ?? '';
+      return { label: v('label'), start_time: v('start_time'), end_time: v('end_time') };
+    });
+  function render(t: Table) {
+    clear(rows);
+    t.periods.forEach((p) => addRow(p));
+    $('#src').textContent = t.source === 'school' ? `目前使用學校自訂節次（更新於 ${fmtTime(t.updated_at)}）` : '目前使用系統內建節次';
+  }
+  async function load() {
+    try {
+      render(await api<Table>('GET', '/admin/settings/periods'));
+    } catch (e) {
+      toast(e instanceof Error ? e.message : String(e), 'error');
+    }
+  }
+  $('#add').addEventListener('click', () => addRow());
+  $<HTMLButtonElement>('#save').addEventListener('click', (e) =>
+    guarded(e.currentTarget as HTMLButtonElement, async () => {
+      render(await api<Table>('PUT', '/admin/settings/periods', { periods: collect() }));
+      toast('已儲存');
+    }),
+  );
+  $<HTMLButtonElement>('#reset').addEventListener('click', async (e) => {
+    if (!(await confirmDialog('還原為系統內建節次表？', '還原'))) return;
+    await guarded(e.currentTarget as HTMLButtonElement, async () => {
+      render(await api<Table>('DELETE', '/admin/settings/periods'));
+      toast('已還原');
+    });
+  });
+  void load();
+</script>

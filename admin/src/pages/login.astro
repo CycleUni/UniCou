@@ -1,0 +1,80 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="登入" bare>
+  <p class="muted">限網站管理員與校方管理者使用。</p>
+  <div id="msg" class="alert bad" hidden></div>
+  <form id="form" class="card" style="display: grid; gap: 12px" novalidate>
+    <label class="f">Email<input name="email" type="email" autocomplete="username" required /></label>
+    <label class="f">密碼<input name="password" type="password" autocomplete="current-password" required /></label>
+    <div id="ts"></div>
+    <button class="btn primary" type="submit" id="go">登入</button>
+  </form>
+</Layout>
+
+<script>
+  import { api, ApiError, BASE, API_BASE, type Me } from '../lib/api';
+  import { $ } from '../lib/ui';
+
+  const params = new URLSearchParams(location.search);
+  const msg = $('#msg');
+  const show = (t: string) => {
+    msg.textContent = t;
+    msg.hidden = false;
+  };
+  if (params.get('denied')) show('此帳號沒有後台權限。');
+  if (params.get('reauth')) show('為了安全，請重新輸入密碼以繼續。');
+
+  declare global {
+    interface Window {
+      turnstile?: { render(el: HTMLElement, o: { sitekey: string; callback: (t: string) => void; 'expired-callback': () => void }): string; reset(id?: string): void };
+    }
+  }
+  let token = '';
+  let widget: string | undefined;
+
+  async function loadTurnstile() {
+    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { turnstile_site_key: string };
+    await new Promise<void>((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
+      s.onload = () => ok();
+      s.onerror = () => fail(new Error('turnstile'));
+      document.head.append(s);
+    });
+    widget = window.turnstile?.render($('#ts'), { sitekey: cfg.turnstile_site_key, callback: (t) => (token = t), 'expired-callback': () => (token = '') });
+  }
+  loadTurnstile().catch(() => show('無法載入人機驗證，請檢查網路或 API 設定。'));
+
+  $<HTMLFormElement>('#form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const f = new FormData(e.currentTarget as HTMLFormElement);
+    const btn = $<HTMLButtonElement>('#go');
+    if (!token) return show('請先完成人機驗證。');
+    btn.disabled = true;
+    msg.hidden = true;
+    try {
+      const res = await api<{ user: Me }>('POST', '/auth/login', {
+        email: String(f.get('email')).trim(),
+        password: String(f.get('password')),
+        client: 'web',
+        device_label: 'admin-console',
+        turnstile_token: token,
+      });
+      if (res.user.role !== 'admin') {
+        await api('POST', '/auth/logout').catch(() => undefined);
+        show('此帳號沒有後台權限。');
+        return;
+      }
+      const next = params.get('next');
+      location.assign(next && next.startsWith(`${BASE}/`) ? next : `${BASE}/`);
+    } catch (err) {
+      show(err instanceof ApiError ? err.message : '登入失敗。');
+      token = '';
+      window.turnstile?.reset(widget);
+    } finally {
+      btn.disabled = false;
+    }
+  });
+</script>

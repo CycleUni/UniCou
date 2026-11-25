@@ -1,0 +1,54 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="教師審核">
+  <p class="muted">自行註冊時勾選「我是教師」的帳號會在這裡等待審核。核准後立即取得開課權限並收到通知信；退回則維持一般帳號。</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>姓名</th><th>Email</th><th>申請時間</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>目前沒有待審的教師申請 🎉</div>
+  </div>
+  <button id="more" class="btn more" hidden>載入更多</button>
+</Layout>
+
+<script>
+  import { api, qs, type AdminUser, type Page } from '../lib/api';
+  import { bootstrap } from '../lib/shell';
+  import { patchUser } from '../lib/users';
+  import { $, clear, confirmDialog, fmtTime, guarded, h, pager, toast } from '../lib/ui';
+
+  await bootstrap();
+  const rows = $('#rows');
+  const list = pager<AdminUser>(
+    (cursor) => api<Page<AdminUser>>('GET', `/admin/users${qs({ teacher_status: 'pending', cursor, limit: 30 })}`),
+    (data, reset) => {
+      if (reset) clear(rows);
+      for (const u of data) {
+        const decide = (status: 'approved' | 'none', verb: string) => async (e: Event) => {
+          if (!(await confirmDialog(`${verb}「${u.display_name}」（${u.email}）？`, verb))) return;
+          await guarded(e.currentTarget as HTMLButtonElement, async () => {
+            await patchUser(u, { teacher_status: status });
+            toast(`已${verb}`);
+            await list.reload();
+          }).catch(() => undefined);
+        };
+        rows.append(
+          h(
+            'tr',
+            {},
+            h('td', {}, u.display_name),
+            h('td', {}, u.email),
+            h('td', {}, fmtTime(u.created_at)),
+            h('td', { class: 'actions' }, h('button', { class: 'btn small primary', onclick: decide('approved', '核准') }, '核准'), ' ', h('button', { class: 'btn small danger', onclick: decide('none', '退回') }, '退回')),
+          ),
+        );
+      }
+    },
+    $<HTMLButtonElement>('#more'),
+    $('#empty'),
+  );
+  void list.reload();
+</script>

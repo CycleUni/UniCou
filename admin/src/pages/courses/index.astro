@@ -1,0 +1,64 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="課程">
+  <form id="filters" class="filters">
+    <label class="f">搜尋<input name="q" type="search" placeholder="課名、教師姓名或 Email" /></label>
+    <label class="f">狀態
+      <select name="archived">
+        <option value="">全部</option>
+        <option value="false">使用中</option>
+        <option value="true">已封存</option>
+      </select>
+    </label>
+    <button class="btn primary" type="submit">搜尋</button>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>課程</th><th>學期</th><th>開課教師</th><th>學生</th><th>助教</th><th>建立時間</th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>沒有符合的課程</div>
+  </div>
+  <button id="more" class="btn more" hidden>載入更多</button>
+</Layout>
+
+<script>
+  import { api, BASE, qs, type AdminCourse, type Page } from '../../lib/api';
+  import { bootstrap } from '../../lib/shell';
+  import { $, badge, clear, fmtTime, h, pager } from '../../lib/ui';
+
+  await bootstrap();
+  const form = $<HTMLFormElement>('#filters');
+  const rows = $('#rows');
+  const list = pager<AdminCourse>(
+    (cursor) => {
+      const f = new FormData(form);
+      return api<Page<AdminCourse>>('GET', `/admin/courses${qs({ q: String(f.get('q') ?? '').trim(), archived: String(f.get('archived')), cursor, limit: 30 })}`);
+    },
+    (data, reset) => {
+      if (reset) clear(rows);
+      for (const c of data)
+        rows.append(
+          h(
+            'tr',
+            {},
+            h('td', {}, h('a', { href: `${BASE}/courses/detail/?id=${encodeURIComponent(c.id)}` }, c.title), c.archived ? badge('已封存', 'muted') : null),
+            h('td', {}, c.semester ?? '—'),
+            h('td', {}, `${c.owner.display_name}`, h('div', { class: 'muted' }, c.owner.email)),
+            h('td', {}, String(c.student_count)),
+            h('td', {}, String(c.ta_count)),
+            h('td', {}, fmtTime(c.created_at)),
+          ),
+        );
+    },
+    $<HTMLButtonElement>('#more'),
+    $('#empty'),
+  );
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void list.reload();
+  });
+  void list.reload();
+</script>

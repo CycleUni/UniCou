@@ -1,0 +1,73 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="使用者">
+  <form id="filters" class="filters">
+    <label class="f">搜尋<input name="q" type="search" placeholder="姓名或 Email" /></label>
+    <label class="f">角色
+      <select name="role">
+        <option value="">全部</option>
+        <option value="student">學生</option>
+        <option value="ta">助教</option>
+        <option value="teacher">教師</option>
+        <option value="admin">管理員</option>
+      </select>
+    </label>
+    <label class="f">教師狀態
+      <select name="teacher_status">
+        <option value="">全部</option>
+        <option value="pending">待審</option>
+        <option value="approved">已核准</option>
+      </select>
+    </label>
+    <button class="btn primary" type="submit">搜尋</button>
+  </form>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>姓名</th><th>Email</th><th>狀態</th><th>建立時間</th><th></th></tr></thead>
+      <tbody id="rows"></tbody>
+    </table>
+    <div id="empty" class="empty" hidden>沒有符合的使用者</div>
+  </div>
+  <button id="more" class="btn more" hidden>載入更多</button>
+</Layout>
+
+<script>
+  import { api, qs, type AdminUser, type Page } from '../lib/api';
+  import { bootstrap } from '../lib/shell';
+  import { canManage, editDialog, userBadges } from '../lib/users';
+  import { $, clear, fmtTime, h, pager } from '../lib/ui';
+
+  const me = await bootstrap();
+  const form = $<HTMLFormElement>('#filters');
+  const rows = $('#rows');
+  const list = pager<AdminUser>(
+    (cursor) => {
+      const f = new FormData(form);
+      return api<Page<AdminUser>>('GET', `/admin/users${qs({ q: String(f.get('q') ?? '').trim(), role: String(f.get('role')), teacher_status: String(f.get('teacher_status')), cursor, limit: 30 })}`);
+    },
+    (data, reset) => {
+      if (reset) clear(rows);
+      for (const u of data)
+        rows.append(
+          h(
+            'tr',
+            {},
+            h('td', {}, u.display_name),
+            h('td', {}, u.email),
+            h('td', {}, ...userBadges(u)),
+            h('td', {}, fmtTime(u.created_at)),
+            h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, () => void list.reload()) }, '編輯') : null),
+          ),
+        );
+    },
+    $<HTMLButtonElement>('#more'),
+    $('#empty'),
+  );
+  form.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void list.reload();
+  });
+  void list.reload();
+</script>
