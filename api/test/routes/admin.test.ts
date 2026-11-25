@@ -97,4 +97,107 @@ describe('admin routes', () => {
     const cid = await createCourse(t);
     expect((await call('GET', `/courses/${cid}`, { headers: h })).status).toBe(404);
   });
+
+  describe('school admins (docs/04-admin.md §2)', () => {
+    async function schoolHeaders() {
+      const a = await createUser({ role: 'admin', adminScope: 'school' });
+      return { a, h: await bearer(a) };
+    }
+
+    it('reach overview, users, courses and periods but not the audit log', async () => {
+      const { h } = await schoolHeaders();
+      for (const path of ['/admin/overview', '/admin/users', '/admin/courses', '/admin/settings/periods']) {
+        expect((await call('GET', path, { headers: h })).status, path).toBe(200);
+      }
+      expect((await call('GET', '/admin/audit', { headers: h })).status).toBe(403);
+    });
+
+    it('can approve teachers and ban ordinary accounts, but not touch admins or grant admin roles', async () => {
+      const { h } = await schoolHeaders();
+      const pending = await createUser({ teacherStatus: 'pending' });
+      const ok = await call('PATCH', `/admin/users/${pending.id}`, {
+        body: { expected_updated_at: await current(pending.id), teacher_status: 'approved' },
+        headers: h,
+        env: testEnv({ EMAIL_QUEUE: fakeEmailQueue().queue }),
+      });
+      expect(ok.status).toBe(200);
+      const owner = await createUser({ role: 'admin' });
+      const peer = await createUser({ role: 'admin', adminScope: 'school' });
+      for (const target of [owner, peer]) {
+        expect(
+          await errCode(
+            await call('PATCH', `/admin/users/${target.id}`, {
+              body: { expected_updated_at: await current(target.id), is_banned: true },
+              headers: h,
+            }),
+          ),
+        ).toBe('admin.errForbiddenTarget');
+      }
+      const student = await createUser();
+      for (const body of [{ role: 'admin' }, { admin_scope: 'school' }]) {
+        expect(
+          await errCode(
+            await call('PATCH', `/admin/users/${student.id}`, {
+              body: { expected_updated_at: await current(student.id), ...body },
+              headers: h,
+            }),
+          ),
+        ).toBe('admin.errForbiddenTarget');
+      }
+    });
+
+    it('platform admins can mint a school admin', async () => {
+      const { h } = await adminHeaders();
+      const u = await createUser();
+      const res = await call('PATCH', `/admin/users/${u.id}`, {
+        body: { expected_updated_at: await current(u.id), role: 'admin', admin_scope: 'school' },
+        headers: h,
+      });
+      expect(res.status).toBe(200);
+      expect(await res.json()).toMatchObject({ role: 'admin', admin_scope: 'school' });
+    });
+  });
+
+  describe('overview and courses', () => {
+    it('overview counts users, pending teachers and courses', async () => {
+      const { h } = await adminHeaders();
+      await createUser({ teacherStatus: 'pending' });
+      const t = await createUser({ role: 'teacher' });
+      await createCourse(t);
+      const o = await (
+        await call('GET', '/admin/overview', { headers: h })
+      ).json<{
+        users: { total: number; teacher: number; admin: number };
+        pending_teachers: number;
+        courses: { active: number };
+        last_7d: { new_users: number };
+      }>();
+      expect(o.users.total).toBeGreaterThanOrEqual(3);
+      expect(o.users.admin).toBeGreaterThanOrEqual(1);
+      expect(o.pending_teachers).toBeGreaterThanOrEqual(1);
+      expect(o.courses.active).toBeGreaterThanOrEqual(1);
+      expect(o.last_7d.new_users).toBeGreaterThanOrEqual(3);
+    });
+
+    it('lists, searches, shows and archives courses without exposing the join code', async () => {
+      const { a, h } = await adminHeaders();
+      const t = await createUser({ role: 'teacher' });
+      const tag = crypto.randomUUID().slice(0, 8);
+      const cid = await createCourse(t, { title: `Algo ${tag}`, joinCode: 'ABCDEF' });
+      const list = await (await call('GET', `/admin/courses?q=${tag}`, { headers: h })).json<Page<{ id: string; student_count: number }>>();
+      expect(list.results.map((c) => c.id)).toEqual([cid]);
+      const detail = await call('GET', `/admin/courses/${cid}`, { headers: h });
+      expect(JSON.stringify(await detail.json())).not.toContain('ABCDEF');
+      const arch = await call('PATCH', `/admin/courses/${cid}`, { body: { archived: true }, headers: h });
+      expect(await arch.json()).toMatchObject({ id: cid, archived: true });
+      expect((await (await call('GET', `/admin/courses?q=${tag}&archived=false`, { headers: h })).json<Page<unknown>>()).results).toEqual(
+        [],
+      );
+      const log = await (
+        await call('GET', `/admin/audit?course=${cid}`, { headers: h })
+      ).json<Page<{ action: string; actor_id: string }>>();
+      expect(log.results[0]).toMatchObject({ action: 'course.archive', actor_id: a.id });
+      expect((await call('GET', '/admin/courses/00000000-0000-7000-8000-000000000000', { headers: h })).status).toBe(404);
+    });
+  });
 });

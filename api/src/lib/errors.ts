@@ -53,6 +53,8 @@ export const ERROR_CODES = {
   'group.errTooMany': 409,
 
   'admin.errSelfModify': 409,
+  /** Docs/04-admin.md §2: school admins cannot modify admin accounts, grant roles above teacher, or set admin_scope. */
+  'admin.errForbiddenTarget': 403,
 
   'attendance.errClosed': 409,
   'attendance.errAnotherOpen': 409,

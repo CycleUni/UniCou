@@ -43,6 +43,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 實作與 SDD 不同之處、新增的端點與待處理事項整理在 [SDD §22](docs/02-SDD.md)。
 
 前端在 `UniCou-App`（Flutter），M0～M5 完成，狀態見該 repo 的 README。
+管理後台在 `UniCou-Admin`（Astro），設計見 [docs/04-admin.md](docs/04-admin.md)；後端為既有 `/api/v1/admin/*` 的擴充（migration 0020 `admin_scope`）。
 
 ## 開發（後端）
 
@@ -52,7 +53,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 npm ci
 cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
 npx wrangler d1 migrations apply DB --local
-node scripts/seed-local.mjs      # 本機帳號 admin／teacher／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
+node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／pending（待審教師）／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
 
