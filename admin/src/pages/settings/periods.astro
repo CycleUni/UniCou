@@ -22,7 +22,7 @@ import Layout from '../../layouts/Layout.astro';
 <script>
   import { api } from '../../lib/api';
   import { bootstrap } from '../../lib/shell';
-  import { $, clear, confirmDialog, fmtTime, guarded, h, toast } from '../../lib/ui';
+  import { $, clear, confirmDialog, fmtTime, guarded, h, toast, errText } from '../../lib/ui';
 
   interface Period { label: string; start_time: string; end_time: string }
   interface Table { periods: Period[]; source: 'school' | 'default'; updated_at: number | null }
@@ -48,7 +48,7 @@ import Layout from '../../layouts/Layout.astro';
     try {
       render(await api<Table>('GET', '/admin/settings/periods'));
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
+      toast(errText(e), 'error');
     }
   }
   $('#add').addEventListener('click', () => addRow());

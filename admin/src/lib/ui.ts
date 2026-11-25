@@ -1,4 +1,6 @@
 /** Tiny DOM helpers. Server data is only ever inserted via textContent — never innerHTML. */
+import { ApiError } from './api';
+
 type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, string | boolean | number | ((e: Event) => void) | undefined>;
 
@@ -78,7 +80,7 @@ export async function guarded(btn: HTMLButtonElement | null, fn: () => Promise<v
   try {
     await fn();
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), 'error');
+    toast(errText(e), 'error');
   } finally {
     if (btn) btn.disabled = false;
   }
@@ -99,11 +101,40 @@ export function pager<T>(load: (cursor: string | undefined) => Promise<{ results
       empty.hidden = seen > 0;
       moreBtn.hidden = next === null;
     } catch (e) {
-      toast(e instanceof Error ? e.message : String(e), 'error');
+      toast(errText(e), 'error');
     } finally {
       moreBtn.disabled = false;
     }
   };
   moreBtn.addEventListener('click', () => void run(false));
   return { reload: () => run(true) };
+}
+
+/** One-line error text for toasts: the translated message plus the request id (for support), like the app's ErrorBanner. */
+export function errText(e: unknown): string {
+  if (e instanceof ApiError) return e.requestId ? `${e.message}（請求編號 ${e.requestId}）` : e.message;
+  return e instanceof Error ? e.message : String(e);
+}
+
+let bannerTimer: number | undefined;
+/** Form-level error banner (mirrors the app's ErrorBanner): message, live "retry in N s" countdown on 429, request id. */
+export function showErrorBanner(el: HTMLElement, message: string, err?: unknown): void {
+  clearInterval(bannerTimer);
+  const api = err instanceof ApiError ? err : undefined;
+  const render = (left: number) => {
+    clear(el);
+    el.append(h('div', {}, message));
+    if (left > 0) el.append(h('div', {}, `請於 ${left} 秒後再試`));
+    if (api?.requestId) el.append(h('div', { class: 'reqid' }, `請求編號：${api.requestId}`));
+  };
+  let left = api?.status === 429 ? api.retryAfter : 0;
+  render(left);
+  el.hidden = false;
+  if (left > 0) {
+    bannerTimer = window.setInterval(() => {
+      left -= 1;
+      render(left);
+      if (left <= 0) clearInterval(bannerTimer);
+    }, 1000);
+  }
 }

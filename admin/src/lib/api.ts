@@ -12,8 +12,13 @@ export class ApiError extends Error {
     readonly status: number,
     readonly code: string,
     readonly extra: Record<string, unknown> = {},
+    readonly retryAfter = 0,
   ) {
     super(messageFor(code));
+  }
+
+  get requestId(): string | undefined {
+    return typeof this.extra.request_id === 'string' ? this.extra.request_id : undefined;
   }
 }
 
@@ -38,7 +43,8 @@ async function toError(res: Response): Promise<ApiError> {
     // non-JSON error (proxy, 5xx)
   }
   const { code, ...extra } = body.error ?? {};
-  return new ApiError(res.status, code ?? 'common.errInternal', extra);
+  const retry = Number(res.headers.get('Retry-After'));
+  return new ApiError(res.status, code ?? 'common.errInternal', extra, Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : 0);
 }
 
 export async function api<T = unknown>(method: string, path: string, body?: unknown, retried = false): Promise<T> {

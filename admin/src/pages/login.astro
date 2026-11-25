@@ -3,26 +3,31 @@ import Layout from '../layouts/Layout.astro';
 ---
 
 <Layout title="登入" bare>
-  <p class="muted">限網站管理員與校方管理者使用。</p>
+  <div class="logo" role="img" aria-label="UniCou">
+    <svg viewBox="0 0 120 120" width="72" height="72" aria-hidden="true">
+      <defs><clipPath id="u"><path d="M28 34 A8 8 0 0 1 36 26 H42 A8 8 0 0 1 50 34 V62 A10 10 0 0 0 70 62 V34 A8 8 0 0 1 78 26 H84 A8 8 0 0 1 92 34 V62 A32 32 0 0 1 28 62 Z"></path></clipPath></defs>
+      <path d="M28 34 A8 8 0 0 1 36 26 H42 A8 8 0 0 1 50 34 V62 A10 10 0 0 0 70 62 V34 A8 8 0 0 1 78 26 H84 A8 8 0 0 1 92 34 V62 A32 32 0 0 1 28 62 Z" class="mark-body"></path>
+      <g clip-path="url(#u)"><rect x="20" y="20" width="19" height="90" class="mark-spine"></rect></g>
+    </svg>
+    <span>UniCou</span>
+  </div>
+  <p class="muted login-note">限網站管理員與校方管理者使用。</p>
   <div id="msg" class="alert bad" hidden></div>
-  <form id="form" class="card" style="display: grid; gap: 12px" novalidate>
+  <form id="form" class="login-form" novalidate>
     <label class="f">Email<input name="email" type="email" autocomplete="username" required /></label>
     <label class="f">密碼<input name="password" type="password" autocomplete="current-password" required /></label>
     <div id="ts"></div>
-    <button class="btn primary" type="submit" id="go">登入</button>
+    <button class="btn primary block" type="submit" id="go">登入</button>
   </form>
 </Layout>
 
 <script>
   import { api, ApiError, BASE, API_BASE, type Me } from '../lib/api';
-  import { $ } from '../lib/ui';
+  import { $, showErrorBanner } from '../lib/ui';
 
   const params = new URLSearchParams(location.search);
   const msg = $('#msg');
-  const show = (t: string) => {
-    msg.textContent = t;
-    msg.hidden = false;
-  };
+  const show = (t: string, err?: unknown) => showErrorBanner(msg, t, err);
   if (params.get('denied')) show('此帳號沒有後台權限。');
   if (params.get('reauth')) show('為了安全，請重新輸入密碼以繼續。');
 
@@ -70,7 +75,7 @@ import Layout from '../layouts/Layout.astro';
       const next = params.get('next');
       location.assign(next && next.startsWith(`${BASE}/`) ? next : `${BASE}/`);
     } catch (err) {
-      show(err instanceof ApiError ? err.message : '登入失敗。');
+      show(err instanceof ApiError ? err.message : '登入失敗。', err);
       token = '';
       window.turnstile?.reset(widget);
     } finally {

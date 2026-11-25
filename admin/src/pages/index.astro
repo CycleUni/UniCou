@@ -15,7 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 <script>
   import { api } from '../lib/api';
   import { bootstrap } from '../lib/shell';
-  import { $, fmtTime, h, toast } from '../lib/ui';
+  import { $, fmtTime, h, toast, errText } from '../lib/ui';
 
   interface Overview {
     users: { total: number; student: number; ta: number; teacher: number; school_admin: number; admin: number; banned: number };
@@ -45,6 +45,6 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     }
     $('#stamp').textContent = `統計時間：${fmtTime(o.generated_at)}`;
   } catch (e) {
-    toast(e instanceof Error ? e.message : String(e), 'error');
+    toast(errText(e), 'error');
   }
 </script>
