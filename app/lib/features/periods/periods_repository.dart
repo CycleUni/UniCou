@@ -24,9 +24,10 @@ class PeriodsRepository {
   PeriodsRepository(this._api);
   final ApiClient _api;
 
-  /// `GET /periods`: the school default, or the built-in table (source `school` / `default`).
-  Future<PeriodTable> school() => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/periods');
+  /// `GET /periods`: the platform default, or the built-in table (source `school` / `default`). With [schoolId]: that
+  /// school's table (its own, else the platform default, else built-in).
+  Future<PeriodTable> school({String? schoolId}) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/periods', queryParameters: {'school_id': ?schoolId});
     return PeriodTable.fromJson(res.data);
   });
 

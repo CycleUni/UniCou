@@ -14,6 +14,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/widgets/language_menu.dart';
 import '../periods/personal_periods.dart';
+import '../schools/school_settings.dart';
 import 'account_settings.dart';
 
 String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
@@ -71,6 +72,8 @@ class AccountPage extends ConsumerWidget {
                 ),
               const Divider(),
               ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me),
+              const Divider(),
+              SchoolSettings(me: me),
               const Divider(),
               NotifySettings(me: me),
               const Divider(),

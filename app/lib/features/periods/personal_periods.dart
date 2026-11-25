@@ -36,7 +36,13 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
       title: l10n.myPeriodsTitle,
       note: l10n.myPeriodsNote,
       initial: widget.me.periods.periods,
-      templates: [PeriodTemplate(id: 'school', label: l10n.periodsFromSchool, load: () async => (await repo.school()).periods)],
+      templates: [
+        PeriodTemplate(
+          id: 'school',
+          label: l10n.periodsFromSchool,
+          load: () async => (await repo.school(schoolId: widget.me.school?.id)).periods,
+        ),
+      ],
       onSave: (periods) async => _apply(await repo.setMine(periods)),
     );
     if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.periodsSaved)));

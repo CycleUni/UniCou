@@ -5,6 +5,10 @@ import '../../l10n/gen/app_localizations.dart';
 
 /// ARB error key → localised message, or null when the key is unknown.
 String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
+  'err_admin_errForbiddenTarget' => l.err_admin_errForbiddenTarget,
+  'err_admin_errNoSchool' => l.err_admin_errNoSchool,
+  'err_admin_errSchoolInUse' => l.err_admin_errSchoolInUse,
+  'err_admin_errSchoolNameTaken' => l.err_admin_errSchoolNameTaken,
   'err_admin_errSelfModify' => l.err_admin_errSelfModify,
   'err_announce_errFileInvalid' => l.err_announce_errFileInvalid,
   'err_attendance_errAnotherOpen' => l.err_attendance_errAnotherOpen,
@@ -274,6 +278,9 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_roster_validation_reorderMismatch' => l.v_roster_validation_reorderMismatch,
   'v_roster_validation_studentNoInvalid' => l.v_roster_validation_studentNoInvalid,
   'v_roster_validation_studentNoTaken' => l.v_roster_validation_studentNoTaken,
+  'v_schools_validation_nameRequired' => l.v_schools_validation_nameRequired,
+  'v_schools_validation_nameTooLong' => l.v_schools_validation_nameTooLong,
+  'v_schools_validation_unknown' => l.v_schools_validation_unknown,
   'v_upload_validation_contentType' => l.v_upload_validation_contentType,
   'v_upload_validation_lengthMismatch' => l.v_upload_validation_lengthMismatch,
   _ => null,
