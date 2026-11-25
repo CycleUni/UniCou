@@ -1,7 +1,11 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/brand/unicou_mark.dart';
 import '../theme/app_colors.dart';
 import 'breakpoints.dart';
+
+/// Widest the page area grows on a desktop window; wider monitors get side margins.
+const desktopContentMaxWidth = 1440.0;
 
 class AdaptiveDestination {
   const AdaptiveDestination({required this.icon, required this.label, this.selectedIcon, this.badge, this.dot = false});
@@ -76,15 +80,13 @@ class AdaptiveScaffold extends StatelessWidget {
               ),
       );
     }
-    final Widget nav = size == WindowSize.large
-        ? NavigationDrawer(
+    final large = size == WindowSize.large;
+    final Widget nav = large
+        ? DesktopSidebar(
+            destinations: destinations,
             selectedIndex: selectedIndex,
-            onDestinationSelected: onDestinationSelected,
-            children: [
-              const SizedBox(height: 12),
-              for (final d in destinations)
-                NavigationDrawerDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: Text(d.label)),
-            ],
+            onSelected: onDestinationSelected,
+            showBrand: title == null,
           )
         : NavigationRail(
             selectedIndex: selectedIndex,
@@ -104,8 +106,127 @@ class AdaptiveScaffold extends StatelessWidget {
           children: [
             nav,
             VerticalDivider(width: 1, color: context.appColors.lineStrong),
-            Expanded(child: body),
+            // Desktop: content is centred and capped so wide monitors do not stretch every page edge to edge.
+            Expanded(
+              child: large
+                  ? Align(
+                      alignment: Alignment.topCenter,
+                      child: ConstrainedBox(
+                        constraints: const BoxConstraints(maxWidth: desktopContentMaxWidth),
+                        child: body,
+                      ),
+                    )
+                  : body,
+            ),
           ],
+        ),
+      ),
+    );
+  }
+}
+
+/// Desktop sidebar (large windows): fixed width, flat rows with a hover state and an accent bar on the
+/// selected one, the brand on top when the page has no app bar of its own.
+class DesktopSidebar extends StatelessWidget {
+  const DesktopSidebar({
+    super.key,
+    required this.destinations,
+    required this.selectedIndex,
+    required this.onSelected,
+    required this.showBrand,
+  });
+
+  final List<AdaptiveDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final bool showBrand;
+
+  static const width = 232.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.appColors.palette;
+    final text = Theme.of(context).textTheme;
+    return Material(
+      color: p.paper,
+      child: SizedBox(
+        width: width,
+        child: ListView(
+          padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+          children: [
+            if (showBrand)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(8, 0, 8, 20),
+                child: Row(
+                  children: [
+                    const UniCouMark(size: 32),
+                    const SizedBox(width: 10),
+                    Text('UniCou', style: text.titleLarge?.copyWith(fontWeight: FontWeight.w800)),
+                  ],
+                ),
+              ),
+            for (var i = 0; i < destinations.length; i++)
+              SidebarItem(
+                key: ValueKey('sidebar-${destinations[i].label}'),
+                destination: destinations[i],
+                selected: i == selectedIndex,
+                onTap: () => onSelected(i),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class SidebarItem extends StatelessWidget {
+  const SidebarItem({super.key, required this.destination, required this.selected, required this.onTap});
+
+  final AdaptiveDestination destination;
+  final bool selected;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.appColors.palette;
+    final text = Theme.of(context).textTheme;
+    final color = selected ? p.accent : p.inkSoft;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 2),
+      child: Semantics(
+        selected: selected,
+        button: true,
+        child: InkWell(
+          onTap: onTap,
+          borderRadius: BorderRadius.circular(8),
+          hoverColor: p.accentSoft.withValues(alpha: 0.5),
+          child: Ink(
+            height: 40,
+            decoration: BoxDecoration(color: selected ? p.accentSoft : null, borderRadius: BorderRadius.circular(8)),
+            child: Row(
+              children: [
+                Container(
+                  width: 3,
+                  height: 18,
+                  margin: const EdgeInsets.only(left: 2, right: 10),
+                  decoration: BoxDecoration(color: selected ? p.accent : null, borderRadius: BorderRadius.circular(2)),
+                ),
+                IconTheme(
+                  data: IconThemeData(color: color, size: 20),
+                  child: selected ? destination.selectedIconWidget : destination.iconWidget,
+                ),
+                const SizedBox(width: 12),
+                Expanded(
+                  child: Text(
+                    destination.label,
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: text.labelLarge?.copyWith(color: color, fontWeight: selected ? FontWeight.w800 : FontWeight.w500),
+                  ),
+                ),
+              ],
+            ),
+          ),
         ),
       ),
     );

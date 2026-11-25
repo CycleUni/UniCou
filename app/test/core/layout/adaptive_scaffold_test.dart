@@ -35,7 +35,7 @@ void main() {
     expect(tester.widget<NavigationRail>(find.byType(NavigationRail)).extended, isTrue);
     expect(find.text('選擇一張點名單'), findsOneWidget); // list-detail from expanded
     await pumpApp(tester, scaffold(), size: const Size(1280, 800));
-    expect(find.byType(NavigationDrawer), findsOneWidget);
+    expect(find.byType(DesktopSidebar), findsOneWidget);
   });
 
   for (final MapEntry(key: name, value: width) in goldenWidths.entries) {

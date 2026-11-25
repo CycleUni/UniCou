@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -68,7 +69,7 @@ void main() {
     expect(users.queries.first['teacher_status'], 'pending');
     expect(find.text('使用者p1'), findsOneWidget);
     expect(find.text('使用者s1'), findsNothing);
-    expect(find.byType(NavigationDrawer), findsOneWidget);
+    expect(find.byType(DesktopSidebar), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('approve-p1')));
     await tester.pumpAndSettle();

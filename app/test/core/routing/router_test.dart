@@ -4,6 +4,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/app.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/auth/account_page.dart';
 import 'package:unicou_app/features/auth/login_page.dart';
@@ -88,7 +89,7 @@ void topLevelShellTests() {
       await tester.pumpWidget(const SizedBox());
       final api2 = await signedInApi(courseRoutes());
       await bootApp(tester, api2, size: const Size(1280, 900));
-      expect(find.byType(NavigationDrawer), findsOneWidget);
+      expect(find.byType(DesktopSidebar), findsOneWidget);
     });
 
     testWidgets('destinations switch branches and each keeps its state', (tester) async {
