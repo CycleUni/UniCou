@@ -33,6 +33,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get copied => '已複製';
 
   @override
+  String get err_admin_errForbiddenTarget => '校方帳號不能修改管理員帳號，也不能授予管理員身分';
+
+  @override
+  String get err_admin_errNoSchool => '你的帳號尚未指派學校，沒有可管理的內容';
+
+  @override
+  String get err_admin_errSchoolInUse => '這間學校還有成員，無法刪除';
+
+  @override
+  String get err_admin_errSchoolNameTaken => '已有同名的學校';
+
+  @override
   String get err_admin_errSelfModify => '無法修改自己的帳號權限';
 
   @override
@@ -1858,6 +1870,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_roster_validation_reorderMismatch => '名單已變動，請重新整理後再排序';
+
+  @override
+  String get v_schools_validation_nameRequired => '請輸入學校名稱';
+
+  @override
+  String get v_schools_validation_nameTooLong => '學校名稱最多 60 個字';
+
+  @override
+  String get v_schools_validation_unknown => '找不到這間學校';
 
   @override
   String get err_live_errKindMismatch => '這個操作不適用於此題型';
@@ -3942,6 +3963,30 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get courseArchivedBanner => '此課程已封存，僅供檢視';
+
+  @override
+  String get schoolTitle => '學校';
+
+  @override
+  String get schoolNote => '學校會決定你個人課表的節次（沒有自訂節次時）；教師開的課則使用教師所屬學校的節次表。可以不選。';
+
+  @override
+  String get schoolNone => '未選擇';
+
+  @override
+  String get schoolSaved => '已更新學校';
+
+  @override
+  String get schoolPickerTitle => '選擇學校';
+
+  @override
+  String get schoolPickerNone => '不選擇';
+
+  @override
+  String get schoolSearch => '搜尋學校';
+
+  @override
+  String get schoolsEmpty => '目前沒有可選的學校';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

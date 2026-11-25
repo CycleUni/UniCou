@@ -179,6 +179,9 @@
     "roster.validation.reorderMismatch",
     "roster.validation.studentNoInvalid",
     "roster.validation.studentNoTaken",
+    "schools.validation.nameRequired",
+    "schools.validation.nameTooLong",
+    "schools.validation.unknown",
     "upload.validation.contentType",
     "upload.validation.lengthMismatch"
   ]

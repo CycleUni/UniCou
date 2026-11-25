@@ -134,6 +134,30 @@ abstract class AppLocalizations {
   /// **'已複製'**
   String get copied;
 
+  /// No description provided for @err_admin_errForbiddenTarget.
+  ///
+  /// In zh, this message translates to:
+  /// **'校方帳號不能修改管理員帳號，也不能授予管理員身分'**
+  String get err_admin_errForbiddenTarget;
+
+  /// No description provided for @err_admin_errNoSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'你的帳號尚未指派學校，沒有可管理的內容'**
+  String get err_admin_errNoSchool;
+
+  /// No description provided for @err_admin_errSchoolInUse.
+  ///
+  /// In zh, this message translates to:
+  /// **'這間學校還有成員，無法刪除'**
+  String get err_admin_errSchoolInUse;
+
+  /// No description provided for @err_admin_errSchoolNameTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有同名的學校'**
+  String get err_admin_errSchoolNameTaken;
+
   /// No description provided for @err_admin_errSelfModify.
   ///
   /// In zh, this message translates to:
@@ -3595,6 +3619,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'名單已變動，請重新整理後再排序'**
   String get v_roster_validation_reorderMismatch;
+
+  /// No description provided for @v_schools_validation_nameRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入學校名稱'**
+  String get v_schools_validation_nameRequired;
+
+  /// No description provided for @v_schools_validation_nameTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校名稱最多 60 個字'**
+  String get v_schools_validation_nameTooLong;
+
+  /// No description provided for @v_schools_validation_unknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到這間學校'**
+  String get v_schools_validation_unknown;
 
   /// No description provided for @err_live_errKindMismatch.
   ///
@@ -7291,6 +7333,54 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此課程已封存，僅供檢視'**
   String get courseArchivedBanner;
+
+  /// No description provided for @schoolTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校'**
+  String get schoolTitle;
+
+  /// No description provided for @schoolNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校會決定你個人課表的節次（沒有自訂節次時）；教師開的課則使用教師所屬學校的節次表。可以不選。'**
+  String get schoolNote;
+
+  /// No description provided for @schoolNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未選擇'**
+  String get schoolNone;
+
+  /// No description provided for @schoolSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新學校'**
+  String get schoolSaved;
+
+  /// No description provided for @schoolPickerTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇學校'**
+  String get schoolPickerTitle;
+
+  /// No description provided for @schoolPickerNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不選擇'**
+  String get schoolPickerNone;
+
+  /// No description provided for @schoolSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋學校'**
+  String get schoolSearch;
+
+  /// No description provided for @schoolsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有可選的學校'**
+  String get schoolsEmpty;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

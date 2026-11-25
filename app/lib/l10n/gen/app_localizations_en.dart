@@ -33,6 +33,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get copied => 'Copied';
 
   @override
+  String get err_admin_errForbiddenTarget => 'School admins cannot modify admin accounts or grant admin roles';
+
+  @override
+  String get err_admin_errNoSchool => 'Your account is not assigned to a school, so there is nothing to manage';
+
+  @override
+  String get err_admin_errSchoolInUse => 'This school still has members and cannot be deleted';
+
+  @override
+  String get err_admin_errSchoolNameTaken => 'A school with this name already exists';
+
+  @override
   String get err_admin_errSelfModify => 'You can\'t change your own account permissions';
 
   @override
@@ -1860,6 +1872,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_roster_validation_reorderMismatch => 'The roster has changed; reload and sort again';
+
+  @override
+  String get v_schools_validation_nameRequired => 'Enter a school name';
+
+  @override
+  String get v_schools_validation_nameTooLong => 'The school name can be at most 60 characters';
+
+  @override
+  String get v_schools_validation_unknown => 'School not found';
 
   @override
   String get err_live_errKindMismatch => 'This action doesn\'t apply to this kind of question';
@@ -3958,4 +3979,29 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get courseArchivedBanner => 'This course is archived and is view-only';
+
+  @override
+  String get schoolTitle => 'School';
+
+  @override
+  String get schoolNote =>
+      'Your school sets the periods of your own timetable (unless you customise them); a teacher\'s courses use the period table of the teacher\'s school. Optional.';
+
+  @override
+  String get schoolNone => 'Not selected';
+
+  @override
+  String get schoolSaved => 'School updated';
+
+  @override
+  String get schoolPickerTitle => 'Choose a school';
+
+  @override
+  String get schoolPickerNone => 'No school';
+
+  @override
+  String get schoolSearch => 'Search schools';
+
+  @override
+  String get schoolsEmpty => 'No schools available yet';
 }

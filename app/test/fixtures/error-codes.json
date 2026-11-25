@@ -2,6 +2,22 @@
   "version": 1,
   "codes": [
     {
+      "code": "admin.errForbiddenTarget",
+      "status": 403
+    },
+    {
+      "code": "admin.errNoSchool",
+      "status": 403
+    },
+    {
+      "code": "admin.errSchoolInUse",
+      "status": 409
+    },
+    {
+      "code": "admin.errSchoolNameTaken",
+      "status": 409
+    },
+    {
       "code": "admin.errSelfModify",
       "status": 409
     },

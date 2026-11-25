@@ -81,7 +81,14 @@ class SessionService {
       _startSession('/auth/password/change', {'current_password': current, 'new_password': next}, withClient: false);
 
   /// `PATCH /me` (S-AUTH-02, C-AUTH-05): only the given fields; the answer is the whole account.
-  Future<void> updateMe({String? displayName, Object? defaultStudentNo = _unset, String? locale, Map<String, bool>? notifyPrefs}) async {
+  /// [schoolId]: a school id picks it, `null` clears it, omitted leaves it (the response carries the user's new effective periods).
+  Future<void> updateMe({
+    String? displayName,
+    Object? defaultStudentNo = _unset,
+    String? locale,
+    Map<String, bool>? notifyPrefs,
+    Object? schoolId = _unset,
+  }) async {
     try {
       final res = await _api.dio.patch<Map<String, dynamic>>(
         '/me',
@@ -89,6 +96,7 @@ class SessionService {
           'display_name': ?displayName,
           if (!identical(defaultStudentNo, _unset)) 'default_student_no': defaultStudentNo,
           'locale': ?locale,
+          if (!identical(schoolId, _unset)) 'school_id': schoolId,
           'notify_prefs': ?notifyPrefs,
         },
       );

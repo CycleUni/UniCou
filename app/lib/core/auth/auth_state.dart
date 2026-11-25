@@ -20,6 +20,22 @@ class SignedOut extends AuthState {
   const SignedOut();
 }
 
+/// The school an account belongs to (`school` of `GET /me`; docs/04-admin.md §4.3).
+class SchoolRef {
+  const SchoolRef({required this.id, required this.name});
+
+  factory SchoolRef.fromJson(Map<String, dynamic> j) => SchoolRef(id: j['id'] as String, name: j['name'] as String? ?? '');
+
+  final String id;
+  final String name;
+
+  @override
+  bool operator ==(Object other) => other is SchoolRef && other.id == id && other.name == name;
+
+  @override
+  int get hashCode => Object.hash(id, name);
+}
+
 class SignedIn extends AuthState {
   const SignedIn({
     required this.userId,
@@ -32,6 +48,8 @@ class SignedIn extends AuthState {
     this.defaultStudentNo,
     this.notifyPrefs = const NotifyPrefs(),
     this.periods = PeriodTable.builtin,
+    this.adminScope = 'platform',
+    this.school,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -46,6 +64,8 @@ class SignedIn extends AuthState {
     defaultStudentNo: j['default_student_no'] as String?,
     notifyPrefs: j['notify_prefs'] is Map ? NotifyPrefs.fromJson(Map<String, dynamic>.from(j['notify_prefs'] as Map)) : const NotifyPrefs(),
     periods: PeriodTable.fromJson(j['periods']),
+    adminScope: j['admin_scope'] as String? ?? 'platform',
+    school: j['school'] is Map ? SchoolRef.fromJson(Map<String, dynamic>.from(j['school'] as Map)) : null,
   );
 
   final String userId;
@@ -68,6 +88,15 @@ class SignedIn extends AuthState {
   /// timetable. It never changes a course's times.
   final PeriodTable periods;
 
+  /// `platform` (site owner) or `school` (school staff); only meaningful for [GlobalRole.admin] (docs/04-admin.md §4.1).
+  final String adminScope;
+
+  /// The school the user picked (or was assigned), or null.
+  final SchoolRef? school;
+
+  /// School staff cannot use the platform-level admin pages (audit, platform default periods).
+  bool get isPlatformAdmin => role == GlobalRole.admin && adminScope == 'platform';
+
   /// After `PUT|DELETE /me/periods`.
   SignedIn withPeriods(PeriodTable next) => SignedIn(
     userId: userId,
@@ -80,6 +109,8 @@ class SignedIn extends AuthState {
     defaultStudentNo: defaultStudentNo,
     notifyPrefs: notifyPrefs,
     periods: next,
+    adminScope: adminScope,
+    school: school,
   );
 
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
