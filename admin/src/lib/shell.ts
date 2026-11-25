@@ -4,6 +4,18 @@ import { roleLabel } from './ui';
 
 export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'platform';
 
+/** Copies each header's text onto its column's cells (data-label) so CSS can show them as card rows on phones. */
+function labelCells(): void {
+  const apply = (table: HTMLTableElement) => {
+    const heads = [...table.querySelectorAll('thead th')].map((th) => th.textContent ?? '');
+    for (const td of table.querySelectorAll<HTMLTableCellElement>('tbody td')) if (!td.dataset.label) td.dataset.label = heads[td.cellIndex] ?? '';
+  };
+  for (const table of document.querySelectorAll('table')) {
+    apply(table);
+    new MutationObserver(() => apply(table)).observe(table, { childList: true, subtree: true });
+  }
+}
+
 export async function bootstrap(): Promise<Me> {
   let me: Me;
   try {
@@ -31,6 +43,7 @@ export async function bootstrap(): Promise<Me> {
       .catch(() => undefined)
       .finally(() => location.assign(loginUrl()));
   });
+  labelCells();
   document.body.dataset.state = 'ready';
   return me;
 }

@@ -141,6 +141,32 @@ dl.kv { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 
 dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; }
 @media (max-width: 640px) {
+  /* tables become card rows: header text is shown per cell via data-label (set in shell.ts) */
+  .table-wrap:has(table:not(.periods)) { background: none; border: 0; overflow: visible; }
+  table:not(.periods), table:not(.periods) tbody { display: block; }
+  table:not(.periods) thead { display: none; }
+  table:not(.periods) tr { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 4px 12px; margin-bottom: 8px; }
+  table:not(.periods) td { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 0; text-align: right; overflow-wrap: anywhere; }
+  table:not(.periods) td + td { border-top: 1px solid var(--line); }
+  table:not(.periods) td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700; flex: none; text-align: left; }
+  table:not(.periods) td:empty { display: none; }
+  table:not(.periods) td.actions::before { content: none; }
+  table:not(.periods) td.actions { justify-content: flex-end; white-space: normal; }
+  tbody tr:hover { background: var(--card); }
+  /* period editor: each period is a small card (name + delete on top, start / end below) */
+  .filters label.f { flex: 1 1 140px; }
+  .filters label.f input { width: 100%; }
+  .periods thead { display: none; }
+  .periods, .periods tbody { display: block; }
+  .periods tr { display: grid; grid-template-columns: 1fr 1fr; grid-template-areas: 'name del' 'start end'; gap: 8px 12px; padding: 10px 12px; border-bottom: 1px solid var(--line); }
+  .periods tr:last-child { border-bottom: 0; }
+  .periods td { padding: 0; border: 0; display: block; }
+  .periods td:nth-child(1) { grid-area: name; }
+  .periods td:nth-child(2) { grid-area: start; }
+  .periods td:nth-child(3) { grid-area: end; }
+  .periods td:nth-child(4) { grid-area: del; text-align: right; }
+  .periods td:nth-child(2)::before, .periods td:nth-child(3)::before { content: attr(data-label); display: block; font-size: 12px; color: var(--muted); font-weight: 700; margin-bottom: 2px; }
+  .periods input { width: 100%; }
   th, td { padding: 8px; }
   dl.kv { grid-template-columns: 1fr; }
   .brand { margin-right: 0; }
