@@ -6,9 +6,9 @@
   "description": "UniCou admin console (Astro static site served at /admin). See ../UniCou/docs/04-admin.md.",
   "scripts": {
     "dev": "astro dev --port 4321",
-    "build": "astro build",
+    "build": "astro build && cp edge/_headers dist/_headers",
     "preview": "astro preview",
-    "check": "astro check && astro build",
+    "check": "astro check && npm run build",
     "deploy": "wrangler deploy"
   },
   "engines": {

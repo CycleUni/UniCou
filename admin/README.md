@@ -37,4 +37,4 @@ npm run deploy -- --env staging
 
 - 同網域（D 階段）：`unicou.example/admin`，`PUBLIC_API_BASE=/api/v1`，沿用 `__Host-` cookie。
 - W 階段：admin Worker 的 origin 要在 API 的 `APP_ORIGINS`（已預先加入 `unicou-admin[-staging].acct.workers.dev`，記得替換 `acct`）。
-- 所有伺服器資料只以 `textContent` 顯示；CSP 見 `public/_headers`。
+- 所有伺服器資料只以 `textContent` 顯示；CSP 見 `edge/_headers`（build 時複製到 `dist/_headers`，Worker 只認資產目錄根的這個檔）。
