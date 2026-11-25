@@ -161,6 +161,24 @@ void main() {
       expect(find.text('已下載 報告.pdf'), findsOneWidget);
     });
 
+    testWidgets('wide: the list stays beside the opened assignment; compact still opens a page', (tester) async {
+      final api = await staffApi({
+        'GET /assignments/h1/submissions': (o) async => json({
+          'results': [subJson('u1', 1)],
+          'next_cursor': null,
+        }),
+      });
+      await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900));
+      expect(find.text('選一份作業查看內容'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-h1')));
+      await tester.pumpAndSettle();
+      expect(find.text('選一份作業查看內容'), findsNothing);
+      expect(find.byKey(const ValueKey('sub-u1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-h1')), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-new')), findsOneWidget);
+      expect(find.byKey(const ValueKey('back-to-courses')), findsOneWidget); // only the course's own back button
+    });
+
     testWidgets('publish a draft; close an open one after confirming', (tester) async {
       final patches = <Map<String, dynamic>>[];
       final api = await staffApi(

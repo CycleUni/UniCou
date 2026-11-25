@@ -68,9 +68,13 @@ class _Brief extends ConsumerWidget {
 /// T-HW-01 staff view: brief, publish / close / edit / delete, and who submitted what and when, with
 /// each file downloadable.
 class AssignmentStaffPage extends ConsumerStatefulWidget {
-  const AssignmentStaffPage({super.key, required this.courseId, required this.assignment});
+  const AssignmentStaffPage({super.key, required this.courseId, required this.assignment, this.embedded = false, this.onDeleted});
   final String courseId;
   final Assignment assignment;
+
+  /// Shown in the right pane of the two-pane tab: no back button, and a delete tells [onDeleted] instead of popping.
+  final bool embedded;
+  final VoidCallback? onDeleted;
 
   @override
   ConsumerState<AssignmentStaffPage> createState() => _AssignmentStaffPageState();
@@ -107,7 +111,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.delete, message: l10n.hwDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) return;
-    if (await _act(() => ref.read(assignmentsRepositoryProvider).delete(widget.assignment.id)) && mounted) context.pop();
+    if (await _act(() => ref.read(assignmentsRepositoryProvider).delete(widget.assignment.id)) && mounted) {
+      if (widget.embedded) {
+        widget.onDeleted?.call();
+      } else {
+        context.pop();
+      }
+    }
   }
 
   Future<bool> _act(Future<Object?> Function() f) async {
@@ -136,6 +146,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
     final stored = a.storedStatus ?? a.status;
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
         title: Text(l10n.hwSubmissions),
         actions: [
           IconButton(
