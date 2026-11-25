@@ -8,13 +8,13 @@ import 'package:unicou_app/core/network/token_stores.dart';
 import '../../helpers/fake_adapter.dart';
 
 void main() {
-  test('every request gets a UUIDv7 X-Request-Id and the /api/v1 base', () async {
+  test('requests use the /api/v1 base, credentials, and carry no request id', () async {
     final a = FakeAdapter((_) async => const FakeResponse(200, {'ok': true}));
     final c = ApiClient(baseUrl: 'https://api.example/api/v1', store: MemoryTokenStore(), adapter: a);
     await c.dio.get<dynamic>('/me');
     final o = a.requests.single;
     expect(o.uri.toString(), 'https://api.example/api/v1/me');
-    expect(o.headers['X-Request-Id'], matches(RegExp(r'^[0-9a-f]{8}-[0-9a-f]{4}-7[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$')));
+    expect(o.headers.containsKey('X-Request-Id'), isFalse);
     expect(o.extra['withCredentials'], isTrue);
   });
 
@@ -59,8 +59,7 @@ void main() {
       v,
       isA<AppError>()
           .having((e) => e.code, 'code', 'common.errValidation')
-          .having((e) => e.fields['email'], 'field', 'common.validation.invalidEmail')
-          .having((e) => e.requestId, 'rid', 'req-400'),
+          .having((e) => e.fields['email'], 'field', 'common.validation.invalidEmail'),
     );
     final t = await failureOf(c.dio.get<dynamic>('/t'));
     expect(t?.retryAfter, const Duration(seconds: 12));

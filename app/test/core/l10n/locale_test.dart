@@ -41,6 +41,5 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Incorrect email or password'), findsOneWidget);
-    expect(find.text('Error ID: req-401'), findsOneWidget);
   });
 }

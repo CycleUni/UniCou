@@ -122,12 +122,6 @@ abstract class AppLocalizations {
   /// **'發生錯誤，請稍後再試'**
   String get errorGeneric;
 
-  /// No description provided for @requestIdLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'錯誤代碼：{requestId}'**
-  String requestIdLabel(String requestId);
-
   /// No description provided for @copied.
   ///
   /// In zh, this message translates to:

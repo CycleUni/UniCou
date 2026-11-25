@@ -5,7 +5,6 @@
   "loading": "Loading…",
   "empty": "Nothing here yet",
   "errorGeneric": "Something went wrong. Please try again later.",
-  "requestIdLabel": "Error ID: {requestId}",
   "copied": "Copied",
   "err_admin_errForbiddenTarget": "School admins cannot modify admin accounts or grant admin roles",
   "err_admin_errNoSchool": "Your account is not assigned to a school, so there is nothing to manage",

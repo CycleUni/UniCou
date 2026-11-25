@@ -5,12 +5,11 @@ import 'interceptors/auth.dart';
 import 'interceptors/error.dart';
 import 'interceptors/idempotency.dart';
 import 'interceptors/refresh.dart';
-import 'interceptors/request_id.dart';
 import 'token_store.dart';
 
 export '../errors/app_error.dart';
 
-/// The single HTTP client (SDD §16.6): RequestId → Idempotency → Auth → Refresh → Error.
+/// The single HTTP client (SDD §16.6): Idempotency → Auth → Refresh → Error.
 /// On Web, `withCredentials` makes the browser send the API host's cookies cross-origin (W phase).
 class ApiClient {
   ApiClient({required String baseUrl, required this.store, HttpClientAdapter? adapter, void Function()? onSessionEnded})
@@ -20,9 +19,8 @@ class ApiClient {
       dio.httpClientAdapter = adapter;
       _raw.httpClientAdapter = adapter;
     }
-    _raw.interceptors.addAll([RequestIdInterceptor(), ErrorInterceptor()]);
+    _raw.interceptors.addAll([ErrorInterceptor()]);
     dio.interceptors.addAll([
-      RequestIdInterceptor(),
       IdempotencyInterceptor(),
       AuthInterceptor(store),
       RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),

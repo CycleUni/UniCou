@@ -8,14 +8,6 @@
   "loading": "載入中…",
   "empty": "目前沒有資料",
   "errorGeneric": "發生錯誤，請稍後再試",
-  "requestIdLabel": "錯誤代碼：{requestId}",
-  "@requestIdLabel": {
-    "placeholders": {
-      "requestId": {
-        "type": "String"
-      }
-    }
-  },
   "copied": "已複製",
   "err_admin_errForbiddenTarget": "校方帳號不能修改管理員帳號，也不能授予管理員身分",
   "err_admin_errNoSchool": "你的帳號尚未指派學校，沒有可管理的內容",
