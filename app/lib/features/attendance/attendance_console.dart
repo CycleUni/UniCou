@@ -2,6 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/breakpoints.dart';
+import '../../core/layout/list_detail.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -14,6 +16,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
+import 'attendance_records_page.dart';
 import 'attendance_repository.dart';
 import 'create_attendance_dialog.dart';
 import 'live_banner.dart';
@@ -34,6 +37,21 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
   late final PagedController<AttendanceSheet> _history = PagedController(
     (cursor) => ref.read(attendanceRepositoryProvider).list(widget.courseId, cursor: cursor),
   );
+
+  /// Wide windows: the sheet whose records show in the right pane.
+  String? _selectedId;
+  String? _selectedMode;
+
+  void _openSheet(AttendanceSheet s) {
+    if (WindowSize.of(context).showsTwoPanes) {
+      setState(() {
+        _selectedId = s.id;
+        _selectedMode = s.mode;
+      });
+      return;
+    }
+    context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}');
+  }
 
   @override
   void initState() {
@@ -57,6 +75,13 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     if (!mounted) return;
     // Manual sheets are marked by hand on their records page; live ones appear via `attendance.opened`.
     if (sheet.mode == 'manual') {
+      if (WindowSize.of(context).showsTwoPanes) {
+        setState(() {
+          _selectedId = sheet.id;
+          _selectedMode = sheet.mode;
+        });
+        return;
+      }
       await context.push('/courses/${widget.courseId}/attendance/${sheet.id}');
     } else {
       await ref.read(liveProvider(widget.courseId).notifier).pollOnce();
@@ -71,6 +96,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     final current = live.openAttendance;
     // Archived: read-only, nothing new can be opened (the server answers 409 `courses.errArchived`).
     final archived = ref.watch(courseArchivedProvider(widget.courseId));
+    final twoPanes = WindowSize.of(context).showsTwoPanes;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -113,27 +139,44 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
             ),
           ),
           Expanded(
-            child: PagedListView<AttendanceSheet>(
-              controller: _history,
-              padding: EdgeInsets.zero,
-              empty: EmptyView(key: const ValueKey('attendance-empty'), icon: Icons.how_to_reg_outlined, message: l10n.attNoSheets),
-              itemBuilder: (context, s) => ListTile(
-                key: ValueKey('sheet-${s.id}'),
-                leading: Icon(s.mode == 'gps' ? Icons.location_on_outlined : (s.mode == 'manual' ? Icons.edit_note : Icons.bolt)),
-                title: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
-                subtitle: Text(
-                  [
-                    if (s.status == 'scheduled' && s.scheduledOpenAt != null)
-                      l10n.attScheduledFor(dateTime(s.scheduledOpenAt!))
-                    else
-                      dateTime(s.openedAt ?? s.createdAt),
-                    attModeLabel(l10n, s.mode),
-                    attPhaseLabel(l10n, s.status),
-                  ].join(' · '),
+            child: ListDetail(
+              list: PagedListView<AttendanceSheet>(
+                controller: _history,
+                padding: EdgeInsets.zero,
+                empty: EmptyView(key: const ValueKey('attendance-empty'), icon: Icons.how_to_reg_outlined, message: l10n.attNoSheets),
+                itemBuilder: (context, s) => ListTile(
+                  key: ValueKey('sheet-${s.id}'),
+                  selected: twoPanes && s.id == _selectedId,
+                  leading: Icon(s.mode == 'gps' ? Icons.location_on_outlined : (s.mode == 'manual' ? Icons.edit_note : Icons.bolt)),
+                  title: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
+                  subtitle: Text(
+                    [
+                      if (s.status == 'scheduled' && s.scheduledOpenAt != null)
+                        l10n.attScheduledFor(dateTime(s.scheduledOpenAt!))
+                      else
+                        dateTime(s.openedAt ?? s.createdAt),
+                      attModeLabel(l10n, s.mode),
+                      attPhaseLabel(l10n, s.status),
+                    ].join(' · '),
+                  ),
+                  trailing: s.recordCount == null ? null : Text(l10n.attRecordCount(s.recordCount!)),
+                  onTap: () => _openSheet(s),
                 ),
-                trailing: s.recordCount == null ? null : Text(l10n.attRecordCount(s.recordCount!)),
-                onTap: () => context.push('/courses/${widget.courseId}/attendance/${s.id}${s.mode == 'gps' ? '?mode=gps' : ''}'),
               ),
+              detail: twoPanes && _selectedId != null
+                  ? AttendanceRecordsPage(
+                      key: ValueKey('records-pane-$_selectedId'),
+                      courseId: widget.courseId,
+                      attendanceId: _selectedId!,
+                      mode: _selectedMode,
+                      embedded: true,
+                      onDeleted: () {
+                        setState(() => _selectedId = null);
+                        _history.reload();
+                      },
+                    )
+                  : null,
+              placeholder: EmptyView(icon: Icons.how_to_reg_outlined, message: l10n.attPickOne),
             ),
           ),
         ],
