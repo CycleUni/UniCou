@@ -42,6 +42,7 @@ class AdaptiveScaffold extends StatelessWidget {
     this.title,
     this.leading,
     this.actions = const [],
+    this.userMenu,
   });
 
   final List<AdaptiveDestination> destinations;
@@ -52,10 +53,16 @@ class AdaptiveScaffold extends StatelessWidget {
   final Widget? leading;
   final List<Widget> actions;
 
+  /// Desktop (large windows) only: the signed-in user's menu, in the app bar's actions, or in a slim top
+  /// strip above pages that bring their own app bar.
+  final Widget? userMenu;
+
   @override
   Widget build(BuildContext context) {
     final size = WindowSize.of(context);
-    final appBar = title == null ? null : AppBar(leading: leading, title: title, actions: actions);
+    final desktop = size == WindowSize.large;
+    final menu = desktop ? userMenu : null;
+    final appBar = title == null ? null : AppBar(leading: leading, title: title, actions: [...actions, ?menu]);
     if (size.isCompact || destinations.length < 2) {
       return Scaffold(
         appBar: appBar,
@@ -113,7 +120,20 @@ class AdaptiveScaffold extends StatelessWidget {
                       alignment: Alignment.topCenter,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: desktopContentMaxWidth),
-                        child: body,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            if (menu != null && title == null)
+                              Container(
+                                key: const ValueKey('desktop-top-bar'),
+                                height: 48,
+                                padding: const EdgeInsets.symmetric(horizontal: 16),
+                                alignment: Alignment.centerRight,
+                                child: menu,
+                              ),
+                            Expanded(child: body),
+                          ],
+                        ),
                       ),
                     )
                   : body,

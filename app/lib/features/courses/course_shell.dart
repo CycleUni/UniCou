@@ -10,6 +10,7 @@ import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_archive.dart';
@@ -101,6 +102,7 @@ class CourseShell extends ConsumerWidget {
         if (isStudent) MyGroupButton(courseId: courseId),
         if (isStudent && course.value != null) LeaveCourseMenu(course: course.value!),
       ],
+      userMenu: const UserMenuButton(),
       selectedIndex: selected < 0 ? 0 : selected,
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
       onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex),
