@@ -10,12 +10,23 @@ import 'records_list.dart';
 
 /// T-ATT-02/05/06: one sheet's records with overrides; works for live and closed sheets.
 class AttendanceRecordsPage extends ConsumerStatefulWidget {
-  const AttendanceRecordsPage({super.key, required this.courseId, required this.attendanceId, this.mode});
+  const AttendanceRecordsPage({
+    super.key,
+    required this.courseId,
+    required this.attendanceId,
+    this.mode,
+    this.embedded = false,
+    this.onDeleted,
+  });
   final String courseId;
   final String attendanceId;
 
   /// The sheet's mode when the opener knows it (`?mode=gps` adds the map review, T-ATT-08).
   final String? mode;
+
+  /// Shown in the right pane of the two-pane console: no back button, and a delete tells [onDeleted] instead of popping.
+  final bool embedded;
+  final VoidCallback? onDeleted;
 
   @override
   ConsumerState<AttendanceRecordsPage> createState() => _AttendanceRecordsPageState();
@@ -30,7 +41,12 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
     if (!ok) return;
     try {
       await ref.read(attendanceRepositoryProvider).delete(widget.attendanceId);
-      if (mounted) context.pop(true);
+      if (!mounted) return;
+      if (widget.embedded) {
+        widget.onDeleted?.call();
+      } else {
+        context.pop(true);
+      }
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     }
@@ -41,6 +57,7 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
     final l10n = AppLocalizations.of(context);
     return Scaffold(
       appBar: AppBar(
+        automaticallyImplyLeading: !widget.embedded,
         title: Text(l10n.attRecords),
         actions: [
           if (widget.mode == 'gps')

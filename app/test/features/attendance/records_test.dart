@@ -45,6 +45,31 @@ void main() {
     expect(find.descendant(of: find.byKey(const ValueKey('record-u1')), matching: find.text('請假')), findsOneWidget);
   });
 
+  testWidgets('wide: the history stays beside the records; deleting there returns to the prompt', (tester) async {
+    final api = await signedInApi({
+      ...attendanceRoutes(
+        history: [sheetJson(id: 'a1')],
+        records: [recordJson('u1')],
+      ),
+      'DELETE /attendance/a1': (o) async => const FakeResponse(204),
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api);
+    expect(find.text('選一場點名查看紀錄'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('sheet-a1')));
+    await tester.pumpAndSettle();
+    expect(find.text('選一場點名查看紀錄'), findsNothing);
+    expect(find.byKey(const ValueKey('record-u1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sheet-a1')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('delete-sheet')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('DELETE', '/attendance/a1'), hasLength(1));
+    expect(find.byKey(const ValueKey('record-u1')), findsNothing);
+    expect(find.text('選一場點名查看紀錄'), findsOneWidget);
+  });
+
   testWidgets('a conflicting edit reloads the records', (tester) async {
     final api = await signedInApi({
       ...attendanceRoutes(records: [recordJson('u1')]),

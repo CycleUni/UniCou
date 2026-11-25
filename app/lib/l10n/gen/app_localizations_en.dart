@@ -2460,6 +2460,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwPickOne => 'Pick an assignment to see it';
 
   @override
+  String get attPickOne => 'Pick a sheet to see its records';
+
+  @override
   String get annFieldTitle => 'Title';
 
   @override

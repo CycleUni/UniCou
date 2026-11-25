@@ -763,6 +763,7 @@
   "annEmpty": "No announcements yet",
   "annPickOne": "Pick an announcement to read it",
   "hwPickOne": "Pick an assignment to see it",
+  "attPickOne": "Pick a sheet to see its records",
   "annFieldTitle": "Title",
   "annFieldBody": "Message",
   "annAddAttachment": "Add attachment",
