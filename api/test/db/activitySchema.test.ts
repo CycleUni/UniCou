@@ -37,7 +37,7 @@ async function indexes(table: string) {
   return new Map(results.map((r) => [r.name, { unique: r.u === 1, partial: r.p === 1 }]));
 }
 
-describe('migration 0003 (activities)', () => {
+describe('baseline migration (activity tables)', () => {
   it('has the SDD §8.3 indexes', async () => {
     const act = await indexes('activities');
     for (const name of ['ix_act_live', 'ix_act_unsettled', 'ix_act_hard_cap', 'ix_act_scheduled', 'ix_act_course_folder'])

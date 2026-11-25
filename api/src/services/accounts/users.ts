@@ -11,7 +11,7 @@ export interface AuthUser {
   id: string;
   role: GlobalRole;
   adminScope: AdminScope;
-  /** The school the user belongs to (migration 0021); a school admin manages this one. */
+  /** The school the user belongs to (migration 0001); a school admin manages this one. */
   schoolId: string | null;
   isActive: boolean;
   isBanned: boolean;

@@ -76,7 +76,7 @@
 
 ### 4.1 角色
 
-- `users.role` 維持四值；新增欄位 `users.admin_scope`（`platform`｜`school`，預設 `platform`，migration 0020），只在 `role='admin'` 時有意義。
+- `users.role` 維持四值；新增欄位 `users.admin_scope`（`platform`｜`school`，預設 `platform`，migration 0001），只在 `role='admin'` 時有意義。
 - 為什麼不是新的 `role` 值：改 CHECK 要重建 `users` 表，`DROP TABLE users` 的隱含 DELETE 會觸發子表的 `ON DELETE CASCADE`，有資料遺失風險。欄位新增則零風險，既有 admin 自動是 platform。
 - `/me` 回傳新增 `admin_scope`；前端以 `role==='admin'` 且 `admin_scope` 決定導覽。
 - `/admin/*` 以 `requireGlobalRole('admin')` 把關（兩種 scope 都進得來）；僅平台層的路由（稽核）再掛 `requirePlatformAdmin()`。
@@ -84,7 +84,7 @@
 
 ### 4.3 多校與節次表
 
-- `schools(id, name, periods_json NULL, created_at, updated_at, updated_by)`，名稱不分大小寫唯一（migration 0021）。`users.school_id`（可空、`ON DELETE RESTRICT`）表示所屬學校。
+- `schools(id, name, periods_json NULL, created_at, updated_at, updated_by)`，名稱不分大小寫唯一（migration 0001）。`users.school_id`（可空、`ON DELETE RESTRICT`）表示所屬學校。
 - 使用者可在 App 自己選學校（或不選）；管理員也能指派。日後若綁學校 SSO，才由網域決定學校（不影響本設計）。
 - **節次表解析**：課程自訂／個人自訂 →「學校層」→ 內建。學校層 ＝ 所屬學校自己的表，沒有就用平台預設（`platform_settings.school.periods`），再沒有就是內建。課程用**開課教師所屬學校**的表，個人用自己所屬學校的表。回應的 `source` 語意不變（學校層一律 `school`，只有內建是 `default`），App 不用改；管理端另有 `own` 區分是不是該層自己設的。
 - **一致性**：現有課堂時段只存節次序號，所以任何會讓時段超出新表長度的變更都被拒絕（400 `fields.periods = courses.validation.periodsMeetingOutOfRange`，附 `course_count`）：改某校的表、改平台預設、使用者換學校（`fields.school_id`）。檢查與寫入在同一個 SQL 內，沒有競態。只計入「沒有自訂表、實際會用到該層」的課程。

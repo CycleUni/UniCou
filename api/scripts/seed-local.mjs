@@ -26,7 +26,7 @@ const hash = pbkdf2Sync(password, salt, 100_000, 32, 'sha256').toString('base64u
 const params = JSON.stringify({ alg: 'pbkdf2-sha256', iter: 100_000, salt: salt.toString('base64url') });
 const q = (s) => `'${String(s).replace(/'/g, "''")}'`;
 
-// Demo school (migration 0021); the name is the natural key, so re-running keeps one row.
+// Demo school (migration 0001); the name is the natural key, so re-running keeps one row.
 const SCHOOL = '示範大學';
 const accounts = [
   ['admin@unicou.test', '管理員', 'admin', 'none', 'platform', false],

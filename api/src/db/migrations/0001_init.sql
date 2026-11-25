@@ -1,8 +1,12 @@
--- UniCou migration 0001 — accounts, courses, roster staging, folders, audit, queue dedupe (SDD §8.3).
--- Conventions (SDD §8.1): UUIDv7 TEXT ids, epoch-ms INTEGER times, 0/1 booleans with CHECK,
--- TEXT enums with CHECK, soft delete via deleted_at + partial unique indexes.
+-- UniCou migration 0001 — baseline schema.
+-- Nothing had been deployed to a remote D1 yet, so the earlier incremental migrations (0001–0021: attendance, activities,
+-- exams, peer review, course meetings, class periods, course archive, admin scope, schools, …) were folded into this single
+-- file. It is the final schema those migrations produced (dumped from sqlite_master of a database they had built), so the
+-- Drizzle schema in src/db/schema.ts and test/db/*.test.ts check the same shape. New changes go in 0002_*.sql and later.
+--
+-- Tables first, then indexes. Foreign keys are declared inline; SQLite does not need referenced tables to exist yet.
 
--- ── 帳號 ────────────────────────────────────────────────
+-- ── tables ──
 CREATE TABLE users (
   id                 TEXT PRIMARY KEY NOT NULL,
   email              TEXT NOT NULL CHECK (email = lower(email) AND length(email) BETWEEN 3 AND 254),
@@ -21,10 +25,11 @@ CREATE TABLE users (
   notify_prefs_json  TEXT,
   created_at         INTEGER NOT NULL,
   updated_at         INTEGER NOT NULL,
-  deleted_at         INTEGER
+  deleted_at         INTEGER,
+  periods_json TEXT,
+  admin_scope TEXT NOT NULL DEFAULT 'platform' CHECK (admin_scope IN ('platform', 'school')),
+  school_id TEXT REFERENCES schools (id) ON DELETE RESTRICT
 );
-CREATE UNIQUE INDEX ux_users_email ON users (email) WHERE deleted_at IS NULL;
-CREATE INDEX ix_users_role ON users (role, created_at);
 
 CREATE TABLE refresh_tokens (
   jti          TEXT PRIMARY KEY NOT NULL,
@@ -38,9 +43,6 @@ CREATE TABLE refresh_tokens (
   replaced_by  TEXT,
   revoked_at   INTEGER
 );
-CREATE INDEX ix_rt_family ON refresh_tokens (family_id);
-CREATE INDEX ix_rt_user ON refresh_tokens (user_id, revoked_at);
-CREATE INDEX ix_rt_expiry ON refresh_tokens (expires_at);
 
 CREATE TABLE one_time_tokens (
   id          TEXT PRIMARY KEY NOT NULL,
@@ -51,9 +53,7 @@ CREATE TABLE one_time_tokens (
   consumed_at INTEGER,
   created_at  INTEGER NOT NULL
 );
-CREATE INDEX ix_ott_user_purpose ON one_time_tokens (user_id, purpose, consumed_at);
 
--- ── 課程與名單 ──────────────────────────────────────────
 CREATE TABLE courses (
   id                      TEXT PRIMARY KEY NOT NULL,
   owner_id                TEXT NOT NULL REFERENCES users (id),
@@ -69,10 +69,10 @@ CREATE TABLE courses (
   rev                     INTEGER NOT NULL DEFAULT 0 CHECK (rev >= 0),
   created_at              INTEGER NOT NULL,
   updated_at              INTEGER NOT NULL,
-  deleted_at              INTEGER
+  deleted_at              INTEGER,
+  periods_json TEXT,
+  archived_at INTEGER
 );
-CREATE UNIQUE INDEX ux_courses_join_code ON courses (join_code) WHERE join_code IS NOT NULL AND deleted_at IS NULL;
-CREATE INDEX ix_courses_owner ON courses (owner_id, created_at DESC);
 
 CREATE TABLE course_members (
   course_id   TEXT NOT NULL REFERENCES courses (id),
@@ -88,11 +88,6 @@ CREATE TABLE course_members (
   CHECK (course_role = 'student' OR seat_no IS NULL),
   CHECK ((status = 'removed') = (removed_at IS NOT NULL))
 );
-CREATE INDEX ix_cm_user ON course_members (user_id, status);
-CREATE INDEX ix_cm_course_seat ON course_members (course_id, status, seat_no);
-CREATE UNIQUE INDEX ux_cm_course_seat ON course_members (course_id, seat_no) WHERE status = 'active' AND seat_no IS NOT NULL;
-CREATE UNIQUE INDEX ux_cm_course_student_no ON course_members (course_id, student_no) WHERE status = 'active' AND student_no IS NOT NULL;
-CREATE UNIQUE INDEX ux_cm_owner ON course_members (course_id) WHERE course_role = 'owner';
 
 CREATE TABLE roster_imports (
   id           TEXT PRIMARY KEY NOT NULL,
@@ -104,10 +99,7 @@ CREATE TABLE roster_imports (
   expires_at   INTEGER NOT NULL,
   created_at   INTEGER NOT NULL
 );
-CREATE INDEX ix_ri_course ON roster_imports (course_id, created_at DESC);
-CREATE INDEX ix_ri_expiry ON roster_imports (status, expires_at);
 
--- ── 題目（資料夾）─────────────────────────────────────────
 CREATE TABLE folders (
   id         TEXT PRIMARY KEY NOT NULL,
   course_id  TEXT NOT NULL REFERENCES courses (id),
@@ -117,10 +109,7 @@ CREATE TABLE folders (
   created_at INTEGER NOT NULL,
   deleted_at INTEGER
 );
-CREATE INDEX ix_folders_course ON folders (course_id, sort);
-CREATE UNIQUE INDEX ux_folders_auto_date ON folders (course_id, auto_date) WHERE auto_date IS NOT NULL AND deleted_at IS NULL;
 
--- ── 稽核與佇列 ──────────────────────────────────────────
 CREATE TABLE audit_events (
   id           TEXT PRIMARY KEY NOT NULL,
   actor_id     TEXT,
@@ -134,12 +123,448 @@ CREATE TABLE audit_events (
   request_id   TEXT,
   created_at   INTEGER NOT NULL
 );
-CREATE INDEX ix_audit_course ON audit_events (course_id, created_at DESC);
-CREATE INDEX ix_audit_actor ON audit_events (actor_id, created_at DESC);
-CREATE INDEX ix_audit_created ON audit_events (created_at);
 
 CREATE TABLE queue_dedupe (
   key        TEXT PRIMARY KEY NOT NULL,
   created_at INTEGER NOT NULL
 );
+
+CREATE TABLE class_sessions (
+  id         TEXT PRIMARY KEY NOT NULL,
+  course_id  TEXT NOT NULL REFERENCES courses (id),
+  date       TEXT NOT NULL CHECK (date GLOB '[0-9][0-9][0-9][0-9]-[0-1][0-9]-[0-3][0-9]'),
+  started_at INTEGER NOT NULL,
+  ended_at   INTEGER
+);
+
+CREATE TABLE attendance_schedules (
+  id          TEXT PRIMARY KEY NOT NULL,
+  course_id   TEXT NOT NULL REFERENCES courses (id),
+  mode        TEXT NOT NULL CHECK (mode IN ('quick', 'gps')),
+  start_date  TEXT NOT NULL,
+  end_date    TEXT NOT NULL,
+  weekdays    INTEGER NOT NULL CHECK (weekdays BETWEEN 1 AND 127),
+  time_of_day TEXT NOT NULL CHECK (time_of_day GLOB '[0-2][0-9]:[0-5][0-9]'),
+  timezone    TEXT NOT NULL DEFAULT 'Asia/Taipei',
+  on_time_min INTEGER NOT NULL,
+  late_min    INTEGER NOT NULL,
+  record_late INTEGER NOT NULL DEFAULT 1 CHECK (record_late IN (0, 1)),
+  radius_m    INTEGER NOT NULL DEFAULT 100 CHECK (radius_m BETWEEN 10 AND 5000),
+  created_by  TEXT NOT NULL REFERENCES users (id),
+  created_at  INTEGER NOT NULL,
+  deleted_at  INTEGER,
+  center_lat REAL,
+  center_lng REAL,
+  center_accuracy_m REAL,
+  show_on_home INTEGER NOT NULL DEFAULT 1 CHECK (show_on_home IN (0, 1))
+);
+
+CREATE TABLE attendance_sessions (
+  id                TEXT PRIMARY KEY NOT NULL,
+  course_id         TEXT NOT NULL REFERENCES courses (id),
+  class_session_id  TEXT REFERENCES class_sessions (id),
+  title             TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
+  mode              TEXT NOT NULL CHECK (mode IN ('manual', 'quick', 'gps')),
+  -- `open` and later are written only by the CourseLive DO (status outbox / verify statement).
+  status            TEXT NOT NULL CHECK (status IN ('scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled')),
+  on_time_min       INTEGER NOT NULL CHECK (on_time_min BETWEEN 0 AND 180),
+  late_min          INTEGER NOT NULL CHECK (late_min BETWEEN 0 AND 180),
+  record_late       INTEGER NOT NULL DEFAULT 1 CHECK (record_late IN (0, 1)),
+  code_required     INTEGER NOT NULL DEFAULT 0 CHECK (code_required IN (0, 1)),
+  center_lat        REAL,
+  center_lng        REAL,
+  center_accuracy_m REAL,
+  radius_m          INTEGER NOT NULL DEFAULT 100 CHECK (radius_m BETWEEN 10 AND 5000),
+  scheduled_open_at INTEGER,
+  opened_at         INTEGER,
+  closes_at         INTEGER,
+  closed_at         INTEGER,
+  close_reason      TEXT CHECK (close_reason IS NULL OR close_reason IN ('manual', 'timer', 'hard_cap', 'course_deleted')),
+  status_changed_at INTEGER NOT NULL,
+  flushed_at        INTEGER,
+  record_count      INTEGER NOT NULL DEFAULT 0,
+  schedule_id       TEXT REFERENCES attendance_schedules (id),
+  rev               INTEGER NOT NULL DEFAULT 0,
+  created_by        TEXT NOT NULL REFERENCES users (id),
+  created_at        INTEGER NOT NULL,
+  deleted_at        INTEGER, coords_purged_at INTEGER, show_on_home INTEGER NOT NULL DEFAULT 1 CHECK (show_on_home IN (0, 1)),
+  CHECK (status <> 'closed' OR flushed_at IS NOT NULL),
+  CHECK (on_time_min + late_min BETWEEN 1 AND 180)
+);
+
+CREATE TABLE attendance_records (
+  attendance_id TEXT NOT NULL REFERENCES attendance_sessions (id),
+  user_id       TEXT NOT NULL REFERENCES users (id),
+  status        TEXT NOT NULL CHECK (status IN ('on_time', 'late', 'absent', 'leave')),
+  leave_type    TEXT CHECK (leave_type IS NULL OR length(leave_type) <= 30),
+  checked_in_at INTEGER,
+  source        TEXT NOT NULL DEFAULT 'system' CHECK (source IN ('self', 'staff', 'system')),
+  lat           REAL,
+  lng           REAL,
+  accuracy_m    REAL,
+  distance_m    REAL,
+  gps_flag      TEXT NOT NULL DEFAULT 'none' CHECK (gps_flag IN ('none', 'out_of_range', 'low_accuracy', 'confirmed')),
+  device_id     TEXT CHECK (device_id IS NULL OR length(device_id) <= 64),
+  updated_by    TEXT,
+  updated_at    INTEGER NOT NULL,
+  rev           INTEGER NOT NULL DEFAULT 0 CHECK (rev >= 0),
+  PRIMARY KEY (attendance_id, user_id),
+  CHECK (status = 'leave' OR leave_type IS NULL)
+);
+
+CREATE TABLE activities (
+  id                 TEXT PRIMARY KEY NOT NULL,
+  course_id          TEXT NOT NULL REFERENCES courses (id),
+  folder_id          TEXT REFERENCES folders (id),
+  kind               TEXT NOT NULL CHECK (kind IN ('question', 'quick', 'set', 'exam', 'peer')),
+  title              TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+  -- `open` and later are written only by the CourseLive DO; `closed` only by its verify statement.
+  status             TEXT NOT NULL CHECK (status IN ('draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed')),
+  answer_mode        TEXT NOT NULL DEFAULT 'individual' CHECK (answer_mode IN ('individual', 'group')),
+  anonymous          INTEGER NOT NULL DEFAULT 0 CHECK (anonymous IN (0, 1)),
+  allow_revise       INTEGER NOT NULL DEFAULT 0 CHECK (allow_revise IN (0, 1)),
+  revealed           INTEGER NOT NULL DEFAULT 0 CHECK (revealed IN (0, 1)),
+  show_names         INTEGER NOT NULL DEFAULT 0 CHECK (show_names IN (0, 1)),
+  duration_sec       INTEGER CHECK (duration_sec IS NULL OR duration_sec BETWEEN 1 AND 10800),
+  scheduled_open_at  INTEGER,
+  scheduled_close_at INTEGER,
+  opened_at          INTEGER,
+  ends_at            INTEGER,
+  closed_at          INTEGER,
+  hard_close_at      INTEGER,
+  close_reason       TEXT CHECK (close_reason IS NULL OR close_reason IN ('manual', 'timer', 'hard_cap', 'session_end', 'course_deleted')),
+  status_changed_at  INTEGER NOT NULL,
+  flushed_at         INTEGER,
+  response_count     INTEGER,
+  submission_count   INTEGER,
+  class_session_id   TEXT REFERENCES class_sessions (id),
+  run_no             INTEGER NOT NULL DEFAULT 1 CHECK (run_no >= 1),
+  settings_json      TEXT,
+  rev                INTEGER NOT NULL DEFAULT 0,
+  created_by         TEXT NOT NULL REFERENCES users (id),
+  created_at         INTEGER NOT NULL,
+  updated_at         INTEGER NOT NULL,
+  deleted_at         INTEGER,
+  CHECK (status <> 'closed' OR flushed_at IS NOT NULL),
+  CHECK (kind <> 'exam' OR anonymous = 0),
+  CHECK (status NOT IN ('open', 'closing', 'flushing', 'flush_failed') OR hard_close_at IS NOT NULL)
+);
+
+CREATE TABLE activity_items (
+  id                  TEXT PRIMARY KEY NOT NULL,
+  activity_id         TEXT NOT NULL REFERENCES activities (id) ON DELETE CASCADE,
+  sort                INTEGER NOT NULL DEFAULT 0,
+  type                TEXT NOT NULL CHECK (type IN ('single', 'multi', 'text', 'image')),
+  prompt              TEXT NOT NULL DEFAULT '' CHECK (length(prompt) <= 5000),
+  media_file_id       TEXT,
+  points              REAL,
+  correct_text        TEXT,
+  require_image       INTEGER NOT NULL DEFAULT 0 CHECK (require_image IN (0, 1)),
+  max_chars           INTEGER NOT NULL DEFAULT 1000 CHECK (max_chars BETWEEN 1 AND 1000),
+  explanation_file_id TEXT
+);
+
+CREATE TABLE item_options (
+  id            TEXT PRIMARY KEY NOT NULL,
+  item_id       TEXT NOT NULL REFERENCES activity_items (id) ON DELETE CASCADE,
+  sort          INTEGER NOT NULL DEFAULT 0,
+  label         TEXT NOT NULL CHECK (length(label) <= 500),
+  media_file_id TEXT,
+  is_correct    INTEGER NOT NULL DEFAULT 0 CHECK (is_correct IN (0, 1))
+);
+
+CREATE TABLE activity_group_snapshots (
+  activity_id TEXT NOT NULL REFERENCES activities (id) ON DELETE CASCADE,
+  run_no      INTEGER NOT NULL,
+  group_id    TEXT NOT NULL,
+  group_name  TEXT NOT NULL,
+  user_id     TEXT NOT NULL,
+  PRIMARY KEY (activity_id, run_no, user_id)
+);
+
+CREATE TABLE submissions (
+  id             TEXT PRIMARY KEY NOT NULL,
+  activity_id    TEXT NOT NULL REFERENCES activities (id),
+  run_no         INTEGER NOT NULL,
+  respondent_key TEXT NOT NULL CHECK (respondent_key GLOB 'u:*' OR respondent_key GLOB 'g:*'),
+  user_id        TEXT NOT NULL REFERENCES users (id),
+  group_id       TEXT,
+  status         TEXT NOT NULL CHECK (status IN ('in_progress', 'submitted', 'graded')),
+  started_at     INTEGER,
+  submitted_at   INTEGER,
+  auto_score     REAL,
+  manual_score   REAL,
+  total_score    REAL,
+  order_seed     INTEGER,
+  rev            INTEGER NOT NULL DEFAULT 1 CHECK (rev >= 1),
+  CHECK ((respondent_key GLOB 'g:*') = (group_id IS NOT NULL))
+);
+
+CREATE TABLE responses (
+  id             TEXT PRIMARY KEY NOT NULL,
+  submission_id  TEXT NOT NULL REFERENCES submissions (id),
+  activity_id    TEXT NOT NULL REFERENCES activities (id),
+  item_id        TEXT NOT NULL REFERENCES activity_items (id),
+  run_no         INTEGER NOT NULL,
+  respondent_key TEXT NOT NULL,
+  -- Kept even for anonymous items (D-05); no API or export ever returns it for those.
+  user_id        TEXT NOT NULL REFERENCES users (id),
+  group_id       TEXT,
+  answer_json    TEXT NOT NULL,
+  is_correct     INTEGER CHECK (is_correct IS NULL OR is_correct IN (0, 1)),
+  score          REAL,
+  graded_by      TEXT,
+  graded_at      INTEGER,
+  submitted_at   INTEGER NOT NULL,
+  rev            INTEGER NOT NULL DEFAULT 1 CHECK (rev >= 1), grade_rev INTEGER NOT NULL DEFAULT 0 CHECK (grade_rev >= 0),
+  CHECK ((graded_by IS NULL) = (graded_at IS NULL))
+);
+
+CREATE TABLE export_jobs (
+  id           TEXT PRIMARY KEY NOT NULL,
+  course_id    TEXT NOT NULL REFERENCES courses (id),
+  requested_by TEXT NOT NULL REFERENCES users (id),
+  kind         TEXT NOT NULL CHECK (kind IN ('grade_summary', 'attendance', 'activity_result', 'exam_scores', 'peer_result', 'roster_groups', 'homework_zip')),
+  format       TEXT NOT NULL CHECK (format IN ('csv', 'xlsx', 'zip')),
+  params_json  TEXT NOT NULL DEFAULT '{}',
+  status       TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed', 'expired')),
+  r2_key       TEXT,
+  file_name    TEXT,
+  row_count    INTEGER,
+  error_code   TEXT,
+  attempts     INTEGER NOT NULL DEFAULT 0,
+  created_at   INTEGER NOT NULL,
+  finished_at  INTEGER,
+  expires_at   INTEGER,
+  CHECK (status <> 'done' OR (r2_key IS NOT NULL AND expires_at IS NOT NULL))
+);
+
+CREATE TABLE files (
+  id            TEXT PRIMARY KEY NOT NULL,
+  owner_id      TEXT NOT NULL REFERENCES users (id),
+  course_id     TEXT REFERENCES courses (id),
+  purpose       TEXT NOT NULL CHECK (purpose IN ('item_media', 'option_media', 'answer_image', 'announcement', 'assignment_submission', 'assignment_brief', 'explanation')),
+  r2_key        TEXT NOT NULL UNIQUE,
+  content_type  TEXT NOT NULL,
+  size_bytes    INTEGER NOT NULL CHECK (size_bytes >= 0),
+  original_name TEXT CHECK (original_name IS NULL OR length(original_name) <= 200),
+  status        TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending', 'committed', 'orphaned')),
+  created_at    INTEGER NOT NULL,
+  committed_at  INTEGER,
+  CHECK ((status = 'pending') = (committed_at IS NULL) OR status = 'orphaned')
+);
+
+CREATE TABLE attachments (
+  owner_type TEXT NOT NULL CHECK (owner_type IN ('announcement', 'assignment')),
+  owner_id   TEXT NOT NULL,
+  file_id    TEXT NOT NULL REFERENCES files (id),
+  sort       INTEGER NOT NULL DEFAULT 0,
+  PRIMARY KEY (owner_type, owner_id, file_id)
+);
+
+CREATE TABLE assignments (
+  id         TEXT PRIMARY KEY NOT NULL,
+  course_id  TEXT NOT NULL REFERENCES courses (id),
+  title      TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 200),
+  body       TEXT NOT NULL DEFAULT '' CHECK (length(body) <= 10000),
+  due_at     INTEGER,
+  status     TEXT NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published', 'closed')),
+  rev        INTEGER NOT NULL DEFAULT 0,
+  created_by TEXT NOT NULL REFERENCES users (id),
+  created_at INTEGER NOT NULL,
+  updated_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+
+CREATE TABLE assignment_submissions (
+  assignment_id TEXT NOT NULL REFERENCES assignments (id),
+  user_id       TEXT NOT NULL REFERENCES users (id),
+  file_id       TEXT NOT NULL REFERENCES files (id),
+  submitted_at  INTEGER NOT NULL,
+  version       INTEGER NOT NULL DEFAULT 1 CHECK (version >= 1),
+  PRIMARY KEY (assignment_id, user_id)
+);
+
+CREATE TABLE groups (
+  id         TEXT PRIMARY KEY NOT NULL,
+  course_id  TEXT NOT NULL REFERENCES courses (id),
+  name       TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 30),
+  sort       INTEGER NOT NULL DEFAULT 0,
+  created_at INTEGER NOT NULL,
+  deleted_at INTEGER
+);
+
+CREATE TABLE group_members (
+  group_id  TEXT NOT NULL REFERENCES groups (id),
+  user_id   TEXT NOT NULL REFERENCES users (id),
+  -- Redundant copy of groups.course_id so one student belongs to at most one group per course.
+  course_id TEXT NOT NULL REFERENCES courses (id),
+  PRIMARY KEY (group_id, user_id)
+);
+
+CREATE TABLE announcements (
+  id           TEXT PRIMARY KEY NOT NULL,
+  course_id    TEXT NOT NULL REFERENCES courses (id),
+  title        TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
+  body         TEXT NOT NULL DEFAULT '' CHECK (length(body) <= 10000),
+  author_id    TEXT NOT NULL REFERENCES users (id),
+  rev          INTEGER NOT NULL DEFAULT 0,
+  published_at INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  deleted_at   INTEGER
+);
+
+CREATE TABLE announcement_reads (
+  announcement_id TEXT NOT NULL REFERENCES announcements (id),
+  user_id         TEXT NOT NULL REFERENCES users (id),
+  read_at         INTEGER NOT NULL,
+  PRIMARY KEY (announcement_id, user_id)
+);
+
+CREATE TABLE device_tokens (
+  token       TEXT PRIMARY KEY NOT NULL CHECK (length(token) BETWEEN 20 AND 4096),
+  user_id     TEXT NOT NULL REFERENCES users (id),
+  platform    TEXT NOT NULL CHECK (platform IN ('ios', 'android')),
+  app_version TEXT CHECK (app_version IS NULL OR length(app_version) <= 40),
+  created_at  INTEGER NOT NULL,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE peer_criteria (
+  id                TEXT PRIMARY KEY NOT NULL,
+  activity_id       TEXT NOT NULL REFERENCES activities (id) ON DELETE CASCADE,
+  sort              INTEGER NOT NULL DEFAULT 0,
+  name              TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 50),
+  -- D-01: scores run 1..max_score, max_score 1..30 (default 10).
+  max_score         INTEGER NOT NULL DEFAULT 10 CHECK (max_score BETWEEN 1 AND 30),
+  -- Optional per-score descriptions (T-PEER-02): JSON array, index 0 describes score 1.
+  descriptions_json TEXT,
+  rating_enabled    INTEGER NOT NULL DEFAULT 1 CHECK (rating_enabled IN (0, 1)),
+  comment_enabled   INTEGER NOT NULL DEFAULT 1 CHECK (comment_enabled IN (0, 1)),
+  CHECK (rating_enabled = 1 OR comment_enabled = 1)
+);
+
+CREATE TABLE peer_targets (
+  activity_id TEXT NOT NULL REFERENCES activities (id) ON DELETE CASCADE,
+  run_no      INTEGER NOT NULL DEFAULT 1,
+  group_id    TEXT NOT NULL,
+  opened_at   INTEGER NOT NULL,
+  closed_at   INTEGER,
+  PRIMARY KEY (activity_id, group_id, opened_at)
+);
+
+CREATE TABLE peer_reviews (
+  id              TEXT PRIMARY KEY NOT NULL,
+  activity_id     TEXT NOT NULL REFERENCES activities (id) ON DELETE CASCADE,
+  run_no          INTEGER NOT NULL DEFAULT 1,
+  reviewer_id     TEXT NOT NULL,
+  target_group_id TEXT,
+  target_user_id  TEXT,
+  criterion_id    TEXT NOT NULL,
+  score           INTEGER CHECK (score IS NULL OR score BETWEEN 1 AND 30),
+  comment         TEXT CHECK (comment IS NULL OR length(comment) <= 1000),
+  submitted_at    INTEGER NOT NULL,
+  rev             INTEGER NOT NULL DEFAULT 1,
+  CHECK ((target_group_id IS NULL) <> (target_user_id IS NULL))
+);
+
+CREATE TABLE platform_settings (
+  key        TEXT PRIMARY KEY NOT NULL,
+  value_json TEXT NOT NULL,
+  updated_at INTEGER NOT NULL,
+  updated_by TEXT
+);
+
+CREATE TABLE "course_meetings" (
+  id          TEXT PRIMARY KEY NOT NULL,
+  course_id   TEXT NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
+  weekday     INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  period_from INTEGER NOT NULL CHECK (period_from BETWEEN 0 AND 19),
+  period_to   INTEGER NOT NULL CHECK (period_to BETWEEN 0 AND 19),
+  location    TEXT CHECK (location IS NULL OR length(location) <= 50),
+  sort        INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL,
+  CHECK (period_to >= period_from)
+);
+
+CREATE TABLE schools (
+  id           TEXT PRIMARY KEY,
+  name         TEXT NOT NULL,
+  periods_json TEXT,
+  created_at   INTEGER NOT NULL,
+  updated_at   INTEGER NOT NULL,
+  updated_by   TEXT
+);
+
+-- ── indexes ──
+CREATE UNIQUE INDEX ux_users_email ON users (email) WHERE deleted_at IS NULL;
+CREATE INDEX ix_users_role ON users (role, created_at);
+CREATE INDEX ix_rt_family ON refresh_tokens (family_id);
+CREATE INDEX ix_rt_user ON refresh_tokens (user_id, revoked_at);
+CREATE INDEX ix_rt_expiry ON refresh_tokens (expires_at);
+CREATE INDEX ix_ott_user_purpose ON one_time_tokens (user_id, purpose, consumed_at);
+CREATE UNIQUE INDEX ux_courses_join_code ON courses (join_code) WHERE join_code IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX ix_courses_owner ON courses (owner_id, created_at DESC);
+CREATE INDEX ix_cm_user ON course_members (user_id, status);
+CREATE INDEX ix_cm_course_seat ON course_members (course_id, status, seat_no);
+CREATE UNIQUE INDEX ux_cm_course_seat ON course_members (course_id, seat_no) WHERE status = 'active' AND seat_no IS NOT NULL;
+CREATE UNIQUE INDEX ux_cm_course_student_no ON course_members (course_id, student_no) WHERE status = 'active' AND student_no IS NOT NULL;
+CREATE UNIQUE INDEX ux_cm_owner ON course_members (course_id) WHERE course_role = 'owner';
+CREATE INDEX ix_ri_course ON roster_imports (course_id, created_at DESC);
+CREATE INDEX ix_ri_expiry ON roster_imports (status, expires_at);
+CREATE INDEX ix_folders_course ON folders (course_id, sort);
+CREATE UNIQUE INDEX ux_folders_auto_date ON folders (course_id, auto_date) WHERE auto_date IS NOT NULL AND deleted_at IS NULL;
+CREATE INDEX ix_audit_course ON audit_events (course_id, created_at DESC);
+CREATE INDEX ix_audit_actor ON audit_events (actor_id, created_at DESC);
+CREATE INDEX ix_audit_created ON audit_events (created_at);
 CREATE INDEX ix_qd_created ON queue_dedupe (created_at);
+CREATE UNIQUE INDEX ux_cs_course_open ON class_sessions (course_id) WHERE ended_at IS NULL;
+CREATE INDEX ix_cs_course_date ON class_sessions (course_id, date);
+CREATE INDEX ix_as_course ON attendance_schedules (course_id, created_at DESC);
+CREATE INDEX ix_att_course ON attendance_sessions (course_id, created_at DESC);
+CREATE INDEX ix_att_due ON attendance_sessions (scheduled_open_at) WHERE status = 'scheduled';
+CREATE UNIQUE INDEX ux_att_open ON attendance_sessions (course_id) WHERE status IN ('open', 'closing', 'flushing', 'flush_failed');
+CREATE INDEX ix_att_unsettled ON attendance_sessions (status_changed_at) WHERE status IN ('closing', 'flushing', 'flush_failed');
+CREATE INDEX ix_att_open_due ON attendance_sessions (closes_at) WHERE status = 'open';
+CREATE INDEX ix_ar_user ON attendance_records (user_id, attendance_id);
+CREATE INDEX ix_ar_flag ON attendance_records (attendance_id, gps_flag) WHERE gps_flag = 'out_of_range';
+CREATE INDEX ix_act_course_folder ON activities (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX ix_act_live ON activities (course_id, status) WHERE status IN ('open', 'closing', 'flushing', 'flush_failed');
+CREATE INDEX ix_act_unsettled ON activities (status_changed_at) WHERE status IN ('closing', 'flushing', 'flush_failed');
+CREATE INDEX ix_act_hard_cap ON activities (hard_close_at) WHERE status = 'open';
+CREATE INDEX ix_act_ends ON activities (ends_at) WHERE status = 'open' AND ends_at IS NOT NULL;
+CREATE INDEX ix_act_scheduled ON activities (scheduled_open_at) WHERE status = 'scheduled';
+CREATE INDEX ix_items_activity ON activity_items (activity_id, sort);
+CREATE INDEX ix_opts_item ON item_options (item_id, sort);
+CREATE UNIQUE INDEX ux_sub ON submissions (activity_id, run_no, respondent_key);
+CREATE INDEX ix_sub_user ON submissions (user_id, submitted_at);
+CREATE UNIQUE INDEX ux_resp ON responses (item_id, run_no, respondent_key);
+CREATE INDEX ix_resp_activity ON responses (activity_id, run_no, item_id);
+CREATE INDEX ix_resp_user ON responses (user_id, submitted_at);
+CREATE INDEX ix_exp_course ON export_jobs (course_id, created_at DESC);
+CREATE INDEX ix_exp_expiry ON export_jobs (expires_at) WHERE status = 'done';
+CREATE INDEX ix_files_pending ON files (status, created_at) WHERE status = 'pending';
+CREATE INDEX ix_files_orphaned ON files (status) WHERE status = 'orphaned';
+CREATE INDEX ix_files_owner ON files (owner_id, created_at);
+CREATE INDEX ix_hw_course ON assignments (course_id, due_at);
+CREATE INDEX ix_cm_course_role ON course_members (course_id, course_role, status);
+CREATE INDEX ix_courses_deleted ON courses (deleted_at) WHERE deleted_at IS NOT NULL;
+CREATE UNIQUE INDEX ux_groups_name ON groups (course_id, name) WHERE deleted_at IS NULL;
+CREATE INDEX ix_groups_course ON groups (course_id, sort) WHERE deleted_at IS NULL;
+CREATE UNIQUE INDEX ux_gm_course_user ON group_members (course_id, user_id);
+CREATE INDEX ix_att_coords_pending ON attendance_sessions (course_id) WHERE status = 'closed' AND coords_purged_at IS NULL;
+CREATE INDEX ix_att_schedule ON attendance_sessions (schedule_id, status) WHERE schedule_id IS NOT NULL;
+CREATE INDEX ix_ann_course ON announcements (course_id, published_at DESC) WHERE deleted_at IS NULL;
+CREATE INDEX ix_ann_reads_user ON announcement_reads (user_id);
+CREATE INDEX ix_dt_user ON device_tokens (user_id);
+CREATE UNIQUE INDEX ux_act_quick_idem ON activities (created_by, json_extract(settings_json, '$.idem_key'))
+  WHERE kind = 'quick' AND json_extract(settings_json, '$.idem_key') IS NOT NULL;
+CREATE INDEX ix_ags_group ON activity_group_snapshots (activity_id, run_no, group_id);
+CREATE INDEX ix_resp_sub ON responses (submission_id);
+CREATE INDEX ix_pc_activity ON peer_criteria (activity_id, sort);
+CREATE UNIQUE INDEX ux_pt_open ON peer_targets (activity_id, group_id) WHERE closed_at IS NULL;
+CREATE UNIQUE INDEX ux_pr ON peer_reviews (activity_id, run_no, reviewer_id, COALESCE(target_group_id, target_user_id), criterion_id);
+CREATE INDEX ix_pr_activity ON peer_reviews (activity_id, run_no, submitted_at);
+CREATE INDEX ix_cmt_course ON course_meetings (course_id, weekday, period_from);
+CREATE UNIQUE INDEX ux_schools_name ON schools (lower(name));
+CREATE INDEX ix_users_school ON users (school_id);

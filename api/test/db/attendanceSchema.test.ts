@@ -39,7 +39,7 @@ async function indexes(table: string) {
   return new Map(results.map((r) => [r.name, { unique: r.u === 1, partial: r.p === 1 }]));
 }
 
-describe('migration 0002 (attendance)', () => {
+describe('baseline migration (attendance tables)', () => {
   it('has the SDD §8.3 indexes', async () => {
     const att = await indexes('attendance_sessions');
     expect(att.get('ix_att_course')).toEqual({ unique: false, partial: false });

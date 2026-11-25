@@ -24,7 +24,7 @@ export const users = sqliteTable(
     role: text('role', { enum: ['student', 'ta', 'teacher', 'admin'] })
       .notNull()
       .default('student'),
-    /** Only meaningful for role 'admin' (migration 0020): 'platform' = site owner, 'school' = school staff. */
+    /** Only meaningful for role 'admin' (migration 0001): 'platform' = site owner, 'school' = school staff. */
     adminScope: text('admin_scope', { enum: ['platform', 'school'] })
       .notNull()
       .default('platform'),
@@ -40,9 +40,9 @@ export const users = sqliteTable(
       .notNull()
       .default('zh-TW'),
     notifyPrefsJson: text('notify_prefs_json'),
-    /** Personal class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
+    /** Personal class-period table (SDD §22.10, migration 0001); NULL = school default → built-in. */
     periodsJson: text('periods_json'),
-    /** Self-selected or admin-assigned school (migration 0021); NULL = none. A school admin manages this school. */
+    /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
     ...timestamps,
   },
@@ -99,9 +99,9 @@ export const courses = sqliteTable('courses', {
   studentHistoryEnabled: integer('student_history_enabled', { mode: 'boolean' }).notNull().default(true),
   settingsJson: text('settings_json'),
   statsRev: integer('stats_rev').notNull().default(0),
-  /** Course class-period table (SDD §22.10, migration 0017); NULL = school default → built-in. */
+  /** Course class-period table (SDD §22.10, migration 0001); NULL = school default → built-in. */
   periodsJson: text('periods_json'),
-  /** Course archive (SDD §22.11, migration 0019); NULL = active. */
+  /** Course archive (SDD §22.11, migration 0001); NULL = active. */
   archivedAt: integer('archived_at'),
   rev: integer('rev').notNull().default(0),
   ...timestamps,
@@ -199,7 +199,7 @@ export const courseMeetings = sqliteTable(
       .notNull()
       .references(() => courses.id),
     weekday: integer('weekday').notNull(),
-    /** 0-based inclusive indices into the course's effective period table (migration 0017). */
+    /** 0-based inclusive indices into the course's effective period table (migration 0001). */
     periodFrom: integer('period_from').notNull(),
     periodTo: integer('period_to').notNull(),
     location: text('location'),
@@ -209,7 +209,7 @@ export const courseMeetings = sqliteTable(
   (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.periodFrom)],
 );
 
-/** A school (migration 0021): its own class-period table, else the platform default (platform_settings) → built-in. */
+/** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */
 export const schools = sqliteTable(
   'schools',
   {
@@ -223,7 +223,7 @@ export const schools = sqliteTable(
   (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
 );
 
-/** Deployment-wide settings set by platform admins (migration 0017); key `school.periods` = school period table. */
+/** Deployment-wide settings set by platform admins (migration 0001); key `school.periods` = school period table. */
 export const platformSettings = sqliteTable('platform_settings', {
   key: text('key').primaryKey(),
   valueJson: text('value_json').notNull(),
