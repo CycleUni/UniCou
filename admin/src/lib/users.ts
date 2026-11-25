@@ -1,4 +1,4 @@
-import { api, type AdminUser, type Me } from './api';
+import { api, type AdminSchool, type AdminUser, type Me } from './api';
 import { badge, confirmDialog, guarded, h, roleLabel, toast } from './ui';
 
 export const userBadges = (u: AdminUser): HTMLElement[] => [
@@ -15,7 +15,7 @@ export const patchUser = (u: AdminUser, body: Record<string, unknown>) =>
 /** School admins cannot touch any admin account (backend enforces it too). */
 export const canManage = (me: Me, u: AdminUser): boolean => u.id !== me.id && (me.admin_scope === 'platform' || u.role !== 'admin');
 
-export function editDialog(me: Me, u: AdminUser, onSaved: () => void): void {
+export function editDialog(me: Me, u: AdminUser, schools: AdminSchool[], onSaved: () => void): void {
   const platform = me.admin_scope === 'platform';
   const dlg = h('dialog', { class: 'dlg' });
   const role = h('select', { name: 'role' }) as HTMLSelectElement;
@@ -28,6 +28,11 @@ export function editDialog(me: Me, u: AdminUser, onSaved: () => void): void {
   const sync = () => (scopeRow.hidden = !platform || role.value !== 'admin');
   role.addEventListener('change', sync);
   sync();
+  // Which school the account belongs to; only platform admins assign it (users can also pick their own in the App).
+  const school = h('select', { name: 'school' }, h('option', { value: '' }, '未指定'), ...schools.map((s) => h('option', { value: s.id }, s.name))) as HTMLSelectElement;
+  school.value = u.school?.id ?? '';
+  const schoolRow = h('label', { class: 'f' }, '所屬學校', school);
+  schoolRow.hidden = !platform;
   const active = h('input', { type: 'checkbox' }) as HTMLInputElement;
   active.checked = u.is_active;
   const banned = h('input', { type: 'checkbox' }) as HTMLInputElement;
@@ -42,6 +47,7 @@ export function editDialog(me: Me, u: AdminUser, onSaved: () => void): void {
       const body: Record<string, unknown> = {};
       if (role.value !== u.role) body.role = role.value;
       if (role.value === 'admin' && platform && (scope.value !== u.admin_scope || role.value !== u.role)) body.admin_scope = scope.value;
+      if (platform && school.value !== (u.school?.id ?? '')) body.school_id = school.value === '' ? null : school.value;
       if (active.checked !== u.is_active) body.is_active = active.checked;
       if (banned.checked !== u.is_banned) body.is_banned = banned.checked;
       if (Object.keys(body).length === 0) return close();
@@ -60,6 +66,7 @@ export function editDialog(me: Me, u: AdminUser, onSaved: () => void): void {
       { class: 'form' },
       h('label', { class: 'f' }, '角色', role),
       scopeRow,
+      schoolRow,
       h('label', { class: 'row' }, active, '帳號啟用'),
       h('label', { class: 'row' }, banned, '停權'),
       h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: close }, '取消'), save),

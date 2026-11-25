@@ -7,6 +7,19 @@ import { messageFor } from './errors';
 export const API_BASE = (import.meta.env.PUBLIC_API_BASE ?? '/api/v1').replace(/\/$/, '');
 export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
 
+/** Validation failures carry per-field codes: show the first one (with the blocking course count) instead of the generic text. */
+function describe(code: string, extra: Record<string, unknown>): string {
+  const fields = extra.fields;
+  if (code === 'common.errValidation' && fields !== null && typeof fields === 'object') {
+    const first = Object.values(fields as Record<string, unknown>).find((v): v is string => typeof v === 'string');
+    if (first !== undefined) {
+      const n = typeof extra.course_count === 'number' ? `（${extra.course_count} 門課程）` : '';
+      return `${messageFor(first)}${n}`;
+    }
+  }
+  return messageFor(code);
+}
+
 export class ApiError extends Error {
   constructor(
     readonly status: number,
@@ -14,7 +27,7 @@ export class ApiError extends Error {
     readonly extra: Record<string, unknown> = {},
     readonly retryAfter = 0,
   ) {
-    super(messageFor(code));
+    super(describe(code, extra));
   }
 
   get requestId(): string | undefined {
@@ -88,12 +101,26 @@ export interface Page<T> {
 export type Role = 'student' | 'ta' | 'teacher' | 'admin';
 export type AdminScope = 'platform' | 'school';
 
+export interface School {
+  id: string;
+  name: string;
+}
+
+export interface AdminSchool extends School {
+  member_count: number;
+  /** true = has its own period table, false = inherits the platform default. */
+  has_periods: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
 export interface Me {
   id: string;
   email: string;
   display_name: string;
   role: Role;
   admin_scope: AdminScope;
+  school: School | null;
 }
 
 export interface AdminUser {
@@ -102,6 +129,7 @@ export interface AdminUser {
   display_name: string;
   role: Role;
   admin_scope: AdminScope;
+  school: School | null;
   teacher_status: 'none' | 'pending' | 'approved';
   is_active: boolean;
   is_banned: boolean;

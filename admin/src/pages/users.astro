@@ -21,11 +21,16 @@ import Layout from '../layouts/Layout.astro';
         <option value="approved">已核准</option>
       </select>
     </label>
+    <label class="f">學校
+      <select name="school_id" id="school-filter">
+        <option value="">全部</option>
+      </select>
+    </label>
     <button class="btn primary" type="submit">搜尋</button>
   </form>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>姓名</th><th>Email</th><th>狀態</th><th>建立時間</th><th></th></tr></thead>
+      <thead><tr><th>姓名</th><th>Email</th><th>學校</th><th>狀態</th><th>建立時間</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="empty" class="empty" hidden>沒有符合的使用者</div>
@@ -34,18 +39,21 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, qs, type AdminUser, type Page } from '../lib/api';
+  import { api, qs, type AdminSchool, type AdminUser, type Page } from '../lib/api';
   import { bootstrap } from '../lib/shell';
   import { canManage, editDialog, userBadges } from '../lib/users';
   import { $, clear, fmtTime, h, pager } from '../lib/ui';
 
   const me = await bootstrap();
+  // Platform admins can assign schools; the list also feeds the filter.
+  const schools: AdminSchool[] = await api<{ results: AdminSchool[] }>('GET', '/admin/schools').then((r) => r.results, () => []);
+  for (const s of schools) $('#school-filter').append(h('option', { value: s.id }, s.name));
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
   const list = pager<AdminUser>(
     (cursor) => {
       const f = new FormData(form);
-      return api<Page<AdminUser>>('GET', `/admin/users${qs({ q: String(f.get('q') ?? '').trim(), role: String(f.get('role')), teacher_status: String(f.get('teacher_status')), cursor, limit: 30 })}`);
+      return api<Page<AdminUser>>('GET', `/admin/users${qs({ q: String(f.get('q') ?? '').trim(), role: String(f.get('role')), teacher_status: String(f.get('teacher_status')), school_id: String(f.get('school_id') ?? ''), cursor, limit: 30 })}`);
     },
     (data, reset) => {
       if (reset) clear(rows);
@@ -56,9 +64,10 @@ import Layout from '../layouts/Layout.astro';
             {},
             h('td', {}, u.display_name),
             h('td', {}, u.email),
+            h('td', {}, u.school?.name ?? '—'),
             h('td', {}, ...userBadges(u)),
             h('td', {}, fmtTime(u.created_at)),
-            h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, () => void list.reload()) }, '編輯') : null),
+            h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, schools, () => void list.reload()) }, '編輯') : null),
           ),
         );
     },

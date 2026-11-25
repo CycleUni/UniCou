@@ -95,6 +95,7 @@ nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bott
 .btn.primary:disabled { background: var(--line); border-color: var(--line); }
 .btn.danger { color: var(--danger); border-color: var(--danger); }
 .btn.danger:hover:not(:disabled) { background: var(--danger-soft); border-color: var(--danger); }
+.btn { display: inline-flex; align-items: center; justify-content: center; text-decoration: none; }
 .btn.small { min-height: 30px; padding: 0 10px; font-size: 13px; }
 
 /* fields: underline-only by default (app InputDecorationTheme: 1px lineStrong, focus 2px accent); boxed inside dialogs and
@@ -136,8 +137,13 @@ td.actions { white-space: nowrap; text-align: right; }
 .dlg::backdrop { background: rgb(0 0 0 / 0.45); }
 .dlg .form { display: grid; gap: 12px; }
 #toasts { position: fixed; right: 16px; bottom: 16px; display: grid; gap: 8px; z-index: 20; }
-.toast { padding: 10px 14px; border-radius: var(--r-button); background: var(--inverse); color: var(--on-inverse); max-width: 340px; }
-.toast.error { background: var(--danger); color: #fff; }
+.toast { padding: 10px 14px; border-radius: var(--r-button); background: var(--inverse); color: var(--on-inverse); border: 1px solid var(--inverse); max-width: 340px; }
+.toast.error { background: var(--danger); border-color: var(--danger); color: #fff; }
+/* dark: the inverse ground equals the card face, so it needs the strong edge (app snackBarTheme); light danger text on soft ground for contrast */
+@media (prefers-color-scheme: dark) {
+  .toast { border-color: var(--line-strong); }
+  .toast.error { background: var(--danger-soft); border-color: var(--danger); color: var(--on-danger-soft); }
+}
 details pre { margin: 6px 0 0; font-size: 12px; white-space: pre-wrap; word-break: break-all; }
 .periods td { padding: 6px 8px; }
 dl.kv { display: grid; grid-template-columns: 120px 1fr; gap: 8px 12px; margin: 0; }

@@ -60,6 +60,35 @@ export function confirmDialog(message: string, okLabel = '確定'): Promise<bool
   });
 }
 
+/** Single-line text prompt in a dialog; resolves to the trimmed text, or null when cancelled. */
+export function promptDialog(title: string, value = '', okLabel = '儲存'): Promise<string | null> {
+  return new Promise((resolve) => {
+    const dlg = h('dialog', { class: 'dlg' });
+    const input = h('input', { type: 'text', maxlength: 60, value, required: true }) as HTMLInputElement;
+    const finish = (v: string | null) => {
+      dlg.close();
+      dlg.remove();
+      resolve(v);
+    };
+    const form = h(
+      'form',
+      { class: 'form', method: 'dialog' },
+      h('label', { class: 'f' }, title, input),
+      h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: () => finish(null) }, '取消'), h('button', { class: 'btn primary', type: 'submit' }, okLabel)),
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      const v = input.value.trim();
+      if (v) finish(v);
+    });
+    dlg.append(form);
+    dlg.addEventListener('cancel', () => finish(null));
+    document.body.append(dlg);
+    dlg.showModal();
+    input.select();
+  });
+}
+
 export const fmtTime = (ms: number | null | undefined): string =>
   ms ? new Date(ms).toLocaleString('zh-TW', { hour12: false, dateStyle: 'short', timeStyle: 'short' }) : '—';
 
