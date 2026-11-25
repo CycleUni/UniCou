@@ -2453,6 +2453,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get annPickOne => '選一則公告查看內容';
 
   @override
+  String get hwPickOne => '選一份作業查看內容';
+
+  @override
   String get annFieldTitle => '標題';
 
   @override

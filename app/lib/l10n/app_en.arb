@@ -762,6 +762,7 @@
   "annMarkAllRead": "Mark all read ({n})",
   "annEmpty": "No announcements yet",
   "annPickOne": "Pick an announcement to read it",
+  "hwPickOne": "Pick an assignment to see it",
   "annFieldTitle": "Title",
   "annFieldBody": "Message",
   "annAddAttachment": "Add attachment",

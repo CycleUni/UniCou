@@ -4658,6 +4658,12 @@ abstract class AppLocalizations {
   /// **'選一則公告查看內容'**
   String get annPickOne;
 
+  /// No description provided for @hwPickOne.
+  ///
+  /// In zh, this message translates to:
+  /// **'選一份作業查看內容'**
+  String get hwPickOne;
+
   /// No description provided for @annFieldTitle.
   ///
   /// In zh, this message translates to:

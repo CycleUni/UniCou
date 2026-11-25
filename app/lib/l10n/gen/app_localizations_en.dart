@@ -2457,6 +2457,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get annPickOne => 'Pick an announcement to read it';
 
   @override
+  String get hwPickOne => 'Pick an assignment to see it';
+
+  @override
   String get annFieldTitle => 'Title';
 
   @override
