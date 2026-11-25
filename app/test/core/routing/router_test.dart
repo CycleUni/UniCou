@@ -92,6 +92,21 @@ void topLevelShellTests() {
       expect(find.byType(DesktopSidebar), findsOneWidget);
     });
 
+    testWidgets('large: the top bar has a user menu with account, language and sign out; phones have none', (tester) async {
+      final api = await signedInApi(courseRoutes());
+      await bootApp(tester, api, size: const Size(1280, 900));
+      expect(find.byKey(const ValueKey('desktop-top-bar')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('user-menu')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('user-menu-account')), findsOneWidget);
+      expect(find.byKey(const ValueKey('user-menu-language-en')), findsOneWidget);
+      expect(find.byKey(const ValueKey('user-menu-logout')), findsOneWidget);
+      await tester.pumpWidget(const SizedBox());
+      final api2 = await signedInApi(courseRoutes());
+      await bootApp(tester, api2, size: const Size(400, 800));
+      expect(find.byKey(const ValueKey('user-menu')), findsNothing);
+    });
+
     testWidgets('destinations switch branches and each keeps its state', (tester) async {
       final api = await signedInApi(
         courseRoutes(

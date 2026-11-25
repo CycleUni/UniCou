@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/user_menu.dart';
 import '../layout/adaptive_scaffold.dart';
 import 'routes.dart';
 
@@ -38,6 +39,7 @@ class AppShell extends StatelessWidget {
       destinations: [
         for (final d in topDestinations) AdaptiveDestination(icon: d.icon, selectedIcon: d.selectedIcon, label: d.label(l10n)),
       ],
+      userMenu: const UserMenuButton(),
       body: shell,
     );
   }
