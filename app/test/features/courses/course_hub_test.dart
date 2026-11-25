@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/courses/course_hub_page.dart';
 
@@ -98,7 +99,7 @@ void main() {
     expect(rail.destinations.length, 8);
     await tester.pumpWidget(const SizedBox());
     await boot(tester, 'student', '/courses/c1/live', size: const Size(1280, 900), settle: false);
-    expect(tester.widget<NavigationDrawer>(find.byType(NavigationDrawer)).children.whereType<NavigationDrawerDestination>().length, 6);
+    expect(tester.widgetList(find.byType(SidebarItem)).length, 6);
     expect(find.text('紀錄'), findsNothing);
   });
 }
