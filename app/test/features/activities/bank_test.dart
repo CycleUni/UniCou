@@ -65,6 +65,48 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('schedule play: ready → scheduled shows the time, cancel returns to ready (T-LIVE-14)', (tester) async {
+    var scheduled = false;
+    final openAt = DateTime.utc(2030, 1, 2, 1, 30).millisecondsSinceEpoch; // 09:30 Taipei
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json({
+        ...activityJson(status: scheduled ? 'scheduled' : 'ready'),
+        if (scheduled) 'scheduled_open_at': openAt,
+        if (scheduled) 'scheduled_close_at': null,
+      }),
+      'PUT /activities/q1/schedule': (o) async {
+        scheduled = true;
+        return json({'activity_id': 'q1', 'status': 'scheduled', 'scheduled_open_at': openAt, 'scheduled_close_at': null});
+      },
+      'DELETE /activities/q1/schedule': (o) async {
+        scheduled = false;
+        return json({'activity_id': 'q1', 'status': 'ready', 'scheduled_open_at': null, 'scheduled_close_at': null});
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities', size: large);
+    await tester.tap(find.byKey(const ValueKey('activity-q1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-unschedule')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('act-schedule')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('schedule-save')));
+    await tester.pumpAndSettle();
+    final put = api.calls('PUT', '/activities/q1/schedule');
+    expect(put, hasLength(1));
+    expect((put.single.data as Map)['open_at'], isA<int>());
+    expect((put.single.data as Map)['close_at'], isNull);
+    expect(find.text('已排程'), findsWidgets);
+    expect(find.text('將於 2030-01-02 09:30 自動播放'), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-schedule')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('act-unschedule')));
+    await tester.pumpAndSettle();
+    expect(api.calls('DELETE', '/activities/q1/schedule'), hasLength(1));
+    expect(find.byKey(const ValueKey('act-schedule')), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-scheduled-at')), findsNothing);
+  });
+
   testWidgets('duplicate selects the copy; delete asks first and clears the selection', (tester) async {
     final api = await staffApi({
       'POST /activities/q1/duplicate': (o) async => json(activityJson(id: 'q3', title: '1+1=? 複本'), 201),

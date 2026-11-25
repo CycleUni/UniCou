@@ -1428,6 +1428,32 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actReplay => '再次開放';
 
   @override
+  String get actStatusScheduled => '已排程';
+
+  @override
+  String get actSchedule => '排程播放';
+
+  @override
+  String get actScheduleEdit => '修改排程';
+
+  @override
+  String get actScheduleCancel => '取消排程';
+
+  @override
+  String get actScheduleZone => '時間以台北時間（UTC+8）計。';
+
+  @override
+  String get actScheduleTitle => '排程播放';
+
+  @override
+  String get actScheduleDuration => '開放時間（到時自動結束）';
+
+  @override
+  String actScheduledAt(String at) {
+    return '將於 $at 自動播放';
+  }
+
+  @override
   String get actOpenConsole => '即時控制台';
 
   @override
@@ -2641,6 +2667,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get drawScopeAnswered => '已作答者';
+
+  @override
+  String get drawScopeOption => '選了某選項的人';
+
+  @override
+  String get drawOptionLabel => '選項';
 
   @override
   String drawCountPeople(int n) {

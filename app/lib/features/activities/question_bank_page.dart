@@ -21,6 +21,7 @@ import 'activities_repository.dart';
 import 'activity_editor.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
+import 'schedule_dialog.dart';
 
 /// Marker for "new question" in the selection.
 const _newId = 'new';
@@ -125,7 +126,14 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               selected: a.id == _selected,
               leading: Icon(actIcon(a)),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-              subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status), if (a.anonymous) l10n.actAnonymousShort].join(' · ')),
+              subtitle: Text(
+                [
+                  actKindLabel(l10n, a),
+                  actStatusLabel(l10n, a.status),
+                  if (a.isScheduled && a.scheduledOpenAt != null) taipeiText(a.scheduledOpenAt!),
+                  if (a.anonymous) l10n.actAnonymousShort,
+                ].join(' · '),
+              ),
               trailing: a.responseCount == null ? null : Text(l10n.actResponseCount(a.responseCount!)),
               onTap: () => _open(a.id),
             ),
@@ -223,6 +231,23 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
     if (mounted) _console(a.id);
   });
 
+  Future<void> _schedule(Activity a) async {
+    final saved = await showScheduleDialog(context, activityId: a.id, initialOpenAt: a.scheduledOpenAt);
+    if (saved && mounted) await _refreshAfterSchedule();
+  }
+
+  Future<void> _unschedule(Activity a) => _run(() async {
+    await ref.read(activitiesRepositoryProvider).unschedule(a.id);
+    await _refreshAfterSchedule();
+  });
+
+  Future<void> _refreshAfterSchedule() async {
+    final fresh = await ref.read(activitiesRepositoryProvider).get(widget.activityId!);
+    if (!mounted) return;
+    setState(() => _activity = fresh);
+    widget.onSaved(fresh);
+  }
+
   Future<void> _duplicate(Activity a) => _run(() async {
     final copy = await ref.read(activitiesRepositoryProvider).duplicate(a.id);
     widget.onDuplicated(copy);
@@ -285,6 +310,29 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     icon: const Icon(Icons.play_arrow),
                     label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
                   ),
+                if (a.status == 'ready')
+                  OutlinedButton.icon(
+                    key: const ValueKey('act-schedule'),
+                    onPressed: _busy ? null : () => _schedule(a),
+                    icon: const Icon(Icons.schedule_send_outlined),
+                    label: Text(l10n.actSchedule),
+                  ),
+                if (a.isScheduled) ...[
+                  if (a.scheduledOpenAt != null)
+                    Text(l10n.actScheduledAt(taipeiText(a.scheduledOpenAt!)), key: const ValueKey('act-scheduled-at')),
+                  OutlinedButton.icon(
+                    key: const ValueKey('act-schedule-edit'),
+                    onPressed: _busy ? null : () => _schedule(a),
+                    icon: const Icon(Icons.edit_calendar_outlined),
+                    label: Text(l10n.actScheduleEdit),
+                  ),
+                  OutlinedButton.icon(
+                    key: const ValueKey('act-unschedule'),
+                    onPressed: _busy ? null : () => _unschedule(a),
+                    icon: const Icon(Icons.event_busy_outlined),
+                    label: Text(l10n.actScheduleCancel),
+                  ),
+                ],
                 if (a.status == 'closed' || a.runNo > 1) ...[
                   OutlinedButton.icon(
                     key: const ValueKey('act-review'),
