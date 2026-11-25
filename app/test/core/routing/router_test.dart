@@ -180,20 +180,5 @@ void topLevelShellTests() {
         await tester.pumpWidget(const SizedBox());
       }
     });
-
-    testWidgets('admins see where administration went (web console); there are no in-app admin pages', (tester) async {
-      final api = await signedInApi(courseRoutes(), me: meJson(role: 'admin'));
-      final c = await bootApp(tester, api, location: '/me');
-      expect(find.byKey(const ValueKey('account-admin-moved')), findsOneWidget);
-      expect(find.text('平台管理已移到網頁後台'), findsOneWidget);
-      expect(find.byKey(const ValueKey('account-admin')), findsNothing);
-      expect(currentPath(c), '/me');
-    });
-
-    testWidgets('non-admins see no admin note', (tester) async {
-      final api = await signedInApi(courseRoutes());
-      await bootApp(tester, api, location: '/me');
-      expect(find.byKey(const ValueKey('account-admin-moved')), findsNothing);
-    });
   });
 }

@@ -101,12 +101,6 @@ void main() {
     expect(find.byKey(const ValueKey('course-title')), findsOneWidget);
   });
 
-  testWidgets('admins have no admin entry in the app bar (administration is in the web console)', (tester) async {
-    final api = await signedInApi(courseRoutes(), me: meJson(role: 'admin'));
-    await bootApp(tester, api, location: '/courses');
-    expect(find.byKey(const ValueKey('go-admin')), findsNothing);
-  });
-
   testWidgets('cover: students and TAs see the instructor next to the semester; the owner does not; none without a name', (tester) async {
     final api = await signedInApi(
       courseRoutes(

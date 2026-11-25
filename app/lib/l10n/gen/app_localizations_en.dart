@@ -3920,10 +3920,4 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get schoolsEmpty => 'No schools available yet';
-
-  @override
-  String get adminMovedTitle => 'Administration moved to the web console';
-
-  @override
-  String get adminMovedNote => 'Platform administration (users, audit, schools and period tables) is in the web admin console.';
 }

@@ -1196,7 +1196,5 @@
   "schoolPickerTitle": "Choose a school",
   "schoolPickerNone": "No school",
   "schoolSearch": "Search schools",
-  "schoolsEmpty": "No schools available yet",
-  "adminMovedTitle": "Administration moved to the web console",
-  "adminMovedNote": "Platform administration (users, audit, schools and period tables) is in the web admin console."
+  "schoolsEmpty": "No schools available yet"
 }
