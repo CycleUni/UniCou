@@ -181,24 +181,19 @@ void topLevelShellTests() {
       }
     });
 
-    testWidgets('admins reach the admin pages from the account page; back returns to it', (tester) async {
-      final api = await signedInApi({
-        ...courseRoutes(),
-        'GET /admin/users': (o) async => json({'results': <Object>[], 'next_cursor': null}),
-      }, me: meJson(role: 'admin'));
+    testWidgets('admins see where administration went (web console); there are no in-app admin pages', (tester) async {
+      final api = await signedInApi(courseRoutes(), me: meJson(role: 'admin'));
       final c = await bootApp(tester, api, location: '/me');
-      await tester.tap(find.byKey(const ValueKey('account-admin')));
-      await tester.pumpAndSettle();
-      expect(currentPath(c), '/admin/users');
-      await tester.tap(find.byKey(const ValueKey('admin-back')));
-      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('account-admin-moved')), findsOneWidget);
+      expect(find.text('平台管理已移到網頁後台'), findsOneWidget);
+      expect(find.byKey(const ValueKey('account-admin')), findsNothing);
       expect(currentPath(c), '/me');
     });
 
-    testWidgets('non-admins have no admin entry', (tester) async {
+    testWidgets('non-admins see no admin note', (tester) async {
       final api = await signedInApi(courseRoutes());
       await bootApp(tester, api, location: '/me');
-      expect(find.byKey(const ValueKey('account-admin')), findsNothing);
+      expect(find.byKey(const ValueKey('account-admin-moved')), findsNothing);
     });
   });
 }

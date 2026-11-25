@@ -1,5 +1,4 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
@@ -8,7 +7,6 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/locale.dart';
-import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -24,7 +22,7 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.admin => l10n.roleAdmin,
 };
 
-/// `/me` (top-level 帳號): who am I, the admin entry for admins, language, personal settings and push preferences (S-AUTH-02), the personal
+/// `/me` (top-level 帳號): who am I, a pointer to the web console for admins, language, personal settings and push preferences (S-AUTH-02), the personal
 /// period table (SDD §22.10), change password,
 /// sign out (this device / everywhere).
 class AccountPage extends ConsumerWidget {
@@ -63,12 +61,12 @@ class AccountPage extends ConsumerWidget {
                 trailing: const LanguageMenuButton(),
               ),
               if (me.role == GlobalRole.admin)
+                // Platform administration lives in the web admin console (UniCou-Admin), not in the app.
                 ListTile(
-                  key: const ValueKey('account-admin'),
+                  key: const ValueKey('account-admin-moved'),
                   leading: const Icon(Icons.admin_panel_settings_outlined),
-                  title: Text(l10n.adminTitle),
-                  trailing: const Icon(Icons.chevron_right),
-                  onTap: () => context.go(Routes.adminUsers),
+                  title: Text(l10n.adminMovedTitle),
+                  subtitle: Text(l10n.adminMovedNote),
                 ),
               const Divider(),
               ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me),

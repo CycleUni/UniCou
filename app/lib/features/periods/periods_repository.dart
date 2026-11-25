@@ -6,20 +6,8 @@ import 'period_models.dart';
 
 List<Map<String, dynamic>> periodsBody(List<ClassPeriod> periods) => [for (final p in periods) p.toJson()];
 
-/// The school default table as the platform admin sees it (`GET|PUT|DELETE /admin/settings/periods`).
-class SchoolPeriods {
-  const SchoolPeriods({required this.table, this.updatedAt, this.updatedBy});
-
-  factory SchoolPeriods.fromJson(Map<String, dynamic> j) =>
-      SchoolPeriods(table: PeriodTable.fromJson(j), updatedAt: (j['updated_at'] as num?)?.toInt(), updatedBy: j['updated_by'] as String?);
-
-  final PeriodTable table;
-  final int? updatedAt;
-  final String? updatedBy;
-}
-
-/// Class-period tables outside a course (SDD §22.10): the public school default, the personal one and the
-/// admin's school setting. Course tables live in CoursesRepository.
+/// Class-period tables outside a course (SDD §22.10): the public school default and the personal one.
+/// Course tables live in CoursesRepository.
 class PeriodsRepository {
   PeriodsRepository(this._api);
   final ApiClient _api;
@@ -42,28 +30,8 @@ class PeriodsRepository {
     final res = await _api.dio.delete<Map<String, dynamic>>('/me/periods');
     return PeriodTable.fromJson(res.data);
   });
-
-  Future<SchoolPeriods> adminGet() => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/admin/settings/periods');
-    return SchoolPeriods.fromJson(res.data!);
-  });
-
-  /// Refused (400 `fields.periods` = `courses.validation.periodsMeetingOutOfRange`, with `course_count`) when a
-  /// course that inherits the school table has a meeting outside the new one.
-  Future<SchoolPeriods> adminSet(List<ClassPeriod> periods) => apiCall(() async {
-    final res = await _api.dio.put<Map<String, dynamic>>('/admin/settings/periods', data: {'periods': periodsBody(periods)});
-    return SchoolPeriods.fromJson(res.data!);
-  });
-
-  /// Back to the built-in table; refused like [adminSet].
-  Future<SchoolPeriods> adminReset() => apiCall(() async {
-    final res = await _api.dio.delete<Map<String, dynamic>>('/admin/settings/periods');
-    return SchoolPeriods.fromJson(res.data!);
-  });
 }
 
 final periodsRepositoryProvider = Provider<PeriodsRepository>((ref) => PeriodsRepository(ref.watch(apiClientProvider)));
 
 final schoolPeriodsProvider = FutureProvider<PeriodTable>((ref) => ref.watch(periodsRepositoryProvider).school(), retry: noRetry);
-
-final adminSchoolPeriodsProvider = FutureProvider<SchoolPeriods>((ref) => ref.watch(periodsRepositoryProvider).adminGet(), retry: noRetry);

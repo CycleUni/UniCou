@@ -625,9 +625,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get moveDown => 'Move down';
 
   @override
-  String get adminTitle => 'Administration';
-
-  @override
   String get coursesTitle => 'My courses';
 
   @override
@@ -893,58 +890,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importBackToRoster => 'Back to roster';
-
-  @override
-  String get adminUsers => 'Users';
-
-  @override
-  String get adminAudit => 'Audit log';
-
-  @override
-  String get adminPendingTeachers => 'Pending teachers';
-
-  @override
-  String get adminAllUsers => 'All users';
-
-  @override
-  String get adminSearchHint => 'Search name or email (Enter)';
-
-  @override
-  String get adminNoPending => 'No pending teacher applications';
-
-  @override
-  String get adminNoUsers => 'No users found';
-
-  @override
-  String get adminApproveTeacher => 'Approve teacher';
-
-  @override
-  String get adminRejectTeacher => 'Reject';
-
-  @override
-  String get adminBan => 'Ban';
-
-  @override
-  String get adminUnban => 'Unban';
-
-  @override
-  String adminBanConfirm(String name) {
-    return 'Ban “$name”? They are signed out on every device immediately.';
-  }
-
-  @override
-  String get adminTeacherPending => 'Teacher application';
-
-  @override
-  String get adminBanned => 'Banned';
-
-  @override
-  String get adminAuditEmpty => 'No audit events yet';
-
-  @override
-  String adminAuditActor(String id) {
-    return 'Actor $id';
-  }
 
   @override
   String get languageTitle => 'Language';
@@ -3701,35 +3646,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get myPeriodsResetConfirm => 'Your timetable will use the school default table.';
 
   @override
-  String get adminPeriods => 'Class periods';
-
-  @override
-  String get adminPeriodsTitle => 'School period table';
-
-  @override
-  String get adminPeriodsHint =>
-      'Courses and users without their own table use this one; when unset, the built-in table (14 periods, 08:10–22:00) applies.';
-
-  @override
-  String get adminPeriodsEdit => 'Edit the table';
-
-  @override
-  String get adminPeriodsReset => 'Use the built-in table';
-
-  @override
-  String get adminPeriodsResetConfirm => 'The school default goes back to the built-in table (14 periods, 08:10–22:00).';
-
-  @override
-  String adminPeriodsUpdated(String at) {
-    return 'Last updated $at';
-  }
-
-  @override
-  String adminPeriodsConflict(int n) {
-    return '$n courses that use the school default have meeting times outside the new table, so nothing was saved. Keep enough periods, or have those courses adjust their meeting times or use their own table first.';
-  }
-
-  @override
   String get meetingFrom => 'First period';
 
   @override
@@ -4004,4 +3920,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get schoolsEmpty => 'No schools available yet';
+
+  @override
+  String get adminMovedTitle => 'Administration moved to the web console';
+
+  @override
+  String get adminMovedNote => 'Platform administration (users, audit, schools and period tables) is in the web admin console.';
 }

@@ -4,9 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
-import '../../features/admin/admin_audit_page.dart';
-import '../../features/admin/admin_periods_page.dart';
-import '../../features/admin/admin_users_page.dart';
 import '../../features/announcements/announcement_detail.dart';
 import '../../features/announcements/announcement_editor_page.dart';
 import '../../features/announcements/announcements_tab.dart';
@@ -317,9 +314,6 @@ final routerProvider = Provider<GoRouter>((ref) {
           ),
         ],
       ),
-      GoRoute(path: Routes.adminUsers, builder: (_, _) => const AdminUsersPage()),
-      GoRoute(path: Routes.adminAudit, builder: (_, _) => const AdminAuditPage()),
-      GoRoute(path: Routes.adminPeriods, builder: (_, _) => const AdminPeriodsPage()),
     ],
   );
 });
