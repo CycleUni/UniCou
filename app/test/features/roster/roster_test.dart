@@ -120,7 +120,6 @@ void main() {
       'GET /courses/c1/members': (o) async => FakeResponse.error(500, 'common.errInternal'),
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
-    expect(find.text('錯誤代碼：req-500'), findsOneWidget);
     expect(find.text('重試'), findsOneWidget);
   });
 

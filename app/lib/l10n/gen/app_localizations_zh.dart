@@ -25,11 +25,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get errorGeneric => '發生錯誤，請稍後再試';
 
   @override
-  String requestIdLabel(String requestId) {
-    return '錯誤代碼：$requestId';
-  }
-
-  @override
   String get copied => '已複製';
 
   @override

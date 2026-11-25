@@ -62,7 +62,6 @@ void main() {
             }),
     });
     await bootApp(tester, api, location: '/courses');
-    expect(find.text('錯誤代碼：req-500'), findsOneWidget);
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
     expect(find.text('微積分'), findsOneWidget);

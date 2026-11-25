@@ -27,15 +27,8 @@ void main() {
     await pumpApp(tester, view(const AsyncData([1, 2])));
     expect(find.text('n=2'), findsOneWidget);
     var retried = false;
-    await pumpApp(
-      tester,
-      view(
-        AsyncError(const AppError(code: 'common.errInternal', requestId: 'req-123'), StackTrace.empty),
-        retry: () => retried = true,
-      ),
-    );
+    await pumpApp(tester, view(AsyncError(const AppError(code: 'common.errInternal'), StackTrace.empty), retry: () => retried = true));
     expect(find.byType(ErrorView), findsOneWidget);
-    expect(find.text('錯誤代碼：req-123'), findsOneWidget);
     await tester.tap(find.text('重試'));
     expect(retried, isTrue);
   });

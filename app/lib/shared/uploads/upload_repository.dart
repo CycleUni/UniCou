@@ -5,7 +5,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
 import '../../core/network/interceptors/error.dart';
-import '../../core/network/interceptors/request_id.dart';
 import '../../core/network/providers.dart';
 import 'upload_policy.dart';
 
@@ -41,7 +40,7 @@ class UploadRepository {
       ) {
     // The PUT is authorised by the upload token alone: no session header, no refresh, no cookies.
     _bytes.httpClientAdapter = _api.dio.httpClientAdapter;
-    _bytes.interceptors.addAll([RequestIdInterceptor(), ErrorInterceptor()]);
+    _bytes.interceptors.addAll([ErrorInterceptor()]);
   }
 
   final ApiClient _api;

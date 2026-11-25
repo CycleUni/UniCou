@@ -1,14 +1,13 @@
 /// Every failure the UI handles (SDD §16.6, §16.8): a backend error code, the request id for support,
 /// optional per-field i18n keys and the server's retry hint.
 class AppError implements Exception {
-  const AppError({required this.code, this.requestId, this.status, this.fields = const {}, this.retryAfter, this.courseCount});
+  const AppError({required this.code, this.status, this.fields = const {}, this.retryAfter, this.courseCount});
 
   /// Network failure before any response (offline, DNS, TLS, timeout).
   const AppError.network() : this(code: 'client.errNetwork');
 
   /// Backend code like `attendance.errClosed`, or `client.err*` for client-side failures.
   final String code;
-  final String? requestId;
   final int? status;
 
   /// `common.errValidation` field → i18n key.
@@ -25,5 +24,5 @@ class AppError implements Exception {
   bool get isUnavailable => code == 'common.errUnavailable' || code == 'client.errNetwork';
 
   @override
-  String toString() => 'AppError($code${requestId == null ? '' : ', request_id: $requestId'})';
+  String toString() => 'AppError($code)';
 }

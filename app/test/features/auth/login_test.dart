@@ -41,7 +41,6 @@ void main() {
     await tester.tap(find.widgetWithText(FilledButton, '登入'));
     await tester.pumpAndSettle();
     expect(find.text('帳號或密碼錯誤'), findsOneWidget);
-    expect(find.text('錯誤代碼：req-401'), findsOneWidget);
     // New turnstile token → the button works again.
     await tester.tap(find.widgetWithText(FilledButton, '登入'));
     await tester.pumpAndSettle();

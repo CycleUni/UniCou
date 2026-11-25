@@ -25,11 +25,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get errorGeneric => 'Something went wrong. Please try again later.';
 
   @override
-  String requestIdLabel(String requestId) {
-    return 'Error ID: $requestId';
-  }
-
-  @override
   String get copied => 'Copied';
 
   @override

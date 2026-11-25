@@ -37,15 +37,14 @@ void main() {
     expect(ErrorCodeMapper.message(l10n, 'auth.errInvalidCredentials'), '帳號或密碼錯誤');
   });
 
-  testWidgets('ErrorView shows the translated message and the request id', (tester) async {
+  testWidgets('ErrorView shows the translated message', (tester) async {
     await pumpApp(
       tester,
       const ErrorView(
-        error: AppError(code: 'live.errTimeUp', requestId: 'r-9'),
+        error: AppError(code: 'live.errTimeUp'),
         describe: ErrorCodeMapper.describe,
       ),
     );
     expect(find.text('未於時限內送出'), findsOneWidget);
-    expect(find.text('錯誤代碼：r-9'), findsOneWidget);
   });
 }

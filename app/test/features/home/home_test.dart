@@ -476,7 +476,6 @@ void main() {
       'GET /me/home': (o) async => ++calls == 1 ? FakeResponse.error(500, 'common.errInternal') : json(homeJson()),
     });
     await bootApp(tester, api);
-    expect(find.text('錯誤代碼：req-500'), findsOneWidget);
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
     expect(find.text('一切就緒'), findsOneWidget);

@@ -66,7 +66,6 @@ class _ErrorBannerState extends State<ErrorBanner> {
       message = ErrorCodeMapper.describe(context, e);
     }
     final scheme = Theme.of(context).colorScheme;
-    final requestId = e is AppError ? e.requestId : null;
     return Semantics(
       liveRegion: true,
       child: Container(
@@ -79,11 +78,6 @@ class _ErrorBannerState extends State<ErrorBanner> {
           children: [
             Text(message, style: TextStyle(color: scheme.onErrorContainer)),
             if (_left > 0) Text(l10n.retryInSeconds(_left), style: TextStyle(color: scheme.onErrorContainer)),
-            if (requestId != null)
-              SelectableText(
-                l10n.requestIdLabel(requestId),
-                style: Theme.of(context).textTheme.bodySmall?.copyWith(color: scheme.onErrorContainer),
-              ),
           ],
         ),
       ),

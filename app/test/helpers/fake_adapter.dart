@@ -17,7 +17,7 @@ class FakeResponse {
 
   static FakeResponse error(int status, String code, {Map<String, dynamic> extra = const {}, Map<String, String> headers = const {}}) =>
       FakeResponse(status, {
-        'error': {'code': code, 'request_id': 'req-$status', ...extra},
+        'error': {'code': code, ...extra},
       }, headers);
 }
 
