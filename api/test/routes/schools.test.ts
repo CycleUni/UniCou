@@ -338,6 +338,24 @@ describe("resolution through the owner's school", () => {
 });
 
 describe('public /periods', () => {
+  it("?school_id= serves that school's level (own → default → built-in); unknown 404, malformed 400", async () => {
+    const h = await platform();
+    const own = await createSchool(uname(), table(5));
+    const bare = await createSchool(uname());
+    const get = (q: string) => call('GET', `/periods${q}`);
+    expect(await (await get(`?school_id=${own}`)).json()).toEqual({ periods: table(5), source: 'school' });
+    expect(await (await get(`?school_id=${bare}`)).json()).toEqual({ periods: BUILTIN_PERIODS, source: 'default' });
+
+    // Warm both entries, then change: the shared version re-keys them.
+    await call('PUT', '/admin/settings/periods', { headers: h, body: { periods: table(6) } });
+    expect(await (await get(`?school_id=${bare}`)).json()).toEqual({ periods: table(6), source: 'school' });
+    await call('PUT', `/admin/schools/${own}/periods`, { headers: h, body: { periods: table(3) } });
+    expect(await (await get(`?school_id=${own}`)).json()).toEqual({ periods: table(3), source: 'school' });
+
+    expect((await get(`?school_id=${crypto.randomUUID()}`)).status).toBe(404);
+    expect((await get('?school_id=nope')).status).toBe(400);
+  });
+
   it('serves the platform default only (read before sign-in)', async () => {
     const h = await platform();
     await createSchool(uname(), table(3));

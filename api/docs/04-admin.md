@@ -89,7 +89,7 @@
 - **節次表解析**：課程自訂／個人自訂 →「學校層」→ 內建。學校層 ＝ 所屬學校自己的表，沒有就用平台預設（`platform_settings.school.periods`），再沒有就是內建。課程用**開課教師所屬學校**的表，個人用自己所屬學校的表。回應的 `source` 語意不變（學校層一律 `school`，只有內建是 `default`），App 不用改；管理端另有 `own` 區分是不是該層自己設的。
 - **一致性**：現有課堂時段只存節次序號，所以任何會讓時段超出新表長度的變更都被拒絕（400 `fields.periods = courses.validation.periodsMeetingOutOfRange`，附 `course_count`）：改某校的表、改平台預設、使用者換學校（`fields.school_id`）。檢查與寫入在同一個 SQL 內，沒有競態。只計入「沒有自訂表、實際會用到該層」的課程。
 - **快取**：沿用單一 KV 版本 `school-periods`，任何學校層變更（任一校的表、平台預設、成員換校、刪校）都遞增，所有課程快取鍵一起換。
-- 公開的 `GET /periods` 仍只回平台預設（登入前沒有學校脈絡）。
+- 公開的 `GET /periods` 不帶參數時仍只回平台預設（登入前沒有學校脈絡）；帶 `school_id` 則回該校的學校層表。
 - 稽核：`school.create`／`school.update`／`school.delete`、`school.periods`（`details.count` 或 `cleared`）；平台預設仍是 `settings.periods`。
 - 目前 school_admin 在「使用者」「課程」仍看得到全部學校（沿用 v0.1）；依學校切分可見範圍列在 §7。
 
@@ -108,6 +108,7 @@
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校） | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
 | GET/PUT/DELETE | `/admin/settings/periods` | A | 平台預設節次表；改為僅平台管理員（原本兩種 scope 都可） |
+| GET | `/periods?school_id=` | 公開 | 不帶參數＝平台預設；帶 `school_id`＝該校的學校層表（自己的 → 平台預設 → 內建），未知學校 404、格式錯 400。App 的「從學校帶入」使用 |
 | GET | `/schools` | 公開 | 選學校用，`{results:[{id,name}]}`，`public, max-age=60` |
 | PATCH | `/me` | 本人 | 新增 `school_id`（uuid 或 `null`） |
 

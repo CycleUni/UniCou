@@ -5,11 +5,14 @@
  * *.workers.dev hosts, so in the W phase these are simply computed per request.)
  */
 import { Hono } from 'hono';
+import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
 import { edgeCached } from '../lib/edgeCache';
-import { ERROR_CODES } from '../lib/errors';
+import { AppError, ERROR_CODES } from '../lib/errors';
 import { PUBLIC_POLICY } from '../lib/policy';
-import { readDefaultPeriods, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
+import { validate } from '../middleware/validate';
+import { uuid } from '../schemas/common';
+import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
 
 export const API_VERSION = 'v1';
@@ -46,6 +49,7 @@ export function configDocument(env: Env) {
 const deployKey = (env: Env) => `${env.ENVIRONMENT}/${env.CF_VERSION_METADATA.id}`;
 
 /** Shorter than PUBLIC_CACHE_CONTROL: an admin change should reach clients within a minute. */
+const periodsQuery = z.object({ school_id: uuid.optional() });
 const PERIODS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
 
 export const systemRoutes = new Hono<AppEnv>()
@@ -62,13 +66,20 @@ export const systemRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'public, max-age=60');
     return c.json({ results: await listPublicSchools(c.env) });
   })
-  // Platform default period table, or the built-in one (SDD §22.10); a school's own table comes with the user / course JSON. Public: the App needs it before sign-in.
-  // Not part of /config, which is cached per deployment; this key embeds the school table's KV version.
-  .get('/periods', async (c) =>
-    edgeCached(
+  // Period table for the picker and "start from my school": the platform default, or with `school_id` that school's
+  // school-level table (own → platform default → built-in). Public: the App needs it before sign-in. Not part of /config,
+  // which is cached per deployment; the key embeds the school-level version, which every school/default change bumps.
+  .get('/periods', validate('query', periodsQuery), async (c) => {
+    const { school_id: schoolId } = c.req.valid('query');
+    return edgeCached(
       c,
-      `periods/${deployKey(c.env)}/${await schoolPeriodsRev(c.env)}`,
-      async () => Response.json(schoolLevel(await readDefaultPeriods(c.env))),
+      `periods/${deployKey(c.env)}/${await schoolPeriodsRev(c.env)}/${schoolId ?? '-'}`,
+      async () => {
+        if (schoolId === undefined) return Response.json(schoolLevel(await readDefaultPeriods(c.env)));
+        const school = await readSchoolTable(c.env, schoolId);
+        if (school.name === null) throw new AppError('common.errNotFound');
+        return Response.json(schoolLevel(school.periods));
+      },
       PERIODS_CACHE_CONTROL,
-    ),
-  );
+    );
+  });
