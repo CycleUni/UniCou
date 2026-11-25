@@ -47,9 +47,7 @@ void main() {
     }
   });
 
-  test('role gates: admin pages, student-only pages', () {
-    expect(go(student, '/admin/users'), '/home');
-    expect(go(admin, '/admin/users'), isNull);
+  test('role gates: student-only pages', () {
     expect(go(ta, '/courses/join'), '/courses');
     expect(go(student, '/courses/join'), isNull);
   });

@@ -48,7 +48,6 @@ class SignedIn extends AuthState {
     this.defaultStudentNo,
     this.notifyPrefs = const NotifyPrefs(),
     this.periods = PeriodTable.builtin,
-    this.adminScope = 'platform',
     this.school,
   });
 
@@ -64,7 +63,6 @@ class SignedIn extends AuthState {
     defaultStudentNo: j['default_student_no'] as String?,
     notifyPrefs: j['notify_prefs'] is Map ? NotifyPrefs.fromJson(Map<String, dynamic>.from(j['notify_prefs'] as Map)) : const NotifyPrefs(),
     periods: PeriodTable.fromJson(j['periods']),
-    adminScope: j['admin_scope'] as String? ?? 'platform',
     school: j['school'] is Map ? SchoolRef.fromJson(Map<String, dynamic>.from(j['school'] as Map)) : null,
   );
 
@@ -88,14 +86,8 @@ class SignedIn extends AuthState {
   /// timetable. It never changes a course's times.
   final PeriodTable periods;
 
-  /// `platform` (site owner) or `school` (school staff); only meaningful for [GlobalRole.admin] (docs/04-admin.md §4.1).
-  final String adminScope;
-
   /// The school the user picked (or was assigned), or null.
   final SchoolRef? school;
-
-  /// School staff cannot use the platform-level admin pages (audit, platform default periods).
-  bool get isPlatformAdmin => role == GlobalRole.admin && adminScope == 'platform';
 
   /// After `PUT|DELETE /me/periods`.
   SignedIn withPeriods(PeriodTable next) => SignedIn(
@@ -109,7 +101,6 @@ class SignedIn extends AuthState {
     defaultStudentNo: defaultStudentNo,
     notifyPrefs: notifyPrefs,
     periods: next,
-    adminScope: adminScope,
     school: school,
   );
 

@@ -227,7 +227,6 @@
   "copy": "複製",
   "moveUp": "上移",
   "moveDown": "下移",
-  "adminTitle": "平台管理",
   "coursesTitle": "我的課程",
   "courseCreate": "建立課程",
   "courseCreateFirst": "建立第一門課",
@@ -380,36 +379,6 @@
     "placeholders": {
       "n": {
         "type": "int"
-      }
-    }
-  },
-  "adminUsers": "使用者",
-  "adminAudit": "稽核紀錄",
-  "adminPendingTeachers": "待審核教師",
-  "adminAllUsers": "全部使用者",
-  "adminSearchHint": "搜尋姓名或 Email（Enter）",
-  "adminNoPending": "沒有待審核的教師申請",
-  "adminNoUsers": "找不到使用者",
-  "adminApproveTeacher": "核准教師",
-  "adminRejectTeacher": "駁回申請",
-  "adminBan": "停權",
-  "adminUnban": "解除停權",
-  "adminBanConfirm": "確定停權「{name}」？對方所有裝置會立即登出。",
-  "adminTeacherPending": "教師申請中",
-  "adminBanned": "已停權",
-  "adminAuditEmpty": "尚無稽核紀錄",
-  "adminAuditActor": "操作者 {id}",
-  "@adminBanConfirm": {
-    "placeholders": {
-      "name": {
-        "type": "String"
-      }
-    }
-  },
-  "@adminAuditActor": {
-    "placeholders": {
-      "id": {
-        "type": "String"
       }
     }
   },
@@ -659,7 +628,13 @@
   "actScheduleTitle": "排程播放",
   "actScheduleDuration": "開放時間（到時自動結束）",
   "actScheduledAt": "將於 {at} 自動播放",
-  "@actScheduledAt": {"placeholders": {"at": {"type": "String"}}},
+  "@actScheduledAt": {
+    "placeholders": {
+      "at": {
+        "type": "String"
+      }
+    }
+  },
   "actOpenConsole": "即時控制台",
   "actDuplicate": "複製",
   "actDelete": "刪除題目",
@@ -2245,28 +2220,6 @@
   "myPeriodsCustomize": "自訂節次",
   "myPeriodsReset": "改回學校預設",
   "myPeriodsResetConfirm": "你的課表將改用學校預設節次表。",
-  "adminPeriods": "節次表",
-  "adminPeriodsTitle": "學校預設節次表",
-  "adminPeriodsHint": "沒有自訂節次表的課程與使用者都使用這份表；未設定時使用內建表（14 節，08:10–22:00）。",
-  "adminPeriodsEdit": "編輯節次表",
-  "adminPeriodsReset": "改回內建",
-  "adminPeriodsResetConfirm": "學校預設將改回內建節次表（14 節，08:10–22:00）。",
-  "adminPeriodsUpdated": "最後更新：{at}",
-  "@adminPeriodsUpdated": {
-    "placeholders": {
-      "at": {
-        "type": "String"
-      }
-    }
-  },
-  "adminPeriodsConflict": "有 {n} 門沿用學校預設的課程，上課時間超出新的節次表，因此沒有儲存。請保留足夠的節次，或請這些課程先調整上課時間或改用自己的節次表。",
-  "@adminPeriodsConflict": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "meetingFrom": "開始節次",
   "meetingTo": "結束節次",
   "meetingSummary": "{day} {periods}（{times}）",
@@ -2460,7 +2413,13 @@
   "courseArchiveConfirm": "課程會移到「封存的課程」並變成唯讀：無法再點名、出題、新增作業或公告，學生也無法用加課碼加入。已有的紀錄仍可查看與匯出，隨時可以取消封存。",
   "courseLeave": "退出課程",
   "courseLeaveConfirmTitle": "退出「{title}」？",
-  "@courseLeaveConfirmTitle": {"placeholders": {"title": {"type": "String"}}},
+  "@courseLeaveConfirmTitle": {
+    "placeholders": {
+      "title": {
+        "type": "String"
+      }
+    }
+  },
   "courseLeaveConfirm": "退出後這門課會從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可以用加入碼重新加入。",
   "courseLeft": "已退出課程",
   "courseMenu": "課程選單",
@@ -2485,5 +2444,7 @@
   "schoolPickerTitle": "選擇學校",
   "schoolPickerNone": "不選擇",
   "schoolSearch": "搜尋學校",
-  "schoolsEmpty": "目前沒有可選的學校"
+  "schoolsEmpty": "目前沒有可選的學校",
+  "adminMovedTitle": "平台管理已移到網頁後台",
+  "adminMovedNote": "平台管理（使用者、稽核、學校與節次表）請使用網頁版管理後台。"
 }

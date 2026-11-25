@@ -70,13 +70,6 @@ class CourseListPage extends ConsumerWidget {
             icon: const Icon(Icons.archive_outlined),
             onPressed: () => context.go(Routes.archivedCourses),
           ),
-          if (user?.role == GlobalRole.admin)
-            IconButton(
-              key: const ValueKey('go-admin'),
-              tooltip: l10n.adminTitle,
-              icon: const Icon(Icons.admin_panel_settings_outlined),
-              onPressed: () => context.go(Routes.adminUsers),
-            ),
         ],
       ),
       floatingActionButton: fab,

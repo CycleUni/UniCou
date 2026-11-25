@@ -6,8 +6,7 @@ import 'routes.dart';
 ///  - signed out on a private page → `/login?from=<page>` (no `from` after an explicit sign-out);
 ///  - cold start on a public page → that page (the splash must not swallow mail links);
 ///  - signed in on an auth page or the splash → `from` or /home (except mail-link pages that work either way);
-///  - /admin/* needs the admin role (else /home); global `ta` accounts never see student-only pages
-///    (back to /courses, where the join page lives).
+///  - global `ta` accounts never see student-only pages (back to /courses, where the join page lives).
 String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
   final path = location.path;
   final isPublic = Routes.public.contains(path);
@@ -22,16 +21,12 @@ String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
       if (Routes.public.contains(Uri.parse(from).path)) return from;
       // After an explicit sign-out the next person should not land on the previous user's page.
       return forgetTarget ? Routes.login : '${Routes.login}?from=${Uri.encodeComponent(from)}';
-    case SignedIn(:final role, :final isPlatformAdmin):
+    case SignedIn(:final role):
       if (Routes.anyAuth.contains(path)) return null;
       if (isPublic || path == Routes.splash) {
         final from = location.queryParameters['from'];
         return from != null && _isLocalPath(from) && !Routes.public.contains(Uri.parse(from).path) ? from : Routes.home;
       }
-      if (path.startsWith('/admin') && role != GlobalRole.admin) return Routes.home;
-      // School staff keep the users page; audit and the platform default periods are platform-only on the server.
-      final platformOnly = path == Routes.adminAudit || path == Routes.adminPeriods;
-      if (role == GlobalRole.admin && !isPlatformAdmin && platformOnly) return Routes.adminUsers;
       if (Routes.studentOnly.contains(path) && role != GlobalRole.student) return Routes.courses;
       return null;
   }

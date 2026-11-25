@@ -625,9 +625,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get moveDown => '下移';
 
   @override
-  String get adminTitle => '平台管理';
-
-  @override
   String get coursesTitle => '我的課程';
 
   @override
@@ -892,58 +889,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get importBackToRoster => '回到名單';
-
-  @override
-  String get adminUsers => '使用者';
-
-  @override
-  String get adminAudit => '稽核紀錄';
-
-  @override
-  String get adminPendingTeachers => '待審核教師';
-
-  @override
-  String get adminAllUsers => '全部使用者';
-
-  @override
-  String get adminSearchHint => '搜尋姓名或 Email（Enter）';
-
-  @override
-  String get adminNoPending => '沒有待審核的教師申請';
-
-  @override
-  String get adminNoUsers => '找不到使用者';
-
-  @override
-  String get adminApproveTeacher => '核准教師';
-
-  @override
-  String get adminRejectTeacher => '駁回申請';
-
-  @override
-  String get adminBan => '停權';
-
-  @override
-  String get adminUnban => '解除停權';
-
-  @override
-  String adminBanConfirm(String name) {
-    return '確定停權「$name」？對方所有裝置會立即登出。';
-  }
-
-  @override
-  String get adminTeacherPending => '教師申請中';
-
-  @override
-  String get adminBanned => '已停權';
-
-  @override
-  String get adminAuditEmpty => '尚無稽核紀錄';
-
-  @override
-  String adminAuditActor(String id) {
-    return '操作者 $id';
-  }
 
   @override
   String get languageTitle => '語言';
@@ -3692,34 +3637,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get myPeriodsResetConfirm => '你的課表將改用學校預設節次表。';
 
   @override
-  String get adminPeriods => '節次表';
-
-  @override
-  String get adminPeriodsTitle => '學校預設節次表';
-
-  @override
-  String get adminPeriodsHint => '沒有自訂節次表的課程與使用者都使用這份表；未設定時使用內建表（14 節，08:10–22:00）。';
-
-  @override
-  String get adminPeriodsEdit => '編輯節次表';
-
-  @override
-  String get adminPeriodsReset => '改回內建';
-
-  @override
-  String get adminPeriodsResetConfirm => '學校預設將改回內建節次表（14 節，08:10–22:00）。';
-
-  @override
-  String adminPeriodsUpdated(String at) {
-    return '最後更新：$at';
-  }
-
-  @override
-  String adminPeriodsConflict(int n) {
-    return '有 $n 門沿用學校預設的課程，上課時間超出新的節次表，因此沒有儲存。請保留足夠的節次，或請這些課程先調整上課時間或改用自己的節次表。';
-  }
-
-  @override
   String get meetingFrom => '開始節次';
 
   @override
@@ -3987,6 +3904,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get schoolsEmpty => '目前沒有可選的學校';
+
+  @override
+  String get adminMovedTitle => '平台管理已移到網頁後台';
+
+  @override
+  String get adminMovedNote => '平台管理（使用者、稽核、學校與節次表）請使用網頁版管理後台。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

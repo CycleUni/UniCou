@@ -1310,12 +1310,6 @@ abstract class AppLocalizations {
   /// **'下移'**
   String get moveDown;
 
-  /// No description provided for @adminTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'平台管理'**
-  String get adminTitle;
-
   /// No description provided for @coursesTitle.
   ///
   /// In zh, this message translates to:
@@ -1807,102 +1801,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'回到名單'**
   String get importBackToRoster;
-
-  /// No description provided for @adminUsers.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用者'**
-  String get adminUsers;
-
-  /// No description provided for @adminAudit.
-  ///
-  /// In zh, this message translates to:
-  /// **'稽核紀錄'**
-  String get adminAudit;
-
-  /// No description provided for @adminPendingTeachers.
-  ///
-  /// In zh, this message translates to:
-  /// **'待審核教師'**
-  String get adminPendingTeachers;
-
-  /// No description provided for @adminAllUsers.
-  ///
-  /// In zh, this message translates to:
-  /// **'全部使用者'**
-  String get adminAllUsers;
-
-  /// No description provided for @adminSearchHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'搜尋姓名或 Email（Enter）'**
-  String get adminSearchHint;
-
-  /// No description provided for @adminNoPending.
-  ///
-  /// In zh, this message translates to:
-  /// **'沒有待審核的教師申請'**
-  String get adminNoPending;
-
-  /// No description provided for @adminNoUsers.
-  ///
-  /// In zh, this message translates to:
-  /// **'找不到使用者'**
-  String get adminNoUsers;
-
-  /// No description provided for @adminApproveTeacher.
-  ///
-  /// In zh, this message translates to:
-  /// **'核准教師'**
-  String get adminApproveTeacher;
-
-  /// No description provided for @adminRejectTeacher.
-  ///
-  /// In zh, this message translates to:
-  /// **'駁回申請'**
-  String get adminRejectTeacher;
-
-  /// No description provided for @adminBan.
-  ///
-  /// In zh, this message translates to:
-  /// **'停權'**
-  String get adminBan;
-
-  /// No description provided for @adminUnban.
-  ///
-  /// In zh, this message translates to:
-  /// **'解除停權'**
-  String get adminUnban;
-
-  /// No description provided for @adminBanConfirm.
-  ///
-  /// In zh, this message translates to:
-  /// **'確定停權「{name}」？對方所有裝置會立即登出。'**
-  String adminBanConfirm(String name);
-
-  /// No description provided for @adminTeacherPending.
-  ///
-  /// In zh, this message translates to:
-  /// **'教師申請中'**
-  String get adminTeacherPending;
-
-  /// No description provided for @adminBanned.
-  ///
-  /// In zh, this message translates to:
-  /// **'已停權'**
-  String get adminBanned;
-
-  /// No description provided for @adminAuditEmpty.
-  ///
-  /// In zh, this message translates to:
-  /// **'尚無稽核紀錄'**
-  String get adminAuditEmpty;
-
-  /// No description provided for @adminAuditActor.
-  ///
-  /// In zh, this message translates to:
-  /// **'操作者 {id}'**
-  String adminAuditActor(String id);
 
   /// No description provided for @languageTitle.
   ///
@@ -6872,54 +6770,6 @@ abstract class AppLocalizations {
   /// **'你的課表將改用學校預設節次表。'**
   String get myPeriodsResetConfirm;
 
-  /// No description provided for @adminPeriods.
-  ///
-  /// In zh, this message translates to:
-  /// **'節次表'**
-  String get adminPeriods;
-
-  /// No description provided for @adminPeriodsTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'學校預設節次表'**
-  String get adminPeriodsTitle;
-
-  /// No description provided for @adminPeriodsHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'沒有自訂節次表的課程與使用者都使用這份表；未設定時使用內建表（14 節，08:10–22:00）。'**
-  String get adminPeriodsHint;
-
-  /// No description provided for @adminPeriodsEdit.
-  ///
-  /// In zh, this message translates to:
-  /// **'編輯節次表'**
-  String get adminPeriodsEdit;
-
-  /// No description provided for @adminPeriodsReset.
-  ///
-  /// In zh, this message translates to:
-  /// **'改回內建'**
-  String get adminPeriodsReset;
-
-  /// No description provided for @adminPeriodsResetConfirm.
-  ///
-  /// In zh, this message translates to:
-  /// **'學校預設將改回內建節次表（14 節，08:10–22:00）。'**
-  String get adminPeriodsResetConfirm;
-
-  /// No description provided for @adminPeriodsUpdated.
-  ///
-  /// In zh, this message translates to:
-  /// **'最後更新：{at}'**
-  String adminPeriodsUpdated(String at);
-
-  /// No description provided for @adminPeriodsConflict.
-  ///
-  /// In zh, this message translates to:
-  /// **'有 {n} 門沿用學校預設的課程，上課時間超出新的節次表，因此沒有儲存。請保留足夠的節次，或請這些課程先調整上課時間或改用自己的節次表。'**
-  String adminPeriodsConflict(int n);
-
   /// No description provided for @meetingFrom.
   ///
   /// In zh, this message translates to:
@@ -7381,6 +7231,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'目前沒有可選的學校'**
   String get schoolsEmpty;
+
+  /// No description provided for @adminMovedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'平台管理已移到網頁後台'**
+  String get adminMovedTitle;
+
+  /// No description provided for @adminMovedNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'平台管理（使用者、稽核、學校與節次表）請使用網頁版管理後台。'**
+  String get adminMovedNote;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

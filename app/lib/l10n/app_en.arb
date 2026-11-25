@@ -203,7 +203,6 @@
   "copy": "Copy",
   "moveUp": "Move up",
   "moveDown": "Move down",
-  "adminTitle": "Administration",
   "coursesTitle": "My courses",
   "courseCreate": "Create course",
   "courseCreateFirst": "Create your first course",
@@ -286,22 +285,6 @@
   "importDone": "Added {n} students, {created} new accounts",
   "importActivationSent": "{n} activation emails sent",
   "importBackToRoster": "Back to roster",
-  "adminUsers": "Users",
-  "adminAudit": "Audit log",
-  "adminPendingTeachers": "Pending teachers",
-  "adminAllUsers": "All users",
-  "adminSearchHint": "Search name or email (Enter)",
-  "adminNoPending": "No pending teacher applications",
-  "adminNoUsers": "No users found",
-  "adminApproveTeacher": "Approve teacher",
-  "adminRejectTeacher": "Reject",
-  "adminBan": "Ban",
-  "adminUnban": "Unban",
-  "adminBanConfirm": "Ban “{name}”? They are signed out on every device immediately.",
-  "adminTeacherPending": "Teacher application",
-  "adminBanned": "Banned",
-  "adminAuditEmpty": "No audit events yet",
-  "adminAuditActor": "Actor {id}",
   "languageTitle": "Language",
   "languageSystem": "System default",
   "languageZhTw": "繁體中文",
@@ -464,7 +447,13 @@
   "actScheduleTitle": "Schedule play",
   "actScheduleDuration": "Open for (stops by itself)",
   "actScheduledAt": "Plays itself on {at}",
-  "@actScheduledAt": {"placeholders": {"at": {"type": "String"}}},
+  "@actScheduledAt": {
+    "placeholders": {
+      "at": {
+        "type": "String"
+      }
+    }
+  },
   "actOpenConsole": "Live console",
   "actDuplicate": "Duplicate",
   "actDelete": "Delete question",
@@ -1131,14 +1120,6 @@
   "myPeriodsCustomize": "Customise",
   "myPeriodsReset": "Use the school default",
   "myPeriodsResetConfirm": "Your timetable will use the school default table.",
-  "adminPeriods": "Class periods",
-  "adminPeriodsTitle": "School period table",
-  "adminPeriodsHint": "Courses and users without their own table use this one; when unset, the built-in table (14 periods, 08:10–22:00) applies.",
-  "adminPeriodsEdit": "Edit the table",
-  "adminPeriodsReset": "Use the built-in table",
-  "adminPeriodsResetConfirm": "The school default goes back to the built-in table (14 periods, 08:10–22:00).",
-  "adminPeriodsUpdated": "Last updated {at}",
-  "adminPeriodsConflict": "{n} courses that use the school default have meeting times outside the new table, so nothing was saved. Keep enough periods, or have those courses adjust their meeting times or use their own table first.",
   "meetingFrom": "First period",
   "meetingTo": "Last period",
   "meetingSummary": "{day} {periods} ({times})",
@@ -1215,5 +1196,7 @@
   "schoolPickerTitle": "Choose a school",
   "schoolPickerNone": "No school",
   "schoolSearch": "Search schools",
-  "schoolsEmpty": "No schools available yet"
+  "schoolsEmpty": "No schools available yet",
+  "adminMovedTitle": "Administration moved to the web console",
+  "adminMovedNote": "Platform administration (users, audit, schools and period tables) is in the web admin console."
 }
