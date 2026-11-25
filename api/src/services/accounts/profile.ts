@@ -4,6 +4,7 @@ import { AppError } from '../../lib/errors';
 import { bumpVersion } from '../../lib/cache';
 import { now } from '../../lib/time';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
+import { auditStmt, type RequestMeta } from '../admin/audit';
 import { setUserSchool } from '../schools/schools';
 import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs } from './users';
 
@@ -44,6 +45,29 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
     .run();
   // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
   if (patch.display_name !== undefined && patch.display_name !== user.display_name) await refreshOwnedCourseCaches(env, userId);
+  const fresh = await findUserById(env, userId);
+  if (fresh === null) throw new AppError('common.errUnauthorized');
+  return loadMe(env, fresh);
+}
+
+/**
+ * Settings → "switch to teacher": a student account becomes a teacher account (no admin approval).
+ * Idempotent for teachers; global ta / admin accounts are refused. Role is re-read from D1 on every request,
+ * so existing sessions pick it up without a new token.
+ */
+export async function becomeTeacher(env: Env, userId: string, meta: RequestMeta) {
+  const user = await findUserById(env, userId);
+  if (user === null) throw new AppError('common.errUnauthorized');
+  if (user.role !== 'teacher') {
+    if (user.role !== 'student') throw new AppError('common.errForbidden');
+    const t = now();
+    await env.DB.batch([
+      env.DB.prepare(
+        `UPDATE users SET role = 'teacher', teacher_status = 'approved', updated_at = ? WHERE id = ? AND role = 'student' AND deleted_at IS NULL`,
+      ).bind(t, userId),
+      auditStmt(env, { actorId: userId, action: 'user.become_teacher', targetType: 'user', targetId: userId, ...meta }),
+    ]);
+  }
   const fresh = await findUserById(env, userId);
   if (fresh === null) throw new AppError('common.errUnauthorized');
   return loadMe(env, fresh);

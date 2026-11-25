@@ -475,8 +475,9 @@ export async function joinByCode(
   user: { id: string; role: string },
   code: string,
 ): Promise<{ course_id: string; already_member: boolean }> {
-  // Global ta accounts may not use the student side (C-AUTH-03); teachers/admins are not students either.
-  if (user.role !== 'student') throw new AppError('courses.errNotStudentAccount');
+  // Students and teachers may join as students (a teacher can also take someone else's course);
+  // global ta accounts may not use the student side (C-AUTH-03), and admins are not students either.
+  if (user.role !== 'student' && user.role !== 'teacher') throw new AppError('courses.errNotStudentAccount');
   const guard = outcomeGuard(env, 'join-code-fail', POLICY.JOIN_CODE_FAIL_LIMIT, user.id);
   await guard.check();
 

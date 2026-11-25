@@ -119,14 +119,26 @@ describe('join codes (T-CRS-03, S-CRS-01)', () => {
     expect((await call('POST', '/courses/join', { body: { code: join_code }, headers: await bearer(s) })).status).toBe(404);
   });
 
-  it('global ta / teacher accounts cannot join as students', async () => {
+  it('global ta / admin accounts cannot join as students', async () => {
     const { course } = await teacherWithCourse();
-    for (const role of ['ta', 'teacher'] as const) {
+    for (const role of ['ta', 'admin'] as const) {
       const u = await createUser({ role });
       expect(await errCode(await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(u) }))).toBe(
         'courses.errNotStudentAccount',
       );
     }
+  });
+
+  it("teacher accounts can join another teacher's course as students", async () => {
+    const { course } = await teacherWithCourse();
+    const other = await createUser({ role: 'teacher' });
+    const res = await call('POST', '/courses/join', { body: { code: course.join_code }, headers: await bearer(other) });
+    expect(res.status).toBe(201);
+    expect(await res.json()).toMatchObject({ course_id: course.id, already_member: false });
+    const m = await env.DB.prepare(`SELECT course_role, status FROM course_members WHERE course_id = ? AND user_id = ?`)
+      .bind(course.id, other.id)
+      .first();
+    expect(m).toEqual({ course_role: 'student', status: 'active' });
   });
 
   it('wrong codes count toward JOIN_CODE_FAIL_LIMIT', async () => {

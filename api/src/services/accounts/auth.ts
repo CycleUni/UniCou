@@ -39,9 +39,20 @@ export async function register(
   const t = now();
   try {
     await env.DB.prepare(
-      `INSERT INTO users (id, email, password_hash, password_params, display_name, role, teacher_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, 'student', ?, ?, ?)`,
+      `INSERT INTO users (id, email, password_hash, password_params, display_name, role, teacher_status, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
     )
-      .bind(id, email, hash, params, input.displayName, input.isTeacher ? 'pending' : 'none', t, t)
+      // Self-registered teachers are usable at once (no admin approval): role teacher, teacher_status approved.
+      .bind(
+        id,
+        email,
+        hash,
+        params,
+        input.displayName,
+        input.isTeacher ? 'teacher' : 'student',
+        input.isTeacher ? 'approved' : 'none',
+        t,
+        t,
+      )
       .run();
   } catch (e) {
     if (String(e).includes('UNIQUE')) return; // concurrent registration with the same e-mail

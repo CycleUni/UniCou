@@ -76,7 +76,10 @@ const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, ot
 const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
 const ownerOnly = { ...staff, ta: 403 } as const;
-const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
+/** Student-side join: students and teachers (a teacher may take another teacher's course); never global ta / admin. */
+const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+/** Settings → switch to teacher: students switch, teachers are a no-op, global ta / admin are refused. */
+const becomeTeacher = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 
 const PW = 'matrix password 1';
 /** Same length as the built-in table, so a school / course change never conflicts with matrix meetings. */
@@ -108,6 +111,7 @@ export const ROUTES: Row[] = [
   },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
+  { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
   // personal class-period table (SDD §22.10)
