@@ -120,20 +120,7 @@ class AdaptiveScaffold extends StatelessWidget {
                       alignment: Alignment.topCenter,
                       child: ConstrainedBox(
                         constraints: const BoxConstraints(maxWidth: desktopContentMaxWidth),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            if (menu != null && title == null)
-                              Container(
-                                key: const ValueKey('desktop-top-bar'),
-                                height: 48,
-                                padding: const EdgeInsets.symmetric(horizontal: 16),
-                                alignment: Alignment.centerRight,
-                                child: menu,
-                              ),
-                            Expanded(child: body),
-                          ],
-                        ),
+                        child: menu != null && title == null ? _TitleRowMenu(menu: menu, child: body) : body,
                       ),
                     )
                   : body,
@@ -249,6 +236,60 @@ class SidebarItem extends StatelessWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Desktop pages that bring their own app bar: the user menu sits at the right end of that title row
+/// (not in a strip above it). It is laid over the page, and the page's app bar actions are padded by the
+/// menu's width so they end just left of it.
+class _TitleRowMenu extends StatefulWidget {
+  const _TitleRowMenu({required this.menu, required this.child});
+  final Widget menu;
+  final Widget child;
+
+  @override
+  State<_TitleRowMenu> createState() => _TitleRowMenuState();
+}
+
+class _TitleRowMenuState extends State<_TitleRowMenu> {
+  static const _edge = 16.0;
+  final _menuKey = GlobalKey();
+  double _menuWidth = 0;
+
+  void _measure(Duration _) {
+    if (!mounted) return;
+    // Offstage branches of the shell are not laid out: nothing to measure there.
+    final box = _menuKey.currentContext?.findRenderObject() as RenderBox?;
+    if (box == null || !box.hasSize) return;
+    final w = box.size.width;
+    if (w != _menuWidth) setState(() => _menuWidth = w);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    WidgetsBinding.instance.addPostFrameCallback(_measure);
+    final theme = Theme.of(context);
+    return Stack(
+      children: [
+        Positioned.fill(
+          child: Theme(
+            data: theme.copyWith(
+              appBarTheme: theme.appBarTheme.copyWith(actionsPadding: EdgeInsetsDirectional.only(end: _menuWidth + _edge)),
+            ),
+            child: widget.child,
+          ),
+        ),
+        PositionedDirectional(
+          key: const ValueKey('desktop-top-bar'),
+          top: 0,
+          end: _edge,
+          height: kToolbarHeight,
+          child: Center(
+            child: KeyedSubtree(key: _menuKey, child: widget.menu),
+          ),
+        ),
+      ],
     );
   }
 }
