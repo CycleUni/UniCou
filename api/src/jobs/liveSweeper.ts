@@ -40,6 +40,18 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
       // RPC results are plain data; `ok` is false only for domain refusals (e.g. not found).
       if ((res as { ok: boolean }).ok) settled++;
       else failed++;
+      // Still open because someone kept using it: D1's idle deadline was stale (the DO moves it without
+      // writing D1). Copy the DO's so the next sweeps leave the unit alone until then.
+      if (r.kind === 'activity') {
+        // A refusal carries no value (the typed stub does not show it).
+        const units = (res as { value?: { units: { unit_id: string; phase: string; hard_close_at: number }[] } }).value?.units ?? [];
+        const live = units.find((u) => u.unit_id === r.id);
+        if (live?.phase === 'open' && live.hard_close_at > t) {
+          await env.DB.prepare(`UPDATE activities SET hard_close_at = ? WHERE id = ? AND status = 'open' AND hard_close_at < ?`)
+            .bind(live.hard_close_at, r.id, live.hard_close_at)
+            .run();
+        }
+      }
     } catch (e) {
       failed++;
       console.error(JSON.stringify({ level: 'error', msg: 'live.sweep_failed', unit: r.id, course_id: r.course_id, err: String(e) }));

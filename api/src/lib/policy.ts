@@ -124,7 +124,8 @@ export const POLICY = {
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
-  LIVE_HARD_CAP: 12 * HOUR,
+  /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
+  LIVE_IDLE_CLOSE: 12 * HOUR,
   LIVE_FLUSH_JITTER_MS: 3000,
   LIVE_FLUSH_CHUNK_ROWS: 200,
   LIVE_FLUSH_CHUNK_BYTES: 256 * KB,

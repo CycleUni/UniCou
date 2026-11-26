@@ -35,7 +35,7 @@ describe('POLICY (SDD §12.5)', () => {
     expect(POLICY.SUBMISSION_BODY_MAX).toBe(256 * 1024);
     expect(POLICY.TEXT_ANSWER_MAX_CHARS).toBe(1000);
     expect(POLICY.LIVE_SUBMIT_GRACE_MS).toBe(1500);
-    expect(POLICY.LIVE_HARD_CAP).toBe(12 * HOUR);
+    expect(POLICY.LIVE_IDLE_CLOSE).toBe(12 * HOUR);
     expect(POLICY.LIVE_FLUSH_CHUNK_ROWS).toBe(200);
     expect(POLICY.CORS_MAX_AGE_SECONDS).toBe(600);
   });
