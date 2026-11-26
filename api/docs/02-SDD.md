@@ -1053,7 +1053,7 @@ erDiagram
 | POST | `/activities/{aid}/duplicate` | S | 30/min | — | T-QST-06、T-ROS-12 |
 | POST | `/activities/{aid}/open` | S（body: duration_sec, allow_revise）；`ready`／`scheduled` 首次開放，`closed` 再次開放（10.3.7）；`closing`／`flushing`／`flush_failed` 回 409 `live.errSettling` | 60/min | 已 open 回 200 | T-LIVE-01、T-LIVE-03 |
 | POST | `/activities/{aid}/close` | S；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
-| PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09 |
+| PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec, correct?（僅快問快答單／多選：A～D，`[]` 清除正解；開放中或已結束皆可，結算中 409 `live.errSettling`；所有作答依新正解重新判定對錯，已結束時遞增 `stats_rev`）） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09、T-QST-07 |
 | POST | `/activities/{aid}/reset` | S（清除紀錄，run_no+1；只能在 `closed`，否則 409 `live.errSettling`／`live.errStillOpen`） | 10/min | — | T-LIVE-13 |
 | POST | `/courses/{cid}/quick` | S（建立並立即開放） | 30/min | `Idempotency-Key` 選填 | T-QST-07 |
 | POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |

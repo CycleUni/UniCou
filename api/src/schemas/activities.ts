@@ -162,6 +162,8 @@ export const scheduleActivityBody = z.object({
     .optional(),
 });
 
+export const QUICK_LABELS = ['A', 'B', 'C', 'D'] as const;
+
 export const liveActivityBody = z
   .object({
     revealed: z.boolean().optional(),
@@ -173,9 +175,24 @@ export const liveActivityBody = z
       .min(1)
       .max(POLICY.LIVE_DURATION_MAX / 1000)
       .optional(),
+    /**
+     * Quick choice questions only: set (or change, or clear with []) the key while open or after the end,
+     * typically together with `revealed: true`. Every answer is re-marked against it.
+     */
+    correct: z.array(z.enum(QUICK_LABELS, 'activities.validation.quickLabel')).max(4).optional(),
   })
-  .refine((b) => b.revealed !== undefined || b.show_names !== undefined || b.allow_revise !== undefined || b.extend_sec !== undefined, {
-    message: 'common.validation.nothingToUpdate',
+  .refine(
+    (b) =>
+      b.revealed !== undefined ||
+      b.show_names !== undefined ||
+      b.allow_revise !== undefined ||
+      b.extend_sec !== undefined ||
+      b.correct !== undefined,
+    { message: 'common.validation.nothingToUpdate' },
+  )
+  .superRefine((b, ctx) => {
+    if (b.correct !== undefined && new Set(b.correct).size !== b.correct.length)
+      ctx.addIssue({ code: 'custom', path: ['correct'], message: 'activities.validation.duplicateLabel' });
   });
 
 export const answerBody = z.object({
@@ -201,7 +218,6 @@ export const answerBody = z.object({
 });
 
 // ── M5-B05: quick questions (T-QST-07), sets (T-QST-11), review (T-LIVE-11), export (T-LIVE-12) ──
-export const QUICK_LABELS = ['A', 'B', 'C', 'D'] as const;
 
 export const quickBody = z
   .object({

@@ -93,7 +93,18 @@ export function acceptAnswer(input: {
   if (item.type === 'single' && chosen.length !== 1) return { ok: false, code: 'live.errInvalidAnswer', field: 'answer.options' };
 
   // 7: correctness — only if the item has a key; otherwise null (excluded from the correct-rate denominator).
-  const correct = item.options.filter((o) => o.is_correct).map((o) => o.id);
-  const isCorrect = correct.length === 0 ? null : Number(correct.length === chosen.length && correct.every((id) => chosen.includes(id)));
+  const isCorrect = choiceCorrectness(
+    chosen,
+    item.options.filter((o) => o.is_correct).map((o) => o.id),
+  );
   return { ok: true, answerJson: JSON.stringify({ options: chosen.sort() }), isCorrect };
+}
+
+/**
+ * 1 when the chosen options are exactly the key, 0 otherwise; null without a key (excluded from the
+ * correct-rate denominator). Shared by answering and by setting a quick question's key afterwards.
+ */
+export function choiceCorrectness(chosen: readonly string[], correct: readonly string[]): number | null {
+  if (correct.length === 0) return null;
+  return Number(correct.length === chosen.length && correct.every((id) => chosen.includes(id)));
 }

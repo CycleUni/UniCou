@@ -7,7 +7,7 @@ import type { Env } from '../../env';
 import type { ActivityLiveState, LiveAnswer, SubmitResult } from '../../durable-objects/live/CourseLive';
 import { computeStats, type ActivityStats, type StatAnswer } from '../../durable-objects/live/policies/stats';
 import type { Actor } from '../../durable-objects/live/protocol';
-import type { Answer } from '../../durable-objects/live/policies/acceptAnswer';
+import { choiceCorrectness, type Answer } from '../../durable-objects/live/policies/acceptAnswer';
 import type { ActivityConfig, LiveGroup } from '../../durable-objects/live/units/activity';
 import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
@@ -197,12 +197,15 @@ export async function patchLive(
     show_names?: boolean | undefined;
     allow_revise?: boolean | undefined;
     extend_sec?: number | undefined;
+    correct?: readonly string[] | undefined;
   },
 ) {
   const a = await loadActivity(env, id);
   const r = a.row;
+  const key = input.correct === undefined ? undefined : quickKey(a, input.correct);
   if (r.status === 'closed') {
     if (input.allow_revise !== undefined || input.extend_sec !== undefined) throw new AppError('live.errClosed');
+    if (key !== undefined) await setClosedKey(env, a, key);
     await env.DB.prepare(
       `UPDATE activities SET revealed = COALESCE(?, revealed), show_names = COALESCE(?, show_names), updated_at = ? WHERE id = ? AND status = 'closed'`,
     )
@@ -234,13 +237,66 @@ export async function patchLive(
       ...(input.show_names !== undefined ? { showNames: input.show_names } : {}),
       ...(input.allow_revise !== undefined ? { allowRevise: input.allow_revise } : {}),
       ...(input.extend_sec !== undefined ? { extendSec: input.extend_sec } : {}),
+      ...(key !== undefined ? { correctOptionIds: key.optionIds } : {}),
     }),
   );
-  // Mirror for D1 readers; the verify statement writes the final values again at `closed`.
-  await env.DB.prepare(`UPDATE activities SET revealed = ?, show_names = ?, allow_revise = ?, ends_at = ?, updated_at = ? WHERE id = ?`)
-    .bind(Number(state.revealed), Number(state.show_names), Number(state.allow_revise), state.ends_at, now(), id)
-    .run();
+  // Mirror for D1 readers; the verify statement writes the final values again at `closed`. The answers' marks
+  // reach D1 with the flush (the DO re-marked them).
+  await env.DB.batch([
+    env.DB.prepare(`UPDATE activities SET revealed = ?, show_names = ?, allow_revise = ?, ends_at = ?, updated_at = ? WHERE id = ?`).bind(
+      Number(state.revealed),
+      Number(state.show_names),
+      Number(state.allow_revise),
+      state.ends_at,
+      now(),
+      id,
+    ),
+    ...(key !== undefined ? [optionKeyStmt(env, key)] : []),
+  ]);
   return state;
+}
+
+interface QuickKey {
+  itemId: string;
+  optionIds: string[];
+}
+
+/** A quick choice question's key from A–D labels (validated like POST /courses/{cid}/quick). */
+function quickKey(a: Awaited<ReturnType<typeof loadActivity>>, labels: readonly string[]): QuickKey {
+  const item = a.items[0];
+  if (a.row.kind !== 'quick' || item === undefined || (item.type !== 'single' && item.type !== 'multi'))
+    throw new AppError('live.errKindMismatch');
+  if (item.type === 'single' && labels.length > 1)
+    throw new AppError('common.errValidation', { extra: { fields: { correct: 'activities.validation.singleOneCorrect' } } });
+  const optionIds = item.options.filter((o) => labels.includes(o.label)).map((o) => o.id);
+  if (optionIds.length !== labels.length)
+    throw new AppError('common.errValidation', { extra: { fields: { correct: 'activities.validation.quickLabel' } } });
+  return { itemId: item.id, optionIds };
+}
+
+function optionKeyStmt(env: Env, key: QuickKey): D1PreparedStatement {
+  return env.DB.prepare(
+    `UPDATE item_options SET is_correct = CASE WHEN id IN (SELECT value FROM json_each(?1)) THEN 1 ELSE 0 END WHERE item_id = ?2`,
+  ).bind(JSON.stringify(key.optionIds), key.itemId);
+}
+
+/** Closed: D1 holds the answers, so the key and every mark (all runs) change there, and course stats move on. */
+async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>>, key: QuickKey): Promise<void> {
+  const rows = await env.DB.prepare(`SELECT id, answer_json FROM responses WHERE item_id = ?`)
+    .bind(key.itemId)
+    .all<{ id: string; answer_json: string }>();
+  const marks = rows.results.map((r) => ({
+    id: r.id,
+    ok: choiceCorrectness((JSON.parse(r.answer_json) as { options?: string[] }).options ?? [], key.optionIds),
+  }));
+  await env.DB.batch([
+    optionKeyStmt(env, key),
+    env.DB.prepare(
+      `UPDATE responses SET is_correct = (SELECT json_extract(j.value, '$.ok') FROM json_each(?1) AS j WHERE json_extract(j.value, '$.id') = responses.id)
+        WHERE item_id = ?2`,
+    ).bind(JSON.stringify(marks), key.itemId),
+    env.DB.prepare(`UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ?`).bind(a.row.course_id),
+  ]);
 }
 
 export async function endCurrentClassSession(env: Env, courseId: string): Promise<{ class_session_id: string | null; closed: string[] }> {
