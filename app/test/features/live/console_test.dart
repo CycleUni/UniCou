@@ -63,7 +63,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
     await connectLive(tester, api, activities: [liveActivity(withKey: true, answered: 0)]);
-    expect(find.byKey(const ValueKey('console-three-columns')), findsOneWidget);
+    expect(find.byKey(const ValueKey('console-two-columns')), findsOneWidget);
     expect(find.text('已作答 0 / 30'), findsOneWidget);
     expect(find.byKey(const ValueKey('no-responses')), findsOneWidget);
     expect(api.live.last.sent.map((m) => m['type']), contains('view'));
@@ -192,7 +192,7 @@ void main() {
 
     api.live.last.push('activity.opened', seq: 2, data: liveActivity(withKey: true));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('console-three-columns')), findsNothing);
+    expect(find.byKey(const ValueKey('console-two-columns')), findsNothing);
     expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
