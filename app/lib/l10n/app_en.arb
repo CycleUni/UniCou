@@ -459,6 +459,7 @@
   },
   "actOpenConsole": "Live console",
   "actDuplicate": "Duplicate",
+  "actMore": "More",
   "actDelete": "Delete question",
   "actDeleteConfirm": "The question and its answers will no longer count in statistics. Delete it?",
   "liveNothingPlaying": "No question is live",

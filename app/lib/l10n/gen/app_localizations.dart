@@ -2804,6 +2804,12 @@ abstract class AppLocalizations {
   /// **'複製'**
   String get actDuplicate;
 
+  /// No description provided for @actMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'更多'**
+  String get actMore;
+
   /// No description provided for @actDelete.
   ///
   /// In zh, this message translates to:

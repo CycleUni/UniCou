@@ -1424,6 +1424,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actDuplicate => '複製';
 
   @override
+  String get actMore => '更多';
+
+  @override
   String get actDelete => '刪除題目';
 
   @override

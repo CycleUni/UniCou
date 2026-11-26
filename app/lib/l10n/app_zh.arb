@@ -633,6 +633,7 @@
   },
   "actOpenConsole": "即時控制台",
   "actDuplicate": "複製",
+  "actMore": "更多",
   "actDelete": "刪除題目",
   "actDeleteConfirm": "刪除後這題與作答紀錄都不再列入統計，確定刪除嗎？",
   "liveNothingPlaying": "目前沒有作答中的題目",

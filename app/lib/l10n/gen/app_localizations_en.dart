@@ -1428,6 +1428,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actDuplicate => 'Duplicate';
 
   @override
+  String get actMore => 'More';
+
+  @override
   String get actDelete => 'Delete question';
 
   @override
