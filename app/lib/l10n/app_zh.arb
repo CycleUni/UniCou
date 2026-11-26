@@ -585,8 +585,13 @@
   "actStatusSettling": "結算中…",
   "actStatusClosed": "已結束",
   "actNoLimit": "不限時",
-  "actMinutes": "{n} 分鐘",
-  "actSeconds": "{n} 秒",
+  "actUnitSeconds": "秒",
+  "actUnitMinutes": "分鐘",
+  "actUnitHours": "小時",
+  "actDurationInvalid": "請輸入 1 以上的整數",
+  "actDurationTooLong": "最長 3 小時",
+  "actDurationMore": "增加",
+  "actDurationLess": "減少",
   "actNew": "新增題目",
   "actEdit": "編輯題目",
   "actAllFolders": "全部章節",
@@ -667,20 +672,6 @@
   "liveSubmit": "送出",
   "liveSubmitRevision": "送出修改",
   "liveRevise": "修改答案",
-  "@actMinutes": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "@actSeconds": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
   "@actResponseCount": {
     "placeholders": {
       "n": {

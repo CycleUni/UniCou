@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/uploads/upload_policy.dart';
@@ -441,7 +442,6 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       );
     }
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const [];
-    final durations = {...durationPresets, _durationSec}.toList();
     final isSet = _multiItem;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
@@ -538,14 +538,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
               ),
               const SizedBox(height: 8),
-              DropdownButtonFormField<int?>(
-                key: const ValueKey('act-duration'),
-                initialValue: _durationSec,
-                decoration: InputDecoration(
-                  labelText: l10n.actDuration,
-                  errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
-                ),
-                items: [for (final d in durations) DropdownMenuItem(value: d, child: Text(actDurationLabel(l10n, d)))],
+              DurationField(
+                id: 'act-duration',
+                label: l10n.actDuration,
+                valueSec: _durationSec,
+                errorText: ErrorCodeMapper.fieldError(l10n, _error, 'duration_sec'),
                 onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
               ),
               const SizedBox(height: 16),

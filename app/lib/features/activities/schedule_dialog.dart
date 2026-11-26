@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import 'activities_repository.dart';
@@ -112,11 +113,10 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
               ],
             ),
             const SizedBox(height: 16),
-            DropdownButtonFormField<int?>(
-              key: const ValueKey('schedule-duration'),
-              initialValue: _durationSec,
-              decoration: InputDecoration(labelText: l10n.actScheduleDuration),
-              items: [for (final d in durationPresets) DropdownMenuItem(value: d, child: Text(actDurationLabel(l10n, d)))],
+            DurationField(
+              id: 'schedule-duration',
+              label: l10n.actScheduleDuration,
+              valueSec: _durationSec,
               onChanged: _busy ? null : (v) => setState(() => _durationSec = v),
             ),
             ErrorBanner(error: _error),

@@ -1291,14 +1291,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actNoLimit => '不限時';
 
   @override
-  String actMinutes(int n) {
-    return '$n 分鐘';
-  }
+  String get actUnitSeconds => '秒';
 
   @override
-  String actSeconds(int n) {
-    return '$n 秒';
-  }
+  String get actUnitMinutes => '分鐘';
+
+  @override
+  String get actUnitHours => '小時';
+
+  @override
+  String get actDurationInvalid => '請輸入 1 以上的整數';
+
+  @override
+  String get actDurationTooLong => '最長 3 小時';
+
+  @override
+  String get actDurationMore => '增加';
+
+  @override
+  String get actDurationLess => '減少';
 
   @override
   String get actNew => '新增題目';

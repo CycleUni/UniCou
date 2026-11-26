@@ -73,7 +73,7 @@ void main() {
     await tapKey(tester, 'opt-correct-2');
     await tapKey(tester, 'act-anonymous');
     await tapKey(tester, 'act-allow-revise');
-    await tapKey(tester, 'act-duration');
+    await tapKey(tester, 'act-duration-unit');
     await tester.tap(find.text('不限時').last);
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('act-title')), '第一週 小測');

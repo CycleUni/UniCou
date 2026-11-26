@@ -2558,17 +2558,47 @@ abstract class AppLocalizations {
   /// **'不限時'**
   String get actNoLimit;
 
-  /// No description provided for @actMinutes.
+  /// No description provided for @actUnitSeconds.
   ///
   /// In zh, this message translates to:
-  /// **'{n} 分鐘'**
-  String actMinutes(int n);
+  /// **'秒'**
+  String get actUnitSeconds;
 
-  /// No description provided for @actSeconds.
+  /// No description provided for @actUnitMinutes.
   ///
   /// In zh, this message translates to:
-  /// **'{n} 秒'**
-  String actSeconds(int n);
+  /// **'分鐘'**
+  String get actUnitMinutes;
+
+  /// No description provided for @actUnitHours.
+  ///
+  /// In zh, this message translates to:
+  /// **'小時'**
+  String get actUnitHours;
+
+  /// No description provided for @actDurationInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入 1 以上的整數'**
+  String get actDurationInvalid;
+
+  /// No description provided for @actDurationTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'最長 3 小時'**
+  String get actDurationTooLong;
+
+  /// No description provided for @actDurationMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'增加'**
+  String get actDurationMore;
+
+  /// No description provided for @actDurationLess.
+  ///
+  /// In zh, this message translates to:
+  /// **'減少'**
+  String get actDurationLess;
 
   /// No description provided for @actNew.
   ///
