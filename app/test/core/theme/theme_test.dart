@@ -232,4 +232,28 @@ void main() {
       );
     }
   });
+
+  testWidgets('chip labels keep the theme style whether or not the chip resolves it by state', (tester) async {
+    for (final (theme, tokens) in [(AppTheme.light(), AppTokens.light), (AppTheme.dark(), AppTokens.dark)]) {
+      for (final (chip, color) in <(Widget, Color)>[
+        (const Chip(label: Text('X')), tokens.ink),
+        (ActionChip(onPressed: () {}, label: const Text('X')), tokens.ink),
+        (ChoiceChip(selected: false, onSelected: (_) {}, label: const Text('X')), tokens.ink),
+        (ChoiceChip(selected: true, onSelected: (_) {}, label: const Text('X')), tokens.accent),
+      ]) {
+        // A fresh app per case: no theme-change animation in between.
+        await tester.pumpWidget(
+          MaterialApp(
+            key: UniqueKey(),
+            theme: theme,
+            home: Scaffold(body: Center(child: chip)),
+          ),
+        );
+        final style = tester.widget<RichText>(find.descendant(of: find.byWidget(chip), matching: find.byType(RichText)).last).text.style!;
+        expect(style.color, color, reason: '${chip.runtimeType} in ${theme.brightness}');
+        expect(style.fontSize, theme.textTheme.labelLarge!.fontSize);
+        expect(style.height, theme.textTheme.labelLarge!.height);
+      }
+    }
+  });
 }

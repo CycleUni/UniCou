@@ -238,7 +238,8 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       disabledColor: p.paper,
       side: WidgetStateBorderSide.resolveWith((s) => has(s, WidgetState.selected) ? BorderSide(color: p.accent, width: lw) : strong),
       shape: shape(AppRadius.chip),
-      labelStyle: WidgetStateTextStyle.resolveWith(
+      labelStyle: StatefulTextStyle(
+        text.labelLarge!.copyWith(color: p.ink),
         (s) => text.labelLarge!.copyWith(color: has(s, WidgetState.selected) ? p.accent : p.ink),
       ),
       secondaryLabelStyle: text.labelLarge!.copyWith(color: p.accent),
@@ -402,4 +403,32 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     ),
     colorScheme: scheme,
   );
+}
+
+/// A per-state text style that is also a complete [TextStyle] ([base]). Chips only resolve the theme's
+/// `labelStyle` by state in some cases (a selected chip); a plain `Chip`, an `ActionChip` or an unselected
+/// choice chip use it as is. [WidgetStateTextStyle.resolveWith] is an empty style there (no colour, size
+/// or height: black, clipped labels on dark), so the unresolved use falls back to [base] instead.
+class StatefulTextStyle extends TextStyle implements WidgetStateProperty<TextStyle> {
+  StatefulTextStyle(TextStyle base, this._resolve)
+    : super(
+        inherit: base.inherit,
+        color: base.color,
+        fontSize: base.fontSize,
+        fontWeight: base.fontWeight,
+        fontStyle: base.fontStyle,
+        letterSpacing: base.letterSpacing,
+        wordSpacing: base.wordSpacing,
+        height: base.height,
+        leadingDistribution: base.leadingDistribution,
+        fontFamily: base.fontFamily,
+        fontFamilyFallback: base.fontFamilyFallback,
+        fontFeatures: base.fontFeatures,
+        decoration: base.decoration,
+      );
+
+  final TextStyle Function(Set<WidgetState> states) _resolve;
+
+  @override
+  TextStyle resolve(Set<WidgetState> states) => _resolve(states);
 }
