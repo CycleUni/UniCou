@@ -169,9 +169,8 @@ void main() {
     // Untimed: no "extend" buttons (they would start a countdown instead).
     expect(find.byKey(const ValueKey('live-extend-30')), findsNothing);
     expect(find.byKey(const ValueKey('live-extend-60')), findsNothing);
-    // Letter-only options: each letter once (the chart), no "A A", and no key line before a key exists.
+    // Letter-only options: each letter once (the chart), no "A A".
     expect(find.text('A'), findsOneWidget);
-    expect(find.byKey(const ValueKey('live-key-letters')), findsNothing);
 
     await tapKey(tester, 'live-reveal');
     expect(find.byKey(const ValueKey('quick-key-dialog')), findsOneWidget);
@@ -184,7 +183,6 @@ void main() {
       'correct': ['B'],
       'revealed': true,
     });
-    expect(find.byKey(const ValueKey('live-key-letters')), findsOneWidget);
 
     // Change it: the dialog starts from the current key; only the key is sent.
     await tapKey(tester, 'live-change-key');
@@ -204,6 +202,17 @@ void main() {
     await tapKey(tester, 'live-reveal');
     expect(find.byKey(const ValueKey('quick-key-dialog')), findsNothing);
     expect(patches.last, {'revealed': true});
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('console: each option once (in the chart), not again under the question', (tester) async {
+    final api = await staffApi({});
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    expect(find.byKey(const ValueKey('live-prompt')), findsOneWidget);
+    expect(find.text('2'), findsOneWidget);
+    expect(find.text('3'), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('question-0')), matching: find.byType(ListTile)), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -602,28 +602,26 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ],
     );
     final items = a.isMultiItem ? a.items : [?item];
-    final question = Column(
+    // Each question with its options and counts right below it (sets: one block per item).
+    final questionAndChart = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         for (var i = 0; i < items.length; i++)
           Padding(
-            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 24),
-            child: _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isMultiItem ? i : null, showKey: true),
-          ),
-      ],
-    );
-    final chart = Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        for (var i = 0; i < items.length; i++)
-          Padding(
-            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 24),
-            child: _ChartPanel(
-              key: ValueKey('chart-$i'),
-              item: items[i],
-              index: a.isMultiItem ? i : null,
-              stats: stats?.item(items[i].id),
-              showCorrect: true,
+            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 32),
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                _QuestionPanel(key: ValueKey('question-$i'), item: items[i], index: a.isMultiItem ? i : null, showKey: true),
+                const SizedBox(height: 12),
+                _ChartPanel(
+                  key: ValueKey('chart-$i'),
+                  item: items[i],
+                  index: a.isMultiItem ? i : null,
+                  stats: stats?.item(items[i].id),
+                  showCorrect: true,
+                ),
+              ],
             ),
           ),
       ],
@@ -660,18 +658,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           const Divider(height: 1),
           Expanded(
             child: Row(
-              key: const ValueKey('console-three-columns'),
+              key: const ValueKey('console-two-columns'),
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: question),
+                  flex: 3,
+                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
                 ),
                 const VerticalDivider(width: 1),
-                Expanded(
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: chart),
-                ),
-                const VerticalDivider(width: 1),
-                Expanded(child: answers),
+                Expanded(flex: 2, child: answers),
               ],
             ),
           ),
@@ -689,10 +684,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 Expanded(
-                  child: SingleChildScrollView(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [question, const SizedBox(height: 24), chart]),
-                  ),
+                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
                 ),
                 const VerticalDivider(width: 1),
                 Expanded(child: answers),
@@ -706,10 +698,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       padding: const EdgeInsets.only(bottom: 24),
       children: [
         top,
-        Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 16),
-          child: Column(crossAxisAlignment: CrossAxisAlignment.stretch, children: [question, const SizedBox(height: 16), chart]),
-        ),
+        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
         const Divider(height: 32),
         answersInline,
       ],
@@ -805,25 +794,9 @@ class _QuestionPanel extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 8),
-        // Letter-only options (quick questions): the chart below lists them; here just the key, if any.
-        if (it.options.every((o) => o.mediaFileId == null) &&
-            [for (var i = 0; i < it.options.length; i++) optionText(it.options[i].label, i)].every((t) => t == null)) ...[
-          if (showKey && it.hasKey)
-            Row(
-              key: const ValueKey('live-key-letters'),
-              children: [
-                Text(l10n.liveCorrectAnswer, style: theme.textTheme.labelLarge),
-                const SizedBox(width: 8),
-                Text(
-                  [
-                    for (var i = 0; i < it.options.length; i++)
-                      if (it.options[i].isCorrect == true) optionLetter(i),
-                  ].join(', '),
-                  style: theme.textTheme.titleMedium?.copyWith(color: context.appColors.success),
-                ),
-              ],
-            ),
-        ] else
+        // The chart beside this lists the options with their counts and marks the key, so the options are
+        // listed here only when they carry pictures (which the chart does not show).
+        if (it.options.any((o) => o.mediaFileId != null))
           for (var i = 0; i < it.options.length; i++)
             ListTile(
               dense: true,
@@ -850,6 +823,8 @@ class _ChartPanel extends StatelessWidget {
   final ActivityItem? item;
   final ItemStats? stats;
   final bool showCorrect;
+
+  /// Item number in a set (keys only: the question above already shows the number).
   final int? index;
 
   @override
@@ -858,18 +833,16 @@ class _ChartPanel extends StatelessWidget {
     final it = item;
     if (it == null) return const SizedBox.shrink();
     final s = stats;
-    final label = index == null ? null : Text(l10n.actItemNo(index! + 1), style: Theme.of(context).textTheme.labelLarge);
     if (!it.isChoice) {
       final count = Text(
         l10n.liveTextAnswers(s?.answeredCount ?? 0),
         key: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
       );
-      return label == null ? count : Column(crossAxisAlignment: CrossAxisAlignment.start, children: [label, count]);
+      return count;
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        ?label,
         VoteBars(options: it.options, counts: s?.optionCounts ?? const {}, answered: s?.answeredCount ?? 0, showCorrect: showCorrect),
         if (s?.correctCount != null && s!.answeredCount > 0)
           Padding(
