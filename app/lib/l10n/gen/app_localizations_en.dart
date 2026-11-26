@@ -1437,15 +1437,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveNothingPlaying => 'No question is live';
 
   @override
-  String get liveEndClass => 'End class';
-
-  @override
-  String get liveEndClassConfirm => 'Every live question of this class stops accepting answers. End the class?';
-
-  @override
-  String get liveClassEnded => 'Class ended';
-
-  @override
   String get liveReadyToPlay => 'Ready to play';
 
   @override

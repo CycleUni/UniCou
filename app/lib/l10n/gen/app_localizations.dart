@@ -2822,24 +2822,6 @@ abstract class AppLocalizations {
   /// **'目前沒有作答中的題目'**
   String get liveNothingPlaying;
 
-  /// No description provided for @liveEndClass.
-  ///
-  /// In zh, this message translates to:
-  /// **'結束本堂課'**
-  String get liveEndClass;
-
-  /// No description provided for @liveEndClassConfirm.
-  ///
-  /// In zh, this message translates to:
-  /// **'結束後，本堂課所有作答中的題目都會停止收件。確定結束嗎？'**
-  String get liveEndClassConfirm;
-
-  /// No description provided for @liveClassEnded.
-  ///
-  /// In zh, this message translates to:
-  /// **'已結束本堂課'**
-  String get liveClassEnded;
-
   /// No description provided for @liveReadyToPlay.
   ///
   /// In zh, this message translates to:

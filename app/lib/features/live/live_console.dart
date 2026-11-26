@@ -14,7 +14,6 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
-import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -174,18 +173,6 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
     }
   }
 
-  Future<void> _endClass() async {
-    final l10n = AppLocalizations.of(context);
-    if (!await confirm(context, title: l10n.liveEndClass, message: l10n.liveEndClassConfirm, confirmLabel: l10n.liveEndClass)) return;
-    setState(() => _error = null);
-    try {
-      await ref.read(activitiesRepositoryProvider).endClassSession(widget.courseId);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.liveClassEnded)));
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    }
-  }
-
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -212,13 +199,6 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                   onPressed: () => showDrawDialog(context, ref, widget.courseId),
                   icon: const Icon(Icons.casino_outlined),
                 ),
-              const SizedBox(width: 8),
-              OutlinedButton.icon(
-                key: const ValueKey('end-class'),
-                onPressed: _endClass,
-                icon: const Icon(Icons.logout),
-                label: Text(l10n.liveEndClass),
-              ),
             ],
           ),
         ),

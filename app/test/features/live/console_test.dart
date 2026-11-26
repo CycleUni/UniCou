@@ -183,18 +183,12 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
-  testWidgets('compact: question, chart and answers stack; end class asks first', (tester) async {
-    final api = await staffApi({
-      'POST /courses/c1/class-sessions/current/end': (o) async => json({'class_session_id': 'cs1', 'closed': <String>[]}),
-    });
+  testWidgets('compact: question, chart and answers stack; no "end class" button', (tester) async {
+    final api = await staffApi({});
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);
     await connectLive(tester, api);
-    await tester.tap(find.byKey(const ValueKey('end-class')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
-    expect(api.calls('POST', '/courses/c1/class-sessions/current/end'), hasLength(1));
-    expect(find.text('已結束本堂課'), findsOneWidget);
+    expect(find.byKey(const ValueKey('nothing-playing')), findsOneWidget);
+    expect(find.byKey(const ValueKey('end-class')), findsNothing);
 
     api.live.last.push('activity.opened', seq: 2, data: liveActivity(withKey: true));
     await tester.pumpAndSettle();
