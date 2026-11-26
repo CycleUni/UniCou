@@ -21,7 +21,7 @@ Future<FakeResponse> Function(RequestOptions) patchMe(Map<String, dynamic> me, L
 const defaultPrefs = {'announcement': true, 'activity_open': true};
 
 Map<String, dynamic> studentMe({String? studentNo = 'B11001'}) => {
-  ...meJson(role: 'student', name: '林同學', teacherStatus: 'none'),
+  ...meJson(role: 'student', name: '林同學'),
   'default_student_no': studentNo,
   'notify_prefs': {...defaultPrefs},
 };
@@ -57,7 +57,7 @@ void main() {
     expect((c.read(authStateProvider) as SignedIn).defaultStudentNo, isNull);
   });
 
-  testWidgets('profile: staff accounts have no student number; server field errors show inline', (tester) async {
+  testWidgets('profile: global ta accounts have no student number; server field errors show inline', (tester) async {
     final api = await signedInApi({
       'PATCH /me': (o) async => FakeResponse.error(
         400,
@@ -66,13 +66,18 @@ void main() {
           'fields': {'display_name': 'auth.validation.displayNameTooLong'},
         },
       ),
-    });
+    }, me: meJson(role: 'ta'));
     await bootApp(tester, api, location: '/me');
     expect(find.byKey(const ValueKey('profile-student-no')), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('profile-name')), 'x' * 60);
     await tester.tap(find.byKey(const ValueKey('profile-save')));
     await tester.pumpAndSettle();
     expect(find.text('姓名最多 50 個字'), findsOneWidget);
+  });
+
+  testWidgets('profile: teachers keep a default student number (they can join courses too)', (tester) async {
+    await bootApp(tester, await signedInApi({}), location: '/me');
+    expect(find.byKey(const ValueKey('profile-student-no')), findsOneWidget);
   });
 
   testWidgets('notify prefs: each switch saves only its own key', (tester) async {

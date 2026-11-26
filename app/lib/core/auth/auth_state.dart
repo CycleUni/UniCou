@@ -42,7 +42,6 @@ class SignedIn extends AuthState {
     required this.role,
     required this.displayName,
     this.email = '',
-    this.teacherStatus = 'none',
     this.emailVerified = true,
     this.locale,
     this.defaultStudentNo,
@@ -57,7 +56,6 @@ class SignedIn extends AuthState {
     role: roleFromWire(j['role'] as String? ?? 'student'),
     displayName: j['display_name'] as String? ?? '',
     email: j['email'] as String? ?? '',
-    teacherStatus: j['teacher_status'] as String? ?? 'none',
     emailVerified: j['email_verified'] as bool? ?? true,
     locale: j['locale'] as String?,
     defaultStudentNo: j['default_student_no'] as String?,
@@ -70,9 +68,6 @@ class SignedIn extends AuthState {
   final GlobalRole role;
   final String displayName;
   final String email;
-
-  /// `none` / `pending` / `approved` (A-07: teacher sign-ups wait for admin approval).
-  final String teacherStatus;
   final bool emailVerified;
 
   /// Account language on the server (`zh-TW` / `en`; C-AUTH-05). Mails use it; the app syncs it.
@@ -95,7 +90,6 @@ class SignedIn extends AuthState {
     role: role,
     displayName: displayName,
     email: email,
-    teacherStatus: teacherStatus,
     emailVerified: emailVerified,
     locale: locale,
     defaultStudentNo: defaultStudentNo,
@@ -106,9 +100,15 @@ class SignedIn extends AuthState {
 
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
 
-  /// Global `ta` accounts never use student pages such as joining a course (C-AUTH-03).
-  bool get canJoinCourses => role == GlobalRole.student;
+  /// Students and teachers can join courses by code (a teacher may take another teacher's course); global `ta`
+  /// and admin accounts never use student pages (C-AUTH-03).
+  bool get canJoinCourses => canJoinCoursesAs(role);
+
+  /// A student account can switch itself to a teacher account in settings (`POST /me/become-teacher`).
+  bool get canBecomeTeacher => role == GlobalRole.student;
 }
+
+bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == GlobalRole.teacher;
 
 /// Push notification preferences (S-AUTH-02, D-18: new announcements and question opening; attendance
 /// never pushes); every kind is on by default. Keys the app does not know (such as the removed

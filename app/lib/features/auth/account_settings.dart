@@ -23,7 +23,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
   bool _busy = false;
   Object? _error;
 
-  bool get _showStudentNo => widget.me.role == GlobalRole.student;
+  bool get _showStudentNo => widget.me.canJoinCourses;
 
   @override
   void dispose() {

@@ -151,7 +151,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_courses_errJoinCodeInvalid => 'The join code is wrong or disabled';
 
   @override
-  String get err_courses_errNotStudentAccount => 'Only student accounts can join courses';
+  String get err_courses_errNotStudentAccount => 'This account can\'t join courses as a student';
 
   @override
   String get err_courses_errRosterFull => 'The course is full';
@@ -501,10 +501,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get registerAction => 'Sign up';
 
   @override
-  String get registerAsTeacher => 'I\'m a teacher — apply for a teacher account';
+  String get registerAsTeacher => 'I\'m a teacher';
 
   @override
-  String get registerAsTeacherHint => 'Teacher accounts are approved by an administrator; until then you use UniCou as a student';
+  String get registerAsTeacherHint =>
+      'Your account becomes a teacher account right away: create courses, and still join other courses with a code';
 
   @override
   String get registerDoneTitle => 'Verify your email';
@@ -513,7 +514,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get registerDone => 'We sent a verification email. Open the link in it, then sign in.';
 
   @override
-  String get registerDoneTeacher => 'We sent a verification email. Open the link in it. Your teacher role needs administrator approval.';
+  String get registerDoneTeacher => 'We sent a verification email. Open the link in it, then you can create courses as a teacher.';
 
   @override
   String passwordHint(int n) {
@@ -569,7 +570,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get roleAdmin => 'Administrator';
 
   @override
-  String get teacherPending => 'Teacher application under review';
+  String get becomeTeacherTitle => 'Switch to a teacher account';
+
+  @override
+  String get becomeTeacherHint => 'Create and manage your own courses; the courses you joined and joining by code stay available';
+
+  @override
+  String get becomeTeacherConfirm =>
+      'After switching you can create courses; the courses you joined are not affected. You can\'t switch back to a student account yourself. Switch now?';
+
+  @override
+  String get becomeTeacherAction => 'Switch';
+
+  @override
+  String get becomeTeacherDone => 'Switched to a teacher account';
 
   @override
   String get emailNotVerified => 'Email not verified yet. Open the link in the verification email.';

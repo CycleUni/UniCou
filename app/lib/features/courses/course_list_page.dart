@@ -64,6 +64,14 @@ class CourseListPage extends ConsumerWidget {
       appBar: AppBar(
         title: Text(l10n.coursesTitle),
         actions: [
+          // Teachers get the create FAB; joining another course (as a student) lives here.
+          if (canCreate && canJoin)
+            IconButton(
+              key: const ValueKey('join-course-action'),
+              tooltip: l10n.courseJoin,
+              icon: const Icon(Icons.vpn_key_outlined),
+              onPressed: () => context.go(Routes.joinCourse),
+            ),
           IconButton(
             key: const ValueKey('go-archived'),
             tooltip: l10n.archivedCoursesTitle,

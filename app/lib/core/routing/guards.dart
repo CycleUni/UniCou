@@ -6,7 +6,7 @@ import 'routes.dart';
 ///  - signed out on a private page → `/login?from=<page>` (no `from` after an explicit sign-out);
 ///  - cold start on a public page → that page (the splash must not swallow mail links);
 ///  - signed in on an auth page or the splash → `from` or /home (except mail-link pages that work either way);
-///  - global `ta` accounts never see student-only pages (back to /courses, where the join page lives).
+///  - global `ta` / admin accounts never see student-only pages (students and teachers do) (back to /courses, where the join page lives).
 String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
   final path = location.path;
   final isPublic = Routes.public.contains(path);
@@ -27,7 +27,7 @@ String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
         final from = location.queryParameters['from'];
         return from != null && _isLocalPath(from) && !Routes.public.contains(Uri.parse(from).path) ? from : Routes.home;
       }
-      if (Routes.studentOnly.contains(path) && role != GlobalRole.student) return Routes.courses;
+      if (Routes.studentOnly.contains(path) && !canJoinCoursesAs(role)) return Routes.courses;
       return null;
   }
 }

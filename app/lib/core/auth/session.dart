@@ -108,6 +108,16 @@ class SessionService {
 
   static const _unset = Object();
 
+  /// Settings: switch this student account to a teacher account (no approval); refreshes the signed-in state.
+  Future<void> becomeTeacher() async {
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>('/me/become-teacher');
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException catch (e) {
+      throw ApiClient.errorOf(e);
+    }
+  }
+
   Future<void> logout() async {
     // While the session still authenticates the DELETE (C-FBK-01).
     await _unregisterPush();

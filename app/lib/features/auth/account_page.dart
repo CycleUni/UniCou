@@ -10,6 +10,7 @@ import '../../core/l10n/locale.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/language_menu.dart';
 import '../periods/personal_periods.dart';
 import '../schools/school_settings.dart';
@@ -47,12 +48,7 @@ class AccountPage extends ConsumerWidget {
                 title: Text(me.displayName),
                 subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
               ),
-              if (me.teacherStatus == 'pending')
-                ListTile(
-                  leading: const Icon(Icons.hourglass_top),
-                  title: Text(l10n.teacherPending),
-                  key: const ValueKey('teacher-pending'),
-                ),
+              if (me.canBecomeTeacher) const _BecomeTeacher(),
               if (!me.emailVerified) ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(l10n.emailNotVerified)),
               ListTile(
                 leading: const Icon(Icons.language),
@@ -82,6 +78,60 @@ class AccountPage extends ConsumerWidget {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Student → teacher switch (no approval). The role updates in place, so the course list gains "create".
+class _BecomeTeacher extends ConsumerStatefulWidget {
+  const _BecomeTeacher();
+
+  @override
+  ConsumerState<_BecomeTeacher> createState() => _BecomeTeacherState();
+}
+
+class _BecomeTeacherState extends ConsumerState<_BecomeTeacher> {
+  bool _busy = false;
+  Object? _error;
+
+  Future<void> _switch() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l10n.becomeTeacherTitle,
+      message: l10n.becomeTeacherConfirm,
+      confirmLabel: l10n.becomeTeacherAction,
+    );
+    if (!ok || !mounted) return;
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider).becomeTeacher();
+      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.becomeTeacherDone)));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Column(
+      children: [
+        ListTile(
+          key: const ValueKey('become-teacher'),
+          leading: const Icon(Icons.school_outlined),
+          title: Text(l10n.becomeTeacherTitle),
+          subtitle: Text(l10n.becomeTeacherHint),
+          enabled: !_busy,
+          onTap: _switch,
+        ),
+        ErrorBanner(error: _error),
+      ],
     );
   }
 }

@@ -8,10 +8,7 @@ import '../../helpers/fake_api.dart';
 const _a = {'id': 'sch-a', 'name': '甲大學'};
 const _b = {'id': 'sch-b', 'name': '乙科大'};
 
-Map<String, dynamic> _me({Map<String, dynamic>? school}) => {
-  ...meJson(role: 'student', name: '林同學', teacherStatus: 'none'),
-  'school': school,
-};
+Map<String, dynamic> _me({Map<String, dynamic>? school}) => {...meJson(role: 'student', name: '林同學'), 'school': school};
 
 /// `PATCH /me` for school_id: echoes the picked school like the backend.
 Future<FakeResponse> Function(RequestOptions) _patch(Map<String, dynamic> me, List<Map<String, dynamic>> sent) => (o) async {

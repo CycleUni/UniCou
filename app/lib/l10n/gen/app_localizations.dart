@@ -377,7 +377,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_courses_errNotStudentAccount.
   ///
   /// In zh, this message translates to:
-  /// **'只有學生帳號可以加入課程'**
+  /// **'這個帳號無法以學生身分加入課程'**
   String get err_courses_errNotStudentAccount;
 
   /// No description provided for @err_courses_errRosterFull.
@@ -1073,13 +1073,13 @@ abstract class AppLocalizations {
   /// No description provided for @registerAsTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'我是教師，申請教師帳號'**
+  /// **'我是教師'**
   String get registerAsTeacher;
 
   /// No description provided for @registerAsTeacherHint.
   ///
   /// In zh, this message translates to:
-  /// **'教師帳號需由管理員審核開通，通過前以學生身分使用'**
+  /// **'直接以教師帳號開通，可建立課程，也能用加課碼加入其他課程'**
   String get registerAsTeacherHint;
 
   /// No description provided for @registerDoneTitle.
@@ -1097,7 +1097,7 @@ abstract class AppLocalizations {
   /// No description provided for @registerDoneTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'驗證信已寄出，請到信箱點擊連結完成驗證。教師身分需等待管理員審核。'**
+  /// **'驗證信已寄出，請到信箱點擊連結完成驗證，之後即可以教師身分建立課程。'**
   String get registerDoneTeacher;
 
   /// No description provided for @passwordHint.
@@ -1202,11 +1202,35 @@ abstract class AppLocalizations {
   /// **'管理員'**
   String get roleAdmin;
 
-  /// No description provided for @teacherPending.
+  /// No description provided for @becomeTeacherTitle.
   ///
   /// In zh, this message translates to:
-  /// **'教師身分審核中'**
-  String get teacherPending;
+  /// **'轉為教師帳號'**
+  String get becomeTeacherTitle;
+
+  /// No description provided for @becomeTeacherHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'可建立與管理自己的課程，已加入的課程與加課功能都會保留'**
+  String get becomeTeacherHint;
+
+  /// No description provided for @becomeTeacherConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉為教師帳號後即可建立課程，已加入的課程不受影響。此操作無法自行改回學生帳號，確定要轉換嗎？'**
+  String get becomeTeacherConfirm;
+
+  /// No description provided for @becomeTeacherAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉換'**
+  String get becomeTeacherAction;
+
+  /// No description provided for @becomeTeacherDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已轉為教師帳號'**
+  String get becomeTeacherDone;
 
   /// No description provided for @emailNotVerified.
   ///
