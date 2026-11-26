@@ -385,7 +385,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               for (var i = 0; i < item.options.length; i++)
                 _ExamOptionTile(
                   key: ValueKey(_k(index, 'exam-option-$i')),
-                  letter: optionLetter(i),
+                  caption: optionCaption(item.options[i].label, i),
                   option: item.options[i],
                   multi: item.type == 'multi',
                   selected: input.chosen.contains(item.options[i].id),
@@ -628,14 +628,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 class _ExamOptionTile extends StatelessWidget {
   const _ExamOptionTile({
     super.key,
-    required this.letter,
+    required this.caption,
     required this.option,
     required this.multi,
     required this.selected,
     required this.showCorrect,
     required this.onTap,
   });
-  final String letter;
+
+  /// "A. text", or "A" alone when the text only repeats the letter.
+  final String caption;
   final ActivityOption option;
   final bool multi;
   final bool selected;
@@ -658,10 +660,10 @@ class _ExamOptionTile extends StatelessWidget {
           color: selected ? scheme.primary : null,
         ),
         title: option.mediaFileId == null
-            ? Text('$letter. ${option.label}')
+            ? Text(caption)
             : Row(
                 children: [
-                  Flexible(child: Text('$letter. ${option.label}')),
+                  Flexible(child: Text(caption)),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],

@@ -252,6 +252,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (next.revealed && !(prev?.revealed ?? false)) {
       _fetchMine(); // is_correct appears only after reveal
       _fetchStats();
+    } else if (next.revealed && prev != null && !identical(next.items, prev.items)) {
+      // The teacher changed a quick question's key after revealing: the marks changed too.
+      _fetchMine();
+      _fetchStats();
     }
     if (prev != null && next.runNo != prev.runNo) {
       // Reset (T-LIVE-13): a new run starts unanswered.
@@ -400,7 +404,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           for (var i = 0; i < item.options.length; i++)
             _OptionTile(
               key: ValueKey(_k(index, 'option-$i')),
-              letter: optionLetter(i),
+              caption: optionCaption(item.options[i].label, i),
               option: item.options[i],
               multi: item.type == 'multi',
               selected: input.chosen.contains(item.options[i].id),
@@ -649,14 +653,16 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
 class _OptionTile extends StatelessWidget {
   const _OptionTile({
     super.key,
-    required this.letter,
+    required this.caption,
     required this.option,
     required this.multi,
     required this.selected,
     required this.showCorrect,
     required this.onTap,
   });
-  final String letter;
+
+  /// "A. text", or "A" alone when the text only repeats the letter.
+  final String caption;
   final ActivityOption option;
   final bool multi;
   final bool selected;
@@ -688,10 +694,10 @@ class _OptionTile extends StatelessWidget {
           color: selected ? colors.accent : null,
         ),
         title: option.mediaFileId == null
-            ? Text('$letter. ${option.label}')
+            ? Text(caption)
             : Row(
                 children: [
-                  Flexible(child: Text('$letter. ${option.label}')),
+                  Flexible(child: Text(caption)),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],

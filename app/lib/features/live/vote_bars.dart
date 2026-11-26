@@ -95,12 +95,13 @@ class VoteBars extends StatelessWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        Text(
-                                          o.label,
-                                          style: (big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge)?.copyWith(
-                                            color: chosen ? c.accent : c.ink,
+                                        if (optionText(o.label, i) case final text?)
+                                          Text(
+                                            text,
+                                            style: (big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge)?.copyWith(
+                                              color: chosen ? c.accent : c.ink,
+                                            ),
                                           ),
-                                        ),
                                         if (chosen || correct)
                                           Wrap(
                                             spacing: 12,

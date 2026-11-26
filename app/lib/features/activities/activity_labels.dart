@@ -55,6 +55,19 @@ const durationPresets = <int?>[null, 30, 60, 120, 180, 300, 600];
 /// A, B, C … Z, then 27, 28 …
 String optionLetter(int i) => i < 26 ? String.fromCharCode(65 + i) : '${i + 1}';
 
+/// The option text worth showing next to its letter: null when it only repeats the letter (quick questions'
+/// options are labelled A–D), so screens never read "A A".
+String? optionText(String label, int i) {
+  final t = label.trim();
+  return t.isEmpty || t == optionLetter(i) ? null : t;
+}
+
+/// "A. text", or just "A" when the text only repeats the letter.
+String optionCaption(String label, int i) {
+  final t = optionText(label, i);
+  return t == null ? optionLetter(i) : '${optionLetter(i)}. $t';
+}
+
 /// List / console icon of an activity: its kind for sets and exams, else the item type.
 IconData actIcon(Activity a) => actTypeIcon(a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : a.itemType)));
 

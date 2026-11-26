@@ -1450,6 +1450,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveReveal => '公布正解';
 
   @override
+  String get liveQuickKeyTitle => '設定正解';
+
+  @override
+  String get liveQuickKeyHintMulti => '可複選';
+
+  @override
+  String get liveQuickKeySkip => '稍後再說';
+
+  @override
+  String get liveQuickStart => '開始作答';
+
+  @override
+  String get liveRevealConfirm => '公布';
+
+  @override
+  String get liveChangeKey => '修改正解';
+
+  @override
   String get liveShowNames => '投影顯示姓名';
 
   @override

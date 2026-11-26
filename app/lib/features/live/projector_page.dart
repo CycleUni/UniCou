@@ -107,6 +107,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       if (next.showNames != prev?.showNames || prev?.answeredCount != next.answeredCount) {
         if (!(a.item?.isChoice ?? true)) _loadWall();
       }
+      // A quick question's key may be set at reveal time (or changed later): fetch the options again.
+      if ((next.revealed && !(prev?.revealed ?? false)) || (prev != null && !identical(next.items, prev.items))) _refresh();
     }
   }
 
@@ -204,7 +206,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                     options: item.options,
                                     counts: itemStats?.optionCounts ?? const {},
                                     answered: itemStats?.answeredCount ?? 0,
-                                    showCorrect: a!.revealed,
+                                    showCorrect: liveAct?.revealed ?? a!.revealed,
                                   )
                                 else
                                   _AnswerWall(entries: _wall),
@@ -258,8 +260,8 @@ class _ProjectorBars extends StatelessWidget {
     final correct = showCorrect && o.isCorrect == true;
     final dimmed = showCorrect && !correct;
     final letter = optionLetter(i);
-    final label = o.label.trim();
-    final hasLabel = label.isNotEmpty && label != letter;
+    final label = optionText(o.label, i) ?? '';
+    final hasLabel = label.isNotEmpty;
     final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
     const gap = EdgeInsets.only(bottom: 20);
     return TableRow(
