@@ -1294,14 +1294,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actNoLimit => 'No time limit';
 
   @override
-  String actMinutes(int n) {
-    return '$n min';
-  }
+  String get actUnitSeconds => 'seconds';
 
   @override
-  String actSeconds(int n) {
-    return '$n s';
-  }
+  String get actUnitMinutes => 'minutes';
+
+  @override
+  String get actUnitHours => 'hours';
+
+  @override
+  String get actDurationInvalid => 'Enter a whole number from 1';
+
+  @override
+  String get actDurationTooLong => '3 hours at most';
+
+  @override
+  String get actDurationMore => 'More';
+
+  @override
+  String get actDurationLess => 'Less';
 
   @override
   String get actNew => 'New question';
