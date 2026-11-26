@@ -1454,6 +1454,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveReveal => 'Reveal answer';
 
   @override
+  String get liveQuickKeyTitle => 'Answer key';
+
+  @override
+  String get liveQuickKeyHintMulti => 'Pick all that apply';
+
+  @override
+  String get liveQuickKeySkip => 'Later';
+
+  @override
+  String get liveQuickStart => 'Start';
+
+  @override
+  String get liveRevealConfirm => 'Reveal';
+
+  @override
+  String get liveChangeKey => 'Change answer';
+
+  @override
   String get liveShowNames => 'Names on projector';
 
   @override

@@ -65,12 +65,137 @@ void main() {
     await tapKey(tester, 'quick-question');
     expect(find.text('多選題（A–D）'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('quick-multi')));
+    await tester.pumpAndSettle();
+    // The key is asked for right away (optional): pick A and C, then start.
+    expect(find.byKey(const ValueKey('quick-key-dialog')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quick-key-A')));
+    await tester.tap(find.byKey(const ValueKey('quick-key-C')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('quick-key-confirm')));
     await frames(tester);
-    expect(sent, {'type': 'multi'});
+    expect(sent, {
+      'type': 'multi',
+      'correct': ['A', 'C'],
+    });
     expect(api.calls('POST', '/courses/c1/quick').single.headers['Idempotency-Key'], isA<String>());
     expect(currentPath(c), '/courses/c1/live/q9');
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live-kind')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('quick question: the key can be skipped; cancelling the key dialog creates nothing', (tester) async {
+    final sent = <Map<String, dynamic>>[];
+    final api = await staffApi({
+      'POST /courses/c1/quick': (o) async {
+        sent.add(bodyOf(o));
+        return json({...activityJson(id: 'q9', status: 'open'), 'kind': 'quick'}, 201);
+      },
+      'GET /activities/q9': (o) async => json({...activityJson(id: 'q9', status: 'open'), 'kind': 'quick'}),
+      'GET /activities/q9/stats': (o) async => json({'source': 'live', 'phase': 'open', 'stats': statsJson()}),
+      'GET /activities/q9/responses': (o) async =>
+          json({'source': 'live', 'phase': 'open', 'anonymous': false, 'results': <Object>[], 'next_cursor': null}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api);
+    await tapKey(tester, 'quick-question');
+    await tester.tap(find.byKey(const ValueKey('quick-single')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('取消'));
+    await tester.pumpAndSettle();
+    expect(sent, isEmpty);
+
+    await tapKey(tester, 'quick-question');
+    await tester.tap(find.byKey(const ValueKey('quick-single')));
+    await tester.pumpAndSettle();
+    // Single choice: picking another letter replaces the first.
+    await tester.tap(find.byKey(const ValueKey('quick-key-A')));
+    await tester.tap(find.byKey(const ValueKey('quick-key-B')));
+    await tester.pump();
+    expect(tester.widget<FilterChip>(find.byKey(const ValueKey('quick-key-A'))).selected, isFalse);
+    expect(find.text('稍後再說'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('quick-key-skip')));
+    await frames(tester);
+    expect(sent, [
+      {'type': 'single'},
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('quick question: revealing asks for the key; it can be changed afterwards', (tester) async {
+    final patches = <Map<String, dynamic>>[];
+    var revealed = false;
+    var key = <String>[];
+    Map<String, dynamic> quickJson() => {
+      ...activityJson(status: 'open', withKey: false, revealed: revealed),
+      'kind': 'quick',
+      'items': [
+        itemJson(
+          options: [
+            for (final l in ['A', 'B', 'C', 'D']) optionJson('o$l', l, correct: key.contains(l)),
+          ],
+        ),
+      ],
+    };
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()], activity: quickJson()),
+      'GET /activities/q1': (o) async => json(quickJson()),
+      'PATCH /activities/q1/live': (o) async {
+        final b = bodyOf(o);
+        patches.add(b);
+        revealed = b['revealed'] as bool? ?? revealed;
+        key = [...?(b['correct'] as List?)?.cast<String>()];
+        return json({
+          'activity_id': 'q1',
+          'run_no': 1,
+          'phase': 'open',
+          'opened_at': 0,
+          'ends_at': null,
+          'allow_revise': false,
+          'revealed': revealed,
+          'show_names': false,
+        });
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        {...liveActivity(kind: 'quick'), 'ends_at': null},
+      ],
+    );
+    expect(find.byKey(const ValueKey('live-change-key')), findsNothing);
+    // Untimed: no "extend" buttons (they would start a countdown instead).
+    expect(find.byKey(const ValueKey('live-extend-30')), findsNothing);
+    expect(find.byKey(const ValueKey('live-extend-60')), findsNothing);
+    // Letter-only options: each letter once (the chart), no "A A", and no key line before a key exists.
+    expect(find.text('A'), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-key-letters')), findsNothing);
+
+    await tapKey(tester, 'live-reveal');
+    expect(find.byKey(const ValueKey('quick-key-dialog')), findsOneWidget);
+    expect(find.byKey(const ValueKey('quick-key-skip')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('quick-key-B')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('quick-key-confirm')));
+    await tester.pumpAndSettle();
+    expect(patches.last, {
+      'correct': ['B'],
+      'revealed': true,
+    });
+    expect(find.byKey(const ValueKey('live-key-letters')), findsOneWidget);
+
+    // Change it: the dialog starts from the current key; only the key is sent.
+    await tapKey(tester, 'live-change-key');
+    expect(tester.widget<FilterChip>(find.byKey(const ValueKey('quick-key-B'))).selected, isTrue);
+    await tester.tap(find.byKey(const ValueKey('quick-key-C')));
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('quick-key-confirm')));
+    await tester.pumpAndSettle();
+    expect(patches.last, {
+      'correct': ['C'],
+    });
     await tester.pumpWidget(const SizedBox());
   });
 

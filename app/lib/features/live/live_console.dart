@@ -28,6 +28,7 @@ import '../exam/exam_actions.dart';
 import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'draws.dart';
+import 'quick_key_picker.dart';
 import 'vote_bars.dart';
 
 /// Staff "live" tab: the console of the activity being played ([activityId], else the first live one),
@@ -159,12 +160,21 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
       ),
     );
     if (type == null || !mounted) return;
+    // Choice: the key now (optional, it can also be set when revealing).
+    var correct = const <String>[];
+    if (type != 'text') {
+      final key = await showQuickKeyPicker(context, multi: type == 'multi', confirmLabel: l10n.liveQuickStart);
+      if (key == null || !mounted) return;
+      correct = key;
+    }
     setState(() {
       _busy = 'quick';
       _error = null;
     });
     try {
-      final a = await ref.read(activitiesRepositoryProvider).quick(widget.courseId, type: type, idempotencyKey: const Uuid().v7());
+      final a = await ref
+          .read(activitiesRepositoryProvider)
+          .quick(widget.courseId, type: type, correct: correct, idempotencyKey: const Uuid().v7());
       if (mounted) context.go('/courses/${widget.courseId}/live/${a.id}');
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -383,6 +393,27 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     }
   }
 
+  /// Quick choice questions: pick the key (prefilled with the current one) and save it, revealing too when
+  /// [reveal]. The marks change on the server, so the activity and results are fetched again.
+  Future<void> _setKey({required bool reveal}) async {
+    final l10n = AppLocalizations.of(context);
+    final item = _activity?.item;
+    if (item == null) return;
+    final key = await showQuickKeyPicker(
+      context,
+      multi: item.type == 'multi',
+      confirmLabel: reveal ? l10n.liveRevealConfirm : l10n.save,
+      initial: [
+        for (final o in item.options)
+          if (o.isCorrect == true) o.label,
+      ],
+      offerSkip: false,
+    );
+    if (key == null || !mounted) return;
+    await _act(() => _repo.patchLive(_aid, correct: key, revealed: reveal ? true : null));
+    if (mounted && _error == null) await _refreshAll();
+  }
+
   Future<void> _reset() async {
     final reset = await confirmResetActivity(context, ref, _aid);
     if (reset == null || !mounted) return;
@@ -413,6 +444,8 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final open = phase == 'open';
     final settling = settlingStatuses.contains(phase);
     final anyChoice = a.items.any((i) => i.isChoice);
+    final quickChoice = a.isQuick && (item?.isChoice ?? false);
+    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
 
     final header = _Header(
       activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
@@ -422,7 +455,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       roster: stats?.rosterCount,
       group: a.isGroup,
     );
-    final controls = Wrap(
+    final actions = Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -435,16 +468,19 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             icon: const Icon(Icons.stop),
             label: Text(l10n.liveStop),
           ),
-          OutlinedButton(
-            key: const ValueKey('live-extend-30'),
-            onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 30)),
-            child: Text(l10n.liveExtend(30)),
-          ),
-          OutlinedButton(
-            key: const ValueKey('live-extend-60'),
-            onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 60)),
-            child: Text(l10n.liveExtend(60)),
-          ),
+          // Extending only makes sense with a countdown: on an untimed question it would start one instead.
+          if (timed) ...[
+            OutlinedButton(
+              key: const ValueKey('live-extend-30'),
+              onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 30)),
+              child: Text(l10n.liveExtend(30)),
+            ),
+            OutlinedButton(
+              key: const ValueKey('live-extend-60'),
+              onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 60)),
+              child: Text(l10n.liveExtend(60)),
+            ),
+          ],
         ],
         if (phase == 'closed' || phase == 'ready')
           FilledButton.icon(
@@ -486,28 +522,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             label: Text(l10n.liveDone),
           ),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
-        // Exams: revealing also publishes scores and explanations (S-EXAM-02).
-        if (anyChoice || a.isExam)
-          FilterChip(
-            key: const ValueKey('live-reveal'),
-            label: Text(l10n.liveReveal),
-            selected: a.revealed,
-            onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, revealed: v)),
-          ),
-        if (open)
-          FilterChip(
-            key: const ValueKey('live-allow-revise'),
-            label: Text(l10n.actAllowRevise),
-            selected: a.allowRevise,
-            onSelected: _busy ? null : (v) => _act(() => _repo.patchLive(_aid, allowRevise: v)),
-          ),
-        if (!a.anonymous)
-          FilterChip(
-            key: const ValueKey('live-show-names'),
-            label: Text(l10n.liveShowNames),
-            selected: a.showNames,
-            onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, showNames: v)),
-          ),
         OutlinedButton.icon(
           key: const ValueKey('live-draw'),
           onPressed: () => showDrawDialog(
@@ -531,6 +545,57 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           icon: const Icon(Icons.present_to_all),
           label: Text(l10n.liveProjector),
         ),
+      ],
+    );
+    // The on/off settings in their own row, apart from the one-off actions above.
+    final toggles = <Widget>[
+      // Exams: revealing also publishes scores and explanations (S-EXAM-02).
+      if (anyChoice || a.isExam)
+        FilterChip(
+          key: const ValueKey('live-reveal'),
+          label: Text(l10n.liveReveal),
+          selected: a.revealed,
+          onSelected: _busy || settling
+              ? null
+              : (v) => v && quickChoice ? _setKey(reveal: true) : _act(() => _repo.patchLive(_aid, revealed: v)),
+        ),
+      // A quick question's key can be set or changed at any time (the answers are re-marked).
+      if (quickChoice && a.revealed)
+        TextButton.icon(
+          key: const ValueKey('live-change-key'),
+          onPressed: _busy || settling ? null : () => _setKey(reveal: false),
+          icon: const Icon(Icons.edit_outlined),
+          label: Text(l10n.liveChangeKey),
+        ),
+      if (open)
+        FilterChip(
+          key: const ValueKey('live-allow-revise'),
+          label: Text(l10n.actAllowRevise),
+          selected: a.allowRevise,
+          onSelected: _busy ? null : (v) => _act(() => _repo.patchLive(_aid, allowRevise: v)),
+        ),
+      if (!a.anonymous)
+        FilterChip(
+          key: const ValueKey('live-show-names'),
+          label: Text(l10n.liveShowNames),
+          selected: a.showNames,
+          onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, showNames: v)),
+        ),
+    ];
+    final controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        actions,
+        if (toggles.isNotEmpty) ...[
+          const SizedBox(height: 12),
+          Wrap(
+            key: const ValueKey('live-toggles'),
+            spacing: 8,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            children: toggles,
+          ),
+        ],
       ],
     );
     final items = a.isMultiItem ? a.items : [?item];
@@ -737,22 +802,41 @@ class _QuestionPanel extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 8),
-        for (var i = 0; i < it.options.length; i++)
-          ListTile(
-            dense: true,
-            contentPadding: EdgeInsets.zero,
-            leading: SizedBox(width: 28, child: Text(optionLetter(i), style: Theme.of(context).textTheme.titleMedium)),
-            title: it.options[i].mediaFileId == null
-                ? Text(it.options[i].label)
-                : Row(
-                    children: [
-                      Flexible(child: Text(it.options[i].label)),
-                      const SizedBox(width: 8),
-                      MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
-                    ],
-                  ),
-            trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: context.appColors.success) : null,
-          ),
+        // Letter-only options (quick questions): the chart below lists them; here just the key, if any.
+        if (it.options.every((o) => o.mediaFileId == null) &&
+            [for (var i = 0; i < it.options.length; i++) optionText(it.options[i].label, i)].every((t) => t == null)) ...[
+          if (showKey && it.hasKey)
+            Row(
+              key: const ValueKey('live-key-letters'),
+              children: [
+                Text(l10n.liveCorrectAnswer, style: theme.textTheme.labelLarge),
+                const SizedBox(width: 8),
+                Text(
+                  [
+                    for (var i = 0; i < it.options.length; i++)
+                      if (it.options[i].isCorrect == true) optionLetter(i),
+                  ].join(', '),
+                  style: theme.textTheme.titleMedium?.copyWith(color: context.appColors.success),
+                ),
+              ],
+            ),
+        ] else
+          for (var i = 0; i < it.options.length; i++)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: SizedBox(width: 28, child: Text(optionLetter(i), style: Theme.of(context).textTheme.titleMedium)),
+              title: it.options[i].mediaFileId == null
+                  ? Text(it.options[i].label)
+                  : Row(
+                      children: [
+                        Flexible(child: Text(it.options[i].label)),
+                        const SizedBox(width: 8),
+                        MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
+                      ],
+                    ),
+              trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: context.appColors.success) : null,
+            ),
       ],
     );
   }

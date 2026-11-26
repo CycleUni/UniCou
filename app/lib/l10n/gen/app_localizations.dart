@@ -2852,6 +2852,42 @@ abstract class AppLocalizations {
   /// **'公布正解'**
   String get liveReveal;
 
+  /// No description provided for @liveQuickKeyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定正解'**
+  String get liveQuickKeyTitle;
+
+  /// No description provided for @liveQuickKeyHintMulti.
+  ///
+  /// In zh, this message translates to:
+  /// **'可複選'**
+  String get liveQuickKeyHintMulti;
+
+  /// No description provided for @liveQuickKeySkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍後再說'**
+  String get liveQuickKeySkip;
+
+  /// No description provided for @liveQuickStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始作答'**
+  String get liveQuickStart;
+
+  /// No description provided for @liveRevealConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布'**
+  String get liveRevealConfirm;
+
+  /// No description provided for @liveChangeKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改正解'**
+  String get liveChangeKey;
+
   /// No description provided for @liveShowNames.
   ///
   /// In zh, this message translates to:

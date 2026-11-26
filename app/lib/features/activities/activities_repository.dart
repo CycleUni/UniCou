@@ -80,14 +80,21 @@ class ActivitiesRepository {
   });
 
   /// T-LIVE-03/07/08/09.
-  Future<Map<String, dynamic>> patchLive(String aid, {bool? revealed, bool? showNames, bool? allowRevise, int? extendSec}) =>
-      apiCall(() async {
-        final res = await _api.dio.patch<Map<String, dynamic>>(
-          '/activities/$aid/live',
-          data: {'revealed': ?revealed, 'show_names': ?showNames, 'allow_revise': ?allowRevise, 'extend_sec': ?extendSec},
-        );
-        return res.data!;
-      });
+  /// [correct]: a quick choice question's key as A–D letters (`[]` clears it); the server re-marks the answers.
+  Future<Map<String, dynamic>> patchLive(
+    String aid, {
+    bool? revealed,
+    bool? showNames,
+    bool? allowRevise,
+    int? extendSec,
+    List<String>? correct,
+  }) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>(
+      '/activities/$aid/live',
+      data: {'revealed': ?revealed, 'show_names': ?showNames, 'allow_revise': ?allowRevise, 'extend_sec': ?extendSec, 'correct': ?correct},
+    );
+    return res.data!;
+  });
 
   Future<ActivityStats?> stats(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/stats');
@@ -129,10 +136,20 @@ class ActivitiesRepository {
 
   /// T-QST-07 / S-LIVE-10: create and open a quick question in one tap (fixed A–D options or a text
   /// answer). [idempotencyKey] makes a retried tap return the same question.
-  Future<Activity> quick(String cid, {String type = 'single', String? prompt, required String idempotencyKey}) => apiCall(() async {
+  Future<Activity> quick(
+    String cid, {
+    String type = 'single',
+    String? prompt,
+    List<String> correct = const [],
+    required String idempotencyKey,
+  }) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/quick',
-      data: {'type': type, if (prompt != null && prompt.trim().isNotEmpty) 'prompt': prompt.trim()},
+      data: {
+        'type': type,
+        if (prompt != null && prompt.trim().isNotEmpty) 'prompt': prompt.trim(),
+        if (correct.isNotEmpty) 'correct': correct,
+      },
       options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
     );
     return Activity.fromJson(res.data!);

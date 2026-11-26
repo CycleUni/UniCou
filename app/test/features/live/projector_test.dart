@@ -80,6 +80,44 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('a key set at reveal time shows on the projector', (tester) async {
+    var key = false;
+    Map<String, dynamic> quickJson() => {
+      ...activityJson(status: 'open', revealed: key),
+      'kind': 'quick',
+      'items': [
+        itemJson(
+          options: [
+            optionJson('o1', 'A', correct: key),
+            optionJson('o2', 'B', correct: false),
+          ],
+        ),
+      ],
+    };
+    final api = await signedInApi({
+      ...activityRoutes(activity: quickJson(), stats: statsJson(o1: 2, o2: 1)),
+      'GET /activities/q1': (o) async => json(quickJson()),
+    });
+    await openProjector(tester, api, liveActivity(kind: 'quick'));
+    expect(find.byKey(const ValueKey('correct-0')), findsNothing);
+
+    key = true;
+    api.live.last.push(
+      'activity.updated',
+      seq: 2,
+      data: {
+        ...updated(revealed: true),
+        'items': [
+          itemJson(options: [optionJson('o1', 'A', correct: true), optionJson('o2', 'B', correct: false)]),
+        ],
+      },
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('correct-0')), findsOneWidget);
+    expect(find.byKey(const ValueKey('correct-1')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('answer wall: projector view without names until "show names" is on (D-21)', (tester) async {
     var withNames = false;
     final api = await signedInApi({
