@@ -144,7 +144,7 @@ void main() {
         final b = bodyOf(o);
         patches.add(b);
         revealed = b['revealed'] as bool? ?? revealed;
-        key = [...?(b['correct'] as List?)?.cast<String>()];
+        if (b.containsKey('correct')) key = [...(b['correct'] as List).cast<String>()];
         return json({
           'activity_id': 'q1',
           'run_no': 1,
@@ -196,6 +196,14 @@ void main() {
     expect(patches.last, {
       'correct': ['C'],
     });
+
+    // With a key, the chip is a plain on/off: hiding and revealing again ask nothing.
+    await tapKey(tester, 'live-reveal');
+    expect(find.byKey(const ValueKey('quick-key-dialog')), findsNothing);
+    expect(patches.last, {'revealed': false});
+    await tapKey(tester, 'live-reveal');
+    expect(find.byKey(const ValueKey('quick-key-dialog')), findsNothing);
+    expect(patches.last, {'revealed': true});
     await tester.pumpWidget(const SizedBox());
   });
 

@@ -557,7 +557,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           selected: a.revealed,
           onSelected: _busy || settling
               ? null
-              : (v) => v && quickChoice ? _setKey(reveal: true) : _act(() => _repo.patchLive(_aid, revealed: v)),
+              // A quick question asks for its key only when it has none yet; otherwise this is a plain on/off
+              // (the key is changed with "修改正解").
+              : (v) =>
+                    v && quickChoice && !(item?.hasKey ?? false) ? _setKey(reveal: true) : _act(() => _repo.patchLive(_aid, revealed: v)),
         ),
       // A quick question's key can be set or changed at any time (the answers are re-marked).
       if (quickChoice && a.revealed)
