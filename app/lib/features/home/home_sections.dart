@@ -9,6 +9,7 @@ import '../../core/routing/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/component_themes.dart';
 import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -318,7 +319,7 @@ class HomeTodaySection extends ConsumerWidget {
   }
 }
 
-/// One class of today. The one in progress (or, failing that, the next) is a [CourseCover]; the others are
+/// One class of today. The one in progress (or, failing that, the next) is a card like the course list's; the others are
 /// quiet rows: course-colour spine, name / room, and the time in a [PaperTag] on the right.
 class _TimelineRow extends StatelessWidget {
   const _TimelineRow({super.key, required this.row, required this.state, required this.now, required this.hero});
@@ -360,49 +361,84 @@ class _TimelineRow extends StatelessWidget {
               style: theme.textTheme.labelLarge?.merge(remaining),
             )
           : null;
+      // Same card as the course list: course-colour spine, everything left-aligned. In progress: a brick
+      // frame, like the class in progress on the timetable.
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Align(
-              alignment: AlignmentDirectional.centerStart,
-              child: PaperTag(
-                current ? l10n.homeInProgress : l10n.homeNext,
-                key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
-                variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
-              ),
-            ),
-            const SizedBox(height: 8),
-            CourseCover(
-              title: row.courseTitle,
-              spine: spine,
-              subtitle: detail,
-              onTap: open,
-              footer: Column(
+        child: Material(
+          color: c.card,
+          clipBehavior: Clip.antiAlias,
+          shape: current
+              ? RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(AppRadius.cover),
+                  side: BorderSide(color: c.brick, width: 1.5),
+                )
+              : appCardShape(c, interactive: true, lineWidth: context.ruleWidth, radius: AppRadius.cover),
+          child: InkWell(
+            onTap: open,
+            child: IntrinsicHeight(
+              child: Row(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  if (current && end > start) ...[
-                    LinearProgressIndicator(
-                      key: const ValueKey('home-today-progress'),
-                      value: ((now - start) / (end - start)).clamp(0.0, 1.0),
-                      minHeight: 2,
-                      color: c.ink,
-                      backgroundColor: c.line,
+                  CourseSpine(color: spine, width: 6),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          Row(
+                            children: [
+                              PaperTag(
+                                current ? l10n.homeInProgress : l10n.homeNext,
+                                key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
+                                variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
+                              ),
+                              const Spacer(),
+                              ?tail,
+                            ],
+                          ),
+                          const SizedBox(height: 10),
+                          Text(
+                            row.courseTitle,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: AppTypography.serifStyle(20, c.ink, height: 1.3),
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            detail,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft),
+                          ),
+                          const SizedBox(height: 12),
+                          Row(
+                            children: [
+                              Icon(Icons.schedule_outlined, size: 15, color: c.muted),
+                              const SizedBox(width: 6),
+                              Text(range, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
+                            ],
+                          ),
+                          if (current && end > start) ...[
+                            const SizedBox(height: 8),
+                            LinearProgressIndicator(
+                              key: const ValueKey('home-today-progress'),
+                              value: ((now - start) / (end - start)).clamp(0.0, 1.0),
+                              minHeight: 3,
+                              color: c.brick,
+                              backgroundColor: c.line,
+                              borderRadius: BorderRadius.circular(2),
+                            ),
+                          ],
+                        ],
+                      ),
                     ),
-                    const SizedBox(height: 8),
-                  ],
-                  Wrap(
-                    alignment: WrapAlignment.spaceBetween,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    spacing: 12,
-                    runSpacing: 6,
-                    children: [PaperTag(range), ?tail],
                   ),
                 ],
               ),
             ),
-          ],
+          ),
         ),
       );
     }
