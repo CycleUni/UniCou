@@ -89,12 +89,6 @@ class ActivitiesRepository {
         return res.data!;
       });
 
-  /// Ends the current class: closes its playing questions (SDD §10.3.2). Already ended answers 200.
-  Future<Map<String, dynamic>> endClassSession(String cid) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/class-sessions/current/end', data: const <String, Object?>{});
-    return res.data!;
-  });
-
   Future<ActivityStats?> stats(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/stats');
     final s = res.data!['stats'];

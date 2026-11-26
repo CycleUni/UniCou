@@ -1433,15 +1433,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveNothingPlaying => '目前沒有作答中的題目';
 
   @override
-  String get liveEndClass => '結束本堂課';
-
-  @override
-  String get liveEndClassConfirm => '結束後，本堂課所有作答中的題目都會停止收件。確定結束嗎？';
-
-  @override
-  String get liveClassEnded => '已結束本堂課';
-
-  @override
   String get liveReadyToPlay => '可播放的題目';
 
   @override
