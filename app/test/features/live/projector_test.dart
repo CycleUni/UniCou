@@ -56,6 +56,30 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('quick question: title equal to the prompt and letter-only options are each shown once', (tester) async {
+    final quickItem = itemJson(options: [optionJson('o1', 'A', correct: true), optionJson('o2', 'B', correct: false)]);
+    final api = await signedInApi(
+      activityRoutes(
+        activity: {
+          ...activityJson(status: 'open'),
+          'items': [quickItem],
+        },
+        stats: statsJson(o1: 1, o2: 3),
+      ),
+    );
+    await openProjector(tester, api, liveActivity(withKey: true, items: [quickItem]));
+    expect(find.text('1+1=?'), findsOneWidget, reason: 'the title repeats the prompt: shown once');
+    expect(find.text('A'), findsOneWidget, reason: 'no "A A"');
+    expect(find.text('B'), findsOneWidget);
+    expect(find.text('3 票 · 75%'), findsOneWidget);
+    // Same track length for every option, whatever the width of its count.
+    expect(
+      tester.getSize(find.byKey(const ValueKey('bar-track-0'))).width,
+      tester.getSize(find.byKey(const ValueKey('bar-track-1'))).width,
+    );
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('answer wall: projector view without names until "show names" is on (D-21)', (tester) async {
     var withNames = false;
     final api = await signedInApi({
