@@ -22,7 +22,6 @@ export async function createUser(
     active?: boolean;
     activated?: boolean;
     passwordHash?: string | null;
-    teacherStatus?: string;
     adminScope?: 'platform' | 'school';
     schoolId?: string | null;
   } = {},
@@ -31,8 +30,8 @@ export async function createUser(
   const email = opts.email ?? `${id}@example.edu`;
   const role = opts.role ?? 'student';
   await env.DB.prepare(
-    `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, teacher_status, is_active, is_banned, token_version, activated_at, email_verified_at, password_hash, created_at, updated_at)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, is_active, is_banned, token_version, activated_at, email_verified_at, password_hash, created_at, updated_at)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
   )
     .bind(
       id,
@@ -41,7 +40,6 @@ export async function createUser(
       role,
       opts.adminScope ?? 'platform',
       opts.schoolId ?? null,
-      opts.teacherStatus ?? (role === 'teacher' ? 'approved' : 'none'),
       opts.active === false ? 0 : 1,
       opts.banned ? 1 : 0,
       opts.tokenVersion ?? 0,

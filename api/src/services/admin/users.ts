@@ -8,7 +8,6 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import type { AdminScope, GlobalRole, UserRow } from '../accounts/users';
-import { enqueueEmail } from '../notify/enqueue';
 import { setUserSchool } from '../schools/schools';
 import { auditStmt, type RequestMeta } from './audit';
 
@@ -21,7 +20,6 @@ const toAdminUser = (u: AdminUserRow) => ({
   role: u.role,
   admin_scope: u.admin_scope,
   school: u.school_id === null ? null : { id: u.school_id, name: u.school_name ?? '' },
-  teacher_status: u.teacher_status,
   is_active: u.is_active === 1,
   is_banned: u.is_banned === 1,
   activated: u.activated_at !== null,
@@ -39,7 +37,6 @@ export async function listUsers(
     q?: string | undefined;
     role?: GlobalRole | undefined;
     admin_scope?: AdminScope | undefined;
-    teacher_status?: string | undefined;
     school_id?: string | undefined;
     cursor?: Cursor | undefined;
     limit: number;
@@ -55,10 +52,6 @@ export async function listUsers(
   if (q.admin_scope) {
     where.push('u.admin_scope = ?');
     args.push(q.admin_scope);
-  }
-  if (q.teacher_status) {
-    where.push('u.teacher_status = ?');
-    args.push(q.teacher_status);
   }
   if (q.school_id) {
     where.push('u.school_id = ?');
@@ -90,7 +83,6 @@ export async function updateUser(
     expected_updated_at: number;
     role?: GlobalRole | undefined;
     admin_scope?: AdminScope | undefined;
-    teacher_status?: 'none' | 'pending' | 'approved' | undefined;
     school_id?: string | null | undefined;
     is_banned?: boolean | undefined;
     is_active?: boolean | undefined;
@@ -113,17 +105,15 @@ export async function updateUser(
   // optimistic UPDATE below, which bumps updated_at itself.
   if (input.school_id !== undefined) await setUserSchool(env, userId, input.school_id, { touch: false });
 
-  // A-07: approving a teacher application also grants the teacher role unless a role is given explicitly.
-  const role = input.role ?? (input.teacher_status === 'approved' && before.role === 'student' ? 'teacher' : undefined);
+  const role = input.role;
   const t = now();
   const update = env.DB.prepare(
-    `UPDATE users SET role = COALESCE(?, role), admin_scope = COALESCE(?, admin_scope), teacher_status = COALESCE(?, teacher_status),
+    `UPDATE users SET role = COALESCE(?, role), admin_scope = COALESCE(?, admin_scope),
             is_banned = COALESCE(?, is_banned), is_active = COALESCE(?, is_active), updated_at = ?
       WHERE id = ? AND updated_at = ? AND deleted_at IS NULL`,
   ).bind(
     role ?? null,
     input.admin_scope ?? null,
-    input.teacher_status ?? null,
     input.is_banned === undefined ? null : Number(input.is_banned),
     input.is_active === undefined ? null : Number(input.is_active),
     t,
@@ -136,7 +126,6 @@ export async function updateUser(
   const changes = {
     role,
     admin_scope: input.admin_scope,
-    teacher_status: input.teacher_status,
     school_id: input.school_id,
     is_banned: input.is_banned,
     is_active: input.is_active,
@@ -155,7 +144,6 @@ export async function updateUser(
   ]);
   if ((results[0]?.meta.changes ?? 0) === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   await auditStmt(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta }).run();
-  if (input.teacher_status === 'approved' && before.teacher_status !== 'approved') await enqueueEmail(env, 'teacher_approved', userId);
   const after = await env.DB.prepare(
     `SELECT u.*, s.name AS school_name FROM users u LEFT JOIN schools s ON s.id = u.school_id WHERE u.id = ?`,
   )

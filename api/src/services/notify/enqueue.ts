@@ -6,7 +6,7 @@ import { z } from 'zod';
 import type { Env } from '../../env';
 import { uuidv7 } from '../../lib/ids';
 
-export const EMAIL_TEMPLATES = ['verify_email', 'activate', 'reset_password', 'teacher_approved'] as const;
+export const EMAIL_TEMPLATES = ['verify_email', 'activate', 'reset_password'] as const;
 export type EmailTemplate = (typeof EMAIL_TEMPLATES)[number];
 
 export const emailMessage = z.object({

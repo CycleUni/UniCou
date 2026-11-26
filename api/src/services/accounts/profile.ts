@@ -62,9 +62,10 @@ export async function becomeTeacher(env: Env, userId: string, meta: RequestMeta)
     if (user.role !== 'student') throw new AppError('common.errForbidden');
     const t = now();
     await env.DB.batch([
-      env.DB.prepare(
-        `UPDATE users SET role = 'teacher', teacher_status = 'approved', updated_at = ? WHERE id = ? AND role = 'student' AND deleted_at IS NULL`,
-      ).bind(t, userId),
+      env.DB.prepare(`UPDATE users SET role = 'teacher', updated_at = ? WHERE id = ? AND role = 'student' AND deleted_at IS NULL`).bind(
+        t,
+        userId,
+      ),
       auditStmt(env, { actorId: userId, action: 'user.become_teacher', targetType: 'user', targetId: userId, ...meta }),
     ]);
   }

@@ -388,8 +388,8 @@ async function fixture(): Promise<Fixture> {
   const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   const insUser = (u: { id: string; role: string }) =>
     env.DB.prepare(
-      `INSERT INTO users (id, email, display_name, role, teacher_status, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(u.id, `${u.id}@x.edu`, u.role, u.role === 'teacher' ? 'approved' : 'none', pw.hash, pw.params, t, t, t, t);
+      `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(u.id, `${u.id}@x.edu`, u.role, pw.hash, pw.params, t, t, t, t);
   const insMember = (c: string, u: { id: string }, role: string, seat: number | null) =>
     env.DB.prepare(
       `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at) VALUES (?, ?, ?, ?, 'manual', ?)`,

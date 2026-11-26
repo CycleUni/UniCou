@@ -5,7 +5,7 @@ import { issueSession } from '../../src/services/accounts/sessions';
 import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
-type AdminUser = { id: string; role: string; teacher_status: string; is_banned: boolean; updated_at: number };
+type AdminUser = { id: string; role: string; is_banned: boolean; updated_at: number };
 type Page<T> = { results: T[]; next_cursor: string | null };
 
 async function adminHeaders() {
@@ -28,11 +28,12 @@ describe('admin routes', () => {
   it('lists users with filters and cursor paging', async () => {
     const { h } = await adminHeaders();
     const tag = crypto.randomUUID().slice(0, 8);
-    for (let i = 0; i < 3; i++) await createUser({ email: `pending-${tag}-${i}@school.edu`, teacherStatus: 'pending' });
-    const p1 = await (await call('GET', `/admin/users?q=${tag}&teacher_status=pending&limit=2`, { headers: h })).json<Page<AdminUser>>();
+    for (let i = 0; i < 3; i++) await createUser({ email: `t-${tag}-${i}@school.edu`, role: 'teacher' });
+    await createUser({ email: `s-${tag}@school.edu` });
+    const p1 = await (await call('GET', `/admin/users?q=${tag}&role=teacher&limit=2`, { headers: h })).json<Page<AdminUser>>();
     expect(p1.results).toHaveLength(2);
     const p2 = await (
-      await call('GET', `/admin/users?q=${tag}&teacher_status=pending&limit=2&cursor=${p1.next_cursor ?? ''}`, { headers: h })
+      await call('GET', `/admin/users?q=${tag}&role=teacher&limit=2&cursor=${p1.next_cursor ?? ''}`, { headers: h })
     ).json<Page<AdminUser>>();
     expect(p2.results).toHaveLength(1);
     expect(new Set([...p1.results, ...p2.results].map((u) => u.id)).size).toBe(3);
@@ -40,18 +41,20 @@ describe('admin routes', () => {
     expect((await (await call('GET', `/admin/users?q=%25`, { headers: h })).json<Page<AdminUser>>()).results).toEqual([]);
   });
 
-  it('approving a teacher grants the role, mails them, and is audited (A-07)', async () => {
+  it('granting the teacher role is audited, sends no mail, and applies at once', async () => {
     const { a, h } = await adminHeaders();
-    const u = await createUser({ teacherStatus: 'pending' });
+    const u = await createUser();
     const q = fakeEmailQueue();
     const res = await call('PATCH', `/admin/users/${u.id}`, {
-      body: { expected_updated_at: await current(u.id), teacher_status: 'approved' },
+      body: { expected_updated_at: await current(u.id), role: 'teacher' },
       headers: h,
       env: testEnv({ EMAIL_QUEUE: q.queue }),
     });
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ role: 'teacher', teacher_status: 'approved' });
-    expect(q.sent).toEqual([expect.objectContaining({ template: 'teacher_approved', to_user_id: u.id })]);
+    const body = await res.json<Record<string, unknown>>();
+    expect(body).toMatchObject({ role: 'teacher' });
+    expect(body).not.toHaveProperty('teacher_status');
+    expect(q.sent).toEqual([]);
     const audit = await (
       await call('GET', `/admin/audit?actor=${a.id}`, { headers: h })
     ).json<Page<{ action: string; target_id: string }>>();
@@ -114,13 +117,12 @@ describe('admin routes', () => {
       }
     });
 
-    it('can approve teachers and ban ordinary accounts, but not touch admins or grant admin roles', async () => {
+    it('can ban ordinary accounts, but not touch admins or grant admin roles', async () => {
       const { h } = await schoolHeaders();
-      const pending = await createUser({ teacherStatus: 'pending' });
-      const ok = await call('PATCH', `/admin/users/${pending.id}`, {
-        body: { expected_updated_at: await current(pending.id), teacher_status: 'approved' },
+      const plain = await createUser();
+      const ok = await call('PATCH', `/admin/users/${plain.id}`, {
+        body: { expected_updated_at: await current(plain.id), is_banned: true },
         headers: h,
-        env: testEnv({ EMAIL_QUEUE: fakeEmailQueue().queue }),
       });
       expect(ok.status).toBe(200);
       const owner = await createUser({ role: 'admin' });
@@ -161,22 +163,21 @@ describe('admin routes', () => {
   });
 
   describe('overview and courses', () => {
-    it('overview counts users, pending teachers and courses', async () => {
+    it('overview counts users and courses', async () => {
       const { h } = await adminHeaders();
-      await createUser({ teacherStatus: 'pending' });
+      await createUser();
       const t = await createUser({ role: 'teacher' });
       await createCourse(t);
       const o = await (
         await call('GET', '/admin/overview', { headers: h })
       ).json<{
         users: { total: number; teacher: number; admin: number };
-        pending_teachers: number;
         courses: { active: number };
         last_7d: { new_users: number };
       }>();
       expect(o.users.total).toBeGreaterThanOrEqual(3);
       expect(o.users.admin).toBeGreaterThanOrEqual(1);
-      expect(o.pending_teachers).toBeGreaterThanOrEqual(1);
+      expect(o).not.toHaveProperty('pending_teachers');
       expect(o.courses.active).toBeGreaterThanOrEqual(1);
       expect(o.last_7d.new_users).toBeGreaterThanOrEqual(3);
     });
