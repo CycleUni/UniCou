@@ -5,8 +5,8 @@ UniCou 管理後台：Astro 靜態站，部署在 `/admin`，直接呼叫 `UniCo
 
 | 使用者 | 帳號型態 | 能做什麼 |
 | --- | --- | --- |
-| 網站擁有者 | `role=admin`、`admin_scope=platform` | 全部：使用者與角色、教師審核、課程、節次表、稽核 |
-| 校方 | `role=admin`、`admin_scope=school` | 總覽、教師審核、停用／停權一般帳號、課程（含封存）、節次表；不能改管理員、不能看稽核 |
+| 網站擁有者 | `role=admin`、`admin_scope=platform` | 全部：使用者與角色、課程、節次表、稽核 |
+| 校方 | `role=admin`、`admin_scope=school` | 總覽、停用／停權一般帳號、課程（含封存）、節次表；不能改管理員、不能看稽核 |
 
 ## 開發
 
@@ -20,7 +20,7 @@ npm run dev              # http://localhost:4321/admin/login/
 
 ```bash
 npx wrangler d1 migrations apply DB --local
-node scripts/seed-local.mjs   # admin@ / school@ / teacher@ / pending@ / student@unicou.test，密碼 unicou-local-dev
+node scripts/seed-local.mjs   # admin@ / school@ / teacher@ / student@unicou.test，密碼 unicou-local-dev
 npm run dev
 ```
 

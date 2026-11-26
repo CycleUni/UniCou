@@ -3,7 +3,6 @@ import { badge, confirmDialog, guarded, h, roleLabel, toast } from './ui';
 
 export const userBadges = (u: AdminUser): HTMLElement[] => [
   badge(roleLabel(u.role, u.admin_scope), 'normal'),
-  ...(u.teacher_status === 'pending' ? [badge('待審教師', 'brick')] : []),
   ...(u.is_banned ? [badge('停權', 'danger')] : []),
   ...(!u.is_active ? [badge('停用', 'danger')] : []),
   ...(!u.activated ? [badge('未啟用', 'muted')] : []),

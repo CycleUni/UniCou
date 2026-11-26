@@ -127,7 +127,6 @@ export interface AdminUser {
   role: Role;
   admin_scope: AdminScope;
   school: School | null;
-  teacher_status: 'none' | 'pending' | 'approved';
   is_active: boolean;
   is_banned: boolean;
   activated: boolean;
