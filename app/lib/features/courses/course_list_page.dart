@@ -95,9 +95,7 @@ class CourseListPage extends ConsumerWidget {
           empty: EmptyView(
             key: const ValueKey('courses-empty'),
             icon: Icons.school_outlined,
-            message: canCreate
-                ? l10n.coursesEmptyTeacher
-                : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
+            message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
             action: canCreate
                 ? FilledButton(onPressed: () => _create(context, ref), child: Text(l10n.courseCreateFirst))
                 : canJoin
@@ -154,11 +152,7 @@ class CourseCardGrid extends StatelessWidget {
                   Expanded(
                     child: r * cols + k < courses.length
                         ? CourseCard(
-                            key: ValueKey(
-                              archived
-                                  ? 'archived-${courses[r * cols + k].id}'
-                                  : 'course-card-${courses[r * cols + k].id}',
-                            ),
+                            key: ValueKey(archived ? 'archived-${courses[r * cols + k].id}' : 'course-card-${courses[r * cols + k].id}'),
                             course: courses[r * cols + k],
                             showRole: showRole,
                           )
@@ -191,9 +185,7 @@ class CourseCard extends StatelessWidget {
     final c = course;
     final meetings = courseMeetingsLine(l10n, c.meetings);
     final archived = c.isArchived;
-    final footIcon = archived
-        ? Icons.archive_outlined
-        : (meetings == null ? Icons.event_busy_outlined : Icons.schedule_outlined);
+    final footIcon = archived ? Icons.archive_outlined : (meetings == null ? Icons.event_busy_outlined : Icons.schedule_outlined);
     final footText = archived
         ? l10n.courseArchivedOn(DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(c.archivedAt!)))
         : (meetings ?? l10n.courseNoMeetings);
@@ -207,8 +199,7 @@ class CourseCard extends StatelessWidget {
     final semester = c.semester;
     final subtitle = [if (semester != null && semester.isNotEmpty) semester, ?instructor].join(' · ');
     final tags = [
-      if (showRole)
-        PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
+      if (showRole) PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
       if (!c.visibleToStudents)
         PaperTag(l10n.courseHiddenFromStudents, icon: Icons.visibility_off_outlined, variant: PaperTagVariant.muted),
     ];
@@ -243,10 +234,7 @@ class CourseCard extends StatelessWidget {
                         style: theme.textTheme.bodySmall!.copyWith(color: archived ? colors.muted : colors.inkSoft),
                       ),
                     ],
-                    if (tags.isNotEmpty) ...[
-                      const SizedBox(height: 8),
-                      Wrap(spacing: 6, runSpacing: 6, children: tags),
-                    ],
+                    if (tags.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 6, runSpacing: 6, children: tags)],
                     const Spacer(),
                     const SizedBox(height: 12),
                     Row(
