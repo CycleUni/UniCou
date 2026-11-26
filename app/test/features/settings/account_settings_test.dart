@@ -21,7 +21,7 @@ Future<FakeResponse> Function(RequestOptions) patchMe(Map<String, dynamic> me, L
 const defaultPrefs = {'announcement': true, 'activity_open': true};
 
 Map<String, dynamic> studentMe({String? studentNo = 'B11001'}) => {
-  ...meJson(role: 'student', name: '林同學', teacherStatus: 'none'),
+  ...meJson(role: 'student', name: '林同學'),
   'default_student_no': studentNo,
   'notify_prefs': {...defaultPrefs},
 };

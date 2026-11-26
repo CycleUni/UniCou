@@ -48,12 +48,6 @@ class AccountPage extends ConsumerWidget {
                 title: Text(me.displayName),
                 subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
               ),
-              if (me.teacherStatus == 'pending')
-                ListTile(
-                  leading: const Icon(Icons.hourglass_top),
-                  title: Text(l10n.teacherPending),
-                  key: const ValueKey('teacher-pending'),
-                ),
               if (me.canBecomeTeacher) const _BecomeTeacher(),
               if (!me.emailVerified) ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(l10n.emailNotVerified)),
               ListTile(

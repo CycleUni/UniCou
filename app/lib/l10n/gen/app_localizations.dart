@@ -1202,12 +1202,6 @@ abstract class AppLocalizations {
   /// **'管理員'**
   String get roleAdmin;
 
-  /// No description provided for @teacherPending.
-  ///
-  /// In zh, this message translates to:
-  /// **'教師身分審核中'**
-  String get teacherPending;
-
   /// No description provided for @becomeTeacherTitle.
   ///
   /// In zh, this message translates to:

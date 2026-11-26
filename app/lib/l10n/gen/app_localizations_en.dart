@@ -570,9 +570,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get roleAdmin => 'Administrator';
 
   @override
-  String get teacherPending => 'Teacher application under review';
-
-  @override
   String get becomeTeacherTitle => 'Switch to a teacher account';
 
   @override

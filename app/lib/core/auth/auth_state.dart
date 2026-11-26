@@ -42,7 +42,6 @@ class SignedIn extends AuthState {
     required this.role,
     required this.displayName,
     this.email = '',
-    this.teacherStatus = 'none',
     this.emailVerified = true,
     this.locale,
     this.defaultStudentNo,
@@ -57,7 +56,6 @@ class SignedIn extends AuthState {
     role: roleFromWire(j['role'] as String? ?? 'student'),
     displayName: j['display_name'] as String? ?? '',
     email: j['email'] as String? ?? '',
-    teacherStatus: j['teacher_status'] as String? ?? 'none',
     emailVerified: j['email_verified'] as bool? ?? true,
     locale: j['locale'] as String?,
     defaultStudentNo: j['default_student_no'] as String?,
@@ -70,9 +68,6 @@ class SignedIn extends AuthState {
   final GlobalRole role;
   final String displayName;
   final String email;
-
-  /// `none` / `pending` / `approved` (A-07: teacher sign-ups wait for admin approval).
-  final String teacherStatus;
   final bool emailVerified;
 
   /// Account language on the server (`zh-TW` / `en`; C-AUTH-05). Mails use it; the app syncs it.
@@ -95,7 +90,6 @@ class SignedIn extends AuthState {
     role: role,
     displayName: displayName,
     email: email,
-    teacherStatus: teacherStatus,
     emailVerified: emailVerified,
     locale: locale,
     defaultStudentNo: defaultStudentNo,

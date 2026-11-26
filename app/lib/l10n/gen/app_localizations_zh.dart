@@ -569,9 +569,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get roleAdmin => '管理員';
 
   @override
-  String get teacherPending => '教師身分審核中';
-
-  @override
   String get becomeTeacherTitle => '轉為教師帳號';
 
   @override

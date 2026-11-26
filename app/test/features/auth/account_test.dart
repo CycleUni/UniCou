@@ -57,7 +57,7 @@ void main() {
         calls++;
         return json(meJson(role: 'teacher', name: '林同學'));
       },
-    }, me: meJson(role: 'student', name: '林同學', teacherStatus: 'none'));
+    }, me: meJson(role: 'student', name: '林同學'));
     final c = await bootApp(tester, api, location: '/me');
     await tester.tap(find.byKey(const ValueKey('become-teacher')));
     await tester.pumpAndSettle();
@@ -75,12 +75,9 @@ void main() {
     expect(find.byKey(const ValueKey('become-teacher')), findsNothing);
   });
 
-  testWidgets('pending teacher application is visible; logout returns to login with a notice', (tester) async {
-    final api = await signedInApi({
-      'POST /auth/logout': (o) async => const FakeResponse(204),
-    }, me: meJson(role: 'student', teacherStatus: 'pending'));
+  testWidgets('logout returns to login with a notice', (tester) async {
+    final api = await signedInApi({'POST /auth/logout': (o) async => const FakeResponse(204)}, me: meJson(role: 'student'));
     final c = await bootApp(tester, api, location: '/me');
-    expect(find.byKey(const ValueKey('teacher-pending')), findsOneWidget);
     await scrollTo(tester, find.byKey(const ValueKey('logout')));
     await tester.tap(find.byKey(const ValueKey('logout')));
     await tester.pumpAndSettle();

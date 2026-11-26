@@ -41,12 +41,11 @@ Map<String, dynamic> bodyOf(RequestOptions o) => o.data is Map
     ? Map<String, dynamic>.from(o.data as Map)
     : (o.data is String ? jsonDecode(o.data as String) as Map<String, dynamic> : {});
 
-Map<String, dynamic> meJson({String id = 'u1', String role = 'teacher', String name = '王老師', String teacherStatus = 'approved'}) => {
+Map<String, dynamic> meJson({String id = 'u1', String role = 'teacher', String name = '王老師'}) => {
   'id': id,
   'email': '$id@example.edu',
   'display_name': name,
   'role': role,
-  'teacher_status': teacherStatus,
   'locale': 'zh-TW',
   'default_student_no': null,
   'email_verified': true,

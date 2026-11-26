@@ -185,7 +185,6 @@
   "roleTa": "TA",
   "roleTeacher": "Teacher",
   "roleAdmin": "Administrator",
-  "teacherPending": "Teacher application under review",
   "becomeTeacherTitle": "Switch to a teacher account",
   "becomeTeacherHint": "Create and manage your own courses; the courses you joined and joining by code stay available",
   "becomeTeacherConfirm": "After switching you can create courses; the courses you joined are not affected. You can't switch back to a student account yourself. Switch now?",
