@@ -14,13 +14,6 @@ import Layout from '../layouts/Layout.astro';
         <option value="admin">管理員</option>
       </select>
     </label>
-    <label class="f">教師狀態
-      <select name="teacher_status">
-        <option value="">全部</option>
-        <option value="pending">待審</option>
-        <option value="approved">已核准</option>
-      </select>
-    </label>
     <label class="f">學校
       <select name="school_id" id="school-filter">
         <option value="">全部</option>
@@ -53,7 +46,7 @@ import Layout from '../layouts/Layout.astro';
   const list = pager<AdminUser>(
     (cursor) => {
       const f = new FormData(form);
-      return api<Page<AdminUser>>('GET', `/admin/users${qs({ q: String(f.get('q') ?? '').trim(), role: String(f.get('role')), teacher_status: String(f.get('teacher_status')), school_id: String(f.get('school_id') ?? ''), cursor, limit: 30 })}`);
+      return api<Page<AdminUser>>('GET', `/admin/users${qs({ q: String(f.get('q') ?? '').trim(), role: String(f.get('role')), school_id: String(f.get('school_id') ?? ''), cursor, limit: 30 })}`);
     },
     (data, reset) => {
       if (reset) clear(rows);
