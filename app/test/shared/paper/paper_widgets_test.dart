@@ -24,33 +24,6 @@ Iterable<T> painters<T extends CustomPainter>(WidgetTester tester) =>
     tester.widgetList<CustomPaint>(find.byType(CustomPaint)).expand((p) => [p.painter, p.foregroundPainter]).whereType<T>();
 
 void main() {
-  group('RuledPaper', () {
-    test('rules every lineHeight, none beyond the bottom, no gradient shader', () {
-      const p = RuledPaperPainter(lineColor: Colors.black, lineHeight: 18);
-      expect(p.rulePositions(60), [17.5, 35.5, 53.5]);
-      expect(const RuledPaperPainter(lineColor: Colors.black, lineHeight: 10, topInset: 5).rulePositions(30), [14.5, 24.5]);
-      expect(p.shouldRepaint(const RuledPaperPainter(lineColor: Colors.black, lineHeight: 20)), isTrue);
-      expect(p.shouldRepaint(const RuledPaperPainter(lineColor: Colors.black, lineHeight: 18)), isFalse);
-    });
-
-    testWidgets('uses card ground, theme rule colour and shows its child', (tester) async {
-      await tester.pumpWidget(host(const RuledPaper(child: SizedBox(height: 80, child: Text('hi')))));
-      expect(find.text('hi'), findsOneWidget);
-      final p = painters<RuledPaperPainter>(tester).single;
-      expect(p.lineColor, AppTokens.light.rule);
-      expect(p.lineHeight, 18);
-      final box = tester.widget<ColoredBox>(find.descendant(of: find.byType(RuledPaper), matching: find.byType(ColoredBox)).first);
-      expect(box.color, AppTokens.light.card);
-    });
-
-    testWidgets('projector: 2px, faint rules rather than white', (tester) async {
-      await tester.pumpWidget(host(const RuledPaper(child: SizedBox(height: 40)), theme: AppTheme.projector()));
-      final p = painters<RuledPaperPainter>(tester).single;
-      expect(p.strokeWidth, 2);
-      expect(p.lineColor, AppTokens.projector.rule);
-    });
-  });
-
   group('PaperTag', () {
     testWidgets('square 2px radius, 1px frame, 4 variants use theme tokens', (tester) async {
       final c = AppColors.light;

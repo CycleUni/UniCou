@@ -68,7 +68,7 @@ class AppPalette {
   /// Interactive boundary: inputs, buttons, tappable cards, nav bar edge (>= 3:1).
   final Color lineStrong;
 
-  /// Ruled-paper lines (the writing lines of [RuledPaper]); fainter than [line] where line is heavy.
+  /// Faint ruled lines (e.g. a progress track); fainter than [line] where line is heavy.
   final Color rule;
 
   /// Blue ink: primary action, links, selection.
