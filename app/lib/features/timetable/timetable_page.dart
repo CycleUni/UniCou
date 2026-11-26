@@ -453,9 +453,9 @@ class _WeekGridState extends State<_WeekGrid> {
                                 child: Text('$h', maxLines: 1, style: AppTypography.serifStyle(compact ? 13 : 14, c.muted)),
                               ),
                             ),
-                          for (var di = 0; di < days.length; di++)
-                            ..._dayBlocks(days[di], di, colWidth, gutter, minuteHeight, rangeStartMin, range.endHour * 60, nowMin, today),
-                          if (todayIndex >= 0 && nowVisible) ...[
+                          // The now line sits under the course blocks: it shows in the gaps only, never across a
+                          // course (the class in progress already has its brick frame).
+                          if (todayIndex >= 0 && nowVisible)
                             Positioned(
                               key: const ValueKey('timetable-now-line'),
                               left: gutter + todayIndex * colWidth,
@@ -464,6 +464,9 @@ class _WeekGridState extends State<_WeekGrid> {
                               height: 1,
                               child: ColoredBox(color: c.brick),
                             ),
+                          for (var di = 0; di < days.length; di++)
+                            ..._dayBlocks(days[di], di, colWidth, gutter, minuteHeight, rangeStartMin, range.endHour * 60, nowMin, today),
+                          if (todayIndex >= 0 && nowVisible) ...[
                             Positioned(
                               left: gutter - 8,
                               top: yOf(nowMin) - 3,

@@ -8,6 +8,9 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/component_themes.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/widgets/async_view.dart';
@@ -92,7 +95,9 @@ class CourseListPage extends ConsumerWidget {
           empty: EmptyView(
             key: const ValueKey('courses-empty'),
             icon: Icons.school_outlined,
-            message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
+            message: canCreate
+                ? l10n.coursesEmptyTeacher
+                : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
             action: canCreate
                 ? FilledButton(onPressed: () => _create(context, ref), child: Text(l10n.courseCreateFirst))
                 : canJoin
@@ -112,40 +117,56 @@ String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
   return meetings.map((m) => '${l.weekdayFull(weekdayLabel(l, m.weekday))} ${meetingPeriods(l, m)}').join(' · ');
 }
 
-/// Responsive grid of [CourseCard]s: one column on phones, more as the window widens. Cards are as tall
-/// as their content (a wrap of fixed-width cells, not fixed-height grid tiles).
+/// Responsive grid of [CourseCard]s: one column on phones, more as the window widens. Cards in one row
+/// share the tallest card's height, so the grid reads as clean rows rather than a ragged wall.
 class CourseCardGrid extends StatelessWidget {
   const CourseCardGrid({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false});
   final List<CourseSummary> courses;
 
-  /// Archived list: greyed covers and the archive date instead of meeting times.
+  /// Archived list: greyed spines and the archive date instead of meeting times.
   final bool archived;
 
-  static const _gap = 16.0;
+  static const _gap = 12.0;
   static const _maxCell = 360.0;
 
   @override
   Widget build(BuildContext context) {
     final compact = WindowSize.of(context) == WindowSize.compact;
     final side = compact ? 16.0 : 24.0;
+    // A role tag on every card says nothing when they are all the same (a teacher's own courses).
+    final showRole = courses.map((c) => c.role).toSet().length > 1;
     return LayoutBuilder(
       builder: (context, box) {
         final inner = box.maxWidth - 2 * side;
         final cols = ((inner + _gap) / (_maxCell + _gap)).ceil().clamp(1, 12);
-        final cell = (inner - _gap * (cols - 1)) / cols;
-        return SingleChildScrollView(
+        final rows = (courses.length / cols).ceil();
+        return ListView.separated(
           physics: const AlwaysScrollableScrollPhysics(),
           padding: EdgeInsets.fromLTRB(side, 16, side, 96),
-          child: Wrap(
-            spacing: _gap,
-            runSpacing: _gap,
-            children: [
-              for (final c in courses)
-                SizedBox(
-                  width: cell,
-                  child: CourseCard(key: ValueKey(archived ? 'archived-${c.id}' : 'course-card-${c.id}'), course: c),
-                ),
-            ],
+          itemCount: rows,
+          separatorBuilder: (_, _) => const SizedBox(height: _gap),
+          itemBuilder: (context, r) => IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                for (var k = 0; k < cols; k++) ...[
+                  if (k > 0) const SizedBox(width: _gap),
+                  Expanded(
+                    child: r * cols + k < courses.length
+                        ? CourseCard(
+                            key: ValueKey(
+                              archived
+                                  ? 'archived-${courses[r * cols + k].id}'
+                                  : 'course-card-${courses[r * cols + k].id}',
+                            ),
+                            course: courses[r * cols + k],
+                            showRole: showRole,
+                          )
+                        : const SizedBox.shrink(),
+                  ),
+                ],
+              ],
+            ),
           ),
         );
       },
@@ -153,26 +174,31 @@ class CourseCardGrid extends StatelessWidget {
   }
 }
 
-/// One course as a [CourseCover]: spine in the course's colour (same as its timetable blocks), the title
-/// between two rules, the semester below; at the foot the meeting times and tags for the role (and "hidden
-/// from students"). Archived courses go grey.
+/// One course: a spine in the course's colour (same as its timetable blocks) and, left-aligned, the title,
+/// the semester (and instructor for students and TAs), then the meeting times at the foot. Tags only when
+/// they tell something apart: the role (when roles are mixed) and "hidden from students". Archived courses
+/// go grey and show the archive date.
 class CourseCard extends StatelessWidget {
-  const CourseCard({super.key, required this.course});
+  const CourseCard({super.key, required this.course, this.showRole = true});
   final CourseSummary course;
+  final bool showRole;
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final colors = context.appColors;
     final c = course;
     final meetings = courseMeetingsLine(l10n, c.meetings);
     final archived = c.isArchived;
-    final hue = courseHue(c.id);
-    final footIcon = archived ? Icons.archive_outlined : (meetings == null ? Icons.event_busy_outlined : Icons.schedule_outlined);
+    final footIcon = archived
+        ? Icons.archive_outlined
+        : (meetings == null ? Icons.event_busy_outlined : Icons.schedule_outlined);
     final footText = archived
         ? l10n.courseArchivedOn(DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(c.archivedAt!)))
         : (meetings ?? l10n.courseNoMeetings);
-    final muted = context.appColors.muted;
+    // No meetings yet: a quiet hint, not a line as loud as real times.
+    final footColor = (archived || meetings == null) ? colors.muted : colors.inkSoft;
     // Students and TAs see who teaches it; the owner knows.
     final ownerName = c.ownerName?.trim();
     final instructor = (c.role != CourseRole.owner && ownerName != null && ownerName.isNotEmpty)
@@ -180,35 +206,73 @@ class CourseCard extends StatelessWidget {
         : null;
     final semester = c.semester;
     final subtitle = [if (semester != null && semester.isNotEmpty) semester, ?instructor].join(' · ');
-    return CourseCover(
-      title: c.title,
-      spine: hue.spineOf(theme.brightness),
-      subtitle: subtitle.isEmpty ? null : subtitle,
-      archived: archived,
-      onTap: () => context.go(Routes.course(c.id)),
-      footer: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Row(
-            children: [
-              Icon(footIcon, size: 16, color: muted),
-              const SizedBox(width: 6),
-              Expanded(
-                child: Text(footText, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+    final tags = [
+      if (showRole)
+        PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
+      if (!c.visibleToStudents)
+        PaperTag(l10n.courseHiddenFromStudents, icon: Icons.visibility_off_outlined, variant: PaperTagVariant.muted),
+    ];
+    return Material(
+      color: colors.card,
+      clipBehavior: Clip.antiAlias,
+      shape: appCardShape(colors, interactive: !archived, lineWidth: context.ruleWidth, radius: AppRadius.cover),
+      child: InkWell(
+        onTap: () => context.go(Routes.course(c.id)),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CourseSpine(color: archived ? colors.lineStrong : courseHue(c.id).spineOf(theme.brightness), width: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(
+                      c.title,
+                      maxLines: 2,
+                      overflow: TextOverflow.ellipsis,
+                      style: AppTypography.serifStyle(18, archived ? colors.muted : colors.ink, height: 1.3),
+                    ),
+                    if (subtitle.isNotEmpty) ...[
+                      const SizedBox(height: 2),
+                      Text(
+                        subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodySmall!.copyWith(color: archived ? colors.muted : colors.inkSoft),
+                      ),
+                    ],
+                    if (tags.isNotEmpty) ...[
+                      const SizedBox(height: 8),
+                      Wrap(spacing: 6, runSpacing: 6, children: tags),
+                    ],
+                    const Spacer(),
+                    const SizedBox(height: 12),
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Padding(
+                          padding: const EdgeInsets.only(top: 1),
+                          child: Icon(footIcon, size: 15, color: colors.muted),
+                        ),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            footText,
+                            maxLines: 2,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.bodySmall!.copyWith(color: footColor),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
               ),
-            ],
-          ),
-          const SizedBox(height: 8),
-          Wrap(
-            spacing: 6,
-            runSpacing: 6,
-            children: [
-              PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
-              if (!c.visibleToStudents)
-                PaperTag(l10n.courseHiddenFromStudents, icon: Icons.visibility_off_outlined, variant: PaperTagVariant.muted),
-            ],
-          ),
-        ],
+            ),
+          ],
+        ),
       ),
     );
   }
