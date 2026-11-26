@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -129,6 +130,19 @@ void main() {
     expect(find.byKey(const ValueKey('review-anonymous')), findsOneWidget);
   });
 
+  testWidgets('question bank on a wide window: export stays a button, copy and delete in the menu', (tester) async {
+    final a = await signedInApi({...activityRoutes(activity: activityJson(status: 'closed'))});
+    await bootApp(tester, a, location: '/courses/c1/activities/q1', size: const Size(1280, 900));
+    expect(find.byKey(const ValueKey('act-export')), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-delete')), findsNothing);
+    expect(find.byKey(const ValueKey('act-reset')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('act-more')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-delete')), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-reset')), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-export')), findsOneWidget, reason: 'the button only, not again in the menu');
+  });
+
   testWidgets('review while still open: the server message', (tester) async {
     final a = await api((o) async => FakeResponse.error(409, 'live.errStillOpen'));
     await bootApp(tester, a, location: '/courses/c1/activities/q1/review');
@@ -141,8 +155,19 @@ void main() {
       'GET /activities/q1/review': (o) async => json(reviewJson()),
     });
     await bootApp(tester, a, location: '/courses/c1/activities/q1');
+    // The status sits beside the page title.
+    expect(find.descendant(of: find.byType(AppBar), matching: find.byKey(const ValueKey('act-status'))), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('已結束')), findsOneWidget);
+    // Phone: export and clear records are in the "more" menu with copy and delete.
+    expect(find.byKey(const ValueKey('act-export')), findsNothing);
+    expect(find.byKey(const ValueKey('act-reset')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('act-more')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('act-export')), findsOneWidget);
     expect(find.byKey(const ValueKey('act-reset')), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-duplicate')), findsOneWidget);
+    await tester.sendKeyEvent(LogicalKeyboardKey.escape); // close the menu
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('act-review')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('score-distribution')), findsOneWidget);

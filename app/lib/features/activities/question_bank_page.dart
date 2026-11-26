@@ -174,6 +174,7 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
     required this.onSaved,
     required this.onDeleted,
     required this.onDuplicated,
+    this.onActivity,
   });
 
   final String courseId;
@@ -184,12 +185,17 @@ class ActivityDetailPanel extends ConsumerStatefulWidget {
   final VoidCallback onDeleted;
   final ValueChanged<Activity> onDuplicated;
 
+  /// The phone page shows the status next to its "編輯題目" title: it is told the activity whenever its
+  /// status changes. Without it (list + detail) the panel shows that title row itself.
+  final ValueChanged<Activity>? onActivity;
+
   @override
   ConsumerState<ActivityDetailPanel> createState() => _ActivityDetailPanelState();
 }
 
 class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
   Activity? _activity;
+  String? _reportedStatus;
   Object? _loadError;
   Object? _error;
   bool _busy = false;
@@ -280,9 +286,20 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
           : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _fetch);
     }
     final a = _activity;
+    final compact = WindowSize.of(context) == WindowSize.compact;
+    final report = widget.onActivity;
+    if (report != null && a != null && a.status != _reportedStatus) {
+      _reportedStatus = a.status;
+      WidgetsBinding.instance.addPostFrameCallback((_) => report(a));
+    }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
+        if (a != null && report == null)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+            child: ActivityTitle(activity: a, style: Theme.of(context).textTheme.titleLarge),
+          ),
         if (a != null)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
@@ -291,11 +308,6 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
               runSpacing: 8,
               crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                PaperTag(
-                  actStatusLabel(l10n, a.status),
-                  key: const ValueKey('act-status'),
-                  variant: a.status == 'open' ? PaperTagVariant.brick : PaperTagVariant.normal,
-                ),
                 if (a.isLive)
                   FilledButton.icon(
                     key: const ValueKey('act-console'),
@@ -343,32 +355,62 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     icon: const Icon(Icons.insights_outlined),
                     label: Text(l10n.liveReview),
                   ),
-                  OutlinedButton.icon(
-                    key: const ValueKey('act-export'),
-                    onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                    icon: const Icon(Icons.file_download_outlined),
-                    label: Text(l10n.liveExport),
-                  ),
+                  // Phones: export goes into the "more" menu with copy and delete.
+                  if (!compact)
+                    OutlinedButton.icon(
+                      key: const ValueKey('act-export'),
+                      onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
+                      icon: const Icon(Icons.file_download_outlined),
+                      label: Text(l10n.liveExport),
+                    ),
                 ],
                 if (a.isExam && a.status == 'closed') ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id),
-                if (a.status == 'closed')
-                  OutlinedButton.icon(
-                    key: const ValueKey('act-reset'),
-                    onPressed: _busy ? null : () => _reset(a),
-                    icon: const Icon(Icons.restart_alt),
-                    label: Text(l10n.liveReset),
-                  ),
-                OutlinedButton.icon(
-                  key: const ValueKey('act-duplicate'),
-                  onPressed: _busy ? null : () => _duplicate(a),
-                  icon: const Icon(Icons.copy),
-                  label: Text(l10n.actDuplicate),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('act-delete'),
-                  onPressed: _busy || a.isLive ? null : () => _delete(a),
-                  icon: const Icon(Icons.delete_outline),
-                  label: Text(l10n.delete),
+                // Copy and delete (and, on phones, export) in one "more" menu.
+                PopupMenuButton<VoidCallback>(
+                  key: const ValueKey('act-more'),
+                  tooltip: l10n.actMore,
+                  enabled: !_busy,
+                  icon: const Icon(Icons.more_horiz),
+                  onSelected: (run) => run(),
+                  itemBuilder: (_) => [
+                    if (compact && (a.status == 'closed' || a.runNo > 1))
+                      PopupMenuItem(
+                        key: const ValueKey('act-export'),
+                        value: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.file_download_outlined),
+                          title: Text(l10n.liveExport),
+                        ),
+                      ),
+                    if (a.status == 'closed')
+                      PopupMenuItem(
+                        key: const ValueKey('act-reset'),
+                        value: () => _reset(a),
+                        child: ListTile(
+                          contentPadding: EdgeInsets.zero,
+                          leading: const Icon(Icons.restart_alt),
+                          title: Text(l10n.liveReset),
+                        ),
+                      ),
+                    PopupMenuItem(
+                      key: const ValueKey('act-duplicate'),
+                      value: () => _duplicate(a),
+                      child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.copy), title: Text(l10n.actDuplicate)),
+                    ),
+                    PopupMenuItem(
+                      key: const ValueKey('act-delete'),
+                      value: () => _delete(a),
+                      // A playing activity cannot be deleted (stop it first).
+                      enabled: !a.isLive,
+                      child: ListTile(
+                        contentPadding: EdgeInsets.zero,
+                        enabled: !a.isLive,
+                        leading: const Icon(Icons.delete_outline),
+                        title: Text(l10n.delete),
+                      ),
+                    ),
+                  ],
                 ),
               ],
             ),
@@ -405,25 +447,60 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
 }
 
 /// Compact-window page for one question (`/courses/{cid}/activities/{aid|new}`).
-class ActivityEditorPage extends StatelessWidget {
+class ActivityEditorPage extends StatefulWidget {
   const ActivityEditorPage({super.key, required this.courseId, this.activityId});
   final String courseId;
   final String? activityId;
 
   @override
+  State<ActivityEditorPage> createState() => _ActivityEditorPageState();
+}
+
+class _ActivityEditorPageState extends State<ActivityEditorPage> {
+  Activity? _activity;
+
+  @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final a = _activity;
     return Scaffold(
-      appBar: AppBar(title: Text(activityId == null ? l10n.actNew : l10n.actEdit)),
-      body: _EditorPageBody(courseId: courseId, activityId: activityId),
+      appBar: AppBar(title: a == null ? Text(widget.activityId == null ? l10n.actNew : l10n.actEdit) : ActivityTitle(activity: a)),
+      body: _EditorPageBody(courseId: widget.courseId, activityId: widget.activityId, onActivity: (a) => setState(() => _activity = a)),
+    );
+  }
+}
+
+/// "編輯題目" with the activity's status (已結束, 作答中…) right beside it.
+class ActivityTitle extends StatelessWidget {
+  const ActivityTitle({super.key, required this.activity, this.style});
+  final Activity activity;
+  final TextStyle? style;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return Row(
+      mainAxisSize: MainAxisSize.min,
+      children: [
+        Flexible(
+          child: Text(l10n.actEdit, style: style, overflow: TextOverflow.ellipsis),
+        ),
+        const SizedBox(width: 12),
+        PaperTag(
+          actStatusLabel(l10n, activity.status),
+          key: const ValueKey('act-status'),
+          variant: activity.status == 'open' ? PaperTagVariant.brick : PaperTagVariant.normal,
+        ),
+      ],
     );
   }
 }
 
 class _EditorPageBody extends StatefulWidget {
-  const _EditorPageBody({required this.courseId, this.activityId});
+  const _EditorPageBody({required this.courseId, this.activityId, required this.onActivity});
   final String courseId;
   final String? activityId;
+  final ValueChanged<Activity> onActivity;
 
   @override
   State<_EditorPageBody> createState() => _EditorPageBodyState();
@@ -437,6 +514,7 @@ class _EditorPageBodyState extends State<_EditorPageBody> {
     key: ValueKey('page-detail-$_id'),
     courseId: widget.courseId,
     activityId: _id,
+    onActivity: widget.onActivity,
     onSaved: (a) {
       // A new question becomes an existing one: actions appear above the editor.
       if (_id == null) setState(() => _id = a.id);

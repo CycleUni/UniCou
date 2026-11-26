@@ -116,12 +116,21 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities', size: large);
     await tester.tap(find.byKey(const ValueKey('activity-q1')));
     await tester.pumpAndSettle();
+    // List + detail: the detail has its own "編輯題目" title with the status beside it.
+    expect(find.byKey(const ValueKey('act-status')), findsOneWidget);
+    expect(find.text('編輯題目'), findsOneWidget);
+    // Copy and delete sit in the "more" menu, not in the action row.
+    expect(find.byKey(const ValueKey('act-duplicate')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('act-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('act-duplicate')));
     await tester.pumpAndSettle();
     expect(api.calls('GET', '/activities/q3'), hasLength(1));
     expect(find.widgetWithText(TextField, '1+1=? 複本'), findsOneWidget);
 
     final listCalls = api.calls('GET', '/courses/c1/activities').length;
+    await tester.tap(find.byKey(const ValueKey('act-more')));
+    await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('act-delete')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
@@ -138,6 +147,8 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/activities', size: large);
     await tester.tap(find.byKey(const ValueKey('activity-q1')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('act-more')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('act-delete')));
     await tester.pumpAndSettle();
