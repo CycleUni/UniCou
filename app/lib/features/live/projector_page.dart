@@ -4,13 +4,13 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
-import 'vote_bars.dart';
 
 /// T-LIVE-09 projector: large type, high contrast, the question, countdown, answered count and either
 /// the vote chart (choice) or the answer wall (T-LIVE-10, text). Names stay hidden unless the teacher
@@ -122,70 +122,242 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final item = a?.item;
     final itemStats = stats?.item(item?.id);
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
+    final answeredText = stats == null
+        ? l10n.liveAnsweredCount(itemStats?.answeredCount ?? 0)
+        : (a?.isGroup ?? false)
+        ? l10n.liveAnsweredGroupsOf(stats.answeredCount, stats.rosterCount)
+        : l10n.liveAnsweredOf(stats.answeredCount, stats.rosterCount);
+    // A quick question's title is its prompt: say it once.
+    final title = a?.title.trim() ?? '';
+    final showTitle = item != null && title.isNotEmpty && title != item.prompt.trim();
     return ProjectorMode(
       child: Builder(
         builder: (context) {
           final theme = Theme.of(context);
+          final c = context.appColors;
           return Scaffold(
-            appBar: AppBar(
-              leading: IconButton(
-                key: const ValueKey('projector-close'),
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-              title: Text(a?.title ?? ''),
-              actions: [
-                if (phase == 'open' && endsAt != null)
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Center(
-                      child: Countdown(
-                        key: ValueKey('cd-$endsAt'),
-                        endsAt: endsAt,
-                        offsetMs: live.offsetMs,
-                        style: theme.textTheme.headlineMedium,
-                      ),
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    // Top strip: close on the left, the time left (or the phase) on the right.
+                    Row(
+                      children: [
+                        IconButton(
+                          key: const ValueKey('projector-close'),
+                          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                          icon: Icon(Icons.close, color: c.muted),
+                          onPressed: () => Navigator.of(context).maybePop(),
+                        ),
+                        if (showTitle) ...[
+                          const SizedBox(width: 8),
+                          Expanded(
+                            child: Text(
+                              title,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                            ),
+                          ),
+                        ] else
+                          const Spacer(),
+                        if (phase == 'open' && endsAt != null)
+                          Countdown(
+                            key: ValueKey('cd-$endsAt'),
+                            endsAt: endsAt,
+                            offsetMs: live.offsetMs,
+                            style: theme.textTheme.headlineMedium?.copyWith(
+                              fontWeight: FontWeight.w700,
+                              fontFeatures: const [FontFeature.tabularFigures()],
+                            ),
+                          )
+                        else if (phase != 'open')
+                          Text(
+                            actStatusLabel(l10n, phase),
+                            key: const ValueKey('projector-phase'),
+                            style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
+                          ),
+                      ],
                     ),
-                  )
-                else if (phase != 'open')
-                  Padding(
-                    padding: const EdgeInsets.symmetric(horizontal: 16),
-                    child: Center(child: Text(actStatusLabel(l10n, phase), key: const ValueKey('projector-phase'))),
-                  ),
-              ],
+                    Expanded(
+                      child: item == null
+                          ? const Center(child: CircularProgressIndicator())
+                          : ListView(
+                              padding: const EdgeInsets.only(top: 16),
+                              children: [
+                                Text(
+                                  item.prompt,
+                                  key: const ValueKey('projector-prompt'),
+                                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.35),
+                                ),
+                                const SizedBox(height: 12),
+                                Text(
+                                  answeredText,
+                                  key: const ValueKey('projector-answered'),
+                                  style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                                ),
+                                const SizedBox(height: 32),
+                                if (item.isChoice)
+                                  _ProjectorBars(
+                                    options: item.options,
+                                    counts: itemStats?.optionCounts ?? const {},
+                                    answered: itemStats?.answeredCount ?? 0,
+                                    showCorrect: a!.revealed,
+                                  )
+                                else
+                                  _AnswerWall(entries: _wall),
+                              ],
+                            ),
+                    ),
+                  ],
+                ),
+              ),
             ),
-            body: item == null
-                ? const Center(child: CircularProgressIndicator())
-                : ListView(
-                    padding: const EdgeInsets.all(32),
-                    children: [
-                      Text(item.prompt, key: const ValueKey('projector-prompt'), style: theme.textTheme.headlineMedium),
-                      const SizedBox(height: 16),
-                      Text(
-                        stats == null
-                            ? l10n.liveAnsweredCount(itemStats?.answeredCount ?? 0)
-                            : (a?.isGroup ?? false)
-                            ? l10n.liveAnsweredGroupsOf(stats.answeredCount, stats.rosterCount)
-                            : l10n.liveAnsweredOf(stats.answeredCount, stats.rosterCount),
-                        key: const ValueKey('projector-answered'),
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 24),
-                      if (item.isChoice)
-                        VoteBars(
-                          options: item.options,
-                          counts: itemStats?.optionCounts ?? const {},
-                          answered: itemStats?.answeredCount ?? 0,
-                          showCorrect: a!.revealed,
-                          barHeight: 48,
-                        )
-                      else
-                        _AnswerWall(entries: _wall),
-                    ],
-                  ),
           );
         },
       ),
+    );
+  }
+}
+
+/// The vote chart for the room: per option a framed letter (the option text beside it only when it says more
+/// than the letter, so quick questions read "A", not "A A"), a thick bar and "n 票 · p%". After the reveal
+/// the correct options turn green with a check and the others dim; correct is never shown by colour alone.
+class _ProjectorBars extends StatelessWidget {
+  const _ProjectorBars({required this.options, required this.counts, required this.answered, required this.showCorrect});
+
+  final List<ActivityOption> options;
+  final Map<String, int> counts;
+  final int answered;
+  final bool showCorrect;
+
+  static const _letterBox = 56.0;
+  static const _barHeight = 40.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    // A table, so the counts share one right-aligned column and every bar gets the same track length.
+    return Table(
+      key: const ValueKey('vote-bars'),
+      columnWidths: const {0: FixedColumnWidth(_letterBox + 20), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
+      defaultVerticalAlignment: TableCellVerticalAlignment.middle,
+      children: [for (var i = 0; i < options.length; i++) _row(context, i, l10n, theme, c)],
+    );
+  }
+
+  TableRow _row(BuildContext context, int i, AppLocalizations l10n, ThemeData theme, AppColors c) {
+    final o = options[i];
+    final n = counts[o.id] ?? 0;
+    final share = answered == 0 ? 0.0 : (n / answered).clamp(0.0, 1.0);
+    final pct = (share * 100).round();
+    final correct = showCorrect && o.isCorrect == true;
+    final dimmed = showCorrect && !correct;
+    final letter = optionLetter(i);
+    final label = o.label.trim();
+    final hasLabel = label.isNotEmpty && label != letter;
+    final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
+    const gap = EdgeInsets.only(bottom: 20);
+    return TableRow(
+      children: [
+        Padding(
+          key: ValueKey('bar-$i'),
+          padding: gap,
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: Container(
+              width: _letterBox,
+              height: _letterBox,
+              alignment: Alignment.center,
+              decoration: BoxDecoration(
+                color: correct ? c.success : null,
+                border: Border.all(color: correct ? c.success : (dimmed ? c.rule : c.ink), width: 2),
+                borderRadius: BorderRadius.circular(6),
+              ),
+              child: Text(
+                letter,
+                textScaler: TextScaler.noScaling,
+                style: theme.textTheme.headlineSmall?.copyWith(
+                  fontSize: 28,
+                  fontWeight: FontWeight.w700,
+                  color: correct ? c.paper : (dimmed ? c.muted : c.ink),
+                ),
+              ),
+            ),
+          ),
+        ),
+        Padding(
+          padding: gap,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              if (hasLabel || correct) ...[
+                Row(
+                  children: [
+                    if (hasLabel)
+                      Flexible(
+                        child: Text(
+                          label,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink),
+                        ),
+                      ),
+                    if (correct) ...[
+                      if (hasLabel) const SizedBox(width: 12),
+                      Icon(Icons.check_circle, key: ValueKey('correct-$i'), color: c.success, size: 28),
+                      const SizedBox(width: 6),
+                      Text(
+                        l10n.liveCorrectAnswer,
+                        style: theme.textTheme.titleMedium?.copyWith(color: c.success, fontWeight: FontWeight.w700),
+                      ),
+                    ],
+                  ],
+                ),
+                const SizedBox(height: 8),
+              ],
+              ClipRRect(
+                key: ValueKey('bar-track-$i'),
+                borderRadius: BorderRadius.circular(4),
+                child: SizedBox(
+                  height: _barHeight,
+                  child: Stack(
+                    children: [
+                      Positioned.fill(child: ColoredBox(color: c.rule.withValues(alpha: 0.6))),
+                      Positioned.fill(
+                        child: FractionallySizedBox(
+                          alignment: AlignmentDirectional.centerStart,
+                          widthFactor: share,
+                          child: ColoredBox(color: tone),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+        Padding(
+          padding: gap.add(const EdgeInsetsDirectional.only(start: 20)),
+          child: Text(
+            l10n.liveVotes(n, pct),
+            key: ValueKey('bar-count-$i'),
+            softWrap: false,
+            textAlign: TextAlign.end,
+            style: theme.textTheme.titleLarge?.copyWith(
+              fontWeight: FontWeight.w700,
+              color: dimmed ? c.muted : c.ink,
+              fontFeatures: const [FontFeature.tabularFigures()],
+            ),
+          ),
+        ),
+      ],
     );
   }
 }
