@@ -805,25 +805,9 @@ class _QuestionPanel extends StatelessWidget {
           ),
         ],
         const SizedBox(height: 8),
-        // Letter-only options (quick questions): the chart below lists them; here just the key, if any.
-        if (it.options.every((o) => o.mediaFileId == null) &&
-            [for (var i = 0; i < it.options.length; i++) optionText(it.options[i].label, i)].every((t) => t == null)) ...[
-          if (showKey && it.hasKey)
-            Row(
-              key: const ValueKey('live-key-letters'),
-              children: [
-                Text(l10n.liveCorrectAnswer, style: theme.textTheme.labelLarge),
-                const SizedBox(width: 8),
-                Text(
-                  [
-                    for (var i = 0; i < it.options.length; i++)
-                      if (it.options[i].isCorrect == true) optionLetter(i),
-                  ].join(', '),
-                  style: theme.textTheme.titleMedium?.copyWith(color: context.appColors.success),
-                ),
-              ],
-            ),
-        ] else
+        // The chart beside this lists the options with their counts and marks the key, so the options are
+        // listed here only when they carry pictures (which the chart does not show).
+        if (it.options.any((o) => o.mediaFileId != null))
           for (var i = 0; i < it.options.length; i++)
             ListTile(
               dense: true,
