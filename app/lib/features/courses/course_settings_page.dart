@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/widgets/async_view.dart';
@@ -31,31 +32,53 @@ class CourseSettingsPage extends ConsumerWidget {
       loading: const SkeletonList(count: 2),
       onRetry: () => ref.invalidate(courseProvider(courseId)),
       describeError: ErrorCodeMapper.describe,
-      data: (c) => ListView(
-        padding: const EdgeInsets.all(16),
-        children: [
-          // Archived: read-only, so restoring comes first.
-          if (c.isArchived) ...[ArchiveCourseCard(course: c), const SizedBox(height: 12)],
-          _CourseInfoCard(course: c),
-          const SizedBox(height: 12),
-          CoursePeriodsCard(course: c),
-          const SizedBox(height: 12),
-          MeetingTimesCard(course: c),
-          const SizedBox(height: 12),
-          _JoinCodeCard(course: c),
-          const SizedBox(height: 12),
+      data: (c) {
+        // Archived: read-only, so restoring comes first (full width above both columns).
+        final restore = c.isArchived ? ArchiveCourseCard(course: c) : null;
+        final details = [_CourseInfoCard(course: c), CoursePeriodsCard(course: c), MeetingTimesCard(course: c), _JoinCodeCard(course: c)];
+        final manage = [
           FoldersPanel(courseId: courseId),
-          const SizedBox(height: 12),
           StudentAccessCard(course: c),
-          const SizedBox(height: 12),
           CopyActivitiesCard(courseId: courseId),
-          const SizedBox(height: 12),
-          if (!c.isArchived) ...[ArchiveCourseCard(course: c), const SizedBox(height: 12)],
+          if (!c.isArchived) ArchiveCourseCard(course: c),
           DeleteCourseCard(course: c),
-        ],
-      ),
+        ];
+        return ListView(
+          padding: const EdgeInsets.all(16),
+          children: [
+            if (restore != null) ...[restore, const SizedBox(height: 12)],
+            if (WindowSize.of(context).showsTwoPanes)
+              // Wide windows: details on the left, what the course does and the dangerous ones on the right.
+              Row(
+                key: const ValueKey('settings-two-columns'),
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Expanded(child: _Stack(details)),
+                  const SizedBox(width: 16),
+                  Expanded(child: _Stack(manage)),
+                ],
+              )
+            else
+              _Stack([...details, ...manage]),
+          ],
+        );
+      },
     );
   }
+}
+
+/// Cards one under the other with the page's 12 px gap.
+class _Stack extends StatelessWidget {
+  const _Stack(this.children);
+  final List<Widget> children;
+
+  @override
+  Widget build(BuildContext context) => Column(
+    crossAxisAlignment: CrossAxisAlignment.stretch,
+    children: [
+      for (var i = 0; i < children.length; i++) ...[if (i > 0) const SizedBox(height: 12), children[i]],
+    ],
+  );
 }
 
 class _CourseInfoCard extends ConsumerWidget {

@@ -34,6 +34,19 @@ void main() {
     expect(find.text('只有教師與助教可以使用這個頁面'), findsOneWidget);
   });
 
+  testWidgets('wide: the cards sit in two columns, delete on the right; compact stacks them', (tester) async {
+    final api = await signedInApi(courseRoutes());
+    await bootApp(tester, api, location: '/courses/c1/settings', size: const Size(1280, 900));
+    expect(find.byKey(const ValueKey('settings-two-columns')), findsOneWidget);
+    final info = tester.getTopLeft(find.byKey(const ValueKey('edit-course'))).dx;
+    final folders = tester.getTopLeft(find.byKey(const ValueKey('folders-panel'))).dx;
+    expect(folders, greaterThan(info));
+    await tester.pumpWidget(const SizedBox());
+    final api2 = await signedInApi(courseRoutes());
+    await bootApp(tester, api2, location: '/courses/c1/settings');
+    expect(find.byKey(const ValueKey('settings-two-columns')), findsNothing);
+  });
+
   testWidgets('join code: shown, reset after confirming, disabled', (tester) async {
     var enabled = true;
     var code = 'ABC123';
