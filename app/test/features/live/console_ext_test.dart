@@ -377,6 +377,31 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('draw: the pushed result arriving before the response is revealed once, and stays', (tester) async {
+    late FakeApi api;
+    api = await staffApi({
+      'POST /courses/c1/draws': (o) async {
+        // The DO pushes draw.result before the HTTP response reaches the client.
+        api.live.last.push('draw.result', seq: 5, data: drawJson());
+        await Future<void>.delayed(const Duration(milliseconds: 50));
+        return json(drawJson());
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tapKey(tester, 'live-draw');
+    await tester.tap(find.byKey(const ValueKey('draw-go')));
+    await tester.pump();
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('draw-reveal')), findsOneWidget);
+    expect(find.byKey(const ValueKey('draw-go')), findsNothing, reason: 'the draw dialog closed, the reveal did not');
+    expect(find.text('學生庚'), findsOneWidget);
+    await tapKey(tester, 'draw-close');
+    expect(find.byKey(const ValueKey('draw-reveal')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('draw errors show in the dialog (empty pool)', (tester) async {
     final api = await staffApi({'POST /courses/c1/draws': (o) async => FakeResponse.error(409, 'draw.errEmptyPool')});
     await bootApp(tester, api, location: '/courses/c1/live', settle: false);

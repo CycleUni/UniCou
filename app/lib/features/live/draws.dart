@@ -101,6 +101,11 @@ final drawsRepositoryProvider = Provider<DrawsRepository>((ref) => DrawsReposito
 /// Draw ids already revealed on this device (the staff who drew sees it from the POST, then the event).
 final seenDrawsProvider = Provider.family<Set<String>, String>((ref, cid) => <String>{});
 
+/// Courses where this device's own draw dialog is waiting for its POST: the pushed `draw.result` can arrive
+/// first, and revealing it then would stack the reveal on top of the still-open dialog, which closing itself
+/// with the response would then pop instead (the reveal "flashes"). The dialog's flow reveals it instead.
+final ownDrawPendingProvider = Provider.family<ValueNotifier<bool>, String>((ref, cid) => ValueNotifier(false));
+
 /// Most people one draw picks (POLICY.DRAW_COUNT_MAX).
 const drawCountMax = 10;
 
@@ -152,6 +157,7 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
       _busy = true;
       _error = null;
     });
+    final pending = ref.read(ownDrawPendingProvider(widget.courseId))..value = true;
     try {
       final r = await ref
           .read(drawsRepositoryProvider)
@@ -166,6 +172,7 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
+      pending.value = false;
       if (mounted) setState(() => _busy = false);
     }
   }
@@ -405,6 +412,8 @@ class DrawListener extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     ref.listen<LiveDraw?>(liveProvider(courseId).select((s) => s.lastDraw), (prev, next) {
       if (next == null || next.serial == prev?.serial) return;
+      // Our own draw: its dialog reveals the result once the response is in (and marks it seen).
+      if (ref.read(ownDrawPendingProvider(courseId)).value) return;
       final seen = ref.read(seenDrawsProvider(courseId));
       if (!seen.add(next.drawId)) return;
       showDrawReveal(context, DrawResult.fromJson(next.data));
