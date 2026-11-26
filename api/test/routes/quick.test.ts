@@ -135,3 +135,91 @@ describe('student side (S-LIVE-10)', () => {
     expect(snap.activities.find((a) => a.activity_id === q.id)?.kind).toBe('quick');
   });
 });
+
+describe('key set at reveal time (PATCH /activities/{aid}/live `correct`)', () => {
+  const myMark = async (q: Question, s: { id: string }) =>
+    await (
+      await call('GET', `/activities/${q.id}/my-response`, { headers: await bearer(s) })
+    ).json<{
+      source: string;
+      results: { is_correct?: boolean | null }[];
+    }>();
+
+  it('while open: set with the reveal, then change it; answers are re-marked and the key reaches D1', async () => {
+    const lc = await liveCourse(2);
+    const [s1, s2] = [lc.students[0] ?? lc.teacher, lc.students[1] ?? lc.teacher];
+    const q = await (await quick(lc)).json<Question>();
+    const [a, b] = [q.items[0]?.options[0]?.id ?? '', q.items[0]?.options[1]?.id ?? ''];
+    expect((await answer(s1, q, { options: [b] })).status).toBe(200);
+    expect((await answer(s2, q, { options: [a] })).status).toBe(200);
+
+    const res = await call('PATCH', `/activities/${q.id}/live`, { body: { correct: ['B'], revealed: true }, headers: lc.staffHeaders });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ revealed: true, phase: 'open' });
+    expect(await myMark(q, s1)).toMatchObject({ results: [{ is_correct: true }] });
+    expect(await myMark(q, s2)).toMatchObject({ results: [{ is_correct: false }] });
+    const keyRows = await env.DB.prepare(`SELECT label, is_correct FROM item_options WHERE item_id = ? ORDER BY sort`)
+      .bind(q.items[0]?.id)
+      .all<{ label: string; is_correct: number }>();
+    expect(keyRows.results.filter((o) => o.is_correct === 1).map((o) => o.label)).toEqual(['B']);
+
+    await call('PATCH', `/activities/${q.id}/live`, { body: { correct: ['A'] }, headers: lc.staffHeaders });
+    expect(await myMark(q, s1)).toMatchObject({ results: [{ is_correct: false }] });
+    expect(await myMark(q, s2)).toMatchObject({ results: [{ is_correct: true }] });
+
+    // The flushed answers carry the new marks.
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    await drainAlarms(lc.stub);
+    const marks = await env.DB.prepare(`SELECT user_id, is_correct FROM responses WHERE activity_id = ?`)
+      .bind(q.id)
+      .all<{ user_id: string; is_correct: number }>();
+    expect(Object.fromEntries(marks.results.map((m) => [m.user_id, m.is_correct]))).toEqual({ [s1.id]: 0, [s2.id]: 1 });
+  });
+
+  it('after the end: the key and the marks change in D1, and course stats move on', async () => {
+    const lc = await liveCourse(1);
+    const s1 = lc.students[0] ?? lc.teacher;
+    const q = await (await quick(lc, { type: 'multi' })).json<Question>();
+    const [a, c] = [q.items[0]?.options[0]?.id ?? '', q.items[0]?.options[2]?.id ?? ''];
+    expect((await answer(s1, q, { options: [a, c] })).status).toBe(200);
+    await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
+    await drainAlarms(lc.stub);
+    const rev = async () =>
+      (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+    const before = await rev();
+
+    const res = await call('PATCH', `/activities/${q.id}/live`, {
+      body: { correct: ['A', 'C'], revealed: true },
+      headers: lc.staffHeaders,
+    });
+    expect(res.status).toBe(200);
+    expect(await myMark(q, s1)).toMatchObject({ source: 'd1', results: [{ is_correct: true }] });
+    expect(await rev()).toBeGreaterThan(before);
+
+    // Clearing the key: no mark at all (out of the correct-rate denominator).
+    await call('PATCH', `/activities/${q.id}/live`, { body: { correct: [] }, headers: lc.staffHeaders });
+    const row = await env.DB.prepare(`SELECT is_correct FROM responses WHERE activity_id = ?`)
+      .bind(q.id)
+      .first<{ is_correct: number | null }>();
+    expect(row?.is_correct).toBeNull();
+  });
+
+  it('only quick choice questions; a single choice takes one letter', async () => {
+    const lc = await liveCourse(0);
+    const text = await (await quick(lc, { type: 'text' })).json<Question>();
+    const t = await call('PATCH', `/activities/${text.id}/live`, { body: { correct: ['A'] }, headers: lc.staffHeaders });
+    expect(await errCode(t)).toBe('live.errKindMismatch');
+    const single = await (await quick(lc)).json<Question>();
+    const two = await call('PATCH', `/activities/${single.id}/live`, { body: { correct: ['A', 'B'] }, headers: lc.staffHeaders });
+    expect(await two.json()).toMatchObject({
+      error: { code: 'common.errValidation', fields: { correct: 'activities.validation.singleOneCorrect' } },
+    });
+    const dup = await call('PATCH', `/activities/${single.id}/live`, { body: { correct: ['A', 'A'] }, headers: lc.staffHeaders });
+    expect(dup.status).toBe(400);
+    const students = await call('PATCH', `/activities/${single.id}/live`, {
+      body: { correct: ['A'] },
+      headers: await bearer((await liveCourse(1)).students[0] ?? lc.teacher),
+    });
+    expect(students.status).toBeGreaterThanOrEqual(403);
+  });
+});

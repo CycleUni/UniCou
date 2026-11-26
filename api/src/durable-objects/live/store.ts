@@ -361,6 +361,26 @@ export class Store {
       .toArray();
   }
 
+  /** Re-marks every answer to [itemId] in this run against a new key (a quick question's key set later). */
+  regradeAnswers(itemId: string, runNo: number, grade: (answerJson: string) => number | null): void {
+    const rows = this.sql
+      .exec<{ respondent_key: string; answer_json: string }>(
+        `SELECT respondent_key, answer_json FROM live_answers WHERE item_id = ? AND run_no = ?`,
+        itemId,
+        runNo,
+      )
+      .toArray();
+    for (const r of rows) {
+      this.sql.exec(
+        `UPDATE live_answers SET is_correct = ? WHERE item_id = ? AND run_no = ? AND respondent_key = ?`,
+        grade(r.answer_json),
+        itemId,
+        runNo,
+        r.respondent_key,
+      );
+    }
+  }
+
   answersPage(
     activityId: string,
     runNo: number,

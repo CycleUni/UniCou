@@ -17,7 +17,7 @@ import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
-import { acceptAnswer, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
+import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
 import { chunkRows } from './policies/chunk';
@@ -829,12 +829,27 @@ export class CourseLive extends DurableObject<Env> {
     showNames?: boolean;
     allowRevise?: boolean;
     extendSec?: number;
+    /** A quick question's key, as option ids of its one item (empty = no key); the answers are re-marked. */
+    correctOptionIds?: string[];
   }): Promise<RpcResult<ActivityLiveState>> {
     this.bindCourse(input.courseId);
     const u = this.store.unit(input.activityId);
     if (u === null || u.kind !== 'activity' || !LIVE_KINDS.includes(u.phase)) return fail('live.errClosed');
-    if ((input.extendSec !== undefined || input.allowRevise !== undefined) && u.phase !== 'open') return fail('live.errSettling');
-    const c = actCfg(u);
+    // The key changes answers' marks, so only while nothing is being sealed or copied to D1.
+    if ((input.extendSec !== undefined || input.allowRevise !== undefined || input.correctOptionIds !== undefined) && u.phase !== 'open')
+      return fail('live.errSettling');
+    let c = actCfg(u);
+    const keyChanged = input.correctOptionIds !== undefined;
+    if (input.correctOptionIds !== undefined) {
+      const key = input.correctOptionIds;
+      const item = c.items[0];
+      if (c.kind !== 'quick' || item === undefined || (item.type !== 'single' && item.type !== 'multi'))
+        return fail('live.errKindMismatch');
+      c = { ...c, items: [{ ...item, options: item.options.map((o) => ({ ...o, is_correct: key.includes(o.id) })) }] };
+      this.store.regradeAnswers(item.id, u.run_no, (json) =>
+        choiceCorrectness((JSON.parse(json) as { options?: string[] }).options ?? [], key),
+      );
+    }
     let endsAt = u.ends_at;
     if (input.extendSec !== undefined) {
       endsAt = Math.max(endsAt ?? clockNow(), clockNow()) + input.extendSec * 1000;
@@ -849,8 +864,9 @@ export class CourseLive extends DurableObject<Env> {
     };
     this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), ends_at: endsAt });
     const state = this.activityState({ ...u, config_json: JSON.stringify(next), ends_at: endsAt });
-    this.push('activity.updated', { ...state, ...(next.revealed && !wasRevealed ? { items: publicItems(next, true) } : {}) }, 'all');
-    if (next.revealed && !wasRevealed) this.store.setMeta(`stats_due:${u.unit_id}`, String(clockNow()));
+    const sendItems = next.revealed && (!wasRevealed || keyChanged);
+    this.push('activity.updated', { ...state, ...(sendItems ? { items: publicItems(next, true) } : {}) }, 'all');
+    if ((next.revealed && !wasRevealed) || keyChanged) this.store.setMeta(`stats_due:${u.unit_id}`, String(clockNow()));
     await this.scheduleAlarm();
     return ok(state);
   }
