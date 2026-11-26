@@ -92,10 +92,18 @@ void topLevelShellTests() {
       expect(find.byType(DesktopSidebar), findsOneWidget);
     });
 
-    testWidgets('large: the top bar has a user menu with account, language and sign out; phones have none', (tester) async {
+    testWidgets('large: the user menu (account, language, sign out) sits in the page title row; phones have none', (tester) async {
       final api = await signedInApi(courseRoutes());
-      await bootApp(tester, api, size: const Size(1280, 900));
+      await bootApp(tester, api, location: '/courses', size: const Size(1280, 900));
       expect(find.byKey(const ValueKey('desktop-top-bar')), findsOneWidget);
+      // Same row as the page's app bar title, not a strip above it.
+      final title = tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.text('我的課程')));
+      final menu = tester.getRect(find.byKey(const ValueKey('user-menu')));
+      expect(menu.center.dy, closeTo(title.center.dy, 4));
+      // The page's own actions end left of the menu.
+      for (final action in find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)).evaluate()) {
+        expect(tester.getRect(find.byWidget(action.widget)).right, lessThanOrEqualTo(menu.left));
+      }
       await tester.tap(find.byKey(const ValueKey('user-menu')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('user-menu-account')), findsOneWidget);
