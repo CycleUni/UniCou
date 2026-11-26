@@ -15,7 +15,6 @@ CREATE TABLE users (
   display_name       TEXT NOT NULL CHECK (length(display_name) BETWEEN 1 AND 50),
   default_student_no TEXT CHECK (default_student_no IS NULL OR length(default_student_no) <= 20),
   role               TEXT NOT NULL DEFAULT 'student' CHECK (role IN ('student', 'ta', 'teacher', 'admin')),
-  teacher_status     TEXT NOT NULL DEFAULT 'none' CHECK (teacher_status IN ('none', 'pending', 'approved')),
   is_active          INTEGER NOT NULL DEFAULT 1 CHECK (is_active IN (0, 1)),
   is_banned          INTEGER NOT NULL DEFAULT 0 CHECK (is_banned IN (0, 1)),
   token_version      INTEGER NOT NULL DEFAULT 0 CHECK (token_version >= 0),

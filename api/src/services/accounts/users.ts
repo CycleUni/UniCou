@@ -59,7 +59,6 @@ export interface UserRow {
   default_student_no: string | null;
   role: GlobalRole;
   admin_scope: AdminScope;
-  teacher_status: 'none' | 'pending' | 'approved';
   is_active: number;
   is_banned: number;
   token_version: number;
@@ -117,7 +116,6 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     display_name: u.display_name,
     role: u.role,
     admin_scope: u.admin_scope,
-    teacher_status: u.teacher_status,
     locale: u.locale,
     default_student_no: u.default_student_no,
     email_verified: u.email_verified_at !== null,

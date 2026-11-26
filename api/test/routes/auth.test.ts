@@ -37,10 +37,8 @@ describe('POST /auth/register (S-AUTH-01, T-AUTH-01)', () => {
       env: testEnv({ EMAIL_QUEUE: q.queue }),
     });
     expect(res.status).toBe(202);
-    const row = await env.DB.prepare(`SELECT role, teacher_status, activated_at FROM users WHERE email = ?`)
-      .bind(email.toLowerCase())
-      .first();
-    expect(row).toEqual({ role: 'student', teacher_status: 'pending', activated_at: null });
+    const row = await env.DB.prepare(`SELECT role, activated_at FROM users WHERE email = ?`).bind(email.toLowerCase()).first();
+    expect(row).toEqual({ role: 'teacher', activated_at: null }); // no admin approval
     expect(q.sent).toEqual([expect.objectContaining({ template: 'verify_email' })]);
     expect(JSON.stringify(q.sent)).not.toContain(email.toLowerCase()); // queue carries ids, not addresses
   });
@@ -257,7 +255,30 @@ describe('GET /me', () => {
     const u = await createUser({ role: 'teacher' });
     const res = await call('GET', '/me', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
     expect(res.headers.get('Cache-Control')).toBe('private, no-store');
-    expect(await res.json()).toMatchObject({ id: u.id, role: 'teacher', teacher_status: 'approved' });
+    expect(await res.json()).toMatchObject({ id: u.id, role: 'teacher' });
+  });
+});
+
+describe('POST /me/become-teacher', () => {
+  it('turns a student into a teacher, is idempotent, and no new token is needed', async () => {
+    const u = await createUser({ role: 'student' });
+    const headers = { Authorization: `Bearer ${await accessToken(u)}` };
+    const res = await call('POST', '/me/become-teacher', { headers });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ id: u.id, role: 'teacher' });
+    expect((await call('POST', '/me/become-teacher', { headers })).status).toBe(200);
+    const audit = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'user.become_teacher'`)
+      .bind(u.id)
+      .first<{ n: number }>();
+    expect(audit?.n).toBe(1);
+  });
+
+  it('refuses global ta / admin accounts', async () => {
+    for (const role of ['ta', 'admin'] as const) {
+      const u = await createUser({ role });
+      const res = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
+      expect(res.status).toBe(403);
+    }
   });
 });
 

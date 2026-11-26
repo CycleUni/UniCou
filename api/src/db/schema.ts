@@ -28,9 +28,6 @@ export const users = sqliteTable(
     adminScope: text('admin_scope', { enum: ['platform', 'school'] })
       .notNull()
       .default('platform'),
-    teacherStatus: text('teacher_status', { enum: ['none', 'pending', 'approved'] })
-      .notNull()
-      .default('none'),
     isActive: integer('is_active', { mode: 'boolean' }).notNull().default(true),
     isBanned: integer('is_banned', { mode: 'boolean' }).notNull().default(false),
     tokenVersion: integer('token_version').notNull().default(0),

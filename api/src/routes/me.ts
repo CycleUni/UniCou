@@ -7,10 +7,11 @@ import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
-import { updateProfile } from '../services/accounts/profile';
+import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { findUserById, loadMe } from '../services/accounts/users';
 import { homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
+import { requestMeta } from './helpers';
 
 export const meRoutes = new Hono<AppEnv>()
   .get('/', requireAuth(), async (c) => {
@@ -35,6 +36,12 @@ export const meRoutes = new Hono<AppEnv>()
   .delete('/periods', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await setUserPeriods(c.env, getAuth(c).userId, null));
+  })
+
+  // Settings: a student account switches itself to a teacher account (no approval).
+  .post('/become-teacher', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await becomeTeacher(c.env, getAuth(c).userId, requestMeta(c)));
   })
 
   .patch('/', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', updateMeBody), async (c) => {

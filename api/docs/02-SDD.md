@@ -428,7 +428,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 |---|---|---|
 | `student` | 自行註冊（S-AUTH-01）或教師匯入（T-ROS-02，D-13 啟用連結） | 學生端功能 |
 | `ta` | 教師以 email 邀請不存在的帳號時建立（T-AUTH-02，D-11：email 登入，不造 `ta_` 帳號） | 不可開課、不可使用學生端；只能在被指派的課程擔任 `ta` |
-| `teacher` | 自行註冊後由 admin 開通，或 admin 建立（T-AUTH-01，A-07） | 可開課；可在他人課程擔任 `ta` |
+| `teacher` | 自行註冊勾選「我是教師」、學生在設定中自行轉換，或 admin 改角色（T-AUTH-01，A-07） | 可開課；可在他人課程擔任 `ta` |
 | `admin` | 只能由 seed／既有 admin 授予 | 平台維運：開通教師、停權、查稽核；**不自動擁有課程權限** |
 
 **課程內角色**（`course_members.course_role`）：`owner`、`ta`、`student`。
@@ -704,7 +704,6 @@ erDiagram
 | display_name | TEXT | NOT NULL，≤ 50 |
 | default_student_no | TEXT | NULL；個人預設學號（加入課程時帶入 `course_members.student_no`） |
 | role | TEXT | `CHECK (role IN ('student','ta','teacher','admin'))`，預設 `student` |
-| teacher_status | TEXT | `none` / `pending` / `approved`（A-07） |
 | is_active | INTEGER | 預設 1 |
 | is_banned | INTEGER | 預設 0 |
 | token_version | INTEGER | 預設 0；改密碼、登出全部時 +1 |
@@ -992,6 +991,7 @@ erDiagram
 | POST | `/auth/password/reset` | pub | DO:600/min per IP（校園 NAT） | token 單次 | C-AUTH-04 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
+| POST | `/me/become-teacher` | auth（僅 student；teacher 冪等） | 30/min | 天然冪等 | 學生帳號在設定中自行轉為教師（A-07） |
 | GET | `/me/home` | auth | R；120/min | — | 首頁摘要（22.10） |
 | PUT | `/me/periods` | auth（body `{periods}`） | 30/min | 天然冪等（PUT 覆蓋） | 個人節次表（22.10） |
 | DELETE | `/me/periods` | auth | 30/min | 天然冪等 | 清除個人節次表，回落學校預設→內建（22.10） |
@@ -1133,7 +1133,7 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/admin/users?q=&role=&cursor=` | A | R | — | C-AUTH-03 |
-| PATCH | `/admin/users/{uid}` | A＋近期登入（role、teacher_status、is_banned、is_active） | 30/min | 樂觀鎖 | T-AUTH-01（教師開通）、C-AUTH-03 |
+| PATCH | `/admin/users/{uid}` | A＋近期登入（role、admin_scope、school_id、is_banned、is_active） | 30/min | 樂觀鎖 | T-AUTH-01、C-AUTH-03 |
 | GET | `/admin/audit?actor=&course=&cursor=` | A | R | — | 技術需求 |
 | GET | `/admin/settings/periods` | A | R | — | 學校預設節次表（22.10） |
 | PUT | `/admin/settings/periods` | A（body `{periods}`；稽核 `settings.periods`） | 30/min | 天然冪等（PUT 覆蓋） | 學校預設節次表（22.10） |
@@ -2292,7 +2292,7 @@ job build-mobile (tag):
 | A-03 | DO 寫入策略 | **已決定** | 開放期間作答與簽到只存 DO SQLite（回應前已耐久，無週期性批次）；結束後 `closing → flushing → closed`，分批冪等轉存 D1、驗證筆數與 rev 總和才標 `closed`；`flush_failed` 退避重試；cron sweeper 補推 | 10.3、11.1、11.2 |
 | A-05 | Web 部署 | **已決定** | Flutter Web 是 `UniCou-App` repo 自行部署的獨立 App Worker（只有 Static Assets）；支援根模式與 route 模式（前綴預設 `/app`，資產放在前綴路徑下）；API Worker 不含 Static Assets | 4.2、4.4、16.1、18.2 |
 | A-06 | 寄信服務 | **已決定** | 外部交易信 API 經 `EMAIL_QUEUE` 呼叫（承襲 UniBooks 模式）；預設範例 Mailjet；secret `EMAIL_API_KEY`／`EMAIL_API_SECRET`；無寄信 binding | 14.1；供應商最終選擇見 A-24 |
-| A-07 | 教師帳號開通 | **已決定** | 自行註冊時勾選「我是教師」→ `teacher_status=pending`，admin 核准後改 `role=teacher` | T-AUTH-01 |
+| A-07 | 教師帳號開通 | **已決定（改）** | 自行註冊時勾選「我是教師」→ 直接 `role=teacher`，不需 admin 核准（已移除 `teacher_status` 與後台教師審核）；學生帳號可在設定中以 `POST /me/become-teacher` 自行轉為教師。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可） | T-AUTH-01 |
 | A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、App `/app/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
 | A-20 | W 階段 Web 認證模式 | **P0（M0 驗證）** | `WEB_AUTH_MODE=cookie`，依賴 `workers.dev` 在 PSL 的 same-site 假設；M0-B12 smoke 失敗則改 `bearer` 後備（記憶體 token、重新整理需重新登入） | 6.8.3、6.8.4、R-18 |
 | A-21 | App 掛載前綴 | P2 | route 模式、前綴 `/app`；可改根模式（App 掛 `<domain>/*`） | 16.1；改前綴只需改建置參數與 route |

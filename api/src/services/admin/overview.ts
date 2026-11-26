@@ -6,10 +6,9 @@ const DAY = 86_400_000;
 
 export async function adminOverview(env: Env) {
   const since = now() - 7 * DAY;
-  const [roles, banned, pending, courses, acts, att, newUsers] = await env.DB.batch([
+  const [roles, banned, courses, acts, att, newUsers] = await env.DB.batch([
     env.DB.prepare(`SELECT role, admin_scope, COUNT(*) AS n FROM users WHERE deleted_at IS NULL GROUP BY role, admin_scope`),
     env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE deleted_at IS NULL AND is_banned = 1`),
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE deleted_at IS NULL AND teacher_status = 'pending'`),
     env.DB.prepare(
       `SELECT SUM(archived_at IS NULL) AS active, SUM(archived_at IS NOT NULL) AS archived FROM courses WHERE deleted_at IS NULL`,
     ),
@@ -27,7 +26,6 @@ export async function adminOverview(env: Env) {
   const c = (courses?.results[0] ?? {}) as { active?: number | null; archived?: number | null };
   return {
     users,
-    pending_teachers: n(pending),
     courses: { active: c.active ?? 0, archived: c.archived ?? 0 },
     last_7d: { activities: n(acts), attendance_sessions: n(att), new_users: n(newUsers) },
     generated_at: now(),

@@ -17,7 +17,6 @@ export const listUsersQuery = pageQuery.extend({
   q: z.string().trim().max(100).optional(),
   role: z.enum(['student', 'ta', 'teacher', 'admin']).optional(),
   admin_scope: z.enum(['platform', 'school']).optional(),
-  teacher_status: z.enum(['none', 'pending', 'approved']).optional(),
   school_id: uuid.optional(),
 });
 
@@ -28,7 +27,6 @@ export const updateUserBody = z
     role: z.enum(['student', 'ta', 'teacher', 'admin']).optional(),
     /** Platform admins only; meaningful with role 'admin' (docs/04-admin.md §4.1). */
     admin_scope: z.enum(['platform', 'school']).optional(),
-    teacher_status: z.enum(['none', 'pending', 'approved']).optional(),
     /** Platform admins only: assign the user to a school, or null to detach (docs/04-admin.md §4.3). */
     school_id: schoolIdOrNull.optional(),
     is_banned: z.boolean().optional(),
@@ -38,7 +36,6 @@ export const updateUserBody = z
     (b) =>
       b.role !== undefined ||
       b.admin_scope !== undefined ||
-      b.teacher_status !== undefined ||
       b.school_id !== undefined ||
       b.is_banned !== undefined ||
       b.is_active !== undefined,

@@ -76,7 +76,10 @@ const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, ot
 const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
 const ownerOnly = { ...staff, ta: 403 } as const;
-const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 403, otherOwner: 403, admin: 403 } as const;
+/** Student-side join: students and teachers (a teacher may take another teacher's course); never global ta / admin. */
+const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+/** Settings → switch to teacher: students switch, teachers are a no-op, global ta / admin are refused. */
+const becomeTeacher = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 
 const PW = 'matrix password 1';
 /** Same length as the built-in table, so a school / course change never conflicts with matrix meetings. */
@@ -108,6 +111,7 @@ export const ROUTES: Row[] = [
   },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
+  { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
   // personal class-period table (SDD §22.10)
@@ -384,8 +388,8 @@ async function fixture(): Promise<Fixture> {
   const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   const insUser = (u: { id: string; role: string }) =>
     env.DB.prepare(
-      `INSERT INTO users (id, email, display_name, role, teacher_status, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(u.id, `${u.id}@x.edu`, u.role, u.role === 'teacher' ? 'approved' : 'none', pw.hash, pw.params, t, t, t, t);
+      `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
+    ).bind(u.id, `${u.id}@x.edu`, u.role, pw.hash, pw.params, t, t, t, t);
   const insMember = (c: string, u: { id: string }, role: string, seat: number | null) =>
     env.DB.prepare(
       `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at) VALUES (?, ?, ?, ?, 'manual', ?)`,

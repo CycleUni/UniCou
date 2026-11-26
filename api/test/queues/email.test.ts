@@ -2,7 +2,6 @@ import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
 import { afterEach, describe, expect, it } from 'vitest';
 import worker from '../../src/index';
-import { appLink } from '../../src/queues/email';
 import { alreadyProcessed } from '../../src/queues/dedupe';
 import { consumeOneTimeToken } from '../../src/services/accounts/oneTimeTokens';
 import type { Env } from '../../src/env';
@@ -124,13 +123,12 @@ describe('EMAIL_QUEUE consumer (SDD §14.1)', () => {
     expect((await deliver(configured(), { nope: true })).explicitAcks).toHaveLength(1);
   });
 
-  it('sandbox mode is forwarded; teacher_approved links to the app', async () => {
+  it('sandbox mode is forwarded', async () => {
     const bodies: { SandboxMode: boolean; Messages: { TextPart: string }[] }[] = [];
     const m = mockOutbound({ [MAILJET_URL]: ({ init }) => (bodies.push(JSON.parse(init?.body as string) as never), Response.json({})) });
     restore = m.restore;
     const u = await createUser({ role: 'teacher' });
-    await deliver(testEnv({ ...configured(), EMAIL_SANDBOX: '1' }), msg('teacher_approved', u.id));
+    await deliver(testEnv({ ...configured(), EMAIL_SANDBOX: '1' }), msg('reset_password', u.id));
     expect(bodies[0]?.SandboxMode).toBe(true);
-    expect(bodies[0]?.Messages[0]?.TextPart).toContain(appLink(configured(), '/courses'));
   });
 });

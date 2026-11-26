@@ -53,7 +53,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 npm ci
 cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
 npx wrangler d1 migrations apply DB --local
-node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／pending（待審教師）／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
+node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
 
@@ -70,7 +70,6 @@ App 端在本機測試時以 `http://localhost:8080` 開啟（與 `APP_ORIGINS` 
 | `admin@unicou.test`   | 平台管理員（`admin_scope=platform`） | 管理後台全部功能，含稽核                                       |
 | `school@unicou.test`  | 校方管理員（`admin_scope=school`）   | 管理後台受限版：只管「示範大學」的節次表，無稽核、不能改管理員 |
 | `teacher@unicou.test` | 教師（屬於「示範大學」）             | 開課（App 端）；課程節次表跟著所屬學校                         |
-| `pending@unicou.test` | 待審教師（`teacher_status=pending`） | 測試管理後台的教師審核；核准後重跑 seed 可還原                 |
 | `student@unicou.test` | 學生                                 | 加課、作答（App 端）                                           |
 
 這些帳號只存在本機 D1，staging／正式環境沒有。若登入失敗，先確認前端連的是這個專案啟動的 API 埠（`8787` 被占用時 `wrangler dev` 會換埠；管理後台看 `UniCou-Admin/.env` 的 `PUBLIC_API_BASE`，App 看 `env/local.json`），並確認 `APP_ORIGINS` 含該前端的 origin（管理後台 `http://localhost:4321`）。

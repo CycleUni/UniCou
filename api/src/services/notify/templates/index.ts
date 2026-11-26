@@ -32,7 +32,6 @@ const COPY: Record<Locale, Record<EmailTemplate, Copy>> = {
       action: '重設密碼',
       note: (i) => `連結 ${i.hours ?? 1} 小時內有效。`,
     },
-    teacher_approved: { subject: 'UniCou：教師帳號已開通', lead: '您的教師帳號已開通，現在可以建立課程了。', action: '前往 UniCou' },
   },
   en: {
     verify_email: {
@@ -52,11 +51,6 @@ const COPY: Record<Locale, Record<EmailTemplate, Copy>> = {
       lead: 'We received a password reset request. If it was not you, ignore this e-mail.',
       action: 'Reset password',
       note: (i) => `This link is valid for ${i.hours ?? 1} hour(s).`,
-    },
-    teacher_approved: {
-      subject: 'UniCou: teacher account approved',
-      lead: 'Your teacher account is approved. You can now create courses.',
-      action: 'Open UniCou',
     },
   },
 };
