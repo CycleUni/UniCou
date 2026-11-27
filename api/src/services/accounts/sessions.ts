@@ -7,13 +7,15 @@
  *  - Families are bound to their channel: `web` only via cookie, `native`/`web_bearer` only via body.
  *  - D1 failure → 503, never 401 (do not log users out because of our outage).
  */
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { createDb, refreshTokens, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { POLICY } from '../../lib/policy';
 import { now, nowSeconds } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadAuthUser } from './users';
 
 export type ClientKind = 'web' | 'native' | 'web_bearer';
@@ -106,37 +108,56 @@ export async function issueSession(
   const exp = Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat));
   const row = { jti: uuidv7(), user_id: userId, issued_at: iat * 1000, expires_at: exp * 1000 };
   await d1(() =>
-    env.DB.prepare(
-      `INSERT INTO refresh_tokens (jti, user_id, family_id, client_kind, device_label, issued_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    )
-      .bind(row.jti, userId, familyId, clientKind, opts.deviceLabel?.slice(0, 60) ?? null, row.issued_at, row.expires_at)
-      .run(),
+    createDb(env.DB)
+      .insert(refreshTokens)
+      .values({
+        jti: row.jti,
+        userId,
+        familyId,
+        clientKind,
+        deviceLabel: opts.deviceLabel?.slice(0, 60) ?? null,
+        issuedAt: row.issued_at,
+        expiresAt: row.expires_at,
+      }),
   );
   const access = await signAccess(env, userId, tokenVersion, authTime, familyId, iat);
   const refreshToken = await signRefreshForRow(env, row, { fam: familyId, ck: clientKind, fst: iat, at: authTime });
   return { userId, accessToken: access.token, refreshToken, accessExp: access.exp, refreshExp: exp, familyId, clientKind, issuedAt: iat };
 }
 
-export function revokeFamilyStmt(env: Env, familyId: string): D1PreparedStatement {
-  return env.DB.prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE family_id = ? AND revoked_at IS NULL`).bind(now(), familyId);
+/** Revoke every live refresh token of a family (for db.batch). */
+export function revokeFamilyUpdate(db: Database, familyId: string) {
+  return db
+    .update(refreshTokens)
+    .set({ revokedAt: now() })
+    .where(and(eq(refreshTokens.familyId, familyId), isNull(refreshTokens.revokedAt)));
 }
 
 export async function revokeFamily(env: Env, familyId: string): Promise<void> {
-  await d1(() => revokeFamilyStmt(env, familyId).run());
+  await d1(() => revokeFamilyUpdate(createDb(env.DB), familyId));
 }
 
-export function revokeAllForUserStmts(env: Env, userId: string): D1PreparedStatement[] {
+/** Bump token_version and revoke every live refresh row (spread into db.batch). */
+export function revokeAllForUser(db: Database, userId: string) {
   return [
-    env.DB.prepare(`UPDATE users SET token_version = token_version + 1, updated_at = ? WHERE id = ?`).bind(now(), userId),
-    env.DB.prepare(`UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL`).bind(now(), userId),
-  ];
+    db
+      .update(users)
+      .set({ tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
+      .where(eq(users.id, userId)),
+    db
+      .update(refreshTokens)
+      .set({ revokedAt: now() })
+      .where(and(eq(refreshTokens.userId, userId), isNull(refreshTokens.revokedAt))),
+  ] as const;
 }
 
 export async function familyClientKind(env: Env, familyId: string): Promise<ClientKind | null> {
-  const row = await d1(() =>
-    env.DB.prepare(`SELECT client_kind FROM refresh_tokens WHERE family_id = ? LIMIT 1`)
-      .bind(familyId)
-      .first<{ client_kind: ClientKind }>(),
+  const [row] = await d1(() =>
+    createDb(env.DB)
+      .select({ client_kind: refreshTokens.clientKind })
+      .from(refreshTokens)
+      .where(eq(refreshTokens.familyId, familyId))
+      .limit(1),
   );
   return row?.client_kind ?? null;
 }
@@ -151,6 +172,24 @@ export interface RefreshInput {
 
 const revoked = () => new AppError('auth.errSessionRevoked');
 
+const refreshRowCols = {
+  jti: refreshTokens.jti,
+  user_id: refreshTokens.userId,
+  family_id: refreshTokens.familyId,
+  client_kind: refreshTokens.clientKind,
+  device_label: refreshTokens.deviceLabel,
+  issued_at: refreshTokens.issuedAt,
+  expires_at: refreshTokens.expiresAt,
+  rotated_at: refreshTokens.rotatedAt,
+  replaced_by: refreshTokens.replacedBy,
+  revoked_at: refreshTokens.revokedAt,
+};
+
+async function refreshRow(db: Database, jti: string): Promise<RefreshRow | null> {
+  const [row] = await d1(() => db.select(refreshRowCols).from(refreshTokens).where(eq(refreshTokens.jti, jti)).limit(1));
+  return row ?? null;
+}
+
 export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): Promise<IssuedSession> {
   let claims;
   try {
@@ -159,16 +198,17 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     if (e instanceof JwtError) throw e.reason === 'expired' ? new AppError('auth.errSessionExpired') : revoked();
     throw e;
   }
-  const row = await d1(() => env.DB.prepare(`SELECT * FROM refresh_tokens WHERE jti = ?`).bind(claims.jti).first<RefreshRow>());
+  const db = createDb(env.DB);
+  const row = await refreshRow(db, claims.jti);
   if (row === null || row.user_id !== claims.sub || row.family_id !== claims.fam) throw revoked();
   if (row.revoked_at !== null) throw revoked();
 
   const expected: RefreshChannel = row.client_kind === 'web' ? 'cookie' : 'body';
   if (input.channel !== expected) {
     await d1(() =>
-      env.DB.batch([
-        revokeFamilyStmt(env, row.family_id),
-        auditStmt(env, {
+      db.batch([
+        revokeFamilyUpdate(db, row.family_id),
+        auditInsert(db, {
           actorId: row.user_id,
           action: 'auth.refresh_channel_mismatch',
           targetType: 'refresh_family',
@@ -190,7 +230,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
 
   if (row.rotated_at !== null) {
     if (t - row.rotated_at <= POLICY.REFRESH_REPLAY_GRACE && row.replaced_by !== null) {
-      const succ = await d1(() => env.DB.prepare(`SELECT * FROM refresh_tokens WHERE jti = ?`).bind(row.replaced_by).first<RefreshRow>());
+      const succ = await refreshRow(db, row.replaced_by);
       if (succ !== null && succ.revoked_at === null) {
         const iat = nowSeconds();
         const access = await signAccess(env, user.id, user.tokenVersion, claims.at, row.family_id, iat);
@@ -207,9 +247,9 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
       }
     }
     await d1(() =>
-      env.DB.batch([
-        revokeFamilyStmt(env, row.family_id),
-        auditStmt(env, {
+      db.batch([
+        revokeFamilyUpdate(db, row.family_id),
+        auditInsert(db, {
           actorId: row.user_id,
           action: 'auth.refresh_replay',
           targetType: 'refresh_family',
@@ -225,20 +265,32 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
   const exp = Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(row.client_kind, claims.fst));
   if (exp <= iat) throw new AppError('auth.errSessionExpired');
   const next = { jti: uuidv7(), user_id: row.user_id, issued_at: iat * 1000, expires_at: exp * 1000 };
+  const currentRow = and(eq(refreshTokens.jti, row.jti), isNull(refreshTokens.rotatedAt), isNull(refreshTokens.revokedAt));
 
   const [ins] = await d1(() =>
-    env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO refresh_tokens (jti, user_id, family_id, client_kind, device_label, issued_at, expires_at)
-         SELECT ?, user_id, family_id, client_kind, device_label, ?, ? FROM refresh_tokens
-         WHERE jti = ? AND rotated_at IS NULL AND revoked_at IS NULL`,
-      ).bind(next.jti, next.issued_at, next.expires_at, row.jti),
-      env.DB.prepare(
-        `UPDATE refresh_tokens SET rotated_at = ?, replaced_by = ? WHERE jti = ? AND rotated_at IS NULL AND revoked_at IS NULL`,
-      ).bind(t, next.jti, row.jti),
+    db.batch([
+      // Conditional INSERT…SELECT: copies the row only while it is still current, so one concurrent rotation wins.
+      db.insert(refreshTokens).select(
+        db
+          .select({
+            jti: sql<string>`${next.jti}`.as('jti'),
+            userId: refreshTokens.userId,
+            familyId: refreshTokens.familyId,
+            clientKind: refreshTokens.clientKind,
+            deviceLabel: refreshTokens.deviceLabel,
+            issuedAt: sql<number>`${next.issued_at}`.as('issued_at'),
+            expiresAt: sql<number>`${next.expires_at}`.as('expires_at'),
+            rotatedAt: sql<number | null>`NULL`.as('rotated_at'),
+            replacedBy: sql<string | null>`NULL`.as('replaced_by'),
+            revokedAt: sql<number | null>`NULL`.as('revoked_at'),
+          })
+          .from(refreshTokens)
+          .where(currentRow),
+      ),
+      db.update(refreshTokens).set({ rotatedAt: t, replacedBy: next.jti }).where(currentRow),
     ]),
   );
-  if ((ins?.meta.changes ?? 0) === 0) {
+  if (ins.meta.changes === 0) {
     // Lost a concurrent rotation: re-evaluate as a (probably in-grace) replay.
     if (depth > 0) throw revoked();
     return rotateRefresh(env, input, depth + 1);

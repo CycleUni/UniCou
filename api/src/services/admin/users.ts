@@ -3,13 +3,15 @@
  * Admins do NOT get course permissions. Bans take effect immediately: token_version is bumped and all
  * refresh families are revoked in the same batch.
  */
+import { and, desc, eq, exists, isNull, lt, notExists, or, sql, type SQL } from 'drizzle-orm';
+import { auditEvents, createDb, guests, refreshTokens, schools, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
-import type { AdminScope, GlobalRole, UserRow } from '../accounts/users';
+import { findUserById, toUserRow, userRowCols, type AdminScope, type GlobalRole, type UserRow } from '../accounts/users';
 import { setUserSchool } from '../schools/schools';
-import { auditStmt, type RequestMeta } from './audit';
+import { audit, type RequestMeta } from './audit';
 
 type AdminUserRow = UserRow & { school_name: string | null };
 
@@ -31,6 +33,14 @@ function likeEscape(s: string): string {
   return s.replace(/[\\%_]/g, (m) => `\\${m}`);
 }
 
+/** `users u LEFT JOIN schools s` with the AdminUserRow shape (u.*, s.name AS school_name). */
+function adminUserQuery(db: Database) {
+  return db
+    .select({ ...userRowCols, school_name: schools.name })
+    .from(users)
+    .leftJoin(schools, eq(schools.id, users.schoolId));
+}
+
 export async function listUsers(
   env: Env,
   q: {
@@ -44,35 +54,33 @@ export async function listUsers(
 ): Promise<Page<ReturnType<typeof toAdminUser>>> {
   // Newest first; cursor = (created_at, id) descending.
   // Public-play guests are not accounts anyone manages.
-  const where = ['u.deleted_at IS NULL', 'NOT EXISTS (SELECT 1 FROM guests g WHERE g.id = u.id)'];
-  const args: unknown[] = [];
-  if (q.role) {
-    where.push('u.role = ?');
-    args.push(q.role);
-  }
-  if (q.admin_scope) {
-    where.push('u.admin_scope = ?');
-    args.push(q.admin_scope);
-  }
-  if (q.school_id) {
-    where.push('u.school_id = ?');
-    args.push(q.school_id);
-  }
+  const db = createDb(env.DB);
+  const where: (SQL | undefined)[] = [
+    isNull(users.deletedAt),
+    notExists(
+      db
+        .select({ one: sql`1` })
+        .from(guests)
+        .where(eq(guests.id, users.id)),
+    ),
+  ];
+  if (q.role) where.push(eq(users.role, q.role));
+  if (q.admin_scope) where.push(eq(users.adminScope, q.admin_scope));
+  if (q.school_id) where.push(eq(users.schoolId, q.school_id));
   if (q.q) {
     const pat = `%${likeEscape(q.q.toLowerCase())}%`;
-    where.push(`(u.email LIKE ? ESCAPE '\\' OR lower(u.display_name) LIKE ? ESCAPE '\\')`);
-    args.push(pat, pat);
+    where.push(sql`(${users.email} LIKE ${pat} ESCAPE '\\' OR lower(${users.displayName}) LIKE ${pat} ESCAPE '\\')`);
   }
   if (q.cursor) {
-    where.push('(u.created_at < ? OR (u.created_at = ? AND u.id < ?))');
-    args.push(q.cursor.k, q.cursor.k, q.cursor.id);
+    const { k, id } = q.cursor;
+    where.push(or(lt(users.createdAt, sql`${k}`), and(eq(users.createdAt, sql`${k}`), lt(users.id, id))));
   }
-  const { results } = await env.DB.prepare(
-    `SELECT u.*, s.name AS school_name FROM users u LEFT JOIN schools s ON s.id = u.school_id
-      WHERE ${where.join(' AND ')} ORDER BY u.created_at DESC, u.id DESC LIMIT ?`,
-  )
-    .bind(...args, q.limit + 1)
-    .all<AdminUserRow>();
+  const results = (
+    await adminUserQuery(db)
+      .where(and(...where))
+      .orderBy(desc(users.createdAt), desc(users.id))
+      .limit(q.limit + 1)
+  ).map(toUserRow);
   return toPage(results, q.limit, (u) => u.created_at, toAdminUser);
 }
 
@@ -92,7 +100,7 @@ export async function updateUser(
 ) {
   const actorId = actor.id;
   if (userId === actorId) throw new AppError('admin.errSelfModify');
-  const before = await env.DB.prepare(`SELECT * FROM users WHERE id = ? AND deleted_at IS NULL`).bind(userId).first<UserRow>();
+  const before = await findUserById(env, userId);
   if (before === null) throw new AppError('common.errNotFound');
   // School admins manage ordinary accounts only: never other admins, never admin grants or scopes (docs/04-admin.md §2).
   if (actor.scope === 'school') {
@@ -108,19 +116,18 @@ export async function updateUser(
 
   const role = input.role;
   const t = now();
-  const update = env.DB.prepare(
-    `UPDATE users SET role = COALESCE(?, role), admin_scope = COALESCE(?, admin_scope),
-            is_banned = COALESCE(?, is_banned), is_active = COALESCE(?, is_active), updated_at = ?
-      WHERE id = ? AND updated_at = ? AND deleted_at IS NULL`,
-  ).bind(
-    role ?? null,
-    input.admin_scope ?? null,
-    input.is_banned === undefined ? null : Number(input.is_banned),
-    input.is_active === undefined ? null : Number(input.is_active),
-    t,
-    userId,
-    input.expected_updated_at,
-  );
+  const db = createDb(env.DB);
+  // Undefined fields are left out of SET (the old COALESCE(?, col) keeps the current value).
+  const update = db
+    .update(users)
+    .set({
+      role,
+      adminScope: input.admin_scope,
+      isBanned: input.is_banned,
+      isActive: input.is_active,
+      updatedAt: t,
+    })
+    .where(and(eq(users.id, userId), eq(users.updatedAt, input.expected_updated_at), isNull(users.deletedAt)));
   // Role changes need no revocation: auth re-reads the role on every request. Bans and deactivation
   // additionally kill every session so refresh tokens die too.
   const losesAccess = input.is_banned === true || input.is_active === false;
@@ -132,26 +139,35 @@ export async function updateUser(
     is_active: input.is_active,
   };
   // The session revocations are guarded by `updated_at = t`, so they only apply if the optimistic UPDATE did.
-  const results = await env.DB.batch([
-    update,
-    ...(losesAccess
-      ? [
-          env.DB.prepare(`UPDATE users SET token_version = token_version + 1 WHERE id = ? AND updated_at = ?`).bind(userId, t),
-          env.DB.prepare(
-            `UPDATE refresh_tokens SET revoked_at = ? WHERE user_id = ? AND revoked_at IS NULL AND EXISTS (SELECT 1 FROM users WHERE id = ? AND updated_at = ?)`,
-          ).bind(t, userId, userId, t),
-        ]
-      : []),
-  ]);
-  if ((results[0]?.meta.changes ?? 0) === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
-  await auditStmt(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta }).run();
-  const after = await env.DB.prepare(
-    `SELECT u.*, s.name AS school_name FROM users u LEFT JOIN schools s ON s.id = u.school_id WHERE u.id = ?`,
-  )
-    .bind(userId)
-    .first<AdminUserRow>();
-  if (after === null) throw new AppError('common.errNotFound');
-  return toAdminUser(after);
+  const [res] = losesAccess
+    ? await db.batch([
+        update,
+        db
+          .update(users)
+          .set({ tokenVersion: sql`${users.tokenVersion} + 1` })
+          .where(and(eq(users.id, userId), eq(users.updatedAt, t))),
+        db
+          .update(refreshTokens)
+          .set({ revokedAt: t })
+          .where(
+            and(
+              eq(refreshTokens.userId, userId),
+              isNull(refreshTokens.revokedAt),
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(users)
+                  .where(and(eq(users.id, userId), eq(users.updatedAt, t))),
+              ),
+            ),
+          ),
+      ])
+    : await db.batch([update]);
+  if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
+  await audit(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta });
+  const [after] = await adminUserQuery(db).where(eq(users.id, userId)).limit(1);
+  if (!after) throw new AppError('common.errNotFound');
+  return toAdminUser(toUserRow(after));
 }
 
 interface AuditRow {
@@ -169,25 +185,28 @@ export async function listAudit(
   env: Env,
   q: { actor?: string | undefined; course?: string | undefined; cursor?: Cursor | undefined; limit: number },
 ) {
-  const where: string[] = [];
-  const args: unknown[] = [];
-  if (q.actor) {
-    where.push('actor_id = ?');
-    args.push(q.actor);
-  }
-  if (q.course) {
-    where.push('course_id = ?');
-    args.push(q.course);
-  }
+  const where: (SQL | undefined)[] = [];
+  if (q.actor) where.push(eq(auditEvents.actorId, q.actor));
+  if (q.course) where.push(eq(auditEvents.courseId, q.course));
   if (q.cursor) {
-    where.push('(created_at < ? OR (created_at = ? AND id < ?))');
-    args.push(q.cursor.k, q.cursor.k, q.cursor.id);
+    const { k, id } = q.cursor;
+    where.push(or(lt(auditEvents.createdAt, sql`${k}`), and(eq(auditEvents.createdAt, sql`${k}`), lt(auditEvents.id, id))));
   }
-  const { results } = await env.DB.prepare(
-    `SELECT * FROM audit_events ${where.length ? `WHERE ${where.join(' AND ')}` : ''} ORDER BY created_at DESC, id DESC LIMIT ?`,
-  )
-    .bind(...args, q.limit + 1)
-    .all<AuditRow>();
+  const results: AuditRow[] = await createDb(env.DB)
+    .select({
+      id: auditEvents.id,
+      actor_id: auditEvents.actorId,
+      course_id: auditEvents.courseId,
+      action: auditEvents.action,
+      target_type: auditEvents.targetType,
+      target_id: auditEvents.targetId,
+      details_json: auditEvents.detailsJson,
+      created_at: auditEvents.createdAt,
+    })
+    .from(auditEvents)
+    .where(where.length ? and(...where) : undefined)
+    .orderBy(desc(auditEvents.createdAt), desc(auditEvents.id))
+    .limit(q.limit + 1);
   return toPage(
     results,
     q.limit,

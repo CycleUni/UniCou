@@ -10,13 +10,15 @@
  * times; one KV version (`school-periods`) is part of their keys and is bumped by every change at the school level
  * (any school's table, the default, or a member moving between schools), re-keying all course caches at once.
  */
+import { and, countDistinct, eq, gte, isNull, notExists, sql, type SQL } from 'drizzle-orm';
+import { courseMeetings, courses, createDb, platformSettings, schools, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion, getVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { BUILTIN_PERIODS } from '../../lib/policy';
 import { now } from '../../lib/time';
 import type { Period } from '../../schemas/periods';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 
 export type { Period } from '../../schemas/periods';
 export type PeriodSource = 'course' | 'user' | 'school' | 'default';
@@ -63,39 +65,40 @@ export function resolvePeriods(own: Period[] | null, ownSource: 'course' | 'user
   return own ? { periods: own, source: ownSource } : schoolLevel(school);
 }
 
-/** SQL scalar: the platform default table. */
-export const DEFAULT_PERIODS_SQL = `(SELECT value_json FROM platform_settings WHERE key = '${SCHOOL_PERIODS_KEY}')`;
-/** SQL scalar: the school-level table of the school LEFT JOINed as `alias` (NULL row → default): its own table, else the default. */
-export const effectiveSchoolSql = (alias: string): string => `COALESCE(${alias}.periods_json, ${DEFAULT_PERIODS_SQL})`;
+/** The platform default table as a scalar subquery. */
+export const defaultPeriodsSql = sql`(SELECT ${platformSettings.valueJson} FROM ${platformSettings} WHERE ${platformSettings.key} = ${SCHOOL_PERIODS_KEY})`;
 
-/** Statement yielding one row `{value_json}`: the school-level table of a user's school (no row if the user is absent). */
-export function userSchoolTableStmt(env: Env, userId: string): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT ${effectiveSchoolSql('s')} AS value_json FROM users u LEFT JOIN schools s ON s.id = u.school_id WHERE u.id = ?`,
-  ).bind(userId);
+/** A select of `{ value_json }` for db.batch (no row if the user is absent). */
+export function userSchoolTable(db: Database, userId: string) {
+  return db
+    .select({ value_json: sql<string | null>`COALESCE(${schools.periodsJson}, ${defaultPeriodsSql})` })
+    .from(users)
+    .leftJoin(schools, eq(schools.id, users.schoolId))
+    .where(eq(users.id, userId));
 }
 
-/** Parse the result of a statement selecting `value_json` (inside a db.batch). */
-export function schoolFromResult(res: D1Result | undefined): Period[] | null {
-  return parsePeriods((res?.results[0] as { value_json: string | null } | undefined)?.value_json);
+/** Parse the rows of userSchoolTable() (inside a db.batch). */
+export function schoolFromRows(rows: readonly { value_json: string | null }[] | undefined): Period[] | null {
+  return parsePeriods(rows?.[0]?.value_json);
 }
 
 /** The platform default alone (null → built-in). Public GET /periods serves this: it is read before sign-in. */
 export async function readDefaultPeriods(env: Env): Promise<Period[] | null> {
-  const row = await env.DB.prepare(`SELECT value_json FROM platform_settings WHERE key = ?`)
-    .bind(SCHOOL_PERIODS_KEY)
-    .first<{ value_json: string }>();
+  const [row] = await createDb(env.DB)
+    .select({ value_json: platformSettings.valueJson })
+    .from(platformSettings)
+    .where(eq(platformSettings.key, SCHOOL_PERIODS_KEY))
+    .limit(1);
   return parsePeriods(row?.value_json);
 }
 
 /** School-level table of a school id (null/unknown → the default) and the school's name. */
 export async function readSchoolTable(env: Env, schoolId: string | null): Promise<{ periods: Period[] | null; name: string | null }> {
-  const row = await env.DB.prepare(
-    `SELECT (SELECT name FROM schools WHERE id = ?1) AS name,
-            COALESCE((SELECT periods_json FROM schools WHERE id = ?1), ${DEFAULT_PERIODS_SQL}) AS value_json`,
-  )
-    .bind(schoolId)
-    .first<{ name: string | null; value_json: string | null }>();
+  // A FROM-less SELECT of two scalar subqueries (one row even when the school is unknown): not expressible with the builder.
+  const row = await createDb(env.DB).get<{ name: string | null; value_json: string | null } | undefined>(
+    sql`SELECT (SELECT ${schools.name} FROM ${schools} WHERE ${schools.id} = ${schoolId}) AS name,
+               COALESCE((SELECT ${schools.periodsJson} FROM ${schools} WHERE ${schools.id} = ${schoolId}), ${defaultPeriodsSql}) AS value_json`,
+  );
   return { periods: parsePeriods(row?.value_json), name: row?.name ?? null };
 }
 
@@ -109,9 +112,11 @@ export interface SchoolPeriodsJson extends EffectivePeriods {
 
 /** The platform default (admin, platform scope). `own` is false when it falls back to the built-in table. */
 export async function getDefaultPeriods(env: Env): Promise<SchoolPeriodsJson> {
-  const row = await env.DB.prepare(`SELECT value_json, updated_at, updated_by FROM platform_settings WHERE key = ?`)
-    .bind(SCHOOL_PERIODS_KEY)
-    .first<{ value_json: string; updated_at: number; updated_by: string | null }>();
+  const [row] = await createDb(env.DB)
+    .select({ value_json: platformSettings.valueJson, updated_at: platformSettings.updatedAt, updated_by: platformSettings.updatedBy })
+    .from(platformSettings)
+    .where(eq(platformSettings.key, SCHOOL_PERIODS_KEY))
+    .limit(1);
   const table = parsePeriods(row?.value_json);
   return {
     ...schoolLevel(table),
@@ -123,10 +128,12 @@ export async function getDefaultPeriods(env: Env): Promise<SchoolPeriodsJson> {
 
 /** One school's table; inherits the default when the school has none. Null when the school does not exist. */
 export async function getSchoolPeriods(env: Env, schoolId: string): Promise<SchoolPeriodsJson | null> {
-  const row = await env.DB.prepare(`SELECT periods_json, updated_at, updated_by FROM schools WHERE id = ?`)
-    .bind(schoolId)
-    .first<{ periods_json: string | null; updated_at: number; updated_by: string | null }>();
-  if (row === null) return null;
+  const [row] = await createDb(env.DB)
+    .select({ periods_json: schools.periodsJson, updated_at: schools.updatedAt, updated_by: schools.updatedBy })
+    .from(schools)
+    .where(eq(schools.id, schoolId))
+    .limit(1);
+  if (!row) return null;
   const own = parsePeriods(row.periods_json);
   if (own) return { ...schoolLevel(own), own: true, updated_at: row.updated_at, updated_by: row.updated_by };
   const inherited = await getDefaultPeriods(env);
@@ -139,26 +146,33 @@ export async function getSchoolPeriods(env: Env, schoolId: string): Promise<Scho
  * The guard is part of the write, so a concurrent meeting edit cannot slip past it.
  */
 type Scope = { kind: 'school'; id: string } | { kind: 'default' };
-const scopeSql = (s: Scope): { cond: string; args: unknown[] } =>
+const scopeCond = (s: Scope): SQL =>
   s.kind === 'school'
-    ? { cond: 'u.school_id = ?', args: [s.id] }
-    : { cond: `NOT EXISTS (SELECT 1 FROM schools sc WHERE sc.id = u.school_id AND sc.periods_json IS NOT NULL)`, args: [] };
-const outOfRangeSql = (cond: string): string =>
-  `SELECT 1 FROM course_meetings m JOIN courses c ON c.id = m.course_id JOIN users u ON u.id = c.owner_id
-    WHERE c.periods_json IS NULL AND c.deleted_at IS NULL AND ${cond} AND m.period_to >= ?`;
+    ? eq(users.schoolId, s.id)
+    : sql`NOT EXISTS (SELECT 1 FROM ${schools} WHERE ${schools.id} = ${users.schoolId} AND ${schools.periodsJson} IS NOT NULL)`;
+const blockingWhere = (scope: Scope, length: number) =>
+  and(isNull(courses.periodsJson), isNull(courses.deletedAt), scopeCond(scope), gte(courseMeetings.periodTo, length));
+/** `SELECT 1 …` of the meetings that would fall outside a table of `length` periods (for NOT EXISTS). */
+const outOfRange = (db: Database, scope: Scope, length: number) =>
+  db
+    .select({ x: sql`1` })
+    .from(courseMeetings)
+    .innerJoin(courses, eq(courses.id, courseMeetings.courseId))
+    .innerJoin(users, eq(users.id, courses.ownerId))
+    .where(blockingWhere(scope, length));
 
-async function throwIfMeetingsBlock(env: Env, scope: Scope, length: number): Promise<void> {
-  const { cond, args } = scopeSql(scope);
-  const n = await env.DB.prepare(
-    `SELECT COUNT(DISTINCT c.id) AS n FROM course_meetings m JOIN courses c ON c.id = m.course_id JOIN users u ON u.id = c.owner_id
-      WHERE c.periods_json IS NULL AND c.deleted_at IS NULL AND ${cond} AND m.period_to >= ?`,
-  )
-    .bind(...args, length)
-    .first<{ n: number }>();
+async function throwIfMeetingsBlock(db: Database, scope: Scope, length: number): Promise<void> {
+  const [row] = await db
+    .select({ n: countDistinct(courses.id) })
+    .from(courseMeetings)
+    .innerJoin(courses, eq(courses.id, courseMeetings.courseId))
+    .innerJoin(users, eq(users.id, courses.ownerId))
+    .where(blockingWhere(scope, length));
+  const n = row?.n ?? 0;
   // Nothing blocking (e.g. already unset) is not an error.
-  if ((n?.n ?? 0) > 0)
+  if (n > 0)
     throw new AppError('common.errValidation', {
-      extra: { fields: { periods: 'courses.validation.periodsMeetingOutOfRange' }, course_count: n?.n ?? 0 },
+      extra: { fields: { periods: 'courses.validation.periodsMeetingOutOfRange' }, course_count: n },
     });
 }
 
@@ -172,32 +186,41 @@ export async function setDefaultPeriods(
   periods: Period[] | null,
   meta: RequestMeta,
 ): Promise<SchoolPeriodsJson> {
+  const db = createDb(env.DB);
   const length = (periods ?? BUILTIN_PERIODS).length;
-  const guard = scopeSql({ kind: 'default' });
+  const scope: Scope = { kind: 'default' };
   const t = now();
-  const write =
+  const res =
     periods === null
-      ? env.DB.prepare(`DELETE FROM platform_settings WHERE key = ? AND NOT EXISTS (${outOfRangeSql(guard.cond)})`).bind(
-          SCHOOL_PERIODS_KEY,
-          ...guard.args,
-          length,
-        )
-      : env.DB.prepare(
-          `INSERT INTO platform_settings (key, value_json, updated_at, updated_by)
-           SELECT ?1, ?2, ?3, ?4 WHERE NOT EXISTS (${outOfRangeSql(guard.cond)})
-           ON CONFLICT (key) DO UPDATE SET value_json = excluded.value_json, updated_at = excluded.updated_at, updated_by = excluded.updated_by`,
-        ).bind(SCHOOL_PERIODS_KEY, JSON.stringify(periods), t, actorId, length);
-  const res = await write.run();
-  if (res.meta.changes === 0) await throwIfMeetingsBlock(env, { kind: 'default' }, length);
+      ? await db
+          .delete(platformSettings)
+          .where(and(eq(platformSettings.key, SCHOOL_PERIODS_KEY), notExists(outOfRange(db, scope, length))))
+          .run()
+      : // Guarded upsert: INSERT … SELECT (FROM-less, columns in table order) WHERE NOT EXISTS … ON CONFLICT DO UPDATE.
+        await db
+          .insert(platformSettings)
+          .select(
+            sql`SELECT ${SCHOOL_PERIODS_KEY}, ${JSON.stringify(periods)}, ${t}, ${actorId} WHERE ${notExists(outOfRange(db, scope, length))}`,
+          )
+          .onConflictDoUpdate({
+            target: platformSettings.key,
+            set: {
+              valueJson: sql`excluded.value_json`,
+              updatedAt: sql`excluded.updated_at`,
+              updatedBy: sql`excluded.updated_by`,
+            },
+          })
+          .run();
+  if (res.meta.changes === 0) await throwIfMeetingsBlock(db, scope, length);
   else {
-    await auditStmt(env, {
+    await auditInsert(db, {
       actorId,
       action: 'settings.periods',
       targetType: 'setting',
       targetId: SCHOOL_PERIODS_KEY,
       details: periods === null ? { cleared: true } : { count: periods.length },
       ...meta,
-    }).run();
+    });
     await bumpVersion(env, SCHOOL_PERIODS_NS);
   }
   return getDefaultPeriods(env);
@@ -214,24 +237,30 @@ export async function setSchoolPeriods(
   periods: Period[] | null,
   meta: RequestMeta,
 ): Promise<SchoolPeriodsJson | null> {
-  if ((await env.DB.prepare(`SELECT 1 FROM schools WHERE id = ?`).bind(schoolId).first()) === null) return null;
+  const db = createDb(env.DB);
+  const [exists] = await db
+    .select({ x: sql`1` })
+    .from(schools)
+    .where(eq(schools.id, schoolId))
+    .limit(1);
+  if (!exists) return null;
   const length = periods?.length ?? (await readDefaultPeriods(env))?.length ?? BUILTIN_PERIODS.length;
-  const guard = scopeSql({ kind: 'school', id: schoolId });
-  const res = await env.DB.prepare(
-    `UPDATE schools SET periods_json = ?1, updated_at = ?2, updated_by = ?3 WHERE id = ?4 AND NOT EXISTS (${outOfRangeSql(guard.cond)})`,
-  )
-    .bind(periods === null ? null : JSON.stringify(periods), now(), actorId, schoolId, ...guard.args, length)
+  const scope: Scope = { kind: 'school', id: schoolId };
+  const res = await db
+    .update(schools)
+    .set({ periodsJson: periods === null ? null : JSON.stringify(periods), updatedAt: now(), updatedBy: actorId })
+    .where(and(eq(schools.id, schoolId), notExists(outOfRange(db, scope, length))))
     .run();
-  if (res.meta.changes === 0) await throwIfMeetingsBlock(env, { kind: 'school', id: schoolId }, length);
+  if (res.meta.changes === 0) await throwIfMeetingsBlock(db, scope, length);
   else {
-    await auditStmt(env, {
+    await auditInsert(db, {
       actorId,
       action: 'school.periods',
       targetType: 'school',
       targetId: schoolId,
       details: periods === null ? { cleared: true } : { count: periods.length },
       ...meta,
-    }).run();
+    });
     await bumpVersion(env, SCHOOL_PERIODS_NS);
   }
   return getSchoolPeriods(env, schoolId);
@@ -239,14 +268,14 @@ export async function setSchoolPeriods(
 
 // ── personal (user) ─────────────────────────────────────
 export async function setUserPeriods(env: Env, userId: string, periods: Period[] | null): Promise<EffectivePeriods> {
-  const [res, school] = await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET periods_json = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(
-      periods === null ? null : JSON.stringify(periods),
-      now(),
-      userId,
-    ),
-    userSchoolTableStmt(env, userId),
+  const db = createDb(env.DB);
+  const [res, school] = await db.batch([
+    db
+      .update(users)
+      .set({ periodsJson: periods === null ? null : JSON.stringify(periods), updatedAt: now() })
+      .where(and(eq(users.id, userId), isNull(users.deletedAt))),
+    userSchoolTable(db, userId),
   ]);
-  if ((res?.meta.changes ?? 0) === 0) throw new AppError('common.errUnauthorized');
-  return resolvePeriods(periods, 'user', schoolFromResult(school));
+  if (res.meta.changes === 0) throw new AppError('common.errUnauthorized');
+  return resolvePeriods(periods, 'user', schoolFromRows(school));
 }

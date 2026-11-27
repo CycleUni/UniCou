@@ -2,6 +2,8 @@
  * Attendance statistics (T-ATT-06) and synchronous CSV export (T-ATT-07). Only `closed`, non-deleted
  * sheets count (SDD §10.6: live sheets are "in progress, counted when settled").
  */
+import { and, asc, count, eq, isNull, sql } from 'drizzle-orm';
+import { attendanceRecords, attendanceSessions, courseMembers, createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { toCsv } from '../../lib/csv';
 
@@ -13,29 +15,43 @@ interface StudentRow {
   seat_no: number | null;
 }
 
+const closedOf = (courseId: string) =>
+  and(eq(attendanceSessions.courseId, courseId), eq(attendanceSessions.status, 'closed'), isNull(attendanceSessions.deletedAt));
+const activeStudents = (courseId: string) =>
+  and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
+const seatKey = sql`COALESCE(${courseMembers.seatNo}, 1000000000)`;
+
 export async function attendanceSummary(env: Env, courseId: string) {
-  const [sessions, rows] = await env.DB.batch([
-    env.DB.prepare(`SELECT COUNT(*) AS n FROM attendance_sessions WHERE course_id = ? AND status = 'closed' AND deleted_at IS NULL`).bind(
-      courseId,
-    ),
-    env.DB.prepare(
-      `SELECT cm.user_id, u.display_name, cm.student_no, cm.seat_no,
-              COALESCE(SUM(ar.status = 'on_time'), 0) AS on_time,
-              COALESCE(SUM(ar.status = 'late'), 0)    AS late,
-              COALESCE(SUM(ar.status = 'absent'), 0)  AS absent,
-              COALESCE(SUM(ar.status = 'leave'), 0)   AS leave
-         FROM course_members cm
-         JOIN users u ON u.id = cm.user_id
-         LEFT JOIN attendance_sessions s ON s.course_id = cm.course_id AND s.status = 'closed' AND s.deleted_at IS NULL
-         LEFT JOIN attendance_records ar ON ar.attendance_id = s.id AND ar.user_id = cm.user_id
-        WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active'
-        GROUP BY cm.user_id
-        ORDER BY COALESCE(cm.seat_no, 1000000000), cm.user_id`,
-    ).bind(courseId),
+  const db = createDb(env.DB);
+  const s = attendanceSessions;
+  const ar = attendanceRecords;
+  const cm = courseMembers;
+  // Aliased: the four expressions render identically, and unnamed result columns with the same name collapse in D1 raw().
+  const tally = (status: string) => sql<number>`COALESCE(SUM(${ar.status} = ${status}), 0)`.as(status);
+  const [sessions, rows] = await db.batch([
+    db.select({ n: count() }).from(s).where(closedOf(courseId)),
+    db
+      .select({
+        user_id: cm.userId,
+        display_name: users.displayName,
+        student_no: cm.studentNo,
+        seat_no: cm.seatNo,
+        on_time: tally('on_time'),
+        late: tally('late'),
+        absent: tally('absent'),
+        leave: tally('leave'),
+      })
+      .from(cm)
+      .innerJoin(users, eq(users.id, cm.userId))
+      .leftJoin(s, and(eq(s.courseId, cm.courseId), eq(s.status, 'closed'), isNull(s.deletedAt)))
+      .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, cm.userId)))
+      .where(activeStudents(courseId))
+      .groupBy(cm.userId)
+      .orderBy(seatKey, asc(cm.userId)),
   ]);
   return {
-    closed_sessions: (sessions?.results[0] as { n: number } | undefined)?.n ?? 0,
-    results: (rows?.results ?? []) as (StudentRow & { on_time: number; late: number; absent: number; leave: number })[],
+    closed_sessions: sessions[0]?.n ?? 0,
+    results: rows as (StudentRow & { on_time: number; late: number; absent: number; leave: number })[],
   };
 }
 
@@ -48,24 +64,30 @@ export async function attendanceCsv(env: Env, courseId: string): Promise<string>
 
 /** Header + one row per active student (shared by the sync CSV and the export pipeline). */
 export async function attendanceRows(env: Env, courseId: string): Promise<unknown[][]> {
-  const [sessionsRes, studentsRes, recordsRes] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT id, title FROM attendance_sessions WHERE course_id = ? AND status = 'closed' AND deleted_at IS NULL ORDER BY COALESCE(opened_at, created_at), id`,
-    ).bind(courseId),
-    env.DB.prepare(
-      `SELECT cm.user_id, u.display_name, u.email, cm.student_no, cm.seat_no FROM course_members cm JOIN users u ON u.id = cm.user_id
-        WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active' ORDER BY COALESCE(cm.seat_no, 1000000000), cm.user_id`,
-    ).bind(courseId),
-    env.DB.prepare(
-      `SELECT ar.attendance_id, ar.user_id, ar.status, ar.leave_type FROM attendance_records ar
-         JOIN attendance_sessions s ON s.id = ar.attendance_id WHERE s.course_id = ? AND s.status = 'closed' AND s.deleted_at IS NULL`,
-    ).bind(courseId),
+  const db = createDb(env.DB);
+  const s = attendanceSessions;
+  const ar = attendanceRecords;
+  const cm = courseMembers;
+  const [sessions, students, recordRows] = await db.batch([
+    db
+      .select({ id: s.id, title: s.title })
+      .from(s)
+      .where(closedOf(courseId))
+      .orderBy(sql`COALESCE(${s.openedAt}, ${s.createdAt})`, asc(s.id)),
+    db
+      .select({ user_id: cm.userId, display_name: users.displayName, email: users.email, student_no: cm.studentNo, seat_no: cm.seatNo })
+      .from(cm)
+      .innerJoin(users, eq(users.id, cm.userId))
+      .where(activeStudents(courseId))
+      .orderBy(seatKey, asc(cm.userId)),
+    db
+      .select({ attendance_id: ar.attendanceId, user_id: ar.userId, status: ar.status, leave_type: ar.leaveType })
+      .from(ar)
+      .innerJoin(s, eq(s.id, ar.attendanceId))
+      .where(closedOf(courseId)),
   ]);
-  const sessions = (sessionsRes?.results ?? []) as { id: string; title: string }[];
-  const students = (studentsRes?.results ?? []) as StudentRow[];
   const records = new Map<string, { status: string; leave_type: string | null }>();
-  for (const r of (recordsRes?.results ?? []) as { attendance_id: string; user_id: string; status: string; leave_type: string | null }[])
-    records.set(`${r.attendance_id}:${r.user_id}`, r);
+  for (const r of recordRows) records.set(`${r.attendance_id}:${r.user_id}`, r);
 
   const header = ['座號', '學號', '姓名', 'Email', ...sessions.map((s) => s.title), '準時', '遲到', '未到', '請假'];
   const body = students.map((st) => {

@@ -4,6 +4,8 @@
  * content type and max bytes. 2) PUT /uploads/{fid} streams the body to R2 with a fixed length, sniffs the
  * first bytes, writes once (If-None-Match: *) and commits. Downloads use 5-minute download tokens.
  */
+import { and, eq, inArray, lt } from 'drizzle-orm';
+import { createDb, files } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -11,8 +13,9 @@ import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import { log } from '../../lib/log';
 import { sniff, SNIFF_BYTES } from '../../lib/media';
 import { POLICY } from '../../lib/policy';
+import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadCourseAccess, type CourseRole } from '../courses/membership';
 
 export type Purpose =
@@ -63,8 +66,24 @@ export interface FileRow {
   committed_at: number | null;
 }
 
+/** `SELECT *` as FileRow (snake_case keys). */
+const fileCols = {
+  id: files.id,
+  owner_id: files.ownerId,
+  course_id: files.courseId,
+  purpose: files.purpose,
+  r2_key: files.r2Key,
+  content_type: files.contentType,
+  size_bytes: files.sizeBytes,
+  original_name: files.originalName,
+  status: files.status,
+  created_at: files.createdAt,
+  committed_at: files.committedAt,
+};
+
 export async function getFile(env: Env, id: string): Promise<FileRow | null> {
-  return env.DB.prepare(`SELECT * FROM files WHERE id = ?`).bind(id).first<FileRow>();
+  const [f] = await createDb(env.DB).select(fileCols).from(files).where(eq(files.id, id)).limit(1);
+  return f ?? null;
 }
 
 // ── 1) ticket ───────────────────────────────────────────
@@ -84,21 +103,19 @@ export async function createUpload(
 
   const id = uuidv7();
   const t = now();
-  await env.DB.prepare(
-    `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  )
-    .bind(
+  await createDb(env.DB)
+    .insert(files)
+    .values({
       id,
-      userId,
-      input.course_id,
-      input.purpose,
-      `c/${input.course_id}/${input.purpose}/${id}`,
-      ct,
-      input.size,
-      input.name?.slice(0, 200) ?? null,
-      t,
-    )
-    .run();
+      ownerId: userId,
+      courseId: input.course_id,
+      purpose: input.purpose,
+      r2Key: `c/${input.course_id}/${input.purpose}/${id}`,
+      contentType: ct,
+      sizeBytes: input.size,
+      originalName: input.name?.slice(0, 200) ?? null,
+      createdAt: t,
+    });
   const ttl = POLICY.UPLOAD_TOKEN_TTL / 1000;
   const token = await signJwt(env.SECRET_KEY, 'upload', userId, { fid: id, ct, max: input.size } satisfies UploadExtra, {
     ttlSeconds: ttl,
@@ -190,13 +207,13 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
     throw new AppError('common.errValidation', { extra: { fields: { body: 'upload.validation.lengthMismatch' } } });
   }
   if (stored === null) throw new AppError('upload.errAlreadyUploaded'); // replayed PUT (承襲: If-None-Match: *)
-  const [res] = await env.DB.batch([
-    env.DB.prepare(`UPDATE files SET status = 'committed', committed_at = ?, size_bytes = ? WHERE id = ? AND status = 'pending'`).bind(
-      now(),
-      len,
-      fid,
-    ),
-    auditStmt(env, {
+  const db = createDb(env.DB);
+  const [res] = await db.batch([
+    db
+      .update(files)
+      .set({ status: 'committed', committedAt: now(), sizeBytes: len })
+      .where(and(eq(files.id, fid), eq(files.status, 'pending'))),
+    auditInsert(db, {
       actorId: file.owner_id,
       courseId: file.course_id,
       action: 'file.upload',
@@ -206,7 +223,7 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
       ...meta,
     }),
   ]);
-  if ((res?.meta.changes ?? 0) === 0) throw new AppError('upload.errAlreadyUploaded');
+  if (res.meta.changes === 0) throw new AppError('upload.errAlreadyUploaded');
   return { file_id: fid, size: len };
 }
 
@@ -270,22 +287,28 @@ export async function serveFile(env: Env, fid: string, token: string | undefined
 // ── cleanup (cron 17 * * * *) ───────────────────────────
 export async function cleanupFiles(env: Env): Promise<{ pending: number; orphaned: number }> {
   const cutoff = now() - POLICY.PENDING_UPLOAD_TTL;
-  const [pending, orphaned] = await env.DB.batch([
-    env.DB.prepare(`SELECT id, r2_key FROM files WHERE status = 'pending' AND created_at < ? LIMIT ?`).bind(
-      cutoff,
-      POLICY.CRON_BATCH_LIMIT,
-    ),
-    env.DB.prepare(`SELECT id, r2_key FROM files WHERE status = 'orphaned' LIMIT ?`).bind(POLICY.CRON_BATCH_LIMIT),
+  const db = createDb(env.DB);
+  const cols = { id: files.id, r2_key: files.r2Key };
+  const [pending, orphaned] = await db.batch([
+    db
+      .select(cols)
+      .from(files)
+      .where(and(eq(files.status, 'pending'), lt(files.createdAt, cutoff)))
+      .limit(POLICY.CRON_BATCH_LIMIT),
+    db.select(cols).from(files).where(eq(files.status, 'orphaned')).limit(POLICY.CRON_BATCH_LIMIT),
   ]);
-  const rows = [
-    ...((pending?.results ?? []) as { id: string; r2_key: string }[]),
-    ...((orphaned?.results ?? []) as { id: string; r2_key: string }[]),
-  ];
+  const rows = [...pending, ...orphaned];
   if (rows.length > 0) {
     await env.R2_FILES.delete(rows.map((r) => r.r2_key));
-    await env.DB.prepare(`DELETE FROM files WHERE id IN (SELECT value FROM json_each(?)) AND status IN ('pending', 'orphaned')`)
-      .bind(JSON.stringify(rows.map((r) => r.id)))
-      .run();
+    await db.delete(files).where(
+      and(
+        inList(
+          files.id,
+          rows.map((r) => r.id),
+        ),
+        inArray(files.status, ['pending', 'orphaned']),
+      ),
+    );
   }
-  return { pending: pending?.results.length ?? 0, orphaned: orphaned?.results.length ?? 0 };
+  return { pending: pending.length, orphaned: orphaned.length };
 }

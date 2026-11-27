@@ -4,6 +4,8 @@
  * switched accounts). Each user keeps at most PUSH_TOKENS_PER_USER_MAX tokens (oldest dropped).
  * Tokens are bearer-like for push: never logged, never returned to other users.
  */
+import { and, desc, eq, notInArray, sql } from 'drizzle-orm';
+import { createDb, deviceTokens } from '../../db';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
@@ -17,34 +19,57 @@ export async function registerDeviceToken(
   input: { platform: PushPlatform; app_version?: string | undefined },
 ): Promise<{ platform: PushPlatform; app_version: string | null; updated_at: number }> {
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO device_tokens (token, user_id, platform, app_version, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)
-       ON CONFLICT (token) DO UPDATE SET user_id = excluded.user_id, platform = excluded.platform, app_version = excluded.app_version,
-         updated_at = excluded.updated_at,
-         created_at = CASE WHEN device_tokens.user_id = excluded.user_id THEN device_tokens.created_at ELSE excluded.created_at END`,
-    ).bind(token, userId, input.platform, input.app_version ?? null, t),
-    env.DB.prepare(
-      `DELETE FROM device_tokens WHERE user_id = ?1 AND token NOT IN
-         (SELECT token FROM device_tokens WHERE user_id = ?1 ORDER BY updated_at DESC, token LIMIT ?2)`,
-    ).bind(userId, POLICY.PUSH_TOKENS_PER_USER_MAX),
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .insert(deviceTokens)
+      .values({ token, userId, platform: input.platform, appVersion: input.app_version ?? null, createdAt: t, updatedAt: t })
+      .onConflictDoUpdate({
+        target: deviceTokens.token,
+        set: {
+          userId: sql`excluded.user_id`,
+          platform: sql`excluded.platform`,
+          appVersion: sql`excluded.app_version`,
+          updatedAt: sql`excluded.updated_at`,
+          createdAt: sql`CASE WHEN ${deviceTokens.userId} = excluded.user_id THEN ${deviceTokens.createdAt} ELSE excluded.created_at END`,
+        },
+      }),
+    db
+      .delete(deviceTokens)
+      .where(
+        and(
+          eq(deviceTokens.userId, userId),
+          notInArray(
+            deviceTokens.token,
+            db
+              .select({ token: deviceTokens.token })
+              .from(deviceTokens)
+              .where(eq(deviceTokens.userId, userId))
+              .orderBy(desc(deviceTokens.updatedAt), deviceTokens.token)
+              .limit(POLICY.PUSH_TOKENS_PER_USER_MAX),
+          ),
+        ),
+      ),
   ]);
   return { platform: input.platform, app_version: input.app_version ?? null, updated_at: t };
 }
 
 /** Idempotent: removing a token that is absent or belongs to someone else is a no-op. */
 export async function unregisterDeviceToken(env: Env, userId: string, token: string): Promise<void> {
-  await env.DB.prepare(`DELETE FROM device_tokens WHERE token = ? AND user_id = ?`).bind(token, userId).run();
+  await createDb(env.DB)
+    .delete(deviceTokens)
+    .where(and(eq(deviceTokens.token, token), eq(deviceTokens.userId, userId)));
 }
 
 export async function tokensOf(env: Env, userId: string): Promise<{ token: string; platform: PushPlatform }[]> {
-  const { results } = await env.DB.prepare(`SELECT token, platform FROM device_tokens WHERE user_id = ? ORDER BY updated_at DESC`)
-    .bind(userId)
-    .all<{ token: string; platform: PushPlatform }>();
-  return results;
+  return createDb(env.DB)
+    .select({ token: deviceTokens.token, platform: deviceTokens.platform })
+    .from(deviceTokens)
+    .where(eq(deviceTokens.userId, userId))
+    .orderBy(desc(deviceTokens.updatedAt));
 }
 
 /** FCM said the token is dead (UNREGISTERED / INVALID_ARGUMENT, SDD §14.2). */
 export async function deleteInvalidToken(env: Env, token: string): Promise<void> {
-  await env.DB.prepare(`DELETE FROM device_tokens WHERE token = ?`).bind(token).run();
+  await createDb(env.DB).delete(deviceTokens).where(eq(deviceTokens.token, token));
 }

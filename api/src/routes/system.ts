@@ -14,6 +14,7 @@ import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
+import { pingD1 } from '../services/system/health';
 
 export const API_VERSION = 'v1';
 
@@ -54,7 +55,7 @@ const PERIODS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
 
 export const systemRoutes = new Hono<AppEnv>()
   .get('/health', async (c) => {
-    const [d1, kv] = await Promise.all([check(() => c.env.DB.prepare('SELECT 1').first()), check(() => c.env.KV.get('health:probe'))]);
+    const [d1, kv] = await Promise.all([check(() => pingD1(c.env)), check(() => c.env.KV.get('health:probe'))]);
     const ok = d1 === 'ok' && kv === 'ok';
     c.header('Cache-Control', 'no-store');
     return c.json({ status: ok ? 'ok' : 'degraded', checks: { d1, kv }, version: c.env.CF_VERSION_METADATA.id }, ok ? 200 : 503);

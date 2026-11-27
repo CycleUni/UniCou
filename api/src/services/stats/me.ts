@@ -3,8 +3,10 @@
  * Same rules as the staff statistics (stats.ts): only `closed`, non-deleted activities and sheets count;
  * anonymous activities are excluded from per-student numbers (D-05); GPS coordinates are never returned.
  */
+import { and, desc, eq, isNull, sql } from 'drizzle-orm';
+import { activityGroupSnapshots, activityItems, attendanceRecords, attendanceSessions, createDb, folders, responses } from '../../db';
 import type { Env } from '../../env';
-import { GROUP_EXPAND } from './stats';
+import { attributedActs, groupExpandOn } from './stats';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
 
@@ -21,15 +23,23 @@ interface AttendanceRow {
 
 /** S-ATT-03: every settled sheet of the course (newest first) with this student's record. */
 export async function myAttendance(env: Env, courseId: string, userId: string) {
-  const { results } = await env.DB.prepare(
-    `SELECT s.id, s.title, s.mode, s.opened_at, s.closed_at, ar.status, ar.leave_type, ar.checked_in_at
-       FROM attendance_sessions s
-       LEFT JOIN attendance_records ar ON ar.attendance_id = s.id AND ar.user_id = ?2
-      WHERE s.course_id = ?1 AND s.status = 'closed' AND s.deleted_at IS NULL
-      ORDER BY COALESCE(s.opened_at, s.created_at) DESC, s.id DESC`,
-  )
-    .bind(courseId, userId)
-    .all<AttendanceRow>();
+  const s = attendanceSessions;
+  const ar = attendanceRecords;
+  const results: AttendanceRow[] = await createDb(env.DB)
+    .select({
+      id: s.id,
+      title: s.title,
+      mode: s.mode,
+      opened_at: s.openedAt,
+      closed_at: s.closedAt,
+      status: ar.status,
+      leave_type: ar.leaveType,
+      checked_in_at: ar.checkedInAt,
+    })
+    .from(s)
+    .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, userId)))
+    .where(and(eq(s.courseId, courseId), eq(s.status, 'closed'), isNull(s.deletedAt)))
+    .orderBy(desc(sql`COALESCE(${s.openedAt}, ${s.createdAt})`), desc(s.id));
   const counts = { on_time: 0, late: 0, absent: 0, leave: 0 };
   for (const r of results) if (r.status !== null && r.status in counts) counts[r.status as keyof typeof counts]++;
   return {
@@ -54,37 +64,59 @@ export async function myAttendance(env: Env, courseId: string, userId: string) {
 
 /** S-GRD-01: own answering and attendance rates, overall and per folder. */
 export async function myStats(env: Env, courseId: string, userId: string) {
-  const [byFolder, att] = await env.DB.batch([
-    env.DB.prepare(
-      `WITH acts AS (SELECT id, run_no, folder_id FROM activities
-                      WHERE course_id = ?1 AND status = 'closed' AND deleted_at IS NULL AND kind <> 'peer' AND anonymous = 0),
-            items AS (SELECT a.folder_id, COUNT(*) AS n FROM activity_items i JOIN acts a ON a.id = i.activity_id GROUP BY a.folder_id),
-            resp AS (SELECT a.folder_id, COUNT(*) AS answered, SUM(r.is_correct = 1) AS correct, SUM(r.is_correct IS NULL) AS keyless
-                       FROM responses r JOIN acts a ON a.id = r.activity_id AND a.run_no = r.run_no
-                            ${GROUP_EXPAND}
-                      WHERE COALESCE(s.user_id, r.user_id) = ?2 GROUP BY a.folder_id)
-       SELECT items.folder_id, f.name AS folder_name, items.n AS total_items,
-              COALESCE(resp.answered, 0) AS answered, COALESCE(resp.correct, 0) AS correct, COALESCE(resp.keyless, 0) AS keyless
-         FROM items LEFT JOIN resp ON resp.folder_id IS items.folder_id LEFT JOIN folders f ON f.id = items.folder_id
-        ORDER BY COALESCE(f.sort, 1000000000), items.folder_id`,
-    ).bind(courseId, userId),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS closed_sessions,
-              COALESCE(SUM(ar.status = 'on_time'), 0) AS on_time, COALESCE(SUM(ar.status = 'late'), 0) AS late,
-              COALESCE(SUM(ar.status = 'absent'), 0) AS absent, COALESCE(SUM(ar.status = 'leave'), 0) AS leave
-         FROM attendance_sessions s LEFT JOIN attendance_records ar ON ar.attendance_id = s.id AND ar.user_id = ?2
-        WHERE s.course_id = ?1 AND s.status = 'closed' AND s.deleted_at IS NULL`,
-    ).bind(courseId, userId),
+  const db = createDb(env.DB);
+  const acts = attributedActs(db, courseId);
+  const items = db.$with('items').as(
+    db
+      .select({ folder_id: acts.folder_id, n: sql<number>`COUNT(*)`.as('n') })
+      .from(activityItems)
+      .innerJoin(acts, eq(acts.id, activityItems.activityId))
+      .groupBy(acts.folder_id),
+  );
+  const resp = db.$with('resp').as(
+    db
+      .select({
+        folder_id: acts.folder_id,
+        answered: sql<number>`COUNT(*)`.as('answered'),
+        correct: sql<number>`SUM(${responses.isCorrect} = 1)`.as('correct'),
+        keyless: sql<number>`SUM(${responses.isCorrect} IS NULL)`.as('keyless'),
+      })
+      .from(responses)
+      .innerJoin(acts, and(eq(acts.id, responses.activityId), eq(acts.run_no, responses.runNo)))
+      .leftJoin(activityGroupSnapshots, groupExpandOn)
+      .where(sql`COALESCE(${activityGroupSnapshots.userId}, ${responses.userId}) = ${userId}`)
+      .groupBy(acts.folder_id),
+  );
+  const s = attendanceSessions;
+  const ar = attendanceRecords;
+  const [folderRows, att] = await db.batch([
+    db
+      .with(acts, items, resp)
+      .select({
+        folder_id: items.folder_id,
+        folder_name: folders.name,
+        total_items: items.n,
+        answered: sql<number>`COALESCE(${resp.answered}, 0)`.as('answered'),
+        correct: sql<number>`COALESCE(${resp.correct}, 0)`.as('correct'),
+        keyless: sql<number>`COALESCE(${resp.keyless}, 0)`.as('keyless'),
+      })
+      .from(items)
+      .leftJoin(resp, sql`${resp.folder_id} IS ${items.folder_id}`)
+      .leftJoin(folders, eq(folders.id, items.folder_id))
+      .orderBy(sql`COALESCE(${folders.sort}, 1000000000)`, items.folder_id),
+    db
+      .select({
+        closed_sessions: sql<number>`COUNT(*)`.as('closed_sessions'),
+        on_time: sql<number>`COALESCE(SUM(${ar.status} = 'on_time'), 0)`.as('on_time'),
+        late: sql<number>`COALESCE(SUM(${ar.status} = 'late'), 0)`.as('late'),
+        absent: sql<number>`COALESCE(SUM(${ar.status} = 'absent'), 0)`.as('absent'),
+        leave: sql<number>`COALESCE(SUM(${ar.status} = 'leave'), 0)`.as('leave'),
+      })
+      .from(s)
+      .leftJoin(ar, and(eq(ar.attendanceId, s.id), eq(ar.userId, userId)))
+      .where(and(eq(s.courseId, courseId), eq(s.status, 'closed'), isNull(s.deletedAt))),
   ]);
-  const folders = (byFolder?.results ?? []) as {
-    folder_id: string | null;
-    folder_name: string | null;
-    total_items: number;
-    answered: number;
-    correct: number;
-    keyless: number;
-  }[];
-  const sum = folders.reduce(
+  const sum = folderRows.reduce(
     (acc, f) => ({
       total_items: acc.total_items + f.total_items,
       answered: acc.answered + f.answered,
@@ -93,13 +125,7 @@ export async function myStats(env: Env, courseId: string, userId: string) {
     }),
     { total_items: 0, answered: 0, correct: 0, keyless: 0 },
   );
-  const a = ((att?.results ?? [])[0] ?? { closed_sessions: 0, on_time: 0, late: 0, absent: 0, leave: 0 }) as {
-    closed_sessions: number;
-    on_time: number;
-    late: number;
-    absent: number;
-    leave: number;
-  };
+  const a = att[0] ?? { closed_sessions: 0, on_time: 0, late: 0, absent: 0, leave: 0 };
   return {
     total_items: sum.total_items,
     answered: sum.answered,
@@ -112,7 +138,7 @@ export async function myStats(env: Env, courseId: string, userId: string) {
     absent: a.absent,
     leave: a.leave,
     attendance_rate: ratio(a.on_time + a.late, a.closed_sessions),
-    folders: folders.map((f) => ({
+    folders: folderRows.map((f) => ({
       folder_id: f.folder_id,
       folder_name: f.folder_name,
       total_items: f.total_items,

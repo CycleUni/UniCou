@@ -10,26 +10,33 @@
  *     A failed teardown is logged; the live sweeper retries teardown for deleted courses with live units.
  *  3. Cache invalidation for the course and every member's "my courses" list.
  */
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { activities, attendanceSessions, courses, createDb } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { log } from '../../lib/log';
 import { now } from '../../lib/time';
 import type { UnitKind } from '../../durable-objects/live/store';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
-import { bumpStatsRevStmt } from '../roster/members';
+import { bumpStatsRev } from '../roster/members';
 import { bumpMemberCourseLists, courseNs, loadCourseView, toCourseJson } from './courses';
 import type { CourseRole } from './membership';
 
 /** D1's view of the course's live units (anything the DO may still hold open). */
 async function liveUnits(env: Env, cid: string): Promise<{ unitId: string; kind: UnitKind }[]> {
-  const { results } = await env.DB.prepare(
-    `SELECT id, 'activity' AS kind FROM activities WHERE course_id = ?1 AND status = 'open'
-     UNION ALL SELECT id, 'attendance' FROM attendance_sessions WHERE course_id = ?1 AND status = 'open'`,
-  )
-    .bind(cid)
-    .all<{ id: string; kind: UnitKind }>();
+  const db = createDb(env.DB);
+  const results = await db
+    .select({ id: activities.id, kind: sql<UnitKind>`'activity'` })
+    .from(activities)
+    .where(and(eq(activities.courseId, cid), eq(activities.status, 'open')))
+    .unionAll(
+      db
+        .select({ id: attendanceSessions.id, kind: sql<UnitKind>`'attendance'` })
+        .from(attendanceSessions)
+        .where(and(eq(attendanceSessions.courseId, cid), eq(attendanceSessions.status, 'open'))),
+    );
   return results.map((r) => ({ unitId: r.id, kind: r.kind }));
 }
 
@@ -49,17 +56,20 @@ export async function teardownCourseLive(
 
 export async function deleteCourse(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const t = now();
-  const [del] = await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE courses SET deleted_at = ?1, join_code_enabled = 0, updated_at = ?1, rev = rev + 1 WHERE id = ?2 AND deleted_at IS NULL`,
-    ).bind(t, cid),
-    env.DB.prepare(
-      `UPDATE attendance_sessions SET status = 'cancelled', status_changed_at = ?1 WHERE course_id = ?2 AND status = 'scheduled'`,
-    ).bind(t, cid),
-    bumpStatsRevStmt(env, cid),
-    auditStmt(env, { actorId, courseId: cid, action: 'course.delete', targetType: 'course', targetId: cid, ...meta }),
+  const db = createDb(env.DB);
+  const [del] = await db.batch([
+    db
+      .update(courses)
+      .set({ deletedAt: t, joinCodeEnabled: false, updatedAt: t, rev: sql`${courses.rev} + 1` })
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
+    db
+      .update(attendanceSessions)
+      .set({ status: 'cancelled', statusChangedAt: t })
+      .where(and(eq(attendanceSessions.courseId, cid), eq(attendanceSessions.status, 'scheduled'))),
+    bumpStatsRev(db, cid),
+    auditInsert(db, { actorId, courseId: cid, action: 'course.delete', targetType: 'course', targetId: cid, ...meta }),
   ]);
-  if ((del?.meta.changes ?? 0) === 0) return; // concurrent delete already happened
+  if (del.meta.changes === 0) return; // concurrent delete already happened
 
   try {
     const res = await teardownCourseLive(env, cid);
@@ -84,30 +94,36 @@ export async function deleteCourse(env: Env, cid: string, actorId: string, meta:
  */
 export async function setCourseArchived(env: Env, cid: string, role: CourseRole, archived: boolean, actorId: string, meta: RequestMeta) {
   const t = now();
-  const stmts: D1PreparedStatement[] = [
-    env.DB.prepare(
-      `UPDATE courses SET archived_at = ?1, updated_at = ?2, rev = rev + 1
-        WHERE id = ?3 AND deleted_at IS NULL AND archived_at IS ${archived ? 'NULL' : 'NOT NULL'}`,
-    ).bind(archived ? t : null, t, cid),
-  ];
+  const db = createDb(env.DB);
+  const archive = db
+    .update(courses)
+    .set({ archivedAt: archived ? t : null, updatedAt: t, rev: sql`${courses.rev} + 1` })
+    .where(and(eq(courses.id, cid), isNull(courses.deletedAt), archived ? isNull(courses.archivedAt) : isNotNull(courses.archivedAt)));
   // Guarded on this request having archived the course, so an idempotent repeat changes nothing.
-  if (archived)
-    stmts.push(
-      env.DB.prepare(
-        `UPDATE attendance_sessions SET status = 'cancelled', status_changed_at = ?1
-          WHERE course_id = ?2 AND status = 'scheduled' AND (SELECT archived_at FROM courses WHERE id = ?2) = ?1`,
-      ).bind(t, cid),
-    );
-  const [upd] = await env.DB.batch(stmts);
-  if ((upd?.meta.changes ?? 0) > 0) {
-    await auditStmt(env, {
+  const [upd] = archived
+    ? await db.batch([
+        archive,
+        db
+          .update(attendanceSessions)
+          .set({ status: 'cancelled', statusChangedAt: t })
+          .where(
+            and(
+              eq(attendanceSessions.courseId, cid),
+              eq(attendanceSessions.status, 'scheduled'),
+              sql`(SELECT ${courses.archivedAt} FROM ${courses} WHERE ${courses.id} = ${cid}) = ${t}`,
+            ),
+          ),
+      ])
+    : await db.batch([archive]);
+  if (upd.meta.changes > 0) {
+    await auditInsert(db, {
       actorId,
       courseId: cid,
       action: archived ? 'course.archive' : 'course.unarchive',
       targetType: 'course',
       targetId: cid,
       ...meta,
-    }).run();
+    });
     if (archived) {
       try {
         const res = await teardownCourseLive(env, cid, 'archive');

@@ -6,13 +6,14 @@
  * only for student courses that actually have something open (at most HOME_LIVE_COURSES_MAX). Students do not
  * see open attendance sheets whose teacher unticked `show_on_home`; staff always see their own.
  */
+import { createDb } from '../../db';
 import type { Env } from '../../env';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { openActivitiesStmt } from '../activities/activities';
-import { latestAcrossStmt, unreadAcrossStmt } from '../announcements/announcements';
-import { staffTodoStmt, studentTodoStmt } from '../assignments/assignments';
-import { openSheetsStmt } from '../attendance/attendance';
+import { openActivities } from '../activities/activities';
+import { latestAcross, unreadAcross } from '../announcements/announcements';
+import { staffTodo, studentTodo } from '../assignments/assignments';
+import { openSheets } from '../attendance/attendance';
 import { listMyCourses, type MyCourse } from '../courses/courses';
 import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
@@ -117,27 +118,18 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const studentIds = courses.filter((c) => !isStaff(c.role)).map((c) => c.id);
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
-  const [sheets, acts, ann, unread, studentTodo, staffTodo] = await env.DB.batch([
-    openSheetsStmt(env, ids, staffIds, POLICY.HOME_LIVE_MAX),
-    openActivitiesStmt(env, ids, POLICY.HOME_LIVE_MAX),
-    latestAcrossStmt(env, ids, userId, N),
-    unreadAcrossStmt(env, ids, userId),
-    studentTodoStmt(env, studentIds, userId, t, N),
-    staffTodoStmt(env, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
+  const db = createDb(env.DB);
+  const [sheets, acts, ann, unread, studentRows, staffRows] = await db.batch([
+    openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
+    openActivities(db, ids, POLICY.HOME_LIVE_MAX),
+    latestAcross(db, ids, userId, N),
+    unreadAcross(db, ids, userId),
+    studentTodo(db, studentIds, userId, t, N),
+    staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
   ]);
 
-  type SheetRow = { id: string; course_id: string; title: string; status: string; opened_at: number | null; closes_at: number | null };
-  type ActRow = {
-    id: string;
-    course_id: string;
-    kind: string;
-    title: string;
-    status: string;
-    opened_at: number | null;
-    ends_at: number | null;
-  };
   const live: HomeLive[] = [
-    ...((sheets?.results ?? []) as SheetRow[]).map((r) => ({
+    ...sheets.map((r) => ({
       course_id: r.course_id,
       course_title: title(r.course_id),
       kind: 'attendance' as const,
@@ -150,7 +142,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
       role: role(r.course_id),
       done: false,
     })),
-    ...((acts?.results ?? []) as ActRow[]).map((r) => ({
+    ...acts.map((r) => ({
       course_id: r.course_id,
       course_title: title(r.course_id),
       kind: 'activity' as const,
@@ -176,9 +168,8 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const doneIds = new Set(done.flatMap((s) => [...s]));
   for (const l of live) l.done = doneIds.has(l.id);
 
-  type TodoRow = { id: string; course_id: string; title: string; due_at: number | null; submitted_count?: number; roster_count?: number };
   const todo: HomeTodo[] = [
-    ...((studentTodo?.results ?? []) as TodoRow[]).map((r) => ({
+    ...studentRows.map((r) => ({
       kind: 'submit' as const,
       course_id: r.course_id,
       course_title: title(r.course_id),
@@ -186,22 +177,21 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
       title: r.title,
       due_at: r.due_at,
     })),
-    ...((staffTodo?.results ?? []) as TodoRow[]).map((r) => ({
+    ...staffRows.map((r) => ({
       kind: 'review' as const,
       course_id: r.course_id,
       course_title: title(r.course_id),
       assignment_id: r.id,
       title: r.title,
       due_at: r.due_at,
-      submitted_count: r.submitted_count ?? 0,
-      roster_count: r.roster_count ?? 0,
+      submitted_count: r.submitted_count,
+      roster_count: r.roster_count,
     })),
   ]
     .sort((a, b) => (a.due_at ?? 9e15) - (b.due_at ?? 9e15))
     .slice(0, N);
 
-  type AnnRow = { id: string; course_id: string; title: string; published_at: number; is_read: number };
-  const announcements = ((ann?.results ?? []) as AnnRow[]).map((r) => ({
+  const announcements = ann.map((r) => ({
     course_id: r.course_id,
     course_title: title(r.course_id),
     id: r.id,
@@ -216,6 +206,6 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     today,
     todo,
     announcements,
-    unread_count: (unread?.results[0] as { n: number } | undefined)?.n ?? 0,
+    unread_count: unread[0]?.n ?? 0,
   };
 }

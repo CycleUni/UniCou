@@ -3,6 +3,8 @@
  * D-20), review data (T-LIVE-11), single-activity export (T-LIVE-12), reset (T-LIVE-13).
  * Kept apart from activities.ts / live.ts so group answering and image answers can extend those freely.
  */
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import { activities, courseMembers, createDb, groupMembers, groups, responses, users } from '../../db';
 import type { Env } from '../../env';
 import type { SubmitSetResult } from '../../durable-objects/live/CourseLive';
 import { computeStats } from '../../durable-objects/live/policies/stats';
@@ -14,6 +16,7 @@ import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schem
 import { audit, type RequestMeta } from '../admin/audit';
 import { requestExport } from '../exports/exports';
 import { liveStub, unwrap } from '../live/liveClient';
+import { isUniqueViolation } from '../roster/members';
 import { createActivity, isSettling, loadActivity, snapshotGroups, toActivityJson, type ActivityRow } from './activities';
 import { openActivity, usableAnswerFiles } from './live';
 
@@ -32,12 +35,24 @@ interface QuickIdem {
 }
 
 async function findQuick(env: Env, actorId: string, key: string): Promise<QuickIdem | null> {
-  return env.DB.prepare(
-    `SELECT id, course_id, status, deleted_at, json_extract(settings_json, '$.idem_hash') AS idem_hash FROM activities
-      WHERE created_by = ? AND kind = 'quick' AND json_extract(settings_json, '$.idem_key') = ?`,
-  )
-    .bind(actorId, key)
-    .first<QuickIdem>();
+  const [row] = await createDb(env.DB)
+    .select({
+      id: activities.id,
+      course_id: activities.courseId,
+      status: activities.status,
+      deleted_at: activities.deletedAt,
+      idem_hash: sql<string | null>`json_extract(${activities.settingsJson}, '$.idem_hash')`,
+    })
+    .from(activities)
+    .where(
+      and(
+        eq(activities.createdBy, actorId),
+        eq(activities.kind, 'quick'),
+        sql`json_extract(${activities.settingsJson}, '$.idem_key') = ${key}`,
+      ),
+    )
+    .limit(1);
+  return row ?? null;
 }
 
 /**
@@ -66,12 +81,14 @@ export async function createQuick(
   }
   // A group quick question needs at least one non-empty group; refuse before creating anything.
   if (input.answer_mode === 'group') {
-    const g = await env.DB.prepare(
-      `SELECT 1 AS x FROM groups g JOIN group_members gm ON gm.group_id = g.id WHERE g.course_id = ? AND g.deleted_at IS NULL LIMIT 1`,
-    )
-      .bind(courseId)
-      .first();
-    if (g === null) throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
+    const [g] = await createDb(env.DB)
+      .select({ x: sql`1` })
+      .from(groups)
+      .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
+      .where(and(eq(groups.courseId, courseId), isNull(groups.deletedAt)))
+      .limit(1);
+    if (g === undefined)
+      throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'activities.validation.noGroups' } } });
   }
   let created: { id: string };
   try {
@@ -103,7 +120,7 @@ export async function createQuick(
     );
   } catch (e) {
     // Lost a race with a concurrent request carrying the same key (ux_act_quick_idem).
-    if (idemKey !== undefined && String(e).includes('UNIQUE')) {
+    if (idemKey !== undefined && isUniqueViolation(e)) {
       const hit = await findQuick(env, actorId, idemKey);
       if (hit) return replay(hit);
     }
@@ -115,10 +132,12 @@ export async function createQuick(
 
 // ── question set submission (T-QST-11) ──────────────────
 export async function submitSet(env: Env, id: string, actor: Actor, input: SubmissionInput, idemKey: string): Promise<SubmitSetResult> {
-  const act = await env.DB.prepare(`SELECT course_id, kind FROM activities WHERE id = ? AND deleted_at IS NULL`)
-    .bind(id)
-    .first<{ course_id: string; kind: string }>();
-  if (act === null) throw new AppError('common.errNotFound');
+  const [act] = await createDb(env.DB)
+    .select({ course_id: activities.courseId, kind: activities.kind })
+    .from(activities)
+    .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
+    .limit(1);
+  if (act === undefined) throw new AppError('common.errNotFound');
   const courseId = act.course_id;
   // M5-B06: an exam is handed in whole here too (S-EXAM-01) and may be blank; a set needs ≥ 1 answer.
   const exam = act.kind === 'exam';
@@ -170,10 +189,12 @@ export async function resetActivity(env: Env, id: string, actorId: string, meta:
 
 // ── single-activity export (T-LIVE-12) ──────────────────
 export async function exportActivity(env: Env, id: string, actorId: string, format: 'csv' | 'xlsx', meta: RequestMeta) {
-  const r = await env.DB.prepare(`SELECT course_id FROM activities WHERE id = ? AND deleted_at IS NULL`)
-    .bind(id)
-    .first<{ course_id: string }>();
-  if (r === null) throw new AppError('common.errNotFound');
+  const [r] = await createDb(env.DB)
+    .select({ course_id: activities.courseId })
+    .from(activities)
+    .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
+    .limit(1);
+  if (r === undefined) throw new AppError('common.errNotFound');
   return requestExport(env, r.course_id, actorId, { kind: 'activity_result', format, params: { activity_id: id } }, meta);
 }
 
@@ -199,23 +220,29 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   if (runNo > r.run_no) throw new AppError('common.errNotFound');
   if (runNo === r.run_no) assertSettled(r);
   const anonymous = r.anonymous === 1;
-  const [answersRes, rosterRes] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT item_id, user_id, respondent_key, answer_json, is_correct FROM responses WHERE activity_id = ? AND run_no = ?`,
-    ).bind(id, runNo),
-    env.DB.prepare(
-      `SELECT cm.user_id, cm.seat_no, cm.student_no, u.display_name FROM course_members cm JOIN users u ON u.id = cm.user_id
-        WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active'
-        ORDER BY COALESCE(cm.seat_no, 1000000000), cm.user_id`,
-    ).bind(r.course_id),
+  const db = createDb(env.DB);
+  const cm = courseMembers;
+  const [answers, roster]: [
+    ReviewAnswer[],
+    { user_id: string; seat_no: number | null; student_no: string | null; display_name: string }[],
+  ] = await db.batch([
+    db
+      .select({
+        item_id: responses.itemId,
+        user_id: responses.userId,
+        respondent_key: responses.respondentKey,
+        answer_json: responses.answerJson,
+        is_correct: sql<number | null>`${responses.isCorrect}`,
+      })
+      .from(responses)
+      .where(and(eq(responses.activityId, id), eq(responses.runNo, runNo))),
+    db
+      .select({ user_id: cm.userId, seat_no: cm.seatNo, student_no: cm.studentNo, display_name: users.displayName })
+      .from(cm)
+      .innerJoin(users, eq(users.id, cm.userId))
+      .where(and(eq(cm.courseId, r.course_id), eq(cm.courseRole, 'student'), eq(cm.status, 'active')))
+      .orderBy(sql`COALESCE(${cm.seatNo}, 1000000000)`, asc(cm.userId)),
   ]);
-  const answers = (answersRes?.results ?? []) as ReviewAnswer[];
-  const roster = (rosterRes?.results ?? []) as {
-    user_id: string;
-    seat_no: number | null;
-    student_no: string | null;
-    display_name: string;
-  }[];
   const items = a.items.map((i) => ({
     id: i.id,
     type: i.type,

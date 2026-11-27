@@ -10,6 +10,17 @@
  *  - All state needed to resume lives in DO storage; the alarm is re-derived from it after every step.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
+import {
+  activities,
+  activityGroupSnapshots,
+  activityItems,
+  attendanceSessions,
+  courses,
+  createDb,
+  itemOptions,
+  type Database,
+} from '../../db';
 import type { Env } from '../../env';
 import { attendCode, codeExpiresInMs, codeStep } from '../../lib/attendCode';
 import { dbOf } from '../../lib/faults';
@@ -25,7 +36,7 @@ import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } from './store';
-import { statusRank, type UnitAdapter } from './units/adapter';
+import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
@@ -50,6 +61,7 @@ import {
 import { PeerStore, type PeerReviewRow } from './units/peerStore';
 import { examSettingsOf, examWindow, orderSeed, scoreAnswerJson } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
+import { isUniqueViolation } from '../../services/roster/members';
 
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
 // M5-B07: a `peer` activity flushes reviews instead of answers.
@@ -384,8 +396,13 @@ export class CourseLive extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
-  private get db(): D1Database {
+  /** D1 as this object sees it (dbOf: test fault injection; a no-op in production). */
+  private get d1(): D1Database {
     return dbOf(this.env.DB);
+  }
+
+  private get db(): Database {
+    return createDb(this.d1);
   }
 
   private bindCourse(courseId: string): void {
@@ -526,7 +543,7 @@ export class CourseLive extends DurableObject<Env> {
       }
     } catch (e) {
       this.store.deleteUnit(input.attendanceId);
-      if (String(e).includes('UNIQUE')) return fail('attendance.errAnotherOpen');
+      if (isUniqueViolation(e)) return fail('attendance.errAnotherOpen');
       log('error', { msg: 'live.open_d1_failed', unit: input.attendanceId, err: String(e) });
       return fail('common.errUnavailable');
     }
@@ -744,7 +761,7 @@ export class CourseLive extends DurableObject<Env> {
     const hardCloseAt = t + POLICY.LIVE_HARD_CAP;
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
     const peer = isPeerConfig(input.config);
-    const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.db, input.activityId, input.runNo) : [];
+    const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.d1, input.activityId, input.runNo) : [];
     this.ctx.storage.transactionSync(() => {
       this.store.insertUnit({
         ...this.blankUnit(input.activityId, 'activity', t),
@@ -771,8 +788,10 @@ export class CourseLive extends DurableObject<Env> {
           });
     });
     try {
-      const [res] = await this.db.batch(
-        activityOpenStmts(this.db, {
+      const db = this.db;
+      const [res] = await runBatch(
+        db,
+        activityOpenStmts(db, {
           id: input.activityId,
           runNo: input.runNo,
           t,
@@ -1110,21 +1129,51 @@ export class CourseLive extends DurableObject<Env> {
     const t = clockNow();
     const next = input.runNo + 1;
     try {
-      const [res] = await this.db.batch([
-        this.db
-          .prepare(
-            `UPDATE activities SET status = 'ready', run_no = ?1, revealed = 0, opened_at = NULL, ends_at = NULL, closed_at = NULL, hard_close_at = NULL,
-                    close_reason = NULL, flushed_at = NULL, response_count = NULL, submission_count = NULL, class_session_id = NULL,
-                    status_changed_at = ?2, rev = rev + 1, updated_at = ?2
-              WHERE id = ?3 AND course_id = ?4 AND run_no = ?5 AND status = 'closed' AND deleted_at IS NULL`,
-          )
-          .bind(next, t, input.activityId, input.courseId, input.runNo),
+      const db = this.db;
+      const [res] = await runBatch(db, [
+        db
+          .update(activities)
+          .set({
+            status: 'ready',
+            runNo: next,
+            revealed: false,
+            openedAt: null,
+            endsAt: null,
+            closedAt: null,
+            hardCloseAt: null,
+            closeReason: null,
+            flushedAt: null,
+            responseCount: null,
+            submissionCount: null,
+            classSessionId: null,
+            statusChangedAt: t,
+            rev: sql`${activities.rev} + 1`,
+            updatedAt: t,
+          })
+          .where(
+            and(
+              eq(activities.id, input.activityId),
+              eq(activities.courseId, input.courseId),
+              eq(activities.runNo, input.runNo),
+              eq(activities.status, 'closed'),
+              isNull(activities.deletedAt),
+            ),
+          ),
         // The closed run leaves the course statistics (SDD §12.2).
-        this.db
-          .prepare(
-            `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND run_no = ? AND status_changed_at = ?)`,
-          )
-          .bind(input.courseId, input.activityId, next, t),
+        db
+          .update(courses)
+          .set({ statsRev: sql`${courses.statsRev} + 1` })
+          .where(
+            and(
+              eq(courses.id, input.courseId),
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(activities)
+                  .where(and(eq(activities.id, input.activityId), eq(activities.runNo, next), eq(activities.statusChangedAt, t))),
+              ),
+            ),
+          ),
       ]);
       if ((res?.meta.changes ?? 0) !== 1) return fail('live.errNotClosed');
     } catch (e) {
@@ -1518,7 +1567,13 @@ export class CourseLive extends DurableObject<Env> {
         const rows = a.rows(this.store, u, step, u.flush_cursor, maxRows + 1);
         const chunks = chunkRows(rows.slice(0, maxRows)).slice(0, POLICY.LIVE_FLUSH_CHUNKS_PER_TURN);
         const processed = chunks.flat();
-        if (processed.length > 0) await this.db.batch(chunks.map((c) => a.chunkStmt(this.db, u, step, c)));
+        if (processed.length > 0) {
+          const db = this.db;
+          await runBatch(
+            db,
+            chunks.map((c) => a.chunkStmt(db, u, step, c)),
+          );
+        }
         const last = processed.at(-1);
         const more = rows.length > processed.length;
         // Each step restarts its own cursor; lseq is shared and monotonic, so 0 is always safe.
@@ -1531,12 +1586,13 @@ export class CourseLive extends DurableObject<Env> {
         });
         return;
       }
-      const [verified] = await this.db.batch(a.verifyStmts(this.db, u, this.courseId(), t));
+      const db = this.db;
+      const [verified] = await runBatch(db, a.verifyStmts(db, u, this.courseId(), t));
       if ((verified?.meta.changes ?? 0) === 1) {
         this.markClosed(u, t);
         return;
       }
-      const row = await a.d1Status(this.db, u.unit_id);
+      const row = await a.d1Status(db, u.unit_id);
       if (row?.status === 'closed' && row.flushed_at !== null) {
         // verified earlier; the DO restarted before recording it
         this.markClosed(u, t);
@@ -1582,9 +1638,10 @@ export class CourseLive extends DurableObject<Env> {
       if (o.next_at > t) continue;
       const a = ADAPTERS[o.kind];
       try {
+        const db = this.db;
         const res = await a
           .statusStmt(
-            this.db,
+            db,
             o.unit_id,
             o.target,
             JSON.parse(o.allowed_from) as string[],
@@ -1596,7 +1653,7 @@ export class CourseLive extends DurableObject<Env> {
           this.store.deleteOutbox(o.id);
           continue;
         }
-        const row = await a.d1Status(this.db, o.unit_id);
+        const row = await a.d1Status(db, o.unit_id);
         if (row === null || statusRank(row.status) >= statusRank(o.target)) {
           this.store.deleteOutbox(o.id);
           continue;
@@ -1626,35 +1683,36 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private async adoptAttendance(unitId: string): Promise<UnitRow | null> {
-    const row = await this.db
-      .prepare(`SELECT * FROM attendance_sessions WHERE id = ? AND course_id = ?`)
-      .bind(unitId, this.courseId())
-      .first<{
-        status: string;
-        title: string;
-        mode: 'quick' | 'gps';
-        opened_at: number | null;
-        closes_at: number | null;
-        on_time_min: number;
-        record_late: number;
-        code_required: number;
-        center_lat: number | null;
-        center_lng: number | null;
-        center_accuracy_m: number | null;
-        radius_m: number;
-        close_reason: string | null;
-      }>();
-    if (row === null || !LIVE_KINDS.includes(row.status) || row.opened_at === null) return null;
+    const [row] = await this.db
+      .select({
+        status: attendanceSessions.status,
+        title: attendanceSessions.title,
+        mode: attendanceSessions.mode,
+        opened_at: attendanceSessions.openedAt,
+        closes_at: attendanceSessions.closesAt,
+        on_time_min: attendanceSessions.onTimeMin,
+        record_late: attendanceSessions.recordLate,
+        code_required: attendanceSessions.codeRequired,
+        center_lat: attendanceSessions.centerLat,
+        center_lng: attendanceSessions.centerLng,
+        center_accuracy_m: attendanceSessions.centerAccuracyM,
+        radius_m: attendanceSessions.radiusM,
+        close_reason: attendanceSessions.closeReason,
+      })
+      .from(attendanceSessions)
+      .where(and(eq(attendanceSessions.id, unitId), eq(attendanceSessions.courseId, this.courseId())))
+      .limit(1);
+    if (row === undefined || !LIVE_KINDS.includes(row.status) || row.opened_at === null) return null;
     const t = clockNow();
     const closesAt = row.closes_at ?? t;
     const config: AttendanceConfig = {
       course_id: this.courseId(),
       title: row.title,
-      mode: row.mode,
+      mode: row.mode as AttendanceConfig['mode'],
       on_time_until: row.opened_at + row.on_time_min * 60_000,
       closes_at: closesAt,
-      record_late: row.record_late === 1,
-      code_required: row.code_required === 1,
+      record_late: row.record_late,
+      code_required: row.code_required,
       center:
         row.center_lat !== null && row.center_lng !== null
           ? { lat: row.center_lat, lng: row.center_lng, accuracy_m: row.center_accuracy_m ?? 0 }
@@ -1675,56 +1733,73 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private async adoptActivity(unitId: string): Promise<UnitRow | null> {
-    const [a, items, opts, snap] = await this.db.batch([
-      this.db.prepare(`SELECT * FROM activities WHERE id = ? AND course_id = ?`).bind(unitId, this.courseId()),
-      this.db
-        .prepare(
-          `SELECT id, type, prompt, max_chars, require_image, media_file_id, points FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
-        )
-        .bind(unitId),
-      this.db
-        .prepare(
-          `SELECT o.id, o.item_id, o.label, o.is_correct, o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
-        )
-        .bind(unitId),
+    const db = this.db;
+    const [a, items, options, snap] = await db.batch([
+      db
+        .select({
+          status: activities.status,
+          title: activities.title,
+          kind: activities.kind,
+          settings_json: activities.settingsJson,
+          answer_mode: activities.answerMode,
+          anonymous: activities.anonymous,
+          allow_revise: activities.allowRevise,
+          revealed: activities.revealed,
+          show_names: activities.showNames,
+          duration_sec: activities.durationSec,
+          class_session_id: activities.classSessionId,
+          opened_at: activities.openedAt,
+          ends_at: activities.endsAt,
+          hard_close_at: activities.hardCloseAt,
+          close_reason: activities.closeReason,
+          run_no: activities.runNo,
+        })
+        .from(activities)
+        .where(and(eq(activities.id, unitId), eq(activities.courseId, this.courseId()))),
+      db
+        .select({
+          id: activityItems.id,
+          type: activityItems.type,
+          prompt: activityItems.prompt,
+          max_chars: activityItems.maxChars,
+          require_image: activityItems.requireImage,
+          media_file_id: activityItems.mediaFileId,
+          points: activityItems.points,
+        })
+        .from(activityItems)
+        .where(eq(activityItems.activityId, unitId))
+        .orderBy(asc(activityItems.sort), asc(activityItems.id)),
+      db
+        .select({
+          id: itemOptions.id,
+          item_id: itemOptions.itemId,
+          label: itemOptions.label,
+          is_correct: itemOptions.isCorrect,
+          media_file_id: itemOptions.mediaFileId,
+        })
+        .from(itemOptions)
+        .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+        .where(eq(activityItems.activityId, unitId))
+        .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
       // D-14 snapshot of the current run (empty for individual activities).
-      this.db
-        .prepare(
-          `SELECT s.group_id, s.group_name, s.user_id FROM activity_group_snapshots s JOIN activities a ON a.id = s.activity_id AND a.run_no = s.run_no
-            WHERE s.activity_id = ? ORDER BY s.group_id, s.user_id`,
+      db
+        .select({
+          group_id: activityGroupSnapshots.groupId,
+          group_name: activityGroupSnapshots.groupName,
+          user_id: activityGroupSnapshots.userId,
+        })
+        .from(activityGroupSnapshots)
+        .innerJoin(
+          activities,
+          and(eq(activities.id, activityGroupSnapshots.activityId), eq(activities.runNo, activityGroupSnapshots.runNo)),
         )
-        .bind(unitId),
+        .where(eq(activityGroupSnapshots.activityId, unitId))
+        .orderBy(asc(activityGroupSnapshots.groupId), asc(activityGroupSnapshots.userId)),
     ]);
-    const row = a?.results[0] as
-      | {
-          status: string;
-          title: string;
-          kind: 'question' | 'quick' | 'set' | 'peer' | 'exam';
-          settings_json: string | null;
-          answer_mode: 'individual' | 'group';
-          anonymous: number;
-          allow_revise: number;
-          revealed: number;
-          show_names: number;
-          duration_sec: number | null;
-          class_session_id: string | null;
-          opened_at: number | null;
-          ends_at: number | null;
-          hard_close_at: number | null;
-          close_reason: string | null;
-          run_no: number;
-        }
-      | undefined;
+    const [row] = a;
     if (row === undefined || !LIVE_KINDS.includes(row.status) || row.opened_at === null || row.hard_close_at === null) return null;
-    const options = (opts?.results ?? []) as {
-      id: string;
-      item_id: string;
-      label: string;
-      is_correct: number;
-      media_file_id: string | null;
-    }[];
     const groups = new Map<string, LiveGroup>();
-    for (const m of (snap?.results ?? []) as { group_id: string; group_name: string; user_id: string }[]) {
+    for (const m of snap) {
       const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
       g.user_ids.push(m.user_id);
       groups.set(m.group_id, g);
@@ -1738,30 +1813,19 @@ export class CourseLive extends DurableObject<Env> {
       ...(row.kind === 'exam' ? { exam: examSettingsOf(row.settings_json) } : {}),
       answer_mode: group ? 'group' : 'individual',
       ...(group || peer ? { groups: [...groups.values()] } : {}),
-      ...(peer ? { peer: await loadPeerConfig(this.db, unitId) } : {}),
-      anonymous: row.anonymous === 1,
-      allow_revise: row.allow_revise === 1,
-      revealed: row.revealed === 1,
-      show_names: row.show_names === 1,
+      ...(peer ? { peer: await loadPeerConfig(this.d1, unitId) } : {}),
+      anonymous: row.anonymous,
+      allow_revise: row.allow_revise,
+      revealed: row.revealed,
+      show_names: row.show_names,
       duration_sec: row.duration_sec,
       class_session_id: row.class_session_id,
       roster_count: group ? groups.size : 0,
-      items: (
-        (items?.results ?? []) as {
-          id: string;
-          type: 'single' | 'multi' | 'text' | 'image';
-          prompt: string;
-          max_chars: number;
-          require_image: number;
-          media_file_id: string | null;
-          points: number | null;
-        }[]
-      ).map((i) => ({
+      items: items.map((i) => ({
         ...i,
-        require_image: i.require_image === 1,
         options: options
           .filter((o) => o.item_id === i.id)
-          .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
+          .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct, media_file_id: o.media_file_id })),
       })),
     };
     const t = clockNow();

@@ -5,7 +5,9 @@
  * moves every meeting that uses it. Part of the course (GET /courses, GET /courses/{cid}); replaced as a whole
  * by staff (PUT /courses/{cid}/meetings, in courses.ts with the other course edits).
  */
-import type { Env } from '../../env';
+import { asc } from 'drizzle-orm';
+import { courseMeetings, type Database } from '../../db';
+import { inList } from '../../lib/sql';
 import type { Period } from '../periods/periods';
 
 export interface MeetingJson {
@@ -35,14 +37,24 @@ export function taipeiWeekday(ms: number): number {
   return new Date(ms + 8 * 3_600_000).getUTCDay();
 }
 
-export const MEETING_COLUMNS = 'course_id, id, weekday, period_from, period_to, location';
-export const MEETING_ORDER = 'ORDER BY weekday, period_from, sort, id';
+/** Selected meeting columns (snake_case keys, the MeetingRow shape). */
+export const meetingCols = {
+  course_id: courseMeetings.courseId,
+  id: courseMeetings.id,
+  weekday: courseMeetings.weekday,
+  period_from: courseMeetings.periodFrom,
+  period_to: courseMeetings.periodTo,
+  location: courseMeetings.location,
+};
+export const meetingOrder = [asc(courseMeetings.weekday), asc(courseMeetings.periodFrom), asc(courseMeetings.sort), asc(courseMeetings.id)];
 
-/** Meetings of the given courses, sorted (weekday, period_from). */
-export function meetingsStmt(env: Env, courseIds: readonly string[]): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT ${MEETING_COLUMNS} FROM course_meetings WHERE course_id IN (SELECT value FROM json_each(?1)) ${MEETING_ORDER}`,
-  ).bind(JSON.stringify(courseIds));
+/** Meetings of the given courses, sorted (weekday, period_from), for db.batch. */
+export function meetingsQuery(db: Database, courseIds: readonly string[]) {
+  return db
+    .select(meetingCols)
+    .from(courseMeetings)
+    .where(inList(courseMeetings.courseId, courseIds))
+    .orderBy(...meetingOrder);
 }
 
 /**

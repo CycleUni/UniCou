@@ -4,6 +4,10 @@
  *  - Play: the D-14 group snapshot of the run decides the groups; the DO owns targets and reviews while live.
  *  - Results: DO while live, D1 after settle; staff only (分組互評的學生歷史紀錄不留底，僅教師可見).
  */
+import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import type { BatchItem } from 'drizzle-orm/batch';
+import { activities, activityGroupSnapshots, createDb, peerCriteria, peerReviews, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import type { PeerTargetsState, SubmitPeerReviewResult, LivePeerReview } from '../../durable-objects/live/CourseLive';
 import type { Actor } from '../../durable-objects/live/protocol';
@@ -12,6 +16,7 @@ import { loadPeerConfig, type PeerConfig, type PeerMode } from '../../durable-ob
 import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { inList } from '../../lib/sql';
 import type { PeerReviewBody, PeerSettingsInput } from '../../schemas/peer';
 import { liveStub, unwrap } from '../live/liveClient';
 import { computePeerResults, type PeerResults } from './results';
@@ -21,36 +26,53 @@ export type { PeerConfig };
 // ── definition (T-PEER-01/02) ───────────────────────────
 export const peerSettingsJson = (mode: PeerMode) => JSON.stringify({ peer_mode: mode });
 
-/** Insert the criteria of a peer activity (one statement, json_each). */
-export function peerCriteriaStmt(env: Env, activityId: string, settings: PeerSettingsInput, guard?: { updatedAt: number; rev: number }) {
-  const rows = settings.criteria.map((c, i) => ({
-    id: uuidv7(),
-    sort: i,
-    name: c.name,
-    max: c.max_score,
-    d: c.descriptions && c.descriptions.length > 0 ? JSON.stringify(c.descriptions) : null,
-    r: c.rating_enabled ? 1 : 0,
-    m: c.comment_enabled ? 1 : 0,
-  }));
-  return env.DB.prepare(
-    `INSERT INTO peer_criteria (id, activity_id, sort, name, max_score, descriptions_json, rating_enabled, comment_enabled)
-     SELECT json_extract(value, '$.id'), ?1, json_extract(value, '$.sort'), json_extract(value, '$.name'), json_extract(value, '$.max'),
-            json_extract(value, '$.d'), json_extract(value, '$.r'), json_extract(value, '$.m') FROM json_each(?2)
-      WHERE ?3 IS NULL OR EXISTS (SELECT 1 FROM activities WHERE id = ?1 AND updated_at = ?3 AND rev = ?4)`,
-  ).bind(activityId, JSON.stringify(rows), guard?.updatedAt ?? null, guard?.rev ?? null);
+type Guard = { updatedAt: number; rev: number };
+
+/** `EXISTS` guard: the activity row still carries the values the guarded UPDATE of this batch wrote. */
+function guardApplied(db: Database, activityId: string, guard: Guard) {
+  return exists(
+    db
+      .select({ x: sql`1` })
+      .from(activities)
+      .where(and(eq(activities.id, activityId), eq(activities.updatedAt, guard.updatedAt), eq(activities.rev, guard.rev))),
+  );
+}
+
+/**
+ * Insert the criteria of a peer activity (one json_each statement, joins the caller's db.batch).
+ * insert().select(sql) lists every column in table order (id, activity_id, sort, name, max_score,
+ * descriptions_json, rating_enabled, comment_enabled).
+ */
+export function peerCriteriaInsert(db: Database, activityId: string, settings: PeerSettingsInput, guard?: Guard) {
+  const rows = JSON.stringify(
+    settings.criteria.map((c, i) => ({
+      id: uuidv7(),
+      sort: i,
+      name: c.name,
+      max: c.max_score,
+      d: c.descriptions && c.descriptions.length > 0 ? JSON.stringify(c.descriptions) : null,
+      r: c.rating_enabled ? 1 : 0,
+      m: c.comment_enabled ? 1 : 0,
+    })),
+  );
+  return db.insert(peerCriteria).select(
+    sql`SELECT json_extract(value, '$.id'), ${activityId}, json_extract(value, '$.sort'), json_extract(value, '$.name'), json_extract(value, '$.max'),
+                 json_extract(value, '$.d'), json_extract(value, '$.r'), json_extract(value, '$.m') FROM json_each(${rows})${
+                   guard === undefined ? sql`` : sql` WHERE ${guardApplied(db, activityId, guard)}`
+                 }`,
+  );
 }
 
 /** Replace mode + criteria of a never-played peer activity, inside the guarded update batch. */
-export function replacePeerStmts(env: Env, activityId: string, settings: PeerSettingsInput, guard: { updatedAt: number; rev: number }) {
+export function replacePeer(db: Database, activityId: string, settings: PeerSettingsInput, guard: Guard) {
   return [
-    env.DB.prepare(
-      `DELETE FROM peer_criteria WHERE activity_id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND updated_at = ? AND rev = ?)`,
-    ).bind(activityId, activityId, guard.updatedAt, guard.rev),
-    peerCriteriaStmt(env, activityId, settings, guard),
-    env.DB.prepare(
-      `UPDATE activities SET settings_json = json_set(COALESCE(settings_json, '{}'), '$.peer_mode', ?) WHERE id = ? AND updated_at = ? AND rev = ?`,
-    ).bind(settings.mode, activityId, guard.updatedAt, guard.rev),
-  ];
+    db.delete(peerCriteria).where(and(eq(peerCriteria.activityId, activityId), guardApplied(db, activityId, guard))),
+    peerCriteriaInsert(db, activityId, settings, guard),
+    db
+      .update(activities)
+      .set({ settingsJson: sql`json_set(COALESCE(${activities.settingsJson}, '{}'), '$.peer_mode', ${settings.mode})` })
+      .where(and(eq(activities.id, activityId), eq(activities.updatedAt, guard.updatedAt), eq(activities.rev, guard.rev))),
+  ] as const;
 }
 
 export async function loadPeerDefinition(env: Env, activityId: string): Promise<PeerConfig> {
@@ -71,23 +93,30 @@ export function peerAsInput(p: PeerConfig): PeerSettingsInput {
   };
 }
 
-/** Copy criteria for course-to-course activity copies (T-CRS-07); `map` is old → new activity id. */
-export async function copyPeerCriteriaStmts(env: Env, map: readonly { o: string; n: string }[]): Promise<D1PreparedStatement[]> {
+/**
+ * Copy criteria for course-to-course activity copies (T-CRS-07); `map` is old → new activity id. Returns the
+ * insert (zero or one) for the caller's all-or-nothing db.batch.
+ */
+export async function copyPeerCriteria(db: Database, map: readonly { o: string; n: string }[]): Promise<BatchItem<'sqlite'>[]> {
   if (map.length === 0) return [];
-  const { results } = await env.DB.prepare(
-    `SELECT id, activity_id FROM peer_criteria WHERE activity_id IN (SELECT value FROM json_each(?)) ORDER BY activity_id, sort, id`,
-  )
-    .bind(JSON.stringify(map.map((m) => m.o)))
-    .all<{ id: string; activity_id: string }>();
+  const results = await db
+    .select({ id: peerCriteria.id, activity_id: peerCriteria.activityId })
+    .from(peerCriteria)
+    .where(
+      inList(
+        peerCriteria.activityId,
+        map.map((m) => m.o),
+      ),
+    )
+    .orderBy(asc(peerCriteria.activityId), asc(peerCriteria.sort), asc(peerCriteria.id));
   if (results.length === 0) return [];
   const newAct = new Map(map.map((m) => [m.o, m.n]));
-  const pairs = results.map((r) => ({ o: r.id, n: uuidv7(), a: newAct.get(r.activity_id) ?? '' }));
+  const pairs = JSON.stringify(results.map((r) => ({ o: r.id, n: uuidv7(), a: newAct.get(r.activity_id) ?? '' })));
   return [
-    env.DB.prepare(
-      `INSERT INTO peer_criteria (id, activity_id, sort, name, max_score, descriptions_json, rating_enabled, comment_enabled)
-       SELECT json_extract(m.value, '$.n'), json_extract(m.value, '$.a'), c.sort, c.name, c.max_score, c.descriptions_json, c.rating_enabled, c.comment_enabled
-         FROM json_each(?1) m JOIN peer_criteria c ON c.id = json_extract(m.value, '$.o')`,
-    ).bind(JSON.stringify(pairs)),
+    db.insert(peerCriteria).select(
+      sql`SELECT json_extract(m.value, '$.n'), json_extract(m.value, '$.a'), c.sort, c.name, c.max_score, c.descriptions_json, c.rating_enabled, c.comment_enabled
+              FROM json_each(${pairs}) m JOIN ${peerCriteria} c ON c.id = json_extract(m.value, '$.o')`,
+    ),
   ];
 }
 
@@ -98,14 +127,27 @@ export async function myPeerGroup(
   runNo: number,
   userId: string,
 ): Promise<{ group_id: string; group_name: string; members: { user_id: string; display_name: string }[] } | null> {
-  const { results } = await env.DB.prepare(
-    `SELECT s.group_id, s.group_name, s.user_id, u.display_name FROM activity_group_snapshots s JOIN users u ON u.id = s.user_id
-      WHERE s.activity_id = ?1 AND s.run_no = ?2
-        AND s.group_id = (SELECT group_id FROM activity_group_snapshots WHERE activity_id = ?1 AND run_no = ?2 AND user_id = ?3)
-      ORDER BY u.display_name, s.user_id`,
-  )
-    .bind(activityId, runNo, userId)
-    .all<{ group_id: string; group_name: string; user_id: string; display_name: string }>();
+  const db = createDb(env.DB);
+  const s = activityGroupSnapshots;
+  const mine = alias(activityGroupSnapshots, 'mine');
+  const results = await db
+    .select({ group_id: s.groupId, group_name: s.groupName, user_id: s.userId, display_name: users.displayName })
+    .from(s)
+    .innerJoin(users, eq(users.id, s.userId))
+    .where(
+      and(
+        eq(s.activityId, activityId),
+        eq(s.runNo, runNo),
+        eq(
+          s.groupId,
+          db
+            .select({ g: mine.groupId })
+            .from(mine)
+            .where(and(eq(mine.activityId, activityId), eq(mine.runNo, runNo), eq(mine.userId, userId))),
+        ),
+      ),
+    )
+    .orderBy(asc(users.displayName), asc(s.userId));
   const first = results[0];
   if (first === undefined) return null;
   return {
@@ -122,17 +164,25 @@ interface PeerRow {
   kind: string;
   status: string;
   run_no: number;
-  anonymous: number;
+  anonymous: boolean;
   settings_json: string | null;
 }
 
 async function peerRow(env: Env, id: string): Promise<PeerRow> {
-  const r = await env.DB.prepare(
-    `SELECT id, course_id, kind, status, run_no, anonymous, settings_json FROM activities WHERE id = ? AND deleted_at IS NULL`,
-  )
-    .bind(id)
-    .first<PeerRow>();
-  if (r === null) throw new AppError('common.errNotFound');
+  const [r] = await createDb(env.DB)
+    .select({
+      id: activities.id,
+      course_id: activities.courseId,
+      kind: activities.kind,
+      status: activities.status,
+      run_no: activities.runNo,
+      anonymous: activities.anonymous,
+      settings_json: activities.settingsJson,
+    })
+    .from(activities)
+    .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
+    .limit(1);
+  if (!r) throw new AppError('common.errNotFound');
   if (r.kind !== 'peer') throw new AppError('peer.errNotPeer');
   return r;
 }
@@ -171,11 +221,12 @@ export async function submitPeerReview(
 
 // ── results (T-PEER-04) ─────────────────────────────────
 async function snapshotGroupsOf(env: Env, activityId: string, runNo: number): Promise<LiveGroup[]> {
-  const { results } = await env.DB.prepare(
-    `SELECT group_id, group_name, user_id FROM activity_group_snapshots WHERE activity_id = ? AND run_no = ? ORDER BY group_id, user_id`,
-  )
-    .bind(activityId, runNo)
-    .all<{ group_id: string; group_name: string; user_id: string }>();
+  const s = activityGroupSnapshots;
+  const results = await createDb(env.DB)
+    .select({ group_id: s.groupId, group_name: s.groupName, user_id: s.userId })
+    .from(s)
+    .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
+    .orderBy(asc(s.groupId), asc(s.userId));
   const groups = new Map<string, LiveGroup>();
   for (const m of results) {
     const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
@@ -204,25 +255,37 @@ export async function peerResults(env: Env, id: string, opts: { hideReviewers: b
     } else console.error(JSON.stringify({ level: 'error', msg: 'live.statusLag', activity_id: id, d1_status: r.status }));
   }
   if (source === 'none' && r.status !== 'draft' && r.status !== 'ready') {
-    const { results } = await env.DB.prepare(
-      `SELECT id, activity_id, run_no, reviewer_id, target_group_id, target_user_id, criterion_id, score, comment, submitted_at, rev
-         FROM peer_reviews WHERE activity_id = ? AND run_no = ? ORDER BY submitted_at, id`,
-    )
-      .bind(id, r.run_no)
-      .all<LivePeerReview>();
-    reviews = results;
+    const pr = peerReviews;
+    reviews = await createDb(env.DB)
+      .select({
+        id: pr.id,
+        activity_id: pr.activityId,
+        run_no: pr.runNo,
+        reviewer_id: pr.reviewerId,
+        target_group_id: pr.targetGroupId,
+        target_user_id: pr.targetUserId,
+        criterion_id: pr.criterionId,
+        score: pr.score,
+        comment: pr.comment,
+        submitted_at: pr.submittedAt,
+        rev: pr.rev,
+      })
+      .from(pr)
+      .where(and(eq(pr.activityId, id), eq(pr.runNo, r.run_no)))
+      .orderBy(asc(pr.submittedAt), asc(pr.id));
     groups = await snapshotGroupsOf(env, id, r.run_no);
     source = 'd1';
   }
-  const anonymous = r.anonymous === 1;
+  const anonymous = r.anonymous;
   const showReviewers = !anonymous && !opts.hideReviewers;
   const ids = new Set<string>(def.mode === 'intra' ? groups.flatMap((g) => g.user_ids) : []);
   if (showReviewers) for (const x of reviews) ids.add(x.reviewer_id);
   const names = new Map<string, string>();
   if (ids.size > 0) {
-    const { results } = await env.DB.prepare(`SELECT id, display_name FROM users WHERE id IN (SELECT value FROM json_each(?))`)
-      .bind(JSON.stringify([...ids]))
-      .all<{ id: string; display_name: string }>();
+    const results = await createDb(env.DB)
+      .select({ id: users.id, display_name: users.displayName })
+      .from(users)
+      .where(inList(users.id, [...ids]));
     for (const u of results) names.set(u.id, u.display_name);
   }
   return computePeerResults({

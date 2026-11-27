@@ -7,6 +7,8 @@
  *  - the whole window (on_time + late) already passed, or the course was deleted or archived (SDD §22.11)
  *    → `cancelled` (missed).
  */
+import { and, asc, eq, isNull, lte } from 'drizzle-orm';
+import { attendanceSessions, courses, createDb } from '../db';
 import type { Env } from '../env';
 import { isAppError } from '../lib/errors';
 import { POLICY } from '../lib/policy';
@@ -34,15 +36,23 @@ interface DueRow {
 
 export async function scheduledAttendanceOpen(env: Env): Promise<ScheduledOpenReport> {
   const t = now();
-  const { results } = await env.DB.prepare(
-    `SELECT s.id, s.course_id, s.scheduled_open_at, s.on_time_min, s.late_min, c.deleted_at AS course_deleted_at,
-            c.archived_at AS course_archived_at
-       FROM attendance_sessions s JOIN courses c ON c.id = s.course_id
-      WHERE s.status = 'scheduled' AND s.scheduled_open_at <= ? AND s.deleted_at IS NULL
-      ORDER BY s.scheduled_open_at LIMIT ?`,
-  )
-    .bind(t, POLICY.CRON_BATCH_LIMIT + 1)
-    .all<DueRow>();
+  const db = createDb(env.DB);
+  const s = attendanceSessions;
+  const results = (await db
+    .select({
+      id: s.id,
+      course_id: s.courseId,
+      scheduled_open_at: s.scheduledOpenAt,
+      on_time_min: s.onTimeMin,
+      late_min: s.lateMin,
+      course_deleted_at: courses.deletedAt,
+      course_archived_at: courses.archivedAt,
+    })
+    .from(s)
+    .innerJoin(courses, eq(courses.id, s.courseId))
+    .where(and(eq(s.status, 'scheduled'), lte(s.scheduledOpenAt, t), isNull(s.deletedAt)))
+    .orderBy(asc(s.scheduledOpenAt))
+    .limit(POLICY.CRON_BATCH_LIMIT + 1)) as DueRow[]; // scheduled_open_at <= t ⇒ non-null
   const batch = results.slice(0, POLICY.CRON_BATCH_LIMIT);
   const report: ScheduledOpenReport = {
     due: batch.length,
@@ -55,11 +65,10 @@ export async function scheduledAttendanceOpen(env: Env): Promise<ScheduledOpenRe
   for (const r of batch) {
     const windowEnd = r.scheduled_open_at + (r.on_time_min + r.late_min) * 60_000;
     if (r.course_deleted_at !== null || r.course_archived_at !== null || t >= windowEnd) {
-      await env.DB.prepare(
-        `UPDATE attendance_sessions SET status = 'cancelled', status_changed_at = ? WHERE id = ? AND status = 'scheduled'`,
-      )
-        .bind(t, r.id)
-        .run();
+      await db
+        .update(s)
+        .set({ status: 'cancelled', statusChangedAt: t })
+        .where(and(eq(s.id, r.id), eq(s.status, 'scheduled')));
       report.missed++;
       console.warn(JSON.stringify({ level: 'warn', msg: 'attendance.schedule_missed', attendance_id: r.id, course_id: r.course_id }));
       continue;
