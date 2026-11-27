@@ -5,6 +5,8 @@
  * the client keeps (stored here only as a hash). Their answers count in that activity's live results,
  * never in course statistics (they are not course members).
  */
+import { and, eq, isNull } from 'drizzle-orm';
+import { activities, createDb, guests, users } from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { randomToken, sha256Hex } from '../../lib/crypto';
@@ -15,6 +17,7 @@ import { verifyTurnstile } from '../../lib/turnstile';
 import { getActivityFor, loadActivity } from '../activities/activities';
 import { activityStats, myResponse, submitAnswer } from '../activities/live';
 import { liveStub, unwrap } from '../live/liveClient';
+import { isUniqueViolation } from '../roster/members';
 
 /** No 0/O, 1/I/L: read aloud and typed from a projector. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -38,7 +41,10 @@ function eligible(a: Awaited<ReturnType<typeof loadActivity>>): boolean {
 export async function setPublic(env: Env, id: string, enabled: boolean): Promise<{ public_enabled: boolean; public_code: string | null }> {
   const a = await loadActivity(env, id);
   if (!enabled) {
-    await env.DB.prepare(`UPDATE activities SET public_enabled = 0, public_code = NULL, updated_at = ? WHERE id = ?`).bind(now(), id).run();
+    await createDb(env.DB)
+      .update(activities)
+      .set({ publicEnabled: false, publicCode: null, updatedAt: now() })
+      .where(eq(activities.id, id));
     // Guests still connected stop hearing about it (their next read already fails).
     unwrap(await liveStub(env, a.row.course_id).kickGuests({ activityId: id }));
     return { public_enabled: false, public_code: null };
@@ -49,12 +55,13 @@ export async function setPublic(env: Env, id: string, enabled: boolean): Promise
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     try {
-      await env.DB.prepare(`UPDATE activities SET public_enabled = 1, public_code = ?, updated_at = ? WHERE id = ?`)
-        .bind(code, now(), id)
-        .run();
+      await createDb(env.DB)
+        .update(activities)
+        .set({ publicEnabled: true, publicCode: code, updatedAt: now() })
+        .where(eq(activities.id, id));
       return { public_enabled: true, public_code: code };
     } catch (e) {
-      if (!String(e).includes('UNIQUE')) throw e;
+      if (!isUniqueViolation(e)) throw e;
     }
   }
   throw new AppError('common.errInternal');
@@ -67,19 +74,22 @@ export interface Guest {
 }
 
 async function guestByToken(env: Env, token: string): Promise<Guest | null> {
-  const row = await env.DB.prepare(
-    `SELECT g.id, g.activity_id, u.display_name FROM guests g JOIN users u ON u.id = g.id WHERE g.token_hash = ?`,
-  )
-    .bind(await sha256Hex(token))
-    .first<{ id: string; activity_id: string; display_name: string }>();
-  return row === null ? null : { id: row.id, activityId: row.activity_id, displayName: row.display_name };
+  const [row] = await createDb(env.DB)
+    .select({ id: guests.id, activity_id: guests.activityId, display_name: users.displayName })
+    .from(guests)
+    .innerJoin(users, eq(users.id, guests.id))
+    .where(eq(guests.tokenHash, await sha256Hex(token)))
+    .limit(1);
+  return !row ? null : { id: row.id, activityId: row.activity_id, displayName: row.display_name };
 }
 
 async function publicActivityByCode(env: Env, code: string): Promise<string> {
-  const row = await env.DB.prepare(`SELECT id FROM activities WHERE public_code = ? AND public_enabled = 1 AND deleted_at IS NULL`)
-    .bind(code)
-    .first<{ id: string }>();
-  if (row === null) throw new AppError('public.errCodeInvalid');
+  const [row] = await createDb(env.DB)
+    .select({ id: activities.id })
+    .from(activities)
+    .where(and(eq(activities.publicCode, code), eq(activities.publicEnabled, true), isNull(activities.deletedAt)))
+    .limit(1);
+  if (!row) throw new AppError('public.errCodeInvalid');
   return row.id;
 }
 
@@ -103,16 +113,13 @@ export async function joinPublic(
   const token = randomToken();
   const name = input.nickname !== undefined && input.nickname !== '' ? input.nickname : '訪客';
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO users (id, email, display_name, role, is_active, created_at, updated_at) VALUES (?, ?, ?, 'student', 1, ?, ?)`,
-    ).bind(id, `guest-${id}@guest.invalid`, name, t, t),
-    env.DB.prepare(`INSERT INTO guests (id, activity_id, token_hash, created_at) VALUES (?, ?, ?, ?)`).bind(
-      id,
-      activityId,
-      await sha256Hex(token),
-      t,
-    ),
+  const tokenHash = await sha256Hex(token);
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .insert(users)
+      .values({ id, email: `guest-${id}@guest.invalid`, displayName: name, role: 'student', isActive: true, createdAt: t, updatedAt: t }),
+    db.insert(guests).values({ id, activityId, tokenHash, createdAt: t }),
   ]);
   return { activity_id: activityId, guest_token: token, display_name: name };
 }
@@ -121,24 +128,32 @@ export async function joinPublic(
 export async function requireGuest(env: Env, activityId: string, token: string | undefined): Promise<Guest> {
   const g = token === undefined || token === '' ? null : await guestByToken(env, token);
   if (g === null || g.activityId !== activityId) throw new AppError('public.errGuestInvalid');
-  const row = await env.DB.prepare(`SELECT public_enabled FROM activities WHERE id = ? AND deleted_at IS NULL`)
-    .bind(activityId)
-    .first<{ public_enabled: number }>();
-  if (row?.public_enabled !== 1) throw new AppError('public.errCodeInvalid');
+  const [row] = await createDb(env.DB)
+    .select({ public_enabled: activities.publicEnabled })
+    .from(activities)
+    .where(and(eq(activities.id, activityId), isNull(activities.deletedAt)))
+    .limit(1);
+  if (row?.public_enabled !== true) throw new AppError('public.errCodeInvalid');
   return g;
 }
 
 /** The guest [guestId] of [activityId] (ticketed WebSocket upgrade), with its course; the activity must still be public. */
 export async function requireGuestById(env: Env, activityId: string, guestId: string): Promise<Guest & { courseId: string }> {
-  const row = await env.DB.prepare(
-    `SELECT g.id, g.activity_id, u.display_name, a.course_id, a.public_enabled
-       FROM guests g JOIN users u ON u.id = g.id JOIN activities a ON a.id = g.activity_id AND a.deleted_at IS NULL
-      WHERE g.id = ? AND g.activity_id = ?`,
-  )
-    .bind(guestId, activityId)
-    .first<{ id: string; activity_id: string; display_name: string; course_id: string; public_enabled: number }>();
-  if (row === null) throw new AppError('public.errGuestInvalid');
-  if (row.public_enabled !== 1) throw new AppError('public.errCodeInvalid');
+  const [row] = await createDb(env.DB)
+    .select({
+      id: guests.id,
+      activity_id: guests.activityId,
+      display_name: users.displayName,
+      course_id: activities.courseId,
+      public_enabled: activities.publicEnabled,
+    })
+    .from(guests)
+    .innerJoin(users, eq(users.id, guests.id))
+    .innerJoin(activities, and(eq(activities.id, guests.activityId), isNull(activities.deletedAt)))
+    .where(and(eq(guests.id, guestId), eq(guests.activityId, activityId)))
+    .limit(1);
+  if (!row) throw new AppError('public.errGuestInvalid');
+  if (!row.public_enabled) throw new AppError('public.errCodeInvalid');
   return { id: row.id, activityId: row.activity_id, displayName: row.display_name, courseId: row.course_id };
 }
 

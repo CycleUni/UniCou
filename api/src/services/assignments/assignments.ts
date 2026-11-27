@@ -3,12 +3,16 @@
  * due_at passes (no cron needed); uploads after that are 403 hw.errPastDue. Resubmitting replaces the
  * previous file (version + 1); the replaced file becomes `orphaned` and the cleanup cron deletes it.
  */
+import { and, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import { assignments, assignmentSubmissions, attachments, courseMembers, createDb, type Database, files, users } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { inList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 
 export interface AssignmentRow {
   id: string;
@@ -23,41 +27,90 @@ export interface AssignmentRow {
   updated_at: number;
 }
 
+/** `SELECT *` as AssignmentRow (snake_case keys). */
+const assignmentCols = {
+  id: assignments.id,
+  course_id: assignments.courseId,
+  title: assignments.title,
+  body: assignments.body,
+  due_at: assignments.dueAt,
+  status: assignments.status,
+  rev: assignments.rev,
+  created_by: assignments.createdBy,
+  created_at: assignments.createdAt,
+  updated_at: assignments.updatedAt,
+};
+
 export function effectiveStatus(a: Pick<AssignmentRow, 'status' | 'due_at'>, at: number): AssignmentRow['status'] {
   return a.status === 'published' && a.due_at !== null && a.due_at <= at ? 'closed' : a.status;
 }
 
-/**
- * GET /me/home (SDD §22.10) — the student's to-do: published assignments still taking uploads (the
- * effectiveStatus rule above in SQL) without their submission; soonest due first, no due date last.
- */
-export function studentTodoStmt(env: Env, courseIds: readonly string[], userId: string, at: number, limit: number): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT a.id, a.course_id, a.title, a.due_at FROM assignments a
-      WHERE a.course_id IN (SELECT value FROM json_each(?1)) AND a.deleted_at IS NULL
-        AND a.status = 'published' AND (a.due_at IS NULL OR a.due_at > ?3)
-        AND NOT EXISTS (SELECT 1 FROM assignment_submissions s WHERE s.assignment_id = a.id AND s.user_id = ?2)
-      ORDER BY COALESCE(a.due_at, 9e15), a.created_at, a.id LIMIT ?4`,
-  ).bind(JSON.stringify(courseIds), userId, at, limit);
+/** Student to-do list across courses, for db.batch (same filter, order and limit). */
+export function studentTodo(db: Database, courseIds: readonly string[], userId: string, at: number, limit: number) {
+  const a = assignments;
+  const s = assignmentSubmissions;
+  return db
+    .select({ id: a.id, course_id: a.courseId, title: a.title, due_at: a.dueAt })
+    .from(a)
+    .where(
+      and(
+        inList(a.courseId, courseIds),
+        isNull(a.deletedAt),
+        eq(a.status, 'published'),
+        or(isNull(a.dueAt), gt(a.dueAt, at)),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(s)
+            .where(and(eq(s.assignmentId, a.id), eq(s.userId, userId))),
+        ),
+      ),
+    )
+    .orderBy(sql`COALESCE(${a.dueAt}, 9e15)`, a.createdAt, a.id)
+    .limit(limit);
 }
 
-/**
- * GET /me/home — staff to-do: non-draft assignments with at least one submission, still open or due
- * within `since`; counts use the active roster (as listSubmissions does). Due first, then no due date.
- */
-export function staffTodoStmt(env: Env, courseIds: readonly string[], since: number, limit: number): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT a.id, a.course_id, a.title, a.due_at,
-            (SELECT COUNT(*) FROM assignment_submissions s JOIN course_members cm
-                ON cm.course_id = a.course_id AND cm.user_id = s.user_id AND cm.course_role = 'student' AND cm.status = 'active'
-              WHERE s.assignment_id = a.id) AS submitted_count,
-            (SELECT COUNT(*) FROM course_members cm WHERE cm.course_id = a.course_id AND cm.course_role = 'student' AND cm.status = 'active') AS roster_count
-       FROM assignments a
-      WHERE a.course_id IN (SELECT value FROM json_each(?1)) AND a.deleted_at IS NULL AND a.status <> 'draft'
-        AND (a.due_at IS NULL OR a.due_at > ?2)
-        AND EXISTS (SELECT 1 FROM assignment_submissions s WHERE s.assignment_id = a.id)
-      ORDER BY COALESCE(a.due_at, 9e15), a.created_at DESC, a.id LIMIT ?3`,
-  ).bind(JSON.stringify(courseIds), since, limit);
+/** Staff review list across courses, for db.batch (same filter, counts, order and limit). */
+export function staffTodo(db: Database, courseIds: readonly string[], since: number, limit: number) {
+  const a = assignments;
+  const s = assignmentSubmissions;
+  const cm = courseMembers;
+  const activeStudent = and(eq(cm.courseId, outer(a.courseId)), eq(cm.courseRole, 'student'), eq(cm.status, 'active'));
+  const submitted = db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(s)
+    .innerJoin(cm, and(activeStudent, eq(cm.userId, s.userId)))
+    .where(eq(s.assignmentId, outer(a.id)));
+  const roster = db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(cm)
+    .where(activeStudent);
+  return db
+    .select({
+      id: a.id,
+      course_id: a.courseId,
+      title: a.title,
+      due_at: a.dueAt,
+      submitted_count: sql<number>`${submitted}`.as('submitted_count'),
+      roster_count: sql<number>`${roster}`.as('roster_count'),
+    })
+    .from(a)
+    .where(
+      and(
+        inList(a.courseId, courseIds),
+        isNull(a.deletedAt),
+        ne(a.status, 'draft'),
+        or(isNull(a.dueAt), gt(a.dueAt, since)),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(s)
+            .where(eq(s.assignmentId, a.id)),
+        ),
+      ),
+    )
+    .orderBy(sql`COALESCE(${a.dueAt}, 9e15)`, desc(a.createdAt), a.id)
+    .limit(limit);
 }
 
 async function attachmentsOf(
@@ -66,12 +119,12 @@ async function attachmentsOf(
 ): Promise<Map<string, { file_id: string; name: string | null; content_type: string }[]>> {
   const out = new Map<string, { file_id: string; name: string | null; content_type: string }[]>();
   if (ids.length === 0) return out;
-  const { results } = await env.DB.prepare(
-    `SELECT a.owner_id, f.id AS file_id, f.original_name AS name, f.content_type FROM attachments a JOIN files f ON f.id = a.file_id
-      WHERE a.owner_type = 'assignment' AND a.owner_id IN (SELECT value FROM json_each(?)) ORDER BY a.sort`,
-  )
-    .bind(JSON.stringify(ids))
-    .all<{ owner_id: string; file_id: string; name: string | null; content_type: string }>();
+  const results = await createDb(env.DB)
+    .select({ owner_id: attachments.ownerId, file_id: files.id, name: files.originalName, content_type: files.contentType })
+    .from(attachments)
+    .innerJoin(files, eq(files.id, attachments.fileId))
+    .where(and(eq(attachments.ownerType, 'assignment'), inList(attachments.ownerId, ids)))
+    .orderBy(attachments.sort);
   for (const r of results)
     out.set(r.owner_id, [...(out.get(r.owner_id) ?? []), { file_id: r.file_id, name: r.name, content_type: r.content_type }]);
   return out;
@@ -97,42 +150,50 @@ function toJson(
 }
 
 async function mustGet(env: Env, id: string): Promise<AssignmentRow> {
-  const a = await env.DB.prepare(`SELECT * FROM assignments WHERE id = ? AND deleted_at IS NULL`).bind(id).first<AssignmentRow>();
-  if (a === null) throw new AppError('common.errNotFound');
+  const [a] = await createDb(env.DB)
+    .select(assignmentCols)
+    .from(assignments)
+    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
+    .limit(1);
+  if (!a) throw new AppError('common.errNotFound');
   return a;
 }
 
 export async function assignmentCourseId(env: Env, id: string): Promise<string | null> {
-  return (
-    (await env.DB.prepare(`SELECT course_id FROM assignments WHERE id = ? AND deleted_at IS NULL`).bind(id).first<{ course_id: string }>())
-      ?.course_id ?? null
-  );
+  const [r] = await createDb(env.DB)
+    .select({ course_id: assignments.courseId })
+    .from(assignments)
+    .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
+    .limit(1);
+  return r?.course_id ?? null;
 }
 
 /** Brief attachments must be committed `assignment_brief` files of the same course. */
 async function attachmentStmts(
-  env: Env,
+  db: Database,
   courseId: string,
   assignmentId: string,
   fileIds: string[] | undefined,
-): Promise<D1PreparedStatement[]> {
+): Promise<BatchItem<'sqlite'>[]> {
   if (fileIds === undefined) return [];
   const unique = [...new Set(fileIds)];
   if (unique.length > 0) {
-    const ok = await env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM files WHERE id IN (SELECT value FROM json_each(?)) AND course_id = ? AND purpose = 'assignment_brief' AND status = 'committed'`,
-    )
-      .bind(JSON.stringify(unique), courseId)
-      .first<{ n: number }>();
+    const [ok] = await db
+      .select({ n: sql<number>`COUNT(*)` })
+      .from(files)
+      .where(
+        and(inList(files.id, unique), eq(files.courseId, courseId), eq(files.purpose, 'assignment_brief'), eq(files.status, 'committed')),
+      );
     if ((ok?.n ?? 0) !== unique.length) throw new AppError('hw.errFileInvalid');
   }
   return [
-    env.DB.prepare(`DELETE FROM attachments WHERE owner_type = 'assignment' AND owner_id = ?`).bind(assignmentId),
+    db.delete(attachments).where(and(eq(attachments.ownerType, 'assignment'), eq(attachments.ownerId, assignmentId))),
     ...(unique.length > 0
       ? [
-          env.DB.prepare(
-            `INSERT INTO attachments (owner_type, owner_id, file_id, sort) SELECT 'assignment', ?1, value, CAST(key AS INTEGER) FROM json_each(?2)`,
-          ).bind(assignmentId, JSON.stringify(unique)),
+          // insert().select(sql) lists every column in table order: owner_type, owner_id, file_id, sort.
+          db
+            .insert(attachments)
+            .select(sql`SELECT 'assignment', ${assignmentId}, value, CAST(key AS INTEGER) FROM json_each(${JSON.stringify(unique)})`),
         ]
       : []),
   ];
@@ -154,12 +215,21 @@ export async function createAssignment(
 ) {
   const id = uuidv7();
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO assignments (id, course_id, title, body, due_at, status, created_by, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, courseId, input.title, input.body, input.due_at ?? null, input.status, actorId, t, t),
-    ...(await attachmentStmts(env, courseId, id, input.attachment_ids)),
-    auditStmt(env, { actorId, courseId, action: 'assignment.create', targetType: 'assignment', targetId: id, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db.insert(assignments).values({
+      id,
+      courseId,
+      title: input.title,
+      body: input.body,
+      dueAt: input.due_at ?? null,
+      status: input.status,
+      createdBy: actorId,
+      createdAt: t,
+      updatedAt: t,
+    }),
+    ...(await attachmentStmts(db, courseId, id, input.attachment_ids)),
+    auditInsert(db, { actorId, courseId, action: 'assignment.create', targetType: 'assignment', targetId: id, ...meta }),
   ]);
   const a = await mustGet(env, id);
   return toJson(a, t, (await attachmentsOf(env, [id])).get(id) ?? [], true);
@@ -179,59 +249,69 @@ export async function updateAssignment(
 ) {
   const a = await mustGet(env, id);
   const t = now();
-  const res = await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE assignments SET title = COALESCE(?, title), body = COALESCE(?, body), due_at = CASE WHEN ? THEN ? ELSE due_at END,
-              status = COALESCE(?, status), rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ? AND deleted_at IS NULL`,
-    ).bind(
-      input.title ?? null,
-      input.body ?? null,
-      input.due_at !== undefined ? 1 : 0,
-      input.due_at ?? null,
-      input.status ?? null,
-      t,
-      id,
-      input.rev,
-    ),
-    ...(await attachmentStmts(env, a.course_id, id, input.attachment_ids)).map((s) => s),
-  ]);
-  if ((res[0]?.meta.changes ?? 0) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
+  const db = createDb(env.DB);
+  // Undefined fields are left out of SET (= keep); due_at: null clears it.
+  const update = db
+    .update(assignments)
+    .set({
+      title: input.title,
+      body: input.body,
+      dueAt: input.due_at,
+      status: input.status,
+      rev: sql`${assignments.rev} + 1`,
+      updatedAt: t,
+    })
+    .where(and(eq(assignments.id, id), eq(assignments.rev, input.rev), isNull(assignments.deletedAt)));
+  const [res] = await db.batch([update, ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids))]);
+  if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
   const fresh = await mustGet(env, id);
   return toJson(fresh, t, (await attachmentsOf(env, [id])).get(id) ?? [], true);
 }
 
 export async function deleteAssignment(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const a = await mustGet(env, id);
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE assignments SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(now(), now(), id),
-    auditStmt(env, { actorId, courseId: a.course_id, action: 'assignment.delete', targetType: 'assignment', targetId: id, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .update(assignments)
+      .set({ deletedAt: now(), updatedAt: now() })
+      .where(and(eq(assignments.id, id), isNull(assignments.deletedAt))),
+    auditInsert(db, { actorId, courseId: a.course_id, action: 'assignment.delete', targetType: 'assignment', targetId: id, ...meta }),
   ]);
 }
 
 export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
   const a = await mustGet(env, id);
-  const key = 'COALESCE(cm.seat_no, 1000000000)';
-  const { results } = await env.DB.prepare(
-    `SELECT cm.user_id AS id, cm.user_id, u.display_name, cm.student_no, cm.seat_no, s.file_id, s.submitted_at, s.version, f.original_name AS file_name, f.size_bytes
-       FROM course_members cm JOIN users u ON u.id = cm.user_id
-       LEFT JOIN assignment_submissions s ON s.assignment_id = ?2 AND s.user_id = cm.user_id
-       LEFT JOIN files f ON f.id = s.file_id
-      WHERE cm.course_id = ?1 AND cm.course_role = 'student' AND cm.status = 'active' ${q.cursor ? `AND (${key} > ?4 OR (${key} = ?4 AND cm.user_id > ?5))` : ''}
-      ORDER BY ${key}, cm.user_id LIMIT ?3`,
-  )
-    .bind(a.course_id, id, q.limit + 1, ...(q.cursor ? [q.cursor.k, q.cursor.id] : []))
-    .all<{
-      id: string;
-      user_id: string;
-      display_name: string;
-      student_no: string | null;
-      seat_no: number | null;
-      file_id: string | null;
-      submitted_at: number | null;
-      version: number | null;
-      file_name: string | null;
-      size_bytes: number | null;
-    }>();
+  const cm = courseMembers;
+  const s = assignmentSubmissions;
+  const key = sql`COALESCE(${cm.seatNo}, 1000000000)`;
+  const results = await createDb(env.DB)
+    .select({
+      id: sql<string>`${cm.userId}`.as('id'),
+      user_id: cm.userId,
+      display_name: users.displayName,
+      student_no: cm.studentNo,
+      seat_no: cm.seatNo,
+      file_id: s.fileId,
+      submitted_at: s.submittedAt,
+      version: s.version,
+      file_name: files.originalName,
+      size_bytes: files.sizeBytes,
+    })
+    .from(cm)
+    .innerJoin(users, eq(users.id, cm.userId))
+    .leftJoin(s, and(eq(s.assignmentId, id), eq(s.userId, cm.userId)))
+    .leftJoin(files, eq(files.id, s.fileId))
+    .where(
+      and(
+        eq(cm.courseId, a.course_id),
+        eq(cm.courseRole, 'student'),
+        eq(cm.status, 'active'),
+        q.cursor ? or(sql`${key} > ${q.cursor.k}`, and(sql`${key} = ${q.cursor.k}`, gt(cm.userId, q.cursor.id))) : undefined,
+      ),
+    )
+    .orderBy(key, cm.userId)
+    .limit(q.limit + 1);
   return toPage(
     results,
     q.limit,
@@ -256,17 +336,26 @@ export async function listAssignments(
   viewer: { staff: boolean; userId: string },
 ): Promise<Page<ReturnType<typeof toJson>>> {
   const t = now();
-  const { results } = await env.DB.prepare(
-    `SELECT a.*, s.file_id AS my_file_id, s.submitted_at AS my_submitted_at, s.version AS my_version, f.original_name AS my_file_name
-       FROM assignments a LEFT JOIN assignment_submissions s ON s.assignment_id = a.id AND s.user_id = ?2
-       LEFT JOIN files f ON f.id = s.file_id
-      WHERE a.course_id = ?1 AND a.deleted_at IS NULL ${viewer.staff ? '' : "AND a.status IN ('published', 'closed')"}
-      ORDER BY COALESCE(a.due_at, 9e15), a.created_at DESC, a.id`,
-  )
-    .bind(courseId, viewer.userId)
-    .all<
-      AssignmentRow & { my_file_id: string | null; my_submitted_at: number | null; my_version: number | null; my_file_name: string | null }
-    >();
+  const s = assignmentSubmissions;
+  const results = await createDb(env.DB)
+    .select({
+      ...assignmentCols,
+      my_file_id: s.fileId,
+      my_submitted_at: s.submittedAt,
+      my_version: s.version,
+      my_file_name: files.originalName,
+    })
+    .from(assignments)
+    .leftJoin(s, and(eq(s.assignmentId, assignments.id), eq(s.userId, viewer.userId)))
+    .leftJoin(files, eq(files.id, s.fileId))
+    .where(
+      and(
+        eq(assignments.courseId, courseId),
+        isNull(assignments.deletedAt),
+        viewer.staff ? undefined : inArray(assignments.status, ['published', 'closed']),
+      ),
+    )
+    .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, desc(assignments.createdAt), assignments.id);
   const att = await attachmentsOf(
     env,
     results.map((r) => r.id),
@@ -293,11 +382,14 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   const t = now();
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
-  const file = await env.DB.prepare(`SELECT owner_id, course_id, purpose, status FROM files WHERE id = ?`)
-    .bind(fileId)
-    .first<{ owner_id: string; course_id: string | null; purpose: string; status: string }>();
+  const db = createDb(env.DB);
+  const [file] = await db
+    .select({ owner_id: files.ownerId, course_id: files.courseId, purpose: files.purpose, status: files.status })
+    .from(files)
+    .where(eq(files.id, fileId))
+    .limit(1);
   if (
-    file === null ||
+    !file ||
     file.owner_id !== userId ||
     file.course_id !== a.course_id ||
     file.purpose !== 'assignment_submission' ||
@@ -305,17 +397,30 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   ) {
     throw new AppError('hw.errFileInvalid');
   }
-  const prev = await env.DB.prepare(`SELECT file_id, version FROM assignment_submissions WHERE assignment_id = ? AND user_id = ?`)
-    .bind(id, userId)
-    .first<{ file_id: string; version: number }>();
+  const s = assignmentSubmissions;
+  const [prev] = await db
+    .select({ file_id: s.fileId, version: s.version })
+    .from(s)
+    .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
+    .limit(1);
   if (prev?.file_id === fileId) return { file_id: fileId, version: prev.version, replaced: false };
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at, version) VALUES (?, ?, ?, ?, 1)
-       ON CONFLICT (assignment_id, user_id) DO UPDATE SET file_id = excluded.file_id, submitted_at = excluded.submitted_at, version = assignment_submissions.version + 1`,
-    ).bind(id, userId, fileId, t),
-    ...(prev ? [env.DB.prepare(`UPDATE files SET status = 'orphaned' WHERE id = ? AND status = 'committed'`).bind(prev.file_id)] : []),
-    auditStmt(env, {
+  await db.batch([
+    db
+      .insert(s)
+      .values({ assignmentId: id, userId, fileId, submittedAt: t, version: 1 })
+      .onConflictDoUpdate({
+        target: [s.assignmentId, s.userId],
+        set: { fileId: sql`excluded.file_id`, submittedAt: sql`excluded.submitted_at`, version: sql`${s.version} + 1` },
+      }),
+    ...(prev
+      ? [
+          db
+            .update(files)
+            .set({ status: 'orphaned' })
+            .where(and(eq(files.id, prev.file_id), eq(files.status, 'committed'))),
+        ]
+      : []),
+    auditInsert(db, {
       actorId: userId,
       courseId: a.course_id,
       action: 'assignment.submit',
@@ -325,5 +430,5 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
       ...meta,
     }),
   ]);
-  return { file_id: fileId, version: (prev?.version ?? 0) + 1, replaced: prev !== null };
+  return { file_id: fileId, version: (prev?.version ?? 0) + 1, replaced: prev !== undefined };
 }

@@ -1,8 +1,9 @@
 /**
- * Audit trail (SDD §7 #21). auditStmt() returns a prepared statement so it can join the business
+ * Audit trail (SDD §7 #21). auditInsert() returns a drizzle insert so it can join the business
  * write's db.batch (same transaction). Never put passwords, tokens, coordinates or e-mail addresses
  * in `details`.
  */
+import { auditEvents, createDb, type Database } from '../../db';
 import type { Env } from '../../env';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
@@ -18,25 +19,23 @@ export interface AuditEntry {
   ua?: string;
 }
 
-export function auditStmt(env: Env, e: AuditEntry): D1PreparedStatement {
-  return env.DB.prepare(
-    `INSERT INTO audit_events (id, actor_id, course_id, action, target_type, target_id, details_json, ip, ua, created_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-  ).bind(
-    uuidv7(),
-    e.actorId,
-    e.courseId ?? null,
-    e.action,
-    e.targetType ?? null,
-    e.targetId ?? null,
-    e.details ? JSON.stringify(e.details) : null,
-    e.ip ?? null,
-    e.ua?.slice(0, 200) ?? null,
-    now(),
-  );
+export function auditInsert(db: Database, e: AuditEntry) {
+  return db.insert(auditEvents).values({
+    id: uuidv7(),
+    actorId: e.actorId,
+    courseId: e.courseId ?? null,
+    action: e.action,
+    targetType: e.targetType ?? null,
+    targetId: e.targetId ?? null,
+    detailsJson: e.details ? JSON.stringify(e.details) : null,
+    ip: e.ip ?? null,
+    ua: e.ua?.slice(0, 200) ?? null,
+    createdAt: now(),
+  });
 }
 
 export async function audit(env: Env, e: AuditEntry): Promise<void> {
-  await auditStmt(env, e).run();
+  await auditInsert(createDb(env.DB), e);
 }
 
 /** Request metadata for audit rows. */

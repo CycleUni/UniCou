@@ -3,11 +3,14 @@
  * Reopening a closed run hydrates D1 rows back into the DO with their ids and revs, so unchanged
  * answers flush as no-ops and keep their manual grades; changed answers carry a higher rev and clear them.
  */
+import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
+import { activities, activityGroupSnapshots, courses, responses, submissions, type Database } from '../../../db';
+import { inList } from '../../../lib/sql';
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
-import type { FlushRow, UnitAdapter } from './adapter';
+import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
 import type { ExamSettings } from '../policies/exam';
-import { examScoresStmt } from './examScores';
+import { examScores } from './examScores';
 
 /** One snapshotted default group (D-14): who may answer for `g:<id>`. */
 export interface LiveGroup {
@@ -51,7 +54,7 @@ export interface ActivityConfig {
 }
 
 export function activityOpenStmts(
-  db: D1Database,
+  db: Database,
   f: {
     id: string;
     runNo: number;
@@ -67,162 +70,229 @@ export function activityOpenStmts(
     /** Group snapshot to persist on a first play of this run (D-14); a re-open keeps the stored one. */
     groups?: readonly LiveGroup[] | undefined;
   },
-): D1PreparedStatement[] {
+): Stmt[] {
   const snapshot = (f.groups ?? []).flatMap((g) => g.user_ids.map((u) => ({ g: g.id, n: g.name, u })));
+  /** The open below applied (same transaction, so later statements can depend on it). */
+  const openedNow = exists(
+    db
+      .select({ one: sql`1` })
+      .from(activities)
+      .where(and(eq(activities.id, f.id), eq(activities.status, 'open'), eq(activities.statusChangedAt, f.t))),
+  );
   return [
     db
-      .prepare(
-        `UPDATE activities SET status = 'open', opened_at = ?1, ends_at = ?2, hard_close_at = ?3, closed_at = NULL, flushed_at = NULL, close_reason = NULL,
-                response_count = NULL, submission_count = NULL, class_session_id = COALESCE(?4, class_session_id), folder_id = COALESCE(folder_id, ?5),
-                allow_revise = ?6, duration_sec = ?7, status_changed_at = ?1, updated_at = ?1
-          WHERE id = ?8 AND run_no = ?9 AND deleted_at IS NULL AND status IN (${f.reopen ? "'closed'" : "'ready'"})`,
-      )
-      .bind(f.t, f.endsAt, f.hardCloseAt, f.classSessionId, f.folderId, Number(f.allowRevise), f.durationSec, f.id, f.runNo),
+      .update(activities)
+      .set({
+        status: 'open',
+        openedAt: f.t,
+        endsAt: f.endsAt,
+        hardCloseAt: f.hardCloseAt,
+        closedAt: null,
+        flushedAt: null,
+        closeReason: null,
+        responseCount: null,
+        submissionCount: null,
+        classSessionId: sql`COALESCE(${f.classSessionId}, ${activities.classSessionId})`,
+        folderId: sql`COALESCE(${activities.folderId}, ${f.folderId})`,
+        allowRevise: f.allowRevise,
+        durationSec: f.durationSec,
+        statusChangedAt: f.t,
+        updatedAt: f.t,
+      })
+      .where(
+        and(
+          eq(activities.id, f.id),
+          eq(activities.runNo, f.runNo),
+          isNull(activities.deletedAt),
+          eq(activities.status, f.reopen ? 'closed' : 'ready'),
+        ),
+      ),
     // D-14: the group snapshot lands in the same transaction as the open, and only if the open applied.
     ...(!f.reopen && snapshot.length > 0
       ? [
           db
-            .prepare(
-              `INSERT OR IGNORE INTO activity_group_snapshots (activity_id, run_no, group_id, group_name, user_id)
-               SELECT ?1, ?2, json_extract(j.value, '$.g'), json_extract(j.value, '$.n'), json_extract(j.value, '$.u') FROM json_each(?3) AS j
-                WHERE EXISTS (SELECT 1 FROM activities WHERE id = ?1 AND run_no = ?2 AND status = 'open' AND status_changed_at = ?4)`,
+            .insert(activityGroupSnapshots)
+            .select(
+              sql`SELECT ${f.id}, ${f.runNo}, json_extract(j.value, '$.g'), json_extract(j.value, '$.n'), json_extract(j.value, '$.u')
+                    FROM json_each(${JSON.stringify(snapshot)}) AS j
+                   WHERE EXISTS (SELECT 1 FROM ${activities} WHERE ${activities.id} = ${f.id} AND ${activities.runNo} = ${f.runNo}
+                                    AND ${activities.status} = 'open' AND ${activities.statusChangedAt} = ${f.t})`,
             )
-            .bind(f.id, f.runNo, JSON.stringify(snapshot), f.t),
+            .onConflictDoNothing(),
         ]
       : []),
     // Re-opening changes what the course statistics may include (SDD §10.3.7).
     ...(f.reopen
       ? [
           db
-            .prepare(
-              `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND status = 'open' AND status_changed_at = ?)`,
-            )
-            .bind(f.courseId, f.id, f.t),
+            .update(courses)
+            .set({ statsRev: sql`${courses.statsRev} + 1` })
+            .where(and(eq(courses.id, f.courseId), openedNow)),
         ]
       : []),
   ];
 }
 
+type ActStatus = typeof activities.$inferSelect.status;
+type ActCloseReason = typeof activities.$inferSelect.closeReason;
+
 export function statusStmt(
-  db: D1Database,
+  db: Database,
   id: string,
   target: string,
   allowedFrom: string[],
   fields: Record<string, unknown>,
   now: number,
-): D1PreparedStatement {
-  const extra = Object.keys(fields).filter((k) => ['close_reason', 'closed_at'].includes(k));
+): RunStmt {
+  const has = (k: string) => Object.keys(fields).includes(k);
   return db
-    .prepare(
-      `UPDATE activities SET status = ?, status_changed_at = ?${extra.map((k) => `, ${k} = ?`).join('')} WHERE id = ? AND status IN (SELECT value FROM json_each(?))`,
-    )
-    .bind(target, now, ...extra.map((k) => fields[k] ?? null), id, JSON.stringify(allowedFrom));
+    .update(activities)
+    .set({
+      status: target as ActStatus,
+      statusChangedAt: now,
+      ...(has('close_reason') ? { closeReason: (fields.close_reason ?? null) as ActCloseReason } : {}),
+      ...(has('closed_at') ? { closedAt: (fields.closed_at ?? null) as number | null } : {}),
+    })
+    .where(and(eq(activities.id, id), inList(activities.status, allowedFrom)));
 }
 
-export async function d1Status(db: D1Database, id: string): Promise<{ status: string; flushed_at: number | null } | null> {
-  return db.prepare(`SELECT status, flushed_at FROM activities WHERE id = ?`).bind(id).first();
+export async function d1Status(db: Database, id: string): Promise<{ status: string; flushed_at: number | null } | null> {
+  const [row] = await db
+    .select({ status: activities.status, flushed_at: activities.flushedAt })
+    .from(activities)
+    .where(eq(activities.id, id))
+    .limit(1);
+  return row ?? null;
 }
 
-function submissionsStmt(db: D1Database, unit: UnitRow, rows: readonly SubmissionRow[]): D1PreparedStatement {
+// insert().select(sql) lists every column in table order. `WHERE true` keeps SQLite from reading ON CONFLICT as a join.
+function submissionsStmt(db: Database, unit: UnitRow, rows: readonly SubmissionRow[]): Stmt {
+  const json = JSON.stringify(
+    rows.map((r) => ({
+      id: r.id,
+      rk: r.respondent_key,
+      uid: r.user_id,
+      gid: r.group_id,
+      st: r.status,
+      start: r.started_at,
+      at: r.submitted_at,
+      rev: r.rev,
+      seed: r.order_seed ?? null,
+    })),
+  );
+  // Columns: id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at,
+  // auto_score, manual_score, total_score (NULL on insert, as before), order_seed, rev.
   return db
-    .prepare(
-      `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at, rev, order_seed)
-       SELECT json_extract(j.value, '$.id'), ?1, ?2, json_extract(j.value, '$.rk'), json_extract(j.value, '$.uid'), json_extract(j.value, '$.gid'),
-              json_extract(j.value, '$.st'), json_extract(j.value, '$.start'), json_extract(j.value, '$.at'), json_extract(j.value, '$.rev'),
-              json_extract(j.value, '$.seed')
-         FROM json_each(?3) AS j WHERE true
-       ON CONFLICT (activity_id, run_no, respondent_key) DO UPDATE SET
-         user_id = excluded.user_id, group_id = excluded.group_id, status = excluded.status, submitted_at = excluded.submitted_at, rev = excluded.rev,
-         order_seed = COALESCE(submissions.order_seed, excluded.order_seed)
-       WHERE excluded.rev > submissions.rev`,
+    .insert(submissions)
+    .select(
+      sql`SELECT json_extract(j.value, '$.id'), ${unit.unit_id}, ${unit.run_no}, json_extract(j.value, '$.rk'), json_extract(j.value, '$.uid'),
+                 json_extract(j.value, '$.gid'), json_extract(j.value, '$.st'), json_extract(j.value, '$.start'), json_extract(j.value, '$.at'),
+                 NULL, NULL, NULL, json_extract(j.value, '$.seed'), json_extract(j.value, '$.rev')
+            FROM json_each(${json}) AS j WHERE true`,
     )
-    .bind(
-      unit.unit_id,
-      unit.run_no,
-      JSON.stringify(
-        rows.map((r) => ({
-          id: r.id,
-          rk: r.respondent_key,
-          uid: r.user_id,
-          gid: r.group_id,
-          st: r.status,
-          start: r.started_at,
-          at: r.submitted_at,
-          rev: r.rev,
-          seed: r.order_seed ?? null,
-        })),
-      ),
-    );
+    .onConflictDoUpdate({
+      target: [submissions.activityId, submissions.runNo, submissions.respondentKey],
+      set: {
+        userId: sql`excluded.user_id`,
+        groupId: sql`excluded.group_id`,
+        status: sql`excluded.status`,
+        submittedAt: sql`excluded.submitted_at`,
+        rev: sql`excluded.rev`,
+        orderSeed: sql`COALESCE(${submissions.orderSeed}, excluded.order_seed)`,
+      },
+      setWhere: sql`excluded.rev > ${submissions.rev}`,
+    });
 }
 
-function responsesStmt(db: D1Database, unit: UnitRow, rows: readonly AnswerRow[]): D1PreparedStatement {
+function responsesStmt(db: Database, unit: UnitRow, rows: readonly AnswerRow[]): Stmt {
+  const json = JSON.stringify(
+    rows.map((r) => ({
+      id: r.id,
+      sid: r.submission_id,
+      item: r.item_id,
+      rk: r.respondent_key,
+      uid: r.user_id,
+      gid: r.group_id,
+      ans: r.answer_json,
+      ok: r.is_correct,
+      at: r.submitted_at,
+      rev: r.rev,
+      sc: r.score ?? null,
+    })),
+  );
+  // Columns: id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id, answer_json, is_correct,
+  // score, graded_by, graded_at (NULL on insert), submitted_at, rev, grade_rev (its default 0).
   return db
-    .prepare(
-      `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id, answer_json, is_correct, submitted_at, rev, score)
-       SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.sid'), ?1, json_extract(j.value, '$.item'), ?2, json_extract(j.value, '$.rk'),
-              json_extract(j.value, '$.uid'), json_extract(j.value, '$.gid'), json_extract(j.value, '$.ans'), json_extract(j.value, '$.ok'),
-              json_extract(j.value, '$.at'), json_extract(j.value, '$.rev'), json_extract(j.value, '$.sc')
-         FROM json_each(?3) AS j WHERE true
-       ON CONFLICT (item_id, run_no, respondent_key) DO UPDATE SET
-         answer_json = excluded.answer_json, is_correct = excluded.is_correct, submitted_at = excluded.submitted_at, rev = excluded.rev,
-         -- A changed answer voids the manual grade; exam choice items carry their new automatic score (M5-B06).
-         user_id = excluded.user_id, group_id = excluded.group_id, score = excluded.score, graded_by = NULL, graded_at = NULL
-       WHERE excluded.rev > responses.rev`,
+    .insert(responses)
+    .select(
+      sql`SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.sid'), ${unit.unit_id}, json_extract(j.value, '$.item'), ${unit.run_no},
+                 json_extract(j.value, '$.rk'), json_extract(j.value, '$.uid'), json_extract(j.value, '$.gid'), json_extract(j.value, '$.ans'),
+                 json_extract(j.value, '$.ok'), json_extract(j.value, '$.sc'), NULL, NULL, json_extract(j.value, '$.at'), json_extract(j.value, '$.rev'), 0
+            FROM json_each(${json}) AS j WHERE true`,
     )
-    .bind(
-      unit.unit_id,
-      unit.run_no,
-      JSON.stringify(
-        rows.map((r) => ({
-          id: r.id,
-          sid: r.submission_id,
-          item: r.item_id,
-          rk: r.respondent_key,
-          uid: r.user_id,
-          gid: r.group_id,
-          ans: r.answer_json,
-          ok: r.is_correct,
-          at: r.submitted_at,
-          rev: r.rev,
-          sc: r.score ?? null,
-        })),
-      ),
-    );
+    .onConflictDoUpdate({
+      target: [responses.itemId, responses.runNo, responses.respondentKey],
+      // A changed answer voids the manual grade; exam choice items carry their new automatic score (M5-B06).
+      set: {
+        answerJson: sql`excluded.answer_json`,
+        isCorrect: sql`excluded.is_correct`,
+        submittedAt: sql`excluded.submitted_at`,
+        rev: sql`excluded.rev`,
+        userId: sql`excluded.user_id`,
+        groupId: sql`excluded.group_id`,
+        score: sql`excluded.score`,
+        gradedBy: null,
+        gradedAt: null,
+      },
+      setWhere: sql`excluded.rev > ${responses.rev}`,
+    });
 }
 
-export function verifyStmts(db: D1Database, unit: UnitRow, courseId: string, now: number): D1PreparedStatement[] {
+export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: number): Stmt[] {
   const c = JSON.parse(unit.config_json) as ActivityConfig;
+  const run = (t: typeof responses | typeof submissions) => and(eq(t.activityId, unit.unit_id), eq(t.runNo, unit.run_no));
   return [
     db
-      .prepare(
-        `UPDATE activities SET status = 'closed', closed_at = ?1, flushed_at = ?2, status_changed_at = ?2, response_count = ?3, submission_count = ?4,
-                close_reason = COALESCE(close_reason, ?5), revealed = ?6, allow_revise = ?7, show_names = ?8, ends_at = ?9
-          WHERE id = ?10 AND run_no = ?11 AND status IN ('closing', 'flushing', 'flush_failed')
-            AND (SELECT COUNT(*) FROM responses WHERE activity_id = ?10 AND run_no = ?11) = ?3
-            AND (SELECT COALESCE(SUM(rev), 0) FROM responses WHERE activity_id = ?10 AND run_no = ?11) = ?12
-            AND (SELECT COUNT(*) FROM submissions WHERE activity_id = ?10 AND run_no = ?11) = ?4`,
-      )
-      .bind(
-        unit.effective_end_at,
-        now,
-        unit.sealed_count,
-        unit.sealed_sub_count,
-        unit.close_reason,
-        Number(c.revealed),
-        Number(c.allow_revise),
-        Number(c.show_names),
-        unit.ends_at,
-        unit.unit_id,
-        unit.run_no,
-        unit.sealed_rev_sum,
+      .update(activities)
+      .set({
+        status: 'closed',
+        closedAt: unit.effective_end_at,
+        flushedAt: now,
+        statusChangedAt: now,
+        responseCount: unit.sealed_count,
+        submissionCount: unit.sealed_sub_count,
+        closeReason: sql`COALESCE(${activities.closeReason}, ${unit.close_reason})`,
+        revealed: c.revealed,
+        allowRevise: c.allow_revise,
+        showNames: c.show_names,
+        endsAt: unit.ends_at,
+      })
+      .where(
+        and(
+          eq(activities.id, unit.unit_id),
+          eq(activities.runNo, unit.run_no),
+          inArray(activities.status, ['closing', 'flushing', 'flush_failed']),
+          sql`(SELECT COUNT(*) FROM ${responses} WHERE ${run(responses)}) = ${unit.sealed_count}`,
+          sql`(SELECT COALESCE(SUM(${responses.rev}), 0) FROM ${responses} WHERE ${run(responses)}) = ${unit.sealed_rev_sum}`,
+          sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${run(submissions)}) = ${unit.sealed_sub_count}`,
+        ),
       ),
     db
-      .prepare(
-        `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND status = 'closed' AND flushed_at = ?)`,
-      )
-      .bind(courseId, unit.unit_id, now),
+      .update(courses)
+      .set({ statsRev: sql`${courses.statsRev} + 1` })
+      .where(
+        and(
+          eq(courses.id, courseId),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(activities)
+              .where(and(eq(activities.id, unit.unit_id), eq(activities.status, 'closed'), eq(activities.flushedAt, now))),
+          ),
+        ),
+      ),
     // M5-B06: exam submission scores, in the same transaction and only if the verify applied.
-    ...(c.kind === 'exam' ? [examScoresStmt(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now })] : []),
+    ...(c.kind === 'exam' ? [examScores(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now })] : []),
   ];
 }
 
@@ -247,30 +317,56 @@ export const activityAdapter: UnitAdapter = {
  * flushes as a no-op (keeping its score and manual grade), a changed one carries the DO's new score.
  */
 export async function hydrateRows(
-  db: D1Database,
+  db: Database,
   activityId: string,
   runNo: number,
 ): Promise<{ subs: Omit<SubmissionRow, 'lseq'>[]; answers: Omit<AnswerRow, 'lseq'>[] }> {
   const subs: Omit<SubmissionRow, 'lseq'>[] = [];
   const answers: Omit<AnswerRow, 'lseq'>[] = [];
   for (let after = ''; ;) {
-    const { results } = await db
-      .prepare(
-        `SELECT id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at, rev, order_seed FROM submissions WHERE activity_id = ? AND run_no = ? AND id > ? ORDER BY id LIMIT 500`,
-      )
-      .bind(activityId, runNo, after)
-      .all<Omit<SubmissionRow, 'lseq'>>();
+    const results = await db
+      .select({
+        id: submissions.id,
+        activity_id: submissions.activityId,
+        run_no: submissions.runNo,
+        respondent_key: submissions.respondentKey,
+        user_id: submissions.userId,
+        group_id: submissions.groupId,
+        status: submissions.status,
+        started_at: submissions.startedAt,
+        submitted_at: submissions.submittedAt,
+        rev: submissions.rev,
+        order_seed: submissions.orderSeed,
+      })
+      .from(submissions)
+      .where(and(eq(submissions.activityId, activityId), eq(submissions.runNo, runNo), gt(submissions.id, after)))
+      .orderBy(asc(submissions.id))
+      .limit(500);
     subs.push(...results);
     if (results.length < 500) break;
     after = results.at(-1)?.id ?? '';
   }
   for (let after = ''; ;) {
-    const { results } = await db
-      .prepare(
-        `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev FROM responses WHERE activity_id = ? AND run_no = ? AND id > ? ORDER BY id LIMIT 500`,
-      )
-      .bind(activityId, runNo, after)
-      .all<Omit<AnswerRow, 'lseq'>>();
+    const results = await db
+      .select({
+        item_id: responses.itemId,
+        run_no: responses.runNo,
+        respondent_key: responses.respondentKey,
+        activity_id: responses.activityId,
+        id: responses.id,
+        submission_id: responses.submissionId,
+        user_id: responses.userId,
+        group_id: responses.groupId,
+        answer_json: responses.answerJson,
+        // Raw 0/1/NULL, as the DO store keeps it (drizzle would map the boolean column to true/false).
+        is_correct: sql<number | null>`${responses.isCorrect}`,
+        submitted_at: responses.submittedAt,
+        rev: responses.rev,
+      })
+      .from(responses)
+      .where(and(eq(responses.activityId, activityId), eq(responses.runNo, runNo), gt(responses.id, after)))
+      .orderBy(asc(responses.id))
+      .limit(500);
     answers.push(...results);
     if (results.length < 500) break;
     after = results.at(-1)?.id ?? '';

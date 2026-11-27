@@ -3,10 +3,12 @@
  * activity unit (same phases, outbox and D1 status row) whose accepted writes are reviews instead of
  * answers. Flush steps: peer_targets → peer_reviews → verify (counts + rev sum of the run's reviews).
  */
+import { and, asc, eq, gt, inArray, sql } from 'drizzle-orm';
+import { activities, createDb, peerCriteria, peerReviews, peerTargets, type Database } from '../../../db';
 import { POLICY } from '../../../lib/policy';
 import type { Phase } from '../policies/checkIn';
 import type { Store, UnitRow } from '../store';
-import type { FlushRow, UnitAdapter } from './adapter';
+import type { FlushRow, Stmt, UnitAdapter } from './adapter';
 import { activityAdapter, type ActivityConfig, type LiveGroup } from './activity';
 import { PeerStore, type PeerReviewRow, type PeerTargetRow } from './peerStore';
 
@@ -38,51 +40,55 @@ export const groupOfUser = (c: ActivityConfig, userId: string): LiveGroup | null
   (c.groups ?? []).find((g) => g.user_ids.includes(userId)) ?? null;
 
 // ── flush ─────────────────────────────────────────────────
-function targetsStmt(db: D1Database, unit: UnitRow, rows: readonly PeerTargetRow[]): D1PreparedStatement {
+// insert().select(sql) lists every column in table order. `WHERE true` keeps SQLite from reading ON CONFLICT as a join.
+function targetsStmt(db: Database, unit: UnitRow, rows: readonly PeerTargetRow[]): Stmt {
   // Targets still open when the activity stopped close at its effective end.
+  const end = unit.effective_end_at ?? unit.sealed_at ?? unit.opened_at;
+  const json = JSON.stringify(rows.map((r) => ({ g: r.group_id, o: r.opened_at, c: r.closed_at })));
   return db
-    .prepare(
-      `INSERT INTO peer_targets (activity_id, run_no, group_id, opened_at, closed_at)
-       SELECT ?1, ?2, json_extract(j.value, '$.g'), json_extract(j.value, '$.o'), COALESCE(json_extract(j.value, '$.c'), ?3)
-         FROM json_each(?4) AS j WHERE true
-       ON CONFLICT (activity_id, group_id, opened_at) DO UPDATE SET closed_at = excluded.closed_at`,
+    .insert(peerTargets)
+    .select(
+      sql`SELECT ${unit.unit_id}, ${unit.run_no}, json_extract(j.value, '$.g'), json_extract(j.value, '$.o'), COALESCE(json_extract(j.value, '$.c'), ${end})
+            FROM json_each(${json}) AS j WHERE true`,
     )
-    .bind(
-      unit.unit_id,
-      unit.run_no,
-      unit.effective_end_at ?? unit.sealed_at ?? unit.opened_at,
-      JSON.stringify(rows.map((r) => ({ g: r.group_id, o: r.opened_at, c: r.closed_at }))),
-    );
+    .onConflictDoUpdate({
+      target: [peerTargets.activityId, peerTargets.groupId, peerTargets.openedAt],
+      set: { closedAt: sql`excluded.closed_at` },
+    });
 }
 
-function reviewsStmt(db: D1Database, unit: UnitRow, rows: readonly PeerReviewRow[]): D1PreparedStatement {
+function reviewsStmt(db: Database, unit: UnitRow, rows: readonly PeerReviewRow[]): Stmt {
+  const json = JSON.stringify(
+    rows.map((r) => ({
+      id: r.id,
+      r: r.reviewer_id,
+      tg: r.target_group_id,
+      tu: r.target_user_id,
+      c: r.criterion_id,
+      s: r.score,
+      m: r.comment,
+      at: r.submitted_at,
+      rev: r.rev,
+    })),
+  );
   return db
-    .prepare(
-      `INSERT INTO peer_reviews (id, activity_id, run_no, reviewer_id, target_group_id, target_user_id, criterion_id, score, comment, submitted_at, rev)
-       SELECT json_extract(j.value, '$.id'), ?1, ?2, json_extract(j.value, '$.r'), json_extract(j.value, '$.tg'), json_extract(j.value, '$.tu'),
-              json_extract(j.value, '$.c'), json_extract(j.value, '$.s'), json_extract(j.value, '$.m'), json_extract(j.value, '$.at'),
-              json_extract(j.value, '$.rev')
-         FROM json_each(?3) AS j WHERE true
-       ON CONFLICT (id) DO UPDATE SET score = excluded.score, comment = excluded.comment, submitted_at = excluded.submitted_at, rev = excluded.rev
-       WHERE excluded.rev > peer_reviews.rev`,
+    .insert(peerReviews)
+    .select(
+      sql`SELECT json_extract(j.value, '$.id'), ${unit.unit_id}, ${unit.run_no}, json_extract(j.value, '$.r'), json_extract(j.value, '$.tg'),
+                 json_extract(j.value, '$.tu'), json_extract(j.value, '$.c'), json_extract(j.value, '$.s'), json_extract(j.value, '$.m'),
+                 json_extract(j.value, '$.at'), json_extract(j.value, '$.rev')
+            FROM json_each(${json}) AS j WHERE true`,
     )
-    .bind(
-      unit.unit_id,
-      unit.run_no,
-      JSON.stringify(
-        rows.map((r) => ({
-          id: r.id,
-          r: r.reviewer_id,
-          tg: r.target_group_id,
-          tu: r.target_user_id,
-          c: r.criterion_id,
-          s: r.score,
-          m: r.comment,
-          at: r.submitted_at,
-          rev: r.rev,
-        })),
-      ),
-    );
+    .onConflictDoUpdate({
+      target: peerReviews.id,
+      set: {
+        score: sql`excluded.score`,
+        comment: sql`excluded.comment`,
+        submittedAt: sql`excluded.submitted_at`,
+        rev: sql`excluded.rev`,
+      },
+      setWhere: sql`excluded.rev > ${peerReviews.rev}`,
+    });
 }
 
 /**
@@ -90,30 +96,33 @@ function reviewsStmt(db: D1Database, unit: UnitRow, rows: readonly PeerReviewRow
  * distinct reviewers). response_count = review rows, submission_count = reviewers. Peer reviews are not
  * part of course statistics (stats exclude kind = 'peer'), so stats_rev is left alone.
  */
-function verifyStmts(db: D1Database, unit: UnitRow, _courseId: string, now: number): D1PreparedStatement[] {
+function verifyStmts(db: Database, unit: UnitRow, _courseId: string, now: number): Stmt[] {
   const c = JSON.parse(unit.config_json) as ActivityConfig;
+  const run = and(eq(peerReviews.activityId, unit.unit_id), eq(peerReviews.runNo, unit.run_no));
   return [
     db
-      .prepare(
-        `UPDATE activities SET status = 'closed', closed_at = ?1, flushed_at = ?2, status_changed_at = ?2, response_count = ?3, submission_count = ?4,
-                close_reason = COALESCE(close_reason, ?5), allow_revise = ?6, show_names = ?7, ends_at = ?8
-          WHERE id = ?9 AND run_no = ?10 AND status IN ('closing', 'flushing', 'flush_failed')
-            AND (SELECT COUNT(*) FROM peer_reviews WHERE activity_id = ?9 AND run_no = ?10) = ?3
-            AND (SELECT COALESCE(SUM(rev), 0) FROM peer_reviews WHERE activity_id = ?9 AND run_no = ?10) = ?11
-            AND (SELECT COUNT(DISTINCT reviewer_id) FROM peer_reviews WHERE activity_id = ?9 AND run_no = ?10) = ?4`,
-      )
-      .bind(
-        unit.effective_end_at,
-        now,
-        unit.sealed_count,
-        unit.sealed_sub_count,
-        unit.close_reason,
-        Number(c.allow_revise),
-        Number(c.show_names),
-        unit.ends_at,
-        unit.unit_id,
-        unit.run_no,
-        unit.sealed_rev_sum,
+      .update(activities)
+      .set({
+        status: 'closed',
+        closedAt: unit.effective_end_at,
+        flushedAt: now,
+        statusChangedAt: now,
+        responseCount: unit.sealed_count,
+        submissionCount: unit.sealed_sub_count,
+        closeReason: sql`COALESCE(${activities.closeReason}, ${unit.close_reason})`,
+        allowRevise: c.allow_revise,
+        showNames: c.show_names,
+        endsAt: unit.ends_at,
+      })
+      .where(
+        and(
+          eq(activities.id, unit.unit_id),
+          eq(activities.runNo, unit.run_no),
+          inArray(activities.status, ['closing', 'flushing', 'flush_failed']),
+          sql`(SELECT COUNT(*) FROM ${peerReviews} WHERE ${run}) = ${unit.sealed_count}`,
+          sql`(SELECT COALESCE(SUM(${peerReviews.rev}), 0) FROM ${peerReviews} WHERE ${run}) = ${unit.sealed_rev_sum}`,
+          sql`(SELECT COUNT(DISTINCT ${peerReviews.reviewerId}) FROM ${peerReviews} WHERE ${run}) = ${unit.sealed_sub_count}`,
+        ),
       ),
   ];
 }
@@ -255,16 +264,28 @@ export function targetsEvent(unit: UnitRow, c: ActivityConfig, open: readonly Pe
 }
 
 // ── D1 → DO (re-open hydrate, adopt) ──────────────────────
-export async function hydratePeerReviews(db: D1Database, activityId: string, runNo: number): Promise<Omit<PeerReviewRow, 'lseq'>[]> {
+export async function hydratePeerReviews(d1: D1Database, activityId: string, runNo: number): Promise<Omit<PeerReviewRow, 'lseq'>[]> {
+  const db = createDb(d1);
   const out: Omit<PeerReviewRow, 'lseq'>[] = [];
   for (let after = ''; ;) {
-    const { results } = await db
-      .prepare(
-        `SELECT id, activity_id, run_no, reviewer_id, target_group_id, target_user_id, criterion_id, score, comment, submitted_at, rev
-           FROM peer_reviews WHERE activity_id = ? AND run_no = ? AND id > ? ORDER BY id LIMIT 500`,
-      )
-      .bind(activityId, runNo, after)
-      .all<Omit<PeerReviewRow, 'lseq' | 'target_key'>>();
+    const results = await db
+      .select({
+        id: peerReviews.id,
+        activity_id: peerReviews.activityId,
+        run_no: peerReviews.runNo,
+        reviewer_id: peerReviews.reviewerId,
+        target_group_id: peerReviews.targetGroupId,
+        target_user_id: peerReviews.targetUserId,
+        criterion_id: peerReviews.criterionId,
+        score: peerReviews.score,
+        comment: peerReviews.comment,
+        submitted_at: peerReviews.submittedAt,
+        rev: peerReviews.rev,
+      })
+      .from(peerReviews)
+      .where(and(eq(peerReviews.activityId, activityId), eq(peerReviews.runNo, runNo), gt(peerReviews.id, after)))
+      .orderBy(asc(peerReviews.id))
+      .limit(500);
     for (const r of results)
       out.push({ ...r, target_key: r.target_group_id !== null ? `g:${r.target_group_id}` : `u:${r.target_user_id ?? ''}` });
     if (results.length < 500) break;
@@ -274,34 +295,36 @@ export async function hydratePeerReviews(db: D1Database, activityId: string, run
 }
 
 /** Criteria and mode of a peer activity from D1 (adopting a unit whose DO copy was lost). */
-export async function loadPeerConfig(db: D1Database, activityId: string): Promise<PeerConfig> {
+export async function loadPeerConfig(d1: D1Database, activityId: string): Promise<PeerConfig> {
+  const db = createDb(d1);
   const [crit, act] = await db.batch([
     db
-      .prepare(
-        `SELECT id, name, max_score, descriptions_json, rating_enabled, comment_enabled FROM peer_criteria WHERE activity_id = ? ORDER BY sort, id`,
-      )
-      .bind(activityId),
-    db.prepare(`SELECT json_extract(settings_json, '$.peer_mode') AS mode FROM activities WHERE id = ?`).bind(activityId),
+      .select({
+        id: peerCriteria.id,
+        name: peerCriteria.name,
+        max_score: peerCriteria.maxScore,
+        descriptions_json: peerCriteria.descriptionsJson,
+        rating_enabled: peerCriteria.ratingEnabled,
+        comment_enabled: peerCriteria.commentEnabled,
+      })
+      .from(peerCriteria)
+      .where(eq(peerCriteria.activityId, activityId))
+      .orderBy(asc(peerCriteria.sort), asc(peerCriteria.id)),
+    db
+      .select({ mode: sql<string | null>`json_extract(${activities.settingsJson}, '$.peer_mode')` })
+      .from(activities)
+      .where(eq(activities.id, activityId)),
   ]);
-  const mode = (act?.results[0] as { mode: string | null } | undefined)?.mode === 'intra' ? 'intra' : 'inter';
+  const mode = act[0]?.mode === 'intra' ? 'intra' : 'inter';
   return {
     mode,
-    criteria: (
-      (crit?.results ?? []) as {
-        id: string;
-        name: string;
-        max_score: number;
-        descriptions_json: string | null;
-        rating_enabled: number;
-        comment_enabled: number;
-      }[]
-    ).map((r) => ({
+    criteria: crit.map((r) => ({
       id: r.id,
       name: r.name,
       max_score: r.max_score,
       descriptions: r.descriptions_json === null ? null : (JSON.parse(r.descriptions_json) as string[]),
-      rating_enabled: r.rating_enabled === 1,
-      comment_enabled: r.comment_enabled === 1,
+      rating_enabled: r.rating_enabled,
+      comment_enabled: r.comment_enabled,
     })),
   };
 }

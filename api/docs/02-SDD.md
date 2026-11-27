@@ -266,14 +266,15 @@ flowchart TB
 ```
 routes（薄 controller：zod 驗證、角色守衛、呼叫 service、組回應）
   └─ services（商業邏輯、交易、稽核；不認識 Hono Context）
-       ├─ db（drizzle schema、查詢片段）
+       ├─ db（drizzle schema 與 `createDb()`；所有 D1 查詢都走 drizzle 查詢建構器）
        ├─ live client（封裝對 CourseLive DO 的 RPC）
        └─ lib（無狀態工具）
 durable-objects（CourseLive 等；內部邏輯拆到 policies/ 純函式）
 queues / jobs（非同步消費者與 cron，呼叫 services）
 ```
 
-- routes 不直接寫 SQL；services 不讀 `c.req`。
+- routes 不直接寫 SQL（eslint 禁止 routes import `db`）；services 不讀 `c.req`。
+- D1 存取一律透過 drizzle-orm（承襲 UniBooks）：函式內 `const db = createDb(env.DB)`，不放進 Hono context、不快取；寫法準則見 12.3。
 - DO 內的判定（遲到分類、計分、統計、限流）寫成純函式放 `durable-objects/live/policies/`，可在 Node 環境單測。
 - 所有 zod schema 放 `src/schemas/`，前端的錯誤碼清單由 `scripts/export-error-codes.ts` 匯出。
 
@@ -316,13 +317,14 @@ UniCou/
 │  ├─ lib/
 │  │  ├─ jwt.ts            # HKDF 分型（info 前綴 unicou/v1/）
 │  │  ├─ crypto.ts session.ts http.ts body.ts limits.ts policy.ts
-│  │  ├─ cache.ts edgeCache.ts upload.ts media.ts turnstile.ts sql.ts sql-frag.ts
+│  │  ├─ cache.ts edgeCache.ts upload.ts media.ts turnstile.ts
+│  │  ├─ sql.ts            # drizzle 片段：inList / notInList（json_each）、outer()（承襲）
 │  │  ├─ cursor.ts         # 新增：cursor 編解碼
 │  │  ├─ attend-code.ts    # 改寫自 member-token.ts
 │  │  ├─ geo.ts            # Haversine 距離
 │  │  ├─ csv.ts xlsx.ts    # 匯出，含公式注入防護
 │  │  └─ time.ts ids.ts sentry.ts errors.ts
-│  ├─ db/ schema.ts migrations/
+│  ├─ db/ index.ts schema.ts migrations/   # index.ts：createDb()（drizzle-orm/d1）並 re-export schema
 │  ├─ durable-objects/
 │  │  ├─ live/ CourseLive.ts protocol.ts store.ts alarms.ts policies/
 │  │  │        settle.ts     # 結束判定與狀態機（10.3）
@@ -522,7 +524,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 同；原生 App 以 WebView 元件取得 token（A-09） | 承襲＋改寫 |
 | 16 | readCapped + 驗證 | 串流讀 body，64KB 上限；部分路由手寫驗證 | 同；**全部路由**用 zod（body、query、path、header），issue message 即 i18n key；交卷 body 上限另設 256KB | 改寫 |
 | 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同（不附 request_id；錯誤追蹤交給 Sentry） | 承襲 |
-| 18 | SQL injection | drizzle 參數化、frag、`json_each` 繞 100 參數 | 同 | 承襲 |
+| 18 | SQL injection | drizzle 參數化、frag、`json_each` 繞 100 參數 | 同：所有 D1 查詢走 drizzle 建構器，複雜語句用 `sql` 模板（值一律參數化、表欄位以 schema 物件插值），清單用 `inList` | 承襲 |
 | 19 | 兩段式 R2 上傳 + sniff | token 綁 user/content_type/max_bytes；魔術位元組；`If-None-Match: *` | 同；sniff 擴充 webp、heic（D-15）、pdf、mp3/wav（v2 音檔）；作業檔（任意格式）不 sniff 型別但強制 `Content-Disposition: attachment` | 改寫 |
 | 20 | 私有檔案讀取 | private bucket、`no-store`、`nosniff`、CSP sandbox | 全部檔案私有；下載前檢查課程成員資格；回應加 `nosniff`、`CSP: sandbox`；圖片以短效 `download` token 讓 `<img>` 可直接載入 | 改寫 |
 | 21 | 稽核 | `audit_events`，可進 `db.batch` | 同；記錄課程刪除、名單匯入、成績修改、點名覆寫、匯出、角色變更、停權 | 承襲 |
@@ -1348,7 +1350,7 @@ open ──觸發──▶ closing ──(effective_end_at + LIVE_SUBMIT_GRACE_M
 1. 取 `phase ∈ {flushing, flush_failed}` 且 `next_retry_at ≤ now` 的單位。
 2. 依 `flush_step` 順序處理：活動為 `submissions` → `responses`（外鍵順序）；點名單為 `records`。
 3. 讀 `lseq > flush_cursor ORDER BY lseq`，切成 chunk：每 chunk ≤ `LIVE_FLUSH_CHUNK_ROWS`（200 列）且序列化後 ≤ `LIVE_FLUSH_CHUNK_BYTES`（256 KB）。
-4. 每個 chunk **一個語句、固定 3 個綁定參數**（`json_each` inList 技巧，承襲；不受 D1 每語句 100 個綁定參數限制，SQL 文字也遠小於 100 KB 上限），以 upsert 冪等寫入：
+4. 每個 chunk **一個語句、固定 3 個綁定參數**（`json_each` inList 技巧，承襲；不受 D1 每語句 100 個綁定參數限制，SQL 文字也遠小於 100 KB 上限），以 upsert 冪等寫入（實作為 drizzle `db.insert(t).select(sql\`…json_each…\`).onConflictDoUpdate({ setWhere })`，產生的語句等同下例）：
    ```sql
    INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id,
                           answer_json, is_correct, submitted_at, rev)
@@ -1708,6 +1710,13 @@ stateDiagram-v2
 
 ### 12.3 D1 查詢準則
 
+- **一律用 drizzle-orm**（承襲 UniBooks server）：`createDb(env.DB)` 取得實例，以 `select/insert/update/delete` 建構器查詢；`src/` 內沒有 `env.DB.prepare`。CourseLive DO 對 D1 的存取同樣走 drizzle（先經 `dbOf()` 讓測試能注入 D1 故障）；DO 內部 SQLite（`ctx.storage.sql`）不經 drizzle。
+- `sql` 模板只當片段放在建構器內（聚合、`COALESCE`、`excluded.*`、`EXISTS`、相關子查詢）；相關子查詢引用外層欄位用 `outer()`。整句 `sql` 只用在建構器寫不出的語句（沒有 FROM 的 SELECT，如 `/health` 探測、`readSchoolTable`、`hasLiveUnits`），且不能放進 `db.batch`。
+- 原子性：多句寫入用 `db.batch([...])`（D1 batch，全有全無）；條件式 UPDATE（狀態守衛、`rev` 樂觀鎖）保留原 WHERE，以 `.returning()` 或 `.run()` 的 `meta.changes` 判斷是否命中。
+- `INSERT … SELECT FROM json_each(?)` 以 `db.insert(t).select(sql\`…\`)` 表達（可放進 batch），SELECT 必須依表的欄位順序列出全部欄位，原本靠 DEFAULT 的欄位要明寫；表加欄位時這些語句要一起改。
+- 同一個 select 內兩個欄位的 SQL 文字相同時要 `.as()` 命名（D1 `raw()` 會合併同名欄位，drizzle 依位置對應）。
+- 單句查詢的錯誤會被 drizzle 包成 `DrizzleQueryError`；唯一鍵衝突以 `isUniqueViolation()`（沿 cause 鏈比對）判斷。
+- 使用者大小的清單用 `inList`／`notInList`（單一 JSON 參數），不用 `inArray()`。
 - 複合索引：篩選欄位在前、排序欄位在後（第 8 章已列）。
 - 每請求 D1 往返目標 ≤ 3 次；以 `db.batch` 合併讀取。
 - 批次寫入超過 100 個綁定參數時用 `json_each`（承襲；DO 轉存的每個 chunk 也用此法，10.3.4）。
@@ -2487,7 +2496,7 @@ job build-mobile (tag):
 }
 ```
 
-- 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheetsStmt`、`openActivitiesStmt`、`studentTodoStmt`、`staffTodoStmt`、`latestAcrossStmt`、`unreadAcrossStmt`），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
+- 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheets`、`openActivities`、`studentTodo`、`staffTodo`、`latestAcross`、`unreadAcross`，皆為 drizzle 查詢），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
 - `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0018：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
 - `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。

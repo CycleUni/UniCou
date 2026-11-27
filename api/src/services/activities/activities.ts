@@ -3,24 +3,28 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
+import { and, asc, desc, eq, exists, inArray, isNull, sql, type AnyColumn } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import { activities, activityGroupSnapshots, activityItems, createDb, files, folders, itemOptions, type Database } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
+import { inList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { examStudentView } from '../exams/exams';
-import { bumpStatsRevStmt } from '../roster/members';
+import { bumpStatsRev } from '../roster/members';
 import {
   loadPeerDefinition,
   myPeerGroup,
   peerAsInput,
-  peerCriteriaStmt,
+  peerCriteriaInsert,
   peerSettingsJson,
-  replacePeerStmts,
+  replacePeer,
   type PeerConfig,
 } from '../peer/peer';
 
@@ -96,26 +100,96 @@ export interface FullActivity {
   peer?: PeerConfig;
 }
 
+/** A boolean-mode column read back as its stored 0/1 (ActivityRow / ItemRow / OptionRow keep the D1 shape). */
+const flag = (c: AnyColumn) => sql<number>`${c}`;
+
+/** Every activities column (`SELECT *`) in the snake_case, 0/1 shape of ActivityRow. */
+export const activityRowCols = {
+  id: activities.id,
+  course_id: activities.courseId,
+  folder_id: activities.folderId,
+  kind: activities.kind,
+  title: activities.title,
+  status: activities.status,
+  answer_mode: activities.answerMode,
+  anonymous: flag(activities.anonymous),
+  allow_revise: flag(activities.allowRevise),
+  revealed: flag(activities.revealed),
+  show_names: flag(activities.showNames),
+  duration_sec: activities.durationSec,
+  scheduled_open_at: activities.scheduledOpenAt,
+  scheduled_close_at: activities.scheduledCloseAt,
+  opened_at: activities.openedAt,
+  ends_at: activities.endsAt,
+  closed_at: activities.closedAt,
+  hard_close_at: activities.hardCloseAt,
+  close_reason: activities.closeReason,
+  status_changed_at: activities.statusChangedAt,
+  flushed_at: activities.flushedAt,
+  response_count: activities.responseCount,
+  submission_count: activities.submissionCount,
+  class_session_id: activities.classSessionId,
+  run_no: activities.runNo,
+  settings_json: activities.settingsJson,
+  rev: activities.rev,
+  created_by: activities.createdBy,
+  created_at: activities.createdAt,
+  updated_at: activities.updatedAt,
+  deleted_at: activities.deletedAt,
+  public_enabled: flag(activities.publicEnabled),
+  public_code: activities.publicCode,
+};
+
+const itemRowCols = {
+  id: activityItems.id,
+  activity_id: activityItems.activityId,
+  sort: activityItems.sort,
+  type: activityItems.type,
+  prompt: activityItems.prompt,
+  max_chars: activityItems.maxChars,
+  require_image: flag(activityItems.requireImage),
+  media_file_id: activityItems.mediaFileId,
+  points: activityItems.points,
+  explanation_file_id: activityItems.explanationFileId,
+};
+
+const optionRowCols = {
+  id: itemOptions.id,
+  item_id: itemOptions.itemId,
+  sort: itemOptions.sort,
+  label: itemOptions.label,
+  is_correct: flag(itemOptions.isCorrect),
+  media_file_id: itemOptions.mediaFileId,
+};
+
+const liveActivity = (id: string) => and(eq(activities.id, id), isNull(activities.deletedAt));
+
 export async function getActivityRow(env: Env, id: string): Promise<ActivityRow | null> {
-  return env.DB.prepare(`SELECT * FROM activities WHERE id = ? AND deleted_at IS NULL`).bind(id).first<ActivityRow>();
+  const [row] = await createDb(env.DB).select(activityRowCols).from(activities).where(liveActivity(id)).limit(1);
+  return row ?? null;
 }
 
 export async function loadActivity(env: Env, id: string): Promise<FullActivity> {
-  const [a, items, opts] = await env.DB.batch([
-    env.DB.prepare(`SELECT * FROM activities WHERE id = ? AND deleted_at IS NULL`).bind(id),
-    env.DB.prepare(
-      `SELECT id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id, points, explanation_file_id FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
-    ).bind(id),
-    env.DB.prepare(
-      `SELECT o.id, o.item_id, o.sort, o.label, o.is_correct, o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
-    ).bind(id),
+  const db = createDb(env.DB);
+  const [a, items, options] = await db.batch([
+    db.select(activityRowCols).from(activities).where(liveActivity(id)),
+    db
+      .select(itemRowCols)
+      .from(activityItems)
+      .where(eq(activityItems.activityId, id))
+      .orderBy(asc(activityItems.sort), asc(activityItems.id)),
+    db
+      .select(optionRowCols)
+      .from(itemOptions)
+      .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+      .where(eq(activityItems.activityId, id))
+      .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
   ]);
-  const row = (a?.results[0] as ActivityRow | undefined) ?? null;
+  const row: ActivityRow | null = a[0] ?? null;
   if (row === null) throw new AppError('common.errNotFound');
-  const options = (opts?.results ?? []) as OptionRow[];
   return {
     row,
-    items: ((items?.results ?? []) as ItemRow[]).map((i) => ({ ...i, options: options.filter((o) => o.item_id === i.id) })),
+    items: items.map((i) => ({ ...i, options: options.filter((o) => o.item_id === i.id) })),
     ...(row.kind === 'peer' ? { peer: await loadPeerDefinition(env, id) } : {}),
   };
 }
@@ -216,9 +290,13 @@ export interface MyGroup {
 
 /** The student's group in the D-14 snapshot of a run (null: in none, cannot answer). */
 export async function snapshotGroupOf(env: Env, activityId: string, runNo: number, userId: string): Promise<MyGroup | null> {
-  return env.DB.prepare(`SELECT group_id, group_name FROM activity_group_snapshots WHERE activity_id = ? AND run_no = ? AND user_id = ?`)
-    .bind(activityId, runNo, userId)
-    .first<MyGroup>();
+  const s = activityGroupSnapshots;
+  const [row] = await createDb(env.DB)
+    .select({ group_id: s.groupId, group_name: s.groupName })
+    .from(s)
+    .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo), eq(s.userId, userId)))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Snapshotted groups of a run with their members (D-14). */
@@ -227,11 +305,12 @@ export async function snapshotGroups(
   activityId: string,
   runNo: number,
 ): Promise<{ id: string; name: string; user_ids: string[] }[]> {
-  const { results } = await env.DB.prepare(
-    `SELECT group_id, group_name, user_id FROM activity_group_snapshots WHERE activity_id = ? AND run_no = ? ORDER BY group_id, user_id`,
-  )
-    .bind(activityId, runNo)
-    .all<{ group_id: string; group_name: string; user_id: string }>();
+  const s = activityGroupSnapshots;
+  const results = await createDb(env.DB)
+    .select({ group_id: s.groupId, group_name: s.groupName, user_id: s.userId })
+    .from(s)
+    .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
+    .orderBy(asc(s.groupId), asc(s.userId));
   const groups = new Map<string, { id: string; name: string; user_ids: string[] }>();
   for (const m of results) {
     const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
@@ -255,11 +334,10 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
     });
   });
   if (refs.length === 0) return;
-  const { results } = await env.DB.prepare(
-    `SELECT id, purpose FROM files WHERE id IN (SELECT value FROM json_each(?)) AND course_id = ? AND status = 'committed'`,
-  )
-    .bind(JSON.stringify([...new Set(refs.map((r) => r.id))]), courseId)
-    .all<{ id: string; purpose: string }>();
+  const results: { id: string; purpose: string }[] = await createDb(env.DB)
+    .select({ id: files.id, purpose: files.purpose })
+    .from(files)
+    .where(and(inList(files.id, [...new Set(refs.map((r) => r.id))]), eq(files.courseId, courseId), eq(files.status, 'committed')));
   const ok = new Map(results.map((f) => [f.id, f.purpose]));
   const fields: Record<string, string> = {};
   for (const r of refs) if (ok.get(r.id) !== r.purpose) fields[r.field] = 'activities.validation.mediaNotUsable';
@@ -293,48 +371,61 @@ export function readinessErrors(
   return Object.keys(fields).length > 0 ? fields : null;
 }
 
-function itemStmts(env: Env, activityId: string, items: readonly ItemInput[]): D1PreparedStatement[] {
-  const stmts: D1PreparedStatement[] = [];
+function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]): BatchItem<'sqlite'>[] {
+  const stmts: BatchItem<'sqlite'>[] = [];
   items.forEach((it, i) => {
     const itemId = uuidv7();
     stmts.push(
-      env.DB.prepare(
-        `INSERT INTO activity_items (id, activity_id, sort, type, prompt, max_chars, require_image, media_file_id, points, explanation_file_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-      ).bind(
-        itemId,
+      db.insert(activityItems).values({
+        id: itemId,
         activityId,
-        i,
-        it.type,
-        it.prompt,
-        it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
-        Number(it.type === 'image' || it.require_image === true),
-        it.media_file_id ?? null,
-        it.points ?? null,
-        it.explanation_file_id ?? null,
-      ),
+        sort: i,
+        type: it.type,
+        prompt: it.prompt,
+        maxChars: it.max_chars ?? POLICY.TEXT_ANSWER_MAX_CHARS,
+        requireImage: it.type === 'image' || it.require_image === true,
+        mediaFileId: it.media_file_id ?? null,
+        points: it.points ?? null,
+        explanationFileId: it.explanation_file_id ?? null,
+      }),
     );
     if (it.options.length > 0) {
-      // One statement for all options (json_each), whatever their number.
+      // One statement for all options (json_each), whatever their number. insert().select(sql) lists every
+      // column in table order: id, item_id, sort, label, media_file_id, is_correct.
+      const opts = JSON.stringify(
+        it.options.map((o) => ({ id: uuidv7(), label: o.label, ok: o.is_correct ? 1 : 0, m: o.media_file_id ?? null })),
+      );
       stmts.push(
-        env.DB.prepare(
-          `INSERT INTO item_options (id, item_id, sort, label, is_correct, media_file_id)
-           SELECT json_extract(value, '$.id'), ?1, CAST(key AS INTEGER), json_extract(value, '$.label'), json_extract(value, '$.ok'), json_extract(value, '$.m') FROM json_each(?2)`,
-        ).bind(
-          itemId,
-          JSON.stringify(it.options.map((o) => ({ id: uuidv7(), label: o.label, ok: o.is_correct ? 1 : 0, m: o.media_file_id ?? null }))),
-        ),
+        db
+          .insert(itemOptions)
+          .select(
+            sql`SELECT json_extract(value, '$.id'), ${itemId}, CAST(key AS INTEGER), json_extract(value, '$.label'), json_extract(value, '$.m'), json_extract(value, '$.ok') FROM json_each(${opts})`,
+          ),
       );
     }
   });
   return stmts;
 }
 
+/** `EXISTS` guard: the activity row still carries the values the guarded UPDATE of this batch wrote. */
+function guardApplied(db: Database, activityId: string, guard: { updatedAt: number; rev: number }) {
+  return exists(
+    db
+      .select({ x: sql`1` })
+      .from(activities)
+      .where(and(eq(activities.id, activityId), eq(activities.updatedAt, guard.updatedAt), eq(activities.rev, guard.rev))),
+  );
+}
+
 async function assertFolder(env: Env, courseId: string, folderId: string | null | undefined): Promise<void> {
   if (folderId === null || folderId === undefined) return;
-  const f = await env.DB.prepare(`SELECT 1 AS x FROM folders WHERE id = ? AND course_id = ? AND deleted_at IS NULL`)
-    .bind(folderId, courseId)
-    .first();
-  if (f === null) throw new AppError('common.errValidation', { extra: { fields: { folder_id: 'activities.validation.folderNotFound' } } });
+  const [f] = await createDb(env.DB)
+    .select({ x: sql`1` })
+    .from(folders)
+    .where(and(eq(folders.id, folderId), eq(folders.courseId, courseId), isNull(folders.deletedAt)))
+    .limit(1);
+  if (f === undefined)
+    throw new AppError('common.errValidation', { extra: { fields: { folder_id: 'activities.validation.folderNotFound' } } });
 }
 
 /** `question` / `quick` hold exactly one item; `set` holds 1…ITEMS_PER_ACTIVITY_MAX (schema-checked). */
@@ -368,33 +459,32 @@ export async function createActivity(
   await assertMedia(env, courseId, input.items);
   const id = uuidv7();
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO activities (id, course_id, folder_id, kind, title, status, answer_mode, anonymous, allow_revise, show_names, duration_sec, status_changed_at, created_by, created_at, updated_at, settings_json)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
+  const db = createDb(env.DB);
+  await db.batch([
+    db.insert(activities).values({
       id,
       courseId,
-      input.folder_id ?? null,
-      input.kind,
-      input.title ?? (input.kind === 'peer' ? '未命名互評' : defaultTitle(input.items)),
-      input.status,
-      input.answer_mode ?? 'individual',
-      Number(input.anonymous),
-      Number(input.allow_revise),
-      Number(input.show_names),
-      input.duration_sec ?? null,
-      t,
-      actorId,
-      t,
-      t,
-      input.kind === 'exam'
-        ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam ?? {})))
-        : (extra.settingsJson ?? (input.kind === 'peer' && input.peer ? peerSettingsJson(input.peer.mode) : null)),
-    ),
-    ...itemStmts(env, id, input.items),
-    ...(input.kind === 'peer' && input.peer ? [peerCriteriaStmt(env, id, input.peer)] : []),
-    auditStmt(env, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
+      folderId: input.folder_id ?? null,
+      kind: input.kind,
+      title: input.title ?? (input.kind === 'peer' ? '未命名互評' : defaultTitle(input.items)),
+      status: input.status,
+      answerMode: input.answer_mode ?? 'individual',
+      anonymous: input.anonymous,
+      allowRevise: input.allow_revise,
+      showNames: input.show_names,
+      durationSec: input.duration_sec ?? null,
+      statusChangedAt: t,
+      createdBy: actorId,
+      createdAt: t,
+      updatedAt: t,
+      settingsJson:
+        input.kind === 'exam'
+          ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam ?? {})))
+          : (extra.settingsJson ?? (input.kind === 'peer' && input.peer ? peerSettingsJson(input.peer.mode) : null)),
+    }),
+    ...itemStmts(db, id, input.items),
+    ...(input.kind === 'peer' && input.peer ? [peerCriteriaInsert(db, id, input.peer)] : []),
+    auditInsert(db, { actorId, courseId, action: 'activity.create', targetType: 'activity', targetId: id, ...meta }),
   ]);
   return toActivityJson(await loadActivity(env, id), 'staff');
 }
@@ -406,33 +496,32 @@ export async function listActivities(
   view: { staff: boolean; studentHistory: boolean },
   q: { folder?: string | undefined; status?: string | undefined; cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<Record<string, unknown>>> {
-  const where = ['a.course_id = ?', 'a.deleted_at IS NULL'];
-  const args: unknown[] = [courseId];
-  if (!view.staff)
-    where.push(
-      view.studentHistory
-        ? `a.status IN ('open', 'closing', 'flushing', 'flush_failed', 'closed')`
-        : `a.status IN ('open', 'closing', 'flushing', 'flush_failed')`,
-    );
-  if (q.folder) {
-    where.push('a.folder_id = ?');
-    args.push(q.folder);
-  }
-  if (q.status) {
-    where.push('a.status = ?');
-    args.push(q.status);
-  }
-  if (q.cursor) {
-    where.push('(a.created_at < ? OR (a.created_at = ? AND a.id < ?))');
-    args.push(q.cursor.k, q.cursor.k, q.cursor.id);
-  }
-  const { results } = await env.DB.prepare(
-    `SELECT a.*, (SELECT type FROM activity_items i WHERE i.activity_id = a.id ORDER BY sort LIMIT 1) AS item_type,
-            (SELECT COUNT(*) FROM activity_items i WHERE i.activity_id = a.id) AS item_count
-       FROM activities a WHERE ${where.join(' AND ')} ORDER BY a.created_at DESC, a.id DESC LIMIT ?`,
-  )
-    .bind(...args, q.limit + 1)
-    .all<ActivityRow & { item_type: string | null; item_count: number }>();
+  const a = activities;
+  const i = activityItems;
+  const results = await createDb(env.DB)
+    .select({
+      ...activityRowCols,
+      item_type: sql<string | null>`(SELECT ${i.type} FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
+        'item_type',
+      ),
+      item_count: sql<number>`(SELECT COUNT(*) FROM ${i} WHERE ${i.activityId} = ${outer(a.id)})`.as('item_count'),
+    })
+    .from(a)
+    .where(
+      and(
+        eq(a.courseId, courseId),
+        isNull(a.deletedAt),
+        view.staff
+          ? undefined
+          : inArray(a.status, view.studentHistory ? ['open', 'closing', 'flushing', 'flush_failed', 'closed'] : [...LIVE]),
+        q.folder ? eq(a.folderId, q.folder) : undefined,
+        q.status ? sql`${a.status} = ${q.status}` : undefined,
+        // The cursor key is bound as decoded (string or number), as before.
+        q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
+      ),
+    )
+    .orderBy(desc(a.createdAt), desc(a.id))
+    .limit(q.limit + 1);
   return toPage(
     results,
     q.limit,
@@ -462,12 +551,21 @@ export async function listActivities(
  * GET /me/home (SDD §22.10): activities open for answers in the given courses, newest first. `open` is
  * within what listActivities shows students, so every row is visible to every member.
  */
-export function openActivitiesStmt(env: Env, courseIds: readonly string[], limit: number): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT id, course_id, kind, title, status, opened_at, ends_at FROM activities
-      WHERE course_id IN (SELECT value FROM json_each(?1)) AND status = 'open' AND deleted_at IS NULL
-      ORDER BY opened_at DESC, id DESC LIMIT ?2`,
-  ).bind(JSON.stringify(courseIds), limit);
+export function openActivities(db: Database, courseIds: readonly string[], limit: number) {
+  return db
+    .select({
+      id: activities.id,
+      course_id: activities.courseId,
+      kind: activities.kind,
+      title: activities.title,
+      status: activities.status,
+      opened_at: activities.openedAt,
+      ends_at: activities.endsAt,
+    })
+    .from(activities)
+    .where(and(inList(activities.courseId, courseIds), eq(activities.status, 'open'), isNull(activities.deletedAt)))
+    .orderBy(desc(activities.openedAt), desc(activities.id))
+    .limit(limit);
 }
 
 export async function getActivityFor(env: Env, id: string, view: { staff: boolean; studentHistory: boolean; userId?: string }) {
@@ -536,42 +634,34 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const settingsJson =
     r.kind === 'exam' && input.exam !== undefined && editable ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam))) : null;
   const t = now();
-  const res = await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE activities SET title = COALESCE(?, title), folder_id = CASE WHEN ? THEN ? ELSE folder_id END,
-              status = COALESCE(?, status), answer_mode = COALESCE(?, answer_mode), anonymous = COALESCE(?, anonymous), allow_revise = COALESCE(?, allow_revise),
-              show_names = COALESCE(?, show_names), duration_sec = CASE WHEN ? THEN ? ELSE duration_sec END,
-              settings_json = COALESCE(?, settings_json), rev = rev + 1, updated_at = ?
-        WHERE id = ? AND rev = ? AND deleted_at IS NULL AND status = ?`,
-    ).bind(
-      input.title ?? null,
-      input.folder_id !== undefined ? 1 : 0,
-      input.folder_id ?? null,
-      editable ? (status ?? null) : null,
-      input.answer_mode ?? null,
-      input.anonymous === undefined ? null : Number(input.anonymous),
-      input.allow_revise === undefined ? null : Number(input.allow_revise),
-      input.show_names === undefined ? null : Number(input.show_names),
-      input.duration_sec !== undefined ? 1 : 0,
-      input.duration_sec ?? null,
-      settingsJson,
-      t,
-      id,
-      input.rev,
-      r.status,
-    ),
+  const db = createDb(env.DB);
+  const guard = { updatedAt: t, rev: input.rev + 1 };
+  // A field left undefined is not SET (= the former COALESCE(NULL, col) / CASE WHEN 0 … ELSE col).
+  const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+    db
+      .update(activities)
+      .set({
+        title: input.title ?? undefined,
+        ...(input.folder_id !== undefined ? { folderId: input.folder_id ?? null } : {}),
+        status: editable ? (status ?? undefined) : undefined,
+        answerMode: input.answer_mode ?? undefined,
+        anonymous: input.anonymous,
+        allowRevise: input.allow_revise,
+        showNames: input.show_names,
+        ...(input.duration_sec !== undefined ? { durationSec: input.duration_sec ?? null } : {}),
+        settingsJson: settingsJson ?? undefined,
+        rev: sql`${activities.rev} + 1`,
+        updatedAt: t,
+      })
+      .where(and(eq(activities.id, id), eq(activities.rev, input.rev), isNull(activities.deletedAt), eq(activities.status, r.status))),
     // Replace items only if the guarded UPDATE applied (same transaction).
     ...(editable && items
-      ? [
-          env.DB.prepare(
-            `DELETE FROM activity_items WHERE activity_id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND updated_at = ? AND rev = ?)`,
-          ).bind(id, id, t, input.rev + 1),
-          ...itemStmts(env, id, items).map((s) => s),
-        ]
+      ? [db.delete(activityItems).where(and(eq(activityItems.activityId, id), guardApplied(db, id, guard))), ...itemStmts(db, id, items)]
       : []),
-    ...(editable && input.peer ? replacePeerStmts(env, id, input.peer, { updatedAt: t, rev: input.rev + 1 }) : []),
-  ]);
-  if ((res[0]?.meta.changes ?? 0) === 0) {
+    ...(editable && input.peer ? replacePeer(db, id, input.peer, guard) : []),
+  ];
+  const res = await db.batch(queries);
+  if (((res[0] as D1Result | undefined)?.meta.changes ?? 0) === 0) {
     const cur = await getActivityRow(env, id);
     if (cur === null) throw new AppError('common.errNotFound');
     if (cur.status !== r.status) throw new AppError(isSettling(cur.status) ? 'live.errSettling' : 'live.errNotEditable');
@@ -585,16 +675,14 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
   if (r === null) throw new AppError('common.errNotFound');
   if (isLive(r.status)) throw new AppError('live.errStillOpen');
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE activities SET deleted_at = ?, updated_at = ? WHERE id = ? AND status = ? AND deleted_at IS NULL`).bind(
-      t,
-      t,
-      id,
-      r.status,
-    ),
-    ...(r.status === 'closed' ? [bumpStatsRevStmt(env, r.course_id)] : []),
-    auditStmt(env, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta }),
-  ]);
+  const db = createDb(env.DB);
+  const del = db
+    .update(activities)
+    .set({ deletedAt: t, updatedAt: t })
+    .where(and(eq(activities.id, id), eq(activities.status, r.status), isNull(activities.deletedAt)));
+  const log = auditInsert(db, { actorId, courseId: r.course_id, action: 'activity.delete', targetType: 'activity', targetId: id, ...meta });
+  if (r.status === 'closed') await db.batch([del, bumpStatsRev(db, r.course_id), log]);
+  else await db.batch([del, log]);
 }
 
 export async function duplicateActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {

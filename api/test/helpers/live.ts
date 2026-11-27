@@ -164,7 +164,7 @@ export function countFlushBatches(): { count: () => number } {
   let n = 0;
   restoreFaults?.();
   restoreFaults = setD1FaultHook((op, sql) => {
-    if (op === 'batch' && sql.includes('INSERT INTO attendance_records')) n++;
+    if (op === 'batch' && /insert into "attendance_records"/i.test(sql)) n++;
   });
   return { count: () => n };
 }

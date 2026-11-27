@@ -6,12 +6,16 @@
  * list carries the viewer's unread count. Attachments removed by an edit, or belonging to a deleted
  * announcement, become `orphaned` and the cleanup cron deletes them.
  */
+import { and, desc, eq, exists, inArray, isNull, lt, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import { announcementReads, announcements, attachments, createDb, type Database, files, users } from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { inList, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueuePush } from '../notify/push';
 
 interface AnnouncementRow {
@@ -32,15 +36,54 @@ export interface AttachmentJson {
   size_bytes: number;
 }
 
+/** `SELECT *` as AnnouncementRow (snake_case keys). */
+const announcementCols = {
+  id: announcements.id,
+  course_id: announcements.courseId,
+  title: announcements.title,
+  body: announcements.body,
+  author_id: announcements.authorId,
+  rev: announcements.rev,
+  published_at: announcements.publishedAt,
+  updated_at: announcements.updatedAt,
+};
+
+/** `EXISTS (…read by userId)` as 0/1 (not a boolean column, so it stays a number as in raw SQL). */
+function isReadOf(db: Database, announcementId: SQL | typeof announcements.id, userId: string) {
+  const r = announcementReads;
+  return sql<number>`${exists(
+    db
+      .select({ one: sql`1` })
+      .from(r)
+      .where(and(eq(r.announcementId, announcementId), eq(r.userId, userId))),
+  )}`;
+}
+
+function unreadOf(db: Database, userId: string) {
+  const r = announcementReads;
+  return notExists(
+    db
+      .select({ one: sql`1` })
+      .from(r)
+      .where(and(eq(r.announcementId, announcements.id), eq(r.userId, userId))),
+  );
+}
+
 async function attachmentsOf(env: Env, ids: string[]): Promise<Map<string, AttachmentJson[]>> {
   const out = new Map<string, AttachmentJson[]>();
   if (ids.length === 0) return out;
-  const { results } = await env.DB.prepare(
-    `SELECT a.owner_id, f.id AS file_id, f.original_name AS name, f.content_type, f.size_bytes FROM attachments a JOIN files f ON f.id = a.file_id
-      WHERE a.owner_type = 'announcement' AND a.owner_id IN (SELECT value FROM json_each(?)) ORDER BY a.sort`,
-  )
-    .bind(JSON.stringify(ids))
-    .all<AttachmentJson & { owner_id: string }>();
+  const results = await createDb(env.DB)
+    .select({
+      owner_id: attachments.ownerId,
+      file_id: files.id,
+      name: files.originalName,
+      content_type: files.contentType,
+      size_bytes: files.sizeBytes,
+    })
+    .from(attachments)
+    .innerJoin(files, eq(files.id, attachments.fileId))
+    .where(and(eq(attachments.ownerType, 'announcement'), inList(attachments.ownerId, ids)))
+    .orderBy(attachments.sort);
   for (const { owner_id, ...a } of results) out.set(owner_id, [...(out.get(owner_id) ?? []), a]);
   return out;
 }
@@ -67,31 +110,34 @@ function toJson(
 export type AnnouncementJson = ReturnType<typeof toJson>;
 
 async function mustGet(env: Env, id: string): Promise<AnnouncementRow> {
-  const a = await env.DB.prepare(`SELECT * FROM announcements WHERE id = ? AND deleted_at IS NULL`).bind(id).first<AnnouncementRow>();
-  if (a === null) throw new AppError('common.errNotFound');
+  const [a] = await createDb(env.DB)
+    .select(announcementCols)
+    .from(announcements)
+    .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
+    .limit(1);
+  if (!a) throw new AppError('common.errNotFound');
   return a;
 }
 
 async function readOne(env: Env, id: string, viewerId: string, staff: boolean): Promise<AnnouncementJson> {
-  const a = await env.DB.prepare(
-    `SELECT n.*, u.display_name AS author_name,
-            EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = ?2) AS is_read
-       FROM announcements n LEFT JOIN users u ON u.id = n.author_id WHERE n.id = ?1 AND n.deleted_at IS NULL`,
-  )
-    .bind(id, viewerId)
-    .first<AnnouncementRow & { author_name: string | null; is_read: number }>();
-  if (a === null) throw new AppError('common.errNotFound');
+  const db = createDb(env.DB);
+  const [a] = await db
+    .select({ ...announcementCols, author_name: users.displayName, is_read: isReadOf(db, announcements.id, viewerId) })
+    .from(announcements)
+    .leftJoin(users, eq(users.id, announcements.authorId))
+    .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
+    .limit(1);
+  if (!a) throw new AppError('common.errNotFound');
   return toJson(a, (await attachmentsOf(env, [id])).get(id) ?? [], staff);
 }
 
 export async function announcementCourseId(env: Env, id: string): Promise<string | null> {
-  return (
-    (
-      await env.DB.prepare(`SELECT course_id FROM announcements WHERE id = ? AND deleted_at IS NULL`)
-        .bind(id)
-        .first<{ course_id: string }>()
-    )?.course_id ?? null
-  );
+  const [r] = await createDb(env.DB)
+    .select({ course_id: announcements.courseId })
+    .from(announcements)
+    .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
+    .limit(1);
+  return r?.course_id ?? null;
 }
 
 /**
@@ -101,37 +147,75 @@ export async function announcementCourseId(env: Env, id: string): Promise<string
  * same batch succeeded), so a lost optimistic-lock race leaves the attachments untouched.
  */
 async function attachmentStmts(
-  env: Env,
+  db: Database,
   courseId: string,
   id: string,
   fileIds: string[] | undefined,
   afterRev?: number,
-): Promise<D1PreparedStatement[]> {
+): Promise<BatchItem<'sqlite'>[]> {
   if (fileIds === undefined) return [];
   const unique = [...new Set(fileIds)];
   if (unique.length > 0) {
-    const ok = await env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM files f WHERE f.id IN (SELECT value FROM json_each(?1)) AND f.course_id = ?2 AND f.purpose = 'announcement'
-          AND f.status = 'committed'
-          AND NOT EXISTS (SELECT 1 FROM attachments a WHERE a.file_id = f.id AND NOT (a.owner_type = 'announcement' AND a.owner_id = ?3))`,
-    )
-      .bind(JSON.stringify(unique), courseId, id)
-      .first<{ n: number }>();
+    const [ok] = await db
+      .select({ n: sql<number>`COUNT(*)` })
+      .from(files)
+      .where(
+        and(
+          inList(files.id, unique),
+          eq(files.courseId, courseId),
+          eq(files.purpose, 'announcement'),
+          eq(files.status, 'committed'),
+          notExists(
+            db
+              .select({ one: sql`1` })
+              .from(attachments)
+              .where(
+                and(
+                  eq(attachments.fileId, files.id),
+                  // NOT (owner_type = 'announcement' AND owner_id = id); both columns are NOT NULL.
+                  or(ne(attachments.ownerType, 'announcement'), ne(attachments.ownerId, id)),
+                ),
+              ),
+          ),
+        ),
+      );
     if ((ok?.n ?? 0) !== unique.length) throw new AppError('announce.errFileInvalid');
   }
   const keep = JSON.stringify(unique);
-  const guard = afterRev === undefined ? '' : `AND EXISTS (SELECT 1 FROM announcements WHERE id = ?1 AND rev = ${Math.trunc(afterRev)})`;
+  const guard =
+    afterRev === undefined
+      ? undefined
+      : exists(
+          db
+            .select({ one: sql`1` })
+            .from(announcements)
+            .where(and(eq(announcements.id, id), eq(announcements.rev, Math.trunc(afterRev)))),
+        );
+  const mine = and(eq(attachments.ownerType, 'announcement'), eq(attachments.ownerId, id));
   return [
-    env.DB.prepare(
-      `UPDATE files SET status = 'orphaned' WHERE status = 'committed' AND id IN
-         (SELECT file_id FROM attachments WHERE owner_type = 'announcement' AND owner_id = ?1 AND file_id NOT IN (SELECT value FROM json_each(?2))) ${guard}`,
-    ).bind(id, keep),
-    env.DB.prepare(`DELETE FROM attachments WHERE owner_type = 'announcement' AND owner_id = ?1 ${guard}`).bind(id),
+    db
+      .update(files)
+      .set({ status: 'orphaned' })
+      .where(
+        and(
+          eq(files.status, 'committed'),
+          inArray(
+            files.id,
+            db
+              .select({ file_id: attachments.fileId })
+              .from(attachments)
+              .where(and(mine, notInList(attachments.fileId, unique))),
+          ),
+          guard,
+        ),
+      ),
+    db.delete(attachments).where(and(mine, guard)),
     ...(unique.length > 0
       ? [
-          env.DB.prepare(
-            `INSERT INTO attachments (owner_type, owner_id, file_id, sort) SELECT 'announcement', ?1, value, CAST(key AS INTEGER) FROM json_each(?2) WHERE 1 ${guard}`,
-          ).bind(id, keep),
+          // insert().select(sql) lists every column in table order: owner_type, owner_id, file_id, sort.
+          db
+            .insert(attachments)
+            .select(sql`SELECT 'announcement', ${id}, value, CAST(key AS INTEGER) FROM json_each(${keep}) WHERE ${guard ?? sql`1`}`),
         ]
       : []),
   ];
@@ -147,14 +231,15 @@ export async function createAnnouncement(
 ): Promise<AnnouncementJson> {
   const id = uuidv7();
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO announcements (id, course_id, title, body, author_id, published_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, courseId, input.title, input.body, actorId, t, t),
-    ...(await attachmentStmts(env, courseId, id, input.attachment_ids)),
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .insert(announcements)
+      .values({ id, courseId, title: input.title, body: input.body, authorId: actorId, publishedAt: t, updatedAt: t }),
+    ...(await attachmentStmts(db, courseId, id, input.attachment_ids)),
     // The author has read their own announcement.
-    env.DB.prepare(`INSERT INTO announcement_reads (announcement_id, user_id, read_at) VALUES (?, ?, ?)`).bind(id, actorId, t),
-    auditStmt(env, { actorId, courseId, action: 'announcement.create', targetType: 'announcement', targetId: id, ...meta }),
+    db.insert(announcementReads).values({ announcementId: id, userId: actorId, readAt: t }),
+    auditInsert(db, { actorId, courseId, action: 'announcement.create', targetType: 'announcement', targetId: id, ...meta }),
   ]);
   await enqueuePush(env, { event: 'announcement', course_id: courseId, ref_id: id, actor_id: actorId });
   return readOne(env, id, actorId, true);
@@ -168,29 +253,40 @@ export async function updateAnnouncement(
   meta: RequestMeta,
 ): Promise<AnnouncementJson> {
   const a = await mustGet(env, id);
-  const res = await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE announcements SET title = COALESCE(?, title), body = COALESCE(?, body), rev = rev + 1, updated_at = ?
-        WHERE id = ? AND rev = ? AND deleted_at IS NULL`,
-    ).bind(input.title ?? null, input.body ?? null, now(), id, input.rev),
-    ...(await attachmentStmts(env, a.course_id, id, input.attachment_ids, input.rev + 1)),
-    auditStmt(env, { actorId, courseId: a.course_id, action: 'announcement.update', targetType: 'announcement', targetId: id, ...meta }),
+  const db = createDb(env.DB);
+  // Undefined fields are left out of SET (= keep).
+  const update = db
+    .update(announcements)
+    .set({ title: input.title, body: input.body, rev: sql`${announcements.rev} + 1`, updatedAt: now() })
+    .where(and(eq(announcements.id, id), eq(announcements.rev, input.rev), isNull(announcements.deletedAt)));
+  const [res] = await db.batch([
+    update,
+    ...(await attachmentStmts(db, a.course_id, id, input.attachment_ids, input.rev + 1)),
+    auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.update', targetType: 'announcement', targetId: id, ...meta }),
   ]);
-  if ((res[0]?.meta.changes ?? 0) === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
+  if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_rev: a.rev } });
   return readOne(env, id, actorId, true);
 }
 
 export async function deleteAnnouncement(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const a = await mustGet(env, id);
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE announcements SET deleted_at = ?, updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(t, t, id),
-    env.DB.prepare(
-      `UPDATE files SET status = 'orphaned' WHERE status = 'committed' AND id IN (SELECT file_id FROM attachments WHERE owner_type = 'announcement' AND owner_id = ?)`,
-    ).bind(id),
-    env.DB.prepare(`DELETE FROM attachments WHERE owner_type = 'announcement' AND owner_id = ?`).bind(id),
-    env.DB.prepare(`DELETE FROM announcement_reads WHERE announcement_id = ?`).bind(id),
-    auditStmt(env, { actorId, courseId: a.course_id, action: 'announcement.delete', targetType: 'announcement', targetId: id, ...meta }),
+  const db = createDb(env.DB);
+  const mine = and(eq(attachments.ownerType, 'announcement'), eq(attachments.ownerId, id));
+  await db.batch([
+    db
+      .update(announcements)
+      .set({ deletedAt: t, updatedAt: t })
+      .where(and(eq(announcements.id, id), isNull(announcements.deletedAt))),
+    db
+      .update(files)
+      .set({ status: 'orphaned' })
+      .where(
+        and(eq(files.status, 'committed'), inArray(files.id, db.select({ file_id: attachments.fileId }).from(attachments).where(mine))),
+      ),
+    db.delete(attachments).where(mine),
+    db.delete(announcementReads).where(eq(announcementReads.announcementId, id)),
+    auditInsert(db, { actorId, courseId: a.course_id, action: 'announcement.delete', targetType: 'announcement', targetId: id, ...meta }),
   ]);
 }
 
@@ -202,20 +298,29 @@ export async function listAnnouncements(
   viewer: { userId: string; staff: boolean },
   q: { cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<AnnouncementJson> & { unread_count: number }> {
-  const [list, unread] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT n.*, u.display_name AS author_name,
-              EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = ?2) AS is_read
-         FROM announcements n LEFT JOIN users u ON u.id = n.author_id
-        WHERE n.course_id = ?1 AND n.deleted_at IS NULL ${q.cursor ? 'AND (n.published_at < ?4 OR (n.published_at = ?4 AND n.id < ?5))' : ''}
-        ORDER BY n.published_at DESC, n.id DESC LIMIT ?3`,
-    ).bind(courseId, viewer.userId, q.limit + 1, ...(q.cursor ? [q.cursor.k, q.cursor.id] : [])),
-    env.DB.prepare(
-      `SELECT COUNT(*) AS n FROM announcements n WHERE n.course_id = ? AND n.deleted_at IS NULL
-          AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = ?)`,
-    ).bind(courseId, viewer.userId),
+  const db = createDb(env.DB);
+  const n = announcements;
+  const [rows, unread] = await db.batch([
+    db
+      .select({ ...announcementCols, author_name: users.displayName, is_read: isReadOf(db, n.id, viewer.userId) })
+      .from(n)
+      .leftJoin(users, eq(users.id, n.authorId))
+      .where(
+        and(
+          eq(n.courseId, courseId),
+          isNull(n.deletedAt),
+          q.cursor
+            ? or(lt(n.publishedAt, sql`${q.cursor.k}`), and(eq(n.publishedAt, sql`${q.cursor.k}`), lt(n.id, q.cursor.id)))
+            : undefined,
+        ),
+      )
+      .orderBy(desc(n.publishedAt), desc(n.id))
+      .limit(q.limit + 1),
+    db
+      .select({ n: sql<number>`COUNT(*)` })
+      .from(n)
+      .where(and(eq(n.courseId, courseId), isNull(n.deletedAt), unreadOf(db, viewer.userId))),
   ]);
-  const rows = (list?.results ?? []) as (AnnouncementRow & { author_name: string | null; is_read: number })[];
   const att = await attachmentsOf(
     env,
     rows.slice(0, q.limit).map((r) => r.id),
@@ -226,45 +331,59 @@ export async function listAnnouncements(
     (r) => r.published_at,
     (r) => toJson(r, att.get(r.id) ?? [], viewer.staff),
   );
-  return { ...page, unread_count: (unread?.results[0] as { n: number } | undefined)?.n ?? 0 };
+  return { ...page, unread_count: unread[0]?.n ?? 0 };
 }
 
 export async function getAnnouncement(env: Env, id: string, viewer: { userId: string; staff: boolean }): Promise<AnnouncementJson> {
   return readOne(env, id, viewer.userId, viewer.staff);
 }
 
-/** GET /me/home (SDD §22.10): latest announcements across courses, unread first, then newest. */
-export function latestAcrossStmt(env: Env, courseIds: readonly string[], userId: string, limit: number): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT * FROM (
-       SELECT n.id, n.course_id, n.title, n.published_at,
-              EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = ?2) AS is_read
-         FROM announcements n WHERE n.course_id IN (SELECT value FROM json_each(?1)) AND n.deleted_at IS NULL)
-      ORDER BY is_read, published_at DESC, id DESC LIMIT ?3`,
-  ).bind(JSON.stringify(courseIds), userId, limit);
+/** Latest announcements across courses, for db.batch: unread first, then newest (is_read is 0/1). */
+export function latestAcross(db: Database, courseIds: readonly string[], userId: string, limit: number) {
+  const n = announcements;
+  return db
+    .select({
+      id: n.id,
+      course_id: n.courseId,
+      title: n.title,
+      published_at: n.publishedAt,
+      // outer(): select fields of a single-table query are unqualified (see src/lib/sql.ts).
+      is_read: isReadOf(db, outer(n.id), userId).as('is_read'),
+    })
+    .from(n)
+    .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt)))
+    .orderBy(sql`is_read`, desc(n.publishedAt), desc(n.id))
+    .limit(limit);
 }
 
-/** Unread count across courses (the per-course list's `unread_count`, summed). */
-export function unreadAcrossStmt(env: Env, courseIds: readonly string[], userId: string): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM announcements n WHERE n.course_id IN (SELECT value FROM json_each(?1)) AND n.deleted_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM announcement_reads r WHERE r.announcement_id = n.id AND r.user_id = ?2)`,
-  ).bind(JSON.stringify(courseIds), userId);
+/** Unread announcement count across courses, for db.batch. */
+export function unreadAcross(db: Database, courseIds: readonly string[], userId: string) {
+  const n = announcements;
+  return db
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(n)
+    .where(and(inList(n.courseId, courseIds), isNull(n.deletedAt), unreadOf(db, userId)));
 }
 
 /** S-FBK-01 unread marks. Idempotent. */
 export async function markRead(env: Env, id: string, userId: string): Promise<void> {
-  await env.DB.prepare(`INSERT OR IGNORE INTO announcement_reads (announcement_id, user_id, read_at) VALUES (?, ?, ?)`)
-    .bind(id, userId, now())
-    .run();
+  await createDb(env.DB).insert(announcementReads).values({ announcementId: id, userId, readAt: now() }).onConflictDoNothing();
 }
 
 /** Marks every current announcement of the course read for the user. */
 export async function markAllRead(env: Env, courseId: string, userId: string): Promise<void> {
-  await env.DB.prepare(
-    `INSERT OR IGNORE INTO announcement_reads (announcement_id, user_id, read_at)
-     SELECT id, ?2, ?3 FROM announcements WHERE course_id = ?1 AND deleted_at IS NULL`,
-  )
-    .bind(courseId, userId, now())
-    .run();
+  const db = createDb(env.DB);
+  await db
+    .insert(announcementReads)
+    .select(
+      db
+        .select({
+          announcementId: announcements.id,
+          userId: sql<string>`${userId}`.as('user_id'),
+          readAt: sql<number>`${now()}`.as('read_at'),
+        })
+        .from(announcements)
+        .where(and(eq(announcements.courseId, courseId), isNull(announcements.deletedAt))),
+    )
+    .onConflictDoNothing();
 }

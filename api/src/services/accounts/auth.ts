@@ -3,17 +3,20 @@
  * Anti-enumeration (SDD §7 #8): unknown, unactivated and wrong-password logins look identical;
  * register and activation-resend never reveal whether the e-mail exists.
  */
+import { eq, sql } from 'drizzle-orm';
+import { createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { hitLimit, outcomeGuard } from '../../middleware/rateLimit';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { audit, auditInsert, type RequestMeta } from '../admin/audit';
+import { isUniqueViolation } from '../roster/members';
 import { enqueueEmail } from '../notify/enqueue';
 import { consumeOneTimeToken } from './oneTimeTokens';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
-import { familyClientKind, issueSession, revokeAllForUserStmts, type ClientKind, type IssuedSession } from './sessions';
+import { familyClientKind, issueSession, revokeAllForUser, type ClientKind, type IssuedSession } from './sessions';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
 
 export interface SessionResult {
@@ -38,14 +41,21 @@ export async function register(
   const id = uuidv7();
   const t = now();
   try {
-    await env.DB.prepare(
-      `INSERT INTO users (id, email, password_hash, password_params, display_name, role, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-    )
-      // Self-registered teachers are usable at once (no admin approval).
-      .bind(id, email, hash, params, input.displayName, input.isTeacher ? 'teacher' : 'student', t, t)
-      .run();
+    await createDb(env.DB)
+      .insert(users)
+      .values({
+        id,
+        email,
+        passwordHash: hash,
+        passwordParams: params,
+        displayName: input.displayName,
+        // Self-registered teachers are usable at once (no admin approval).
+        role: input.isTeacher ? 'teacher' : 'student',
+        createdAt: t,
+        updatedAt: t,
+      });
   } catch (e) {
-    if (String(e).includes('UNIQUE')) return; // concurrent registration with the same e-mail
+    if (isUniqueViolation(e)) return; // concurrent registration with the same e-mail
     throw e;
   }
   await enqueueEmail(env, 'verify_email', id);
@@ -56,11 +66,14 @@ export async function verifyEmail(env: Env, token: string): Promise<void> {
   const userId = await consumeOneTimeToken(env, token, 'verify_email');
   if (userId === null) throw new AppError('auth.errInvalidToken');
   const t = now();
-  await env.DB.prepare(
-    `UPDATE users SET email_verified_at = COALESCE(email_verified_at, ?), activated_at = COALESCE(activated_at, ?), updated_at = ? WHERE id = ?`,
-  )
-    .bind(t, t, t, userId)
-    .run();
+  await createDb(env.DB)
+    .update(users)
+    .set({
+      emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
+      activatedAt: sql`COALESCE(${users.activatedAt}, ${t})`,
+      updatedAt: t,
+    })
+    .where(eq(users.id, userId));
 }
 
 function assertUsable(user: UserRow): void {
@@ -90,19 +103,17 @@ export async function login(
 
   if (needsRehash(user.password_params)) {
     const { hash, params } = await hashPassword(input.password);
-    await env.DB.prepare(`UPDATE users SET password_hash = ?, password_params = ?, updated_at = ? WHERE id = ?`)
-      .bind(hash, params, now(), user.id)
-      .run();
+    await createDb(env.DB).update(users).set({ passwordHash: hash, passwordParams: params, updatedAt: now() }).where(eq(users.id, user.id));
   }
   const session = await issueSession(env, user.id, user.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
-  await auditStmt(env, {
+  await audit(env, {
     actorId: user.id,
     action: 'auth.login',
     targetType: 'refresh_family',
     targetId: session.familyId,
     details: { client: input.client },
     ...meta,
-  }).run();
+  });
   return { session, user };
 }
 
@@ -115,11 +126,16 @@ export async function activate(
   if (userId === null) throw new AppError('auth.errInvalidToken');
   const { hash, params } = await hashPassword(input.password);
   const t = now();
-  await env.DB.prepare(
-    `UPDATE users SET password_hash = ?, password_params = ?, activated_at = COALESCE(activated_at, ?), email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?`,
-  )
-    .bind(hash, params, t, t, t, userId)
-    .run();
+  await createDb(env.DB)
+    .update(users)
+    .set({
+      passwordHash: hash,
+      passwordParams: params,
+      activatedAt: sql`COALESCE(${users.activatedAt}, ${t})`,
+      emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
+      updatedAt: t,
+    })
+    .where(eq(users.id, userId));
   const user = await findUserById(env, userId);
   if (user === null) throw new AppError('auth.errInvalidToken');
   assertUsable(user);
@@ -150,15 +166,11 @@ export async function changePassword(
   }
   const kind = (await familyClientKind(env, input.familyId)) ?? 'native';
   const { hash, params } = await hashPassword(input.next);
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE users SET password_hash = ?, password_params = ?, updated_at = ? WHERE id = ?`).bind(
-      hash,
-      params,
-      now(),
-      user.id,
-    ),
-    ...revokeAllForUserStmts(env, user.id),
-    auditStmt(env, { actorId: user.id, action: 'auth.password_change', targetType: 'user', targetId: user.id, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db.update(users).set({ passwordHash: hash, passwordParams: params, updatedAt: now() }).where(eq(users.id, user.id)),
+    ...revokeAllForUser(db, user.id),
+    auditInsert(db, { actorId: user.id, action: 'auth.password_change', targetType: 'user', targetId: user.id, ...meta }),
   ]);
   const fresh = await findUserById(env, user.id);
   if (fresh === null) throw new AppError('common.errUnauthorized');
@@ -168,9 +180,10 @@ export async function changePassword(
 }
 
 export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Promise<void> {
-  await env.DB.batch([
-    ...revokeAllForUserStmts(env, userId),
-    auditStmt(env, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    ...revokeAllForUser(db, userId),
+    auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);
 }
 
@@ -198,11 +211,13 @@ export async function resetPassword(env: Env, input: { token: string; password: 
   if (userId === null) throw new AppError('auth.errInvalidToken');
   const { hash, params } = await hashPassword(input.password);
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE users SET password_hash = ?, password_params = ?, email_verified_at = COALESCE(email_verified_at, ?), updated_at = ? WHERE id = ?`,
-    ).bind(hash, params, t, t, userId),
-    ...revokeAllForUserStmts(env, userId),
-    auditStmt(env, { actorId: userId, action: 'auth.password_reset', targetType: 'user', targetId: userId, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .update(users)
+      .set({ passwordHash: hash, passwordParams: params, emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`, updatedAt: t })
+      .where(eq(users.id, userId)),
+    ...revokeAllForUser(db, userId),
+    auditInsert(db, { actorId: userId, action: 'auth.password_reset', targetType: 'user', targetId: userId, ...meta }),
   ]);
 }

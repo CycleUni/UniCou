@@ -4,12 +4,14 @@
  * (jobs/scheduledAttendance.ts) opens each one through the CourseLive DO exactly like a manual open. Deleting a
  * schedule cancels only the sheets that have not started; opened or settled sheets keep their records.
  */
+import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { attendanceSchedules, attendanceSessions, createDb } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 
 export interface ScheduleInput {
   mode: 'quick' | 'gps';
@@ -56,6 +58,30 @@ interface ScheduleCounts {
 }
 
 const NO_COUNTS: ScheduleCounts = { scheduled: 0, started: 0, cancelled: 0, next_open_at: null };
+
+/** A drizzle attendance_schedules row in the original snake_case, 0/1 shape. */
+function toScheduleRow(r: typeof attendanceSchedules.$inferSelect): ScheduleRow {
+  return {
+    id: r.id,
+    course_id: r.courseId,
+    mode: r.mode,
+    start_date: r.startDate,
+    end_date: r.endDate,
+    weekdays: r.weekdays,
+    time_of_day: r.timeOfDay,
+    timezone: r.timezone,
+    on_time_min: r.onTimeMin,
+    late_min: r.lateMin,
+    record_late: r.recordLate ? 1 : 0,
+    radius_m: r.radiusM,
+    center_lat: r.centerLat,
+    center_lng: r.centerLng,
+    center_accuracy_m: r.centerAccuracyM,
+    show_on_home: r.showOnHome ? 1 : 0,
+    created_by: r.createdBy,
+    created_at: r.createdAt,
+  };
+}
 
 function toScheduleJson(r: ScheduleRow, counts: ScheduleCounts) {
   return {
@@ -122,34 +148,41 @@ const invalid = (field: string, key: string, extra: Record<string, unknown> = {}
 
 // ── CRUD ────────────────────────────────────────────────
 export async function scheduleCourseId(env: Env, sid: string): Promise<string | null> {
-  const r = await env.DB.prepare(`SELECT course_id FROM attendance_schedules WHERE id = ? AND deleted_at IS NULL`)
-    .bind(sid)
-    .first<{ course_id: string }>();
+  const [r] = await createDb(env.DB)
+    .select({ course_id: attendanceSchedules.courseId })
+    .from(attendanceSchedules)
+    .where(and(eq(attendanceSchedules.id, sid), isNull(attendanceSchedules.deletedAt)))
+    .limit(1);
   return r?.course_id ?? null;
 }
 
 async function countsFor(env: Env, courseId: string): Promise<Map<string, ScheduleCounts>> {
-  const { results } = await env.DB.prepare(
-    `SELECT schedule_id,
-            SUM(status = 'scheduled') AS scheduled,
-            SUM(status NOT IN ('scheduled', 'cancelled')) AS started,
-            SUM(status = 'cancelled') AS cancelled,
-            MIN(CASE WHEN status = 'scheduled' THEN scheduled_open_at END) AS next_open_at
-       FROM attendance_sessions WHERE course_id = ? AND schedule_id IS NOT NULL GROUP BY schedule_id`,
-  )
-    .bind(courseId)
-    .all<ScheduleCounts & { schedule_id: string }>();
-  return new Map(results.map((r) => [r.schedule_id, r]));
+  const s = attendanceSessions;
+  const results = await createDb(env.DB)
+    .select({
+      schedule_id: s.scheduleId,
+      scheduled: sql<number>`SUM(${s.status} = 'scheduled')`,
+      started: sql<number>`SUM(${s.status} NOT IN ('scheduled', 'cancelled'))`,
+      cancelled: sql<number>`SUM(${s.status} = 'cancelled')`,
+      next_open_at: sql<number | null>`MIN(CASE WHEN ${s.status} = 'scheduled' THEN ${s.scheduledOpenAt} END)`,
+    })
+    .from(s)
+    .where(and(eq(s.courseId, courseId), isNotNull(s.scheduleId)))
+    .groupBy(s.scheduleId);
+  return new Map(results.map((r) => [r.schedule_id as string, r]));
 }
 
 export async function listSchedules(env: Env, courseId: string) {
-  const [{ results }, counts] = await Promise.all([
-    env.DB.prepare(`SELECT * FROM attendance_schedules WHERE course_id = ? AND deleted_at IS NULL ORDER BY created_at DESC, id DESC`)
-      .bind(courseId)
-      .all<ScheduleRow>(),
+  const t = attendanceSchedules;
+  const [rows, counts] = await Promise.all([
+    createDb(env.DB)
+      .select()
+      .from(t)
+      .where(and(eq(t.courseId, courseId), isNull(t.deletedAt)))
+      .orderBy(desc(t.createdAt), desc(t.id)),
     countsFor(env, courseId),
   ]);
-  return { results: results.map((r) => toScheduleJson(r, counts.get(r.id) ?? NO_COUNTS)) };
+  return { results: rows.map((r) => toScheduleJson(toScheduleRow(r), counts.get(r.id) ?? NO_COUNTS)) };
 }
 
 export async function createSchedule(env: Env, courseId: string, actorId: string, input: ScheduleInput, meta: RequestMeta) {
@@ -166,55 +199,41 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
   const radius = input.radius_m ?? POLICY.ATT_GPS_RADIUS_M;
   const center = input.mode === 'gps' ? (input.center ?? null) : null;
   const sessions = times.map((x) => ({ id: uuidv7(), title: `${x.date} ${input.time_of_day}`, at: x.at }));
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, timezone, on_time_min, late_min, record_late,
-                                         radius_m, center_lat, center_lng, center_accuracy_m, show_on_home, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
+  const db = createDb(env.DB);
+  const ss = attendanceSessions;
+  await db.batch([
+    db.insert(attendanceSchedules).values({
       id,
       courseId,
-      input.mode,
-      input.start_date,
-      input.end_date,
-      mask,
-      input.time_of_day,
-      input.timezone,
-      input.on_time_min,
-      input.late_min,
-      Number(input.record_late),
-      radius,
-      center?.lat ?? null,
-      center?.lng ?? null,
-      center?.accuracy_m ?? null,
-      Number(input.show_on_home),
-      actorId,
-      t,
-    ),
+      mode: input.mode,
+      startDate: input.start_date,
+      endDate: input.end_date,
+      weekdays: mask,
+      timeOfDay: input.time_of_day,
+      timezone: input.timezone,
+      onTimeMin: input.on_time_min,
+      lateMin: input.late_min,
+      recordLate: input.record_late,
+      radiusM: radius,
+      centerLat: center?.lat ?? null,
+      centerLng: center?.lng ?? null,
+      centerAccuracyM: center?.accuracy_m ?? null,
+      showOnHome: input.show_on_home,
+      createdBy: actorId,
+      createdAt: t,
+    }),
     // Records are not created here: openAttendance() fills the class-wide `absent` rows from the roster at open time.
-    env.DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, record_late, code_required, center_lat, center_lng,
-                                        center_accuracy_m, radius_m, scheduled_open_at, status_changed_at, schedule_id, show_on_home, created_by, created_at)
-       SELECT json_extract(value, '$.id'), ?1, json_extract(value, '$.title'), ?2, 'scheduled', ?3, ?4, ?5, 0, ?6, ?7, ?8, ?9,
-              json_extract(value, '$.at'), ?10, ?11, ?14, ?12, ?10
-         FROM json_each(?13)`,
-    ).bind(
-      courseId,
-      input.mode,
-      input.on_time_min,
-      input.late_min,
-      Number(input.record_late),
-      center?.lat ?? null,
-      center?.lng ?? null,
-      center?.accuracy_m ?? null,
-      radius,
-      t,
-      id,
-      actorId,
-      JSON.stringify(sessions),
-      Number(input.show_on_home),
+    // INSERT … SELECT FROM json_each: as a multi-row VALUES insert, up to ATT_SCHEDULE_MAX_SESSIONS rows would exceed
+    // D1's 100-parameter cap. insert().select(sql) lists every column in table order, so the SELECT supplies each one
+    // (columns the original left to their DEFAULT get the same default here: record_count 0, rev 0, the rest NULL).
+    db.insert(ss).select(
+      sql`SELECT json_extract(value, '$.id'), ${courseId}, NULL, json_extract(value, '$.title'), ${input.mode}, 'scheduled',
+                 ${input.on_time_min}, ${input.late_min}, ${Number(input.record_late)}, 0, ${center?.lat ?? null}, ${center?.lng ?? null},
+                 ${center?.accuracy_m ?? null}, ${radius}, json_extract(value, '$.at'), NULL, NULL, NULL, NULL, ${t}, NULL, 0, ${id}, 0,
+                 ${actorId}, ${t}, NULL, NULL, ${Number(input.show_on_home)}
+            FROM json_each(${JSON.stringify(sessions)})`,
     ),
-    auditStmt(env, {
+    auditInsert(db, {
       actorId,
       courseId,
       action: 'attendance.schedule.create',
@@ -224,8 +243,9 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       ...meta,
     }),
   ]);
-  const row = await env.DB.prepare(`SELECT * FROM attendance_schedules WHERE id = ?`).bind(id).first<ScheduleRow>();
-  if (row === null) throw new AppError('common.errInternal');
+  const [created] = await db.select().from(attendanceSchedules).where(eq(attendanceSchedules.id, id)).limit(1);
+  if (!created) throw new AppError('common.errInternal');
+  const row = toScheduleRow(created);
   return {
     ...toScheduleJson(row, { scheduled: sessions.length, started: 0, cancelled: 0, next_open_at: sessions[0]?.at ?? null }),
     created_sessions: sessions.map((s) => ({ id: s.id, title: s.title, scheduled_open_at: s.at })),
@@ -237,12 +257,17 @@ export async function deleteSchedule(env: Env, sid: string, actorId: string, met
   const courseId = await scheduleCourseId(env, sid);
   if (courseId === null) throw new AppError('common.errNotFound');
   const t = now();
-  const [cancel] = await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE attendance_sessions SET status = 'cancelled', status_changed_at = ?1, deleted_at = ?1 WHERE schedule_id = ?2 AND status = 'scheduled'`,
-    ).bind(t, sid),
-    env.DB.prepare(`UPDATE attendance_schedules SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(t, sid),
-    auditStmt(env, { actorId, courseId, action: 'attendance.schedule.delete', targetType: 'attendance_schedule', targetId: sid, ...meta }),
+  const db = createDb(env.DB);
+  const [cancel] = await db.batch([
+    db
+      .update(attendanceSessions)
+      .set({ status: 'cancelled', statusChangedAt: t, deletedAt: t })
+      .where(and(eq(attendanceSessions.scheduleId, sid), eq(attendanceSessions.status, 'scheduled'))),
+    db
+      .update(attendanceSchedules)
+      .set({ deletedAt: t })
+      .where(and(eq(attendanceSchedules.id, sid), isNull(attendanceSchedules.deletedAt))),
+    auditInsert(db, { actorId, courseId, action: 'attendance.schedule.delete', targetType: 'attendance_schedule', targetId: sid, ...meta }),
   ]);
-  return { cancelled: cancel?.meta.changes ?? 0 };
+  return { cancelled: cancel.meta.changes };
 }

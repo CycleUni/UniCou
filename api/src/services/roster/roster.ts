@@ -4,7 +4,10 @@
  * Commit runs under JobLock `roster-import:<cid>` and as ONE db.batch, so a conflicting concurrent
  * write rolls the whole import back instead of leaving it half-applied.
  */
+import { and, eq, inArray, isNotNull, isNull, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
 import { z } from 'zod';
+import { courseMembers, createDb, type Database, groupMembers, rosterImports, users } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
@@ -12,15 +15,16 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
+import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
-import { activeGroupCount, importGroups, importGroupStmts } from './groups';
+import { activeGroupCount, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, parseImportSource } from './importParse';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
 import { enqueueEmail, enqueueEmails } from '../notify/enqueue';
-import { activeStudentCount, bumpStatsRevStmt, isUniqueViolation, membershipOf, upsertStudentStmt } from './members';
+import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from './members';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
 interface MemberRow {
@@ -55,16 +59,32 @@ export async function listMembers(
 ): Promise<Page<ReturnType<typeof toMemberJson>>> {
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   const isStudent = q.role === 'student';
-  const key = isStudent ? 'cm.seat_no' : 'cm.created_at';
-  const after = q.cursor ? `AND (${key} > ?3 OR (${key} = ?3 AND cm.user_id > ?4))` : '';
-  const { results } = await env.DB.prepare(
-    `SELECT cm.user_id AS id, cm.user_id, u.display_name, u.email, cm.student_no, cm.seat_no, cm.course_role, cm.joined_via, u.activated_at, cm.created_at
-       FROM course_members cm JOIN users u ON u.id = cm.user_id
-      WHERE cm.course_id = ?1 AND cm.status = 'active' AND ${isStudent ? "cm.course_role = 'student'" : "cm.course_role IN ('owner', 'ta')"} ${after}
-      ORDER BY ${key}, cm.user_id LIMIT ?2`,
-  )
-    .bind(cid, q.limit + 1, ...(q.cursor ? [q.cursor.k, q.cursor.id] : []))
-    .all<MemberRow>();
+  const key = isStudent ? courseMembers.seatNo : courseMembers.createdAt;
+  const results: MemberRow[] = await createDb(env.DB)
+    .select({
+      id: courseMembers.userId,
+      user_id: courseMembers.userId,
+      display_name: users.displayName,
+      email: users.email,
+      student_no: courseMembers.studentNo,
+      seat_no: courseMembers.seatNo,
+      course_role: courseMembers.courseRole,
+      joined_via: courseMembers.joinedVia,
+      activated_at: users.activatedAt,
+      created_at: courseMembers.createdAt,
+    })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(
+      and(
+        eq(courseMembers.courseId, cid),
+        eq(courseMembers.status, 'active'),
+        isStudent ? eq(courseMembers.courseRole, 'student') : inArray(courseMembers.courseRole, ['owner', 'ta']),
+        q.cursor ? sql`(${key} > ${q.cursor.k} OR (${key} = ${q.cursor.k} AND ${courseMembers.userId} > ${q.cursor.id}))` : undefined,
+      ),
+    )
+    .orderBy(key, courseMembers.userId)
+    .limit(q.limit + 1);
   return toPage(results, q.limit, (r) => (isStudent ? (r.seat_no ?? 0) : r.created_at), toMemberJson);
 }
 
@@ -73,11 +93,12 @@ function placeholderName(email: string): string {
   return (email.split('@')[0] ?? email).slice(0, 50) || email.slice(0, 50);
 }
 
-function createPendingUserStmt(env: Env, id: string, email: string, displayName: string, studentNo: string | null): D1PreparedStatement {
+function createPendingUser(db: Database, id: string, email: string, displayName: string, studentNo: string | null) {
   const t = now();
-  return env.DB.prepare(
-    `INSERT INTO users (id, email, display_name, default_student_no, role, created_at, updated_at) VALUES (?, ?, ?, ?, 'student', ?, ?) ON CONFLICT DO NOTHING`,
-  ).bind(id, email, displayName, studentNo, t, t);
+  return db
+    .insert(users)
+    .values({ id, email, displayName, defaultStudentNo: studentNo, role: 'student', createdAt: t, updatedAt: t })
+    .onConflictDoNothing();
 }
 
 export async function invalidateCourse(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
@@ -96,12 +117,13 @@ export async function addMember(
   input: { email: string; display_name?: string | undefined; student_no?: string | undefined },
   meta: RequestMeta,
 ): Promise<{ user_id: string; created_account: boolean; already_member: boolean }> {
+  const db = createDb(env.DB);
   const email = normaliseEmail(input.email);
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
     const id = uuidv7();
-    await createPendingUserStmt(env, id, email, input.display_name ?? placeholderName(email), input.student_no ?? null).run();
+    await createPendingUser(db, id, email, input.display_name ?? placeholderName(email), input.student_no ?? null);
     user = await findUserByEmail(env, email);
     created = user?.id === id;
   }
@@ -115,10 +137,10 @@ export async function addMember(
   }
   if ((await activeStudentCount(env, cid)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
   try {
-    await env.DB.batch([
-      upsertStudentStmt(env, cid, user.id, input.student_no ?? null, 'manual'),
-      bumpStatsRevStmt(env, cid),
-      auditStmt(env, {
+    await db.batch([
+      upsertStudent(db, cid, user.id, input.student_no ?? null, 'manual'),
+      bumpStatsRev(db, cid),
+      auditInsert(db, {
         actorId,
         courseId: cid,
         action: 'roster.add',
@@ -164,13 +186,15 @@ async function markRemoved(
   meta: RequestMeta,
 ): Promise<void> {
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE course_members SET status = 'removed', removed_at = ? WHERE course_id = ? AND user_id = ? AND status = 'active'`,
-    ).bind(t, cid, userId),
-    env.DB.prepare(`DELETE FROM group_members WHERE course_id = ? AND user_id = ?`).bind(cid, userId),
-    bumpStatsRevStmt(env, cid),
-    auditStmt(env, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .update(courseMembers)
+      .set({ status: 'removed', removedAt: t })
+      .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, userId), eq(courseMembers.status, 'active'))),
+    db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), eq(groupMembers.userId, userId))),
+    bumpStatsRev(db, cid),
+    auditInsert(db, { actorId, courseId: cid, action, targetType: 'user', targetId: userId, ...meta }),
   ]);
   await invalidateCourse(env, cid, [userId]);
 }
@@ -217,20 +241,20 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     });
 
   // Current course state, fetched once.
-  const { results: members } = await env.DB.prepare(
-    `SELECT u.email, cm.student_no, cm.course_role FROM course_members cm JOIN users u ON u.id = cm.user_id WHERE cm.course_id = ? AND cm.status = 'active'`,
-  )
-    .bind(cid)
-    .all<{ email: string; student_no: string | null; course_role: string }>();
+  const db = createDb(env.DB);
+  const members: { email: string; student_no: string | null; course_role: string }[] = await db
+    .select({ email: users.email, student_no: courseMembers.studentNo, course_role: courseMembers.courseRole })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active')));
   const memberEmails = new Map(members.map((m) => [m.email, m.course_role]));
   const takenNos = new Set(members.filter((m) => m.student_no !== null).map((m) => m.student_no));
 
   const emails = [...new Set(parsed.map((p) => p.email).filter((e) => e !== ''))];
-  const { results: accounts } = await env.DB.prepare(
-    `SELECT email, role FROM users WHERE deleted_at IS NULL AND email IN (SELECT value FROM json_each(?))`,
-  )
-    .bind(JSON.stringify(emails))
-    .all<{ email: string; role: string }>();
+  const accounts: { email: string; role: string }[] = await db
+    .select({ email: users.email, role: users.role })
+    .from(users)
+    .where(and(isNull(users.deletedAt), inList(users.email, emails)));
   const accountRole = new Map(accounts.map((a) => [a.email, a.role]));
 
   const seenEmails = new Set<string>();
@@ -269,19 +293,32 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     });
   const id = uuidv7();
   const t = now();
-  await env.DB.prepare(
-    `INSERT INTO roster_imports (id, course_id, created_by, rows_json, summary_json, status, expires_at, created_at) VALUES (?, ?, ?, ?, ?, 'preview', ?, ?)`,
-  )
-    .bind(id, cid, actorId, JSON.stringify(out), JSON.stringify(summary), t + POLICY.ROSTER_IMPORT_PREVIEW_TTL, t)
-    .run();
+  await db.insert(rosterImports).values({
+    id,
+    courseId: cid,
+    createdBy: actorId,
+    rowsJson: JSON.stringify(out),
+    summaryJson: JSON.stringify(summary),
+    status: 'preview',
+    expiresAt: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL,
+    createdAt: t,
+  });
   return { import_id: id, expires_at: t + POLICY.ROSTER_IMPORT_PREVIEW_TTL, summary, groups, rows: out };
 }
 
 export async function commitImport(env: Env, importId: string, actorId: string, meta: RequestMeta) {
-  const imp = await env.DB.prepare(`SELECT * FROM roster_imports WHERE id = ?`)
-    .bind(importId)
-    .first<{ course_id: string; rows_json: string; status: string; expires_at: number }>();
-  if (imp === null) throw new AppError('common.errNotFound');
+  const db = createDb(env.DB);
+  const [imp] = await db
+    .select({
+      course_id: rosterImports.courseId,
+      rows_json: rosterImports.rowsJson,
+      status: rosterImports.status,
+      expires_at: rosterImports.expiresAt,
+    })
+    .from(rosterImports)
+    .where(eq(rosterImports.id, importId))
+    .limit(1);
+  if (!imp) throw new AppError('common.errNotFound');
   const cid = imp.course_id;
 
   const res = await runAlone(env, `roster-import:${cid}`, async () => {
@@ -299,31 +336,48 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     const payload = JSON.stringify(
       rows.map((r) => ({ id: uuidv7(), email: r.email, name: r.name || placeholderName(r.email), student_no: r.student_no })),
     );
-    const stmts = [
+    const committed = sql`(SELECT ${rosterImports.status} FROM ${rosterImports} WHERE ${rosterImports.id} = ${importId}) = 'committed'`;
+    const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
       // Only one commit can flip preview → committed; the rest of the batch is a no-op otherwise.
-      env.DB.prepare(`UPDATE roster_imports SET status = 'committed' WHERE id = ? AND status = 'preview' AND expires_at > ?`).bind(
-        importId,
-        t,
-      ),
-      env.DB.prepare(
-        `INSERT INTO users (id, email, display_name, default_student_no, role, created_at, updated_at)
-         SELECT json_extract(value, '$.id'), json_extract(value, '$.email'), json_extract(value, '$.name'), json_extract(value, '$.student_no'), 'student', ?2, ?2
-           FROM json_each(?1) WHERE (SELECT status FROM roster_imports WHERE id = ?3) = 'committed'
-         ON CONFLICT DO NOTHING`,
-      ).bind(payload, t, importId),
-      env.DB.prepare(
-        `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, joined_via, status, created_at)
-         SELECT ?2, u.id, 'student', (SELECT COALESCE(MAX(seat_no), 0) FROM course_members WHERE course_id = ?2) + j.key + 1,
-                json_extract(j.value, '$.student_no'), 'import', 'active', ?3
-           FROM json_each(?1) j JOIN users u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL
-          WHERE (SELECT status FROM roster_imports WHERE id = ?4) = 'committed'
-         ON CONFLICT (course_id, user_id) DO UPDATE SET status = 'active', removed_at = NULL, seat_no = excluded.seat_no,
-           joined_via = 'import', student_no = COALESCE(excluded.student_no, course_members.student_no)
-         WHERE course_members.status = 'removed' AND course_members.course_role = 'student'`,
-      ).bind(payload, cid, t, importId),
-      ...(assign.length > 0 ? importGroupStmts(env, cid, importId, groupNames, JSON.stringify(assign), t) : []),
-      bumpStatsRevStmt(env, cid),
-      auditStmt(env, {
+      db
+        .update(rosterImports)
+        .set({ status: 'committed' })
+        .where(and(eq(rosterImports.id, importId), eq(rosterImports.status, 'preview'), sql`${rosterImports.expiresAt} > ${t}`)),
+      // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
+      // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
+      // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
+      // token_version 0, locale 'zh-TW'; the rest NULL).
+      db
+        .insert(users)
+        .select(
+          sql`SELECT json_extract(value, '$.id'), json_extract(value, '$.email'), NULL, NULL, json_extract(value, '$.name'),
+                     json_extract(value, '$.student_no'), 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL,
+                     ${t}, ${t}, NULL
+                FROM json_each(${payload}) WHERE ${committed}`,
+        )
+        .onConflictDoNothing(),
+      db
+        .insert(courseMembers)
+        .select(
+          sql`SELECT ${cid}, u.id, 'student', (SELECT COALESCE(MAX(seat_no), 0) FROM ${courseMembers} WHERE course_id = ${cid}) + j.key + 1,
+                     json_extract(j.value, '$.student_no'), 'import', 'active', ${t}, NULL
+                FROM json_each(${payload}) j JOIN ${users} u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL
+               WHERE ${committed}`,
+        )
+        .onConflictDoUpdate({
+          target: [courseMembers.courseId, courseMembers.userId],
+          set: {
+            status: 'active',
+            removedAt: null,
+            seatNo: sql`excluded.seat_no`,
+            joinedVia: 'import',
+            studentNo: sql`COALESCE(excluded.student_no, ${courseMembers.studentNo})`,
+          },
+          setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'student'`,
+        }),
+      ...(assign.length > 0 ? importGroupQueries(db, cid, importId, groupNames, JSON.stringify(assign), t) : []),
+      bumpStatsRev(db, cid),
+      auditInsert(db, {
         actorId,
         courseId: cid,
         action: 'roster.import',
@@ -335,18 +389,18 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     ];
     let results: D1Result[];
     try {
-      results = await env.DB.batch(stmts);
+      // Every query here is a write without RETURNING, so each batch result is the raw D1Result.
+      results = (await db.batch(queries)) as D1Result[];
     } catch (e) {
       if (isUniqueViolation(e)) throw new AppError('roster.errImportConflict');
       throw e;
     }
     if ((results[0]?.meta.changes ?? 0) === 0) throw new AppError('roster.errImportNotPending');
 
-    const { results: affected } = await env.DB.prepare(
-      `SELECT u.id, u.activated_at FROM users u WHERE u.deleted_at IS NULL AND u.email IN (SELECT json_extract(value, '$.email') FROM json_each(?))`,
-    )
-      .bind(payload)
-      .all<{ id: string; activated_at: number | null }>();
+    const affected = await db
+      .select({ id: users.id, activated_at: users.activatedAt })
+      .from(users)
+      .where(and(isNull(users.deletedAt), sql`${users.email} IN (SELECT json_extract(value, '$.email') FROM json_each(${payload}))`));
     return {
       created_accounts: results[1]?.meta.changes ?? 0,
       added: results[2]?.meta.changes ?? 0,
@@ -376,11 +430,12 @@ export type ReorderInput = { user_ids: string[] } | { user_id: string; after_use
  * the write keep their relative order after the listed ones, so seats stay unique.
  */
 export async function reorderMembers(env: Env, cid: string, actorId: string, input: ReorderInput, meta: RequestMeta) {
-  const { results } = await env.DB.prepare(
-    `SELECT user_id FROM course_members WHERE course_id = ? AND course_role = 'student' AND status = 'active' ORDER BY COALESCE(seat_no, 1000000000), created_at, user_id`,
-  )
-    .bind(cid)
-    .all<{ user_id: string }>();
+  const db = createDb(env.DB);
+  const results = await db
+    .select({ user_id: courseMembers.userId })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')))
+    .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.createdAt, courseMembers.userId);
   const current = results.map((r) => r.user_id);
   const known = new Set(current);
   let order: string[];
@@ -397,18 +452,22 @@ export async function reorderMembers(env: Env, cid: string, actorId: string, inp
     order.splice(input.after_user_id === null ? 0 : order.indexOf(input.after_user_id) + 1, 0, input.user_id);
   }
   const SHIFT = 1_000_000;
-  await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE course_members SET seat_no = seat_no + ?2 WHERE course_id = ?1 AND course_role = 'student' AND status = 'active' AND seat_no IS NOT NULL`,
-    ).bind(cid, SHIFT),
-    env.DB.prepare(
-      `UPDATE course_members
-          SET seat_no = COALESCE((SELECT j.key + 1 FROM json_each(?2) j WHERE j.value = course_members.user_id),
-                                 json_array_length(?2) + COALESCE(seat_no - ?3, 0) + 1)
-        WHERE course_id = ?1 AND course_role = 'student' AND status = 'active'`,
-    ).bind(cid, JSON.stringify(order), SHIFT),
-    bumpStatsRevStmt(env, cid),
-    auditStmt(env, {
+  const activeStudents = and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
+  const orderJson = JSON.stringify(order);
+  await db.batch([
+    db
+      .update(courseMembers)
+      .set({ seatNo: sql`${courseMembers.seatNo} + ${SHIFT}` })
+      .where(and(activeStudents, isNotNull(courseMembers.seatNo))),
+    db
+      .update(courseMembers)
+      .set({
+        seatNo: sql`COALESCE((SELECT j.key + 1 FROM json_each(${orderJson}) j WHERE j.value = ${courseMembers.userId}),
+                             json_array_length(${orderJson}) + COALESCE(${courseMembers.seatNo} - ${SHIFT}, 0) + 1)`,
+      })
+      .where(activeStudents),
+    bumpStatsRev(db, cid),
+    auditInsert(db, {
       actorId,
       courseId: cid,
       action: 'roster.reorder',

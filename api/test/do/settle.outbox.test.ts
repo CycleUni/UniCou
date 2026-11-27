@@ -4,7 +4,7 @@ import { statusRank } from '../../src/durable-objects/live/units/attendance';
 import { call } from '../helpers/app';
 import { checkIn, d1Sheet, drainAlarms, failD1, healD1, liveCourse, openSheet, unitPhase } from '../helpers/live';
 
-const statusWrite = (op: string, sql: string) => op === 'run' && sql.includes('UPDATE attendance_sessions SET status = ?');
+const statusWrite = (op: string, sql: string) => op === 'run' && /update "attendance_sessions" set "status" = \?.*json_each/is.test(sql);
 
 describe('status outbox', () => {
   it('D1 lags while status writes fail, then catches up; verify still closes the unit', async () => {
