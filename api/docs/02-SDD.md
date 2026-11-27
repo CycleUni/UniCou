@@ -129,7 +129,7 @@ flowchart LR
 
 - 一般 CRUD：Client → API Worker（中介層鏈）→ service → D1／KV。
 - 即時作答與簽到：Client 以 REST 送出（帶 `Idempotency-Key`）→ API Worker 驗證身分、課程角色、zod → RPC 到 CourseLive DO → DO 寫入自身 SQLite（回應前已耐久提交）並回應 → DO 經 WebSocket 推送統計。**開放期間不寫 D1。**
-- 結束：結束觸發（教師停止、倒數到期、硬上限、課堂／課程結束）→ DO 進入 `closing`（寬限後封存）→ `flushing`（分批冪等轉存 D1）→ 驗證筆數後 `closed` → D1 成為唯一資料來源（見 10.3）。
+- 結束：結束觸發（教師停止、倒數到期、閒置上限、課堂／課程結束）→ DO 進入 `closing`（寬限後封存）→ `flushing`（分批冪等轉存 D1）→ 驗證筆數後 `closed` → D1 成為唯一資料來源（見 10.3）。
 - 讀取：API Worker 依 D1 `status` 路由；`open／closing／flushing／flush_failed` 問 DO，`closed` 讀 D1（統計經 Cache API）。
 - 推送：只走 WebSocket（下行為主）；上行只有 `hello`、`ping` 與 v2 的監控事件。
 - 非同步工作：寄信、推播、匯出走 Queues。
@@ -797,7 +797,7 @@ erDiagram
 | duration_sec | INTEGER | NULL＝不限時（T-LIVE-03） |
 | scheduled_open_at, scheduled_close_at | INTEGER | v2 T-LIVE-14 |
 | opened_at, ends_at, closed_at | INTEGER | 伺服器時間（C-SYS-03）。`closed_at`＝停止收件的有效時間（`min(ends_at, 結束觸發時間)`） |
-| hard_close_at | INTEGER | 開放時寫入 `opened_at + LIVE_HARD_CAP`；不限時活動也一定有值（10.3.2） |
+| hard_close_at | INTEGER | 閒置期限：開放時寫入 `opened_at + LIVE_IDLE_CLOSE`；之後每次作答或教師操作，DO 把它延到 `now + LIVE_IDLE_CLOSE`，D1 的值由 sweeper 補寫（可能落後）；不限時活動也一定有值（10.3.2） |
 | close_reason | TEXT NULL | `manual` / `timer` / `hard_cap` / `session_end` / `course_deleted` |
 | status_changed_at | INTEGER | 每次狀態轉移更新；sweeper 判斷卡住用 |
 | flushed_at | INTEGER NULL | 轉存驗證完成時間（`closed` 時必有值） |
@@ -1320,12 +1320,12 @@ interface CourseLiveRpc {
 |---|---|---|---|
 | 教師停止（`POST /activities/{aid}/close`、`/attendance/{atid}/close`） | API → DO `closeActivity`／`closeAttendance` | 收到請求的 DO 時間 | 全部 |
 | 倒數到期（`ends_at`） | DO alarm | `ends_at` | 有設 `duration_sec` 的活動；點名單的 `closes_at` |
-| 硬上限（`hard_close_at = opened_at + LIVE_HARD_CAP`，12 小時） | DO alarm（sweeper 備援） | `hard_close_at` | **全部活動，含不限時**；延長時間不得超過 `hard_close_at`（否則 422 `live.errExtendBeyondCap`）。點名單的硬上限即 `ATT_WINDOW_MAX` |
-| 課堂結束（`POST /class-sessions/current/end`，或課堂開始滿 `LIVE_HARD_CAP` 由 sweeper 結束） | DO `endClassSession` | 呼叫時間 | 該課堂中 `question`、`quick` 類活動（含不限時）；`set`／`exam`／`peer` 可跨課堂，只受教師停止、倒數與硬上限約束 |
+| 閒置上限（`hard_close_at`：最後一次作答或教師操作後 `LIVE_IDLE_CLOSE`，12 小時；`close_reason = hard_cap`） | DO alarm（sweeper 備援） | `hard_close_at` | **全部活動，含不限時**。算作「動作」的：學生送出／修改答案、題組與測驗作答（含開始作答）、互評評分與設定評分對象、教師的即時控制（公布、延長、開放修改、顯示姓名、設定正解）。只開著畫面不算。延長本身也是動作，延長後的 `ends_at` 不得超過 `now + LIVE_IDLE_CLOSE`（否則 422 `live.errExtendBeyondCap`）。用意是忘了關的活動會自動結束，不是限制使用時間。點名單的上限仍為 `ATT_WINDOW_MAX` |
+| 課堂結束（`POST /class-sessions/current/end`，或課堂開始滿 12 小時由 sweeper 結束） | DO `endClassSession` | 呼叫時間 | 該課堂中 `question`、`quick` 類活動（含不限時）；`set`／`exam`／`peer` 可跨課堂，只受教師停止、倒數與閒置上限約束 |
 | 課程刪除（T-CRS-05） | DO `teardown` | 呼叫時間 | 全部 live 單位；結算照常完成（軟刪除保留資料），之後 kick 4010 |
 | 活動刪除、清除紀錄（T-LIVE-13） | — | — | 不是觸發：`open`～`flush_failed` 期間一律 409，需先停止並等結算完成 |
 
-**不限時活動的規則**：一定會在「教師停止、課堂結束（僅 question／quick）、硬上限」三者最早者結束；硬上限保證任何活動最晚在開放 12 小時後結束。WebSocket 全部斷線、教師離線都不是結束條件。
+**不限時活動的規則**：一定會在「教師停止、課堂結束（僅 question／quick）、閒置上限」三者最早者結束；閒置上限保證忘了關的活動在最後一次作答或教師操作 12 小時後結束。WebSocket 全部斷線、教師離線都不是結束條件，也不算動作。
 
 #### 10.3.3 狀態機摘要（完整圖見 11.1）
 
@@ -1396,8 +1396,8 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 - **開放是同步的**：`openActivity` 先在 DO 寫入 `open`，再以條件式 UPDATE 寫 D1（`ready/scheduled/closed → open`，同時寫 `opened_at`、`ends_at`、`hard_close_at`）；D1 失敗 → DO 撤回本地 `open` 並回 503，教師可重試；成功才推送 `activity.opened`。DO 在兩步之間重啟 → 本地已是 `open`，由 outbox 補寫 D1。
 - **Cron sweeper**（`jobs/liveSweeper.ts`，`* * * * *`，`runAlone('live-sweeper')` 以 JobLock 互斥，每次最多 `CRON_BATCH_LIMIT`）：
   1. `ix_act_unsettled`／`ix_att_unsettled`：`closing`／`flushing`／`flush_failed` 且 `status_changed_at < now − LIVE_SWEEP_STUCK_AFTER`（2 分鐘）。
-  2. `ix_act_hard_cap`：`open` 且 `hard_close_at < now`；以及 `open` 且 `ends_at + LIVE_SUBMIT_GRACE_MS + LIVE_SWEEP_STUCK_AFTER < now`；點名單 `open` 且 `closes_at` 同理。
-  3. `class_sessions` 進行中且 `started_at + LIVE_HARD_CAP < now`。
+  2. `ix_act_hard_cap`：`open` 且 `hard_close_at < now`（D1 的閒置期限可能落後：DO 若仍未到期，settle 回傳目前期限，sweeper 寫回 D1，之後不再重複喚醒）；以及 `open` 且 `ends_at + LIVE_SUBMIT_GRACE_MS + LIVE_SWEEP_STUCK_AFTER < now`；點名單 `open` 且 `closes_at` 同理。
+  3. `class_sessions` 進行中且 `started_at` 已滿 12 小時。
   對每筆呼叫該課程 DO 的 `settle(unitId)`。**sweeper 從不自己寫活動或點名單的狀態**；DO 是唯一擁有者，`settle()` 只是讓 DO 重新評估：補觸發已到期的結束條件、重送 outbox、繼續轉存。DO 若沒有該單位的本地資料（只可能是 D1 已 `open` 但 DO 儲存遺失的異常）→ 以「再次開放」相同的 hydrate 流程（10.3.7）從 D1 收養，再照常結束與驗證，並寫 Sentry `live.orphanUnit`。
 
 #### 10.3.7 失敗模式
@@ -1410,7 +1410,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 | 重複的停止請求、停止與倒數同時到期 | `closeActivity` 冪等：已在 `closing` 以後回目前狀態；DO 單執行緒，先到者決定 `effective_end_at`（取較早者）；API 若在 D1 讀到 `closed` 直接回 200 不呼叫 DO |
 | 寬限後才到的送出 | `live.errTimeUp`／`live.errClosed`；前端顯示「未於時限內送出」 |
 | 教師在結算中要求再次開放 | 409 `live.errSettling`（通常數秒內完成；`flush_failed` 期間也不允許，避免兩份資料來源） |
-| 教師在 `closed` 後再次開放（允許） | DO 丟棄任何未清除的本地副本，從 D1 以 cursor 分頁 **hydrate** 該 `(activity, run_no)` 的 submissions／responses（沿用原 id 與 rev）→ 本地 `open`（新的 `ends_at`、`hard_close_at = now + LIVE_HARD_CAP`）→ D1 條件式 `closed → open`（清 `flushed_at`）並同 batch 遞增 `stats_rev`。之後再結束時照常轉存：未修改的答案 rev 不變（不寫、保留人工批改），被修改的答案 rev 增加並清除舊批改。hydrate 與狀態翻轉之間若有批改寫入 D1，因 DO 不攜帶分數欄位而不會被覆蓋 |
+| 教師在 `closed` 後再次開放（允許） | DO 丟棄任何未清除的本地副本，從 D1 以 cursor 分頁 **hydrate** 該 `(activity, run_no)` 的 submissions／responses（沿用原 id 與 rev）→ 本地 `open`（新的 `ends_at`、`hard_close_at = now + LIVE_IDLE_CLOSE`）→ D1 條件式 `closed → open`（清 `flushed_at`）並同 batch 遞增 `stats_rev`。之後再結束時照常轉存：未修改的答案 rev 不變（不寫、保留人工批改），被修改的答案 rev 增加並清除舊批改。hydrate 與狀態翻轉之間若有批改寫入 D1，因 DO 不攜帶分數欄位而不會被覆蓋 |
 | 課程刪除時仍有 live 單位 | `teardown` 以 `course_deleted` 觸發結束，結算照常完成後 kick 4010 |
 | DO 儲存本身遺失（平台級故障，預期不會發生） | 未轉存的作答無法復原；sweeper 以收養流程讓 D1 狀態收斂；列為殘餘風險（R-17） |
 
@@ -1446,7 +1446,7 @@ WHERE id = ?cid AND EXISTS (SELECT 1 FROM activities WHERE id = ?aid AND status 
 
 DO 只有一個 alarm。`alarms.ts` 維護一張「下一批到期事件」表（活動 `ends_at`、`hard_close_at`、closing 寬限結束、轉存回合與退避重試、status outbox 重送、`purge_after`、點名 `closes_at`、事件 ring buffer 清理、連線壽命檢查），每次設定 alarm 為最早者；alarm 觸發後處理所有已到期項目再重設。到期表本身存在 DO storage，重啟後由 `live_units` 重建。
 
-- 倒數結束：自動以 `timer` 觸發結束（T-LIVE-03，10.3.2）；硬上限以 `hard_cap` 觸發。
+- 倒數結束：自動以 `timer` 觸發結束（T-LIVE-03，10.3.2）；閒置上限以 `hard_cap` 觸發。
 - 點名時窗：`on_time_until = opened_at + on_time_min`；`closes_at = on_time_until + late_min`（D-09）；到 `closes_at` 自動關閉（T-ATT-03）。
 - 排程點名（T-ATT-09）：DO 可能尚未存在，所以由 **cron 每分鐘**掃描 `ix_att_due`，以 JobLock 互斥，對到期點名單做條件式 UPDATE（`scheduled → open`）後呼叫 DO `openAttendance`。時窗以實際 `opened_at` 起算，因此 cron 的最多 60 秒延遲不會縮短學生的時窗。
 
@@ -1591,7 +1591,7 @@ stateDiagram-v2
   scheduled --> ready: 取消排程
   scheduled --> open: 到時（cron）
   open --> open: 延長時間（≤ hard_close_at）／公布正解／開放修改
-  open --> closing: 停止 T-LIVE-02／倒數到期／硬上限／課堂結束／課程刪除
+  open --> closing: 停止 T-LIVE-02／倒數到期／閒置上限／課堂結束／課程刪除
   closing --> flushing: effective_end_at + 寬限，封存
   flushing --> flushing: 分批轉存（cursor 續傳）
   flushing --> flush_failed: 超過 LIVE_FLUSH_FAILED_AFTER
@@ -1806,7 +1806,7 @@ stateDiagram-v2
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
 | **即時互動（DO）** | | |
 | `LIVE_SUBMIT_GRACE_MS` | 1,500（倒數到期與 closing 封存前的收件寬限） | 建議 |
-| `LIVE_HARD_CAP` | 12 小時（所有活動與課堂的最長開放時間，含不限時；10.3.2） | 建議 |
+| `LIVE_IDLE_CLOSE` | 12 小時（活動在最後一次作答或教師操作後多久自動結束，含不限時；10.3.2） | 建議 |
 | `LIVE_FLUSH_JITTER_MS` | 0～3,000 隨機（封存後開始轉存前） | 建議 |
 | `LIVE_FLUSH_CHUNK_ROWS` | 200 列 / chunk（一個語句） | 建議 |
 | `LIVE_FLUSH_CHUNK_BYTES` | 256 KB / chunk（JSON 綁定參數大小） | 建議（M2 實測確認） |
@@ -1818,7 +1818,7 @@ stateDiagram-v2
 | `LIVE_STATS_THROTTLE_MS` | 500 | 建議 |
 | `LIVE_EVENT_BUFFER` | 200 則 | 建議 |
 | `LIVE_CONN_MAX_AGE` | 2 小時 | 建議 |
-| `LIVE_DURATION_MAX` | 3 小時（倒數設定上限）；未設＝不限時，仍受 `LIVE_HARD_CAP` 約束 | 研究（不限時）＋建議（上限） |
+| `LIVE_DURATION_MAX` | 3 小時（倒數設定上限）；未設＝不限時，仍受 `LIVE_IDLE_CLOSE` 約束 | 研究（不限時）＋建議（上限） |
 | `IDEMPOTENCY_TTL` | 24 小時 | 建議 |
 | `WS_RECONNECT_BACKOFF` | 0.5 秒起倍增、上限 30 秒、±30% 抖動 | 建議 |
 | `LIVE_POLL_FALLBACK` | 5 秒 | 建議 |
@@ -2144,7 +2144,7 @@ dio
 |---|---|---|
 | 單元 | vitest（Node 環境） | `lib/`、DO `policies/` 純函式：遲到分類、計分（全對／獨立計分、小數）、GPS 距離、動態碼、cursor、CSV 公式注入、作答接受規則 |
 | 整合 | `@cloudflare/vitest-pool-workers` | `app.request(path, init, env)` 打真實路由；`applyD1Migrations` 於 setup；D1、KV、R2、DO、Queue 皆為 Miniflare 實體 |
-| DO | `runInDurableObject`、`runDurableObjectAlarm` | 結束觸發（手動、倒數、硬上限、課堂結束、課程刪除）、closing 寬限邊界、封存、分批轉存與 cursor 續傳、驗證與 mismatch 重跑、status outbox、purge、alarm 多工、hibernation 後計數重建、重啟恢復、idempotency |
+| DO | `runInDurableObject`、`runDurableObjectAlarm` | 結束觸發（手動、倒數、閒置上限、課堂結束、課程刪除）、closing 寬限邊界、封存、分批轉存與 cursor 續傳、驗證與 mismatch 重跑、status outbox、purge、alarm 多工、hibernation 後計數重建、重啟恢復、idempotency |
 | 部署後 smoke | Playwright（`smoke/`，Chromium／WebKit／Firefox） | W 階段 same-site cookie（6.8.3）、真實登入 refresh、D 階段 route 模式深層連結 |
 | 權限矩陣 | 表格驅動 | 每條路由 × {匿名、student、課程 student、ta、owner、他課 owner、admin}，期望狀態碼表與路由表同步（缺列即失敗） |
 | 合約 | zod schema 快照 | 回應形狀變更需同步更新前端 |
@@ -2270,7 +2270,7 @@ job build-mobile (tag):
 | 健康檢查 | `/api/v1/health`：D1 `SELECT 1`、KV 讀、版本 |
 | 告警（建議） | 5xx 比例 > 1%（5 分鐘）；任何單位進入 `flush_failed`（`LIVE_FLUSH_FAILED_AFTER`）；sweeper 連續 3 次看到同一單位卡住；DLQ 有訊息；送出 p95 > 800 ms；登入失敗率突增；CORS 拒絕數突增 |
 | 前端 | 錯誤畫面只顯示翻譯後的訊息（暫不做使用者自行回報機制）；原生 App 以 Sentry Flutter SDK 回報崩潰（不含 PII） |
-| 每日一致性檢查（cron） | 抽查 `closed` 活動的 D1 實際筆數＝`response_count`；開放超過 `LIVE_HARD_CAP` 仍未結算的單位（sweeper 應已處理，出現即告警）；`pending` 孤兒檔案；結果寫 Sentry breadcrumb 與 AE |
+| 每日一致性檢查（cron） | 抽查 `closed` 活動的 D1 實際筆數＝`response_count`；閒置期限已過仍未結算的單位（sweeper 應已處理，出現即告警）；`pending` 孤兒檔案；結果寫 Sentry breadcrumb 與 AE |
 
 ---
 
@@ -2319,7 +2319,7 @@ job build-mobile (tag):
 | A-20 | W 階段 Web 認證模式 | **P0（M0 驗證）** | `WEB_AUTH_MODE=cookie`，依賴 `workers.dev` 在 PSL 的 same-site 假設；M0-B12 smoke 失敗則改 `bearer` 後備（記憶體 token、重新整理需重新登入） | 6.8.3、6.8.4、R-18 |
 | A-21 | App 掛載前綴 | P2 | route 模式、前綴 `/app`；可改根模式（App 掛 `<domain>/*`） | 16.1；改前綴只需改建置參數與 route |
 | A-22 | W → D 過渡期 | P1 | 30 天：API 保留 `workers_dev: true`，`APP_ORIGINS` 暫留舊 App origin；期滿移除並提高 `min_app_version` | 4.1、R-21 |
-| A-23 | 不限時活動的硬上限與課堂結束規則 | P1 | `LIVE_HARD_CAP` 12 小時；課堂結束只關閉 `question`／`quick`；課堂開始滿 12 小時自動結束 | 10.3.2 |
+| A-23 | 不限時活動的閒置上限與課堂結束規則 | P1 | `LIVE_IDLE_CLOSE`：最後一次作答或教師操作後 12 小時自動結束；課堂結束只關閉 `question`／`quick`；課堂開始滿 12 小時自動結束 | 10.3.2 |
 | A-24 | 交易信供應商 | P0（M1 前） | Mailjet（與 UniBooks 相同，轉接器可替換） | 需確認寄件網域 SPF／DKIM／DMARC 與校園信箱送達率（R-09） |
 | A-04 | 動態點名碼 | P1 | 後端實作，點名單選項 `code_required` 預設關；UI 是否露出由產品確認 | 原系統無此功能（ATT 規則），屬技術需求 |
 | A-09 | 原生 App 的 Turnstile | P1 | 以 WebView 元件載入 Turnstile 取得 token；失敗時不放行（fail closed） | 若 App 審查或體驗有問題，備案為原生改用更嚴的 DO 限流 |

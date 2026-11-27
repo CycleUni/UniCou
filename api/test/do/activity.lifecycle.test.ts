@@ -28,7 +28,7 @@ describe('play', () => {
     const state = await playQuestion(lc, q, { duration_sec: 60 });
     expect(state).toMatchObject({ phase: 'open', run_no: 1, ends_at: clock() + 60_000 });
     const row = await d1Activity(q.id);
-    expect(row).toMatchObject({ status: 'open', hard_close_at: clock() + POLICY.LIVE_HARD_CAP });
+    expect(row).toMatchObject({ status: 'open', hard_close_at: clock() + POLICY.LIVE_IDLE_CLOSE });
     expect(row?.folder_id).not.toBeNull();
     expect(row?.class_session_id).not.toBeNull();
     const folder = await env.DB.prepare(`SELECT auto_date FROM folders WHERE id = ?`)
@@ -60,12 +60,33 @@ describe('stop triggers', () => {
     expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', close_reason: 'timer', response_count: 1, submission_count: 1 });
   });
 
-  it('untimed activities end at the 12 h hard cap', async () => {
+  it('untimed activities end after 12 h without an answer or a teacher action (hard_cap)', async () => {
     const lc = await liveCourse(0);
     const q = await createQuestion(lc);
     await playQuestion(lc, q);
-    await drainAlarms(lc.stub, { until: clock() + POLICY.LIVE_HARD_CAP + 60_000 });
+    await drainAlarms(lc.stub, { until: clock() + POLICY.LIVE_IDLE_CLOSE + 60_000 });
     expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', close_reason: 'hard_cap' });
+  });
+
+  it('an answer or a teacher action restarts the 12 h idle count', async () => {
+    const lc = await liveCourse(2);
+    const [s1, s2] = [lc.students[0] ?? lc.teacher, lc.students[1] ?? lc.teacher];
+    const q = await createQuestion(lc);
+    await playQuestion(lc, q);
+    // 11 h in, a student answers: the question stays open past the first 12 h.
+    advance(POLICY.LIVE_IDLE_CLOSE - 60 * 60_000);
+    expect((await answer(s1, q, { options: [opt(q, 'A')] })).status).toBe(200);
+    await drainAlarms(lc.stub, { until: clock() + 2 * 60 * 60_000 });
+    expect(await unitPhase(lc.stub, q.id)).toBe('open');
+    // Another 11 h, the teacher reveals: open again past that answer's 12 h.
+    advance(9 * 60 * 60_000);
+    await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: await bearer(lc.teacher) });
+    await drainAlarms(lc.stub, { until: clock() + 2 * 60 * 60_000 });
+    expect(await unitPhase(lc.stub, q.id)).toBe('open');
+    // A late answer still counts; then 12 h of silence end it.
+    expect((await answer(s2, q, { options: [opt(q, 'B')] })).status).toBe(200);
+    await drainAlarms(lc.stub, { until: clock() + POLICY.LIVE_IDLE_CLOSE + 60_000 });
+    expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', close_reason: 'hard_cap', response_count: 2 });
   });
 
   it('ending the class session closes its question activities (session_end)', async () => {
@@ -99,7 +120,7 @@ describe('stop triggers', () => {
 });
 
 describe('live controls (PATCH /activities/{aid}/live)', () => {
-  it('extends within the hard cap, refuses beyond (live.errExtendBeyondCap)', async () => {
+  it('extends within the idle deadline, refuses beyond (live.errExtendBeyondCap)', async () => {
     const lc = await liveCourse(0);
     const q = await createQuestion(lc);
     const st = await playQuestion(lc, q, { duration_sec: 60 });
@@ -111,10 +132,13 @@ describe('live controls (PATCH /activities/{aid}/live)', () => {
     const untimed = await liveCourse(0);
     const u = await createQuestion(untimed);
     await playQuestion(untimed, u);
-    advance(POLICY.LIVE_HARD_CAP - 60 * 60_000); // 1 h left before the cap
+    advance(POLICY.LIVE_IDLE_CLOSE - 60 * 60_000); // 1 h left before going idle
     const h = await bearer(untimed.teacher);
-    expect((await call('PATCH', `/activities/${u.id}/live`, { body: { extend_sec: 1800 }, headers: h })).status).toBe(200);
-    const res = await call('PATCH', `/activities/${u.id}/live`, { body: { extend_sec: 7200 }, headers: h });
+    // Extending is activity too: the deadline moves to now + 12 h, so 3 h (the most per extension) fits.
+    expect((await call('PATCH', `/activities/${u.id}/live`, { body: { extend_sec: 3 * 3600 }, headers: h })).status).toBe(200);
+    // Stacked extensions cannot pass the idle deadline (now + 12 h).
+    for (let i = 0; i < 3; i++) await call('PATCH', `/activities/${u.id}/live`, { body: { extend_sec: 3 * 3600 }, headers: h });
+    const res = await call('PATCH', `/activities/${u.id}/live`, { body: { extend_sec: 3 * 3600 }, headers: h });
     expect(res.status).toBe(422);
     expect(await errCode(res)).toBe('live.errExtendBeyondCap');
   });

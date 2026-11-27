@@ -758,7 +758,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     const t = clockNow();
     const endsAt = input.config.duration_sec === null ? null : t + input.config.duration_sec * 1000;
-    const hardCloseAt = t + POLICY.LIVE_HARD_CAP;
+    const hardCloseAt = t + POLICY.LIVE_IDLE_CLOSE;
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
     const peer = isPeerConfig(input.config);
     const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.d1, input.activityId, input.runNo) : [];
@@ -865,7 +865,7 @@ export class CourseLive extends DurableObject<Env> {
     };
   }
 
-  /** T-LIVE-03/07/08: extend, reveal, allow revise, show names. Extending never passes hard_close_at. */
+  /** T-LIVE-03/07/08: extend, reveal, allow revise, show names. Extending never passes the idle deadline. */
   async updateActivityLive(input: {
     courseId: string;
     activityId: string;
@@ -897,7 +897,8 @@ export class CourseLive extends DurableObject<Env> {
     let endsAt = u.ends_at;
     if (input.extendSec !== undefined) {
       endsAt = Math.max(endsAt ?? clockNow(), clockNow()) + input.extendSec * 1000;
-      if (endsAt > u.hard_close_at) return fail('live.errExtendBeyondCap');
+      // Extending is itself activity: the idle deadline becomes now + LIVE_IDLE_CLOSE.
+      if (endsAt > Math.max(u.hard_close_at, clockNow() + POLICY.LIVE_IDLE_CLOSE)) return fail('live.errExtendBeyondCap');
     }
     const wasRevealed = c.revealed;
     const next: ActivityConfig = {
@@ -911,8 +912,9 @@ export class CourseLive extends DurableObject<Env> {
     const sendItems = next.revealed && (!wasRevealed || keyChanged);
     this.push('activity.updated', { ...state, ...(sendItems ? { items: publicItems(next, true) } : {}) }, 'all');
     if ((next.revealed && !wasRevealed) || keyChanged) this.store.setMeta(`stats_due:${u.unit_id}`, String(clockNow()));
+    this.touchActivity(u.unit_id);
     await this.scheduleAlarm();
-    return ok(state);
+    return ok(this.activityState(this.store.unit(u.unit_id) ?? u));
   }
 
   async submitAnswer(input: SubmitAnswerInput): Promise<RpcResult<SubmitResult>> {
@@ -1007,6 +1009,7 @@ export class CourseLive extends DurableObject<Env> {
       );
     // Await: the stats alarm must be durable before we acknowledge the answer.
     await this.scheduleAlarm();
+    this.touchActivity(input.activityId);
     return ok(result);
   }
 
@@ -1111,6 +1114,7 @@ export class CourseLive extends DurableObject<Env> {
         `user:${uid}`,
       );
     await this.scheduleAlarm();
+    this.touchActivity(input.activityId);
     return ok(result);
   }
 
@@ -1218,6 +1222,8 @@ export class CourseLive extends DurableObject<Env> {
         });
       });
       sub = this.store.submission(u.unit_id, u.run_no, rk);
+      // Starting a paper counts as activity; re-reading it does not.
+      this.touchActivity(input.activityId);
     }
     return ok({
       gone: false,
@@ -1346,6 +1352,7 @@ export class CourseLive extends DurableObject<Env> {
     this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
     this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
     await this.scheduleAlarm();
+    this.touchActivity(input.activityId);
     return ok(result);
   }
 
@@ -1480,11 +1487,24 @@ export class CourseLive extends DurableObject<Env> {
     courseId: string;
     unitId?: string;
     kind?: UnitKind;
-  }): Promise<RpcResult<{ units: { unit_id: string; phase: string }[] }>> {
+  }): Promise<RpcResult<{ units: { unit_id: string; phase: string; hard_close_at: number }[] }>> {
     this.bindCourse(input.courseId);
     if (input.unitId !== undefined && this.store.unit(input.unitId) === null) await this.adopt(input.unitId, input.kind ?? 'attendance');
     await this.evaluate();
-    return ok({ units: this.store.units().map((u) => ({ unit_id: u.unit_id, phase: u.phase })) });
+    // hard_close_at: an open activity's current idle deadline, for the sweeper to copy to D1.
+    return ok({ units: this.store.units().map((u) => ({ unit_id: u.unit_id, phase: u.phase, hard_close_at: u.hard_close_at })) });
+  }
+
+  /**
+   * An answer or a teacher action on an open activity: it now ends only after LIVE_IDLE_CLOSE without
+   * another one (`hard_close_at` is the idle deadline, SDD §10.3.2). Only moves the deadline later; an
+   * earlier alarm just re-evaluates and reschedules. D1's copy is refreshed by the sweeper (see settle).
+   */
+  private touchActivity(unitId: string): void {
+    const u = this.store.unit(unitId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return;
+    const idleAt = clockNow() + POLICY.LIVE_IDLE_CLOSE;
+    if (idleAt > u.hard_close_at) this.store.patchUnit(u.unit_id, { hard_close_at: idleAt });
   }
 
   override async alarm(): Promise<void> {
@@ -1940,6 +1960,7 @@ export class CourseLive extends DurableObject<Env> {
       });
       this.push(PEER_TARGETS_EVENT, targetsEvent(u, c, this.peer.openTargets(u.unit_id)), 'all');
     }
+    this.touchActivity(input.activityId);
     return ok(targetsEvent(u, c, this.peer.openTargets(u.unit_id)));
   }
 
@@ -2020,6 +2041,7 @@ export class CourseLive extends DurableObject<Env> {
       },
       `user:${input.actor.userId}`,
     );
+    this.touchActivity(input.activityId);
     await this.scheduleAlarm();
     return ok(result);
   }
