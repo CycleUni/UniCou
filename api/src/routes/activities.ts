@@ -45,7 +45,7 @@ import {
   submitAnswer,
 } from '../services/activities/live';
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
-import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/v11';
+import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { activityCourseId } from '../services/courses/membership';
 import { requestMeta } from './helpers';
 

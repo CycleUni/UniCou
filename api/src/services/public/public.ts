@@ -14,6 +14,7 @@ import { now } from '../../lib/time';
 import { verifyTurnstile } from '../../lib/turnstile';
 import { getActivityFor, loadActivity } from '../activities/activities';
 import { activityStats, myResponse, submitAnswer } from '../activities/live';
+import { liveStub, unwrap } from '../live/liveClient';
 
 /** No 0/O, 1/I/L: read aloud and typed from a projector. */
 const CODE_ALPHABET = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789';
@@ -38,6 +39,8 @@ export async function setPublic(env: Env, id: string, enabled: boolean): Promise
   const a = await loadActivity(env, id);
   if (!enabled) {
     await env.DB.prepare(`UPDATE activities SET public_enabled = 0, public_code = NULL, updated_at = ? WHERE id = ?`).bind(now(), id).run();
+    // Guests still connected stop hearing about it (their next read already fails).
+    unwrap(await liveStub(env, a.row.course_id).kickGuests({ activityId: id }));
     return { public_enabled: false, public_code: null };
   }
   if (!eligible(a)) throw new AppError('public.errNotAllowed');
@@ -57,7 +60,7 @@ export async function setPublic(env: Env, id: string, enabled: boolean): Promise
   throw new AppError('common.errInternal');
 }
 
-interface Guest {
+export interface Guest {
   id: string;
   activityId: string;
   displayName: string;
@@ -123,6 +126,20 @@ export async function requireGuest(env: Env, activityId: string, token: string |
     .first<{ public_enabled: number }>();
   if (row?.public_enabled !== 1) throw new AppError('public.errCodeInvalid');
   return g;
+}
+
+/** The guest [guestId] of [activityId] (ticketed WebSocket upgrade), with its course; the activity must still be public. */
+export async function requireGuestById(env: Env, activityId: string, guestId: string): Promise<Guest & { courseId: string }> {
+  const row = await env.DB.prepare(
+    `SELECT g.id, g.activity_id, u.display_name, a.course_id, a.public_enabled
+       FROM guests g JOIN users u ON u.id = g.id JOIN activities a ON a.id = g.activity_id AND a.deleted_at IS NULL
+      WHERE g.id = ? AND g.activity_id = ?`,
+  )
+    .bind(guestId, activityId)
+    .first<{ id: string; activity_id: string; display_name: string; course_id: string; public_enabled: number }>();
+  if (row === null) throw new AppError('public.errGuestInvalid');
+  if (row.public_enabled !== 1) throw new AppError('public.errCodeInvalid');
+  return { id: row.id, activityId: row.activity_id, displayName: row.display_name, courseId: row.course_id };
 }
 
 /** GET /public/activities/{aid}: the question (key only once revealed), the guest's answer, and results once revealed. */

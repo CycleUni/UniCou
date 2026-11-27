@@ -29,7 +29,7 @@ export interface StudentStats {
 export async function statsRowCount(env: Env, courseId: string): Promise<number> {
   const r = await env.DB.prepare(
     `SELECT COUNT(*) AS n FROM responses r JOIN activities a ON a.id = r.activity_id AND a.run_no = r.run_no
-      WHERE a.course_id = ? AND a.status = 'closed' AND a.deleted_at IS NULL`,
+      WHERE a.course_id = ? AND a.status = 'closed' AND a.deleted_at IS NULL AND NOT EXISTS (SELECT 1 FROM guests g WHERE g.id = r.user_id)`,
   )
     .bind(courseId)
     .first<{ n: number }>();
@@ -99,13 +99,16 @@ export async function folderStats(env: Env, courseId: string) {
       courseId,
     ),
     env.DB.prepare(
-      `WITH acts AS (SELECT id, run_no, folder_id FROM activities WHERE course_id = ? AND status = 'closed' AND deleted_at IS NULL AND kind <> 'peer')
+      `WITH acts AS (SELECT id, run_no, folder_id FROM activities WHERE course_id = ? AND status = 'closed' AND deleted_at IS NULL AND kind <> 'peer'),
+       -- Public-play guests answer the activity but are not course members: left out of course statistics.
+       resp AS (SELECT x.folder_id, r.is_correct FROM responses r JOIN acts x ON x.id = r.activity_id AND x.run_no = r.run_no
+                 WHERE NOT EXISTS (SELECT 1 FROM guests g WHERE g.id = r.user_id))
        SELECT a.folder_id, f.name AS folder_name,
               COUNT(DISTINCT a.id) AS activities,
               (SELECT COUNT(*) FROM activity_items i JOIN acts x ON x.id = i.activity_id WHERE x.folder_id IS a.folder_id) AS items,
-              (SELECT COUNT(*) FROM responses r JOIN acts x ON x.id = r.activity_id AND x.run_no = r.run_no WHERE x.folder_id IS a.folder_id) AS responses,
-              (SELECT COUNT(*) FROM responses r JOIN acts x ON x.id = r.activity_id AND x.run_no = r.run_no WHERE x.folder_id IS a.folder_id AND r.is_correct = 1) AS correct,
-              (SELECT COUNT(*) FROM responses r JOIN acts x ON x.id = r.activity_id AND x.run_no = r.run_no WHERE x.folder_id IS a.folder_id AND r.is_correct IS NULL) AS keyless
+              (SELECT COUNT(*) FROM resp WHERE resp.folder_id IS a.folder_id) AS responses,
+              (SELECT COUNT(*) FROM resp WHERE resp.folder_id IS a.folder_id AND resp.is_correct = 1) AS correct,
+              (SELECT COUNT(*) FROM resp WHERE resp.folder_id IS a.folder_id AND resp.is_correct IS NULL) AS keyless
          FROM acts a LEFT JOIN folders f ON f.id = a.folder_id
         GROUP BY a.folder_id ORDER BY COALESCE(f.sort, 1000000000), a.folder_id`,
     ).bind(courseId),

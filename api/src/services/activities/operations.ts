@@ -1,5 +1,5 @@
 /**
- * v1.1 activity features (M5-B05): quick questions (T-QST-07, S-LIVE-10), whole-set submission (T-QST-11,
+ * Activity operations beyond CRUD and live answering (added in v1.1, M5-B05): quick questions (T-QST-07, S-LIVE-10), whole-set submission (T-QST-11,
  * D-20), review data (T-LIVE-11), single-activity export (T-LIVE-12), reset (T-LIVE-13).
  * Kept apart from activities.ts / live.ts so group answering and image answers can extend those freely.
  */
