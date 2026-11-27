@@ -306,6 +306,18 @@
       "status": 409
     },
     {
+      "code": "public.errCodeInvalid",
+      "status": 404
+    },
+    {
+      "code": "public.errGuestInvalid",
+      "status": 401
+    },
+    {
+      "code": "public.errNotAllowed",
+      "status": 409
+    },
+    {
       "code": "roster.errCannotRemoveStaff",
       "status": 409
     },

@@ -61,6 +61,8 @@ export const POLICY = {
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
   /** verify-email / activate / password reset / refresh: shared per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
   AUTH_IP_LIMIT: { limit: 600, windowMs: MINUTE },
+  /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
+  PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** SDD §9.2 /auth/activate: DO fail per IP; 100/時 because a whole class shares one campus IP (tokens are 256-bit). */
   ACTIVATE_FAIL_LIMIT: { limit: 100, windowMs: HOUR },

@@ -43,7 +43,8 @@ export async function listUsers(
   },
 ): Promise<Page<ReturnType<typeof toAdminUser>>> {
   // Newest first; cursor = (created_at, id) descending.
-  const where = ['u.deleted_at IS NULL'];
+  // Public-play guests are not accounts anyone manages.
+  const where = ['u.deleted_at IS NULL', 'NOT EXISTS (SELECT 1 FROM guests g WHERE g.id = u.id)'];
   const args: unknown[] = [];
   if (q.role) {
     where.push('u.role = ?');

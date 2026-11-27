@@ -24,6 +24,8 @@ import {
   updateActivityBody,
 } from '../schemas/activities';
 import { params, uuid } from '../schemas/common';
+import { setPublicBody } from '../schemas/public';
+import { setPublic } from '../services/public/public';
 import {
   createActivity,
   deleteActivity,
@@ -194,6 +196,16 @@ export const activityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities-live-patch', '120/min'),
     validate('json', liveActivityBody),
     async (c) => c.json(await patchLive(c.env, c.req.valid('param').aid, c.req.valid('json'))),
+  )
+  // Public play: anyone with the code / QR may answer without signing in (off by default).
+  .patch(
+    '/:aid/public',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(STAFF),
+    platformRateLimit('activities-live-patch', '120/min'),
+    validate('json', setPublicBody),
+    async (c) => c.json(await setPublic(c.env, c.req.valid('param').aid, c.req.valid('json').enabled)),
   )
   .post(
     '/:aid/responses',
