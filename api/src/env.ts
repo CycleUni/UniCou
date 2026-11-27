@@ -4,6 +4,7 @@ import type { CourseLive } from './durable-objects/live/CourseLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
 import type { CourseAccess } from './services/courses/membership';
+import type { Guest } from './services/public/public';
 
 export interface Env {
   // Storage
@@ -71,6 +72,8 @@ export interface AppVariables {
   auth?: AuthContext;
   /** Validated Idempotency-Key header (middleware/idempotency.ts). */
   idemKey?: string;
+  /** Set by the public-play guest middleware (routes/public.ts). */
+  guest?: Guest;
   /** Set by requireCourseRole. */
   course?: CourseAccess;
   /** Set by errorHandler so the observe middleware can log/measure the error code. */

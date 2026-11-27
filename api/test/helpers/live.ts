@@ -186,17 +186,36 @@ export async function connect(
   opts: { origin?: string | null; protocols?: string } = {},
 ): Promise<{ res: Response; socket: TestSocket | null }> {
   const { bearer } = await import('./fixtures');
-  const { app } = await import('../../src/app');
-  const { API, APP_ORIGIN, testEnv } = await import('./app');
   const t = await call('POST', `/courses/${lc.cid}/live/ticket`, { headers: await bearer(user) });
   const { ticket } = await t.json<{ ticket: string }>();
+  return openSocket(`/courses/${lc.cid}/live/ws`, ticket, opts);
+}
+
+/** Public-play guest socket: ticket via X-Guest-Token, then the guest WS route. */
+export async function connectGuest(
+  aid: string,
+  guestToken: string,
+  opts: { origin?: string | null; protocols?: string } = {},
+): Promise<{ res: Response; socket: TestSocket | null }> {
+  const t = await call('POST', `/public/activities/${aid}/ticket`, { headers: { 'X-Guest-Token': guestToken } });
+  const { ticket } = await t.json<{ ticket: string }>();
+  return openSocket(`/public/activities/${aid}/ws`, ticket, opts);
+}
+
+export async function openSocket(
+  path: string,
+  ticket: string,
+  opts: { origin?: string | null; protocols?: string } = {},
+): Promise<{ res: Response; socket: TestSocket | null }> {
+  const { app } = await import('../../src/app');
+  const { API, APP_ORIGIN, testEnv } = await import('./app');
   const headers: Record<string, string> = {
     Upgrade: 'websocket',
     'Sec-WebSocket-Protocol': opts.protocols ?? `unicou.v1, ticket.${ticket}`,
   };
   const origin = opts.origin === undefined ? APP_ORIGIN : opts.origin;
   if (origin !== null) headers.Origin = origin;
-  const res = await app.request(`${API}/api/v1/courses/${lc.cid}/live/ws`, { headers }, testEnv());
+  const res = await app.request(`${API}/api/v1${path}`, { headers }, testEnv());
   if (res.webSocket === null) return { res, socket: null };
   const ws = res.webSocket;
   ws.accept();

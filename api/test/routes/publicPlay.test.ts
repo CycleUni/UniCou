@@ -1,10 +1,10 @@
 /** Public play: a question / quick question answered by code without signing in (off by default). */
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
-import { call, errCode } from '../helpers/app';
+import { call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
-import { createQuestion, drainAlarms, liveCourse, opt, playQuestion, type LiveCourse, type Question } from '../helpers/live';
+import { connectGuest, createQuestion, drainAlarms, liveCourse, opt, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
 let restore: (() => void) | undefined;
 afterEach(() => {
@@ -158,7 +158,98 @@ describe('guests', () => {
       .bind(lc.cid)
       .first<{ n: number }>();
     expect(members?.n).toBe(2); // teacher + 1 student, no guest
+    // Folder statistics count course members only: no answers yet, whatever the guest did.
+    const folders = await (
+      await call('GET', `/courses/${lc.cid}/stats/folders`, { headers: lc.staffHeaders })
+    ).json<{ results: { responses: number }[] }>();
+    expect(folders.results.reduce((n, f) => n + f.responses, 0)).toBe(0);
   });
 });
 
 export type { Question };
+
+describe('guest socket (no polling)', () => {
+  it('hears only {activity_id} nudges for its own activity; never other activities, staff or course data', async () => {
+    const lc = await liveCourse(1);
+    const { q, code } = await publicQuestion(lc);
+    const j = await (await join(code)).json<{ guest_token: string }>();
+    const { res, socket } = await connectGuest(q.id, j.guest_token);
+    expect(res.status).toBe(101);
+    socket?.send('hello', {});
+    const snap = await socket?.next('snapshot');
+    expect(snap?.data).toEqual({ activity_id: q.id });
+
+    // Another activity of the same course: nothing reaches the guest.
+    const other = await createQuestion(lc);
+    await playQuestion(lc, other);
+    // Its own activity: revealing nudges it, with no payload beyond the id.
+    await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
+    const nudge = await socket?.next('activity.updated');
+    expect(nudge?.data).toEqual({ activity_id: q.id });
+    expect(socket?.messages.every((m) => (m.data as { activity_id?: string }).activity_id === q.id)).toBe(true);
+    expect(
+      socket?.messages.some(
+        (m) =>
+          m.type.startsWith('attendance.') ||
+          (m.type === 'stats.update' && JSON.stringify(m.data) !== JSON.stringify({ activity_id: q.id })),
+      ),
+    ).toBe(false);
+
+    // Not an online course member.
+    const gid = (await env.DB.prepare(`SELECT id FROM guests WHERE activity_id = ?`).bind(q.id).first<{ id: string }>())?.id;
+    const online = await lc.stub.onlineUsers();
+    expect(online).toMatchObject({ ok: true });
+    expect((online as { value: string[] }).value).not.toContain(gid);
+  });
+
+  it('tickets are per activity: a course ticket or another activity fails; switching public off closes it (4003)', async () => {
+    const lc = await liveCourse(1);
+    const { q, code } = await publicQuestion(lc);
+    const j = await (await join(code)).json<{ guest_token: string }>();
+    // A course ticket never opens a guest socket, a guest ticket never another activity.
+    const course = await call('POST', `/courses/${lc.cid}/live/ticket`, { headers: lc.staffHeaders });
+    const { ticket } = await course.json<{ ticket: string }>();
+    const { openSocket } = await import('../helpers/live');
+    expect(await errCode((await openSocket(`/public/activities/${q.id}/ws`, ticket)).res)).toBe('live.errTicketInvalid');
+    const t = await (
+      await call('POST', `/public/activities/${q.id}/ticket`, { headers: { 'X-Guest-Token': j.guest_token } })
+    ).json<{ ticket: string }>();
+    const other = await publicQuestion(lc);
+    expect(await errCode((await openSocket(`/public/activities/${other.q.id}/ws`, t.ticket)).res)).toBe('live.errTicketInvalid');
+    // And a guest ticket never opens the course channel.
+    expect((await openSocket(`/courses/${lc.cid}/live/ws`, t.ticket)).res.status).not.toBe(101);
+
+    const { socket } = await connectGuest(q.id, j.guest_token);
+    socket?.send('hello', {});
+    await socket?.next('snapshot');
+    await setPublic(lc, q.id, false);
+    expect((await socket?.closed)?.code).toBe(4003);
+  });
+});
+
+describe('rate limits', () => {
+  it('count per guest, not per IP (a classroom shares one NAT address)', async () => {
+    const lc = await liveCourse(0);
+    const { q, code } = await publicQuestion(lc);
+    const a = await (await join(code)).json<{ guest_token: string }>();
+    restore?.();
+    const b = await (await join(code)).json<{ guest_token: string }>();
+    const keys: string[] = [];
+    const limiter: RateLimit = {
+      limit: ({ key }) => {
+        keys.push(key);
+        return Promise.resolve({ success: true });
+      },
+    };
+    const env = testEnv({ RATE_LIMIT_IN_TEST: '1', API_READ_LIMIT: limiter, LIMIT_120_PER_MIN: limiter });
+    const ip = { 'CF-Connecting-IP': '203.0.113.9' };
+    for (const t of [a.guest_token, b.guest_token]) {
+      const res = await call('GET', `/public/activities/${q.id}`, { env, headers: { ...ip, 'X-Guest-Token': t } });
+      expect(res.status).toBe(200);
+    }
+    const perGuest = keys.filter((k) => k.startsWith('public-read:'));
+    expect(perGuest).toHaveLength(2);
+    expect(new Set(perGuest).size).toBe(2);
+    expect(perGuest.every((k) => k.startsWith('public-read:u:'))).toBe(true);
+  });
+});

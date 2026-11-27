@@ -1,4 +1,4 @@
-/** Hourly cleanup (cron `17 * * * *`, SDD §4.2). More tables join as their features land. */
+/** Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit. */
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
@@ -12,8 +12,28 @@ export interface CleanupReport {
   filesDeleted: number;
   /** Closed sheets whose GPS coordinates were cleared (ATT_GPS_RETENTION_DAYS). */
   coordsPurged: number;
+  /** Expired refresh tokens (each refresh rotates, so a live session leaves ~one row per access TTL). */
+  refreshTokens: number;
+  /** Expired activation / verify-email / reset tokens. */
+  oneTimeTokens: number;
+  /** Roster-import previews past expiry + ROSTER_IMPORT_RETENTION (student numbers and names). */
+  rosterImports: number;
+  /** Audit events older than AUDIT_RETENTION_DAYS. */
+  auditEvents: number;
   /** True when the batch limit was hit and rows remain for the next run. */
   backlog: boolean;
+}
+
+/**
+ * Delete at most CRON_BATCH_LIMIT rows of [table] matching [where] (bound to [cutoff]); the rest wait for the
+ * next hourly run. Returns the count and whether the limit was hit.
+ */
+async function purgeBefore(env: Env, table: string, where: string, cutoff: number): Promise<{ n: number; more: boolean }> {
+  const res = await env.DB.prepare(`DELETE FROM ${table} WHERE rowid IN (SELECT rowid FROM ${table} WHERE ${where} LIMIT ?2)`)
+    .bind(cutoff, POLICY.CRON_BATCH_LIMIT)
+    .run();
+  const n = res.meta.changes;
+  return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
 }
 
 export async function cleanup(env: Env): Promise<CleanupReport> {
@@ -28,11 +48,21 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   }
   const files = await cleanupFiles(env);
   const coords = await purgeAttendanceCoords(env);
+  const t = now();
+  // A rotated or revoked row is still needed for replay detection until the token itself expires.
+  const refresh = await purgeBefore(env, 'refresh_tokens', 'expires_at < ?1', t);
+  const ott = await purgeBefore(env, 'one_time_tokens', 'expires_at < ?1', t);
+  const imports = await purgeBefore(env, 'roster_imports', 'expires_at < ?1', t - POLICY.ROSTER_IMPORT_RETENTION);
+  const audit = await purgeBefore(env, 'audit_events', 'created_at < ?1', t - POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000);
   return {
     queueDedupe: keys.length,
     exportsExpired: await expireExports(env),
     filesDeleted: files.pending + files.orphaned,
     coordsPurged: coords.sheets,
-    backlog: results.length > POLICY.CRON_BATCH_LIMIT || coords.backlog,
+    refreshTokens: refresh.n,
+    oneTimeTokens: ott.n,
+    rosterImports: imports.n,
+    auditEvents: audit.n,
+    backlog: results.length > POLICY.CRON_BATCH_LIMIT || coords.backlog || refresh.more || ott.more || imports.more || audit.more,
   };
 }

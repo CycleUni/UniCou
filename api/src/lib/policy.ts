@@ -138,6 +138,8 @@ export const POLICY = {
   LIVE_STATS_THROTTLE_MS: 500,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
+  /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
+  LIVE_CONN_AGE_JITTER: 10 * MINUTE,
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
   WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },
@@ -184,6 +186,8 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
+  /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
+  ROSTER_IMPORT_RETENTION: 1 * DAY,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
   EMAIL_SEND_TIMEOUT: 10 * SECOND,

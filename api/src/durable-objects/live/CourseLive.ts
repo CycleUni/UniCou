@@ -64,7 +64,24 @@ interface Attachment {
   expiresAt: number;
   view: 'console' | 'projector' | 'student';
   rate: WindowState;
+  /**
+   * Public-play guest (SDD 公開作答): the one activity this socket may hear about. Guests get only events of
+   * that activity, stripped to `{activity_id}` — a nudge to re-read GET /public/activities/{aid} — and an
+   * empty snapshot; never course data, other activities, attendance, rosters or draws.
+   */
+  guestOf?: string;
 }
+
+/** Events a guest is nudged by (its activity's lifecycle, reveal / key changes, results, its own answer). */
+const GUEST_EVENTS = new Set([
+  'activity.opened',
+  'activity.updated',
+  'activity.closed',
+  'activity.settled',
+  'activity.reset',
+  'stats.update',
+  'answer.accepted',
+]);
 
 export interface OpenAttendanceInput {
   courseId: string;
@@ -398,17 +415,25 @@ export class CourseLive extends DurableObject<Env> {
     const seq = this.store.next('seq');
     this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
-    for (const { ws, att } of this.sockets())
-      if (this.canSee(att, audience)) this.send(ws, type === DRAW_EVENT ? this.frameFor(att, type, seq, ts, data) : msg);
+    for (const { ws, att } of this.sockets()) {
+      if (!this.canSee(att, audience, type, data)) continue;
+      this.send(ws, type === DRAW_EVENT || att.guestOf !== undefined ? this.frameFor(att, type, seq, ts, data) : msg);
+    }
   }
 
   /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
   private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
+    if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, data: { activity_id: att.guestOf } });
     const d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
   }
 
-  private canSee(att: Attachment, audience: string): boolean {
+  private canSee(att: Attachment, audience: string, type: string, data: unknown): boolean {
+    if (att.guestOf !== undefined) {
+      if (audience !== 'all' && audience !== `user:${att.uid}`) return false;
+      // Student-only copies (e.g. revealed stats) still pass: the guest re-reads its own view anyway.
+      return GUEST_EVENTS.has(type) && (data as { activity_id?: unknown } | null)?.activity_id === att.guestOf;
+    }
     if (audience === 'all') return true;
     if (audience === 'staff') return att.staff;
     if (audience === 'projector') return att.staff && att.view === 'projector';
@@ -1446,7 +1471,7 @@ export class CourseLive extends DurableObject<Env> {
     });
   }
 
-  /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. */
+  /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. Peer units: `peer.progress` to staff. */
   private pushDueStats(t: number): void {
     for (const u of this.store.units()) {
       if (u.kind !== 'activity') continue;
@@ -1454,6 +1479,21 @@ export class CourseLive extends DurableObject<Env> {
       if (due === null || Number(due) > t) continue;
       this.store.setMeta(`stats_due:${u.unit_id}`, '');
       this.ctx.storage.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${u.unit_id}`);
+      if (isPeerUnit(u)) {
+        // Counts only (never scores): staff screens re-read the results when this arrives.
+        const reviews = this.peer.reviews(u.unit_id, u.run_no);
+        this.push(
+          'peer.progress',
+          {
+            activity_id: u.unit_id,
+            run_no: u.run_no,
+            reviewer_count: new Set(reviews.map((r) => r.reviewer_id)).size,
+            review_count: new Set(reviews.map((r) => `${r.reviewer_id}|${r.target_key}`)).size,
+          },
+          'staff',
+        );
+        continue;
+      }
       const c = actCfg(u);
       const answers = this.store.answers(u.unit_id, u.run_no);
       this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...computeStats(c, answers, { includeUsers: true }) }, 'staff');
@@ -1840,7 +1880,7 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /** S-PEER-01/02: one reviewer rates one target on every criterion; committed before replying. */
-  submitPeerReview(input: SubmitPeerReviewInput): RpcResult<SubmitPeerReviewResult> {
+  async submitPeerReview(input: SubmitPeerReviewInput): Promise<RpcResult<SubmitPeerReviewResult>> {
     this.bindCourse(input.courseId);
     const t = clockNow();
     const prior = this.store.idem(input.actor.userId, input.idemKey);
@@ -1900,6 +1940,9 @@ export class CourseLive extends DurableObject<Env> {
         });
       }
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      // Staff progress (`peer.progress`) rides the throttled stats alarm, like answers' `stats.update`.
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
     });
     // The reviewer's other devices mark the target as rated (key only, never the scores).
     this.push(
@@ -1913,6 +1956,7 @@ export class CourseLive extends DurableObject<Env> {
       },
       `user:${input.actor.userId}`,
     );
+    await this.scheduleAlarm();
     return ok(result);
   }
 
@@ -1975,8 +2019,24 @@ export class CourseLive extends DurableObject<Env> {
    */
   onlineUsers(): RpcResult<string[]> {
     const ids = new Set<string>();
-    for (const { ws, att } of this.sockets()) if (ws.readyState === WebSocket.READY_STATE_OPEN) ids.add(att.uid);
+    for (const { ws, att } of this.sockets())
+      if (ws.readyState === WebSocket.READY_STATE_OPEN && att.guestOf === undefined) ids.add(att.uid);
     return ok([...ids]);
+  }
+
+  /** Public play switched off (or the activity deleted): close that activity's guest sockets (4003, no retry). */
+  kickGuests(input: { activityId: string }): RpcResult<{ kicked: number }> {
+    let kicked = 0;
+    for (const { ws, att } of this.sockets()) {
+      if (att.guestOf !== input.activityId) continue;
+      try {
+        ws.close(CLOSE.FORBIDDEN, 'public play off');
+        kicked++;
+      } catch {
+        // already closing
+      }
+    }
+    return ok({ kicked });
   }
 
   /**
@@ -2068,20 +2128,25 @@ export class CourseLive extends DurableObject<Env> {
     const courseId = request.headers.get('X-UniCou-Course');
     if (actor === null || courseId === null) return new Response(null, { status: 400 });
     this.bindCourse(courseId);
+    const guestOf = request.headers.get('X-UniCou-Guest-Activity') ?? undefined;
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
-    const staff = isStaffRole(actor.courseRole);
+    const staff = guestOf === undefined && isStaffRole(actor.courseRole);
     const t = clockNow();
-    this.ctx.acceptWebSocket(server, [staff ? 'role:staff' : 'role:student', `user:${actor.userId}`]);
+    this.ctx.acceptWebSocket(server, [
+      guestOf !== undefined ? 'role:guest' : staff ? 'role:staff' : 'role:student',
+      `user:${actor.userId}`,
+    ]);
     const att: Attachment = {
       uid: actor.userId,
       staff,
       name: actor.displayName,
       device: null,
       connectedAt: t,
-      expiresAt: t + POLICY.LIVE_CONN_MAX_AGE,
+      expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
       view: staff ? 'console' : 'student',
       rate: { start: t, count: 0 },
+      ...(guestOf !== undefined ? { guestOf } : {}),
     };
     server.serializeAttachment(att);
     await this.scheduleAlarm();
@@ -2144,8 +2209,14 @@ export class CourseLive extends DurableObject<Env> {
     const t = clockNow();
     if (lastSeq !== null && lastSeq <= current && (lastSeq === current || (oldest !== null && oldest <= lastSeq + 1))) {
       for (const e of this.store.eventsAfter(lastSeq)) {
-        if (this.canSee(att, e.audience)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, JSON.parse(e.data_json) as unknown));
+        const data = JSON.parse(e.data_json) as unknown;
+        if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
       }
+      return;
+    }
+    if (att.guestOf !== undefined) {
+      // Guests re-read their own view; the snapshot only marks where the stream resumes.
+      this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: { activity_id: att.guestOf } }));
       return;
     }
     const snap = this.snapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });

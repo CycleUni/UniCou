@@ -7,7 +7,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
-import { drainAlarms, liveCourse, type LiveCourse } from '../helpers/live';
+import { connect, drainAlarms, liveCourse, type LiveCourse } from '../helpers/live';
 
 interface Group {
   id: string;
@@ -382,6 +382,27 @@ describe('inter-group review (T-PEER-03, S-PEER-01)', () => {
       { criterion_id: a.peer.criteria[0]?.id, comment: '二', submitted_at: expect.any(Number) },
       { criterion_id: a.peer.criteria[2]?.id, comment: '二', submitted_at: expect.any(Number) },
     ]);
+  });
+});
+
+describe('staff progress push (no polling)', () => {
+  it('a burst of reviews gives staff one throttled peer.progress with counts only; students get none', async () => {
+    const { lc, s, g1 } = await setup();
+    const a = await createPeer(lc, 'inter');
+    await open(lc, a);
+    await targets(lc, a, [g1.id]);
+    const staff = (await connect(lc, lc.teacher)).socket;
+    staff?.send('hello', {});
+    await staff?.next('snapshot');
+    const student = (await connect(lc, s(0))).socket;
+    student?.send('hello', {});
+    await student?.next('snapshot');
+    for (const r of [s(2), s(3)]) expect((await review(r, a, { target_group_id: g1.id, scores: scores(a, 8, 4) })).status).toBe(200);
+    await drainAlarms(lc.stub, { max: 1 });
+    const p = await staff?.next('peer.progress');
+    expect(p?.data).toEqual({ activity_id: a.id, run_no: 1, reviewer_count: 2, review_count: 2 });
+    expect(staff?.messages.filter((m) => m.type === 'peer.progress')).toHaveLength(1);
+    expect(student?.messages.some((m) => m.type === 'peer.progress')).toBe(false);
   });
 });
 

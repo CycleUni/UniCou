@@ -179,7 +179,7 @@ flowchart LR
 | Analytics Engine | `LIVE_METRICS` | dataset `unicou_live` | 連線數、作答吞吐、結算與轉存延遲 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
-| Cron | — | `17 * * * *` | 清理：過期 token、匯出檔紀錄、`queue_dedupe` |
+| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe` |
 | Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
 | Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
@@ -1058,8 +1058,10 @@ erDiagram
 | PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec, correct?（僅快問快答單／多選：A～D，`[]` 清除正解；開放中或已結束皆可，結算中 409 `live.errSettling`；所有作答依新正解重新判定對錯，已結束時遞增 `stats_rev`）） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09、T-QST-07 |
 | PATCH | `/activities/{aid}/public` | S（body: enabled；僅 `question`／`quick`、個人作答、無圖片題；開啟時產生 6 碼公開代碼，關閉時清除；回 `{public_enabled, public_code}`） | 120/min | 已開啟回同一代碼 | 公開作答 |
 | POST | `/public/join` | 免登入（body: code, nickname?（≤ 30）, turnstile_token?, guest_token?；新訪客必須通過 Turnstile，同一活動的 guest_token 可直接重新加入；回 `{activity_id, guest_token, display_name}`；代碼錯誤或未公開 404 `public.errCodeInvalid`） | 每 IP 300／10 分 | — | 公開作答 |
-| GET | `/public/activities/{aid}` | 訪客（`X-Guest-Token`）；回 `{activity, mine, stats, display_name}`，正解與統計僅在公布後；活動已關閉公開 404 `public.errCodeInvalid`、權杖不符 401 `public.errGuestInvalid` | 120/min | — | 公開作答 |
-| POST | `/public/activities/{aid}/responses` | 訪客（`X-Guest-Token`；body 同作答，但僅選項或文字） | 30/min | **必填** `Idempotency-Key` | 公開作答 |
+| GET | `/public/activities/{aid}` | 訪客（`X-Guest-Token`）；回 `{activity, mine, stats, display_name}`，正解與統計僅在公布後；活動已關閉公開 404 `public.errCodeInvalid`、權杖不符 401 `public.errGuestInvalid` | 每訪客 120/min（先驗證訪客再限流；同一 NAT 的整班不共用額度） | — | 公開作答 |
+| POST | `/public/activities/{aid}/ticket` | 訪客（`X-Guest-Token`）；回 `{ticket, expires_in, protocols}`，票證只綁這個活動（`aid`），課程票證不能用、訪客票證也不能連課程頻道 | 每訪客 30/min | — | 公開作答 |
+| GET | `/public/activities/{aid}/ws` | 訪客 WebSocket（票證放在 `Sec-WebSocket-Protocol`）：接到課程的 CourseLive，但只收到這個活動的事件（開放、更新、公布、結束、結算、重設、統計、自己的作答），且資料一律只剩 `{activity_id}`，snapshot 也只有 `{activity_id}`；收到就重讀 `GET /public/activities/{aid}`，不輪詢。不列入線上名單；關閉公開作答時以 4003 關閉 | — | — | 公開作答 |
+| POST | `/public/activities/{aid}/responses` | 訪客（`X-Guest-Token`；body 同作答，但僅選項或文字） | 每訪客 30/min | **必填** `Idempotency-Key` | 公開作答 |
 | POST | `/activities/{aid}/reset` | S（清除紀錄，run_no+1；只能在 `closed`，否則 409 `live.errSettling`／`live.errStillOpen`） | 10/min | — | T-LIVE-13 |
 | POST | `/courses/{cid}/quick` | S（建立並立即開放） | 30/min | `Idempotency-Key` 選填 | T-QST-07 |
 | POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |
@@ -1079,7 +1081,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，WS 失敗時的輪詢後援） |
+| GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，手動重新整理；WS 斷線時不再輪詢） |
 | POST | `/courses/{cid}/live/ticket` | S / M | 30/min | — | C-SYS-01 |
 | GET | `/courses/{cid}/live/ws` | ticket（`Sec-WebSocket-Protocol`）＋sameOriginGuard | DO 內每連線 20 則/10 秒 | — | C-SYS-01 |
 | POST | `/courses/{cid}/class-sessions/current/end` | S（同時結束本課堂的 `question`／`quick` 活動，10.3.2） | 30/min | 已結束回 200 | 技術需求（課堂歸組） |
@@ -1492,9 +1494,14 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 connect → 送 hello{last_seq}
   ├─ DO：last_seq 在 buffer 範圍內 → 依序補送遺漏事件
   └─ DO：超出範圍或 DO 重啟（buffer 起點 > last_seq） → 送 snapshot
-斷線 → 退避：0.5s、1s、2s、4s… 上限 30s，加 ±30% 抖動；App 回前景、網路恢復時立即重試
-4001 → 先 POST ticket 再連；4003/4010 → 停止並導頁
-連續 3 次失敗 → UI 顯示「即時連線中斷」橫幅，並以 GET /courses/{cid}/live 每 5 秒輪詢後援
+斷線 → 退避：1s、2s、4s… 上限 30s，每次隨機縮短 0～50%（只會更短，部署或 DO 重啟後全部客戶端不會同一秒重撥）
+只在介面活躍時重撥：畫面可見（App 前景／分頁可見）、有網路、10 分鐘內有操作；否則這次重連「欠著」，等使用者回來（可見、恢復網路、視窗取得焦點、閒置後第一次操作）才在 0～3s 內隨機重撥
+連線需穩定 30s 才把失敗次數歸零（開了馬上斷的連線不會每秒重試）
+心跳：每 25s 送 `ping`（DO 以 setWebSocketAutoResponse 回 `pong`），8s 內沒有任何訊框視為斷線；使用者回來時以 5s 期限立即探測一次
+4001 → 在 0～3s 內隨機時間重新 POST ticket 再連（伺服器端連線壽命另扣 0～10 分鐘隨機值，同時連上的整班不會同時到期）；4003/4010 → 停止並導頁
+連續 3 次失敗 → UI 顯示「即時連線中斷，正在重新連線」橫幅（無按鈕）
+連續 8 次失敗，或因不活躍而暫緩 → 停止自動重試，橫幅改為「已暫停自動重新連線」並顯示「立即重連」按鈕（每 2s 最多一次）
+不輪詢：斷線期間不以 REST 後援，重連後以 hello{last_seq} 補送或 snapshot 補齊
 ```
 
 - 收到 seq 不連續（例如 1040 後直接 1043）→ 送 `hello{last_seq:1040}` 要求補送。
@@ -2104,7 +2111,7 @@ dio
 | 學生簽到（S-ATT-01/02） | 取得定位中、送出中 | 目前無開放點名 | 未授權定位（引導至設定）、已關閉、碼錯誤、離線 | 顯示「準時／遲到」與伺服器時間；疑似場外提示「已送出，教師將確認」 |
 | 題庫（T-QST-01） | 清單骨架 | 「新增題目」「快問快答」 | 重試 | 依章節分組，顯示狀態徽章 |
 | 出題編輯器（T-QST-02～11） | 載入題目 | — | 欄位驗證、`rev` 衝突（「題目已被其他人修改，重新載入」） | 儲存成功提示；可直接播放 |
-| 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：「選擇題目播放」 | WS 中斷橫幅（顯示後援輪詢）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
+| 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：「選擇題目播放」 | WS 中斷橫幅（重連中；暫停自動重試時才有「立即重連」）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
 | 投影模式（T-LIVE-09） | 大字「連線中」 | 「等待題目」 | 小型角落提示，不遮擋 | 大字圖表；姓名預設隱藏（D-21） |
 | 學生作答（S-LIVE-01～08） | 題目載入、送出中（按鈕鎖定防連點） | 「目前沒有進行中的題目」 | 已關閉、時間到、已作答不可修改、上傳失敗重試 | 「已作答」狀態；開放修改時可再編輯；公布後顯示正解（S-LIVE-09） |
 | 檢討頁（T-LIVE-11） | 圖表骨架 | 無人作答 | 重試 | 分布圖、作答名單（匿名去識別）、開放式回答牆 |
@@ -2330,7 +2337,7 @@ job build-mobile (tag):
 | R-04 | D1 單庫容量（10 GB）與寫入吞吐；下課整點多門課同時結算造成寫入尖峰 | 中／中 | 作答 JSON 精簡；轉存分 chunk、每回合讓出、封存後隨機抖動（10.9）；DO 端資料 `closed` 後 24 小時清除；audit 保留 365 天；壓測量測其他課程查詢 p95；必要時依學期拆庫 |
 | R-05 | GPS 偽造、代簽 | 高／中 | 只標記不拒絕、人工確認（D-03）；可選動態點名碼（A-04）；記錄 device_id 供事後查核；文件明示 GPS 非唯一依據 |
 | R-06 | 用戶端時鐘偏差、網路延遲造成「明明在時間內卻被拒」 | 中／中 | 伺服器時間為準；1.5 秒寬限；前端以 ts 校正顯示倒數；建議倒數最後 1 分鐘提醒送出（LIVE 規則） |
-| R-07 | 行動裝置背景時 WebSocket 被系統中斷，錯過題目 | 高／中 | 回前景即重連取 snapshot；v1.1 推播題目開放（D-18）；REST 輪詢後援 |
+| R-07 | 行動裝置背景時 WebSocket 被系統中斷，錯過題目 | 高／中 | 回前景即重連取 snapshot；v1.1 推播題目開放（D-18） |
 | R-08 | Flutter Web 首次載入體積大（wasm＋引擎約數 MB），教室 Wi-Fi 擁塞 | 中／中 | 資產帶 hash 長期快取；字型子集化；延遲載入（deferred import）教師端大型畫面；學生端建議使用原生 App |
 | R-09 | 寄信送達率（外部交易信供應商額度、學校信箱過濾）與供應商故障 | 中／高 | A-24 選定供應商並完成 SPF／DKIM／DMARC；轉接器可換供應商；Queue 重試＋DLQ；永久失敗寫 audit；教師端可看「啟用信狀態」並重寄 |
 | R-10 | FCM 是唯一非 Cloudflare 依賴，憑證或配額出問題 | 低／中 | 推播只是輔助，即時資訊以 WS 為主；DLQ 與告警 |
@@ -2410,7 +2417,7 @@ job build-mobile (tag):
 - `peer_targets`、`peer_reviews` 加上 `run_no`，清除紀錄後新舊兩輪不混。組間／組內模式存在 `settings_json.peer_mode`。
 - 評分者一律以個人為單位（`answer_mode=group` 會被拒絕）；組內模式開放時預設所有組可評。
 - 切換報告組別只寫 DO，結算時才寫入 `peer_targets`（與作答相同的寫入策略）；DO 儲存遺失後收養的互評，可評組別會清空。
-- 互評不遞增 `stats_rev`（課程統計不含互評）；課堂結束不關閉互評。新增 WS `peer.reviewed`（評分者本人其他裝置）。
+- 互評不遞增 `stats_rev`（課程統計不含互評）；課堂結束不關閉互評。新增 WS `peer.reviewed`（評分者本人其他裝置）與 `peer.progress`（staff；`{activity_id, run_no, reviewer_count, review_count}`，只有人數、不含分數，與 `stats.update` 共用節流；教師控制台與投影收到才重讀結果，不輪詢）。
 
 ### 22.8 公告與推播（M5-B10）
 
@@ -2426,12 +2433,10 @@ job build-mobile (tag):
 |---|---|
 | 大型課程統計跨 colo | 決定是否改回 12.2 第 6 點（其他 colo 首次讀取同步計算） |
 | `/stats/folders` 分組作答 | 作答率分母仍為學生數，一份組答案只算一筆 |
-| 互評即時人數 | staff 沒有評分推送，App 每 5 秒重讀結果 |
 | 分組資訊推送 | `activity.opened` 不含學生的組別，App 另外讀 my-response／活動 |
 | 匯出單筆查詢 | 沒有 `GET /exports/{eid}`，App 輪詢清單 |
 | 單一作業查詢 | 沒有 `GET /assignments/{hid}`，App 從清單取 |
 | 投影模式 | 題組與考卷只投影第一題 |
-| `one_time_tokens` | 過期列沒有清理排程 |
 | 測試雜訊 | 後端測試輸出有一則來自既有測試的 `CourseLive course mismatch` 未捕捉例外，不影響結果 |
 | 推播實機驗證 | 需 Firebase 專案、`google-services.json`、`GoogleService-Info.plist`、APNs 金鑰與後端 `FCM_SERVICE_ACCOUNT` |
 | staging 項目 | M0-B12、M1-B03 smoke、M3-B07 k6、M4-B09 D 階段切換 |
