@@ -1,12 +1,14 @@
 /**
  * Daily consistency check (cron `0 19 * * *` = 03:00 Taipei, SDD §19). Read-only:
  *  - closed sheets settled in the last 48 h: D1 rows with rev ≥ 1 must equal record_count;
- *  - closed activities settled in the last 48 h: D1 responses of the current run must equal response_count;
- *  - units still live past their hard cap (the sweeper should have handled them).
+ *  - closed activities settled in the last 48 h: D1 rows of the current run must equal response_count and
+ *    submission_count, counted the way the DO sealed them (units/activity.ts, units/peer.ts verifyStmts):
+ *    responses / submissions for most kinds; for peer, review rows / distinct reviewers in peer_reviews;
+ *  - sheets and activities still live past their hard cap (the sweeper should have handled them).
  * Findings are logged at error level (→ Workers Logs / Sentry alerting); nothing is repaired here.
  */
-import { and, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
-import { activities, attendanceRecords, attendanceSessions, createDb, responses } from '../db';
+import { and, eq, gte, inArray, lt, ne, or, sql, type AnyColumn } from 'drizzle-orm';
+import { activities, attendanceRecords, attendanceSessions, createDb, peerReviews, responses, submissions } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { outer } from '../lib/sql';
@@ -25,7 +27,18 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
   const r = attendanceRecords;
   const a = activities;
   const resp = responses;
-  const [sheets, overdue, acts] = await db.batch([
+  const sub = submissions;
+  const pr = peerReviews;
+  const settling = ['closing', 'flushing', 'flush_failed'] as const;
+  const stuckBefore = t - POLICY.LIVE_FLUSH_FAILED_AFTER * 6;
+  // Grace past hard_close_at. D1's activities.hard_close_at is only as fresh as the sweeper keeps it: if the
+  // DO may move the deadline later without writing D1 (an idle-based deadline), the per-minute sweeper copies
+  // the DO's value back once D1's copy expires. So a unit still in use is flagged here only when the sweeper
+  // has not reached it within this margin — which is itself the fault this check exists to surface.
+  const capMargin = POLICY.LIVE_SWEEP_STUCK_AFTER * 5;
+  const isPeer = sql`${outer(a.kind)} = 'peer'`;
+  const run = (c: { activityId: AnyColumn; runNo: AnyColumn }) => sql`${c.activityId} = ${outer(a.id)} AND ${c.runNo} = ${outer(a.runNo)}`;
+  const [sheets, overdueSheets, acts, overdueActs] = await db.batch([
     db
       .select({
         id: s.id,
@@ -40,8 +53,8 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
       .from(s)
       .where(
         or(
-          and(eq(s.status, 'open'), lt(s.openedAt, t - POLICY.ATT_WINDOW_MAX_MIN * 60_000 - POLICY.LIVE_SWEEP_STUCK_AFTER * 5)),
-          and(inArray(s.status, ['closing', 'flushing', 'flush_failed']), lt(s.statusChangedAt, t - POLICY.LIVE_FLUSH_FAILED_AFTER * 6)),
+          and(eq(s.status, 'open'), lt(s.openedAt, t - POLICY.ATT_WINDOW_MAX_MIN * 60_000 - capMargin)),
+          and(inArray(s.status, settling), lt(s.statusChangedAt, stuckBefore)),
         ),
       )
       .limit(POLICY.CRON_BATCH_LIMIT),
@@ -49,19 +62,41 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
       .select({
         id: a.id,
         expected: a.responseCount,
-        actual: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${resp.activityId} = ${outer(a.id)} AND ${resp.runNo} = ${outer(a.runNo)})`,
+        actual: sql<number>`CASE WHEN ${isPeer}
+          THEN (SELECT COUNT(*) FROM ${pr} WHERE ${run(pr)})
+          ELSE (SELECT COUNT(*) FROM ${resp} WHERE ${run(resp)}) END`,
+        expectedSub: a.submissionCount,
+        actualSub: sql<number>`CASE WHEN ${isPeer}
+          THEN (SELECT COUNT(DISTINCT ${pr.reviewerId}) FROM ${pr} WHERE ${run(pr)})
+          ELSE (SELECT COUNT(*) FROM ${sub} WHERE ${run(sub)}) END`,
       })
       .from(a)
       .where(and(eq(a.status, 'closed'), gte(a.flushedAt, t - 2 * DAY)))
+      .limit(POLICY.CRON_BATCH_LIMIT),
+    db
+      .select({ id: a.id })
+      .from(a)
+      .where(
+        or(
+          and(eq(a.status, 'open'), lt(a.hardCloseAt, t - capMargin)),
+          and(inArray(a.status, settling), lt(a.statusChangedAt, stuckBefore)),
+        ),
+      )
       .limit(POLICY.CRON_BATCH_LIMIT),
   ]);
   const drift = (xs: { id: string; expected: number | null; actual: number }[]) =>
     xs.filter((x) => x.expected !== x.actual).map((x) => x.id);
   const sheetDrift = drift(sheets);
-  const actDrift = drift(acts);
-  const late = overdue.map((x) => x.id);
+  const actDrift = acts.filter((x) => x.expected !== x.actual || x.expectedSub !== x.actualSub).map((x) => x.id);
+  const lateSheets = overdueSheets.map((x) => x.id);
+  const lateActs = overdueActs.map((x) => x.id);
   for (const id of sheetDrift) console.error(JSON.stringify({ level: 'error', msg: 'live.consistencyMismatch', attendance_id: id }));
   for (const id of actDrift) console.error(JSON.stringify({ level: 'error', msg: 'live.consistencyMismatch', activity_id: id }));
-  for (const id of late) console.error(JSON.stringify({ level: 'error', msg: 'live.unsettledPastCap', attendance_id: id }));
-  return { checked: sheets.length + acts.length, mismatches: [...sheetDrift, ...actDrift], overdue: late };
+  for (const id of lateSheets) console.error(JSON.stringify({ level: 'error', msg: 'live.unsettledPastCap', attendance_id: id }));
+  for (const id of lateActs) console.error(JSON.stringify({ level: 'error', msg: 'live.unsettledPastCap', activity_id: id }));
+  return {
+    checked: sheets.length + acts.length,
+    mismatches: [...sheetDrift, ...actDrift],
+    overdue: [...lateSheets, ...lateActs],
+  };
 }
