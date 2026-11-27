@@ -1,11 +1,12 @@
 /**
  * Daily consistency check (cron `0 19 * * *` = 03:00 Taipei, SDD §19). Read-only:
  *  - closed sheets settled in the last 48 h: D1 rows with rev ≥ 1 must equal record_count;
+ *  - closed activities settled in the last 48 h: D1 responses of the current run must equal response_count;
  *  - units still live past their hard cap (the sweeper should have handled them).
  * Findings are logged at error level (→ Workers Logs / Sentry alerting); nothing is repaired here.
  */
 import { and, eq, gte, inArray, lt, ne, or, sql } from 'drizzle-orm';
-import { attendanceRecords, attendanceSessions, createDb } from '../db';
+import { activities, attendanceRecords, attendanceSessions, createDb, responses } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { outer } from '../lib/sql';
@@ -22,11 +23,13 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
   const db = createDb(env.DB);
   const s = attendanceSessions;
   const r = attendanceRecords;
-  const [rows, overdue] = await db.batch([
+  const a = activities;
+  const resp = responses;
+  const [sheets, overdue, acts] = await db.batch([
     db
       .select({
         id: s.id,
-        record_count: s.recordCount,
+        expected: s.recordCount,
         actual: sql<number>`(SELECT COUNT(*) FROM ${r} WHERE ${r.attendanceId} = ${outer(s.id)} AND ${r.rev} >= 1)`,
       })
       .from(s)
@@ -42,10 +45,23 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
         ),
       )
       .limit(POLICY.CRON_BATCH_LIMIT),
+    db
+      .select({
+        id: a.id,
+        expected: a.responseCount,
+        actual: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${resp.activityId} = ${outer(a.id)} AND ${resp.runNo} = ${outer(a.runNo)})`,
+      })
+      .from(a)
+      .where(and(eq(a.status, 'closed'), gte(a.flushedAt, t - 2 * DAY)))
+      .limit(POLICY.CRON_BATCH_LIMIT),
   ]);
-  const mismatches = rows.filter((x) => x.record_count !== x.actual).map((x) => x.id);
+  const drift = (xs: { id: string; expected: number | null; actual: number }[]) =>
+    xs.filter((x) => x.expected !== x.actual).map((x) => x.id);
+  const sheetDrift = drift(sheets);
+  const actDrift = drift(acts);
   const late = overdue.map((x) => x.id);
-  for (const id of mismatches) console.error(JSON.stringify({ level: 'error', msg: 'live.consistencyMismatch', attendance_id: id }));
+  for (const id of sheetDrift) console.error(JSON.stringify({ level: 'error', msg: 'live.consistencyMismatch', attendance_id: id }));
+  for (const id of actDrift) console.error(JSON.stringify({ level: 'error', msg: 'live.consistencyMismatch', activity_id: id }));
   for (const id of late) console.error(JSON.stringify({ level: 'error', msg: 'live.unsettledPastCap', attendance_id: id }));
-  return { checked: rows.length, mismatches, overdue: late };
+  return { checked: sheets.length + acts.length, mismatches: [...sheetDrift, ...actDrift], overdue: late };
 }
