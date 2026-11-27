@@ -94,6 +94,10 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/schools', expect: 'pub' },
   // auth (public flows: covered by test/routes/auth*.test.ts)
   { method: 'POST', path: '/api/v1/auth/register', expect: 'pub' },
+  // Public play: guests are identified by X-Guest-Token (test/routes/publicPlay.test.ts).
+  { method: 'POST', path: '/api/v1/public/join', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/public/activities/:aid', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/public/activities/:aid/responses', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/verify-email', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/activate', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
@@ -244,6 +248,7 @@ export const ROUTES: Row[] = [
   { method: 'DELETE', path: '/api/v1/activities/:aid/schedule', expect: staff, activity: 'ready' },
   { method: 'POST', path: '/api/v1/activities/:aid/close', expect: staff },
   { method: 'PATCH', path: '/api/v1/activities/:aid/live', expect: staff, body: () => ({ revealed: true }) },
+  { method: 'PATCH', path: '/api/v1/activities/:aid/public', expect: staff, body: () => ({ enabled: false }) },
   {
     method: 'POST',
     path: '/api/v1/activities/:aid/responses',

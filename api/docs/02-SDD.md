@@ -809,6 +809,8 @@ erDiagram
 索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status='scheduled'`（cron）。
 約束：`CHECK (status <> 'closed' OR flushed_at IS NOT NULL)`。
 
+**公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
+
 **activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（v2 T-EXAM-07）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`。
 
 **item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`。快問快答直接產生 A～D 四個選項列（T-QST-07）。
@@ -1054,6 +1056,10 @@ erDiagram
 | POST | `/activities/{aid}/open` | S（body: duration_sec, allow_revise）；`ready`／`scheduled` 首次開放，`closed` 再次開放（10.3.7）；`closing`／`flushing`／`flush_failed` 回 409 `live.errSettling` | 60/min | 已 open 回 200 | T-LIVE-01、T-LIVE-03 |
 | POST | `/activities/{aid}/close` | S；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
 | PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec, correct?（僅快問快答單／多選：A～D，`[]` 清除正解；開放中或已結束皆可，結算中 409 `live.errSettling`；所有作答依新正解重新判定對錯，已結束時遞增 `stats_rev`）） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09、T-QST-07 |
+| PATCH | `/activities/{aid}/public` | S（body: enabled；僅 `question`／`quick`、個人作答、無圖片題；開啟時產生 6 碼公開代碼，關閉時清除；回 `{public_enabled, public_code}`） | 120/min | 已開啟回同一代碼 | 公開作答 |
+| POST | `/public/join` | 免登入（body: code, nickname?（≤ 30）, turnstile_token?, guest_token?；新訪客必須通過 Turnstile，同一活動的 guest_token 可直接重新加入；回 `{activity_id, guest_token, display_name}`；代碼錯誤或未公開 404 `public.errCodeInvalid`） | 每 IP 300／10 分 | — | 公開作答 |
+| GET | `/public/activities/{aid}` | 訪客（`X-Guest-Token`）；回 `{activity, mine, stats, display_name}`，正解與統計僅在公布後；活動已關閉公開 404 `public.errCodeInvalid`、權杖不符 401 `public.errGuestInvalid` | 120/min | — | 公開作答 |
+| POST | `/public/activities/{aid}/responses` | 訪客（`X-Guest-Token`；body 同作答，但僅選項或文字） | 30/min | **必填** `Idempotency-Key` | 公開作答 |
 | POST | `/activities/{aid}/reset` | S（清除紀錄，run_no+1；只能在 `closed`，否則 409 `live.errSettling`／`live.errStillOpen`） | 10/min | — | T-LIVE-13 |
 | POST | `/courses/{cid}/quick` | S（建立並立即開放） | 30/min | `Idempotency-Key` 選填 | T-QST-07 |
 | POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |

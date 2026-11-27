@@ -45,6 +45,9 @@ export interface ActivityRow {
   /** T-LIVE-14: set while `scheduled`. */
   scheduled_open_at?: number | null;
   scheduled_close_at?: number | null;
+  /** Public play (0002). */
+  public_enabled?: number;
+  public_code?: string | null;
   opened_at: number | null;
   ends_at: number | null;
   closed_at: number | null;
@@ -166,6 +169,8 @@ export function toActivityJson(
           close_reason: r.close_reason,
           scheduled_open_at: r.scheduled_open_at ?? null,
           scheduled_close_at: r.scheduled_close_at ?? null,
+          public_enabled: r.public_enabled === 1,
+          public_code: r.public_code ?? null,
         }
       : {}),
     duration_sec: r.duration_sec,

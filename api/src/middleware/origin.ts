@@ -5,7 +5,8 @@
  *  2. Sec-Fetch-Site:
  *       same-origin | none → pass
  *       same-site          → pass only if Origin ∈ APP_ORIGINS (other *.workers.dev Workers are same-site too)
- *       cross-site         → pass only in WEB_AUTH_MODE=bearer, Origin ∈ APP_ORIGINS, and the request uses Bearer
+ *       cross-site         → pass only in WEB_AUTH_MODE=bearer, Origin ∈ APP_ORIGINS, and the request uses Bearer;
+ *                            or, for public play (/api/v1/public/*, never cookie-authenticated), Origin ∈ APP_ORIGINS
  *  3. Neither header → pass (non-browser client; it cannot carry a victim's cookies).
  */
 import type { MiddlewareHandler } from 'hono';
@@ -21,6 +22,11 @@ export function isWebSocketUpgrade(req: Request): boolean {
 
 export function hasBearer(req: Request): boolean {
   return /^Bearer\s+\S/i.test(req.headers.get('authorization') ?? '');
+}
+
+/** Public play (join by code, guest answers): no cookies or sessions involved, so no CSRF to defend. */
+export function isPublicPlay(req: Request): boolean {
+  return new URL(req.url).pathname.startsWith('/api/v1/public/');
 }
 
 export type OriginVerdict = 'pass' | 'forbidden';
@@ -42,6 +48,7 @@ export function judgeOrigin(req: Request, cfg: OriginConfig): OriginVerdict {
       case 'same-site':
         return origin !== null && cfg.appOrigins.has(origin) ? 'pass' : 'forbidden';
       case 'cross-site':
+        if (origin !== null && cfg.appOrigins.has(origin) && isPublicPlay(req)) return 'pass';
         return cfg.webAuthMode === 'bearer' && origin !== null && cfg.appOrigins.has(origin) && hasBearer(req) ? 'pass' : 'forbidden';
       default:
         return 'forbidden';
