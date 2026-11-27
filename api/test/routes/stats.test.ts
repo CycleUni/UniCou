@@ -33,8 +33,13 @@ describe('stats routes', () => {
     // Pretend the course is huge without inserting 50k rows.
     const stub = {
       prepare: (sql: string) =>
-        sql.includes('COUNT(*) AS n FROM responses r JOIN activities')
-          ? { bind: () => ({ first: () => Promise.resolve({ n: POLICY.STATS_SYNC_MAX_ROWS + 1 }) }) }
+        /count\(\*\).* from "responses" .*join "activities"/i.test(sql)
+          ? {
+              bind: () => ({
+                first: () => Promise.resolve({ n: POLICY.STATS_SYNC_MAX_ROWS + 1 }),
+                raw: () => Promise.resolve([[POLICY.STATS_SYNC_MAX_ROWS + 1]]),
+              }),
+            }
           : env.DB.prepare(sql),
       batch: env.DB.batch.bind(env.DB),
     } as unknown as D1Database;
