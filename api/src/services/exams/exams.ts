@@ -3,6 +3,8 @@
  * that the paper was opened (in_progress, started_at, order_seed) and returns items and options in the
  * student's own stable order. Answers carry option ids, so scoring never depends on that order.
  */
+import { and, eq } from 'drizzle-orm';
+import { createDb, submissions } from '../../db';
 import type { Env } from '../../env';
 import type { LiveAnswer } from '../../durable-objects/live/CourseLive';
 import { examOrder, examSettingsOf, orderSeed } from '../../durable-objects/live/policies/exam';
@@ -33,12 +35,20 @@ interface SubmissionScoreRow {
 }
 
 async function d1Submission(env: Env, a: FullActivity, userId: string): Promise<MySubmission | null> {
-  const s = await env.DB.prepare(
-    `SELECT id, status, started_at, submitted_at, auto_score, manual_score, total_score FROM submissions WHERE activity_id = ? AND run_no = ? AND respondent_key = ?`,
-  )
-    .bind(a.row.id, a.row.run_no, `u:${userId}`)
-    .first<SubmissionScoreRow>();
-  if (s === null) return null;
+  const [s]: (SubmissionScoreRow | undefined)[] = await createDb(env.DB)
+    .select({
+      id: submissions.id,
+      status: submissions.status,
+      started_at: submissions.startedAt,
+      submitted_at: submissions.submittedAt,
+      auto_score: submissions.autoScore,
+      manual_score: submissions.manualScore,
+      total_score: submissions.totalScore,
+    })
+    .from(submissions)
+    .where(and(eq(submissions.activityId, a.row.id), eq(submissions.runNo, a.row.run_no), eq(submissions.respondentKey, `u:${userId}`)))
+    .limit(1);
+  if (!s) return null;
   const showScores = a.row.revealed === 1;
   return {
     submission_id: s.id,

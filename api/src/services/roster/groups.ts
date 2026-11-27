@@ -4,12 +4,17 @@
  * their previous group in the same db.batch, so moves are atomic. Live group activities copy these groups
  * into activity_group_snapshots when they open (D-14), so edits here never affect a running activity.
  */
+import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { courseMembers, createDb, type Database, groupMembers, groups, rosterImports, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
+import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from './members';
 import type { ImportGroup, PreviewRow } from './roster';
 
@@ -58,20 +63,59 @@ export function defaultGroupName(n: number): string {
 }
 
 export async function groupCourseId(env: Env, gid: string): Promise<string | null> {
-  const r = await env.DB.prepare(`SELECT course_id FROM groups WHERE id = ? AND deleted_at IS NULL`)
-    .bind(gid)
-    .first<{ course_id: string }>();
+  const [r] = await createDb(env.DB)
+    .select({ course_id: groups.courseId })
+    .from(groups)
+    .where(and(eq(groups.id, gid), isNull(groups.deletedAt)))
+    .limit(1);
   return r?.course_id ?? null;
 }
 
 export async function activeGroupCount(env: Env, cid: string): Promise<number> {
-  const r = await env.DB.prepare(`SELECT COUNT(*) AS n FROM groups WHERE course_id = ? AND deleted_at IS NULL`)
-    .bind(cid)
-    .first<{ n: number }>();
+  const [r] = await createDb(env.DB)
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(groups)
+    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
   return r?.n ?? 0;
 }
 
-const SEAT_ORDER = 'COALESCE(cm.seat_no, 1000000000), cm.user_id';
+/** Seat order with unseated students last; user id breaks ties. */
+const seatOrder = [sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId] as const;
+
+type Batch = [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]];
+
+const groupCols = {
+  id: groups.id,
+  course_id: groups.courseId,
+  name: groups.name,
+  sort: groups.sort,
+  created_at: groups.createdAt,
+};
+
+/** Active students in groups (group_id set), joined to their course seat and name; `where` narrows group_members. */
+function groupedMembers(db: Database, where: SQL | undefined) {
+  return db
+    .select({
+      group_id: groupMembers.groupId,
+      user_id: courseMembers.userId,
+      display_name: users.displayName,
+      student_no: courseMembers.studentNo,
+      seat_no: courseMembers.seatNo,
+    })
+    .from(groupMembers)
+    .innerJoin(
+      courseMembers,
+      and(
+        eq(courseMembers.courseId, groupMembers.courseId),
+        eq(courseMembers.userId, groupMembers.userId),
+        eq(courseMembers.status, 'active'),
+        eq(courseMembers.courseRole, 'student'),
+      ),
+    )
+    .innerJoin(users, eq(users.id, groupMembers.userId))
+    .where(where)
+    .orderBy(...seatOrder);
+}
 
 // ── read (T-ROS-08, S-ROS-01) ───────────────────────────
 export async function listGroups(
@@ -79,93 +123,114 @@ export async function listGroups(
   cid: string,
   viewer: { userId: string; staff: boolean },
 ): Promise<{ groups: GroupJson[]; ungrouped: GroupMemberJson[] | null }> {
-  const [g, m, u] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT id, course_id, name, sort, created_at FROM groups WHERE course_id = ?1 AND deleted_at IS NULL ${
-        viewer.staff ? '' : 'AND id IN (SELECT group_id FROM group_members WHERE course_id = ?2 AND user_id = ?3)'
-      } ORDER BY sort, created_at, id`,
-    ).bind(cid, ...(viewer.staff ? [] : [cid, viewer.userId])),
-    env.DB.prepare(
-      `SELECT gm.group_id, cm.user_id, u.display_name, cm.student_no, cm.seat_no
-         FROM group_members gm
-         JOIN course_members cm ON cm.course_id = gm.course_id AND cm.user_id = gm.user_id AND cm.status = 'active' AND cm.course_role = 'student'
-         JOIN users u ON u.id = gm.user_id
-        WHERE gm.course_id = ?1 ${viewer.staff ? '' : 'AND gm.group_id IN (SELECT group_id FROM group_members WHERE course_id = ?1 AND user_id = ?2)'}
-        ORDER BY ${SEAT_ORDER}`,
-    ).bind(cid, ...(viewer.staff ? [] : [viewer.userId])),
-    env.DB.prepare(
-      viewer.staff
-        ? `SELECT NULL AS group_id, cm.user_id, u.display_name, cm.student_no, cm.seat_no
-             FROM course_members cm JOIN users u ON u.id = cm.user_id
-            WHERE cm.course_id = ? AND cm.status = 'active' AND cm.course_role = 'student'
-              AND NOT EXISTS (SELECT 1 FROM group_members gm WHERE gm.course_id = cm.course_id AND gm.user_id = cm.user_id)
-            ORDER BY ${SEAT_ORDER}`
-        : `SELECT 1 WHERE 0 AND ? IS NOT NULL`,
-    ).bind(cid),
-  ]);
-  const members = (m?.results ?? []) as MemberRow[];
-  const groups = ((g?.results ?? []) as GroupRow[]).map((row) => ({
+  const db = createDb(env.DB);
+  /** Group ids the (student) viewer belongs to. */
+  const mine = sql`(SELECT ${groupMembers.groupId} FROM ${groupMembers} WHERE ${groupMembers.courseId} = ${cid} AND ${groupMembers.userId} = ${viewer.userId})`;
+  const gQuery = db
+    .select(groupCols)
+    .from(groups)
+    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt), viewer.staff ? undefined : sql`${groups.id} IN ${mine}`))
+    .orderBy(groups.sort, groups.createdAt, groups.id);
+  const mQuery = groupedMembers(
+    db,
+    and(eq(groupMembers.courseId, cid), viewer.staff ? undefined : sql`${groupMembers.groupId} IN ${mine}`),
+  );
+  const gm = alias(groupMembers, 'gm');
+  const uQuery = db
+    .select({
+      group_id: sql<string | null>`NULL`,
+      user_id: courseMembers.userId,
+      display_name: users.displayName,
+      student_no: courseMembers.studentNo,
+      seat_no: courseMembers.seatNo,
+    })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(
+      and(
+        eq(courseMembers.courseId, cid),
+        eq(courseMembers.status, 'active'),
+        eq(courseMembers.courseRole, 'student'),
+        sql`NOT ${exists(
+          db
+            .select({ one: sql`1` })
+            .from(gm)
+            .where(and(eq(gm.courseId, courseMembers.courseId), eq(gm.userId, courseMembers.userId))),
+        )}`,
+      ),
+    )
+    .orderBy(...seatOrder);
+  let g: GroupRow[];
+  let m: MemberRow[];
+  let u: MemberRow[] | null = null;
+  if (viewer.staff) [g, m, u] = await db.batch([gQuery, mQuery, uQuery]);
+  else [g, m] = await db.batch([gQuery, mQuery]);
+  const groupsOut = g.map((row) => ({
     id: row.id,
     name: row.name,
     sort: row.sort,
     created_at: row.created_at,
-    members: members.filter((x) => x.group_id === row.id).map((x) => toMember(x, viewer.staff)),
+    members: m.filter((x) => x.group_id === row.id).map((x) => toMember(x, viewer.staff)),
   }));
-  return { groups, ungrouped: viewer.staff ? ((u?.results ?? []) as MemberRow[]).map((x) => toMember(x, true)) : null };
+  return { groups: groupsOut, ungrouped: u !== null ? u.map((x) => toMember(x, true)) : null };
 }
 
 async function getGroup(env: Env, gid: string): Promise<GroupJson> {
-  const row = await env.DB.prepare(`SELECT id, course_id, name, sort, created_at FROM groups WHERE id = ? AND deleted_at IS NULL`)
-    .bind(gid)
-    .first<GroupRow>();
-  if (row === null) throw new AppError('common.errNotFound');
-  const { results } = await env.DB.prepare(
-    `SELECT gm.group_id, cm.user_id, u.display_name, cm.student_no, cm.seat_no
-       FROM group_members gm
-       JOIN course_members cm ON cm.course_id = gm.course_id AND cm.user_id = gm.user_id AND cm.status = 'active' AND cm.course_role = 'student'
-       JOIN users u ON u.id = gm.user_id
-      WHERE gm.group_id = ? ORDER BY ${SEAT_ORDER}`,
-  )
-    .bind(gid)
-    .all<MemberRow>();
+  const db = createDb(env.DB);
+  const [row] = await db
+    .select(groupCols)
+    .from(groups)
+    .where(and(eq(groups.id, gid), isNull(groups.deletedAt)))
+    .limit(1);
+  if (!row) throw new AppError('common.errNotFound');
+  const results = await groupedMembers(db, eq(groupMembers.groupId, gid));
   return { id: row.id, name: row.name, sort: row.sort, created_at: row.created_at, members: results.map((x) => toMember(x, true)) };
 }
 
 /** Every id must be an active student of the course (400 fields.user_ids otherwise). */
 async function assertStudents(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
   if (userIds.length === 0) return;
-  const r = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM course_members WHERE course_id = ? AND course_role = 'student' AND status = 'active' AND user_id IN (SELECT value FROM json_each(?))`,
-  )
-    .bind(cid, JSON.stringify(userIds))
-    .first<{ n: number }>();
+  const [r] = await createDb(env.DB)
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(courseMembers)
+    .where(
+      and(
+        eq(courseMembers.courseId, cid),
+        eq(courseMembers.courseRole, 'student'),
+        eq(courseMembers.status, 'active'),
+        inList(courseMembers.userId, userIds),
+      ),
+    );
   if ((r?.n ?? 0) !== userIds.length)
     throw new AppError('common.errValidation', { extra: { fields: { user_ids: 'group.validation.notStudent' } } });
 }
 
 /** Removes the users from whatever group they are in, then adds them to `gid` (one batch with the caller's other writes). */
-function moveMembersStmts(env: Env, cid: string, gid: string, userIds: readonly string[]): D1PreparedStatement[] {
+function moveMembers(db: Database, cid: string, gid: string, userIds: readonly string[]): BatchItem<'sqlite'>[] {
   if (userIds.length === 0) return [];
   const ids = JSON.stringify(userIds);
   return [
-    env.DB.prepare(`DELETE FROM group_members WHERE course_id = ? AND user_id IN (SELECT value FROM json_each(?))`).bind(cid, ids),
-    env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) SELECT ?, value, ? FROM json_each(?)`).bind(gid, cid, ids),
+    db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), inList(groupMembers.userId, userIds))),
+    // INSERT … SELECT FROM json_each: one bound list instead of one parameter per user (D1 100-parameter cap).
+    // insert().select(sql) lists every column in table order (group_id, user_id, course_id).
+    db.insert(groupMembers).select(sql`SELECT ${gid}, value, ${cid} FROM json_each(${ids})`),
   ];
 }
 
 async function nextDefaultName(env: Env, cid: string): Promise<string> {
-  const { results } = await env.DB.prepare(`SELECT name FROM groups WHERE course_id = ? AND deleted_at IS NULL`)
-    .bind(cid)
-    .all<{ name: string }>();
+  const results = await createDb(env.DB)
+    .select({ name: groups.name })
+    .from(groups)
+    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
   const taken = new Set(results.map((r) => r.name));
   let n = results.length + 1;
   while (taken.has(defaultGroupName(n))) n++;
   return defaultGroupName(n);
 }
 
-async function runGroupBatch(env: Env, stmts: D1PreparedStatement[]): Promise<D1Result[]> {
+async function runGroupBatch(db: Database, queries: Batch): Promise<void> {
   try {
-    return await env.DB.batch(stmts);
+    await db.batch(queries);
   } catch (e) {
     if (isUniqueViolation(e, 'groups.')) throw new AppError('group.errNameTaken');
     throw e;
@@ -185,13 +250,17 @@ export async function createGroup(
   await assertStudents(env, cid, userIds);
   const id = uuidv7();
   const name = input.name ?? (await nextDefaultName(env, cid));
-  await runGroupBatch(env, [
-    env.DB.prepare(
-      `INSERT INTO groups (id, course_id, name, sort, created_at)
-       VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(sort), 0) + 1 FROM groups WHERE course_id = ?2 AND deleted_at IS NULL), ?4)`,
-    ).bind(id, cid, name, now()),
-    ...moveMembersStmts(env, cid, id, userIds),
-    auditStmt(env, {
+  const db = createDb(env.DB);
+  await runGroupBatch(db, [
+    db.insert(groups).values({
+      id,
+      courseId: cid,
+      name,
+      sort: sql`(SELECT COALESCE(MAX(${groups.sort}), 0) + 1 FROM ${groups} WHERE ${groups.courseId} = ${cid} AND ${groups.deletedAt} IS NULL)`,
+      createdAt: now(),
+    }),
+    ...moveMembers(db, cid, id, userIds),
+    auditInsert(db, {
       actorId,
       courseId: cid,
       action: 'group.create',
@@ -213,13 +282,16 @@ export async function updateGroup(
 ): Promise<GroupJson> {
   const cid = await groupCourseId(env, gid);
   if (cid === null) throw new AppError('common.errNotFound');
-  await runGroupBatch(env, [
-    env.DB.prepare(`UPDATE groups SET name = COALESCE(?, name), sort = COALESCE(?, sort) WHERE id = ? AND deleted_at IS NULL`).bind(
-      input.name ?? null,
-      input.sort ?? null,
-      gid,
-    ),
-    auditStmt(env, { actorId, courseId: cid, action: 'group.update', targetType: 'group', targetId: gid, ...meta }),
+  const db = createDb(env.DB);
+  await runGroupBatch(db, [
+    db
+      .update(groups)
+      .set({
+        name: sql`COALESCE(${input.name ?? null}, ${groups.name})`,
+        sort: sql`COALESCE(${input.sort ?? null}, ${groups.sort})`,
+      })
+      .where(and(eq(groups.id, gid), isNull(groups.deletedAt))),
+    auditInsert(db, { actorId, courseId: cid, action: 'group.update', targetType: 'group', targetId: gid, ...meta }),
   ]);
   return getGroup(env, gid);
 }
@@ -229,10 +301,11 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
   const cid = await groupCourseId(env, gid);
   if (cid === null) throw new AppError('common.errNotFound');
   await assertStudents(env, cid, userIds);
-  await runGroupBatch(env, [
-    env.DB.prepare(`DELETE FROM group_members WHERE group_id = ?`).bind(gid),
-    ...moveMembersStmts(env, cid, gid, userIds),
-    auditStmt(env, {
+  const db = createDb(env.DB);
+  await runGroupBatch(db, [
+    db.delete(groupMembers).where(eq(groupMembers.groupId, gid)),
+    ...moveMembers(db, cid, gid, userIds),
+    auditInsert(db, {
       actorId,
       courseId: cid,
       action: 'group.members',
@@ -248,24 +321,32 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
 export async function deleteGroup(env: Env, gid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const cid = await groupCourseId(env, gid);
   if (cid === null) return;
-  await env.DB.batch([
-    env.DB.prepare(`DELETE FROM group_members WHERE group_id = ?`).bind(gid),
-    env.DB.prepare(`UPDATE groups SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(now(), gid),
-    auditStmt(env, { actorId, courseId: cid, action: 'group.delete', targetType: 'group', targetId: gid, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db.delete(groupMembers).where(eq(groupMembers.groupId, gid)),
+    db
+      .update(groups)
+      .set({ deletedAt: now() })
+      .where(and(eq(groups.id, gid), isNull(groups.deletedAt))),
+    auditInsert(db, { actorId, courseId: cid, action: 'group.delete', targetType: 'group', targetId: gid, ...meta }),
   ]);
 }
 
-function disbandStmts(env: Env, cid: string, t: number): D1PreparedStatement[] {
+function disband(db: Database, cid: string, t: number) {
   return [
-    env.DB.prepare(`DELETE FROM group_members WHERE course_id = ?`).bind(cid),
-    env.DB.prepare(`UPDATE groups SET deleted_at = ? WHERE course_id = ? AND deleted_at IS NULL`).bind(t, cid),
-  ];
+    db.delete(groupMembers).where(eq(groupMembers.courseId, cid)),
+    db
+      .update(groups)
+      .set({ deletedAt: t })
+      .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt))),
+  ] as const;
 }
 
 export async function disbandAll(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
-  await env.DB.batch([
-    ...disbandStmts(env, cid, now()),
-    auditStmt(env, { actorId, courseId: cid, action: 'group.disband_all', targetType: 'course', targetId: cid, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    ...disband(db, cid, now()),
+    auditInsert(db, { actorId, courseId: cid, action: 'group.disband_all', targetType: 'course', targetId: cid, ...meta }),
   ]);
 }
 
@@ -298,28 +379,30 @@ export async function autoGroups(
   input: { group_count: number },
   meta: RequestMeta,
 ): Promise<{ groups: GroupJson[]; ungrouped: GroupMemberJson[] | null }> {
-  const { results } = await env.DB.prepare(
-    `SELECT user_id FROM course_members WHERE course_id = ? AND course_role = 'student' AND status = 'active'`,
-  )
-    .bind(cid)
-    .all<{ user_id: string }>();
+  const db = createDb(env.DB);
+  const results = await db
+    .select({ user_id: courseMembers.userId })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')));
   if (input.group_count > results.length)
     throw new AppError('common.errValidation', {
       extra: { fields: { group_count: 'group.validation.countTooLarge' }, students: results.length },
     });
-  const groups = Array.from({ length: input.group_count }, (_, i) => ({ id: uuidv7(), name: defaultGroupName(i + 1), sort: i + 1 }));
-  const members = shuffle(results.map((r) => r.user_id)).map((uid, i) => ({ g: groups[i % groups.length]?.id ?? '', u: uid }));
+  const newGroups = Array.from({ length: input.group_count }, (_, i) => ({ id: uuidv7(), name: defaultGroupName(i + 1), sort: i + 1 }));
+  const members = shuffle(results.map((r) => r.user_id)).map((uid, i) => ({ g: newGroups[i % newGroups.length]?.id ?? '', u: uid }));
   const t = now();
-  await runGroupBatch(env, [
-    ...disbandStmts(env, cid, t),
-    env.DB.prepare(
-      `INSERT INTO groups (id, course_id, name, sort, created_at)
-       SELECT json_extract(value, '$.id'), ?, json_extract(value, '$.name'), json_extract(value, '$.sort'), ? FROM json_each(?)`,
-    ).bind(cid, t, JSON.stringify(groups)),
-    env.DB.prepare(
-      `INSERT INTO group_members (group_id, user_id, course_id) SELECT json_extract(value, '$.g'), json_extract(value, '$.u'), ? FROM json_each(?)`,
-    ).bind(cid, JSON.stringify(members)),
-    auditStmt(env, {
+  // INSERT … SELECT FROM json_each: the class can exceed D1's 100-parameter cap as a multi-row VALUES list.
+  await runGroupBatch(db, [
+    ...disband(db, cid, t),
+    // insert().select(sql) lists every column in table order; deleted_at (left to its default before) is NULL.
+    db.insert(groups).select(
+      sql`SELECT json_extract(value, '$.id'), ${cid}, json_extract(value, '$.name'), json_extract(value, '$.sort'), ${t}, NULL
+              FROM json_each(${JSON.stringify(newGroups)})`,
+    ),
+    db
+      .insert(groupMembers)
+      .select(sql`SELECT json_extract(value, '$.g'), json_extract(value, '$.u'), ${cid} FROM json_each(${JSON.stringify(members)})`),
+    auditInsert(db, {
       actorId,
       courseId: cid,
       action: 'group.auto',
@@ -338,11 +421,10 @@ export async function importGroups(env: Env, cid: string, rows: readonly Preview
   const counts = new Map<string, number>();
   for (const r of rows) if (r.status !== 'error' && r.group !== null) counts.set(r.group, (counts.get(r.group) ?? 0) + 1);
   if (counts.size === 0) return [];
-  const { results } = await env.DB.prepare(
-    `SELECT name FROM groups WHERE course_id = ? AND deleted_at IS NULL AND name IN (SELECT value FROM json_each(?))`,
-  )
-    .bind(cid, JSON.stringify([...counts.keys()]))
-    .all<{ name: string }>();
+  const results = await createDb(env.DB)
+    .select({ name: groups.name })
+    .from(groups)
+    .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt), inList(groups.name, [...counts.keys()])));
   const existing = new Set(results.map((r) => r.name));
   return [...counts.entries()].map(([name, n]) => ({ name, rows: n, exists: existing.has(name) }));
 }
@@ -350,37 +432,45 @@ export async function importGroups(env: Env, cid: string, rows: readonly Preview
 /**
  * Commit-time group writes (same batch as the membership inserts; each is a no-op unless the import row
  * flipped to `committed`): create missing groups, then move each listed student into their file group.
- * The last statement's `changes` is the number of students grouped.
+ * The last query's `changes` is the number of students grouped. The two INSERTs read their rows from
+ * json_each (insert().select(sql) — every column in table order); the DELETE is a builder with json_each fragments.
  */
-export function importGroupStmts(
-  env: Env,
+export function importGroupQueries(
+  db: Database,
   cid: string,
   importId: string,
   names: readonly (string | null)[],
   assignJson: string,
   t: number,
-): D1PreparedStatement[] {
-  const guard = `(SELECT status FROM roster_imports WHERE id = ?3) = 'committed'`;
-  const users = `SELECT u.id FROM json_each(?2) j JOIN users u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL`;
+) {
+  const guard = sql`(SELECT ${rosterImports.status} FROM ${rosterImports} WHERE ${rosterImports.id} = ${importId}) = 'committed'`;
   return [
-    env.DB.prepare(
-      `INSERT INTO groups (id, course_id, name, sort, created_at)
-       SELECT json_extract(j.value, '$.id'), ?1, json_extract(j.value, '$.name'),
-              (SELECT COALESCE(MAX(sort), 0) FROM groups WHERE course_id = ?1 AND deleted_at IS NULL) + j.key + 1, ?4
-         FROM json_each(?2) j
-        WHERE ${guard}
-          AND NOT EXISTS (SELECT 1 FROM groups g WHERE g.course_id = ?1 AND g.deleted_at IS NULL AND g.name = json_extract(j.value, '$.name'))`,
-    ).bind(cid, JSON.stringify(names.map((name) => ({ id: uuidv7(), name }))), importId, t),
-    env.DB.prepare(`DELETE FROM group_members WHERE course_id = ?1 AND user_id IN (${users}) AND ${guard}`).bind(cid, assignJson, importId),
-    env.DB.prepare(
-      `INSERT INTO group_members (group_id, user_id, course_id)
-       SELECT g.id, u.id, ?1
-         FROM json_each(?2) j
-         JOIN users u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL
-         JOIN course_members cm ON cm.course_id = ?1 AND cm.user_id = u.id AND cm.status = 'active' AND cm.course_role = 'student'
-         JOIN groups g ON g.course_id = ?1 AND g.deleted_at IS NULL AND g.name = json_extract(j.value, '$.group')
-        WHERE ${guard}
-       ON CONFLICT DO NOTHING`,
-    ).bind(cid, assignJson, importId),
-  ];
+    db.insert(groups).select(
+      sql`SELECT json_extract(j.value, '$.id'), ${cid}, json_extract(j.value, '$.name'),
+                 (SELECT COALESCE(MAX(sort), 0) FROM ${groups} WHERE course_id = ${cid} AND deleted_at IS NULL) + j.key + 1, ${t}, NULL
+            FROM json_each(${JSON.stringify(names.map((name) => ({ id: uuidv7(), name })))}) j
+           WHERE ${guard}
+             AND NOT EXISTS (SELECT 1 FROM ${groups} g WHERE g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = json_extract(j.value, '$.name'))`,
+    ),
+    db
+      .delete(groupMembers)
+      .where(
+        and(
+          eq(groupMembers.courseId, cid),
+          sql`${groupMembers.userId} IN (SELECT u.id FROM json_each(${assignJson}) j JOIN ${users} u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL)`,
+          guard,
+        ),
+      ),
+    db
+      .insert(groupMembers)
+      .select(
+        sql`SELECT g.id, u.id, ${cid}
+            FROM json_each(${assignJson}) j
+            JOIN ${users} u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL
+            JOIN ${courseMembers} cm ON cm.course_id = ${cid} AND cm.user_id = u.id AND cm.status = 'active' AND cm.course_role = 'student'
+            JOIN ${groups} g ON g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = json_extract(j.value, '$.group')
+           WHERE ${guard}`,
+      )
+      .onConflictDoNothing(),
+  ] as const;
 }

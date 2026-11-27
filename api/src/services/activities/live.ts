@@ -3,6 +3,22 @@
  * reads route by D1 status: live → DO, `closed` → D1, draft/ready → empty. D1 is never consulted to
  * decide whether an answer is accepted.
  */
+import { and, asc, eq, gt, isNull, or, sql } from 'drizzle-orm';
+import {
+  activities,
+  activityGroupSnapshots,
+  classSessions,
+  courseMembers,
+  createDb,
+  files,
+  folders,
+  groupMembers,
+  groups as groupsT,
+  itemOptions,
+  responses,
+  users,
+  type Database,
+} from '../../db';
 import type { Env } from '../../env';
 import type { ActivityLiveState, LiveAnswer, SubmitResult } from '../../durable-objects/live/CourseLive';
 import { computeStats, type ActivityStats, type StatAnswer } from '../../durable-objects/live/policies/stats';
@@ -13,12 +29,14 @@ import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { inList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { ensureClassSession } from '../attendance/attendance';
 import { downloadUrlFor } from '../files/uploads';
 import { liveStub, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
 import { examMine } from '../exams/exams';
+import { activeStudentCount, bumpStatsRev } from '../roster/members';
 import {
   examSettingsOfRow,
   isLive,
@@ -38,30 +56,36 @@ function taipeiDate(ms: number): string {
 /** SDD §11.1: an activity played without a folder lands in today's auto-dated folder. */
 async function ensureDateFolder(env: Env, courseId: string): Promise<string> {
   const date = taipeiDate(now());
-  const find = () =>
-    env.DB.prepare(`SELECT id FROM folders WHERE course_id = ? AND auto_date = ? AND deleted_at IS NULL`)
-      .bind(courseId, date)
-      .first<{ id: string }>();
+  const db = createDb(env.DB);
+  const find = async () =>
+    (
+      await db
+        .select({ id: folders.id })
+        .from(folders)
+        .where(and(eq(folders.courseId, courseId), eq(folders.autoDate, date), isNull(folders.deletedAt)))
+        .limit(1)
+    )[0];
   const hit = await find();
   if (hit) return hit.id;
-  await env.DB.prepare(
-    `INSERT INTO folders (id, course_id, name, sort, auto_date, created_at)
-     VALUES (?1, ?2, ?3, (SELECT COALESCE(MAX(sort), -1) + 1 FROM folders WHERE course_id = ?2 AND deleted_at IS NULL), ?3, ?4) ON CONFLICT DO NOTHING`,
-  )
-    .bind(uuidv7(), courseId, date, now())
-    .run();
+  await db
+    .insert(folders)
+    .values({
+      id: uuidv7(),
+      courseId,
+      name: date,
+      sort: sql`(SELECT COALESCE(MAX(${folders.sort}), -1) + 1 FROM ${folders} WHERE ${folders.courseId} = ${courseId} AND ${folders.deletedAt} IS NULL)`,
+      autoDate: date,
+      createdAt: now(),
+    })
+    .onConflictDoNothing();
   const created = await find();
   if (!created) throw new AppError('common.errInternal');
   return created.id;
 }
 
-async function rosterCount(env: Env, courseId: string): Promise<number> {
-  const r = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM course_members WHERE course_id = ? AND course_role = 'student' AND status = 'active'`,
-  )
-    .bind(courseId)
-    .first<{ n: number }>();
-  return r?.n ?? 0;
+/** Active students of the course (same query as roster/members activeStudentCount). */
+function rosterCount(env: Env, courseId: string): Promise<number> {
+  return activeStudentCount(env, courseId);
 }
 
 /**
@@ -71,14 +95,16 @@ async function rosterCount(env: Env, courseId: string): Promise<number> {
 async function groupsForPlay(env: Env, a: FullActivity): Promise<LiveGroup[]> {
   const r = a.row;
   if (r.status === 'closed') return snapshotGroups(env, r.id, r.run_no);
-  const { results } = await env.DB.prepare(
-    `SELECT g.id AS group_id, g.name AS group_name, gm.user_id FROM groups g
-       JOIN group_members gm ON gm.group_id = g.id
-       JOIN course_members cm ON cm.course_id = g.course_id AND cm.user_id = gm.user_id AND cm.course_role = 'student' AND cm.status = 'active'
-      WHERE g.course_id = ? AND g.deleted_at IS NULL ORDER BY g.sort, g.id, gm.user_id`,
-  )
-    .bind(r.course_id)
-    .all<{ group_id: string; group_name: string; user_id: string }>();
+  const g = groupsT;
+  const gm = groupMembers;
+  const cm = courseMembers;
+  const results = await createDb(env.DB)
+    .select({ group_id: g.id, group_name: g.name, user_id: gm.userId })
+    .from(g)
+    .innerJoin(gm, eq(gm.groupId, g.id))
+    .innerJoin(cm, and(eq(cm.courseId, g.courseId), eq(cm.userId, gm.userId), eq(cm.courseRole, 'student'), eq(cm.status, 'active')))
+    .where(and(eq(g.courseId, r.course_id), isNull(g.deletedAt)))
+    .orderBy(asc(g.sort), asc(g.id), asc(gm.userId));
   const groups = new Map<string, LiveGroup>();
   for (const m of results) {
     const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
@@ -206,16 +232,11 @@ export async function patchLive(
   if (r.status === 'closed') {
     if (input.allow_revise !== undefined || input.extend_sec !== undefined) throw new AppError('live.errClosed');
     if (key !== undefined) await setClosedKey(env, a, key);
-    await env.DB.prepare(
-      `UPDATE activities SET revealed = COALESCE(?, revealed), show_names = COALESCE(?, show_names), updated_at = ? WHERE id = ? AND status = 'closed'`,
-    )
-      .bind(
-        input.revealed === undefined ? null : Number(input.revealed),
-        input.show_names === undefined ? null : Number(input.show_names),
-        now(),
-        id,
-      )
-      .run();
+    // An undefined flag is not SET (= the former COALESCE(NULL, col)).
+    await createDb(env.DB)
+      .update(activities)
+      .set({ revealed: input.revealed, showNames: input.show_names, updatedAt: now() })
+      .where(and(eq(activities.id, id), eq(activities.status, 'closed')));
     const fresh = await loadActivity(env, id);
     return {
       activity_id: id,
@@ -242,17 +263,19 @@ export async function patchLive(
   );
   // Mirror for D1 readers; the verify statement writes the final values again at `closed`. The answers' marks
   // reach D1 with the flush (the DO re-marked them).
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE activities SET revealed = ?, show_names = ?, allow_revise = ?, ends_at = ?, updated_at = ? WHERE id = ?`).bind(
-      Number(state.revealed),
-      Number(state.show_names),
-      Number(state.allow_revise),
-      state.ends_at,
-      now(),
-      id,
-    ),
-    ...(key !== undefined ? [optionKeyStmt(env, key)] : []),
-  ]);
+  const db = createDb(env.DB);
+  const mirror = db
+    .update(activities)
+    .set({
+      revealed: state.revealed,
+      showNames: state.show_names,
+      allowRevise: state.allow_revise,
+      endsAt: state.ends_at,
+      updatedAt: now(),
+    })
+    .where(eq(activities.id, id));
+  if (key !== undefined) await db.batch([mirror, optionKey(db, key)]);
+  else await mirror;
   return state;
 }
 
@@ -274,37 +297,48 @@ function quickKey(a: Awaited<ReturnType<typeof loadActivity>>, labels: readonly 
   return { itemId: item.id, optionIds };
 }
 
-function optionKeyStmt(env: Env, key: QuickKey): D1PreparedStatement {
-  return env.DB.prepare(
-    `UPDATE item_options SET is_correct = CASE WHEN id IN (SELECT value FROM json_each(?1)) THEN 1 ELSE 0 END WHERE item_id = ?2`,
-  ).bind(JSON.stringify(key.optionIds), key.itemId);
+function optionKey(db: Database, key: QuickKey) {
+  return db
+    .update(itemOptions)
+    .set({ isCorrect: sql`CASE WHEN ${inList(itemOptions.id, key.optionIds)} THEN 1 ELSE 0 END` })
+    .where(eq(itemOptions.itemId, key.itemId));
 }
 
 /** Closed: D1 holds the answers, so the key and every mark (all runs) change there, and course stats move on. */
 async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>>, key: QuickKey): Promise<void> {
-  const rows = await env.DB.prepare(`SELECT id, answer_json FROM responses WHERE item_id = ?`)
-    .bind(key.itemId)
-    .all<{ id: string; answer_json: string }>();
-  const marks = rows.results.map((r) => ({
+  const db = createDb(env.DB);
+  const rows = await db
+    .select({ id: responses.id, answer_json: responses.answerJson })
+    .from(responses)
+    .where(eq(responses.itemId, key.itemId));
+  const marks = rows.map((r) => ({
     id: r.id,
     ok: choiceCorrectness((JSON.parse(r.answer_json) as { options?: string[] }).options ?? [], key.optionIds),
   }));
-  await env.DB.batch([
-    optionKeyStmt(env, key),
-    env.DB.prepare(
-      `UPDATE responses SET is_correct = (SELECT json_extract(j.value, '$.ok') FROM json_each(?1) AS j WHERE json_extract(j.value, '$.id') = responses.id)
-        WHERE item_id = ?2`,
-    ).bind(JSON.stringify(marks), key.itemId),
-    env.DB.prepare(`UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ?`).bind(a.row.course_id),
+  await db.batch([
+    optionKey(db, key),
+    db
+      .update(responses)
+      .set({
+        isCorrect: sql`(SELECT json_extract(j.value, '$.ok') FROM json_each(${JSON.stringify(marks)}) AS j WHERE json_extract(j.value, '$.id') = ${outer(responses.id)})`,
+      })
+      .where(eq(responses.itemId, key.itemId)),
+    bumpStatsRev(db, a.row.course_id),
   ]);
 }
 
 export async function endCurrentClassSession(env: Env, courseId: string): Promise<{ class_session_id: string | null; closed: string[] }> {
-  const cur = await env.DB.prepare(`SELECT id FROM class_sessions WHERE course_id = ? AND ended_at IS NULL`)
-    .bind(courseId)
-    .first<{ id: string }>();
-  if (cur === null) return { class_session_id: null, closed: [] }; // already ended → 200
-  await env.DB.prepare(`UPDATE class_sessions SET ended_at = ? WHERE id = ? AND ended_at IS NULL`).bind(now(), cur.id).run();
+  const db = createDb(env.DB);
+  const [cur] = await db
+    .select({ id: classSessions.id })
+    .from(classSessions)
+    .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
+    .limit(1);
+  if (cur === undefined) return { class_session_id: null, closed: [] }; // already ended → 200
+  await db
+    .update(classSessions)
+    .set({ endedAt: now() })
+    .where(and(eq(classSessions.id, cur.id), isNull(classSessions.endedAt)));
   const res = unwrap(await liveStub(env, courseId).endClassSession({ courseId, classSessionId: cur.id }));
   return { class_session_id: cur.id, closed: res.closed };
 }
@@ -317,11 +351,18 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
 export async function usableAnswerFiles(env: Env, courseId: string, userId: string, answers: readonly Answer[]): Promise<string[]> {
   const ids = [...new Set(answers.flatMap((a) => ('file_id' in a ? [a.file_id] : [])))];
   if (ids.length === 0) return [];
-  const { results } = await env.DB.prepare(
-    `SELECT id FROM files WHERE id IN (SELECT value FROM json_each(?)) AND owner_id = ? AND course_id = ? AND purpose = 'answer_image' AND status = 'committed'`,
-  )
-    .bind(JSON.stringify(ids), userId, courseId)
-    .all<{ id: string }>();
+  const results = await createDb(env.DB)
+    .select({ id: files.id })
+    .from(files)
+    .where(
+      and(
+        inList(files.id, ids),
+        eq(files.ownerId, userId),
+        eq(files.courseId, courseId),
+        eq(files.purpose, 'answer_image'),
+        eq(files.status, 'committed'),
+      ),
+    );
   return results.map((r) => r.id);
 }
 
@@ -333,8 +374,12 @@ export async function submitAnswer(
   idemKey: string,
 ): Promise<SubmitResult> {
   const courseId = (
-    await env.DB.prepare(`SELECT course_id FROM activities WHERE id = ? AND deleted_at IS NULL`).bind(id).first<{ course_id: string }>()
-  )?.course_id;
+    await createDb(env.DB)
+      .select({ course_id: activities.courseId })
+      .from(activities)
+      .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
+      .limit(1)
+  )[0]?.course_id;
   if (courseId === undefined) throw new AppError('common.errNotFound');
   const bodyHash = await sha256Hex(JSON.stringify({ item_id: input.item_id, answer: input.answer }));
   return unwrap(
@@ -362,14 +407,29 @@ async function answerOut(env: Env, viewerId: string, answerJson: string): Promis
 type Source = 'live' | 'd1' | 'none';
 type GradeCols = { graded_by: string | null; graded_at: number | null; grade_rev: number };
 
+/** Response columns in the D1 / DO answer shape (is_correct stays 0/1/null). */
+const answerCols = {
+  item_id: responses.itemId,
+  run_no: responses.runNo,
+  respondent_key: responses.respondentKey,
+  activity_id: responses.activityId,
+  id: responses.id,
+  submission_id: responses.submissionId,
+  user_id: responses.userId,
+  group_id: responses.groupId,
+  answer_json: responses.answerJson,
+  is_correct: sql<number | null>`${responses.isCorrect}`,
+  submitted_at: responses.submittedAt,
+  rev: responses.rev,
+};
+
 async function d1Answers(env: Env, id: string, runNo: number): Promise<(StatAnswer & LiveAnswer)[]> {
   // respondent_key is selected so groups count once (T-QST-09).
-  const { results } = await env.DB.prepare(
-    `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev FROM responses WHERE activity_id = ? AND run_no = ? ORDER BY submitted_at, id`,
-  )
-    .bind(id, runNo)
-    .all<StatAnswer & LiveAnswer>();
-  return results;
+  return createDb(env.DB)
+    .select(answerCols)
+    .from(responses)
+    .where(and(eq(responses.activityId, id), eq(responses.runNo, runNo)))
+    .orderBy(asc(responses.submittedAt), asc(responses.id));
 }
 
 function statsConfig(a: FullActivity, roster: number) {
@@ -384,9 +444,11 @@ function statsConfig(a: FullActivity, roster: number) {
 /** Denominator of the D1 stats: active students, or the run's snapshotted groups. */
 async function respondentPool(env: Env, a: FullActivity): Promise<number> {
   if (a.row.answer_mode !== 'group') return rosterCount(env, a.row.course_id);
-  const r = await env.DB.prepare(`SELECT COUNT(DISTINCT group_id) AS n FROM activity_group_snapshots WHERE activity_id = ? AND run_no = ?`)
-    .bind(a.row.id, a.row.run_no)
-    .first<{ n: number }>();
+  const s = activityGroupSnapshots;
+  const [r] = await createDb(env.DB)
+    .select({ n: sql<number>`COUNT(DISTINCT ${s.groupId})` })
+    .from(s)
+    .where(and(eq(s.activityId, a.row.id), eq(s.runNo, a.row.run_no)));
   return r?.n ?? 0;
 }
 
@@ -449,16 +511,28 @@ export async function activityResponses(
     }
   }
   if (source === 'none' && r.status !== 'draft' && r.status !== 'ready') {
-    const { results } = await env.DB.prepare(
-      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev,
-              score, graded_by, graded_at, grade_rev FROM responses
-        WHERE activity_id = ?1 AND run_no = ?2 AND (?3 IS NULL OR item_id = ?3) AND (?4 IS NULL OR submitted_at > ?4 OR (submitted_at = ?4 AND id > ?5))
-          AND (?7 IS NULL OR user_id = ?7)
-        ORDER BY submitted_at, id LIMIT ?6`,
-    )
-      .bind(id, r.run_no, q.item ?? null, after?.at ?? null, after?.id ?? null, q.limit + 1, userFilter)
-      .all<LiveAnswer & GradeCols>();
-    rows = results;
+    rows = await createDb(env.DB)
+      .select({
+        ...answerCols,
+        score: responses.score,
+        graded_by: responses.gradedBy,
+        graded_at: responses.gradedAt,
+        grade_rev: responses.gradeRev,
+      })
+      .from(responses)
+      .where(
+        and(
+          eq(responses.activityId, id),
+          eq(responses.runNo, r.run_no),
+          q.item === undefined ? undefined : eq(responses.itemId, q.item),
+          after === undefined
+            ? undefined
+            : or(gt(responses.submittedAt, after.at), and(eq(responses.submittedAt, after.at), gt(responses.id, after.id))),
+          userFilter === null ? undefined : eq(responses.userId, userFilter),
+        ),
+      )
+      .orderBy(asc(responses.submittedAt), asc(responses.id))
+      .limit(q.limit + 1);
     source = 'd1';
   }
   const more = rows.length > q.limit;
@@ -467,9 +541,10 @@ export async function activityResponses(
   const hideNames = anonymous || (q.view === 'projector' && r.show_names !== 1);
   const names = new Map<string, string>();
   if (!hideNames && page.length > 0) {
-    const { results } = await env.DB.prepare(`SELECT id, display_name FROM users WHERE id IN (SELECT value FROM json_each(?))`)
-      .bind(JSON.stringify([...new Set(page.map((p) => p.user_id))]))
-      .all<{ id: string; display_name: string }>();
+    const results = await createDb(env.DB)
+      .select({ id: users.id, display_name: users.displayName })
+      .from(users)
+      .where(inList(users.id, [...new Set(page.map((p) => p.user_id))]));
     for (const u of results) names.set(u.id, u.display_name);
   }
   // Group activities (T-QST-09): which group answered — never for anonymous ones (D-05).
@@ -523,12 +598,14 @@ export async function myResponse(env: Env, id: string, userId: string) {
     r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? await snapshotGroupOf(env, id, r.run_no, userId) : null;
   if (source === 'none' && r.status === 'closed') {
     const rk = r.answer_mode === 'group' ? (group === null ? null : `g:${group.group_id}`) : `u:${userId}`;
-    const { results } = await env.DB.prepare(
-      `SELECT item_id, run_no, respondent_key, activity_id, id, submission_id, user_id, group_id, answer_json, is_correct, submitted_at, rev, score FROM responses WHERE activity_id = ? AND run_no = ? AND respondent_key = ?`,
-    )
-      .bind(id, r.run_no, rk)
-      .all<LiveAnswer>();
-    rows = results;
+    // rk null (group run, not in the snapshot) matched nothing as `respondent_key = NULL`.
+    rows =
+      rk === null
+        ? []
+        : await createDb(env.DB)
+            .select({ ...answerCols, score: responses.score })
+            .from(responses)
+            .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), eq(responses.respondentKey, rk)));
     source = 'd1';
   }
   const revealed = r.revealed === 1;

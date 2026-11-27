@@ -3,6 +3,9 @@
  * moved on and asks their course DO to re-evaluate via settle(). It NEVER writes unit status itself:
  * the DO is the only owner of `open`…`closed` transitions.
  */
+import { and, eq, exists, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { union } from 'drizzle-orm/sqlite-core';
+import { activities, attendanceSessions, courses, createDb } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
@@ -22,15 +25,30 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
   const t = now();
   const stuckBefore = t - POLICY.LIVE_SWEEP_STUCK_AFTER;
   const overdueBefore = t - POLICY.LIVE_SUBMIT_GRACE_MS - POLICY.LIVE_SWEEP_STUCK_AFTER;
-  const { results } = await env.DB.prepare(
-    `SELECT id, course_id, 'attendance' AS kind FROM attendance_sessions WHERE status IN ('closing', 'flushing', 'flush_failed') AND status_changed_at < ?1
-     UNION SELECT id, course_id, 'attendance' FROM attendance_sessions WHERE status = 'open' AND closes_at < ?2
-     UNION SELECT id, course_id, 'activity' FROM activities WHERE status IN ('closing', 'flushing', 'flush_failed') AND status_changed_at < ?1
-     UNION SELECT id, course_id, 'activity' FROM activities WHERE status = 'open' AND (hard_close_at < ?4 OR ends_at < ?2)
-     LIMIT ?3`,
-  )
-    .bind(stuckBefore, overdueBefore, POLICY.CRON_BATCH_LIMIT + 1, t)
-    .all<{ id: string; course_id: string; kind: 'attendance' | 'activity' }>();
+  const db = createDb(env.DB);
+  const settling = ['closing', 'flushing', 'flush_failed'] as const;
+  const att = attendanceSessions;
+  const act = activities;
+  const attKind = sql<'attendance' | 'activity'>`'attendance'`.as('kind');
+  const actKind = sql<'attendance' | 'activity'>`'activity'`.as('kind');
+  const results = await union(
+    db
+      .select({ id: att.id, course_id: att.courseId, kind: attKind })
+      .from(att)
+      .where(and(inArray(att.status, settling), lt(att.statusChangedAt, stuckBefore))),
+    db
+      .select({ id: att.id, course_id: att.courseId, kind: attKind })
+      .from(att)
+      .where(and(eq(att.status, 'open'), lt(att.closesAt, overdueBefore))),
+    db
+      .select({ id: act.id, course_id: act.courseId, kind: actKind })
+      .from(act)
+      .where(and(inArray(act.status, settling), lt(act.statusChangedAt, stuckBefore))),
+    db
+      .select({ id: act.id, course_id: act.courseId, kind: actKind })
+      .from(act)
+      .where(and(eq(act.status, 'open'), or(lt(act.hardCloseAt, t), lt(act.endsAt, overdueBefore)))),
+  ).limit(POLICY.CRON_BATCH_LIMIT + 1);
   const batch = results.slice(0, POLICY.CRON_BATCH_LIMIT);
   let settled = 0;
   let failed = 0;
@@ -47,9 +65,10 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
         const units = (res as { value?: { units: { unit_id: string; phase: string; hard_close_at: number }[] } }).value?.units ?? [];
         const live = units.find((u) => u.unit_id === r.id);
         if (live?.phase === 'open' && live.hard_close_at > t) {
-          await env.DB.prepare(`UPDATE activities SET hard_close_at = ? WHERE id = ? AND status = 'open' AND hard_close_at < ?`)
-            .bind(live.hard_close_at, r.id, live.hard_close_at)
-            .run();
+          await db
+            .update(act)
+            .set({ hardCloseAt: live.hard_close_at })
+            .where(and(eq(act.id, r.id), eq(act.status, 'open'), lt(act.hardCloseAt, live.hard_close_at)));
         }
       }
     } catch (e) {
@@ -63,13 +82,30 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
 
 /** A deleted or archived (SDD §22.11) course must not keep open units (its teardown RPC may have failed): tear down again. */
 async function retryTeardowns(env: Env): Promise<number> {
-  const { results } = await env.DB.prepare(
-    `SELECT DISTINCT c.id, c.deleted_at FROM courses c
-      WHERE (c.deleted_at IS NOT NULL OR c.archived_at IS NOT NULL)
-        AND (EXISTS (SELECT 1 FROM activities a WHERE a.course_id = c.id AND a.status = 'open')
-          OR EXISTS (SELECT 1 FROM attendance_sessions s WHERE s.course_id = c.id AND s.status = 'open'))
-      LIMIT 20`,
-  ).all<{ id: string; deleted_at: number | null }>();
+  const db = createDb(env.DB);
+  const results = await db
+    .selectDistinct({ id: courses.id, deleted_at: courses.deletedAt })
+    .from(courses)
+    .where(
+      and(
+        or(isNotNull(courses.deletedAt), isNotNull(courses.archivedAt)),
+        or(
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(activities)
+              .where(and(eq(activities.courseId, courses.id), eq(activities.status, 'open'))),
+          ),
+          exists(
+            db
+              .select({ x: sql`1` })
+              .from(attendanceSessions)
+              .where(and(eq(attendanceSessions.courseId, courses.id), eq(attendanceSessions.status, 'open'))),
+          ),
+        ),
+      ),
+    )
+    .limit(20);
   let n = 0;
   for (const r of results) {
     try {

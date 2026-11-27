@@ -32,6 +32,10 @@ export const ERROR_CODES = {
   'auth.errDuplicateRefreshCookie': 400,
 
   'courses.errJoinCodeInvalid': 404,
+  // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
+  'public.errCodeInvalid': 404,
+  'public.errNotAllowed': 409,
+  'public.errGuestInvalid': 401,
   'courses.errRosterFull': 409,
   'courses.errNotStudentAccount': 403,
   /** T-CRS-08 (D-19): the course hides students' own history. */

@@ -4,6 +4,8 @@
  * through openActivity() exactly like a manual play. Cancelling returns it to `ready`. Both transitions are
  * conditional UPDATEs, so a cron open racing a cancel resolves to whichever statement wins.
  */
+import { and, eq, inArray, isNull } from 'drizzle-orm';
+import { activities, createDb } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
@@ -32,11 +34,10 @@ export async function scheduleActivity(
     throw new AppError('common.errValidation', { extra: { fields: { close_at: 'live.validation.closeAtRange' } } });
   const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
-  const res = await env.DB.prepare(
-    `UPDATE activities SET status = 'scheduled', scheduled_open_at = ?1, scheduled_close_at = ?2, status_changed_at = ?3, updated_at = ?3
-      WHERE id = ?4 AND status IN ('ready', 'scheduled') AND deleted_at IS NULL`,
-  )
-    .bind(input.open_at, closeAt, t, id)
+  const res = await createDb(env.DB)
+    .update(activities)
+    .set({ status: 'scheduled', scheduledOpenAt: input.open_at, scheduledCloseAt: closeAt, statusChangedAt: t, updatedAt: t })
+    .where(and(eq(activities.id, id), inArray(activities.status, ['ready', 'scheduled']), isNull(activities.deletedAt)))
     .run();
   if (res.meta.changes !== 1) throw new AppError('live.errNotSchedulable');
   return { activity_id: id, status: 'scheduled', scheduled_open_at: input.open_at, scheduled_close_at: closeAt };
@@ -47,12 +48,10 @@ export async function unscheduleActivity(env: Env, id: string): Promise<Schedule
   if (a.row.status === 'ready') return { activity_id: id, status: 'ready', scheduled_open_at: null, scheduled_close_at: null };
   if (a.row.status !== 'scheduled') throw new AppError('live.errNotSchedulable');
   const t = now();
-  await env.DB.prepare(
-    `UPDATE activities SET status = 'ready', scheduled_open_at = NULL, scheduled_close_at = NULL, status_changed_at = ?1, updated_at = ?1
-      WHERE id = ?2 AND status = 'scheduled'`,
-  )
-    .bind(t, id)
-    .run();
+  await createDb(env.DB)
+    .update(activities)
+    .set({ status: 'ready', scheduledOpenAt: null, scheduledCloseAt: null, statusChangedAt: t, updatedAt: t })
+    .where(and(eq(activities.id, id), eq(activities.status, 'scheduled')));
   const fresh = await loadActivity(env, id);
   // Lost the race to the cron: it is already playing; the caller sees the real status.
   if (fresh.row.status !== 'ready') throw new AppError('live.errNotSchedulable');

@@ -102,6 +102,19 @@ describe('judgeOrigin (SDD §6.2 #4, §6.8.1)', () => {
   });
 });
 
+describe('judgeOrigin: public play (no cookies, so no CSRF)', () => {
+  const at = (path: string, origin: string) =>
+    new Request(`${API}/api/v1${path}`, { method: 'POST', headers: { Origin: origin, 'Sec-Fetch-Site': 'cross-site' } });
+  it('passes cross-site from the App, in either auth mode', () => {
+    expect(judgeOrigin(at('/public/join', APP), cookieCfg)).toBe('pass');
+    expect(judgeOrigin(at('/public/activities/a/responses', APP), bearerCfg)).toBe('pass');
+  });
+  it('still refuses foreign origins and other paths', () => {
+    expect(judgeOrigin(at('/public/join', 'https://evil.example'), bearerCfg)).toBe('forbidden');
+    expect(judgeOrigin(at('/activities/a/responses', APP), cookieCfg)).toBe('forbidden');
+  });
+});
+
 describe('sameOriginGuard middleware', () => {
   const h = new Hono<AppEnv>();
   h.use('*', sameOriginGuard());

@@ -187,7 +187,7 @@ describe('peer.targets (T-PEER-03; SDD §9.4)', () => {
     expect((await review(s(0), a, { target_group_id: g2.id }, 10, 5)).status).toBe(200);
 
     // Timer → closing → flushing → closed. One flush attempt fails first (D1 down), then heals.
-    failD1((_op, sql) => sql.includes('INSERT INTO peer_reviews'));
+    failD1((_op, sql) => /insert into "peer_reviews"/i.test(sql));
     await drainAlarms(lc.stub, { max: 6 });
     expect((await d1Peer(a.id))?.status).not.toBe('closed');
     healD1();

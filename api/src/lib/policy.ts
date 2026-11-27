@@ -61,6 +61,8 @@ export const POLICY = {
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
   /** verify-email / activate / password reset / refresh: shared per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
   AUTH_IP_LIMIT: { limit: 600, windowMs: MINUTE },
+  /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
+  PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   /** SDD §9.2 /auth/activate: DO fail per IP; 100/時 because a whole class shares one campus IP (tokens are 256-bit). */
   ACTIVATE_FAIL_LIMIT: { limit: 100, windowMs: HOUR },
@@ -137,6 +139,8 @@ export const POLICY = {
   LIVE_STATS_THROTTLE_MS: 500,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
+  /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
+  LIVE_CONN_AGE_JITTER: 10 * MINUTE,
   LIVE_DURATION_MAX: 3 * HOUR,
   IDEMPOTENCY_TTL: 24 * HOUR,
   WS_RECONNECT_BACKOFF: { initialMs: 500, maxMs: 30 * SECOND, jitter: 0.3 },
@@ -183,6 +187,8 @@ export const POLICY = {
   PUSH_TOKENS_PER_USER_MAX: 10,
   AUDIT_RETENTION_DAYS: 365,
   QUEUE_DEDUPE_TTL: 7 * DAY,
+  /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
+  ROSTER_IMPORT_RETENTION: 1 * DAY,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
   EMAIL_SEND_TIMEOUT: 10 * SECOND,

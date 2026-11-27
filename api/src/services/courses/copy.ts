@@ -7,12 +7,16 @@
  * so a copied reference would not be downloadable by the target course's students.
  * One D1 batch, a fixed number of statements (json_each id maps), so the copy is all-or-nothing.
  */
-import { copyPeerCriteriaStmts } from '../peer/peer';
+import { and, asc, eq, isNull, sql } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import { activities, activityItems, createDb, folders, itemOptions } from '../../db';
+import { inList } from '../../lib/sql';
+import { copyPeerCriteria } from '../peer/peer';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadCourseAccess } from './membership';
 
 const MAP_CHUNK = 500;
@@ -33,30 +37,38 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   const src = await loadCourseAccess(env, input.source_course_id, actorId);
   if (src === null || (src.role !== 'owner' && src.role !== 'ta')) throw new AppError('common.errNotFound');
 
+  const db = createDb(env.DB);
   if (input.folder_id !== undefined && input.folder_id !== null) {
-    const f = await env.DB.prepare(`SELECT 1 AS x FROM folders WHERE id = ? AND course_id = ? AND deleted_at IS NULL`)
-      .bind(input.folder_id, targetCid)
-      .first();
-    if (f === null)
-      throw new AppError('common.errValidation', { extra: { fields: { folder_id: 'activities.validation.folderNotFound' } } });
+    const [f] = await db
+      .select({ x: sql`1` })
+      .from(folders)
+      .where(and(eq(folders.id, input.folder_id), eq(folders.courseId, targetCid), isNull(folders.deletedAt)))
+      .limit(1);
+    if (!f) throw new AppError('common.errValidation', { extra: { fields: { folder_id: 'activities.validation.folderNotFound' } } });
   }
 
-  const ids = JSON.stringify(input.activity_ids);
-  const [actsRes, itemsRes, optsRes] = await env.DB.batch([
-    env.DB.prepare(`SELECT id FROM activities WHERE course_id = ? AND deleted_at IS NULL AND id IN (SELECT value FROM json_each(?))`).bind(
-      input.source_course_id,
-      ids,
-    ),
-    env.DB.prepare(
-      `SELECT i.id, i.activity_id FROM activity_items i JOIN activities a ON a.id = i.activity_id
-        WHERE a.course_id = ? AND a.deleted_at IS NULL AND a.id IN (SELECT value FROM json_each(?)) ORDER BY i.sort, i.id`,
-    ).bind(input.source_course_id, ids),
-    env.DB.prepare(
-      `SELECT o.id FROM item_options o JOIN activity_items i ON i.id = o.item_id JOIN activities a ON a.id = i.activity_id
-        WHERE a.course_id = ? AND a.deleted_at IS NULL AND a.id IN (SELECT value FROM json_each(?)) ORDER BY o.sort, o.id`,
-    ).bind(input.source_course_id, ids),
+  const inSource = and(
+    eq(activities.courseId, input.source_course_id),
+    isNull(activities.deletedAt),
+    inList(activities.id, input.activity_ids),
+  );
+  const [actsRes, itemsRes, optsRes] = await db.batch([
+    db.select({ id: activities.id }).from(activities).where(inSource),
+    db
+      .select({ id: activityItems.id, activity_id: activityItems.activityId })
+      .from(activityItems)
+      .innerJoin(activities, eq(activities.id, activityItems.activityId))
+      .where(inSource)
+      .orderBy(asc(activityItems.sort), asc(activityItems.id)),
+    db
+      .select({ id: itemOptions.id })
+      .from(itemOptions)
+      .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+      .innerJoin(activities, eq(activities.id, activityItems.activityId))
+      .where(inSource)
+      .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
   ]);
-  const found = new Set(((actsRes?.results ?? []) as { id: string }[]).map((r) => r.id));
+  const found = new Set(actsRes.map((r) => r.id));
   const missing = input.activity_ids.filter((id) => !found.has(id));
   if (missing.length > 0)
     throw new AppError('common.errValidation', {
@@ -66,47 +78,49 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   // Old → new ids, in request order so the copies list in the same order as selected.
   const actMap = input.activity_ids.map((o) => ({ o, n: uuidv7() }));
   const newActOf = new Map(actMap.map((m) => [m.o, m.n]));
-  const itemMap = ((itemsRes?.results ?? []) as { id: string; activity_id: string }[]).map((r) => ({
+  const itemMap = itemsRes.map((r) => ({
     o: r.id,
     n: uuidv7(),
     a: newActOf.get(r.activity_id) ?? '',
   }));
   const newItemOf = new Map(itemMap.map((m) => [m.o, m.n]));
-  const optMap = ((optsRes?.results ?? []) as { id: string }[]).map((r) => ({ o: r.id, n: uuidv7() }));
+  const optMap = optsRes.map((r) => ({ o: r.id, n: uuidv7() }));
 
   const t = now();
-  const stmts: D1PreparedStatement[] = [];
+  // One db.batch, a fixed number of statements, so the copy stays all-or-nothing. The json_each INSERTs are
+  // db.insert(t).select(sql`…`) (db.run(sql) is not batchable on D1), which lists every column in table order:
+  // columns the native statement left out get their migration defaults spelled out here.
+  const stmts: BatchItem<'sqlite'>[] = [];
   for (const part of chunks(actMap, MAP_CHUNK))
     stmts.push(
-      env.DB.prepare(
-        `INSERT INTO activities (id, course_id, folder_id, kind, title, status, answer_mode, anonymous, allow_revise, show_names,
-                                 duration_sec, settings_json, status_changed_at, created_by, created_at, updated_at)
-         SELECT json_extract(m.value, '$.n'), ?1, ?2, a.kind, a.title, CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END,
-                a.answer_mode, a.anonymous, a.allow_revise, a.show_names, a.duration_sec, a.settings_json, ?3, ?4, ?3, ?3
-           FROM json_each(?5) m JOIN activities a ON a.id = json_extract(m.value, '$.o')
-          ORDER BY m.key`,
-      ).bind(targetCid, input.folder_id ?? null, t, actorId, JSON.stringify(part)),
+      db.insert(activities).select(
+        sql`SELECT json_extract(m.value, '$.n'), ${targetCid}, ${input.folder_id ?? null}, a.kind, a.title,
+                   CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
+                   0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
+                   1, a.settings_json, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL
+              FROM json_each(${JSON.stringify(part)}) m JOIN ${activities} a ON a.id = json_extract(m.value, '$.o')
+             ORDER BY m.key`,
+      ),
     );
   for (const part of chunks(itemMap, MAP_CHUNK))
     stmts.push(
-      env.DB.prepare(
-        `INSERT INTO activity_items (id, activity_id, sort, type, prompt, points, correct_text, require_image, max_chars)
-         SELECT json_extract(m.value, '$.n'), json_extract(m.value, '$.a'), i.sort, i.type, i.prompt, i.points, i.correct_text,
-                i.require_image, i.max_chars
-           FROM json_each(?1) m JOIN activity_items i ON i.id = json_extract(m.value, '$.o')`,
-      ).bind(JSON.stringify(part)),
+      db.insert(activityItems).select(
+        sql`SELECT json_extract(m.value, '$.n'), json_extract(m.value, '$.a'), i.sort, i.type, i.prompt, NULL, i.points, i.correct_text,
+                   i.require_image, i.max_chars, NULL
+              FROM json_each(${JSON.stringify(part)}) m JOIN ${activityItems} i ON i.id = json_extract(m.value, '$.o')`,
+      ),
     );
+  const itemJson = JSON.stringify(Object.fromEntries(newItemOf));
   for (const part of chunks(optMap, MAP_CHUNK))
     stmts.push(
-      env.DB.prepare(
-        `INSERT INTO item_options (id, item_id, sort, label, is_correct)
-         SELECT json_extract(m.value, '$.n'), json_extract(?2, '$."' || o.item_id || '"'), o.sort, o.label, o.is_correct
-           FROM json_each(?1) m JOIN item_options o ON o.id = json_extract(m.value, '$.o')`,
-      ).bind(JSON.stringify(part), JSON.stringify(Object.fromEntries(newItemOf))),
+      db.insert(itemOptions).select(
+        sql`SELECT json_extract(m.value, '$.n'), json_extract(${itemJson}, '$."' || o.item_id || '"'), o.sort, o.label, NULL, o.is_correct
+              FROM json_each(${JSON.stringify(part)}) m JOIN ${itemOptions} o ON o.id = json_extract(m.value, '$.o')`,
+      ),
     );
-  stmts.push(...(await copyPeerCriteriaStmts(env, actMap))); // M5-B07: peer criteria travel with the activity
+  stmts.push(...(await copyPeerCriteria(db, actMap))); // M5-B07: peer criteria travel with the activity
   stmts.push(
-    auditStmt(env, {
+    auditInsert(db, {
       actorId,
       courseId: targetCid,
       action: 'activity.copy',
@@ -116,13 +130,26 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
       ...meta,
     }),
   );
-  await env.DB.batch(stmts);
+  await db.batch(stmts as [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]]); // never empty: the audit insert is always there
 
-  const { results } = await env.DB.prepare(
-    `SELECT id, kind, title, status, folder_id, anonymous, created_at FROM activities WHERE id IN (SELECT value FROM json_each(?)) ORDER BY id`,
-  )
-    .bind(JSON.stringify(actMap.map((m) => m.n)))
-    .all<{ id: string; kind: string; title: string; status: string; folder_id: string | null; anonymous: number; created_at: number }>();
+  const results = await db
+    .select({
+      id: activities.id,
+      kind: activities.kind,
+      title: activities.title,
+      status: activities.status,
+      folder_id: activities.folderId,
+      anonymous: activities.anonymous,
+      created_at: activities.createdAt,
+    })
+    .from(activities)
+    .where(
+      inList(
+        activities.id,
+        actMap.map((m) => m.n),
+      ),
+    )
+    .orderBy(asc(activities.id));
   const sourceOf = new Map(actMap.map((m) => [m.n, m.o]));
   return {
     results: results.map((r) => ({
@@ -132,7 +159,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
       title: r.title,
       status: r.status,
       folder_id: r.folder_id,
-      anonymous: r.anonymous === 1,
+      anonymous: r.anonymous,
       created_at: r.created_at,
     })),
   };

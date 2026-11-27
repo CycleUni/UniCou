@@ -10,6 +10,17 @@
  *  - All state needed to resume lives in DO storage; the alarm is re-derived from it after every step.
  */
 import { DurableObject } from 'cloudflare:workers';
+import { and, asc, eq, exists, isNull, sql } from 'drizzle-orm';
+import {
+  activities,
+  activityGroupSnapshots,
+  activityItems,
+  attendanceSessions,
+  courses,
+  createDb,
+  itemOptions,
+  type Database,
+} from '../../db';
 import type { Env } from '../../env';
 import { attendCode, codeExpiresInMs, codeStep } from '../../lib/attendCode';
 import { dbOf } from '../../lib/faults';
@@ -25,7 +36,7 @@ import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
 import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } from './store';
-import { statusRank, type UnitAdapter } from './units/adapter';
+import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
@@ -50,6 +61,7 @@ import {
 import { PeerStore, type PeerReviewRow } from './units/peerStore';
 import { examSettingsOf, examWindow, orderSeed, scoreAnswerJson } from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
+import { isUniqueViolation } from '../../services/roster/members';
 
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
 // M5-B07: a `peer` activity flushes reviews instead of answers.
@@ -64,7 +76,24 @@ interface Attachment {
   expiresAt: number;
   view: 'console' | 'projector' | 'student';
   rate: WindowState;
+  /**
+   * Public-play guest (SDD 公開作答): the one activity this socket may hear about. Guests get only events of
+   * that activity, stripped to `{activity_id}` — a nudge to re-read GET /public/activities/{aid} — and an
+   * empty snapshot; never course data, other activities, attendance, rosters or draws.
+   */
+  guestOf?: string;
 }
+
+/** Events a guest is nudged by (its activity's lifecycle, reveal / key changes, results, its own answer). */
+const GUEST_EVENTS = new Set([
+  'activity.opened',
+  'activity.updated',
+  'activity.closed',
+  'activity.settled',
+  'activity.reset',
+  'stats.update',
+  'answer.accepted',
+]);
 
 export interface OpenAttendanceInput {
   courseId: string;
@@ -367,8 +396,13 @@ export class CourseLive extends DurableObject<Env> {
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
   }
 
-  private get db(): D1Database {
+  /** D1 as this object sees it (dbOf: test fault injection; a no-op in production). */
+  private get d1(): D1Database {
     return dbOf(this.env.DB);
+  }
+
+  private get db(): Database {
+    return createDb(this.d1);
   }
 
   private bindCourse(courseId: string): void {
@@ -398,17 +432,25 @@ export class CourseLive extends DurableObject<Env> {
     const seq = this.store.next('seq');
     this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
-    for (const { ws, att } of this.sockets())
-      if (this.canSee(att, audience)) this.send(ws, type === DRAW_EVENT ? this.frameFor(att, type, seq, ts, data) : msg);
+    for (const { ws, att } of this.sockets()) {
+      if (!this.canSee(att, audience, type, data)) continue;
+      this.send(ws, type === DRAW_EVENT || att.guestOf !== undefined ? this.frameFor(att, type, seq, ts, data) : msg);
+    }
   }
 
   /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
   private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
+    if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, data: { activity_id: att.guestOf } });
     const d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
   }
 
-  private canSee(att: Attachment, audience: string): boolean {
+  private canSee(att: Attachment, audience: string, type: string, data: unknown): boolean {
+    if (att.guestOf !== undefined) {
+      if (audience !== 'all' && audience !== `user:${att.uid}`) return false;
+      // Student-only copies (e.g. revealed stats) still pass: the guest re-reads its own view anyway.
+      return GUEST_EVENTS.has(type) && (data as { activity_id?: unknown } | null)?.activity_id === att.guestOf;
+    }
     if (audience === 'all') return true;
     if (audience === 'staff') return att.staff;
     if (audience === 'projector') return att.staff && att.view === 'projector';
@@ -501,7 +543,7 @@ export class CourseLive extends DurableObject<Env> {
       }
     } catch (e) {
       this.store.deleteUnit(input.attendanceId);
-      if (String(e).includes('UNIQUE')) return fail('attendance.errAnotherOpen');
+      if (isUniqueViolation(e)) return fail('attendance.errAnotherOpen');
       log('error', { msg: 'live.open_d1_failed', unit: input.attendanceId, err: String(e) });
       return fail('common.errUnavailable');
     }
@@ -719,7 +761,7 @@ export class CourseLive extends DurableObject<Env> {
     const hardCloseAt = t + POLICY.LIVE_IDLE_CLOSE;
     const hydrated = input.reopen ? await hydrateRows(this.db, input.activityId, input.runNo) : { subs: [], answers: [] };
     const peer = isPeerConfig(input.config);
-    const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.db, input.activityId, input.runNo) : [];
+    const peerReviews = peer && input.reopen ? await hydratePeerReviews(this.d1, input.activityId, input.runNo) : [];
     this.ctx.storage.transactionSync(() => {
       this.store.insertUnit({
         ...this.blankUnit(input.activityId, 'activity', t),
@@ -746,8 +788,10 @@ export class CourseLive extends DurableObject<Env> {
           });
     });
     try {
-      const [res] = await this.db.batch(
-        activityOpenStmts(this.db, {
+      const db = this.db;
+      const [res] = await runBatch(
+        db,
+        activityOpenStmts(db, {
           id: input.activityId,
           runNo: input.runNo,
           t,
@@ -1089,21 +1133,51 @@ export class CourseLive extends DurableObject<Env> {
     const t = clockNow();
     const next = input.runNo + 1;
     try {
-      const [res] = await this.db.batch([
-        this.db
-          .prepare(
-            `UPDATE activities SET status = 'ready', run_no = ?1, revealed = 0, opened_at = NULL, ends_at = NULL, closed_at = NULL, hard_close_at = NULL,
-                    close_reason = NULL, flushed_at = NULL, response_count = NULL, submission_count = NULL, class_session_id = NULL,
-                    status_changed_at = ?2, rev = rev + 1, updated_at = ?2
-              WHERE id = ?3 AND course_id = ?4 AND run_no = ?5 AND status = 'closed' AND deleted_at IS NULL`,
-          )
-          .bind(next, t, input.activityId, input.courseId, input.runNo),
+      const db = this.db;
+      const [res] = await runBatch(db, [
+        db
+          .update(activities)
+          .set({
+            status: 'ready',
+            runNo: next,
+            revealed: false,
+            openedAt: null,
+            endsAt: null,
+            closedAt: null,
+            hardCloseAt: null,
+            closeReason: null,
+            flushedAt: null,
+            responseCount: null,
+            submissionCount: null,
+            classSessionId: null,
+            statusChangedAt: t,
+            rev: sql`${activities.rev} + 1`,
+            updatedAt: t,
+          })
+          .where(
+            and(
+              eq(activities.id, input.activityId),
+              eq(activities.courseId, input.courseId),
+              eq(activities.runNo, input.runNo),
+              eq(activities.status, 'closed'),
+              isNull(activities.deletedAt),
+            ),
+          ),
         // The closed run leaves the course statistics (SDD §12.2).
-        this.db
-          .prepare(
-            `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM activities WHERE id = ? AND run_no = ? AND status_changed_at = ?)`,
-          )
-          .bind(input.courseId, input.activityId, next, t),
+        db
+          .update(courses)
+          .set({ statsRev: sql`${courses.statsRev} + 1` })
+          .where(
+            and(
+              eq(courses.id, input.courseId),
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(activities)
+                  .where(and(eq(activities.id, input.activityId), eq(activities.runNo, next), eq(activities.statusChangedAt, t))),
+              ),
+            ),
+          ),
       ]);
       if ((res?.meta.changes ?? 0) !== 1) return fail('live.errNotClosed');
     } catch (e) {
@@ -1466,7 +1540,7 @@ export class CourseLive extends DurableObject<Env> {
     });
   }
 
-  /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. */
+  /** Throttled stats.update (SDD §10.7): staff always; students only after reveal. Peer units: `peer.progress` to staff. */
   private pushDueStats(t: number): void {
     for (const u of this.store.units()) {
       if (u.kind !== 'activity') continue;
@@ -1474,6 +1548,21 @@ export class CourseLive extends DurableObject<Env> {
       if (due === null || Number(due) > t) continue;
       this.store.setMeta(`stats_due:${u.unit_id}`, '');
       this.ctx.storage.sql.exec(`DELETE FROM meta WHERE k = ?`, `stats_due:${u.unit_id}`);
+      if (isPeerUnit(u)) {
+        // Counts only (never scores): staff screens re-read the results when this arrives.
+        const reviews = this.peer.reviews(u.unit_id, u.run_no);
+        this.push(
+          'peer.progress',
+          {
+            activity_id: u.unit_id,
+            run_no: u.run_no,
+            reviewer_count: new Set(reviews.map((r) => r.reviewer_id)).size,
+            review_count: new Set(reviews.map((r) => `${r.reviewer_id}|${r.target_key}`)).size,
+          },
+          'staff',
+        );
+        continue;
+      }
       const c = actCfg(u);
       const answers = this.store.answers(u.unit_id, u.run_no);
       this.push('stats.update', { activity_id: u.unit_id, run_no: u.run_no, ...computeStats(c, answers, { includeUsers: true }) }, 'staff');
@@ -1498,7 +1587,13 @@ export class CourseLive extends DurableObject<Env> {
         const rows = a.rows(this.store, u, step, u.flush_cursor, maxRows + 1);
         const chunks = chunkRows(rows.slice(0, maxRows)).slice(0, POLICY.LIVE_FLUSH_CHUNKS_PER_TURN);
         const processed = chunks.flat();
-        if (processed.length > 0) await this.db.batch(chunks.map((c) => a.chunkStmt(this.db, u, step, c)));
+        if (processed.length > 0) {
+          const db = this.db;
+          await runBatch(
+            db,
+            chunks.map((c) => a.chunkStmt(db, u, step, c)),
+          );
+        }
         const last = processed.at(-1);
         const more = rows.length > processed.length;
         // Each step restarts its own cursor; lseq is shared and monotonic, so 0 is always safe.
@@ -1511,12 +1606,13 @@ export class CourseLive extends DurableObject<Env> {
         });
         return;
       }
-      const [verified] = await this.db.batch(a.verifyStmts(this.db, u, this.courseId(), t));
+      const db = this.db;
+      const [verified] = await runBatch(db, a.verifyStmts(db, u, this.courseId(), t));
       if ((verified?.meta.changes ?? 0) === 1) {
         this.markClosed(u, t);
         return;
       }
-      const row = await a.d1Status(this.db, u.unit_id);
+      const row = await a.d1Status(db, u.unit_id);
       if (row?.status === 'closed' && row.flushed_at !== null) {
         // verified earlier; the DO restarted before recording it
         this.markClosed(u, t);
@@ -1562,9 +1658,10 @@ export class CourseLive extends DurableObject<Env> {
       if (o.next_at > t) continue;
       const a = ADAPTERS[o.kind];
       try {
+        const db = this.db;
         const res = await a
           .statusStmt(
-            this.db,
+            db,
             o.unit_id,
             o.target,
             JSON.parse(o.allowed_from) as string[],
@@ -1576,7 +1673,7 @@ export class CourseLive extends DurableObject<Env> {
           this.store.deleteOutbox(o.id);
           continue;
         }
-        const row = await a.d1Status(this.db, o.unit_id);
+        const row = await a.d1Status(db, o.unit_id);
         if (row === null || statusRank(row.status) >= statusRank(o.target)) {
           this.store.deleteOutbox(o.id);
           continue;
@@ -1606,35 +1703,36 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private async adoptAttendance(unitId: string): Promise<UnitRow | null> {
-    const row = await this.db
-      .prepare(`SELECT * FROM attendance_sessions WHERE id = ? AND course_id = ?`)
-      .bind(unitId, this.courseId())
-      .first<{
-        status: string;
-        title: string;
-        mode: 'quick' | 'gps';
-        opened_at: number | null;
-        closes_at: number | null;
-        on_time_min: number;
-        record_late: number;
-        code_required: number;
-        center_lat: number | null;
-        center_lng: number | null;
-        center_accuracy_m: number | null;
-        radius_m: number;
-        close_reason: string | null;
-      }>();
-    if (row === null || !LIVE_KINDS.includes(row.status) || row.opened_at === null) return null;
+    const [row] = await this.db
+      .select({
+        status: attendanceSessions.status,
+        title: attendanceSessions.title,
+        mode: attendanceSessions.mode,
+        opened_at: attendanceSessions.openedAt,
+        closes_at: attendanceSessions.closesAt,
+        on_time_min: attendanceSessions.onTimeMin,
+        record_late: attendanceSessions.recordLate,
+        code_required: attendanceSessions.codeRequired,
+        center_lat: attendanceSessions.centerLat,
+        center_lng: attendanceSessions.centerLng,
+        center_accuracy_m: attendanceSessions.centerAccuracyM,
+        radius_m: attendanceSessions.radiusM,
+        close_reason: attendanceSessions.closeReason,
+      })
+      .from(attendanceSessions)
+      .where(and(eq(attendanceSessions.id, unitId), eq(attendanceSessions.courseId, this.courseId())))
+      .limit(1);
+    if (row === undefined || !LIVE_KINDS.includes(row.status) || row.opened_at === null) return null;
     const t = clockNow();
     const closesAt = row.closes_at ?? t;
     const config: AttendanceConfig = {
       course_id: this.courseId(),
       title: row.title,
-      mode: row.mode,
+      mode: row.mode as AttendanceConfig['mode'],
       on_time_until: row.opened_at + row.on_time_min * 60_000,
       closes_at: closesAt,
-      record_late: row.record_late === 1,
-      code_required: row.code_required === 1,
+      record_late: row.record_late,
+      code_required: row.code_required,
       center:
         row.center_lat !== null && row.center_lng !== null
           ? { lat: row.center_lat, lng: row.center_lng, accuracy_m: row.center_accuracy_m ?? 0 }
@@ -1655,56 +1753,73 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private async adoptActivity(unitId: string): Promise<UnitRow | null> {
-    const [a, items, opts, snap] = await this.db.batch([
-      this.db.prepare(`SELECT * FROM activities WHERE id = ? AND course_id = ?`).bind(unitId, this.courseId()),
-      this.db
-        .prepare(
-          `SELECT id, type, prompt, max_chars, require_image, media_file_id, points FROM activity_items WHERE activity_id = ? ORDER BY sort, id`,
-        )
-        .bind(unitId),
-      this.db
-        .prepare(
-          `SELECT o.id, o.item_id, o.label, o.is_correct, o.media_file_id FROM item_options o JOIN activity_items i ON i.id = o.item_id WHERE i.activity_id = ? ORDER BY o.sort, o.id`,
-        )
-        .bind(unitId),
+    const db = this.db;
+    const [a, items, options, snap] = await db.batch([
+      db
+        .select({
+          status: activities.status,
+          title: activities.title,
+          kind: activities.kind,
+          settings_json: activities.settingsJson,
+          answer_mode: activities.answerMode,
+          anonymous: activities.anonymous,
+          allow_revise: activities.allowRevise,
+          revealed: activities.revealed,
+          show_names: activities.showNames,
+          duration_sec: activities.durationSec,
+          class_session_id: activities.classSessionId,
+          opened_at: activities.openedAt,
+          ends_at: activities.endsAt,
+          hard_close_at: activities.hardCloseAt,
+          close_reason: activities.closeReason,
+          run_no: activities.runNo,
+        })
+        .from(activities)
+        .where(and(eq(activities.id, unitId), eq(activities.courseId, this.courseId()))),
+      db
+        .select({
+          id: activityItems.id,
+          type: activityItems.type,
+          prompt: activityItems.prompt,
+          max_chars: activityItems.maxChars,
+          require_image: activityItems.requireImage,
+          media_file_id: activityItems.mediaFileId,
+          points: activityItems.points,
+        })
+        .from(activityItems)
+        .where(eq(activityItems.activityId, unitId))
+        .orderBy(asc(activityItems.sort), asc(activityItems.id)),
+      db
+        .select({
+          id: itemOptions.id,
+          item_id: itemOptions.itemId,
+          label: itemOptions.label,
+          is_correct: itemOptions.isCorrect,
+          media_file_id: itemOptions.mediaFileId,
+        })
+        .from(itemOptions)
+        .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
+        .where(eq(activityItems.activityId, unitId))
+        .orderBy(asc(itemOptions.sort), asc(itemOptions.id)),
       // D-14 snapshot of the current run (empty for individual activities).
-      this.db
-        .prepare(
-          `SELECT s.group_id, s.group_name, s.user_id FROM activity_group_snapshots s JOIN activities a ON a.id = s.activity_id AND a.run_no = s.run_no
-            WHERE s.activity_id = ? ORDER BY s.group_id, s.user_id`,
+      db
+        .select({
+          group_id: activityGroupSnapshots.groupId,
+          group_name: activityGroupSnapshots.groupName,
+          user_id: activityGroupSnapshots.userId,
+        })
+        .from(activityGroupSnapshots)
+        .innerJoin(
+          activities,
+          and(eq(activities.id, activityGroupSnapshots.activityId), eq(activities.runNo, activityGroupSnapshots.runNo)),
         )
-        .bind(unitId),
+        .where(eq(activityGroupSnapshots.activityId, unitId))
+        .orderBy(asc(activityGroupSnapshots.groupId), asc(activityGroupSnapshots.userId)),
     ]);
-    const row = a?.results[0] as
-      | {
-          status: string;
-          title: string;
-          kind: 'question' | 'quick' | 'set' | 'peer' | 'exam';
-          settings_json: string | null;
-          answer_mode: 'individual' | 'group';
-          anonymous: number;
-          allow_revise: number;
-          revealed: number;
-          show_names: number;
-          duration_sec: number | null;
-          class_session_id: string | null;
-          opened_at: number | null;
-          ends_at: number | null;
-          hard_close_at: number | null;
-          close_reason: string | null;
-          run_no: number;
-        }
-      | undefined;
+    const [row] = a;
     if (row === undefined || !LIVE_KINDS.includes(row.status) || row.opened_at === null || row.hard_close_at === null) return null;
-    const options = (opts?.results ?? []) as {
-      id: string;
-      item_id: string;
-      label: string;
-      is_correct: number;
-      media_file_id: string | null;
-    }[];
     const groups = new Map<string, LiveGroup>();
-    for (const m of (snap?.results ?? []) as { group_id: string; group_name: string; user_id: string }[]) {
+    for (const m of snap) {
       const g = groups.get(m.group_id) ?? { id: m.group_id, name: m.group_name, user_ids: [] };
       g.user_ids.push(m.user_id);
       groups.set(m.group_id, g);
@@ -1718,30 +1833,19 @@ export class CourseLive extends DurableObject<Env> {
       ...(row.kind === 'exam' ? { exam: examSettingsOf(row.settings_json) } : {}),
       answer_mode: group ? 'group' : 'individual',
       ...(group || peer ? { groups: [...groups.values()] } : {}),
-      ...(peer ? { peer: await loadPeerConfig(this.db, unitId) } : {}),
-      anonymous: row.anonymous === 1,
-      allow_revise: row.allow_revise === 1,
-      revealed: row.revealed === 1,
-      show_names: row.show_names === 1,
+      ...(peer ? { peer: await loadPeerConfig(this.d1, unitId) } : {}),
+      anonymous: row.anonymous,
+      allow_revise: row.allow_revise,
+      revealed: row.revealed,
+      show_names: row.show_names,
       duration_sec: row.duration_sec,
       class_session_id: row.class_session_id,
       roster_count: group ? groups.size : 0,
-      items: (
-        (items?.results ?? []) as {
-          id: string;
-          type: 'single' | 'multi' | 'text' | 'image';
-          prompt: string;
-          max_chars: number;
-          require_image: number;
-          media_file_id: string | null;
-          points: number | null;
-        }[]
-      ).map((i) => ({
+      items: items.map((i) => ({
         ...i,
-        require_image: i.require_image === 1,
         options: options
           .filter((o) => o.item_id === i.id)
-          .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
+          .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct, media_file_id: o.media_file_id })),
       })),
     };
     const t = clockNow();
@@ -1861,7 +1965,7 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /** S-PEER-01/02: one reviewer rates one target on every criterion; committed before replying. */
-  submitPeerReview(input: SubmitPeerReviewInput): RpcResult<SubmitPeerReviewResult> {
+  async submitPeerReview(input: SubmitPeerReviewInput): Promise<RpcResult<SubmitPeerReviewResult>> {
     this.bindCourse(input.courseId);
     const t = clockNow();
     const prior = this.store.idem(input.actor.userId, input.idemKey);
@@ -1921,6 +2025,9 @@ export class CourseLive extends DurableObject<Env> {
         });
       }
       this.store.putIdem(input.actor.userId, input.idemKey, input.activityId, input.bodyHash, result, t + POLICY.IDEMPOTENCY_TTL);
+      // Staff progress (`peer.progress`) rides the throttled stats alarm, like answers' `stats.update`.
+      if (this.store.meta(`stats_due:${u.unit_id}`) === null)
+        this.store.setMeta(`stats_due:${u.unit_id}`, String(t + POLICY.LIVE_STATS_THROTTLE_MS));
     });
     // The reviewer's other devices mark the target as rated (key only, never the scores).
     this.push(
@@ -1935,6 +2042,7 @@ export class CourseLive extends DurableObject<Env> {
       `user:${input.actor.userId}`,
     );
     this.touchActivity(input.activityId);
+    await this.scheduleAlarm();
     return ok(result);
   }
 
@@ -1997,8 +2105,24 @@ export class CourseLive extends DurableObject<Env> {
    */
   onlineUsers(): RpcResult<string[]> {
     const ids = new Set<string>();
-    for (const { ws, att } of this.sockets()) if (ws.readyState === WebSocket.READY_STATE_OPEN) ids.add(att.uid);
+    for (const { ws, att } of this.sockets())
+      if (ws.readyState === WebSocket.READY_STATE_OPEN && att.guestOf === undefined) ids.add(att.uid);
     return ok([...ids]);
+  }
+
+  /** Public play switched off (or the activity deleted): close that activity's guest sockets (4003, no retry). */
+  kickGuests(input: { activityId: string }): RpcResult<{ kicked: number }> {
+    let kicked = 0;
+    for (const { ws, att } of this.sockets()) {
+      if (att.guestOf !== input.activityId) continue;
+      try {
+        ws.close(CLOSE.FORBIDDEN, 'public play off');
+        kicked++;
+      } catch {
+        // already closing
+      }
+    }
+    return ok({ kicked });
   }
 
   /**
@@ -2090,20 +2214,25 @@ export class CourseLive extends DurableObject<Env> {
     const courseId = request.headers.get('X-UniCou-Course');
     if (actor === null || courseId === null) return new Response(null, { status: 400 });
     this.bindCourse(courseId);
+    const guestOf = request.headers.get('X-UniCou-Guest-Activity') ?? undefined;
     const pair = new WebSocketPair();
     const [client, server] = [pair[0], pair[1]];
-    const staff = isStaffRole(actor.courseRole);
+    const staff = guestOf === undefined && isStaffRole(actor.courseRole);
     const t = clockNow();
-    this.ctx.acceptWebSocket(server, [staff ? 'role:staff' : 'role:student', `user:${actor.userId}`]);
+    this.ctx.acceptWebSocket(server, [
+      guestOf !== undefined ? 'role:guest' : staff ? 'role:staff' : 'role:student',
+      `user:${actor.userId}`,
+    ]);
     const att: Attachment = {
       uid: actor.userId,
       staff,
       name: actor.displayName,
       device: null,
       connectedAt: t,
-      expiresAt: t + POLICY.LIVE_CONN_MAX_AGE,
+      expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
       view: staff ? 'console' : 'student',
       rate: { start: t, count: 0 },
+      ...(guestOf !== undefined ? { guestOf } : {}),
     };
     server.serializeAttachment(att);
     await this.scheduleAlarm();
@@ -2166,8 +2295,14 @@ export class CourseLive extends DurableObject<Env> {
     const t = clockNow();
     if (lastSeq !== null && lastSeq <= current && (lastSeq === current || (oldest !== null && oldest <= lastSeq + 1))) {
       for (const e of this.store.eventsAfter(lastSeq)) {
-        if (this.canSee(att, e.audience)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, JSON.parse(e.data_json) as unknown));
+        const data = JSON.parse(e.data_json) as unknown;
+        if (this.canSee(att, e.audience, e.type, data)) this.send(ws, this.frameFor(att, e.type, e.seq, e.ts, data));
       }
+      return;
+    }
+    if (att.guestOf !== undefined) {
+      // Guests re-read their own view; the snapshot only marks where the stream resumes.
+      this.send(ws, JSON.stringify({ v: 1, type: 'snapshot', seq: current, ts: t, data: { activity_id: att.guestOf } }));
       return;
     }
     const snap = this.snapshot({ userId: att.uid, courseRole: att.staff ? 'ta' : 'student', displayName: att.name });

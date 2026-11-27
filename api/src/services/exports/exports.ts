@@ -3,6 +3,8 @@
  * consumer streams rows into R2 (multipart) → done (7-day expiry) → download through the API only.
  * Status transitions are conditional UPDATEs, which also make redelivered queue messages harmless.
  */
+import { and, desc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
+import { courses, createDb, exportJobs } from '../../db';
 import type { Env } from '../../env';
 import { csvCell } from '../../lib/csv';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
@@ -14,7 +16,7 @@ import { R2MultipartWriter } from '../../lib/r2Multipart';
 import { DAY, now } from '../../lib/time';
 import { XlsxWriter } from '../../lib/xlsx';
 import { viewerCacheKey } from '../../middleware/cache';
-import { audit, auditStmt, type RequestMeta } from '../admin/audit';
+import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { computeStatsRoute } from '../stats/stats';
 import { assertActivityExportable, KIND_LABEL, rowsFor, type ExportKind } from './generators';
 
@@ -35,6 +37,27 @@ export interface ExportRow {
   finished_at: number | null;
   expires_at: number | null;
 }
+
+/** `SELECT *` of export_jobs in its snake_case row shape. */
+const exportCols = {
+  id: exportJobs.id,
+  course_id: exportJobs.courseId,
+  requested_by: exportJobs.requestedBy,
+  kind: exportJobs.kind,
+  format: exportJobs.format,
+  params_json: exportJobs.paramsJson,
+  status: exportJobs.status,
+  r2_key: exportJobs.r2Key,
+  file_name: exportJobs.fileName,
+  row_count: exportJobs.rowCount,
+  error_code: exportJobs.errorCode,
+  attempts: exportJobs.attempts,
+  created_at: exportJobs.createdAt,
+  finished_at: exportJobs.finishedAt,
+  expires_at: exportJobs.expiresAt,
+};
+
+const asExportRow = (r: { kind: string; format: string } & Omit<ExportRow, 'kind' | 'format'>): ExportRow => r as ExportRow;
 
 export const toExportJson = (r: ExportRow) => ({
   id: r.id,
@@ -80,11 +103,18 @@ export async function requestExport(
   if (input.kind === 'exam_scores') await assertActivityExportable(env, courseId, input.params.activity_id, { examOnly: true });
   const id = uuidv7();
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, params_json, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(id, courseId, actorId, input.kind, input.format, JSON.stringify(input.params), t),
-    auditStmt(env, {
+  const db = createDb(env.DB);
+  await db.batch([
+    db.insert(exportJobs).values({
+      id,
+      courseId,
+      requestedBy: actorId,
+      kind: input.kind,
+      format: input.format,
+      paramsJson: JSON.stringify(input.params),
+      createdAt: t,
+    }),
+    auditInsert(db, {
       actorId,
       courseId,
       action: 'export.request',
@@ -95,9 +125,9 @@ export async function requestExport(
     }),
   ]);
   await env.EXPORT_QUEUE.send({ type: 'export', job_id: id }, { contentType: 'json' });
-  const row = await env.DB.prepare(`SELECT * FROM export_jobs WHERE id = ?`).bind(id).first<ExportRow>();
-  if (row === null) throw new AppError('common.errInternal');
-  return toExportJson(row);
+  const [row] = await db.select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
+  if (!row) throw new AppError('common.errInternal');
+  return toExportJson(asExportRow(row));
 }
 
 export async function listExports(
@@ -105,23 +135,34 @@ export async function listExports(
   courseId: string,
   q: { cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<ReturnType<typeof toExportJson>>> {
-  const { results } = await env.DB.prepare(
-    `SELECT * FROM export_jobs WHERE course_id = ?1 ${q.cursor ? 'AND (created_at < ?3 OR (created_at = ?3 AND id < ?4))' : ''} ORDER BY created_at DESC, id DESC LIMIT ?2`,
-  )
-    .bind(courseId, q.limit + 1, ...(q.cursor ? [q.cursor.k, q.cursor.id] : []))
-    .all<ExportRow>();
-  return toPage(results, q.limit, (r) => r.created_at, toExportJson);
+  const results = await createDb(env.DB)
+    .select(exportCols)
+    .from(exportJobs)
+    .where(
+      and(
+        eq(exportJobs.courseId, courseId),
+        q.cursor
+          ? or(
+              sql`${exportJobs.createdAt} < ${q.cursor.k}`,
+              and(sql`${exportJobs.createdAt} = ${q.cursor.k}`, lt(exportJobs.id, q.cursor.id)),
+            )
+          : undefined,
+      ),
+    )
+    .orderBy(desc(exportJobs.createdAt), desc(exportJobs.id))
+    .limit(q.limit + 1);
+  return toPage(results.map(asExportRow), q.limit, (r) => r.created_at, toExportJson);
 }
 
 export async function exportCourseId(env: Env, id: string): Promise<string | null> {
-  return (
-    (await env.DB.prepare(`SELECT course_id FROM export_jobs WHERE id = ?`).bind(id).first<{ course_id: string }>())?.course_id ?? null
-  );
+  const [row] = await createDb(env.DB).select({ course_id: exportJobs.courseId }).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
+  return row?.course_id ?? null;
 }
 
 export async function downloadExport(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<Response> {
-  const job = await env.DB.prepare(`SELECT * FROM export_jobs WHERE id = ?`).bind(id).first<ExportRow>();
-  if (job === null) throw new AppError('common.errNotFound');
+  const [found] = await createDb(env.DB).select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
+  if (!found) throw new AppError('common.errNotFound');
+  const job = asExportRow(found);
   if (job.status === 'expired' || (job.expires_at !== null && job.expires_at <= now())) throw new AppError('export.errExpired');
   if (job.status !== 'done' || job.r2_key === null) throw new AppError('export.errNotReady');
   const obj = await env.R2_EXPORTS.get(job.r2_key);
@@ -162,13 +203,15 @@ async function generate(env: Env, job: ExportRow, writer: R2MultipartWriter): Pr
 
 export async function processExport(env: Env, jobId: string, attempt: number): Promise<'done' | 'skip' | 'retry'> {
   const t = now();
-  const claimed = await env.DB.prepare(
-    `UPDATE export_jobs SET status = 'running', attempts = attempts + 1 WHERE id = ? AND status IN ('queued', 'running') RETURNING *`,
-  )
-    .bind(jobId)
-    .first<ExportRow>();
-  if (claimed === null) return 'skip'; // done / failed / expired already: redelivery is a no-op
-  const course = await env.DB.prepare(`SELECT title FROM courses WHERE id = ?`).bind(claimed.course_id).first<{ title: string }>();
+  const db = createDb(env.DB);
+  const [claimedRow] = await db
+    .update(exportJobs)
+    .set({ status: 'running', attempts: sql`${exportJobs.attempts} + 1` })
+    .where(and(eq(exportJobs.id, jobId), inArray(exportJobs.status, ['queued', 'running'])))
+    .returning(exportCols);
+  if (!claimedRow) return 'skip'; // done / failed / expired already: redelivery is a no-op
+  const claimed = asExportRow(claimedRow);
+  const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, claimed.course_id)).limit(1);
   const key = `exports/${claimed.course_id}/${jobId}.${claimed.format}`;
   const writer = new R2MultipartWriter(
     env.R2_EXPORTS,
@@ -178,18 +221,17 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
   try {
     const rows = await generate(env, claimed, writer);
     await writer.finish();
-    await env.DB.prepare(
-      `UPDATE export_jobs SET status = 'done', r2_key = ?, file_name = ?, row_count = ?, finished_at = ?, expires_at = ? WHERE id = ? AND status = 'running'`,
-    )
-      .bind(
-        key,
-        exportFileName(course?.title ?? 'course', claimed.kind, claimed.format, t),
-        rows,
-        now(),
-        now() + POLICY.EXPORT_RETENTION_DAYS * DAY,
-        jobId,
-      )
-      .run();
+    await db
+      .update(exportJobs)
+      .set({
+        status: 'done',
+        r2Key: key,
+        fileName: exportFileName(course?.title ?? 'course', claimed.kind, claimed.format, t),
+        rowCount: rows,
+        finishedAt: now(),
+        expiresAt: now() + POLICY.EXPORT_RETENTION_DAYS * DAY,
+      })
+      .where(and(eq(exportJobs.id, jobId), eq(exportJobs.status, 'running')));
     return 'done';
   } catch (e) {
     await writer.abort();
@@ -197,12 +239,13 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
     log('error', { msg: 'export.failed', job_id: jobId, attempt, code, err: e instanceof Error ? e.message : String(e) });
     // Domain errors will not fix themselves; transient ones retry until QUEUE_MAX_RETRIES.
     if (e instanceof AppError || attempt >= POLICY.QUEUE_MAX_RETRIES) {
-      await env.DB.prepare(`UPDATE export_jobs SET status = 'failed', error_code = ?, finished_at = ? WHERE id = ?`)
-        .bind(code, now(), jobId)
-        .run();
+      await db.update(exportJobs).set({ status: 'failed', errorCode: code, finishedAt: now() }).where(eq(exportJobs.id, jobId));
       return 'done';
     }
-    await env.DB.prepare(`UPDATE export_jobs SET status = 'queued' WHERE id = ? AND status = 'running'`).bind(jobId).run();
+    await db
+      .update(exportJobs)
+      .set({ status: 'queued' })
+      .where(and(eq(exportJobs.id, jobId), eq(exportJobs.status, 'running')));
     return 'retry';
   }
 }
@@ -227,12 +270,18 @@ export async function processStatsWarm(env: Env, m: { routeId: string; courseId:
 
 /** Cleanup cron: done jobs past expiry → expired + delete the object (R2 lifecycle is the backstop). */
 export async function expireExports(env: Env): Promise<number> {
-  const { results } = await env.DB.prepare(`SELECT id, r2_key FROM export_jobs WHERE status = 'done' AND expires_at <= ? LIMIT ?`)
-    .bind(now(), POLICY.CRON_BATCH_LIMIT)
-    .all<{ id: string; r2_key: string }>();
+  const db = createDb(env.DB);
+  const results = await db
+    .select({ id: exportJobs.id, r2_key: exportJobs.r2Key })
+    .from(exportJobs)
+    .where(and(eq(exportJobs.status, 'done'), lte(exportJobs.expiresAt, now())))
+    .limit(POLICY.CRON_BATCH_LIMIT);
   for (const r of results) {
-    await env.R2_EXPORTS.delete(r.r2_key);
-    await env.DB.prepare(`UPDATE export_jobs SET status = 'expired' WHERE id = ? AND status = 'done'`).bind(r.id).run();
+    await env.R2_EXPORTS.delete(r.r2_key as string);
+    await db
+      .update(exportJobs)
+      .set({ status: 'expired' })
+      .where(and(eq(exportJobs.id, r.id), eq(exportJobs.status, 'done')));
   }
   return results.length;
 }

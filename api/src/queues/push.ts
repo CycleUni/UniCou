@@ -9,6 +9,8 @@
  *            sent are remembered per token so a retry does not repeat them) → record dedupe.
  * Not configured (no FCM_SERVICE_ACCOUNT) → ack and log. Logs carry ids and statuses only, never tokens.
  */
+import { and, eq, exists, isNull, sql } from 'drizzle-orm';
+import { activities, announcements, courseMembers, courses, createDb, deviceTokens, users, type Database } from '../db';
 import type { Env } from '../env';
 import { sha256Hex } from '../lib/crypto';
 import { log } from '../lib/log';
@@ -23,7 +25,6 @@ import {
   pushMessage,
   type DeliverMessage,
   type FanoutMessage,
-  type PushEvent,
 } from '../services/notify/push';
 import { alreadyProcessed, markProcessed } from './dedupe';
 
@@ -44,27 +45,47 @@ async function remember(env: Env, key: string): Promise<void> {
   }
 }
 
-const REF_TITLE: Record<PushEvent, string> = {
-  announcement: `SELECT title FROM announcements WHERE id = ? AND course_id = ? AND deleted_at IS NULL`,
-  activity: `SELECT title FROM activities WHERE id = ? AND course_id = ? AND deleted_at IS NULL`,
-};
+async function refTitle(db: Database, m: FanoutMessage): Promise<{ title: string } | undefined> {
+  const t = m.event === 'announcement' ? announcements : activities;
+  const [row] = await db
+    .select({ title: t.title })
+    .from(t)
+    .where(and(eq(t.id, m.ref_id), eq(t.courseId, m.course_id), isNull(t.deletedAt)))
+    .limit(1);
+  return row;
+}
 
 /** Recipients of a course event: active students of a live, student-visible course who have a device. */
 export async function fanoutRecipients(env: Env, m: FanoutMessage): Promise<DeliverMessage[]> {
-  const course = await env.DB.prepare(`SELECT title FROM courses WHERE id = ? AND deleted_at IS NULL AND visible_to_students = 1`)
-    .bind(m.course_id)
-    .first<{ title: string }>();
-  if (course === null) return [];
-  const ref = await env.DB.prepare(REF_TITLE[m.event]).bind(m.ref_id, m.course_id).first<{ title: string }>();
-  if (ref === null) return [];
-  const { results } = await env.DB.prepare(
-    `SELECT u.id, u.locale, u.notify_prefs_json FROM course_members cm JOIN users u ON u.id = cm.user_id
-      WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active'
-        AND u.deleted_at IS NULL AND u.is_active = 1 AND u.is_banned = 0
-        AND EXISTS (SELECT 1 FROM device_tokens dt WHERE dt.user_id = u.id)`,
-  )
-    .bind(m.course_id)
-    .all<{ id: string; locale: 'zh-TW' | 'en'; notify_prefs_json: string | null }>();
+  const db = createDb(env.DB);
+  const [course] = await db
+    .select({ title: courses.title })
+    .from(courses)
+    .where(and(eq(courses.id, m.course_id), isNull(courses.deletedAt), eq(courses.visibleToStudents, true)))
+    .limit(1);
+  if (!course) return [];
+  const ref = await refTitle(db, m);
+  if (!ref) return [];
+  const results = await db
+    .select({ id: users.id, locale: users.locale, notify_prefs_json: users.notifyPrefsJson })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(
+      and(
+        eq(courseMembers.courseId, m.course_id),
+        eq(courseMembers.courseRole, 'student'),
+        eq(courseMembers.status, 'active'),
+        isNull(users.deletedAt),
+        eq(users.isActive, true),
+        eq(users.isBanned, false),
+        exists(
+          db
+            .select({ x: sql`1` })
+            .from(deviceTokens)
+            .where(eq(deviceTokens.userId, users.id)),
+        ),
+      ),
+    );
   const online = ONLINE_EXCLUDED[m.event] && results.length > 0 ? await onlineUserIds(env, m.course_id) : new Set<string>();
   const base = eventKey(m);
   return results

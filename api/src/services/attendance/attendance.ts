@@ -3,6 +3,9 @@
  * `absent` defaults; from `open` until `closed` the CourseLive DO owns every write, and reads of live
  * sheets overlay the DO's records on the D1 page.
  */
+import { and, asc, count, desc, eq, exists, gt, inArray, isNotNull, isNull, lt, ne, notExists, notInArray, or, sql } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { attendanceRecords, attendanceSessions, classSessions, courseMembers, createDb, type Database, users } from '../../db';
 import type { Env } from '../../env';
 import type { Actor } from '../../durable-objects/live/protocol';
 import { verifyAttendCode, codeExpiresInMs, attendCode, codeStep } from '../../lib/attendCode';
@@ -11,11 +14,12 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
+import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from '../live/liveClient';
-import { bumpStatsRevStmt } from '../roster/members';
+import { bumpStatsRev } from '../roster/members';
 
 export const LIVE_STATUSES = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 const SETTLING = ['closing', 'flushing', 'flush_failed'];
@@ -51,6 +55,67 @@ export interface AttendanceRow {
   created_at: number;
 }
 
+/** A drizzle attendance_sessions row in the original snake_case, 0/1 shape. */
+function toRow(r: typeof attendanceSessions.$inferSelect): AttendanceRow {
+  return {
+    id: r.id,
+    course_id: r.courseId,
+    class_session_id: r.classSessionId,
+    title: r.title,
+    mode: r.mode,
+    status: r.status,
+    on_time_min: r.onTimeMin,
+    late_min: r.lateMin,
+    record_late: r.recordLate ? 1 : 0,
+    code_required: r.codeRequired ? 1 : 0,
+    center_lat: r.centerLat,
+    center_lng: r.centerLng,
+    center_accuracy_m: r.centerAccuracyM,
+    radius_m: r.radiusM,
+    scheduled_open_at: r.scheduledOpenAt,
+    opened_at: r.openedAt,
+    closes_at: r.closesAt,
+    closed_at: r.closedAt,
+    close_reason: r.closeReason,
+    status_changed_at: r.statusChangedAt,
+    flushed_at: r.flushedAt,
+    record_count: r.recordCount,
+    schedule_id: r.scheduleId,
+    coords_purged_at: r.coordsPurgedAt,
+    show_on_home: r.showOnHome ? 1 : 0,
+    rev: r.rev,
+    created_by: r.createdBy,
+    created_at: r.createdAt,
+  };
+}
+
+const activeStudents = (courseId: string) =>
+  and(eq(courseMembers.courseId, courseId), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active'));
+
+/** INSERT … SELECT source: one class-wide `absent` row (rev 0) per active student (all columns, table order). */
+function rosterAbsentRows(db: Database, attendanceId: string, courseId: string, t: number) {
+  return db
+    .select({
+      attendanceId: sql<string>`${attendanceId}`.as('attendance_id'),
+      userId: courseMembers.userId,
+      status: sql<'absent'>`'absent'`.as('status'),
+      leaveType: sql<null>`NULL`.as('leave_type'),
+      checkedInAt: sql<null>`NULL`.as('checked_in_at'),
+      source: sql<'system'>`'system'`.as('source'),
+      lat: sql<null>`NULL`.as('lat'),
+      lng: sql<null>`NULL`.as('lng'),
+      accuracyM: sql<null>`NULL`.as('accuracy_m'),
+      distanceM: sql<null>`NULL`.as('distance_m'),
+      gpsFlag: sql<'none'>`'none'`.as('gps_flag'),
+      deviceId: sql<null>`NULL`.as('device_id'),
+      updatedBy: sql<null>`NULL`.as('updated_by'),
+      updatedAt: sql<number>`${t}`.as('updated_at'),
+      rev: sql<number>`0`.as('rev'),
+    })
+    .from(courseMembers)
+    .where(activeStudents(courseId));
+}
+
 export function toAttendanceJson(r: AttendanceRow) {
   return {
     id: r.id,
@@ -79,27 +144,31 @@ export function toAttendanceJson(r: AttendanceRow) {
   };
 }
 
-/**
- * GET /me/home (SDD §22.10): sheets open for check-in in the given courses, newest first. In student courses a
- * sheet whose teacher unticked `show_on_home` is left out (students find it inside the course); staff courses
- * list every open sheet (the teacher's own reminder).
- */
-export function openSheetsStmt(
-  env: Env,
-  courseIds: readonly string[],
-  staffCourseIds: readonly string[],
-  limit: number,
-): D1PreparedStatement {
-  return env.DB.prepare(
-    `SELECT id, course_id, title, status, opened_at, closes_at FROM attendance_sessions
-      WHERE course_id IN (SELECT value FROM json_each(?1)) AND status = 'open' AND deleted_at IS NULL
-        AND (show_on_home = 1 OR course_id IN (SELECT value FROM json_each(?2)))
-      ORDER BY opened_at DESC, id DESC LIMIT ?3`,
-  ).bind(JSON.stringify(courseIds), JSON.stringify(staffCourseIds), limit);
+/** Open attendance sheets across courses, for db.batch (same filter, order and limit). */
+export function openSheets(db: Database, courseIds: readonly string[], staffCourseIds: readonly string[], limit: number) {
+  const s = attendanceSessions;
+  return db
+    .select({ id: s.id, course_id: s.courseId, title: s.title, status: s.status, opened_at: s.openedAt, closes_at: s.closesAt })
+    .from(s)
+    .where(
+      and(
+        inList(s.courseId, courseIds),
+        eq(s.status, 'open'),
+        isNull(s.deletedAt),
+        or(eq(s.showOnHome, true), inList(s.courseId, staffCourseIds)),
+      ),
+    )
+    .orderBy(desc(s.openedAt), desc(s.id))
+    .limit(limit);
 }
 
 export async function getAttendance(env: Env, id: string): Promise<AttendanceRow | null> {
-  return env.DB.prepare(`SELECT * FROM attendance_sessions WHERE id = ? AND deleted_at IS NULL`).bind(id).first<AttendanceRow>();
+  const [r] = await createDb(env.DB)
+    .select()
+    .from(attendanceSessions)
+    .where(and(eq(attendanceSessions.id, id), isNull(attendanceSessions.deletedAt)))
+    .limit(1);
+  return r ? toRow(r) : null;
 }
 
 export async function attendanceCourseId(env: Env, id: string): Promise<string | null> {
@@ -122,35 +191,39 @@ function defaultTitle(ms: number): string {
 
 /** Current class session (one open per course; SDD §8.3 class_sessions). */
 export async function ensureClassSession(env: Env, courseId: string): Promise<string> {
-  const find = () =>
-    env.DB.prepare(`SELECT id FROM class_sessions WHERE course_id = ? AND ended_at IS NULL`).bind(courseId).first<{ id: string }>();
+  const db = createDb(env.DB);
+  const find = async () =>
+    (
+      await db
+        .select({ id: classSessions.id })
+        .from(classSessions)
+        .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
+        .limit(1)
+    )[0];
   const existing = await find();
   if (existing) return existing.id;
   const t = now();
-  await env.DB.prepare(`INSERT INTO class_sessions (id, course_id, date, started_at) VALUES (?, ?, ?, ?) ON CONFLICT DO NOTHING`)
-    .bind(uuidv7(), courseId, taipeiDate(t), t)
-    .run();
+  await db
+    .insert(classSessions)
+    .values({ id: uuidv7(), courseId, date: taipeiDate(t), startedAt: t })
+    .onConflictDoNothing();
   const created = await find();
   if (!created) throw new AppError('common.errInternal');
   return created.id;
 }
 
 async function rosterCount(env: Env, courseId: string): Promise<number> {
-  const r = await env.DB.prepare(
-    `SELECT COUNT(*) AS n FROM course_members WHERE course_id = ? AND course_role = 'student' AND status = 'active'`,
-  )
-    .bind(courseId)
-    .first<{ n: number }>();
+  const [r] = await createDb(env.DB).select({ n: count() }).from(courseMembers).where(activeStudents(courseId));
   return r?.n ?? 0;
 }
 
 async function liveSessionExists(env: Env, courseId: string): Promise<boolean> {
-  const r = await env.DB.prepare(
-    `SELECT 1 AS x FROM attendance_sessions WHERE course_id = ? AND status IN ('open', 'closing', 'flushing', 'flush_failed') LIMIT 1`,
-  )
-    .bind(courseId)
-    .first();
-  return r !== null;
+  const rows = await createDb(env.DB)
+    .select({ x: sql<number>`1` })
+    .from(attendanceSessions)
+    .where(and(eq(attendanceSessions.courseId, courseId), inArray(attendanceSessions.status, [...LIVE_STATUSES])))
+    .limit(1);
+  return rows.length > 0;
 }
 
 // ── create (T-ATT-01～04) ───────────────────────────────
@@ -173,46 +246,39 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
   const id = uuidv7();
   const t = now();
   const manual = input.mode === 'manual';
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, record_late, code_required, radius_m, status_changed_at,
-                                        opened_at, closed_at, flushed_at, show_on_home, created_by, created_at)
-       VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-    ).bind(
-      id,
-      courseId,
-      input.title ?? defaultTitle(t),
-      input.mode,
-      manual ? 'closed' : 'scheduled',
-      input.on_time_min,
-      input.late_min,
-      Number(input.record_late),
-      Number(!manual && input.code_required),
-      input.radius_m ?? POLICY.ATT_GPS_RADIUS_M,
-      t,
-      manual ? t : null,
-      manual ? t : null,
-      manual ? t : null, // manual sheets never pass through the DO (SDD §10.3.8)
-      Number(input.show_on_home),
-      actorId,
-      t,
-    ),
-    // Whole class starts as absent, rev 0 (SDD §10.3.8).
-    env.DB.prepare(
-      `INSERT INTO attendance_records (attendance_id, user_id, status, source, updated_at, rev)
-       SELECT ?, user_id, 'absent', 'system', ?, 0 FROM course_members WHERE course_id = ? AND course_role = 'student' AND status = 'active'`,
-    ).bind(id, t, courseId),
-    ...(manual ? [bumpStatsRevStmt(env, courseId)] : []),
-    auditStmt(env, {
-      actorId,
-      courseId,
-      action: 'attendance.create',
-      targetType: 'attendance',
-      targetId: id,
-      details: { mode: input.mode },
-      ...meta,
-    }),
-  ]);
+  const db = createDb(env.DB);
+  const audit = auditInsert(db, {
+    actorId,
+    courseId,
+    action: 'attendance.create',
+    targetType: 'attendance',
+    targetId: id,
+    details: { mode: input.mode },
+    ...meta,
+  });
+  const sheet = db.insert(attendanceSessions).values({
+    id,
+    courseId,
+    title: input.title ?? defaultTitle(t),
+    mode: input.mode,
+    status: manual ? 'closed' : 'scheduled',
+    onTimeMin: input.on_time_min,
+    lateMin: input.late_min,
+    recordLate: input.record_late,
+    codeRequired: !manual && input.code_required,
+    radiusM: input.radius_m ?? POLICY.ATT_GPS_RADIUS_M,
+    statusChangedAt: t,
+    openedAt: manual ? t : null,
+    closedAt: manual ? t : null,
+    flushedAt: manual ? t : null, // manual sheets never pass through the DO (SDD §10.3.8)
+    showOnHome: input.show_on_home,
+    createdBy: actorId,
+    createdAt: t,
+  });
+  // Whole class starts as absent, rev 0 (SDD §10.3.8).
+  const records = db.insert(attendanceRecords).select(rosterAbsentRows(db, id, courseId, t));
+  if (manual) await db.batch([sheet, records, bumpStatsRev(db, courseId), audit]);
+  else await db.batch([sheet, records, audit]);
   if (openNow) await openAttendance(env, id, { center: input.center, radius_m: input.radius_m });
   return toAttendanceJson(await mustGet(env, id));
 }
@@ -239,17 +305,26 @@ export async function openAttendance(
   // Sheets created ahead of time (schedules, open:false) take the roster as it is now: add `absent` rows for
   // students who joined since, drop untouched rows of students who left (SDD §10.3.8 class-wide defaults).
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `INSERT INTO attendance_records (attendance_id, user_id, status, source, updated_at, rev)
-       SELECT ?1, user_id, 'absent', 'system', ?3, 0 FROM course_members WHERE course_id = ?2 AND course_role = 'student' AND status = 'active'
-       ON CONFLICT DO NOTHING`,
-    ).bind(id, row.course_id, t),
-    env.DB.prepare(
-      `DELETE FROM attendance_records WHERE attendance_id = ?1 AND rev = 0
-          AND user_id NOT IN (SELECT user_id FROM course_members WHERE course_id = ?2 AND course_role = 'student' AND status = 'active')
-          AND EXISTS (SELECT 1 FROM attendance_sessions WHERE id = ?1 AND status = 'scheduled')`,
-    ).bind(id, row.course_id),
+  const db = createDb(env.DB);
+  const ar = attendanceRecords;
+  await db.batch([
+    db
+      .insert(ar)
+      .select(rosterAbsentRows(db, id, row.course_id, t))
+      .onConflictDoNothing(),
+    db.delete(ar).where(
+      and(
+        eq(ar.attendanceId, id),
+        eq(ar.rev, 0),
+        notInArray(ar.userId, db.select({ userId: courseMembers.userId }).from(courseMembers).where(activeStudents(row.course_id))),
+        exists(
+          db
+            .select({ x: sql`1` })
+            .from(attendanceSessions)
+            .where(and(eq(attendanceSessions.id, id), eq(attendanceSessions.status, 'scheduled'))),
+        ),
+      ),
+    ),
   ]);
   const classSessionId = await ensureClassSession(env, row.course_id);
   unwrap(
@@ -315,24 +390,29 @@ export async function updateAttendance(
   const late = input.late_min ?? row.late_min;
   if (settings && (onTime + late < 1 || onTime + late > POLICY.ATT_WINDOW_MAX_MIN))
     throw new AppError('common.errValidation', { extra: { fields: { late_min: 'attendance.validation.windowRange' } } });
-  const updated = await env.DB.prepare(
-    `UPDATE attendance_sessions SET title = ?1, on_time_min = ?2, late_min = ?3, record_late = ?4, code_required = ?5, radius_m = ?6,
-            show_on_home = ?7, rev = rev + 1
-      WHERE id = ?8 AND deleted_at IS NULL AND (?9 IS NULL OR rev = ?9) AND (?10 = 0 OR status = 'scheduled') RETURNING *`,
-  )
-    .bind(
-      input.title ?? row.title,
-      onTime,
-      late,
-      input.record_late === undefined ? row.record_late : Number(input.record_late),
-      input.code_required === undefined ? row.code_required : Number(input.code_required),
-      input.radius_m ?? row.radius_m,
-      input.show_on_home === undefined ? row.show_on_home : Number(input.show_on_home),
-      id,
-      input.rev ?? null,
-      Number(settings),
+  const s = attendanceSessions;
+  const [updatedRow] = await createDb(env.DB)
+    .update(s)
+    .set({
+      title: input.title ?? row.title,
+      onTimeMin: onTime,
+      lateMin: late,
+      recordLate: input.record_late ?? row.record_late === 1,
+      codeRequired: input.code_required ?? row.code_required === 1,
+      radiusM: input.radius_m ?? row.radius_m,
+      showOnHome: input.show_on_home ?? row.show_on_home === 1,
+      rev: sql`${s.rev} + 1`,
+    })
+    .where(
+      and(
+        eq(s.id, id),
+        isNull(s.deletedAt),
+        input.rev === undefined ? undefined : eq(s.rev, input.rev),
+        settings ? eq(s.status, 'scheduled') : undefined,
+      ),
     )
-    .first<AttendanceRow>();
+    .returning();
+  const updated = updatedRow ? toRow(updatedRow) : null;
   if (updated === null) {
     const cur = await mustGet(env, id);
     if (settings && cur.status !== 'scheduled') throw new AppError('attendance.errNotEditable');
@@ -345,21 +425,32 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
   const row = await mustGet(env, id);
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) throw new AppError('attendance.errSettling');
   const t = now();
-  const stmts =
-    row.status === 'scheduled'
-      ? [
-          env.DB.prepare(
-            `UPDATE attendance_sessions SET status = 'cancelled', status_changed_at = ?, deleted_at = ? WHERE id = ? AND status = 'scheduled'`,
-          ).bind(t, t, id),
-        ]
-      : [
-          env.DB.prepare(`UPDATE attendance_sessions SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(t, id),
-          ...(row.status === 'closed' ? [bumpStatsRevStmt(env, row.course_id)] : []),
-        ];
-  await env.DB.batch([
-    ...stmts,
-    auditStmt(env, { actorId, courseId: row.course_id, action: 'attendance.delete', targetType: 'attendance', targetId: id, ...meta }),
-  ]);
+  const db = createDb(env.DB);
+  const s = attendanceSessions;
+  const audit = auditInsert(db, {
+    actorId,
+    courseId: row.course_id,
+    action: 'attendance.delete',
+    targetType: 'attendance',
+    targetId: id,
+    ...meta,
+  });
+  if (row.status === 'scheduled') {
+    await db.batch([
+      db
+        .update(s)
+        .set({ status: 'cancelled', statusChangedAt: t, deletedAt: t })
+        .where(and(eq(s.id, id), eq(s.status, 'scheduled'))),
+      audit,
+    ]);
+    return;
+  }
+  const softDelete = db
+    .update(s)
+    .set({ deletedAt: t })
+    .where(and(eq(s.id, id), isNull(s.deletedAt)));
+  if (row.status === 'closed') await db.batch([softDelete, bumpStatsRev(db, row.course_id), audit]);
+  else await db.batch([softDelete, audit]);
 }
 
 export async function listAttendance(
@@ -367,13 +458,21 @@ export async function listAttendance(
   courseId: string,
   q: { cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<ReturnType<typeof toAttendanceJson>>> {
-  const { results } = await env.DB.prepare(
-    `SELECT * FROM attendance_sessions WHERE course_id = ?1 AND deleted_at IS NULL ${q.cursor ? 'AND (created_at < ?3 OR (created_at = ?3 AND id < ?4))' : ''}
-      ORDER BY created_at DESC, id DESC LIMIT ?2`,
-  )
-    .bind(courseId, q.limit + 1, ...(q.cursor ? [q.cursor.k, q.cursor.id] : []))
-    .all<AttendanceRow>();
-  return toPage(results, q.limit, (r) => r.created_at, toAttendanceJson);
+  const s = attendanceSessions;
+  const c = q.cursor;
+  const rows = await createDb(env.DB)
+    .select()
+    .from(s)
+    .where(
+      and(
+        eq(s.courseId, courseId),
+        isNull(s.deletedAt),
+        c ? or(lt(s.createdAt, sql`${c.k}`), and(eq(s.createdAt, sql`${c.k}`), lt(s.id, c.id))) : undefined,
+      ),
+    )
+    .orderBy(desc(s.createdAt), desc(s.id))
+    .limit(q.limit + 1);
+  return toPage(rows.map(toRow), q.limit, (r) => r.created_at, toAttendanceJson);
 }
 
 // ── records (T-ATT-02, T-ATT-05, T-ATT-06) ──────────────
@@ -411,20 +510,47 @@ export function toRecordJson(r: RecordRow) {
   };
 }
 
+const seatKey = sql<number>`COALESCE(${courseMembers.seatNo}, 1000000000)`;
+
+/** Records of one sheet joined with names and seats (course_members LEFT JOIN: students who left keep their row). */
+function recordsQuery(db: Database, courseId: string, attendanceId: string, cursor?: Cursor) {
+  const ar = attendanceRecords;
+  const cm = courseMembers;
+  return db
+    .select({
+      // Aliased: two unnamed result columns both called user_id would collapse in D1 raw().
+      id: sql<string>`${ar.userId}`.as('id'),
+      user_id: ar.userId,
+      display_name: users.displayName,
+      student_no: cm.studentNo,
+      seat_no: cm.seatNo,
+      status: ar.status,
+      leave_type: ar.leaveType,
+      checked_in_at: ar.checkedInAt,
+      source: ar.source,
+      lat: ar.lat,
+      lng: ar.lng,
+      accuracy_m: ar.accuracyM,
+      distance_m: ar.distanceM,
+      gps_flag: ar.gpsFlag,
+      rev: ar.rev,
+    })
+    .from(ar)
+    .innerJoin(users, eq(users.id, ar.userId))
+    .leftJoin(cm, and(eq(cm.courseId, courseId), eq(cm.userId, ar.userId)))
+    .where(
+      and(
+        eq(ar.attendanceId, attendanceId),
+        cursor ? or(gt(seatKey, sql`${cursor.k}`), and(eq(seatKey, sql`${cursor.k}`), gt(ar.userId, cursor.id))) : undefined,
+      ),
+    )
+    .orderBy(seatKey, asc(ar.userId));
+}
+
 export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
   const row = await mustGet(env, id);
   // Order by seat (NULL seats last via 1e9), user id tiebreak.
-  const key = 'COALESCE(cm.seat_no, 1000000000)';
-  const { results } = await env.DB.prepare(
-    `SELECT ar.user_id AS id, ar.user_id, u.display_name, cm.student_no, cm.seat_no, ar.status, ar.leave_type, ar.checked_in_at, ar.source,
-            ar.lat, ar.lng, ar.accuracy_m, ar.distance_m, ar.gps_flag, ar.rev
-       FROM attendance_records ar JOIN users u ON u.id = ar.user_id
-       LEFT JOIN course_members cm ON cm.course_id = ?1 AND cm.user_id = ar.user_id
-      WHERE ar.attendance_id = ?2 ${q.cursor ? `AND (${key} > ?4 OR (${key} = ?4 AND ar.user_id > ?5))` : ''}
-      ORDER BY ${key}, ar.user_id LIMIT ?3`,
-  )
-    .bind(row.course_id, id, q.limit + 1, ...(q.cursor ? [q.cursor.k, q.cursor.id] : []))
-    .all<RecordRow>();
+  const results: RecordRow[] = await recordsQuery(createDb(env.DB), row.course_id, id, q.cursor).limit(q.limit + 1);
 
   let phase: string = row.status;
   let counts: Record<string, number> | null = null;
@@ -498,27 +624,52 @@ export async function patchRecord(
   }
   // closed: write D1 directly and bump stats_rev (SDD §10.3.8).
   const t = now();
-  const updated = await env.DB.prepare(
-    `UPDATE attendance_records
-        SET status = COALESCE(?1, status),
-            leave_type = CASE WHEN COALESCE(?1, status) = 'leave' THEN COALESCE(?2, leave_type) ELSE NULL END,
-            gps_flag = COALESCE(?3, gps_flag),
-            checked_in_at = CASE WHEN COALESCE(?1, status) IN ('on_time', 'late') THEN COALESCE(checked_in_at, ?4) ELSE checked_in_at END,
-            source = 'staff', updated_by = ?5, updated_at = ?4, rev = rev + 1
-      WHERE attendance_id = ?6 AND user_id = ?7 AND rev = ?8 RETURNING *`,
-  )
-    .bind(input.status ?? null, input.leave_type ?? null, input.gps_flag ?? null, t, actor.userId, id, userId, input.rev)
-    .first<{ user_id: string; status: string; leave_type: string | null; gps_flag: string; rev: number; checked_in_at: number | null }>();
-  if (updated === null) {
-    const cur = await env.DB.prepare(`SELECT rev FROM attendance_records WHERE attendance_id = ? AND user_id = ?`)
-      .bind(id, userId)
-      .first<{ rev: number }>();
-    if (cur === null) throw new AppError('common.errNotFound');
+  const db = createDb(env.DB);
+  const ar = attendanceRecords;
+  const newStatus = sql`COALESCE(${input.status ?? null}, ${ar.status})`;
+  // RETURNING * in the original: every column, snake_case, table order.
+  const [updated] = await db
+    .update(ar)
+    .set({
+      status: newStatus,
+      leaveType: sql`CASE WHEN ${newStatus} = 'leave' THEN COALESCE(${input.leave_type ?? null}, ${ar.leaveType}) ELSE NULL END`,
+      gpsFlag: sql`COALESCE(${input.gps_flag ?? null}, ${ar.gpsFlag})`,
+      checkedInAt: sql`CASE WHEN ${newStatus} IN ('on_time', 'late') THEN COALESCE(${ar.checkedInAt}, ${t}) ELSE ${ar.checkedInAt} END`,
+      source: 'staff',
+      updatedBy: actor.userId,
+      updatedAt: t,
+      rev: sql`${ar.rev} + 1`,
+    })
+    .where(and(eq(ar.attendanceId, id), eq(ar.userId, userId), eq(ar.rev, input.rev)))
+    .returning({
+      attendance_id: ar.attendanceId,
+      user_id: ar.userId,
+      status: ar.status,
+      leave_type: ar.leaveType,
+      checked_in_at: ar.checkedInAt,
+      source: ar.source,
+      lat: ar.lat,
+      lng: ar.lng,
+      accuracy_m: ar.accuracyM,
+      distance_m: ar.distanceM,
+      gps_flag: ar.gpsFlag,
+      device_id: ar.deviceId,
+      updated_by: ar.updatedBy,
+      updated_at: ar.updatedAt,
+      rev: ar.rev,
+    });
+  if (!updated) {
+    const [cur] = await db
+      .select({ rev: ar.rev })
+      .from(ar)
+      .where(and(eq(ar.attendanceId, id), eq(ar.userId, userId)))
+      .limit(1);
+    if (!cur) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: cur.rev } });
   }
-  await env.DB.batch([
-    bumpStatsRevStmt(env, row.course_id),
-    auditStmt(env, {
+  await db.batch([
+    bumpStatsRev(db, row.course_id),
+    auditInsert(db, {
       actorId: actor.userId,
       courseId: row.course_id,
       action: 'attendance.override',
@@ -595,16 +746,7 @@ export async function currentCode(env: Env, id: string): Promise<{ code: string;
  */
 export async function listLocations(env: Env, id: string) {
   const row = await mustGet(env, id);
-  const { results } = await env.DB.prepare(
-    `SELECT ar.user_id AS id, ar.user_id, u.display_name, cm.student_no, cm.seat_no, ar.status, ar.leave_type, ar.checked_in_at, ar.source,
-            ar.lat, ar.lng, ar.accuracy_m, ar.distance_m, ar.gps_flag, ar.rev
-       FROM attendance_records ar JOIN users u ON u.id = ar.user_id
-       LEFT JOIN course_members cm ON cm.course_id = ?1 AND cm.user_id = ar.user_id
-      WHERE ar.attendance_id = ?2
-      ORDER BY COALESCE(cm.seat_no, 1000000000), ar.user_id`,
-  )
-    .bind(row.course_id, id)
-    .all<RecordRow>();
+  const results: RecordRow[] = await recordsQuery(createDb(env.DB), row.course_id, id);
   let phase: string = row.status;
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
     const live = unwrap(await liveStub(env, row.course_id).readAttendance({ courseId: row.course_id, attendanceId: id }));
@@ -664,29 +806,46 @@ export async function listLocations(env: Env, id: string) {
  */
 export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; backlog: boolean }> {
   const cutoff = now() - POLICY.ATT_GPS_RETENTION_DAYS * 86_400_000;
-  const { results } = await env.DB.prepare(
-    `SELECT s.id FROM attendance_sessions s
-      WHERE s.status = 'closed' AND s.coords_purged_at IS NULL
-        AND NOT EXISTS (SELECT 1 FROM attendance_sessions x WHERE x.course_id = s.course_id AND x.status <> 'cancelled' AND x.deleted_at IS NULL
-                          AND (x.status <> 'closed' OR COALESCE(x.closed_at, x.flushed_at, x.created_at) >= ?1)
-                          AND x.status <> 'scheduled')
-      LIMIT ?2`,
-  )
-    .bind(cutoff, POLICY.CRON_BATCH_LIMIT + 1)
-    .all<{ id: string }>();
+  const db = createDb(env.DB);
+  const s = attendanceSessions;
+  const x = alias(attendanceSessions, 'x');
+  const results = await db
+    .select({ id: s.id })
+    .from(s)
+    .where(
+      and(
+        eq(s.status, 'closed'),
+        isNull(s.coordsPurgedAt),
+        notExists(
+          db
+            .select({ one: sql`1` })
+            .from(x)
+            .where(
+              and(
+                eq(x.courseId, s.courseId),
+                ne(x.status, 'cancelled'),
+                isNull(x.deletedAt),
+                or(ne(x.status, 'closed'), sql`COALESCE(${x.closedAt}, ${x.flushedAt}, ${x.createdAt}) >= ${cutoff}`),
+                ne(x.status, 'scheduled'),
+              ),
+            ),
+        ),
+      ),
+    )
+    .limit(POLICY.CRON_BATCH_LIMIT + 1);
   const ids = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
   if (ids.length > 0) {
-    const json = JSON.stringify(ids);
     const t = now();
-    await env.DB.batch([
-      env.DB.prepare(
-        `UPDATE attendance_records SET lat = NULL, lng = NULL, accuracy_m = NULL, distance_m = NULL
-          WHERE attendance_id IN (SELECT value FROM json_each(?)) AND (lat IS NOT NULL OR lng IS NOT NULL OR distance_m IS NOT NULL)`,
-      ).bind(json),
-      env.DB.prepare(
-        `UPDATE attendance_sessions SET center_lat = NULL, center_lng = NULL, center_accuracy_m = NULL, coords_purged_at = ?
-          WHERE id IN (SELECT value FROM json_each(?)) AND status = 'closed' AND coords_purged_at IS NULL`,
-      ).bind(t, json),
+    const ar = attendanceRecords;
+    await db.batch([
+      db
+        .update(ar)
+        .set({ lat: null, lng: null, accuracyM: null, distanceM: null })
+        .where(and(inList(ar.attendanceId, ids), or(isNotNull(ar.lat), isNotNull(ar.lng), isNotNull(ar.distanceM)))),
+      db
+        .update(s)
+        .set({ centerLat: null, centerLng: null, centerAccuracyM: null, coordsPurgedAt: t })
+        .where(and(inList(s.id, ids), eq(s.status, 'closed'), isNull(s.coordsPurgedAt))),
     ]);
   }
   return { sheets: ids.length, backlog: results.length > POLICY.CRON_BATCH_LIMIT };

@@ -1,4 +1,6 @@
 /** User lookups shared by auth middleware and account services. */
+import { and, eq, isNull } from 'drizzle-orm';
+import { createDb, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
@@ -20,34 +22,25 @@ export interface AuthUser {
 
 /** Per-request re-read (SDD §6.6). Soft-deleted users are treated as absent. D1 failure → 503. */
 export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | null> {
-  let row: {
-    id: string;
-    role: GlobalRole;
-    admin_scope: AdminScope;
-    school_id: string | null;
-    is_active: number;
-    is_banned: number;
-    token_version: number;
-  } | null;
+  let row;
   try {
-    row = await env.DB.prepare(
-      `SELECT id, role, admin_scope, school_id, is_active, is_banned, token_version FROM users WHERE id = ? AND deleted_at IS NULL`,
-    )
-      .bind(id)
-      .first();
+    [row] = await createDb(env.DB)
+      .select({
+        id: users.id,
+        role: users.role,
+        adminScope: users.adminScope,
+        schoolId: users.schoolId,
+        isActive: users.isActive,
+        isBanned: users.isBanned,
+        tokenVersion: users.tokenVersion,
+      })
+      .from(users)
+      .where(and(eq(users.id, id), isNull(users.deletedAt)))
+      .limit(1);
   } catch (e) {
     throw new AppError('common.errUnavailable', { cause: e });
   }
-  if (row === null) return null;
-  return {
-    id: row.id,
-    role: row.role,
-    adminScope: row.admin_scope,
-    schoolId: row.school_id,
-    isActive: row.is_active === 1,
-    isBanned: row.is_banned === 1,
-    tokenVersion: row.token_version,
-  };
+  return row ?? null;
 }
 
 export interface UserRow {
@@ -76,12 +69,51 @@ export function normaliseEmail(email: string): string {
   return email.trim().toLowerCase();
 }
 
+/** `SELECT users.*` in the snake_case UserRow shape (booleans read back as 0/1 by toUserRow). */
+export const userRowCols = {
+  id: users.id,
+  email: users.email,
+  password_hash: users.passwordHash,
+  password_params: users.passwordParams,
+  display_name: users.displayName,
+  default_student_no: users.defaultStudentNo,
+  role: users.role,
+  admin_scope: users.adminScope,
+  is_active: users.isActive,
+  is_banned: users.isBanned,
+  token_version: users.tokenVersion,
+  email_verified_at: users.emailVerifiedAt,
+  activated_at: users.activatedAt,
+  locale: users.locale,
+  notify_prefs_json: users.notifyPrefsJson,
+  periods_json: users.periodsJson,
+  school_id: users.schoolId,
+  created_at: users.createdAt,
+  updated_at: users.updatedAt,
+};
+
+/** Keeps the raw-SQL row shape: is_active / is_banned stay 0/1. */
+export function toUserRow<T extends { is_active: boolean; is_banned: boolean }>(
+  r: T,
+): Omit<T, 'is_active' | 'is_banned'> & { is_active: number; is_banned: number } {
+  return { ...r, is_active: r.is_active ? 1 : 0, is_banned: r.is_banned ? 1 : 0 };
+}
+
+async function findUserWhere(db: Database, where: ReturnType<typeof eq>): Promise<UserRow | null> {
+  const [row] = await db
+    .select(userRowCols)
+    .from(users)
+    .where(and(where, isNull(users.deletedAt)))
+    .limit(1);
+  return row ? toUserRow(row) : null;
+}
+
 export async function findUserByEmail(env: Env, email: string): Promise<UserRow | null> {
-  return env.DB.prepare(`SELECT * FROM users WHERE email = ? AND deleted_at IS NULL`).bind(normaliseEmail(email)).first<UserRow>();
+  return findUserWhere(createDb(env.DB), eq(users.email, normaliseEmail(email)));
 }
 
 export async function findUserById(env: Env, id: string): Promise<UserRow | null> {
-  return env.DB.prepare(`SELECT * FROM users WHERE id = ? AND deleted_at IS NULL`).bind(id).first<UserRow>();
+  return findUserWhere(createDb(env.DB), eq(users.id, id));
 }
 
 /**

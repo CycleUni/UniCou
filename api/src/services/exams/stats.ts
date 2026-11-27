@@ -3,6 +3,8 @@
  * class average / median / spread, a score distribution, per-item answer status and each student's score.
  * Edge-cached per stats_rev (grading, reset, re-open and settle bump it, SDD §12.2).
  */
+import { and, eq, sql } from 'drizzle-orm';
+import { courseMembers, createDb, responses, submissions, users } from '../../db';
 import type { Env } from '../../env';
 import { isManualType, roundScore } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
@@ -38,43 +40,43 @@ export async function examStats(env: Env, id: string) {
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   if (r.status !== 'closed') throw new AppError('live.errNotClosed');
 
-  const [subsRes, respRes, rosterRes] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT id, user_id, status, started_at, submitted_at, auto_score, manual_score, total_score FROM submissions WHERE activity_id = ? AND run_no = ?`,
-    ).bind(id, r.run_no),
-    env.DB.prepare(`SELECT item_id, user_id, is_correct, score, graded_at FROM responses WHERE activity_id = ? AND run_no = ?`).bind(
-      id,
-      r.run_no,
-    ),
-    env.DB.prepare(
-      `SELECT cm.user_id, cm.seat_no, cm.student_no, u.display_name FROM course_members cm JOIN users u ON u.id = cm.user_id
-        WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active'
-        ORDER BY COALESCE(cm.seat_no, 1000000000), cm.user_id`,
-    ).bind(r.course_id),
+  const db = createDb(env.DB);
+  const [subs, resps, roster] = await db.batch([
+    db
+      .select({
+        id: submissions.id,
+        user_id: submissions.userId,
+        status: submissions.status,
+        started_at: submissions.startedAt,
+        submitted_at: submissions.submittedAt,
+        auto_score: submissions.autoScore,
+        manual_score: submissions.manualScore,
+        total_score: submissions.totalScore,
+      })
+      .from(submissions)
+      .where(and(eq(submissions.activityId, id), eq(submissions.runNo, r.run_no))),
+    db
+      .select({
+        item_id: responses.itemId,
+        user_id: responses.userId,
+        is_correct: responses.isCorrect,
+        score: responses.score,
+        graded_at: responses.gradedAt,
+      })
+      .from(responses)
+      .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no))),
+    db
+      .select({
+        user_id: courseMembers.userId,
+        seat_no: courseMembers.seatNo,
+        student_no: courseMembers.studentNo,
+        display_name: users.displayName,
+      })
+      .from(courseMembers)
+      .innerJoin(users, eq(users.id, courseMembers.userId))
+      .where(and(eq(courseMembers.courseId, r.course_id), eq(courseMembers.courseRole, 'student'), eq(courseMembers.status, 'active')))
+      .orderBy(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`, courseMembers.userId),
   ]);
-  const subs = (subsRes?.results ?? []) as {
-    id: string;
-    user_id: string;
-    status: string;
-    started_at: number | null;
-    submitted_at: number | null;
-    auto_score: number | null;
-    manual_score: number | null;
-    total_score: number | null;
-  }[];
-  const resps = (respRes?.results ?? []) as {
-    item_id: string;
-    user_id: string;
-    is_correct: number | null;
-    score: number | null;
-    graded_at: number | null;
-  }[];
-  const roster = (rosterRes?.results ?? []) as {
-    user_id: string;
-    seat_no: number | null;
-    student_no: string | null;
-    display_name: string;
-  }[];
 
   const total = totalPoints(a);
   const handedIn = subs.filter((s) => s.status !== 'in_progress');
@@ -87,7 +89,7 @@ export async function examStats(env: Env, id: string) {
     const manual = isManualType(i.type);
     const scored = rs.filter((x) => x.score !== null && (!manual || x.graded_at !== null));
     const avg = scored.length === 0 ? null : roundScore(scored.reduce((s, x) => s + (x.score ?? 0), 0) / scored.length);
-    const correct = manual ? null : rs.filter((x) => x.is_correct === 1).length;
+    const correct = manual ? null : rs.filter((x) => x.is_correct === true).length;
     return {
       item_id: i.id,
       sort: i.sort,

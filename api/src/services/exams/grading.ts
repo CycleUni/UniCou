@@ -5,14 +5,18 @@
  * the DO flush/verify. The submission's scores and status are recomputed and `stats_rev` bumped in the
  * same batch (SDD §12.2); every change is audited (§11.1 graded → graded: 改分（audit）).
  */
+import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
+import type { BatchItem } from 'drizzle-orm/batch';
+import { activities, activityItems, courses, createDb, responses, submissions, type Database } from '../../db';
 import type { Env } from '../../env';
 import { isManualType } from '../../durable-objects/live/policies/exam';
-import { examScoresForSubmissionsStmt } from '../../durable-objects/live/units/examScores';
+import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
 import { AppError } from '../../lib/errors';
+import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isSettling } from '../activities/activities';
-import { bumpStatsRevStmt } from '../roster/members';
+import { bumpStatsRev } from '../roster/members';
 
 interface GradeTarget {
   id: string;
@@ -33,19 +37,57 @@ interface GradeTarget {
   points: number | null;
 }
 
-const TARGET_SQL = `SELECT r.id, r.activity_id, r.item_id, r.run_no, r.submission_id, r.user_id, r.score, r.graded_by, r.graded_at, r.grade_rev,
-        a.course_id, a.kind, a.status, a.run_no AS current_run, i.type AS item_type, i.points
-   FROM responses r JOIN activities a ON a.id = r.activity_id AND a.deleted_at IS NULL JOIN activity_items i ON i.id = r.item_id`;
+/** A response with its activity (not deleted) and item, in the GradeTarget shape. */
+function targets(db: Database, where: SQL | undefined): Promise<GradeTarget[]> {
+  return db
+    .select({
+      id: responses.id,
+      activity_id: responses.activityId,
+      item_id: responses.itemId,
+      run_no: responses.runNo,
+      submission_id: responses.submissionId,
+      user_id: responses.userId,
+      score: responses.score,
+      graded_by: responses.gradedBy,
+      graded_at: responses.gradedAt,
+      grade_rev: responses.gradeRev,
+      course_id: activities.courseId,
+      kind: activities.kind,
+      status: activities.status,
+      current_run: activities.runNo,
+      item_type: activityItems.type,
+      points: activityItems.points,
+    })
+    .from(responses)
+    .innerJoin(activities, and(eq(activities.id, responses.activityId), isNull(activities.deletedAt)))
+    .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
+    .where(where);
+}
+
+async function targetOf(db: Database, rid: string): Promise<GradeTarget | undefined> {
+  const [row] = await targets(db, eq(responses.id, rid));
+  return row;
+}
 
 /** Course of a response (authorisation lookup for /responses/{rid}). */
 export async function responseCourseId(env: Env, rid: string): Promise<string | null> {
-  const r = await env.DB.prepare(
-    `SELECT a.course_id FROM responses r JOIN activities a ON a.id = r.activity_id AND a.deleted_at IS NULL WHERE r.id = ?`,
-  )
-    .bind(rid)
-    .first<{ course_id: string }>();
+  const [r] = await createDb(env.DB)
+    .select({ course_id: activities.courseId })
+    .from(responses)
+    .innerJoin(activities, and(eq(activities.id, responses.activityId), isNull(activities.deletedAt)))
+    .where(eq(responses.id, rid))
+    .limit(1);
   return r?.course_id ?? null;
 }
+
+/** `activities.id = aid AND status = 'closed' AND deleted_at IS NULL` as an EXISTS guard. */
+const closedActivity = (db: Database, activityId: string) =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(activities)
+      .where(and(eq(activities.id, activityId), eq(activities.status, 'closed'), isNull(activities.deletedAt))),
+  );
 
 /** Grading needs a settled exam (409 live.errSettling otherwise, SDD §9.2) — and the current run. */
 function assertGradable(t: Pick<GradeTarget, 'kind' | 'status' | 'run_no' | 'current_run'>): void {
@@ -60,12 +102,16 @@ function assertScore(t: Pick<GradeTarget, 'item_type' | 'points'>, score: number
     throw new AppError('common.errValidation', { extra: { fields: { [field]: 'exam.validation.scoreAbovePoints' }, points: t.points } });
 }
 
-function gradeStmt(env: Env, rid: string, score: number | null, expectedRev: number, actorId: string, t: number, activityId: string) {
-  return env.DB.prepare(
-    `UPDATE responses SET score = ?1, graded_by = CASE WHEN ?1 IS NULL THEN NULL ELSE ?2 END, graded_at = CASE WHEN ?1 IS NULL THEN NULL ELSE ?3 END,
-            grade_rev = grade_rev + 1
-      WHERE id = ?4 AND grade_rev = ?5 AND EXISTS (SELECT 1 FROM activities WHERE id = ?6 AND status = 'closed' AND deleted_at IS NULL)`,
-  ).bind(score, actorId, t, rid, expectedRev, activityId);
+function gradeUpdate(db: Database, rid: string, score: number | null, expectedRev: number, actorId: string, t: number, activityId: string) {
+  return db
+    .update(responses)
+    .set({
+      score,
+      gradedBy: score === null ? null : actorId,
+      gradedAt: score === null ? null : t,
+      gradeRev: sql`${responses.gradeRev} + 1`,
+    })
+    .where(and(eq(responses.id, rid), eq(responses.gradeRev, expectedRev), closedActivity(db, activityId)));
 }
 
 const gradeJson = (
@@ -81,10 +127,19 @@ const gradeJson = (
   grade_rev: r.grade_rev,
 });
 
-async function submissionJson(env: Env, sid: string) {
-  return env.DB.prepare(`SELECT id AS submission_id, status, auto_score, manual_score, total_score FROM submissions WHERE id = ?`)
-    .bind(sid)
-    .first<{ submission_id: string; status: string; auto_score: number | null; manual_score: number | null; total_score: number | null }>();
+async function submissionJson(db: Database, sid: string) {
+  const [row] = await db
+    .select({
+      submission_id: submissions.id,
+      status: submissions.status,
+      auto_score: submissions.autoScore,
+      manual_score: submissions.manualScore,
+      total_score: submissions.totalScore,
+    })
+    .from(submissions)
+    .where(eq(submissions.id, sid))
+    .limit(1);
+  return row ?? null;
 }
 
 /** PATCH /responses/{rid}/grade. */
@@ -95,26 +150,38 @@ export async function gradeResponse(
   actorId: string,
   meta: RequestMeta,
 ) {
-  const target = await env.DB.prepare(`${TARGET_SQL} WHERE r.id = ?`).bind(rid).first<GradeTarget>();
-  if (target === null) throw new AppError('common.errNotFound');
+  const db = createDb(env.DB);
+  const target = await targetOf(db, rid);
+  if (!target) throw new AppError('common.errNotFound');
   assertGradable(target);
   assertScore(target, input.score, 'score');
   const t = now();
-  const res = await env.DB.batch([
-    gradeStmt(env, rid, input.score, input.rev, actorId, t, target.activity_id),
+  const res = await db.batch([
+    gradeUpdate(db, rid, input.score, input.rev, actorId, t, target.activity_id),
     // Idempotent recompute of the submission; the stats version moves only if the grade applied.
-    examScoresForSubmissionsStmt(env.DB, target.activity_id, [target.submission_id]),
-    env.DB.prepare(
-      `UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ? AND EXISTS (SELECT 1 FROM responses WHERE id = ? AND grade_rev = ?)`,
-    ).bind(target.course_id, rid, input.rev + 1),
+    examScoresForSubmissions(db, target.activity_id, [target.submission_id]),
+    db
+      .update(courses)
+      .set({ statsRev: sql`${courses.statsRev} + 1` })
+      .where(
+        and(
+          eq(courses.id, target.course_id),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(responses)
+              .where(and(eq(responses.id, rid), eq(responses.gradeRev, input.rev + 1))),
+          ),
+        ),
+      ),
   ]);
-  if ((res[0]?.meta.changes ?? 0) !== 1) {
-    const cur = await env.DB.prepare(`${TARGET_SQL} WHERE r.id = ?`).bind(rid).first<GradeTarget>();
-    if (cur === null) throw new AppError('common.errNotFound');
+  if (res[0].meta.changes !== 1) {
+    const cur = await targetOf(db, rid);
+    if (!cur) throw new AppError('common.errNotFound');
     assertGradable(cur);
     throw new AppError('common.errConflict', { extra: { current_rev: cur.grade_rev } });
   }
-  await auditStmt(env, {
+  await auditInsert(db, {
     actorId,
     courseId: target.course_id,
     action: 'exam.grade',
@@ -122,10 +189,10 @@ export async function gradeResponse(
     targetId: rid,
     details: { activity_id: target.activity_id, item_id: target.item_id, user_id: target.user_id, from: target.score, to: input.score },
     ...meta,
-  }).run();
-  const fresh = await env.DB.prepare(`${TARGET_SQL} WHERE r.id = ?`).bind(rid).first<GradeTarget>();
-  if (fresh === null) throw new AppError('common.errNotFound');
-  return { ...gradeJson(fresh), points: fresh.points, submission: await submissionJson(env, fresh.submission_id) };
+  });
+  const fresh = await targetOf(db, rid);
+  if (!fresh) throw new AppError('common.errNotFound');
+  return { ...gradeJson(fresh), points: fresh.points, submission: await submissionJson(db, fresh.submission_id) };
 }
 
 /**
@@ -140,13 +207,23 @@ export async function bulkGrade(
   actorId: string,
   meta: RequestMeta,
 ) {
-  const a = await env.DB.prepare(
-    `SELECT a.course_id, a.kind, a.status, a.run_no, a.run_no AS current_run, i.type AS item_type, i.points
-       FROM activities a JOIN activity_items i ON i.activity_id = a.id AND i.id = ?2 WHERE a.id = ?1 AND a.deleted_at IS NULL`,
-  )
-    .bind(activityId, input.item_id)
-    .first<Pick<GradeTarget, 'course_id' | 'kind' | 'status' | 'run_no' | 'current_run' | 'item_type' | 'points'>>();
-  if (a === null) throw new AppError('common.errValidation', { extra: { fields: { item_id: 'exam.validation.itemNotInExam' } } });
+  const db = createDb(env.DB);
+  const [a] = await db
+    .select({
+      course_id: activities.courseId,
+      kind: activities.kind,
+      status: activities.status,
+      run_no: activities.runNo,
+      // Same column twice: alias it, or the two result columns collapse into one (D1 raw()).
+      current_run: sql<number>`${activities.runNo}`.as('current_run'),
+      item_type: activityItems.type,
+      points: activityItems.points,
+    })
+    .from(activities)
+    .innerJoin(activityItems, and(eq(activityItems.activityId, activities.id), eq(activityItems.id, input.item_id)))
+    .where(and(eq(activities.id, activityId), isNull(activities.deletedAt)))
+    .limit(1);
+  if (!a) throw new AppError('common.errValidation', { extra: { fields: { item_id: 'exam.validation.itemNotInExam' } } });
   assertGradable(a);
   if (!isManualType(a.item_type)) throw new AppError('exam.errAutoScored');
   const fields: Record<string, string> = {};
@@ -155,11 +232,16 @@ export async function bulkGrade(
   });
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields, points: a.points } });
 
-  const { results: before } = await env.DB.prepare(
-    `${TARGET_SQL} WHERE r.id IN (SELECT value FROM json_each(?1)) AND r.activity_id = ?2 AND r.item_id = ?3 AND r.run_no = ?4`,
-  )
-    .bind(JSON.stringify(input.grades.map((g) => g.response_id)), activityId, input.item_id, a.run_no)
-    .all<GradeTarget>();
+  const ids = input.grades.map((g) => g.response_id);
+  const before = await targets(
+    db,
+    and(
+      inList(responses.id, ids),
+      eq(responses.activityId, activityId),
+      eq(responses.itemId, input.item_id),
+      eq(responses.runNo, a.run_no),
+    ),
+  );
   const byId = new Map(before.map((r) => [r.id, r]));
   input.grades.forEach((g, i) => {
     if (!byId.has(g.response_id)) fields[`grades.${i}.response_id`] = 'exam.validation.responseNotInItem';
@@ -167,14 +249,15 @@ export async function bulkGrade(
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 
   const t = now();
-  const res = await env.DB.batch([
-    ...input.grades.map((g) => gradeStmt(env, g.response_id, g.score, g.rev, actorId, t, activityId)),
-    examScoresForSubmissionsStmt(env.DB, activityId, [...new Set(before.map((r) => r.submission_id))]),
-    bumpStatsRevStmt(env, a.course_id),
-  ]);
+  const stmts: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
+    examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
+    bumpStatsRev(db, a.course_id),
+  ];
+  stmts.unshift(...input.grades.map((g) => gradeUpdate(db, g.response_id, g.score, g.rev, actorId, t, activityId)));
+  const res = (await db.batch(stmts)) as D1Result[];
   const applied = new Set(input.grades.filter((_, i) => (res[i]?.meta.changes ?? 0) === 1).map((g) => g.response_id));
   if (applied.size > 0)
-    await auditStmt(env, {
+    await auditInsert(db, {
       actorId,
       courseId: a.course_id,
       action: 'exam.grade_bulk',
@@ -182,10 +265,8 @@ export async function bulkGrade(
       targetId: activityId,
       details: { item_id: input.item_id, count: applied.size },
       ...meta,
-    }).run();
-  const { results: after } = await env.DB.prepare(`${TARGET_SQL} WHERE r.id IN (SELECT value FROM json_each(?1))`)
-    .bind(JSON.stringify(input.grades.map((g) => g.response_id)))
-    .all<GradeTarget>();
+    });
+  const after = await targets(db, inList(responses.id, ids));
   return {
     item_id: input.item_id,
     points: a.points,

@@ -8,13 +8,15 @@
  *  - Already an active TA → 200 (idempotent). A removed TA is re-activated.
  *  - Removal flips course_members.status to `removed` (history kept) and closes the TA's live sockets.
  */
+import { and, eq, sql } from 'drizzle-orm';
+import { courseMembers, createDb, type Database, users } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { normaliseEmail, findUserByEmail } from '../accounts/users';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { liveStub } from '../live/liveClient';
 import { enqueueEmail } from '../notify/enqueue';
@@ -39,15 +41,25 @@ const toTaJson = (r: TaRow) => ({
   added_at: r.created_at,
 });
 
+function selectTaRows(db: Database) {
+  return db
+    .select({
+      user_id: courseMembers.userId,
+      email: users.email,
+      display_name: users.displayName,
+      role: users.role,
+      activated_at: users.activatedAt,
+      joined_via: courseMembers.joinedVia,
+      created_at: courseMembers.createdAt,
+    })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId));
+}
+
 export async function listTas(env: Env, cid: string) {
-  const { results } = await env.DB.prepare(
-    `SELECT cm.user_id, u.email, u.display_name, u.role, u.activated_at, cm.joined_via, cm.created_at
-       FROM course_members cm JOIN users u ON u.id = cm.user_id
-      WHERE cm.course_id = ? AND cm.course_role = 'ta' AND cm.status = 'active'
-      ORDER BY cm.created_at, cm.user_id`,
-  )
-    .bind(cid)
-    .all<TaRow>();
+  const results: TaRow[] = await selectTaRows(createDb(env.DB))
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'ta'), eq(courseMembers.status, 'active')))
+    .orderBy(courseMembers.createdAt, courseMembers.userId);
   return { results: results.map(toTaJson) };
 }
 
@@ -62,17 +74,17 @@ export async function addTa(
   input: { email: string; display_name?: string | undefined },
   meta: RequestMeta,
 ): Promise<{ ta: ReturnType<typeof toTaJson>; created_account: boolean; already_member: boolean }> {
+  const db = createDb(env.DB);
   const email = normaliseEmail(input.email);
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
     const id = uuidv7();
     const t = now();
-    await env.DB.prepare(
-      `INSERT INTO users (id, email, display_name, role, created_at, updated_at) VALUES (?, ?, ?, 'ta', ?, ?) ON CONFLICT DO NOTHING`,
-    )
-      .bind(id, email, input.display_name ?? placeholderName(email), t, t)
-      .run();
+    await db
+      .insert(users)
+      .values({ id, email, displayName: input.display_name ?? placeholderName(email), role: 'ta', createdAt: t, updatedAt: t })
+      .onConflictDoNothing();
     user = await findUserByEmail(env, email);
     created = user?.id === id;
   }
@@ -91,14 +103,16 @@ export async function addTa(
     throw new AppError('tas.errNotEligible');
   } else {
     const t = now();
-    await env.DB.batch([
-      env.DB.prepare(
-        `INSERT INTO course_members (course_id, user_id, course_role, joined_via, status, created_at)
-         VALUES (?1, ?2, 'ta', 'invite', 'active', ?3)
-         ON CONFLICT (course_id, user_id) DO UPDATE SET status = 'active', removed_at = NULL, joined_via = 'invite'
-         WHERE course_members.status = 'removed' AND course_members.course_role = 'ta'`,
-      ).bind(cid, user.id, t),
-      auditStmt(env, {
+    await db.batch([
+      db
+        .insert(courseMembers)
+        .values({ courseId: cid, userId: user.id, courseRole: 'ta', joinedVia: 'invite', status: 'active', createdAt: t })
+        .onConflictDoUpdate({
+          target: [courseMembers.courseId, courseMembers.userId],
+          set: { status: 'active', removedAt: null, joinedVia: 'invite' },
+          setWhere: sql`${courseMembers.status} = 'removed' AND ${courseMembers.courseRole} = 'ta'`,
+        }),
+      auditInsert(db, {
         actorId,
         courseId: cid,
         action: 'course.ta_add',
@@ -113,13 +127,10 @@ export async function addTa(
   // Pending accounts (new or never activated) get a fresh activation link on every invite.
   if (user.activated_at === null && user.is_banned === 0) await enqueueEmail(env, 'activate', user.id);
 
-  const row = await env.DB.prepare(
-    `SELECT cm.user_id, u.email, u.display_name, u.role, u.activated_at, cm.joined_via, cm.created_at
-       FROM course_members cm JOIN users u ON u.id = cm.user_id WHERE cm.course_id = ? AND cm.user_id = ?`,
-  )
-    .bind(cid, user.id)
-    .first<TaRow>();
-  if (row === null) throw new AppError('common.errInternal');
+  const [row] = await selectTaRows(db)
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, user.id)))
+    .limit(1);
+  if (!row) throw new AppError('common.errInternal');
   return { ta: toTaJson(row), created_account: created, already_member: already };
 }
 
@@ -128,11 +139,20 @@ export async function removeTa(env: Env, cid: string, actorId: string, userId: s
   if (existing === null || existing.course_role !== 'ta') throw new AppError('common.errNotFound');
   if (existing.status === 'removed') return; // idempotent
   const t = now();
-  await env.DB.batch([
-    env.DB.prepare(
-      `UPDATE course_members SET status = 'removed', removed_at = ? WHERE course_id = ? AND user_id = ? AND course_role = 'ta' AND status = 'active'`,
-    ).bind(t, cid, userId),
-    auditStmt(env, { actorId, courseId: cid, action: 'course.ta_remove', targetType: 'user', targetId: userId, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .update(courseMembers)
+      .set({ status: 'removed', removedAt: t })
+      .where(
+        and(
+          eq(courseMembers.courseId, cid),
+          eq(courseMembers.userId, userId),
+          eq(courseMembers.courseRole, 'ta'),
+          eq(courseMembers.status, 'active'),
+        ),
+      ),
+    auditInsert(db, { actorId, courseId: cid, action: 'course.ta_remove', targetType: 'user', targetId: userId, ...meta }),
   ]);
   await Promise.all([bumpVersion(env, userCoursesNs(userId)), bumpVersion(env, courseNs(cid))]);
   try {

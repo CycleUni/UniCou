@@ -1,4 +1,6 @@
 /** Course membership lookup for requireCourseRole (one indexed PK lookup + course row). */
+import { and, eq, isNull } from 'drizzle-orm';
+import { activities, courseMembers, courses, createDb, folders, rosterImports } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 
@@ -16,50 +18,72 @@ export interface CourseAccess {
 }
 
 export async function loadCourseAccess(env: Env, courseId: string, userId: string): Promise<CourseAccess | null> {
-  let row: {
-    course_role: CourseRole;
-    stats_rev: number;
-    visible_to_students: number;
-    student_history_enabled: number;
-    archived_at: number | null;
-  } | null;
+  let row:
+    | {
+        course_role: CourseRole;
+        stats_rev: number;
+        visible_to_students: boolean;
+        student_history_enabled: boolean;
+        archived_at: number | null;
+      }
+    | undefined;
   try {
-    row = await env.DB.prepare(
-      `SELECT cm.course_role, c.stats_rev, c.visible_to_students, c.student_history_enabled, c.archived_at
-         FROM course_members cm JOIN courses c ON c.id = cm.course_id
-        WHERE cm.course_id = ? AND cm.user_id = ? AND cm.status = 'active' AND c.deleted_at IS NULL`,
-    )
-      .bind(courseId, userId)
-      .first();
+    [row] = await createDb(env.DB)
+      .select({
+        course_role: courseMembers.courseRole,
+        stats_rev: courses.statsRev,
+        visible_to_students: courses.visibleToStudents,
+        student_history_enabled: courses.studentHistoryEnabled,
+        archived_at: courses.archivedAt,
+      })
+      .from(courseMembers)
+      .innerJoin(courses, eq(courses.id, courseMembers.courseId))
+      .where(
+        and(
+          eq(courseMembers.courseId, courseId),
+          eq(courseMembers.userId, userId),
+          eq(courseMembers.status, 'active'),
+          isNull(courses.deletedAt),
+        ),
+      )
+      .limit(1);
   } catch (e) {
     throw new AppError('common.errUnavailable', { cause: e });
   }
-  if (row === null) return null;
+  if (!row) return null;
   return {
     courseId,
     role: row.course_role,
     statsRev: row.stats_rev,
-    visibleToStudents: row.visible_to_students === 1,
-    studentHistory: row.student_history_enabled === 1,
+    visibleToStudents: row.visible_to_students,
+    studentHistory: row.student_history_enabled,
     archived: row.archived_at !== null,
   };
 }
 
 export async function folderCourseId(env: Env, folderId: string): Promise<string | null> {
-  const row = await env.DB.prepare(`SELECT course_id FROM folders WHERE id = ? AND deleted_at IS NULL`)
-    .bind(folderId)
-    .first<{ course_id: string }>();
+  const [row] = await createDb(env.DB)
+    .select({ course_id: folders.courseId })
+    .from(folders)
+    .where(and(eq(folders.id, folderId), isNull(folders.deletedAt)))
+    .limit(1);
   return row?.course_id ?? null;
 }
 
 export async function rosterImportCourseId(env: Env, importId: string): Promise<string | null> {
-  const row = await env.DB.prepare(`SELECT course_id FROM roster_imports WHERE id = ?`).bind(importId).first<{ course_id: string }>();
+  const [row] = await createDb(env.DB)
+    .select({ course_id: rosterImports.courseId })
+    .from(rosterImports)
+    .where(eq(rosterImports.id, importId))
+    .limit(1);
   return row?.course_id ?? null;
 }
 
 export async function activityCourseId(env: Env, activityId: string): Promise<string | null> {
-  const row = await env.DB.prepare(`SELECT course_id FROM activities WHERE id = ? AND deleted_at IS NULL`)
-    .bind(activityId)
-    .first<{ course_id: string }>();
+  const [row] = await createDb(env.DB)
+    .select({ course_id: activities.courseId })
+    .from(activities)
+    .where(and(eq(activities.id, activityId), isNull(activities.deletedAt)))
+    .limit(1);
   return row?.course_id ?? null;
 }

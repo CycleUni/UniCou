@@ -1,4 +1,6 @@
 /** Courses, join codes and folders (T-CRS-01～04, S-CRS-01～02). */
+import { and, asc, desc, eq, gte, inArray, isNotNull, isNull, ne, notExists, or, sql } from 'drizzle-orm';
+import { courseMeetings, courseMembers, courses, createDb, folders, schools, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion, cached } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -6,12 +8,12 @@ import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
-import { auditStmt, type RequestMeta } from '../admin/audit';
+import { auditInsert, type RequestMeta } from '../admin/audit';
 import { notifyRosterChanged } from '../live/liveClient';
-import { activeStudentCount, bumpStatsRevStmt, isUniqueViolation, membershipOf, upsertStudentStmt } from '../roster/members';
+import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from '../roster/members';
 import type { MeetingInput } from '../../schemas/courses';
-import { type EffectivePeriods, type Period, parsePeriods, effectiveSchoolSql, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
-import { deriveMeeting, groupMeetings, MEETING_COLUMNS, MEETING_ORDER, type MeetingJson, type MeetingRow, meetingsStmt } from './meetings';
+import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
+import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import type { CourseRole } from './membership';
 
 export const courseNs = (cid: string) => `course:${cid}`;
@@ -85,8 +87,47 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, me
   };
 }
 
+/** Course columns in the CourseRow shape (snake_case; booleans normalised back to 0/1 by courseRowOf). */
+const courseCols = {
+  id: courses.id,
+  owner_id: courses.ownerId,
+  title: courses.title,
+  semester: courses.semester,
+  description: courses.description,
+  join_code: courses.joinCode,
+  join_code_enabled: courses.joinCodeEnabled,
+  visible_to_students: courses.visibleToStudents,
+  student_history_enabled: courses.studentHistoryEnabled,
+  periods_json: courses.periodsJson,
+  archived_at: courses.archivedAt,
+  rev: courses.rev,
+  created_at: courses.createdAt,
+  updated_at: courses.updatedAt,
+};
+type CourseSel = Omit<CourseRow, 'join_code_enabled' | 'visible_to_students' | 'student_history_enabled'> & {
+  join_code_enabled: boolean;
+  visible_to_students: boolean;
+  student_history_enabled: boolean;
+};
+function courseRowOf<T extends CourseSel>(r: T): Omit<T, keyof CourseSel> & CourseRow {
+  return {
+    ...r,
+    join_code_enabled: r.join_code_enabled ? 1 : 0,
+    visible_to_students: r.visible_to_students ? 1 : 0,
+    student_history_enabled: r.student_history_enabled ? 1 : 0,
+  };
+}
+
+/** School-level table of the schools row LEFT JOINed (NULL row → default): its own table, else the default. */
+const schoolPeriodsSql = sql<string | null>`COALESCE(${schools.periodsJson}, ${defaultPeriodsSql})`;
+
 async function readCourse(env: Env, cid: string): Promise<CourseRow | null> {
-  return env.DB.prepare(`SELECT * FROM courses WHERE id = ? AND deleted_at IS NULL`).bind(cid).first<CourseRow>();
+  const [row] = await createDb(env.DB)
+    .select(courseCols)
+    .from(courses)
+    .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
+    .limit(1);
+  return row ? courseRowOf(row) : null;
 }
 
 /** The course's own table and the school-level table it would fall back to (owner's school → platform default). */
@@ -94,30 +135,32 @@ async function readCoursePeriodsRow(
   env: Env,
   cid: string,
 ): Promise<{ periods_json: string | null; school_periods_json: string | null } | null> {
-  return env.DB.prepare(
-    `SELECT c.periods_json, ${effectiveSchoolSql('s')} AS school_periods_json FROM courses c
-       LEFT JOIN users u ON u.id = c.owner_id
-       LEFT JOIN schools s ON s.id = u.school_id
-      WHERE c.id = ? AND c.deleted_at IS NULL`,
-  )
-    .bind(cid)
-    .first();
+  const [row] = await createDb(env.DB)
+    .select({ periods_json: courses.periodsJson, school_periods_json: schoolPeriodsSql })
+    .from(courses)
+    .leftJoin(users, eq(users.id, courses.ownerId))
+    .leftJoin(schools, eq(schools.id, users.schoolId))
+    .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
+    .limit(1);
+  return row ?? null;
 }
 
 /** Course row plus its timetable, in one D1 round trip. */
 export async function loadCourseView(env: Env, cid: string): Promise<({ row: CourseViewRow } & Timetable) | null> {
-  const [course, meetings] = await env.DB.batch([
-    env.DB.prepare(
-      `SELECT c.*, u.display_name AS owner_name, ${effectiveSchoolSql('s')} AS school_periods_json FROM courses c
-         LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL
-         LEFT JOIN schools s ON s.id = u.school_id
-        WHERE c.id = ? AND c.deleted_at IS NULL`,
-    ).bind(cid),
-    meetingsStmt(env, [cid]),
+  const db = createDb(env.DB);
+  const [course, meetings] = await db.batch([
+    db
+      .select({ ...courseCols, owner_name: users.displayName, school_periods_json: schoolPeriodsSql })
+      .from(courses)
+      .leftJoin(users, and(eq(users.id, courses.ownerId), isNull(users.deletedAt)))
+      .leftJoin(schools, eq(schools.id, users.schoolId))
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
+    meetingsQuery(db, [cid]),
   ]);
-  const row = (course?.results[0] as CourseViewRow | undefined) ?? null;
-  if (row === null) return null;
-  return { row, ...timetableOf(row.periods_json, row.school_periods_json, (meetings?.results ?? []) as MeetingRow[]) };
+  const first = course[0];
+  if (first === undefined) return null;
+  const row: CourseViewRow = courseRowOf(first);
+  return { row, ...timetableOf(row.periods_json, row.school_periods_json, meetings) };
 }
 
 /** Cache keys embed the school table's version: a school change re-keys every course cache (SDD §12.1). */
@@ -148,39 +191,45 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
   const archived = opts.archived === true;
   // Cache key 'list5:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at and owner_name.
   return cached(env, userCoursesNs(userId), await timetableKey(env, `list5:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
-    const filter = `cm.user_id = ?1 AND cm.status = 'active' AND c.deleted_at IS NULL
-          AND c.archived_at IS ${archived ? 'NOT NULL' : 'NULL'}
-          AND (cm.course_role <> 'student' OR c.visible_to_students = 1)`;
-    const mine = `SELECT c.id FROM course_members cm JOIN courses c ON c.id = cm.course_id WHERE ${filter}`;
-    const [courses, meetings] = await env.DB.batch([
-      env.DB.prepare(
-        `SELECT c.id, c.title, c.semester, c.created_at, cm.course_role AS role, c.visible_to_students, c.archived_at, c.periods_json,
-               u.display_name AS owner_name, ${effectiveSchoolSql('s')} AS school_periods_json
-           FROM course_members cm JOIN courses c ON c.id = cm.course_id
-           LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL
-           LEFT JOIN schools s ON s.id = u.school_id
-          WHERE ${filter}
-          ORDER BY ${archived ? 'c.archived_at DESC, ' : ''}c.created_at DESC, c.id DESC`,
-      ).bind(userId),
-      env.DB.prepare(`SELECT ${MEETING_COLUMNS} FROM course_meetings WHERE course_id IN (${mine}) ${MEETING_ORDER}`).bind(userId),
+    const db = createDb(env.DB);
+    const filter = and(
+      eq(courseMembers.userId, userId),
+      eq(courseMembers.status, 'active'),
+      isNull(courses.deletedAt),
+      archived ? isNotNull(courses.archivedAt) : isNull(courses.archivedAt),
+      or(ne(courseMembers.courseRole, 'student'), eq(courses.visibleToStudents, true)),
+    );
+    const mine = db.select({ id: courses.id }).from(courseMembers).innerJoin(courses, eq(courses.id, courseMembers.courseId)).where(filter);
+    const [rows, meetings] = await db.batch([
+      db
+        .select({
+          id: courses.id,
+          title: courses.title,
+          semester: courses.semester,
+          created_at: courses.createdAt,
+          role: courseMembers.courseRole,
+          visible_to_students: courses.visibleToStudents,
+          archived_at: courses.archivedAt,
+          periods_json: courses.periodsJson,
+          owner_name: users.displayName,
+          school_periods_json: schoolPeriodsSql,
+        })
+        .from(courseMembers)
+        .innerJoin(courses, eq(courses.id, courseMembers.courseId))
+        .leftJoin(users, and(eq(users.id, courses.ownerId), isNull(users.deletedAt)))
+        .leftJoin(schools, eq(schools.id, users.schoolId))
+        .where(filter)
+        .orderBy(...(archived ? [desc(courses.archivedAt)] : []), desc(courses.createdAt), desc(courses.id)),
+      db
+        .select(meetingCols)
+        .from(courseMeetings)
+        .where(inArray(courseMeetings.courseId, mine))
+        .orderBy(...meetingOrder),
     ]);
-    const byCourse = groupMeetings((meetings?.results ?? []) as MeetingRow[]);
-    const rows = (courses?.results ?? []) as {
-      id: string;
-      title: string;
-      semester: string | null;
-      created_at: number;
-      role: CourseRole;
-      visible_to_students: number;
-      archived_at: number | null;
-      owner_name: string | null;
-      periods_json: string | null;
-      school_periods_json: string | null;
-    }[];
+    const byCourse = groupMeetings(meetings);
     // T-CRS-06: staff see hidden courses marked as such.
     return rows.map(({ periods_json, school_periods_json, ...r }) => ({
       ...r,
-      visible_to_students: r.visible_to_students === 1,
       ...timetableOf(periods_json, school_periods_json, byCourse.get(r.id) ?? []),
     }));
   });
@@ -193,19 +242,25 @@ export async function createCourse(
   input: { title: string; semester?: string | undefined; description?: string | undefined },
   meta: RequestMeta,
 ) {
+  const db = createDb(env.DB);
   const id = uuidv7();
   const t = now();
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
-      await env.DB.batch([
-        env.DB.prepare(
-          `INSERT INTO courses (id, owner_id, title, semester, description, join_code, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-        ).bind(id, ownerId, input.title, input.semester ?? null, input.description ?? null, code, t, t),
-        env.DB.prepare(
-          `INSERT INTO course_members (course_id, user_id, course_role, joined_via, created_at) VALUES (?, ?, 'owner', 'owner', ?)`,
-        ).bind(id, ownerId, t),
-        auditStmt(env, { actorId: ownerId, courseId: id, action: 'course.create', targetType: 'course', targetId: id, ...meta }),
+      await db.batch([
+        db.insert(courses).values({
+          id,
+          ownerId,
+          title: input.title,
+          semester: input.semester ?? null,
+          description: input.description ?? null,
+          joinCode: code,
+          createdAt: t,
+          updatedAt: t,
+        }),
+        db.insert(courseMembers).values({ courseId: id, userId: ownerId, courseRole: 'owner', joinedVia: 'owner', createdAt: t }),
+        auditInsert(db, { actorId: ownerId, courseId: id, action: 'course.create', targetType: 'course', targetId: id, ...meta }),
       ]);
       break;
     } catch (e) {
@@ -242,43 +297,29 @@ export async function updateCourse(
   actorId?: string,
   meta: RequestMeta = {},
 ) {
-  const sets: string[] = [];
-  const args: unknown[] = [];
-  if (input.title !== undefined) {
-    sets.push('title = ?');
-    args.push(input.title);
-  }
-  if (input.semester !== undefined) {
-    sets.push('semester = ?');
-    args.push(input.semester);
-  }
-  if (input.description !== undefined) {
-    sets.push('description = ?');
-    args.push(input.description);
-  }
-  if (input.visible_to_students !== undefined) {
-    sets.push('visible_to_students = ?');
-    args.push(Number(input.visible_to_students));
-  }
-  if (input.student_history_enabled !== undefined) {
-    sets.push('student_history_enabled = ?');
-    args.push(Number(input.student_history_enabled));
-  }
+  const set: Partial<typeof courses.$inferInsert> = {};
+  if (input.title !== undefined) set.title = input.title;
+  if (input.semester !== undefined) set.semester = input.semester;
+  if (input.description !== undefined) set.description = input.description;
+  if (input.visible_to_students !== undefined) set.visibleToStudents = input.visible_to_students;
+  if (input.student_history_enabled !== undefined) set.studentHistoryEnabled = input.student_history_enabled;
+  const db = createDb(env.DB);
   const before = await readCourse(env, cid);
-  const row = await env.DB.prepare(
-    `UPDATE courses SET ${sets.join(', ')}, rev = rev + 1, updated_at = ? WHERE id = ? AND rev = ? AND deleted_at IS NULL RETURNING *`,
-  )
-    .bind(...args, now(), cid, input.rev)
-    .first<CourseRow>();
-  if (row === null) {
+  const [updated] = await db
+    .update(courses)
+    .set({ ...set, rev: sql`${courses.rev} + 1`, updatedAt: now() })
+    .where(and(eq(courses.id, cid), eq(courses.rev, input.rev), isNull(courses.deletedAt)))
+    .returning(courseCols);
+  if (!updated) {
     const current = await readCourse(env, cid);
     if (current === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errConflict', { extra: { current_rev: current.rev } });
   }
+  const row = courseRowOf(updated);
   const visibilityChanged = before !== null && before.visible_to_students !== row.visible_to_students;
   const historyChanged = before !== null && before.student_history_enabled !== row.student_history_enabled;
   if ((visibilityChanged || historyChanged) && actorId !== undefined) {
-    await auditStmt(env, {
+    await auditInsert(db, {
       actorId,
       courseId: cid,
       action: 'course.settings',
@@ -286,7 +327,7 @@ export async function updateCourse(
       targetId: cid,
       details: { visible_to_students: row.visible_to_students === 1, student_history_enabled: row.student_history_enabled === 1 },
       ...meta,
-    }).run();
+    });
   }
   await bumpVersion(env, courseNs(cid));
   // Students' "my courses" lists filter on visibility (T-CRS-06).
@@ -313,17 +354,19 @@ function meetingRows(meetings: readonly MeetingInput[]) {
     .map((m, i) => ({ id: uuidv7(), ...m, sort: i }));
 }
 
-function replaceMeetingsStmts(env: Env, cid: string, rows: ReturnType<typeof meetingRows>, t: number): D1PreparedStatement[] {
+function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<typeof meetingRows>, t: number) {
   return [
-    env.DB.prepare(`DELETE FROM course_meetings WHERE course_id = ?`).bind(cid),
+    db.delete(courseMeetings).where(eq(courseMeetings.courseId, cid)),
     // Guarded on the course still existing, so a concurrent delete cannot leave orphan rows.
-    env.DB.prepare(
-      `INSERT INTO course_meetings (id, course_id, weekday, period_from, period_to, location, sort, created_at)
-       SELECT json_extract(value, '$.id'), ?1, json_extract(value, '$.weekday'), json_extract(value, '$.period_from'),
-              json_extract(value, '$.period_to'), json_extract(value, '$.location'), json_extract(value, '$.sort'), ?3
-         FROM json_each(?2) WHERE EXISTS (SELECT 1 FROM courses WHERE id = ?1 AND deleted_at IS NULL)`,
-    ).bind(cid, JSON.stringify(rows), t),
-  ];
+    // INSERT … SELECT FROM json_each (one parameter for every row, guarded by EXISTS): the SELECT is a whole `sql`
+    // (its columns follow the table's column order). db.run(sql) cannot go in a D1 db.batch, insert().select() can.
+    db.insert(courseMeetings).select(
+      sql`SELECT json_extract(value, '$.id'), ${cid}, json_extract(value, '$.weekday'), json_extract(value, '$.period_from'),
+                 json_extract(value, '$.period_to'), json_extract(value, '$.location'), json_extract(value, '$.sort'), ${t}
+            FROM json_each(${JSON.stringify(rows)})
+           WHERE EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${cid} AND ${courses.deletedAt} IS NULL)`,
+    ),
+  ] as const;
 }
 
 /** Course caches + every member's "my courses" list (both carry the timetable). */
@@ -355,10 +398,14 @@ export async function replaceMeetings(
 
   const t = now();
   const rows = meetingRows(meetings);
-  const res = await env.DB.batch([
-    ...replaceMeetingsStmts(env, cid, rows, t),
-    env.DB.prepare(`UPDATE courses SET updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(t, cid),
-    auditStmt(env, {
+  const db = createDb(env.DB);
+  const [del, ins, upd, aud] = [
+    ...replaceMeetingsQueries(db, cid, rows, t),
+    db
+      .update(courses)
+      .set({ updatedAt: t })
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
+    auditInsert(db, {
       actorId,
       courseId: cid,
       action: 'course.meetings',
@@ -367,8 +414,9 @@ export async function replaceMeetings(
       details: { count: rows.length },
       ...meta,
     }),
-  ]);
-  if ((res[2]?.meta.changes ?? 0) === 0) throw new AppError('common.errNotFound');
+  ] as const;
+  const res = await db.batch([del, ins, upd, aud]);
+  if (res[2].meta.changes === 0) throw new AppError('common.errNotFound');
   await bumpTimetable(env, cid);
   return readTimetable(env, cid);
 }
@@ -394,21 +442,30 @@ export async function setCoursePeriods(
   const t = now();
   const json = periods === null ? null : JSON.stringify(periods);
   const rows = meetings === undefined ? undefined : meetingRows(meetings);
-  const stmts: D1PreparedStatement[] = [
-    rows === undefined
-      ? env.DB.prepare(
-          `UPDATE courses SET periods_json = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL
-             AND NOT EXISTS (SELECT 1 FROM course_meetings WHERE course_id = ?3 AND period_to >= ?4)`,
-        ).bind(json, t, cid, length)
-      : env.DB.prepare(`UPDATE courses SET periods_json = ?1, updated_at = ?2 WHERE id = ?3 AND deleted_at IS NULL`).bind(json, t, cid),
-  ];
-  if (rows !== undefined) stmts.push(...replaceMeetingsStmts(env, cid, rows, t));
-  const res = await env.DB.batch(stmts);
-  if ((res[0]?.meta.changes ?? 0) === 0) {
+  const db = createDb(env.DB);
+  const update = db
+    .update(courses)
+    .set({ periodsJson: json, updatedAt: t })
+    .where(
+      and(
+        eq(courses.id, cid),
+        isNull(courses.deletedAt),
+        rows === undefined
+          ? notExists(
+              db
+                .select({ x: sql`1` })
+                .from(courseMeetings)
+                .where(and(eq(courseMeetings.courseId, cid), gte(courseMeetings.periodTo, length))),
+            )
+          : undefined,
+      ),
+    );
+  const [res] = rows === undefined ? await db.batch([update]) : await db.batch([update, ...replaceMeetingsQueries(db, cid, rows, t)]);
+  if (res.meta.changes === 0) {
     if ((await readCourse(env, cid)) === null) throw new AppError('common.errNotFound');
     throw new AppError('common.errValidation', { extra: { fields: { periods: 'courses.validation.periodsMeetingOutOfRange' } } });
   }
-  await auditStmt(env, {
+  await auditInsert(db, {
     actorId,
     courseId: cid,
     action: 'course.periods',
@@ -416,18 +473,17 @@ export async function setCoursePeriods(
     targetId: cid,
     details: { ...(periods === null ? { cleared: true } : { count: periods.length }), ...(rows ? { meetings: rows.length } : {}) },
     ...meta,
-  }).run();
+  });
   await bumpTimetable(env, cid);
   return readTimetable(env, cid);
 }
 
 /** Invalidate the "my courses" cache of a course's active members (all, or one course role). Best effort. */
 export async function bumpMemberCourseLists(env: Env, cid: string, role?: CourseRole): Promise<void> {
-  const { results } = await env.DB.prepare(
-    `SELECT user_id FROM course_members WHERE course_id = ? AND status = 'active' ${role ? 'AND course_role = ?' : ''}`,
-  )
-    .bind(...(role ? [cid, role] : [cid]))
-    .all<{ user_id: string }>();
+  const results = await createDb(env.DB)
+    .select({ user_id: courseMembers.userId })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), role ? eq(courseMembers.courseRole, role) : undefined));
   for (let i = 0; i < results.length; i += 50) {
     const settled = await Promise.allSettled(results.slice(i, i + 50).map((r) => bumpVersion(env, userCoursesNs(r.user_id))));
     for (const s of settled)
@@ -438,16 +494,16 @@ export async function bumpMemberCourseLists(env: Env, cid: string, role?: Course
 
 // ── join codes (T-CRS-03) ───────────────────────────────
 export async function resetJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<{ join_code: string }> {
+  const db = createDb(env.DB);
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
-      await env.DB.batch([
-        env.DB.prepare(`UPDATE courses SET join_code = ?, join_code_enabled = 1, updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(
-          code,
-          now(),
-          cid,
-        ),
-        auditStmt(env, { actorId, courseId: cid, action: 'course.join_code_reset', targetType: 'course', targetId: cid, ...meta }),
+      await db.batch([
+        db
+          .update(courses)
+          .set({ joinCode: code, joinCodeEnabled: true, updatedAt: now() })
+          .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
+        auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_reset', targetType: 'course', targetId: cid, ...meta }),
       ]);
       await bumpVersion(env, courseNs(cid));
       return { join_code: code };
@@ -459,12 +515,13 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
 }
 
 export async function disableJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
-  await env.DB.batch([
-    env.DB.prepare(`UPDATE courses SET join_code = NULL, join_code_enabled = 0, updated_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(
-      now(),
-      cid,
-    ),
-    auditStmt(env, { actorId, courseId: cid, action: 'course.join_code_disable', targetType: 'course', targetId: cid, ...meta }),
+  const db = createDb(env.DB);
+  await db.batch([
+    db
+      .update(courses)
+      .set({ joinCode: null, joinCodeEnabled: false, updatedAt: now() })
+      .where(and(eq(courses.id, cid), isNull(courses.deletedAt))),
+    auditInsert(db, { actorId, courseId: cid, action: 'course.join_code_disable', targetType: 'course', targetId: cid, ...meta }),
   ]);
   await bumpVersion(env, courseNs(cid));
 }
@@ -481,12 +538,13 @@ export async function joinByCode(
   const guard = outcomeGuard(env, 'join-code-fail', POLICY.JOIN_CODE_FAIL_LIMIT, user.id);
   await guard.check();
 
-  const course = await env.DB.prepare(
-    `SELECT id, archived_at FROM courses WHERE join_code = ? AND join_code_enabled = 1 AND deleted_at IS NULL`,
-  )
-    .bind(code)
-    .first<{ id: string; archived_at: number | null }>();
-  if (course === null) {
+  const db = createDb(env.DB);
+  const [course] = await db
+    .select({ id: courses.id, archived_at: courses.archivedAt })
+    .from(courses)
+    .where(and(eq(courses.joinCode, code), eq(courses.joinCodeEnabled, true), isNull(courses.deletedAt)))
+    .limit(1);
+  if (!course) {
     await guard.fail();
     throw new AppError('courses.errJoinCodeInvalid');
   }
@@ -499,11 +557,9 @@ export async function joinByCode(
   if (existing?.status === 'active') return { course_id: course.id, already_member: true };
   if ((await activeStudentCount(env, course.id)) >= POLICY.ROSTER_MAX) throw new AppError('courses.errRosterFull');
 
-  const profile = await env.DB.prepare(`SELECT default_student_no FROM users WHERE id = ?`)
-    .bind(user.id)
-    .first<{ default_student_no: string | null }>();
+  const [profile] = await db.select({ default_student_no: users.defaultStudentNo }).from(users).where(eq(users.id, user.id)).limit(1);
   const write = (studentNo: string | null) =>
-    env.DB.batch([upsertStudentStmt(env, course.id, user.id, studentNo, 'join_code'), bumpStatsRevStmt(env, course.id)]);
+    db.batch([upsertStudent(db, course.id, user.id, studentNo, 'join_code'), bumpStatsRev(db, course.id)]);
   try {
     await write(profile?.default_student_no ?? null);
   } catch (e) {
@@ -533,36 +589,55 @@ const toFolderJson = (f: FolderRow) => ({
   created_at: f.created_at,
 });
 
+const folderCols = {
+  id: folders.id,
+  course_id: folders.courseId,
+  name: folders.name,
+  sort: folders.sort,
+  auto_date: folders.autoDate,
+  created_at: folders.createdAt,
+};
+
 export async function listFolders(env: Env, cid: string) {
-  const { results } = await env.DB.prepare(`SELECT * FROM folders WHERE course_id = ? AND deleted_at IS NULL ORDER BY sort, created_at, id`)
-    .bind(cid)
-    .all<FolderRow>();
+  const results = await createDb(env.DB)
+    .select(folderCols)
+    .from(folders)
+    .where(and(eq(folders.courseId, cid), isNull(folders.deletedAt)))
+    .orderBy(asc(folders.sort), asc(folders.createdAt), asc(folders.id));
   return results.map(toFolderJson);
 }
 
 export async function createFolder(env: Env, cid: string, input: { name: string; sort?: number | undefined }) {
-  const id = uuidv7();
-  const row = await env.DB.prepare(
-    `INSERT INTO folders (id, course_id, name, sort, created_at)
-     VALUES (?1, ?2, ?3, COALESCE(?4, (SELECT COALESCE(MAX(sort), -1) + 1 FROM folders WHERE course_id = ?2 AND deleted_at IS NULL)), ?5) RETURNING *`,
-  )
-    .bind(id, cid, input.name, input.sort ?? null, now())
-    .first<FolderRow>();
-  if (row === null) throw new AppError('common.errInternal');
+  const [row] = await createDb(env.DB)
+    .insert(folders)
+    .values({
+      id: uuidv7(),
+      courseId: cid,
+      name: input.name,
+      sort:
+        input.sort ??
+        sql`(SELECT COALESCE(MAX(${folders.sort}), -1) + 1 FROM ${folders} WHERE ${folders.courseId} = ${cid} AND ${folders.deletedAt} IS NULL)`,
+      createdAt: now(),
+    })
+    .returning(folderCols);
+  if (!row) throw new AppError('common.errInternal');
   return toFolderJson(row);
 }
 
 export async function updateFolder(env: Env, fid: string, input: { name?: string | undefined; sort?: number | undefined }) {
-  const row = await env.DB.prepare(
-    `UPDATE folders SET name = COALESCE(?, name), sort = COALESCE(?, sort) WHERE id = ? AND deleted_at IS NULL RETURNING *`,
-  )
-    .bind(input.name ?? null, input.sort ?? null, fid)
-    .first<FolderRow>();
-  if (row === null) throw new AppError('common.errNotFound');
+  const [row] = await createDb(env.DB)
+    .update(folders)
+    .set({ name: sql`COALESCE(${input.name ?? null}, ${folders.name})`, sort: sql`COALESCE(${input.sort ?? null}, ${folders.sort})` })
+    .where(and(eq(folders.id, fid), isNull(folders.deletedAt)))
+    .returning(folderCols);
+  if (!row) throw new AppError('common.errNotFound');
   return toFolderJson(row);
 }
 
 /** Soft delete. Activities keep their folder_id and appear unfiled (M3). Idempotent. */
 export async function deleteFolder(env: Env, fid: string): Promise<void> {
-  await env.DB.prepare(`UPDATE folders SET deleted_at = ? WHERE id = ? AND deleted_at IS NULL`).bind(now(), fid).run();
+  await createDb(env.DB)
+    .update(folders)
+    .set({ deletedAt: now() })
+    .where(and(eq(folders.id, fid), isNull(folders.deletedAt)));
 }

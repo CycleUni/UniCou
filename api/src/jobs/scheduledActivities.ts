@@ -5,6 +5,8 @@
  * becomes the remaining duration. A failed open puts the activity back to `scheduled` and is retried next minute until
  * its window has passed (or, with no close time, ACTIVITY_SCHEDULE_GRACE_MS after the open time), then it is `ready` again.
  */
+import { and, asc, eq, isNull, lte, ne } from 'drizzle-orm';
+import { activities, courses, createDb } from '../db';
 import type { Env } from '../env';
 import { isAppError } from '../lib/errors';
 import { POLICY } from '../lib/policy';
@@ -33,14 +35,22 @@ const GRACE_MS = 10 * 60_000;
 
 export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayReport> {
   const t = now();
-  const { results } = await env.DB.prepare(
-    `SELECT a.id, a.course_id, a.scheduled_open_at, a.scheduled_close_at, c.deleted_at AS course_deleted_at, c.archived_at AS course_archived_at
-       FROM activities a JOIN courses c ON c.id = a.course_id
-      WHERE a.status = 'scheduled' AND a.scheduled_open_at <= ? AND a.deleted_at IS NULL
-      ORDER BY a.scheduled_open_at LIMIT ?`,
-  )
-    .bind(t, POLICY.CRON_BATCH_LIMIT + 1)
-    .all<DueRow>();
+  const db = createDb(env.DB);
+  const a = activities;
+  const results = (await db
+    .select({
+      id: a.id,
+      course_id: a.courseId,
+      scheduled_open_at: a.scheduledOpenAt,
+      scheduled_close_at: a.scheduledCloseAt,
+      course_deleted_at: courses.deletedAt,
+      course_archived_at: courses.archivedAt,
+    })
+    .from(a)
+    .innerJoin(courses, eq(courses.id, a.courseId))
+    .where(and(eq(a.status, 'scheduled'), lte(a.scheduledOpenAt, t), isNull(a.deletedAt)))
+    .orderBy(asc(a.scheduledOpenAt))
+    .limit(POLICY.CRON_BATCH_LIMIT + 1)) as DueRow[]; // scheduled_open_at <= t is never NULL
   const batch = results.slice(0, POLICY.CRON_BATCH_LIMIT);
   const report: ScheduledPlayReport = {
     due: batch.length,
@@ -51,13 +61,14 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
     backlog: results.length > batch.length,
   };
 
-  const toReady = (id: string) =>
-    env.DB.prepare(
-      `UPDATE activities SET status = 'ready', scheduled_open_at = NULL, scheduled_close_at = NULL, status_changed_at = ?1, updated_at = ?1
-        WHERE id = ?2 AND status = 'scheduled'`,
-    )
-      .bind(now(), id)
+  const toReady = (id: string) => {
+    const at = now();
+    return db
+      .update(a)
+      .set({ status: 'ready', scheduledOpenAt: null, scheduledCloseAt: null, statusChangedAt: at, updatedAt: at })
+      .where(and(eq(a.id, id), eq(a.status, 'scheduled')))
       .run();
+  };
 
   for (const r of batch) {
     const deadline = r.scheduled_close_at ?? r.scheduled_open_at + GRACE_MS;
@@ -68,26 +79,26 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
       continue;
     }
     // Claim: only the run that flips scheduled → ready may open it.
-    const claim = await env.DB.prepare(
-      `UPDATE activities SET status = 'ready', status_changed_at = ?1 WHERE id = ?2 AND status = 'scheduled'`,
-    )
-      .bind(now(), r.id)
+    const claim = await db
+      .update(a)
+      .set({ status: 'ready', statusChangedAt: now() })
+      .where(and(eq(a.id, r.id), eq(a.status, 'scheduled')))
       .run();
     if (claim.meta.changes !== 1) continue;
     try {
       const remainingSec = r.scheduled_close_at === null ? undefined : Math.max(1, Math.floor((r.scheduled_close_at - now()) / 1000));
       await openActivity(env, r.id, remainingSec === undefined ? {} : { duration_sec: remainingSec });
-      await env.DB.prepare(
-        `UPDATE activities SET scheduled_open_at = NULL, scheduled_close_at = NULL WHERE id = ? AND status <> 'scheduled'`,
-      )
-        .bind(r.id)
-        .run();
+      await db
+        .update(a)
+        .set({ scheduledOpenAt: null, scheduledCloseAt: null })
+        .where(and(eq(a.id, r.id), ne(a.status, 'scheduled')));
       report.opened++;
     } catch (e) {
       // Not opened: restore the schedule so the next minute retries within the window.
-      await env.DB.prepare(`UPDATE activities SET status = 'scheduled', status_changed_at = ?1 WHERE id = ?2 AND status = 'ready'`)
-        .bind(now(), r.id)
-        .run();
+      await db
+        .update(a)
+        .set({ status: 'scheduled', statusChangedAt: now() })
+        .where(and(eq(a.id, r.id), eq(a.status, 'ready')));
       const code = isAppError(e) ? e.code : String(e);
       if (isAppError(e) && (e.code === 'live.errSettling' || e.code === 'live.errNotOpenable')) report.retry++;
       else report.failed++;

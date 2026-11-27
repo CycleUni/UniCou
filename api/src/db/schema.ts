@@ -395,6 +395,21 @@ export const activities = sqliteTable('activities', {
     .notNull()
     .references(() => users.id),
   ...timestamps,
+  /** Public play (0002): answer by code / QR without signing in; off by default. */
+  publicEnabled: integer('public_enabled', { mode: 'boolean' }).notNull().default(false),
+  publicCode: text('public_code'),
+});
+
+/** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
+export const guests = sqliteTable('guests', {
+  id: text('id')
+    .primaryKey()
+    .references(() => users.id),
+  activityId: text('activity_id')
+    .notNull()
+    .references(() => activities.id),
+  tokenHash: text('token_hash').notNull().unique(),
+  createdAt: integer('created_at').notNull(),
 });
 
 export const activityItems = sqliteTable('activity_items', {
@@ -641,6 +656,7 @@ export const deviceTokens = sqliteTable('device_tokens', {
 });
 
 export const allTables = {
+  guests,
   exportJobs,
   files,
   attachments,

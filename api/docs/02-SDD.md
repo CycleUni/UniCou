@@ -179,7 +179,7 @@ flowchart LR
 | Analytics Engine | `LIVE_METRICS` | dataset `unicou_live` | 連線數、作答吞吐、結算與轉存延遲 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
-| Cron | — | `17 * * * *` | 清理：過期 token、匯出檔紀錄、`queue_dedupe` |
+| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe` |
 | Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
 | Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
@@ -266,14 +266,15 @@ flowchart TB
 ```
 routes（薄 controller：zod 驗證、角色守衛、呼叫 service、組回應）
   └─ services（商業邏輯、交易、稽核；不認識 Hono Context）
-       ├─ db（drizzle schema、查詢片段）
+       ├─ db（drizzle schema 與 `createDb()`；所有 D1 查詢都走 drizzle 查詢建構器）
        ├─ live client（封裝對 CourseLive DO 的 RPC）
        └─ lib（無狀態工具）
 durable-objects（CourseLive 等；內部邏輯拆到 policies/ 純函式）
 queues / jobs（非同步消費者與 cron，呼叫 services）
 ```
 
-- routes 不直接寫 SQL；services 不讀 `c.req`。
+- routes 不直接寫 SQL（eslint 禁止 routes import `db`）；services 不讀 `c.req`。
+- D1 存取一律透過 drizzle-orm（承襲 UniBooks）：函式內 `const db = createDb(env.DB)`，不放進 Hono context、不快取；寫法準則見 12.3。
 - DO 內的判定（遲到分類、計分、統計、限流）寫成純函式放 `durable-objects/live/policies/`，可在 Node 環境單測。
 - 所有 zod schema 放 `src/schemas/`，前端的錯誤碼清單由 `scripts/export-error-codes.ts` 匯出。
 
@@ -316,13 +317,14 @@ UniCou/
 │  ├─ lib/
 │  │  ├─ jwt.ts            # HKDF 分型（info 前綴 unicou/v1/）
 │  │  ├─ crypto.ts session.ts http.ts body.ts limits.ts policy.ts
-│  │  ├─ cache.ts edgeCache.ts upload.ts media.ts turnstile.ts sql.ts sql-frag.ts
+│  │  ├─ cache.ts edgeCache.ts upload.ts media.ts turnstile.ts
+│  │  ├─ sql.ts            # drizzle 片段：inList / notInList（json_each）、outer()（承襲）
 │  │  ├─ cursor.ts         # 新增：cursor 編解碼
 │  │  ├─ attend-code.ts    # 改寫自 member-token.ts
 │  │  ├─ geo.ts            # Haversine 距離
 │  │  ├─ csv.ts xlsx.ts    # 匯出，含公式注入防護
 │  │  └─ time.ts ids.ts sentry.ts errors.ts
-│  ├─ db/ schema.ts migrations/
+│  ├─ db/ index.ts schema.ts migrations/   # index.ts：createDb()（drizzle-orm/d1）並 re-export schema
 │  ├─ durable-objects/
 │  │  ├─ live/ CourseLive.ts protocol.ts store.ts alarms.ts policies/
 │  │  │        settle.ts     # 結束判定與狀態機（10.3）
@@ -522,7 +524,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 同；原生 App 以 WebView 元件取得 token（A-09） | 承襲＋改寫 |
 | 16 | readCapped + 驗證 | 串流讀 body，64KB 上限；部分路由手寫驗證 | 同；**全部路由**用 zod（body、query、path、header），issue message 即 i18n key；交卷 body 上限另設 256KB | 改寫 |
 | 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同（不附 request_id；錯誤追蹤交給 Sentry） | 承襲 |
-| 18 | SQL injection | drizzle 參數化、frag、`json_each` 繞 100 參數 | 同 | 承襲 |
+| 18 | SQL injection | drizzle 參數化、frag、`json_each` 繞 100 參數 | 同：所有 D1 查詢走 drizzle 建構器，複雜語句用 `sql` 模板（值一律參數化、表欄位以 schema 物件插值），清單用 `inList` | 承襲 |
 | 19 | 兩段式 R2 上傳 + sniff | token 綁 user/content_type/max_bytes；魔術位元組；`If-None-Match: *` | 同；sniff 擴充 webp、heic（D-15）、pdf、mp3/wav（v2 音檔）；作業檔（任意格式）不 sniff 型別但強制 `Content-Disposition: attachment` | 改寫 |
 | 20 | 私有檔案讀取 | private bucket、`no-store`、`nosniff`、CSP sandbox | 全部檔案私有；下載前檢查課程成員資格；回應加 `nosniff`、`CSP: sandbox`；圖片以短效 `download` token 讓 `<img>` 可直接載入 | 改寫 |
 | 21 | 稽核 | `audit_events`，可進 `db.batch` | 同；記錄課程刪除、名單匯入、成績修改、點名覆寫、匯出、角色變更、停權 | 承襲 |
@@ -809,6 +811,8 @@ erDiagram
 索引：`ix_act_course_folder (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL`；`ix_act_live (course_id, status) WHERE status IN ('open','closing','flushing','flush_failed')`（課程內進行中／結算中）；`ix_act_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）；`ix_act_hard_cap (hard_close_at) WHERE status='open'`（sweeper）；`ix_act_scheduled (scheduled_open_at) WHERE status='scheduled'`（cron）。
 約束：`CHECK (status <> 'closed' OR flushed_at IS NOT NULL)`。
 
+**公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
+
 **activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（v2 T-EXAM-07）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`。
 
 **item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`。快問快答直接產生 A～D 四個選項列（T-QST-07）。
@@ -1054,6 +1058,12 @@ erDiagram
 | POST | `/activities/{aid}/open` | S（body: duration_sec, allow_revise）；`ready`／`scheduled` 首次開放，`closed` 再次開放（10.3.7）；`closing`／`flushing`／`flush_failed` 回 409 `live.errSettling` | 60/min | 已 open 回 200 | T-LIVE-01、T-LIVE-03 |
 | POST | `/activities/{aid}/close` | S；回 `{status, closed_at}`（通常為 `closing`，結算在背景完成） | 60/min | 已在 `closing` 以後回 200 與目前狀態 | T-LIVE-02 |
 | PATCH | `/activities/{aid}/live` | S（body: revealed, show_names, allow_revise, extend_sec, correct?（僅快問快答單／多選：A～D，`[]` 清除正解；開放中或已結束皆可，結算中 409 `live.errSettling`；所有作答依新正解重新判定對錯，已結束時遞增 `stats_rev`）） | 120/min | — | T-LIVE-07、T-LIVE-08、T-LIVE-09、T-QST-07 |
+| PATCH | `/activities/{aid}/public` | S（body: enabled；僅 `question`／`quick`、個人作答、無圖片題；開啟時產生 6 碼公開代碼，關閉時清除；回 `{public_enabled, public_code}`） | 120/min | 已開啟回同一代碼 | 公開作答 |
+| POST | `/public/join` | 免登入（body: code, nickname?（≤ 30）, turnstile_token?, guest_token?；新訪客必須通過 Turnstile，同一活動的 guest_token 可直接重新加入；回 `{activity_id, guest_token, display_name}`；代碼錯誤或未公開 404 `public.errCodeInvalid`） | 每 IP 300／10 分 | — | 公開作答 |
+| GET | `/public/activities/{aid}` | 訪客（`X-Guest-Token`）；回 `{activity, mine, stats, display_name}`，正解與統計僅在公布後；活動已關閉公開 404 `public.errCodeInvalid`、權杖不符 401 `public.errGuestInvalid` | 每訪客 120/min（先驗證訪客再限流；同一 NAT 的整班不共用額度） | — | 公開作答 |
+| POST | `/public/activities/{aid}/ticket` | 訪客（`X-Guest-Token`）；回 `{ticket, expires_in, protocols}`，票證只綁這個活動（`aid`），課程票證不能用、訪客票證也不能連課程頻道 | 每訪客 30/min | — | 公開作答 |
+| GET | `/public/activities/{aid}/ws` | 訪客 WebSocket（票證放在 `Sec-WebSocket-Protocol`）：接到課程的 CourseLive，但只收到這個活動的事件（開放、更新、公布、結束、結算、重設、統計、自己的作答），且資料一律只剩 `{activity_id}`，snapshot 也只有 `{activity_id}`；收到就重讀 `GET /public/activities/{aid}`，不輪詢。不列入線上名單；關閉公開作答時以 4003 關閉 | — | — | 公開作答 |
+| POST | `/public/activities/{aid}/responses` | 訪客（`X-Guest-Token`；body 同作答，但僅選項或文字） | 每訪客 30/min | **必填** `Idempotency-Key` | 公開作答 |
 | POST | `/activities/{aid}/reset` | S（清除紀錄，run_no+1；只能在 `closed`，否則 409 `live.errSettling`／`live.errStillOpen`） | 10/min | — | T-LIVE-13 |
 | POST | `/courses/{cid}/quick` | S（建立並立即開放） | 30/min | `Idempotency-Key` 選填 | T-QST-07 |
 | POST | `/activities/{aid}/responses` | M | 30/min per user | **必填** | S-LIVE-02～08、S-LIVE-10 |
@@ -1073,7 +1083,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，WS 失敗時的輪詢後援） |
+| GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，手動重新整理；WS 斷線時不再輪詢） |
 | POST | `/courses/{cid}/live/ticket` | S / M | 30/min | — | C-SYS-01 |
 | GET | `/courses/{cid}/live/ws` | ticket（`Sec-WebSocket-Protocol`）＋sameOriginGuard | DO 內每連線 20 則/10 秒 | — | C-SYS-01 |
 | POST | `/courses/{cid}/class-sessions/current/end` | S（同時結束本課堂的 `question`／`quick` 活動，10.3.2） | 30/min | 已結束回 200 | 技術需求（課堂歸組） |
@@ -1340,7 +1350,7 @@ open ──觸發──▶ closing ──(effective_end_at + LIVE_SUBMIT_GRACE_M
 1. 取 `phase ∈ {flushing, flush_failed}` 且 `next_retry_at ≤ now` 的單位。
 2. 依 `flush_step` 順序處理：活動為 `submissions` → `responses`（外鍵順序）；點名單為 `records`。
 3. 讀 `lseq > flush_cursor ORDER BY lseq`，切成 chunk：每 chunk ≤ `LIVE_FLUSH_CHUNK_ROWS`（200 列）且序列化後 ≤ `LIVE_FLUSH_CHUNK_BYTES`（256 KB）。
-4. 每個 chunk **一個語句、固定 3 個綁定參數**（`json_each` inList 技巧，承襲；不受 D1 每語句 100 個綁定參數限制，SQL 文字也遠小於 100 KB 上限），以 upsert 冪等寫入：
+4. 每個 chunk **一個語句、固定 3 個綁定參數**（`json_each` inList 技巧，承襲；不受 D1 每語句 100 個綁定參數限制，SQL 文字也遠小於 100 KB 上限），以 upsert 冪等寫入（實作為 drizzle `db.insert(t).select(sql\`…json_each…\`).onConflictDoUpdate({ setWhere })`，產生的語句等同下例）：
    ```sql
    INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, group_id,
                           answer_json, is_correct, submitted_at, rev)
@@ -1486,9 +1496,14 @@ DO 回答時附 `source: "live"` 與 `phase`，方便除錯。
 connect → 送 hello{last_seq}
   ├─ DO：last_seq 在 buffer 範圍內 → 依序補送遺漏事件
   └─ DO：超出範圍或 DO 重啟（buffer 起點 > last_seq） → 送 snapshot
-斷線 → 退避：0.5s、1s、2s、4s… 上限 30s，加 ±30% 抖動；App 回前景、網路恢復時立即重試
-4001 → 先 POST ticket 再連；4003/4010 → 停止並導頁
-連續 3 次失敗 → UI 顯示「即時連線中斷」橫幅，並以 GET /courses/{cid}/live 每 5 秒輪詢後援
+斷線 → 退避：1s、2s、4s… 上限 30s，每次隨機縮短 0～50%（只會更短，部署或 DO 重啟後全部客戶端不會同一秒重撥）
+只在介面活躍時重撥：畫面可見（App 前景／分頁可見）、有網路、10 分鐘內有操作；否則這次重連「欠著」，等使用者回來（可見、恢復網路、視窗取得焦點、閒置後第一次操作）才在 0～3s 內隨機重撥
+連線需穩定 30s 才把失敗次數歸零（開了馬上斷的連線不會每秒重試）
+心跳：每 25s 送 `ping`（DO 以 setWebSocketAutoResponse 回 `pong`），8s 內沒有任何訊框視為斷線；使用者回來時以 5s 期限立即探測一次
+4001 → 在 0～3s 內隨機時間重新 POST ticket 再連（伺服器端連線壽命另扣 0～10 分鐘隨機值，同時連上的整班不會同時到期）；4003/4010 → 停止並導頁
+連續 3 次失敗 → UI 顯示「即時連線中斷，正在重新連線」橫幅（無按鈕）
+連續 8 次失敗，或因不活躍而暫緩 → 停止自動重試，橫幅改為「已暫停自動重新連線」並顯示「立即重連」按鈕（每 2s 最多一次）
+不輪詢：斷線期間不以 REST 後援，重連後以 hello{last_seq} 補送或 snapshot 補齊
 ```
 
 - 收到 seq 不連續（例如 1040 後直接 1043）→ 送 `hello{last_seq:1040}` 要求補送。
@@ -1695,6 +1710,13 @@ stateDiagram-v2
 
 ### 12.3 D1 查詢準則
 
+- **一律用 drizzle-orm**（承襲 UniBooks server）：`createDb(env.DB)` 取得實例，以 `select/insert/update/delete` 建構器查詢；`src/` 內沒有 `env.DB.prepare`。CourseLive DO 對 D1 的存取同樣走 drizzle（先經 `dbOf()` 讓測試能注入 D1 故障）；DO 內部 SQLite（`ctx.storage.sql`）不經 drizzle。
+- `sql` 模板只當片段放在建構器內（聚合、`COALESCE`、`excluded.*`、`EXISTS`、相關子查詢）；相關子查詢引用外層欄位用 `outer()`。整句 `sql` 只用在建構器寫不出的語句（沒有 FROM 的 SELECT，如 `/health` 探測、`readSchoolTable`、`hasLiveUnits`），且不能放進 `db.batch`。
+- 原子性：多句寫入用 `db.batch([...])`（D1 batch，全有全無）；條件式 UPDATE（狀態守衛、`rev` 樂觀鎖）保留原 WHERE，以 `.returning()` 或 `.run()` 的 `meta.changes` 判斷是否命中。
+- `INSERT … SELECT FROM json_each(?)` 以 `db.insert(t).select(sql\`…\`)` 表達（可放進 batch），SELECT 必須依表的欄位順序列出全部欄位，原本靠 DEFAULT 的欄位要明寫；表加欄位時這些語句要一起改。
+- 同一個 select 內兩個欄位的 SQL 文字相同時要 `.as()` 命名（D1 `raw()` 會合併同名欄位，drizzle 依位置對應）。
+- 單句查詢的錯誤會被 drizzle 包成 `DrizzleQueryError`；唯一鍵衝突以 `isUniqueViolation()`（沿 cause 鏈比對）判斷。
+- 使用者大小的清單用 `inList`／`notInList`（單一 JSON 參數），不用 `inArray()`。
 - 複合索引：篩選欄位在前、排序欄位在後（第 8 章已列）。
 - 每請求 D1 往返目標 ≤ 3 次；以 `db.batch` 合併讀取。
 - 批次寫入超過 100 個綁定參數時用 `json_each`（承襲；DO 轉存的每個 chunk 也用此法，10.3.4）。
@@ -2098,7 +2120,7 @@ dio
 | 學生簽到（S-ATT-01/02） | 取得定位中、送出中 | 目前無開放點名 | 未授權定位（引導至設定）、已關閉、碼錯誤、離線 | 顯示「準時／遲到」與伺服器時間；疑似場外提示「已送出，教師將確認」 |
 | 題庫（T-QST-01） | 清單骨架 | 「新增題目」「快問快答」 | 重試 | 依章節分組，顯示狀態徽章 |
 | 出題編輯器（T-QST-02～11） | 載入題目 | — | 欄位驗證、`rev` 衝突（「題目已被其他人修改，重新載入」） | 儲存成功提示；可直接播放 |
-| 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：「選擇題目播放」 | WS 中斷橫幅（顯示後援輪詢）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
+| 即時控制台（T-LIVE-01～10） | 連線中 | 無開放中題目：「選擇題目播放」 | WS 中斷橫幅（重連中；暫停自動重試時才有「立即重連」）、開放失敗 | 倒數、作答人數／名單、圖表、公布正解、抽點 |
 | 投影模式（T-LIVE-09） | 大字「連線中」 | 「等待題目」 | 小型角落提示，不遮擋 | 大字圖表；姓名預設隱藏（D-21） |
 | 學生作答（S-LIVE-01～08） | 題目載入、送出中（按鈕鎖定防連點） | 「目前沒有進行中的題目」 | 已關閉、時間到、已作答不可修改、上傳失敗重試 | 「已作答」狀態；開放修改時可再編輯；公布後顯示正解（S-LIVE-09） |
 | 檢討頁（T-LIVE-11） | 圖表骨架 | 無人作答 | 重試 | 分布圖、作答名單（匿名去識別）、開放式回答牆 |
@@ -2324,7 +2346,7 @@ job build-mobile (tag):
 | R-04 | D1 單庫容量（10 GB）與寫入吞吐；下課整點多門課同時結算造成寫入尖峰 | 中／中 | 作答 JSON 精簡；轉存分 chunk、每回合讓出、封存後隨機抖動（10.9）；DO 端資料 `closed` 後 24 小時清除；audit 保留 365 天；壓測量測其他課程查詢 p95；必要時依學期拆庫 |
 | R-05 | GPS 偽造、代簽 | 高／中 | 只標記不拒絕、人工確認（D-03）；可選動態點名碼（A-04）；記錄 device_id 供事後查核；文件明示 GPS 非唯一依據 |
 | R-06 | 用戶端時鐘偏差、網路延遲造成「明明在時間內卻被拒」 | 中／中 | 伺服器時間為準；1.5 秒寬限；前端以 ts 校正顯示倒數；建議倒數最後 1 分鐘提醒送出（LIVE 規則） |
-| R-07 | 行動裝置背景時 WebSocket 被系統中斷，錯過題目 | 高／中 | 回前景即重連取 snapshot；v1.1 推播題目開放（D-18）；REST 輪詢後援 |
+| R-07 | 行動裝置背景時 WebSocket 被系統中斷，錯過題目 | 高／中 | 回前景即重連取 snapshot；v1.1 推播題目開放（D-18） |
 | R-08 | Flutter Web 首次載入體積大（wasm＋引擎約數 MB），教室 Wi-Fi 擁塞 | 中／中 | 資產帶 hash 長期快取；字型子集化；延遲載入（deferred import）教師端大型畫面；學生端建議使用原生 App |
 | R-09 | 寄信送達率（外部交易信供應商額度、學校信箱過濾）與供應商故障 | 中／高 | A-24 選定供應商並完成 SPF／DKIM／DMARC；轉接器可換供應商；Queue 重試＋DLQ；永久失敗寫 audit；教師端可看「啟用信狀態」並重寄 |
 | R-10 | FCM 是唯一非 Cloudflare 依賴，憑證或配額出問題 | 低／中 | 推播只是輔助，即時資訊以 WS 為主；DLQ 與告警 |
@@ -2404,7 +2426,7 @@ job build-mobile (tag):
 - `peer_targets`、`peer_reviews` 加上 `run_no`，清除紀錄後新舊兩輪不混。組間／組內模式存在 `settings_json.peer_mode`。
 - 評分者一律以個人為單位（`answer_mode=group` 會被拒絕）；組內模式開放時預設所有組可評。
 - 切換報告組別只寫 DO，結算時才寫入 `peer_targets`（與作答相同的寫入策略）；DO 儲存遺失後收養的互評，可評組別會清空。
-- 互評不遞增 `stats_rev`（課程統計不含互評）；課堂結束不關閉互評。新增 WS `peer.reviewed`（評分者本人其他裝置）。
+- 互評不遞增 `stats_rev`（課程統計不含互評）；課堂結束不關閉互評。新增 WS `peer.reviewed`（評分者本人其他裝置）與 `peer.progress`（staff；`{activity_id, run_no, reviewer_count, review_count}`，只有人數、不含分數，與 `stats.update` 共用節流；教師控制台與投影收到才重讀結果，不輪詢）。
 
 ### 22.8 公告與推播（M5-B10）
 
@@ -2420,12 +2442,10 @@ job build-mobile (tag):
 |---|---|
 | 大型課程統計跨 colo | 決定是否改回 12.2 第 6 點（其他 colo 首次讀取同步計算） |
 | `/stats/folders` 分組作答 | 作答率分母仍為學生數，一份組答案只算一筆 |
-| 互評即時人數 | staff 沒有評分推送，App 每 5 秒重讀結果 |
 | 分組資訊推送 | `activity.opened` 不含學生的組別，App 另外讀 my-response／活動 |
 | 匯出單筆查詢 | 沒有 `GET /exports/{eid}`，App 輪詢清單 |
 | 單一作業查詢 | 沒有 `GET /assignments/{hid}`，App 從清單取 |
 | 投影模式 | 題組與考卷只投影第一題 |
-| `one_time_tokens` | 過期列沒有清理排程 |
 | 測試雜訊 | 後端測試輸出有一則來自既有測試的 `CourseLive course mismatch` 未捕捉例外，不影響結果 |
 | 推播實機驗證 | 需 Firebase 專案、`google-services.json`、`GoogleService-Info.plist`、APNs 金鑰與後端 `FCM_SERVICE_ACCOUNT` |
 | staging 項目 | M0-B12、M1-B03 smoke、M3-B07 k6、M4-B09 D 階段切換 |
@@ -2476,7 +2496,7 @@ job build-mobile (tag):
 }
 ```
 
-- 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheetsStmt`、`openActivitiesStmt`、`studentTodoStmt`、`staffTodoStmt`、`latestAcrossStmt`、`unreadAcrossStmt`），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
+- 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheets`、`openActivities`、`studentTodo`、`staffTodo`、`latestAcross`、`unreadAcross`，皆為 drizzle 查詢），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
 - `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0018：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
 - `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
