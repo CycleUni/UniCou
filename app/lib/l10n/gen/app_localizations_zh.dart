@@ -1862,6 +1862,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_live_errNotClosed => '請先結束作答再重設';
 
   @override
+  String get err_live_errNotSchedulable => '題目目前的狀態無法排程或取消排程';
+
+  @override
+  String get err_public_errCodeInvalid => '代碼無效或題目未開放公開作答';
+
+  @override
+  String get err_public_errGuestInvalid => '訪客身分已失效，請重新輸入代碼';
+
+  @override
+  String get err_public_errNotAllowed => '這個題目無法開放公開作答';
+
+  @override
   String get v_activities_validation_duplicateLabel => '正確答案重複了';
 
   @override

@@ -1866,6 +1866,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_live_errNotClosed => 'Close the question before resetting it';
 
   @override
+  String get err_live_errNotSchedulable => 'This question can\'t be scheduled or unscheduled in its current state';
+
+  @override
+  String get err_public_errCodeInvalid => 'The code is invalid or the question isn\'t open to the public';
+
+  @override
+  String get err_public_errGuestInvalid => 'Your guest session has expired. Enter the code again';
+
+  @override
+  String get err_public_errNotAllowed => 'This question can\'t be opened to the public';
+
+  @override
   String get v_activities_validation_duplicateLabel => 'The correct answer is listed twice';
 
   @override

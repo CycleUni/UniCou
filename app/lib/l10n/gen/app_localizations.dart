@@ -3620,6 +3620,30 @@ abstract class AppLocalizations {
   /// **'請先結束作答再重設'**
   String get err_live_errNotClosed;
 
+  /// No description provided for @err_live_errNotSchedulable.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目目前的狀態無法排程或取消排程'**
+  String get err_live_errNotSchedulable;
+
+  /// No description provided for @err_public_errCodeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'代碼無效或題目未開放公開作答'**
+  String get err_public_errCodeInvalid;
+
+  /// No description provided for @err_public_errGuestInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'訪客身分已失效，請重新輸入代碼'**
+  String get err_public_errGuestInvalid;
+
+  /// No description provided for @err_public_errNotAllowed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個題目無法開放公開作答'**
+  String get err_public_errNotAllowed;
+
   /// No description provided for @v_activities_validation_duplicateLabel.
   ///
   /// In zh, this message translates to:
