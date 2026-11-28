@@ -4,10 +4,10 @@
 #   /admin/   Astro admin console (admin/)
 #   _headers  App rules for /*; Admin rules for /admin/* replace them (detach, then set)
 #
-#   scripts/build-site.sh <app env>    # app env = a file in app/env/: local, production
+#   scripts/build-site.sh local|production    # config: api/wrangler.jsonc vars (+ api/.dev.vars for local)
 set -euo pipefail
 
-ENV="${1:?usage: scripts/build-site.sh <app env (app/env/<env>.json)>}"
+ENV="${1:?usage: scripts/build-site.sh local|production}"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
 OUT="$ROOT/build/site"
 

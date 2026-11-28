@@ -2,7 +2,7 @@
 //
 // Runs against a real local API (`npm run dev` in the backend, after `node scripts/seed-local.mjs`):
 //
-//   flutter test integration_test/v11_flows_test.dart -d flutter-tester --dart-define-from-file=env/local.json
+//   flutter test integration_test/v11_flows_test.dart -d flutter-tester --dart-define-from-file=build/dart-defines.json  (after: dart run tool/defines.dart)
 //
 // It drives the App's own client stack (ApiClient, LiveController / LiveSocket over a real WebSocket,
 // ActivitiesRepository, ExamRepository, PeerRepository, GroupsRepository) on the Dart VM with the `native`

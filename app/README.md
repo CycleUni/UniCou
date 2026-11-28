@@ -34,7 +34,7 @@ flutter analyze && flutter test
 
 | 命令 | 用途 |
 |---|---|
-| `flutter run -d chrome --dart-define-from-file=env/local.json` | 本機開發（API 在 `http://localhost:8787`） |
+| `dart run tool/defines.dart && flutter run -d chrome --dart-define-from-file=build/dart-defines.json` | 本機開發（API 在 `http://localhost:8787`）。設定來自 `api/wrangler.jsonc` 的 vars 加上 `api/.dev.vars`，見下方 |
 | `tool/build_web.sh --mode root --env production` | Web 建置（`<base href="/">`，一律同源 `API_BASE=""`）；部署時由 `scripts/build-site.sh <env>` 呼叫 |
 | `cd ../api && npm start` | 建置整站（App＋管理後台）並以同一個 Worker 在 `http://localhost:8787` 提供（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
@@ -43,6 +43,10 @@ flutter analyze && flutter test
 
 本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test（密碼預設 `unicou-local-dev`，僅限本機開發；登入頁的 Cloudflare 驗證元件在本機是測試金鑰，會自動通過），`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
 
-`env/*.json` 的 `TODO_ACCOUNT`（workers.dev 帳號子網域；有網域後改成網域）、`TODO_TURNSTILE_SITE_KEY` 是佔位值，正式部署前要換成真實值。`API_BASE` 只給原生 App 用；Web 建置一律同源。
+**建置設定（同 UniBooks）**：沒有 App 自己的設定檔。`dart run tool/defines.dart` 從 `api/wrangler.jsonc` 的 vars 讀公開值（本機再疊上 `api/.dev.vars`），寫成 `build/dart-defines.json`：
+- `API_BASE`：Web 建置一律空字串（同源，Worker 自己提供 App）；原生 App 用 `SITE_ORIGIN`（手機沒有頁面 origin，必須知道伺服器網址）。正式的 `SITE_ORIGIN` 還沒填，原生正式建置會直接報錯提醒。
+- `TURNSTILE_SITE_KEY`：與 Worker 同一個值。
 
-用瀏覽器直接跑開發版（`flutter run -d web-server --web-port 8080 --dart-define-from-file=env/local.json`）時請固定使用 8080：本機 API 的 `APP_ORIGINS` 只允許 `http://localhost:8080`，其他 port 會因 CORS 顯示「離線」。
+原生正式版：`dart run tool/defines.dart --production && flutter build appbundle --dart-define-from-file=build/dart-defines.json`（iOS 用 `flutter build ipa`）。
+
+用瀏覽器直接跑開發版（`flutter run -d web-server --web-port 8080 --dart-define-from-file=build/dart-defines.json`，先跑 `dart run tool/defines.dart`）時請固定使用 8080：本機 API 的 `APP_ORIGINS` 只允許 `http://localhost:8080`，其他 port 會因 CORS 顯示「離線」。

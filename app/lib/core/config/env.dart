@@ -1,5 +1,6 @@
 /// Build-time configuration (SDD §4.3, §16.1), injected with
-/// `--dart-define-from-file=env/<env>.json`.
+/// `--dart-define-from-file=build/dart-defines.json`, which `tool/defines.dart`
+/// writes from api/wrangler.jsonc vars (+ api/.dev.vars locally).
 ///
 /// `API_BASE` is the API *origin* only (no path). An empty string means
 /// same-origin: every Web build (tool/build_web.sh forces it, the Worker serves

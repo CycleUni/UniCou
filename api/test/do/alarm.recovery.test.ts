@@ -48,6 +48,9 @@ describe('alarm recovery', () => {
     await runInDurableObject(lc.stub, (instance) => {
       delete (instance as unknown as Partial<Patchable>).pushDueStats; // back to the prototype method
     });
+    // The fault fires after the unit work, so the sheet may already have settled during the failing runs and
+    // no further alarm be due soon; run one successful alarm directly so the failure count resets.
+    await runInDurableObject(lc.stub, (instance) => instance.alarm());
     await drainAlarms(lc.stub);
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 2 });
     expect(await failures(lc.stub)).toBe('');

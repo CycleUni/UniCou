@@ -1,6 +1,8 @@
 # Copy to .dev.vars for `wrangler dev` (npm run dev does it for you on first run). Never commit .dev.vars.
 # wrangler.jsonc's top-level vars are production values; these override them locally.
 ENVIRONMENT=development
+# Public origin of the local site (native app builds against `wrangler dev`; app/tool/defines.dart reads it).
+SITE_ORIGIN=http://localhost:8787
 # Hot-reload dev servers on other ports: flutter run (8080) and astro dev (4321). `npm start` (one port) needs none.
 APP_ORIGINS=http://localhost:8080,http://localhost:4321
 SMOKE_ENABLED=1

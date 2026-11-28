@@ -72,7 +72,7 @@ npm run dev                      # http://localhost:8787/api/v1/health
 | `teacher@unicou.test` | 教師（屬於「示範大學」）             | 開課（App 端）；課程節次表跟著所屬學校                         |
 | `student@unicou.test` | 學生                                 | 加課、作答（App 端）                                           |
 
-這些帳號只存在本機 D1，正式環境沒有。若登入失敗，先確認前端連的是這個專案啟動的 API 埠（`8787` 被占用時 `wrangler dev` 會換埠；管理後台看 `admin/.env` 的 `PUBLIC_API_BASE`，App 看 `app/env/local.json`），並確認 `APP_ORIGINS` 含該前端的 origin（管理後台 `http://localhost:4321`）。
+這些帳號只存在本機 D1，正式環境沒有。若登入失敗，先確認前端連的是這個專案啟動的 API 埠（`8787` 被占用時 `wrangler dev` 會換埠；管理後台看 `admin/.env` 的 `PUBLIC_API_BASE`，App 看 `api/.dev.vars` 的 `SITE_ORIGIN`（`app/tool/defines.dart` 讀取）），並確認 `APP_ORIGINS` 含該前端的 origin（管理後台 `http://localhost:4321`）。
 
 | 命令                                                | 用途                                                                      |
 | --------------------------------------------------- | ------------------------------------------------------------------------- |

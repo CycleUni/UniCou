@@ -223,11 +223,11 @@ flowchart LR
 - Worker 自身 origin＝請求 URL 的 origin（Cloudflare 只把綁定此 Worker 的主機名送進來：workers.dev 與 Custom Domain）。非 https 的請求在 development／test 以外一律不視為合法 origin，寫入類請求回 403。本機 `wrangler dev` 以 `dev.host` 保留 `localhost:8787`，否則它會把請求改寫成第一個 route 的主機。
 - 信件連結：排入 `UNICOU_EMAIL_QUEUE` 時記下觸發請求的 origin，consumer 用它組連結（寄信一律由請求觸發）。
 
-**Flutter App 建置參數**（`--dart-define-from-file=app/env/<env>.json`，不是 Worker var）
+**Flutter App 建置參數**（`app/tool/defines.dart` 從 `api/wrangler.jsonc` 的 vars 產生 `build/dart-defines.json`，本機疊上 `api/.dev.vars`；同 UniBooks 的 `set-env.js`）
 
 | 名稱 | 說明 |
 |---|---|
-| `API_BASE` | API 的 origin，**不含** `/api`。Web 建置一律為空字串＝同源（`tool/build_web.sh` 強制，因同一個 Worker 同時在 workers.dev 與正式網域服務）；原生 App 用檔案裡的完整 origin。用戶端一律在後面加 `/api/v1` |
+| `API_BASE` | API 的 origin，**不含** `/api`。Web 建置一律為空字串＝同源（同一個 Worker 同時在 workers.dev 與正式網域服務）；原生 App 用 `wrangler.jsonc` 的 `SITE_ORIGIN`（空著時原生建置拒絕執行）。用戶端一律在後面加 `/api/v1` |
 | `BASE_HREF` | `/`（根模式；route 模式的 `/<prefix>/` 保留但未使用） |
 | `TURNSTILE_SITE_KEY` | 也可由 `/api/v1/config` 取得，建置期注入只為首屏 |
 
@@ -1953,7 +1953,7 @@ sequenceDiagram
 
 - 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器）。桌面原生（macOS/Windows）不在範圍。
 - Web 建置成整站 Worker 的 Static Assets（4.2）：`scripts/build-site.sh <env>` 呼叫 `tool/build_web.sh --mode root --env <env>`，再與管理後台合併到 `build/site`。
-- 環境以 `--dart-define-from-file=env/<env>.json` 注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
+- 環境以 `--dart-define-from-file=build/dart-defines.json`（`tool/defines.dart` 由 `api/wrangler.jsonc` 產生）注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
 
 **兩種掛載模式**（`tool/build_web.sh --mode root|route --prefix /app --env <env>`）
 
@@ -1968,7 +1968,7 @@ sequenceDiagram
 
 **為何選「資產放在前綴路徑下」而不是「Worker 剝掉前綴」**：Workers Route 不改寫路徑，`<domain>/app/main.dart.js` 進到 App Worker 時路徑仍是 `/app/main.dart.js`。把資產實際放在 `build/site/app/` 讓 Static Assets 直接命中，**不需要任何 Worker 程式**（不設 `run_worker_first`，靜態檔請求不計 Worker 呼叫、沒有自寫路徑處理的錯誤面），`_headers` 也照常生效。剝前綴需要 `run_worker_first: true` 與自寫 `fetch` 轉送 `env.ASSETS.fetch`，每個靜態檔都要跑 Worker，換來的只是少一份 `index.html` 複本，不划算。
 - 驗證：`smoke/route-mode.spec.ts`（D 階段）與 M0-F07 的完成條件檢查深層連結 `/app/courses/x` 回傳的 HTML 含 `<base href="/app/">`、`/app/main.dart.js` 回 200。
-- 建置命令：`flutter build web --wasm --no-web-resources-cdn --base-href <base> --dart-define-from-file=env/<env>.json`；`tool/build_web.sh` 依模式搬移產物、產生 `_headers`。
+- 建置命令：`flutter build web --wasm --no-web-resources-cdn --base-href <base> --dart-define-from-file=build/dart-defines.json`；`tool/build_web.sh` 依模式搬移產物、產生 `_headers`。
 - Web 與 API 同一個 Worker，一起部署與回滾（18）。
 
 ### 16.2 狀態管理：Riverpod（A-17，已定）
@@ -2198,9 +2198,9 @@ bundle： npm run build:site（Flutter Web + Astro）→ wrangler deploy --dry-r
 npm run deploy:first   # 第一次：build:site → wrangler deploy（依名稱建立 D1／KV／R2／Queue）→ migrate:remote
 npm run deploy         # 之後：build:site → migrate:remote（先 migrate，migration 必須向後相容）→ wrangler deploy
 
-build:site     = scripts/build-site.sh production（app/env/production.json 建置 Flutter Web，API_BASE 強制為空；Astro 以 /api/v1）
+build:site     = scripts/build-site.sh production（Flutter Web 讀 wrangler.jsonc vars，API_BASE 為空；Astro 以 /api/v1）
 migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
-原生 App：flutter build appbundle / ipa → 內測軌道（A-19）；API_BASE 用 app/env/production.json 的完整 origin
+原生 App：dart run tool/defines.dart --production → flutter build appbundle / ipa → 內測軌道（A-19）；API_BASE＝SITE_ORIGIN
 ```
 
 - Worker secrets（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）以 `wrangler secret put` 預先設定。

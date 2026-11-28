@@ -31,8 +31,14 @@
     "html_handling": "auto-trailing-slash",
     "run_worker_first": ["/api/*"],
   },
+  // Non-secret configuration (production values; .dev.vars overrides locally). The Flutter build reads the
+  // public ones from here too (app/tool/defines.dart), like UniBooks' client/scripts/set-env.js.
   "vars": {
     "ENVIRONMENT": "production",
+    // The site's public origin. Only native app builds use it (their API base, since a phone app has no page
+    // origin); the Worker itself takes its origin from each request. Fill in once known:
+    // https://unicou.<account>.workers.dev now, the Custom Domain later. Empty: native builds refuse to start.
+    "SITE_ORIGIN": "",
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",

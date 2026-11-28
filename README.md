@@ -58,7 +58,7 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
 ## Cloudflare 設定（`api/wrangler.jsonc`）
 
 - **一份設定**：就是正式環境（Worker `unicou`）。本機 `wrangler dev` 用同一份，再以 `api/.dev.vars` 覆寫 vars（從 `.dev.vars.example` 自動複製）。
-- **不寫死網址**：App、管理後台與 API 同一個 origin，Worker 從請求本身取得 origin（Origin 檢查、信件連結都是）。網域只由 `routes`（Custom Domain）決定：目前沒有網域，所以是空的，站在 `unicou.<帳號子網域>.workers.dev`；買了網域後在 `routes` 加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可。原生 App 例外：`app/env/production.json` 的 `API_BASE` 只給原生建置用，Web 建置一律同源。
+- **不寫死網址**：App、管理後台與 API 同一個 origin，Worker 從請求本身取得 origin（Origin 檢查、信件連結都是）。網域只由 `routes`（Custom Domain）決定：目前沒有網域，所以是空的，站在 `unicou.<帳號子網域>.workers.dev`；買了網域後在 `routes` 加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可。原生 App 例外：手機沒有頁面 origin，所以 `wrangler.jsonc` 有一個 `SITE_ORIGIN` var 只給原生建置用（目前空著，知道網址後填上）。Flutter 的公開設定（`SITE_ORIGIN`、`TURNSTILE_SITE_KEY`）都由 `app/tool/defines.dart` 從 `wrangler.jsonc` 讀取，同 UniBooks 的 `set-env.js`；`APP_ORIGINS` 是瀏覽器跨 origin 白名單，原生 App 用不到。
 - **命名**：binding 一律 `UNICOU_*`（`env.UNICOU_DB`、`env.UNICOU_R2_FILES`…），資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同帳號的 UniBooks 分開。
 - **資源依名稱自動建立**：設定裡沒有 D1／KV ID，`npm run deploy:first` 時建立。
 - **還要填的值**：`TURNSTILE_SITE_KEY`、`EMAIL_FROM`（目前是 `TODO_`）。Worker secrets 以 `npx wrangler secret put <NAME>` 設定：`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`。

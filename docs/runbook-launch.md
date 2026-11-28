@@ -5,7 +5,7 @@
 ## 1. 佔位值與資源（A-08）
 
 - [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY`、`EMAIL_FROM` 換掉 `TODO_`；有網域時在 `routes` 加 Custom Domain
-- [ ] `app/env/production.json`：`API_BASE`（原生 App 用）換掉 `TODO_ACCOUNT`
+- [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
 
