@@ -368,7 +368,7 @@
       "vars": {
         "ENVIRONMENT": "staging",
         "API_ORIGIN": "https://staging.unicou.example",
-        "APP_URL": "https://staging.unicou.example/app",
+        "APP_URL": "https://staging.unicou.example",
         "APP_ORIGINS": "",
         "WEB_AUTH_MODE": "cookie",
         "SMOKE_ENABLED": "1",
@@ -718,7 +718,7 @@
       "vars": {
         "ENVIRONMENT": "production",
         "API_ORIGIN": "https://unicou.example",
-        "APP_URL": "https://unicou.example/app",
+        "APP_URL": "https://unicou.example",
         "APP_ORIGINS": "",
         "WEB_AUTH_MODE": "cookie",
         "SMOKE_ENABLED": "0",

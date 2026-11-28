@@ -5,9 +5,11 @@ UniCou 的 monorepo：後端 API、Flutter App、管理後台與設計文件放�
 | 目錄 | 內容 | 技術 | 部署 |
 | --- | --- | --- | --- |
 | [`api/`](api) | 後端 API Worker `unicou-api` | Hono on Cloudflare Workers（D1、KV、R2、Durable Objects…） | `<domain>/api/*` |
-| [`app/`](app) | 前端 App（iOS、Android、Web），Web 為 App Worker `unicou-app` | Flutter | `<domain>/app/*` |
+| [`app/`](app) | 前端 App（iOS、Android、Web），Web 為 App Worker `unicou-app` | Flutter | `<domain>/*`（根目錄） |
 | [`admin/`](admin) | 管理後台 Admin Worker `unicou-admin` | Astro 靜態站 | `<domain>/admin/*` |
 | [`docs/`](docs) | 功能清單、SDD、開發計劃、管理後台設計、上線 runbook | Markdown | — |
+
+三個 Worker 掛在同一網域（D 階段）：Cloudflare 以最具體的 route 優先，所以 `/api/*`、`/admin/*` 交給各自的 Worker，其餘路徑都由 App 的 `<domain>/*` 處理。App 與 Admin 都是只有 Static Assets 的 Worker（不跑程式、不計 Worker 請求費）。
 
 各目錄仍是獨立專案：有自己的 `package.json`／`pubspec.yaml`、`wrangler.jsonc` 與 README，指令都在該目錄下執行。
 

@@ -11,7 +11,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 - 兩個 Worker 各自部署。API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`。
 - 上線前（W 階段）：API 在 `unicou-api.<acct>.workers.dev/api/*`，App 在 `unicou-app.<acct>.workers.dev/`；兩者跨 origin、同 site，API 以 `APP_ORIGINS` 白名單開 CORS，Web 仍用 HttpOnly Cookie（same-site 假設在 M0 以 smoke test 驗證，不成立時改用記憶體 Bearer 後備）。
-- 上線後（D 階段）：以 Workers Route 掛在同一網域，`<domain>/api/*` 給 API、`<domain>/app/*` 給 App；同源、CORS 關閉。原生 App 在兩個階段都用 Bearer token。
+- 上線後（D 階段）：以 Workers Route 掛在同一網域，`<domain>/api/*` 給 API、`<domain>/admin/*` 給管理後台、其餘 `<domain>/*` 給 App；同源、CORS 關閉。原生 App 在兩個階段都用 Bearer token。
 - 每門課一個 Durable Object，以 hibernation WebSocket 推送題目、統計與點名狀態。作答與簽到在開放期間只存 DO，結束後分批轉存 D1 並驗證筆數；成績統計以 Cache API 版本鍵快取。
 - 安全與最佳化設計承襲 UniBooks 後端，並補上 secureHeaders、Idempotency-Key、cursor 分頁、ESLint 與全面 zod 驗證。
 

@@ -36,7 +36,7 @@ flutter analyze && flutter test
 |---|---|
 | `flutter run -d chrome --dart-define-from-file=env/local.json` | 本機開發（API 在 `http://localhost:8787`） |
 | `tool/build_web.sh --mode root --env staging` | W 階段建置（`<base href="/">`） |
-| `tool/build_web.sh --mode route --prefix /app --env staging-domain` | D 階段建置（資產在 `/app/`） |
+| `tool/build_web.sh --mode root --env staging-domain` | D 階段建置（App 掛在網域根 `<domain>/*`；`--mode route --prefix <p>` 仍可用於掛在子路徑） |
 | `npx wrangler dev --port 8080` | 以 App Worker 在本機提供 `build/site`（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
 | `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |

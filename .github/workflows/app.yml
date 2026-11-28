@@ -3,7 +3,8 @@
 #   goldens          macOS: golden images (rendered on macOS)
 #   deploy-staging   main, when repo var DEPLOY_ENABLED == 'true'
 #   deploy-production tags app-v*, GitHub environment "production" (manual approval)
-# DEPLOY_PHASE (repo var, shared with api): 'workersdev' → root mode, 'domain' → route mode.
+# DEPLOY_PHASE (repo var, shared with api): 'workersdev' → *.workers.dev, 'domain' → <domain>/* route.
+# Both phases build in root mode (<base href="/">): the App owns the domain root; /api and /admin are other Workers.
 # Monorepo: runs when app/ changes, or when api/error-codes.json changes (translations must keep up).
 name: app
 
@@ -54,7 +55,7 @@ jobs:
         run: dart run tool/check_error_codes.dart --codes ../api/error-codes.json
       - run: npm ci
       - run: tool/build_web.sh --mode root --env staging && npx wrangler deploy --dry-run --env staging
-      - run: tool/build_web.sh --mode route --prefix /app --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
+      - run: tool/build_web.sh --mode root --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
 
   goldens:
     runs-on: macos-latest
@@ -96,7 +97,7 @@ jobs:
       - name: build and deploy
         run: |
           if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
-            tool/build_web.sh --mode route --prefix /app --env staging-domain
+            tool/build_web.sh --mode root --env staging-domain
             npx wrangler deploy --env staging-domain
           else
             tool/build_web.sh --mode root --env staging
@@ -104,9 +105,13 @@ jobs:
           fi
       - name: smoke (base href + deep link)
         run: |
-          base="/"; [ "${{ vars.DEPLOY_PHASE }}" = "domain" ] && base="/app/"
-          curl -fsS "$APP_URL/" | grep -q "<base href=\"$base\">"
-          curl -fsS "$APP_URL/courses/x" | grep -q "<base href=\"$base\">"
+          curl -fsS "$APP_URL/" | grep -q '<base href="/">'
+          curl -fsS "$APP_URL/courses/x" | grep -q '<base href="/">'
+          # D phase: the App's <domain>/* route must not shadow the API and Admin Workers.
+          if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
+            ! curl -fsS "$APP_URL/api/v1/health" | grep -q '<base href'
+            ! curl -fsS "$APP_URL/admin/login/" | grep -q '<base href="/">'
+          fi
 
   deploy-production:
     if: startsWith(github.ref, 'refs/tags/app-v')
@@ -136,11 +141,16 @@ jobs:
       - name: build and deploy
         run: |
           if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
-            tool/build_web.sh --mode route --prefix /app --env production-domain
+            tool/build_web.sh --mode root --env production-domain
             npx wrangler deploy --env production-domain
           else
             tool/build_web.sh --mode root --env production
             npx wrangler deploy --env production
           fi
       - name: smoke
-        run: curl -fsS "$APP_URL/" | grep -q '<base href='
+        run: |
+          curl -fsS "$APP_URL/" | grep -q '<base href="/">'
+          if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
+            ! curl -fsS "$APP_URL/api/v1/health" | grep -q '<base href'
+            ! curl -fsS "$APP_URL/admin/login/" | grep -q '<base href="/">'
+          fi

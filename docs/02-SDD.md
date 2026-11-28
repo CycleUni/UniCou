@@ -109,7 +109,7 @@ flowchart LR
   N -- HTTPS Bearer --> EDGE
   W -- WSS /api --> EDGE
   N -- WSS /api --> EDGE
-  EDGE -- "/app/* 或 App 主機" --> AppW
+  EDGE -- "其餘路徑 /* 或 App 主機" --> AppW
   EDGE -- "/api/*" --> Worker
   API --> D1 & KV & CA & R2F & R2E & Q & AE & RL & DO2
   API -- RPC（寫入、開放中讀取） --> DO1
@@ -140,16 +140,16 @@ flowchart LR
 
 ### 4.1 環境與部署階段（A-05、A-08）
 
-兩個 Worker 獨立部署：**API Worker** `unicou-api`（`api/`）與 **App Worker** `unicou-app`（`app/`）。API 在任何階段都只在 `/api/*`；App 可掛在根目錄或路由前綴（預設 `/app`）。
+兩個 Worker 獨立部署：**API Worker** `unicou-api`（`api/`）與 **App Worker** `unicou-app`（`app/`）。API 在任何階段都只在 `/api/*`；App 掛在網域根目錄（根模式，A-21）；管理後台 Admin Worker 在 `/admin`（docs/04-admin.md）。建置仍支援路由前綴（route 模式），目前未使用。
 
 | 環境 | W 階段（上線前，`*.workers.dev`） | D 階段（上線後，正式網域，A-08） | D1／R2／KV |
 |---|---|---|---|
 | local | API `http://localhost:8787/api/*`；App `http://localhost:8080/`（根模式）。同 site（localhost 不分 port）、跨 origin，等同 W 階段 | — | Miniflare 本機模擬 |
-| staging | API `https://unicou-api-staging.<acct>.workers.dev/api/*`；App `https://unicou-app-staging.<acct>.workers.dev/`（根模式） | `https://staging.<domain>/api/*`（API）＋`https://staging.<domain>/app/*`（App，route 模式） | 獨立一套（名稱加 `-staging`） |
-| production | API `https://unicou-api.<acct>.workers.dev/api/*`；App `https://unicou-app.<acct>.workers.dev/`（根模式） | `https://<domain>/api/*`＋`https://<domain>/app/*` | 正式 |
+| staging | API `https://unicou-api-staging.<acct>.workers.dev/api/*`；App `https://unicou-app-staging.<acct>.workers.dev/`（根模式） | `https://staging.<domain>/api/*`（API）＋`https://staging.<domain>/*`（App，根模式） | 獨立一套（名稱加 `-staging`） |
+| production | API `https://unicou-api.<acct>.workers.dev/api/*`；App `https://unicou-app.<acct>.workers.dev/`（根模式） | `https://<domain>/api/*`＋`https://<domain>/*`（App） | 正式 |
 
 - **W 階段**：App 與 API 不同 origin。`workers.dev` 預期列在 Public Suffix List，因此 `unicou-app.<acct>.workers.dev` 與 `unicou-api.<acct>.workers.dev` 同屬 site `<acct>.workers.dev`（same-site、cross-origin）。API 以 `APP_ORIGINS` 白名單開 CORS（含 credentials），認證仍用 HttpOnly Cookie（見 6.8）。此假設須在 M0 以可執行 smoke test 驗證；不成立時改用 6.8 的 Bearer 後備模式。
-- **D 階段**：兩個 Worker 以 Workers Route 掛在同一網域：API Worker `"<domain>/api/*"`；App Worker `"<domain>/app"`、`"<domain>/app/*"`；網域根 `/` 以 zone 的 Redirect Rule 302 到 `/app/`（不經任何 Worker）；若 App 改用根模式，App Worker 掛 `"<domain>/*"`，API 的 `/api/*` 是更具體的 route 而優先。同源，`APP_ORIGINS` 為空，CORS 完全關閉。
+- **D 階段**：兩個 Worker 以 Workers Route 掛在同一網域：API Worker `"<domain>/api/*"`；App Worker `"<domain>/*"`（根模式，A-21）；Admin Worker `"<domain>/admin"`、`"<domain>/admin/*"`。Cloudflare 以最具體的 route 優先，所以 `/api/*`、`/admin/*` 不會被 App 的 `/*` 吃掉；App 不可改用 Custom Domain（Custom Domain 優先於該主機所有 route，會蓋掉 `/api` 與 `/admin`）。不需要根路徑 Redirect Rule；若 App 改用根模式，App Worker 掛 `"<domain>/*"`，API 的 `/api/*` 是更具體的 route 而優先。同源，`APP_ORIGINS` 為空，CORS 完全關閉。
 - **切換（W → D）**：API Worker 在過渡期同時保留 `workers_dev: true`，讓已發佈的原生 App（API base URL 指向 workers.dev）在 `min_app_version` 強制更新前仍可用；過渡期 `APP_ORIGINS` 保留舊 App origin。Cookie 為 host-only，Web 使用者在新網域需重新登入一次（R-21）。過渡期長度見 A-22。
 
 ### 4.2 Binding 清單
@@ -191,8 +191,8 @@ flowchart LR
 
 | 類別 | 設定 | 用途 |
 |---|---|---|
-| Static Assets | `assets.directory: "./build/site"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`（`/app` 自動轉到 `/app/`）；不設 `run_worker_first`（靜態檔不經 Worker 計費） | Flutter Web build；`_headers`（CSP 與安全標頭）由建置腳本依環境產生（16.1） |
-| Routes | W 階段：`workers_dev: true`；D 階段：`"<domain>/app"`、`"<domain>/app/*"`（route 模式）或 `"<domain>/*"`（根模式） | 見 4.4 |
+| Static Assets | `assets.directory: "./build/site"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`；不設 `run_worker_first`（靜態檔不經 Worker 計費） | Flutter Web build；`_headers`（CSP 與安全標頭）由建置腳本依環境產生（16.1） |
+| Routes | W 階段：`workers_dev: true`；D 階段：`"<domain>/*"`（根模式，A-21） | 見 4.4 |
 
 ### 4.3 Vars 與 Secrets
 
@@ -202,7 +202,7 @@ flowchart LR
 |---|---|---|
 | `ENVIRONMENT` | var | `development` / `test` / `staging` / `production` |
 | `API_ORIGIN` | var | API Worker 自己的公開 origin（W：`https://unicou-api.<acct>.workers.dev`；D：`https://<domain>`）。sameOriginGuard 的同源比對、WS upgrade 的 Origin 檢查用 |
-| `APP_URL` | var | Flutter App 的完整基底 URL（含前綴），用於信件連結。W：`https://unicou-app.<acct>.workers.dev`；D：`https://<domain>/app` |
+| `APP_URL` | var | Flutter App 的完整基底 URL（含前綴），用於信件連結。W：`https://unicou-app.<acct>.workers.dev`；D：`https://<domain>` |
 | `APP_ORIGINS` | var | 逗號分隔的**跨 origin** App 白名單（只允許完整 `https://host[:port]`，不接受萬用字元與 `*`）。W 階段為 App Worker origin；D 階段為空字串＝CORS 完全關閉（6.8） |
 | `WEB_AUTH_MODE` | var | `cookie`（預設）或 `bearer`（只在 same-site 假設不成立時啟用的後備模式，6.8）；D 階段一律 `cookie` |
 | `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在 staging；production 強制關閉，啟動時檢查） |
@@ -226,7 +226,7 @@ flowchart LR
 | 名稱 | 說明 |
 |---|---|
 | `API_BASE` | API 的 origin，**不含** `/api`。空字串＝同源（D 階段）；W 階段為 `https://unicou-api.<acct>.workers.dev`。用戶端一律在後面加 `/api/v1` |
-| `BASE_HREF` | `/`（根模式）或 `/app/`（route 模式，前綴可設定，預設 `/app`） |
+| `BASE_HREF` | `/`（根模式，W／D 兩階段都是；route 模式的 `/<prefix>/` 保留但未使用） |
 | `TURNSTILE_SITE_KEY` | 也可由 `/api/v1/config` 取得，建置期注入只為首屏 |
 
 ### 4.4 部署拓撲
@@ -248,7 +248,7 @@ flowchart TB
 | env | 階段 | `name`（明確指定） | 主要差異 |
 |---|---|---|---|
 | `staging` | W | `unicou-api-staging` / `unicou-app-staging` | `workers_dev: true`；API vars：`API_ORIGIN`、`APP_URL`＝workers.dev 主機，`APP_ORIGINS`＝App 主機；App：`BASE_HREF=/`、`API_BASE`＝API 主機 |
-| `staging-domain` | D | 同上（**同一個 Worker script**，DO namespace 與資料不變） | `routes` 掛 `staging.<domain>`；`APP_ORIGINS=""`；App：`BASE_HREF=/app/`、`API_BASE=""` |
+| `staging-domain` | D | 同上（**同一個 Worker script**，DO namespace 與資料不變） | `routes` 掛 `staging.<domain>`；`APP_ORIGINS=""`；App：`BASE_HREF=/`、`API_BASE=""` |
 | `production` | W | `unicou-api` / `unicou-app` | 同 staging 的 W 設定 |
 | `production-domain` | D | 同上 | 同 staging-domain，網域為 `<domain>` |
 
@@ -470,7 +470,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 | 階段／用戶端 | App 與 API 關係 | 認證 | CORS | sameOriginGuard 接受 | WS Origin |
 |---|---|---|---|---|---|
-| D 階段 Web（route 模式） | 同源 `https://<domain>` | HttpOnly Cookie（6.4） | 關閉（`APP_ORIGINS=""`，預檢 404） | `Sec-Fetch-Site ∈ {same-origin, none}`，Origin＝`API_ORIGIN` | 必須＝`API_ORIGIN` |
+| D 階段 Web（同網域） | 同源 `https://<domain>` | HttpOnly Cookie（6.4） | 關閉（`APP_ORIGINS=""`，預檢 404） | `Sec-Fetch-Site ∈ {same-origin, none}`，Origin＝`API_ORIGIN` | 必須＝`API_ORIGIN` |
 | W 階段 Web（預設，`WEB_AUTH_MODE=cookie`） | cross-origin、same-site（`<acct>.workers.dev`，待 M0 驗證） | HttpOnly Cookie（屬性不變，設在 API 主機） | 開：只對 `APP_ORIGINS`，`Allow-Credentials: true` | `same-site` 且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS` |
 | W 階段 Web（後備，`WEB_AUTH_MODE=bearer`） | cross-site（若 PSL 假設不成立） | Bearer，access／refresh 只在記憶體 | 開：只對 `APP_ORIGINS`，**不**帶 `Allow-Credentials` | `cross-site` 只在 Bearer 認證且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS`（靠 ticket） |
 | local | `localhost:8080` → `localhost:8787`，same-site | 同 W 階段 cookie 模式（Chrome／Firefox 允許 localhost 的 Secure cookie） | 開：`APP_ORIGINS=http://localhost:8080` | 同 W 階段 | 同 W 階段 |
@@ -566,7 +566,7 @@ Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval
 | D | 省略（`'self'` 已涵蓋） | `wss://<domain>` |
 
 - `img-src` 需含 API origin：私有檔案以 `GET /api/v1/files/{fid}?t=` 載入（13.3）。
-- `base-uri 'self'`：route 模式依賴 `<base href="/app/">`（`'none'` 會讓 base 標籤失效）。
+- `base-uri 'self'`：App 依賴 `<base href>`（`'none'` 會讓 base 標籤失效）。
 - 同一份 `_headers` 另設 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: geolocation=(self), camera=(self)`（定位與相機由 App 文件使用，標頭必須在 App 主機）。API Worker 的 JSON 回應另加 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`。
 
 > `style-src 'unsafe-inline'` 為 Flutter 引擎注入樣式所需。
@@ -1753,7 +1753,7 @@ stateDiagram-v2
 | `TURNSTILE_TIMEOUT` | 5 秒 | UniBooks |
 | **部署與跨 origin（6.8）** | | |
 | `APP_ORIGINS` | W 階段：App Worker origin（精確比對，不接受 `*`）；D 階段：空＝CORS 關閉 | 建議（環境變數，非常數） |
-| `APP_BASE_PATH` | route 模式前綴 `/app`（可設定）；根模式 `/` | 建議 |
+| `APP_BASE_PATH` | `/`（根模式，A-21）；route 模式才會是前綴 | 建議 |
 | `CORS_MAX_AGE` | 600 秒（預檢快取） | 建議 |
 | `WEB_AUTH_MODE` | `cookie`；`bearer` 只在 same-site 驗證失敗時用於 W 階段 | 建議（A-20） |
 | **限流** | | |
@@ -1967,7 +1967,7 @@ sequenceDiagram
 
 | | 根模式 | route 模式（前綴預設 `/app`，可設定） |
 |---|---|---|
-| 使用時機 | W 階段（`unicou-app.<acct>.workers.dev/`）、local | D 階段（`<domain>/app/*`） |
+| 使用時機 | W 階段（`unicou-app.<acct>.workers.dev/`）、D 階段（`<domain>/*`，A-21）、local | 目前未使用（App 掛在子路徑時才需要） |
 | `flutter build web` | `--base-href /` | `--base-href /app/`（前綴＋結尾斜線） |
 | 資產目錄 `build/site/` | `index.html`、`main.dart.js`…直接在根 | 全部放在 `build/site/app/`；另把同一份 `index.html` 複製到 `build/site/index.html` |
 | SPA fallback | `not_found_handling: single-page-application` 對未命中的導覽請求回 `/index.html` | 同一設定回 `/index.html`（即複製的那份，內含 `<base href="/app/">`，因此後續資產請求都走 `/app/...` 並命中） |
@@ -2235,7 +2235,7 @@ job check:
   flutter test
   dart run tool/check_error_codes.dart --codes <後端 error-codes.json>
   tool/build_web.sh --mode root  --env staging && npx wrangler deploy --dry-run --env staging
-  tool/build_web.sh --mode route --prefix /app --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
+  tool/build_web.sh --mode root --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
 
 job deploy-app-staging (main, needs check):
   MODE = DEPLOY_PHASE == domain ? route : root
@@ -2312,12 +2312,12 @@ job build-mobile (tag):
 | A-01 | 認證通道 | 已定 | Web HttpOnly Cookie＋sameOriginGuard（W 階段加 CORS 白名單）；原生 Bearer＋secure storage | 6.1、6.2、6.8 |
 | A-02 | DO 切分粒度 | **已決定** | 每門課一個 CourseLive DO，「一堂課」為 DO 內的 class_session | 10.1 |
 | A-03 | DO 寫入策略 | **已決定** | 開放期間作答與簽到只存 DO SQLite（回應前已耐久，無週期性批次）；結束後 `closing → flushing → closed`，分批冪等轉存 D1、驗證筆數與 rev 總和才標 `closed`；`flush_failed` 退避重試；cron sweeper 補推 | 10.3、11.1、11.2 |
-| A-05 | Web 部署 | **已決定** | Flutter Web 是 `app/` 自行部署的獨立 App Worker（只有 Static Assets）；支援根模式與 route 模式（前綴預設 `/app`，資產放在前綴路徑下）；API Worker 不含 Static Assets | 4.2、4.4、16.1、18.2 |
+| A-05 | Web 部署 | **已決定** | Flutter Web 是 `app/` 自行部署的獨立 App Worker（只有 Static Assets）；W、D 兩階段都用根模式（D 階段掛 `<domain>/*`，A-21）；route 模式保留；API Worker 不含 Static Assets | 4.2、4.4、16.1、18.2 |
 | A-06 | 寄信服務 | **已決定** | 外部交易信 API 經 `EMAIL_QUEUE` 呼叫（承襲 UniBooks 模式）；預設範例 Mailjet；secret `EMAIL_API_KEY`／`EMAIL_API_SECRET`；無寄信 binding | 14.1；供應商最終選擇見 A-24 |
 | A-07 | 教師帳號開通 | **已決定（改）** | 自行註冊時勾選「我是教師」→ 直接 `role=teacher`，不需 admin 核准（已移除 `teacher_status` 與後台教師審核）；學生帳號可在設定中以 `POST /me/become-teacher` 自行轉為教師。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可） | T-AUTH-01 |
-| A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、App `/app/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
+| A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、Admin `/admin/*`、App 其餘 `/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
 | A-20 | W 階段 Web 認證模式 | **P0（M0 驗證）** | `WEB_AUTH_MODE=cookie`，依賴 `workers.dev` 在 PSL 的 same-site 假設；M0-B12 smoke 失敗則改 `bearer` 後備（記憶體 token、重新整理需重新登入） | 6.8.3、6.8.4、R-18 |
-| A-21 | App 掛載前綴 | P2 | route 模式、前綴 `/app`；可改根模式（App 掛 `<domain>/*`） | 16.1；改前綴只需改建置參數與 route |
+| A-21 | App 掛載位置 | **已決定** | 根模式：App 掛 `<domain>/*`（網域根），API `/api/*`、Admin `/admin/*` 以較具體的 route 優先 | 16.1；改回前綴只需改建置參數與 route |
 | A-22 | W → D 過渡期 | P1 | 30 天：API 保留 `workers_dev: true`，`APP_ORIGINS` 暫留舊 App origin；期滿移除並提高 `min_app_version` | 4.1、R-21 |
 | A-23 | 不限時活動的閒置上限與課堂結束規則 | P1 | `LIVE_IDLE_CLOSE`：最後一次作答或教師操作後 12 小時自動結束；課堂結束只關閉 `question`／`quick`；課堂開始滿 12 小時自動結束 | 10.3.2 |
 | A-24 | 交易信供應商 | P0（M1 前） | Mailjet（與 UniBooks 相同，轉接器可替換） | 需確認寄件網域 SPF／DKIM／DMARC 與校園信箱送達率（R-09） |

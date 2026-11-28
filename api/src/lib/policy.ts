@@ -45,7 +45,7 @@ export const POLICY = {
   TURNSTILE_TIMEOUT: 5 * SECOND,
 
   // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
-  APP_BASE_PATH: '/app',
+  APP_BASE_PATH: '/',
   CORS_MAX_AGE_SECONDS: 600,
 
   // ── 限流 ───────────────────────────────────────────────
