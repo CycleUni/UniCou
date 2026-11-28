@@ -30,7 +30,7 @@ npx wrangler secret put SECRET_KEY --env production
 
 - [ ] D1：確認 Time Travel 可用，演練 `npx wrangler d1 time-travel restore DB --env staging --timestamp <ISO>` 到 staging
 - [ ] API Worker：部署一版後 `npx wrangler rollback --env staging`，確認 `/api/v1/health` 的 `version` 回到前一版
-- [ ] App Worker：同上，在 `UniCou-App` 演練
+- [ ] App Worker：同上，在 `app/` 演練
 - [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
 
 ## 5. 部署後驗證

@@ -1,7 +1,7 @@
 # UniCou 管理後台設計（Admin）
 
 > 版本：v0.2（草案）｜日期：2026-11-25
-> 範圍：新增 `UniCou-Admin`（Astro 靜態站）與 `UniCou` 後端的 admin 擴充。
+> 範圍：新增 `admin/`（Astro 靜態站）與 `api/` 後端的 admin 擴充。
 > 依據：SDD §6（認證）、§9.2（平台管理）、§22.10（節次表）、§22.11（封存課程）。
 > v0.2 加入多校：新增 `schools`，節次表分「平台預設」與「各校」兩層（§4.3）。
 > 本文件改變 SDD 的一個前提：SDD §1 原本「admin 只負責平台維運、不是學校行政後台」。
@@ -122,13 +122,13 @@
 
 全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。
 
-## 5. 前端（UniCou-Admin）
+## 5. 前端（admin/）
 
 - **Astro 5 靜態輸出**，TypeScript；不引入 UI 框架。每頁一支 `src/scripts/*.ts`，共用 `lib/api.ts`、`lib/auth.ts`、`lib/ui.ts`。
 - **登入**：`POST /auth/login`（`client: "web"`，cookie 模式，`credentials: "include"`）。Turnstile site key 取自 `GET /config`。
 - **Session**：access 過期（`auth.errTokenExpired`）→ 自動 `POST /auth/refresh` 一次後重試；refresh 失敗導向登入。需要近期登入（`auth.errRecentSignInRequired`）→ 導向登入並帶 `?reauth=1`。
 - **守衛**：每頁載入先 `GET /me`，角色不是 admin／school_admin 就登出並顯示無權限；導覽依角色渲染。
-- **錯誤**：以後端 `error-codes.json` 的代碼對應中文訊息（前端 `lib/errors.ts` 維護對照表）。
+- **錯誤**：以後端 `error-codes.json` 的代碼對應中文訊息（`admin/src/lib/errors.ts` 維護對照表）。
 - **安全**：不使用 `innerHTML` 插入任何伺服器資料（一律 `textContent`）；CSP 以 `_headers` 限制 script／connect 來源；無 localStorage 存憑證。
 - **設計**：淺色／深色跟隨系統，CSS 變數；表格、篩選列、對話框、Toast 皆自製。
 

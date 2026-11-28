@@ -1,5 +1,5 @@
 // UniCou Admin Worker (unicou-admin): Static Assets only — no script, no bindings, no secrets (docs/04-admin.md §5.1).
-// Same layout as UniCou-App/wrangler.jsonc. "-domain" envs deploy to the SAME Worker as their W-phase env.
+// Same layout as app/wrangler.jsonc. "-domain" envs deploy to the SAME Worker as their W-phase env.
 // TODO(A-08): replace "acct" and "unicou.example".
 {
   "$schema": "node_modules/wrangler/config-schema.json",

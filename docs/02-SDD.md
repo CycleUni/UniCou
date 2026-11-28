@@ -13,7 +13,7 @@
 
 ### 1.1 目的
 
-定義 UniCou 的系統架構、資料模型、API、即時互動、安全、前端架構、測試與部署方式，作為後端 repo `UniCou`（Hono on Cloudflare Workers）與前端 repo `UniCou-App`（Flutter）的共同實作依據。
+定義 UniCou 的系統架構、資料模型、API、即時互動、安全、前端架構、測試與部署方式，作為後端 `api/`（Hono on Cloudflare Workers）與前端 `app/`（Flutter）的共同實作依據。
 
 ### 1.2 範圍
 
@@ -57,7 +57,7 @@
 | 結算（settle） | live 單位從結束觸發到資料完整轉存 D1 的過程：`closing → flushing → closed`（見 10.3、11.1）。 |
 | 轉存（flush） | 結算中由 DO 把 SQLite storage 內的作答／簽到分批 upsert 到 D1。開放期間不轉存。 |
 | API Worker | `unicou-api`：Hono 後端，只服務 `/api/*`。 |
-| App Worker | `unicou-app`：只有 Static Assets 的 Flutter Web Worker，由 `UniCou-App` repo 部署。 |
+| App Worker | `unicou-app`：只有 Static Assets 的 Flutter Web Worker，由 `app/` 部署。 |
 | W 階段／D 階段 | W：上線前，兩個 Worker 各在 `<name>.<acct>.workers.dev`；D：上線後，以 Workers Route 掛在正式網域（A-08）。 |
 | live ticket | 換取 WebSocket 連線用的短效 JWT（`token_type=ws`）。 |
 | 動態點名碼 | 以時間窗 HMAC 產生、投影顯示的 6 位數字碼（A-04，技術需求）。 |
@@ -79,7 +79,7 @@ flowchart LR
   subgraph CF[Cloudflare]
     direction TB
     EDGE[Edge：WAF 規則 / Turnstile / Workers Routes]
-    subgraph AppW[App Worker：unicou-app（UniCou-App repo）]
+    subgraph AppW[App Worker：unicou-app（app/）]
       SA[Static Assets only<br/>Flutter Web build、_headers CSP、SPA fallback]
     end
     subgraph Worker[API Worker：unicou-api（Hono，只服務 /api/*）]
@@ -140,7 +140,7 @@ flowchart LR
 
 ### 4.1 環境與部署階段（A-05、A-08）
 
-兩個 Worker 獨立部署：**API Worker** `unicou-api`（本 repo `UniCou`）與 **App Worker** `unicou-app`（repo `UniCou-App`）。API 在任何階段都只在 `/api/*`；App 可掛在根目錄或路由前綴（預設 `/app`）。
+兩個 Worker 獨立部署：**API Worker** `unicou-api`（`api/`）與 **App Worker** `unicou-app`（`app/`）。API 在任何階段都只在 `/api/*`；App 可掛在根目錄或路由前綴（預設 `/app`）。
 
 | 環境 | W 階段（上線前，`*.workers.dev`） | D 階段（上線後，正式網域，A-08） | D1／R2／KV |
 |---|---|---|---|
@@ -187,7 +187,7 @@ flowchart LR
 > namespace_id 是本帳號內自選的標籤，不得與 UniBooks（1001～1009）重複，因此改用 2001 起。
 > 寄信沒有對應 binding：由 Queue consumer 以 `fetch` 呼叫外部交易信 API（14.1），只需 4.3 的 secret。
 
-**App Worker `unicou-app`**（`UniCou-App/wrangler.jsonc`，無 `main`，只有 Static Assets）
+**App Worker `unicou-app`**（`app/wrangler.jsonc`，無 `main`，只有 Static Assets）
 
 | 類別 | 設定 | 用途 |
 |---|---|---|
@@ -234,7 +234,7 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph GH[GitHub]
-    A[UniCou-App repo] -- CI：flutter build web（依模式 base-href）--> AD[deploy-app job]
+    A[app/] -- CI：flutter build web（依模式 base-href）--> AD[deploy-app job]
     B[UniCou repo] -- CI：lint/typecheck/test --> DEP[deploy-api job]
   end
   DEP -- 1. wrangler d1 migrations apply --remote --> D1[(D1)]
@@ -1955,12 +1955,12 @@ sequenceDiagram
 
 ---
 
-## 16. Flutter 前端架構（UniCou-App）
+## 16. Flutter 前端架構（app/）
 
 ### 16.1 平台、建置與 App Worker 部署（A-05）
 
 - 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器）。桌面原生（macOS/Windows）不在範圍。
-- Web 由 `UniCou-App` repo 自己部署成獨立的 **App Worker**（只有 Static Assets，4.2），不放進 API Worker。
+- Web 由 `app/` 自己部署成獨立的 **App Worker**（只有 Static Assets，4.2），不放進 API Worker。
 - 環境以 `--dart-define-from-file=env/<env>.json` 注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
 
 **兩種掛載模式**（`tool/build_web.sh --mode root|route --prefix /app --env <env>`）
@@ -1996,7 +1996,7 @@ sequenceDiagram
 ### 16.3 目錄結構
 
 ```
-UniCou-App/
+app/
 ├─ lib/
 │  ├─ main.dart  app.dart
 │  ├─ core/
@@ -2224,7 +2224,7 @@ job deploy-production (tag v*, needs check, environment: production 需人工核
 - 每個 env 的 vars 寫在 `wrangler.jsonc`（`API_ORIGIN`、`APP_URL`、`APP_ORIGINS`、`WEB_AUTH_MODE`、`SMOKE_ENABLED`）；`production*` 的 `SMOKE_ENABLED` 必為 `0`，CI 以 `node scripts/check-wrangler-envs.mjs` 檢查（白名單不得含 `*`、D 階段 `APP_ORIGINS` 除過渡期外為空）。
 - 回滾：`wrangler rollback --env <env>` 回上一版 API Worker；D1 migration 不回滾（因向後相容）。
 
-### 18.2 前端（UniCou-App → App Worker `unicou-app`）
+### 18.2 前端（app/ → App Worker `unicou-app`）
 
 ```
 job check:
@@ -2251,7 +2251,7 @@ job build-mobile (tag):
 ```
 
 - App Worker 無 secret、無 binding（只有 assets），部署只需 `CLOUDFLARE_API_TOKEN`。
-- 前端錯誤碼檢查需要後端產物：後端 CI 把 `error-codes.json` 發布為 release asset，前端以固定版本下載。
+- 前端錯誤碼檢查需要後端產物：monorepo 內前端 CI 直接讀 `api/error-codes.json`，後端改錯誤碼的同一個 PR 就會檢查前端翻譯。
 - 版本相容：App 與 API 各自部署，不再由後端釘選 Web build；後端 `/config` 的 `min_app_version` 管原生 App；API 只做相容新增，破壞性變更走 `/api/v2`。Web 新版需要新 API 時，先部署 API 再部署 App。
 - 回滾：`wrangler rollback --env <env>` 回上一版 App Worker，與 API 互不影響。
 
@@ -2312,7 +2312,7 @@ job build-mobile (tag):
 | A-01 | 認證通道 | 已定 | Web HttpOnly Cookie＋sameOriginGuard（W 階段加 CORS 白名單）；原生 Bearer＋secure storage | 6.1、6.2、6.8 |
 | A-02 | DO 切分粒度 | **已決定** | 每門課一個 CourseLive DO，「一堂課」為 DO 內的 class_session | 10.1 |
 | A-03 | DO 寫入策略 | **已決定** | 開放期間作答與簽到只存 DO SQLite（回應前已耐久，無週期性批次）；結束後 `closing → flushing → closed`，分批冪等轉存 D1、驗證筆數與 rev 總和才標 `closed`；`flush_failed` 退避重試；cron sweeper 補推 | 10.3、11.1、11.2 |
-| A-05 | Web 部署 | **已決定** | Flutter Web 是 `UniCou-App` repo 自行部署的獨立 App Worker（只有 Static Assets）；支援根模式與 route 模式（前綴預設 `/app`，資產放在前綴路徑下）；API Worker 不含 Static Assets | 4.2、4.4、16.1、18.2 |
+| A-05 | Web 部署 | **已決定** | Flutter Web 是 `app/` 自行部署的獨立 App Worker（只有 Static Assets）；支援根模式與 route 模式（前綴預設 `/app`，資產放在前綴路徑下）；API Worker 不含 Static Assets | 4.2、4.4、16.1、18.2 |
 | A-06 | 寄信服務 | **已決定** | 外部交易信 API 經 `EMAIL_QUEUE` 呼叫（承襲 UniBooks 模式）；預設範例 Mailjet；secret `EMAIL_API_KEY`／`EMAIL_API_SECRET`；無寄信 binding | 14.1；供應商最終選擇見 A-24 |
 | A-07 | 教師帳號開通 | **已決定（改）** | 自行註冊時勾選「我是教師」→ 直接 `role=teacher`，不需 admin 核准（已移除 `teacher_status` 與後台教師審核）；學生帳號可在設定中以 `POST /me/become-teacher` 自行轉為教師。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可） | T-AUTH-01 |
 | A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、App `/app/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
@@ -2370,7 +2370,7 @@ job build-mobile (tag):
 
 ### 22.1 完成狀態
 
-| 里程碑 | 後端（UniCou） | 前端（UniCou-App） |
+| 里程碑 | 後端（api/） | 前端（app/） |
 |---|---|---|
 | M0～M2 | 完成（M0-B12、M1-B03 的 staging smoke 待部署後執行） | 完成 |
 | M3 | 完成（M3-B07 k6 腳本已在 `loadtest/`，待對 staging 執行） | 完成 |

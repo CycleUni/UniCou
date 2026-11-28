@@ -1,4 +1,4 @@
-/** Backend error code → 中文訊息 (codes: ../UniCou/error-codes.json). Unknown codes fall back to the code itself. */
+/** Backend error code → 中文訊息 (codes: api/error-codes.json). Unknown codes fall back to the code itself. */
 const MESSAGES: Record<string, string> = {
   'admin.errForbiddenTarget': '校方帳號不能修改管理員帳號，也不能授予管理員身分。',
   'admin.errSelfModify': '不能修改自己的帳號。',

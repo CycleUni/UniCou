@@ -3,7 +3,7 @@
   "version": "0.0.0",
   "private": true,
   "type": "module",
-  "description": "UniCou admin console (Astro static site served at /admin). See ../UniCou/docs/04-admin.md.",
+  "description": "UniCou admin console (Astro static site served at /admin). See ../docs/04-admin.md.",
   "scripts": {
     "dev": "astro dev --port 4321",
     "build": "astro build && cp edge/_headers dist/_headers",

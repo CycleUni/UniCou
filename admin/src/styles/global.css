@@ -1,5 +1,5 @@
 /*
- * "Handout" design language, mirrored from UniCou-App (lib/core/theme/tokens.dart, app_colors.dart, typography.dart):
+ * "Handout" design language, mirrored from app/ (app/lib/core/theme/tokens.dart, app_colors.dart, typography.dart):
  * warm paper ground, ink text, structure drawn with 1px lines (no shadows, gradients or pills), one blue-ink accent,
  * brick red only for "needs attention / in progress". Serif (Noto Serif TC Bold) headings over a sans body.
  */
