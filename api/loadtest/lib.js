@@ -3,7 +3,9 @@ import http from 'k6/http';
 import { check, fail } from 'k6';
 
 export const BASE = `${__ENV.BASE_URL}/api/v1`;
-// Staging uses Cloudflare's always-pass Turnstile test keys; any token string is accepted.
+// Logins need Turnstile. For the pre-launch run, temporarily set Cloudflare's always-pass test secret
+// (`npx wrangler secret put TURNSTILE_SECRET` → 1x0000000000000000000000000000000AA), then any token string is
+// accepted; put the real secret back afterwards. Locally .dev.vars already uses the test secret.
 const TURNSTILE = __ENV.TURNSTILE_TOKEN || 'XXXX.DUMMY.TOKEN.XXXX';
 
 export function uuid() {

@@ -36,7 +36,7 @@ npx wrangler secret put SECRET_KEY
 
 - [ ] `curl -fsS $API_URL/api/v1/health` 回 `status: ok`
 - [ ] M1-B03：`npx playwright test smoke/auth-refresh.spec.ts`
-- [ ] M3-B07：本機 `node loadtest/seed.mjs`，再跑 `loadtest/login-300.js`（單一 IP、不可關限流）、`answer-300.js`、`checkin-300.js`、`settle-burst.js`，記錄 p95／p99 與 `settle_ms`
+- [ ] M3-B07（上線前、還沒有真實使用者時）：`node loadtest/seed.mjs --remote`，暫時把 `TURNSTILE_SECRET` 換成測試 secret（見 `loadtest/lib.js`），再跑 `loadtest/login-300.js`（單一 IP、不可關限流）、`answer-300.js`、`checkin-300.js`、`settle-burst.js`，記錄 p95／p99 與 `settle_ms`；結束後 `node loadtest/seed.mjs --remote --cleanup` 並換回正式 `TURNSTILE_SECRET`
 
 ## 備註
 

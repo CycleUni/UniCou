@@ -1,11 +1,16 @@
 #!/usr/bin/env node
 /**
- * Seeds the local D1 of `wrangler dev` with load-test accounts and writes loadtest/seed.json for the k6 scripts.
+ * Seeds load-test accounts (k6-*@loadtest.invalid) and writes loadtest/seed.json for the k6 scripts.
  * Accounts are inserted directly (pre-activated, known password) because activation e-mails cannot be
- * clicked by a load generator. There is only one deployed environment (production), so this never
- * touches a remote database.
+ * clicked by a load generator.
  *
- *   node loadtest/seed.mjs [--students 300] [--burst 20]
+ * Numbers only mean something against the real Worker, and there is one deployed environment (production),
+ * so the intended run is once before launch, while production has no real users:
+ *   node loadtest/seed.mjs --remote [--students 300] [--burst 20]   # refuses once real users exist
+ *   (logins need Turnstile: see loadtest/lib.js for the temporary test secret)
+ *   k6 run loadtest/answer-300.js --env BASE_URL=https://<site> --env SEED=./seed.json
+ *   node loadtest/seed.mjs --remote --cleanup                       # soft-deletes the k6 courses and accounts
+ * Without --remote it targets the local D1 of `wrangler dev` (handy for trying the scripts).
  */
 import { execFileSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
@@ -15,6 +20,38 @@ const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : dflt;
 };
+const remote = process.argv.includes('--remote');
+const where = remote ? ['--remote'] : ['--local'];
+const LOADTEST = "'%@loadtest.invalid'";
+const d1 = (args, opts = {}) => execFileSync('npx', ['wrangler', 'd1', 'execute', 'UNICOU_DB', ...where, ...args], opts);
+
+if (process.argv.includes('--cleanup')) {
+  const now = Date.now();
+  d1(
+    [
+      '--command',
+      [
+        `UPDATE courses SET deleted_at = ${now}, join_code_enabled = 0, updated_at = ${now} WHERE deleted_at IS NULL AND owner_id IN (SELECT id FROM users WHERE email LIKE ${LOADTEST});`,
+        `UPDATE users SET deleted_at = ${now}, is_active = 0, updated_at = ${now} WHERE deleted_at IS NULL AND email LIKE ${LOADTEST};`,
+      ].join(' '),
+    ],
+    { stdio: 'inherit' },
+  );
+  console.log(`soft-deleted load-test courses and accounts in ${remote ? 'remote' : 'local'} D1`);
+  process.exit(0);
+}
+
+if (remote) {
+  // Seeding is for before launch only: refuse once anyone but admins and earlier k6 accounts exists.
+  const out = d1([
+    '--json',
+    '--command',
+    `SELECT COUNT(*) AS n FROM users WHERE deleted_at IS NULL AND role <> 'admin' AND email NOT LIKE ${LOADTEST}`,
+  ]);
+  const n = JSON.parse(String(out))[0]?.results?.[0]?.n;
+  if (n !== 0) throw new Error(`refusing to seed: production has ${n ?? 'an unknown number of'} real users`);
+}
+
 const nStudents = Number(arg('students', '300'));
 const nBurst = Number(arg('burst', '20'));
 const password = `k6-${randomBytes(6).toString('hex')}`;
@@ -31,7 +68,7 @@ const user = (role) => {
   const id = randomUUID();
   const email = `k6-${id.slice(0, 8)}@loadtest.invalid`;
   sql.push(
-    `INSERT INTO users (id, email, password_hash, password_params, display_name, role, teacher_status, activated_at, email_verified_at, created_at, updated_at) VALUES (${q(id)}, ${q(email)}, ${q(hash)}, ${q(params)}, 'k6', ${q(role)}, ${q(role === 'teacher' ? 'approved' : 'none')}, ${t}, ${t}, ${t}, ${t});`,
+    `INSERT INTO users (id, email, password_hash, password_params, display_name, role, activated_at, email_verified_at, created_at, updated_at) VALUES (${q(id)}, ${q(email)}, ${q(hash)}, ${q(params)}, 'k6', ${q(role)}, ${t}, ${t}, ${t}, ${t});`,
   );
   return { id, email, password };
 };
@@ -62,9 +99,7 @@ const burst = Array.from({ length: nBurst }, () => {
 
 const file = new URL('./seed.sql', import.meta.url).pathname;
 writeFileSync(file, sql.join('\n'));
-execFileSync('npx', ['wrangler', 'd1', 'execute', 'UNICOU_DB', '--local', '--file', file], {
-  stdio: 'inherit',
-});
+d1(['--file', file], { stdio: 'inherit' });
 const strip = (u) => ({ email: u.email, password: u.password });
 writeFileSync(
   new URL('./seed.json', import.meta.url),
@@ -79,4 +114,6 @@ writeFileSync(
     2,
   ),
 );
-console.log(`seeded ${1 + nBurst} courses, ${nStudents * (1 + nBurst)} students into local D1; wrote loadtest/seed.json`);
+console.log(
+  `seeded ${1 + nBurst} courses, ${nStudents * (1 + nBurst)} students into ${remote ? 'remote' : 'local'} D1; wrote loadtest/seed.json`,
+);

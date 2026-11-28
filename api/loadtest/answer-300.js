@@ -1,5 +1,5 @@
 // 300 students answer one single-choice question within a 10 s window (SDD §10.9, §17.4).
-//   k6 run loadtest/answer-300.js --env BASE_URL=http://localhost:8787 --env SEED=./seed.json
+//   k6 run loadtest/answer-300.js --env BASE_URL=https://<site> --env SEED=./seed.json
 // Pass criteria: submit p95 < 400 ms, p99 < 1 s, zero errors (429 included), response_count = 300,
 // countdown end → settled (D1 closed) < 5 s.
 import { check, sleep } from 'k6';

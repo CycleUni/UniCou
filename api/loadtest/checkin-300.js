@@ -1,5 +1,5 @@
 // 300 students check in within 30 s (SDD §17.4).
-//   k6 run loadtest/checkin-300.js --env BASE_URL=http://localhost:8787 --env SEED=./seed.json
+//   k6 run loadtest/checkin-300.js --env BASE_URL=https://<site> --env SEED=./seed.json
 import { check, sleep } from 'k6';
 import { SharedArray } from 'k6/data';
 import { Trend } from 'k6/metrics';
