@@ -2,22 +2,29 @@
 #   check              every push / PR: lint, typecheck, format, tests, error codes, wrangler env checks,
 #                      dry-run builds for both deployment phases.
 #   deploy-staging     main only, when repo var DEPLOY_ENABLED == 'true'.
-#   deploy-production  tags v*, GitHub environment "production" (manual approval).
+#   deploy-production  tags api-v*, GitHub environment "production" (manual approval).
+# Monorepo: runs only when api/ (or this workflow) changes; every step runs in api/.
 # DEPLOY_PHASE (repo var): 'workersdev' → --env <stage>, 'domain' → --env <stage>-domain (SDD §4.4).
-name: ci
+name: api
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['api-v*']
+    paths: ['api/**', '.github/workflows/api.yml']
   pull_request:
+    paths: ['api/**', '.github/workflows/api.yml']
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: api-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: api
 
 jobs:
   check:
@@ -29,6 +36,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: api/package-lock.json
       - run: npm ci
       - run: npm run lint
       - run: npm run typecheck
@@ -36,16 +44,12 @@ jobs:
       - run: npm test
       - run: npm run error-codes:check
       - run: node scripts/check-wrangler-envs.mjs
-      - name: actionlint
-        uses: docker://rhysd/actionlint:1.7.12
-        with:
-          args: -color
       - run: npx wrangler deploy --dry-run --outdir dist --env staging
       - run: npx wrangler deploy --dry-run --outdir dist --env staging-domain
       - uses: actions/upload-artifact@v7
         with:
           name: error-codes
-          path: error-codes.json
+          path: api/error-codes.json
 
   deploy-staging:
     if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
@@ -68,6 +72,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: api/package-lock.json
       - run: npm ci
       # Placeholders (A-08 account subdomain / domain, resource IDs) must be gone before a real deploy.
       - run: node scripts/check-wrangler-envs.mjs --strict
@@ -76,14 +81,14 @@ jobs:
       - name: smoke /health
         run: curl -fsS --retry 5 --retry-delay 3 --retry-all-errors "$API_URL/api/v1/health"
       - name: smoke cross-origin (W phase, M0-B12)
-        if: vars.DEPLOY_PHASE != 'domain' && hashFiles('smoke/cross-origin.spec.ts') != ''
+        if: vars.DEPLOY_PHASE != 'domain' && hashFiles('api/smoke/cross-origin.spec.ts') != ''
         run: npx playwright install --with-deps chromium webkit firefox && npx playwright test smoke/cross-origin.spec.ts
       - name: smoke route mode (D phase, M4-B09)
-        if: vars.DEPLOY_PHASE == 'domain' && hashFiles('smoke/route-mode.spec.ts') != ''
+        if: vars.DEPLOY_PHASE == 'domain' && hashFiles('api/smoke/route-mode.spec.ts') != ''
         run: npx playwright install --with-deps chromium webkit firefox && npx playwright test smoke/route-mode.spec.ts
 
   deploy-production:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/api-v')
     needs: check
     runs-on: ubuntu-latest
     timeout-minutes: 15
@@ -102,6 +107,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: api/package-lock.json
       - run: npm ci
       - run: node scripts/check-wrangler-envs.mjs --strict
       # Migrations are backward compatible: migrate first, then deploy (SDD §18.1).

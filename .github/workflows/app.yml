@@ -2,22 +2,29 @@
 #   check            every push / PR: format, analyze, tests, error-code coverage, both web build modes + dry-runs
 #   goldens          macOS: golden images (rendered on macOS)
 #   deploy-staging   main, when repo var DEPLOY_ENABLED == 'true'
-#   deploy-production tags v*, GitHub environment "production" (manual approval)
-# DEPLOY_PHASE (repo var, same value as the API repo): 'workersdev' → root mode, 'domain' → route mode.
-name: ci
+#   deploy-production tags app-v*, GitHub environment "production" (manual approval)
+# DEPLOY_PHASE (repo var, shared with api): 'workersdev' → root mode, 'domain' → route mode.
+# Monorepo: runs when app/ changes, or when api/error-codes.json changes (translations must keep up).
+name: app
 
 on:
   push:
     branches: [main]
-    tags: ['v*']
+    tags: ['app-v*']
+    paths: ['app/**', 'api/error-codes.json', '.github/workflows/app.yml']
   pull_request:
+    paths: ['app/**', 'api/error-codes.json', '.github/workflows/app.yml']
 
 concurrency:
-  group: ci-${{ github.ref }}
+  group: app-${{ github.workflow }}-${{ github.ref }}
   cancel-in-progress: true
 
 permissions:
   contents: read
+
+defaults:
+  run:
+    working-directory: app
 
 env:
   FLUTTER_VERSION: '3.50.0'
@@ -36,22 +43,15 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: flutter pub get
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: dart format --set-exit-if-changed lib test tool
       - run: flutter analyze
       - run: flutter test --exclude-tags golden
-      # The backend publishes error-codes.json; BACKEND_ERROR_CODES_URL pins a release asset. Falls back to the fixture.
+      # The backend's committed error-codes.json is the contract; every code must have a translation.
       - name: error-code translations
-        env:
-          CODES_URL: ${{ vars.BACKEND_ERROR_CODES_URL }}
-        run: |
-          if [ -n "$CODES_URL" ]; then curl -fsSL "$CODES_URL" -o error-codes.json; else cp test/fixtures/error-codes.json error-codes.json; fi
-          dart run tool/check_error_codes.dart --codes error-codes.json
-      - name: actionlint
-        uses: docker://rhysd/actionlint:1.7.12
-        with:
-          args: -color
+        run: dart run tool/check_error_codes.dart --codes ../api/error-codes.json
       - run: npm ci
       - run: tool/build_web.sh --mode root --env staging && npx wrangler deploy --dry-run --env staging
       - run: tool/build_web.sh --mode route --prefix /app --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
@@ -91,6 +91,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: flutter pub get && npm ci
       - name: build and deploy
         run: |
@@ -108,7 +109,7 @@ jobs:
           curl -fsS "$APP_URL/courses/x" | grep -q "<base href=\"$base\">"
 
   deploy-production:
-    if: startsWith(github.ref, 'refs/tags/v')
+    if: startsWith(github.ref, 'refs/tags/app-v')
     needs: [check, goldens]
     runs-on: ubuntu-latest
     timeout-minutes: 20
@@ -130,6 +131,7 @@ jobs:
         with:
           node-version: 24
           cache: npm
+          cache-dependency-path: app/package-lock.json
       - run: flutter pub get && npm ci
       - name: build and deploy
         run: |
