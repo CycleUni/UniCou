@@ -1,0 +1,137 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="節次表">
+  <p class="muted" id="intro"></p>
+  <div id="noschool" class="alert bad" hidden>你的帳號尚未指派學校，沒有可管理的節次表。請聯絡平台管理員。</div>
+  <div id="editor" hidden>
+    <div class="filters">
+      <label class="f" id="pick-row">管理對象<select id="target"></select></label>
+      <div id="own-school" class="muted" hidden></div>
+    </div>
+    <div id="src" class="muted" style="margin-bottom: 8px"></div>
+    <div class="table-wrap">
+      <table class="periods">
+        <thead><tr><th>節次名稱</th><th>開始</th><th>結束</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+    </div>
+    <div class="row" style="margin-top: 14px">
+      <button id="add" class="btn">新增節次</button>
+      <span class="grow"></span>
+      <button id="reset" class="btn danger"></button>
+      <button id="save" class="btn primary">儲存</button>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { api, type AdminSchool } from '../../lib/api';
+  import { bootstrap, isPlatform } from '../../lib/shell';
+  import { $, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
+
+  interface Period { label: string; start_time: string; end_time: string }
+  interface Table { periods: Period[]; source: 'school' | 'default'; own: boolean; updated_at: number | null }
+
+  const me = await bootstrap();
+  const platform = isPlatform(me);
+  const rows = $('#rows');
+  const select = $<HTMLSelectElement>('#target');
+  const resetBtn = $<HTMLButtonElement>('#reset');
+
+  let schools: AdminSchool[] = [];
+  try {
+    schools = (await api<{ results: AdminSchool[] }>('GET', '/admin/schools')).results;
+  } catch (e) {
+    toast(errText(e), 'error');
+  }
+
+  $('#intro').textContent = platform
+    ? '平台預設是「沒有自訂節次的學校」與未選學校者共用的上課節次；各校可以在這裡改成自己的。課程與個人若另外自訂節次，仍優先使用自己的。修改後所有沿用該表的課程會立即套用新時間。'
+    : '這是你所屬學校的上課節次。課程與個人若另外自訂節次，會優先使用自己的。修改後所有沿用學校表的課程會立即套用新時間。';
+
+  /** '' = the platform default (platform admins only); otherwise a school id. */
+  let target = '';
+  const schoolName = (id: string) => schools.find((s) => s.id === id)?.name ?? '';
+  const path = () => (target === '' ? '/admin/settings/periods' : `/admin/schools/${target}/periods`);
+
+  function addRow(p: Period = { label: '', start_time: '', end_time: '' }) {
+    const inp = (name: keyof Period, type: string, extra: Record<string, string> = {}) => h('input', { type, 'data-k': name, value: p[name], ...extra }) as HTMLInputElement;
+    const tr = h('tr', {}, h('td', {}, inp('label', 'text', { maxlength: '8', size: '8' })), h('td', {}, inp('start_time', 'time')), h('td', {}, inp('end_time', 'time')), h('td', {}, h('button', { class: 'btn small', type: 'button', onclick: () => tr.remove() }, '刪除')));
+    rows.append(tr);
+  }
+  const collect = (): Period[] =>
+    [...rows.querySelectorAll('tr')].map((tr) => {
+      const v = (k: string) => tr.querySelector<HTMLInputElement>(`[data-k="${k}"]`)?.value.trim() ?? '';
+      return { label: v('label'), start_time: v('start_time'), end_time: v('end_time') };
+    });
+
+  function render(t: Table) {
+    clear(rows);
+    t.periods.forEach((p) => addRow(p));
+    const when = fmtTime(t.updated_at);
+    if (target === '') {
+      $('#src').textContent = t.own ? `平台預設：自訂節次（更新於 ${when}）` : '平台預設：使用系統內建節次';
+      resetBtn.textContent = '還原內建節次';
+      resetBtn.hidden = !t.own;
+    } else {
+      const name = schoolName(target);
+      $('#src').textContent = t.own
+        ? `「${name}」使用自訂節次（更新於 ${when}）`
+        : `「${name}」尚未自訂，目前沿用${t.source === 'school' ? '平台預設' : '系統內建'}節次；儲存後會成為這間學校自己的節次表`;
+      resetBtn.textContent = '改用平台預設';
+      resetBtn.hidden = !t.own;
+    }
+  }
+
+  async function load() {
+    try {
+      render(await api<Table>('GET', path()));
+    } catch (e) {
+      toast(errText(e), 'error');
+    }
+  }
+
+  // Who can pick what: platform admins the default or any school, school admins just their own school.
+  if (platform) {
+    select.append(h('option', { value: '' }, '平台預設'));
+    for (const s of schools) select.append(h('option', { value: s.id }, s.name));
+    const wanted = new URLSearchParams(location.search).get('school');
+    target = wanted !== null && schools.some((s) => s.id === wanted) ? wanted : '';
+    select.value = target;
+    select.addEventListener('change', () => {
+      target = select.value;
+      history.replaceState(null, '', target === '' ? location.pathname : `?school=${encodeURIComponent(target)}`);
+      void load();
+    });
+    $('#editor').hidden = false;
+    void load();
+  } else if (schools[0]) {
+    target = schools[0].id;
+    $('#pick-row').hidden = true;
+    const own = $('#own-school');
+    own.textContent = `學校：${schools[0].name}`;
+    own.hidden = false;
+    $('#editor').hidden = false;
+    void load();
+  } else {
+    $('#noschool').hidden = false;
+  }
+
+  $('#add').addEventListener('click', () => addRow());
+  $<HTMLButtonElement>('#save').addEventListener('click', (e) =>
+    guarded(e.currentTarget as HTMLButtonElement, async () => {
+      render(await api<Table>('PUT', path(), { periods: collect() }));
+      toast('已儲存');
+    }),
+  );
+  resetBtn.addEventListener('click', async () => {
+    const message = target === '' ? '還原為系統內建節次表？' : `「${schoolName(target)}」改用平台預設節次表？學校自訂的節次會被刪除。`;
+    if (!(await confirmDialog(message, target === '' ? '還原' : '改用'))) return;
+    await guarded(resetBtn, async () => {
+      render(await api<Table>('DELETE', path()));
+      toast(target === '' ? '已還原' : '已改用平台預設');
+    });
+  });
+</script>

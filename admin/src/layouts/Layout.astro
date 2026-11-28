@@ -1,0 +1,57 @@
+---
+import '../styles/global.css';
+interface Props {
+  title: string;
+  bare?: boolean;
+}
+const { title, bare = false } = Astro.props;
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+const nav = [
+  { href: `${base}/`, label: '總覽' },
+  { href: `${base}/users/`, label: '使用者' },
+  { href: `${base}/courses/`, label: '課程' },
+  { href: `${base}/schools/`, label: '學校', platform: true },
+  { href: `${base}/settings/periods/`, label: '節次表' },
+  { href: `${base}/audit/`, label: '稽核', platform: true },
+];
+---
+
+<!doctype html>
+<html lang="zh-Hant">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="robots" content="noindex, nofollow" />
+    <meta name="color-scheme" content="light dark" />
+    <meta name="theme-color" content="#264a7a" />
+    <link rel="icon" type="image/png" href={`${base}/favicon.png`} />
+    <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />
+    <title>{title} · UniCou 管理後台</title>
+  </head>
+  <body data-state={bare ? 'ready' : 'loading'}>
+    {
+      !bare && (
+        <header class="topbar">
+          <a class="brand" href={`${base}/`}>
+            <img src={`${base}/mark.svg`} alt="" width="28" height="28" />
+            <span class="brand-name">UniCou</span>
+            <span class="brand-tag">ADMIN</span>
+          </a>
+          <nav aria-label="主選單">
+            {nav.map((n) => (
+              <a href={n.href} data-platform-only={n.platform ? '' : undefined} hidden={n.platform}>
+                {n.label}
+              </a>
+            ))}
+          </nav>
+          <span class="grow" />
+          <a id="who" class="who" href={`${base}/account/`} hidden />
+        </header>
+      )
+    }
+    <main class={bare ? 'bare' : 'page'}>
+      <h1 class="title">{title}</h1>
+      <slot />
+    </main>
+  </body>
+</html>

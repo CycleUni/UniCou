@@ -1,0 +1,147 @@
+/**
+ * API client. Cookie session (client "web"): credentials are always included; the access cookie is HttpOnly so no
+ * token ever touches JS. On `auth.errTokenExpired` we rotate once via POST /auth/refresh and retry.
+ */
+import { messageFor } from './errors';
+
+export const API_BASE = (import.meta.env.PUBLIC_API_BASE ?? '/api/v1').replace(/\/$/, '');
+export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
+
+/** Validation failures carry per-field codes: show the first one (with the blocking course count) instead of the generic text. */
+function describe(code: string, extra: Record<string, unknown>): string {
+  const fields = extra.fields;
+  if (code === 'common.errValidation' && fields !== null && typeof fields === 'object') {
+    const first = Object.values(fields as Record<string, unknown>).find((v): v is string => typeof v === 'string');
+    if (first !== undefined) {
+      const n = typeof extra.course_count === 'number' ? `（${extra.course_count} 門課程）` : '';
+      return `${messageFor(first)}${n}`;
+    }
+  }
+  return messageFor(code);
+}
+
+export class ApiError extends Error {
+  constructor(
+    readonly status: number,
+    readonly code: string,
+    readonly extra: Record<string, unknown> = {},
+    readonly retryAfter = 0,
+  ) {
+    super(describe(code, extra));
+  }
+
+}
+
+export const loginUrl = (extra = ''): string => `${BASE}/login/${extra}`;
+
+let refreshing: Promise<boolean> | null = null;
+function refreshSession(): Promise<boolean> {
+  refreshing ??= fetch(`${API_BASE}/auth/refresh`, { method: 'POST', credentials: 'include' })
+    .then((r) => r.ok)
+    .catch(() => false)
+    .finally(() => {
+      refreshing = null;
+    });
+  return refreshing;
+}
+
+async function toError(res: Response): Promise<ApiError> {
+  let body: { error?: { code?: string } & Record<string, unknown> } = {};
+  try {
+    body = (await res.json()) as typeof body;
+  } catch {
+    // non-JSON error (proxy, 5xx)
+  }
+  const { code, ...extra } = body.error ?? {};
+  const retry = Number(res.headers.get('Retry-After'));
+  return new ApiError(res.status, code ?? 'common.errInternal', extra, Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : 0);
+}
+
+export async function api<T = unknown>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
+  const init: RequestInit = { method, credentials: 'include', headers: {} };
+  if (body !== undefined) {
+    init.body = JSON.stringify(body);
+    (init.headers as Record<string, string>)['Content-Type'] = 'application/json';
+  }
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, init);
+  } catch {
+    throw new ApiError(0, 'common.errUnavailable');
+  }
+  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
+  const err = await toError(res);
+  if (err.code === 'auth.errTokenExpired' && !retried && (await refreshSession())) return api<T>(method, path, body, true);
+  if (err.status === 401 && err.code !== 'auth.errRecentSignInRequired' && !path.startsWith('/auth/')) {
+    location.assign(loginUrl());
+    return new Promise<T>(() => undefined); // navigating away
+  }
+  if (err.code === 'auth.errRecentSignInRequired') {
+    location.assign(loginUrl(`?reauth=1&next=${encodeURIComponent(location.pathname)}`));
+    return new Promise<T>(() => undefined);
+  }
+  throw err;
+}
+
+export const qs = (params: Record<string, string | number | boolean | undefined>): string => {
+  const u = new URLSearchParams();
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') u.set(k, String(v));
+  const s = u.toString();
+  return s ? `?${s}` : '';
+};
+
+export interface Page<T> {
+  results: T[];
+  next_cursor: string | null;
+}
+
+export type Role = 'student' | 'ta' | 'teacher' | 'admin';
+export type AdminScope = 'platform' | 'school';
+
+export interface School {
+  id: string;
+  name: string;
+}
+
+export interface AdminSchool extends School {
+  member_count: number;
+  /** true = has its own period table, false = inherits the platform default. */
+  has_periods: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface Me {
+  id: string;
+  email: string;
+  display_name: string;
+  role: Role;
+  admin_scope: AdminScope;
+  school: School | null;
+}
+
+export interface AdminUser {
+  id: string;
+  email: string;
+  display_name: string;
+  role: Role;
+  admin_scope: AdminScope;
+  school: School | null;
+  is_active: boolean;
+  is_banned: boolean;
+  activated: boolean;
+  created_at: number;
+  updated_at: number;
+}
+
+export interface AdminCourse {
+  id: string;
+  title: string;
+  semester: string | null;
+  owner: { id: string; display_name: string; email: string };
+  archived: boolean;
+  archived_at: number | null;
+  student_count: number;
+  ta_count: number;
+  created_at: number;
+}

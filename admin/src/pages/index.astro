@@ -1,0 +1,39 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="總覽">
+  <div class="grid" id="stats"></div>
+  <p class="muted" id="stamp"></p>
+</Layout>
+
+<script>
+  import { api } from '../lib/api';
+  import { bootstrap } from '../lib/shell';
+  import { $, fmtTime, h, toast, errText } from '../lib/ui';
+
+  interface Overview {
+    users: { total: number; student: number; ta: number; teacher: number; school_admin: number; admin: number; banned: number };
+    courses: { active: number; archived: number };
+    last_7d: { activities: number; attendance_sessions: number; new_users: number };
+    generated_at: number;
+  }
+  const card = (label: string, n: number, sub = '') =>
+    h('div', { class: 'card stat' }, h('div', { class: 'n' }, n.toLocaleString('zh-TW')), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
+
+  await bootstrap();
+  try {
+    const o = await api<Overview>('GET', '/admin/overview');
+    $('#stats').append(
+      card('使用者', o.users.total, `學生 ${o.users.student}・助教 ${o.users.ta}・教師 ${o.users.teacher}・管理 ${o.users.admin + o.users.school_admin}`),
+      card('課程（使用中）', o.courses.active, `已封存 ${o.courses.archived}`),
+      card('近 7 日新帳號', o.last_7d.new_users),
+      card('近 7 日課堂活動', o.last_7d.activities),
+      card('近 7 日點名', o.last_7d.attendance_sessions),
+      card('停權帳號', o.users.banned),
+    );
+    $('#stamp').textContent = `統計時間：${fmtTime(o.generated_at)}`;
+  } catch (e) {
+    toast(errText(e), 'error');
+  }
+</script>

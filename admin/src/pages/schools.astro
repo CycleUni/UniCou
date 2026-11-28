@@ -1,0 +1,98 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="學校">
+  <p class="muted">每間學校有自己的節次表；使用者可在 App 自己選學校，管理員也能在「使用者」頁指派。課程使用開課教師所屬學校的節次表。</p>
+  <div id="deny" class="alert bad" hidden>學校管理僅限平台管理員。</div>
+  <div id="box" hidden>
+    <form id="create" class="filters" novalidate>
+      <label class="f">新增學校<input name="name" maxlength="60" placeholder="學校名稱" required /></label>
+      <button class="btn primary" type="submit">新增</button>
+    </form>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>學校</th><th>成員</th><th>節次表</th><th>建立時間</th><th></th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>還沒有學校</div>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { api, BASE, type AdminSchool } from '../lib/api';
+  import { bootstrap, isPlatform } from '../lib/shell';
+  import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, promptDialog, toast } from '../lib/ui';
+
+  const me = await bootstrap();
+  if (!isPlatform(me)) {
+    $('#deny').hidden = false;
+  } else {
+    $('#box').hidden = false;
+    const rows = $('#rows');
+
+    async function load() {
+      try {
+        const { results } = await api<{ results: AdminSchool[] }>('GET', '/admin/schools');
+        clear(rows);
+        $('#empty').hidden = results.length > 0;
+        for (const s of results)
+          rows.append(
+            h(
+              'tr',
+              {},
+              h('td', {}, s.name),
+              h('td', {}, String(s.member_count)),
+              h('td', {}, s.has_periods ? badge('自訂', 'success') : badge('沿用平台預設', 'muted')),
+              h('td', {}, fmtTime(s.created_at)),
+              h(
+                'td',
+                { class: 'actions' },
+                h('a', { class: 'btn small', href: `${BASE}/settings/periods/?school=${encodeURIComponent(s.id)}` }, '節次表'),
+                ' ',
+                h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, '改名'),
+                ' ',
+                h('button', { class: 'btn small danger', onclick: (e: Event) => void remove(s, e.currentTarget as HTMLButtonElement) }, '刪除'),
+              ),
+            ),
+          );
+      } catch (e) {
+        toast(errText(e), 'error');
+      }
+    }
+
+    async function rename(s: AdminSchool, btn: HTMLButtonElement) {
+      const name = await promptDialog('學校名稱', s.name);
+      if (name === null || name === s.name) return;
+      await guarded(btn, async () => {
+        await api('PATCH', `/admin/schools/${s.id}`, { name });
+        toast('已儲存');
+        await load();
+      });
+    }
+
+    async function remove(s: AdminSchool, btn: HTMLButtonElement) {
+      if (!(await confirmDialog(`刪除「${s.name}」？此學校自訂的節次表也會一併刪除，無法復原。`, '刪除'))) return;
+      await guarded(btn, async () => {
+        await api('DELETE', `/admin/schools/${s.id}`);
+        toast('已刪除');
+        await load();
+      });
+    }
+
+    $<HTMLFormElement>('#create').addEventListener('submit', (e) => {
+      e.preventDefault();
+      const form = e.currentTarget as HTMLFormElement;
+      const name = String(new FormData(form).get('name') ?? '').trim();
+      if (!name) return;
+      void guarded(form.querySelector('button'), async () => {
+        await api('POST', '/admin/schools', { name });
+        form.reset();
+        toast('已新增');
+        await load();
+      });
+    });
+    void load();
+  }
+</script>

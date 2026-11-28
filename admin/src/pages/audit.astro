@@ -1,0 +1,67 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="稽核紀錄">
+  <div id="deny" class="alert bad" hidden>稽核紀錄僅限平台管理員查看。</div>
+  <div id="wrap" hidden>
+    <form id="filters" class="filters">
+      <label class="f">操作者 ID<input name="actor" placeholder="user UUID" size="38" /></label>
+      <label class="f">課程 ID<input name="course" placeholder="course UUID" size="38" /></label>
+      <button class="btn primary" type="submit">查詢</button>
+    </form>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>時間</th><th>動作</th><th>操作者</th><th>對象</th><th>內容</th></tr></thead>
+        <tbody id="rows"></tbody>
+      </table>
+      <div id="empty" class="empty" hidden>沒有紀錄</div>
+    </div>
+    <button id="more" class="btn more" hidden>載入更多</button>
+  </div>
+</Layout>
+
+<script>
+  import { api, qs, type Page } from '../lib/api';
+  import { bootstrap, isPlatform } from '../lib/shell';
+  import { $, clear, fmtTime, h, pager } from '../lib/ui';
+
+  interface Entry { id: string; actor_id: string | null; course_id: string | null; action: string; target_type: string | null; target_id: string | null; details: unknown; created_at: number }
+  const me = await bootstrap();
+  if (!isPlatform(me)) {
+    $('#deny').hidden = false;
+  } else {
+    $('#wrap').hidden = false;
+    const form = $<HTMLFormElement>('#filters');
+    const rows = $('#rows');
+    const short = (s: string | null) => (s ? s.slice(0, 8) : '—');
+    const list = pager<Entry>(
+      (cursor) => {
+        const f = new FormData(form);
+        return api<Page<Entry>>('GET', `/admin/audit${qs({ actor: String(f.get('actor') ?? '').trim(), course: String(f.get('course') ?? '').trim(), cursor, limit: 50 })}`);
+      },
+      (data, reset) => {
+        if (reset) clear(rows);
+        for (const r of data)
+          rows.append(
+            h(
+              'tr',
+              {},
+              h('td', {}, fmtTime(r.created_at)),
+              h('td', {}, r.action),
+              h('td', { title: r.actor_id ?? '' }, short(r.actor_id)),
+              h('td', { title: r.target_id ?? '' }, r.target_type ? `${r.target_type}:${short(r.target_id)}` : '—'),
+              h('td', {}, r.details ? h('details', {}, h('summary', {}, '展開'), h('pre', {}, JSON.stringify(r.details, null, 2))) : '—'),
+            ),
+          );
+      },
+      $<HTMLButtonElement>('#more'),
+      $('#empty'),
+    );
+    form.addEventListener('submit', (e) => {
+      e.preventDefault();
+      void list.reload();
+    });
+    void list.reload();
+  }
+</script>

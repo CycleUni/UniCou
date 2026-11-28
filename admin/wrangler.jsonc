@@ -1,0 +1,39 @@
+// UniCou Admin Worker (unicou-admin): Static Assets only — no script, no bindings, no secrets (docs/04-admin.md §5.1).
+// Same layout as UniCou-App/wrangler.jsonc. "-domain" envs deploy to the SAME Worker as their W-phase env.
+// TODO(A-08): replace "acct" and "unicou.example".
+{
+  "$schema": "node_modules/wrangler/config-schema.json",
+  "name": "unicou-admin-dev",
+  "compatibility_date": "2026-11-01",
+  "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" },
+  "env": {
+    "staging": {
+      "name": "unicou-admin-staging",
+      "workers_dev": true,
+      "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" },
+    },
+    "staging-domain": {
+      "name": "unicou-admin-staging",
+      "workers_dev": false,
+      "routes": [
+        { "pattern": "staging.unicou.example/admin", "zone_name": "unicou.example" },
+        { "pattern": "staging.unicou.example/admin/*", "zone_name": "unicou.example" },
+      ],
+      "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" },
+    },
+    "production": {
+      "name": "unicou-admin",
+      "workers_dev": true,
+      "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" },
+    },
+    "production-domain": {
+      "name": "unicou-admin",
+      "workers_dev": false,
+      "routes": [
+        { "pattern": "unicou.example/admin", "zone_name": "unicou.example" },
+        { "pattern": "unicou.example/admin/*", "zone_name": "unicou.example" },
+      ],
+      "assets": { "directory": "./dist", "not_found_handling": "404-page", "html_handling": "auto-trailing-slash" },
+    },
+  },
+}
