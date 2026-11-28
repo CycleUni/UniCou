@@ -1,0 +1,675 @@
+import 'dart:async';
+
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
+
+import '../../core/auth/auth_state.dart';
+import '../../core/errors/app_error.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/realtime/live_controller.dart';
+import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_colors.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/uploads/upload_policy.dart';
+import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/countdown.dart';
+import '../../shared/widgets/error_view.dart';
+import '../activities/activities_repository.dart';
+import '../activities/activity_labels.dart';
+import '../activities/activity_models.dart';
+import '../activities/image_upload_field.dart';
+import '../activities/media_image.dart';
+import '../attendance/attendance_labels.dart' show clockTime;
+import '../attendance/check_in_page.dart' show onlineProvider;
+import 'exam_draft_store.dart';
+import 'exam_models.dart';
+import 'explanation_field.dart';
+
+/// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
+const examSubmitRetryDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)];
+
+/// The answer being composed for one item.
+class _Input {
+  final Set<String> chosen = {};
+  final TextEditingController text = TextEditingController();
+  final TextEditingController note = TextEditingController();
+  String? fileId;
+
+  void clear() {
+    chosen.clear();
+    text.clear();
+    note.clear();
+    fileId = null;
+  }
+
+  void fill(Answer a) {
+    clear();
+    chosen.addAll(a.options);
+    text.text = a.text ?? '';
+    note.text = a.note ?? '';
+    fileId = a.fileId;
+  }
+
+  Answer answerFor(ActivityItem item) {
+    if (item.isImage) {
+      final n = note.text.trim();
+      return Answer(fileId: fileId, note: n.isEmpty ? null : n);
+    }
+    if (item.type == 'text') return Answer(text: text.text.trim());
+    return Answer(options: chosen.toList()..sort());
+  }
+
+  bool touched(ActivityItem item) =>
+      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty);
+
+  void dispose() {
+    text.dispose();
+    note.dispose();
+  }
+}
+
+/// Keys of the first item stay unprefixed; later items get `item{i}-` (same scheme as the live answer view).
+String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
+
+/// S-EXAM-01/02 a scored exam for a student: the paper in the student's own stable order (opening it
+/// starts the attempt), countdown, every change saved as a local draft and restored after a reload,
+/// hand-in confirmation, whole-paper hand-in (same Idempotency-Key on every retry; auto hand-in when the
+/// time is up), revising when allowed, and — once settled and revealed — the score, the key and each
+/// item's explanation.
+class ExamAnswerView extends ConsumerStatefulWidget {
+  const ExamAnswerView({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  ConsumerState<ExamAnswerView> createState() => _ExamAnswerViewState();
+}
+
+class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
+  final Map<String, _Input> _inputs = {};
+  Activity? _exam;
+  Object? _loadError;
+  MySubmission? _submission;
+  final Map<String, MyAnswer> _mine = {};
+
+  /// Local changes not handed in yet (kept over a refresh, saved as the draft).
+  bool _dirty = false;
+  bool _restored = false;
+  bool _editing = false;
+  bool _busy = false;
+  bool _autoTried = false;
+  Object? _error;
+  List<String> _sentItems = const [];
+
+  /// One key per hand-in attempt, reused on every retry; a changed paper gets a new one.
+  String? _key;
+
+  String get _aid => widget.activityId;
+  ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
+  ExamDraftStore get _store => ref.read(examDraftStoreProvider);
+  String get _userId => switch (ref.read(authStateProvider)) {
+    SignedIn(:final userId) => userId,
+    _ => '',
+  };
+
+  _Input _input(String itemId) => _inputs.putIfAbsent(itemId, _Input.new);
+
+  @override
+  void initState() {
+    super.initState();
+    _load(initial: true);
+  }
+
+  @override
+  void dispose() {
+    for (final i in _inputs.values) {
+      i.dispose();
+    }
+    super.dispose();
+  }
+
+  Future<void> _load({bool initial = false}) async {
+    try {
+      final a = await _repo.get(_aid);
+      MyResponse? mine;
+      try {
+        mine = await _repo.myResponse(_aid);
+      } on Object {
+        // The paper itself still shows; answers come with the next refresh.
+      }
+      final draft = initial ? await _store.load(_aid) : null;
+      if (!mounted) return;
+      setState(() {
+        _exam = a;
+        _loadError = null;
+        _submission = mine?.submission ?? a.mySubmission ?? _submission;
+        if (mine != null) {
+          _mine
+            ..clear()
+            ..addEntries([for (final r in mine.results) MapEntry(r.itemId, r)]);
+        }
+        if (!_dirty) {
+          for (final i in _inputs.values) {
+            i.clear();
+          }
+          for (final r in _mine.values) {
+            _input(r.itemId).fill(r.answer);
+          }
+        }
+        if (draft != null) _restore(a, draft);
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _loadError = e);
+    }
+  }
+
+  /// A draft of this student and run, while the paper can still be answered (or revised).
+  void _restore(Activity a, ExamDraft draft) {
+    final handedIn = _submission?.handedIn ?? false;
+    final usable = draft.userId == _userId && draft.runNo == a.runNo && a.status == 'open' && (!handedIn || a.allowRevise);
+    if (!usable) {
+      unawaited(_store.clear(_aid));
+      return;
+    }
+    final known = {for (final i in a.items) i.id};
+    for (final e in draft.answers.entries) {
+      if (known.contains(e.key)) _input(e.key).fill(e.value);
+    }
+    _dirty = true;
+    _restored = true;
+    _editing = handedIn;
+  }
+
+  void _saveDraft() {
+    final a = _exam;
+    if (a == null) return;
+    unawaited(
+      _store.save(
+        _aid,
+        ExamDraft(
+          userId: _userId,
+          runNo: a.runNo,
+          savedAt: DateTime.now().millisecondsSinceEpoch,
+          answers: {
+            for (final i in a.items)
+              if (i.id != null && _input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+          },
+        ),
+      ),
+    );
+  }
+
+  void _changed(VoidCallback f) {
+    setState(() {
+      f();
+      _dirty = true;
+      _key = null; // a different paper is a different request (body hash)
+      _error = null;
+    });
+    _saveDraft();
+  }
+
+  void _onLive(LiveActivity? prev, LiveActivity? next) {
+    if (next == null) {
+      if (prev != null) _load(); // settled: scores and the closed state come from D1
+      return;
+    }
+    if (prev != null && next.runNo != prev.runNo) {
+      // Reset (T-LIVE-13): a new run is a new, empty paper.
+      unawaited(_store.clear(_aid));
+      setState(() {
+        for (final i in _inputs.values) {
+          i.clear();
+        }
+        _mine.clear();
+        _submission = null;
+        _dirty = false;
+        _restored = false;
+        _editing = false;
+        _autoTried = false;
+      });
+      _load();
+      return;
+    }
+    if (next.revealed != (prev?.revealed ?? next.revealed)) _load();
+    // Handed in on another device.
+    if (!_busy && next.submissionRev > (prev?.submissionRev ?? 0) && !(_submission?.handedIn ?? false)) _load();
+  }
+
+  Future<bool> _confirm(List<ActivityItem> items) {
+    final l10n = AppLocalizations.of(context);
+    final answered = items.where((i) => _input(i.id!).touched(i)).length;
+    final missing = items.length - answered;
+    return confirm(
+      context,
+      title: l10n.examSubmitTitle,
+      message: [
+        l10n.examSubmitAnswered(answered, items.length),
+        if (missing > 0) l10n.examSubmitMissing(missing),
+        if (!(_exam?.allowRevise ?? false)) l10n.examSubmitFinal,
+      ].join('\n'),
+      confirmLabel: l10n.examSubmit,
+    );
+  }
+
+  /// Whole-paper hand-in (S-EXAM-01). [auto]: the countdown ran out, no confirmation.
+  Future<void> _submit({bool auto = false}) async {
+    final a = _exam;
+    if (a == null || _busy) return;
+    final items = [
+      for (final i in a.items)
+        if (i.id != null) i,
+    ];
+    if (!auto && !await _confirm(items)) return;
+    if (!mounted) return;
+    final answers = <String, Answer>{
+      for (final i in items)
+        if (_input(i.id!).touched(i)) i.id!: _input(i.id!).answerFor(i),
+    };
+    _sentItems = answers.keys.toList();
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final key = _key ??= const Uuid().v7();
+    try {
+      for (var attempt = 0; ; attempt++) {
+        try {
+          final r = await _repo.submitSet(_aid, answers: answers, idempotencyKey: key);
+          await _store.clear(_aid);
+          if (!mounted) return;
+          setState(() {
+            _submission = MySubmission(
+              id: r.submissionId,
+              status: _submission?.status == 'graded' ? 'graded' : 'submitted',
+              startedAt: _submission?.startedAt,
+              submittedAt: r.acceptedAt,
+            );
+            for (final e in answers.entries) {
+              _mine[e.key] = MyAnswer(itemId: e.key, answer: e.value, rev: r.answers[e.key] ?? r.rev, submittedAt: r.acceptedAt);
+            }
+            _dirty = false;
+            _restored = false;
+            _editing = false;
+            _key = null;
+          });
+          return;
+        } on AppError catch (e) {
+          final transient = e.isUnavailable || (e.status ?? 0) >= 500;
+          if (!transient || attempt >= examSubmitRetryDelays.length) rethrow;
+          await Future<void>.delayed(examSubmitRetryDelays[attempt]);
+          if (!mounted) return;
+        }
+      }
+    } on AppError catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e);
+      if (e.code == 'live.errAlreadyAnswered') {
+        // Handed in elsewhere and revising is off: show the paper as the server has it.
+        _key = null;
+        _dirty = false;
+        unawaited(_store.clear(_aid));
+        await _load();
+      }
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  void _timeUp() {
+    final a = _exam;
+    if (a == null || _autoTried || _busy) return;
+    final handedIn = _submission?.handedIn ?? false;
+    if (handedIn && !_editing) return;
+    // Even a blank paper is handed in, so the attempt counts (S-EXAM-01).
+    _autoTried = true;
+    _submit(auto: true);
+  }
+
+  String? _fieldError(AppLocalizations l10n, String itemId) {
+    final e = _error;
+    if (e is! AppError || e.fields.isEmpty) return null;
+    final n = _sentItems.indexOf(itemId);
+    if (n < 0) return null;
+    for (final f in e.fields.entries) {
+      if (f.key.startsWith('answers.$n.')) return ErrorCodeMapper.field(l10n, f.value);
+    }
+    return null;
+  }
+
+  Widget _item(BuildContext context, int index, ActivityItem item, {required bool canEdit, required bool showResult}) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final input = _input(item.id!);
+    final mine = _mine[item.id];
+    final fieldError = _fieldError(l10n, item.id!);
+    return Card(
+      key: ValueKey('exam-item-$index'),
+      margin: const EdgeInsets.only(bottom: 12),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Row(
+              children: [
+                Expanded(
+                  child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
+                ),
+                Text(
+                  showResult && mine?.score != null
+                      ? examScoreOf(l10n, mine!.score, item.points)
+                      : l10n.examPointsValue(formatScore(item.points)),
+                  key: ValueKey(_k(index, 'exam-item-score')),
+                  style: theme.textTheme.labelLarge?.copyWith(color: showResult ? theme.colorScheme.primary : null),
+                ),
+              ],
+            ),
+            const SizedBox(height: 4),
+            Text(item.prompt, key: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
+            if (item.mediaFileId != null) ...[
+              const SizedBox(height: 8),
+              Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: MediaImage(fileId: item.mediaFileId!),
+              ),
+            ],
+            const SizedBox(height: 12),
+            if (item.isChoice)
+              for (var i = 0; i < item.options.length; i++)
+                _ExamOptionTile(
+                  key: ValueKey(_k(index, 'exam-option-$i')),
+                  caption: optionCaption(item.options[i].label, i),
+                  option: item.options[i],
+                  multi: item.type == 'multi',
+                  selected: input.chosen.contains(item.options[i].id),
+                  showCorrect: showResult,
+                  onTap: canEdit && !_busy
+                      ? () => _changed(() {
+                          final id = item.options[i].id!;
+                          if (item.type == 'single') {
+                            input.chosen
+                              ..clear()
+                              ..add(id);
+                          } else if (!input.chosen.remove(id)) {
+                            input.chosen.add(id);
+                          }
+                        })
+                      : null,
+                )
+            else if (item.isImage) ...[
+              if (canEdit)
+                ImageUploadField(
+                  key: ValueKey('exam-upload-${item.id}'),
+                  courseId: widget.courseId,
+                  purpose: UploadPurpose.answerImage,
+                  fileId: input.fileId,
+                  enabled: !_busy,
+                  keyPrefix: _k(index, 'exam-image'),
+                  label: l10n.liveUploadImage,
+                  onChanged: (id) => _changed(() => input.fileId = id),
+                )
+              else if ((mine?.answer.fileId ?? input.fileId) != null)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: MediaImage(fileId: mine?.answer.fileId ?? input.fileId!, url: mine?.answer.fileUrl),
+                ),
+              const SizedBox(height: 8),
+              TextField(
+                key: ValueKey(_k(index, 'exam-note')),
+                controller: input.note,
+                enabled: canEdit && !_busy,
+                maxLength: item.maxChars ?? 1000,
+                decoration: InputDecoration(labelText: l10n.liveImageNote, border: const OutlineInputBorder()),
+                onChanged: (_) => _changed(() {}),
+              ),
+            ] else
+              TextField(
+                key: ValueKey(_k(index, 'exam-text')),
+                controller: input.text,
+                enabled: canEdit && !_busy,
+                minLines: 3,
+                maxLines: 10,
+                maxLength: item.maxChars ?? 1000,
+                decoration: InputDecoration(hintText: l10n.liveTextHint, border: const OutlineInputBorder()),
+                onChanged: (_) => _changed(() {}),
+              ),
+            if (fieldError != null)
+              Text(
+                fieldError,
+                key: ValueKey(_k(index, 'exam-field-error')),
+                style: TextStyle(color: theme.colorScheme.error),
+              ),
+            if (showResult && item.explanationFileId != null) ...[
+              const Divider(height: 24),
+              Text(l10n.examExplanation, style: theme.textTheme.labelLarge),
+              const SizedBox(height: 8),
+              ExplanationView(
+                key: ValueKey(_k(index, 'exam-explanation')),
+                fileId: item.explanationFileId!,
+                saveName: '${_exam?.title ?? 'exam'}-${index + 1}',
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final liveState = ref.watch(liveProvider(widget.courseId));
+    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    final a = _exam;
+    if (a == null) {
+      return _loadError == null
+          ? const Center(child: CircularProgressIndicator())
+          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: () => _load(initial: true));
+    }
+    final live = liveState.activities[_aid];
+    final phase = live?.phase ?? a.status;
+    final endsAt = live?.endsAt ?? a.endsAt;
+    final revealed = live?.revealed ?? a.revealed;
+    final allowRevise = live?.allowRevise ?? a.allowRevise;
+    final open = phase == 'open';
+    final timeUp = endsAt != null && liveState.serverNow() > endsAt;
+    final sub = _submission;
+    final handedIn = sub?.handedIn ?? false;
+    final canEdit = open && !timeUp && (!handedIn || _editing);
+    final showResult = revealed && phase == 'closed';
+    final online = ref.watch(onlineProvider).value ?? true;
+    final items = [
+      for (final i in a.items)
+        if (i.id != null) i,
+    ];
+
+    return Center(
+      child: SingleChildScrollView(
+        padding: const EdgeInsets.all(16),
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 640),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(a.title, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
+              const SizedBox(height: 8),
+              Wrap(
+                alignment: WrapAlignment.center,
+                spacing: 8,
+                runSpacing: 8,
+                crossAxisAlignment: WrapCrossAlignment.center,
+                children: [
+                  PaperTag(
+                    [l10n.examKindCount(items.length), l10n.examTotalPoints(formatScore(a.totalPoints))].join(' · '),
+                    key: const ValueKey('exam-chip'),
+                  ),
+                  if (open && endsAt != null && (!handedIn || _editing))
+                    Countdown(
+                      key: ValueKey('exam-cd-$endsAt'),
+                      endsAt: endsAt,
+                      offsetMs: liveState.offsetMs,
+                      style: theme.textTheme.headlineSmall,
+                      onDone: _timeUp,
+                    ),
+                ],
+              ),
+              if (_restored && canEdit)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(
+                    l10n.examDraftRestored,
+                    key: const ValueKey('exam-draft-restored'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.bodySmall,
+                  ),
+                ),
+              if (showResult && sub?.totalScore != null)
+                Card(
+                  key: const ValueKey('exam-result'),
+                  color: theme.colorScheme.primaryContainer,
+                  margin: const EdgeInsets.only(top: 12),
+                  child: Padding(
+                    padding: const EdgeInsets.all(16),
+                    child: Column(
+                      children: [
+                        Text(l10n.examMyScore, style: theme.textTheme.labelLarge),
+                        Text(
+                          examScoreOf(l10n, sub!.totalScore, a.totalPoints),
+                          key: const ValueKey('exam-total-score'),
+                          style: theme.textTheme.headlineMedium,
+                        ),
+                        Text(
+                          l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
+                          style: theme.textTheme.bodySmall,
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              const SizedBox(height: 16),
+              for (var i = 0; i < items.length; i++) _item(context, i, items[i], canEdit: canEdit, showResult: showResult),
+              if (handedIn && !_editing)
+                Padding(
+                  padding: const EdgeInsets.symmetric(vertical: 8),
+                  child: Text(
+                    sub?.submittedAt != null ? l10n.examSubmittedAt(clockTime(sub!.submittedAt!)) : l10n.examStatusSubmitted,
+                    key: const ValueKey('exam-submitted'),
+                    textAlign: TextAlign.center,
+                    style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
+                  ),
+                ),
+              if (!open && !showResult)
+                Text(
+                  handedIn
+                      ? l10n.examAwaitReveal
+                      : (phase == 'closed' || settlingStatuses.contains(phase) ? l10n.examNotHandedIn : actStatusLabel(l10n, phase)),
+                  key: const ValueKey('exam-closed'),
+                  textAlign: TextAlign.center,
+                )
+              else if (open && timeUp && !handedIn && !_busy)
+                Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-time-up'), textAlign: TextAlign.center),
+              ErrorBanner(error: _error),
+              if (canEdit) ...[
+                if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                const SizedBox(height: 8),
+                SubmitButton(
+                  key: const ValueKey('exam-submit'),
+                  label: _editing ? l10n.liveSubmitRevision : l10n.examSubmit,
+                  busy: _busy,
+                  onPressed: online ? () => _submit() : null,
+                ),
+                if (_editing)
+                  TextButton(
+                    key: const ValueKey('exam-cancel-revise'),
+                    onPressed: _busy
+                        ? null
+                        : () {
+                            unawaited(_store.clear(_aid));
+                            setState(() {
+                              _editing = false;
+                              _dirty = false;
+                              _restored = false;
+                              for (final i in _inputs.values) {
+                                i.clear();
+                              }
+                              for (final m in _mine.values) {
+                                _input(m.itemId).fill(m.answer);
+                              }
+                            });
+                          },
+                    child: Text(l10n.cancel),
+                  ),
+              ] else if (handedIn && open && !timeUp && allowRevise)
+                OutlinedButton.icon(
+                  key: const ValueKey('exam-revise'),
+                  onPressed: () => setState(() {
+                    _editing = true;
+                    _autoTried = false;
+                  }),
+                  icon: const Icon(Icons.edit),
+                  label: Text(l10n.liveRevise),
+                ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ExamOptionTile extends StatelessWidget {
+  const _ExamOptionTile({
+    super.key,
+    required this.caption,
+    required this.option,
+    required this.multi,
+    required this.selected,
+    required this.showCorrect,
+    required this.onTap,
+  });
+
+  /// "A. text", or "A" alone when the text only repeats the letter.
+  final String caption;
+  final ActivityOption option;
+  final bool multi;
+  final bool selected;
+  final bool showCorrect;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final scheme = Theme.of(context).colorScheme;
+    final correct = showCorrect && option.isCorrect == true;
+    return Card(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      color: selected ? scheme.primaryContainer : null,
+      child: ListTile(
+        onTap: onTap,
+        leading: Icon(
+          multi
+              ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
+              : (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          color: selected ? scheme.primary : null,
+        ),
+        title: option.mediaFileId == null
+            ? Text(caption)
+            : Row(
+                children: [
+                  Flexible(child: Text(caption)),
+                  const SizedBox(width: 8),
+                  MediaImage(fileId: option.mediaFileId!, height: 48),
+                ],
+              ),
+        trailing: correct ? Icon(Icons.check_circle, color: context.appColors.success) : null,
+      ),
+    );
+  }
+}

@@ -1,0 +1,98 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
+import 'package:unicou_app/core/l10n/locale_sync.dart';
+
+import '../../helpers/fake_api.dart';
+
+Future<FakeResponse> Function(RequestOptions) patchMe(Map<String, dynamic> me) =>
+    (o) async => json(me..addAll(bodyOf(o)));
+
+void main() {
+  testWidgets('changing the language while signed in saves it to the account', (tester) async {
+    final me = meJson();
+    final api = await signedInApi({'PATCH /me': patchMe(me)}, me: me);
+    final c = await bootApp(tester, api, location: '/me');
+    expect(api.calls('PATCH', '/me'), isEmpty);
+    await tester.tap(find.byKey(const ValueKey('language-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('language-en')));
+    await tester.pumpAndSettle();
+    expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
+    expect(c.read(languageProvider), LanguagePref.en);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Account')), findsOneWidget);
+    expect(api.languageStore.value, LanguagePref.en);
+  });
+
+  testWidgets('following the device: the account language applies after sign-in', (tester) async {
+    final api = await signedInApi({}, me: {...meJson(), 'locale': 'en'})
+      ..language = LanguagePref.system;
+    final c = await bootApp(
+      tester,
+      api,
+      location: '/me',
+      extra: [
+        deviceLocalesProvider.overrideWithValue(const [Locale('zh', 'TW')]),
+      ],
+    );
+    expect(c.read(languageProvider), LanguagePref.en);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Account')), findsOneWidget);
+    expect(api.calls('PATCH', '/me'), isEmpty);
+  });
+
+  testWidgets('following the device in the same language as the account: nothing changes', (tester) async {
+    final api = await signedInApi({}, me: {...meJson(), 'locale': 'en'})
+      ..language = LanguagePref.system;
+    final c = await bootApp(
+      tester,
+      api,
+      location: '/me',
+      extra: [
+        deviceLocalesProvider.overrideWithValue(const [Locale('en', 'US')]),
+      ],
+    );
+    expect(c.read(languageProvider), LanguagePref.system);
+    expect(api.calls('PATCH', '/me'), isEmpty);
+  });
+
+  testWidgets('a language chosen on the sign-in screen is kept and saved to the account', (tester) async {
+    final me = meJson();
+    final api = FakeApi({
+      'POST /auth/login': (o) async => json({'access_token': 'at', 'refresh_token': 'rt', 'user': me}),
+      'GET /courses': (o) async => json({'results': <Object>[]}),
+      'PATCH /me': patchMe(me),
+    })..language = LanguagePref.system;
+    final c = await bootApp(
+      tester,
+      api,
+      extra: [
+        deviceLocalesProvider.overrideWithValue(const [Locale('zh', 'TW')]),
+      ],
+    );
+    expect(currentPath(c), startsWith('/login'));
+    await tester.tap(find.byKey(const ValueKey('language-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('language-en')));
+    await tester.pumpAndSettle();
+    // Signed out: nothing to save yet.
+    expect(api.calls('PATCH', '/me'), isEmpty);
+    await tester.enterText(find.byKey(const ValueKey('login-email')), 'u1@example.edu');
+    await tester.enterText(find.byKey(const ValueKey('login-password')), 'password123');
+    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/home');
+    expect(c.read(languageProvider), LanguagePref.en);
+    expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
+  });
+
+  testWidgets('a failed language save stays local and silent', (tester) async {
+    final api = await signedInApi({'PATCH /me': (o) async => FakeResponse.error(500, 'common.errInternal')});
+    final c = await bootApp(tester, api, location: '/me');
+    await tester.tap(find.byKey(const ValueKey('language-menu')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('language-en')));
+    await tester.pumpAndSettle();
+    expect(c.read(languageProvider), LanguagePref.en);
+    expect(find.byType(SnackBar), findsNothing);
+  });
+}

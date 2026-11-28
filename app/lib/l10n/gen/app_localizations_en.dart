@@ -1,0 +1,3955 @@
+// ignore: unused_import
+import 'package:intl/intl.dart' as intl;
+
+import 'app_localizations.dart';
+
+// ignore_for_file: type=lint
+
+/// The translations for English (`en`).
+class AppLocalizationsEn extends AppLocalizations {
+  AppLocalizationsEn([String locale = 'en']) : super(locale);
+
+  @override
+  String get appTitle => 'UniCou';
+
+  @override
+  String get retry => 'Retry';
+
+  @override
+  String get loading => 'Loading…';
+
+  @override
+  String get empty => 'Nothing here yet';
+
+  @override
+  String get errorGeneric => 'Something went wrong. Please try again later.';
+
+  @override
+  String get copied => 'Copied';
+
+  @override
+  String get err_admin_errForbiddenTarget => 'School admins cannot modify admin accounts or grant admin roles';
+
+  @override
+  String get err_admin_errNoSchool => 'Your account is not assigned to a school, so there is nothing to manage';
+
+  @override
+  String get err_admin_errSchoolInUse => 'This school still has members and cannot be deleted';
+
+  @override
+  String get err_admin_errSchoolNameTaken => 'A school with this name already exists';
+
+  @override
+  String get err_admin_errSelfModify => 'You can\'t change your own account permissions';
+
+  @override
+  String get err_attendance_errAnotherOpen => 'Another attendance check is already open. Close it before starting a new one.';
+
+  @override
+  String get err_attendance_errClosed => 'Attendance is closed';
+
+  @override
+  String get err_attendance_errCodeInvalid => 'The attendance code is wrong or has expired';
+
+  @override
+  String get err_attendance_errCodeNotEnabled => 'This attendance check doesn\'t use a code';
+
+  @override
+  String get err_attendance_errLocationRequired => 'Location is required to check in. Please allow location access.';
+
+  @override
+  String get err_attendance_errNotEditable => 'Attendance has started; its settings can\'t be changed';
+
+  @override
+  String get err_attendance_errNotOpenable => 'This attendance check can\'t be opened';
+
+  @override
+  String get err_attendance_errNotStarted => 'Attendance hasn\'t started yet';
+
+  @override
+  String get err_attendance_errRadiusRange => 'The radius must be between 50 and 500 meters';
+
+  @override
+  String get err_attendance_errSettling => 'Attendance is being finalized. Please try again shortly.';
+
+  @override
+  String get err_auth_errAccountDisabled => 'This account is disabled. Please contact an administrator.';
+
+  @override
+  String get err_auth_errClientMismatch => 'Sign-in method mismatch. Please reload the page and try again.';
+
+  @override
+  String get err_auth_errDuplicateRefreshCookie => 'Your sign-in state looks wrong. Please sign in again.';
+
+  @override
+  String get err_auth_errInvalidCredentials => 'Incorrect email or password';
+
+  @override
+  String get err_auth_errInvalidToken => 'This link is invalid or has expired';
+
+  @override
+  String get err_auth_errRecentSignInRequired => 'For your security, please sign in again before doing this';
+
+  @override
+  String get err_auth_errSessionExpired => 'Your session has expired. Please sign in again.';
+
+  @override
+  String get err_auth_errSessionRevoked => 'You were signed out on another device or your session ended. Please sign in again.';
+
+  @override
+  String get err_auth_errTokenExpired => 'Your session has expired. Please sign in again.';
+
+  @override
+  String get err_auth_errTurnstileFailed => 'Bot check failed. Please try again.';
+
+  @override
+  String get err_client_errNetwork => 'You\'re offline or the connection is unstable. Check your network and try again.';
+
+  @override
+  String get err_client_errUnknown => 'An unknown error occurred. Please try again later.';
+
+  @override
+  String get err_common_errConflict => 'Someone else changed this. Please reload.';
+
+  @override
+  String get err_common_errForbidden => 'You don\'t have permission to do this';
+
+  @override
+  String get err_common_errForbiddenOrigin => 'Request origin not allowed';
+
+  @override
+  String get err_common_errIdempotencyMismatch => 'The resent request differs from the original';
+
+  @override
+  String get err_common_errIdempotencyRequired => 'The request is missing a required ID';
+
+  @override
+  String get err_common_errInternal => 'A server error occurred. Please try again later.';
+
+  @override
+  String get err_common_errNotFound => 'Not found';
+
+  @override
+  String get err_common_errPayloadTooLarge => 'The data is too large to upload';
+
+  @override
+  String get err_common_errThrottled => 'Too many attempts. Please try again later.';
+
+  @override
+  String get err_common_errUnauthorized => 'Please sign in first';
+
+  @override
+  String get err_common_errUnavailable => 'The service is temporarily unavailable. Please try again later.';
+
+  @override
+  String get err_common_errUnsupportedMediaType => 'Unsupported data format';
+
+  @override
+  String get err_common_errValidation => 'Some fields need attention';
+
+  @override
+  String get err_courses_errJoinCodeInvalid => 'The join code is wrong or disabled';
+
+  @override
+  String get err_courses_errNotStudentAccount => 'This account can\'t join courses as a student';
+
+  @override
+  String get err_courses_errRosterFull => 'The course is full';
+
+  @override
+  String get err_export_errExpired => 'The export has expired. Please export again.';
+
+  @override
+  String get err_export_errNotReady => 'The export isn\'t ready yet';
+
+  @override
+  String get err_hw_errFileInvalid => 'The file is invalid. Please upload it again.';
+
+  @override
+  String get err_hw_errNotPublished => 'The assignment isn\'t published yet';
+
+  @override
+  String get err_hw_errPastDue => 'The due date has passed';
+
+  @override
+  String get err_live_errAlreadyAnswered => 'You\'ve already answered; this question doesn\'t allow changes';
+
+  @override
+  String get err_live_errBadMessage => 'Malformed live message';
+
+  @override
+  String get err_live_errClosed => 'This question is closed';
+
+  @override
+  String get err_live_errExtendBeyondCap => 'Extending would exceed the maximum open time';
+
+  @override
+  String get err_live_errInvalidAnswer => 'Invalid answer format';
+
+  @override
+  String get err_live_errNotEditable => 'This question has been played and can\'t be edited';
+
+  @override
+  String get err_live_errNotOpenable => 'This question isn\'t complete and can\'t be played';
+
+  @override
+  String get err_live_errNotRevealed => 'The teacher hasn\'t revealed the results yet';
+
+  @override
+  String get err_live_errSettling => 'The question is being finalized. Please try again shortly.';
+
+  @override
+  String get err_live_errStillOpen => 'The question is still open. Stop it first.';
+
+  @override
+  String get err_live_errTicketInvalid => 'Live connection check failed. Reconnecting…';
+
+  @override
+  String get err_live_errTimeUp => 'Time\'s up';
+
+  @override
+  String get err_roster_errCannotRemoveStaff => 'Teachers and TAs can\'t be removed here';
+
+  @override
+  String get err_roster_errImportConflict => 'The roster changed during the import. Please preview again.';
+
+  @override
+  String get err_roster_errImportInProgress => 'Another roster import is running. Please wait.';
+
+  @override
+  String get err_roster_errImportNotPending => 'This import preview was already used or has expired';
+
+  @override
+  String get err_roster_errNotStudentAccount => 'This account isn\'t a student account';
+
+  @override
+  String get err_upload_errAlreadyUploaded => 'The file has already been uploaded';
+
+  @override
+  String get err_upload_errContentMismatch => 'The file content doesn\'t match its type';
+
+  @override
+  String get err_upload_errLengthRequired => 'Couldn\'t determine the file size. Please choose the file again.';
+
+  @override
+  String get err_upload_errNotAvailable => 'The file doesn\'t exist or you can\'t access it';
+
+  @override
+  String get err_upload_errTokenInvalid => 'The upload link has expired. Please upload again.';
+
+  @override
+  String get err_upload_errTypeNotAllowed => 'This file type isn\'t supported';
+
+  @override
+  String get v_activities_validation_durationTooLong => 'The answer time is too long';
+
+  @override
+  String get v_activities_validation_folderNotFound => 'Chapter not found';
+
+  @override
+  String get v_activities_validation_itemType => 'Invalid question type';
+
+  @override
+  String get v_activities_validation_needTwoOptions => 'At least two options are required';
+
+  @override
+  String get v_activities_validation_optionLabelRequired => 'Enter the option text';
+
+  @override
+  String get v_activities_validation_optionLabelTooLong => 'The option text is too long';
+
+  @override
+  String get v_activities_validation_promptRequired => 'Enter the question';
+
+  @override
+  String get v_activities_validation_promptTooLong => 'The question is too long';
+
+  @override
+  String get v_activities_validation_questionNeedsOneItem => 'At least one item is required';
+
+  @override
+  String get v_activities_validation_singleOneCorrect => 'A single-choice question has exactly one correct answer';
+
+  @override
+  String get v_activities_validation_textHasNoOptions => 'Open-ended questions can\'t have options';
+
+  @override
+  String get v_activities_validation_tooManyOptions => 'Too many options';
+
+  @override
+  String get v_attendance_validation_centerRequired => 'Set a location center';
+
+  @override
+  String get v_attendance_validation_codeFormat => 'Invalid attendance code format';
+
+  @override
+  String get v_attendance_validation_leaveTypeOnlyForLeave => 'A leave type can only be set for leave';
+
+  @override
+  String get v_attendance_validation_windowRange => 'Invalid time window';
+
+  @override
+  String get v_auth_validation_displayNameRequired => 'Enter your name';
+
+  @override
+  String get v_auth_validation_displayNameTooLong => 'Names can be at most 50 characters';
+
+  @override
+  String get v_auth_validation_invalidClient => 'Invalid client type';
+
+  @override
+  String get v_auth_validation_invalidToken => 'This link is invalid or has expired';
+
+  @override
+  String get v_auth_validation_passwordTooLong => 'The password is too long';
+
+  @override
+  String get v_auth_validation_passwordTooShort => 'The password is too short';
+
+  @override
+  String get v_auth_validation_turnstileRequired => 'Please complete the bot check';
+
+  @override
+  String get v_common_validation_emailTooLong => 'The email is too long';
+
+  @override
+  String get v_common_validation_idempotencyKeyFormat => 'Invalid request ID format';
+
+  @override
+  String get v_common_validation_invalidCursor => 'Invalid page parameter';
+
+  @override
+  String get v_common_validation_invalidEmail => 'Invalid email address';
+
+  @override
+  String get v_common_validation_invalidId => 'Invalid ID format';
+
+  @override
+  String get v_common_validation_invalidJson => 'Invalid data format';
+
+  @override
+  String get v_common_validation_invalidLimit => 'Invalid count parameter';
+
+  @override
+  String get v_common_validation_nothingToUpdate => 'Nothing changed';
+
+  @override
+  String get v_common_validation_unexpectedBody => 'This request takes no content';
+
+  @override
+  String get v_common_validation_invalid_type => 'Invalid format';
+
+  @override
+  String get v_common_validation_too_small => 'Too short or too small';
+
+  @override
+  String get v_common_validation_too_big => 'Too long or too large';
+
+  @override
+  String get v_common_validation_invalid_format => 'Invalid format';
+
+  @override
+  String get v_common_validation_invalid_value => 'Value not allowed';
+
+  @override
+  String get v_common_validation_not_multiple_of => 'Invalid number';
+
+  @override
+  String get v_common_validation_unrecognized_keys => 'Contains unsupported fields';
+
+  @override
+  String get v_common_validation_invalid_union => 'Invalid format';
+
+  @override
+  String get v_common_validation_invalid_key => 'Invalid format';
+
+  @override
+  String get v_common_validation_invalid_element => 'Invalid format';
+
+  @override
+  String get v_common_validation_custom => 'Invalid value';
+
+  @override
+  String get v_courses_validation_descriptionTooLong => 'Descriptions can be at most 2000 characters';
+
+  @override
+  String get v_courses_validation_joinCodeFormat => 'Join codes are 6 letters or digits';
+
+  @override
+  String get v_courses_validation_semesterTooLong => 'Semesters can be at most 20 characters';
+
+  @override
+  String get v_courses_validation_titleRequired => 'Enter a course name';
+
+  @override
+  String get v_courses_validation_titleTooLong => 'Course names can be at most 100 characters';
+
+  @override
+  String get v_exports_validation_activityRequired => 'Choose an activity';
+
+  @override
+  String get v_folders_validation_nameRequired => 'Enter a chapter name';
+
+  @override
+  String get v_folders_validation_nameTooLong => 'Chapter names can be at most 50 characters';
+
+  @override
+  String get v_hw_validation_titleRequired => 'Enter an assignment title';
+
+  @override
+  String get v_live_validation_invalidAnswer => 'Invalid answer format';
+
+  @override
+  String get v_live_validation_upgradeRequired => 'Please update the app and try again';
+
+  @override
+  String get v_roster_validation_csvEmpty => 'The file has no data rows';
+
+  @override
+  String get v_roster_validation_csvMissingEmailColumn => 'The email column is missing';
+
+  @override
+  String get v_roster_validation_csvTooManyRows => 'Too many rows';
+
+  @override
+  String get v_roster_validation_duplicateEmail => 'Duplicate email';
+
+  @override
+  String get v_roster_validation_duplicateStudentNo => 'Duplicate student ID';
+
+  @override
+  String get v_roster_validation_invalidEmail => 'Invalid email address';
+
+  @override
+  String get v_roster_validation_isStaff => 'This account is a teacher or TA of the course';
+
+  @override
+  String get v_roster_validation_nameTooLong => 'The name is too long';
+
+  @override
+  String get v_roster_validation_notStudentAccount => 'This account isn\'t a student account';
+
+  @override
+  String get v_roster_validation_studentNoInvalid => 'Invalid student ID';
+
+  @override
+  String get v_roster_validation_studentNoTaken => 'This student ID is already used';
+
+  @override
+  String get v_upload_validation_contentType => 'Unsupported file type';
+
+  @override
+  String get v_upload_validation_lengthMismatch => 'File size mismatch. Please upload again.';
+
+  @override
+  String get validationGeneric => 'Invalid value';
+
+  @override
+  String get turnstileUnavailable => 'The bot check is unavailable right now. Please try again later.';
+
+  @override
+  String retryInSeconds(int n) {
+    return 'Try again in $n s';
+  }
+
+  @override
+  String get loginTitle => 'Sign in';
+
+  @override
+  String get loginAction => 'Sign in';
+
+  @override
+  String get sessionEnded => 'You were signed out on another device or your session ended. Please sign in again.';
+
+  @override
+  String get signedOutNotice => 'Signed out';
+
+  @override
+  String get fieldEmail => 'Email';
+
+  @override
+  String get fieldPassword => 'Password';
+
+  @override
+  String get fieldNewPassword => 'New password';
+
+  @override
+  String get fieldCurrentPassword => 'Current password';
+
+  @override
+  String get fieldConfirmPassword => 'Repeat new password';
+
+  @override
+  String get fieldDisplayName => 'Name';
+
+  @override
+  String get goRegister => 'No account yet? Sign up';
+
+  @override
+  String get goResendActivation => 'Activation link expired? Resend it';
+
+  @override
+  String get goLogin => 'Back to sign in';
+
+  @override
+  String get goCourses => 'Go to my courses';
+
+  @override
+  String get registerTitle => 'Sign up';
+
+  @override
+  String get registerAction => 'Sign up';
+
+  @override
+  String get registerAsTeacher => 'I\'m a teacher';
+
+  @override
+  String get registerAsTeacherHint =>
+      'Your account becomes a teacher account right away: create courses, and still join other courses with a code';
+
+  @override
+  String get registerDoneTitle => 'Verify your email';
+
+  @override
+  String get registerDone => 'We sent a verification email. Open the link in it, then sign in.';
+
+  @override
+  String get registerDoneTeacher => 'We sent a verification email. Open the link in it, then you can create courses as a teacher.';
+
+  @override
+  String passwordHint(int n) {
+    return 'At least $n characters';
+  }
+
+  @override
+  String get passwordMismatch => 'The passwords don\'t match';
+
+  @override
+  String get verifyEmailTitle => 'Verify email';
+
+  @override
+  String get verifyEmailDone => 'Your email is verified.';
+
+  @override
+  String get linkMissingToken => 'The link is incomplete. Please open it again from the email.';
+
+  @override
+  String get activateTitle => 'Activate account';
+
+  @override
+  String get activateIntro => 'Set a password for your first sign-in. You\'ll be signed in right after.';
+
+  @override
+  String get activateAction => 'Set password and sign in';
+
+  @override
+  String get activateLinkExpired => 'This activation link is invalid or has expired. Request a new one below.';
+
+  @override
+  String get resendActivationTitle => 'Resend activation email';
+
+  @override
+  String get resendActivationAction => 'Resend activation email';
+
+  @override
+  String get resendActivationSent => 'If this email has an account waiting for activation, a new activation email is on its way.';
+
+  @override
+  String get accountTitle => 'Account';
+
+  @override
+  String get roleStudent => 'Student';
+
+  @override
+  String get roleTa => 'TA';
+
+  @override
+  String get roleTeacher => 'Teacher';
+
+  @override
+  String get roleAdmin => 'Administrator';
+
+  @override
+  String get becomeTeacherTitle => 'Switch to a teacher account';
+
+  @override
+  String get becomeTeacherHint => 'Create and manage your own courses; the courses you joined and joining by code stay available';
+
+  @override
+  String get becomeTeacherConfirm =>
+      'After switching you can create courses; the courses you joined are not affected. You can\'t switch back to a student account yourself. Switch now?';
+
+  @override
+  String get becomeTeacherAction => 'Switch';
+
+  @override
+  String get becomeTeacherDone => 'Switched to a teacher account';
+
+  @override
+  String get emailNotVerified => 'Email not verified yet. Open the link in the verification email.';
+
+  @override
+  String get changePasswordTitle => 'Change password';
+
+  @override
+  String get changePasswordAction => 'Change password';
+
+  @override
+  String get passwordChanged => 'Password changed';
+
+  @override
+  String get signInAgain => 'Sign in again';
+
+  @override
+  String get logout => 'Sign out';
+
+  @override
+  String get logoutAll => 'Sign out of all devices';
+
+  @override
+  String get cancel => 'Cancel';
+
+  @override
+  String get confirm => 'OK';
+
+  @override
+  String get save => 'Save';
+
+  @override
+  String get delete => 'Delete';
+
+  @override
+  String get rename => 'Rename';
+
+  @override
+  String get reload => 'Reload';
+
+  @override
+  String get copy => 'Copy';
+
+  @override
+  String get moveUp => 'Move up';
+
+  @override
+  String get moveDown => 'Move down';
+
+  @override
+  String get coursesTitle => 'My courses';
+
+  @override
+  String get courseCreate => 'Create course';
+
+  @override
+  String get courseCreateFirst => 'Create your first course';
+
+  @override
+  String get courseEdit => 'Edit course';
+
+  @override
+  String get courseInfo => 'Course details';
+
+  @override
+  String get courseFieldTitle => 'Course name';
+
+  @override
+  String get courseFieldSemester => 'Semester';
+
+  @override
+  String get courseSemesterHint => 'e.g. 114-1';
+
+  @override
+  String get courseFieldDescription => 'Description';
+
+  @override
+  String get courseFieldRole => 'Role';
+
+  @override
+  String get courseRoleOwner => 'Teacher';
+
+  @override
+  String get courseRoleTa => 'TA';
+
+  @override
+  String get courseRoleStudent => 'Student';
+
+  @override
+  String get coursesEmptyTeacher => 'No courses yet. Create your first course to get started.';
+
+  @override
+  String get coursesEmptyStudent => 'You haven\'t joined a course yet. Enter the join code from your teacher.';
+
+  @override
+  String get coursesEmptyOther => 'You aren\'t in any course yet';
+
+  @override
+  String get courseJoin => 'Join course';
+
+  @override
+  String get courseJoinIntro => 'Enter the 6-character join code from your teacher.';
+
+  @override
+  String get courseJoinCode => 'Join code';
+
+  @override
+  String get courseJoinAction => 'Join';
+
+  @override
+  String get joinCodeDisabled => 'The join code is disabled; students can\'t join on their own';
+
+  @override
+  String get joinCodeHint => 'Students enter this code under “Join course”. Resetting it invalidates the old code immediately.';
+
+  @override
+  String get joinCodeReset => 'Reset join code';
+
+  @override
+  String get joinCodeResetConfirm => 'The old join code stops working immediately. Reset it?';
+
+  @override
+  String get joinCodeEnable => 'Enable join code';
+
+  @override
+  String get joinCodeDisable => 'Disable join code';
+
+  @override
+  String get foldersTitle => 'Chapters';
+
+  @override
+  String get foldersEmpty => 'No chapters yet. Chapters group your questions.';
+
+  @override
+  String get folderAdd => 'Add chapter';
+
+  @override
+  String get folderName => 'Chapter name';
+
+  @override
+  String get folderDelete => 'Delete chapter';
+
+  @override
+  String folderDeleteConfirm(String name) {
+    return 'Delete “$name”? Questions in it are kept.';
+  }
+
+  @override
+  String get tabLive => 'Live';
+
+  @override
+  String get tabActivities => 'Questions';
+
+  @override
+  String get tabAttendance => 'Attendance';
+
+  @override
+  String get tabRoster => 'Roster';
+
+  @override
+  String get tabStats => 'Stats';
+
+  @override
+  String get tabSettings => 'Settings';
+
+  @override
+  String get tabHubStudent => 'Records';
+
+  @override
+  String get tabHubStaff => 'Manage';
+
+  @override
+  String get hubActivityResults => 'Activity results';
+
+  @override
+  String get hubMyStats => 'My stats';
+
+  @override
+  String get hubMyAttendance => 'My attendance';
+
+  @override
+  String get hubQuestionBank => 'Question bank';
+
+  @override
+  String get hubRoster => 'Roster';
+
+  @override
+  String get hubStats => 'Stats';
+
+  @override
+  String get hubSettings => 'Settings';
+
+  @override
+  String get backToCourses => 'Back to my courses';
+
+  @override
+  String get staffOnly => 'Only teachers and TAs can use this page';
+
+  @override
+  String get optional => 'Optional';
+
+  @override
+  String get fieldStudentNo => 'Student ID';
+
+  @override
+  String get rosterStudents => 'Students';
+
+  @override
+  String get rosterStaff => 'Teachers & TAs';
+
+  @override
+  String get rosterSearchHint => 'Search name, student ID or email';
+
+  @override
+  String get rosterNoMatch => 'No matching members';
+
+  @override
+  String get rosterEmpty => 'The roster is empty. Import a roster or add students one by one.';
+
+  @override
+  String get rosterImport => 'Import roster';
+
+  @override
+  String get memberAdd => 'Add student';
+
+  @override
+  String get memberAddAction => 'Add';
+
+  @override
+  String get memberAdded => 'Added to the course';
+
+  @override
+  String get memberAddedNewAccount => 'Account created and activation email sent';
+
+  @override
+  String get memberAlreadyIn => 'This student is already in the course';
+
+  @override
+  String get memberRemove => 'Remove';
+
+  @override
+  String memberRemoveConfirm(String name) {
+    return 'Remove “$name” from the course? Their answers and attendance are kept.';
+  }
+
+  @override
+  String get memberNotActivated => 'Not activated';
+
+  @override
+  String get importIntro =>
+      'Choose a UTF-8 CSV file whose first row names the columns: name (or 姓名), email, student_no (or 學號). Email is required.';
+
+  @override
+  String get importPick => 'Choose CSV file';
+
+  @override
+  String get importParsing => 'Reading…';
+
+  @override
+  String importTotal(int n) {
+    return '$n rows';
+  }
+
+  @override
+  String importNew(int n) {
+    return 'New accounts $n';
+  }
+
+  @override
+  String importExisting(int n) {
+    return 'Existing accounts $n';
+  }
+
+  @override
+  String importAlready(int n) {
+    return 'Already in course $n';
+  }
+
+  @override
+  String importErrors(int n) {
+    return 'Errors $n';
+  }
+
+  @override
+  String get importErrorsSkipped => 'Rows with errors are skipped. Fix the file and choose it again if needed.';
+
+  @override
+  String get importStatusNew => 'A new account will be created and an activation email sent';
+
+  @override
+  String get importStatusExisting => 'Existing account; will be added to the course';
+
+  @override
+  String get importStatusAlready => 'Already in the course; skipped';
+
+  @override
+  String get importChooseAnother => 'Choose another file';
+
+  @override
+  String importConfirm(int n) {
+    return 'Import $n students';
+  }
+
+  @override
+  String importDone(int n, int created) {
+    return 'Added $n students, $created new accounts';
+  }
+
+  @override
+  String importActivationSent(int n) {
+    return '$n activation emails sent';
+  }
+
+  @override
+  String get importBackToRoster => 'Back to roster';
+
+  @override
+  String get languageTitle => 'Language';
+
+  @override
+  String get languageSystem => 'System default';
+
+  @override
+  String get languageZhTw => '繁體中文';
+
+  @override
+  String get languageEn => 'English';
+
+  @override
+  String get resetPasswordTitle => 'Reset password';
+
+  @override
+  String get attOnTime => 'On time';
+
+  @override
+  String get attLate => 'Late';
+
+  @override
+  String get attLeave => 'Leave';
+
+  @override
+  String get attAbsent => 'Absent';
+
+  @override
+  String get attModeQuick => 'Quick';
+
+  @override
+  String get attModeGps => 'GPS';
+
+  @override
+  String get attModeManual => 'Manual';
+
+  @override
+  String get attModeQuickHint => 'Students tap “Check in” before time runs out.';
+
+  @override
+  String get attModeGpsHint => 'Your current position is the centre; check-ins outside the radius are flagged for you to confirm.';
+
+  @override
+  String get attModeManualHint => 'Students don\'t check in; mark each student on the list.';
+
+  @override
+  String get attPhaseOpen => 'Open';
+
+  @override
+  String get attPhaseSettling => 'Finalizing…';
+
+  @override
+  String get attPhaseScheduled => 'Scheduled';
+
+  @override
+  String get attPhaseCancelled => 'Cancelled';
+
+  @override
+  String get attPhaseClosed => 'Closed';
+
+  @override
+  String get gpsOutOfRange => 'Possibly off-site';
+
+  @override
+  String get gpsLowAccuracy => 'Low accuracy';
+
+  @override
+  String get gpsConfirmed => 'Location confirmed';
+
+  @override
+  String get gpsConfirmAction => 'Location is fine';
+
+  @override
+  String get attLeaveType => 'Leave type';
+
+  @override
+  String get attStart => 'Start attendance';
+
+  @override
+  String get attOnTimeMin => 'On-time window';
+
+  @override
+  String get attLateMin => 'Late window';
+
+  @override
+  String get minutesUnit => 'min';
+
+  @override
+  String get attRecordLate => 'Record lateness (off: everyone is on time)';
+
+  @override
+  String get attCodeRequired => 'Require a code';
+
+  @override
+  String get attCodeRequiredHint => 'Students enter the 6-digit code shown on the projector (changes every 30 s)';
+
+  @override
+  String attRadius(int n) {
+    return 'Radius $n m';
+  }
+
+  @override
+  String get attCreateManual => 'Create sheet';
+
+  @override
+  String get attOpenNow => 'Start';
+
+  @override
+  String get locServiceDisabled => 'Location services are off. Turn them on and try again.';
+
+  @override
+  String get locDenied => 'GPS check-in needs location permission. Allow it and try again.';
+
+  @override
+  String get locDeniedForever => 'Location permission was denied. Allow UniCou to use your location in Settings.';
+
+  @override
+  String get locUnavailable => 'Couldn\'t get your location. Move to a spot with better reception and try again.';
+
+  @override
+  String get locOpenSettings => 'Open Settings';
+
+  @override
+  String get locOpenBrowserSettings => 'Allow location access in the site settings of your browser\'s address bar.';
+
+  @override
+  String get attSummary => 'Attendance summary';
+
+  @override
+  String get attNoSheets => 'No attendance yet';
+
+  @override
+  String attRecordCount(int n) {
+    return '$n records';
+  }
+
+  @override
+  String get attClose => 'End attendance';
+
+  @override
+  String get attCloseConfirm => 'Students can\'t check in after it ends. End now?';
+
+  @override
+  String get attClosesIn => 'Time left';
+
+  @override
+  String attOnTimeUntil(String time) {
+    return 'On time until $time';
+  }
+
+  @override
+  String get attShowCode => 'Project code';
+
+  @override
+  String get liveDegraded => 'Live connection lost — refreshing every 5 s';
+
+  @override
+  String get attNoneOpen => 'No attendance is open right now';
+
+  @override
+  String get attCode => 'Attendance code';
+
+  @override
+  String get attGpsNotice => 'Your location is read once when you check in.';
+
+  @override
+  String get offlineNotice => 'You\'re offline. Check-in needs a connection.';
+
+  @override
+  String get attLocating => 'Getting location…';
+
+  @override
+  String get attCheckIn => 'Check in';
+
+  @override
+  String get attLiveTag => 'Roll call';
+
+  @override
+  String get attStampChar => 'IN';
+
+  @override
+  String attCheckedInAt(String time) {
+    return 'Checked in at $time (server time)';
+  }
+
+  @override
+  String get attSubmittedTeacherWillCheck => 'Submitted — your teacher will confirm your location';
+
+  @override
+  String get attDelete => 'Delete sheet';
+
+  @override
+  String get attDeleteConfirm => 'The sheet and its records will no longer count. Delete it?';
+
+  @override
+  String get attRecords => 'Attendance records';
+
+  @override
+  String get exportCsv => 'Export CSV';
+
+  @override
+  String get exportSaved => 'Exported';
+
+  @override
+  String get statsTabSummary => 'Grade summary';
+
+  @override
+  String get statsTabStudents => 'By student';
+
+  @override
+  String get statsTabFolders => 'By chapter';
+
+  @override
+  String get statsSeat => 'Seat';
+
+  @override
+  String get statsStudent => 'Student';
+
+  @override
+  String get statsItems => 'Items';
+
+  @override
+  String get statsAnswered => 'Answered';
+
+  @override
+  String get statsAnswerRate => 'Answer rate';
+
+  @override
+  String get statsCorrect => 'Correct';
+
+  @override
+  String get statsCorrectRate => 'Correct rate';
+
+  @override
+  String get statsAttendanceRate => 'Attendance rate';
+
+  @override
+  String get statsFolder => 'Chapter';
+
+  @override
+  String get statsActivities => 'Activities';
+
+  @override
+  String get statsUnfiled => 'Unfiled';
+
+  @override
+  String get statsAllFolders => 'All chapters';
+
+  @override
+  String get statsClosedOnly => 'Only closed activities and attendance count; live ones count once they end';
+
+  @override
+  String statsRoster(int n) {
+    return '$n students';
+  }
+
+  @override
+  String get statsEmpty => 'No closed activities or attendance yet';
+
+  @override
+  String get statsFolderEmpty => 'No closed activities in this chapter yet';
+
+  @override
+  String get statsComputing => 'This course has a lot of data; statistics are being computed';
+
+  @override
+  String statsComputingRetry(int n) {
+    return 'Refreshing automatically in $n s';
+  }
+
+  @override
+  String get statsRefreshNow => 'Refresh now';
+
+  @override
+  String get exportTitle => 'Exports & downloads';
+
+  @override
+  String get exportKind => 'Export type';
+
+  @override
+  String get exportFormat => 'Format';
+
+  @override
+  String get exportKindGradeSummary => 'Grade summary';
+
+  @override
+  String get exportKindAttendance => 'Attendance';
+
+  @override
+  String get exportKindActivityResult => 'Activity results';
+
+  @override
+  String get exportFormatCsv => 'CSV';
+
+  @override
+  String get exportFormatXlsx => 'Excel (xlsx)';
+
+  @override
+  String get exportCreate => 'Create export';
+
+  @override
+  String get exportCreating => 'Creating';
+
+  @override
+  String get exportCreated => 'Export requested; download it from the history when it\'s ready';
+
+  @override
+  String get exportHistory => 'Download history';
+
+  @override
+  String exportRetention(int days) {
+    return 'Exports are kept for $days days; export again after that';
+  }
+
+  @override
+  String get exportEmpty => 'No exports yet';
+
+  @override
+  String get exportStatusQueued => 'Queued';
+
+  @override
+  String get exportStatusRunning => 'Generating';
+
+  @override
+  String get exportStatusDone => 'Ready';
+
+  @override
+  String get exportStatusFailed => 'Failed';
+
+  @override
+  String get exportStatusExpired => 'Expired';
+
+  @override
+  String exportRows(int n) {
+    return '$n rows';
+  }
+
+  @override
+  String exportExpiresAt(String time) {
+    return 'Available until $time';
+  }
+
+  @override
+  String exportFailedReason(String reason) {
+    return 'Reason: $reason';
+  }
+
+  @override
+  String get exportDownload => 'Download';
+
+  @override
+  String get exportDownloaded => 'Downloaded';
+
+  @override
+  String get attSummaryEmpty => 'No finished attendance yet';
+
+  @override
+  String attClosedSessions(int n) {
+    return '$n sessions (finished sheets only)';
+  }
+
+  @override
+  String attCodeRefreshIn(int n) {
+    return 'Refreshes in $n s';
+  }
+
+  @override
+  String get actTypeSingle => 'Single choice';
+
+  @override
+  String get actTypeMulti => 'Multiple choice';
+
+  @override
+  String get actTypeText => 'Open answer';
+
+  @override
+  String get actStatusDraft => 'Draft';
+
+  @override
+  String get actStatusReady => 'Saved';
+
+  @override
+  String get actStatusOpen => 'Live';
+
+  @override
+  String get actStatusSettling => 'Finalizing…';
+
+  @override
+  String get actStatusClosed => 'Closed';
+
+  @override
+  String get actNoLimit => 'No time limit';
+
+  @override
+  String get actUnitSeconds => 'seconds';
+
+  @override
+  String get actUnitMinutes => 'minutes';
+
+  @override
+  String get actUnitHours => 'hours';
+
+  @override
+  String get actDurationInvalid => 'Enter a whole number from 1';
+
+  @override
+  String get actDurationTooLong => '3 hours at most';
+
+  @override
+  String get actDurationMore => 'More';
+
+  @override
+  String get actDurationLess => 'Less';
+
+  @override
+  String get actNew => 'New question';
+
+  @override
+  String get actEdit => 'Edit question';
+
+  @override
+  String get actAllFolders => 'All chapters';
+
+  @override
+  String get actEmpty => 'No questions yet';
+
+  @override
+  String get actStudentEmpty => 'No questions to show yet';
+
+  @override
+  String get actPickOne => 'Pick a question on the left, or add one';
+
+  @override
+  String get actAnonymousShort => 'Anonymous';
+
+  @override
+  String actResponseCount(int n) {
+    return '$n answered';
+  }
+
+  @override
+  String get actPrompt => 'Question';
+
+  @override
+  String actOption(String letter) {
+    return 'Option $letter';
+  }
+
+  @override
+  String get actAddOption => 'Add option';
+
+  @override
+  String get actMarkCorrect => 'Mark as correct';
+
+  @override
+  String get actOptionsSingleHint => 'Tap the circle to mark the correct answer (optional)';
+
+  @override
+  String get actOptionsMultiHint => 'Tick every correct answer (optional)';
+
+  @override
+  String get actAnonymous => 'Anonymous answers';
+
+  @override
+  String get actAnonymousHint => 'Staff can\'t see who answered; can\'t be turned off after playing';
+
+  @override
+  String get actAllowRevise => 'Allow changing answers';
+
+  @override
+  String get actDuration => 'Time limit';
+
+  @override
+  String get actTitle => 'Title';
+
+  @override
+  String get actTitleHint => 'Leave empty to use the start of the question';
+
+  @override
+  String get actFolder => 'Chapter';
+
+  @override
+  String get actFolderAuto => 'Automatic (by play date)';
+
+  @override
+  String get actSaveDraft => 'Save draft';
+
+  @override
+  String get actLockedNotice => 'This question has been played: only title and chapter can change. Duplicate it to edit the content.';
+
+  @override
+  String get actConflictTitle => 'Question changed';
+
+  @override
+  String get actConflictMessage =>
+      'Someone else just saved this question. Reload their version (discarding your edits), or overwrite it with yours?';
+
+  @override
+  String get actConflictOverwrite => 'Overwrite with mine';
+
+  @override
+  String get actPlay => 'Play';
+
+  @override
+  String get actReplay => 'Open again';
+
+  @override
+  String get actStatusScheduled => 'Scheduled';
+
+  @override
+  String get actSchedule => 'Schedule play';
+
+  @override
+  String get actScheduleEdit => 'Change schedule';
+
+  @override
+  String get actScheduleCancel => 'Cancel schedule';
+
+  @override
+  String get actScheduleZone => 'Times are Taipei time (UTC+8).';
+
+  @override
+  String get actScheduleTitle => 'Schedule play';
+
+  @override
+  String get actScheduleDuration => 'Open for (stops by itself)';
+
+  @override
+  String actScheduledAt(String at) {
+    return 'Plays itself on $at';
+  }
+
+  @override
+  String get actOpenConsole => 'Live console';
+
+  @override
+  String get actDuplicate => 'Duplicate';
+
+  @override
+  String get actMore => 'More';
+
+  @override
+  String get actDelete => 'Delete question';
+
+  @override
+  String get actDeleteConfirm => 'The question and its answers will no longer count in statistics. Delete it?';
+
+  @override
+  String get liveNothingPlaying => 'No question is live';
+
+  @override
+  String get liveReadyToPlay => 'Ready to play';
+
+  @override
+  String get liveNoReady => 'No saved questions; add some under Questions';
+
+  @override
+  String get liveStop => 'Stop';
+
+  @override
+  String liveExtend(int n) {
+    return '+$n s';
+  }
+
+  @override
+  String get liveReveal => 'Reveal answer';
+
+  @override
+  String get liveQuickKeyTitle => 'Answer key';
+
+  @override
+  String get liveQuickKeyHintMulti => 'Pick all that apply';
+
+  @override
+  String get liveQuickKeySkip => 'Later';
+
+  @override
+  String get liveQuickStart => 'Start';
+
+  @override
+  String get liveRevealConfirm => 'Reveal';
+
+  @override
+  String get liveChangeKey => 'Change answer';
+
+  @override
+  String get liveShowNames => 'Names on projector';
+
+  @override
+  String get liveProjector => 'Projector';
+
+  @override
+  String liveAnsweredCount(int n) {
+    return '$n answered';
+  }
+
+  @override
+  String liveAnsweredOf(int n, int total) {
+    return '$n / $total answered';
+  }
+
+  @override
+  String liveTextAnswers(int n) {
+    return '$n answers';
+  }
+
+  @override
+  String liveCorrectRate(int n, int pct) {
+    return '$n correct ($pct%)';
+  }
+
+  @override
+  String liveResponses(int n) {
+    return 'Answers ($n)';
+  }
+
+  @override
+  String get liveNoResponses => 'No answers yet';
+
+  @override
+  String get liveAnonymousRespondent => 'Anonymous';
+
+  @override
+  String liveVotes(int n, int pct) {
+    return '$n · $pct%';
+  }
+
+  @override
+  String get liveCorrectAnswer => 'Correct answer';
+
+  @override
+  String get liveYourChoice => 'Your choice';
+
+  @override
+  String get liveCheckInPrompt => 'Attendance is open and you haven\'t checked in';
+
+  @override
+  String get liveGoCheckIn => 'Check in';
+
+  @override
+  String get liveNoneOpen => 'No question is live right now';
+
+  @override
+  String get liveEnded => 'Answering has ended';
+
+  @override
+  String get liveAnonymousNotice => 'Anonymous: staff can\'t see your name';
+
+  @override
+  String get liveTextHint => 'Type your answer';
+
+  @override
+  String get liveCorrect => 'Correct';
+
+  @override
+  String get liveWrong => 'Incorrect';
+
+  @override
+  String get liveAnswered => 'Answered';
+
+  @override
+  String liveAnsweredAt(String time) {
+    return 'Answered $time (server time)';
+  }
+
+  @override
+  String get liveOfflineNotice => 'You\'re offline; reconnect to submit';
+
+  @override
+  String get liveSubmit => 'Submit';
+
+  @override
+  String get liveSubmitRevision => 'Submit change';
+
+  @override
+  String get liveRevise => 'Change answer';
+
+  @override
+  String get liveDone => 'Done';
+
+  @override
+  String get tabAssignments => 'Assignments';
+
+  @override
+  String get uploadPickFile => 'Choose a file';
+
+  @override
+  String get uploadPickPhoto => 'Choose from photos';
+
+  @override
+  String get uploadTakePhoto => 'Take a photo';
+
+  @override
+  String get uploadPreparing => 'Preparing…';
+
+  @override
+  String uploadProgress(int pct) {
+    return 'Uploading $pct%';
+  }
+
+  @override
+  String get uploadDone => 'Uploaded';
+
+  @override
+  String get uploadCancelled => 'Upload cancelled';
+
+  @override
+  String get uploadCancel => 'Cancel upload';
+
+  @override
+  String get uploadRemove => 'Remove';
+
+  @override
+  String get uploadEmpty => 'The file is empty';
+
+  @override
+  String uploadTooLarge(String max) {
+    return 'The file is too large (limit $max)';
+  }
+
+  @override
+  String uploadMaxSize(String max) {
+    return 'Up to $max per file';
+  }
+
+  @override
+  String get uploadDownload => 'Download';
+
+  @override
+  String uploadSaved(String name) {
+    return 'Downloaded $name';
+  }
+
+  @override
+  String get hwNew => 'New assignment';
+
+  @override
+  String get hwEdit => 'Edit assignment';
+
+  @override
+  String get hwEmpty => 'No assignments yet. Use “New assignment” to create one.';
+
+  @override
+  String get hwStudentEmpty => 'No assignments';
+
+  @override
+  String get hwMissing => 'This assignment was not found; it may have been deleted';
+
+  @override
+  String get hwTitle => 'Title';
+
+  @override
+  String get hwBody => 'Description';
+
+  @override
+  String get hwHasDue => 'Set a deadline';
+
+  @override
+  String get hwDue => 'Deadline';
+
+  @override
+  String hwDueAt(String time) {
+    return 'Due $time';
+  }
+
+  @override
+  String get hwNoDue => 'No deadline';
+
+  @override
+  String get hwDueInPast => 'This deadline has passed; students will not be able to submit';
+
+  @override
+  String get hwAttachments => 'Attachments';
+
+  @override
+  String get hwAddAttachment => 'Add attachment';
+
+  @override
+  String hwAttachmentsHint(int n) {
+    return 'Up to $n files of any type';
+  }
+
+  @override
+  String get hwSaveDraft => 'Save draft';
+
+  @override
+  String get hwPublish => 'Publish';
+
+  @override
+  String get hwClose => 'Close submissions';
+
+  @override
+  String get hwCloseConfirm => 'Students will no longer be able to submit. Close submissions?';
+
+  @override
+  String get hwDeleteConfirm => 'Students will no longer see this assignment. Delete it?';
+
+  @override
+  String get hwStatusDraft => 'Draft';
+
+  @override
+  String get hwStatusPublished => 'Open';
+
+  @override
+  String get hwStatusClosed => 'Closed';
+
+  @override
+  String get hwSubmissions => 'Submissions';
+
+  @override
+  String hwSubmittedCount(int n, int total) {
+    return '$n of $total submitted';
+  }
+
+  @override
+  String get hwNoStudents => 'This course has no students yet';
+
+  @override
+  String get hwNotSubmitted => 'Not submitted';
+
+  @override
+  String get hwSubmitted => 'Submitted';
+
+  @override
+  String get hwMissed => 'Missed';
+
+  @override
+  String hwSubmittedAt(String time, int version) {
+    return 'Submitted $time (version $version)';
+  }
+
+  @override
+  String hwVersion(int version) {
+    return 'Version $version';
+  }
+
+  @override
+  String get hwMySubmission => 'My submission';
+
+  @override
+  String get hwUpload => 'Upload';
+
+  @override
+  String get hwReupload => 'Upload again';
+
+  @override
+  String get hwReuploadHint => 'A new upload replaces the previous file; only the last one is kept';
+
+  @override
+  String get hwPastDue => 'The deadline has passed; uploads are closed';
+
+  @override
+  String get hwSubmitDone => 'Assignment submitted';
+
+  @override
+  String get hwSubmitRetry => 'Submit again';
+
+  @override
+  String get err_tas_errIsOwner => 'The course owner can\'t also be added as a TA';
+
+  @override
+  String get err_tas_errNotEligible => 'This account can\'t be a TA (TA or teacher accounts only)';
+
+  @override
+  String get err_courses_errHistoryDisabled => 'The teacher has turned off history for this course';
+
+  @override
+  String get err_group_errNameTaken => 'A group with this name already exists';
+
+  @override
+  String get err_group_errTooMany => 'This course has reached the maximum number of groups';
+
+  @override
+  String get v_attendance_validation_dateFormat => 'Invalid date';
+
+  @override
+  String get v_attendance_validation_dateRange => 'The end date can\'t be before the start date';
+
+  @override
+  String get v_attendance_validation_scheduleEmpty => 'No sessions fall within these dates';
+
+  @override
+  String get v_attendance_validation_scheduleTooMany => 'Too many scheduled sessions; shorten the date range';
+
+  @override
+  String get v_attendance_validation_timeFormat => 'Invalid time (HH:mm)';
+
+  @override
+  String get v_attendance_validation_timezone => 'Invalid time zone';
+
+  @override
+  String get v_attendance_validation_weekdays => 'Pick at least one weekday';
+
+  @override
+  String get v_auth_validation_invalidLocale => 'Unsupported language';
+
+  @override
+  String get v_common_validation_duplicateIds => 'The list has duplicate entries';
+
+  @override
+  String get v_courses_validation_copyActivityNotFound => 'Some questions no longer exist; select again';
+
+  @override
+  String get v_courses_validation_copyDuplicateIds => 'The same question is selected more than once';
+
+  @override
+  String get v_courses_validation_copyNothingSelected => 'Select at least one question';
+
+  @override
+  String get v_courses_validation_copyTooMany => 'Too many questions to copy at once';
+
+  @override
+  String get v_group_validation_countRange => 'The number of groups is out of range';
+
+  @override
+  String get v_group_validation_countTooLarge => 'There can\'t be more groups than students';
+
+  @override
+  String get v_group_validation_nameRequired => 'Enter a group name';
+
+  @override
+  String get v_group_validation_nameTooLong => 'Group names can be at most 30 characters';
+
+  @override
+  String get v_group_validation_notStudent => 'Only students can be put in groups';
+
+  @override
+  String get v_group_validation_tooMany => 'Too many groups';
+
+  @override
+  String get v_group_validation_tooManyMembers => 'Too many members';
+
+  @override
+  String get v_roster_validation_emailDomainInvalid => 'Invalid email domain';
+
+  @override
+  String get v_roster_validation_emailDomainRequired => 'Enter an email domain for rows with only a student ID';
+
+  @override
+  String get v_roster_validation_groupNameTooLong => 'Group names can be at most 30 characters';
+
+  @override
+  String get v_roster_validation_notMember => 'This person isn\'t a student in this course';
+
+  @override
+  String get v_roster_validation_pasteEmpty => 'Paste the roster first';
+
+  @override
+  String get v_roster_validation_reorderMismatch => 'The roster has changed; reload and sort again';
+
+  @override
+  String get v_schools_validation_nameRequired => 'Enter a school name';
+
+  @override
+  String get v_schools_validation_nameTooLong => 'The school name can be at most 60 characters';
+
+  @override
+  String get v_schools_validation_unknown => 'School not found';
+
+  @override
+  String get err_live_errKindMismatch => 'This action doesn\'t apply to this kind of question';
+
+  @override
+  String get err_live_errNotClosed => 'Close the question before resetting it';
+
+  @override
+  String get v_activities_validation_duplicateLabel => 'The correct answer is listed twice';
+
+  @override
+  String get v_activities_validation_itemsRequired => 'A question set needs at least one question';
+
+  @override
+  String get v_activities_validation_kind => 'Invalid question kind';
+
+  @override
+  String get v_activities_validation_quickLabel => 'Invalid quick-question option';
+
+  @override
+  String get v_activities_validation_tooManyItems => 'Too many questions in this set';
+
+  @override
+  String get v_live_validation_answersRequired => 'Answer at least one question';
+
+  @override
+  String get v_live_validation_duplicateItem => 'The same question was answered twice';
+
+  @override
+  String get err_announce_errFileInvalid => 'An attachment is invalid or not in this course; upload it again';
+
+  @override
+  String get err_draw_errAnonymous => 'Can\'t draw from answers to an anonymous question';
+
+  @override
+  String get err_draw_errEmptyPool => 'There\'s no one to draw from';
+
+  @override
+  String get v_announce_validation_bodyTooLong => 'Announcements can be at most 10,000 characters';
+
+  @override
+  String get v_announce_validation_titleRequired => 'Enter a title';
+
+  @override
+  String get v_announce_validation_titleTooLong => 'Titles can be at most 100 characters';
+
+  @override
+  String get v_announce_validation_tooManyAttachments => 'At most 5 attachments';
+
+  @override
+  String get v_draw_validation_activityNotAllowed => 'Only the answered scope takes a question';
+
+  @override
+  String get v_draw_validation_activityRequired => 'Pick the question to draw answerers from';
+
+  @override
+  String get v_draw_validation_countRange => 'Draw between 1 and 10 people';
+
+  @override
+  String get v_draw_validation_scope => 'Invalid draw scope';
+
+  @override
+  String get v_push_validation_appVersionInvalid => 'Invalid app version';
+
+  @override
+  String get v_push_validation_platformInvalid => 'Invalid device platform';
+
+  @override
+  String get v_push_validation_tokenInvalid => 'Invalid push token';
+
+  @override
+  String get goForgotPassword => 'Forgot your password?';
+
+  @override
+  String get forgotPasswordTitle => 'Forgot password';
+
+  @override
+  String get forgotPasswordIntro => 'Enter your account\'s email and we\'ll send you a link to reset your password.';
+
+  @override
+  String get forgotPasswordAction => 'Send reset link';
+
+  @override
+  String get forgotPasswordSent => 'If this email has an account, a reset link is on its way. Check your inbox.';
+
+  @override
+  String get resetPasswordIntro => 'Choose a new password. You\'ll need to sign in again on every device.';
+
+  @override
+  String get resetPasswordAction => 'Reset password';
+
+  @override
+  String get resetLinkExpired => 'This reset link is invalid, used or expired. Request a new one.';
+
+  @override
+  String get passwordResetNotice => 'Your password has been reset. Sign in with the new password.';
+
+  @override
+  String get profileTitle => 'Profile';
+
+  @override
+  String get fieldDefaultStudentNo => 'Default student ID';
+
+  @override
+  String get defaultStudentNoHint => 'Filled in when you join a course; optional';
+
+  @override
+  String get profileSave => 'Save profile';
+
+  @override
+  String get profileSaved => 'Profile saved';
+
+  @override
+  String get notifyTitle => 'Push notifications';
+
+  @override
+  String get notifyAnnouncement => 'Course announcements';
+
+  @override
+  String get notifyActivityOpen => 'Questions open';
+
+  @override
+  String get tasManage => 'Manage TAs';
+
+  @override
+  String get tasTitle => 'Teaching assistants';
+
+  @override
+  String get tasIntro =>
+      'TAs can help with attendance, questions and the roster. An email without an account gets a new TA account and an activation email.';
+
+  @override
+  String get tasEmpty => 'No TAs yet';
+
+  @override
+  String get taInvite => 'Invite a TA';
+
+  @override
+  String get taInvited => 'TA added';
+
+  @override
+  String get taInvitedNewAccount => 'TA account created; activation email sent';
+
+  @override
+  String get taAlreadyMember => 'Already a TA in this course';
+
+  @override
+  String get taRemove => 'Remove TA';
+
+  @override
+  String taRemoveConfirm(String name) {
+    return 'Remove “$name” as a TA? They will no longer be able to manage this course.';
+  }
+
+  @override
+  String get taRemoved => 'TA removed';
+
+  @override
+  String get attSchedules => 'Scheduled attendance';
+
+  @override
+  String get attSchedulesEmpty => 'No scheduled attendance yet';
+
+  @override
+  String get attSchedulesHint => 'Attendance opens by itself at a fixed weekly time; nobody needs to start it.';
+
+  @override
+  String get attScheduleNew => 'New schedule';
+
+  @override
+  String get attScheduleCreate => 'Create schedule';
+
+  @override
+  String get attScheduleStartDate => 'Start date';
+
+  @override
+  String get attScheduleEndDate => 'End date';
+
+  @override
+  String get attScheduleWeekdays => 'Repeat on';
+
+  @override
+  String get attScheduleTime => 'Opens at';
+
+  @override
+  String get attScheduleTimezoneNote => 'Times are Taiwan time (Asia/Taipei); times already past are skipped.';
+
+  @override
+  String get attScheduleGpsHint => 'Your current position becomes the centre of every sheet: create it in the classroom.';
+
+  @override
+  String attSchedulePreview(int n) {
+    return '$n sheets will be created';
+  }
+
+  @override
+  String attScheduleTooMany(int max) {
+    return 'At most $max sheets at once: shorten the dates or pick fewer days';
+  }
+
+  @override
+  String get attScheduleNoDays => 'No matching day in this date range';
+
+  @override
+  String attScheduleRangeTooLong(int days) {
+    return 'The date range can be at most $days days';
+  }
+
+  @override
+  String attScheduleCreated(int n) {
+    return '$n scheduled sheets created';
+  }
+
+  @override
+  String attScheduleWindow(int onTime, int late) {
+    return 'On time $onTime min, late $late min';
+  }
+
+  @override
+  String attScheduleCounts(int scheduled, int started, int cancelled) {
+    return 'Pending $scheduled · opened $started · cancelled $cancelled';
+  }
+
+  @override
+  String attScheduleNext(String time) {
+    return 'Next opens $time';
+  }
+
+  @override
+  String get attScheduleDelete => 'Delete schedule';
+
+  @override
+  String get attScheduleDeleteConfirm => 'Sheets that have not opened yet are cancelled; opened and closed ones stay. Delete?';
+
+  @override
+  String attScheduleDeleted(int n) {
+    return 'Schedule deleted; $n pending sheets cancelled';
+  }
+
+  @override
+  String attScheduledFor(String time) {
+    return 'Opens $time';
+  }
+
+  @override
+  String get attWeekday0 => 'Sun';
+
+  @override
+  String get attWeekday1 => 'Mon';
+
+  @override
+  String get attWeekday2 => 'Tue';
+
+  @override
+  String get attWeekday3 => 'Wed';
+
+  @override
+  String get attWeekday4 => 'Thu';
+
+  @override
+  String get attWeekday5 => 'Fri';
+
+  @override
+  String get attWeekday6 => 'Sat';
+
+  @override
+  String get gpsMap => 'GPS map review';
+
+  @override
+  String gpsMapSummary(int radius, int n) {
+    return 'Radius $radius m · $n positions';
+  }
+
+  @override
+  String get gpsMapHint => 'North is up; the centre is the teacher\'s position when the sheet opened. Tap a dot to see the student.';
+
+  @override
+  String get gpsMapNoPins => 'No check-ins with a position yet';
+
+  @override
+  String get gpsMapPurged => 'Positions were deleted after the retention period';
+
+  @override
+  String get gpsMapNoCenter => 'This sheet has no centre, so there is no map';
+
+  @override
+  String get gpsMapInside => 'Inside';
+
+  @override
+  String gpsMapDistance(int n) {
+    return '$n m from the centre';
+  }
+
+  @override
+  String gpsMapAccuracy(int n) {
+    return 'Accuracy ±$n m';
+  }
+
+  @override
+  String get gpsMapMarkAbsent => 'Mark absent';
+
+  @override
+  String get myAttendance => 'My attendance';
+
+  @override
+  String get myAttendanceEmpty => 'No closed attendance yet';
+
+  @override
+  String myAttendanceRate(String rate) {
+    return 'Attendance $rate';
+  }
+
+  @override
+  String get myNotOnRoster => 'Not on the roster then';
+
+  @override
+  String get myHistoryDisabled => 'The teacher has turned off personal history for this course';
+
+  @override
+  String get myStats => 'My statistics';
+
+  @override
+  String get myStatsEmpty => 'No closed attendance or activities yet';
+
+  @override
+  String myStatsAnsweredOf(int answered, int total) {
+    return 'Answered $answered of $total';
+  }
+
+  @override
+  String myStatsCorrectOf(int n) {
+    return '$n correct (items with an answer key)';
+  }
+
+  @override
+  String myStatsAttendedOf(int n, int attended) {
+    return 'Present at $attended of $n';
+  }
+
+  @override
+  String get myStatsByFolder => 'By chapter';
+
+  @override
+  String get courseStudentAccess => 'Student access';
+
+  @override
+  String get courseVisibleToStudents => 'Show this course to students';
+
+  @override
+  String get courseVisibleToStudentsHint => 'When off, students no longer see or open this course';
+
+  @override
+  String get courseHistoryEnabled => 'Students can view their history';
+
+  @override
+  String get courseHistoryEnabledHint => 'Lets students look back at their own answers and attendance';
+
+  @override
+  String get courseDelete => 'Delete course';
+
+  @override
+  String get courseDeleteHint => 'Students and TAs lose access; running attendance and questions are ended.';
+
+  @override
+  String get courseDeleteOwnerOnly => 'Only the course owner can delete the course';
+
+  @override
+  String courseDeleteConfirmTitle(String title) {
+    return 'Delete “$title”?';
+  }
+
+  @override
+  String get courseDeleteTypeName => 'Type the course name to confirm';
+
+  @override
+  String get courseDeleted => 'Course deleted';
+
+  @override
+  String get copyActivities => 'Copy questions from another course';
+
+  @override
+  String get copyActivitiesHint => 'Copies become drafts; responses are not copied';
+
+  @override
+  String get copySourceCourse => 'Source course';
+
+  @override
+  String get copyNoActivities => 'This course has no questions';
+
+  @override
+  String get copyTargetFolder => 'Put into chapter';
+
+  @override
+  String get copyNoFolder => 'No chapter';
+
+  @override
+  String copySelected(int n, int max) {
+    return '$n selected (up to $max)';
+  }
+
+  @override
+  String copyAction(int n) {
+    return 'Copy $n';
+  }
+
+  @override
+  String copyDone(int n) {
+    return 'Copied $n questions';
+  }
+
+  @override
+  String get rosterReorder => 'Reorder seats';
+
+  @override
+  String get rosterReorderDone => 'Done';
+
+  @override
+  String get rosterReorderHint => 'Drag or use the arrows; seat numbers are renumbered automatically';
+
+  @override
+  String get seatMoveUp => 'Move up';
+
+  @override
+  String get seatMoveDown => 'Move down';
+
+  @override
+  String get rosterGroups => 'Groups';
+
+  @override
+  String get importModeFile => 'CSV file';
+
+  @override
+  String get importModePaste => 'Paste';
+
+  @override
+  String get importPasteIntro =>
+      'Copy the columns “student number or email, name, group (optional)” from a spreadsheet and paste them, one student per line.';
+
+  @override
+  String get importPasteLabel => 'Roster';
+
+  @override
+  String get importPastePreview => 'Preview';
+
+  @override
+  String get importEmailDomain => 'Email domain';
+
+  @override
+  String get importEmailDomainHint => 'With student numbers only, emails become number@domain, e.g. school.edu.tw';
+
+  @override
+  String get importGroupNote => 'Add a group (組別) column to put students into groups as they are imported.';
+
+  @override
+  String get importGroupsTitle => 'Groups';
+
+  @override
+  String importGroupChip(String name, int n) {
+    return '$name ($n)';
+  }
+
+  @override
+  String get importGroupNew => 'New group';
+
+  @override
+  String importGrouped(int n) {
+    return '$n students placed in groups';
+  }
+
+  @override
+  String get groupsTitle => 'Groups';
+
+  @override
+  String get groupsEmpty => 'No groups yet';
+
+  @override
+  String get groupAdd => 'Add group';
+
+  @override
+  String get groupName => 'Group name';
+
+  @override
+  String get groupNameHint => 'Leave blank to number it automatically';
+
+  @override
+  String get groupDelete => 'Delete group';
+
+  @override
+  String groupDeleteConfirm(String name) {
+    return 'Delete “$name”? Its members become ungrouped.';
+  }
+
+  @override
+  String get groupEditMembers => 'Edit members';
+
+  @override
+  String groupMemberCount(int n) {
+    return '$n members';
+  }
+
+  @override
+  String get groupUngrouped => 'Not in a group';
+
+  @override
+  String groupInOther(String name) {
+    return 'Now in “$name”';
+  }
+
+  @override
+  String get groupNoMembers => 'No members yet';
+
+  @override
+  String get groupAuto => 'Auto-group';
+
+  @override
+  String get groupAutoCount => 'Number of groups';
+
+  @override
+  String groupAutoHint(int n) {
+    return 'Shuffles $n students into balanced groups. This replaces every existing group.';
+  }
+
+  @override
+  String groupAutoCountInvalid(int max) {
+    return 'Enter 1 to $max';
+  }
+
+  @override
+  String get groupAutoAction => 'Group';
+
+  @override
+  String get groupDisband => 'Disband all';
+
+  @override
+  String get groupDisbandConfirm => 'Disband every group? All students become ungrouped.';
+
+  @override
+  String get myGroup => 'My group';
+
+  @override
+  String get myGroupNone => 'You are not in a group yet';
+
+  @override
+  String get courseNoMeetings => 'No class times yet';
+
+  @override
+  String get courseHiddenFromStudents => 'Hidden from students';
+
+  @override
+  String get tabAnnouncements => 'Notices';
+
+  @override
+  String get annTitle => 'Announcement';
+
+  @override
+  String get annNew => 'New announcement';
+
+  @override
+  String get annEdit => 'Edit announcement';
+
+  @override
+  String get annDelete => 'Delete announcement';
+
+  @override
+  String get annDeleteConfirm => 'Students will no longer see this announcement and its attachments will be removed. Delete it?';
+
+  @override
+  String get annDeleted => 'Announcement deleted';
+
+  @override
+  String annEditedAt(Object time) {
+    return 'Edited $time';
+  }
+
+  @override
+  String get annAttachments => 'Attachments';
+
+  @override
+  String annAttachmentCount(Object n) {
+    return '$n attachment(s)';
+  }
+
+  @override
+  String get annUnread => 'Unread';
+
+  @override
+  String annMarkAllRead(Object n) {
+    return 'Mark all read ($n)';
+  }
+
+  @override
+  String get annEmpty => 'No announcements yet';
+
+  @override
+  String get annPickOne => 'Pick an announcement to read it';
+
+  @override
+  String get hwPickOne => 'Pick an assignment to see it';
+
+  @override
+  String get attPickOne => 'Pick a sheet to see its records';
+
+  @override
+  String get annFieldTitle => 'Title';
+
+  @override
+  String get annFieldBody => 'Message';
+
+  @override
+  String get annAddAttachment => 'Add attachment';
+
+  @override
+  String annAttachmentsHint(Object n) {
+    return 'Up to $n files, PDF or images';
+  }
+
+  @override
+  String get annPost => 'Post';
+
+  @override
+  String get annPosted => 'Announcement posted';
+
+  @override
+  String get annSaved => 'Announcement saved';
+
+  @override
+  String get annConflictTitle => 'Announcement changed';
+
+  @override
+  String get annConflictMessage =>
+      'This announcement was just changed elsewhere. Load the latest version (discarding your changes) or overwrite it with yours?';
+
+  @override
+  String get annConflictOverwrite => 'Overwrite with mine';
+
+  @override
+  String get pushOpen => 'View';
+
+  @override
+  String get actTypeImage => 'Image answer';
+
+  @override
+  String get actKindQuestion => 'Question';
+
+  @override
+  String get actKindSet => 'Question set';
+
+  @override
+  String actSetCount(int n) {
+    return 'Set · $n items';
+  }
+
+  @override
+  String actItemNo(int n) {
+    return 'Item $n';
+  }
+
+  @override
+  String get actAddItem => 'Add item';
+
+  @override
+  String get actRemoveItem => 'Remove item';
+
+  @override
+  String get actQuickShort => 'Quick';
+
+  @override
+  String get actGroupShort => 'Group';
+
+  @override
+  String get actGroupMode => 'Answer as groups';
+
+  @override
+  String get actGroupModeHint => 'One answer per group, using the groups at play time; members see their group\'s answer';
+
+  @override
+  String get actRequireImage => 'Require an image';
+
+  @override
+  String get actRequireImageHint => 'Students answer with a photo or image and an optional note';
+
+  @override
+  String get actImageAnswerHint => 'Students upload one image, with an optional note';
+
+  @override
+  String get actAddImage => 'Add image';
+
+  @override
+  String get actPromptImage => 'Question image';
+
+  @override
+  String get actOptionImage => 'Option image';
+
+  @override
+  String get actRemoveImage => 'Remove image';
+
+  @override
+  String get liveQuickTitle => 'Quick question';
+
+  @override
+  String get liveQuickHint => 'Pick a type and it starts right away; ask the question aloud';
+
+  @override
+  String liveQuickChoice(String type) {
+    return '$type (A–D)';
+  }
+
+  @override
+  String liveAnsweredGroups(int n) {
+    return '$n groups answered';
+  }
+
+  @override
+  String liveAnsweredGroupsOf(int n, int total) {
+    return '$n / $total groups answered';
+  }
+
+  @override
+  String get liveNoGroupName => 'No group';
+
+  @override
+  String get liveImageRequired => 'Image answer';
+
+  @override
+  String get liveUploadImage => 'Upload an image';
+
+  @override
+  String get liveImageNote => 'Note (optional)';
+
+  @override
+  String get liveSubmitSet => 'Submit all answers';
+
+  @override
+  String liveMyGroup(String name) {
+    return 'Your group: $name';
+  }
+
+  @override
+  String get liveGroupHint => 'Any member\'s answer counts for the whole group';
+
+  @override
+  String get liveAnsweredByGroup => 'A group mate answered for your group';
+
+  @override
+  String get liveReview => 'Review';
+
+  @override
+  String get liveExport => 'Export results';
+
+  @override
+  String get liveExportDownload => 'Download';
+
+  @override
+  String get liveReset => 'Clear records';
+
+  @override
+  String get liveResetConfirm =>
+      'The question becomes playable again as a new run; earlier records stay in the review page. Clear records?';
+
+  @override
+  String get liveResetDone => 'Records cleared; ready to play again';
+
+  @override
+  String liveRunNo(int n) {
+    return 'Run $n';
+  }
+
+  @override
+  String get liveCloseDialog => 'Close';
+
+  @override
+  String get reviewScoreDistribution => 'Score distribution';
+
+  @override
+  String reviewCorrectItems(int n, int total) {
+    return '$n / $total correct';
+  }
+
+  @override
+  String reviewAnsweredItems(int n, int total) {
+    return '$n / $total answered';
+  }
+
+  @override
+  String reviewPeople(int n) {
+    return '$n';
+  }
+
+  @override
+  String reviewGroups(int n) {
+    return '$n groups';
+  }
+
+  @override
+  String get reviewNotAnswered => 'Not answered';
+
+  @override
+  String get reviewByStudent => 'By student';
+
+  @override
+  String get reviewByGroup => 'By group';
+
+  @override
+  String get reviewAnonymous => 'Anonymous: respondents are not listed';
+
+  @override
+  String get drawTitle => 'Draw';
+
+  @override
+  String get drawScope => 'Draw from';
+
+  @override
+  String get drawScopeAll => 'Whole class';
+
+  @override
+  String get drawScopeGroup => 'Groups';
+
+  @override
+  String get drawScopeAnswered => 'Respondents';
+
+  @override
+  String get drawScopeOption => 'Picked an option';
+
+  @override
+  String get drawOptionLabel => 'Option';
+
+  @override
+  String drawCountPeople(int n) {
+    return 'Draw $n';
+  }
+
+  @override
+  String drawCountGroups(int n) {
+    return 'Draw $n groups';
+  }
+
+  @override
+  String get drawGo => 'Draw';
+
+  @override
+  String get drawResultTitle => 'Draw result';
+
+  @override
+  String get drawYou => 'It\'s you!';
+
+  @override
+  String drawSeat(int n) {
+    return 'Seat $n';
+  }
+
+  @override
+  String drawPool(int n) {
+    return 'Drawn from $n';
+  }
+
+  @override
+  String get err_live_errNoGroup => 'You are not in any group for this question';
+
+  @override
+  String get v_activities_validation_answerMode => 'Invalid answer mode';
+
+  @override
+  String get v_activities_validation_mediaNotUsable => 'This image can\'t be used; upload it again';
+
+  @override
+  String get v_activities_validation_noGroups => 'The course has no groups yet';
+
+  @override
+  String get v_activities_validation_requireImage => 'Invalid \"require an image\" setting';
+
+  @override
+  String get v_activities_validation_requireImageType => 'Only open-answer items can require an image';
+
+  @override
+  String get v_live_validation_answerShape => 'Invalid answer format';
+
+  @override
+  String get v_live_validation_imageNotUsable => 'This image can\'t be used; upload it again';
+
+  @override
+  String get v_live_validation_imageRequired => 'This question needs an image';
+
+  @override
+  String get actKindPeer => 'Peer review';
+
+  @override
+  String get peerMode => 'Mode';
+
+  @override
+  String get peerModeInter => 'Between groups';
+
+  @override
+  String get peerModeIntra => 'Within groups';
+
+  @override
+  String get peerModeInterHint => 'Groups rate the presenting group(s); you switch them live.';
+
+  @override
+  String get peerModeIntraHint => 'Members rate their teammates (not themselves).';
+
+  @override
+  String get peerNeedsGroups => 'The course needs groups before you play it.';
+
+  @override
+  String get peerCriteria => 'Criteria';
+
+  @override
+  String peerCriterionNo(int n) {
+    return 'Criterion $n';
+  }
+
+  @override
+  String get peerCriterionName => 'Name';
+
+  @override
+  String get peerRatingEnabled => 'Score';
+
+  @override
+  String get peerCommentEnabled => 'Comment';
+
+  @override
+  String get peerMaxScore => 'Max score';
+
+  @override
+  String get peerDescriptions => 'Score descriptions (optional)';
+
+  @override
+  String get peerDescriptionsHint => 'One per line: line 1 describes score 1, and so on';
+
+  @override
+  String get peerAddCriterion => 'Add criterion';
+
+  @override
+  String get peerRemoveCriterion => 'Remove criterion';
+
+  @override
+  String get peerAnonymousHint => 'Results never show who rated';
+
+  @override
+  String peerReviewerCount(int n) {
+    return '$n reviewers so far';
+  }
+
+  @override
+  String get peerPresenting => 'Presenting';
+
+  @override
+  String get peerOpenGroupsIntra => 'Groups rating each other';
+
+  @override
+  String get peerTargetsHint => 'Tap a group to open or close it for rating';
+
+  @override
+  String get peerNoTargets => 'No group is open for rating';
+
+  @override
+  String get peerMultiTargets => 'Several at once';
+
+  @override
+  String get peerOpenAll => 'Open all';
+
+  @override
+  String get peerCloseAll => 'Close all';
+
+  @override
+  String get peerHideReviewers => 'Hide reviewers';
+
+  @override
+  String get peerResults => 'Results';
+
+  @override
+  String get peerNoResults => 'No ratings yet';
+
+  @override
+  String peerTotalOf(String total, int max) {
+    return '$total / $max';
+  }
+
+  @override
+  String get peerUnrated => 'Not rated yet';
+
+  @override
+  String peerReviewers(int n) {
+    return '$n reviewers';
+  }
+
+  @override
+  String peerCriterionAvg(String name, String avg, int max, int n) {
+    return '$name: average $avg / $max ($n)';
+  }
+
+  @override
+  String get peerComments => 'Comments';
+
+  @override
+  String get peerNoComments => 'No comments';
+
+  @override
+  String get peerUnknownMember => 'Member';
+
+  @override
+  String peerPresentingNow(String names) {
+    return 'Presenting: $names';
+  }
+
+  @override
+  String get peerRateGroups => 'Pick a group to rate';
+
+  @override
+  String get peerRateTeammates => 'Rate your teammates';
+
+  @override
+  String peerOwnGroupLabel(String name) {
+    return '$name (your group)';
+  }
+
+  @override
+  String peerRating(String name) {
+    return 'Rating $name';
+  }
+
+  @override
+  String get peerNotScored => 'Drag to score';
+
+  @override
+  String peerScoreOf(int score, int max) {
+    return '$score / $max';
+  }
+
+  @override
+  String get peerCommentHint => 'Comment (optional)';
+
+  @override
+  String get peerSubmit => 'Submit rating';
+
+  @override
+  String get peerScoreAll => 'Score every criterion first';
+
+  @override
+  String peerRated(String name) {
+    return 'You rated $name';
+  }
+
+  @override
+  String get peerWaitTargets => 'Waiting for the teacher to open a group';
+
+  @override
+  String get peerOwnGroupPresenting => 'Your group is presenting; you can\'t rate your own group';
+
+  @override
+  String get peerNoTeammates => 'Your group has no one else to rate';
+
+  @override
+  String get peerAnonymousNotice => 'Anonymous rating';
+
+  @override
+  String get peerResultsTeacherOnly => 'Only the teacher sees the results';
+
+  @override
+  String get err_peer_errNotPeer => 'This is not a peer review';
+
+  @override
+  String get err_peer_errNotTarget => 'You can\'t rate this one right now';
+
+  @override
+  String get err_peer_errOwnGroup => 'You can\'t rate your own group';
+
+  @override
+  String get err_peer_errSelfReview => 'You can\'t rate yourself';
+
+  @override
+  String get v_peer_validation_commentDisabled => 'This criterion takes no comment';
+
+  @override
+  String get v_peer_validation_commentEnabled => 'Invalid comment setting';
+
+  @override
+  String get v_peer_validation_commentTooLong => 'Comments are at most 1000 characters';
+
+  @override
+  String get v_peer_validation_criteriaIncomplete => 'Fill in every criterion';
+
+  @override
+  String get v_peer_validation_criteriaRequired => 'Add at least one criterion';
+
+  @override
+  String get v_peer_validation_criterionEmpty => 'Turn on scoring or comments';
+
+  @override
+  String get v_peer_validation_criterionNameRequired => 'Enter a name';
+
+  @override
+  String get v_peer_validation_criterionNameTooLong => 'Names are at most 50 characters';
+
+  @override
+  String get v_peer_validation_descriptionTooLong => 'Each description is at most 200 characters';
+
+  @override
+  String get v_peer_validation_descriptionsTooMany => 'More descriptions than scores';
+
+  @override
+  String get v_peer_validation_duplicateCriterion => 'Each criterion can be scored once';
+
+  @override
+  String get v_peer_validation_duplicateGroup => 'A group is listed twice';
+
+  @override
+  String get v_peer_validation_groupIds => 'Invalid groups';
+
+  @override
+  String get v_peer_validation_hideReviewers => 'Invalid option';
+
+  @override
+  String get v_peer_validation_individualOnly => 'Peer reviews are rated individually';
+
+  @override
+  String get v_peer_validation_maxScoreRange => 'Max score must be 1–30';
+
+  @override
+  String get v_peer_validation_mode => 'Choose a mode';
+
+  @override
+  String get v_peer_validation_noGroups => 'The course has no groups yet';
+
+  @override
+  String get v_peer_validation_noItems => 'A peer review has no questions';
+
+  @override
+  String get v_peer_validation_notPeer => 'Only peer reviews have criteria';
+
+  @override
+  String get v_peer_validation_oneTarget => 'Pick one target';
+
+  @override
+  String get v_peer_validation_ratingDisabled => 'This criterion takes no score';
+
+  @override
+  String get v_peer_validation_ratingEnabled => 'Invalid scoring setting';
+
+  @override
+  String get v_peer_validation_scoreRange => 'Score out of range';
+
+  @override
+  String get v_peer_validation_scoreRequired => 'Give a score';
+
+  @override
+  String get v_peer_validation_scoresRequired => 'Fill in the rating';
+
+  @override
+  String get v_peer_validation_settingsRequired => 'Set up the criteria';
+
+  @override
+  String get v_peer_validation_tooManyCriteria => 'At most 20 criteria';
+
+  @override
+  String get v_peer_validation_tooManyTargets => 'Too many groups';
+
+  @override
+  String get v_peer_validation_unknownCriterion => 'Unknown criterion';
+
+  @override
+  String get v_peer_validation_unknownGroup => 'Unknown group';
+
+  @override
+  String get examKind => 'Exam';
+
+  @override
+  String examKindCount(int n) {
+    return 'Exam · $n items';
+  }
+
+  @override
+  String get examPoints => 'Points';
+
+  @override
+  String get examPointsUnit => 'pts';
+
+  @override
+  String examPointsValue(String points) {
+    return '$points pts';
+  }
+
+  @override
+  String examTotalPoints(String points) {
+    return 'Total $points';
+  }
+
+  @override
+  String get examShuffleItems => 'Shuffle item order';
+
+  @override
+  String get examShuffleOptions => 'Shuffle option order';
+
+  @override
+  String get examMultiScoring => 'Multiple-choice scoring';
+
+  @override
+  String get examMultiAllOrNothing => 'All or nothing';
+
+  @override
+  String get examMultiPerOption => 'Per option';
+
+  @override
+  String get examMultiAllOrNothingHint => 'Full points only when every option is right.';
+
+  @override
+  String get examMultiPerOptionHint => 'Each option counts on its own; points by the share judged right, never negative.';
+
+  @override
+  String get examNamedNotice => 'Scored exams are always named and answered individually.';
+
+  @override
+  String get examExplanation => 'Explanation';
+
+  @override
+  String get examExplanationAdd => 'Upload explanation (image or PDF)';
+
+  @override
+  String get examExplanationRemove => 'Remove explanation';
+
+  @override
+  String get examExplanationPdf => 'Download explanation (PDF)';
+
+  @override
+  String get examSubmit => 'Hand in';
+
+  @override
+  String get examSubmitTitle => 'Hand in your exam?';
+
+  @override
+  String examSubmitAnswered(int answered, int total) {
+    return '$answered of $total items answered';
+  }
+
+  @override
+  String examSubmitMissing(int n) {
+    return '$n items are still unanswered';
+  }
+
+  @override
+  String get examSubmitFinal => 'You can\'t change your answers after handing in.';
+
+  @override
+  String examSubmittedAt(String time) {
+    return 'Handed in at $time';
+  }
+
+  @override
+  String get examDraftRestored => 'Restored your unsubmitted answers';
+
+  @override
+  String get examAwaitReveal => 'Handed in. Your score and explanations appear once the teacher publishes them';
+
+  @override
+  String get examNotHandedIn => 'The exam has ended; not handed in';
+
+  @override
+  String get examMyScore => 'My score';
+
+  @override
+  String examScoreOf(String score, String points) {
+    return '$score / $points pts';
+  }
+
+  @override
+  String examScoreBreakdown(String auto, String manual) {
+    return 'Auto $auto · Manual $manual';
+  }
+
+  @override
+  String get examStatusNotStarted => 'Not started';
+
+  @override
+  String get examStatusInProgress => 'In progress';
+
+  @override
+  String get examStatusSubmitted => 'Handed in';
+
+  @override
+  String get examStatusGraded => 'Graded';
+
+  @override
+  String examSubmittedCount(int n) {
+    return '$n handed in';
+  }
+
+  @override
+  String examSubmittedOf(int n, int total) {
+    return '$n of $total handed in';
+  }
+
+  @override
+  String get examStatsTitle => 'Exam statistics';
+
+  @override
+  String get examExportScores => 'Export scores';
+
+  @override
+  String examGradedPapers(int n) {
+    return '$n graded';
+  }
+
+  @override
+  String examInProgressPapers(int n) {
+    return '$n in progress';
+  }
+
+  @override
+  String examNotSubmittedPapers(int n) {
+    return '$n not handed in';
+  }
+
+  @override
+  String get examAverage => 'Average';
+
+  @override
+  String get examMedian => 'Median';
+
+  @override
+  String get examMax => 'Highest';
+
+  @override
+  String get examMin => 'Lowest';
+
+  @override
+  String get examStdev => 'Std. dev.';
+
+  @override
+  String get examDistribution => 'Score distribution';
+
+  @override
+  String get examByItem => 'By item';
+
+  @override
+  String get examByStudent => 'By student';
+
+  @override
+  String examItemCorrect(int n, String rate) {
+    return '$n correct ($rate)';
+  }
+
+  @override
+  String examItemGraded(int graded, int total) {
+    return '$graded of $total graded';
+  }
+
+  @override
+  String examItemAverage(String score, String rate) {
+    return 'Avg $score ($rate)';
+  }
+
+  @override
+  String get examSeat => 'Seat';
+
+  @override
+  String get examStudent => 'Student';
+
+  @override
+  String get examStatus => 'Status';
+
+  @override
+  String get examAutoScore => 'Auto';
+
+  @override
+  String get examManualScore => 'Manual';
+
+  @override
+  String get examTotalScore => 'Total';
+
+  @override
+  String examTotalScoreValue(String score) {
+    return 'Total $score';
+  }
+
+  @override
+  String get gradingTitle => 'Grading';
+
+  @override
+  String get gradingByItem => 'By item';
+
+  @override
+  String get gradingByStudent => 'By student';
+
+  @override
+  String get gradingPickItem => 'Item';
+
+  @override
+  String get gradingPickStudent => 'Student';
+
+  @override
+  String get gradingPrev => 'Previous';
+
+  @override
+  String get gradingNext => 'Next';
+
+  @override
+  String gradingProgress(int graded, int total) {
+    return '$graded of $total graded';
+  }
+
+  @override
+  String get gradingFullMarks => 'Full marks';
+
+  @override
+  String gradingAuto(String score) {
+    return 'Auto-scored $score';
+  }
+
+  @override
+  String gradingSaveN(int n) {
+    return 'Save $n';
+  }
+
+  @override
+  String gradingSaved(int n) {
+    return 'Saved $n grades';
+  }
+
+  @override
+  String gradingConflict(int n) {
+    return '$n grades were changed by someone else and have been reloaded; check them and save again';
+  }
+
+  @override
+  String get gradingNothing => 'This exam has no open-answer items to grade';
+
+  @override
+  String get gradingNoAnswers => 'No answers';
+
+  @override
+  String get gradingNoAnswer => 'None chosen';
+
+  @override
+  String get gradingNotSettled => 'Grading opens once the exam has ended and settled';
+
+  @override
+  String get gradingUnsavedTitle => 'Unsaved grades';
+
+  @override
+  String get gradingUnsavedMessage => 'Grades you have not saved will be lost.';
+
+  @override
+  String get gradingDiscard => 'Discard';
+
+  @override
+  String get err_exam_errAutoScored => 'Choice items are scored automatically and can\'t be graded by hand';
+
+  @override
+  String get err_exam_errNotExam => 'This is not a scored exam';
+
+  @override
+  String get err_exam_errStaleRun => 'These answers belong to an earlier, cleared run and can\'t be graded';
+
+  @override
+  String get v_exam_validation_duplicateResponse => 'The same answer appears twice';
+
+  @override
+  String get v_exam_validation_gradesRequired => 'Grade at least one answer';
+
+  @override
+  String get v_exam_validation_individualOnly => 'Scored exams are answered individually';
+
+  @override
+  String get v_exam_validation_itemNotInExam => 'The item is not part of this exam';
+
+  @override
+  String get v_exam_validation_keyRequired => 'Choice items need a key to be scored';
+
+  @override
+  String get v_exam_validation_multiScoring => 'Invalid multiple-choice scoring rule';
+
+  @override
+  String get v_exam_validation_notAnonymous => 'Scored exams can\'t be anonymous';
+
+  @override
+  String get v_exam_validation_pointsRequired => 'Set the points';
+
+  @override
+  String get v_exam_validation_responseNotInItem => 'The answer is not for this item';
+
+  @override
+  String get v_exam_validation_scoreAbovePoints => 'The score can\'t exceed the points';
+
+  @override
+  String get v_exam_validation_scoreNumber => 'Enter a number';
+
+  @override
+  String get v_exam_validation_scorePrecision => 'At most two decimals';
+
+  @override
+  String get v_exam_validation_scoreRange => 'The score must be between 0 and 1000';
+
+  @override
+  String get v_exam_validation_tooManyGrades => 'At most 500 grades at once';
+
+  @override
+  String get navHome => 'Home';
+
+  @override
+  String get navCourses => 'Courses';
+
+  @override
+  String get navTimetable => 'Timetable';
+
+  @override
+  String get navAccount => 'Account';
+
+  @override
+  String get homeTitle => 'Home';
+
+  @override
+  String get homeLiveTitle => 'Happening now';
+
+  @override
+  String get homeTodayTitle => 'Today\'s classes';
+
+  @override
+  String get homeTodayEmpty => 'No classes today';
+
+  @override
+  String get homeTodoTitle => 'To do';
+
+  @override
+  String get homeAnnTitle => 'Latest announcements';
+
+  @override
+  String homeUnreadCount(int n) {
+    return '$n unread';
+  }
+
+  @override
+  String get homeKindAttendance => 'Attendance';
+
+  @override
+  String get homeKindQuestion => 'Question';
+
+  @override
+  String get homeKindQuick => 'Quick question';
+
+  @override
+  String get homeKindSet => 'Question set';
+
+  @override
+  String get homeKindExam => 'Exam';
+
+  @override
+  String get homeKindPeer => 'Peer review';
+
+  @override
+  String get homeCheckedIn => 'Checked in';
+
+  @override
+  String get homeAnswered => 'Answered';
+
+  @override
+  String get homeInProgress => 'In progress';
+
+  @override
+  String get homeNext => 'Next';
+
+  @override
+  String homeDueToday(String time) {
+    return 'Today $time';
+  }
+
+  @override
+  String homeDueTomorrow(String time) {
+    return 'Tomorrow $time';
+  }
+
+  @override
+  String homeDueWeekday(String day, String time) {
+    return '$day $time';
+  }
+
+  @override
+  String homeDueDate(String date, String time) {
+    return '$date $time';
+  }
+
+  @override
+  String homeDue(String when) {
+    return 'Due $when';
+  }
+
+  @override
+  String get homeNoDue => 'No due date';
+
+  @override
+  String get homeDuePassed => 'Closed';
+
+  @override
+  String homeSubmittedOf(int submitted, int roster) {
+    return '$submitted/$roster submitted';
+  }
+
+  @override
+  String get homeToSubmit => 'To submit';
+
+  @override
+  String get homeToReview => 'Submissions to review';
+
+  @override
+  String get homeRefreshFailed => 'Couldn\'t refresh; showing earlier data';
+
+  @override
+  String weekdayFull(String day) {
+    return '$day';
+  }
+
+  @override
+  String get timetableTitle => 'Timetable';
+
+  @override
+  String get timetableEmptyStaff => 'No meeting times yet. Add them in a course\'s Settings and they will show up here.';
+
+  @override
+  String get timetableEmptyStudent => 'Your courses have no meeting times yet';
+
+  @override
+  String get timetableDayEmpty => 'No classes on this day';
+
+  @override
+  String get timetableNow => 'Now';
+
+  @override
+  String get meetingsTitle => 'Meeting times';
+
+  @override
+  String get meetingsHint =>
+      'Set as class periods; times follow this course\'s period table (Taipei time). Students see them in their timetable and on the home page.';
+
+  @override
+  String get meetingsEmpty => 'No meeting times';
+
+  @override
+  String get meetingsAdd => 'Add a time';
+
+  @override
+  String get meetingsSave => 'Save meeting times';
+
+  @override
+  String get meetingsSaved => 'Meeting times saved';
+
+  @override
+  String get meetingWeekday => 'Day';
+
+  @override
+  String get meetingLocation => 'Location (optional)';
+
+  @override
+  String get meetingRemove => 'Remove this time';
+
+  @override
+  String meetingsMax(int n) {
+    return 'At most $n times';
+  }
+
+  @override
+  String get close => 'Close';
+
+  @override
+  String get v_courses_validation_meetingLocationTooLong => 'The location can be at most 50 characters';
+
+  @override
+  String get v_courses_validation_meetingWeekday => 'Invalid day';
+
+  @override
+  String get v_courses_validation_meetingsOverlap => 'Overlaps another time on the same day';
+
+  @override
+  String get v_courses_validation_meetingsTooMany => 'Too many meeting times';
+
+  @override
+  String get timetableShowDay => 'Show one day';
+
+  @override
+  String get timetableShowWeek => 'Show the week';
+
+  @override
+  String get timetableOpenCourse => 'Open course';
+
+  @override
+  String get timetableInstructor => 'Instructor';
+
+  @override
+  String get courseInstructor => 'Instructor';
+
+  @override
+  String periodNth(String label) {
+    return 'Period $label';
+  }
+
+  @override
+  String periodRangeNth(String from, String to) {
+    return 'Periods $from–$to';
+  }
+
+  @override
+  String get periodSourceCourse => 'This course\'s own';
+
+  @override
+  String get periodSourceUser => 'Your own';
+
+  @override
+  String get periodSourceSchool => 'School default';
+
+  @override
+  String get periodSourceBuiltin => 'Built-in';
+
+  @override
+  String get periodsTitle => 'Class periods';
+
+  @override
+  String periodsSource(String source) {
+    return 'Source: $source';
+  }
+
+  @override
+  String periodsSummary(int n, String from, String to) {
+    return '$n periods, $from–$to';
+  }
+
+  @override
+  String periodEditorHint(int n) {
+    return 'Labels can be numbers or letters (e.g. 1–10, A–D), at most $n characters. Times are Taipei time (UTC+8); periods go in order and may not overlap (touching is fine).';
+  }
+
+  @override
+  String get periodLabel => 'Label';
+
+  @override
+  String get periodStart => 'Start';
+
+  @override
+  String get periodEnd => 'End';
+
+  @override
+  String get periodAdd => 'Add a period';
+
+  @override
+  String get periodRemove => 'Remove this period';
+
+  @override
+  String periodsMax(int n) {
+    return 'At most $n periods';
+  }
+
+  @override
+  String get periodsFromMine => 'Copy my own table';
+
+  @override
+  String get periodsFromSchool => 'Copy the school default';
+
+  @override
+  String get periodsFromBuiltin => 'Copy the built-in table';
+
+  @override
+  String get periodsSaved => 'Period table saved';
+
+  @override
+  String get coursePeriodsHint => 'Meeting times are stored as periods; after changing the table every meeting shows the new period times.';
+
+  @override
+  String get coursePeriodsCustomize => 'Customise this course\'s periods';
+
+  @override
+  String get coursePeriodsEditTitle => 'This course\'s periods';
+
+  @override
+  String get coursePeriodsReset => 'Use the school default';
+
+  @override
+  String get coursePeriodsResetConfirm => 'This course will use the school default table; meeting times follow its period times.';
+
+  @override
+  String get coursePeriodsResetRefused =>
+      'The school default has fewer periods than this course\'s meeting times use. Adjust the meeting times first, then switch back.';
+
+  @override
+  String get coursePeriodsFitTitle => 'Some meeting times fall outside the new table';
+
+  @override
+  String coursePeriodsFitBody(int n) {
+    return 'The new table has only $n periods. Saving also adjusts these meeting times:';
+  }
+
+  @override
+  String coursePeriodsFitRemove(String meeting) {
+    return '$meeting: removed';
+  }
+
+  @override
+  String coursePeriodsFitTrim(String meeting, String to) {
+    return '$meeting: ends at $to';
+  }
+
+  @override
+  String get coursePeriodsFitHint => 'To adjust them yourself, cancel and edit the meeting times first.';
+
+  @override
+  String get coursePeriodsFitSave => 'Adjust and save';
+
+  @override
+  String get myPeriodsTitle => 'My class periods';
+
+  @override
+  String get myPeriodsNote =>
+      'Only changes the rows of your own timetable, never a course\'s times; you can also copy it into a course\'s period table.';
+
+  @override
+  String get myPeriodsCustomize => 'Customise';
+
+  @override
+  String get myPeriodsReset => 'Use the school default';
+
+  @override
+  String get myPeriodsResetConfirm => 'Your timetable will use the school default table.';
+
+  @override
+  String get meetingFrom => 'First period';
+
+  @override
+  String get meetingTo => 'Last period';
+
+  @override
+  String meetingSummary(String day, String periods, String times) {
+    return '$day $periods ($times)';
+  }
+
+  @override
+  String get timetableCourseOwnTimes => 'This course uses its own period times, different from your table.';
+
+  @override
+  String get v_periods_validation_required => 'Add at least one period';
+
+  @override
+  String get v_periods_validation_tooMany => 'Too many periods';
+
+  @override
+  String get v_periods_validation_labelRequired => 'Enter a label';
+
+  @override
+  String get v_periods_validation_labelTooLong => 'The label is too long';
+
+  @override
+  String get v_periods_validation_labelDuplicate => 'Duplicate label';
+
+  @override
+  String get v_periods_validation_timeFormat => 'Times are written HH:MM';
+
+  @override
+  String get v_periods_validation_endBeforeStart => 'The end must be after the start';
+
+  @override
+  String get v_periods_validation_overlap => 'Overlaps the previous period or is out of order';
+
+  @override
+  String get v_courses_validation_meetingPeriodRange => 'The period is outside this course\'s table';
+
+  @override
+  String get v_courses_validation_meetingPeriodOrder => 'The last period cannot be before the first';
+
+  @override
+  String get v_courses_validation_periodsMeetingOutOfRange => 'Some meeting times fall outside the new table; adjust them first';
+
+  @override
+  String get homeGreetingMorning => 'Good morning';
+
+  @override
+  String get homeGreetingAfternoon => 'Good afternoon';
+
+  @override
+  String get homeGreetingEvening => 'Good evening';
+
+  @override
+  String homeGreetingNamed(String greeting, String name) {
+    return '$greeting, $name';
+  }
+
+  @override
+  String homeDate(int month, int day, String weekday) {
+    return '$weekday $month/$day';
+  }
+
+  @override
+  String homeSummaryLive(int n) {
+    return '$n happening now';
+  }
+
+  @override
+  String homeSummaryClasses(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n classes today', one: '1 class today');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSummaryTodo(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n to-dos', one: '1 to-do');
+    return '$_temp0';
+  }
+
+  @override
+  String homeSummaryUnread(int n) {
+    return '$n unread';
+  }
+
+  @override
+  String get homeActionCheckIn => 'Check in';
+
+  @override
+  String get homeActionAnswer => 'Answer';
+
+  @override
+  String get homeActionView => 'View';
+
+  @override
+  String get homeActionConsole => 'Open console';
+
+  @override
+  String homeTimeLeft(String time) {
+    return '$time left';
+  }
+
+  @override
+  String get homeOpenNoTimer => 'Open';
+
+  @override
+  String homeClassStartsIn(int n) {
+    return 'In $n min';
+  }
+
+  @override
+  String homeClassStartsInBig(int n) {
+    return 'in $n min';
+  }
+
+  @override
+  String get homeHeadline => 'Today';
+
+  @override
+  String homeClassEndsIn(int n) {
+    return '$n min left';
+  }
+
+  @override
+  String get homeClassFinished => 'Finished';
+
+  @override
+  String get homeOpenTimetable => 'Open timetable';
+
+  @override
+  String get homeAllClearTitle => 'All clear';
+
+  @override
+  String get homeAllClearBody => 'No classes, to-dos or new announcements today. Enjoy the break!';
+
+  @override
+  String get homeRelJustNow => 'Just now';
+
+  @override
+  String homeRelMinutes(int n) {
+    return '$n min ago';
+  }
+
+  @override
+  String homeRelHours(int n) {
+    return '$n h ago';
+  }
+
+  @override
+  String get homeRelYesterday => 'Yesterday';
+
+  @override
+  String homeRelDays(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n days ago', one: '1 day ago');
+    return '$_temp0';
+  }
+
+  @override
+  String get homeMarkAllRead => 'Mark all read';
+
+  @override
+  String homeSectionCount(int n) {
+    return '$n items';
+  }
+
+  @override
+  String get attShowOnHome => 'Show on students\' Home page';
+
+  @override
+  String get attShowOnHomeHint => 'When off, students only see this attendance after opening the course';
+
+  @override
+  String get v_attendance_validation_revRequired => 'Missing version; refresh and try again';
+
+  @override
+  String get err_courses_errArchived => 'This course is archived and is read-only';
+
+  @override
+  String get archivedCoursesTitle => 'Archived courses';
+
+  @override
+  String get archivedCoursesEmpty => 'No archived courses';
+
+  @override
+  String courseArchivedOn(String date) {
+    return 'Archived $date';
+  }
+
+  @override
+  String get courseArchive => 'Archive course';
+
+  @override
+  String get courseArchiveHint =>
+      'An archived course moves to Archived courses and becomes read-only; records stay viewable and you can restore it any time.';
+
+  @override
+  String get courseArchiveOwnerOnly => 'Only the course owner can archive the course';
+
+  @override
+  String courseArchiveConfirmTitle(String title) {
+    return 'Archive “$title”?';
+  }
+
+  @override
+  String get courseArchiveConfirm =>
+      'The course moves to Archived courses and becomes read-only: no new attendance, questions, assignments or announcements, and students cannot join with the code. Existing records stay viewable and exportable, and you can restore it any time.';
+
+  @override
+  String get courseLeave => 'Leave course';
+
+  @override
+  String courseLeaveConfirmTitle(String title) {
+    return 'Leave “$title”?';
+  }
+
+  @override
+  String get courseLeaveConfirm =>
+      'The course is removed from your course list. Your answers and attendance stay in the course, and you can rejoin with the join code.';
+
+  @override
+  String get courseLeft => 'You left the course';
+
+  @override
+  String get courseMenu => 'Course menu';
+
+  @override
+  String get courseArchived => 'Course archived';
+
+  @override
+  String get courseUnarchive => 'Restore';
+
+  @override
+  String get courseUnarchiveHint => 'This course is archived and read-only. Restore it to use it normally again.';
+
+  @override
+  String courseUnarchiveConfirmTitle(String title) {
+    return 'Restore “$title”?';
+  }
+
+  @override
+  String get courseUnarchiveConfirm => 'The course returns to My courses and you can take attendance, ask questions and add content again.';
+
+  @override
+  String get courseUnarchived => 'Course restored';
+
+  @override
+  String get courseArchivedBanner => 'This course is archived and is view-only';
+
+  @override
+  String get schoolTitle => 'School';
+
+  @override
+  String get schoolNote =>
+      'Your school sets the periods of your own timetable (unless you customise them); a teacher\'s courses use the period table of the teacher\'s school. Optional.';
+
+  @override
+  String get schoolNone => 'Not selected';
+
+  @override
+  String get schoolSaved => 'School updated';
+
+  @override
+  String get schoolPickerTitle => 'Choose a school';
+
+  @override
+  String get schoolPickerNone => 'No school';
+
+  @override
+  String get schoolSearch => 'Search schools';
+
+  @override
+  String get schoolsEmpty => 'No schools available yet';
+}

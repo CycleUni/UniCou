@@ -1,0 +1,145 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../attendance/attendance_labels.dart';
+import '../attendance/my_attendance_page.dart' show historyErrorView;
+import 'my_stats_repository.dart';
+import 'stats_models.dart' show formatRate;
+
+/// S-GRD-01: the student's own attendance, answering and correct rates (overall and per chapter), shown
+/// in the course "stats" tab — the same place staff read the class numbers.
+class MyStatsView extends ConsumerWidget {
+  const MyStatsView({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final value = ref.watch(myStatsProvider(courseId));
+    void retry() => ref.invalidate(myStatsProvider(courseId));
+    return value.when(
+      loading: () => const Center(child: CircularProgressIndicator()),
+      error: (e, _) => historyErrorView(context, e, retry),
+      data: (s) => s.isEmpty
+          ? EmptyView(key: const ValueKey('my-stats-empty'), icon: Icons.bar_chart_outlined, message: l10n.myStatsEmpty)
+          : RefreshIndicator(
+              onRefresh: () => ref.refresh(myStatsProvider(courseId).future),
+              child: _Body(stats: s),
+            ),
+    );
+  }
+}
+
+class _Body extends StatelessWidget {
+  const _Body({required this.stats});
+  final MyStats stats;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final s = stats;
+    return ListView(
+      key: const ValueKey('my-stats'),
+      padding: const EdgeInsets.all(16),
+      children: [
+        Text(l10n.myStats, style: theme.textTheme.titleLarge),
+        const SizedBox(height: 8),
+        LayoutBuilder(
+          builder: (context, box) {
+            // Cards share the row: as many 260dp+ columns as fit, stretched to fill (one full-width column on phones).
+            final cols = ((box.maxWidth + 12) / (260 + 12)).floor().clamp(1, 3);
+            final cardWidth = (box.maxWidth - 12 * (cols - 1)) / cols;
+            return Wrap(
+              spacing: 12,
+              runSpacing: 12,
+              children: [
+                _RateCard(
+                  width: cardWidth,
+                  key: const ValueKey('my-stats-attendance'),
+                  label: l10n.statsAttendanceRate,
+                  rate: s.attendanceRate,
+                  detail: [
+                    l10n.myStatsAttendedOf(s.closedSessions, s.onTime + s.late),
+                    '${l10n.attOnTime} ${s.onTime} · ${l10n.attLate} ${s.late} · ${l10n.attAbsent} ${s.absent} · ${l10n.attLeave} ${s.leave}',
+                  ],
+                  color: statusColor(context, 'on_time'),
+                ),
+                _RateCard(
+                  width: cardWidth,
+                  key: const ValueKey('my-stats-answer'),
+                  label: l10n.statsAnswerRate,
+                  rate: s.answerRate,
+                  detail: [l10n.myStatsAnsweredOf(s.answered, s.totalItems)],
+                  color: theme.colorScheme.primary,
+                ),
+                _RateCard(
+                  width: cardWidth,
+                  key: const ValueKey('my-stats-correct'),
+                  label: l10n.statsCorrectRate,
+                  rate: s.correctRate,
+                  detail: [l10n.myStatsCorrectOf(s.correct)],
+                  color: theme.colorScheme.tertiary,
+                ),
+              ],
+            );
+          },
+        ),
+        if (s.folders.isNotEmpty) ...[
+          const SizedBox(height: 16),
+          Text(l10n.myStatsByFolder, style: theme.textTheme.titleMedium),
+          for (final f in s.folders)
+            ListTile(
+              key: ValueKey('my-folder-${f.folderId ?? 'none'}'),
+              contentPadding: EdgeInsets.zero,
+              title: Text(f.folderName ?? l10n.statsUnfiled),
+              subtitle: Text(l10n.myStatsAnsweredOf(f.answered, f.totalItems)),
+              trailing: Text(
+                '${l10n.statsAnswerRate} ${formatRate(f.answerRate)}\n${l10n.statsCorrectRate} ${formatRate(f.correctRate)}',
+                textAlign: TextAlign.end,
+                style: theme.textTheme.bodySmall,
+              ),
+            ),
+        ],
+        const SizedBox(height: 8),
+        Text(l10n.statsClosedOnly, style: theme.textTheme.bodySmall),
+      ],
+    );
+  }
+}
+
+class _RateCard extends StatelessWidget {
+  const _RateCard({super.key, required this.width, required this.label, required this.rate, required this.detail, required this.color});
+  final double width;
+  final String label;
+  final double? rate;
+  final List<String> detail;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return SizedBox(
+      width: width,
+      child: Card(
+        margin: EdgeInsets.zero,
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(label, style: theme.textTheme.labelLarge),
+              Text(formatRate(rate), style: theme.textTheme.headlineMedium),
+              const SizedBox(height: 6),
+              LinearProgressIndicator(value: rate ?? 0, color: color, minHeight: 6, borderRadius: BorderRadius.circular(3)),
+              const SizedBox(height: 6),
+              for (final t in detail) Text(t, style: theme.textTheme.bodySmall),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

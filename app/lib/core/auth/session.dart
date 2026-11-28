@@ -1,0 +1,175 @@
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../network/api_client.dart';
+import '../network/providers.dart';
+import '../network/token_store.dart';
+import '../push/push_service.dart';
+import 'auth_state.dart';
+
+/// Why the user was sent back to the login screen; shown there once (SDD §16.6).
+enum SessionNotice { ended, signedOut, passwordReset }
+
+final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
+
+class SessionNoticeController extends Notifier<SessionNotice?> {
+  @override
+  SessionNotice? build() => null;
+  void show(SessionNotice n) => state = n;
+  void clear() => state = null;
+}
+
+/// Session lifecycle (M1-F02, SDD §16.6): bootstrap, sign-in, sign-out and the refresh-failure logout.
+final sessionProvider = Provider<SessionService>((ref) {
+  final service = SessionService(ref);
+  // A failed refresh mid-session: clear and go to login with a notice. Ignored while bootstrapping or
+  // signed out — a missing session at start-up is not news.
+  ref.listen(sessionEndedProvider, (_, _) => service._sessionEnded());
+  return service;
+});
+
+class SessionService {
+  SessionService(this._ref);
+
+  final Ref _ref;
+
+  ApiClient get _api => _ref.read(apiClientProvider);
+  TokenStore get _store => _ref.read(tokenStoreProvider);
+  AuthController get _auth => _ref.read(authStateProvider.notifier);
+
+  /// App start. Throws (network / 5xx) so the splash can offer a retry — an outage is not a logout.
+  ///  - nothing stored (native without refresh, same-origin web without `uc_session`, bearer reload) → login;
+  ///  - native / bearer without an access token → refresh first;
+  ///  - otherwise `GET /me`, with one refresh when the access cookie has already expired.
+  Future<void> bootstrap() async {
+    if (!await _store.mayHaveSession()) return _signedOut();
+    var refreshed = false;
+    if (_store.clientKind != ClientKind.web && _store.accessToken == null) {
+      if (!await _api.refreshSession()) return _signedOut();
+      refreshed = true;
+    }
+    while (true) {
+      try {
+        final res = await _api.dio.get<Map<String, dynamic>>('/me');
+        // Cookie web after a reload with a still-valid access cookie: no refresh happened, so the store has
+        // no expiry yet. Record that this run holds a session (the exact expiry is unknown; the cookie's
+        // Max-Age governs), so a later expired cookie is refreshed instead of surfacing as an error.
+        if (_store.clientKind == ClientKind.web && _store.accessExpiresAt == null) {
+          await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
+        }
+        _auth.set(SignedIn.fromJson(res.data!));
+        return;
+      } on DioException catch (e) {
+        final err = ApiClient.errorOf(e);
+        if (err.status != 401 && err.status != 403) rethrow;
+        if (refreshed || err.status == 403 || !await _api.refreshSession()) return _signedOut();
+        refreshed = true;
+      }
+    }
+  }
+
+  /// `POST /auth/login` (C-AUTH-01). Errors are AppErrors for the form.
+  Future<void> login({required String email, required String password, required String turnstileToken}) =>
+      _startSession('/auth/login', {'email': email, 'password': password, 'turnstile_token': turnstileToken});
+
+  /// `POST /auth/activate` (D-13): set the first password from an activation link, then signed in.
+  Future<void> activate({required String token, required String password}) =>
+      _startSession('/auth/activate', {'token': token, 'password': password});
+
+  /// `POST /auth/password/change`: the response is a fresh session (old access tokens die with token_version).
+  Future<void> changePassword({required String current, required String next}) =>
+      _startSession('/auth/password/change', {'current_password': current, 'new_password': next}, withClient: false);
+
+  /// `PATCH /me` (S-AUTH-02, C-AUTH-05): only the given fields; the answer is the whole account.
+  /// [schoolId]: a school id picks it, `null` clears it, omitted leaves it (the response carries the user's new effective periods).
+  Future<void> updateMe({
+    String? displayName,
+    Object? defaultStudentNo = _unset,
+    String? locale,
+    Map<String, bool>? notifyPrefs,
+    Object? schoolId = _unset,
+  }) async {
+    try {
+      final res = await _api.dio.patch<Map<String, dynamic>>(
+        '/me',
+        data: {
+          'display_name': ?displayName,
+          if (!identical(defaultStudentNo, _unset)) 'default_student_no': defaultStudentNo,
+          'locale': ?locale,
+          if (!identical(schoolId, _unset)) 'school_id': schoolId,
+          'notify_prefs': ?notifyPrefs,
+        },
+      );
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException catch (e) {
+      throw ApiClient.errorOf(e);
+    }
+  }
+
+  static const _unset = Object();
+
+  /// Settings: switch this student account to a teacher account (no approval); refreshes the signed-in state.
+  Future<void> becomeTeacher() async {
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>('/me/become-teacher');
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException catch (e) {
+      throw ApiClient.errorOf(e);
+    }
+  }
+
+  Future<void> logout() async {
+    // While the session still authenticates the DELETE (C-FBK-01).
+    await _unregisterPush();
+    try {
+      await _api.dio.post<void>('/auth/logout', data: const <String, Object?>{});
+    } on DioException {
+      // Signing out locally always succeeds; the family expires on its own.
+    }
+    await _store.clear();
+    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
+    _auth.set(const SignedOut());
+  }
+
+  /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise).
+  Future<void> logoutAll() async {
+    await _api.dio.post<void>('/auth/logout-all');
+    await _unregisterPush();
+    await _store.clear();
+    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
+    _auth.set(const SignedOut());
+  }
+
+  /// Best effort: a failure must never block signing out.
+  Future<void> _unregisterPush() async {
+    try {
+      await _ref.read(pushServiceProvider).unregister();
+    } on Object {
+      // Ignored.
+    }
+  }
+
+  Future<void> _startSession(String path, Map<String, Object?> body, {bool withClient = true}) async {
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>(path, data: {...body, if (withClient) 'client': _store.clientKind.wire});
+      final data = res.data!;
+      await _store.save(SessionTokens.fromJson(data));
+      _ref.read(sessionNoticeProvider.notifier).clear();
+      _auth.set(SignedIn.fromJson(Map<String, dynamic>.from(data['user'] as Map)));
+    } on DioException catch (e) {
+      throw ApiClient.errorOf(e);
+    }
+  }
+
+  Future<void> _signedOut() async {
+    await _store.clear();
+    _auth.set(const SignedOut());
+  }
+
+  Future<void> _sessionEnded() async {
+    if (_ref.read(authStateProvider) is! SignedIn) return;
+    await _store.clear();
+    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
+    _auth.set(const SignedOut());
+  }
+}

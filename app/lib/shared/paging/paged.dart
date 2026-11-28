@@ -1,0 +1,159 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../widgets/error_view.dart';
+import '../widgets/skeleton.dart';
+
+/// One cursor page (`{results, next_cursor}`, SDD §9.1).
+class Page<T> {
+  const Page(this.items, this.nextCursor);
+
+  factory Page.fromJson(Map<String, dynamic> j, T Function(Map<String, dynamic>) item) => Page([
+    for (final r in (j['results'] as List<dynamic>? ?? const [])) item(Map<String, dynamic>.from(r as Map)),
+  ], j['next_cursor'] as String?);
+
+  final List<T> items;
+  final String? nextCursor;
+}
+
+typedef PageFetcher<T> = Future<Page<T>> Function(String? cursor);
+
+/// Accumulates cursor pages. One request in flight at a time; a failed page can be retried.
+class PagedController<T> extends ChangeNotifier {
+  PagedController(this._fetch);
+
+  PageFetcher<T> _fetch;
+  final List<T> items = [];
+  String? _cursor;
+  bool _started = false;
+  bool loading = false;
+  Object? error;
+  int _generation = 0;
+
+  bool get done => _started && _cursor == null;
+  bool get isInitialLoad => !_started || (items.isEmpty && loading);
+
+  /// Swap the query (e.g. a filter changed) and start over.
+  void setFetcher(PageFetcher<T> fetch) {
+    _fetch = fetch;
+    reload();
+  }
+
+  Future<void> reload() {
+    _generation++;
+    items.clear();
+    _cursor = null;
+    _started = false;
+    error = null;
+    loading = false;
+    return loadMore();
+  }
+
+  Future<void> loadMore() async {
+    if (loading || done) return;
+    final gen = _generation;
+    loading = true;
+    error = null;
+    notifyListeners();
+    try {
+      final page = await _fetch(_cursor);
+      if (gen != _generation) return;
+      items.addAll(page.items);
+      _cursor = page.nextCursor;
+      _started = true;
+    } on Object catch (e) {
+      if (gen != _generation) return;
+      error = e;
+    } finally {
+      if (gen == _generation) {
+        loading = false;
+        notifyListeners();
+      }
+    }
+  }
+
+  /// Loads every remaining page (used when searching the loaded rows of a small list such as a roster).
+  Future<void> loadAll() async {
+    while (!done && error == null) {
+      await loadMore();
+    }
+  }
+
+  /// Replace loaded rows in place (e.g. with a server response after an edit).
+  void replaceWhere(bool Function(T) test, T value) {
+    for (var i = 0; i < items.length; i++) {
+      if (test(items[i])) items[i] = value;
+    }
+    notifyListeners();
+  }
+
+  void removeWhere(bool Function(T) test) {
+    items.removeWhere(test);
+    notifyListeners();
+  }
+}
+
+/// Infinite-scroll list over a [PagedController]: skeleton, empty, error (first page: full ErrorView;
+/// later pages: a retry row), data.
+class PagedListView<T> extends StatelessWidget {
+  const PagedListView({
+    super.key,
+    required this.controller,
+    required this.itemBuilder,
+    required this.empty,
+    this.filter,
+    this.padding = const EdgeInsets.only(bottom: 88),
+  });
+
+  final PagedController<T> controller;
+  final Widget Function(BuildContext, T) itemBuilder;
+  final Widget empty;
+
+  /// Client-side filter over loaded rows.
+  final bool Function(T)? filter;
+  final EdgeInsets padding;
+
+  @override
+  Widget build(BuildContext context) {
+    return ListenableBuilder(
+      listenable: controller,
+      builder: (context, _) {
+        final c = controller;
+        if (c.isInitialLoad && c.error == null) return const SkeletonList(count: 5, itemHeight: 64);
+        if (c.items.isEmpty && c.error != null) {
+          return ErrorView(error: c.error!, onRetry: c.reload, describe: ErrorCodeMapper.describe);
+        }
+        final rows = filter == null ? c.items : c.items.where(filter!).toList();
+        if (rows.isEmpty && c.done) return empty;
+        final tail = !c.done || c.error != null;
+        return NotificationListener<ScrollNotification>(
+          onNotification: (n) {
+            if (n.metrics.extentAfter < 400 && c.error == null) c.loadMore();
+            return false;
+          },
+          child: ListView.builder(
+            padding: padding,
+            itemCount: rows.length + (tail ? 1 : 0),
+            itemBuilder: (context, i) {
+              if (i < rows.length) return itemBuilder(context, rows[i]);
+              if (c.error != null) {
+                return ListTile(
+                  key: const ValueKey('page-error'),
+                  leading: const Icon(Icons.error_outline),
+                  title: Text(ErrorCodeMapper.describe(context, c.error!)),
+                  trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: c.loadMore),
+                );
+              }
+              // Reaching the end of a short first page also pulls the next one.
+              WidgetsBinding.instance.addPostFrameCallback((_) => c.loadMore());
+              return const Padding(
+                padding: EdgeInsets.all(16),
+                child: Center(child: CircularProgressIndicator()),
+              );
+            },
+          ),
+        );
+      },
+    );
+  }
+}

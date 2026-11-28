@@ -1,0 +1,332 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../features/activities/activities_tab.dart';
+import '../../features/activities/question_bank_page.dart';
+import '../../features/announcements/announcement_detail.dart';
+import '../../features/announcements/announcement_editor_page.dart';
+import '../../features/announcements/announcements_tab.dart';
+import '../../features/assignments/assignment_editor_page.dart';
+import '../../features/assignments/assignments_tab.dart';
+import '../../features/attendance/attendance_code_page.dart';
+import '../../features/attendance/attendance_records_page.dart';
+import '../../features/attendance/attendance_schedules_page.dart';
+import '../../features/attendance/attendance_summary_page.dart';
+import '../../features/attendance/attendance_tab.dart';
+import '../../features/attendance/gps_map_page.dart';
+import '../../features/attendance/my_attendance_page.dart';
+import '../../features/auth/account_page.dart';
+import '../../features/auth/activate_page.dart';
+import '../../features/auth/login_page.dart';
+import '../../features/auth/register_page.dart';
+import '../../features/auth/reset_password_page.dart';
+import '../../features/auth/splash_page.dart';
+import '../../features/auth/verify_email_page.dart';
+import '../../features/courses/archived_courses_page.dart';
+import '../../features/courses/course_hub_page.dart';
+import '../../features/courses/course_list_page.dart';
+import '../../features/courses/course_settings_page.dart';
+import '../../features/courses/course_shell.dart';
+import '../../features/courses/join_course_page.dart';
+import '../../features/exam/exam_stats_page.dart';
+import '../../features/exports/exports_page.dart';
+import '../../features/grading/grading_page.dart';
+import '../../features/home/home_page.dart';
+import '../../features/live/live_tab.dart';
+import '../../features/live/projector_page.dart';
+import '../../features/live/review_page.dart';
+import '../../features/peer/peer_projector_page.dart';
+import '../../features/roster/groups_page.dart';
+import '../../features/roster/roster_import_page.dart';
+import '../../features/roster/roster_page.dart';
+import '../../features/roster/tas_page.dart';
+import '../../features/stats/stats_tab.dart';
+import '../../features/timetable/timetable_page.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../auth/auth_state.dart';
+import '../auth/session.dart';
+import '../config/app_config.dart';
+import 'app_shell.dart';
+import 'guards.dart';
+import 'placeholder_page.dart';
+import 'routes.dart';
+
+final routerProvider = Provider<GoRouter>((ref) {
+  // Root navigator: course pages sit above the top-level shell, full-screen pages (projector) above the
+  // course shell.
+  final rootNavigatorKey = GlobalKey<NavigatorState>();
+  // `#token=` from a mail link: the route's own fragment (native deep links), else the one the app was
+  // opened with (web — captured in main() before redirects through the splash drop it).
+  String? linkToken(GoRouterState state) => fragmentToken(state.uri.fragment) ?? fragmentToken(ref.read(launchFragmentProvider));
+
+  final refresh = ValueNotifier<int>(0);
+  ref.listen(authStateProvider, (_, _) => refresh.value++);
+  ref.onDispose(refresh.dispose);
+  return GoRouter(
+    navigatorKey: rootNavigatorKey,
+    initialLocation: Routes.splash,
+    refreshListenable: refresh,
+    redirect: (context, state) =>
+        redirectFor(ref.read(authStateProvider), state.uri, forgetTarget: ref.read(sessionNoticeProvider) == SessionNotice.signedOut),
+    routes: [
+      GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
+      GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
+      GoRoute(path: Routes.register, builder: (_, _) => const RegisterPage()),
+      GoRoute(
+        path: Routes.activate,
+        builder: (_, state) => ActivatePage(token: linkToken(state)),
+      ),
+      GoRoute(
+        path: Routes.resetPassword,
+        builder: (_, state) => ResetPasswordPage(token: linkToken(state)),
+      ),
+      GoRoute(
+        path: Routes.verifyEmail,
+        builder: (_, state) => VerifyEmailPage(token: linkToken(state)),
+      ),
+      // Top level (SDD §16.5): 首頁 / 課程 / 課表 / 帳號, each branch keeping its own state.
+      StatefulShellRoute.indexedStack(
+        builder: (context, state, shell) => AppShell(shell: shell),
+        branches: [
+          StatefulShellBranch(
+            routes: [GoRoute(path: Routes.home, builder: (_, _) => const HomePage())],
+          ),
+          StatefulShellBranch(
+            routes: [
+              GoRoute(
+                path: Routes.courses,
+                builder: (_, _) => const CourseListPage(),
+                routes: [
+                  GoRoute(path: 'join', builder: (_, _) => const JoinCoursePage()),
+                  // Before :cid so `archived` is never read as a course id.
+                  GoRoute(path: 'archived', builder: (_, _) => const ArchivedCoursesPage()),
+                  // :cid lives on the parent so each branch's default route is parameter-free (go_router rule).
+                  GoRoute(
+                    path: ':cid',
+                    redirect: (_, state) => state.uri.pathSegments.length == 2 ? '${state.uri.path}/${courseTabs.first.path}' : null,
+                    routes: [
+                      // Course pages open full screen above the top-level shell (their own navigation, back button);
+                      // the course list stays underneath, so popping returns to it.
+                      StatefulShellRoute.indexedStack(
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (context, state, shell) => CourseShell(courseId: state.pathParameters['cid']!, shell: shell),
+                        branches: [
+                          for (final t in courseTabs)
+                            StatefulShellBranch(
+                              routes: [
+                                GoRoute(
+                                  path: t.path,
+                                  builder: (context, state) => _coursePage(context, t, state.pathParameters['cid']!),
+                                  routes: [
+                                    if (t.path == 'roster') ...[
+                                      GoRoute(
+                                        path: 'import',
+                                        builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: 'groups',
+                                        builder: (_, state) => GroupsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // T-AUTH-02: course owner manages TAs.
+                                      GoRoute(
+                                        path: 'tas',
+                                        builder: (_, state) => TasPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                    ],
+                                    if (t.path == 'activities') ...[
+                                      GoRoute(
+                                        path: 'new',
+                                        builder: (_, state) => ActivityEditorPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: ':aid',
+                                        builder: (_, state) => ActivityRoutePage(
+                                          courseId: state.pathParameters['cid']!,
+                                          activityId: state.pathParameters['aid']!,
+                                        ),
+                                        routes: [
+                                          // T-LIVE-11 review page (staff).
+                                          GoRoute(
+                                            path: 'review',
+                                            builder: (_, state) => ActivityReviewPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          // M5-F04 exams (staff): grading (T-EXAM-05) and statistics (T-EXAM-06).
+                                          GoRoute(
+                                            path: 'grading',
+                                            builder: (_, state) => GradingPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                              initialUserId: state.uri.queryParameters['user'],
+                                            ),
+                                          ),
+                                          GoRoute(
+                                            path: 'exam-stats',
+                                            builder: (_, state) => ExamStatsPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                    if (t.path == 'live')
+                                      GoRoute(
+                                        path: ':aid',
+                                        builder: (_, state) =>
+                                            LiveTab(courseId: state.pathParameters['cid']!, activityId: state.pathParameters['aid']),
+                                        routes: [
+                                          // Full screen for the projector: above the course shell.
+                                          GoRoute(
+                                            path: 'projector',
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            builder: (_, state) => ProjectorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          // M5-F05 peer review ranking for the projector (full screen).
+                                          GoRoute(
+                                            path: 'peer-projector',
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            builder: (_, state) => PeerProjectorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    if (t.path == 'stats') ...[
+                                      // T-GRD-03 reuses the attendance summary (also reachable from the attendance tab).
+                                      GoRoute(
+                                        path: 'attendance',
+                                        builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: 'exports',
+                                        builder: (_, state) => ExportsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                    ],
+                                    if (t.path == 'assignments') ...[
+                                      GoRoute(
+                                        path: 'new',
+                                        builder: (_, state) => AssignmentEditorPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: ':hid',
+                                        builder: (_, state) => AssignmentRoutePage(
+                                          courseId: state.pathParameters['cid']!,
+                                          assignmentId: state.pathParameters['hid']!,
+                                        ),
+                                        routes: [
+                                          GoRoute(
+                                            path: 'edit',
+                                            builder: (_, state) => AssignmentEditorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              assignmentId: state.pathParameters['hid']!,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                    if (t.path == 'announcements') ...[
+                                      GoRoute(
+                                        path: 'new',
+                                        builder: (_, state) => AnnouncementEditorPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: ':nid',
+                                        builder: (_, state) => AnnouncementRoutePage(
+                                          courseId: state.pathParameters['cid']!,
+                                          announcementId: state.pathParameters['nid']!,
+                                        ),
+                                        routes: [
+                                          GoRoute(
+                                            path: 'edit',
+                                            builder: (_, state) => AnnouncementEditorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              announcementId: state.pathParameters['nid']!,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                    if (t.path == 'attendance') ...[
+                                      GoRoute(
+                                        path: 'summary',
+                                        builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: 'schedules',
+                                        builder: (_, state) => AttendanceSchedulesPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: 'mine',
+                                        builder: (_, state) => MyAttendancePage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: ':atid',
+                                        builder: (_, state) => AttendanceRecordsPage(
+                                          courseId: state.pathParameters['cid']!,
+                                          attendanceId: state.pathParameters['atid']!,
+                                          mode: state.uri.queryParameters['mode'],
+                                        ),
+                                        routes: [
+                                          GoRoute(
+                                            path: 'map',
+                                            builder: (_, state) => GpsMapPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              attendanceId: state.pathParameters['atid']!,
+                                            ),
+                                          ),
+                                          // Full screen for the projector: above the course shell.
+                                          GoRoute(
+                                            path: 'code',
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            builder: (_, state) => AttendanceCodePage(
+                                              courseId: state.pathParameters['cid']!,
+                                              attendanceId: state.pathParameters['atid']!,
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                    ],
+                                  ],
+                                ),
+                              ],
+                            ),
+                        ],
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: Routes.timetable, builder: (_, _) => const TimetablePage())],
+          ),
+          StatefulShellBranch(
+            routes: [GoRoute(path: Routes.me, builder: (_, _) => const AccountPage())],
+          ),
+        ],
+      ),
+    ],
+  );
+});
+
+Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (tab.path) {
+  'settings' => CourseSettingsPage(courseId: cid),
+  'roster' => RosterPage(courseId: cid),
+  'attendance' => AttendanceTab(courseId: cid),
+  'assignments' => AssignmentsTab(courseId: cid),
+  'live' => LiveTab(courseId: cid),
+  'activities' => ActivitiesTab(courseId: cid),
+  'stats' => StatsTab(courseId: cid),
+  'announcements' => AnnouncementsTab(courseId: cid),
+  'hub' => CourseHubPage(courseId: cid),
+  _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
+};

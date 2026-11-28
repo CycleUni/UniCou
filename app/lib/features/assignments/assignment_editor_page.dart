@@ -1,0 +1,306 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/uploads/upload_controller.dart';
+import '../../shared/uploads/upload_policy.dart';
+import '../../shared/uploads/upload_repository.dart';
+import '../../shared/uploads/upload_tile.dart';
+import '../../shared/widgets/empty_view.dart';
+import 'assignment_labels.dart';
+import 'assignment_models.dart';
+import 'assignments_repository.dart';
+
+/// Backend limit on brief attachments.
+const hwMaxAttachments = 5;
+
+/// `/courses/{cid}/assignments/new` and `…/{hid}/edit` (T-HW-01).
+class AssignmentEditorPage extends ConsumerWidget {
+  const AssignmentEditorPage({super.key, required this.courseId, this.assignmentId});
+  final String courseId;
+
+  /// null = new assignment.
+  final String? assignmentId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final id = assignmentId;
+    final Widget body;
+    Assignment? current;
+    if (id == null) {
+      body = AssignmentEditor(courseId: courseId);
+    } else {
+      final list = ref.watch(assignmentsProvider(courseId));
+      current = list.value?.where((a) => a.id == id).firstOrNull;
+      if (list.hasError && !list.hasValue) {
+        body = EmptyView(icon: Icons.error_outline, message: ErrorCodeMapper.describe(context, list.error!));
+      } else if (!list.hasValue) {
+        body = const Center(child: CircularProgressIndicator());
+      } else if (current == null) {
+        body = EmptyView(key: const ValueKey('hw-missing'), icon: Icons.assignment_late_outlined, message: l10n.hwMissing);
+      } else {
+        body = AssignmentEditor(courseId: courseId, assignment: current);
+      }
+    }
+    return Scaffold(
+      appBar: AppBar(title: Text(id == null ? l10n.hwNew : l10n.hwEdit)),
+      body: body,
+    );
+  }
+}
+
+/// Title, description, deadline (or none), brief attachments; save as draft, publish, or save changes.
+/// Saving a closed assignment with a later (or no) deadline reopens it (SDD §11.3 closed → published).
+class AssignmentEditor extends ConsumerStatefulWidget {
+  const AssignmentEditor({super.key, required this.courseId, this.assignment});
+  final String courseId;
+  final Assignment? assignment;
+
+  @override
+  ConsumerState<AssignmentEditor> createState() => _AssignmentEditorState();
+}
+
+class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
+  late final _title = TextEditingController(text: widget.assignment?.title ?? '');
+  late final _body = TextEditingController(text: widget.assignment?.body ?? '');
+  late bool _hasDue = widget.assignment == null || widget.assignment!.dueAt != null;
+  late DateTime _due = widget.assignment?.dueAt != null ? DateTime.fromMillisecondsSinceEpoch(widget.assignment!.dueAt!) : _defaultDue();
+  late final List<HwAttachment> _kept = [...?widget.assignment?.attachments];
+  final List<UploadController> _uploads = [];
+  bool _busy = false;
+  Object? _error;
+
+  /// A week from now, 23:59.
+  static DateTime _defaultDue() {
+    final d = DateTime.now().add(const Duration(days: 7));
+    return DateTime(d.year, d.month, d.day, 23, 59);
+  }
+
+  @override
+  void dispose() {
+    _title.dispose();
+    _body.dispose();
+    for (final u in _uploads) {
+      u.dispose();
+    }
+    super.dispose();
+  }
+
+  int get _attachmentCount => _kept.length + _uploads.length;
+  bool get _uploading => _uploads.any((u) => u.busy);
+
+  Future<void> _addAttachment() async {
+    final f = await pickUploadFile(context, ref);
+    if (f == null || !mounted) return;
+    final c = UploadController(
+      repository: ref.read(uploadRepositoryProvider),
+      policy: ref.read(uploadPolicyProvider),
+      purpose: UploadPurpose.assignmentBrief,
+      courseId: widget.courseId,
+    );
+    c.addListener(_onUploadChanged);
+    setState(() => _uploads.add(c));
+    await c.start(f);
+  }
+
+  void _onUploadChanged() {
+    if (mounted) setState(() {});
+  }
+
+  void _removeUpload(UploadController c) {
+    setState(() => _uploads.remove(c));
+    c
+      ..removeListener(_onUploadChanged)
+      ..dispose();
+  }
+
+  Future<void> _pickDue() async {
+    final date = await showDatePicker(
+      context: context,
+      initialDate: _due,
+      firstDate: DateTime.now().subtract(const Duration(days: 365)),
+      lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
+    );
+    if (date == null || !mounted) return;
+    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_due));
+    if (!mounted) return;
+    final t = time ?? TimeOfDay.fromDateTime(_due);
+    setState(() => _due = DateTime(date.year, date.month, date.day, t.hour, t.minute));
+  }
+
+  AssignmentDraft get _draft => AssignmentDraft(
+    title: _title.text,
+    body: _body.text,
+    dueAt: _hasDue ? _due.millisecondsSinceEpoch : null,
+    attachmentIds: [
+      for (final a in _kept) a.fileId,
+      for (final u in _uploads)
+        if (u.fileId != null) u.fileId!,
+    ],
+  );
+
+  /// [publish]: create as published / publish a draft. Otherwise create a draft or keep the status.
+  Future<void> _save({required bool publish}) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    final repo = ref.read(assignmentsRepositoryProvider);
+    final a = widget.assignment;
+    final draft = _draft;
+    try {
+      if (a == null) {
+        await repo.create(widget.courseId, draft, publish: publish);
+      } else {
+        final stored = a.storedStatus ?? a.status;
+        final reopens =
+            a.status == 'closed' && stored != 'draft' && (draft.dueAt == null || draft.dueAt! > DateTime.now().millisecondsSinceEpoch);
+        await repo.update(a.id, rev: a.rev ?? 0, draft: draft, status: publish || reopens ? 'published' : null);
+      }
+      ref.invalidate(assignmentsProvider(widget.courseId));
+      if (mounted) context.pop();
+    } on Object catch (e) {
+      if (!mounted) return;
+      setState(() => _error = e);
+      // Stale rev (409): pick up the server copy's rev for the next attempt.
+      ref.invalidate(assignmentsProvider(widget.courseId));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final a = widget.assignment;
+    final isDraft = a == null || (a.storedStatus ?? a.status) == 'draft';
+    final enabled = !_busy && !_uploading;
+    return SingleChildScrollView(
+      padding: const EdgeInsets.all(16),
+      child: Center(
+        child: ConstrainedBox(
+          constraints: const BoxConstraints(maxWidth: 720),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              TextField(
+                key: const ValueKey('hw-title'),
+                controller: _title,
+                enabled: !_busy,
+                maxLength: 200,
+                decoration: InputDecoration(
+                  labelText: l10n.hwTitle,
+                  border: const OutlineInputBorder(),
+                  errorText: ErrorCodeMapper.fieldError(l10n, _error, 'title'),
+                ),
+              ),
+              const SizedBox(height: 8),
+              TextField(
+                key: const ValueKey('hw-body'),
+                controller: _body,
+                enabled: !_busy,
+                minLines: 3,
+                maxLines: 10,
+                maxLength: 10000,
+                decoration: InputDecoration(
+                  labelText: l10n.hwBody,
+                  border: const OutlineInputBorder(),
+                  errorText: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
+                ),
+              ),
+              SwitchListTile(
+                key: const ValueKey('hw-has-due'),
+                contentPadding: EdgeInsets.zero,
+                title: Text(l10n.hwHasDue),
+                subtitle: _hasDue ? null : Text(l10n.hwNoDue),
+                value: _hasDue,
+                onChanged: _busy ? null : (v) => setState(() => _hasDue = v),
+              ),
+              if (_hasDue)
+                ListTile(
+                  key: const ValueKey('hw-due-field'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.event_outlined),
+                  title: Text(l10n.hwDue),
+                  subtitle: Text(dateTime(_due.millisecondsSinceEpoch), key: const ValueKey('hw-due-value')),
+                  trailing: const Icon(Icons.edit_calendar_outlined),
+                  onTap: _busy ? null : _pickDue,
+                ),
+              if (_hasDue && _due.isBefore(DateTime.now()))
+                Text(
+                  l10n.hwDueInPast,
+                  key: const ValueKey('hw-due-past'),
+                  style: TextStyle(color: theme.colorScheme.error),
+                ),
+              const Divider(height: 32),
+              Row(
+                children: [
+                  Expanded(child: Text(l10n.hwAttachments, style: theme.textTheme.titleMedium)),
+                  TextButton.icon(
+                    key: const ValueKey('hw-add-attachment'),
+                    onPressed: !_busy && _attachmentCount < hwMaxAttachments ? _addAttachment : null,
+                    icon: const Icon(Icons.attach_file),
+                    label: Text(l10n.hwAddAttachment),
+                  ),
+                ],
+              ),
+              Text(l10n.hwAttachmentsHint(hwMaxAttachments), style: theme.textTheme.bodySmall),
+              const SizedBox(height: 8),
+              for (final f in _kept)
+                ListTile(
+                  key: ValueKey('hw-kept-${f.fileId}'),
+                  contentPadding: EdgeInsets.zero,
+                  leading: const Icon(Icons.insert_drive_file_outlined),
+                  title: Text(f.displayName),
+                  trailing: IconButton(
+                    key: ValueKey('hw-kept-remove-${f.fileId}'),
+                    tooltip: l10n.uploadRemove,
+                    onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
+                    icon: const Icon(Icons.delete_outline),
+                  ),
+                ),
+              for (final u in _uploads)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 8),
+                  child: UploadTile(controller: u, onRemove: _busy ? null : () => _removeUpload(u)),
+                ),
+              const SizedBox(height: 16),
+              ErrorBanner(error: _error),
+              const SizedBox(height: 16),
+              Wrap(
+                alignment: WrapAlignment.end,
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  if (a == null)
+                    OutlinedButton(
+                      key: const ValueKey('hw-save-draft'),
+                      onPressed: enabled ? () => _save(publish: false) : null,
+                      child: Text(l10n.hwSaveDraft),
+                    )
+                  else
+                    OutlinedButton(
+                      key: const ValueKey('hw-save'),
+                      onPressed: enabled ? () => _save(publish: false) : null,
+                      child: Text(l10n.save),
+                    ),
+                  if (isDraft)
+                    FilledButton(
+                      key: const ValueKey('hw-save-publish'),
+                      onPressed: enabled ? () => _save(publish: true) : null,
+                      child: Text(l10n.hwPublish),
+                    ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

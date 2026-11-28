@@ -1,0 +1,325 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../courses/course_models.dart';
+import '../courses/courses_repository.dart';
+import 'my_stats_view.dart';
+import 'stats_controller.dart';
+import 'stats_models.dart';
+import 'stats_repository.dart';
+import 'stats_table.dart';
+
+/// Course "stats" tab: for students their own statistics (S-GRD-01); for staff (T-GRD-01～04): grade summary, per-student and per-chapter answering, links
+/// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06).
+class StatsTab extends ConsumerWidget {
+  const StatsTab({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final role = ref.watch(courseProvider(courseId)).value?.role;
+    // Tab pages sit in the shell's nested navigator: give tables and tiles their own Material.
+    return Material(
+      child: switch (role) {
+        null => const Center(child: CircularProgressIndicator()),
+        // S-GRD-01: students read their own numbers here.
+        final r when !r.isStaff => MyStatsView(courseId: courseId),
+        _ => DefaultTabController(
+          length: 3,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+                child: Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    OutlinedButton.icon(
+                      key: const ValueKey('stats-attendance'),
+                      onPressed: () => context.push('/courses/$courseId/stats/attendance'),
+                      icon: const Icon(Icons.how_to_reg_outlined),
+                      label: Text(l10n.attSummary),
+                    ),
+                    FilledButton.tonalIcon(
+                      key: const ValueKey('stats-exports'),
+                      onPressed: () => context.push('/courses/$courseId/stats/exports'),
+                      icon: const Icon(Icons.download_outlined),
+                      label: Text(l10n.exportTitle),
+                    ),
+                  ],
+                ),
+              ),
+              TabBar(
+                isScrollable: true,
+                tabAlignment: TabAlignment.start,
+                tabs: [
+                  Tab(key: const ValueKey('stats-tab-summary'), text: l10n.statsTabSummary),
+                  Tab(key: const ValueKey('stats-tab-students'), text: l10n.statsTabStudents),
+                  Tab(key: const ValueKey('stats-tab-folders'), text: l10n.statsTabFolders),
+                ],
+              ),
+              Expanded(
+                child: TabBarView(
+                  children: [
+                    _SummaryView(courseId: courseId),
+                    _StudentsView(courseId: courseId),
+                    _FoldersView(courseId: courseId),
+                  ],
+                ),
+              ),
+            ],
+          ),
+        ),
+      },
+    );
+  }
+}
+
+/// Footnote shared by the tables: only closed units count (SDD §10.6).
+class _ClosedOnlyNote extends StatelessWidget {
+  const _ClosedOnlyNote();
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 8),
+    child: Text(AppLocalizations.of(context).statsClosedOnly, style: Theme.of(context).textTheme.bodySmall),
+  );
+}
+
+List<StatsColumn<S>> _studentColumns<S extends StudentStat>(AppLocalizations l10n) => [
+  StatsColumn<S>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—'),
+  StatsColumn<S>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false),
+];
+
+List<StatsColumn<S>> _answerColumns<S extends StudentStat>(AppLocalizations l10n) => [
+  StatsColumn<S>(l10n.statsItems, (r) => r.totalItems, (r) => '${r.totalItems}'),
+  StatsColumn<S>(l10n.statsAnswered, (r) => r.answered, (r) => '${r.answered}'),
+  StatsColumn<S>(l10n.statsAnswerRate, (r) => rateKey(r.answerRate), (r) => formatRate(r.answerRate)),
+  StatsColumn<S>(l10n.statsCorrect, (r) => r.correct, (r) => '${r.correct}'),
+  StatsColumn<S>(l10n.statsCorrectRate, (r) => rateKey(r.correctRate), (r) => formatRate(r.correctRate)),
+];
+
+/// T-GRD-04: one row per student — attendance and answering.
+class _SummaryView extends ConsumerStatefulWidget {
+  const _SummaryView({required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<_SummaryView> createState() => _SummaryViewState();
+}
+
+class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAliveClientMixin {
+  late final _c = StatsController<SummaryStat>(
+    (cursor) => ref.read(statsRepositoryProvider).summary(widget.courseId, cursor: cursor),
+    idOf: (r) => r.userId,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _c.reload();
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final l10n = AppLocalizations.of(context);
+    return StatsStateView<SummaryStat>(
+      controller: _c,
+      // Nothing to show until a sheet or an activity has closed (or nobody is enrolled).
+      isEmpty: (c) => c.items.isEmpty || ((c.total ?? 0) == 0 && c.items.every((r) => r.totalItems == 0)),
+      empty: EmptyView(key: const ValueKey('stats-summary-empty'), icon: Icons.table_chart_outlined, message: l10n.statsEmpty),
+      data: (context, c) => ListView(
+        key: const ValueKey('stats-summary'),
+        padding: const EdgeInsets.all(16),
+        children: [
+          Text(l10n.attClosedSessions(c.total ?? 0)),
+          SortableStatsTable<SummaryStat>(
+            key: const ValueKey('stats-summary-table'),
+            rowKey: (r) => ValueKey('summary-${r.userId}'),
+            rows: c.items,
+            columns: [
+              ..._studentColumns<SummaryStat>(l10n),
+              StatsColumn(l10n.attOnTime, (r) => r.onTime, (r) => '${r.onTime}'),
+              StatsColumn(l10n.attLate, (r) => r.late, (r) => '${r.late}'),
+              StatsColumn(l10n.attAbsent, (r) => r.absent, (r) => '${r.absent}'),
+              StatsColumn(l10n.attLeave, (r) => r.leave, (r) => '${r.leave}'),
+              StatsColumn(l10n.statsAttendanceRate, (r) => rateKey(r.attendanceRate), (r) => formatRate(r.attendanceRate)),
+              ..._answerColumns<SummaryStat>(l10n),
+            ],
+          ),
+          if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
+          const _ClosedOnlyNote(),
+        ],
+      ),
+    );
+  }
+}
+
+/// T-GRD-01: per student, optionally one chapter.
+class _StudentsView extends ConsumerStatefulWidget {
+  const _StudentsView({required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<_StudentsView> createState() => _StudentsViewState();
+}
+
+class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeepAliveClientMixin {
+  String? _folder;
+  late final _c = StatsController<StudentStat>(_fetcher(null), idOf: (r) => r.userId);
+
+  @override
+  void initState() {
+    super.initState();
+    _c.reload();
+  }
+
+  StatsFetcher<StudentStat> _fetcher(String? folder) =>
+      (cursor) => ref.read(statsRepositoryProvider).students(widget.courseId, folder: folder, cursor: cursor);
+
+  void _pick(String? folder) {
+    if (folder == _folder) return;
+    setState(() => _folder = folder);
+    _c.setFetcher(_fetcher(folder));
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final l10n = AppLocalizations.of(context);
+    final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const <Folder>[];
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Align(
+            alignment: AlignmentDirectional.centerStart,
+            child: DropdownButton<String?>(
+              key: const ValueKey('stats-folder'),
+              value: folders.any((f) => f.id == _folder) ? _folder : null,
+              onChanged: _pick,
+              items: [
+                DropdownMenuItem<String?>(value: null, child: Text(l10n.statsAllFolders)),
+                for (final f in folders) DropdownMenuItem<String?>(value: f.id, child: Text(f.name)),
+              ],
+            ),
+          ),
+        ),
+        Expanded(
+          child: StatsStateView<StudentStat>(
+            controller: _c,
+            isEmpty: (c) => c.items.isEmpty || c.items.every((r) => r.totalItems == 0),
+            empty: EmptyView(
+              key: const ValueKey('stats-students-empty'),
+              icon: Icons.quiz_outlined,
+              message: _folder == null ? l10n.statsEmpty : l10n.statsFolderEmpty,
+            ),
+            data: (context, c) => ListView(
+              key: const ValueKey('stats-students'),
+              padding: const EdgeInsets.all(16),
+              children: [
+                SortableStatsTable<StudentStat>(
+                  key: const ValueKey('stats-students-table'),
+                  rowKey: (r) => ValueKey('student-${r.userId}'),
+                  rows: c.items,
+                  columns: [..._studentColumns<StudentStat>(l10n), ..._answerColumns<StudentStat>(l10n)],
+                ),
+                if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
+                const _ClosedOnlyNote(),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// T-GRD-02: per chapter, anonymous activities included as aggregates.
+class _FoldersView extends ConsumerStatefulWidget {
+  const _FoldersView({required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<_FoldersView> createState() => _FoldersViewState();
+}
+
+class _FoldersViewState extends ConsumerState<_FoldersView> with AutomaticKeepAliveClientMixin {
+  late final _c = StatsController<FolderStat>(
+    (_) => ref.read(statsRepositoryProvider).folders(widget.courseId),
+    idOf: (r) => r.folderId ?? '',
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _c.reload();
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final l10n = AppLocalizations.of(context);
+    String name(FolderStat r) => r.folderName ?? l10n.statsUnfiled;
+    return StatsStateView<FolderStat>(
+      controller: _c,
+      isEmpty: (c) => c.items.isEmpty,
+      empty: EmptyView(key: const ValueKey('stats-folders-empty'), icon: Icons.folder_outlined, message: l10n.statsEmpty),
+      data: (context, c) => ListView(
+        key: const ValueKey('stats-folders'),
+        padding: const EdgeInsets.all(16),
+        children: [
+          if (c.total != null) Text(l10n.statsRoster(c.total!)),
+          SortableStatsTable<FolderStat>(
+            key: const ValueKey('stats-folders-table'),
+            rowKey: (r) => ValueKey('folder-${r.folderId ?? 'none'}'),
+            rows: c.items,
+            columns: [
+              StatsColumn(l10n.statsFolder, name, name, numeric: false),
+              StatsColumn(l10n.statsActivities, (r) => r.activities, (r) => '${r.activities}'),
+              StatsColumn(l10n.statsItems, (r) => r.items, (r) => '${r.items}'),
+              StatsColumn(l10n.statsAnswered, (r) => r.responses, (r) => '${r.responses}'),
+              StatsColumn(l10n.statsAnswerRate, (r) => rateKey(r.answerRate), (r) => formatRate(r.answerRate)),
+              StatsColumn(l10n.statsCorrectRate, (r) => rateKey(r.correctRate), (r) => formatRate(r.correctRate)),
+            ],
+          ),
+          const _ClosedOnlyNote(),
+        ],
+      ),
+    );
+  }
+}

@@ -1,0 +1,5 @@
+{
+  "ENV": "local",
+  "API_BASE": "http://localhost:8787",
+  "TURNSTILE_SITE_KEY": "1x00000000000000000000AA"
+}

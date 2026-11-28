@@ -1,0 +1,758 @@
+import '../peer/peer_models.dart';
+
+int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
+int? _intOrNull(Object? v) => v is num ? v.toInt() : null;
+double? _doubleOrNull(Object? v) => v is num ? v.toDouble() : null;
+Map<String, dynamic> _map(Object? v) => v is Map ? Map<String, dynamic>.from(v) : const {};
+List<Map<String, dynamic>> _list(Object? v) => [for (final e in (v is List ? v : const <Object>[])) _map(e)];
+
+/// Statuses the CourseLive DO owns (SDD §11.1).
+const liveStatuses = {'open', 'closing', 'flushing', 'flush_failed'};
+const settlingStatuses = {'closing', 'flushing', 'flush_failed'};
+
+/// One choice of a single / multi item. [isCorrect] is null when the viewer may not see the key.
+class ActivityOption {
+  const ActivityOption({this.id, required this.label, this.isCorrect, this.mediaFileId});
+
+  factory ActivityOption.fromJson(Map<String, dynamic> j) => ActivityOption(
+    id: j['id'] as String?,
+    label: j['label'] as String? ?? '',
+    isCorrect: j['is_correct'] as bool?,
+    mediaFileId: j['media_file_id'] as String?,
+  );
+
+  final String? id;
+  final String label;
+  final bool? isCorrect;
+
+  /// T-QST-10: an `option_media` upload shown with the option.
+  final String? mediaFileId;
+
+  Map<String, Object?> toInput() => {'label': label, 'is_correct': isCorrect ?? false, 'media_file_id': ?mediaFileId};
+}
+
+/// `single` / `multi` / `text` / `image` (T-QST-02～04, T-QST-08).
+class ActivityItem {
+  const ActivityItem({
+    this.id,
+    required this.type,
+    this.prompt = '',
+    this.maxChars,
+    this.options = const [],
+    this.requireImage = false,
+    this.mediaFileId,
+    this.points,
+    this.explanationFileId,
+  });
+
+  factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
+    id: j['id'] as String?,
+    type: j['type'] as String? ?? 'single',
+    prompt: j['prompt'] as String? ?? '',
+    maxChars: _intOrNull(j['max_chars']),
+    options: [for (final o in _list(j['options'])) ActivityOption.fromJson(o)],
+    requireImage: j['require_image'] == true,
+    mediaFileId: j['media_file_id'] as String?,
+    points: _doubleOrNull(j['points']),
+    explanationFileId: j['explanation_file_id'] as String?,
+  );
+
+  final String? id;
+  final String type;
+  final String prompt;
+  final int? maxChars;
+  final List<ActivityOption> options;
+
+  /// T-QST-08: the answer is an uploaded image plus an optional note (`image`, or `text` + this flag).
+  final bool requireImage;
+
+  /// T-QST-10: an `item_media` upload shown with the prompt.
+  final String? mediaFileId;
+
+  /// Exam (T-EXAM-01): points of this item (≤ 2 decimals) and the `explanation` upload (S-EXAM-02; null for
+  /// students before reveal).
+  final double? points;
+  final String? explanationFileId;
+
+  /// Graded by hand in an exam (T-EXAM-05); choice items are scored automatically.
+  bool get isManual => type == 'text' || type == 'image';
+
+  bool get isChoice => type == 'single' || type == 'multi';
+  bool get hasKey => options.any((o) => o.isCorrect == true);
+
+  /// Answered with `{file_id, note?}`.
+  bool get isImage => type == 'image' || (type == 'text' && requireImage);
+
+  Map<String, Object?> toInput() => {
+    'type': type,
+    'prompt': prompt,
+    'max_chars': ?maxChars,
+    'options': isChoice ? [for (final o in options) o.toInput()] : const <Object>[],
+    if (type == 'text' && requireImage) 'require_image': true,
+    'media_file_id': ?mediaFileId,
+    'points': ?points,
+    'explanation_file_id': ?explanationFileId,
+  };
+}
+
+/// The group a student answers for (S-LIVE-08; D-14 snapshot of the run).
+class MyGroup {
+  const MyGroup({required this.id, required this.name});
+
+  static MyGroup? fromJson(Object? v) {
+    if (v is! Map) return null;
+    return MyGroup(id: v['group_id'] as String? ?? '', name: v['group_name'] as String? ?? '');
+  }
+
+  final String id;
+  final String name;
+}
+
+/// `GET /activities/{aid}` (full) or a list row (no items; [itemType] instead).
+class Activity {
+  const Activity({
+    required this.id,
+    required this.status,
+    this.courseId = '',
+    this.folderId,
+    this.kind = 'question',
+    this.title = '',
+    this.anonymous = false,
+    this.allowRevise = false,
+    this.revealed = false,
+    this.showNames = false,
+    this.durationSec,
+    this.openedAt,
+    this.endsAt,
+    this.closedAt,
+    this.scheduledOpenAt,
+    this.scheduledCloseAt,
+    this.runNo = 1,
+    this.rev = 0,
+    this.responseCount,
+    this.createdAt = 0,
+    this.items = const [],
+    this.itemType,
+    this.answerMode = 'individual',
+    this.itemCount,
+    this.myGroup,
+    this.hasMyGroup = false,
+    this.peer,
+    this.exam,
+    this.totalPoints,
+    this.orderSeed,
+    this.mySubmission,
+  });
+
+  factory Activity.fromJson(Map<String, dynamic> j) {
+    final items = [for (final i in _list(j['items'])) ActivityItem.fromJson(i)];
+    return Activity(
+      id: j['id'] as String,
+      courseId: j['course_id'] as String? ?? '',
+      folderId: j['folder_id'] as String?,
+      kind: j['kind'] as String? ?? 'question',
+      title: j['title'] as String? ?? '',
+      status: j['status'] as String? ?? 'draft',
+      anonymous: j['anonymous'] == true,
+      allowRevise: j['allow_revise'] == true,
+      revealed: j['revealed'] == true,
+      showNames: j['show_names'] == true,
+      durationSec: _intOrNull(j['duration_sec']),
+      openedAt: _intOrNull(j['opened_at']),
+      endsAt: _intOrNull(j['ends_at']),
+      closedAt: _intOrNull(j['closed_at']),
+      scheduledOpenAt: _intOrNull(j['scheduled_open_at']),
+      scheduledCloseAt: _intOrNull(j['scheduled_close_at']),
+      runNo: _int(j['run_no'], 1),
+      rev: _int(j['rev']),
+      responseCount: _intOrNull(j['response_count']),
+      createdAt: _int(j['created_at']),
+      items: items,
+      itemType: j['item_type'] as String? ?? (items.isEmpty ? null : items.first.type),
+      answerMode: j['answer_mode'] as String? ?? 'individual',
+      itemCount: _intOrNull(j['item_count']) ?? (items.isEmpty ? null : items.length),
+      myGroup: MyGroup.fromJson(j['my_group']),
+      hasMyGroup: j.containsKey('my_group'),
+      peer: j['peer'] is Map ? PeerSettings.fromJson(Map<String, dynamic>.from(j['peer'] as Map)) : null,
+      exam: j['exam'] is Map ? ExamSettings.fromJson(_map(j['exam'])) : null,
+      totalPoints: _doubleOrNull(j['total_points']),
+      orderSeed: _intOrNull(j['order_seed']),
+      mySubmission: j['my_submission'] is Map ? MySubmission.fromJson(_map(j['my_submission'])) : null,
+    );
+  }
+
+  final String id;
+  final String courseId;
+  final String? folderId;
+  final String kind;
+  final String title;
+
+  /// draft / ready / scheduled / open / closing / flushing / flush_failed / closed
+  final String status;
+  final bool anonymous;
+  final bool allowRevise;
+  final bool revealed;
+  final bool showNames;
+  final int? durationSec;
+  final int? openedAt;
+  final int? endsAt;
+  final int? closedAt;
+
+  /// T-LIVE-14: when a `scheduled` activity plays itself (epoch ms; staff only) and when it stops, if set.
+  final int? scheduledOpenAt;
+  final int? scheduledCloseAt;
+  final int runNo;
+  final int rev;
+  final int? responseCount;
+  final int createdAt;
+  final List<ActivityItem> items;
+  final String? itemType;
+
+  /// `individual` / `group` (T-QST-09).
+  final String answerMode;
+  final int? itemCount;
+
+  /// Student copy of a group activity: my group in this run (null: in none).
+  final MyGroup? myGroup;
+  final bool hasMyGroup;
+
+  bool get isGroup => answerMode == 'group';
+
+  /// M5-F05: mode and criteria of a peer review (T-PEER-01/02); students also get their group.
+  final PeerSettings? peer;
+  bool get isPeer => kind == 'peer';
+
+  /// Exam extras (M5-F04): settings and Σ points; for a student also the stable order seed and the paper.
+  final ExamSettings? exam;
+  final double? totalPoints;
+  final int? orderSeed;
+  final MySubmission? mySubmission;
+
+  /// T-EXAM-01 scored exam (several items, handed in whole).
+  bool get isExam => kind == 'exam';
+
+  /// Several items answered together (question set or exam).
+  bool get isMultiItem => isSet || isExam;
+
+  /// T-QST-11 question set: several items answered and submitted together.
+  bool get isSet => kind == 'set';
+  bool get isQuick => kind == 'quick';
+
+  bool get isLive => liveStatuses.contains(status);
+  bool get isSettling => settlingStatuses.contains(status);
+
+  /// Content (prompt, options, key, anonymity, timing) is editable only before the first play (T-QST-06).
+  bool get contentEditable => status == 'draft' || status == 'ready';
+  bool get playable => status == 'ready' || status == 'closed';
+  bool get isScheduled => status == 'scheduled';
+  ActivityItem? get item => items.isEmpty ? null : items.first;
+
+  /// Live flags from `PATCH /live` results and `activity.*` events.
+  Activity copyWith({
+    String? status,
+    bool? allowRevise,
+    bool? revealed,
+    bool? showNames,
+    int? endsAt,
+    bool clearEndsAt = false,
+    int? runNo,
+    List<ActivityItem>? items,
+  }) => Activity(
+    id: id,
+    status: status ?? this.status,
+    courseId: courseId,
+    folderId: folderId,
+    kind: kind,
+    title: title,
+    anonymous: anonymous,
+    allowRevise: allowRevise ?? this.allowRevise,
+    revealed: revealed ?? this.revealed,
+    showNames: showNames ?? this.showNames,
+    durationSec: durationSec,
+    openedAt: openedAt,
+    endsAt: clearEndsAt ? null : (endsAt ?? this.endsAt),
+    closedAt: closedAt,
+    scheduledOpenAt: scheduledOpenAt,
+    scheduledCloseAt: scheduledCloseAt,
+    runNo: runNo ?? this.runNo,
+    rev: rev,
+    responseCount: responseCount,
+    createdAt: createdAt,
+    items: items ?? this.items,
+    itemType: itemType,
+    answerMode: answerMode,
+    itemCount: itemCount,
+    myGroup: myGroup,
+    hasMyGroup: hasMyGroup,
+    peer: peer,
+    exam: exam,
+    totalPoints: totalPoints,
+    orderSeed: orderSeed,
+    mySubmission: mySubmission,
+  );
+}
+
+/// What the editor sends (`POST /courses/{cid}/activities`, `PUT /activities/{aid}`).
+class ActivityDraft {
+  const ActivityDraft({
+    required this.items,
+    this.kind = 'question',
+    this.answerMode,
+    this.title,
+    this.folderId,
+    this.status = 'ready',
+    this.anonymous = false,
+    this.allowRevise = false,
+    this.durationSec,
+    this.exam,
+  });
+
+  final List<ActivityItem> items;
+
+  /// Exam settings (kind `exam` only).
+  final ExamSettings? exam;
+
+  /// `question` / `set` (only sent on create).
+  final String kind;
+
+  /// null: leave as is (individual for a new one).
+  final String? answerMode;
+  final String? title;
+  final String? folderId;
+
+  /// draft / ready
+  final String status;
+  final bool anonymous;
+  final bool allowRevise;
+  final int? durationSec;
+
+  Map<String, Object?> toJson({bool content = true}) => {
+    if (title != null && title!.trim().isNotEmpty) 'title': title!.trim(),
+    'folder_id': folderId,
+    if (content) ...{
+      'status': status,
+      'answer_mode': ?answerMode,
+      'anonymous': anonymous,
+      'allow_revise': allowRevise,
+      'duration_sec': durationSec,
+      'items': [for (final i in items) i.toInput()],
+      'exam': ?exam?.toJson(),
+    },
+  };
+}
+
+/// Per-item numbers (T-LIVE-04/05), the same shape from the DO (`stats.update`) and from D1.
+class ItemStats {
+  const ItemStats({
+    required this.itemId,
+    this.type = 'single',
+    this.answeredCount = 0,
+    this.optionCounts = const {},
+    this.correctCount,
+    this.answeredUserIds,
+    this.answeredGroupIds,
+  });
+
+  factory ItemStats.fromJson(Map<String, dynamic> j) => ItemStats(
+    itemId: j['item_id'] as String? ?? '',
+    type: j['type'] as String? ?? 'single',
+    answeredCount: _int(j['answered_count']),
+    optionCounts: {for (final e in _map(j['option_counts']).entries) e.key: _int(e.value)},
+    correctCount: _intOrNull(j['correct_count']),
+    answeredUserIds: j['answered_user_ids'] is List ? (j['answered_user_ids'] as List<dynamic>).cast<String>() : null,
+    answeredGroupIds: j['answered_group_ids'] is List ? (j['answered_group_ids'] as List<dynamic>).cast<String>() : null,
+  );
+
+  final String itemId;
+  final String type;
+  final int answeredCount;
+  final Map<String, int> optionCounts;
+  final int? correctCount;
+
+  /// Staff only, named activities only (D-05).
+  final List<String>? answeredUserIds;
+
+  /// Group activities: the groups that answered (staff, named only).
+  final List<String>? answeredGroupIds;
+}
+
+class ActivityStats {
+  const ActivityStats({this.answeredCount = 0, this.rosterCount = 0, this.items = const []});
+
+  factory ActivityStats.fromJson(Map<String, dynamic> j) => ActivityStats(
+    answeredCount: _int(j['answered_count']),
+    rosterCount: _int(j['roster_count']),
+    items: [for (final i in _list(j['items'])) ItemStats.fromJson(i)],
+  );
+
+  final int answeredCount;
+  final int rosterCount;
+  final List<ItemStats> items;
+
+  ItemStats? item(String? id) {
+    for (final i in items) {
+      if (i.itemId == id) return i;
+    }
+    return items.isEmpty ? null : items.first;
+  }
+}
+
+/// `{options: [...]}`, `{text: "..."}` or an image `{file_id, note?}` (S-LIVE-07).
+class Answer {
+  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl});
+
+  factory Answer.fromJson(Object? v) {
+    final j = _map(v);
+    return Answer(
+      options: j['options'] is List ? (j['options'] as List<dynamic>).cast<String>() : const [],
+      text: j['text'] as String?,
+      fileId: j['file_id'] as String?,
+      note: j['note'] as String?,
+      fileUrl: j['file_url'] as String?,
+    );
+  }
+
+  final List<String> options;
+  final String? text;
+  final String? fileId;
+  final String? note;
+
+  /// 5-minute signed `/api/v1/files/{fid}?t=…` for the viewer (output only).
+  final String? fileUrl;
+
+  bool get isImage => fileId != null;
+
+  Map<String, Object> toJson() {
+    if (fileId != null) return {'file_id': fileId!, if (note != null && note!.isNotEmpty) 'note': note!};
+    return text != null ? {'text': text!} : {'options': options};
+  }
+}
+
+/// One row of `GET /activities/{aid}/responses` (T-LIVE-06/10). No user for anonymous activities.
+class ResponseEntry {
+  const ResponseEntry({
+    required this.id,
+    required this.itemId,
+    required this.answer,
+    this.isCorrect,
+    this.submittedAt = 0,
+    this.rev = 1,
+    this.userId,
+    this.displayName,
+    this.groupId,
+    this.groupName,
+  });
+
+  factory ResponseEntry.fromJson(Map<String, dynamic> j) => ResponseEntry(
+    id: j['response_id'] as String,
+    itemId: j['item_id'] as String? ?? '',
+    answer: Answer.fromJson(j['answer']),
+    isCorrect: j['is_correct'] as bool?,
+    submittedAt: _int(j['submitted_at']),
+    rev: _int(j['rev'], 1),
+    userId: j['user_id'] as String?,
+    displayName: j['display_name'] as String?,
+    groupId: j['group_id'] as String?,
+    groupName: j['group_name'] as String?,
+  );
+
+  final String id;
+  final String itemId;
+  final Answer answer;
+  final bool? isCorrect;
+  final int submittedAt;
+  final int rev;
+  final String? userId;
+  final String? displayName;
+
+  /// Named group activities: which group the answer is for.
+  final String? groupId;
+  final String? groupName;
+}
+
+/// `GET /activities/{aid}/responses` page plus its source and anonymity.
+class ResponsesPage {
+  const ResponsesPage({required this.items, this.nextCursor, this.phase = 'open', this.anonymous = false});
+  final List<ResponseEntry> items;
+  final String? nextCursor;
+  final String phase;
+  final bool anonymous;
+}
+
+/// My accepted answer (`GET /activities/{aid}/my-response`; `is_correct` only after reveal).
+class MyAnswer {
+  const MyAnswer({
+    required this.itemId,
+    required this.answer,
+    this.rev = 1,
+    this.submittedAt = 0,
+    this.isCorrect,
+    this.submittedByMe = true,
+    this.score,
+  });
+
+  factory MyAnswer.fromJson(Map<String, dynamic> j) => MyAnswer(
+    itemId: j['item_id'] as String? ?? '',
+    answer: Answer.fromJson(j['answer']),
+    rev: _int(j['rev'], 1),
+    submittedAt: _int(j['submitted_at']),
+    isCorrect: j['is_correct'] as bool?,
+    submittedByMe: j['submitted_by_me'] != false,
+    score: _doubleOrNull(j['score']),
+  );
+
+  final String itemId;
+  final Answer answer;
+  final int rev;
+  final int submittedAt;
+  final bool? isCorrect;
+
+  /// Group activities: false when a group mate sent it (S-LIVE-08).
+  final bool submittedByMe;
+
+  /// Exam: this answer's score once settled and revealed (S-EXAM-02).
+  final double? score;
+}
+
+/// `GET /activities/{aid}/my-response`: my (or my group's) answers.
+class MyResponse {
+  const MyResponse({this.results = const [], this.answerMode = 'individual', this.group, this.runNo = 1, this.submission});
+
+  factory MyResponse.fromJson(Map<String, dynamic> j) => MyResponse(
+    results: [for (final r in _list(j['results'])) MyAnswer.fromJson(r)],
+    answerMode: j['answer_mode'] as String? ?? 'individual',
+    group: MyGroup.fromJson(j['group']),
+    runNo: _int(j['run_no'], 1),
+    submission: j['submission'] is Map ? MySubmission.fromJson(_map(j['submission'])) : null,
+  );
+
+  final List<MyAnswer> results;
+  final String answerMode;
+  final MyGroup? group;
+  final int runNo;
+
+  /// Exam: my paper (S-EXAM-01/02).
+  final MySubmission? submission;
+}
+
+/// `POST /activities/{aid}/submission` result (T-QST-11).
+class SubmissionReceipt {
+  const SubmissionReceipt({
+    required this.submissionId,
+    required this.rev,
+    this.acceptedAt = 0,
+    this.reviseAllowed = false,
+    this.answers = const {},
+    this.endsAt,
+  });
+
+  factory SubmissionReceipt.fromJson(Map<String, dynamic> j) => SubmissionReceipt(
+    submissionId: j['submission_id'] as String? ?? '',
+    rev: _int(j['rev'], 1),
+    acceptedAt: _int(j['accepted_at']),
+    reviseAllowed: j['revise_allowed'] == true,
+    answers: {for (final a in _list(j['answers'])) '${a['item_id']}': _int(a['rev'], 1)},
+    endsAt: _intOrNull(j['ends_at']),
+  );
+
+  final String submissionId;
+  final int rev;
+  final int acceptedAt;
+  final bool reviseAllowed;
+
+  /// item id → rev.
+  final Map<String, int> answers;
+  final int? endsAt;
+}
+
+/// One student row of the review page (named activities only).
+class ReviewStudent {
+  const ReviewStudent({
+    required this.userId,
+    required this.displayName,
+    this.seatNo,
+    this.studentNo,
+    this.groupId,
+    this.answered = false,
+    this.answeredItems = 0,
+    this.correctItems,
+  });
+
+  factory ReviewStudent.fromJson(Map<String, dynamic> j) => ReviewStudent(
+    userId: j['user_id'] as String? ?? '',
+    displayName: j['display_name'] as String? ?? '',
+    seatNo: _intOrNull(j['seat_no']),
+    studentNo: j['student_no'] as String?,
+    groupId: j['group_id'] as String?,
+    answered: j['answered'] == true,
+    answeredItems: _int(j['answered_items']),
+    correctItems: _intOrNull(j['correct_items']),
+  );
+
+  final String userId;
+  final String displayName;
+  final int? seatNo;
+  final String? studentNo;
+  final String? groupId;
+  final bool answered;
+  final int answeredItems;
+  final int? correctItems;
+}
+
+class ReviewGroup {
+  const ReviewGroup({
+    required this.id,
+    required this.name,
+    this.memberIds = const [],
+    this.answered = false,
+    this.answeredItems = 0,
+    this.correctItems,
+  });
+
+  factory ReviewGroup.fromJson(Map<String, dynamic> j) => ReviewGroup(
+    id: j['group_id'] as String? ?? '',
+    name: j['group_name'] as String? ?? '',
+    memberIds: j['member_ids'] is List ? (j['member_ids'] as List<dynamic>).cast<String>() : const [],
+    answered: j['answered'] == true,
+    answeredItems: _int(j['answered_items']),
+    correctItems: _intOrNull(j['correct_items']),
+  );
+
+  final String id;
+  final String name;
+  final List<String> memberIds;
+  final bool answered;
+  final int answeredItems;
+  final int? correctItems;
+}
+
+/// `GET /activities/{aid}/review` (T-LIVE-11): settled results of one run.
+class ActivityReview {
+  const ActivityReview({
+    required this.activity,
+    required this.runNo,
+    required this.currentRunNo,
+    this.itemCount = 0,
+    this.keyedItemCount = 0,
+    this.respondentCount = 0,
+    this.rosterCount = 0,
+    this.groupCount,
+    this.stats,
+    this.scoreDistribution = const [],
+    this.students,
+    this.groups,
+  });
+
+  factory ActivityReview.fromJson(Map<String, dynamic> j) => ActivityReview(
+    activity: Activity.fromJson(_map(j['activity'])),
+    runNo: _int(j['run_no'], 1),
+    currentRunNo: _int(j['current_run_no'], 1),
+    itemCount: _int(j['item_count']),
+    keyedItemCount: _int(j['keyed_item_count']),
+    respondentCount: _int(j['respondent_count']),
+    rosterCount: _int(j['roster_count']),
+    groupCount: _intOrNull(j['group_count']),
+    stats: j['stats'] is Map ? ActivityStats.fromJson(_map(j['stats'])) : null,
+    scoreDistribution: [for (final d in _list(j['score_distribution'])) (correct: _int(d['correct']), count: _int(d['count']))],
+    students: j['students'] is List ? [for (final s in _list(j['students'])) ReviewStudent.fromJson(s)] : null,
+    groups: j['groups'] is List ? [for (final g in _list(j['groups'])) ReviewGroup.fromJson(g)] : null,
+  );
+
+  final Activity activity;
+  final int runNo;
+  final int currentRunNo;
+  final int itemCount;
+  final int keyedItemCount;
+
+  /// Students, or groups for a group activity.
+  final int respondentCount;
+  final int rosterCount;
+  final int? groupCount;
+  final ActivityStats? stats;
+  final List<({int correct, int count})> scoreDistribution;
+
+  /// null for anonymous activities (D-05).
+  final List<ReviewStudent>? students;
+  final List<ReviewGroup>? groups;
+}
+
+/// `POST /activities/{aid}/responses` result (SDD §9.3).
+class AnswerReceipt {
+  const AnswerReceipt({required this.rev, this.acceptedAt = 0, this.endsAt, this.reviseAllowed = false});
+
+  factory AnswerReceipt.fromJson(Map<String, dynamic> j) => AnswerReceipt(
+    rev: _int(j['rev'], 1),
+    acceptedAt: _int(j['accepted_at']),
+    endsAt: _intOrNull(j['ends_at']),
+    reviseAllowed: j['revise_allowed'] == true,
+  );
+
+  final int rev;
+  final int acceptedAt;
+  final int? endsAt;
+  final bool reviseAllowed;
+}
+
+// ── M5-F04 scored exams ─────────────────────────────────
+
+/// `exam` of an exam activity (T-EXAM-02 random order, T-EXAM-04 / D-06 multi-choice scoring).
+class ExamSettings {
+  const ExamSettings({this.shuffleItems = false, this.shuffleOptions = false, this.multiScoring = 'all_or_nothing'});
+
+  factory ExamSettings.fromJson(Map<String, dynamic> j) => ExamSettings(
+    shuffleItems: j['shuffle_items'] == true,
+    shuffleOptions: j['shuffle_options'] == true,
+    multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
+  );
+
+  final bool shuffleItems;
+  final bool shuffleOptions;
+
+  /// `all_or_nothing` / `per_option`.
+  final String multiScoring;
+
+  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring}) => ExamSettings(
+    shuffleItems: shuffleItems ?? this.shuffleItems,
+    shuffleOptions: shuffleOptions ?? this.shuffleOptions,
+    multiScoring: multiScoring ?? this.multiScoring,
+  );
+
+  Map<String, Object> toJson() => {'shuffle_items': shuffleItems, 'shuffle_options': shuffleOptions, 'multi_scoring': multiScoring};
+}
+
+/// A student's paper (`my_submission` / my-response `submission`; SDD §11.1 submission sub-states).
+class MySubmission {
+  const MySubmission({
+    required this.id,
+    this.status = 'in_progress',
+    this.startedAt,
+    this.submittedAt,
+    this.autoScore,
+    this.manualScore,
+    this.totalScore,
+  });
+
+  factory MySubmission.fromJson(Map<String, dynamic> j) => MySubmission(
+    id: j['submission_id'] as String? ?? '',
+    status: j['status'] as String? ?? 'in_progress',
+    startedAt: _intOrNull(j['started_at']),
+    submittedAt: _intOrNull(j['submitted_at']),
+    autoScore: _doubleOrNull(j['auto_score']),
+    manualScore: _doubleOrNull(j['manual_score']),
+    totalScore: _doubleOrNull(j['total_score']),
+  );
+
+  final String id;
+
+  /// `in_progress` / `submitted` / `graded`.
+  final String status;
+  final int? startedAt;
+  final int? submittedAt;
+
+  /// Only after settle + reveal (S-EXAM-02).
+  final double? autoScore;
+  final double? manualScore;
+  final double? totalScore;
+
+  bool get handedIn => status == 'submitted' || status == 'graded';
+}

@@ -1,0 +1,66 @@
+import 'package:dio/dio.dart';
+
+import '../errors/app_error.dart';
+import 'interceptors/auth.dart';
+import 'interceptors/error.dart';
+import 'interceptors/idempotency.dart';
+import 'interceptors/refresh.dart';
+import 'token_store.dart';
+
+export '../errors/app_error.dart';
+
+/// The single HTTP client (SDD §16.6): Idempotency → Auth → Refresh → Error.
+/// On Web, `withCredentials` makes the browser send the API host's cookies cross-origin (W phase).
+class ApiClient {
+  ApiClient({required String baseUrl, required this.store, HttpClientAdapter? adapter, void Function()? onSessionEnded})
+    : dio = Dio(_options(baseUrl)),
+      _raw = Dio(_options(baseUrl)) {
+    if (adapter != null) {
+      dio.httpClientAdapter = adapter;
+      _raw.httpClientAdapter = adapter;
+    }
+    _raw.interceptors.addAll([ErrorInterceptor()]);
+    dio.interceptors.addAll([
+      IdempotencyInterceptor(),
+      AuthInterceptor(store),
+      RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),
+      ErrorInterceptor(),
+    ]);
+  }
+
+  final Dio dio;
+  final Dio _raw;
+  final TokenStore store;
+
+  static BaseOptions _options(String baseUrl) => BaseOptions(
+    baseUrl: baseUrl,
+    connectTimeout: const Duration(seconds: 10),
+    receiveTimeout: const Duration(seconds: 20),
+    contentType: Headers.jsonContentType,
+    responseType: ResponseType.json,
+    extra: const {'withCredentials': true},
+  );
+
+  /// One explicit refresh outside the 401 path — used by the session bootstrap, where the access token
+  /// (native memory, or an expired web cookie) is simply absent and the API answers `common.errUnauthorized`.
+  /// False when the session is gone; network / 5xx errors propagate (they are not a logout).
+  Future<bool> refreshSession() => store.refresh(_raw);
+
+  /// Unwraps the AppError the ErrorInterceptor attached.
+  static AppError errorOf(Object e) =>
+      e is DioException && e.error is AppError ? e.error! as AppError : (e is AppError ? e : const AppError(code: 'client.errUnknown'));
+}
+
+/// Runs a request and rethrows its failure as the AppError the ErrorInterceptor attached, so feature
+/// code only ever sees AppError.
+Future<T> apiCall<T>(Future<T> Function() request) async {
+  try {
+    return await request();
+  } on DioException catch (e) {
+    throw ApiClient.errorOf(e);
+  }
+}
+
+/// Riverpod 3 retries failed providers by default; screens here retry explicitly (ErrorView's button),
+/// so automatic retries would only repeat 4xx answers.
+Duration? noRetry(int retryCount, Object error) => null;

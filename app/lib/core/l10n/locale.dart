@@ -1,0 +1,82 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+
+/// UI languages: Traditional Chinese (default) and English.
+const supportedLocales = [Locale('zh', 'TW'), Locale('en')];
+
+/// The user's choice: follow the device, or a fixed language.
+enum LanguagePref {
+  system,
+  zhTw,
+  en;
+
+  Locale? get locale => switch (this) {
+    LanguagePref.system => null,
+    LanguagePref.zhTw => const Locale('zh', 'TW'),
+    LanguagePref.en => const Locale('en'),
+  };
+}
+
+/// Device locales → supported locale: the first Chinese or English entry wins; anything else gets zh_TW.
+Locale resolveLocale(List<Locale>? device) {
+  for (final l in device ?? const <Locale>[]) {
+    if (l.languageCode == 'zh') return supportedLocales.first;
+    if (l.languageCode == 'en') return const Locale('en');
+  }
+  return supportedLocales.first;
+}
+
+/// Where the preference is kept (shared_preferences: localStorage on web). Overridable in tests.
+abstract class LanguageStore {
+  Future<LanguagePref> load();
+  Future<void> save(LanguagePref pref);
+}
+
+class SharedPrefsLanguageStore implements LanguageStore {
+  static const key = 'uc_language';
+
+  @override
+  Future<LanguagePref> load() async {
+    try {
+      final v = (await SharedPreferences.getInstance()).getString(key);
+      return LanguagePref.values.firstWhere((p) => p.name == v, orElse: () => LanguagePref.system);
+    } on Object {
+      return LanguagePref.system;
+    }
+  }
+
+  @override
+  Future<void> save(LanguagePref pref) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(key, pref.name);
+    } on Object {
+      // Not persisted (private mode, blocked storage): the choice still applies for this run.
+    }
+  }
+}
+
+class MemoryLanguageStore implements LanguageStore {
+  LanguagePref value = LanguagePref.system;
+  @override
+  Future<LanguagePref> load() async => value;
+  @override
+  Future<void> save(LanguagePref pref) async => value = pref;
+}
+
+final languageStoreProvider = Provider<LanguageStore>((ref) => SharedPrefsLanguageStore());
+
+/// Initial value is loaded in main() (overridden there) so the first frame is already in the right language.
+final initialLanguageProvider = Provider<LanguagePref>((ref) => LanguagePref.system);
+
+final languageProvider = NotifierProvider<LanguageController, LanguagePref>(LanguageController.new);
+
+class LanguageController extends Notifier<LanguagePref> {
+  @override
+  LanguagePref build() => ref.read(initialLanguageProvider);
+
+  Future<void> set(LanguagePref pref) async {
+    state = pref;
+    await ref.read(languageStoreProvider).save(pref);
+  }
+}
