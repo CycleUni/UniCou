@@ -72,14 +72,13 @@ npm run dev                      # http://localhost:8787/api/v1/health
 | `teacher@unicou.test` | 教師（屬於「示範大學」）             | 開課（App 端）；課程節次表跟著所屬學校                         |
 | `student@unicou.test` | 學生                                 | 加課、作答（App 端）                                           |
 
-這些帳號只存在本機 D1，staging／正式環境沒有。若登入失敗，先確認前端連的是這個專案啟動的 API 埠（`8787` 被占用時 `wrangler dev` 會換埠；管理後台看 `admin/.env` 的 `PUBLIC_API_BASE`，App 看 `app/env/local.json`），並確認 `APP_ORIGINS` 含該前端的 origin（管理後台 `http://localhost:4321`）。
+這些帳號只存在本機 D1，正式環境沒有。若登入失敗，先確認前端連的是這個專案啟動的 API 埠（`8787` 被占用時 `wrangler dev` 會換埠；管理後台看 `admin/.env` 的 `PUBLIC_API_BASE`，App 看 `app/env/local.json`），並確認 `APP_ORIGINS` 含該前端的 origin（管理後台 `http://localhost:4321`）。
 
-| 命令                                                | 用途                                                                                  |
-| --------------------------------------------------- | ------------------------------------------------------------------------------------- |
-| `npm run check`                                     | lint + typecheck + format:check + test（本機與 CI 同一入口）                          |
-| `npm run error-codes` / `npm run error-codes:check` | 重新產生 `error-codes.json` / 檢查是否過期、`src/` 是否用了未登錄的錯誤碼             |
-| `node scripts/check-wrangler-envs.mjs [--strict]`   | 檢查 `wrangler.jsonc`（命名、同源、assets、Custom Domain）；`--strict` 另外檢查佔位值 |
-| `npm run actionlint`                                | 檢查 `.github/workflows/ci.yml`（需要 Go）                                            |
+| 命令                                                | 用途                                                                      |
+| --------------------------------------------------- | ------------------------------------------------------------------------- |
+| `npm run check`                                     | lint + typecheck + format:check + test（本機與 CI 同一入口）              |
+| `npm run error-codes` / `npm run error-codes:check` | 重新產生 `error-codes.json` / 檢查是否過期、`src/` 是否用了未登錄的錯誤碼 |
+| `npm run actionlint`                                | 檢查 `.github/workflows/ci.yml`（需要 Go）                                |
 
 ### 設定與部署
 

@@ -1,6 +1,6 @@
 // 20 courses stop a 300-answer question at the same moment (SDD §10.9 "下課整點"), and the D1 p95 of an
 // unrelated read is sampled during the flush storm.
-//   k6 run loadtest/settle-burst.js --env BASE_URL=$STAGING_API_URL --env SEED=./seed.json
+//   k6 run loadtest/settle-burst.js --env BASE_URL=http://localhost:8787 --env SEED=./seed.json
 // Note: inside one course the students answer one after another, so this measures 20 DOs flushing at once, not
 // 300 concurrent answers in one DO — that is answer-300.js. Run all three before launch.
 // The "300 × 50-item exam" scenario needs exams (v1.1, M5-B06) and is added with them.

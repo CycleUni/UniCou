@@ -3,13 +3,13 @@
 // (Static Assets from ../build/site, built by scripts/build-site.sh) and the API at /api/*. Only
 // `run_worker_first` paths run the Worker; everything else is a static file (no invocation, no billing).
 //
-// Top level = production; `env.staging` = staging (bindings are not inherited, so it repeats them).
-// Local `wrangler dev` uses the top level with .dev.vars overriding the vars (see .dev.vars.example).
+// One configuration, the production one (like UniBooks). Local `wrangler dev` uses it with .dev.vars
+// overriding the vars (see .dev.vars.example); `npm run deploy` builds the site, migrates and deploys.
 // App, Admin and API share one origin, so no URL is configured anywhere: the Worker takes its origin from
 // the request. The only hostnames are the optional Custom Domains in `routes` below.
 //
 // Naming: every binding is UNICOU_*, every resource is unicou-* (unicou_* for Analytics Engine datasets).
-// Resources are provisioned by name on first deploy (no ids in config).
+// Resources are provisioned by name on first deploy (no ids in config): run `npm run deploy:first` once.
 {
   "$schema": "node_modules/wrangler/config-schema.json",
   "name": "unicou",
@@ -85,73 +85,4 @@
   "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] }],
-
-  "env": {
-    "staging": {
-      "name": "unicou-staging",
-      "workers_dev": true,
-      // Optional, like the top level, e.g. [{ "pattern": "staging.unicou.tw", "custom_domain": true }].
-      "routes": [],
-      "assets": {
-        "directory": "../build/site",
-        "binding": "UNICOU_ASSETS",
-        "not_found_handling": "single-page-application",
-        "html_handling": "auto-trailing-slash",
-        "run_worker_first": ["/api/*"],
-      },
-      "vars": {
-        "ENVIRONMENT": "staging",
-        "APP_ORIGINS": "",
-        "WEB_AUTH_MODE": "cookie",
-        "SMOKE_ENABLED": "1",
-        "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
-        "FCM_PROJECT_ID": "",
-        "EMAIL_PROVIDER": "mailjet",
-        "EMAIL_FROM": "TODO_EMAIL_FROM",
-        "EMAIL_SANDBOX": "1",
-        "MIN_APP_VERSION": "0.0.0",
-      },
-      "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou-staging", "migrations_dir": "src/db/migrations" }],
-      "kv_namespaces": [{ "binding": "UNICOU_KV" }],
-      "r2_buckets": [
-        { "binding": "UNICOU_R2_FILES", "bucket_name": "unicou-files-staging" },
-        { "binding": "UNICOU_R2_EXPORTS", "bucket_name": "unicou-exports-staging" },
-      ],
-      "durable_objects": {
-        "bindings": [
-          { "name": "UNICOU_COURSE_LIVE", "class_name": "CourseLive" },
-          { "name": "UNICOU_RATE_LIMITER", "class_name": "RateLimiter" },
-          { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
-        ],
-      },
-      "queues": {
-        "producers": [
-          { "binding": "UNICOU_EMAIL_QUEUE", "queue": "unicou-email-staging" },
-          { "binding": "UNICOU_PUSH_QUEUE", "queue": "unicou-push-staging" },
-          { "binding": "UNICOU_EXPORT_QUEUE", "queue": "unicou-export-staging" },
-        ],
-        "consumers": [
-          { "queue": "unicou-email-staging", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-email-dlq-staging" },
-          { "queue": "unicou-export-staging", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq-staging" },
-          { "queue": "unicou-push-staging", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq-staging" },
-        ],
-      },
-      "ratelimits": [
-        { "name": "UNICOU_API_READ_LIMIT", "namespace_id": "2001", "simple": { "limit": 3000, "period": 60 } },
-        { "name": "UNICOU_API_WRITE_LIMIT", "namespace_id": "2002", "simple": { "limit": 1500, "period": 60 } },
-        { "name": "UNICOU_CACHE_BYPASS_LIMIT", "namespace_id": "2003", "simple": { "limit": 20, "period": 60 } },
-        { "name": "UNICOU_LIMIT_10_PER_MIN", "namespace_id": "2004", "simple": { "limit": 10, "period": 60 } },
-        { "name": "UNICOU_LIMIT_30_PER_MIN", "namespace_id": "2005", "simple": { "limit": 30, "period": 60 } },
-        { "name": "UNICOU_LIMIT_60_PER_MIN", "namespace_id": "2006", "simple": { "limit": 60, "period": 60 } },
-        { "name": "UNICOU_LIMIT_120_PER_MIN", "namespace_id": "2007", "simple": { "limit": 120, "period": 60 } },
-      ],
-      "version_metadata": { "binding": "UNICOU_VERSION_METADATA" },
-      "analytics_engine_datasets": [
-        { "binding": "UNICOU_API_METRICS", "dataset": "unicou_api_staging" },
-        { "binding": "UNICOU_LIVE_METRICS", "dataset": "unicou_live_staging" },
-      ],
-      "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *"] },
-      "observability": { "enabled": true, "head_sampling_rate": 1 },
-    },
-  },
 }

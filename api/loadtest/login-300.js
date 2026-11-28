@@ -1,6 +1,6 @@
 // 300 students of one classroom log in within a few seconds — all from ONE client IP, like a campus NAT
 // (SDD §9.2, §10.9). Guards against per-IP limits that would lock a whole lecture hall out.
-//   k6 run loadtest/login-300.js --env BASE_URL=$STAGING_API_URL --env SEED=./seed.json
+//   k6 run loadtest/login-300.js --env BASE_URL=http://localhost:8787 --env SEED=./seed.json
 // Pass criteria: zero 429 and zero failures; login p95 < 2 s (PBKDF2 dominates), p99 < 4 s.
 // Run it WITHOUT disabling rate limits (do not set ENVIRONMENT=test), otherwise it proves nothing.
 import { check } from 'k6';

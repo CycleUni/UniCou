@@ -26,8 +26,11 @@ cd app && flutter pub get && flutter analyze && flutter test --exclude-tags gold
 本機整站（一個 port）：
 
 ```bash
-cd api && npm start      # scripts/build-site.sh local + wrangler dev → http://localhost:8787（/、/admin/、/api/v1）
+cd api && npm start      # 建置前端 → wrangler dev → http://localhost:8787（/、/admin/、/api/v1）
+node scripts/seed-local.mjs   # 第一次：建立本機測試帳號（在 api/ 執行）
 ```
+
+`npm run dev`（`npm start` 也會呼叫）第一次會自動建立 `.dev.vars`，每次啟動前套用本機 D1 migration。
 
 `npm start` 提供的是建置好的前端，沒有熱重載。改前端時用各自的開發伺服器：`api/` 執行 `npm run dev`（API 在 8787），再依 [`admin/README.md`](admin/README.md)（`astro dev`，4321）或 [`app/README.md`](app/README.md)（`flutter run`，8080）啟動；本機 `APP_ORIGINS` 只為這兩個開發 port 開 CORS。本機測試帳號見 [`api/README.md`](api/README.md)。
 
@@ -36,35 +39,29 @@ cd api && npm start      # scripts/build-site.sh local + wrangler dev → http:/
 後端的 `api/error-codes.json` 由 `api/` 的 `npm run error-codes` 產生並提交，是前後端共用的合約：
 
 - `api` CI 檢查它與程式碼一致（`npm run error-codes:check`）。
-- `app` CI 直接讀這個檔案，任何錯誤碼缺翻譯就失敗；改到這個檔案也會觸發 `app` CI，所以後端新增錯誤碼的同一個 PR 就要補上 App 的翻譯。
+- `app` CI 直接讀這個檔案，任何錯誤碼缺翻譯就失敗，所以後端新增錯誤碼的同一個 PR 就要補上 App 的翻譯。
 - `admin` 以 `admin/src/lib/errors.ts` 對照中文訊息，未知代碼會直接顯示代碼。
 
 ## CI 與部署
 
-`.github/workflows/` 依目錄分開檢查，只在相關路徑變動時執行；部署只有一個 workflow：
+做法與 UniBooks 相同：CI 只做檢查，部署在本機執行。
 
-| Workflow | 觸發 | 內容 |
-| --- | --- | --- |
-| `api` | `api/**` | lint、typecheck、format、測試、錯誤碼、wrangler 設定檢查與 dry-run |
-| `app` | `app/**`、`api/error-codes.json` | format、analyze、測試、錯誤碼翻譯、Web 建置、macOS golden |
-| `admin` | `admin/**` | astro check、build |
-| `deploy` | push `main`（`DEPLOY_ENABLED=true`）→ staging；tag `v*` → production | 先跑上面三個檢查，再 `scripts/build-site.sh`、D1 migration、`wrangler deploy`、smoke |
-| `workflows` | `.github/workflows/**` | actionlint |
+`.github/workflows/ci.yml` 在每次 push `main` 與 PR 時跑：`api`（lint、typecheck、format、測試、錯誤碼、actionlint）、`app`（format、analyze、測試、錯誤碼翻譯；macOS 跑 golden）、`admin`（astro check、build）、`bundle`（建置整站並 `wrangler deploy --dry-run`）。
 
-Repo 變數 `DEPLOY_ENABLED`、`CLOUDFLARE_ACCOUNT_ID`、`STAGING_URL`、`PRODUCTION_URL`（只給 smoke test 用），secret `CLOUDFLARE_API_TOKEN`，以及 `staging`／`production` environment。
+部署（在 `api/`）：
+
+```bash
+npm run deploy:first   # 第一次：建置整站 → deploy（依名稱建立 D1／KV／R2／Queue）→ D1 migration
+npm run deploy         # 之後：建置整站 → D1 migration → deploy
+```
 
 ## Cloudflare 設定（`api/wrangler.jsonc`）
 
-- **兩個環境**：最上層是 production（Worker `unicou`），`env.staging` 是 staging（Worker `unicou-staging`）。本機 `wrangler dev` 用最上層設定，再以 `api/.dev.vars` 覆寫 vars（`npm run dev` 第一次會從 `.dev.vars.example` 複製）。
-- **不寫死網址**：App、管理後台與 API 同一個 origin，Worker 從請求本身取得 origin（Origin 檢查、信件連結都是）。網域只由 `api/wrangler.jsonc` 的 `routes`（Custom Domain）決定：目前沒有網域，所以是空的，站在 `unicou[-staging].<帳號子網域>.workers.dev`；買了網域後在那裡加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可，其他設定都不用動。原生 App 例外：`app/env/*.json` 的 `API_BASE` 只給原生建置用，Web 建置一律同源。
-- **命名**：binding 一律 `UNICOU_*`（`env.UNICOU_DB`、`env.UNICOU_R2_FILES`…），資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同帳號的 UniBooks 分開。`node scripts/check-wrangler-envs.mjs` 會檢查。
-- **資源依名稱自動建立**：設定裡沒有 D1／KV ID，第一次 `wrangler deploy` 時建立。第一次部署要先 deploy 再跑 migration（之後都是先 migrate 再 deploy）：
-
-```bash
-cd api && bash ../scripts/build-site.sh staging && npx wrangler deploy --env staging && npx wrangler d1 migrations apply UNICOU_DB --remote --env staging
-```
-
-- Worker secrets 以 `npx wrangler secret put <NAME> [--env staging]` 設定（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）。
+- **一份設定**：就是正式環境（Worker `unicou`）。本機 `wrangler dev` 用同一份，再以 `api/.dev.vars` 覆寫 vars（從 `.dev.vars.example` 自動複製）。
+- **不寫死網址**：App、管理後台與 API 同一個 origin，Worker 從請求本身取得 origin（Origin 檢查、信件連結都是）。網域只由 `routes`（Custom Domain）決定：目前沒有網域，所以是空的，站在 `unicou.<帳號子網域>.workers.dev`；買了網域後在 `routes` 加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可。原生 App 例外：`app/env/production.json` 的 `API_BASE` 只給原生建置用，Web 建置一律同源。
+- **命名**：binding 一律 `UNICOU_*`（`env.UNICOU_DB`、`env.UNICOU_R2_FILES`…），資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同帳號的 UniBooks 分開。
+- **資源依名稱自動建立**：設定裡沒有 D1／KV ID，`npm run deploy:first` 時建立。
+- **還要填的值**：`TURNSTILE_SITE_KEY`、`EMAIL_FROM`（目前是 `TODO_`）。Worker secrets 以 `npx wrangler secret put <NAME>` 設定：`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`。
 
 ## 歷史
 

@@ -1,11 +1,11 @@
 #!/usr/bin/env node
 /**
- * Seeds a STAGING D1 database with load-test accounts and writes loadtest/seed.json for the k6 scripts.
+ * Seeds the local D1 of `wrangler dev` with load-test accounts and writes loadtest/seed.json for the k6 scripts.
  * Accounts are inserted directly (pre-activated, known password) because activation e-mails cannot be
- * clicked by a load generator. Never point this at production.
+ * clicked by a load generator. There is only one deployed environment (production), so this never
+ * touches a remote database.
  *
- *   node loadtest/seed.mjs --env staging [--students 300] [--burst 20]
- *   node loadtest/seed.mjs --local [--students 300] [--burst 20]   # local D1 of `wrangler dev`
+ *   node loadtest/seed.mjs [--students 300] [--burst 20]
  */
 import { execFileSync } from 'node:child_process';
 import { pbkdf2Sync, randomBytes, randomUUID } from 'node:crypto';
@@ -15,9 +15,6 @@ const arg = (name, dflt) => {
   const i = process.argv.indexOf(`--${name}`);
   return i > 0 ? process.argv[i + 1] : dflt;
 };
-const local = process.argv.includes('--local');
-const env = arg('env', 'staging');
-if (env.startsWith('production')) throw new Error('refusing to seed production');
 const nStudents = Number(arg('students', '300'));
 const nBurst = Number(arg('burst', '20'));
 const password = `k6-${randomBytes(6).toString('hex')}`;
@@ -65,7 +62,7 @@ const burst = Array.from({ length: nBurst }, () => {
 
 const file = new URL('./seed.sql', import.meta.url).pathname;
 writeFileSync(file, sql.join('\n'));
-execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', ...(local ? ['--local'] : ['--remote', '--env', env]), '--file', file], {
+execFileSync('npx', ['wrangler', 'd1', 'execute', 'UNICOU_DB', '--local', '--file', file], {
   stdio: 'inherit',
 });
 const strip = (u) => ({ email: u.email, password: u.password });
@@ -82,6 +79,4 @@ writeFileSync(
     2,
   ),
 );
-console.log(
-  `seeded ${1 + nBurst} courses, ${nStudents * (1 + nBurst)} students into ${local ? 'local D1' : env}; wrote loadtest/seed.json`,
-);
+console.log(`seeded ${1 + nBurst} courses, ${nStudents * (1 + nBurst)} students into local D1; wrote loadtest/seed.json`);

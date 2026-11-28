@@ -27,8 +27,22 @@ function parseJsonc(text: string): Record<string, unknown> {
   return JSON.parse(out.replace(/,(\s*[}\]])/g, '$1')) as Record<string, unknown>;
 }
 
-type Scope = { vars: Record<string, string>; ratelimits: { name: string; simple: { limit: number; period: number } }[] };
-const cfg = parseJsonc(wranglerRaw) as Scope & { env: Record<string, Scope> };
+type Binding = { binding?: string; name?: string };
+type Config = {
+  vars: Record<string, string>;
+  env?: unknown;
+  routes: { pattern: string; custom_domain?: boolean }[];
+  ratelimits: { name: string; simple: { limit: number; period: number } }[];
+  d1_databases: (Binding & { database_name: string })[];
+  kv_namespaces: Binding[];
+  r2_buckets: (Binding & { bucket_name: string })[];
+  durable_objects: { bindings: Binding[] };
+  queues: { producers: (Binding & { queue: string })[]; consumers: { queue: string; dead_letter_queue: string }[] };
+  analytics_engine_datasets: (Binding & { dataset: string })[];
+  assets: { binding: string; run_worker_first: string[] };
+  version_metadata: Binding;
+};
+const cfg = parseJsonc(wranglerRaw) as Config;
 
 describe('tokens and cookies (SDD §6.3, §6.4)', () => {
   it('every HKDF info string carries the unicou/v1/ prefix (never UniBooks keys)', () => {
@@ -56,35 +70,56 @@ describe('tokens and cookies (SDD §6.3, §6.4)', () => {
   });
 });
 
-describe('deployed configuration (SDD §4.3, §18.1)', () => {
-  const envs = Object.entries(cfg.env);
-  it('production never enables smoke endpoints; staging may', () => {
-    for (const [name, e] of envs) if (name.startsWith('production')) expect(e.vars.SMOKE_ENABLED, name).toBe('0');
+describe('deployed configuration (SDD §4.2, §4.3)', () => {
+  it('is one configuration, the production one (local dev overrides it with .dev.vars)', () => {
+    expect(cfg.env).toBeUndefined();
+    expect(cfg.vars.ENVIRONMENT).toBe('production');
+    expect(cfg.vars.SMOKE_ENABLED).toBe('0');
   });
 
-  it('CORS allowlists are exact https origins; D-phase envs have none; cookie auth in D phase', () => {
-    for (const [name, e] of envs) {
-      const origins = e.vars.APP_ORIGINS?.split(',').filter(Boolean) ?? [];
-      for (const o of origins) expect(o, name).toMatch(/^https:\/\/[^*/]+$/);
-      if (name.endsWith('-domain')) {
-        expect(origins, name).toEqual([]);
-        expect(e.vars.WEB_AUTH_MODE, name).toBe('cookie');
-      }
-    }
+  it('configures no URL: one origin for App, Admin and API, taken from the request', () => {
+    expect(cfg.vars).not.toHaveProperty('API_ORIGIN');
+    expect(cfg.vars).not.toHaveProperty('APP_URL');
+    expect(cfg.vars.APP_ORIGINS).toBe('');
+    expect(cfg.vars.WEB_AUTH_MODE).toBe('cookie');
+    for (const r of cfg.routes) expect(r.custom_domain && !r.pattern.includes('/'), r.pattern).toBe(true);
+    expect(cfg.assets.run_worker_first).toEqual(['/api/*']);
+  });
+
+  it('every binding is UNICOU_* and every resource unicou-* (datasets unicou_*), with no ids', () => {
+    const bindings = [
+      ...cfg.d1_databases,
+      ...cfg.kv_namespaces,
+      ...cfg.r2_buckets,
+      ...cfg.durable_objects.bindings,
+      ...cfg.queues.producers,
+      ...cfg.analytics_engine_datasets,
+      ...cfg.ratelimits,
+      cfg.version_metadata,
+      { binding: cfg.assets.binding },
+    ].map((b: Binding) => b.binding ?? b.name);
+    for (const b of bindings) expect(b).toMatch(/^UNICOU_/);
+    const resources = [
+      ...cfg.d1_databases.map((d) => d.database_name),
+      ...cfg.r2_buckets.map((r) => r.bucket_name),
+      ...cfg.queues.producers.map((q) => q.queue),
+      ...cfg.queues.consumers.flatMap((q) => [q.queue, q.dead_letter_queue]),
+    ];
+    for (const r of resources) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
+    for (const d of cfg.analytics_engine_datasets) expect(d.dataset).toMatch(/^unicou_/);
+    expect(JSON.stringify([cfg.d1_databases, cfg.kv_namespaces])).not.toMatch(/"(database_)?id"/);
   });
 
   it('no secret is configured as a plain var', () => {
     const secrets = ['SECRET_KEY', 'TURNSTILE_SECRET', 'EMAIL_API_KEY', 'EMAIL_API_SECRET', 'FCM_SERVICE_ACCOUNT', 'SENTRY_DSN'];
-    for (const scope of [cfg, ...envs.map(([, e]) => e)]) for (const s of secrets) expect(scope.vars).not.toHaveProperty(s);
+    for (const s of secrets) expect(cfg.vars).not.toHaveProperty(s);
   });
 
   it('rate-limit bindings carry the policy values', () => {
-    for (const [name, e] of envs) {
-      const byName = Object.fromEntries(e.ratelimits.map((r) => [r.name, r.simple]));
-      expect(byName.UNICOU_API_READ_LIMIT, name).toEqual({ limit: POLICY.API_READ_LIMIT.limit, period: 60 });
-      expect(byName.UNICOU_API_WRITE_LIMIT, name).toEqual({ limit: POLICY.API_WRITE_LIMIT.limit, period: 60 });
-      expect(byName.UNICOU_CACHE_BYPASS_LIMIT, name).toEqual({ limit: POLICY.CACHE_BYPASS_LIMIT.limit, period: 60 });
-    }
+    const byName = Object.fromEntries(cfg.ratelimits.map((r) => [r.name, r.simple]));
+    expect(byName.UNICOU_API_READ_LIMIT).toEqual({ limit: POLICY.API_READ_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_API_WRITE_LIMIT).toEqual({ limit: POLICY.API_WRITE_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_CACHE_BYPASS_LIMIT).toEqual({ limit: POLICY.CACHE_BYPASS_LIMIT.limit, period: 60 });
   });
 });
 

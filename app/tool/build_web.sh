@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Flutter Web bundle into build/site for the App Worker (SDD §16.1).
-#   tool/build_web.sh --mode root  --env staging                      # assets at /,      <base href="/">
-#   tool/build_web.sh --mode route --prefix /app --env staging        # assets at /app/,  <base href="/app/">, index.html also at /
+#   tool/build_web.sh --mode root  --env production                   # assets at /,      <base href="/">
+#   tool/build_web.sh --mode route --prefix /app --env production     # assets at /app/,  <base href="/app/">, index.html also at /
 set -euo pipefail
 
 MODE=root

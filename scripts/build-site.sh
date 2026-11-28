@@ -4,7 +4,7 @@
 #   /admin/   Astro admin console (admin/)
 #   _headers  App rules for /*; Admin rules for /admin/* replace them (detach, then set)
 #
-#   scripts/build-site.sh <app env>    # app env = a file in app/env/: local, staging, production
+#   scripts/build-site.sh <app env>    # app env = a file in app/env/: local, production
 set -euo pipefail
 
 ENV="${1:?usage: scripts/build-site.sh <app env (app/env/<env>.json)>}"
