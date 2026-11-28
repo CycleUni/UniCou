@@ -56,7 +56,7 @@ Repo 變數 `DEPLOY_ENABLED`、`CLOUDFLARE_ACCOUNT_ID`、`STAGING_URL`、`PRODUC
 ## Cloudflare 設定（`api/wrangler.jsonc`）
 
 - **兩個環境**：最上層是 production（Worker `unicou`），`env.staging` 是 staging（Worker `unicou-staging`）。本機 `wrangler dev` 用最上層設定，再以 `api/.dev.vars` 覆寫 vars（`npm run dev` 第一次會從 `.dev.vars.example` 複製）。
-- **不寫死網址**：App、管理後台與 API 同一個 origin，Worker 從請求本身取得 origin（Origin 檢查、信件連結都是）。網域只出現在 Custom Domain 那一行（`unicou.example` 是佔位值，上線前換掉）。原生 App 例外：`app/env/*.json` 的 `API_BASE` 只給原生建置用，Web 建置一律同源。
+- **不寫死網址**：App、管理後台與 API 同一個 origin，Worker 從請求本身取得 origin（Origin 檢查、信件連結都是）。網域只由 `api/wrangler.jsonc` 的 `routes`（Custom Domain）決定：目前沒有網域，所以是空的，站在 `unicou[-staging].<帳號子網域>.workers.dev`；買了網域後在那裡加上 `{ "pattern": "<網域>", "custom_domain": true }` 再部署即可，其他設定都不用動。原生 App 例外：`app/env/*.json` 的 `API_BASE` 只給原生建置用，Web 建置一律同源。
 - **命名**：binding 一律 `UNICOU_*`（`env.UNICOU_DB`、`env.UNICOU_R2_FILES`…），資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同帳號的 UniBooks 分開。`node scripts/check-wrangler-envs.mjs` 會檢查。
 - **資源依名稱自動建立**：設定裡沒有 D1／KV ID，第一次 `wrangler deploy` 時建立。第一次部署要先 deploy 再跑 migration（之後都是先 migrate 再 deploy）：
 

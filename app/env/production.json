@@ -1,5 +1,5 @@
 {
   "ENV": "production",
-  "API_BASE": "https://unicou.example",
+  "API_BASE": "https://unicou.TODO_ACCOUNT.workers.dev",
   "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY"
 }

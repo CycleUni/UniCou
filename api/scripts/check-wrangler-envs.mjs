@@ -164,6 +164,7 @@ function checkScope(where, scope, spec) {
   if (vars.ENVIRONMENT !== spec.environment) fail(where, `ENVIRONMENT must be ${spec.environment}`);
   if (spec.environment === 'production' && vars.SMOKE_ENABLED !== '0') fail(where, 'SMOKE_ENABLED must be "0" in production');
   if (scope.workers_dev !== true) fail(where, 'workers_dev must be true (the pre-launch W phase URL)');
+  // Custom Domains are optional (none until a domain is bought); any route must take the whole hostname.
   for (const r of scope.routes ?? []) {
     const pattern = typeof r === 'string' ? r : r.pattern;
     if (typeof r !== 'object' || r.custom_domain !== true || String(pattern).includes('/'))
@@ -183,8 +184,8 @@ else checkScope('env.staging', { ...cfg.env.staging, main: cfg.main }, SCOPES.st
 
 if (strict) {
   const text = JSON.stringify(cfg);
-  for (const marker of ['unicou.example', 'TODO_']) {
-    if (text.includes(marker)) fail('strict', `placeholder "${marker}" still present (A-08)`);
+  for (const marker of ['TODO_']) {
+    if (text.includes(marker)) fail('strict', `placeholder "${marker}" still present`);
   }
 }
 

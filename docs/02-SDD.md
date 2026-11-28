@@ -149,7 +149,7 @@ flowchart LR
 | production | `https://unicou.<acct>.workers.dev`（整站） | `https://<domain>`（Custom Domain，整站） | 正式 |
 
 - **W 階段**：整站在 workers.dev 主機，同源；`APP_ORIGINS` 為空，CORS 完全關閉。
-- **D 階段**：Worker 以 Custom Domain（`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。
+- **D 階段**：Worker 以 Custom Domain（`api/wrangler.jsonc` 的 `routes`：`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。網域尚未購買，`routes` 目前為空；加上即進入 D 階段，不需改其他設定。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。
 
 - **切換（W → D）**：API Worker 在過渡期同時保留 `workers_dev: true`，讓已發佈的原生 App（API base URL 指向 workers.dev）在 `min_app_version` 強制更新前仍可用；過渡期 `APP_ORIGINS` 保留舊 App origin。Cookie 為 host-only，Web 使用者在新網域需重新登入一次（R-21）。過渡期長度見 A-22。
 
@@ -252,7 +252,7 @@ flowchart TB
 | 最上層（production） | `unicou` | `unicou.<acct>.workers.dev`；上線後加 Custom Domain `<domain>` |
 | `env.staging` | `unicou-staging` | `unicou-staging.<acct>.workers.dev`；Custom Domain `staging.<domain>` |
 
-- W→D 不再換 env：`workers_dev` 與 Custom Domain 可同時開，同一個 Worker、同一份 Durable Object 資料；上線只是把 Custom Domain 指到真實網域。
+- W→D 不再換 env：`workers_dev` 與 Custom Domain 可同時開，同一個 Worker、同一份 Durable Object 資料；上線只是在 `routes` 加上 Custom Domain（目前為空）。
 - Web 與 API 同一個 Worker、一起部署與回滾；API 只做相容新增（破壞性變更走 `/api/v2`），以照顧已安裝的原生 App（R-12）。
 - 原生 App 透過 `GET /api/v1/config` 取得 `min_app_version`，低於即提示更新（API 向後相容至少一個 minor）。
 

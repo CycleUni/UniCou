@@ -84,5 +84,5 @@ npm run dev                      # http://localhost:8787/api/v1/health
 ### 設定與部署
 
 - 設定的結構、命名規則、第一次部署與 secrets 見根目錄 [README](../README.md) 的「Cloudflare 設定」。
-- 佔位值：網域 `unicou.example`、`TODO_TURNSTILE_SITE_KEY`。正式部署前要換成真實值（A-08），換完後 `--strict` 才會通過。
+- 佔位值：`TODO_TURNSTILE_SITE_KEY`、`TODO_EMAIL_FROM`（`wrangler.jsonc`）。正式部署前要換成真實值，換完後 `--strict` 才會通過。Custom Domain（`routes`）是選填，目前為空。
 - Queue consumer 的 binding 等對應 handler 實作時（M1-B09 起）才加入 `wrangler.jsonc`。

@@ -6,7 +6,7 @@
 // Top level = production; `env.staging` = staging (bindings are not inherited, so it repeats them).
 // Local `wrangler dev` uses the top level with .dev.vars overriding the vars (see .dev.vars.example).
 // App, Admin and API share one origin, so no URL is configured anywhere: the Worker takes its origin from
-// the request. The only hostnames are the Custom Domains below (TODO(A-08): replace "unicou.example").
+// the request. The only hostnames are the optional Custom Domains in `routes` below.
 //
 // Naming: every binding is UNICOU_*, every resource is unicou-* (unicou_* for Analytics Engine datasets).
 // Resources are provisioned by name on first deploy (no ids in config).
@@ -17,7 +17,10 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": true,
-  "routes": [{ "pattern": "unicou.example", "custom_domain": true }],
+  // Custom Domain (optional): empty = the site is only on unicou.<account>.workers.dev. Once a domain is in this
+  // Cloudflare account, add it here; Cloudflare creates the DNS record and certificate on the next deploy:
+  //   "routes": [{ "pattern": "unicou.tw", "custom_domain": true }],
+  "routes": [],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
   // which breaks the same-origin checks and local email links.
   "dev": { "port": 8787, "host": "localhost:8787" },
@@ -36,7 +39,7 @@
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",
     "EMAIL_PROVIDER": "mailjet",
-    "EMAIL_FROM": "UniCou <no-reply@unicou.example>",
+    "EMAIL_FROM": "TODO_EMAIL_FROM",
     "EMAIL_SANDBOX": "0",
     "MIN_APP_VERSION": "0.0.0",
   },
@@ -87,7 +90,8 @@
     "staging": {
       "name": "unicou-staging",
       "workers_dev": true,
-      "routes": [{ "pattern": "staging.unicou.example", "custom_domain": true }],
+      // Optional, like the top level, e.g. [{ "pattern": "staging.unicou.tw", "custom_domain": true }].
+      "routes": [],
       "assets": {
         "directory": "../build/site",
         "binding": "UNICOU_ASSETS",
@@ -103,7 +107,7 @@
         "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
         "FCM_PROJECT_ID": "",
         "EMAIL_PROVIDER": "mailjet",
-        "EMAIL_FROM": "UniCou Staging <no-reply@unicou.example>",
+        "EMAIL_FROM": "TODO_EMAIL_FROM",
         "EMAIL_SANDBOX": "1",
         "MIN_APP_VERSION": "0.0.0",
       },
