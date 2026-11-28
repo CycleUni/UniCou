@@ -1,8 +1,0 @@
-{
-  "name": "unicou-app-worker",
-  "private": true,
-  "description": "Pins wrangler for deploying the Flutter Web build as the App Worker.",
-  "devDependencies": {
-    "wrangler": "4.165.0"
-  }
-}

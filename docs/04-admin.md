@@ -134,10 +134,9 @@
 
 ### 5.1 部署
 
-- 獨立 Static Assets Worker `unicou-admin`（與 `unicou-app` 同模式）。
-- D 階段路由 `unicou.example/admin`、`unicou.example/admin/*`，與 API 同網域，沿用 `__Host-` cookie，無需 CORS。
-- W 階段（workers.dev 不同主機）：把 admin Worker 的 origin 加入 API 的 `APP_ORIGINS`。
-- 建置時以 `PUBLIC_API_BASE` 指定 API 位置（預設 `/api/v1`，本機開發 `http://localhost:8787/api/v1`）。
+- 與 App、API 同一個 Worker（SDD §4.2）：`scripts/build-site.sh` 把建置結果放在整站 Static Assets 的 `/admin/`，W、D 兩階段都與 API 同源，沿用 `__Host-` cookie，無需 CORS。
+- 建置時以 `PUBLIC_API_BASE` 指定 API 位置（整站建置固定 `/api/v1`；本機 `astro dev` 用 `http://localhost:8787/api/v1`）。
+- `/admin/*` 的 `_headers` 會先移除 App 的標頭再設定自己的 CSP。
 
 ## 6. 稽核
 

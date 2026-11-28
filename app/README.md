@@ -36,8 +36,8 @@ flutter analyze && flutter test
 |---|---|
 | `flutter run -d chrome --dart-define-from-file=env/local.json` | 本機開發（API 在 `http://localhost:8787`） |
 | `tool/build_web.sh --mode root --env staging` | W 階段建置（`<base href="/">`） |
-| `tool/build_web.sh --mode root --env staging-domain` | D 階段建置（App 掛在網域根 `<domain>/*`；`--mode route --prefix <p>` 仍可用於掛在子路徑） |
-| `npx wrangler dev --port 8080` | 以 App Worker 在本機提供 `build/site`（含 SPA fallback 與 `_headers`） |
+| `tool/build_web.sh --mode root --env staging-domain` | D 階段建置；部署時由 `scripts/build-site.sh <env>` 呼叫 |
+| `cd ../api && npm start` | 建置整站（App＋管理後台）並以同一個 Worker 在 `http://localhost:8787` 提供（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
 | `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |
 | `flutter test integration_test/attendance_flow_test.dart -d flutter-tester` / `integration_test/live_flow_test.dart` | 對本機 API 的點名／即時題目整合測試（先在後端 `seed-local` 並 `npm run dev`；API 沒開會自動略過）。Flutter 不支援以 Web 裝置跑 integration test，因此不用 `-d chrome` |

@@ -2,6 +2,8 @@
 
 > 版本：v0.2（草案）｜日期：2026-11-19
 > v0.2：對齊 SDD v0.2（兩個 Worker、API 一律 `/api`、W／D 兩個部署階段、DO 結束判定與轉存、Cache API 統計、外部交易信 API）。
+>
+> 之後的變更：三個 repo 合併為 monorepo；部署改為一個 Worker 服務整個站（App 在 `/`、管理後台在 `/admin/`、API 在 `/api/*`，SDD A-05、A-21）。以下任務表保留當時的拆法作為紀錄，「兩個 Worker」「App Worker」「same-site smoke」等項目以 SDD 現行設計為準。
 > 依據：`docs/01-feature-list.md`（功能 ID）、`docs/02-SDD.md`（章節以「SDD §n」引用）。
 > 功能 ID 以 `01-feature-list.md` 為準。
 

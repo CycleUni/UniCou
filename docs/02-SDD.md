@@ -30,7 +30,7 @@
 
 ### 1.4 設計原則
 
-1. **兩個 Worker、API 永遠在 `/api`**：API Worker（REST 與 WebSocket，一律在 `/api/v1/...`）與 App Worker（Flutter Web 靜態檔）分開部署（A-05）。上線前兩者各自在 `*.workers.dev`（跨 origin、同 site）；上線後以 Workers Route 掛在同一個正式網域（`/api/*` 與 `/app/*`，同源）（A-08）。設計在兩個階段都必須成立（見 4.1、6.8）。
+1. **一個 Worker、API 永遠在 `/api`**：同一個 Worker 以 Static Assets 提供 Flutter Web（`/`）與管理後台（`/admin/`），只有 `/api/*`（REST 與 WebSocket，一律在 `/api/v1/...`）執行 Worker 程式（A-05，做法同 UniBooks）。上線前在 `*.workers.dev`、上線後以 Custom Domain 掛正式網域（A-08），兩個階段都同源。跨 origin 的設計（6.8）只保留給本機熱重載開發與 W→D 過渡期。
 2. **伺服器時間為準**（C-SYS-03）：所有時窗、倒數、遲到判定只用伺服器時鐘。
 3. **單一寫入者**：開放中的題目／點名只存在該課程 Durable Object 的 SQLite storage，由 DO 獨占寫入；結束後由 DO 轉存 D1 並驗證筆數，D1 狀態轉為 `closed` 之後才由 D1 直接寫（A-03，見 10.3）。
 4. **安全預設**：fail closed、最小權限、每請求重讀角色、錯誤只回 i18n key。
@@ -57,8 +57,8 @@
 | 結算（settle） | live 單位從結束觸發到資料完整轉存 D1 的過程：`closing → flushing → closed`（見 10.3、11.1）。 |
 | 轉存（flush） | 結算中由 DO 把 SQLite storage 內的作答／簽到分批 upsert 到 D1。開放期間不轉存。 |
 | API Worker | `unicou-api`：Hono 後端，只服務 `/api/*`。 |
-| App Worker | `unicou-app`：只有 Static Assets 的 Flutter Web Worker，由 `app/` 部署。 |
-| W 階段／D 階段 | W：上線前，兩個 Worker 各在 `<name>.<acct>.workers.dev`；D：上線後，以 Workers Route 掛在正式網域（A-08）。 |
+| Static Assets | 同一個 Worker `unicou-api` 直接提供的靜態檔：Flutter Web（`/`）與管理後台（`/admin/`），不經 Worker 程式（4.2）。 |
+| W 階段／D 階段 | W：上線前，整站在 `<name>.<acct>.workers.dev`；D：上線後，以 Custom Domain 掛在正式網域（A-08）。 |
 | live ticket | 換取 WebSocket 連線用的短效 JWT（`token_type=ws`）。 |
 | 動態點名碼 | 以時間窗 HMAC 產生、投影顯示的 6 位數字碼（A-04，技術需求）。 |
 | 疑似場外 | GPS 簽到距離超過半徑時的標記（D-03），由教師人工確認。 |
@@ -78,11 +78,11 @@ flowchart LR
 
   subgraph CF[Cloudflare]
     direction TB
-    EDGE[Edge：WAF 規則 / Turnstile / Workers Routes]
-    subgraph AppW[App Worker：unicou-app（app/）]
-      SA[Static Assets only<br/>Flutter Web build、_headers CSP、SPA fallback]
+    EDGE[Edge：WAF 規則 / Turnstile / Custom Domain]
+    subgraph AppW[Static Assets（同一個 Worker，不跑程式）]
+      SA[Flutter Web /、管理後台 /admin/<br/>_headers CSP、SPA fallback]
     end
-    subgraph Worker[API Worker：unicou-api（Hono，只服務 /api/*）]
+    subgraph Worker[Worker unicou-api：Hono（run_worker_first /api/*）]
       API[REST /api/v1/*]
       WSG[WS 閘道 /api/v1/courses/*/live/ws]
       QC[Queue consumers]
@@ -105,11 +105,11 @@ flowchart LR
   FCM[Firebase Cloud Messaging]
   SEN[Sentry]
 
-  W -- HTTPS：W 階段 CORS＋Cookie；D 階段同源 Cookie --> EDGE
+  W -- HTTPS：同源 Cookie --> EDGE
   N -- HTTPS Bearer --> EDGE
   W -- WSS /api --> EDGE
   N -- WSS /api --> EDGE
-  EDGE -- "其餘路徑 /* 或 App 主機" --> AppW
+  EDGE -- "其餘路徑（/、/admin/）" --> AppW
   EDGE -- "/api/*" --> Worker
   API --> D1 & KV & CA & R2F & R2E & Q & AE & RL & DO2
   API -- RPC（寫入、開放中讀取） --> DO1
@@ -140,16 +140,17 @@ flowchart LR
 
 ### 4.1 環境與部署階段（A-05、A-08）
 
-兩個 Worker 獨立部署：**API Worker** `unicou-api`（`api/`）與 **App Worker** `unicou-app`（`app/`）。API 在任何階段都只在 `/api/*`；App 掛在網域根目錄（根模式，A-21）；管理後台 Admin Worker 在 `/admin`（docs/04-admin.md）。建置仍支援路由前綴（route 模式），目前未使用。
+一個 Worker `unicou-api`（設定在 `api/wrangler.jsonc`）服務整個站：`/api/*` 由 Hono 處理（`run_worker_first`），其餘路徑是 Static Assets——Flutter App 在根目錄（A-21）、管理後台在 `/admin/`（docs/04-admin.md）。Static Assets 由 `scripts/build-site.sh` 建置到 `build/site`，不經 Worker、不計 Worker 請求費。
 
 | 環境 | W 階段（上線前，`*.workers.dev`） | D 階段（上線後，正式網域，A-08） | D1／R2／KV |
 |---|---|---|---|
-| local | API `http://localhost:8787/api/*`；App `http://localhost:8080/`（根模式）。同 site（localhost 不分 port）、跨 origin，等同 W 階段 | — | Miniflare 本機模擬 |
-| staging | API `https://unicou-api-staging.<acct>.workers.dev/api/*`；App `https://unicou-app-staging.<acct>.workers.dev/`（根模式） | `https://staging.<domain>/api/*`（API）＋`https://staging.<domain>/*`（App，根模式） | 獨立一套（名稱加 `-staging`） |
-| production | API `https://unicou-api.<acct>.workers.dev/api/*`；App `https://unicou-app.<acct>.workers.dev/`（根模式） | `https://<domain>/api/*`＋`https://<domain>/*`（App） | 正式 |
+| local | `npm start`：整站 `http://localhost:8787`（`/`、`/admin/`、`/api/*`）。熱重載開發另有 App `http://localhost:8080`、Admin `http://localhost:4321`（跨 origin，以本機 `APP_ORIGINS` 開 CORS） | — | Miniflare 本機模擬 |
+| staging | `https://unicou-api-staging.<acct>.workers.dev`（整站） | `https://staging.<domain>`（Custom Domain，整站） | 獨立一套（名稱加 `-staging`） |
+| production | `https://unicou-api.<acct>.workers.dev`（整站） | `https://<domain>`（Custom Domain，整站） | 正式 |
 
-- **W 階段**：App 與 API 不同 origin。`workers.dev` 預期列在 Public Suffix List，因此 `unicou-app.<acct>.workers.dev` 與 `unicou-api.<acct>.workers.dev` 同屬 site `<acct>.workers.dev`（same-site、cross-origin）。API 以 `APP_ORIGINS` 白名單開 CORS（含 credentials），認證仍用 HttpOnly Cookie（見 6.8）。此假設須在 M0 以可執行 smoke test 驗證；不成立時改用 6.8 的 Bearer 後備模式。
-- **D 階段**：兩個 Worker 以 Workers Route 掛在同一網域：API Worker `"<domain>/api/*"`；App Worker `"<domain>/*"`（根模式，A-21）；Admin Worker `"<domain>/admin"`、`"<domain>/admin/*"`。Cloudflare 以最具體的 route 優先，所以 `/api/*`、`/admin/*` 不會被 App 的 `/*` 吃掉；App 不可改用 Custom Domain（Custom Domain 優先於該主機所有 route，會蓋掉 `/api` 與 `/admin`）。不需要根路徑 Redirect Rule；若 App 改用根模式，App Worker 掛 `"<domain>/*"`，API 的 `/api/*` 是更具體的 route 而優先。同源，`APP_ORIGINS` 為空，CORS 完全關閉。
+- **W 階段**：整站在 workers.dev 主機，同源；`APP_ORIGINS` 為空，CORS 完全關閉。
+- **D 階段**：Worker 以 Custom Domain（`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。
+
 - **切換（W → D）**：API Worker 在過渡期同時保留 `workers_dev: true`，讓已發佈的原生 App（API base URL 指向 workers.dev）在 `min_app_version` 強制更新前仍可用；過渡期 `APP_ORIGINS` 保留舊 App origin。Cookie 為 host-only，Web 使用者在新網域需重新登入一次（R-21）。過渡期長度見 A-22。
 
 ### 4.2 Binding 清單
@@ -187,74 +188,38 @@ flowchart LR
 > namespace_id 是本帳號內自選的標籤，不得與 UniBooks（1001～1009）重複，因此改用 2001 起。
 > 寄信沒有對應 binding：由 Queue consumer 以 `fetch` 呼叫外部交易信 API（14.1），只需 4.3 的 secret。
 
-**App Worker `unicou-app`**（`app/wrangler.jsonc`，無 `main`，只有 Static Assets）
+**Static Assets**（同一個 Worker，`assets` 在每個 env 重複寫）
 
 | 類別 | 設定 | 用途 |
 |---|---|---|
-| Static Assets | `assets.directory: "./build/site"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`；不設 `run_worker_first`（靜態檔不經 Worker 計費） | Flutter Web build；`_headers`（CSP 與安全標頭）由建置腳本依環境產生（16.1） |
-| Routes | W 階段：`workers_dev: true`；D 階段：`"<domain>/*"`（根模式，A-21） | 見 4.4 |
-
-### 4.3 Vars 與 Secrets
-
-**API Worker**
-
-| 名稱 | 類型 | 說明 |
-|---|---|---|
-| `ENVIRONMENT` | var | `development` / `test` / `staging` / `production` |
-| `API_ORIGIN` | var | API Worker 自己的公開 origin（W：`https://unicou-api.<acct>.workers.dev`；D：`https://<domain>`）。sameOriginGuard 的同源比對、WS upgrade 的 Origin 檢查用 |
-| `APP_URL` | var | Flutter App 的完整基底 URL（含前綴），用於信件連結。W：`https://unicou-app.<acct>.workers.dev`；D：`https://<domain>` |
-| `APP_ORIGINS` | var | 逗號分隔的**跨 origin** App 白名單（只允許完整 `https://host[:port]`，不接受萬用字元與 `*`）。W 階段為 App Worker origin；D 階段為空字串＝CORS 完全關閉（6.8） |
-| `WEB_AUTH_MODE` | var | `cookie`（預設）或 `bearer`（只在 same-site 假設不成立時啟用的後備模式，6.8）；D 階段一律 `cookie` |
-| `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在 staging；production 強制關閉，啟動時檢查） |
-| `TURNSTILE_SITE_KEY` | var | 前端由 `/api/v1/config` 取得；Turnstile widget 的 hostname 白名單需含兩個階段的 App 主機 |
-| `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
-| `EMAIL_PROVIDER` | var | 交易信供應商轉接器名稱，預設 `mailjet`（A-06） |
-| `EMAIL_FROM` | var | 寄件地址與名稱（需完成 SPF／DKIM／DMARC） |
-| `EMAIL_SANDBOX` | var | `1`＝供應商的 sandbox 模式（只驗證不寄送；staging 與測試用） |
-| `SECRET_KEY` | secret | 主金鑰，≥ 32 字元，所有 HKDF 推導的來源；不足即 fail closed |
-| `TURNSTILE_SECRET` | secret | siteverify |
-| `EMAIL_API_KEY` | secret | 交易信 API 金鑰（Mailjet：API key） |
-| `EMAIL_API_SECRET` | secret | 交易信 API 秘密（Mailjet：secret key；單一 token 型供應商可留空） |
-| `FCM_SERVICE_ACCOUNT` | secret | Service account JSON（簽 OAuth JWT 用） |
-| `SENTRY_DSN` | secret | 錯誤回報 |
-
-- 啟動檢查（fail closed）：`APP_ORIGINS` 任一項不是 `https://` 完整 origin（local 允許 `http://localhost:<port>`）、含 `*`、或等於 `API_ORIGIN` → 拒絕啟動（所有請求回 503 並寫 Sentry）；`ENVIRONMENT=production` 且 `SMOKE_ENABLED=1` → 同樣拒絕。
-- `.dev.vars` 不進版控，提供 `.dev.vars.example`（承襲）。
-
-**App Worker**（建置期以 `--dart-define` 注入，不是 Worker var）
-
-| 名稱 | 說明 |
-|---|---|
-| `API_BASE` | API 的 origin，**不含** `/api`。空字串＝同源（D 階段）；W 階段為 `https://unicou-api.<acct>.workers.dev`。用戶端一律在後面加 `/api/v1` |
-| `BASE_HREF` | `/`（根模式，W／D 兩階段都是；route 模式的 `/<prefix>/` 保留但未使用） |
-| `TURNSTILE_SITE_KEY` | 也可由 `/api/v1/config` 取得，建置期注入只為首屏 |
+| Static Assets | `assets.directory: "../build/site"`、`binding: "ASSETS"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`、`run_worker_first: ["/api/*"]` | `/` 為 Flutter Web、`/admin/` 為管理後台；`_headers` 由 `scripts/build-site.sh` 合併（App 的 `/*` 規則；`/admin/*` 先移除再設定 Admin 自己的 CSP） |
+| Routes | W 階段：`workers_dev: true`；D 階段：Custom Domain `<domain>` | 見 4.1 |
 
 ### 4.4 部署拓撲
 
 ```mermaid
 flowchart TB
-  subgraph GH[GitHub]
-    A[app/] -- CI：flutter build web（依模式 base-href）--> AD[deploy-app job]
-    B[UniCou repo] -- CI：lint/typecheck/test --> DEP[deploy-api job]
+  subgraph GH[GitHub：deploy workflow]
+    CK[api / app / admin 檢查] --> BS[scripts/build-site.sh：Flutter Web + Astro → build/site]
+    BS --> DEP[deploy job]
   end
   DEP -- 1. wrangler d1 migrations apply --remote --> D1[(D1)]
-  DEP -- 2. wrangler deploy --env &lt;stage&gt;[-domain] --> WK[API Worker unicou-api]
-  AD -- wrangler deploy --env &lt;stage&gt;[-domain] --> AW[App Worker unicou-app<br/>Static Assets]
-  A -- fastlane / 手動 --> STORE[App Store / Play 內測]
+  DEP -- 2. wrangler deploy --env &lt;stage&gt;[-domain] --> WK[Worker unicou-api<br/>/api/* 程式 + Static Assets]
+  APP[app/] -- fastlane / 手動 --> STORE[App Store / Play 內測]
 ```
 
-**wrangler env 與階段**（兩個 repo 同樣的命名）
+**wrangler env 與階段**
 
 | env | 階段 | `name`（明確指定） | 主要差異 |
 |---|---|---|---|
-| `staging` | W | `unicou-api-staging` / `unicou-app-staging` | `workers_dev: true`；API vars：`API_ORIGIN`、`APP_URL`＝workers.dev 主機，`APP_ORIGINS`＝App 主機；App：`BASE_HREF=/`、`API_BASE`＝API 主機 |
-| `staging-domain` | D | 同上（**同一個 Worker script**，DO namespace 與資料不變） | `routes` 掛 `staging.<domain>`；`APP_ORIGINS=""`；App：`BASE_HREF=/`、`API_BASE=""` |
-| `production` | W | `unicou-api` / `unicou-app` | 同 staging 的 W 設定 |
+| `staging` | W | `unicou-api-staging` | `workers_dev: true`；`API_ORIGIN`、`APP_URL`＝workers.dev 主機，`APP_ORIGINS=""`；App 建置用 `app/env/staging.json` |
+| `staging-domain` | D | 同上（**同一個 Worker script**，DO namespace 與資料不變） | Custom Domain `staging.<domain>`；`APP_ORIGINS=""`；App：`API_BASE=""` |
+| `production` | W | `unicou-api` | 同 staging 的 W 設定 |
 | `production-domain` | D | 同上 | 同 staging-domain，網域為 `<domain>` |
 
 - 每個 env 都明確寫 `name`，`-domain` env 部署到與 W env **同一個** Worker，避免 wrangler 依 env 名稱另建 Worker 而使 Durable Object 資料分家。
 - CI 以 GitHub repo 變數 `DEPLOY_PHASE`（`workersdev` | `domain`）決定使用 `<stage>` 或 `<stage>-domain`；切換階段是改一個變數並重新部署，不改程式碼。
-- 兩個 Worker 各自部署、各自回滾；API 只做相容新增（破壞性變更走 `/api/v2`），所以 App 與 API 不需要同時上線（取代舊的釘選 Web build 機制，R-12）。
+- Web 與 API 同一個 Worker、一起部署與回滾；API 只做相容新增（破壞性變更走 `/api/v2`），以照顧已安裝的原生 App（R-12）。
 - 原生 App 透過 `GET /api/v1/config` 取得 `min_app_version`，低於即提示更新（API 向後相容至少一個 minor）。
 
 ---
@@ -489,7 +454,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 #### 6.8.3 同 site 假設與驗證（M0 必做）
 
 - 假設：`workers.dev` 在 Public Suffix List（以 `workers.dev` 一層列入），故 `<acct>.workers.dev` 是 registrable domain，App 與 API 主機同 site。若 PSL 實際列的是 `*.workers.dev`（或日後改變），每個 Worker 主機各自成為一個 site，App → API 變成 cross-site，SameSite cookie 不會在 `fetch` 中送出，且會受第三方 cookie 封鎖影響。
-- 驗證（M0-B12，可執行）：`smoke/cross-origin.spec.ts` 以 Playwright（Chromium、WebKit、Firefox）開啟 App Worker 主機上的頁面，在頁面內以 `fetch(API_URL + '/api/v1/_smoke/cookie', {method:'POST', credentials:'include'})` 取得與正式相同屬性的 `__Host-` 與 `__Secure-`（Path=/api/v1/auth/）測試 cookie，再呼叫 `/api/v1/auth/_smoke/echo` 與 `/api/v1/_smoke/echo`，斷言兩個 cookie 都被送出、`Sec-Fetch-Site=same-site`、CORS 標頭正確，且從不在白名單內的 origin 呼叫會被擋。`/_smoke/*` 只在 `SMOKE_ENABLED=1`（staging）存在。M1 完成 refresh 後，`smoke/auth-refresh.spec.ts` 以真實帳號重跑「登入 → 等 access 過期 → refresh → `/me`」。
+- 驗證（M0-B12，A-05 改為單一 Worker 後只用於本機熱重載與 W→D 過渡期，不再是部署前提）：`smoke/cross-origin.spec.ts` 以 Playwright（Chromium、WebKit、Firefox）開啟 App Worker 主機上的頁面，在頁面內以 `fetch(API_URL + '/api/v1/_smoke/cookie', {method:'POST', credentials:'include'})` 取得與正式相同屬性的 `__Host-` 與 `__Secure-`（Path=/api/v1/auth/）測試 cookie，再呼叫 `/api/v1/auth/_smoke/echo` 與 `/api/v1/_smoke/echo`，斷言兩個 cookie 都被送出、`Sec-Fetch-Site=same-site`、CORS 標頭正確，且從不在白名單內的 origin 呼叫會被擋。`/_smoke/*` 只在 `SMOKE_ENABLED=1`（staging）存在。M1 完成 refresh 後，`smoke/auth-refresh.spec.ts` 以真實帳號重跑「登入 → 等 access 過期 → refresh → `/me`」。
 - 任一瀏覽器失敗即判定假設不成立：staging／production 的 W 階段改設 `WEB_AUTH_MODE=bearer`（A-20）。
 
 #### 6.8.4 後備：Web Bearer（只在 cross-site 的 W 階段）
@@ -1687,7 +1652,7 @@ stateDiagram-v2
 
 - `/api/v1/config`、`/api/v1/error-codes`：`public, max-age=300, stale-while-revalidate=3600`。
 - 檔案物件：授權檢查（download token）通過後，以 `file_id` 為 cache key 讀 Cache API；R2 物件 immutable（key 含 UUID），快取一年。
-- Flutter Web 靜態資產由 App Worker 的 Static Assets 直接提供，不經任何 Worker 程式；`main.dart.js`／wasm 檔名帶 hash。
+- Flutter Web 與管理後台由 Worker 的 Static Assets 直接提供，不經任何 Worker 程式（只有 `/api/*` 執行 Worker）；`main.dart.js`／wasm 檔名帶 hash。
 
 **成績統計（D-16，`middleware/cache.ts` 的 `viewerEdgeCache`）**
 
@@ -1752,7 +1717,7 @@ stateDiagram-v2
 | `PASSWORD_MIN_LEN` | 8 | 建議 |
 | `TURNSTILE_TIMEOUT` | 5 秒 | UniBooks |
 | **部署與跨 origin（6.8）** | | |
-| `APP_ORIGINS` | W 階段：App Worker origin（精確比對，不接受 `*`）；D 階段：空＝CORS 關閉 | 建議（環境變數，非常數） |
+| `APP_ORIGINS` | 部署的 env 一律為空＝CORS 關閉（整站同源）；只有本機（熱重載開發的 8080、4321）與 W→D 過渡期使用（精確比對，不接受 `*`） | 建議（環境變數，非常數） |
 | `APP_BASE_PATH` | `/`（根模式，A-21）；route 模式才會是前綴 | 建議 |
 | `CORS_MAX_AGE` | 600 秒（預檢快取） | 建議 |
 | `WEB_AUTH_MODE` | `cookie`；`bearer` 只在 same-site 驗證失敗時用於 W 階段 | 建議（A-20） |
@@ -1957,17 +1922,17 @@ sequenceDiagram
 
 ## 16. Flutter 前端架構（app/）
 
-### 16.1 平台、建置與 App Worker 部署（A-05）
+### 16.1 平台、建置與 Web 部署（A-05）
 
 - 單一程式碼：iOS、Android（手機、平板）、Web（桌面瀏覽器與平板瀏覽器）。桌面原生（macOS/Windows）不在範圍。
-- Web 由 `app/` 自己部署成獨立的 **App Worker**（只有 Static Assets，4.2），不放進 API Worker。
+- Web 建置成整站 Worker 的 Static Assets（4.2）：`scripts/build-site.sh <env>` 呼叫 `tool/build_web.sh --mode root --env <env>`，再與管理後台合併到 `build/site`。
 - 環境以 `--dart-define-from-file=env/<env>.json` 注入 `API_BASE`（API origin，不含路徑；空字串＝同源）與 `TURNSTILE_SITE_KEY`；**用戶端一律在 `API_BASE` 後面接 `/api/v1`**，WebSocket 由 `API_BASE` 換成 `wss://`（同源時用 `Uri.base` 的 host）再接 `/api/v1/courses/{cid}/live/ws`。原生 App 的 `API_BASE` 必為完整 origin。
 
 **兩種掛載模式**（`tool/build_web.sh --mode root|route --prefix /app --env <env>`）
 
 | | 根模式 | route 模式（前綴預設 `/app`，可設定） |
 |---|---|---|
-| 使用時機 | W 階段（`unicou-app.<acct>.workers.dev/`）、D 階段（`<domain>/*`，A-21）、local | 目前未使用（App 掛在子路徑時才需要） |
+| 使用時機 | 所有環境（整站 Worker 的根目錄，A-21） | 目前未使用（App 掛在子路徑時才需要） |
 | `flutter build web` | `--base-href /` | `--base-href /app/`（前綴＋結尾斜線） |
 | 資產目錄 `build/site/` | `index.html`、`main.dart.js`…直接在根 | 全部放在 `build/site/app/`；另把同一份 `index.html` 複製到 `build/site/index.html` |
 | SPA fallback | `not_found_handling: single-page-application` 對未命中的導覽請求回 `/index.html` | 同一設定回 `/index.html`（即複製的那份，內含 `<base href="/app/">`，因此後續資產請求都走 `/app/...` 並命中） |
@@ -1977,7 +1942,7 @@ sequenceDiagram
 **為何選「資產放在前綴路徑下」而不是「Worker 剝掉前綴」**：Workers Route 不改寫路徑，`<domain>/app/main.dart.js` 進到 App Worker 時路徑仍是 `/app/main.dart.js`。把資產實際放在 `build/site/app/` 讓 Static Assets 直接命中，**不需要任何 Worker 程式**（不設 `run_worker_first`，靜態檔請求不計 Worker 呼叫、沒有自寫路徑處理的錯誤面），`_headers` 也照常生效。剝前綴需要 `run_worker_first: true` 與自寫 `fetch` 轉送 `env.ASSETS.fetch`，每個靜態檔都要跑 Worker，換來的只是少一份 `index.html` 複本，不划算。
 - 驗證：`smoke/route-mode.spec.ts`（D 階段）與 M0-F07 的完成條件檢查深層連結 `/app/courses/x` 回傳的 HTML 含 `<base href="/app/">`、`/app/main.dart.js` 回 200。
 - 建置命令：`flutter build web --wasm --no-web-resources-cdn --base-href <base> --dart-define-from-file=env/<env>.json`；`tool/build_web.sh` 依模式搬移產物、產生 `_headers`。
-- App Worker 不需要任何 secret；它與 API Worker 完全獨立部署與回滾（18.2）。
+- Web 與 API 同一個 Worker，一起部署與回滾（18）。
 
 ### 16.2 狀態管理：Riverpod（A-17，已定）
 
@@ -2016,7 +1981,6 @@ app/
 ├─ test/                  # unit、widget、golden（三種斷點）
 ├─ integration_test/
 ├─ web/                   # index.html 模板（base href 由 --base-href 注入）
-├─ wrangler.jsonc         # App Worker：只有 assets；env staging／staging-domain／production／production-domain
 └─ tool/check_error_codes.dart  build_web.sh（根／route 模式、_headers）
 ```
 
@@ -2188,72 +2152,48 @@ dio
 
 ## 18. CI/CD
 
-兩個 Worker、兩個 repo、兩條獨立部署管線。部署階段以 repo 變數 `DEPLOY_PHASE`（`workersdev` | `domain`）選 wrangler env：`workersdev` → `--env <stage>`；`domain` → `--env <stage>-domain`（4.4）。兩個 repo 的 `DEPLOY_PHASE` 必須一致（切換時先 API 後 App）。
+一個 Worker、一條部署管線。檢查依目錄分開（`api`、`app`、`admin` workflow，只在相關路徑變動時執行）；`deploy` workflow 先呼叫三個檢查，再建置整站並部署。部署階段以 repo 變數 `DEPLOY_PHASE`（`workersdev` | `domain`）選 wrangler env：`workersdev` → `--env <stage>`；`domain` → `--env <stage>-domain`（4.4）。
 
-### 18.1 後端（UniCou → API Worker `unicou-api`，GitHub Actions）
+### 18.1 檢查
 
 ```
-on: push(main), pull_request, tag(v*)
-concurrency: 同 ref 取消舊 run；每個 job timeout 15 分（承襲）
+api（api/**）：
+  npm ci && npm run lint && npm run typecheck && npm run format:check && npm test
+  npm run error-codes:check               # error-codes.json 與程式碼一致
+  node scripts/check-wrangler-envs.mjs    # assets、同源、Custom Domain、vars
+  npx wrangler deploy --dry-run --env staging / staging-domain   # 以空的 build/site 打包 Worker
 
-job check:
-  npm ci
-  npm run lint            # ESLint（新增）
-  npm run typecheck       # tsc --noEmit
-  npm run format:check    # prettier
-  npm test                # vitest-pool-workers
-  npm run error-codes:check   # error-codes.json 與程式碼一致（新增）
-  npx wrangler deploy --dry-run --outdir dist --env staging
-  npx wrangler deploy --dry-run --outdir dist --env staging-domain      # 兩個階段的設定都必須可建置
+app（app/**、api/error-codes.json）：
+  flutter pub get && dart run build_runner build && dart format --set-exit-if-changed && flutter analyze
+  flutter test --exclude-tags golden；macOS 另跑 --tags golden
+  dart run tool/check_error_codes.dart --codes ../api/error-codes.json
+  tool/build_web.sh --mode root --env staging
 
-job deploy-staging (main, needs check):
-  ENV = DEPLOY_PHASE == domain ? staging-domain : staging
-  npx wrangler d1 migrations apply DB --remote --env $ENV
-  npx wrangler deploy --env $ENV
-  smoke：curl -f $API_URL/api/v1/health
-  smoke（W 階段）：npx playwright test smoke/cross-origin.spec.ts（APP_URL、API_URL 指向 staging 的兩個 workers.dev 主機）
-  smoke（D 階段）：npx playwright test smoke/route-mode.spec.ts
-  E2E（17.3）
-
-job deploy-production (tag v*, needs check, environment: production 需人工核准):
-  同上（--env production 或 production-domain）；先 migrate 再 deploy（migration 必須向後相容，承襲）；只跑 /health 與不寫入資料的 smoke
+admin（admin/**）：
+  npm ci && npm run check                 # astro check + build
 ```
 
-- `npm run check` = `lint && typecheck && format:check && test`，本機與 CI 同一入口；開發計劃的完成條件以此為準。
+### 18.2 部署（`deploy` workflow）
+
+```
+on: push(main)（DEPLOY_ENABLED=true）→ staging；tag(v*) → production（environment 需人工核准）
+needs: api、app、admin 三個檢查（不論改了哪裡，整站一起出貨）
+
+ENV = DEPLOY_PHASE == domain ? <stage>-domain : <stage>
+scripts/build-site.sh $ENV                # app/env/$ENV.json 建置 Flutter Web；Astro 以 PUBLIC_API_BASE=/api/v1 建置
+node scripts/check-wrangler-envs.mjs --strict   # 佔位值必須已替換
+npx wrangler d1 migrations apply DB --remote --env $ENV   # 先 migrate 再 deploy（migration 必須向後相容）
+npx wrangler deploy --env $ENV
+smoke（只讀）：/api/v1/health、/ 與 /courses/x 的 <base href="/">、/admin/login/
+
+build-mobile (tag)：flutter build appbundle / ipa → 內測軌道（A-19）；API_BASE 指向當時階段的完整 origin
+```
+
 - 機密以 GitHub Environments 保存 `CLOUDFLARE_API_TOKEN`；Worker secrets（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）用 `wrangler secret put --env <env>` 預先設定，不在 CI 中傳遞。`<stage>` 與 `<stage>-domain` 指向同一個 Worker，secret 只需設一次。
-- 每個 env 的 vars 寫在 `wrangler.jsonc`（`API_ORIGIN`、`APP_URL`、`APP_ORIGINS`、`WEB_AUTH_MODE`、`SMOKE_ENABLED`）；`production*` 的 `SMOKE_ENABLED` 必為 `0`，CI 以 `node scripts/check-wrangler-envs.mjs` 檢查（白名單不得含 `*`、D 階段 `APP_ORIGINS` 除過渡期外為空）。
-- 回滾：`wrangler rollback --env <env>` 回上一版 API Worker；D1 migration 不回滾（因向後相容）。
-
-### 18.2 前端（app/ → App Worker `unicou-app`）
-
-```
-job check:
-  flutter pub get
-  dart run build_runner build --delete-conflicting-outputs
-  dart format --set-exit-if-changed lib test
-  flutter analyze
-  flutter test
-  dart run tool/check_error_codes.dart --codes <後端 error-codes.json>
-  tool/build_web.sh --mode root  --env staging && npx wrangler deploy --dry-run --env staging
-  tool/build_web.sh --mode root --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
-
-job deploy-app-staging (main, needs check):
-  MODE = DEPLOY_PHASE == domain ? route : root
-  tool/build_web.sh --mode $MODE --env <對應 env>
-  npx wrangler deploy --env <對應 env>
-  smoke：curl -f $APP_URL/ | grep -q '<base href="<預期 base>">'；深層連結 $APP_URL/courses/x 同樣回 index.html
-
-job deploy-app-production (tag v*, environment: production 需人工核准):
-  同上（production／production-domain）
-
-job build-mobile (tag):
-  flutter build appbundle / flutter build ipa → 上傳內測軌道（A-19）；API_BASE 指向當時階段的 API origin
-```
-
-- App Worker 無 secret、無 binding（只有 assets），部署只需 `CLOUDFLARE_API_TOKEN`。
-- 前端錯誤碼檢查需要後端產物：monorepo 內前端 CI 直接讀 `api/error-codes.json`，後端改錯誤碼的同一個 PR 就會檢查前端翻譯。
-- 版本相容：App 與 API 各自部署，不再由後端釘選 Web build；後端 `/config` 的 `min_app_version` 管原生 App；API 只做相容新增，破壞性變更走 `/api/v2`。Web 新版需要新 API 時，先部署 API 再部署 App。
-- 回滾：`wrangler rollback --env <env>` 回上一版 App Worker，與 API 互不影響。
+- 每個 env 的 vars 寫在 `api/wrangler.jsonc`；`production*` 的 `SMOKE_ENABLED` 必為 `0`，`APP_ORIGINS` 除本機與 W→D 過渡期外為空，皆由 `check-wrangler-envs.mjs` 檢查。
+- 錯誤碼合約：`app` 檢查直接讀 `api/error-codes.json`，後端改錯誤碼的同一個 PR 就會檢查前端翻譯。
+- 版本相容：Web 與 API 同版出貨，不會有新 Web 配舊 API；後端 `/config` 的 `min_app_version` 管原生 App；API 只做相容新增，破壞性變更走 `/api/v2`。
+- 回滾：`wrangler rollback --env <env>` 回上一版 Worker（API 與兩個前端一起）；D1 migration 不回滾（因向後相容）。
 
 ---
 
@@ -2312,12 +2252,12 @@ job build-mobile (tag):
 | A-01 | 認證通道 | 已定 | Web HttpOnly Cookie＋sameOriginGuard（W 階段加 CORS 白名單）；原生 Bearer＋secure storage | 6.1、6.2、6.8 |
 | A-02 | DO 切分粒度 | **已決定** | 每門課一個 CourseLive DO，「一堂課」為 DO 內的 class_session | 10.1 |
 | A-03 | DO 寫入策略 | **已決定** | 開放期間作答與簽到只存 DO SQLite（回應前已耐久，無週期性批次）；結束後 `closing → flushing → closed`，分批冪等轉存 D1、驗證筆數與 rev 總和才標 `closed`；`flush_failed` 退避重試；cron sweeper 補推 | 10.3、11.1、11.2 |
-| A-05 | Web 部署 | **已決定** | Flutter Web 是 `app/` 自行部署的獨立 App Worker（只有 Static Assets）；W、D 兩階段都用根模式（D 階段掛 `<domain>/*`，A-21）；route 模式保留；API Worker 不含 Static Assets | 4.2、4.4、16.1、18.2 |
+| A-05 | Web 部署 | **已決定** | 一個 Worker 服務整個站（同 UniBooks）：Flutter Web 與管理後台是 Static Assets，只有 `/api/*` 執行 Worker（`run_worker_first`）；兩個階段都同源 | 4.1、4.2、16.1、18 |
 | A-06 | 寄信服務 | **已決定** | 外部交易信 API 經 `EMAIL_QUEUE` 呼叫（承襲 UniBooks 模式）；預設範例 Mailjet；secret `EMAIL_API_KEY`／`EMAIL_API_SECRET`；無寄信 binding | 14.1；供應商最終選擇見 A-24 |
 | A-07 | 教師帳號開通 | **已決定（改）** | 自行註冊時勾選「我是教師」→ 直接 `role=teacher`，不需 admin 核准（已移除 `teacher_status` 與後台教師審核）；學生帳號可在設定中以 `POST /me/become-teacher` 自行轉為教師。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可） | T-AUTH-01 |
 | A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、Admin `/admin/*`、App 其餘 `/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
 | A-20 | W 階段 Web 認證模式 | **P0（M0 驗證）** | `WEB_AUTH_MODE=cookie`，依賴 `workers.dev` 在 PSL 的 same-site 假設；M0-B12 smoke 失敗則改 `bearer` 後備（記憶體 token、重新整理需重新登入） | 6.8.3、6.8.4、R-18 |
-| A-21 | App 掛載位置 | **已決定** | 根模式：App 掛 `<domain>/*`（網域根），API `/api/*`、Admin `/admin/*` 以較具體的 route 優先 | 16.1；改回前綴只需改建置參數與 route |
+| A-21 | App 掛載位置 | **已決定** | 根模式：App 在網域根 `/`，管理後台 `/admin/`，API `/api/*`（同一個 Worker） | 16.1；route 模式保留於 `tool/build_web.sh` |
 | A-22 | W → D 過渡期 | P1 | 30 天：API 保留 `workers_dev: true`，`APP_ORIGINS` 暫留舊 App origin；期滿移除並提高 `min_app_version` | 4.1、R-21 |
 | A-23 | 不限時活動的閒置上限與課堂結束規則 | P1 | `LIVE_IDLE_CLOSE`：最後一次作答或教師操作後 12 小時自動結束；課堂結束只關閉 `question`／`quick`；課堂開始滿 12 小時自動結束 | 10.3.2 |
 | A-24 | 交易信供應商 | P0（M1 前） | Mailjet（與 UniBooks 相同，轉接器可替換） | 需確認寄件網域 SPF／DKIM／DMARC 與校園信箱送達率（R-09） |
@@ -2351,7 +2291,7 @@ job build-mobile (tag):
 | R-09 | 寄信送達率（外部交易信供應商額度、學校信箱過濾）與供應商故障 | 中／高 | A-24 選定供應商並完成 SPF／DKIM／DMARC；轉接器可換供應商；Queue 重試＋DLQ；永久失敗寫 audit；教師端可看「啟用信狀態」並重寄 |
 | R-10 | FCM 是唯一非 Cloudflare 依賴，憑證或配額出問題 | 低／中 | 推播只是輔助，即時資訊以 WS 為主；DLQ 與告警 |
 | R-11 | Turnstile 在原生 App 內嵌 WebView 的相容性與審查 | 中／中 | A-09 備案；登入另有 DO 失敗限流 |
-| R-12 | 跨 repo 版本不同步（App Worker 與 API Worker 獨立部署，Web 新版先於 API 上線） | 中／中 | API 只做相容新增、破壞性變更走 `/api/v2`；部署順序先 API 後 App；staging E2E 在兩者部署後執行；App 讀 `/config` 的 API 版本，不符時提示重新整理 |
+| R-12 | 原生 App 與 API 版本不同步（Web 與 API 已同一個 Worker 同版出貨） | 中／低 | API 只做相容新增、破壞性變更走 `/api/v2`；`/config` 的 `min_app_version` 強制原生 App 更新；Web 讀 `/config` 的 API 版本，不符時提示重新整理 |
 | R-13 | 匯出／打包超出 Worker CPU 與記憶體 | 中／中 | Queue consumer、分批讀取、串流寫 R2 multipart；`HOMEWORK_ZIP_MAX` 分卷 |
 | R-14 | 個人資料保護（學號、姓名、座標、作答） | 中／高 | 最小化日誌；座標保留期限；匿名去識別；R2 全私有；audit 匯出行為；保存期限政策需與學校確認 |
 | R-15 | 匿名承諾被誤解（後端仍保留 user_id） | 中／中 | D-05 預設寫入使用者說明；admin 也無查詢介面；資料庫直接存取權限限縮 |

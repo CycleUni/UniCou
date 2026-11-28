@@ -1,4 +1,9 @@
-// UniCou API Worker (unicou-api). See docs/02-SDD.md §4.
+// UniCou Worker (unicou-api). See docs/02-SDD.md §4.
+// One Worker serves the whole site, like UniBooks: the Flutter App at /, the Admin console at /admin
+// (both Static Assets from ../build/site, built by scripts/build-site.sh) and the API at /api/*.
+// Only `run_worker_first` paths invoke the Worker; every other request is served from Static Assets
+// without a Worker invocation (and without billing one). Same origin everywhere, so APP_ORIGINS is empty
+// in every deployed env; the top-level (local dev) value only serves hot-reload dev servers on other ports.
 // Generated layout; edit by hand. Bindings are NOT inherited by envs, so every env repeats them (SDD §4.2).
 // "-domain" envs deploy to the SAME Worker script as their W-phase env (explicit `name`), so DO data never forks (SDD §4.4).
 // TODO(A-08): replace the "acct" workers.dev subdomain, "unicou.example" domain, and placeholder D1/KV IDs before first deploy.
@@ -9,10 +14,17 @@
   "compatibility_date": "2026-11-01",
   "compatibility_flags": ["nodejs_compat"],
   "workers_dev": false,
+  "assets": {
+    "directory": "../build/site",
+    "binding": "ASSETS",
+    "not_found_handling": "single-page-application",
+    "html_handling": "auto-trailing-slash",
+    "run_worker_first": ["/api/*"],
+  },
   "vars": {
     "ENVIRONMENT": "development",
     "API_ORIGIN": "http://localhost:8787",
-    "APP_URL": "http://localhost:8080",
+    "APP_URL": "http://localhost:8787",
     "APP_ORIGINS": "http://localhost:8080,http://localhost:4321",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "1",
@@ -187,11 +199,18 @@
     "staging": {
       "name": "unicou-api-staging",
       "workers_dev": true,
+      "assets": {
+        "directory": "../build/site",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "html_handling": "auto-trailing-slash",
+        "run_worker_first": ["/api/*"],
+      },
       "vars": {
         "ENVIRONMENT": "staging",
         "API_ORIGIN": "https://unicou-api-staging.acct.workers.dev",
-        "APP_URL": "https://unicou-app-staging.acct.workers.dev",
-        "APP_ORIGINS": "https://unicou-app-staging.acct.workers.dev,https://unicou-admin-staging.acct.workers.dev",
+        "APP_URL": "https://unicou-api-staging.acct.workers.dev",
+        "APP_ORIGINS": "",
         "WEB_AUTH_MODE": "cookie",
         "SMOKE_ENABLED": "1",
         "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
@@ -359,12 +378,14 @@
     "staging-domain": {
       "name": "unicou-api-staging",
       "workers_dev": false,
-      "routes": [
-        {
-          "pattern": "staging.unicou.example/api/*",
-          "zone_name": "unicou.example",
-        },
-      ],
+      "assets": {
+        "directory": "../build/site",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "html_handling": "auto-trailing-slash",
+        "run_worker_first": ["/api/*"],
+      },
+      "routes": [{ "pattern": "staging.unicou.example", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "staging",
         "API_ORIGIN": "https://staging.unicou.example",
@@ -537,11 +558,18 @@
     "production": {
       "name": "unicou-api",
       "workers_dev": true,
+      "assets": {
+        "directory": "../build/site",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "html_handling": "auto-trailing-slash",
+        "run_worker_first": ["/api/*"],
+      },
       "vars": {
         "ENVIRONMENT": "production",
         "API_ORIGIN": "https://unicou-api.acct.workers.dev",
-        "APP_URL": "https://unicou-app.acct.workers.dev",
-        "APP_ORIGINS": "https://unicou-app.acct.workers.dev,https://unicou-admin.acct.workers.dev",
+        "APP_URL": "https://unicou-api.acct.workers.dev",
+        "APP_ORIGINS": "",
         "WEB_AUTH_MODE": "cookie",
         "SMOKE_ENABLED": "0",
         "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
@@ -709,12 +737,14 @@
     "production-domain": {
       "name": "unicou-api",
       "workers_dev": false,
-      "routes": [
-        {
-          "pattern": "unicou.example/api/*",
-          "zone_name": "unicou.example",
-        },
-      ],
+      "assets": {
+        "directory": "../build/site",
+        "binding": "ASSETS",
+        "not_found_handling": "single-page-application",
+        "html_handling": "auto-trailing-slash",
+        "run_worker_first": ["/api/*"],
+      },
+      "routes": [{ "pattern": "unicou.example", "custom_domain": true }],
       "vars": {
         "ENVIRONMENT": "production",
         "API_ORIGIN": "https://unicou.example",

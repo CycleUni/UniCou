@@ -1,20 +1,16 @@
-# UniCou App CI/CD (SDD §18.2). The App Worker is static assets only; deploys need CLOUDFLARE_API_TOKEN.
-#   check            every push / PR: format, analyze, tests, error-code coverage, both web build modes + dry-runs
-#   goldens          macOS: golden images (rendered on macOS)
-#   deploy-staging   main, when repo var DEPLOY_ENABLED == 'true'
-#   deploy-production tags app-v*, GitHub environment "production" (manual approval)
-# DEPLOY_PHASE (repo var, shared with api): 'workersdev' → *.workers.dev, 'domain' → <domain>/* route.
-# Both phases build in root mode (<base href="/">): the App owns the domain root; /api and /admin are other Workers.
-# Monorepo: runs when app/ changes, or when api/error-codes.json changes (translations must keep up).
+# UniCou App CI (SDD §18.2). The Web build is served by the single Worker (deploy.yml, scripts/build-site.sh).
+#   check    format, analyze, tests, error-code translations, Web build (root mode)
+#   goldens  macOS: golden images (rendered on macOS)
+# Runs when app/ or api/error-codes.json changes (translations must keep up); deploy.yml also calls it.
 name: app
 
 on:
   push:
     branches: [main]
-    tags: ['app-v*']
     paths: ['app/**', 'api/error-codes.json', '.github/workflows/app.yml']
   pull_request:
     paths: ['app/**', 'api/error-codes.json', '.github/workflows/app.yml']
+  workflow_call:
 
 concurrency:
   group: app-${{ github.workflow }}-${{ github.ref }}
@@ -40,11 +36,6 @@ jobs:
         with:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
       - run: flutter pub get
       - run: dart run build_runner build --delete-conflicting-outputs
       - run: dart format --set-exit-if-changed lib test tool
@@ -53,9 +44,7 @@ jobs:
       # The backend's committed error-codes.json is the contract; every code must have a translation.
       - name: error-code translations
         run: dart run tool/check_error_codes.dart --codes ../api/error-codes.json
-      - run: npm ci
-      - run: tool/build_web.sh --mode root --env staging && npx wrangler deploy --dry-run --env staging
-      - run: tool/build_web.sh --mode root --env staging-domain && npx wrangler deploy --dry-run --env staging-domain
+      - run: tool/build_web.sh --mode root --env staging
 
   goldens:
     runs-on: macos-latest
@@ -68,89 +57,3 @@ jobs:
           cache: true
       - run: flutter pub get
       - run: flutter test --tags golden
-
-  deploy-staging:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.DEPLOY_ENABLED == 'true'
-    needs: [check, goldens]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: staging
-    concurrency:
-      group: deploy-app-staging
-      cancel-in-progress: false
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      APP_URL: ${{ vars.STAGING_APP_URL }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - run: flutter pub get && npm ci
-      - name: build and deploy
-        run: |
-          if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
-            tool/build_web.sh --mode root --env staging-domain
-            npx wrangler deploy --env staging-domain
-          else
-            tool/build_web.sh --mode root --env staging
-            npx wrangler deploy --env staging
-          fi
-      - name: smoke (base href + deep link)
-        run: |
-          curl -fsS "$APP_URL/" | grep -q '<base href="/">'
-          curl -fsS "$APP_URL/courses/x" | grep -q '<base href="/">'
-          # D phase: the App's <domain>/* route must not shadow the API and Admin Workers.
-          if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
-            ! curl -fsS "$APP_URL/api/v1/health" | grep -q '<base href'
-            ! curl -fsS "$APP_URL/admin/login/" | grep -q '<base href="/">'
-          fi
-
-  deploy-production:
-    if: startsWith(github.ref, 'refs/tags/app-v')
-    needs: [check, goldens]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: production
-    concurrency:
-      group: deploy-app-production
-      cancel-in-progress: false
-    env:
-      CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-      CLOUDFLARE_ACCOUNT_ID: ${{ vars.CLOUDFLARE_ACCOUNT_ID }}
-      APP_URL: ${{ vars.PRODUCTION_APP_URL }}
-    steps:
-      - uses: actions/checkout@v7
-      - uses: subosito/flutter-action@v2
-        with:
-          flutter-version: ${{ env.FLUTTER_VERSION }}
-          cache: true
-      - uses: actions/setup-node@v7
-        with:
-          node-version: 24
-          cache: npm
-          cache-dependency-path: app/package-lock.json
-      - run: flutter pub get && npm ci
-      - name: build and deploy
-        run: |
-          if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
-            tool/build_web.sh --mode root --env production-domain
-            npx wrangler deploy --env production-domain
-          else
-            tool/build_web.sh --mode root --env production
-            npx wrangler deploy --env production
-          fi
-      - name: smoke
-        run: |
-          curl -fsS "$APP_URL/" | grep -q '<base href="/">'
-          if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then
-            ! curl -fsS "$APP_URL/api/v1/health" | grep -q '<base href'
-            ! curl -fsS "$APP_URL/admin/login/" | grep -q '<base href="/">'
-          fi

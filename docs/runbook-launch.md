@@ -26,11 +26,11 @@ npx wrangler secret put SECRET_KEY --env production
 - [ ] Cloudflare WAF 規則：`/api/v1/activities/*/responses`、`/api/v1/attendance/*/check-in` 豁免 IP 層的速率規則（校園 NAT 下 300 人共用一個 IP），改由 per-user 的第 2 層控管
 - [ ] `apiThrottle` 額度（讀 3000／寫 1500 每 60 秒 per IP）與 `test/security/launch.test.ts` 一致
 
-## 4. 備份與回滾演練（兩個 Worker 各自）
+## 4. 備份與回滾演練
 
 - [ ] D1：確認 Time Travel 可用，演練 `npx wrangler d1 time-travel restore DB --env staging --timestamp <ISO>` 到 staging
 - [ ] API Worker：部署一版後 `npx wrangler rollback --env staging`，確認 `/api/v1/health` 的 `version` 回到前一版
-- [ ] App Worker：同上，在 `app/` 演練
+- [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
 
 ## 5. 部署後驗證

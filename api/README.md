@@ -4,14 +4,14 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 ## 技術架構
 
-| 部分                            | 技術                                                                                                                                                                                      | 目錄             |
-| ------------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 後端（API Worker `unicou-api`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Turnstile、Analytics Engine、Cache API；寄信經 Queue 呼叫外部交易信 API（預設 Mailjet） | `api/`（本目錄） |
-| 前端（App Worker `unicou-app`） | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版部署為只有 Static Assets 的獨立 Worker                                                                              | `app/`           |
+| 部分                        | 技術                                                                                                                                                                                      | 目錄             |
+| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 後端（Worker `unicou-api`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Turnstile、Analytics Engine、Cache API；寄信經 Queue 呼叫外部交易信 API（預設 Mailjet） | `api/`（本目錄） |
+| 前端（Static Assets）       | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                            | `app/`           |
 
-- 兩個 Worker 各自部署。API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`。
-- 上線前（W 階段）：API 在 `unicou-api.<acct>.workers.dev/api/*`，App 在 `unicou-app.<acct>.workers.dev/`；兩者跨 origin、同 site，API 以 `APP_ORIGINS` 白名單開 CORS，Web 仍用 HttpOnly Cookie（same-site 假設在 M0 以 smoke test 驗證，不成立時改用記憶體 Bearer 後備）。
-- 上線後（D 階段）：以 Workers Route 掛在同一網域，`<domain>/api/*` 給 API、`<domain>/admin/*` 給管理後台、其餘 `<domain>/*` 給 App；同源、CORS 關閉。原生 App 在兩個階段都用 Bearer token。
+- 一個 Worker 服務整個站（同 UniBooks）：App 在 `/`、管理後台在 `/admin/`（Static Assets，不經 Worker），API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`（`run_worker_first`）。
+- 上線前（W 階段）：整個站在 `unicou-api.<acct>.workers.dev`。
+- 上線後（D 階段）：以 Custom Domain 掛整個網域。兩個階段都同源、CORS 關閉（`APP_ORIGINS=""`），Web 用 HttpOnly Cookie；原生 App 用 Bearer token。
 - 每門課一個 Durable Object，以 hibernation WebSocket 推送題目、統計與點名狀態。作答與簽到在開放期間只存 DO，結束後分批轉存 D1 並驗證筆數；成績統計以 Cache API 版本鍵快取。
 - 安全與最佳化設計承襲 UniBooks 後端，並補上 secureHeaders、Idempotency-Key、cursor 分頁、ESLint 與全面 zod 驗證。
 
@@ -29,7 +29,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 實作中（後端）：
 
-- M0 完成 B01～B11。M0-B12（W 階段 same-site 驗證）需要兩個 Worker 實際部署到 staging，尚未執行。
+- M0 完成 B01～B11。M0-B12（W 階段 same-site 驗證）已不需要：App、管理後台與 API 改為同一個 Worker，兩個階段都同源。
 - M1 完成 B01～B09：JWT／cookie／認證中介層、註冊／驗證信／登入／登出／改密碼、refresh 旋轉與重放偵測、帳號啟用、課程角色守衛與權限矩陣測試、課程／加課碼／資料夾、名單與 CSV 匯入、admin、寄信 Queue（Mailjet）。M1-B03 的 staging smoke（`smoke/auth-refresh.spec.ts`）同樣待部署後執行。
 
 - M2 完成 B01～B07：migration 0002（課堂、點名單、紀錄、排程表）、CourseLive DO（hibernation WebSocket、ticket 握手、事件 ring buffer 與補送、關閉碼、alarm 多工）、結束判定與轉存引擎（closing → flushing → closed、分批冪等 upsert、驗證語句、退避與 flush_failed、status outbox、purge、收養孤兒單位、live sweeper）、點名服務（快速／GPS／人工、簽到經 DO 與 Idempotency-Key、覆寫與請假、動態點名碼）、出缺席統計與 CSV 匯出、點名推送事件與每日一致性檢查。
@@ -59,7 +59,7 @@ npm run dev                      # http://localhost:8787/api/v1/health
 
 資料庫遷移目前只有一個基準檔 `src/db/migrations/0001_init.sql`：遠端 D1 還沒部署過，早期 0001～0021 的增量遷移已合併成它（等於當時全部遷移跑完後的最終結構）。之後的結構變更從 `0002_*.sql` 開始加。以前建過的本機 D1 不用重建（基準檔同名，已套用的不會再跑）。
 
-App 端在本機測試時以 `http://localhost:8080` 開啟（與 `APP_ORIGINS` 一致）；Turnstile 用測試 key，一定通過。
+整站在一個 port：`npm start`（先 `scripts/build-site.sh local` 再 `wrangler dev`，`http://localhost:8787` 的 `/`、`/admin/`、`/api/v1`）。前端熱重載開發時，App 以 `http://localhost:8080` 開啟（與本機 `APP_ORIGINS` 一致）；Turnstile 用測試 key，一定通過。
 
 ### 本機測試帳號
 

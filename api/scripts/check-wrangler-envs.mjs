@@ -133,9 +133,19 @@ function checkScope(where, scope, { allowLocalHttp }) {
   return { vars, appOrigins };
 }
 
+/** One Worker serves the site: App + Admin as Static Assets, only /api/* runs the Worker (SDD §4.2). */
+function checkAssets(where, assets) {
+  if (!assets) return fail(where, 'missing assets (the App and Admin are served by this Worker)');
+  if (assets.directory !== '../build/site') fail(where, 'assets.directory must be "../build/site" (scripts/build-site.sh)');
+  if (assets.binding !== 'ASSETS') fail(where, 'assets.binding must be ASSETS');
+  if (assets.not_found_handling !== 'single-page-application') fail(where, 'assets.not_found_handling must be single-page-application');
+  const first = assets.run_worker_first;
+  if (!Array.isArray(first) || !first.includes('/api/*')) fail(where, 'assets.run_worker_first must include "/api/*"');
+}
+
 // Top-level (local dev) scope
 if (cfg.main !== 'src/index.ts') fail('top', 'main must be src/index.ts');
-if (cfg.assets) fail('top', 'API Worker must not have Static Assets');
+checkAssets('top', cfg.assets);
 checkScope('top', cfg, { allowLocalHttp: true });
 const doClasses = new Set((cfg.migrations ?? []).flatMap((m) => [...(m.new_sqlite_classes ?? []), ...(m.new_classes ?? [])]));
 for (const c of ['CourseLive', 'RateLimiter', 'JobLock']) if (!doClasses.has(c)) fail('top.migrations', `missing DO class ${c}`);
@@ -148,20 +158,21 @@ for (const [envName, spec] of Object.entries(ENVS)) {
     continue;
   }
   if (scope.name !== spec.name) fail(where, `name must be "${spec.name}" (same Worker script across W/D phases), got "${scope.name}"`);
-  if (scope.assets) fail(where, 'API Worker must not have Static Assets');
+  checkAssets(where, scope.assets);
   const { vars, appOrigins } = checkScope(where, scope, { allowLocalHttp: false });
   if (vars.ENVIRONMENT !== spec.environment) fail(where, `ENVIRONMENT must be ${spec.environment}`);
   if (spec.environment === 'production' && vars.SMOKE_ENABLED !== '0') fail(where, 'SMOKE_ENABLED must be "0" in production');
   if (spec.phase === 'W') {
     if (scope.workers_dev !== true) fail(where, 'W phase requires workers_dev: true');
     if (scope.routes?.length) fail(where, 'W phase must not declare routes');
-    if (appOrigins.length === 0) fail(where, 'W phase requires APP_ORIGINS (App Worker origin)');
+    if (appOrigins.length > 0) fail(where, 'APP_ORIGINS must be empty: the App is served from this Worker (same origin)');
   } else {
     const routes = scope.routes ?? [];
     if (routes.length === 0) fail(where, 'D phase requires routes');
     for (const r of routes) {
       const pattern = typeof r === 'string' ? r : r.pattern;
-      if (!String(pattern).endsWith('/api/*')) fail(where, `API route must be "<domain>/api/*", got "${pattern}"`);
+      if (typeof r !== 'object' || r.custom_domain !== true || String(pattern).includes('/'))
+        fail(where, `D phase serves the whole hostname: use { "pattern": "<domain>", "custom_domain": true }, got "${pattern}"`);
     }
     if (vars.WEB_AUTH_MODE !== 'cookie') fail(where, 'D phase must use WEB_AUTH_MODE=cookie');
     if (appOrigins.length > 0 && !allowTransition)

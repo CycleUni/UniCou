@@ -6,10 +6,9 @@
   "description": "UniCou admin console (Astro static site served at /admin). See ../docs/04-admin.md.",
   "scripts": {
     "dev": "astro dev --port 4321",
-    "build": "astro build && cp edge/_headers dist/_headers",
+    "build": "astro build",
     "preview": "astro preview",
-    "check": "astro check && npm run build",
-    "deploy": "wrangler deploy"
+    "check": "astro check && npm run build"
   },
   "engines": {
     "node": ">=22"
@@ -19,11 +18,9 @@
   },
   "devDependencies": {
     "@astrojs/check": "0.9.12",
-    "typescript": "5.9.3",
-    "wrangler": "4.165.0"
+    "typescript": "5.9.3"
   },
   "allowScripts": {
-    "esbuild@0.28.2": true,
-    "workerd@1.20261118.1": true
+    "esbuild@0.28.2": true
   }
 }

@@ -1,6 +1,5 @@
-# UniCou Admin CI. Admin is a static Astro site (Static Assets only Worker, docs/04-admin.md §5.1).
-#   check   every push / PR touching admin/: astro check + build, wrangler dry-runs for both staging envs.
-# Deploys are still manual (`npm run deploy -- --env <env>` in admin/), as before the monorepo move.
+# UniCou Admin CI: astro check + build. The static build is served at /admin by the single Worker
+# (deploy.yml, scripts/build-site.sh). Runs when admin/ changes; deploy.yml also calls it.
 name: admin
 
 on:
@@ -9,6 +8,7 @@ on:
     paths: ['admin/**', '.github/workflows/admin.yml']
   pull_request:
     paths: ['admin/**', '.github/workflows/admin.yml']
+  workflow_call:
 
 concurrency:
   group: admin-${{ github.workflow }}-${{ github.ref }}
@@ -34,5 +34,3 @@ jobs:
           cache-dependency-path: admin/package-lock.json
       - run: npm ci
       - run: npm run check
-      - run: npx wrangler deploy --dry-run --env staging
-      - run: npx wrangler deploy --dry-run --env staging-domain

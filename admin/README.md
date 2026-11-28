@@ -26,15 +26,13 @@ npm run dev
 
 測試帳號（密碼皆為 `unicou-local-dev`，僅限本機）：`admin@unicou.test`（平台管理員）、`school@unicou.test`（校方）。完整清單見 [`api/README.md`](../api/README.md) 的「本機測試帳號」。
 
-`wrangler.jsonc` 的開發 `APP_ORIGINS` 已包含 `http://localhost:4321`。若 8787 被占用，把 `.env` 的 `PUBLIC_API_BASE` 改成實際埠。
+`api/wrangler.jsonc` 的開發 `APP_ORIGINS` 已包含 `http://localhost:4321`。若 8787 被占用，把 `.env` 的 `PUBLIC_API_BASE` 改成實際埠。
 
 ## 檢查與部署
 
 ```bash
 npm run check    # astro check + build
-npm run deploy -- --env staging
 ```
 
-- 同網域（D 階段）：`unicou.example/admin`，`PUBLIC_API_BASE=/api/v1`，沿用 `__Host-` cookie。
-- W 階段：admin Worker 的 origin 要在 API 的 `APP_ORIGINS`（已預先加入 `unicou-admin[-staging].acct.workers.dev`，記得替換 `acct`）。
-- 所有伺服器資料只以 `textContent` 顯示；CSP 見 `edge/_headers`（build 時複製到 `dist/_headers`，Worker 只認資產目錄根的這個檔）。
+- 不單獨部署：`scripts/build-site.sh` 把 `dist/admin` 放進整站的 Static Assets（`/admin/`），由 `api/wrangler.jsonc` 的 Worker 提供，與 API 同源（`PUBLIC_API_BASE=/api/v1`，沿用 `__Host-` cookie）。部署見根目錄 README。
+- 所有伺服器資料只以 `textContent` 顯示；CSP 見 `edge/_headers`，由 `scripts/build-site.sh` 合併進整站的 `_headers`（`/admin/*` 取代 App 的標頭）。
