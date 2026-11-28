@@ -63,6 +63,9 @@ import { examSettingsOf, examWindow, orderSeed, scoreAnswerJson } from './polici
 import { ensureExamColumns } from './units/examStore';
 import { isUniqueViolation } from '../../services/roster/members';
 
+/** meta key: consecutive failed alarm runs (backoff for the self-rescheduled alarm). */
+const ALARM_FAILURES = 'alarm_failures';
+
 const ADAPTERS: Record<UnitKind, UnitAdapter> = { attendance: attendanceAdapter, activity: activityAdapter };
 // M5-B07: a `peer` activity flushes reviews instead of answers.
 const adapterOf = (u: { kind: UnitKind; config_json: string }): UnitAdapter => (isPeerUnit(u) ? peerAdapter : ADAPTERS[u.kind]);
@@ -1507,8 +1510,22 @@ export class CourseLive extends DurableObject<Env> {
     if (idleAt > u.hard_close_at) this.store.patchUnit(u.unit_id, { hard_close_at: idleAt });
   }
 
+  /**
+   * The platform retries a throwing alarm only 6 times, then drops it until something schedules a new one
+   * (Cloudflare docs: Alarms). So a failure is caught here and the alarm re-armed by this object, backing off
+   * like a flush retry so a persistent error can neither drop the alarm nor spin. The live sweeper cron stays
+   * the last resort for an alarm lost any other way.
+   */
   override async alarm(): Promise<void> {
-    await this.evaluate();
+    try {
+      await this.evaluate();
+      if (this.store.meta(ALARM_FAILURES)) this.store.setMeta(ALARM_FAILURES, '');
+    } catch (e) {
+      const failures = Number(this.store.meta(ALARM_FAILURES) || 0) + 1;
+      this.store.setMeta(ALARM_FAILURES, String(failures));
+      log('error', { msg: 'live.alarm_failed', failures, err: e instanceof Error ? e.message : String(e) });
+      await this.scheduleAlarm(clockNow() + backoffDelay(failures));
+    }
   }
 
   private evaluate(): Promise<void> {
@@ -1882,7 +1899,8 @@ export class CourseLive extends DurableObject<Env> {
     }
   }
 
-  private async scheduleAlarm(): Promise<void> {
+  /** Arms the alarm for the earliest due work; `notBefore` delays it (backoff after a failed alarm). */
+  private async scheduleAlarm(notBefore = 0): Promise<void> {
     const t = clockNow();
     const candidates: number[] = [];
     let codeUnits = false;
@@ -1901,7 +1919,7 @@ export class CourseLive extends DurableObject<Env> {
     for (const { att } of socks) candidates.push(att.expiresAt);
     if (codeUnits && socks.some(({ att }) => att.view === 'projector')) candidates.push((codeStep(t) + 1) * POLICY.ATT_CODE_STEP);
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
-    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t));
+    if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t, notBefore));
     else await this.ctx.storage.deleteAlarm();
   }
 
