@@ -3,7 +3,7 @@ import { getTableConfig } from 'drizzle-orm/sqlite-core';
 import { describe, expect, it } from 'vitest';
 import { allTables } from '../../src/db/schema';
 
-const db = env.DB;
+const db = env.UNICOU_DB;
 const T = 1_790_000_000_000;
 
 async function columns(table: string): Promise<string[]> {

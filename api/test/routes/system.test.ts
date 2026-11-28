@@ -25,7 +25,7 @@ describe('GET /api/v1/health', () => {
 
   it('returns 503 degraded when D1 fails', async () => {
     const brokenDb = { prepare: () => ({ first: () => Promise.reject(new Error('d1 down')) }) } as unknown as D1Database;
-    const res = await get('/health', testEnv({ DB: brokenDb }));
+    const res = await get('/health', testEnv({ UNICOU_DB: brokenDb }));
     expect(res.status).toBe(503);
     expect(await res.json()).toMatchObject({ status: 'degraded', checks: { d1: 'fail', kv: 'ok' } });
   });
@@ -70,7 +70,7 @@ describe('observability', () => {
   it('writes one Analytics Engine point per request with route, method, status class and error code', async () => {
     const points: AnalyticsEngineDataPoint[] = [];
     const env = testEnv({
-      API_METRICS: { writeDataPoint: (p?: AnalyticsEngineDataPoint) => p && points.push(p) },
+      UNICOU_API_METRICS: { writeDataPoint: (p?: AnalyticsEngineDataPoint) => p && points.push(p) },
     });
     await get('/health', env);
     await get('/missing', env);

@@ -131,7 +131,7 @@ describe('flush', () => {
     advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
     await drainAlarms(lc.stub, { max: 2 }); // seal + records turn → step = verify
     // Corrupt D1 between flush and verify: one flushed row reverts to the rev-0 default.
-    await env.DB.prepare(`UPDATE attendance_records SET rev = 0, status = 'absent' WHERE attendance_id = ? AND user_id = ?`)
+    await env.UNICOU_DB.prepare(`UPDATE attendance_records SET rev = 0, status = 'absent' WHERE attendance_id = ? AND user_id = ?`)
       .bind(s.id, lc.students[0]?.id ?? '')
       .run();
     await drainAlarms(lc.stub);
@@ -147,7 +147,7 @@ describe('flush', () => {
     advance(POLICY.LIVE_SUBMIT_GRACE_MS + POLICY.LIVE_FLUSH_JITTER_MS);
     await drainAlarms(lc.stub, { max: 2 });
     // Staff-only D1 edit can't happen yet, but simulate a newer D1 rev: it must not be overwritten by a re-run.
-    await env.DB.prepare(`UPDATE attendance_records SET rev = 5, status = 'late' WHERE attendance_id = ?`).bind(s.id).run();
+    await env.UNICOU_DB.prepare(`UPDATE attendance_records SET rev = 5, status = 'late' WHERE attendance_id = ?`).bind(s.id).run();
     await runInDurableObject(lc.stub, (_i, state) => {
       state.storage.sql.exec(`UPDATE live_units SET flush_step = 'records', flush_cursor = 0 WHERE unit_id = ?`, s.id);
     });

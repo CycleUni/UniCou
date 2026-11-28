@@ -71,7 +71,7 @@ async function targetOf(db: Database, rid: string): Promise<GradeTarget | undefi
 
 /** Course of a response (authorisation lookup for /responses/{rid}). */
 export async function responseCourseId(env: Env, rid: string): Promise<string | null> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ course_id: activities.courseId })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), isNull(activities.deletedAt)))
@@ -150,7 +150,7 @@ export async function gradeResponse(
   actorId: string,
   meta: RequestMeta,
 ) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const target = await targetOf(db, rid);
   if (!target) throw new AppError('common.errNotFound');
   assertGradable(target);
@@ -207,7 +207,7 @@ export async function bulkGrade(
   actorId: string,
   meta: RequestMeta,
 ) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [a] = await db
     .select({
       course_id: activities.courseId,

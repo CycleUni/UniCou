@@ -60,7 +60,7 @@ export async function listMembers(
   // Students order by seat number; staff by join time. `id` (= user id) breaks ties.
   const isStudent = q.role === 'student';
   const key = isStudent ? courseMembers.seatNo : courseMembers.createdAt;
-  const results: MemberRow[] = await createDb(env.DB)
+  const results: MemberRow[] = await createDb(env.UNICOU_DB)
     .select({
       id: courseMembers.userId,
       user_id: courseMembers.userId,
@@ -117,7 +117,7 @@ export async function addMember(
   input: { email: string; display_name?: string | undefined; student_no?: string | undefined },
   meta: RequestMeta,
 ): Promise<{ user_id: string; created_account: boolean; already_member: boolean }> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const email = normaliseEmail(input.email);
   let user = await findUserByEmail(env, email);
   let created = false;
@@ -186,7 +186,7 @@ async function markRemoved(
   meta: RequestMeta,
 ): Promise<void> {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .update(courseMembers)
@@ -241,7 +241,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
     });
 
   // Current course state, fetched once.
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const members: { email: string; student_no: string | null; course_role: string }[] = await db
     .select({ email: users.email, student_no: courseMembers.studentNo, course_role: courseMembers.courseRole })
     .from(courseMembers)
@@ -307,7 +307,7 @@ export async function previewImport(env: Env, cid: string, actorId: string, sour
 }
 
 export async function commitImport(env: Env, importId: string, actorId: string, meta: RequestMeta) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [imp] = await db
     .select({
       course_id: rosterImports.courseId,
@@ -430,7 +430,7 @@ export type ReorderInput = { user_ids: string[] } | { user_id: string; after_use
  * the write keep their relative order after the listed ones, so seats stay unique.
  */
 export async function reorderMembers(env: Env, cid: string, actorId: string, input: ReorderInput, meta: RequestMeta) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const results = await db
     .select({ user_id: courseMembers.userId })
     .from(courseMembers)

@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { issueOneTimeToken } from '../../src/services/accounts/oneTimeTokens';
-import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
+import { API, call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
 import { createUser } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
 
@@ -20,7 +20,9 @@ describe('POST /auth/activate (D-13)', () => {
     const res = await call('POST', '/auth/activate', { body: { token, password: PW, client: 'native' }, browser: false });
     expect(res.status).toBe(200);
     expect(await res.json()).toHaveProperty('access_token');
-    const row = await env.DB.prepare(`SELECT password_hash IS NOT NULL AS has_pw, activated_at, email_verified_at FROM users WHERE id = ?`)
+    const row = await env.UNICOU_DB.prepare(
+      `SELECT password_hash IS NOT NULL AS has_pw, activated_at, email_verified_at FROM users WHERE id = ?`,
+    )
       .bind(u.id)
       .first<Record<string, number>>();
     expect(row?.has_pw).toBe(1);
@@ -77,7 +79,7 @@ describe('POST /auth/activate (D-13)', () => {
   });
 
   it('counts failed attempts per IP (100/h) and then refuses', async () => {
-    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
     const ip = `198.51.100.${Math.floor(Math.random() * 250)}`;
     const bad = { token: 'x'.repeat(43), password: PW, client: 'native' };
     for (let i = 0; i < POLICY.ACTIVATE_FAIL_LIMIT.limit; i++) {
@@ -96,20 +98,21 @@ describe('POST /auth/activation/resend', () => {
     const m = turnstile();
     restore = m.restore;
     const q = fakeEmailQueue();
-    const e = testEnv({ EMAIL_QUEUE: q.queue });
+    const e = testEnv({ UNICOU_EMAIL_QUEUE: q.queue });
     const pending = await createUser({ activated: false });
     const active = await createUser();
     for (const email of [pending.email, active.email, 'nobody@example.edu']) {
       expect((await call('POST', '/auth/activation/resend', { body: { email, turnstile_token: 't' }, env: e })).status).toBe(202);
     }
-    expect(q.sent).toEqual([expect.objectContaining({ template: 'activate', to_user_id: pending.id })]);
+    // Links point at the site the request came in on: no configured URL.
+    expect(q.sent).toEqual([expect.objectContaining({ template: 'activate', to_user_id: pending.id, origin: API })]);
   });
 
   it('is limited to 3 per hour per e-mail', async () => {
     const m = turnstile();
     restore = m.restore;
     const q = fakeEmailQueue();
-    const e = testEnv({ EMAIL_QUEUE: q.queue, RATE_LIMIT_IN_TEST: '1' });
+    const e = testEnv({ UNICOU_EMAIL_QUEUE: q.queue, RATE_LIMIT_IN_TEST: '1' });
     const pending = await createUser({ activated: false });
     for (let i = 0; i < 3; i++)
       expect((await call('POST', '/auth/activation/resend', { body: { email: pending.email, turnstile_token: 't' }, env: e })).status).toBe(

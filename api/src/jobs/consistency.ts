@@ -22,7 +22,7 @@ export interface ConsistencyReport {
 
 export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const r = attendanceRecords;
   const a = activities;

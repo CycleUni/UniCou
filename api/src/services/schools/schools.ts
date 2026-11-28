@@ -33,7 +33,7 @@ const byName = [sql`${schools.name} COLLATE NOCASE`, asc(schools.id)];
 
 /** Public list for the school picker (before sign-in too). */
 export async function listPublicSchools(env: Env): Promise<SchoolJson[]> {
-  return createDb(env.DB)
+  return createDb(env.UNICOU_DB)
     .select({ id: schools.id, name: schools.name })
     .from(schools)
     .orderBy(...byName);
@@ -41,7 +41,7 @@ export async function listPublicSchools(env: Env): Promise<SchoolJson[]> {
 
 /** Admin list with member counts; `onlyId` limits it to one school (school admins). */
 export async function listAdminSchools(env: Env, onlyId?: string): Promise<AdminSchoolJson[]> {
-  const rows = await createDb(env.DB)
+  const rows = await createDb(env.UNICOU_DB)
     .select({
       id: schools.id,
       name: schools.name,
@@ -63,7 +63,7 @@ async function getAdminSchool(env: Env, id: string): Promise<AdminSchoolJson> {
 }
 
 export async function createSchool(env: Env, actorId: string, name: string, meta: RequestMeta): Promise<AdminSchoolJson> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const id = uuidv7();
   const t = now();
   try {
@@ -79,7 +79,7 @@ export async function createSchool(env: Env, actorId: string, name: string, meta
 }
 
 export async function renameSchool(env: Env, actorId: string, id: string, name: string, meta: RequestMeta): Promise<AdminSchoolJson> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   try {
     const [res] = await db.batch([
       db.update(schools).set({ name, updatedAt: now(), updatedBy: actorId }).where(eq(schools.id, id)),
@@ -95,7 +95,7 @@ export async function renameSchool(env: Env, actorId: string, id: string, name: 
 
 /** Only an empty school can go (409 admin.errSchoolInUse); soft-deleted members no longer count and are detached. */
 export async function deleteSchool(env: Env, actorId: string, id: string, meta: RequestMeta): Promise<void> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [before] = await db.select({ name: schools.name }).from(schools).where(eq(schools.id, id)).limit(1);
   if (!before) throw new AppError('common.errNotFound');
   const noLiveMember = () =>
@@ -132,7 +132,7 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
  * `touch`: bump updated_at (self-service); the admin path leaves it to its own optimistic-locked UPDATE.
  */
 export async function setUserSchool(env: Env, userId: string, schoolId: string | null, opts: { touch: boolean }): Promise<void> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [before] = await db
     .select({ school_id: users.schoolId })
     .from(users)

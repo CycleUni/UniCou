@@ -22,7 +22,7 @@ const activeStudents = (courseId: string) =>
 const seatKey = sql`COALESCE(${courseMembers.seatNo}, 1000000000)`;
 
 export async function attendanceSummary(env: Env, courseId: string) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const ar = attendanceRecords;
   const cm = courseMembers;
@@ -64,7 +64,7 @@ export async function attendanceCsv(env: Env, courseId: string): Promise<string>
 
 /** Header + one row per active student (shared by the sync CSV and the export pipeline). */
 export async function attendanceRows(env: Env, courseId: string): Promise<unknown[][]> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const ar = attendanceRecords;
   const cm = courseMembers;

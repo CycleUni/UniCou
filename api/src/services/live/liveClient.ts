@@ -6,7 +6,7 @@ import type { RpcResult } from '../../durable-objects/live/protocol';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 
 export function liveStub(env: Env, courseId: string): DurableObjectStub<CourseLive> {
-  return env.COURSE_LIVE.get(env.COURSE_LIVE.idFromName(liveObjectName(courseId)));
+  return env.UNICOU_COURSE_LIVE.get(env.UNICOU_COURSE_LIVE.idFromName(liveObjectName(courseId)));
 }
 
 export function unwrap<T>(r: RpcResult<T>): T {

@@ -82,7 +82,7 @@ const fileCols = {
 };
 
 export async function getFile(env: Env, id: string): Promise<FileRow | null> {
-  const [f] = await createDb(env.DB).select(fileCols).from(files).where(eq(files.id, id)).limit(1);
+  const [f] = await createDb(env.UNICOU_DB).select(fileCols).from(files).where(eq(files.id, id)).limit(1);
   return f ?? null;
 }
 
@@ -103,7 +103,7 @@ export async function createUpload(
 
   const id = uuidv7();
   const t = now();
-  await createDb(env.DB)
+  await createDb(env.UNICOU_DB)
     .insert(files)
     .values({
       id,
@@ -197,7 +197,7 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
   try {
     [, stored] = await Promise.all([
       pump,
-      env.R2_FILES.put(file.r2_key, readable, {
+      env.UNICOU_R2_FILES.put(file.r2_key, readable, {
         onlyIf: new Headers({ 'If-None-Match': '*' }),
         httpMetadata: { contentType: file.content_type },
       }),
@@ -207,7 +207,7 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
     throw new AppError('common.errValidation', { extra: { fields: { body: 'upload.validation.lengthMismatch' } } });
   }
   if (stored === null) throw new AppError('upload.errAlreadyUploaded'); // replayed PUT (承襲: If-None-Match: *)
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [res] = await db.batch([
     db
       .update(files)
@@ -269,7 +269,7 @@ export async function serveFile(env: Env, fid: string, token: string | undefined
   }
   const file = await getFile(env, fid);
   if (file === null || file.status !== 'committed') throw new AppError('upload.errNotAvailable');
-  const obj = await env.R2_FILES.get(file.r2_key);
+  const obj = await env.UNICOU_R2_FILES.get(file.r2_key);
   if (obj === null) throw new AppError('upload.errNotAvailable');
   const attachment = isAttachmentOnly(file.purpose);
   return new Response(obj.body, {
@@ -287,7 +287,7 @@ export async function serveFile(env: Env, fid: string, token: string | undefined
 // ── cleanup (cron 17 * * * *) ───────────────────────────
 export async function cleanupFiles(env: Env): Promise<{ pending: number; orphaned: number }> {
   const cutoff = now() - POLICY.PENDING_UPLOAD_TTL;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const cols = { id: files.id, r2_key: files.r2Key };
   const [pending, orphaned] = await db.batch([
     db
@@ -299,7 +299,7 @@ export async function cleanupFiles(env: Env): Promise<{ pending: number; orphane
   ]);
   const rows = [...pending, ...orphaned];
   if (rows.length > 0) {
-    await env.R2_FILES.delete(rows.map((r) => r.r2_key));
+    await env.UNICOU_R2_FILES.delete(rows.map((r) => r.r2_key));
     await db.delete(files).where(
       and(
         inList(

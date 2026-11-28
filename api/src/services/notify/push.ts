@@ -1,5 +1,5 @@
 /**
- * PUSH_QUEUE producer and message contract (SDD §14.2, §14.3; C-FBK-01, D-18).
+ * UNICOU_PUSH_QUEUE producer and message contract (SDD §14.2, §14.3; C-FBK-01, D-18).
  *
  * Two message kinds on one queue:
  *  - `fanout` (one per event): the consumer resolves recipients — active students of a course visible to
@@ -92,7 +92,7 @@ export function pushContent(m: DeliverMessage) {
 export async function enqueuePush(env: Env, m: Omit<FanoutMessage, 'v' | 'kind'>): Promise<void> {
   if (!env.FCM_SERVICE_ACCOUNT) return;
   try {
-    await env.PUSH_QUEUE.send({ v: 1, kind: 'fanout', ...m } satisfies FanoutMessage, { contentType: 'json' });
+    await env.UNICOU_PUSH_QUEUE.send({ v: 1, kind: 'fanout', ...m } satisfies FanoutMessage, { contentType: 'json' });
   } catch (e) {
     log('warn', { msg: 'push.enqueue_failed', event: m.event, course_id: m.course_id, err: e instanceof Error ? e.name : 'unknown' });
   }

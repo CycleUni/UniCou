@@ -70,7 +70,7 @@ describe('PUT /courses/{cid}/meetings', () => {
     // A TA may edit too; a new PUT replaces everything.
     const again = await put(cid, th, [{ weekday: 5, period_from: 13, period_to: 13, location: 'Lab' }]);
     expect(again.status).toBe(200);
-    const rows = await env.DB.prepare(`SELECT weekday, period_from, period_to, location FROM course_meetings WHERE course_id = ?`)
+    const rows = await env.UNICOU_DB.prepare(`SELECT weekday, period_from, period_to, location FROM course_meetings WHERE course_id = ?`)
       .bind(cid)
       .all();
     expect(rows.results).toEqual([{ weekday: 5, period_from: 13, period_to: 13, location: 'Lab' }]);
@@ -82,7 +82,9 @@ describe('PUT /courses/{cid}/meetings', () => {
   it('is audited as course.meetings', async () => {
     const { cid, owner, oh } = await setup();
     await put(cid, oh, [{ weekday: 2, period_from: 0, period_to: 0 }]);
-    const a = await env.DB.prepare(`SELECT actor_id, details_json FROM audit_events WHERE course_id = ? AND action = 'course.meetings'`)
+    const a = await env.UNICOU_DB.prepare(
+      `SELECT actor_id, details_json FROM audit_events WHERE course_id = ? AND action = 'course.meetings'`,
+    )
       .bind(cid)
       .first<{ actor_id: string; details_json: string }>();
     expect(a?.actor_id).toBe(owner.id);

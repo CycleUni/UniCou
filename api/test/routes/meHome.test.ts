@@ -130,7 +130,7 @@ describe('GET /me/home', () => {
     const deleted = await createCourse(owner);
     const kept = await createCourse(owner, { title: 'Kept' });
     for (const cid of [hidden, removed, deleted, kept]) await addMember(cid, student, 'student', 1);
-    await env.DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+    await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
       .bind(removed, student.id)
       .run();
     const oh = await bearer(owner);
@@ -138,7 +138,7 @@ describe('GET /me/home', () => {
       expect((await call('POST', `/courses/${cid}/announcements`, { body: { title: `A ${cid}`, body: '' }, headers: oh })).status).toBe(
         201,
       );
-    await env.DB.prepare(`UPDATE courses SET deleted_at = 1 WHERE id = ?`).bind(deleted).run();
+    await env.UNICOU_DB.prepare(`UPDATE courses SET deleted_at = 1 WHERE id = ?`).bind(deleted).run();
 
     const hs = await home(student);
     expect(hs.announcements.map((a) => a.course_id)).toEqual([kept]);
@@ -158,7 +158,7 @@ describe('GET /me/home', () => {
     }
     // Make published_at strictly increasing regardless of the frozen clock.
     for (const [i, id] of ids.entries())
-      await env.DB.prepare(`UPDATE announcements SET published_at = ? WHERE id = ?`)
+      await env.UNICOU_DB.prepare(`UPDATE announcements SET published_at = ? WHERE id = ?`)
         .bind(1000 + i, id)
         .run();
     expect((await call('PUT', `/announcements/${ids[2]}/read`, { headers: await bearer(s) })).status).toBe(204);

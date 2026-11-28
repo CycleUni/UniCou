@@ -45,7 +45,7 @@ describe('read routing', () => {
       expect(r.results).toHaveLength(3); // never partial, whichever side answered
       await drainAlarms(lc.stub, { max: 1 });
     }
-    const status = await env.DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
+    const status = await env.UNICOU_DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
     expect(status?.status).toBe('closed');
   });
 

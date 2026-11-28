@@ -25,7 +25,7 @@ export async function getVersion(env: Env, ns: string): Promise<string> {
   const hit = memo.get(ns);
   const t = now();
   if (hit && hit.until > t) return hit.version;
-  const version = (await env.KV.get(`v:${ns}`)) ?? '0';
+  const version = (await env.UNICOU_KV.get(`v:${ns}`)) ?? '0';
   memo.set(ns, { version, until: t + VERSION_MEMO_MS });
   return version;
 }
@@ -34,7 +34,7 @@ export async function getVersion(env: Env, ns: string): Promise<string> {
 export async function bumpVersion(env: Env, ns: string): Promise<string> {
   const version = uuidv7();
   memo.set(ns, { version, until: now() + VERSION_MEMO_MS });
-  await env.KV.put(`v:${ns}`, version);
+  await env.UNICOU_KV.put(`v:${ns}`, version);
   return version;
 }
 
@@ -42,7 +42,7 @@ export async function cached<T>(env: Env, ns: string, key: string, ttlSeconds: n
   let entryKey: string;
   try {
     entryKey = `c:${ns}:${await getVersion(env, ns)}:${key}`;
-    const hit = await env.KV.get<T>(entryKey, 'json');
+    const hit = await env.UNICOU_KV.get<T>(entryKey, 'json');
     if (hit !== null) return hit;
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'kv cache read failed', ns, err: String(e) }));
@@ -50,7 +50,7 @@ export async function cached<T>(env: Env, ns: string, key: string, ttlSeconds: n
   }
   const value = await compute();
   try {
-    await env.KV.put(entryKey, JSON.stringify(value), { expirationTtl: Math.max(ttlSeconds, KV_MIN_TTL_SECONDS) });
+    await env.UNICOU_KV.put(entryKey, JSON.stringify(value), { expirationTtl: Math.max(ttlSeconds, KV_MIN_TTL_SECONDS) });
   } catch (e) {
     console.warn(JSON.stringify({ level: 'warn', msg: 'kv cache write failed', ns, err: String(e) }));
   }

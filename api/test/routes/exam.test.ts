@@ -73,12 +73,12 @@ async function handIn(student: TestUser, q: { id: string }, answers: unknown[], 
 async function settle(lc: LiveCourse, q: { id: string }) {
   expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
   await drainAlarms(lc.stub);
-  const row = await env.DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
+  const row = await env.UNICOU_DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
   expect(row?.status).toBe('closed');
 }
 
 async function subOf(aid: string, uid: string) {
-  return env.DB.prepare(
+  return env.UNICOU_DB.prepare(
     `SELECT id, status, auto_score, manual_score, total_score, order_seed, started_at, submitted_at FROM submissions WHERE activity_id = ? AND respondent_key = ?`,
   )
     .bind(aid, `u:${uid}`)
@@ -86,13 +86,15 @@ async function subOf(aid: string, uid: string) {
 }
 
 async function responseOf(aid: string, uid: string, item: string) {
-  return env.DB.prepare(`SELECT id, score, graded_by, grade_rev, rev FROM responses WHERE activity_id = ? AND user_id = ? AND item_id = ?`)
+  return env.UNICOU_DB.prepare(
+    `SELECT id, score, graded_by, grade_rev, rev FROM responses WHERE activity_id = ? AND user_id = ? AND item_id = ?`,
+  )
     .bind(aid, uid, item)
     .first<{ id: string; score: number | null; graded_by: string | null; grade_rev: number; rev: number }>();
 }
 
 const statsRev = async (cid: string) =>
-  (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+  (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
 
 describe('creating exams (T-EXAM-01/02/04)', () => {
   it('decimal points, settings, total; never anonymous or group; ready needs points and a key', async () => {
@@ -274,7 +276,7 @@ describe('scoring and settle (T-EXAM-03/04, D-06)', () => {
     for (const s of lc.students)
       // Text answered, not graded yet → submitted with the automatic part only.
       expect(await subOf(q.id, s.id)).toMatchObject({ status: 'submitted', auto_score: 6.5, manual_score: null, total_score: 6.5 });
-    const n = await env.DB.prepare(`SELECT submission_count, response_count FROM activities WHERE id = ?`).bind(q.id).first();
+    const n = await env.UNICOU_DB.prepare(`SELECT submission_count, response_count FROM activities WHERE id = ?`).bind(q.id).first();
     expect(n).toMatchObject({ submission_count: 3, response_count: 9 });
   });
 });
@@ -325,7 +327,7 @@ describe('grading (T-EXAM-05)', () => {
       grade_rev: 2,
       submission: { status: 'submitted', manual_score: null, total_score: 2.5 },
     });
-    const audits = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'exam.grade' AND target_id = ?`)
+    const audits = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'exam.grade' AND target_id = ?`)
       .bind(text1?.id)
       .first<{ n: number }>();
     expect(audits?.n).toBe(2);
@@ -501,11 +503,11 @@ describe('exam statistics and results (T-EXAM-06, S-EXAM-02)', () => {
     ).json<{ id: string; kind: string }>();
     expect(job.kind).toBe('exam_scores');
     expect(await processExport(env, job.id, 1)).toBe('done');
-    const done = await env.DB.prepare(`SELECT row_count, r2_key FROM export_jobs WHERE id = ?`)
+    const done = await env.UNICOU_DB.prepare(`SELECT row_count, r2_key FROM export_jobs WHERE id = ?`)
       .bind(job.id)
       .first<{ row_count: number; r2_key: string }>();
     expect(done?.row_count).toBe(5);
-    const csv = (await (await env.R2_EXPORTS.get(done?.r2_key ?? ''))?.text()) ?? '';
+    const csv = (await (await env.UNICOU_R2_EXPORTS.get(done?.r2_key ?? ''))?.text()) ?? '';
     expect(csv).toContain('總分（滿分 10）');
     expect(csv).toContain('6.5');
     const notExam = await call('POST', `/courses/${lc.cid}/exports`, {

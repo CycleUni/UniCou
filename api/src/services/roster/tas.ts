@@ -57,7 +57,7 @@ function selectTaRows(db: Database) {
 }
 
 export async function listTas(env: Env, cid: string) {
-  const results: TaRow[] = await selectTaRows(createDb(env.DB))
+  const results: TaRow[] = await selectTaRows(createDb(env.UNICOU_DB))
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.courseRole, 'ta'), eq(courseMembers.status, 'active')))
     .orderBy(courseMembers.createdAt, courseMembers.userId);
   return { results: results.map(toTaJson) };
@@ -74,7 +74,7 @@ export async function addTa(
   input: { email: string; display_name?: string | undefined },
   meta: RequestMeta,
 ): Promise<{ ta: ReturnType<typeof toTaJson>; created_account: boolean; already_member: boolean }> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const email = normaliseEmail(input.email);
   let user = await findUserByEmail(env, email);
   let created = false;
@@ -139,7 +139,7 @@ export async function removeTa(env: Env, cid: string, actorId: string, userId: s
   if (existing === null || existing.course_role !== 'ta') throw new AppError('common.errNotFound');
   if (existing.status === 'removed') return; // idempotent
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .update(courseMembers)

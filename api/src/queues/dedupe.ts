@@ -11,7 +11,7 @@ import { now } from '../lib/time';
 export type DedupeOutcome = 'processed' | 'duplicate';
 
 export async function alreadyProcessed(env: Env, key: string): Promise<boolean> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ hit: sql`1` })
     .from(queueDedupe)
     .where(eq(queueDedupe.key, key))
@@ -20,7 +20,7 @@ export async function alreadyProcessed(env: Env, key: string): Promise<boolean> 
 }
 
 export async function markProcessed(env: Env, key: string): Promise<void> {
-  await createDb(env.DB).insert(queueDedupe).values({ key, createdAt: now() }).onConflictDoNothing();
+  await createDb(env.UNICOU_DB).insert(queueDedupe).values({ key, createdAt: now() }).onConflictDoNothing();
 }
 
 /** Run `work` unless `key` was already processed. Errors propagate (the caller retries the message). */

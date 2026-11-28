@@ -9,7 +9,7 @@ import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { answer, createQuestion, drainAlarms, liveCourse, opt, playQuestion } from '../helpers/live';
 
-const quiet = () => testEnv({ EXPORT_QUEUE: fakeEmailQueue().queue });
+const quiet = () => testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue });
 
 async function runJob(id: string) {
   const batch = createMessageBatch('unicou-export', [
@@ -57,7 +57,7 @@ describe('export routes', () => {
     ).json<{ id: string }>();
     expect(await errCode(await call('GET', `/exports/${created.id}/download`, { headers: lc.staffHeaders }))).toBe('export.errNotReady');
     await runJob(created.id);
-    await env.DB.prepare(`UPDATE export_jobs SET expires_at = 1 WHERE id = ?`).bind(created.id).run();
+    await env.UNICOU_DB.prepare(`UPDATE export_jobs SET expires_at = 1 WHERE id = ?`).bind(created.id).run();
     const gone = await call('GET', `/exports/${created.id}/download`, { headers: lc.staffHeaders });
     expect(gone.status).toBe(410);
     const list = await (
@@ -80,7 +80,7 @@ describe('export routes', () => {
 
   it('is limited to EXPORT_LIMIT per hour per user', async () => {
     const lc = await liveCourse(0);
-    const e = testEnv({ EXPORT_QUEUE: fakeEmailQueue().queue, RATE_LIMIT_IN_TEST: '1' });
+    const e = testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue, RATE_LIMIT_IN_TEST: '1' });
     for (let i = 0; i < POLICY.EXPORT_LIMIT.limit; i++)
       expect(
         (await call('POST', `/courses/${lc.cid}/exports`, { body: { kind: 'attendance' }, headers: lc.staffHeaders, env: e })).status,

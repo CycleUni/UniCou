@@ -54,14 +54,14 @@ const defaultFetch: FetchFn = (input, init) => fetchWithTimeout(input, init ?? {
 
 /** Deps from env; null when push is not configured (local / tests without a service account). */
 export function fcmDepsFromEnv(
-  env: { FCM_SERVICE_ACCOUNT?: string | undefined; FCM_PROJECT_ID: string; KV: KVNamespace },
+  env: { FCM_SERVICE_ACCOUNT?: string | undefined; FCM_PROJECT_ID: string; UNICOU_KV: KVNamespace },
   fetch: FetchFn = defaultFetch,
 ): FcmDeps | null {
   const sa = parseServiceAccount(env.FCM_SERVICE_ACCOUNT);
   if (sa === null) return null;
   const projectId = env.FCM_PROJECT_ID || sa.project_id || '';
   if (projectId === '') return null;
-  return { sa, projectId, kv: env.KV, fetch };
+  return { sa, projectId, kv: env.UNICOU_KV, fetch };
 }
 
 // ── OAuth (RS256 service-account JWT → access token) ────

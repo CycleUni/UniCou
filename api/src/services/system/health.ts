@@ -5,5 +5,5 @@ import type { Env } from '../../env';
 
 /** One round trip to D1; rejects when D1 is unreachable. */
 export async function pingD1(env: Env): Promise<void> {
-  await createDb(env.DB).get(sql`SELECT 1`);
+  await createDb(env.UNICOU_DB).get(sql`SELECT 1`);
 }

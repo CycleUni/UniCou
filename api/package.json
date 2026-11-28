@@ -4,6 +4,7 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "predev": "node -e \"const f=require('fs');f.existsSync('.dev.vars')||f.copyFileSync('.dev.vars.example','.dev.vars')\"",
     "dev": "wrangler dev",
     "build:site": "bash ../scripts/build-site.sh local",
     "start": "npm run build:site && npm run dev",

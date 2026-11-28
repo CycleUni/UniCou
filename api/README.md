@@ -4,13 +4,13 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 
 ## 技術架構
 
-| 部分                        | 技術                                                                                                                                                                                      | 目錄             |
-| --------------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
-| 後端（Worker `unicou-api`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Turnstile、Analytics Engine、Cache API；寄信經 Queue 呼叫外部交易信 API（預設 Mailjet） | `api/`（本目錄） |
-| 前端（Static Assets）       | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                            | `app/`           |
+| 部分                    | 技術                                                                                                                                                                                      | 目錄             |
+| ----------------------- | ----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ---------------- |
+| 後端（Worker `unicou`） | Hono on Cloudflare Workers；D1、KV、R2、Durable Objects（即時互動）、Queues、Cron、Rate Limiting、Turnstile、Analytics Engine、Cache API；寄信經 Queue 呼叫外部交易信 API（預設 Mailjet） | `api/`（本目錄） |
+| 前端（Static Assets）   | Flutter，一份程式碼支援手機、平板與桌面 Web（adaptive layout）；Web 版與管理後台（`admin/`）都是同一個 Worker 的 Static Assets                                                            | `app/`           |
 
 - 一個 Worker 服務整個站（同 UniBooks）：App 在 `/`、管理後台在 `/admin/`（Static Assets，不經 Worker），API（REST 與 WebSocket）在任何階段都只在 `/api/v1/...`（`run_worker_first`）。
-- 上線前（W 階段）：整個站在 `unicou-api.<acct>.workers.dev`。
+- 上線前（W 階段）：整個站在 `unicou.<acct>.workers.dev`。
 - 上線後（D 階段）：以 Custom Domain 掛整個網域。兩個階段都同源、CORS 關閉（`APP_ORIGINS=""`），Web 用 HttpOnly Cookie；原生 App 用 Bearer token。
 - 每門課一個 Durable Object，以 hibernation WebSocket 推送題目、統計與點名狀態。作答與簽到在開放期間只存 DO，結束後分批轉存 D1 並驗證筆數；成績統計以 Cache API 版本鍵快取。
 - 安全與最佳化設計承襲 UniBooks 後端，並補上 secureHeaders、Idempotency-Key、cursor 分頁、ESLint 與全面 zod 驗證。
@@ -52,7 +52,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 ```bash
 npm ci
 cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
-npx wrangler d1 migrations apply DB --local
+npx wrangler d1 migrations apply UNICOU_DB --local
 node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
@@ -74,16 +74,15 @@ npm run dev                      # http://localhost:8787/api/v1/health
 
 這些帳號只存在本機 D1，staging／正式環境沒有。若登入失敗，先確認前端連的是這個專案啟動的 API 埠（`8787` 被占用時 `wrangler dev` 會換埠；管理後台看 `admin/.env` 的 `PUBLIC_API_BASE`，App 看 `app/env/local.json`），並確認 `APP_ORIGINS` 含該前端的 origin（管理後台 `http://localhost:4321`）。
 
-| 命令                                                | 用途                                                                              |
-| --------------------------------------------------- | --------------------------------------------------------------------------------- |
-| `npm run check`                                     | lint + typecheck + format:check + test（本機與 CI 同一入口）                      |
-| `npm run error-codes` / `npm run error-codes:check` | 重新產生 `error-codes.json` / 檢查是否過期、`src/` 是否用了未登錄的錯誤碼         |
-| `node scripts/check-wrangler-envs.mjs [--strict]`   | 檢查 `wrangler.jsonc` 的 env 設定（SDD §18.1）；`--strict` 另外檢查是否還有佔位值 |
-| `npm run actionlint`                                | 檢查 `.github/workflows/ci.yml`（需要 Go）                                        |
+| 命令                                                | 用途                                                                                  |
+| --------------------------------------------------- | ------------------------------------------------------------------------------------- |
+| `npm run check`                                     | lint + typecheck + format:check + test（本機與 CI 同一入口）                          |
+| `npm run error-codes` / `npm run error-codes:check` | 重新產生 `error-codes.json` / 檢查是否過期、`src/` 是否用了未登錄的錯誤碼             |
+| `node scripts/check-wrangler-envs.mjs [--strict]`   | 檢查 `wrangler.jsonc`（命名、同源、assets、Custom Domain）；`--strict` 另外檢查佔位值 |
+| `npm run actionlint`                                | 檢查 `.github/workflows/ci.yml`（需要 Go）                                            |
 
 ### 設定與部署
 
-- `wrangler.jsonc` 目前用佔位值：workers.dev 子網域 `acct`、網域 `unicou.example`、D1／KV ID 全為 0。正式部署前要換成真實值（A-08），換完後 `--strict` 才會通過。
-- CI 的部署 job 需要 repo 變數 `DEPLOY_ENABLED=true`、`DEPLOY_PHASE`（`workersdev` | `domain`）、`CLOUDFLARE_ACCOUNT_ID`、`STAGING_API_URL`、`STAGING_APP_URL`、`PRODUCTION_API_URL`，以及 GitHub Environments 的 secret `CLOUDFLARE_API_TOKEN`。
-- Worker secrets 以 `wrangler secret put <NAME> --env <env>` 預先設定（`SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`）。
+- 設定的結構、命名規則、第一次部署與 secrets 見根目錄 [README](../README.md) 的「Cloudflare 設定」。
+- 佔位值：網域 `unicou.example`、`TODO_TURNSTILE_SITE_KEY`。正式部署前要換成真實值（A-08），換完後 `--strict` 才會通過。
 - Queue consumer 的 binding 等對應 handler 實作時（M1-B09 起）才加入 `wrangler.jsonc`。

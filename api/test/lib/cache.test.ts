@@ -35,7 +35,7 @@ describe('KV versioned read-through cache (SDD §12.1)', () => {
     const env = testEnv();
     const n = ns();
     expect(await getVersion(env, n)).toBe('0');
-    await env.KV.put(`v:${n}`, 'other-isolate'); // simulate a bump elsewhere
+    await env.UNICOU_KV.put(`v:${n}`, 'other-isolate'); // simulate a bump elsewhere
     expect(await getVersion(env, n)).toBe('0');
     t += VERSION_MEMO_MS + 1;
     expect(await getVersion(env, n)).toBe('other-isolate');
@@ -46,7 +46,7 @@ describe('KV versioned read-through cache (SDD §12.1)', () => {
       get: () => Promise.reject(new Error('kv down')),
       put: () => Promise.reject(new Error('kv down')),
     } as unknown as KVNamespace;
-    const env = testEnv({ KV: broken });
+    const env = testEnv({ UNICOU_KV: broken });
     expect(await cached(env, ns(), 'k', 60, () => Promise.resolve('fresh'))).toBe('fresh');
   });
 

@@ -40,7 +40,7 @@ export async function examStats(env: Env, id: string) {
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   if (r.status !== 'closed') throw new AppError('live.errNotClosed');
 
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [subs, resps, roster] = await db.batch([
     db
       .select({

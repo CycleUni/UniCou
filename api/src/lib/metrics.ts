@@ -17,7 +17,7 @@ export function statusClass(status: number): string {
 /** blobs = [route, method, status_class, error_code]; doubles = [ms, d1_queries]; index = route. */
 export function writeApiMetric(env: Env, m: ApiMetric): void {
   try {
-    env.API_METRICS.writeDataPoint({
+    env.UNICOU_API_METRICS.writeDataPoint({
       blobs: [m.route, m.method, statusClass(m.status), m.errorCode],
       doubles: [m.ms, m.d1Queries],
       indexes: [m.route.slice(0, 96)],

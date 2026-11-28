@@ -21,7 +21,6 @@ const configured = (): Env =>
     EMAIL_API_SECRET: 'secret',
     EMAIL_PROVIDER: 'mailjet',
     EMAIL_SANDBOX: '0',
-    APP_URL: 'https://app.example/app',
   });
 
 async function deliver(e: Env, body: Record<string, unknown>, id = crypto.randomUUID()) {
@@ -34,10 +33,11 @@ const msg = (template: string, userId: string, key = `mail:${template}:${userId}
   dedupe_key: key,
   template,
   to_user_id: userId,
+  origin: 'https://app.example',
   params: {},
 });
 
-describe('EMAIL_QUEUE consumer (SDD §14.1)', () => {
+describe('UNICOU_EMAIL_QUEUE consumer (SDD §14.1)', () => {
   it('sends an activation link minted at send time, then records the dedupe key', async () => {
     const sent: { body: { Messages: { To: { Email: string }[]; TextPart: string }[]; SandboxMode: boolean }; auth: string }[] = [];
     const m = mockOutbound({
@@ -57,7 +57,7 @@ describe('EMAIL_QUEUE consumer (SDD §14.1)', () => {
     expect(sent[0]?.body.Messages[0]?.To[0]?.Email).toBe(u.email);
     const text = sent[0]?.body.Messages[0]?.TextPart ?? '';
     const token = /#token=([A-Za-z0-9_-]+)/.exec(text)?.[1] ?? '';
-    expect(text).toContain('https://app.example/app/activate#token=');
+    expect(text).toContain('https://app.example/activate#token=');
     expect(await consumeOneTimeToken(env, token, 'activate')).toBe(u.id); // the mailed link works
     expect(await alreadyProcessed(env, message.dedupe_key)).toBe(true);
 
@@ -85,7 +85,7 @@ describe('EMAIL_QUEUE consumer (SDD §14.1)', () => {
       expect(await alreadyProcessed(env, message.dedupe_key)).toBe(false);
     } else {
       expect(result.explicitAcks).toHaveLength(1);
-      const a = await env.DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'mail.rejected' AND target_id = ?`)
+      const a = await env.UNICOU_DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'mail.rejected' AND target_id = ?`)
         .bind(u.id)
         .first<{ details_json: string }>();
       expect(JSON.parse(a?.details_json ?? '{}')).toEqual({ template: 'activate', status });

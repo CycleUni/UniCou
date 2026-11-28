@@ -22,7 +22,7 @@ function forgot(email: string, opts: { limits?: boolean } = {}) {
     res: call('POST', '/auth/password/forgot', {
       body: { email, turnstile_token: 't' },
       browser: false,
-      env: testEnv({ EMAIL_QUEUE: queue.queue, ...(opts.limits ? { RATE_LIMIT_IN_TEST: '1' } : {}) }),
+      env: testEnv({ UNICOU_EMAIL_QUEUE: queue.queue, ...(opts.limits ? { RATE_LIMIT_IN_TEST: '1' } : {}) }),
     }),
   };
 }
@@ -73,7 +73,7 @@ describe('POST /auth/password/reset', () => {
     restore = turnstile().restore;
     const old = await hashPassword('old password 123');
     const u = await createUser({ passwordHash: old.hash });
-    await env.DB.prepare(`UPDATE users SET password_params = ? WHERE id = ?`).bind(old.params, u.id).run();
+    await env.UNICOU_DB.prepare(`UPDATE users SET password_params = ? WHERE id = ?`).bind(old.params, u.id).run();
     const headers = await bearer(u);
     expect((await call('GET', '/me', { headers })).status).toBe(200);
 
@@ -93,7 +93,9 @@ describe('POST /auth/password/reset', () => {
     // single use
     const again = await call('POST', '/auth/password/reset', { body: { token, password: PW }, browser: false });
     expect(await errCode(again)).toBe('auth.errInvalidToken');
-    const audit = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE action = 'auth.password_reset' AND target_id = ?`)
+    const audit = await env.UNICOU_DB.prepare(
+      `SELECT COUNT(*) AS n FROM audit_events WHERE action = 'auth.password_reset' AND target_id = ?`,
+    )
       .bind(u.id)
       .first<{ n: number }>();
     expect(audit?.n).toBe(1);

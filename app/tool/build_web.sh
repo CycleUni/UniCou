@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Builds the Flutter Web bundle into build/site for the App Worker (SDD §16.1).
 #   tool/build_web.sh --mode root  --env staging                      # assets at /,      <base href="/">
-#   tool/build_web.sh --mode route --prefix /app --env staging-domain # assets at /app/,  <base href="/app/">, index.html also at /
+#   tool/build_web.sh --mode route --prefix /app --env staging        # assets at /app/,  <base href="/app/">, index.html also at /
 set -euo pipefail
 
 MODE=root
@@ -23,7 +23,11 @@ PREFIX="${PREFIX%/}"
 BASE="/"
 [[ "$MODE" == route ]] && BASE="$PREFIX/"
 
-flutter build web --release --wasm --no-web-resources-cdn --base-href "$BASE" --dart-define-from-file="env/$ENV.json"
+# The Web build is always same-origin (API_BASE=""): one Worker serves it on several hosts (workers.dev and the
+# Custom Domain), so a pinned API URL would break on the others. env/<env>.json's API_BASE is for native builds.
+mkdir -p build
+jq '.API_BASE = ""' "env/$ENV.json" > build/web-defines.json
+flutter build web --release --wasm --no-web-resources-cdn --base-href "$BASE" --dart-define-from-file=build/web-defines.json
 
 rm -rf build/site
 if [[ "$MODE" == root ]]; then
@@ -38,5 +42,5 @@ else
   cp "build/site$PREFIX/index.html" build/site/index.html
 fi
 
-dart run tool/gen_headers.dart --env "$ENV" --out build/site/_headers
+dart run tool/gen_headers.dart --out build/site/_headers
 echo "built $MODE mode (base $BASE) for $ENV into build/site"

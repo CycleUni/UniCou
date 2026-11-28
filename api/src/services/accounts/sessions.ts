@@ -108,7 +108,7 @@ export async function issueSession(
   const exp = Math.min(iat + POLICY.REFRESH_TTL / 1000, familyCapSeconds(clientKind, iat));
   const row = { jti: uuidv7(), user_id: userId, issued_at: iat * 1000, expires_at: exp * 1000 };
   await d1(() =>
-    createDb(env.DB)
+    createDb(env.UNICOU_DB)
       .insert(refreshTokens)
       .values({
         jti: row.jti,
@@ -134,7 +134,7 @@ export function revokeFamilyUpdate(db: Database, familyId: string) {
 }
 
 export async function revokeFamily(env: Env, familyId: string): Promise<void> {
-  await d1(() => revokeFamilyUpdate(createDb(env.DB), familyId));
+  await d1(() => revokeFamilyUpdate(createDb(env.UNICOU_DB), familyId));
 }
 
 /** Bump token_version and revoke every live refresh row (spread into db.batch). */
@@ -153,7 +153,7 @@ export function revokeAllForUser(db: Database, userId: string) {
 
 export async function familyClientKind(env: Env, familyId: string): Promise<ClientKind | null> {
   const [row] = await d1(() =>
-    createDb(env.DB)
+    createDb(env.UNICOU_DB)
       .select({ client_kind: refreshTokens.clientKind })
       .from(refreshTokens)
       .where(eq(refreshTokens.familyId, familyId))
@@ -198,7 +198,7 @@ export async function rotateRefresh(env: Env, input: RefreshInput, depth = 0): P
     if (e instanceof JwtError) throw e.reason === 'expired' ? new AppError('auth.errSessionExpired') : revoked();
     throw e;
   }
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const row = await refreshRow(db, claims.jti);
   if (row === null || row.user_id !== claims.sub || row.family_id !== claims.fam) throw revoked();
   if (row.revoked_at !== null) throw revoked();

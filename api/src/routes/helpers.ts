@@ -2,7 +2,7 @@
 import type { Context } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
-import { getOriginConfig } from '../lib/origins';
+import { getOriginConfig, isAllowedOrigin } from '../lib/origins';
 import { setWebSession } from '../lib/session';
 import type { RequestMeta } from '../services/admin/audit';
 import type { ClientKind, IssuedSession } from '../services/accounts/sessions';
@@ -14,11 +14,10 @@ export function requestMeta(c: Context<AppEnv>): RequestMeta {
   return { ...(ip !== undefined ? { ip } : {}), ...(ua !== undefined ? { ua } : {}) };
 }
 
-/** Origin header ∈ API_ORIGIN ∪ APP_ORIGINS. */
+/** Origin header ∈ {the Worker's own origin} ∪ APP_ORIGINS. */
 export function originAllowed(c: Context<AppEnv>): boolean {
   const cfg = getOriginConfig(c.env);
-  const origin = c.req.header('Origin');
-  return !(cfg instanceof Error) && origin !== undefined && cfg.allowed.has(origin);
+  return !(cfg instanceof Error) && isAllowedOrigin(c.req.header('Origin'), c.req.raw, cfg);
 }
 
 /**

@@ -34,16 +34,23 @@ async function socketFor(lc: LiveCourse, user: { id: string }): Promise<TestSock
 }
 
 async function removeMember(cid: string, uid: string): Promise<void> {
-  await env.DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = ?3 WHERE course_id = ?1 AND user_id = ?2`)
+  await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = ?3 WHERE course_id = ?1 AND user_id = ?2`)
     .bind(cid, uid, Date.now())
     .run();
 }
 
 async function addGroup(cid: string, name: string, userIds: string[]): Promise<string> {
   const gid = uuidv7();
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, ?, 0, ?)`).bind(gid, cid, name, Date.now()),
-    ...userIds.map((u) => env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, u, cid)),
+  await env.UNICOU_DB.batch([
+    env.UNICOU_DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, ?, 0, ?)`).bind(
+      gid,
+      cid,
+      name,
+      Date.now(),
+    ),
+    ...userIds.map((u) =>
+      env.UNICOU_DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, u, cid),
+    ),
   ]);
   return gid;
 }
@@ -126,7 +133,9 @@ describe('POST /courses/{cid}/draws', () => {
   it('writes an audit row and nothing else to D1', async () => {
     const lc = await liveCourse(2);
     const body = await (await draw(lc, { scope: 'all', count: 2 })).json<DrawResult>();
-    const row = await env.DB.prepare(`SELECT actor_id, course_id, action, target_type, details_json FROM audit_events WHERE target_id = ?`)
+    const row = await env.UNICOU_DB.prepare(
+      `SELECT actor_id, course_id, action, target_type, details_json FROM audit_events WHERE target_id = ?`,
+    )
       .bind(body.draw_id)
       .first<{ actor_id: string; course_id: string; action: string; target_type: string; details_json: string }>();
     expect(row).toMatchObject({ actor_id: lc.teacher.id, course_id: lc.cid, action: 'draw.create', target_type: 'draw' });
@@ -184,14 +193,14 @@ describe('POST /courses/{cid}/draws', () => {
 
     expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
     await drainAlarms(lc.stub);
-    const settled = await env.DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
+    const settled = await env.UNICOU_DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
     expect(settled?.status).toBe('closed');
     const d1 = await (await draw(lc, { scope: 'answered', activity_id: q.id, count: 10 })).json<DrawResult>();
     expect(d1.users.map((u) => u.user_id).sort()).toEqual([s0.id, s1.id].sort());
     expect(d1.users.map((u) => u.user_id)).not.toContain(s2.id);
 
     // a new run (T-LIVE-13 reset bumps run_no) has no respondents yet
-    await env.DB.prepare(`UPDATE activities SET run_no = run_no + 1 WHERE id = ?`).bind(q.id).run();
+    await env.UNICOU_DB.prepare(`UPDATE activities SET run_no = run_no + 1 WHERE id = ?`).bind(q.id).run();
     const empty = await draw(lc, { scope: 'answered', activity_id: q.id, count: 1 });
     expect(empty.status).toBe(409);
     expect(await errCode(empty)).toBe('draw.errEmptyPool');

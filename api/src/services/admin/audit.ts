@@ -35,7 +35,7 @@ export function auditInsert(db: Database, e: AuditEntry) {
 }
 
 export async function audit(env: Env, e: AuditEntry): Promise<void> {
-  await auditInsert(createDb(env.DB), e);
+  await auditInsert(createDb(env.UNICOU_DB), e);
 }
 
 /** Request metadata for audit rows. */

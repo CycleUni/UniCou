@@ -163,7 +163,7 @@ describe('image answers (T-QST-08, S-LIVE-07)', () => {
 
     await drainAlarms(lc.stub);
     expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', response_count: 1 });
-    const row = await env.DB.prepare(`SELECT answer_json, is_correct FROM responses WHERE activity_id = ?`)
+    const row = await env.UNICOU_DB.prepare(`SELECT answer_json, is_correct FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .first<{ answer_json: string; is_correct: number | null }>();
     expect(row).toEqual({ answer_json: JSON.stringify({ file_id: mine, note: 'my sketch' }), is_correct: null });

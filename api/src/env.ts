@@ -8,41 +8,39 @@ import type { Guest } from './services/public/public';
 
 export interface Env {
   // Storage
-  DB: D1Database;
-  KV: KVNamespace;
-  R2_FILES: R2Bucket;
-  R2_EXPORTS: R2Bucket;
+  UNICOU_DB: D1Database;
+  UNICOU_KV: KVNamespace;
+  UNICOU_R2_FILES: R2Bucket;
+  UNICOU_R2_EXPORTS: R2Bucket;
 
   // Durable Objects
-  COURSE_LIVE: DurableObjectNamespace<CourseLive>;
-  RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
-  JOB_LOCK: DurableObjectNamespace<JobLock>;
+  UNICOU_COURSE_LIVE: DurableObjectNamespace<CourseLive>;
+  UNICOU_RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
+  UNICOU_JOB_LOCK: DurableObjectNamespace<JobLock>;
 
   // Queues (producers)
-  EMAIL_QUEUE: Queue;
-  PUSH_QUEUE: Queue;
-  EXPORT_QUEUE: Queue;
+  UNICOU_EMAIL_QUEUE: Queue;
+  UNICOU_PUSH_QUEUE: Queue;
+  UNICOU_EXPORT_QUEUE: Queue;
 
   // Rate Limiting bindings
-  API_READ_LIMIT: RateLimit;
-  API_WRITE_LIMIT: RateLimit;
-  CACHE_BYPASS_LIMIT: RateLimit;
-  LIMIT_10_PER_MIN: RateLimit;
-  LIMIT_30_PER_MIN: RateLimit;
-  LIMIT_60_PER_MIN: RateLimit;
-  LIMIT_120_PER_MIN: RateLimit;
+  UNICOU_API_READ_LIMIT: RateLimit;
+  UNICOU_API_WRITE_LIMIT: RateLimit;
+  UNICOU_CACHE_BYPASS_LIMIT: RateLimit;
+  UNICOU_LIMIT_10_PER_MIN: RateLimit;
+  UNICOU_LIMIT_30_PER_MIN: RateLimit;
+  UNICOU_LIMIT_60_PER_MIN: RateLimit;
+  UNICOU_LIMIT_120_PER_MIN: RateLimit;
 
   // Analytics Engine
-  API_METRICS: AnalyticsEngineDataset;
-  LIVE_METRICS: AnalyticsEngineDataset;
+  UNICOU_API_METRICS: AnalyticsEngineDataset;
+  UNICOU_LIVE_METRICS: AnalyticsEngineDataset;
 
   // Deployment version (id/tag) for /health and Sentry release
-  CF_VERSION_METADATA: WorkerVersionMetadata;
+  UNICOU_VERSION_METADATA: WorkerVersionMetadata;
 
   // Vars
   ENVIRONMENT: 'development' | 'test' | 'staging' | 'production';
-  API_ORIGIN: string;
-  APP_URL: string;
   APP_ORIGINS: string;
   WEB_AUTH_MODE: 'cookie' | 'bearer';
   SMOKE_ENABLED: string;

@@ -17,16 +17,18 @@ describe('re-open a closed activity', () => {
     expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', response_count: 2 });
 
     // Staff graded both in D1 meanwhile (manual grading arrives in v1.1; simulate it).
-    await env.DB.prepare(`UPDATE responses SET score = 1, graded_by = ?, graded_at = 1 WHERE activity_id = ?`)
+    await env.UNICOU_DB.prepare(`UPDATE responses SET score = 1, graded_by = ?, graded_at = 1 WHERE activity_id = ?`)
       .bind(lc.teacher.id, q.id)
       .run();
     const statsBefore =
-      (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+      (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ??
+      0;
 
     await playQuestion(lc, q); // closed → open (same run_no)
     expect(await d1Activity(q.id)).toMatchObject({ status: 'open', run_no: 1, response_count: null, flushed_at: null });
     const statsAfterOpen =
-      (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+      (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ??
+      0;
     expect(statsAfterOpen).toBe(statsBefore + 1);
 
     // the DO knows the earlier answers: B is "already answered" → revise allowed → rev 2
@@ -37,7 +39,7 @@ describe('re-open a closed activity', () => {
 
     const rows = new Map(
       (
-        await env.DB.prepare(`SELECT user_id, rev, score, graded_by FROM responses WHERE activity_id = ?`)
+        await env.UNICOU_DB.prepare(`SELECT user_id, rev, score, graded_by FROM responses WHERE activity_id = ?`)
           .bind(q.id)
           .all<{ user_id: string; rev: number; score: number | null; graded_by: string | null }>()
       ).results.map((r) => [r.user_id, r]),

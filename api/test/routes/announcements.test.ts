@@ -20,7 +20,7 @@ async function file(cid: string, owner: string, opts: { purpose?: string; status
   const status = opts.status ?? 'committed';
   const purpose = opts.purpose ?? 'announcement';
   const course = opts.course ?? cid;
-  await env.DB.prepare(
+  await env.UNICOU_DB.prepare(
     `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, original_name, status, created_at, committed_at)
      VALUES (?, ?, ?, ?, ?, 'application/pdf', 42, 'notes.pdf', ?, ?, ?)`,
   )
@@ -30,7 +30,7 @@ async function file(cid: string, owner: string, opts: { purpose?: string; status
 }
 
 const fileStatus = async (id: string) =>
-  (await env.DB.prepare(`SELECT status FROM files WHERE id = ?`).bind(id).first<{ status: string }>())?.status;
+  (await env.UNICOU_DB.prepare(`SELECT status FROM files WHERE id = ?`).bind(id).first<{ status: string }>())?.status;
 
 interface Ann {
   id: string;
@@ -179,7 +179,7 @@ describe('push trigger (C-FBK-01, D-18)', () => {
       },
       sendBatch: () => Promise.resolve(),
     } as unknown as Queue;
-    return { sent, env: testEnv({ PUSH_QUEUE: queue, FCM_SERVICE_ACCOUNT: '{"client_email":"x","private_key":"y"}' }) };
+    return { sent, env: testEnv({ UNICOU_PUSH_QUEUE: queue, FCM_SERVICE_ACCOUNT: '{"client_email":"x","private_key":"y"}' }) };
   }
 
   it('posting enqueues one fanout message (ids only)', async () => {
@@ -212,7 +212,7 @@ describe('push trigger (C-FBK-01, D-18)', () => {
 describe('device tokens (PUT/DELETE /me/push-tokens/{token})', () => {
   const tok = () => `fcm_${crypto.randomUUID()}:APA91b-${crypto.randomUUID()}`;
   const owner = async (token: string) =>
-    (await env.DB.prepare(`SELECT user_id, platform, app_version FROM device_tokens WHERE token = ?`).bind(token).first()) ?? null;
+    (await env.UNICOU_DB.prepare(`SELECT user_id, platform, app_version FROM device_tokens WHERE token = ?`).bind(token).first()) ?? null;
 
   it('registers, moves between accounts, and unregisters idempotently', async () => {
     const u1 = await createUser();
@@ -242,7 +242,7 @@ describe('device tokens (PUT/DELETE /me/push-tokens/{token})', () => {
     expect((await call('PUT', `/me/push-tokens/${tok()}`, { headers: h, body: { platform: 'web' } })).status).toBe(400);
     expect((await call('PUT', `/me/push-tokens/${tok()}`, { body: { platform: 'ios' } })).status).toBe(401);
     for (let i = 0; i < 12; i++) await call('PUT', `/me/push-tokens/${tok()}`, { headers: h, body: { platform: 'ios' } });
-    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM device_tokens WHERE user_id = ?`).bind(u.id).first<{ n: number }>();
+    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM device_tokens WHERE user_id = ?`).bind(u.id).first<{ n: number }>();
     expect(n?.n).toBe(10);
   });
 });

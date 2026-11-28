@@ -56,8 +56,8 @@
 | live 單位 | DO 內持有資料的開放中物件：一個 activity（含 run_no）或一張點名單。 |
 | 結算（settle） | live 單位從結束觸發到資料完整轉存 D1 的過程：`closing → flushing → closed`（見 10.3、11.1）。 |
 | 轉存（flush） | 結算中由 DO 把 SQLite storage 內的作答／簽到分批 upsert 到 D1。開放期間不轉存。 |
-| API Worker | `unicou-api`：Hono 後端，只服務 `/api/*`。 |
-| Static Assets | 同一個 Worker `unicou-api` 直接提供的靜態檔：Flutter Web（`/`）與管理後台（`/admin/`），不經 Worker 程式（4.2）。 |
+| Worker | `unicou`：Hono 後端（`/api/*`）＋整站 Static Assets。 |
+| Static Assets | 同一個 Worker `unicou` 直接提供的靜態檔：Flutter Web（`/`）與管理後台（`/admin/`），不經 Worker 程式（4.2）。 |
 | W 階段／D 階段 | W：上線前，整站在 `<name>.<acct>.workers.dev`；D：上線後，以 Custom Domain 掛在正式網域（A-08）。 |
 | live ticket | 換取 WebSocket 連線用的短效 JWT（`token_type=ws`）。 |
 | 動態點名碼 | 以時間窗 HMAC 產生、投影顯示的 6 位數字碼（A-04，技術需求）。 |
@@ -82,7 +82,7 @@ flowchart LR
     subgraph AppW[Static Assets（同一個 Worker，不跑程式）]
       SA[Flutter Web /、管理後台 /admin/<br/>_headers CSP、SPA fallback]
     end
-    subgraph Worker[Worker unicou-api：Hono（run_worker_first /api/*）]
+    subgraph Worker[Worker unicou：Hono（run_worker_first /api/*）]
       API[REST /api/v1/*]
       WSG[WS 閘道 /api/v1/courses/*/live/ws]
       QC[Queue consumers]
@@ -140,13 +140,13 @@ flowchart LR
 
 ### 4.1 環境與部署階段（A-05、A-08）
 
-一個 Worker `unicou-api`（設定在 `api/wrangler.jsonc`）服務整個站：`/api/*` 由 Hono 處理（`run_worker_first`），其餘路徑是 Static Assets——Flutter App 在根目錄（A-21）、管理後台在 `/admin/`（docs/04-admin.md）。Static Assets 由 `scripts/build-site.sh` 建置到 `build/site`，不經 Worker、不計 Worker 請求費。
+一個 Worker `unicou`（設定在 `api/wrangler.jsonc`）服務整個站：`/api/*` 由 Hono 處理（`run_worker_first`），其餘路徑是 Static Assets——Flutter App 在根目錄（A-21）、管理後台在 `/admin/`（docs/04-admin.md）。Static Assets 由 `scripts/build-site.sh` 建置到 `build/site`，不經 Worker、不計 Worker 請求費。
 
 | 環境 | W 階段（上線前，`*.workers.dev`） | D 階段（上線後，正式網域，A-08） | D1／R2／KV |
 |---|---|---|---|
 | local | `npm start`：整站 `http://localhost:8787`（`/`、`/admin/`、`/api/*`）。熱重載開發另有 App `http://localhost:8080`、Admin `http://localhost:4321`（跨 origin，以本機 `APP_ORIGINS` 開 CORS） | — | Miniflare 本機模擬 |
-| staging | `https://unicou-api-staging.<acct>.workers.dev`（整站） | `https://staging.<domain>`（Custom Domain，整站） | 獨立一套（名稱加 `-staging`） |
-| production | `https://unicou-api.<acct>.workers.dev`（整站） | `https://<domain>`（Custom Domain，整站） | 正式 |
+| staging | `https://unicou-staging.<acct>.workers.dev`（整站） | `https://staging.<domain>`（Custom Domain，整站） | 獨立一套（名稱加 `-staging`） |
+| production | `https://unicou.<acct>.workers.dev`（整站） | `https://<domain>`（Custom Domain，整站） | 正式 |
 
 - **W 階段**：整站在 workers.dev 主機，同源；`APP_ORIGINS` 為空，CORS 完全關閉。
 - **D 階段**：Worker 以 Custom Domain（`{ "pattern": "<domain>", "custom_domain": true }`）掛整個主機，Cloudflare 自動建立 DNS 與憑證。同源，`APP_ORIGINS` 為空。若日後要讓其他 Worker 接手某個子路徑（如 UniBooks 的 `/about`），在同一主機加 Workers Route 即可：Custom Domain 上的 Worker 被視為 origin，route 上的 Worker 會先執行。
@@ -155,29 +155,31 @@ flowchart LR
 
 ### 4.2 Binding 清單
 
-**API Worker `unicou-api`**（`UniCou/wrangler.jsonc`，無 Static Assets）
+**Worker `unicou`**（`api/wrangler.jsonc`；staging 為 `unicou-staging`，資源名稱加 `-staging`）。Binding 一律 `UNICOU_*`、資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同帳號的 UniBooks 區隔；D1／KV 不寫 ID，首次部署依名稱自動建立。
 
 | 類別 | Binding 名稱 | 資源名稱（production） | 用途 |
 |---|---|---|---|
-| D1 | `DB` | `unicou` | 主資料庫，migrations 於 `src/db/migrations` |
-| KV | `KV` | `unicou-cache` | 課程版本化讀穿快取（`course:`、`user-courses:`）、FCM OAuth token 快取（成績統計見 Cache API，12.2） |
-| R2 | `R2_FILES` | `unicou-files` | 題目附圖、作答圖片、公告附件、作業檔（全部私有，不開公開網域） |
-| R2 | `R2_EXPORTS` | `unicou-exports` | 匯出檔，lifecycle 規則到期刪除 |
-| Durable Objects | `COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
-| Durable Objects | `RATE_LIMITER` | class `RateLimiter` | 固定窗計數（小時／日級、登入類） |
-| Durable Objects | `JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，含 live sweeper）、匯入名單 mutex |
-| Queues（producer） | `EMAIL_QUEUE` | `unicou-email`（DLQ `unicou-email-dlq`） | 啟用信、重設密碼信，consumer 呼叫外部交易信 API（A-06） |
-| Queues（producer） | `PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
-| Queues（producer） | `EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
-| Rate Limiting | `API_READ_LIMIT` | namespace 2001 | 全域讀取，per IP |
-| Rate Limiting | `API_WRITE_LIMIT` | namespace 2002 | 全域寫入，per IP |
-| Rate Limiting | `CACHE_BYPASS_LIMIT` | namespace 2003 | `?v=` 繞快取 |
-| Rate Limiting | `LIMIT_10_PER_MIN` | namespace 2004 | 路由層共用 |
-| Rate Limiting | `LIMIT_30_PER_MIN` | namespace 2005 | 路由層共用 |
-| Rate Limiting | `LIMIT_60_PER_MIN` | namespace 2006 | 路由層共用 |
-| Rate Limiting | `LIMIT_120_PER_MIN` | namespace 2007 | 路由層共用 |
-| Analytics Engine | `API_METRICS` | dataset `unicou_api` | 每請求延遲、狀態碼、路由 |
-| Analytics Engine | `LIVE_METRICS` | dataset `unicou_live` | 連線數、作答吞吐、結算與轉存延遲 |
+| D1 | `UNICOU_DB` | `unicou` | 主資料庫，migrations 於 `src/db/migrations` |
+| KV | `UNICOU_KV` | 自動建立 | 課程版本化讀穿快取（`course:`、`user-courses:`）、FCM OAuth token 快取（成績統計見 Cache API，12.2） |
+| R2 | `UNICOU_R2_FILES` | `unicou-files` | 題目附圖、作答圖片、公告附件、作業檔（全部私有，不開公開網域） |
+| R2 | `UNICOU_R2_EXPORTS` | `unicou-exports` | 匯出檔，lifecycle 規則到期刪除 |
+| Durable Objects | `UNICOU_COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
+| Durable Objects | `UNICOU_RATE_LIMITER` | class `RateLimiter` | 固定窗計數（小時／日級、登入類） |
+| Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，含 live sweeper）、匯入名單 mutex |
+| Queues（producer） | `UNICOU_EMAIL_QUEUE` | `unicou-email`（DLQ `unicou-email-dlq`） | 啟用信、重設密碼信，consumer 呼叫外部交易信 API（A-06） |
+| Queues（producer） | `UNICOU_PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
+| Queues（producer） | `UNICOU_EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
+| Rate Limiting | `UNICOU_API_READ_LIMIT` | namespace 2001 | 全域讀取，per IP |
+| Rate Limiting | `UNICOU_API_WRITE_LIMIT` | namespace 2002 | 全域寫入，per IP |
+| Rate Limiting | `UNICOU_CACHE_BYPASS_LIMIT` | namespace 2003 | `?v=` 繞快取 |
+| Rate Limiting | `UNICOU_LIMIT_10_PER_MIN` | namespace 2004 | 路由層共用 |
+| Rate Limiting | `UNICOU_LIMIT_30_PER_MIN` | namespace 2005 | 路由層共用 |
+| Rate Limiting | `UNICOU_LIMIT_60_PER_MIN` | namespace 2006 | 路由層共用 |
+| Rate Limiting | `UNICOU_LIMIT_120_PER_MIN` | namespace 2007 | 路由層共用 |
+| Analytics Engine | `UNICOU_API_METRICS` | dataset `unicou_api` | 每請求延遲、狀態碼、路由 |
+| Analytics Engine | `UNICOU_LIVE_METRICS` | dataset `unicou_live` | 連線數、作答吞吐、結算與轉存延遲 |
+| Static Assets | `UNICOU_ASSETS` | `../build/site` | Flutter Web（`/`）與管理後台（`/admin/`），`run_worker_first: ["/api/*"]` |
+| Version metadata | `UNICOU_VERSION_METADATA` | — | `/health` 與 Sentry release 的版本 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
 | Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe` |
@@ -195,6 +197,41 @@ flowchart LR
 | Static Assets | `assets.directory: "../build/site"`、`binding: "ASSETS"`、`not_found_handling: "single-page-application"`、`html_handling: "auto-trailing-slash"`、`run_worker_first: ["/api/*"]` | `/` 為 Flutter Web、`/admin/` 為管理後台；`_headers` 由 `scripts/build-site.sh` 合併（App 的 `/*` 規則；`/admin/*` 先移除再設定 Admin 自己的 CSP） |
 | Routes | W 階段：`workers_dev: true`；D 階段：Custom Domain `<domain>` | 見 4.1 |
 
+### 4.3 Vars 與 Secrets
+
+`wrangler.jsonc` 最上層的 vars 是 production 值，`env.staging` 另列；本機 `wrangler dev` 以 `.dev.vars` 覆寫（`.dev.vars.example`，不進版控）。**沒有任何網址設定**：App、管理後台與 API 同一個 origin，Worker 從請求本身取得 origin（Origin 檢查、WS upgrade、信件連結）；網域只出現在 Custom Domain 的 route。
+
+| 名稱 | 類型 | 說明 |
+|---|---|---|
+| `ENVIRONMENT` | var | `development` / `test` / `staging` / `production` |
+| `APP_ORIGINS` | var | 逗號分隔的**跨 origin** 白名單（只允許完整 `https://host[:port]`，不接受萬用字元與 `*`）。部署的 env 一律為空＝CORS 完全關閉；只在本機熱重載開發（`.dev.vars`：`http://localhost:8080`、`:4321`）與 W→D 過渡期使用（6.8） |
+| `WEB_AUTH_MODE` | var | `cookie`（預設）或 `bearer`（跨 origin 後備模式，6.8）；部署的 env 一律 `cookie` |
+| `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在 staging；production 強制關閉，啟動時檢查） |
+| `TURNSTILE_SITE_KEY` | var | 前端由 `/api/v1/config` 取得；Turnstile widget 的 hostname 白名單需含 workers.dev 與正式網域 |
+| `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
+| `EMAIL_PROVIDER` | var | 交易信供應商轉接器名稱，預設 `mailjet`（A-06） |
+| `EMAIL_FROM` | var | 寄件地址與名稱（需完成 SPF／DKIM／DMARC） |
+| `EMAIL_SANDBOX` | var | `1`＝供應商的 sandbox 模式（只驗證不寄送；staging 與測試用） |
+| `MIN_APP_VERSION` | var | 原生 App 低於此版本即提示更新（`/api/v1/config`） |
+| `SECRET_KEY` | secret | 主金鑰，≥ 32 字元，所有 HKDF 推導的來源；不足即 fail closed |
+| `TURNSTILE_SECRET` | secret | siteverify |
+| `EMAIL_API_KEY` | secret | 交易信 API 金鑰（Mailjet：API key） |
+| `EMAIL_API_SECRET` | secret | 交易信 API 秘密（Mailjet：secret key；單一 token 型供應商可留空） |
+| `FCM_SERVICE_ACCOUNT` | secret | Service account JSON（簽 OAuth JWT 用） |
+| `SENTRY_DSN` | secret | 錯誤回報 |
+
+- 啟動檢查（fail closed）：`APP_ORIGINS` 任一項不是 `https://` 完整 origin（development／test 允許 `http://localhost:<port>`）或含 `*` → 拒絕啟動（所有請求回 503 並寫 Sentry）；`ENVIRONMENT=production` 且 `SMOKE_ENABLED=1` → 同樣拒絕。
+- Worker 自身 origin＝請求 URL 的 origin（Cloudflare 只把綁定此 Worker 的主機名送進來：workers.dev 與 Custom Domain）。非 https 的請求在 development／test 以外一律不視為合法 origin，寫入類請求回 403。本機 `wrangler dev` 以 `dev.host` 保留 `localhost:8787`，否則它會把請求改寫成第一個 route 的主機。
+- 信件連結：排入 `UNICOU_EMAIL_QUEUE` 時記下觸發請求的 origin，consumer 用它組連結（寄信一律由請求觸發）。
+
+**Flutter App 建置參數**（`--dart-define-from-file=app/env/<env>.json`，不是 Worker var）
+
+| 名稱 | 說明 |
+|---|---|
+| `API_BASE` | API 的 origin，**不含** `/api`。Web 建置一律為空字串＝同源（`tool/build_web.sh` 強制，因同一個 Worker 同時在 workers.dev 與正式網域服務）；原生 App 用檔案裡的完整 origin。用戶端一律在後面加 `/api/v1` |
+| `BASE_HREF` | `/`（根模式；route 模式的 `/<prefix>/` 保留但未使用） |
+| `TURNSTILE_SITE_KEY` | 也可由 `/api/v1/config` 取得，建置期注入只為首屏 |
+
 ### 4.4 部署拓撲
 
 ```mermaid
@@ -204,21 +241,18 @@ flowchart TB
     BS --> DEP[deploy job]
   end
   DEP -- 1. wrangler d1 migrations apply --remote --> D1[(D1)]
-  DEP -- 2. wrangler deploy --env &lt;stage&gt;[-domain] --> WK[Worker unicou-api<br/>/api/* 程式 + Static Assets]
+  DEP -- 2. wrangler deploy [--env staging] --> WK[Worker unicou<br/>/api/* 程式 + Static Assets]
   APP[app/] -- fastlane / 手動 --> STORE[App Store / Play 內測]
 ```
 
-**wrangler env 與階段**
+**wrangler 設定與環境**
 
-| env | 階段 | `name`（明確指定） | 主要差異 |
-|---|---|---|---|
-| `staging` | W | `unicou-api-staging` | `workers_dev: true`；`API_ORIGIN`、`APP_URL`＝workers.dev 主機，`APP_ORIGINS=""`；App 建置用 `app/env/staging.json` |
-| `staging-domain` | D | 同上（**同一個 Worker script**，DO namespace 與資料不變） | Custom Domain `staging.<domain>`；`APP_ORIGINS=""`；App：`API_BASE=""` |
-| `production` | W | `unicou-api` | 同 staging 的 W 設定 |
-| `production-domain` | D | 同上 | 同 staging-domain，網域為 `<domain>` |
+| 設定 | Worker `name` | 網址 |
+|---|---|---|
+| 最上層（production） | `unicou` | `unicou.<acct>.workers.dev`；上線後加 Custom Domain `<domain>` |
+| `env.staging` | `unicou-staging` | `unicou-staging.<acct>.workers.dev`；Custom Domain `staging.<domain>` |
 
-- 每個 env 都明確寫 `name`，`-domain` env 部署到與 W env **同一個** Worker，避免 wrangler 依 env 名稱另建 Worker 而使 Durable Object 資料分家。
-- CI 以 GitHub repo 變數 `DEPLOY_PHASE`（`workersdev` | `domain`）決定使用 `<stage>` 或 `<stage>-domain`；切換階段是改一個變數並重新部署，不改程式碼。
+- W→D 不再換 env：`workers_dev` 與 Custom Domain 可同時開，同一個 Worker、同一份 Durable Object 資料；上線只是把 Custom Domain 指到真實網域。
 - Web 與 API 同一個 Worker、一起部署與回滾；API 只做相容新增（破壞性變更走 `/api/v2`），以照顧已安裝的原生 App（R-12）。
 - 原生 App 透過 `GET /api/v1/config` 取得 `min_app_version`，低於即提示更新（API 向後相容至少一個 minor）。
 
@@ -336,7 +370,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
    - `web`：以 `Set-Cookie` 下發 `__Host-uc_at`（access）、`__Secure-uc_rt`（refresh，Path `/api/v1/auth/`、SameSite=Strict）、`uc_session`（非機密提示）；body **不含** token，只含 `access_expires_at`（讓跨 origin 的 App 不必讀 cookie 就能主動 refresh）。
    - `native`：body 回 `{access_token, refresh_token, expires_in}`；**不設** cookie。
    - `web_bearer`（只在 `WEB_AUTH_MODE=bearer` 時接受，否則 400 `auth.errClientMismatch`）：body 回 `{access_token, refresh_token, expires_in}`，**不設** cookie；前端只放記憶體（6.8.4）。
-   - `client=web`／`web_bearer` 但請求缺 `Origin`，或 Origin 不是「允許的 Web origin」（`API_ORIGIN` 或 `APP_ORIGINS` 內的一項，下稱**允許 origin**）→ 400 `auth.errClientMismatch`，避免非瀏覽器取得 cookie session 後偽裝。
+   - `client=web`／`web_bearer` 但請求缺 `Origin`，或 Origin 不是「允許的 Web origin」（Worker 自身 origin（取自請求）或 `APP_ORIGINS` 內的一項，下稱**允許 origin**）→ 400 `auth.errClientMismatch`，避免非瀏覽器取得 cookie session 後偽裝。
 2. **refresh family 綁通道**：`refresh_tokens.client_kind` 記錄 `web` / `native` / `web_bearer`。web family 的 refresh 只接受來自 cookie；native 與 web_bearer family 只接受 body（web_bearer 另要求 Origin 為允許 origin）。拿 native refresh 放進 cookie（或反之）→ 401 並作廢 family。
 3. **請求解析順序**（`middleware/auth.ts`）：
    - 有 `Authorization: Bearer` → 只用 Bearer，**完全忽略 cookie**（避免混用時被 cookie 誤授權）。
@@ -425,7 +459,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 ### 6.7 帳號啟用（D-13）
 
 - 教師匯入或單筆加入學生時，若 email 不存在：建立 `users`（`password_hash = NULL`, `activated_at = NULL`），產生一次性啟用 token（只存 SHA-256），經 `EMAIL_QUEUE` 寄出啟用連結。
-- 學生點連結 → Web 頁面 `${APP_URL}/activate#token=`（兩個階段都由 `APP_URL` 組出，含前綴） → `POST /api/v1/auth/activate {token, password}` → 條件式 UPDATE 消耗 token、設定密碼。
+- 學生點連結 → Web 頁面 `<origin>/activate#token=`（origin 取自觸發寄信的請求，4.3） → `POST /api/v1/auth/activate {token, password}` → 條件式 UPDATE 消耗 token、設定密碼。
 - 未啟用帳號登入 → 回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉），另提供 `POST /auth/activation/resend`（限流、不揭露帳號是否存在）。
 - 啟用連結 token 本身放 URL 路徑片段（`#token=`），不進伺服器存取日誌（A-11 細節）。
 
@@ -435,7 +469,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 | 階段／用戶端 | App 與 API 關係 | 認證 | CORS | sameOriginGuard 接受 | WS Origin |
 |---|---|---|---|---|---|
-| D 階段 Web（同網域） | 同源 `https://<domain>` | HttpOnly Cookie（6.4） | 關閉（`APP_ORIGINS=""`，預檢 404） | `Sec-Fetch-Site ∈ {same-origin, none}`，Origin＝`API_ORIGIN` | 必須＝`API_ORIGIN` |
+| Web（W、D 兩階段，同源） | 同源（workers.dev 或 `https://<domain>`） | HttpOnly Cookie（6.4） | 關閉（`APP_ORIGINS=""`，預檢 404） | `Sec-Fetch-Site ∈ {same-origin, none}`，Origin＝請求自身 origin | 必須＝請求自身 origin |
 | W 階段 Web（預設，`WEB_AUTH_MODE=cookie`） | cross-origin、same-site（`<acct>.workers.dev`，待 M0 驗證） | HttpOnly Cookie（屬性不變，設在 API 主機） | 開：只對 `APP_ORIGINS`，`Allow-Credentials: true` | `same-site` 且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS` |
 | W 階段 Web（後備，`WEB_AUTH_MODE=bearer`） | cross-site（若 PSL 假設不成立） | Bearer，access／refresh 只在記憶體 | 開：只對 `APP_ORIGINS`，**不**帶 `Allow-Credentials` | `cross-site` 只在 Bearer 認證且 Origin ∈ `APP_ORIGINS` | 必須 ∈ `APP_ORIGINS`（靠 ticket） |
 | local | `localhost:8080` → `localhost:8787`，same-site | 同 W 階段 cookie 模式（Chrome／Firefox 允許 localhost 的 Secure cookie） | 開：`APP_ORIGINS=http://localhost:8080` | 同 W 階段 | 同 W 階段 |
@@ -485,7 +519,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 11 | apiThrottle（第 1 層） | 讀 1500／寫 300 每 60 秒 per IP | 校園 NAT 下 300 人同一 IP 會在 1 分鐘內打爆 300 寫入，額度改為讀 3000／寫 1500 per IP；真正的防線在第 2、3 層 per-user | 改寫 |
 | 12 | platformRateLimit（第 2 層） | `scope:userId`（無則 IP），綁定 LIMIT_N_PER_MIN | 同；作答、簽到、上傳、加課碼各自 scope | 承襲 |
 | 13 | rateLimit DO / outcomeLimit（第 3 層） | 固定窗；只計失敗 | 同；登入失敗、加課碼錯誤、動態點名碼錯誤用 outcomeLimit | 承襲 |
-| 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝`API_ORIGIN` ∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只在 bearer 後備模式且以 Bearer 認證時放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
+| 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝Worker 自身 origin（取自請求，非 https 一律拒絕）∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只在 bearer 後備模式且以 Bearer 認證時放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
 | 15 | Turnstile | 登入、註冊、忘記密碼；fail closed；5 秒 timeout | 同；原生 App 以 WebView 元件取得 token（A-09） | 承襲＋改寫 |
 | 16 | readCapped + 驗證 | 串流讀 body，64KB 上限；部分路由手寫驗證 | 同；**全部路由**用 zod（body、query、path、header），issue message 即 i18n key；交卷 body 上限另設 256KB | 改寫 |
 | 17 | 錯誤格式 | `{error:{code}}`；dev 才附 stack | 同（不附 request_id；錯誤追蹤交給 Sentry） | 承襲 |
@@ -517,20 +551,16 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 ### 7.1 Flutter Web 的 CSP
 
-Flutter Web 以 `flutter build web --wasm --no-web-resources-cdn` 建置，CanvasKit／skwasm 與字型全部自帶，不連 gstatic。CSP 與文件層安全標頭由 **App Worker** 的 Static Assets `_headers` 檔提供（App Worker 沒有 script，靜態檔不經 Worker），`_headers` 由建置腳本依環境產生（16.1）：
+Flutter Web 以 `flutter build web --wasm --no-web-resources-cdn` 建置，CanvasKit／skwasm 與字型全部自帶，不連 gstatic。CSP 與文件層安全標頭由 Static Assets 的 `_headers` 提供（靜態檔不經 Worker）；App 的規則由 `tool/gen_headers.dart` 產生，與環境無關：
 
 ```
 Content-Security-Policy: default-src 'self'; script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com;
-  frame-src https://challenges.cloudflare.com; img-src 'self' blob: data: <API_ORIGIN>; connect-src 'self' <API_ORIGIN> <API_WS_ORIGIN>;
+  frame-src https://challenges.cloudflare.com; img-src 'self' blob: data:; connect-src 'self';
   style-src 'self' 'unsafe-inline'; font-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'
 ```
 
-| 階段 | `<API_ORIGIN>` | `<API_WS_ORIGIN>` |
-|---|---|---|
-| W | `https://unicou-api.<acct>.workers.dev` | `wss://unicou-api.<acct>.workers.dev` |
-| D | 省略（`'self'` 已涵蓋） | `wss://<domain>` |
-
-- `img-src` 需含 API origin：私有檔案以 `GET /api/v1/files/{fid}?t=` 載入（13.3）。
+- App 與 API 同源，所以全部來源都是 `'self'`；CSP Level 3 的 `'self'` 也涵蓋同主機的 `ws:`／`wss:`（即時連線）。私有檔案 `GET /api/v1/files/{fid}?t=`（13.3）同樣是 `'self'`。
+- `/admin/*` 由 `scripts/build-site.sh` 先移除 App 的標頭，再套管理後台自己的 CSP（docs/04-admin.md）。
 - `base-uri 'self'`：App 依賴 `<base href>`（`'none'` 會讓 base 標籤失效）。
 - 同一份 `_headers` 另設 `X-Frame-Options: DENY`、`X-Content-Type-Options: nosniff`、`Referrer-Policy: strict-origin-when-cross-origin`、`Permissions-Policy: geolocation=(self), camera=(self)`（定位與相機由 App 文件使用，標頭必須在 App 主機）。API Worker 的 JSON 回應另加 `Content-Security-Policy: default-src 'none'; frame-ancestors 'none'`。
 
@@ -1162,7 +1192,7 @@ Upgrade: websocket
 Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 ```
 
-所有階段都在 API 主機的 `/api/v1` 下（W 階段 `wss://unicou-api.<acct>.workers.dev/api/v1/...`；D 階段 `wss://<domain>/api/v1/...`）。Worker 驗證 ticket（`token_type=ws`、`cid` 相符、未過期）與 Origin（瀏覽器必須是允許 origin，與 CORS 同一份白名單；6.2 第 5 點）後，以 DO RPC 傳入已驗證的 `{user_id, course_role, display_name}` 並轉交 upgrade。伺服器回應選定子協定 `unicou.v1`。
+所有階段都在 API 主機的 `/api/v1` 下（W 階段 `wss://unicou.<acct>.workers.dev/api/v1/...`；D 階段 `wss://<domain>/api/v1/...`）。Worker 驗證 ticket（`token_type=ws`、`cid` 相符、未過期）與 Origin（瀏覽器必須是允許 origin，與 CORS 同一份白名單；6.2 第 5 點）後，以 DO RPC 傳入已驗證的 `{user_id, course_role, display_name}` 並轉交 upgrade。伺服器回應選定子協定 `unicou.v1`。
 
 **封包格式**
 
@@ -2152,7 +2182,7 @@ dio
 
 ## 18. CI/CD
 
-一個 Worker、一條部署管線。檢查依目錄分開（`api`、`app`、`admin` workflow，只在相關路徑變動時執行）；`deploy` workflow 先呼叫三個檢查，再建置整站並部署。部署階段以 repo 變數 `DEPLOY_PHASE`（`workersdev` | `domain`）選 wrangler env：`workersdev` → `--env <stage>`；`domain` → `--env <stage>-domain`（4.4）。
+一個 Worker、一條部署管線。檢查依目錄分開（`api`、`app`、`admin` workflow，只在相關路徑變動時執行）；`deploy` workflow 先呼叫三個檢查，再建置整站並部署。push `main` 部署 staging（`--env staging`），tag `v*` 部署 production（wrangler.jsonc 最上層，`--env=`）（4.4）。
 
 ### 18.1 檢查
 
@@ -2160,8 +2190,8 @@ dio
 api（api/**）：
   npm ci && npm run lint && npm run typecheck && npm run format:check && npm test
   npm run error-codes:check               # error-codes.json 與程式碼一致
-  node scripts/check-wrangler-envs.mjs    # assets、同源、Custom Domain、vars
-  npx wrangler deploy --dry-run --env staging / staging-domain   # 以空的 build/site 打包 Worker
+  node scripts/check-wrangler-envs.mjs    # 命名（UNICOU_*／unicou-*）、無網址 var、assets、Custom Domain
+  npx wrangler deploy --dry-run --env= / --env staging   # 以空的 build/site 打包 Worker（--env= 為最上層 production）
 
 app（app/**、api/error-codes.json）：
   flutter pub get && dart run build_runner build && dart format --set-exit-if-changed && flutter analyze
@@ -2179,11 +2209,11 @@ admin（admin/**）：
 on: push(main)（DEPLOY_ENABLED=true）→ staging；tag(v*) → production（environment 需人工核准）
 needs: api、app、admin 三個檢查（不論改了哪裡，整站一起出貨）
 
-ENV = DEPLOY_PHASE == domain ? <stage>-domain : <stage>
-scripts/build-site.sh $ENV                # app/env/$ENV.json 建置 Flutter Web；Astro 以 PUBLIC_API_BASE=/api/v1 建置
+STAGE = staging | production；ENV_FLAG = --env=staging | --env=（最上層）
+scripts/build-site.sh $STAGE              # app/env/$STAGE.json 建置 Flutter Web（API_BASE 強制為空）；Astro 以 PUBLIC_API_BASE=/api/v1
 node scripts/check-wrangler-envs.mjs --strict   # 佔位值必須已替換
-npx wrangler d1 migrations apply DB --remote --env $ENV   # 先 migrate 再 deploy（migration 必須向後相容）
-npx wrangler deploy --env $ENV
+npx wrangler d1 migrations apply UNICOU_DB --remote $ENV_FLAG   # 先 migrate 再 deploy（migration 必須向後相容；首次部署相反，見 README）
+npx wrangler deploy $ENV_FLAG
 smoke（只讀）：/api/v1/health、/ 與 /courses/x 的 <base href="/">、/admin/login/
 
 build-mobile (tag)：flutter build appbundle / ipa → 內測軌道（A-19）；API_BASE 指向當時階段的完整 origin

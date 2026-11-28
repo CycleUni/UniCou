@@ -16,7 +16,8 @@ describe('attendance settle', () => {
       headers: lc.staffHeaders,
     });
     const before =
-      (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+      (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ??
+      0;
     await closeAndSettle(lc, s.id);
     const rows = new Map((await d1Records(s.id)).map((r) => [r.user_id, r]));
     expect(rows.get(a?.id ?? '')).toMatchObject({ status: 'on_time', rev: 1, source: 'self' });
@@ -24,7 +25,8 @@ describe('attendance settle', () => {
     expect(rows.get(c?.id ?? '')).toMatchObject({ status: 'absent', rev: 0, source: 'system' });
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 2 });
     const after =
-      (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+      (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ??
+      0;
     expect(after).toBe(before + 1);
   });
 

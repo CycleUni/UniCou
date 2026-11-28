@@ -35,7 +35,7 @@ const GRACE_MS = 10 * 60_000;
 
 export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayReport> {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const a = activities;
   const results = (await db
     .select({

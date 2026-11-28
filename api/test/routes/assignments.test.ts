@@ -56,12 +56,12 @@ describe('assignments', () => {
       version: 2,
       replaced: true,
     });
-    expect((await env.DB.prepare(`SELECT status FROM files WHERE id = ?`).bind(f1).first())?.status).toBe('orphaned');
+    expect((await env.UNICOU_DB.prepare(`SELECT status FROM files WHERE id = ?`).bind(f1).first())?.status).toBe('orphaned');
     const mine = await (
       await call('GET', `/courses/${lc.cid}/assignments`, { headers: sh })
     ).json<{ results: { my_submission: { file_id: string; file_name: string | null; version: number } | null }[] }>();
     const fileName = (
-      await env.DB.prepare(`SELECT original_name FROM files WHERE id = ?`).bind(f2).first<{ original_name: string | null }>()
+      await env.UNICOU_DB.prepare(`SELECT original_name FROM files WHERE id = ?`).bind(f2).first<{ original_name: string | null }>()
     )?.original_name;
     expect(mine.results[0]?.my_submission).toMatchObject({ file_id: f2, file_name: fileName ?? null, version: 2 });
 

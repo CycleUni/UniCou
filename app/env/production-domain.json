@@ -1,6 +1,0 @@
-{
-  "ENV": "production-domain",
-  "API_BASE": "",
-  "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
-  "PUBLIC_ORIGIN": "https://unicou.example"
-}

@@ -25,7 +25,7 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
   const t = now();
   const stuckBefore = t - POLICY.LIVE_SWEEP_STUCK_AFTER;
   const overdueBefore = t - POLICY.LIVE_SUBMIT_GRACE_MS - POLICY.LIVE_SWEEP_STUCK_AFTER;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const settling = ['closing', 'flushing', 'flush_failed'] as const;
   const att = attendanceSessions;
   const act = activities;
@@ -82,7 +82,7 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
 
 /** A deleted or archived (SDD §22.11) course must not keep open units (its teardown RPC may have failed): tear down again. */
 async function retryTeardowns(env: Env): Promise<number> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const results = await db
     .selectDistinct({ id: courses.id, deleted_at: courses.deletedAt })
     .from(courses)

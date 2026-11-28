@@ -3,7 +3,8 @@
 #   staging     push to main, when repo var DEPLOY_ENABLED == 'true'
 #   production  tags v*, GitHub environment "production" (manual approval)
 # Every deploy first runs all three project checks, whatever changed: they ship together.
-# DEPLOY_PHASE (repo var): 'workersdev' → --env <stage>, 'domain' → --env <stage>-domain (SDD §4.4).
+# wrangler.jsonc: top level = production, env.staging = staging. The Worker answers on its workers.dev host and,
+# once configured, its Custom Domain; SITE_URL (repo var) is only where the smoke test looks.
 name: deploy
 
 on:
@@ -61,16 +62,19 @@ jobs:
           (cd app && flutter pub get && dart run build_runner build --delete-conflicting-outputs)
       - name: pick wrangler env
         run: |
-          if [ "${{ vars.DEPLOY_PHASE }}" = "domain" ]; then echo "WRANGLER_ENV=$STAGE-domain" >> "$GITHUB_ENV"; else echo "WRANGLER_ENV=$STAGE" >> "$GITHUB_ENV"; fi
-      # app/env/<WRANGLER_ENV>.json holds the App's build config for the same environment.
-      - run: scripts/build-site.sh "$WRANGLER_ENV"
-      # Placeholders (A-08 account subdomain / domain, resource IDs) must be gone before a real deploy.
+          # production is wrangler.jsonc's top level: --env= targets it explicitly.
+          if [ "$STAGE" = staging ]; then echo "ENV_FLAG=--env=staging" >> "$GITHUB_ENV"; else echo "ENV_FLAG=--env=" >> "$GITHUB_ENV"; fi
+      # app/env/<STAGE>.json holds the App's build config for the same environment.
+      - run: scripts/build-site.sh "$STAGE"
+      # Placeholders (A-08 domain, Turnstile key) must be gone before a real deploy.
       - run: node scripts/check-wrangler-envs.mjs --strict
         working-directory: api
       # Migrations are backward compatible: migrate first, then deploy (SDD §18.1).
-      - run: npx wrangler d1 migrations apply DB --remote --env "$WRANGLER_ENV"
+      # First deploy provisions the D1/KV/R2/Queue resources by name; migrations need the database, so they
+      # run after it then (see README); afterwards migrate first, then deploy (SDD §18.2).
+      - run: npx wrangler d1 migrations apply UNICOU_DB --remote $ENV_FLAG
         working-directory: api
-      - run: npx wrangler deploy --env "$WRANGLER_ENV"
+      - run: npx wrangler deploy $ENV_FLAG
         working-directory: api
       # Read-only smoke: API, App shell and deep link, Admin (production must not write data).
       - name: smoke

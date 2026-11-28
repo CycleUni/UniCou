@@ -27,7 +27,7 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
     patch.notify_prefs === undefined
       ? null
       : JSON.stringify({ ...parseNotifyPrefs(user.notify_prefs_json), ...stripUndefined(patch.notify_prefs) });
-  await createDb(env.DB)
+  await createDb(env.UNICOU_DB)
     .update(users)
     .set({
       displayName: sql`COALESCE(${patch.display_name ?? null}, ${users.displayName})`,
@@ -55,7 +55,7 @@ export async function becomeTeacher(env: Env, userId: string, meta: RequestMeta)
   if (user.role !== 'teacher') {
     if (user.role !== 'student') throw new AppError('common.errForbidden');
     const t = now();
-    const db = createDb(env.DB);
+    const db = createDb(env.UNICOU_DB);
     await db.batch([
       db
         .update(users)
@@ -72,7 +72,7 @@ export async function becomeTeacher(env: Env, userId: string, meta: RequestMeta)
 /** Best effort: a failed bump only leaves the old name until the cache TTL. */
 async function refreshOwnedCourseCaches(env: Env, userId: string): Promise<void> {
   try {
-    const results = await createDb(env.DB)
+    const results = await createDb(env.UNICOU_DB)
       .select({ id: courses.id })
       .from(courses)
       .where(and(eq(courses.ownerId, userId), isNull(courses.deletedAt)));

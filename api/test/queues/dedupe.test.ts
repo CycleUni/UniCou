@@ -42,10 +42,10 @@ describe('cleanup job', () => {
     const old = Date.now() - POLICY.QUEUE_DEDUPE_TTL - 1000;
     const total = POLICY.CRON_BATCH_LIMIT + 5;
     const stmts = Array.from({ length: total }, (_, i) =>
-      env.DB.prepare(`INSERT INTO queue_dedupe (key, created_at) VALUES (?, ?)`).bind(`old:${i}`, old),
+      env.UNICOU_DB.prepare(`INSERT INTO queue_dedupe (key, created_at) VALUES (?, ?)`).bind(`old:${i}`, old),
     );
-    await env.DB.batch(stmts);
-    await env.DB.prepare(`INSERT INTO queue_dedupe (key, created_at) VALUES ('fresh', ?)`).bind(Date.now()).run();
+    await env.UNICOU_DB.batch(stmts);
+    await env.UNICOU_DB.prepare(`INSERT INTO queue_dedupe (key, created_at) VALUES ('fresh', ?)`).bind(Date.now()).run();
 
     expect(await cleanup(env)).toMatchObject({ queueDedupe: POLICY.CRON_BATCH_LIMIT, backlog: true });
     expect(await cleanup(env)).toMatchObject({ queueDedupe: 5, backlog: false });

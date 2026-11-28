@@ -1,5 +1,5 @@
 /**
- * PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18). See services/notify/push.ts for the message
+ * UNICOU_PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18). See services/notify/push.ts for the message
  * contract. Per message:
  *  fanout  → dedupe(event key) → course visible? ref still there? → recipients (active students with a
  *            device token, preference allows, not the actor, not online for live events) → sendBatch
@@ -57,7 +57,7 @@ async function refTitle(db: Database, m: FanoutMessage): Promise<{ title: string
 
 /** Recipients of a course event: active students of a live, student-visible course who have a device. */
 export async function fanoutRecipients(env: Env, m: FanoutMessage): Promise<DeliverMessage[]> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [course] = await db
     .select({ title: courses.title })
     .from(courses)
@@ -114,7 +114,7 @@ async function handleFanout(env: Env, message: Message, m: FanoutMessage): Promi
   }
   const deliveries = await fanoutRecipients(env, m);
   for (let i = 0; i < deliveries.length; i += 100) {
-    await env.PUSH_QUEUE.sendBatch(deliveries.slice(i, i + 100).map((body) => ({ body, contentType: 'json' as const })));
+    await env.UNICOU_PUSH_QUEUE.sendBatch(deliveries.slice(i, i + 100).map((body) => ({ body, contentType: 'json' as const })));
   }
   await remember(env, key);
   log('info', { msg: 'push.fanout', recipients: deliveries.length, ...base });

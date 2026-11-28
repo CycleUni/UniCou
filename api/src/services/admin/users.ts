@@ -54,7 +54,7 @@ export async function listUsers(
 ): Promise<Page<ReturnType<typeof toAdminUser>>> {
   // Newest first; cursor = (created_at, id) descending.
   // Public-play guests are not accounts anyone manages.
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const where: (SQL | undefined)[] = [
     isNull(users.deletedAt),
     notExists(
@@ -116,7 +116,7 @@ export async function updateUser(
 
   const role = input.role;
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   // Undefined fields are left out of SET (the old COALESCE(?, col) keeps the current value).
   const update = db
     .update(users)
@@ -192,7 +192,7 @@ export async function listAudit(
     const { k, id } = q.cursor;
     where.push(or(lt(auditEvents.createdAt, sql`${k}`), and(eq(auditEvents.createdAt, sql`${k}`), lt(auditEvents.id, id))));
   }
-  const results: AuditRow[] = await createDb(env.DB)
+  const results: AuditRow[] = await createDb(env.UNICOU_DB)
     .select({
       id: auditEvents.id,
       actor_id: auditEvents.actorId,

@@ -8,7 +8,7 @@ import { checkIn, closeAndSettle, liveCourse, openSheet, uploadFile } from '../h
 
 async function actions(courseId: string): Promise<string[]> {
   return (
-    await env.DB.prepare(`SELECT action, details_json FROM audit_events WHERE course_id = ? ORDER BY created_at, id`)
+    await env.UNICOU_DB.prepare(`SELECT action, details_json FROM audit_events WHERE course_id = ? ORDER BY created_at, id`)
       .bind(courseId)
       .all<{ action: string }>()
   ).results.map((r) => r.action);
@@ -34,13 +34,13 @@ describe('audit coverage', () => {
     ).json<{ import_id: string }>();
     await call('POST', `/roster-imports/${p.import_id}/commit`, {
       headers: lc.staffHeaders,
-      env: testEnv({ EMAIL_QUEUE: fakeEmailQueue().queue }),
+      env: testEnv({ UNICOU_EMAIL_QUEUE: fakeEmailQueue().queue }),
     });
     const job = await (
       await call('POST', `/courses/${lc.cid}/exports`, {
         body: { kind: 'attendance' },
         headers: lc.staffHeaders,
-        env: testEnv({ EXPORT_QUEUE: fakeEmailQueue().queue }),
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue }),
       })
     ).json<{ id: string }>();
     const batch = createMessageBatch('unicou-export', [
@@ -53,7 +53,7 @@ describe('audit coverage', () => {
     for (const a of ['attendance.create', 'attendance.override', 'file.upload', 'roster.import', 'export.request', 'export.download'])
       expect(acts, a).toContain(a);
     const raw = JSON.stringify(
-      (await env.DB.prepare(`SELECT details_json FROM audit_events WHERE course_id = ?`).bind(lc.cid).all()).results,
+      (await env.UNICOU_DB.prepare(`SELECT details_json FROM audit_events WHERE course_id = ?`).bind(lc.cid).all()).results,
     );
     expect(raw).not.toMatch(/@school\.edu|password|token|lat|lng/i);
   });

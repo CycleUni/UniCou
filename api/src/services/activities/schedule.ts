@@ -34,7 +34,7 @@ export async function scheduleActivity(
     throw new AppError('common.errValidation', { extra: { fields: { close_at: 'live.validation.closeAtRange' } } });
   const errs = readinessErrors(itemsAsInput(a), { promptOptional: r.kind === 'quick', exam: r.kind === 'exam' });
   if (errs) throw new AppError('common.errValidation', { extra: { fields: errs } });
-  const res = await createDb(env.DB)
+  const res = await createDb(env.UNICOU_DB)
     .update(activities)
     .set({ status: 'scheduled', scheduledOpenAt: input.open_at, scheduledCloseAt: closeAt, statusChangedAt: t, updatedAt: t })
     .where(and(eq(activities.id, id), inArray(activities.status, ['ready', 'scheduled']), isNull(activities.deletedAt)))
@@ -48,7 +48,7 @@ export async function unscheduleActivity(env: Env, id: string): Promise<Schedule
   if (a.row.status === 'ready') return { activity_id: id, status: 'ready', scheduled_open_at: null, scheduled_close_at: null };
   if (a.row.status !== 'scheduled') throw new AppError('live.errNotSchedulable');
   const t = now();
-  await createDb(env.DB)
+  await createDb(env.UNICOU_DB)
     .update(activities)
     .set({ status: 'ready', scheduledOpenAt: null, scheduledCloseAt: null, statusChangedAt: t, updatedAt: t })
     .where(and(eq(activities.id, id), eq(activities.status, 'scheduled')));

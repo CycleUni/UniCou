@@ -35,8 +35,7 @@ flutter analyze && flutter test
 | 命令 | 用途 |
 |---|---|
 | `flutter run -d chrome --dart-define-from-file=env/local.json` | 本機開發（API 在 `http://localhost:8787`） |
-| `tool/build_web.sh --mode root --env staging` | W 階段建置（`<base href="/">`） |
-| `tool/build_web.sh --mode root --env staging-domain` | D 階段建置；部署時由 `scripts/build-site.sh <env>` 呼叫 |
+| `tool/build_web.sh --mode root --env staging` | Web 建置（`<base href="/">`，一律同源 `API_BASE=""`）；部署時由 `scripts/build-site.sh <env>` 呼叫 |
 | `cd ../api && npm start` | 建置整站（App＋管理後台）並以同一個 Worker 在 `http://localhost:8787` 提供（含 SPA fallback 與 `_headers`） |
 | `dart run tool/check_error_codes.dart --codes <error-codes.json> [--write]` | 檢查後端錯誤碼與欄位驗證 key 都有翻譯、英文沒有缺漏；`--write` 重新產生查表 |
 | `flutter test --tags golden` / `--update-goldens` | golden 圖（在 macOS 產生與比對） |
@@ -44,6 +43,6 @@ flutter analyze && flutter test
 
 本機端對端測試：後端 `node scripts/seed-local.mjs` 建立 admin／teacher／student@unicou.test（密碼預設 `unicou-local-dev`，僅限本機開發；登入頁的 Cloudflare 驗證元件在本機是測試金鑰，會自動通過），`npm run dev` 啟動 API；這裡 `tool/build_web.sh --mode root --env local` 後 `npx wrangler dev --port 8080`，以 `http://localhost:8080` 開啟。
 
-`env/*.json` 的 `acct`、`unicou.example`、`TODO_TURNSTILE_SITE_KEY` 是佔位值，正式部署前要換成真實值（A-08）。
+`env/*.json` 的 `unicou.example`、`TODO_TURNSTILE_SITE_KEY` 是佔位值，正式部署前要換成真實值（A-08）。`API_BASE` 只給原生 App 用；Web 建置一律同源。
 
 用瀏覽器直接跑開發版（`flutter run -d web-server --web-port 8080 --dart-define-from-file=env/local.json`）時請固定使用 8080：本機 API 的 `APP_ORIGINS` 只允許 `http://localhost:8080`，其他 port 會因 CORS 顯示「離線」。

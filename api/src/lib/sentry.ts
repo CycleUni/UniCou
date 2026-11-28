@@ -10,7 +10,7 @@ export function sentryOptions(env: Env): Sentry.CloudflareOptions {
     dsn: env.SENTRY_DSN,
     enabled: Boolean(env.SENTRY_DSN),
     environment: env.ENVIRONMENT,
-    release: env.CF_VERSION_METADATA.id,
+    release: env.UNICOU_VERSION_METADATA.id,
     tracesSampleRate: 0,
     beforeSend(event: Sentry.ErrorEvent): Sentry.ErrorEvent {
       if (event.request) {

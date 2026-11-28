@@ -36,7 +36,7 @@ interface DueRow {
 
 export async function scheduledAttendanceOpen(env: Env): Promise<ScheduledOpenReport> {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const results = (await db
     .select({

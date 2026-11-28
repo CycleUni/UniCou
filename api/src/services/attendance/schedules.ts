@@ -148,7 +148,7 @@ const invalid = (field: string, key: string, extra: Record<string, unknown> = {}
 
 // ── CRUD ────────────────────────────────────────────────
 export async function scheduleCourseId(env: Env, sid: string): Promise<string | null> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ course_id: attendanceSchedules.courseId })
     .from(attendanceSchedules)
     .where(and(eq(attendanceSchedules.id, sid), isNull(attendanceSchedules.deletedAt)))
@@ -158,7 +158,7 @@ export async function scheduleCourseId(env: Env, sid: string): Promise<string | 
 
 async function countsFor(env: Env, courseId: string): Promise<Map<string, ScheduleCounts>> {
   const s = attendanceSessions;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({
       schedule_id: s.scheduleId,
       scheduled: sql<number>`SUM(${s.status} = 'scheduled')`,
@@ -175,7 +175,7 @@ async function countsFor(env: Env, courseId: string): Promise<Map<string, Schedu
 export async function listSchedules(env: Env, courseId: string) {
   const t = attendanceSchedules;
   const [rows, counts] = await Promise.all([
-    createDb(env.DB)
+    createDb(env.UNICOU_DB)
       .select()
       .from(t)
       .where(and(eq(t.courseId, courseId), isNull(t.deletedAt)))
@@ -199,7 +199,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
   const radius = input.radius_m ?? POLICY.ATT_GPS_RADIUS_M;
   const center = input.mode === 'gps' ? (input.center ?? null) : null;
   const sessions = times.map((x) => ({ id: uuidv7(), title: `${x.date} ${input.time_of_day}`, at: x.at }));
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const ss = attendanceSessions;
   await db.batch([
     db.insert(attendanceSchedules).values({
@@ -257,7 +257,7 @@ export async function deleteSchedule(env: Env, sid: string, actorId: string, met
   const courseId = await scheduleCourseId(env, sid);
   if (courseId === null) throw new AppError('common.errNotFound');
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [cancel] = await db.batch([
     db
       .update(attendanceSessions)

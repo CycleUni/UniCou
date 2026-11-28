@@ -35,7 +35,7 @@ interface QuickIdem {
 }
 
 async function findQuick(env: Env, actorId: string, key: string): Promise<QuickIdem | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({
       id: activities.id,
       course_id: activities.courseId,
@@ -81,7 +81,7 @@ export async function createQuick(
   }
   // A group quick question needs at least one non-empty group; refuse before creating anything.
   if (input.answer_mode === 'group') {
-    const [g] = await createDb(env.DB)
+    const [g] = await createDb(env.UNICOU_DB)
       .select({ x: sql`1` })
       .from(groups)
       .innerJoin(groupMembers, eq(groupMembers.groupId, groups.id))
@@ -132,7 +132,7 @@ export async function createQuick(
 
 // ── question set submission (T-QST-11) ──────────────────
 export async function submitSet(env: Env, id: string, actor: Actor, input: SubmissionInput, idemKey: string): Promise<SubmitSetResult> {
-  const [act] = await createDb(env.DB)
+  const [act] = await createDb(env.UNICOU_DB)
     .select({ course_id: activities.courseId, kind: activities.kind })
     .from(activities)
     .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
@@ -189,7 +189,7 @@ export async function resetActivity(env: Env, id: string, actorId: string, meta:
 
 // ── single-activity export (T-LIVE-12) ──────────────────
 export async function exportActivity(env: Env, id: string, actorId: string, format: 'csv' | 'xlsx', meta: RequestMeta) {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ course_id: activities.courseId })
     .from(activities)
     .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
@@ -220,7 +220,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
   if (runNo > r.run_no) throw new AppError('common.errNotFound');
   if (runNo === r.run_no) assertSettled(r);
   const anonymous = r.anonymous === 1;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const cm = courseMembers;
   const [answers, roster]: [
     ReviewAnswer[],

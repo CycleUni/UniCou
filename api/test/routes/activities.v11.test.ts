@@ -68,7 +68,7 @@ async function closeAndSettle(lc: LiveCourse, q: { id: string }) {
   const res = await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
   if (res.status !== 200) throw new Error(`close ${res.status}`);
   await drainAlarms(lc.stub);
-  const row = await env.DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
+  const row = await env.UNICOU_DB.prepare(`SELECT status FROM activities WHERE id = ?`).bind(q.id).first<{ status: string }>();
   if (row?.status !== 'closed') throw new Error(`not settled: ${row?.status}`);
 }
 
@@ -171,11 +171,11 @@ describe('question sets (T-QST-11, D-20)', () => {
     ).json<{ rev: number; answers: { rev: number }[] }>();
     expect(again).toMatchObject({ rev: 2, answers: [{ rev: 2 }] });
     await closeAndSettle(lc, q);
-    const rows = await env.DB.prepare(`SELECT item_id, rev, answer_json FROM responses WHERE activity_id = ? ORDER BY rev, item_id`)
+    const rows = await env.UNICOU_DB.prepare(`SELECT item_id, rev, answer_json FROM responses WHERE activity_id = ? ORDER BY rev, item_id`)
       .bind(q.id)
       .all<{ rev: number; answer_json: string }>();
     expect(rows.results.map((r) => r.rev).sort()).toEqual([1, 1, 2]);
-    const sub = await env.DB.prepare(`SELECT rev, status FROM submissions WHERE activity_id = ?`).bind(q.id).first();
+    const sub = await env.UNICOU_DB.prepare(`SELECT rev, status FROM submissions WHERE activity_id = ?`).bind(q.id).first();
     expect(sub).toMatchObject({ rev: 2, status: 'submitted' });
   });
 
@@ -220,7 +220,7 @@ describe('question sets (T-QST-11, D-20)', () => {
       if (at > clock()) advance(at - clock());
       await runDurableObjectAlarm(stub);
     }
-    const row = await env.DB.prepare(`SELECT status, response_count, submission_count FROM activities WHERE id = ?`)
+    const row = await env.UNICOU_DB.prepare(`SELECT status, response_count, submission_count FROM activities WHERE id = ?`)
       .bind(q.id)
       .first<{ status: string; response_count: number; submission_count: number }>();
     expect(row).toEqual({ status: 'closed', response_count: 12, submission_count: 4 });
@@ -297,7 +297,7 @@ describe('single-activity export (T-LIVE-12)', () => {
     const job = await res.json<{ id: string; kind: string; params: { activity_id: string } }>();
     expect(job).toMatchObject({ kind: 'activity_result', params: { activity_id: q.id } });
     expect(await processExport(env, job.id, 1)).toBe('done');
-    const done = await env.DB.prepare(`SELECT status, row_count FROM export_jobs WHERE id = ?`).bind(job.id).first();
+    const done = await env.UNICOU_DB.prepare(`SELECT status, row_count FROM export_jobs WHERE id = ?`).bind(job.id).first();
     expect(done).toMatchObject({ status: 'done', row_count: 4 }); // header + 3 answers
     const bad = await call('POST', `/activities/${q.id}/export`, { body: { format: 'pdf' }, headers: lc.staffHeaders });
     expect(bad.status).toBe(400);
@@ -319,7 +319,8 @@ describe('reset records (T-LIVE-13)', () => {
     await drainAlarms(lc.stub);
     await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
     const statsRev = async () =>
-      (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+      (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ??
+      0;
     const before = await statsRev();
 
     const { socket } = await connect(lc, s1);
@@ -336,7 +337,7 @@ describe('reset records (T-LIVE-13)', () => {
       state.storage.sql.exec<{ n: number }>(`SELECT COUNT(*) AS n FROM live_units WHERE unit_id = ?`, q.id).one(),
     );
     expect(units.n).toBe(0);
-    const audit = await env.DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'activity.reset' AND target_id = ?`)
+    const audit = await env.UNICOU_DB.prepare(`SELECT details_json FROM audit_events WHERE action = 'activity.reset' AND target_id = ?`)
       .bind(q.id)
       .first<{ details_json: string }>();
     expect(JSON.parse(audit?.details_json ?? '{}')).toEqual({ from_run_no: 1, run_no: 2 });
@@ -350,7 +351,7 @@ describe('reset records (T-LIVE-13)', () => {
     await playQuestion(lc, q);
     expect((await answer(s1, q, { options: [opt(q, 0, 0)] })).status).toBe(200);
     await closeAndSettle(lc, q);
-    const runs = await env.DB.prepare(`SELECT run_no, is_correct FROM responses WHERE activity_id = ? ORDER BY run_no`)
+    const runs = await env.UNICOU_DB.prepare(`SELECT run_no, is_correct FROM responses WHERE activity_id = ? ORDER BY run_no`)
       .bind(q.id)
       .all<{ run_no: number; is_correct: number }>();
     expect(runs.results).toEqual([

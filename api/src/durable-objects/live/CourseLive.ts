@@ -398,7 +398,7 @@ export class CourseLive extends DurableObject<Env> {
 
   /** D1 as this object sees it (dbOf: test fault injection; a no-op in production). */
   private get d1(): D1Database {
-    return dbOf(this.env.DB);
+    return dbOf(this.env.UNICOU_DB);
   }
 
   private get db(): Database {

@@ -13,7 +13,9 @@ async function adminHeaders() {
   return { a, h: await bearer(a) };
 }
 async function current(id: string) {
-  return (await env.DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at ?? 0;
+  return (
+    (await env.UNICOU_DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at ?? 0
+  );
 }
 
 describe('admin routes', () => {
@@ -48,7 +50,7 @@ describe('admin routes', () => {
     const res = await call('PATCH', `/admin/users/${u.id}`, {
       body: { expected_updated_at: await current(u.id), role: 'teacher' },
       headers: h,
-      env: testEnv({ EMAIL_QUEUE: q.queue }),
+      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
     });
     expect(res.status).toBe(200);
     const body = await res.json<Record<string, unknown>>();

@@ -31,12 +31,14 @@ describe('300 concurrent answers', () => {
     const live = unwrap(await lc.stub.readActivity({ courseId: lc.cid, activityId: q.id, view: 'stats' }));
     expect(!live.gone && live.view === 'stats' ? live.stats.answered_count : -1).toBe(300);
     expect(!live.gone && live.view === 'stats' ? live.stats.items[0]?.correct_count : -1).toBe(75);
-    const during = await env.DB.prepare(`SELECT COUNT(*) AS n FROM responses WHERE activity_id = ?`).bind(q.id).first<{ n: number }>();
+    const during = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM responses WHERE activity_id = ?`)
+      .bind(q.id)
+      .first<{ n: number }>();
     expect(during?.n).toBe(0);
 
     await drainAlarms(lc.stub); // timer → closing → flushing → closed
     expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', response_count: 300, submission_count: 300 });
-    const after = await env.DB.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT user_id) AS u FROM responses WHERE activity_id = ?`)
+    const after = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n, COUNT(DISTINCT user_id) AS u FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .first<{ n: number; u: number }>();
     expect(after).toEqual({ n: 300, u: 300 });

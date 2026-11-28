@@ -5,7 +5,7 @@ import { describe, expect, it } from 'vitest';
 import { users } from '../../src/db/schema';
 import { inList, notInList } from '../../src/lib/sql';
 
-const db = drizzle(env.DB);
+const db = drizzle(env.UNICOU_DB);
 const T = 1_790_000_000_000;
 
 describe('inList / notInList (json_each, SDD §12.3)', () => {

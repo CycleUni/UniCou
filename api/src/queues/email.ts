@@ -1,5 +1,5 @@
 /**
- * EMAIL_QUEUE consumer (SDD §14.1, §14.3). Per message:
+ * UNICOU_EMAIL_QUEUE consumer (SDD §14.1, §14.3). Per message:
  *  dedupe check → load recipient (skip missing / banned / already done) → mint the link token →
  *  send → record dedupe → ack. Transient failures retry (→ DLQ after max_retries); permanent 4xx ack
  *  and write audit `mail.rejected`. Logs carry template, user id and status only — never the address,
@@ -30,9 +30,9 @@ function shouldSkip(template: EmailTemplate, u: UserRow | null): string | null {
   return null;
 }
 
-/** `${APP_URL}<path>#token=` — the token sits in the fragment so it never reaches server logs (A-11). */
-export function appLink(env: Env, path: string, token?: string): string {
-  return `${env.APP_URL.replace(/\/+$/, '')}${path}${token === undefined ? '' : `#token=${token}`}`;
+/** `<origin><path>#token=` — the token sits in the fragment so it never reaches server logs (A-11). */
+export function appLink(origin: string, path: string, token?: string): string {
+  return `${origin.replace(/\/+$/, '')}${path}${token === undefined ? '' : `#token=${token}`}`;
 }
 
 export async function handleEmailMessage(env: Env, message: Message): Promise<void> {
@@ -72,8 +72,8 @@ export async function handleEmailMessage(env: Env, message: Message): Promise<vo
 
   const linkSpec = LINKS[m.template];
   const link = linkSpec
-    ? appLink(env, linkSpec.path, await issueOneTimeToken(env, user.id, linkSpec.purpose, linkSpec.ttl))
-    : appLink(env, '/courses');
+    ? appLink(m.origin, linkSpec.path, await issueOneTimeToken(env, user.id, linkSpec.purpose, linkSpec.ttl))
+    : appLink(m.origin, '/courses');
   const rendered = renderTemplate(m.template, m.locale ?? user.locale, {
     name: user.display_name,
     link,

@@ -16,7 +16,7 @@ async function deliver(body: unknown) {
 }
 
 async function job(id: string) {
-  return env.DB.prepare(`SELECT * FROM export_jobs WHERE id = ?`)
+  return env.UNICOU_DB.prepare(`SELECT * FROM export_jobs WHERE id = ?`)
     .bind(id)
     .first<{ status: string; r2_key: string; row_count: number; file_name: string; expires_at: number; error_code: string | null }>();
 }
@@ -32,7 +32,7 @@ describe('export consumer', () => {
       await call('POST', `/courses/${lc.cid}/exports`, {
         body: { kind: 'attendance', format: 'csv' },
         headers: lc.staffHeaders,
-        env: testEnv({ EXPORT_QUEUE: q.queue }),
+        env: testEnv({ UNICOU_EXPORT_QUEUE: q.queue }),
       })
     ).json<{ id: string; status: string }>();
     expect(created.status).toBe('queued');
@@ -44,7 +44,7 @@ describe('export consumer', () => {
     expect(row).toMatchObject({ status: 'done', row_count: 3 });
     expect(row?.file_name).toMatch(/^Course_點名_\d{8}-\d{4}\.csv$/);
     expect(row?.expires_at ?? 0).toBeGreaterThan(Date.now());
-    const obj = await env.R2_EXPORTS.get(row?.r2_key ?? '');
+    const obj = await env.UNICOU_R2_EXPORTS.get(row?.r2_key ?? '');
     const bytes = new Uint8Array(await (obj?.arrayBuffer() ?? Promise.resolve(new ArrayBuffer(0))));
     expect([...bytes.slice(0, 3)]).toEqual([0xef, 0xbb, 0xbf]);
 
@@ -59,13 +59,13 @@ describe('export consumer', () => {
       await call('POST', `/courses/${lc.cid}/exports`, {
         body: { kind: 'grade_summary', format: 'xlsx' },
         headers: lc.staffHeaders,
-        env: testEnv({ EXPORT_QUEUE: fakeEmailQueue().queue }),
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue }),
       })
     ).json<{ id: string }>();
     await deliver({ type: 'export', job_id: created.id });
     const row = await job(created.id);
     expect(row?.status).toBe('done');
-    const obj = await env.R2_EXPORTS.get(row?.r2_key ?? '');
+    const obj = await env.UNICOU_R2_EXPORTS.get(row?.r2_key ?? '');
     const files = unzipSync(new Uint8Array(await (obj?.arrayBuffer() ?? Promise.resolve(new ArrayBuffer(0)))));
     const sheet = strFromU8(files['xl/worksheets/sheet1.xml'] ?? new Uint8Array());
     expect(sheet).toContain('出席率');
@@ -75,7 +75,7 @@ describe('export consumer', () => {
   it('a job whose activity is gone fails without retrying', async () => {
     const lc = await liveCourse(0);
     const id = crypto.randomUUID();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, params_json, created_at) VALUES (?, ?, ?, 'activity_result', 'csv', ?, 1)`,
     )
       .bind(id, lc.cid, lc.teacher.id, JSON.stringify({ activity_id: crypto.randomUUID() }))

@@ -81,9 +81,9 @@ describe('deployed configuration (SDD §4.3, §18.1)', () => {
   it('rate-limit bindings carry the policy values', () => {
     for (const [name, e] of envs) {
       const byName = Object.fromEntries(e.ratelimits.map((r) => [r.name, r.simple]));
-      expect(byName.API_READ_LIMIT, name).toEqual({ limit: POLICY.API_READ_LIMIT.limit, period: 60 });
-      expect(byName.API_WRITE_LIMIT, name).toEqual({ limit: POLICY.API_WRITE_LIMIT.limit, period: 60 });
-      expect(byName.CACHE_BYPASS_LIMIT, name).toEqual({ limit: POLICY.CACHE_BYPASS_LIMIT.limit, period: 60 });
+      expect(byName.UNICOU_API_READ_LIMIT, name).toEqual({ limit: POLICY.API_READ_LIMIT.limit, period: 60 });
+      expect(byName.UNICOU_API_WRITE_LIMIT, name).toEqual({ limit: POLICY.API_WRITE_LIMIT.limit, period: 60 });
+      expect(byName.UNICOU_CACHE_BYPASS_LIMIT, name).toEqual({ limit: POLICY.CACHE_BYPASS_LIMIT.limit, period: 60 });
     }
   });
 });
@@ -94,11 +94,7 @@ describe('responses (SDD §7 #17, #31)', () => {
     expect(res.headers.get('Content-Security-Policy')).toBe("default-src 'none'; frame-ancestors 'none'");
     expect(res.headers.get('X-Frame-Options')).toBe('DENY');
     expect(res.headers.get('Strict-Transport-Security')).toMatch(/max-age=\d+/);
-    const prod = await app.request(
-      'http://localhost:8787/api/v1/nope',
-      {},
-      testEnv({ ENVIRONMENT: 'production', API_ORIGIN: 'https://api.example', APP_ORIGINS: '' }),
-    );
+    const prod = await app.request('http://localhost:8787/api/v1/nope', {}, testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '' }));
     const body = await prod.text();
     expect(body).not.toMatch(/stack|at .*\.ts/);
   });

@@ -120,14 +120,16 @@ export async function unitPhase(stub: DurableObjectStub<CourseLive>, unitId: str
 }
 
 export async function d1Sheet(id: string) {
-  return env.DB.prepare(`SELECT status, record_count, flushed_at, closed_at, close_reason FROM attendance_sessions WHERE id = ?`)
+  return env.UNICOU_DB.prepare(`SELECT status, record_count, flushed_at, closed_at, close_reason FROM attendance_sessions WHERE id = ?`)
     .bind(id)
     .first<{ status: string; record_count: number; flushed_at: number | null; closed_at: number | null; close_reason: string | null }>();
 }
 
 export async function d1Records(id: string) {
   return (
-    await env.DB.prepare(`SELECT user_id, status, rev, gps_flag, source FROM attendance_records WHERE attendance_id = ? ORDER BY user_id`)
+    await env.UNICOU_DB.prepare(
+      `SELECT user_id, status, rev, gps_flag, source FROM attendance_records WHERE attendance_id = ? ORDER BY user_id`,
+    )
       .bind(id)
       .all<{ user_id: string; status: string; rev: number; gps_flag: string; source: string }>()
   ).results;
@@ -146,12 +148,12 @@ export async function bulkStudents(cid: string, n: number): Promise<{ id: string
   const tag = crypto.randomUUID().slice(0, 8);
   const users = Array.from({ length: n }, (_, i) => ({ id: crypto.randomUUID(), email: `bulk-${tag}-${i}@school.edu`, seat: 1000 + i }));
   const payload = JSON.stringify(users);
-  await env.DB.batch([
-    env.DB.prepare(
+  await env.UNICOU_DB.batch([
+    env.UNICOU_DB.prepare(
       `INSERT INTO users (id, email, display_name, role, activated_at, created_at, updated_at)
        SELECT json_extract(value, '$.id'), json_extract(value, '$.email'), 'Bulk', 'student', ?2, ?2, ?2 FROM json_each(?1)`,
     ).bind(payload, t),
-    env.DB.prepare(
+    env.UNICOU_DB.prepare(
       `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at)
        SELECT ?2, json_extract(value, '$.id'), 'student', json_extract(value, '$.seat'), 'import', ?3 FROM json_each(?1)`,
     ).bind(payload, cid, t),
@@ -319,7 +321,7 @@ export async function answer(
 export const opt = (q: Question, label: string) => q.items[0]?.options.find((o) => o.label === label)?.id ?? '';
 
 export async function d1Activity(id: string) {
-  return env.DB.prepare(
+  return env.UNICOU_DB.prepare(
     `SELECT status, response_count, submission_count, flushed_at, closed_at, close_reason, folder_id, class_session_id, hard_close_at, ends_at, revealed, run_no FROM activities WHERE id = ?`,
   )
     .bind(id)

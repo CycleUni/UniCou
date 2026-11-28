@@ -72,7 +72,7 @@ export async function listAdminCourses(
     const { k, id } = q.cursor;
     where.push(or(lt(courses.createdAt, sql`${k}`), and(eq(courses.createdAt, sql`${k}`), lt(courses.id, id))));
   }
-  const results: CourseRow[] = await adminCourseQuery(createDb(env.DB))
+  const results: CourseRow[] = await adminCourseQuery(createDb(env.UNICOU_DB))
     .where(and(...where))
     .orderBy(desc(courses.createdAt), desc(courses.id))
     .limit(q.limit + 1);
@@ -80,7 +80,7 @@ export async function listAdminCourses(
 }
 
 export async function getAdminCourse(env: Env, cid: string) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [row] = await adminCourseQuery(db)
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
     .limit(1);

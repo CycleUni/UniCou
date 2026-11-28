@@ -76,7 +76,7 @@ export function replacePeer(db: Database, activityId: string, settings: PeerSett
 }
 
 export async function loadPeerDefinition(env: Env, activityId: string): Promise<PeerConfig> {
-  return loadPeerConfig(env.DB, activityId);
+  return loadPeerConfig(env.UNICOU_DB, activityId);
 }
 
 /** Definition back in input form (duplicate). */
@@ -127,7 +127,7 @@ export async function myPeerGroup(
   runNo: number,
   userId: string,
 ): Promise<{ group_id: string; group_name: string; members: { user_id: string; display_name: string }[] } | null> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const s = activityGroupSnapshots;
   const mine = alias(activityGroupSnapshots, 'mine');
   const results = await db
@@ -169,7 +169,7 @@ interface PeerRow {
 }
 
 async function peerRow(env: Env, id: string): Promise<PeerRow> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({
       id: activities.id,
       course_id: activities.courseId,
@@ -222,7 +222,7 @@ export async function submitPeerReview(
 // ── results (T-PEER-04) ─────────────────────────────────
 async function snapshotGroupsOf(env: Env, activityId: string, runNo: number): Promise<LiveGroup[]> {
   const s = activityGroupSnapshots;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ group_id: s.groupId, group_name: s.groupName, user_id: s.userId })
     .from(s)
     .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
@@ -256,7 +256,7 @@ export async function peerResults(env: Env, id: string, opts: { hideReviewers: b
   }
   if (source === 'none' && r.status !== 'draft' && r.status !== 'ready') {
     const pr = peerReviews;
-    reviews = await createDb(env.DB)
+    reviews = await createDb(env.UNICOU_DB)
       .select({
         id: pr.id,
         activity_id: pr.activityId,
@@ -282,7 +282,7 @@ export async function peerResults(env: Env, id: string, opts: { hideReviewers: b
   if (showReviewers) for (const x of reviews) ids.add(x.reviewer_id);
   const names = new Map<string, string>();
   if (ids.size > 0) {
-    const results = await createDb(env.DB)
+    const results = await createDb(env.UNICOU_DB)
       .select({ id: users.id, display_name: users.displayName })
       .from(users)
       .where(inList(users.id, [...ids]));

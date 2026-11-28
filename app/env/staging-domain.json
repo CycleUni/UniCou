@@ -1,6 +1,0 @@
-{
-  "ENV": "staging-domain",
-  "API_BASE": "",
-  "TURNSTILE_SITE_KEY": "1x00000000000000000000AA",
-  "PUBLIC_ORIGIN": "https://staging.unicou.example"
-}

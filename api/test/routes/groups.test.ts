@@ -92,16 +92,16 @@ describe('manual groups (T-ROS-08)', () => {
       await call('POST', `/courses/${cid}/groups`, { body: { user_ids: ids(students.map((s) => ({ user_id: s.id }))) }, headers: h })
     ).json<Group>();
     expect((await call('DELETE', `/courses/${cid}/members/${sid(students, 0)}`, { headers: h })).status).toBe(204);
-    const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM group_members WHERE group_id = ?`).bind(g.id).first<{ n: number }>();
+    const row = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM group_members WHERE group_id = ?`).bind(g.id).first<{ n: number }>();
     expect(row?.n).toBe(1);
   });
 
   it('refuses more than GROUPS_MAX groups', async () => {
     const { cid, h } = await setup(0);
     const t = Date.now();
-    await env.DB.batch(
+    await env.UNICOU_DB.batch(
       Array.from({ length: POLICY.GROUPS_MAX }, (_, i) =>
-        env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, ?, ?, ?)`).bind(
+        env.UNICOU_DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, ?, ?, ?)`).bind(
           crypto.randomUUID(),
           cid,
           `g${i}`,
@@ -146,7 +146,7 @@ describe('automatic groups (T-ROS-09)', () => {
 describe('student view (S-ROS-01)', () => {
   it('a student sees only their own group, without classmates’ student numbers', async () => {
     const { cid, h, students } = await setup(4);
-    await env.DB.prepare(`UPDATE course_members SET student_no = 'B' || seat_no WHERE course_id = ?`).bind(cid).run();
+    await env.UNICOU_DB.prepare(`UPDATE course_members SET student_no = 'B' || seat_no WHERE course_id = ?`).bind(cid).run();
     await call('POST', `/courses/${cid}/groups`, { body: { user_ids: [sid(students, 0), sid(students, 1)] }, headers: h });
     await call('POST', `/courses/${cid}/groups`, { body: { user_ids: [sid(students, 2)] }, headers: h });
 

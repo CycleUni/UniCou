@@ -24,7 +24,7 @@ export interface AuthUser {
 export async function loadAuthUser(env: Env, id: string): Promise<AuthUser | null> {
   let row;
   try {
-    [row] = await createDb(env.DB)
+    [row] = await createDb(env.UNICOU_DB)
       .select({
         id: users.id,
         role: users.role,
@@ -109,11 +109,11 @@ async function findUserWhere(db: Database, where: ReturnType<typeof eq>): Promis
 }
 
 export async function findUserByEmail(env: Env, email: string): Promise<UserRow | null> {
-  return findUserWhere(createDb(env.DB), eq(users.email, normaliseEmail(email)));
+  return findUserWhere(createDb(env.UNICOU_DB), eq(users.email, normaliseEmail(email)));
 }
 
 export async function findUserById(env: Env, id: string): Promise<UserRow | null> {
-  return findUserWhere(createDb(env.DB), eq(users.id, id));
+  return findUserWhere(createDb(env.UNICOU_DB), eq(users.id, id));
 }
 
 /**

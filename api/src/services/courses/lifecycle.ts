@@ -26,7 +26,7 @@ import type { CourseRole } from './membership';
 
 /** D1's view of the course's live units (anything the DO may still hold open). */
 async function liveUnits(env: Env, cid: string): Promise<{ unitId: string; kind: UnitKind }[]> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const results = await db
     .select({ id: activities.id, kind: sql<UnitKind>`'activity'` })
     .from(activities)
@@ -56,7 +56,7 @@ export async function teardownCourseLive(
 
 export async function deleteCourse(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [del] = await db.batch([
     db
       .update(courses)
@@ -94,7 +94,7 @@ export async function deleteCourse(env: Env, cid: string, actorId: string, meta:
  */
 export async function setCourseArchived(env: Env, cid: string, role: CourseRole, archived: boolean, actorId: string, meta: RequestMeta) {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const archive = db
     .update(courses)
     .set({ archivedAt: archived ? t : null, updatedAt: t, rev: sql`${courses.rev} + 1` })

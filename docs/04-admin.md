@@ -69,7 +69,7 @@
 
 ## 4. 後端
 
-不另開 admin API Worker：既有 `/api/v1/admin/*` 已在 `unicou-api`，只需擴充。理由：認證、稽核、D1 同一份；admin 流量極低，不值得多一個 Worker 與一組綁定。
+不另開 admin API Worker：既有 `/api/v1/admin/*` 已在同一個 Worker，只需擴充。理由：認證、稽核、D1 同一份；admin 流量極低，不值得多一個 Worker 與一組綁定。
 
 ### 4.1 角色
 

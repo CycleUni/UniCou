@@ -31,14 +31,16 @@ describe('300 concurrent check-ins', () => {
 
     const live = unwrap(await lc.stub.readAttendance({ courseId: lc.cid, attendanceId: s.id }));
     expect(live.gone ? null : live.counts.on_time).toBe(300);
-    const during = await env.DB.prepare(`SELECT COUNT(*) AS n FROM attendance_records WHERE attendance_id = ? AND rev >= 1`)
+    const during = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM attendance_records WHERE attendance_id = ? AND rev >= 1`)
       .bind(s.id)
       .first<{ n: number }>();
     expect(during?.n).toBe(0); // nothing reaches D1 while open
 
     await closeAndSettle(lc, s.id);
     expect(await d1Sheet(s.id)).toMatchObject({ status: 'closed', record_count: 300 });
-    const after = await env.DB.prepare(`SELECT COUNT(*) AS n, SUM(rev) AS s FROM attendance_records WHERE attendance_id = ? AND rev >= 1`)
+    const after = await env.UNICOU_DB.prepare(
+      `SELECT COUNT(*) AS n, SUM(rev) AS s FROM attendance_records WHERE attendance_id = ? AND rev >= 1`,
+    )
       .bind(s.id)
       .first<{ n: number; s: number }>();
     expect(after).toEqual({ n: 300, s: 300 });

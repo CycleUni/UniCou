@@ -38,7 +38,7 @@ describe('live sweeper', () => {
     const lc = await liveCourse(1);
     const id = uuidv7();
     const t = Date.now();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, opened_at, closes_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'Orphan', 'quick', 'open', 1, 0, ?, ?, ?, ?, ?)`,
     )

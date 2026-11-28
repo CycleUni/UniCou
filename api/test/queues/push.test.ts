@@ -1,4 +1,4 @@
-/** PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18). FCM and Google OAuth are always mocked. */
+/** UNICOU_PUSH_QUEUE consumer (SDD §14.2, §14.3; C-FBK-01, D-18). FCM and Google OAuth are always mocked. */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch, getQueueResult } from 'cloudflare:test';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
@@ -34,7 +34,7 @@ beforeEach(async () => {
     private_key: pem,
     private_key_id: 'kid1',
   });
-  await env.KV.delete(FCM_TOKEN_KV_KEY);
+  await env.UNICOU_KV.delete(FCM_TOKEN_KV_KEY);
 });
 afterEach(() => {
   restore();
@@ -87,13 +87,13 @@ function google(fcm: (token: string) => Response = () => Response.json({ name: '
 }
 
 async function addToken(userId: string, token = `tok-${crypto.randomUUID()}`, platform = 'android'): Promise<string> {
-  await env.DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
+  await env.UNICOU_DB.prepare(`INSERT INTO device_tokens (token, user_id, platform, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`)
     .bind(token, userId, platform, Date.now(), Date.now())
     .run();
   return token;
 }
 const tokenExists = async (t: string) =>
-  (await env.DB.prepare(`SELECT 1 AS x FROM device_tokens WHERE token = ?`).bind(t).first()) !== null;
+  (await env.UNICOU_DB.prepare(`SELECT 1 AS x FROM device_tokens WHERE token = ?`).bind(t).first()) !== null;
 
 function deliverMsg(userId: string, over: Partial<DeliverMessage> = {}): DeliverMessage {
   const ref = crypto.randomUUID();
@@ -235,7 +235,7 @@ describe('deliver → FCM HTTP v1', () => {
     const g = google(() => new Response('{}', { status: 401 }));
     const r = await deliver(configured(), deliverMsg(u.id));
     expect(r.retryMessages).toHaveLength(1);
-    expect(await env.KV.get(FCM_TOKEN_KV_KEY)).toBeNull();
+    expect(await env.UNICOU_KV.get(FCM_TOKEN_KV_KEY)).toBeNull();
     expect(g.oauth).toHaveLength(1);
   });
 
@@ -269,21 +269,21 @@ describe('fanout', () => {
     await addToken(s2.id);
     await addToken(s4.id);
     await addToken(lc.teacher.id);
-    await env.DB.prepare(`UPDATE users SET notify_prefs_json = ?, locale = 'en' WHERE id = ?`)
+    await env.UNICOU_DB.prepare(`UPDATE users SET notify_prefs_json = ?, locale = 'en' WHERE id = ?`)
       .bind(JSON.stringify({ announcement: false }), s2.id)
       .run();
-    await env.DB.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(s4.id).run();
+    await env.UNICOU_DB.prepare(`UPDATE users SET locale = 'en' WHERE id = ?`).bind(s4.id).run();
     const ta = await createUser();
     await addMember(lc.cid, ta, 'ta');
     await addToken(ta.id);
     const nid = crypto.randomUUID();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO announcements (id, course_id, title, body, author_id, published_at, updated_at) VALUES (?, ?, 'Midterm', '', ?, ?, ?)`,
     )
       .bind(nid, lc.cid, lc.teacher.id, Date.now(), Date.now())
       .run();
     const q = fakeQueue();
-    const e = configured({ PUSH_QUEUE: q.queue });
+    const e = configured({ UNICOU_PUSH_QUEUE: q.queue });
     const msg = { v: 1, kind: 'fanout', event: 'announcement', course_id: lc.cid, ref_id: nid, actor_id: lc.teacher.id };
     const r = await deliver(e, msg);
     expect(r.explicitAcks).toHaveLength(1);
@@ -310,7 +310,7 @@ describe('fanout', () => {
     socket?.send('hello', {});
     await socket?.next('snapshot');
     const aid = crypto.randomUUID();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, created_by, created_at, updated_at)
        VALUES (?, ?, 'question', 'Q1', 'ready', 1, ?, 1, 1)`,
     )
@@ -333,9 +333,9 @@ describe('fanout', () => {
       ref_id: crypto.randomUUID(),
     });
     expect(missing).toEqual([]);
-    await env.DB.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
+    await env.UNICOU_DB.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
     const nid = crypto.randomUUID();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'x', ?, 1, 1)`,
     )
       .bind(nid, lc.cid, lc.teacher.id)

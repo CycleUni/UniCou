@@ -41,7 +41,7 @@ export async function register(
   const id = uuidv7();
   const t = now();
   try {
-    await createDb(env.DB)
+    await createDb(env.UNICOU_DB)
       .insert(users)
       .values({
         id,
@@ -66,7 +66,7 @@ export async function verifyEmail(env: Env, token: string): Promise<void> {
   const userId = await consumeOneTimeToken(env, token, 'verify_email');
   if (userId === null) throw new AppError('auth.errInvalidToken');
   const t = now();
-  await createDb(env.DB)
+  await createDb(env.UNICOU_DB)
     .update(users)
     .set({
       emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
@@ -103,7 +103,10 @@ export async function login(
 
   if (needsRehash(user.password_params)) {
     const { hash, params } = await hashPassword(input.password);
-    await createDb(env.DB).update(users).set({ passwordHash: hash, passwordParams: params, updatedAt: now() }).where(eq(users.id, user.id));
+    await createDb(env.UNICOU_DB)
+      .update(users)
+      .set({ passwordHash: hash, passwordParams: params, updatedAt: now() })
+      .where(eq(users.id, user.id));
   }
   const session = await issueSession(env, user.id, user.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
   await audit(env, {
@@ -126,7 +129,7 @@ export async function activate(
   if (userId === null) throw new AppError('auth.errInvalidToken');
   const { hash, params } = await hashPassword(input.password);
   const t = now();
-  await createDb(env.DB)
+  await createDb(env.UNICOU_DB)
     .update(users)
     .set({
       passwordHash: hash,
@@ -166,7 +169,7 @@ export async function changePassword(
   }
   const kind = (await familyClientKind(env, input.familyId)) ?? 'native';
   const { hash, params } = await hashPassword(input.next);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db.update(users).set({ passwordHash: hash, passwordParams: params, updatedAt: now() }).where(eq(users.id, user.id)),
     ...revokeAllForUser(db, user.id),
@@ -180,7 +183,7 @@ export async function changePassword(
 }
 
 export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Promise<void> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
@@ -211,7 +214,7 @@ export async function resetPassword(env: Env, input: { token: string; password: 
   if (userId === null) throw new AppError('auth.errInvalidToken');
   const { hash, params } = await hashPassword(input.password);
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .update(users)

@@ -75,7 +75,7 @@ describe('school default (platform admin)', () => {
     const del = await call('DELETE', '/admin/settings/periods', { headers: h });
     expect(await del.json()).toMatchObject({ periods: BUILTIN_PERIODS, source: 'default' });
 
-    const audits = await env.DB.prepare(
+    const audits = await env.UNICOU_DB.prepare(
       `SELECT details_json FROM audit_events WHERE action = 'settings.periods' ORDER BY created_at, id`,
     ).all<{
       details_json: string;
@@ -211,7 +211,9 @@ describe('course table (owner + TA)', () => {
     const outsider = await bearer(await createUser({ role: 'teacher' }));
     expect((await call('PUT', `/courses/${cid}/periods`, { headers: outsider, body: { periods: table(3) } })).status).toBe(404);
     expect((await call('PUT', `/courses/${cid}/periods`, { headers: th, body: { periods: table(3) } })).status).toBe(200);
-    const a = await env.DB.prepare(`SELECT actor_id, details_json FROM audit_events WHERE course_id = ? AND action = 'course.periods'`)
+    const a = await env.UNICOU_DB.prepare(
+      `SELECT actor_id, details_json FROM audit_events WHERE course_id = ? AND action = 'course.periods'`,
+    )
       .bind(cid)
       .first<{ actor_id: string; details_json: string }>();
     expect(a?.actor_id).not.toBe(owner.id);

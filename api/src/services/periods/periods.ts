@@ -84,7 +84,7 @@ export function schoolFromRows(rows: readonly { value_json: string | null }[] | 
 
 /** The platform default alone (null → built-in). Public GET /periods serves this: it is read before sign-in. */
 export async function readDefaultPeriods(env: Env): Promise<Period[] | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ value_json: platformSettings.valueJson })
     .from(platformSettings)
     .where(eq(platformSettings.key, SCHOOL_PERIODS_KEY))
@@ -95,7 +95,7 @@ export async function readDefaultPeriods(env: Env): Promise<Period[] | null> {
 /** School-level table of a school id (null/unknown → the default) and the school's name. */
 export async function readSchoolTable(env: Env, schoolId: string | null): Promise<{ periods: Period[] | null; name: string | null }> {
   // A FROM-less SELECT of two scalar subqueries (one row even when the school is unknown): not expressible with the builder.
-  const row = await createDb(env.DB).get<{ name: string | null; value_json: string | null } | undefined>(
+  const row = await createDb(env.UNICOU_DB).get<{ name: string | null; value_json: string | null } | undefined>(
     sql`SELECT (SELECT ${schools.name} FROM ${schools} WHERE ${schools.id} = ${schoolId}) AS name,
                COALESCE((SELECT ${schools.periodsJson} FROM ${schools} WHERE ${schools.id} = ${schoolId}), ${defaultPeriodsSql}) AS value_json`,
   );
@@ -112,7 +112,7 @@ export interface SchoolPeriodsJson extends EffectivePeriods {
 
 /** The platform default (admin, platform scope). `own` is false when it falls back to the built-in table. */
 export async function getDefaultPeriods(env: Env): Promise<SchoolPeriodsJson> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ value_json: platformSettings.valueJson, updated_at: platformSettings.updatedAt, updated_by: platformSettings.updatedBy })
     .from(platformSettings)
     .where(eq(platformSettings.key, SCHOOL_PERIODS_KEY))
@@ -128,7 +128,7 @@ export async function getDefaultPeriods(env: Env): Promise<SchoolPeriodsJson> {
 
 /** One school's table; inherits the default when the school has none. Null when the school does not exist. */
 export async function getSchoolPeriods(env: Env, schoolId: string): Promise<SchoolPeriodsJson | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ periods_json: schools.periodsJson, updated_at: schools.updatedAt, updated_by: schools.updatedBy })
     .from(schools)
     .where(eq(schools.id, schoolId))
@@ -186,7 +186,7 @@ export async function setDefaultPeriods(
   periods: Period[] | null,
   meta: RequestMeta,
 ): Promise<SchoolPeriodsJson> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const length = (periods ?? BUILTIN_PERIODS).length;
   const scope: Scope = { kind: 'default' };
   const t = now();
@@ -237,7 +237,7 @@ export async function setSchoolPeriods(
   periods: Period[] | null,
   meta: RequestMeta,
 ): Promise<SchoolPeriodsJson | null> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [exists] = await db
     .select({ x: sql`1` })
     .from(schools)
@@ -268,7 +268,7 @@ export async function setSchoolPeriods(
 
 // ── personal (user) ─────────────────────────────────────
 export async function setUserPeriods(env: Env, userId: string, periods: Period[] | null): Promise<EffectivePeriods> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [res, school] = await db.batch([
     db
       .update(users)

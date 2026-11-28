@@ -1,4 +1,4 @@
-/** EXPORT_QUEUE consumer: export jobs and background statistics (SDD §15, §12.2). */
+/** UNICOU_EXPORT_QUEUE consumer: export jobs and background statistics (SDD §15, §12.2). */
 import type { Env } from '../env';
 import { log } from '../lib/log';
 import { processExport, processStatsWarm } from '../services/exports/exports';

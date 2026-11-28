@@ -83,7 +83,7 @@ describe('CourseLive exam storage and settle', () => {
     await evictDurableObject(lc.stub);
     await drainAlarms(lc.stub);
     expect(await unitPhase(lc.stub, q.id)).toBe('closed');
-    const subs = await env.DB.prepare(
+    const subs = await env.UNICOU_DB.prepare(
       `SELECT user_id, status, auto_score, manual_score, total_score, order_seed FROM submissions WHERE activity_id = ? ORDER BY user_id`,
     )
       .bind(q.id)
@@ -115,7 +115,7 @@ describe('CourseLive exam storage and settle', () => {
     expect((await handIn(s, q, [{ item_id: q.items[0]?.id, answer: { options: [opt(q, '2'), opt(q, '3')] } }])).status).toBe(200);
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    const sub = await env.DB.prepare(`SELECT status, total_score FROM submissions WHERE activity_id = ?`).bind(q.id).first();
+    const sub = await env.UNICOU_DB.prepare(`SELECT status, total_score FROM submissions WHERE activity_id = ?`).bind(q.id).first();
     expect(sub).toMatchObject({ status: 'graded', total_score: 3 });
   });
 

@@ -56,7 +56,7 @@ function taipeiDate(ms: number): string {
 /** SDD §11.1: an activity played without a folder lands in today's auto-dated folder. */
 async function ensureDateFolder(env: Env, courseId: string): Promise<string> {
   const date = taipeiDate(now());
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const find = async () =>
     (
       await db
@@ -98,7 +98,7 @@ async function groupsForPlay(env: Env, a: FullActivity): Promise<LiveGroup[]> {
   const g = groupsT;
   const gm = groupMembers;
   const cm = courseMembers;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ group_id: g.id, group_name: g.name, user_id: gm.userId })
     .from(g)
     .innerJoin(gm, eq(gm.groupId, g.id))
@@ -233,7 +233,7 @@ export async function patchLive(
     if (input.allow_revise !== undefined || input.extend_sec !== undefined) throw new AppError('live.errClosed');
     if (key !== undefined) await setClosedKey(env, a, key);
     // An undefined flag is not SET (= the former COALESCE(NULL, col)).
-    await createDb(env.DB)
+    await createDb(env.UNICOU_DB)
       .update(activities)
       .set({ revealed: input.revealed, showNames: input.show_names, updatedAt: now() })
       .where(and(eq(activities.id, id), eq(activities.status, 'closed')));
@@ -263,7 +263,7 @@ export async function patchLive(
   );
   // Mirror for D1 readers; the verify statement writes the final values again at `closed`. The answers' marks
   // reach D1 with the flush (the DO re-marked them).
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const mirror = db
     .update(activities)
     .set({
@@ -306,7 +306,7 @@ function optionKey(db: Database, key: QuickKey) {
 
 /** Closed: D1 holds the answers, so the key and every mark (all runs) change there, and course stats move on. */
 async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>>, key: QuickKey): Promise<void> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const rows = await db
     .select({ id: responses.id, answer_json: responses.answerJson })
     .from(responses)
@@ -328,7 +328,7 @@ async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>
 }
 
 export async function endCurrentClassSession(env: Env, courseId: string): Promise<{ class_session_id: string | null; closed: string[] }> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [cur] = await db
     .select({ id: classSessions.id })
     .from(classSessions)
@@ -351,7 +351,7 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
 export async function usableAnswerFiles(env: Env, courseId: string, userId: string, answers: readonly Answer[]): Promise<string[]> {
   const ids = [...new Set(answers.flatMap((a) => ('file_id' in a ? [a.file_id] : [])))];
   if (ids.length === 0) return [];
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ id: files.id })
     .from(files)
     .where(
@@ -374,7 +374,7 @@ export async function submitAnswer(
   idemKey: string,
 ): Promise<SubmitResult> {
   const courseId = (
-    await createDb(env.DB)
+    await createDb(env.UNICOU_DB)
       .select({ course_id: activities.courseId })
       .from(activities)
       .where(and(eq(activities.id, id), isNull(activities.deletedAt)))
@@ -425,7 +425,7 @@ const answerCols = {
 
 async function d1Answers(env: Env, id: string, runNo: number): Promise<(StatAnswer & LiveAnswer)[]> {
   // respondent_key is selected so groups count once (T-QST-09).
-  return createDb(env.DB)
+  return createDb(env.UNICOU_DB)
     .select(answerCols)
     .from(responses)
     .where(and(eq(responses.activityId, id), eq(responses.runNo, runNo)))
@@ -445,7 +445,7 @@ function statsConfig(a: FullActivity, roster: number) {
 async function respondentPool(env: Env, a: FullActivity): Promise<number> {
   if (a.row.answer_mode !== 'group') return rosterCount(env, a.row.course_id);
   const s = activityGroupSnapshots;
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ n: sql<number>`COUNT(DISTINCT ${s.groupId})` })
     .from(s)
     .where(and(eq(s.activityId, a.row.id), eq(s.runNo, a.row.run_no)));
@@ -511,7 +511,7 @@ export async function activityResponses(
     }
   }
   if (source === 'none' && r.status !== 'draft' && r.status !== 'ready') {
-    rows = await createDb(env.DB)
+    rows = await createDb(env.UNICOU_DB)
       .select({
         ...answerCols,
         score: responses.score,
@@ -541,7 +541,7 @@ export async function activityResponses(
   const hideNames = anonymous || (q.view === 'projector' && r.show_names !== 1);
   const names = new Map<string, string>();
   if (!hideNames && page.length > 0) {
-    const results = await createDb(env.DB)
+    const results = await createDb(env.UNICOU_DB)
       .select({ id: users.id, display_name: users.displayName })
       .from(users)
       .where(inList(users.id, [...new Set(page.map((p) => p.user_id))]));
@@ -602,7 +602,7 @@ export async function myResponse(env: Env, id: string, userId: string) {
     rows =
       rk === null
         ? []
-        : await createDb(env.DB)
+        : await createDb(env.UNICOU_DB)
             .select({ ...answerCols, score: responses.score })
             .from(responses)
             .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), eq(responses.respondentKey, rk)));

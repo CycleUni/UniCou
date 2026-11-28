@@ -4,7 +4,7 @@ import { uuidv7 } from '../../src/lib/ids';
 import { createCourse, createUser } from '../helpers/fixtures';
 
 const run = (sql: string, ...args: unknown[]) =>
-  env.DB.prepare(sql)
+  env.UNICOU_DB.prepare(sql)
     .bind(...args)
     .run();
 
@@ -33,7 +33,7 @@ async function session(cid: string, owner: string, status: string, extra: Record
 }
 
 async function indexes(table: string) {
-  const { results } = await env.DB.prepare(`SELECT name, "unique" AS u, partial AS p FROM pragma_index_list(?)`)
+  const { results } = await env.UNICOU_DB.prepare(`SELECT name, "unique" AS u, partial AS p FROM pragma_index_list(?)`)
     .bind(table)
     .all<{ name: string; u: number; p: number }>();
   return new Map(results.map((r) => [r.name, { unique: r.u === 1, partial: r.p === 1 }]));

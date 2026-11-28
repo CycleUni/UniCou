@@ -70,7 +70,7 @@ describe('group answering (T-QST-09, S-LIVE-08)', () => {
     await playQuestion(lc, q, { duration_sec: 60 });
 
     // D-14: the snapshot is in D1 with the open.
-    const snap = await env.DB.prepare(`SELECT group_id, user_id FROM activity_group_snapshots WHERE activity_id = ? AND run_no = 1`)
+    const snap = await env.UNICOU_DB.prepare(`SELECT group_id, user_id FROM activity_group_snapshots WHERE activity_id = ? AND run_no = 1`)
       .bind(q.id)
       .all<{ group_id: string; user_id: string }>();
     expect(snap.results).toHaveLength(4);
@@ -113,7 +113,7 @@ describe('group answering (T-QST-09, S-LIVE-08)', () => {
 
     await drainAlarms(lc.stub); // timer → closing → flushing → closed
     expect(await d1Activity(q.id)).toMatchObject({ status: 'closed', response_count: 2, submission_count: 2 });
-    const rows = await env.DB.prepare(
+    const rows = await env.UNICOU_DB.prepare(
       `SELECT r.respondent_key, r.group_id, r.user_id, s.group_id AS sub_group FROM responses r JOIN submissions s ON s.id = r.submission_id WHERE r.activity_id = ? ORDER BY r.respondent_key`,
     )
       .bind(q.id)
@@ -182,7 +182,7 @@ describe('group answering (T-QST-09, S-LIVE-08)', () => {
 
     await evict(lc);
     await drainAlarms(lc.stub);
-    const row = await env.DB.prepare(`SELECT respondent_key, user_id, rev, answer_json FROM responses WHERE activity_id = ?`)
+    const row = await env.UNICOU_DB.prepare(`SELECT respondent_key, user_id, rev, answer_json FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .first<{ respondent_key: string; user_id: string; rev: number; answer_json: string }>();
     expect(row).toMatchObject({
@@ -191,7 +191,7 @@ describe('group answering (T-QST-09, S-LIVE-08)', () => {
       rev: 2,
       answer_json: JSON.stringify({ options: [opt(q, 'B')] }),
     });
-    const snapRows = await env.DB.prepare(`SELECT COUNT(*) AS n FROM activity_group_snapshots WHERE activity_id = ?`)
+    const snapRows = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM activity_group_snapshots WHERE activity_id = ?`)
       .bind(q.id)
       .first<{ n: number }>();
     expect(snapRows?.n).toBe(4);
@@ -263,7 +263,7 @@ describe('group answering (T-QST-09, S-LIVE-08)', () => {
     await evict(lc);
     await drainAlarms(lc.stub);
     expect(await d1Activity(set.id)).toMatchObject({ status: 'closed', response_count: 2, submission_count: 1 });
-    const subRow = await env.DB.prepare(`SELECT respondent_key, group_id FROM submissions WHERE activity_id = ?`)
+    const subRow = await env.UNICOU_DB.prepare(`SELECT respondent_key, group_id FROM submissions WHERE activity_id = ?`)
       .bind(set.id)
       .first<{ respondent_key: string; group_id: string }>();
     expect(subRow).toEqual({ respondent_key: `g:${g2.id}`, group_id: g2.id });

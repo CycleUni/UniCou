@@ -1,6 +1,6 @@
 /**
  * Test-only fault injection for D1 as seen by the CourseLive DO (SDD §17.1: "D1 故障時退避…").
- * Production never sets a hook, so dbOf() returns env.DB unchanged. Wrap BEFORE createDb(): drizzle
+ * Production never sets a hook, so dbOf() returns env.UNICOU_DB unchanged. Wrap BEFORE createDb(): drizzle
  * calls prepare/bind/run/all/raw/batch on the binding, so the hook sees drizzle's generated SQL
  * (lower-case keywords, quoted identifiers — match on table names, case-insensitively).
  */

@@ -29,7 +29,7 @@ describe('one tap creates and opens (T-QST-07)', () => {
       ['C', false],
       ['D', false],
     ]);
-    const row = await env.DB.prepare(`SELECT status, folder_id, class_session_id FROM activities WHERE id = ?`)
+    const row = await env.UNICOU_DB.prepare(`SELECT status, folder_id, class_session_id FROM activities WHERE id = ?`)
       .bind(q.id)
       .first<{ status: string; folder_id: string | null; class_session_id: string | null }>();
     expect(row?.status).toBe('open');
@@ -74,7 +74,7 @@ describe('optional Idempotency-Key', () => {
     expect(again.status).toBe(200);
     expect(again.headers.get('Idempotent-Replayed')).toBe('true');
     expect((await again.json<{ id: string }>()).id).toBe(a.id);
-    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ? AND kind = 'quick'`)
+    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ? AND kind = 'quick'`)
       .bind(lc.cid)
       .first<{ n: number }>();
     expect(n?.n).toBe(1);
@@ -92,7 +92,7 @@ describe('optional Idempotency-Key', () => {
     // Simulate "created but the open never happened": back to ready, DO copy gone.
     await call('POST', `/activities/${first.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    await env.DB.prepare(`UPDATE activities SET status = 'ready', flushed_at = NULL WHERE id = ?`).bind(first.id).run();
+    await env.UNICOU_DB.prepare(`UPDATE activities SET status = 'ready', flushed_at = NULL WHERE id = ?`).bind(first.id).run();
     const retry = await quick(lc, {}, key);
     expect(retry.status).toBe(200);
     expect(await retry.json()).toMatchObject({ id: first.id, status: 'open' });
@@ -158,7 +158,7 @@ describe('key set at reveal time (PATCH /activities/{aid}/live `correct`)', () =
     expect(await res.json()).toMatchObject({ revealed: true, phase: 'open' });
     expect(await myMark(q, s1)).toMatchObject({ results: [{ is_correct: true }] });
     expect(await myMark(q, s2)).toMatchObject({ results: [{ is_correct: false }] });
-    const keyRows = await env.DB.prepare(`SELECT label, is_correct FROM item_options WHERE item_id = ? ORDER BY sort`)
+    const keyRows = await env.UNICOU_DB.prepare(`SELECT label, is_correct FROM item_options WHERE item_id = ? ORDER BY sort`)
       .bind(q.items[0]?.id)
       .all<{ label: string; is_correct: number }>();
     expect(keyRows.results.filter((o) => o.is_correct === 1).map((o) => o.label)).toEqual(['B']);
@@ -170,7 +170,7 @@ describe('key set at reveal time (PATCH /activities/{aid}/live `correct`)', () =
     // The flushed answers carry the new marks.
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    const marks = await env.DB.prepare(`SELECT user_id, is_correct FROM responses WHERE activity_id = ?`)
+    const marks = await env.UNICOU_DB.prepare(`SELECT user_id, is_correct FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .all<{ user_id: string; is_correct: number }>();
     expect(Object.fromEntries(marks.results.map((m) => [m.user_id, m.is_correct]))).toEqual({ [s1.id]: 0, [s2.id]: 1 });
@@ -185,7 +185,8 @@ describe('key set at reveal time (PATCH /activities/{aid}/live `correct`)', () =
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
     const rev = async () =>
-      (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+      (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(lc.cid).first<{ stats_rev: number }>())?.stats_rev ??
+      0;
     const before = await rev();
 
     const res = await call('PATCH', `/activities/${q.id}/live`, {
@@ -198,7 +199,7 @@ describe('key set at reveal time (PATCH /activities/{aid}/live `correct`)', () =
 
     // Clearing the key: no mark at all (out of the correct-rate denominator).
     await call('PATCH', `/activities/${q.id}/live`, { body: { correct: [] }, headers: lc.staffHeaders });
-    const row = await env.DB.prepare(`SELECT is_correct FROM responses WHERE activity_id = ?`)
+    const row = await env.UNICOU_DB.prepare(`SELECT is_correct FROM responses WHERE activity_id = ?`)
       .bind(q.id)
       .first<{ is_correct: number | null }>();
     expect(row?.is_correct).toBeNull();

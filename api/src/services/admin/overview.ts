@@ -8,7 +8,7 @@ const DAY = 86_400_000;
 
 export async function adminOverview(env: Env) {
   const since = now() - 7 * DAY;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const count = sql<number>`COUNT(*)`;
   // Public-play guests are not accounts.
   const realUser = and(isNull(users.deletedAt), notInArray(users.id, db.select({ id: guests.id }).from(guests)));

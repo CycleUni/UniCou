@@ -118,7 +118,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const studentIds = courses.filter((c) => !isStaff(c.role)).map((c) => c.id);
   const staffIds = courses.filter((c) => isStaff(c.role)).map((c) => c.id);
   const N = POLICY.HOME_LIST_MAX;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [sheets, acts, ann, unread, studentRows, staffRows] = await db.batch([
     openSheets(db, ids, staffIds, POLICY.HOME_LIVE_MAX),
     openActivities(db, ids, POLICY.HOME_LIVE_MAX),

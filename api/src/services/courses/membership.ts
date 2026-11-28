@@ -28,7 +28,7 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
       }
     | undefined;
   try {
-    [row] = await createDb(env.DB)
+    [row] = await createDb(env.UNICOU_DB)
       .select({
         course_role: courseMembers.courseRole,
         stats_rev: courses.statsRev,
@@ -62,7 +62,7 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
 }
 
 export async function folderCourseId(env: Env, folderId: string): Promise<string | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ course_id: folders.courseId })
     .from(folders)
     .where(and(eq(folders.id, folderId), isNull(folders.deletedAt)))
@@ -71,7 +71,7 @@ export async function folderCourseId(env: Env, folderId: string): Promise<string
 }
 
 export async function rosterImportCourseId(env: Env, importId: string): Promise<string | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ course_id: rosterImports.courseId })
     .from(rosterImports)
     .where(eq(rosterImports.id, importId))
@@ -80,7 +80,7 @@ export async function rosterImportCourseId(env: Env, importId: string): Promise<
 }
 
 export async function activityCourseId(env: Env, activityId: string): Promise<string | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ course_id: activities.courseId })
     .from(activities)
     .where(and(eq(activities.id, activityId), isNull(activities.deletedAt)))

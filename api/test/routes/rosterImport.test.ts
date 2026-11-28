@@ -64,12 +64,15 @@ describe('roster import (T-ROS-02)', () => {
     expect(p.summary).toEqual({ total: 7, new_accounts: 1, existing_accounts: 1, already_members: 1, errors: 4 });
 
     const q = fakeEmailQueue();
-    const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h, env: testEnv({ EMAIL_QUEUE: q.queue }) });
+    const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, {
+      headers: h,
+      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
+    });
     expect(commit.status).toBe(200);
     expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, activation_emails: 1, grouped: 0 });
     expect(q.sent).toHaveLength(1);
 
-    const seats = await env.DB.prepare(
+    const seats = await env.UNICOU_DB.prepare(
       `SELECT u.email, cm.seat_no, cm.student_no, cm.joined_via FROM course_members cm JOIN users u ON u.id = cm.user_id WHERE cm.course_id = ? AND cm.course_role = 'student' ORDER BY cm.seat_no`,
     )
       .bind(cid)
@@ -89,14 +92,16 @@ describe('roster import (T-ROS-02)', () => {
     const a = `a-${crypto.randomUUID()}@school.edu`;
     const p = await (await preview(cid, h, `email,student_no\n${a},B3001`)).json<Preview>();
     const sneaky = await createUser();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO course_members (course_id, user_id, course_role, seat_no, student_no, joined_via, created_at) VALUES (?, ?, 'student', 50, 'B3001', 'manual', 1)`,
     )
       .bind(cid, sneaky.id)
       .run();
     expect(await errCode(await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h }))).toBe('roster.errImportConflict');
-    expect(await env.DB.prepare(`SELECT status FROM roster_imports WHERE id = ?`).bind(p.import_id).first()).toEqual({ status: 'preview' });
-    expect(await env.DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`).bind(a).first()).toEqual({ n: 0 });
+    expect(await env.UNICOU_DB.prepare(`SELECT status FROM roster_imports WHERE id = ?`).bind(p.import_id).first()).toEqual({
+      status: 'preview',
+    });
+    expect(await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`).bind(a).first()).toEqual({ n: 0 });
   });
 
   it('accepts a raw text/csv upload', async () => {
@@ -129,7 +134,7 @@ describe('roster import (T-ROS-02)', () => {
     const other = await createUser({ role: 'teacher' });
     await createCourse(other);
     expect((await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: await bearer(other) })).status).toBe(404);
-    await env.DB.prepare(`UPDATE roster_imports SET expires_at = 1 WHERE id = ?`).bind(p.import_id).run();
+    await env.UNICOU_DB.prepare(`UPDATE roster_imports SET expires_at = 1 WHERE id = ?`).bind(p.import_id).run();
     expect(await errCode(await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h }))).toBe('roster.errImportNotPending');
   });
 
@@ -140,10 +145,10 @@ describe('roster import (T-ROS-02)', () => {
     const p = await (await preview(cid, h, csv)).json<Preview>();
     expect(p.summary.new_accounts).toBe(POLICY.ROSTER_MAX);
     const q = fakeEmailQueue();
-    const res = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h, env: testEnv({ EMAIL_QUEUE: q.queue }) });
+    const res = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h, env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }) });
     expect(await res.json()).toEqual({ created_accounts: 500, added: 500, activation_emails: 500, grouped: 0 });
     expect(q.sent).toHaveLength(500);
-    const seats = await env.DB.prepare(
+    const seats = await env.UNICOU_DB.prepare(
       `SELECT MIN(seat_no) AS lo, MAX(seat_no) AS hi, COUNT(DISTINCT seat_no) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`,
     )
       .bind(cid)

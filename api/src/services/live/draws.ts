@@ -30,7 +30,7 @@ import { liveStub, unwrap } from './liveClient';
 const seatOrder = [asc(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`), asc(courseMembers.userId)];
 
 async function activeStudents(env: Env, cid: string): Promise<DrawUser[]> {
-  return createDb(env.DB)
+  return createDb(env.UNICOU_DB)
     .select({ user_id: courseMembers.userId, display_name: users.displayName, seat_no: courseMembers.seatNo })
     .from(courseMembers)
     .innerJoin(users, eq(users.id, courseMembers.userId))
@@ -39,7 +39,7 @@ async function activeStudents(env: Env, cid: string): Promise<DrawUser[]> {
 }
 
 async function activeGroups(env: Env, cid: string): Promise<DrawGroup[]> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [g, members] = await db.batch([
     db
       .select({ id: groups.id, name: groups.name })
@@ -81,7 +81,7 @@ async function activeGroups(env: Env, cid: string): Promise<DrawGroup[]> {
 
 async function d1Respondents(env: Env, activityId: string, runNo: number, optionId: string | null): Promise<Set<string>> {
   // A group answer counts for every member of the run's group snapshot (S-LIVE-08, D-14); individual answers for the answerer.
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const r = responses;
   const s = activityGroupSnapshots;
   const pick =
@@ -104,7 +104,7 @@ async function d1Respondents(env: Env, activityId: string, runNo: number, option
 
 /** T-INT-03: the option must belong to one of the activity's items. */
 async function optionInActivity(env: Env, aid: string, optionId: string): Promise<boolean> {
-  const [hit] = await createDb(env.DB)
+  const [hit] = await createDb(env.UNICOU_DB)
     .select({ ok: sql`1` })
     .from(itemOptions)
     .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
@@ -120,7 +120,7 @@ interface ActivityRef {
 }
 
 async function activityInCourse(env: Env, cid: string, aid: string): Promise<ActivityRef> {
-  const [a] = await createDb(env.DB)
+  const [a] = await createDb(env.UNICOU_DB)
     .select({ status: activities.status, run_no: activities.runNo, anonymous: activities.anonymous })
     .from(activities)
     .where(and(eq(activities.id, aid), eq(activities.courseId, cid), isNull(activities.deletedAt)))

@@ -47,7 +47,7 @@ export function configDocument(env: Env) {
   };
 }
 
-const deployKey = (env: Env) => `${env.ENVIRONMENT}/${env.CF_VERSION_METADATA.id}`;
+const deployKey = (env: Env) => `${env.ENVIRONMENT}/${env.UNICOU_VERSION_METADATA.id}`;
 
 /** Shorter than PUBLIC_CACHE_CONTROL: an admin change should reach clients within a minute. */
 const periodsQuery = z.object({ school_id: uuid.optional() });
@@ -55,10 +55,10 @@ const PERIODS_CACHE_CONTROL = 'public, max-age=60, stale-while-revalidate=300';
 
 export const systemRoutes = new Hono<AppEnv>()
   .get('/health', async (c) => {
-    const [d1, kv] = await Promise.all([check(() => pingD1(c.env)), check(() => c.env.KV.get('health:probe'))]);
+    const [d1, kv] = await Promise.all([check(() => pingD1(c.env)), check(() => c.env.UNICOU_KV.get('health:probe'))]);
     const ok = d1 === 'ok' && kv === 'ok';
     c.header('Cache-Control', 'no-store');
-    return c.json({ status: ok ? 'ok' : 'degraded', checks: { d1, kv }, version: c.env.CF_VERSION_METADATA.id }, ok ? 200 : 503);
+    return c.json({ status: ok ? 'ok' : 'degraded', checks: { d1, kv }, version: c.env.UNICOU_VERSION_METADATA.id }, ok ? 200 : 503);
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))

@@ -19,7 +19,7 @@ npm run dev              # http://localhost:4321/admin/login/
 本機 API（在 `../api` 執行）：
 
 ```bash
-npx wrangler d1 migrations apply DB --local
+npx wrangler d1 migrations apply UNICOU_DB --local
 node scripts/seed-local.mjs   # admin@ / school@ / teacher@ / student@unicou.test，密碼 unicou-local-dev
 npm run dev
 ```

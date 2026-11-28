@@ -1,6 +1,6 @@
 /**
  * Drizzle client over D1 (SDD §8.3, 承襲 UniBooks server/src/db/index.ts). Build one per use with
- * `createDb(env.DB)`; it is a thin wrapper, so there is nothing to cache or pass through context.
+ * `createDb(env.UNICOU_DB)`; it is a thin wrapper, so there is nothing to cache or pass through context.
  * Inside the CourseLive DO, wrap the binding with dbOf() first so test fault injection still applies.
  */
 import { drizzle } from 'drizzle-orm/d1';

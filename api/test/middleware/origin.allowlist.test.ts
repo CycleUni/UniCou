@@ -5,7 +5,7 @@ import { testEnv } from '../helpers/app';
 
 const API = 'https://unicou-api.acct.workers.dev';
 const APP = 'https://unicou-app.acct.workers.dev';
-const env = testEnv({ ENVIRONMENT: 'staging', API_ORIGIN: API, APP_ORIGINS: APP });
+const env = testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: APP });
 
 const NOT_ALLOWED = [
   ['sibling *.workers.dev Worker', 'https://other.acct.workers.dev'],
@@ -67,14 +67,9 @@ describe('startup checks', () => {
     const res = await app.request(
       `${API}/api/v1/health`,
       { headers: { Origin: APP } },
-      testEnv({ ENVIRONMENT: 'staging', API_ORIGIN: API, APP_ORIGINS: value }),
+      testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: value }),
     );
     expect(res.status).toBe(503);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBeNull();
-  });
-
-  it('refuses APP_ORIGINS equal to API_ORIGIN', async () => {
-    const res = await app.request(`${API}/api/v1/health`, {}, testEnv({ ENVIRONMENT: 'staging', API_ORIGIN: API, APP_ORIGINS: API }));
-    expect(res.status).toBe(503);
   });
 });

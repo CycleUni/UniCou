@@ -47,14 +47,14 @@ describe('scheduled attendance open (cron)', () => {
     const late = await createUser();
     await addMember(lc.cid, late, 'student', 10);
     const leaver = lc.students[1];
-    await env.DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
+    await env.UNICOU_DB.prepare(`UPDATE course_members SET status = 'removed', removed_at = 1 WHERE course_id = ? AND user_id = ?`)
       .bind(lc.cid, leaver?.id ?? '')
       .run();
 
     advance(at - clock() + 20_000); // the cron fires up to a minute late
     const report = await scheduledAttendanceOpen(env);
     expect(report).toMatchObject({ due: 1, opened: 1, failed: 0 });
-    const sheet = await env.DB.prepare(`SELECT status, opened_at, closes_at FROM attendance_sessions WHERE id = ?`)
+    const sheet = await env.UNICOU_DB.prepare(`SELECT status, opened_at, closes_at FROM attendance_sessions WHERE id = ?`)
       .bind(atid)
       .first<{ status: string; opened_at: number; closes_at: number }>();
     expect(sheet?.status).toBe('open');
@@ -74,7 +74,7 @@ describe('scheduled attendance open (cron)', () => {
     const { atid, at } = await schedule(lc, { mode: 'gps', center: CENTER, radius_m: 200 });
     advance(at - clock());
     expect(await scheduledAttendanceOpen(env)).toMatchObject({ opened: 1 });
-    const row = await env.DB.prepare(`SELECT status, center_lat, center_lng, radius_m FROM attendance_sessions WHERE id = ?`)
+    const row = await env.UNICOU_DB.prepare(`SELECT status, center_lat, center_lng, radius_m FROM attendance_sessions WHERE id = ?`)
       .bind(atid)
       .first();
     expect(row).toEqual({ status: 'open', center_lat: CENTER.lat, center_lng: CENTER.lng, radius_m: 200 });

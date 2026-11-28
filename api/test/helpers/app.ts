@@ -41,7 +41,7 @@ export async function errCode(res: Response): Promise<string> {
   return (await res.clone().json<{ error: { code: string } }>()).error.code;
 }
 
-/** Fake EMAIL_QUEUE that records messages. */
+/** Fake UNICOU_EMAIL_QUEUE that records messages. */
 export function fakeEmailQueue() {
   const sent: unknown[] = [];
   const queue = {

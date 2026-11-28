@@ -11,7 +11,7 @@ declare global {
 }
 
 // Idempotent: applyD1Migrations skips migrations already recorded in d1_migrations.
-await applyD1Migrations(env.DB, env.TEST_MIGRATIONS);
+await applyD1Migrations(env.UNICOU_DB, env.TEST_MIGRATIONS);
 
 // No test may reach the network: outbound calls (Turnstile, Mailjet, FCM) must be mocked explicitly.
 import { setOutboundFetch } from '../../src/lib/http';

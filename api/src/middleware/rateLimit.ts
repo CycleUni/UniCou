@@ -1,6 +1,6 @@
 /**
  * Three-layer rate limiting (SDD §7 #11–13, 承襲 UniBooks):
- *  1. apiThrottle        — Rate Limiting binding per IP (API_READ_LIMIT / API_WRITE_LIMIT; `?v=` → CACHE_BYPASS_LIMIT).
+ *  1. apiThrottle        — Rate Limiting binding per IP (UNICOU_API_READ_LIMIT / UNICOU_API_WRITE_LIMIT; `?v=` → UNICOU_CACHE_BYPASS_LIMIT).
  *  2. platformRateLimit  — Rate Limiting binding per `scope:user|ip` (LIMIT_N_PER_MIN).
  *  3. rateLimit / outcomeLimit — RateLimiter DO fixed windows; outcomeLimit counts only failures.
  * Keys use the user id when known, else CF-Connecting-IP (never X-Forwarded-For).
@@ -39,11 +39,11 @@ export function subjectKey(c: Context<AppEnv>): string {
 export const apiThrottle = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   if (limitsDisabled(c.env)) return next();
   const ip = clientIp(c);
-  const binding = SAFE_METHODS.has(c.req.method) ? c.env.API_READ_LIMIT : c.env.API_WRITE_LIMIT;
+  const binding = SAFE_METHODS.has(c.req.method) ? c.env.UNICOU_API_READ_LIMIT : c.env.UNICOU_API_WRITE_LIMIT;
   const { success } = await binding.limit({ key: ip });
   if (!success) throw throttled(BINDING_PERIOD_SECONDS);
   if (c.req.query('v') !== undefined) {
-    const bypass = await c.env.CACHE_BYPASS_LIMIT.limit({ key: ip });
+    const bypass = await c.env.UNICOU_CACHE_BYPASS_LIMIT.limit({ key: ip });
     if (!bypass.success) throw throttled(BINDING_PERIOD_SECONDS);
   }
   await next();
@@ -53,10 +53,10 @@ export const apiThrottle = (): MiddlewareHandler<AppEnv> => async (c, next) => {
 export type PerMinute = '10/min' | '30/min' | '60/min' | '120/min';
 
 const PER_MINUTE_BINDING = {
-  '10/min': 'LIMIT_10_PER_MIN',
-  '30/min': 'LIMIT_30_PER_MIN',
-  '60/min': 'LIMIT_60_PER_MIN',
-  '120/min': 'LIMIT_120_PER_MIN',
+  '10/min': 'UNICOU_LIMIT_10_PER_MIN',
+  '30/min': 'UNICOU_LIMIT_30_PER_MIN',
+  '60/min': 'UNICOU_LIMIT_60_PER_MIN',
+  '120/min': 'UNICOU_LIMIT_120_PER_MIN',
 } as const satisfies Record<PerMinute, keyof Env>;
 
 /** Route-level limit, keyed `scope:u:<id>` or `scope:ip:<ip>`. Mount after auth so user ids are known. */
@@ -71,7 +71,7 @@ export const platformRateLimit =
 
 // ── 第 3 層 ────────────────────────────────────────────
 export function limiterStub(env: Env, key: string): DurableObjectStub<RateLimiter> {
-  return env.RATE_LIMITER.get(env.RATE_LIMITER.idFromName(key));
+  return env.UNICOU_RATE_LIMITER.get(env.UNICOU_RATE_LIMITER.idFromName(key));
 }
 
 function waitFor(state: WindowState, now: number): number {

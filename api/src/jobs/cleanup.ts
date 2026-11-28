@@ -53,7 +53,7 @@ async function purgeBefore(db: Database, table: SQLiteTable, where: SQL | undefi
 export async function cleanup(env: Env): Promise<CleanupReport> {
   const cutoff = now() - POLICY.QUEUE_DEDUPE_TTL;
   // Fetch limit + 1 keys to learn whether a backlog remains (承襲 UniBooks), delete at most `limit`.
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const results = await db
     .select({ key: queueDedupe.key })
     .from(queueDedupe)

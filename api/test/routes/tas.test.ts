@@ -12,7 +12,7 @@ async function setup() {
 
 function invite(cid: string, headers: Record<string, string>, body: Record<string, unknown>) {
   const queue = fakeEmailQueue();
-  return { queue, res: call('POST', `/courses/${cid}/tas`, { headers, body, env: testEnv({ EMAIL_QUEUE: queue.queue }) }) };
+  return { queue, res: call('POST', `/courses/${cid}/tas`, { headers, body, env: testEnv({ UNICOU_EMAIL_QUEUE: queue.queue }) }) };
 }
 
 describe('POST /courses/{cid}/tas', () => {
@@ -29,7 +29,7 @@ describe('POST /courses/{cid}/tas', () => {
       ta: { email, display_name: '助教甲', global_role: 'ta', activated: false },
     });
     expect(queue.sent).toEqual([expect.objectContaining({ template: 'activate', to_user_id: body.ta.user_id })]);
-    const row = await env.DB.prepare(
+    const row = await env.UNICOU_DB.prepare(
       `SELECT u.role, u.password_hash, cm.course_role, cm.joined_via, cm.seat_no FROM users u JOIN course_members cm ON cm.user_id = u.id WHERE u.id = ? AND cm.course_id = ?`,
     )
       .bind(body.ta.user_id, cid)
@@ -98,7 +98,9 @@ describe('DELETE /courses/{cid}/tas/{uid}', () => {
     const back = await invite(cid, headers, { email: ta.email }).res;
     expect(back.status).toBe(201);
     expect((await call('GET', `/courses/${cid}`, { headers: taHeaders })).status).toBe(200);
-    const audit = await env.DB.prepare(`SELECT action FROM audit_events WHERE course_id = ? AND target_id = ? ORDER BY created_at, id`)
+    const audit = await env.UNICOU_DB.prepare(
+      `SELECT action FROM audit_events WHERE course_id = ? AND target_id = ? ORDER BY created_at, id`,
+    )
       .bind(cid, ta.id)
       .all<{ action: string }>();
     expect(audit.results.map((r) => r.action)).toEqual(['course.ta_add', 'course.ta_remove', 'course.ta_add']);

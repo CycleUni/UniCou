@@ -163,7 +163,7 @@ export function openSheets(db: Database, courseIds: readonly string[], staffCour
 }
 
 export async function getAttendance(env: Env, id: string): Promise<AttendanceRow | null> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select()
     .from(attendanceSessions)
     .where(and(eq(attendanceSessions.id, id), isNull(attendanceSessions.deletedAt)))
@@ -191,7 +191,7 @@ function defaultTitle(ms: number): string {
 
 /** Current class session (one open per course; SDD §8.3 class_sessions). */
 export async function ensureClassSession(env: Env, courseId: string): Promise<string> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const find = async () =>
     (
       await db
@@ -213,12 +213,12 @@ export async function ensureClassSession(env: Env, courseId: string): Promise<st
 }
 
 async function rosterCount(env: Env, courseId: string): Promise<number> {
-  const [r] = await createDb(env.DB).select({ n: count() }).from(courseMembers).where(activeStudents(courseId));
+  const [r] = await createDb(env.UNICOU_DB).select({ n: count() }).from(courseMembers).where(activeStudents(courseId));
   return r?.n ?? 0;
 }
 
 async function liveSessionExists(env: Env, courseId: string): Promise<boolean> {
-  const rows = await createDb(env.DB)
+  const rows = await createDb(env.UNICOU_DB)
     .select({ x: sql<number>`1` })
     .from(attendanceSessions)
     .where(and(eq(attendanceSessions.courseId, courseId), inArray(attendanceSessions.status, [...LIVE_STATUSES])))
@@ -246,7 +246,7 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
   const id = uuidv7();
   const t = now();
   const manual = input.mode === 'manual';
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const audit = auditInsert(db, {
     actorId,
     courseId,
@@ -305,7 +305,7 @@ export async function openAttendance(
   // Sheets created ahead of time (schedules, open:false) take the roster as it is now: add `absent` rows for
   // students who joined since, drop untouched rows of students who left (SDD §10.3.8 class-wide defaults).
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const ar = attendanceRecords;
   await db.batch([
     db
@@ -391,7 +391,7 @@ export async function updateAttendance(
   if (settings && (onTime + late < 1 || onTime + late > POLICY.ATT_WINDOW_MAX_MIN))
     throw new AppError('common.errValidation', { extra: { fields: { late_min: 'attendance.validation.windowRange' } } });
   const s = attendanceSessions;
-  const [updatedRow] = await createDb(env.DB)
+  const [updatedRow] = await createDb(env.UNICOU_DB)
     .update(s)
     .set({
       title: input.title ?? row.title,
@@ -425,7 +425,7 @@ export async function deleteAttendance(env: Env, id: string, actorId: string, me
   const row = await mustGet(env, id);
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) throw new AppError('attendance.errSettling');
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const audit = auditInsert(db, {
     actorId,
@@ -460,7 +460,7 @@ export async function listAttendance(
 ): Promise<Page<ReturnType<typeof toAttendanceJson>>> {
   const s = attendanceSessions;
   const c = q.cursor;
-  const rows = await createDb(env.DB)
+  const rows = await createDb(env.UNICOU_DB)
     .select()
     .from(s)
     .where(
@@ -550,7 +550,7 @@ function recordsQuery(db: Database, courseId: string, attendanceId: string, curs
 export async function listRecords(env: Env, id: string, q: { cursor?: Cursor | undefined; limit: number }) {
   const row = await mustGet(env, id);
   // Order by seat (NULL seats last via 1e9), user id tiebreak.
-  const results: RecordRow[] = await recordsQuery(createDb(env.DB), row.course_id, id, q.cursor).limit(q.limit + 1);
+  const results: RecordRow[] = await recordsQuery(createDb(env.UNICOU_DB), row.course_id, id, q.cursor).limit(q.limit + 1);
 
   let phase: string = row.status;
   let counts: Record<string, number> | null = null;
@@ -624,7 +624,7 @@ export async function patchRecord(
   }
   // closed: write D1 directly and bump stats_rev (SDD §10.3.8).
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const ar = attendanceRecords;
   const newStatus = sql`COALESCE(${input.status ?? null}, ${ar.status})`;
   // RETURNING * in the original: every column, snake_case, table order.
@@ -746,7 +746,7 @@ export async function currentCode(env: Env, id: string): Promise<{ code: string;
  */
 export async function listLocations(env: Env, id: string) {
   const row = await mustGet(env, id);
-  const results: RecordRow[] = await recordsQuery(createDb(env.DB), row.course_id, id);
+  const results: RecordRow[] = await recordsQuery(createDb(env.UNICOU_DB), row.course_id, id);
   let phase: string = row.status;
   if ((LIVE_STATUSES as readonly string[]).includes(row.status)) {
     const live = unwrap(await liveStub(env, row.course_id).readAttendance({ courseId: row.course_id, attendanceId: id }));
@@ -806,7 +806,7 @@ export async function listLocations(env: Env, id: string) {
  */
 export async function purgeAttendanceCoords(env: Env): Promise<{ sheets: number; backlog: boolean }> {
   const cutoff = now() - POLICY.ATT_GPS_RETENTION_DAYS * 86_400_000;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const s = attendanceSessions;
   const x = alias(attendanceSessions, 'x');
   const results = await db

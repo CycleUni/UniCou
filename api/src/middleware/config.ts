@@ -1,5 +1,5 @@
 /**
- * Fail-closed startup checks (SDD §4.3): an invalid APP_ORIGINS / API_ORIGIN / WEB_AUTH_MODE,
+ * Fail-closed startup checks (SDD §4.3): an invalid APP_ORIGINS / WEB_AUTH_MODE,
  * or SMOKE_ENABLED=1 in production, makes every request 503 instead of serving with a weakened policy.
  */
 import type { MiddlewareHandler } from 'hono';

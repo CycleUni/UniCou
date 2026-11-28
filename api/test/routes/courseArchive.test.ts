@@ -39,7 +39,7 @@ async function listIds(headers: Record<string, string>, query = ''): Promise<str
 }
 
 async function auditCount(cid: string, action: string): Promise<number> {
-  const row = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = ?`)
+  const row = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE course_id = ? AND action = ?`)
     .bind(cid, action)
     .first<{ n: number }>();
   return row?.n ?? 0;
@@ -153,7 +153,7 @@ describe('POST /courses/{cid}/archive | /unarchive', () => {
     const sheet = await openSheet(lc);
     const scheduledId = crypto.randomUUID();
     const t = Date.now();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'S', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
     )
@@ -187,7 +187,7 @@ describe('POST /courses/{cid}/archive | /unarchive', () => {
     expect((await archive(lc)).status).toBe(200);
     const id = crypto.randomUUID();
     const t = clock();
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, scheduled_open_at, status_changed_at, created_by, created_at)
        VALUES (?, ?, 'S', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
     )

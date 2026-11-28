@@ -4,6 +4,7 @@
  * Everything outside /api/v1 is 404 (the workers.dev host only serves /api/*).
  */
 import { Hono } from 'hono';
+import { contextStorage } from 'hono/context-storage';
 import type { AppEnv } from './env';
 import { configGuard } from './middleware/config';
 import { cors } from './middleware/cors';
@@ -39,6 +40,8 @@ export const API_PREFIX = '/api/v1';
 export function createApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
+  // Lets request-scoped helpers (enqueueEmail's link origin) read the current request without threading it through.
+  app.use('*', contextStorage());
   app.use('*', observe());
   app.use('*', secureHeaders());
   app.use('*', configGuard());

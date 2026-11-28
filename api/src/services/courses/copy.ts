@@ -37,7 +37,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   const src = await loadCourseAccess(env, input.source_course_id, actorId);
   if (src === null || (src.role !== 'owner' && src.role !== 'ta')) throw new AppError('common.errNotFound');
 
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   if (input.folder_id !== undefined && input.folder_id !== null) {
     const [f] = await db
       .select({ x: sql`1` })

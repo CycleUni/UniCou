@@ -152,9 +152,11 @@ describe('guests', () => {
     });
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    const row = await env.DB.prepare(`SELECT response_count FROM activities WHERE id = ?`).bind(q.id).first<{ response_count: number }>();
+    const row = await env.UNICOU_DB.prepare(`SELECT response_count FROM activities WHERE id = ?`)
+      .bind(q.id)
+      .first<{ response_count: number }>();
     expect(row?.response_count).toBe(1);
-    const members = await env.DB.prepare(`SELECT COUNT(*) AS n FROM course_members WHERE course_id = ?`)
+    const members = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM course_members WHERE course_id = ?`)
       .bind(lc.cid)
       .first<{ n: number }>();
     expect(members?.n).toBe(2); // teacher + 1 student, no guest
@@ -196,7 +198,7 @@ describe('guest socket (no polling)', () => {
     ).toBe(false);
 
     // Not an online course member.
-    const gid = (await env.DB.prepare(`SELECT id FROM guests WHERE activity_id = ?`).bind(q.id).first<{ id: string }>())?.id;
+    const gid = (await env.UNICOU_DB.prepare(`SELECT id FROM guests WHERE activity_id = ?`).bind(q.id).first<{ id: string }>())?.id;
     const online = await lc.stub.onlineUsers();
     expect(online).toMatchObject({ ok: true });
     expect((online as { value: string[] }).value).not.toContain(gid);
@@ -241,7 +243,7 @@ describe('rate limits', () => {
         return Promise.resolve({ success: true });
       },
     };
-    const env = testEnv({ RATE_LIMIT_IN_TEST: '1', API_READ_LIMIT: limiter, LIMIT_120_PER_MIN: limiter });
+    const env = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_API_READ_LIMIT: limiter, UNICOU_LIMIT_120_PER_MIN: limiter });
     const ip = { 'CF-Connecting-IP': '203.0.113.9' };
     for (const t of [a.guest_token, b.guest_token]) {
       const res = await call('GET', `/public/activities/${q.id}`, { env, headers: { ...ip, 'X-Guest-Token': t } });

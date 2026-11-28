@@ -6,7 +6,7 @@ import { MINUTE } from './time';
 export type RunAloneResult<T> = { ran: true; result: T } | { ran: false };
 
 export function lockStub(env: Env, name: string) {
-  return env.JOB_LOCK.get(env.JOB_LOCK.idFromName(`lock:${name}`));
+  return env.UNICOU_JOB_LOCK.get(env.UNICOU_JOB_LOCK.idFromName(`lock:${name}`));
 }
 
 export async function runAlone<T>(env: Env, name: string, fn: () => Promise<T>, opts: { ttlMs?: number } = {}): Promise<RunAloneResult<T>> {

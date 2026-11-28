@@ -119,7 +119,7 @@ async function attachmentsOf(
 ): Promise<Map<string, { file_id: string; name: string | null; content_type: string }[]>> {
   const out = new Map<string, { file_id: string; name: string | null; content_type: string }[]>();
   if (ids.length === 0) return out;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ owner_id: attachments.ownerId, file_id: files.id, name: files.originalName, content_type: files.contentType })
     .from(attachments)
     .innerJoin(files, eq(files.id, attachments.fileId))
@@ -150,7 +150,7 @@ function toJson(
 }
 
 async function mustGet(env: Env, id: string): Promise<AssignmentRow> {
-  const [a] = await createDb(env.DB)
+  const [a] = await createDb(env.UNICOU_DB)
     .select(assignmentCols)
     .from(assignments)
     .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
@@ -160,7 +160,7 @@ async function mustGet(env: Env, id: string): Promise<AssignmentRow> {
 }
 
 export async function assignmentCourseId(env: Env, id: string): Promise<string | null> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ course_id: assignments.courseId })
     .from(assignments)
     .where(and(eq(assignments.id, id), isNull(assignments.deletedAt)))
@@ -215,7 +215,7 @@ export async function createAssignment(
 ) {
   const id = uuidv7();
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db.insert(assignments).values({
       id,
@@ -249,7 +249,7 @@ export async function updateAssignment(
 ) {
   const a = await mustGet(env, id);
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   // Undefined fields are left out of SET (= keep); due_at: null clears it.
   const update = db
     .update(assignments)
@@ -270,7 +270,7 @@ export async function updateAssignment(
 
 export async function deleteAssignment(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const a = await mustGet(env, id);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .update(assignments)
@@ -285,7 +285,7 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
   const cm = courseMembers;
   const s = assignmentSubmissions;
   const key = sql`COALESCE(${cm.seatNo}, 1000000000)`;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({
       id: sql<string>`${cm.userId}`.as('id'),
       user_id: cm.userId,
@@ -337,7 +337,7 @@ export async function listAssignments(
 ): Promise<Page<ReturnType<typeof toJson>>> {
   const t = now();
   const s = assignmentSubmissions;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({
       ...assignmentCols,
       my_file_id: s.fileId,
@@ -382,7 +382,7 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
   const t = now();
   if (a.status === 'draft') throw new AppError('hw.errNotPublished');
   if (effectiveStatus(a, t) === 'closed') throw new AppError('hw.errPastDue'); // D-15: no late uploads
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [file] = await db
     .select({ owner_id: files.ownerId, course_id: files.courseId, purpose: files.purpose, status: files.status })
     .from(files)

@@ -13,21 +13,18 @@ const SIBLING = 'https://evil.acct.workers.dev';
 
 const cookieCfg = parseOriginConfig({
   ENVIRONMENT: 'staging',
-  API_ORIGIN: API,
   APP_ORIGINS: APP,
   WEB_AUTH_MODE: 'cookie',
   SMOKE_ENABLED: '0',
 });
 const bearerCfg = parseOriginConfig({
   ENVIRONMENT: 'staging',
-  API_ORIGIN: API,
   APP_ORIGINS: APP,
   WEB_AUTH_MODE: 'bearer',
   SMOKE_ENABLED: '0',
 });
 const sameOriginCfg = parseOriginConfig({
   ENVIRONMENT: 'production',
-  API_ORIGIN: API,
   APP_ORIGINS: '',
   WEB_AUTH_MODE: 'cookie',
   SMOKE_ENABLED: '0',
@@ -44,6 +41,7 @@ describe('judgeOrigin (SDD §6.2 #4, §6.8.1)', () => {
     ['safe GET from a foreign origin', 'GET', { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' }, cookieCfg, 'pass'],
     ['POST from native client (no Origin / Sec-Fetch-*)', 'POST', {}, cookieCfg, 'pass'],
     ['POST same-origin', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-origin' }, cookieCfg, 'pass'],
+    ['POST same-origin without APP_ORIGINS', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-origin' }, sameOriginCfg, 'pass'],
     ['POST Sec-Fetch-Site none (user-initiated)', 'POST', { 'Sec-Fetch-Site': 'none' }, cookieCfg, 'pass'],
     ['POST same-site from the App origin', 'POST', { Origin: APP, 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'pass'],
     [
@@ -53,7 +51,7 @@ describe('judgeOrigin (SDD §6.2 #4, §6.8.1)', () => {
       cookieCfg,
       'forbidden',
     ],
-    ['POST same-site with Origin = API_ORIGIN', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'forbidden'],
+    ['POST same-site with Origin = the request origin', 'POST', { Origin: API, 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'forbidden'],
     ['POST same-site without Origin', 'POST', { 'Sec-Fetch-Site': 'same-site' }, cookieCfg, 'forbidden'],
     ['POST Origin: null', 'POST', { Origin: 'null' }, cookieCfg, 'forbidden'],
     ['POST Origin with trailing slash', 'POST', { Origin: `${APP}/` }, cookieCfg, 'forbidden'],
@@ -121,17 +119,23 @@ describe('sameOriginGuard middleware', () => {
   h.post('/w', (c) => c.json({ ok: true }));
   h.onError(errorHandler);
 
-  const env = testEnv({ ENVIRONMENT: 'staging', API_ORIGIN: API, APP_ORIGINS: APP });
+  const env = testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: APP });
 
   it('returns 403 common.errForbiddenOrigin for a disallowed write', async () => {
-    const res = await h.request('/w', { method: 'POST', headers: { Origin: SIBLING, 'Sec-Fetch-Site': 'same-site' } }, env);
+    const res = await h.request(`${API}/w`, { method: 'POST', headers: { Origin: SIBLING, 'Sec-Fetch-Site': 'same-site' } }, env);
     expect(res.status).toBe(403);
     expect((await res.json<{ error: { code: string } }>()).error.code).toBe('common.errForbiddenOrigin');
   });
 
   it('lets an allowed write through', async () => {
-    const res = await h.request('/w', { method: 'POST', headers: { Origin: APP, 'Sec-Fetch-Site': 'same-site' } }, env);
+    const res = await h.request(`${API}/w`, { method: 'POST', headers: { Origin: APP, 'Sec-Fetch-Site': 'same-site' } }, env);
     expect(res.status).toBe(200);
+  });
+
+  it('refuses writes that reached the Worker over plain http outside development / test', async () => {
+    const plain = API.replace('https:', 'http:');
+    const res = await h.request(`${plain}/w`, { method: 'POST', headers: { Origin: plain, 'Sec-Fetch-Site': 'same-origin' } }, env);
+    expect(res.status).toBe(403);
   });
 
   it('is mounted on /api/v1/* of the real app', async () => {

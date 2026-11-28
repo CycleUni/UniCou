@@ -72,7 +72,7 @@ function unreadOf(db: Database, userId: string) {
 async function attachmentsOf(env: Env, ids: string[]): Promise<Map<string, AttachmentJson[]>> {
   const out = new Map<string, AttachmentJson[]>();
   if (ids.length === 0) return out;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({
       owner_id: attachments.ownerId,
       file_id: files.id,
@@ -110,7 +110,7 @@ function toJson(
 export type AnnouncementJson = ReturnType<typeof toJson>;
 
 async function mustGet(env: Env, id: string): Promise<AnnouncementRow> {
-  const [a] = await createDb(env.DB)
+  const [a] = await createDb(env.UNICOU_DB)
     .select(announcementCols)
     .from(announcements)
     .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
@@ -120,7 +120,7 @@ async function mustGet(env: Env, id: string): Promise<AnnouncementRow> {
 }
 
 async function readOne(env: Env, id: string, viewerId: string, staff: boolean): Promise<AnnouncementJson> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [a] = await db
     .select({ ...announcementCols, author_name: users.displayName, is_read: isReadOf(db, announcements.id, viewerId) })
     .from(announcements)
@@ -132,7 +132,7 @@ async function readOne(env: Env, id: string, viewerId: string, staff: boolean): 
 }
 
 export async function announcementCourseId(env: Env, id: string): Promise<string | null> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ course_id: announcements.courseId })
     .from(announcements)
     .where(and(eq(announcements.id, id), isNull(announcements.deletedAt)))
@@ -231,7 +231,7 @@ export async function createAnnouncement(
 ): Promise<AnnouncementJson> {
   const id = uuidv7();
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .insert(announcements)
@@ -253,7 +253,7 @@ export async function updateAnnouncement(
   meta: RequestMeta,
 ): Promise<AnnouncementJson> {
   const a = await mustGet(env, id);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   // Undefined fields are left out of SET (= keep).
   const update = db
     .update(announcements)
@@ -271,7 +271,7 @@ export async function updateAnnouncement(
 export async function deleteAnnouncement(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<void> {
   const a = await mustGet(env, id);
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const mine = and(eq(attachments.ownerType, 'announcement'), eq(attachments.ownerId, id));
   await db.batch([
     db
@@ -298,7 +298,7 @@ export async function listAnnouncements(
   viewer: { userId: string; staff: boolean },
   q: { cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<AnnouncementJson> & { unread_count: number }> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const n = announcements;
   const [rows, unread] = await db.batch([
     db
@@ -367,12 +367,12 @@ export function unreadAcross(db: Database, courseIds: readonly string[], userId:
 
 /** S-FBK-01 unread marks. Idempotent. */
 export async function markRead(env: Env, id: string, userId: string): Promise<void> {
-  await createDb(env.DB).insert(announcementReads).values({ announcementId: id, userId, readAt: now() }).onConflictDoNothing();
+  await createDb(env.UNICOU_DB).insert(announcementReads).values({ announcementId: id, userId, readAt: now() }).onConflictDoNothing();
 }
 
 /** Marks every current announcement of the course read for the user. */
 export async function markAllRead(env: Env, courseId: string, userId: string): Promise<void> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db
     .insert(announcementReads)
     .select(

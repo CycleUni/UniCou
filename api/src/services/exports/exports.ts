@@ -1,5 +1,5 @@
 /**
- * Export jobs (T-ATT-07, T-GRD-05/06, T-LIVE-12; SDD §15). Request → export_jobs(queued) → EXPORT_QUEUE →
+ * Export jobs (T-ATT-07, T-GRD-05/06, T-LIVE-12; SDD §15). Request → export_jobs(queued) → UNICOU_EXPORT_QUEUE →
  * consumer streams rows into R2 (multipart) → done (7-day expiry) → download through the API only.
  * Status transitions are conditional UPDATEs, which also make redelivered queue messages harmless.
  */
@@ -103,7 +103,7 @@ export async function requestExport(
   if (input.kind === 'exam_scores') await assertActivityExportable(env, courseId, input.params.activity_id, { examOnly: true });
   const id = uuidv7();
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db.insert(exportJobs).values({
       id,
@@ -124,7 +124,7 @@ export async function requestExport(
       ...meta,
     }),
   ]);
-  await env.EXPORT_QUEUE.send({ type: 'export', job_id: id }, { contentType: 'json' });
+  await env.UNICOU_EXPORT_QUEUE.send({ type: 'export', job_id: id }, { contentType: 'json' });
   const [row] = await db.select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
   if (!row) throw new AppError('common.errInternal');
   return toExportJson(asExportRow(row));
@@ -135,7 +135,7 @@ export async function listExports(
   courseId: string,
   q: { cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<ReturnType<typeof toExportJson>>> {
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select(exportCols)
     .from(exportJobs)
     .where(
@@ -155,17 +155,21 @@ export async function listExports(
 }
 
 export async function exportCourseId(env: Env, id: string): Promise<string | null> {
-  const [row] = await createDb(env.DB).select({ course_id: exportJobs.courseId }).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ course_id: exportJobs.courseId })
+    .from(exportJobs)
+    .where(eq(exportJobs.id, id))
+    .limit(1);
   return row?.course_id ?? null;
 }
 
 export async function downloadExport(env: Env, id: string, actorId: string, meta: RequestMeta): Promise<Response> {
-  const [found] = await createDb(env.DB).select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
+  const [found] = await createDb(env.UNICOU_DB).select(exportCols).from(exportJobs).where(eq(exportJobs.id, id)).limit(1);
   if (!found) throw new AppError('common.errNotFound');
   const job = asExportRow(found);
   if (job.status === 'expired' || (job.expires_at !== null && job.expires_at <= now())) throw new AppError('export.errExpired');
   if (job.status !== 'done' || job.r2_key === null) throw new AppError('export.errNotReady');
-  const obj = await env.R2_EXPORTS.get(job.r2_key);
+  const obj = await env.UNICOU_R2_EXPORTS.get(job.r2_key);
   if (obj === null) throw new AppError('export.errExpired');
   await audit(env, { actorId, courseId: job.course_id, action: 'export.download', targetType: 'export', targetId: id, ...meta });
   return new Response(obj.body, {
@@ -203,7 +207,7 @@ async function generate(env: Env, job: ExportRow, writer: R2MultipartWriter): Pr
 
 export async function processExport(env: Env, jobId: string, attempt: number): Promise<'done' | 'skip' | 'retry'> {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [claimedRow] = await db
     .update(exportJobs)
     .set({ status: 'running', attempts: sql`${exportJobs.attempts} + 1` })
@@ -214,7 +218,7 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
   const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, claimed.course_id)).limit(1);
   const key = `exports/${claimed.course_id}/${jobId}.${claimed.format}`;
   const writer = new R2MultipartWriter(
-    env.R2_EXPORTS,
+    env.UNICOU_R2_EXPORTS,
     key,
     claimed.format === 'xlsx' ? 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' : 'text/csv; charset=utf-8',
   );
@@ -252,7 +256,7 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
 
 /** Background stats (SDD §12.2 #6): compute and put under the same viewer cache key the route reads. */
 export async function enqueueStatsWarm(env: Env, m: { routeId: string; courseId: string; statsRev: number; url: string }): Promise<void> {
-  await env.EXPORT_QUEUE.send({ type: 'stats_warm', ...m }, { contentType: 'json' });
+  await env.UNICOU_EXPORT_QUEUE.send({ type: 'stats_warm', ...m }, { contentType: 'json' });
 }
 
 export async function processStatsWarm(env: Env, m: { routeId: string; courseId: string; statsRev: number; url: string }): Promise<void> {
@@ -270,14 +274,14 @@ export async function processStatsWarm(env: Env, m: { routeId: string; courseId:
 
 /** Cleanup cron: done jobs past expiry → expired + delete the object (R2 lifecycle is the backstop). */
 export async function expireExports(env: Env): Promise<number> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const results = await db
     .select({ id: exportJobs.id, r2_key: exportJobs.r2Key })
     .from(exportJobs)
     .where(and(eq(exportJobs.status, 'done'), lte(exportJobs.expiresAt, now())))
     .limit(POLICY.CRON_BATCH_LIMIT);
   for (const r of results) {
-    await env.R2_EXPORTS.delete(r.r2_key as string);
+    await env.UNICOU_R2_EXPORTS.delete(r.r2_key as string);
     await db
       .update(exportJobs)
       .set({ status: 'expired' })

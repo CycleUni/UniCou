@@ -21,7 +21,7 @@ const tag = () => crypto.randomUUID().slice(0, 8);
 
 async function seats(cid: string) {
   return (
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `SELECT cm.user_id, u.email, cm.seat_no, cm.student_no FROM course_members cm JOIN users u ON u.id = cm.user_id
         WHERE cm.course_id = ? AND cm.course_role = 'student' AND cm.status = 'active' ORDER BY cm.seat_no`,
     )
@@ -32,7 +32,7 @@ async function seats(cid: string) {
 
 async function groupsOf(cid: string) {
   return (
-    await env.DB.prepare(
+    await env.UNICOU_DB.prepare(
       `SELECT g.name, u.email FROM group_members gm JOIN groups g ON g.id = gm.group_id JOIN users u ON u.id = gm.user_id
         WHERE gm.course_id = ? AND g.deleted_at IS NULL ORDER BY g.sort, u.email`,
     )
@@ -135,7 +135,9 @@ describe('default groups from the import file (T-ROS-10)', () => {
         { name: '第 02 組', email: member.email },
       ].sort((l, r) => (l.name === r.name ? l.email.localeCompare(r.email) : l.name.localeCompare(r.name))),
     );
-    const g1 = await env.DB.prepare(`SELECT COUNT(*) AS n FROM groups WHERE course_id = ? AND name = '第 01 組' AND deleted_at IS NULL`)
+    const g1 = await env.UNICOU_DB.prepare(
+      `SELECT COUNT(*) AS n FROM groups WHERE course_id = ? AND name = '第 01 組' AND deleted_at IS NULL`,
+    )
       .bind(cid)
       .first<{ n: number }>();
     expect(g1?.n).toBe(1);
@@ -204,9 +206,9 @@ describe('seat order (T-ROS-07)', () => {
 
   it('bumps stats_rev so cached statistics re-sort', async () => {
     const { cid, h, students } = await klass(2);
-    const before = await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>();
+    const before = await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>();
     await call('POST', `/courses/${cid}/members/reorder`, { body: { user_ids: [...students].reverse() }, headers: h });
-    const after = await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>();
+    const after = await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>();
     expect(after?.stats_rev).toBe((before?.stats_rev ?? 0) + 1);
   });
 });

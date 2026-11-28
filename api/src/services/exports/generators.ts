@@ -35,7 +35,7 @@ export const KIND_LABEL: Record<ExportKind, string> = {
 const BATCH = 500;
 
 async function hasLiveUnits(env: Env, courseId: string): Promise<boolean> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
   // A bare `SELECT EXISTS … OR EXISTS …` has no FROM, which the builder cannot express.
   const r = await db.get<{ live: number } | undefined>(
@@ -98,7 +98,7 @@ export async function assertActivityExportable(
 ): Promise<void> {
   if (activityId === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { 'params.activity_id': 'exports.validation.activityRequired' } } });
-  const [a] = await createDb(env.DB)
+  const [a] = await createDb(env.UNICOU_DB)
     .select({ status: activities.status, kind: activities.kind })
     .from(activities)
     .where(and(eq(activities.id, activityId), eq(activities.courseId, courseId), isNull(activities.deletedAt)))
@@ -112,7 +112,7 @@ export async function assertActivityExportable(
 }
 
 async function* activityResult(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [act] = await db
     .select({ run_no: activities.runNo, anonymous: activities.anonymous, answer_mode: activities.answerMode })
     .from(activities)
@@ -184,7 +184,7 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
  * total score and every item's score (blank = unanswered or not yet graded).
  */
 async function* examScores(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [act] = await db
     .select({ run_no: activities.runNo })
     .from(activities)

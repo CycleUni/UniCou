@@ -19,7 +19,7 @@ export async function registerDeviceToken(
   input: { platform: PushPlatform; app_version?: string | undefined },
 ): Promise<{ platform: PushPlatform; app_version: string | null; updated_at: number }> {
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .insert(deviceTokens)
@@ -56,13 +56,13 @@ export async function registerDeviceToken(
 
 /** Idempotent: removing a token that is absent or belongs to someone else is a no-op. */
 export async function unregisterDeviceToken(env: Env, userId: string, token: string): Promise<void> {
-  await createDb(env.DB)
+  await createDb(env.UNICOU_DB)
     .delete(deviceTokens)
     .where(and(eq(deviceTokens.token, token), eq(deviceTokens.userId, userId)));
 }
 
 export async function tokensOf(env: Env, userId: string): Promise<{ token: string; platform: PushPlatform }[]> {
-  return createDb(env.DB)
+  return createDb(env.UNICOU_DB)
     .select({ token: deviceTokens.token, platform: deviceTokens.platform })
     .from(deviceTokens)
     .where(eq(deviceTokens.userId, userId))
@@ -71,5 +71,5 @@ export async function tokensOf(env: Env, userId: string): Promise<{ token: strin
 
 /** FCM said the token is dead (UNREGISTERED / INVALID_ARGUMENT, SDD §14.2). */
 export async function deleteInvalidToken(env: Env, token: string): Promise<void> {
-  await createDb(env.DB).delete(deviceTokens).where(eq(deviceTokens.token, token));
+  await createDb(env.UNICOU_DB).delete(deviceTokens).where(eq(deviceTokens.token, token));
 }

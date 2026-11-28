@@ -40,12 +40,12 @@ describe('stats routes', () => {
                 raw: () => Promise.resolve([[POLICY.STATS_SYNC_MAX_ROWS + 1]]),
               }),
             }
-          : env.DB.prepare(sql),
-      batch: env.DB.batch.bind(env.DB),
+          : env.UNICOU_DB.prepare(sql),
+      batch: env.UNICOU_DB.batch.bind(env.UNICOU_DB),
     } as unknown as D1Database;
     const res = await call('GET', `/courses/${lc.cid}/stats/folders`, {
       headers: lc.staffHeaders,
-      env: testEnv({ DB: stub, EXPORT_QUEUE: q }),
+      env: testEnv({ UNICOU_DB: stub, UNICOU_EXPORT_QUEUE: q }),
     });
     expect(res.status).toBe(202);
     expect(res.headers.get('Retry-After')).toBe('5');

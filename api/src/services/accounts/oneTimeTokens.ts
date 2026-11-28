@@ -16,7 +16,7 @@ export async function issueOneTimeToken(env: Env, userId: string, purpose: OneTi
   const raw = randomToken(32);
   const t = now();
   const tokenHash = await sha256Hex(raw);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .update(oneTimeTokens)
@@ -33,7 +33,7 @@ export async function consumeOneTimeToken(env: Env, raw: string, purpose: OneTim
   const t = now();
   const tokenHash = await sha256Hex(raw);
   // Conditional UPDATE … RETURNING: only the request that flips consumed_at gets a row back.
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .update(oneTimeTokens)
     .set({ consumedAt: t })
     .where(

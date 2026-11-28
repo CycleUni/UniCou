@@ -41,8 +41,8 @@ jobs:
       - run: node scripts/check-wrangler-envs.mjs
       # The real assets come from scripts/build-site.sh (deploy.yml); an empty directory is enough to bundle the Worker.
       - run: mkdir -p ../build/site
+      - run: npx wrangler deploy --dry-run --outdir dist --env=
       - run: npx wrangler deploy --dry-run --outdir dist --env staging
-      - run: npx wrangler deploy --dry-run --outdir dist --env staging-domain
       - uses: actions/upload-artifact@v7
         with:
           name: error-codes

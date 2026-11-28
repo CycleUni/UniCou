@@ -1,7 +1,8 @@
 /**
  * sameOriginGuard — CSRF defence for unsafe methods and WebSocket upgrades (SDD §6.2 #4, §6.8.1).
  *
- *  1. Origin present → must be an allowed origin (API_ORIGIN ∪ APP_ORIGINS), exact match.
+ *  0. The request itself must be https (http://localhost only in development / test).
+ *  1. Origin present → must be an allowed origin (the request's own origin ∪ APP_ORIGINS), exact match.
  *  2. Sec-Fetch-Site:
  *       same-origin | none → pass
  *       same-site          → pass only if Origin ∈ APP_ORIGINS (other *.workers.dev Workers are same-site too)
@@ -12,7 +13,7 @@
 import type { MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
-import { ConfigError, getOriginConfig, type OriginConfig } from '../lib/origins';
+import { ConfigError, getOriginConfig, isAllowedOrigin, selfOrigin, type OriginConfig } from '../lib/origins';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 
@@ -38,7 +39,8 @@ export function judgeOrigin(req: Request, cfg: OriginConfig): OriginVerdict {
   const origin = req.headers.get('origin');
   const site = req.headers.get('sec-fetch-site');
 
-  if (origin !== null && !cfg.allowed.has(origin)) return 'forbidden';
+  if (selfOrigin(req, cfg) === null) return 'forbidden';
+  if (origin !== null && !isAllowedOrigin(origin, req, cfg)) return 'forbidden';
 
   if (site !== null) {
     switch (site) {

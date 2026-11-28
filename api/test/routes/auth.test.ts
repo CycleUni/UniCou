@@ -21,7 +21,7 @@ const PW = 'correct horse battery';
 async function userWithPassword(opts: Parameters<typeof createUser>[0] = {}) {
   const { hash, params } = await hashPassword(PW);
   const u = await createUser(opts);
-  await env.DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+  await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
   return u;
 }
 const login = (email: string, client = 'web', extra: Record<string, unknown> = {}, opts: Parameters<typeof call>[2] = {}) =>
@@ -34,10 +34,10 @@ describe('POST /auth/register (S-AUTH-01, T-AUTH-01)', () => {
     const email = `new-${crypto.randomUUID()}@Example.edu`;
     const res = await call('POST', '/auth/register', {
       body: { email, password: PW, display_name: '王小明', is_teacher: true, turnstile_token: 't' },
-      env: testEnv({ EMAIL_QUEUE: q.queue }),
+      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
     });
     expect(res.status).toBe(202);
-    const row = await env.DB.prepare(`SELECT role, activated_at FROM users WHERE email = ?`).bind(email.toLowerCase()).first();
+    const row = await env.UNICOU_DB.prepare(`SELECT role, activated_at FROM users WHERE email = ?`).bind(email.toLowerCase()).first();
     expect(row).toEqual({ role: 'teacher', activated_at: null }); // no admin approval
     expect(q.sent).toEqual([expect.objectContaining({ template: 'verify_email' })]);
     expect(JSON.stringify(q.sent)).not.toContain(email.toLowerCase()); // queue carries ids, not addresses
@@ -49,7 +49,7 @@ describe('POST /auth/register (S-AUTH-01, T-AUTH-01)', () => {
     const u = await userWithPassword();
     const res = await call('POST', '/auth/register', {
       body: { email: u.email, password: PW, display_name: 'x', turnstile_token: 't' },
-      env: testEnv({ EMAIL_QUEUE: q.queue }),
+      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
     });
     expect(res.status).toBe(202);
     expect(q.sent).toEqual([]);
@@ -80,7 +80,7 @@ describe('POST /auth/verify-email', () => {
     const u = await createUser({ activated: false });
     const token = await issueOneTimeToken(env, u.id, 'verify_email', 60_000);
     expect((await call('POST', '/auth/verify-email', { body: { token } })).status).toBe(200);
-    const row = await env.DB.prepare(`SELECT activated_at, email_verified_at FROM users WHERE id = ?`)
+    const row = await env.UNICOU_DB.prepare(`SELECT activated_at, email_verified_at FROM users WHERE id = ?`)
       .bind(u.id)
       .first<{ activated_at: number; email_verified_at: number }>();
     expect(row?.activated_at).toBeGreaterThan(0);
@@ -175,7 +175,7 @@ describe('POST /auth/login (C-AUTH-01)', () => {
   it('locks an e-mail after 5 failures in 15 minutes (outcomeLimit)', async () => {
     passTurnstile();
     const u = await userWithPassword();
-    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
     for (let i = 0; i < 5; i++) {
       const r = await call('POST', '/auth/login', {
         body: { email: u.email, password: 'nope', client: 'web', turnstile_token: 't' },
@@ -267,7 +267,9 @@ describe('POST /me/become-teacher', () => {
     expect(res.status).toBe(200);
     expect(await res.json()).toMatchObject({ id: u.id, role: 'teacher' });
     expect((await call('POST', '/me/become-teacher', { headers })).status).toBe(200);
-    const audit = await env.DB.prepare(`SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'user.become_teacher'`)
+    const audit = await env.UNICOU_DB.prepare(
+      `SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'user.become_teacher'`,
+    )
       .bind(u.id)
       .first<{ n: number }>();
     expect(audit?.n).toBe(1);

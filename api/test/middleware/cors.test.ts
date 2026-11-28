@@ -4,9 +4,9 @@ import { testEnv } from '../helpers/app';
 
 const API = 'https://unicou-api.acct.workers.dev';
 const APP = 'https://unicou-app.acct.workers.dev';
-const wEnv = testEnv({ ENVIRONMENT: 'staging', API_ORIGIN: API, APP_ORIGINS: APP, WEB_AUTH_MODE: 'cookie' });
-const bearerEnv = testEnv({ ENVIRONMENT: 'staging', API_ORIGIN: API, APP_ORIGINS: APP, WEB_AUTH_MODE: 'bearer' });
-const dEnv = testEnv({ ENVIRONMENT: 'production', API_ORIGIN: API, APP_ORIGINS: '', WEB_AUTH_MODE: 'cookie' });
+const wEnv = testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: APP, WEB_AUTH_MODE: 'cookie' });
+const bearerEnv = testEnv({ ENVIRONMENT: 'staging', APP_ORIGINS: APP, WEB_AUTH_MODE: 'bearer' });
+const dEnv = testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '', WEB_AUTH_MODE: 'cookie' });
 
 const accessControl = (h: Headers) => [...h.keys()].filter((k) => k.startsWith('access-control-'));
 const preflight = (origin: string, env = wEnv) =>

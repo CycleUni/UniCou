@@ -66,7 +66,7 @@ describe('dynamic code (A-04)', () => {
     expect(await errCode(await checkIn(lc, a ?? lc.teacher, s.id, {}))).toBe('attendance.errCodeInvalid');
     expect((await checkIn(lc, a ?? lc.teacher, s.id, { code: code.code })).status).toBe(200);
 
-    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
+    const e = testEnv({ RATE_LIMIT_IN_TEST: '1', UNICOU_LIMIT_10_PER_MIN: { limit: () => Promise.resolve({ success: true }) } });
     const h = { ...(await bearer(b ?? lc.teacher)) };
     for (let i = 0; i < 10; i++) {
       const r = await call('POST', `/attendance/${s.id}/check-in`, {

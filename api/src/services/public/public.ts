@@ -41,7 +41,7 @@ function eligible(a: Awaited<ReturnType<typeof loadActivity>>): boolean {
 export async function setPublic(env: Env, id: string, enabled: boolean): Promise<{ public_enabled: boolean; public_code: string | null }> {
   const a = await loadActivity(env, id);
   if (!enabled) {
-    await createDb(env.DB)
+    await createDb(env.UNICOU_DB)
       .update(activities)
       .set({ publicEnabled: false, publicCode: null, updatedAt: now() })
       .where(eq(activities.id, id));
@@ -55,7 +55,7 @@ export async function setPublic(env: Env, id: string, enabled: boolean): Promise
   for (let i = 0; i < 5; i++) {
     const code = newCode();
     try {
-      await createDb(env.DB)
+      await createDb(env.UNICOU_DB)
         .update(activities)
         .set({ publicEnabled: true, publicCode: code, updatedAt: now() })
         .where(eq(activities.id, id));
@@ -74,7 +74,7 @@ export interface Guest {
 }
 
 async function guestByToken(env: Env, token: string): Promise<Guest | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ id: guests.id, activity_id: guests.activityId, display_name: users.displayName })
     .from(guests)
     .innerJoin(users, eq(users.id, guests.id))
@@ -84,7 +84,7 @@ async function guestByToken(env: Env, token: string): Promise<Guest | null> {
 }
 
 async function publicActivityByCode(env: Env, code: string): Promise<string> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ id: activities.id })
     .from(activities)
     .where(and(eq(activities.publicCode, code), eq(activities.publicEnabled, true), isNull(activities.deletedAt)))
@@ -114,7 +114,7 @@ export async function joinPublic(
   const name = input.nickname !== undefined && input.nickname !== '' ? input.nickname : '訪客';
   const t = now();
   const tokenHash = await sha256Hex(token);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .insert(users)
@@ -128,7 +128,7 @@ export async function joinPublic(
 export async function requireGuest(env: Env, activityId: string, token: string | undefined): Promise<Guest> {
   const g = token === undefined || token === '' ? null : await guestByToken(env, token);
   if (g === null || g.activityId !== activityId) throw new AppError('public.errGuestInvalid');
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ public_enabled: activities.publicEnabled })
     .from(activities)
     .where(and(eq(activities.id, activityId), isNull(activities.deletedAt)))
@@ -139,7 +139,7 @@ export async function requireGuest(env: Env, activityId: string, token: string |
 
 /** The guest [guestId] of [activityId] (ticketed WebSocket upgrade), with its course; the activity must still be public. */
 export async function requireGuestById(env: Env, activityId: string, guestId: string): Promise<Guest & { courseId: string }> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({
       id: guests.id,
       activity_id: guests.activityId,

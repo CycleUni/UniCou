@@ -25,7 +25,7 @@ interface AttendanceRow {
 export async function myAttendance(env: Env, courseId: string, userId: string) {
   const s = attendanceSessions;
   const ar = attendanceRecords;
-  const results: AttendanceRow[] = await createDb(env.DB)
+  const results: AttendanceRow[] = await createDb(env.UNICOU_DB)
     .select({
       id: s.id,
       title: s.title,
@@ -64,7 +64,7 @@ export async function myAttendance(env: Env, courseId: string, userId: string) {
 
 /** S-GRD-01: own answering and attendance rates, overall and per folder. */
 export async function myStats(env: Env, courseId: string, userId: string) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const acts = attributedActs(db, courseId);
   const items = db.$with('items').as(
     db

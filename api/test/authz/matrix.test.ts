@@ -394,23 +394,23 @@ async function fixture(): Promise<Fixture> {
   const fid = uuidv7();
   const joinCode = Array.from({ length: 6 }, () => 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'[Math.floor(Math.random() * 32)]).join('');
   const insUser = (u: { id: string; role: string }) =>
-    env.DB.prepare(
+    env.UNICOU_DB.prepare(
       `INSERT INTO users (id, email, display_name, role, password_hash, password_params, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'M', ?, ?, ?, ?, ?, ?, ?)`,
     ).bind(u.id, `${u.id}@x.edu`, u.role, pw.hash, pw.params, t, t, t, t);
   const insMember = (c: string, u: { id: string }, role: string, seat: number | null) =>
-    env.DB.prepare(
+    env.UNICOU_DB.prepare(
       `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at) VALUES (?, ?, ?, ?, 'manual', ?)`,
     ).bind(c, u.id, role, seat, t);
-  await env.DB.batch([
+  await env.UNICOU_DB.batch([
     ...[...Object.values(users), target, adminTarget].map(insUser),
-    env.DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
+    env.UNICOU_DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
       cid,
       users.owner.id,
       joinCode,
       t,
       t,
     ),
-    env.DB.prepare(`INSERT INTO courses (id, owner_id, title, created_at, updated_at) VALUES (?, ?, 'Other', ?, ?)`).bind(
+    env.UNICOU_DB.prepare(`INSERT INTO courses (id, owner_id, title, created_at, updated_at) VALUES (?, ?, 'Other', ?, ?)`).bind(
       otherCid,
       users.otherOwner.id,
       t,
@@ -421,15 +421,15 @@ async function fixture(): Promise<Fixture> {
     insMember(cid, users.cstudent, 'student', 1),
     insMember(cid, target, 'student', 2),
     insMember(otherCid, users.otherOwner, 'owner', null),
-    env.DB.prepare(`INSERT INTO folders (id, course_id, name, created_at) VALUES (?, ?, 'F', ?)`).bind(fid, cid, t),
+    env.UNICOU_DB.prepare(`INSERT INTO folders (id, course_id, name, created_at) VALUES (?, ?, 'F', ?)`).bind(fid, cid, t),
   ]);
   const imp = await previewImport(env, cid, users.owner.id, `email\nimp-${uuidv7()}@school.edu`);
   const sheet = (id: string, code: number) =>
-    env.DB.batch([
-      env.DB.prepare(
+    env.UNICOU_DB.batch([
+      env.UNICOU_DB.prepare(
         `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, code_required, status_changed_at, created_by, created_at) VALUES (?, ?, 'A', 'quick', 'scheduled', 3, 5, ?, ?, ?, ?)`,
       ).bind(id, cid, code, t, users.owner.id, t),
-      env.DB.prepare(
+      env.UNICOU_DB.prepare(
         `INSERT INTO attendance_records (attendance_id, user_id, status, updated_at) SELECT ?, user_id, 'absent', ? FROM course_members WHERE course_id = ? AND course_role = 'student'`,
       ).bind(id, t, cid),
     ]);
@@ -462,7 +462,7 @@ async function fixture(): Promise<Fixture> {
     const id = uuidv7();
     return [
       id,
-      env.DB.prepare(
+      env.UNICOU_DB.prepare(
         `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at) VALUES (?, ?, ?, ?, ?, 'image/png', 1, 'committed', ?, ?)`,
       ).bind(id, owner, cid, purpose, `c/${cid}/${purpose}/${id}`, t, t),
     ] as const;
@@ -479,35 +479,35 @@ async function fixture(): Promise<Fixture> {
   // A settled response of the ready question (grading target for /responses/:rid/grade).
   const rid = uuidv7();
   const subId = uuidv7();
-  await env.DB.prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
+  await env.UNICOU_DB.prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?)`)
     .bind(schoolId, `Matrix School ${schoolId}`, t, t)
     .run();
-  await env.DB.batch([
-    env.DB.prepare(
+  await env.UNICOU_DB.batch([
+    env.UNICOU_DB.prepare(
       `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, submitted_at) VALUES (?, ?, 1, ?, ?, 'submitted', ?)`,
     ).bind(subId, ready.id, `u:${users.cstudent.id}`, users.cstudent.id, t),
-    env.DB.prepare(
+    env.UNICOU_DB.prepare(
       `INSERT INTO responses (id, submission_id, activity_id, item_id, run_no, respondent_key, user_id, answer_json, submitted_at) VALUES (?, ?, ?, ?, 1, ?, ?, '{"text":"x"}', ?)`,
     ).bind(rid, subId, ready.id, ready.items[0]?.id ?? '', `u:${users.cstudent.id}`, users.cstudent.id, t),
   ]);
-  await env.DB.batch([
+  await env.UNICOU_DB.batch([
     staffFileStmt,
     hwFileStmt,
-    env.DB.prepare(
+    env.UNICOU_DB.prepare(
       `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
     ).bind(hid, cid, users.owner.id, t, t),
-    env.DB.prepare(
+    env.UNICOU_DB.prepare(
       `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`,
     ).bind(nid, cid, users.owner.id, t, t),
-    env.DB.prepare(
+    env.UNICOU_DB.prepare(
       `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, file_name, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'csv', 'done', ?, 'x.csv', ?, ?)`,
     ).bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
   ]);
-  await env.R2_EXPORTS.put(eKey, 'a,b');
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G', 1, ?)`).bind(gid, cid, t),
-    env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, users.cstudent.id, cid),
-    env.DB.prepare(
+  await env.UNICOU_R2_EXPORTS.put(eKey, 'a,b');
+  await env.UNICOU_DB.batch([
+    env.UNICOU_DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G', 1, ?)`).bind(gid, cid, t),
+    env.UNICOU_DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(gid, users.cstudent.id, cid),
+    env.UNICOU_DB.prepare(
       `INSERT INTO attendance_schedules (id, course_id, mode, start_date, end_date, weekdays, time_of_day, on_time_min, late_min, created_by, created_at)
        VALUES (?, ?, 'quick', '2099-01-01', '2099-01-31', 127, '09:00', 3, 5, ?, ?)`,
     ).bind(sid, cid, users.owner.id, t),
@@ -545,9 +545,17 @@ async function fixture(): Promise<Fixture> {
 async function peerFixture(f: Fixture): Promise<{ peerAid: string; peerGroup: string; peerCriterion: string }> {
   const cid = f.ids.cid;
   const peerGroup = uuidv7();
-  await env.DB.batch([
-    env.DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G2', 2, ?)`).bind(peerGroup, cid, Date.now()),
-    env.DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(peerGroup, f.ids.targetStudent, cid),
+  await env.UNICOU_DB.batch([
+    env.UNICOU_DB.prepare(`INSERT INTO groups (id, course_id, name, sort, created_at) VALUES (?, ?, 'G2', 2, ?)`).bind(
+      peerGroup,
+      cid,
+      Date.now(),
+    ),
+    env.UNICOU_DB.prepare(`INSERT INTO group_members (group_id, user_id, course_id) VALUES (?, ?, ?)`).bind(
+      peerGroup,
+      f.ids.targetStudent,
+      cid,
+    ),
   ]);
   const a = await createActivity(
     env,

@@ -157,7 +157,9 @@ describe('peer definition (T-PEER-01/02, D-01)', () => {
     expect(up.status, await up.clone().text()).toBe(200);
     const updated = await up.json<PeerActivity>();
     expect(updated.peer).toMatchObject({ mode: 'intra', criteria: [{ name: '合作', max_score: 30 }] });
-    const n = await env.DB.prepare(`SELECT COUNT(*) AS n FROM peer_criteria WHERE activity_id = ?`).bind(a.id).first<{ n: number }>();
+    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM peer_criteria WHERE activity_id = ?`)
+      .bind(a.id)
+      .first<{ n: number }>();
     expect(n?.n).toBe(1);
 
     // Items cannot be added to a peer activity; peer settings cannot go on a question.
@@ -211,7 +213,7 @@ describe('peer definition (T-PEER-01/02, D-01)', () => {
       headers: other.staffHeaders,
     });
     expect(copy.status, await copy.clone().text()).toBe(201);
-    const copied = await env.DB.prepare(
+    const copied = await env.UNICOU_DB.prepare(
       `SELECT c.name, c.max_score, c.rating_enabled, c.comment_enabled FROM peer_criteria c JOIN activities a ON a.id = c.activity_id
         WHERE a.course_id = ? ORDER BY c.sort`,
     )
@@ -349,11 +351,11 @@ describe('inter-group review (T-PEER-03, S-PEER-01)', () => {
     expect((await call('POST', `/activities/${a.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
     expect(await errCode(await targets(lc, a, [g1.id]))).toMatch(/live\.err(Settling|Closed)/);
     await drainAlarms(lc.stub);
-    const act = await env.DB.prepare(`SELECT status, response_count, submission_count FROM activities WHERE id = ?`)
+    const act = await env.UNICOU_DB.prepare(`SELECT status, response_count, submission_count FROM activities WHERE id = ?`)
       .bind(a.id)
       .first<{ status: string; response_count: number; submission_count: number }>();
     expect(act).toEqual({ status: 'closed', response_count: 12, submission_count: 4 });
-    const hist = await env.DB.prepare(
+    const hist = await env.UNICOU_DB.prepare(
       `SELECT group_id, opened_at, closed_at FROM peer_targets WHERE activity_id = ? ORDER BY opened_at, group_id`,
     )
       .bind(a.id)
@@ -434,7 +436,7 @@ describe('intra-group review (S-PEER-02)', () => {
 
     await call('POST', `/activities/${a.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    const rows = await env.DB.prepare(
+    const rows = await env.UNICOU_DB.prepare(
       `SELECT reviewer_id, target_user_id, target_group_id FROM peer_reviews WHERE activity_id = ? AND run_no = 1 ORDER BY reviewer_id`,
     )
       .bind(a.id)

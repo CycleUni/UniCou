@@ -52,7 +52,7 @@ const notGuest = (db: Database) =>
 
 /** Responses in scope; above STATS_SYNC_MAX_ROWS the caller answers 202 and computes in the background. */
 export async function statsRowCount(env: Env, courseId: string): Promise<number> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [r] = await db
     .select({ n: sql<number>`COUNT(*)` })
     .from(responses)
@@ -101,7 +101,7 @@ export async function studentStats(
   courseId: string,
   q: { folder?: string | undefined; cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<StudentStats>> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const acts = attributedActs(db, courseId, q.folder);
   const items = db
     .$with('items')
@@ -163,7 +163,7 @@ export async function studentStats(
 
 /** T-GRD-02: per folder (null = unfiled), anonymous activities included as aggregates. */
 export async function folderStats(env: Env, courseId: string) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const acts = closedActs(db, courseId);
   const resp = db.$with('resp').as(
     db
@@ -216,7 +216,7 @@ export async function folderStats(env: Env, courseId: string) {
 export async function summaryStats(env: Env, courseId: string, q: { cursor?: Cursor | undefined; limit: number }) {
   const answering = await studentStats(env, courseId, q);
   const ids = answering.results.map((r) => r.user_id);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const ar = attendanceRecords;
   const closedSheet = and(
     eq(attendanceSessions.courseId, courseId),
@@ -261,7 +261,7 @@ export async function summaryStats(env: Env, courseId: string, q: { cursor?: Cur
 }
 
 /**
- * Background computation for the 202 path (EXPORT_QUEUE consumer). Computes the exact page the request
+ * Background computation for the 202 path (UNICOU_EXPORT_QUEUE consumer). Computes the exact page the request
  * asked for (limit + cursor): the result is stored under that request's cache key, so computing another
  * page there would hand the client the wrong rows and a cursor that loops.
  */

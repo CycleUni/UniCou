@@ -51,7 +51,7 @@ describe('uploads', () => {
     expect(t.upload_url).toBe(`/api/v1/uploads/${t.file_id}`);
     const res = await put(t.file_id, t.upload_token, PNG, 'image/png');
     expect(res.status).toBe(201);
-    expect(await env.DB.prepare(`SELECT status, size_bytes FROM files WHERE id = ?`).bind(t.file_id).first()).toEqual({
+    expect(await env.UNICOU_DB.prepare(`SELECT status, size_bytes FROM files WHERE id = ?`).bind(t.file_id).first()).toEqual({
       status: 'committed',
       size_bytes: PNG.byteLength,
     });

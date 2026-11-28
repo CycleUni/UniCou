@@ -56,7 +56,7 @@ describe('viewerEdgeCache', () => {
     const t = await createUser({ role: 'teacher' });
     const cid = await createCourse(t);
     const first = await (await get(`/c/${cid}/me`, await bearer(t))).json<{ n: number }>();
-    await env.DB.prepare(`UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ?`).bind(cid).run();
+    await env.UNICOU_DB.prepare(`UPDATE courses SET stats_rev = stats_rev + 1 WHERE id = ?`).bind(cid).run();
     const second = await (await get(`/c/${cid}/me`, await bearer(t))).json<{ n: number }>();
     expect(second.n).toBeGreaterThan(first.n);
   });

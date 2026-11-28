@@ -2,7 +2,9 @@
 /// `--dart-define-from-file=env/<env>.json`.
 ///
 /// `API_BASE` is the API *origin* only (no path). An empty string means
-/// same-origin (D phase). Every request appends `/api/v1`.
+/// same-origin: every Web build (tool/build_web.sh forces it, the Worker serves
+/// App and API together). Native builds need the full origin. Every request
+/// appends `/api/v1`.
 library;
 
 class Env {

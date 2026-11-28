@@ -35,7 +35,7 @@ interface SubmissionScoreRow {
 }
 
 async function d1Submission(env: Env, a: FullActivity, userId: string): Promise<MySubmission | null> {
-  const [s]: (SubmissionScoreRow | undefined)[] = await createDb(env.DB)
+  const [s]: (SubmissionScoreRow | undefined)[] = await createDb(env.UNICOU_DB)
     .select({
       id: submissions.id,
       status: submissions.status,

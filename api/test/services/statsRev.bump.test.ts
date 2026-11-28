@@ -17,7 +17,7 @@ import {
 } from '../helpers/live';
 
 const rev = async (cid: string) =>
-  (await env.DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
+  (await env.UNICOU_DB.prepare(`SELECT stats_rev FROM courses WHERE id = ?`).bind(cid).first<{ stats_rev: number }>())?.stats_rev ?? 0;
 
 async function bumps(lc: LiveCourse, fn: () => Promise<unknown>): Promise<number> {
   const before = await rev(lc.cid);

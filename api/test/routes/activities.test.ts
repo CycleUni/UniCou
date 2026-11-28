@@ -105,7 +105,7 @@ describe('visibility (S-LIVE-01, T-CRS-08)', () => {
     await playQuestion(lc, q);
     await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders });
     await drainAlarms(lc.stub);
-    await env.DB.prepare(`UPDATE courses SET student_history_enabled = 0 WHERE id = ?`).bind(lc.cid).run();
+    await env.UNICOU_DB.prepare(`UPDATE courses SET student_history_enabled = 0 WHERE id = ?`).bind(lc.cid).run();
     const sh = await bearer(lc.students[0] ?? lc.teacher);
     expect((await call('GET', `/activities/${q.id}`, { headers: sh })).status).toBe(404);
   });

@@ -122,7 +122,7 @@ function courseRowOf<T extends CourseSel>(r: T): Omit<T, keyof CourseSel> & Cour
 const schoolPeriodsSql = sql<string | null>`COALESCE(${schools.periodsJson}, ${defaultPeriodsSql})`;
 
 async function readCourse(env: Env, cid: string): Promise<CourseRow | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select(courseCols)
     .from(courses)
     .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
@@ -135,7 +135,7 @@ async function readCoursePeriodsRow(
   env: Env,
   cid: string,
 ): Promise<{ periods_json: string | null; school_periods_json: string | null } | null> {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ periods_json: courses.periodsJson, school_periods_json: schoolPeriodsSql })
     .from(courses)
     .leftJoin(users, eq(users.id, courses.ownerId))
@@ -147,7 +147,7 @@ async function readCoursePeriodsRow(
 
 /** Course row plus its timetable, in one D1 round trip. */
 export async function loadCourseView(env: Env, cid: string): Promise<({ row: CourseViewRow } & Timetable) | null> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [course, meetings] = await db.batch([
     db
       .select({ ...courseCols, owner_name: users.displayName, school_periods_json: schoolPeriodsSql })
@@ -191,7 +191,7 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
   const archived = opts.archived === true;
   // Cache key 'list5:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at and owner_name.
   return cached(env, userCoursesNs(userId), await timetableKey(env, `list5:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
-    const db = createDb(env.DB);
+    const db = createDb(env.UNICOU_DB);
     const filter = and(
       eq(courseMembers.userId, userId),
       eq(courseMembers.status, 'active'),
@@ -242,7 +242,7 @@ export async function createCourse(
   input: { title: string; semester?: string | undefined; description?: string | undefined },
   meta: RequestMeta,
 ) {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const id = uuidv7();
   const t = now();
   for (let attempt = 0; ; attempt++) {
@@ -303,7 +303,7 @@ export async function updateCourse(
   if (input.description !== undefined) set.description = input.description;
   if (input.visible_to_students !== undefined) set.visibleToStudents = input.visible_to_students;
   if (input.student_history_enabled !== undefined) set.studentHistoryEnabled = input.student_history_enabled;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const before = await readCourse(env, cid);
   const [updated] = await db
     .update(courses)
@@ -398,7 +398,7 @@ export async function replaceMeetings(
 
   const t = now();
   const rows = meetingRows(meetings);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [del, ins, upd, aud] = [
     ...replaceMeetingsQueries(db, cid, rows, t),
     db
@@ -442,7 +442,7 @@ export async function setCoursePeriods(
   const t = now();
   const json = periods === null ? null : JSON.stringify(periods);
   const rows = meetings === undefined ? undefined : meetingRows(meetings);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const update = db
     .update(courses)
     .set({ periodsJson: json, updatedAt: t })
@@ -480,7 +480,7 @@ export async function setCoursePeriods(
 
 /** Invalidate the "my courses" cache of a course's active members (all, or one course role). Best effort. */
 export async function bumpMemberCourseLists(env: Env, cid: string, role?: CourseRole): Promise<void> {
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ user_id: courseMembers.userId })
     .from(courseMembers)
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.status, 'active'), role ? eq(courseMembers.courseRole, role) : undefined));
@@ -494,7 +494,7 @@ export async function bumpMemberCourseLists(env: Env, cid: string, role?: Course
 
 // ── join codes (T-CRS-03) ───────────────────────────────
 export async function resetJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<{ join_code: string }> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   for (let attempt = 0; ; attempt++) {
     const code = generateJoinCode();
     try {
@@ -515,7 +515,7 @@ export async function resetJoinCode(env: Env, cid: string, actorId: string, meta
 }
 
 export async function disableJoinCode(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db
       .update(courses)
@@ -538,7 +538,7 @@ export async function joinByCode(
   const guard = outcomeGuard(env, 'join-code-fail', POLICY.JOIN_CODE_FAIL_LIMIT, user.id);
   await guard.check();
 
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [course] = await db
     .select({ id: courses.id, archived_at: courses.archivedAt })
     .from(courses)
@@ -599,7 +599,7 @@ const folderCols = {
 };
 
 export async function listFolders(env: Env, cid: string) {
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select(folderCols)
     .from(folders)
     .where(and(eq(folders.courseId, cid), isNull(folders.deletedAt)))
@@ -608,7 +608,7 @@ export async function listFolders(env: Env, cid: string) {
 }
 
 export async function createFolder(env: Env, cid: string, input: { name: string; sort?: number | undefined }) {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .insert(folders)
     .values({
       id: uuidv7(),
@@ -625,7 +625,7 @@ export async function createFolder(env: Env, cid: string, input: { name: string;
 }
 
 export async function updateFolder(env: Env, fid: string, input: { name?: string | undefined; sort?: number | undefined }) {
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .update(folders)
     .set({ name: sql`COALESCE(${input.name ?? null}, ${folders.name})`, sort: sql`COALESCE(${input.sort ?? null}, ${folders.sort})` })
     .where(and(eq(folders.id, fid), isNull(folders.deletedAt)))
@@ -636,7 +636,7 @@ export async function updateFolder(env: Env, fid: string, input: { name?: string
 
 /** Soft delete. Activities keep their folder_id and appear unfiled (M3). Idempotent. */
 export async function deleteFolder(env: Env, fid: string): Promise<void> {
-  await createDb(env.DB)
+  await createDb(env.UNICOU_DB)
     .update(folders)
     .set({ deletedAt: now() })
     .where(and(eq(folders.id, fid), isNull(folders.deletedAt)));

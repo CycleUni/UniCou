@@ -10,13 +10,16 @@ export default defineConfig({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
         bindings: {
+          // wrangler.jsonc's top-level vars are production values; tests pin their own.
           ENVIRONMENT: 'test',
           SECRET_KEY: 'test-secret-key-0123456789abcdef-0123456789abcdef',
-          API_ORIGIN: 'http://localhost:8787',
           APP_ORIGINS: 'http://localhost:8080',
           WEB_AUTH_MODE: 'cookie',
           SMOKE_ENABLED: '0',
+          TURNSTILE_SITE_KEY: '1x00000000000000000000AA',
           TURNSTILE_SECRET: 'test-turnstile-secret',
+          EMAIL_FROM: 'UniCou Dev <no-reply@localhost>',
+          EMAIL_SANDBOX: '1',
           TEST_MIGRATIONS: migrations,
         },
       },

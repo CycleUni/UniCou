@@ -48,5 +48,5 @@ const sql = [
 ];
 const file = join(mkdtempSync(join(tmpdir(), 'unicou-seed-')), 'seed.sql');
 writeFileSync(file, sql.join('\n'));
-execFileSync('npx', ['wrangler', 'd1', 'execute', 'DB', '--local', `--file=${file}`], { stdio: 'inherit' });
+execFileSync('npx', ['wrangler', 'd1', 'execute', 'UNICOU_DB', '--local', `--file=${file}`], { stdio: 'inherit' });
 console.log(`seeded ${accounts.map((a) => a[0]).join(', ')} (local)`);

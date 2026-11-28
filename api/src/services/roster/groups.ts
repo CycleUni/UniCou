@@ -63,7 +63,7 @@ export function defaultGroupName(n: number): string {
 }
 
 export async function groupCourseId(env: Env, gid: string): Promise<string | null> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ course_id: groups.courseId })
     .from(groups)
     .where(and(eq(groups.id, gid), isNull(groups.deletedAt)))
@@ -72,7 +72,7 @@ export async function groupCourseId(env: Env, gid: string): Promise<string | nul
 }
 
 export async function activeGroupCount(env: Env, cid: string): Promise<number> {
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ n: sql<number>`COUNT(*)` })
     .from(groups)
     .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
@@ -123,7 +123,7 @@ export async function listGroups(
   cid: string,
   viewer: { userId: string; staff: boolean },
 ): Promise<{ groups: GroupJson[]; ungrouped: GroupMemberJson[] | null }> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   /** Group ids the (student) viewer belongs to. */
   const mine = sql`(SELECT ${groupMembers.groupId} FROM ${groupMembers} WHERE ${groupMembers.courseId} = ${cid} AND ${groupMembers.userId} = ${viewer.userId})`;
   const gQuery = db
@@ -176,7 +176,7 @@ export async function listGroups(
 }
 
 async function getGroup(env: Env, gid: string): Promise<GroupJson> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [row] = await db
     .select(groupCols)
     .from(groups)
@@ -190,7 +190,7 @@ async function getGroup(env: Env, gid: string): Promise<GroupJson> {
 /** Every id must be an active student of the course (400 fields.user_ids otherwise). */
 async function assertStudents(env: Env, cid: string, userIds: readonly string[]): Promise<void> {
   if (userIds.length === 0) return;
-  const [r] = await createDb(env.DB)
+  const [r] = await createDb(env.UNICOU_DB)
     .select({ n: sql<number>`COUNT(*)` })
     .from(courseMembers)
     .where(
@@ -218,7 +218,7 @@ function moveMembers(db: Database, cid: string, gid: string, userIds: readonly s
 }
 
 async function nextDefaultName(env: Env, cid: string): Promise<string> {
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ name: groups.name })
     .from(groups)
     .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt)));
@@ -250,7 +250,7 @@ export async function createGroup(
   await assertStudents(env, cid, userIds);
   const id = uuidv7();
   const name = input.name ?? (await nextDefaultName(env, cid));
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await runGroupBatch(db, [
     db.insert(groups).values({
       id,
@@ -282,7 +282,7 @@ export async function updateGroup(
 ): Promise<GroupJson> {
   const cid = await groupCourseId(env, gid);
   if (cid === null) throw new AppError('common.errNotFound');
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await runGroupBatch(db, [
     db
       .update(groups)
@@ -301,7 +301,7 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
   const cid = await groupCourseId(env, gid);
   if (cid === null) throw new AppError('common.errNotFound');
   await assertStudents(env, cid, userIds);
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await runGroupBatch(db, [
     db.delete(groupMembers).where(eq(groupMembers.groupId, gid)),
     ...moveMembers(db, cid, gid, userIds),
@@ -321,7 +321,7 @@ export async function setGroupMembers(env: Env, gid: string, actorId: string, us
 export async function deleteGroup(env: Env, gid: string, actorId: string, meta: RequestMeta): Promise<void> {
   const cid = await groupCourseId(env, gid);
   if (cid === null) return;
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db.delete(groupMembers).where(eq(groupMembers.groupId, gid)),
     db
@@ -343,7 +343,7 @@ function disband(db: Database, cid: string, t: number) {
 }
 
 export async function disbandAll(env: Env, cid: string, actorId: string, meta: RequestMeta): Promise<void> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     ...disband(db, cid, now()),
     auditInsert(db, { actorId, courseId: cid, action: 'group.disband_all', targetType: 'course', targetId: cid, ...meta }),
@@ -379,7 +379,7 @@ export async function autoGroups(
   input: { group_count: number },
   meta: RequestMeta,
 ): Promise<{ groups: GroupJson[]; ungrouped: GroupMemberJson[] | null }> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const results = await db
     .select({ user_id: courseMembers.userId })
     .from(courseMembers)
@@ -421,7 +421,7 @@ export async function importGroups(env: Env, cid: string, rows: readonly Preview
   const counts = new Map<string, number>();
   for (const r of rows) if (r.status !== 'error' && r.group !== null) counts.set(r.group, (counts.get(r.group) ?? 0) + 1);
   if (counts.size === 0) return [];
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ name: groups.name })
     .from(groups)
     .where(and(eq(groups.courseId, cid), isNull(groups.deletedAt), inList(groups.name, [...counts.keys()])));

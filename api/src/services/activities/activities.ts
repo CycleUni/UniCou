@@ -165,12 +165,12 @@ const optionRowCols = {
 const liveActivity = (id: string) => and(eq(activities.id, id), isNull(activities.deletedAt));
 
 export async function getActivityRow(env: Env, id: string): Promise<ActivityRow | null> {
-  const [row] = await createDb(env.DB).select(activityRowCols).from(activities).where(liveActivity(id)).limit(1);
+  const [row] = await createDb(env.UNICOU_DB).select(activityRowCols).from(activities).where(liveActivity(id)).limit(1);
   return row ?? null;
 }
 
 export async function loadActivity(env: Env, id: string): Promise<FullActivity> {
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const [a, items, options] = await db.batch([
     db.select(activityRowCols).from(activities).where(liveActivity(id)),
     db
@@ -291,7 +291,7 @@ export interface MyGroup {
 /** The student's group in the D-14 snapshot of a run (null: in none, cannot answer). */
 export async function snapshotGroupOf(env: Env, activityId: string, runNo: number, userId: string): Promise<MyGroup | null> {
   const s = activityGroupSnapshots;
-  const [row] = await createDb(env.DB)
+  const [row] = await createDb(env.UNICOU_DB)
     .select({ group_id: s.groupId, group_name: s.groupName })
     .from(s)
     .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo), eq(s.userId, userId)))
@@ -306,7 +306,7 @@ export async function snapshotGroups(
   runNo: number,
 ): Promise<{ id: string; name: string; user_ids: string[] }[]> {
   const s = activityGroupSnapshots;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({ group_id: s.groupId, group_name: s.groupName, user_id: s.userId })
     .from(s)
     .where(and(eq(s.activityId, activityId), eq(s.runNo, runNo)))
@@ -334,7 +334,7 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
     });
   });
   if (refs.length === 0) return;
-  const results: { id: string; purpose: string }[] = await createDb(env.DB)
+  const results: { id: string; purpose: string }[] = await createDb(env.UNICOU_DB)
     .select({ id: files.id, purpose: files.purpose })
     .from(files)
     .where(and(inList(files.id, [...new Set(refs.map((r) => r.id))]), eq(files.courseId, courseId), eq(files.status, 'committed')));
@@ -419,7 +419,7 @@ function guardApplied(db: Database, activityId: string, guard: { updatedAt: numb
 
 async function assertFolder(env: Env, courseId: string, folderId: string | null | undefined): Promise<void> {
   if (folderId === null || folderId === undefined) return;
-  const [f] = await createDb(env.DB)
+  const [f] = await createDb(env.UNICOU_DB)
     .select({ x: sql`1` })
     .from(folders)
     .where(and(eq(folders.id, folderId), eq(folders.courseId, courseId), isNull(folders.deletedAt)))
@@ -459,7 +459,7 @@ export async function createActivity(
   await assertMedia(env, courseId, input.items);
   const id = uuidv7();
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   await db.batch([
     db.insert(activities).values({
       id,
@@ -498,7 +498,7 @@ export async function listActivities(
 ): Promise<Page<Record<string, unknown>>> {
   const a = activities;
   const i = activityItems;
-  const results = await createDb(env.DB)
+  const results = await createDb(env.UNICOU_DB)
     .select({
       ...activityRowCols,
       item_type: sql<string | null>`(SELECT ${i.type} FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
@@ -634,7 +634,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   const settingsJson =
     r.kind === 'exam' && input.exam !== undefined && editable ? JSON.stringify(examSettingsOf(JSON.stringify(input.exam))) : null;
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const guard = { updatedAt: t, rev: input.rev + 1 };
   // A field left undefined is not SET (= the former COALESCE(NULL, col) / CASE WHEN 0 … ELSE col).
   const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [
@@ -675,7 +675,7 @@ export async function deleteActivity(env: Env, id: string, actorId: string, meta
   if (r === null) throw new AppError('common.errNotFound');
   if (isLive(r.status)) throw new AppError('live.errStillOpen');
   const t = now();
-  const db = createDb(env.DB);
+  const db = createDb(env.UNICOU_DB);
   const del = db
     .update(activities)
     .set({ deletedAt: t, updatedAt: t })
