@@ -44,8 +44,9 @@ void main() {
         return json({...sent!, 'source': 'user'});
       },
     }, me: meWith(periodTable(rows: short, source: 'school')));
-    await bootApp(tester, api, location: '/me', size: tall);
-    expect(find.text('我的節次表'), findsOneWidget);
+    await bootApp(tester, api, location: '/me/periods', size: tall);
+    // Wide: the menu beside the section, which carries its own title.
+    expect(find.descendant(of: find.byKey(const ValueKey('my-periods')), matching: find.text('我的節次表')), findsOneWidget);
     expect(find.text('來源：學校預設'), findsOneWidget);
     expect(find.text('共 2 節，08:00–11:10'), findsOneWidget);
     expect(find.byKey(const ValueKey('my-periods-reset')), findsNothing);
@@ -98,7 +99,7 @@ void main() {
         },
       ),
     }, me: meWith(periodTable(rows: short, source: 'user')));
-    await bootApp(tester, api, location: '/me', size: tall);
+    await bootApp(tester, api, location: '/me/periods', size: tall);
     await openEditor(tester);
     await tester.enterText(find.byKey(const ValueKey('period-label-1')), 'A');
     await tester.enterText(find.byKey(const ValueKey('period-label-0')), '');
@@ -128,7 +129,7 @@ void main() {
       ...courseRoutes(),
       'DELETE /me/periods': (o) async => json(periodTable()),
     }, me: meWith(periodTable(rows: short, source: 'user')));
-    await bootApp(tester, api, location: '/me', size: tall);
+    await bootApp(tester, api, location: '/me/periods', size: tall);
     await tester.ensureVisible(find.byKey(const ValueKey('my-periods-reset')));
     await tester.tap(find.byKey(const ValueKey('my-periods-reset')));
     await tester.pumpAndSettle();

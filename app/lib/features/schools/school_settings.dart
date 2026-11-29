@@ -14,8 +14,11 @@ import 'schools_repository.dart';
 /// It chooses the school-level period table behind the user's own timetable; a teacher's courses use the table
 /// of the teacher's school. Optional: "none" falls back to the platform default.
 class SchoolSettings extends ConsumerStatefulWidget {
-  const SchoolSettings({super.key, required this.me});
+  const SchoolSettings({super.key, required this.me, this.showTitle = true});
   final SignedIn me;
+
+  /// false where the page already carries the section's name (a phone's app bar).
+  final bool showTitle;
 
   @override
   ConsumerState<SchoolSettings> createState() => _SchoolSettingsState();
@@ -71,8 +74,7 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.schoolTitle, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
+          if (widget.showTitle) ...[Text(l10n.schoolTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 4)],
           Text(l10n.schoolNote, style: theme.textTheme.bodySmall),
           ListTile(
             key: const ValueKey('school-tile'),

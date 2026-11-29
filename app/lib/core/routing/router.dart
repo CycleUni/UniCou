@@ -47,6 +47,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
 import '../config/app_config.dart';
+import '../layout/breakpoints.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'placeholder_page.dart';
@@ -310,7 +311,25 @@ final routerProvider = Provider<GoRouter>((ref) {
             routes: [GoRoute(path: Routes.timetable, builder: (_, _) => const TimetablePage())],
           ),
           StatefulShellBranch(
-            routes: [GoRoute(path: Routes.me, builder: (_, _) => const AccountPage())],
+            routes: [
+              GoRoute(
+                path: Routes.me,
+                builder: (_, _) => const AccountPage(),
+                routes: [
+                  GoRoute(
+                    path: ':section',
+                    redirect: (_, state) => AccountSection.byPath(state.pathParameters['section']) == null ? Routes.me : null,
+                    // Wide windows show the menu beside the section: switching sections swaps the page in place.
+                    pageBuilder: (context, state) {
+                      final page = AccountPage(section: AccountSection.byPath(state.pathParameters['section']));
+                      return WindowSize.of(context).showsTwoPanes
+                          ? NoTransitionPage(key: state.pageKey, child: page)
+                          : MaterialPage(key: state.pageKey, child: page);
+                    },
+                  ),
+                ],
+              ),
+            ],
           ),
         ],
       ),

@@ -31,7 +31,7 @@ void main() {
     final me = studentMe();
     final sent = <Map<String, dynamic>>[];
     final api = await signedInApi({'PATCH /me': patchMe(me, sent)}, me: me);
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/profile');
     expect(find.text('個人資料'), findsOneWidget);
     expect(find.widgetWithText(TextField, 'B11001'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('profile-name')), '林小明');
@@ -49,7 +49,7 @@ void main() {
     final me = studentMe();
     final sent = <Map<String, dynamic>>[];
     final api = await signedInApi({'PATCH /me': patchMe(me, sent)}, me: me);
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/profile');
     await tester.enterText(find.byKey(const ValueKey('profile-student-no')), '');
     await tester.tap(find.byKey(const ValueKey('profile-save')));
     await tester.pumpAndSettle();
@@ -67,7 +67,7 @@ void main() {
         },
       ),
     }, me: meJson(role: 'ta'));
-    await bootApp(tester, api, location: '/me');
+    await bootApp(tester, api, location: '/me/profile');
     expect(find.byKey(const ValueKey('profile-student-no')), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('profile-name')), 'x' * 60);
     await tester.tap(find.byKey(const ValueKey('profile-save')));
@@ -76,7 +76,7 @@ void main() {
   });
 
   testWidgets('profile: teachers keep a default student number (they can join courses too)', (tester) async {
-    await bootApp(tester, await signedInApi({}), location: '/me');
+    await bootApp(tester, await signedInApi({}), location: '/me/profile');
     expect(find.byKey(const ValueKey('profile-student-no')), findsOneWidget);
   });
 
@@ -84,7 +84,7 @@ void main() {
     final me = studentMe();
     final sent = <Map<String, dynamic>>[];
     final api = await signedInApi({'PATCH /me': patchMe(me, sent)}, me: me);
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/notifications');
     final tile = find.byKey(const ValueKey('notify-activity_open'));
     await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
@@ -103,7 +103,7 @@ void main() {
   testWidgets('notify prefs: only 新公告 and 題目開放; no attendance switch (D-18), old key tolerated', (tester) async {
     final me = studentMe()..['notify_prefs'] = {'announcement': false, 'attendance_open': false, 'activity_open': true};
     final api = await signedInApi({}, me: me);
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/notifications');
     final tile = find.byKey(const ValueKey('notify-announcement'));
     await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
@@ -116,7 +116,7 @@ void main() {
 
   testWidgets('notify prefs: a failed save puts the switch back and explains', (tester) async {
     final api = await signedInApi({'PATCH /me': (o) async => FakeResponse.error(500, 'common.errInternal')}, me: studentMe());
-    await bootApp(tester, api, location: '/me');
+    await bootApp(tester, api, location: '/me/notifications');
     final tile = find.byKey(const ValueKey('notify-announcement'));
     await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();

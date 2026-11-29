@@ -1178,6 +1178,30 @@ abstract class AppLocalizations {
   /// **'個人設定'**
   String get accountTitle;
 
+  /// No description provided for @accountGroupAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的'**
+  String get accountGroupAccount;
+
+  /// No description provided for @accountGroupClasses.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課'**
+  String get accountGroupClasses;
+
+  /// No description provided for @accountGroupPrefs.
+  ///
+  /// In zh, this message translates to:
+  /// **'偏好'**
+  String get accountGroupPrefs;
+
+  /// No description provided for @securityTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入與安全'**
+  String get securityTitle;
+
   /// No description provided for @roleStudent.
   ///
   /// In zh, this message translates to:

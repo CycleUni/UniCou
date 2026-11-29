@@ -38,7 +38,7 @@ void main() {
       }),
       'PATCH /me': _patch(me, sent),
     }, me: me);
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/school');
     expect(find.text('未選擇'), findsOneWidget);
     await _openPicker(tester);
     expect(find.text('甲大學'), findsOneWidget);
@@ -61,7 +61,7 @@ void main() {
       }),
       'PATCH /me': _patch(me, sent),
     }, me: me);
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/school');
     expect(find.text('甲大學'), findsOneWidget);
 
     await _openPicker(tester);
@@ -94,7 +94,7 @@ void main() {
         },
       ),
     }, me: me);
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/school');
     await _openPicker(tester);
     await tester.tap(find.byKey(const ValueKey('school-option-sch-b')));
     await tester.pumpAndSettle();
@@ -110,7 +110,7 @@ void main() {
     final api = await signedInApi({
       'GET /schools': (o) async => fail ? FakeResponse.error(503, 'common.errUnavailable') : json({'results': many}),
     }, me: _me());
-    await bootApp(tester, api, location: '/me');
+    await bootApp(tester, api, location: '/me/school');
     await _openPicker(tester);
     expect(find.text('重試'), findsOneWidget);
     fail = false;
@@ -130,7 +130,7 @@ void main() {
         return json(periodTable(source: 'school'));
       },
     }, me: _me(school: _b));
-    await bootApp(tester, api, location: '/me', size: const Size(800, 1600));
+    await bootApp(tester, api, location: '/me/periods', size: const Size(800, 1600));
     final edit = find.byKey(const ValueKey('my-periods-edit'));
     await tester.scrollUntilVisible(edit, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(edit);

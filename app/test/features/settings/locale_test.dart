@@ -14,13 +14,18 @@ void main() {
     final api = await signedInApi({'PATCH /me': patchMe(me)}, me: me);
     final c = await bootApp(tester, api, location: '/me');
     expect(api.calls('PATCH', '/me'), isEmpty);
-    await tester.tap(find.byKey(const ValueKey('language-menu')));
+    // 帳號 › 偏好 › 語言 (showing the current one) opens the choices on a page of their own.
+    expect(find.descendant(of: find.byKey(const ValueKey('account-language')), matching: find.text('繁體中文')), findsOneWidget);
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('account-language')), 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(find.byKey(const ValueKey('account-language')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('language-menu')), findsNothing, reason: 'one globe, no popup button');
     await tester.tap(find.byKey(const ValueKey('language-en')));
     await tester.pumpAndSettle();
     expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
     expect(c.read(languageProvider), LanguagePref.en);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Account')), findsOneWidget);
+    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Language')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('language-en')), matching: find.byIcon(Icons.check)), findsOneWidget);
     expect(api.languageStore.value, LanguagePref.en);
   });
 
@@ -87,9 +92,7 @@ void main() {
 
   testWidgets('a failed language save stays local and silent', (tester) async {
     final api = await signedInApi({'PATCH /me': (o) async => FakeResponse.error(500, 'common.errInternal')});
-    final c = await bootApp(tester, api, location: '/me');
-    await tester.tap(find.byKey(const ValueKey('language-menu')));
-    await tester.pumpAndSettle();
+    final c = await bootApp(tester, api, location: '/me/language');
     await tester.tap(find.byKey(const ValueKey('language-en')));
     await tester.pumpAndSettle();
     expect(c.read(languageProvider), LanguagePref.en);

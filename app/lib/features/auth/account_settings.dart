@@ -10,8 +10,11 @@ import '../../shared/forms/form_card.dart';
 
 /// S-AUTH-02: display name and (students) the default student number, saved with `PATCH /me`.
 class ProfileSettings extends ConsumerStatefulWidget {
-  const ProfileSettings({super.key, required this.me});
+  const ProfileSettings({super.key, required this.me, this.showTitle = true});
   final SignedIn me;
+
+  /// false where the page already carries the section's name (a phone's app bar).
+  final bool showTitle;
 
   @override
   ConsumerState<ProfileSettings> createState() => _ProfileSettingsState();
@@ -69,8 +72,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
+          if (widget.showTitle) ...[Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
           TextField(
             key: const ValueKey('profile-name'),
             controller: _name,
@@ -109,8 +111,11 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
 
 /// S-AUTH-02 / D-18: one switch per push kind; each change is saved right away and undone on failure.
 class NotifySettings extends ConsumerStatefulWidget {
-  const NotifySettings({super.key, required this.me});
+  const NotifySettings({super.key, required this.me, this.showTitle = true});
   final SignedIn me;
+
+  /// false where the page already carries the section's name (a phone's app bar).
+  final bool showTitle;
 
   @override
   ConsumerState<NotifySettings> createState() => _NotifySettingsState();
@@ -144,10 +149,11 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Padding(
-          padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-          child: Text(l10n.notifyTitle, style: Theme.of(context).textTheme.titleMedium),
-        ),
+        if (widget.showTitle)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(l10n.notifyTitle, style: Theme.of(context).textTheme.titleMedium),
+          ),
         for (final key in NotifyPrefs.keys)
           SwitchListTile(
             key: ValueKey('notify-$key'),

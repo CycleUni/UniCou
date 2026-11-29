@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/routing/router.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -11,6 +12,52 @@ Future<void> scrollTo(WidgetTester tester, Finder f) async {
 }
 
 void main() {
+  group('layout (grouped like UniBooks)', () {
+    testWidgets('phone: profile, then 我的 / 上課 / 偏好 groups, sign out last; a section opens with a back button', (tester) async {
+      final c = await bootApp(tester, await signedInApi({}), location: '/me');
+      for (final t in ['我的', '上課', '偏好', '個人資料', '登入與安全', '學校', '我的節次表', '推播通知', '語言', '登出']) {
+        await scrollTo(tester, find.text(t));
+        expect(find.text(t), findsOneWidget, reason: t);
+      }
+      double y(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
+      expect(y('account-profile'), lessThan(y('account-school')));
+      expect(y('account-notifications'), lessThan(y('logout')));
+      // Section forms are not on the menu itself.
+      expect(find.byKey(const ValueKey('current-password')), findsNothing);
+
+      await scrollTo(tester, find.byKey(const ValueKey('account-security')));
+      await tester.tap(find.byKey(const ValueKey('account-security')));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/me/security');
+      expect(find.byKey(const ValueKey('current-password')), findsOneWidget);
+      expect(find.byKey(const ValueKey('logout-all')), findsOneWidget);
+      await tester.tap(find.byType(BackButton));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/me');
+      expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
+    });
+
+    testWidgets('wide: the menu beside the open section, the first one by default', (tester) async {
+      final c = await bootApp(tester, await signedInApi({}), location: '/me', size: const Size(1280, 900));
+      expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('account-detail-profile')), findsOneWidget);
+      expect(tester.widget<ListTile>(find.byKey(const ValueKey('account-profile'))).selected, isTrue);
+
+      await tester.tap(find.byKey(const ValueKey('account-notifications')));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/me/notifications');
+      expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
+      expect(find.byKey(const ValueKey('account-detail-notifications')), findsOneWidget);
+      expect(tester.widget<ListTile>(find.byKey(const ValueKey('account-notifications'))).selected, isTrue);
+      expect(find.byType(BackButton), findsNothing);
+    });
+
+    testWidgets('an unknown section goes to the menu', (tester) async {
+      final c = await bootApp(tester, await signedInApi({}), location: '/me/nope');
+      expect(currentPath(c), '/me');
+    });
+  });
+
   testWidgets('change password posts both fields and keeps the user signed in', (tester) async {
     final api = await signedInApi({
       'POST /auth/password/change': (o) async {
@@ -18,7 +65,7 @@ void main() {
         return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
       },
     });
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/security');
     await scrollTo(tester, find.byKey(const ValueKey('current-password')));
     await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
     await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
@@ -35,7 +82,7 @@ void main() {
       'POST /auth/password/change': (o) async => FakeResponse.error(403, 'auth.errRecentSignInRequired'),
       'POST /auth/logout': (o) async => const FakeResponse(204),
     });
-    final c = await bootApp(tester, api, location: '/me');
+    final c = await bootApp(tester, api, location: '/me/security');
     await scrollTo(tester, find.byKey(const ValueKey('current-password')));
     await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
     await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
@@ -50,7 +97,7 @@ void main() {
     expect(currentPath(c), startsWith('/login'));
   });
 
-  testWidgets('student switches to a teacher account in settings after confirming', (tester) async {
+  testWidgets('student switches to a teacher account under 個人資料 after confirming', (tester) async {
     var calls = 0;
     final api = await signedInApi({
       'POST /me/become-teacher': (o) async {
@@ -59,6 +106,10 @@ void main() {
       },
     }, me: meJson(role: 'student', name: '林同學'));
     final c = await bootApp(tester, api, location: '/me');
+    expect(find.byKey(const ValueKey('become-teacher')), findsNothing, reason: 'not on the menu');
+    c.read(routerProvider).go('/me/profile');
+    await tester.pumpAndSettle();
+    await scrollTo(tester, find.byKey(const ValueKey('become-teacher')));
     await tester.tap(find.byKey(const ValueKey('become-teacher')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
@@ -71,7 +122,8 @@ void main() {
 
   testWidgets('teachers do not see the switch', (tester) async {
     final api = await signedInApi({});
-    await bootApp(tester, api, location: '/me');
+    await bootApp(tester, api, location: '/me/profile');
+    expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);
     expect(find.byKey(const ValueKey('become-teacher')), findsNothing);
   });
 

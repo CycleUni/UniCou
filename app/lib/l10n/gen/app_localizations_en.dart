@@ -558,6 +558,18 @@ class AppLocalizationsEn extends AppLocalizations {
   String get accountTitle => 'Account';
 
   @override
+  String get accountGroupAccount => 'Personal';
+
+  @override
+  String get accountGroupClasses => 'Classes';
+
+  @override
+  String get accountGroupPrefs => 'Preferences';
+
+  @override
+  String get securityTitle => 'Sign-in & security';
+
+  @override
   String get roleStudent => 'Student';
 
   @override

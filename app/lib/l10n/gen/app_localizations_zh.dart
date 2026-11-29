@@ -557,6 +557,18 @@ class AppLocalizationsZh extends AppLocalizations {
   String get accountTitle => '個人設定';
 
   @override
+  String get accountGroupAccount => '我的';
+
+  @override
+  String get accountGroupClasses => '上課';
+
+  @override
+  String get accountGroupPrefs => '偏好';
+
+  @override
+  String get securityTitle => '登入與安全';
+
+  @override
   String get roleStudent => '學生';
 
   @override

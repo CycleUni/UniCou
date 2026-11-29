@@ -12,8 +12,11 @@ import 'periods_repository.dart';
 /// Account page: the personal period table (SDD §22.10). It sets the rows of the user's own timetable and
 /// serves as a template for course tables; it never changes a course's times.
 class PersonalPeriodsSection extends ConsumerStatefulWidget {
-  const PersonalPeriodsSection({super.key, required this.me});
+  const PersonalPeriodsSection({super.key, required this.me, this.showTitle = true});
   final SignedIn me;
+
+  /// false where the page already carries the section's name (a phone's app bar).
+  final bool showTitle;
 
   @override
   ConsumerState<PersonalPeriodsSection> createState() => _PersonalPeriodsSectionState();
@@ -75,8 +78,7 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Text(l10n.myPeriodsTitle, style: theme.textTheme.titleMedium),
-          const SizedBox(height: 4),
+          if (widget.showTitle) ...[Text(l10n.myPeriodsTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 4)],
           Text(l10n.myPeriodsNote, style: theme.textTheme.bodySmall),
           PeriodTableOverview(table: table),
           ErrorBanner(error: _error),

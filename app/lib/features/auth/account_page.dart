@@ -1,4 +1,5 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
@@ -7,6 +8,9 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/locale.dart';
+import '../../core/layout/breakpoints.dart';
+import '../../core/layout/list_detail.dart';
+import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -23,68 +27,226 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.admin => l10n.roleAdmin,
 };
 
-/// `/me` (top-level 帳號): who am I, language, personal settings and push preferences (S-AUTH-02), the personal
-/// period table (SDD §22.10), change password,
-/// sign out (this device / everywhere).
+/// The pages of `/me`, grouped as UniBooks groups its account menu: each group answers one question
+/// (who I am and how I sign in / how my classes reach me / how the app looks).
+enum AccountSection {
+  profile('profile', Icons.person_outline),
+  security('security', Icons.lock_outline),
+  school('school', Icons.school_outlined),
+  periods('periods', Icons.schedule_outlined),
+  notifications('notifications', Icons.notifications_outlined),
+  language('language', Icons.language);
+
+  const AccountSection(this.path, this.icon);
+
+  /// `/me/<path>`.
+  final String path;
+  final IconData icon;
+
+  static AccountSection? byPath(String? path) => values.where((s) => s.path == path).firstOrNull;
+
+  String label(AppLocalizations l10n) => switch (this) {
+    profile => l10n.profileTitle,
+    security => l10n.securityTitle,
+    school => l10n.schoolTitle,
+    periods => l10n.myPeriodsTitle,
+    notifications => l10n.notifyTitle,
+    language => l10n.languageTitle,
+  };
+}
+
+const _groups = <(String Function(AppLocalizations), List<AccountSection>)>[
+  (_groupAccount, [AccountSection.profile, AccountSection.security]),
+  (_groupClasses, [AccountSection.school, AccountSection.periods, AccountSection.notifications]),
+  (_groupPrefs, [AccountSection.language]),
+];
+String _groupAccount(AppLocalizations l) => l.accountGroupAccount;
+String _groupClasses(AppLocalizations l) => l.accountGroupClasses;
+String _groupPrefs(AppLocalizations l) => l.accountGroupPrefs;
+
+/// `/me` (top-level 帳號) and `/me/<section>`, laid out like UniBooks' account dashboard: a profile card,
+/// then a menu in titled groups — 我的 (profile with the switch to a teacher account, sign-in & security), 上課 (school, class periods, push
+/// notifications), 偏好 (language) — ending with sign out. Wide windows show the menu beside
+/// the open section (the first one by default); phones show the menu at `/me` and each section as a
+/// page of its own with a back button.
 class AccountPage extends ConsumerWidget {
-  const AccountPage({super.key});
+  const AccountPage({super.key, this.section});
+
+  /// null = the menu (phones) / the first section (wide).
+  final AccountSection? section;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final me = ref.watch(authStateProvider);
     if (me is! SignedIn) return const SizedBox.shrink();
+    final twoPanes = WindowSize.of(context).showsTwoPanes;
+
+    if (!twoPanes && section != null) {
+      return Scaffold(
+        appBar: AppBar(title: Text(section!.label(l10n))),
+        body: _SectionBody(section: section!, me: me, showTitle: false),
+      );
+    }
+
+    final open = section ?? AccountSection.profile;
+    final menu = _AccountMenu(me: me, selected: twoPanes ? open : null);
     return Scaffold(
-      // A top-level destination (帳號): no back button.
-      appBar: AppBar(title: Text(l10n.accountTitle)),
-      body: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 560),
-          child: ListView(
-            padding: const EdgeInsets.all(16),
-            children: [
-              ListTile(
-                leading: const Icon(Icons.person_outline),
-                title: Text(me.displayName),
-                subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
-              ),
-              if (me.canBecomeTeacher) const _BecomeTeacher(),
-              if (!me.emailVerified) ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(l10n.emailNotVerified)),
-              ListTile(
-                leading: const Icon(Icons.language),
-                title: Text(l10n.languageTitle),
-                subtitle: Text(languageLabel(l10n, ref.watch(languageProvider))),
-                trailing: const LanguageMenuButton(),
-              ),
-              const Divider(),
-              ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me),
-              const Divider(),
-              SchoolSettings(me: me),
-              const Divider(),
-              NotifySettings(me: me),
-              const Divider(),
-              PersonalPeriodsSection(me: me),
-              const Divider(),
-              if (me.hasPassword)
-                const _ChangePassword()
-              else
-                Padding(
-                  key: const ValueKey('no-password'),
-                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-                  child: Text(AppLocalizations.of(context).noPasswordNotice),
-                ),
-              const Divider(),
-              ListTile(
-                key: const ValueKey('logout'),
-                leading: const Icon(Icons.logout),
-                title: Text(l10n.logout),
-                onTap: () => ref.read(sessionProvider).logout(),
-              ),
-              _LogoutAll(),
-            ],
-          ),
+      // A top-level destination (帳號): no back button, also when a wide window shows `/me/<section>`.
+      appBar: AppBar(title: Text(l10n.accountTitle), automaticallyImplyLeading: false),
+      body: twoPanes
+          ? ListDetail(
+              listWidth: 320,
+              list: menu,
+              detail: _SectionBody(key: ValueKey('account-detail-${open.path}'), section: open, me: me),
+            )
+          : Center(
+              child: ConstrainedBox(constraints: const BoxConstraints(maxWidth: 560), child: menu),
+            ),
+    );
+  }
+}
+
+class _AccountMenu extends ConsumerWidget {
+  const _AccountMenu({required this.me, required this.selected});
+  final SignedIn me;
+
+  /// Highlighted on wide windows, where the section shows beside the menu.
+  final AccountSection? selected;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    return ListView(
+      key: const ValueKey('account-menu'),
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      children: [
+        ListTile(
+          leading: const Icon(Icons.account_circle_outlined, size: 40),
+          title: Text(me.displayName),
+          subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
         ),
+        if (!me.emailVerified) ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(l10n.emailNotVerified)),
+        for (final (title, sections) in _groups) ...[
+          _GroupTitle(title(l10n)),
+          for (final s in sections)
+            ListTile(
+              key: ValueKey('account-${s.path}'),
+              leading: Icon(s.icon),
+              title: Text(s.label(l10n)),
+              // The current choice at a glance, as settings lists show it.
+              subtitle: s == AccountSection.language ? Text(languageLabel(l10n, ref.watch(languageProvider))) : null,
+              trailing: selected == null ? const Icon(Icons.chevron_right) : null,
+              selected: s == selected,
+              onTap: () => context.go('${Routes.me}/${s.path}'),
+            ),
+        ],
+        const Divider(),
+        ListTile(
+          key: const ValueKey('logout'),
+          leading: const Icon(Icons.logout),
+          title: Text(l10n.logout),
+          onTap: () => ref.read(sessionProvider).logout(),
+        ),
+      ],
+    );
+  }
+}
+
+class _GroupTitle extends StatelessWidget {
+  const _GroupTitle(this.text);
+  final String text;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 20, 16, 4),
+      child: Semantics(
+        header: true,
+        child: Text(text, style: theme.textTheme.labelLarge?.copyWith(color: theme.colorScheme.onSurfaceVariant)),
       ),
+    );
+  }
+}
+
+class _SectionBody extends StatelessWidget {
+  const _SectionBody({super.key, required this.section, required this.me, this.showTitle = true});
+  final AccountSection section;
+  final SignedIn me;
+
+  /// Phones name the section in the app bar; wide windows title it inside the pane.
+  final bool showTitle;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final Widget body = switch (section) {
+      AccountSection.profile => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me, showTitle: showTitle),
+          if (me.canBecomeTeacher) ...[const Divider(), const _BecomeTeacher()],
+        ],
+      ),
+      AccountSection.security => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (me.hasPassword)
+            const _ChangePassword()
+          else
+            Padding(
+              key: const ValueKey('no-password'),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+              child: Text(l10n.noPasswordNotice),
+            ),
+          const Divider(),
+          _LogoutAll(),
+        ],
+      ),
+      AccountSection.school => SchoolSettings(me: me, showTitle: showTitle),
+      AccountSection.periods => PersonalPeriodsSection(me: me, showTitle: showTitle),
+      AccountSection.notifications => NotifySettings(me: me, showTitle: showTitle),
+      AccountSection.language => _LanguageChoices(showTitle: showTitle),
+    };
+    return Align(
+      alignment: Alignment.topCenter,
+      child: ConstrainedBox(
+        constraints: const BoxConstraints(maxWidth: 560),
+        child: ListView(padding: const EdgeInsets.symmetric(vertical: 8), children: [body]),
+      ),
+    );
+  }
+}
+
+/// The three language choices, the current one checked; picking one applies at once (and is saved to
+/// the account, see LanguageController).
+class _LanguageChoices extends ConsumerWidget {
+  const _LanguageChoices({required this.showTitle});
+  final bool showTitle;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final current = ref.watch(languageProvider);
+    return Column(
+      key: const ValueKey('language-choices'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (showTitle)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(l10n.languageTitle, style: Theme.of(context).textTheme.titleMedium),
+          ),
+        for (final p in LanguagePref.values)
+          ListTile(
+            key: ValueKey('language-${p.name}'),
+            title: Text(languageLabel(l10n, p)),
+            selected: p == current,
+            trailing: p == current ? const Icon(Icons.check) : null,
+            onTap: () => ref.read(languageProvider.notifier).set(p),
+          ),
+      ],
     );
   }
 }
