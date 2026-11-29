@@ -2,9 +2,9 @@
   "version": "0.0.1",
   "configurations": [
     {
-      "name": "api",
+      "name": "unicou",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "api", "run", "dev"],
+      "runtimeArgs": ["--prefix", "api", "start"],
       "port": 8787
     }
   ]
