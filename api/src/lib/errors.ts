@@ -30,6 +30,18 @@ export const ERROR_CODES = {
   'auth.errTurnstileFailed': 400,
   'auth.errInvalidToken': 400,
   'auth.errDuplicateRefreshCookie': 400,
+  /** Google sign-in: GOOGLE_CLIENT_ID unset (503), or Google's keys unreachable (thrown with status 503 too). */
+  'auth.errGoogleNotConfigured': 503,
+  /** The credential is not a valid Google ID token for this app. */
+  'auth.errGoogleTokenInvalid': 401,
+  /** The Google account has no verified address. */
+  'auth.errGoogleEmailUnverified': 403,
+  /** The address belongs to an account linked to a different Google account. */
+  'auth.errGoogleAccountMismatch': 409,
+  /** create_account: false (admin console) and no account has this address. */
+  'auth.errGoogleNoAccount': 404,
+  /** Password change on an account without a password (created by Google sign-in): use "forgot password". */
+  'auth.errNoPassword': 409,
 
   'courses.errJoinCodeInvalid': 404,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.

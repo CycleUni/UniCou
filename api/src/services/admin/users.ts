@@ -25,6 +25,7 @@ const toAdminUser = (u: AdminUserRow) => ({
   is_active: u.is_active === 1,
   is_banned: u.is_banned === 1,
   activated: u.activated_at !== null,
+  google_linked: u.google_id !== null,
   created_at: u.created_at,
   updated_at: u.updated_at,
 });

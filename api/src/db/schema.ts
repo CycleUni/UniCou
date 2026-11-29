@@ -41,9 +41,17 @@ export const users = sqliteTable(
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
+    /** The linked Google account's `sub` (migration 0003, Google sign-in); NULL = not linked. */
+    googleId: text('google_id'),
     ...timestamps,
   },
-  (t) => [index('ix_users_role').on(t.role, t.createdAt), index('ix_users_school').on(t.schoolId)],
+  (t) => [
+    index('ix_users_role').on(t.role, t.createdAt),
+    index('ix_users_school').on(t.schoolId),
+    uniqueIndex('ux_users_google_id')
+      .on(t.googleId)
+      .where(sql`${t.googleId} IS NOT NULL`),
+  ],
 );
 
 export const refreshTokens = sqliteTable(

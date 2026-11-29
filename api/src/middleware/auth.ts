@@ -13,6 +13,7 @@ import { POLICY } from '../lib/policy';
 import { COOKIE_ACCESS, cookieValues } from '../lib/session';
 import { nowSeconds } from '../lib/time';
 import { type AdminScope, loadAuthUser, type GlobalRole } from '../services/accounts/users';
+import { recordActivity } from '../services/admin/activity';
 
 export interface AccessExtra {
   /** Epoch seconds of the interactive sign-in that started this session (requireRecentSignIn). */
@@ -72,6 +73,8 @@ async function authenticate(c: Context<AppEnv>): Promise<AuthContext | null> {
   };
   c.set('userId', ctx.userId);
   c.set('auth', ctx);
+  // Active-user analytics (UniBooks' ACTIVITY_EVENTS): throttled, best effort, never fails the request.
+  recordActivity(c.env, c.req.path, { id: ctx.userId, role: ctx.role, schoolId: ctx.schoolId });
   return ctx;
 }
 

@@ -3,7 +3,7 @@
  * Anti-enumeration (SDD §7 #8): unknown, unactivated and wrong-password logins look identical;
  * register and activation-resend never reveal whether the e-mail exists.
  */
-import { eq, sql } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -14,6 +14,7 @@ import { hitLimit, outcomeGuard } from '../../middleware/rateLimit';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
 import { enqueueEmail } from '../notify/enqueue';
+import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { consumeOneTimeToken } from './oneTimeTokens';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, type ClientKind, type IssuedSession } from './sessions';
@@ -120,6 +121,134 @@ export async function login(
   return { session, user };
 }
 
+// ── Google sign-in (ported from UniBooks POST /accounts/google) ──
+/** Display name from Google's profile: full name, else given + family, else the mailbox's local part; ≤ 50 chars. */
+export function googleDisplayName(claims: GoogleClaims, email: string): string {
+  const joined = [claims.given_name, claims.family_name].filter((v) => typeof v === 'string' && v.trim() !== '').join(' ');
+  const candidates = [claims.name, joined, email.split('@')[0]];
+  for (const c of candidates) {
+    const v = typeof c === 'string' ? c.trim().replace(/\s+/g, ' ') : '';
+    if (v !== '') return Array.from(v).slice(0, 50).join(''); // code points: SQLite's length() counts characters
+  }
+  return 'User';
+}
+
+/**
+ * Sign in with a Google ID token (GIS on the web, google_sign_in on native). The token must be for our client id
+ * and carry a verified address.
+ *  - A user already linked to this Google account (`sub`) signs in, whatever their address is now.
+ *  - Otherwise the account with that address is used: an account linked to a different Google identity never signs
+ *    in with this one (a recycled Workspace mailbox); a never-activated row (self-registered without verifying, or
+ *    roster-imported) is claimed: the verified Google address proves the mailbox, so any password set by whoever
+ *    registered it is dropped and the account is activated.
+ *  - No account: a new student account is created, activated, with no password (they can set one via "forgot
+ *    password"; teachers switch with "become teacher"), unless the caller (the admin console) asked not to.
+ * Disabled or banned accounts are refused like a password login. No Turnstile: the Google token is the proof.
+ */
+export async function googleSignIn(
+  env: Env,
+  input: { credential: string; client: ClientKind; deviceLabel?: string | undefined; createAccount?: boolean },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  const clientId = env.GOOGLE_CLIENT_ID?.trim();
+  if (!clientId) {
+    console.error(JSON.stringify({ level: 'error', msg: 'Google sign-in is not configured (GOOGLE_CLIENT_ID)' }));
+    throw new AppError('auth.errGoogleNotConfigured');
+  }
+  let claims: GoogleClaims;
+  try {
+    claims = await verifyGoogleIdToken(input.credential, clientId);
+  } catch (e) {
+    if (e instanceof GoogleTokenInvalid) throw new AppError('auth.errGoogleTokenInvalid');
+    if (e instanceof GoogleUnavailable) throw new AppError('auth.errGoogleNotConfigured', { status: 503, cause: e });
+    throw e;
+  }
+  // An unverified Google address must never sign into the account that owns it here.
+  if (typeof claims.email !== 'string' || claims.email.trim() === '' || !googleEmailVerified(claims)) {
+    throw new AppError('auth.errGoogleEmailUnverified');
+  }
+  const email = normaliseEmail(claims.email);
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  let created = false;
+
+  const [linked] = await db
+    .select({ id: users.id })
+    .from(users)
+    .where(and(eq(users.googleId, claims.sub), isNull(users.deletedAt)))
+    .limit(1);
+  let user = linked ? await findUserById(env, linked.id) : await findUserByEmail(env, email);
+
+  if (user === null && input.createAccount === false) throw new AppError('auth.errGoogleNoAccount');
+  if (user === null) {
+    const id = uuidv7();
+    try {
+      await db.insert(users).values({
+        id,
+        email,
+        passwordHash: null,
+        passwordParams: null,
+        displayName: googleDisplayName(claims, email),
+        role: 'student',
+        googleId: claims.sub,
+        emailVerifiedAt: t,
+        activatedAt: t,
+        createdAt: t,
+        updatedAt: t,
+      });
+      created = true;
+    } catch (e) {
+      if (!isUniqueViolation(e)) throw e; // a concurrent sign-in / registration created it first
+    }
+    user = await findUserByEmail(env, email);
+    if (user === null) throw new AppError('auth.errGoogleAccountMismatch');
+  }
+
+  if (user.google_id !== null && user.google_id !== claims.sub) throw new AppError('auth.errGoogleAccountMismatch');
+
+  if (user.activated_at === null && user.is_banned === 0 && user.is_active === 1) {
+    // Claim a pending row: the verified Google address proves the mailbox; a password set by whoever registered it does not.
+    await db
+      .update(users)
+      .set({
+        passwordHash: null,
+        passwordParams: null,
+        activatedAt: t,
+        emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
+        updatedAt: t,
+      })
+      .where(and(eq(users.id, user.id), isNull(users.activatedAt)));
+  }
+  assertUsable(user);
+
+  if (user.google_id === null) {
+    try {
+      await db
+        .update(users)
+        .set({ googleId: claims.sub, emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`, updatedAt: t })
+        .where(and(eq(users.id, user.id), isNull(users.googleId)));
+    } catch (e) {
+      // The `sub` is already linked to another row (a race): refuse rather than sign into this one.
+      if (isUniqueViolation(e)) throw new AppError('auth.errGoogleAccountMismatch');
+      throw e;
+    }
+  }
+  const fresh = await findUserById(env, user.id);
+  if (fresh === null) throw new AppError('auth.errGoogleAccountMismatch');
+  assertUsable(fresh);
+
+  const session = await issueSession(env, fresh.id, fresh.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
+  await audit(env, {
+    actorId: fresh.id,
+    action: created ? 'auth.register_google' : 'auth.login',
+    targetType: 'refresh_family',
+    targetId: session.familyId,
+    details: { client: input.client, method: 'google' },
+    ...meta,
+  });
+  return { session, user: fresh, created };
+}
+
 // ── activation (D-13) ───────────────────────────────────
 export async function activate(
   env: Env,
@@ -163,6 +292,8 @@ export async function changePassword(
   await guard.check();
   const user = await findUserById(env, input.userId);
   if (user === null) throw new AppError('common.errUnauthorized');
+  // A Google-only account has no password to change; "forgot password" sets one through the mailbox.
+  if (user.password_hash === null) throw new AppError('auth.errNoPassword');
   if (!(await verifyPassword(input.current, user.password_hash, user.password_params))) {
     await guard.fail();
     throw new AppError('auth.errInvalidCredentials');

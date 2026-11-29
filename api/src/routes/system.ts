@@ -41,6 +41,8 @@ export function configDocument(env: Env) {
     api_version: API_VERSION,
     environment: env.ENVIRONMENT,
     turnstile_site_key: env.TURNSTILE_SITE_KEY,
+    /** Google sign-in client id (public); "" = Google sign-in is off and clients hide the button. */
+    google_client_id: env.GOOGLE_CLIENT_ID?.trim() ?? '',
     min_app_version: env.MIN_APP_VERSION,
     web_auth_mode: env.WEB_AUTH_MODE,
     policy: PUBLIC_POLICY,

@@ -20,6 +20,15 @@ export const loginBody = z.object({
   turnstile_token: turnstileToken,
 });
 
+/** POST /auth/google: a Google ID token from Google Identity Services (web) or google_sign_in (native). */
+export const googleSignInBody = z.object({
+  credential: z.string().min(20, 'auth.validation.invalidToken').max(8192, 'auth.validation.invalidToken'),
+  client: clientKind,
+  device_label: deviceLabel,
+  /** false (admin console): sign in only an existing account; never create one. */
+  create_account: z.boolean().default(true),
+});
+
 export const activateBody = z.object({
   token: linkToken,
   password,

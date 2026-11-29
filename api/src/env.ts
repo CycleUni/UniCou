@@ -35,6 +35,8 @@ export interface Env {
   // Analytics Engine
   UNICOU_API_METRICS: AnalyticsEngineDataset;
   UNICOU_LIVE_METRICS: AnalyticsEngineDataset;
+  /** Active-user events (services/admin/activity.ts); optional so a missing binding never breaks auth. */
+  UNICOU_ACTIVITY_EVENTS?: AnalyticsEngineDataset;
 
   // Deployment version (id/tag) for /health and Sentry release
   UNICOU_VERSION_METADATA: WorkerVersionMetadata;
@@ -51,6 +53,10 @@ export interface Env {
   EMAIL_SANDBOX: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */
   MIN_APP_VERSION: string;
+  /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
+  GOOGLE_CLIENT_ID?: string;
+  /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
+  CF_ACCOUNT_ID?: string;
 
   // Secrets (absent until `wrangler secret put`)
   SECRET_KEY?: string;
@@ -59,6 +65,8 @@ export interface Env {
   EMAIL_API_SECRET?: string;
   FCM_SERVICE_ACCOUNT?: string;
   SENTRY_DSN?: string;
+  /** API token with "Account Analytics: Read"; without it the admin console shows no active-user figures. */
+  CF_ANALYTICS_TOKEN?: string;
 
   /** Test-only: set to "1" to exercise rate limiting under ENVIRONMENT=test (skipped otherwise, SDD §17.1). */
   RATE_LIMIT_IN_TEST?: string;

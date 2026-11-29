@@ -48,6 +48,20 @@
     "EMAIL_FROM": "TODO_EMAIL_FROM",
     "EMAIL_SANDBOX": "0",
     "MIN_APP_VERSION": "0.0.0",
+    // Google sign-in (like UniBooks): the OAuth 2.0 *Web* client id from Google Cloud Console (public, not a secret).
+    // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
+    // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.
+    "GOOGLE_CLIENT_ID": "",
+    // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
+    "GOOGLE_IOS_CLIENT_ID": "",
+    // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart
+    // passes them to the build, and the App's CSP then allows the tags): Google Analytics 4 measurement id (G-…) and
+    // Microsoft Clarity project id. Empty = no tag is loaded.
+    "GA_MEASUREMENT_ID": "",
+    "CLARITY_PROJECT_ID": "",
+    // Admin statistics read active users back from Analytics Engine with this account id (not a secret) and the
+    // CF_ANALYTICS_TOKEN secret ("Account Analytics: Read"). Either missing: the console shows no active-user figures.
+    "CF_ACCOUNT_ID": "",
   },
   "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],
@@ -87,6 +101,8 @@
   "analytics_engine_datasets": [
     { "binding": "UNICOU_API_METRICS", "dataset": "unicou_api" },
     { "binding": "UNICOU_LIVE_METRICS", "dataset": "unicou_live" },
+    // Active users (DAU / MAU) for the admin statistics, like UniBooks' unibooks_activity.
+    { "binding": "UNICOU_ACTIVITY_EVENTS", "dataset": "unicou_activity" },
   ],
   "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },

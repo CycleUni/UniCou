@@ -346,12 +346,12 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
-      // token_version 0, locale 'zh-TW'; the rest NULL).
+      // token_version 0, locale 'zh-TW'; the rest NULL, google_id included).
       db
         .insert(users)
         .select(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
-                     ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL,
+                     ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, NULL,
                      ${t}, ${t}, NULL
                 FROM ${jsonRows(payload)} WHERE ${committed}`,
         )

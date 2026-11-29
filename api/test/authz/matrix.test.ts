@@ -104,6 +104,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/activate', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/google', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/password/forgot', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/password/reset', expect: 'pub' },
@@ -346,6 +347,10 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/announcements/:nid/read', expect: member },
   // admin
   { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/stats/active-users', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/stats/timeseries', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/stats/engagement', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/stats/retention', expect: adminOnly },
   {
     method: 'PATCH',
     path: '/api/v1/admin/users/:uid',

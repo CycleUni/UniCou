@@ -7,13 +7,24 @@ import type { AppEnv } from '../env';
 import { type AuthContext, getAuth, requireAuth, requireGlobalRole, requirePlatformAdmin, requireRecentSignIn } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { auditQuery, listCoursesQuery, listUsersQuery, patchCourseBody, updateUserBody } from '../schemas/admin';
+import {
+  activeUsersQuery,
+  auditQuery,
+  listCoursesQuery,
+  listUsersQuery,
+  patchCourseBody,
+  retentionQuery,
+  statsPeriodQuery,
+  updateUserBody,
+} from '../schemas/admin';
 import { params } from '../schemas/common';
 import { AppError } from '../lib/errors';
 import { putPeriodsBody } from '../schemas/periods';
 import { createSchoolBody, updateSchoolBody } from '../schemas/schools';
 import { getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
+import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
+import { engagement, retention, type StatsScope, timeseries } from '../services/admin/platformStats';
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
@@ -26,11 +37,40 @@ function assertSchoolAccess(auth: AuthContext, schoolId: string): void {
   if (auth.schoolId !== schoolId) throw new AppError('admin.errForbiddenTarget');
 }
 
+/** Statistics scope: a school admin always sees their own school; a platform admin the platform or `school_id`. */
+function statsScope(auth: AuthContext, schoolId: string | undefined): StatsScope {
+  if (auth.adminScope === 'platform') return { schoolId: schoolId ?? null };
+  if (auth.schoolId === null) throw new AppError('admin.errNoSchool');
+  if (schoolId !== undefined && schoolId !== auth.schoolId) throw new AppError('admin.errForbiddenTarget');
+  return { schoolId: auth.schoolId };
+}
+
 export const adminRoutes = new Hono<AppEnv>()
   .use('*', requireAuth(), requireGlobalRole('admin'))
   .get('/overview', async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await adminOverview(c.env));
+  })
+  // Statistics (docs/04-admin.md §4.4; modelled on UniBooks' admin stats). Aggregates only.
+  .get('/stats/active-users', validate('query', activeUsersQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const q = c.req.valid('query');
+    return c.json(await activeUserAnalytics(c.env, { schoolId: statsScope(getAuth(c), q.school_id).schoolId, days: q.days }));
+  })
+  .get('/stats/timeseries', platformRateLimit('admin-stats', '60/min'), validate('query', statsPeriodQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const q = c.req.valid('query');
+    return c.json(await timeseries(c.env, statsScope(getAuth(c), q.school_id), q.days));
+  })
+  .get('/stats/engagement', platformRateLimit('admin-stats', '60/min'), validate('query', statsPeriodQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const q = c.req.valid('query');
+    return c.json(await engagement(c.env, statsScope(getAuth(c), q.school_id), q.days));
+  })
+  .get('/stats/retention', platformRateLimit('admin-stats', '60/min'), validate('query', retentionQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const q = c.req.valid('query');
+    return c.json(await retention(c.env, statsScope(getAuth(c), q.school_id), q.terms, q.role));
   })
   .get('/users', validate('query', listUsersQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');

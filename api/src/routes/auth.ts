@@ -12,6 +12,7 @@ import {
   activateBody,
   changePasswordBody,
   forgotPasswordBody,
+  googleSignInBody,
   loginBody,
   logoutBody,
   refreshBody,
@@ -24,6 +25,7 @@ import {
   activate,
   changePassword,
   forgotPassword,
+  googleSignIn,
   login,
   logoutAll,
   register,
@@ -88,6 +90,18 @@ export const authRoutes = new Hono<AppEnv>()
       requestMeta(c),
     );
     return sessionResponse(c, session, user);
+  })
+
+  // Google sign-in (UniBooks' design): verified Google ID token → session; creates or links the account.
+  .post('/google', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', googleSignInBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user, created } = await googleSignIn(
+      c.env,
+      { credential: body.credential, client: body.client, deviceLabel: body.device_label, createAccount: body.create_account },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user, created ? 201 : 200);
   })
 
   .post('/refresh', authIp('refresh'), validate('json', refreshBody, { optional: true }), async (c) => {

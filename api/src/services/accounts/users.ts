@@ -61,6 +61,7 @@ export interface UserRow {
   notify_prefs_json: string | null;
   periods_json: string | null;
   school_id: string | null;
+  google_id: string | null;
   created_at: number;
   updated_at: number;
 }
@@ -88,6 +89,7 @@ export const userRowCols = {
   notify_prefs_json: users.notifyPrefsJson,
   periods_json: users.periodsJson,
   school_id: users.schoolId,
+  google_id: users.googleId,
   created_at: users.createdAt,
   updated_at: users.updatedAt,
 };
@@ -151,6 +153,9 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     locale: u.locale,
     default_student_no: u.default_student_no,
     email_verified: u.email_verified_at !== null,
+    /** Sign-in methods: a Google-created account has no password until it sets one through "forgot password". */
+    has_password: u.password_hash !== null,
+    google_linked: u.google_id !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
     school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
     periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),

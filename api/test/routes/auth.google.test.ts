@@ -1,0 +1,261 @@
+/** POST /auth/google (Google sign-in, ported from UniBooks) and the verifier in services/accounts/google.ts. */
+import { env } from 'cloudflare:workers';
+import { afterEach, beforeAll, describe, expect, it } from 'vitest';
+import { _resetGoogleKeyCache, verifyGoogleIdToken, GoogleTokenInvalid, GoogleUnavailable } from '../../src/services/accounts/google';
+import { googleDisplayName } from '../../src/services/accounts/auth';
+import { hashPassword } from '../../src/services/accounts/passwords';
+import { call, errCode, setCookies, testEnv } from '../helpers/app';
+import { bearer, createUser } from '../helpers/fixtures';
+import { mockOutbound } from '../helpers/outbound';
+
+const CLIENT_ID = 'test-client.apps.googleusercontent.com';
+const CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
+const KID = 'test-kid-1';
+
+let keys: CryptoKeyPair;
+let publicJwk: JsonWebKey;
+
+beforeAll(async () => {
+  keys = (await crypto.subtle.generateKey(
+    { name: 'RSASSA-PKCS1-v1_5', modulusLength: 2048, publicExponent: new Uint8Array([1, 0, 1]), hash: 'SHA-256' },
+    true,
+    ['sign', 'verify'],
+  )) as CryptoKeyPair;
+  publicJwk = (await crypto.subtle.exportKey('jwk', keys.publicKey)) as JsonWebKey;
+});
+
+let restore: () => void = () => undefined;
+afterEach(() => {
+  restore();
+  _resetGoogleKeyCache();
+});
+
+function serveCerts(status = 200) {
+  const m = mockOutbound({
+    [CERTS]: () =>
+      status === 200
+        ? Response.json({ keys: [{ ...publicJwk, kid: KID, alg: 'RS256', use: 'sig' }] }, { headers: { 'Cache-Control': 'max-age=600' } })
+        : new Response('down', { status }),
+  });
+  restore = m.restore;
+  return m;
+}
+
+const b64url = (bytes: Uint8Array | string) => {
+  const bin = typeof bytes === 'string' ? bytes : String.fromCharCode(...bytes);
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+};
+
+async function idToken(claims: Record<string, unknown> = {}, header: Record<string, unknown> = {}): Promise<string> {
+  const now = Math.floor(Date.now() / 1000);
+  const h = b64url(
+    new TextEncoder()
+      .encode(JSON.stringify({ alg: 'RS256', kid: KID, typ: 'JWT', ...header }))
+      .reduce((s, b) => s + String.fromCharCode(b), ''),
+  );
+  const p = b64url(
+    new TextEncoder()
+      .encode(
+        JSON.stringify({
+          iss: 'https://accounts.google.com',
+          aud: CLIENT_ID,
+          sub: 'google-sub-1',
+          email: 'someone@example.edu',
+          email_verified: true,
+          name: '王小明',
+          iat: now,
+          exp: now + 3600,
+          ...claims,
+        }),
+      )
+      .reduce((s, b) => s + String.fromCharCode(b), ''),
+  );
+  const sig = new Uint8Array(await crypto.subtle.sign('RSASSA-PKCS1-v1_5', keys.privateKey, new TextEncoder().encode(`${h}.${p}`)));
+  return `${h}.${p}.${b64url(sig)}`;
+}
+
+const genv = () => testEnv({ GOOGLE_CLIENT_ID: CLIENT_ID });
+const signIn = (credential: string, client = 'web', e = genv()) => call('POST', '/auth/google', { body: { credential, client }, env: e });
+const uniq = () => crypto.randomUUID().slice(0, 8);
+
+describe('verifyGoogleIdToken', () => {
+  it('accepts a correctly signed token for our audience', async () => {
+    serveCerts();
+    const claims = await verifyGoogleIdToken(await idToken(), CLIENT_ID);
+    expect(claims.sub).toBe('google-sub-1');
+  });
+
+  it.each([
+    ['wrong audience', { aud: 'someone-else' }],
+    ['wrong issuer', { iss: 'https://evil.example' }],
+    ['expired', { exp: Math.floor(Date.now() / 1000) - 60 }],
+    ['issued in the future', { iat: Math.floor(Date.now() / 1000) + 600 }],
+    ['no subject', { sub: '' }],
+  ])('refuses a token with %s', async (_name, claims) => {
+    serveCerts();
+    await expect(verifyGoogleIdToken(await idToken(claims), CLIENT_ID)).rejects.toBeInstanceOf(GoogleTokenInvalid);
+  });
+
+  it('refuses an unknown key id, a tampered payload and a non-JWT', async () => {
+    serveCerts();
+    await expect(verifyGoogleIdToken(await idToken({}, { kid: 'other' }), CLIENT_ID)).rejects.toBeInstanceOf(GoogleTokenInvalid);
+    const [h, , s] = (await idToken()).split('.');
+    const forged = b64url(JSON.stringify({ iss: 'accounts.google.com', aud: CLIENT_ID, sub: 'x', exp: 9_999_999_999 }));
+    await expect(verifyGoogleIdToken(`${h}.${forged}.${s}`, CLIENT_ID)).rejects.toBeInstanceOf(GoogleTokenInvalid);
+    await expect(verifyGoogleIdToken('nope', CLIENT_ID)).rejects.toBeInstanceOf(GoogleTokenInvalid);
+  });
+
+  it('reports Google being unreachable separately from a bad token', async () => {
+    serveCerts(500);
+    await expect(verifyGoogleIdToken(await idToken(), CLIENT_ID)).rejects.toBeInstanceOf(GoogleUnavailable);
+  });
+});
+
+describe('POST /auth/google', () => {
+  it('is off (503) without GOOGLE_CLIENT_ID', async () => {
+    const res = await signIn(await idToken(), 'web', testEnv({ GOOGLE_CLIENT_ID: '' }));
+    expect(res.status).toBe(503);
+    expect(await errCode(res)).toBe('auth.errGoogleNotConfigured');
+  });
+
+  it('creates an activated, passwordless student account on first sign-in (201, web cookies)', async () => {
+    serveCerts();
+    const email = `g-${uniq()}@Example.edu`;
+    const sub = `sub-${uniq()}`;
+    const res = await signIn(await idToken({ email, sub }));
+    expect(res.status).toBe(201);
+    const body = await res.json<{
+      user: { email: string; role: string; has_password: boolean; google_linked: boolean; display_name: string };
+    }>();
+    expect(body.user).toMatchObject({
+      email: email.toLowerCase(),
+      role: 'student',
+      has_password: false,
+      google_linked: true,
+      display_name: '王小明',
+    });
+    expect(setCookies(res).has('__Host-uc_at')).toBe(true);
+    const row = await env.UNICOU_DB.prepare(`SELECT google_id, activated_at, email_verified_at, password_hash FROM users WHERE email = ?`)
+      .bind(email.toLowerCase())
+      .first<{ google_id: string; activated_at: number; email_verified_at: number; password_hash: string | null }>();
+    expect(row).toMatchObject({ google_id: sub, password_hash: null });
+    expect(row?.activated_at).toBeGreaterThan(0);
+
+    // Second sign-in: same account, 200.
+    const again = await signIn(await idToken({ email, sub }), 'native');
+    expect(again.status).toBe(200);
+    expect(await again.json()).toHaveProperty('refresh_token');
+    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM users WHERE email = ?`)
+      .bind(email.toLowerCase())
+      .first<{ n: number }>();
+    expect(n?.n).toBe(1);
+  });
+
+  it('create_account: false signs in existing accounts only (admin console)', async () => {
+    serveCerts();
+    const res = await call('POST', '/auth/google', {
+      body: {
+        credential: await idToken({ email: `none-${uniq()}@example.edu`, sub: `sub-${uniq()}` }),
+        client: 'web',
+        create_account: false,
+      },
+      env: genv(),
+    });
+    expect(res.status).toBe(404);
+    expect(await errCode(res)).toBe('auth.errGoogleNoAccount');
+  });
+
+  it('links an existing password account and keeps its password', async () => {
+    serveCerts();
+    const { hash, params } = await hashPassword('correct horse battery');
+    const u = await createUser({ email: `p-${uniq()}@example.edu`, role: 'teacher' });
+    await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+    const sub = `sub-${uniq()}`;
+    const res = await signIn(await idToken({ email: u.email, sub }));
+    expect(res.status).toBe(200);
+    const body = await res.json<{ user: { id: string; role: string; has_password: boolean; google_linked: boolean } }>();
+    expect(body.user).toMatchObject({ id: u.id, role: 'teacher', has_password: true, google_linked: true });
+  });
+
+  it('signs a linked account in by its Google id even after its address changed', async () => {
+    serveCerts();
+    const u = await createUser();
+    const sub = `sub-${uniq()}`;
+    await env.UNICOU_DB.prepare(`UPDATE users SET google_id = ? WHERE id = ?`).bind(sub, u.id).run();
+    const res = await signIn(await idToken({ email: `new-${uniq()}@example.edu`, sub }));
+    expect(res.status).toBe(200);
+    expect((await res.json<{ user: { id: string } }>()).user.id).toBe(u.id);
+  });
+
+  it('claims a never-activated account: activates it and drops the password someone else may have set', async () => {
+    serveCerts();
+    const { hash, params } = await hashPassword('attacker password');
+    const u = await createUser({ activated: false, email: `pending-${uniq()}@example.edu` });
+    await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+    const res = await signIn(await idToken({ email: u.email, sub: `sub-${uniq()}` }));
+    expect(res.status).toBe(200);
+    const row = await env.UNICOU_DB.prepare(`SELECT activated_at, password_hash FROM users WHERE id = ?`)
+      .bind(u.id)
+      .first<{ activated_at: number | null; password_hash: string | null }>();
+    expect(row?.activated_at).toBeGreaterThan(0);
+    expect(row?.password_hash).toBeNull();
+  });
+
+  it('refuses an address whose account is linked to another Google account (409)', async () => {
+    serveCerts();
+    const u = await createUser();
+    await env.UNICOU_DB.prepare(`UPDATE users SET google_id = ? WHERE id = ?`).bind(`sub-${uniq()}`, u.id).run();
+    const res = await signIn(await idToken({ email: u.email, sub: `other-${uniq()}` }));
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('auth.errGoogleAccountMismatch');
+  });
+
+  it('refuses unverified Google addresses, banned accounts and bad tokens', async () => {
+    serveCerts();
+    const unverified = await signIn(await idToken({ email: `u-${uniq()}@example.edu`, email_verified: false }));
+    expect(unverified.status).toBe(403);
+    expect(await errCode(unverified)).toBe('auth.errGoogleEmailUnverified');
+
+    const banned = await createUser({ banned: true });
+    const b = await signIn(await idToken({ email: banned.email, sub: `sub-${uniq()}` }));
+    expect(b.status).toBe(403);
+    expect(await errCode(b)).toBe('auth.errAccountDisabled');
+
+    const bad = await signIn(await idToken({ aud: 'other-app' }));
+    expect(bad.status).toBe(401);
+    expect(await errCode(bad)).toBe('auth.errGoogleTokenInvalid');
+  });
+
+  it('answers 503 when Google keys are unreachable', async () => {
+    serveCerts(502);
+    const res = await signIn(await idToken());
+    expect(res.status).toBe(503);
+    expect(await errCode(res)).toBe('auth.errGoogleNotConfigured');
+  });
+
+  it('a Google-only account cannot "change" a password it does not have (409 auth.errNoPassword)', async () => {
+    const u = await createUser();
+    const res = await call('POST', '/auth/password/change', {
+      body: { current_password: 'whatever', new_password: 'a brand new password' },
+      headers: await bearer(u),
+      browser: false,
+    });
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('auth.errNoPassword');
+  });
+
+  it('/config exposes the public client id', async () => {
+    const res = await call('GET', '/config', { env: genv() });
+    expect((await res.json<{ google_client_id: string }>()).google_client_id).toBe(CLIENT_ID);
+  });
+});
+
+describe('googleDisplayName', () => {
+  it('prefers the full name, then given + family, then the mailbox, capped at 50 characters', () => {
+    const base = { iss: '', aud: '', sub: 's', exp: 0 };
+    expect(googleDisplayName({ ...base, name: '  Ada   Lovelace ' }, 'a@x.edu')).toBe('Ada Lovelace');
+    expect(googleDisplayName({ ...base, given_name: 'Ada', family_name: 'L' }, 'a@x.edu')).toBe('Ada L');
+    expect(googleDisplayName(base, 'ada.l@x.edu')).toBe('ada.l');
+    expect(Array.from(googleDisplayName({ ...base, name: '字'.repeat(80) }, 'a@x.edu'))).toHaveLength(50);
+  });
+});
