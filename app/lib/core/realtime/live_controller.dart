@@ -1,11 +1,11 @@
 import 'dart:async';
 
-import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:dio/dio.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../activity/activity_monitor.dart';
 import '../config/env.dart';
 import '../network/api_base.dart';
 import '../network/api_client.dart';
@@ -15,17 +15,10 @@ import 'live_connection.dart';
 import 'live_socket.dart';
 import 'live_state.dart';
 
+export '../activity/activity_monitor.dart' show connectivityChangesProvider;
+
 /// How sockets are opened; tests swap in a fake.
 final liveConnectorProvider = Provider<LiveConnector>((ref) => connectWebSocket);
-
-/// Connectivity changes (connectivity_plus); tests override with an empty stream.
-final connectivityChangesProvider = Provider<Stream<List<ConnectivityResult>>>((ref) {
-  try {
-    return Connectivity().onConnectivityChanged;
-  } on Object {
-    return const Stream.empty();
-  }
-});
 
 /// Polling fallback interval while the socket is degraded (SDD §10.8).
 const livePollInterval = Duration(seconds: 5);
@@ -57,29 +50,29 @@ class LiveController extends Notifier<LiveState> {
   late LiveSocket _socket;
   Timer? _poll;
   Timer? _background;
-  bool _hidden = false;
+  late ActivityMonitor _activity;
   AppLifecycleListener? _lifecycle;
 
   ApiClient get _api => ref.read(apiClientProvider);
 
   @override
   LiveState build() {
+    final activity = _activity = ref.watch(activityMonitorProvider);
     final socket = _socket = LiveSocket(
       uri: liveSocketUri(Env.apiBase, Uri.base, courseId),
       connector: ref.watch(liveConnectorProvider),
       fetchProtocols: _fetchProtocols,
       helloExtra: () => {'client': _clientName(), 'app_version': '1.0.0', 'device_id': ref.read(deviceIdProvider)},
+      canRetry: () => activity.active.value,
     );
     final sub = socket.events.listen(_apply);
     socket.status.addListener(_syncStatus);
     socket.degraded.addListener(_onDegraded);
-    final net = ref.watch(connectivityChangesProvider).listen((r) {
-      if (!r.contains(ConnectivityResult.none)) socket.reconnectNow();
-    });
+    activity.active.addListener(_onActivity);
     _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
     ref.onDispose(() {
       unawaited(sub.cancel());
-      unawaited(net.cancel());
+      activity.active.removeListener(_onActivity);
       _poll?.cancel();
       _background?.cancel();
       _lifecycle?.dispose();
@@ -128,12 +121,12 @@ class LiveController extends Notifier<LiveState> {
     _syncPoll();
   }
 
-  /// Polls only while degraded and shown: a background tab (or app) has nobody to show a snapshot to,
-  /// and catches up with one poll when it comes back.
+  /// Polls only while degraded and someone is using the app (see [ActivityMonitor]): a background tab
+  /// or an untouched one has nobody to show a snapshot to, and catches up with one poll on return.
   void _syncPoll() {
     _poll?.cancel();
     _poll = null;
-    if (_socket.degraded.value && !_hidden) {
+    if (_socket.degraded.value && _activity.active.value) {
       unawaited(pollOnce());
       _poll = Timer.periodic(livePollInterval, (_) => pollOnce());
     }
@@ -155,21 +148,19 @@ class LiveController extends Notifier<LiveState> {
   /// Staff console / projector view (decides whether `attendance.code` is pushed).
   void setView(String mode) => _socket.setView(mode);
 
+  /// Back (shown, online, input after idle): redial what was held back, poll if degraded. Away: stop polling.
+  void _onActivity() {
+    if (_activity.active.value) _socket.resume();
+    _syncPoll();
+  }
+
+  /// Native only: drop the socket after [liveBackgroundGrace] in the background; [_onActivity] redials.
   void _onLifecycle(AppLifecycleState s) {
     switch (s) {
       case AppLifecycleState.resumed:
         _background?.cancel();
         _background = null;
-        if (_hidden) {
-          _hidden = false;
-          _syncPoll();
-        }
-        _socket.reconnectNow();
       case AppLifecycleState.paused || AppLifecycleState.hidden:
-        if (!_hidden) {
-          _hidden = true;
-          _syncPoll();
-        }
         if (kIsWeb) return; // a background tab keeps its socket
         _background ??= Timer(liveBackgroundGrace, () {
           _background = null;

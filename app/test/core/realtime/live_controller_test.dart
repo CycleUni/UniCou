@@ -1,7 +1,9 @@
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:unicou_app/core/activity/activity_monitor.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/realtime/live_socket.dart';
 import 'package:unicou_app/core/realtime/live_state.dart';
@@ -71,6 +73,16 @@ void main() {
       binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       t.elapse(const Duration(milliseconds: 50));
       expect(polls, hidden + 1);
+
+      // Shown but untouched for ${ActivityMonitor.defaultIdleAfter.inMinutes} min: idle, no more polls;
+      // the next input polls at once.
+      t.elapse(ActivityMonitor.defaultIdleAfter + const Duration(minutes: 1));
+      final idle = polls;
+      t.elapse(livePollInterval * 10);
+      expect(polls, idle);
+      GestureBinding.instance.pointerRouter.route(const PointerHoverEvent(position: Offset(1, 1)));
+      t.elapse(const Duration(milliseconds: 50));
+      expect(polls, idle + 1);
 
       sub.close();
       c.dispose();

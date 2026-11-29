@@ -57,6 +57,11 @@ Duration backoffDelay(int attempt, Random random) {
 /// `hello{last_seq}` → replay or snapshot. Reconnects with backoff, honours the close codes, tracks the
 /// server clock offset, and reports [degraded] after 3 consecutive failures so callers can poll.
 ///
+/// Every dial costs a ticket request, so redialing follows UniBooks' chat sockets: a retry only goes out
+/// while [canRetry] (someone is using the app: shown, online, not idle); one that comes due otherwise,
+/// or the one after [maxAttempts] failures in a row, is *owed* instead and made by [resume]. An open
+/// socket is never closed for being idle.
+///
 /// Sequence gaps: `seq` is course-wide but events are filtered per audience (students never get staff
 /// events, nobody gets another user's `answer.accepted`), so gaps are normal on a healthy socket and are
 /// not treated as loss — a TCP stream does not drop frames. Missed events are recovered by resuming with
@@ -69,7 +74,9 @@ class LiveSocket {
     Map<String, Object?> Function()? helloExtra,
     Random? random,
     int Function()? nowMs,
-  }) : _helloExtra = helloExtra ?? (() => const {}),
+    bool Function()? canRetry,
+  }) : _canRetry = canRetry ?? (() => true),
+       _helloExtra = helloExtra ?? (() => const {}),
        _random = random ?? Random(),
        _now = nowMs ?? (() => DateTime.now().millisecondsSinceEpoch);
 
@@ -81,6 +88,11 @@ class LiveSocket {
   final Map<String, Object?> Function() _helloExtra;
   final Random _random;
   final int Function() _now;
+  final bool Function() _canRetry;
+
+  /// Failures in a row after which the socket stops redialing until [resume] (UniBooks
+  /// `MAX_RECONNECT_ATTEMPTS`): a broken server is otherwise dialed every 30 s for as long as it lasts.
+  static const maxAttempts = 8;
 
   final _events = StreamController<LiveEnvelope>.broadcast();
   final status = ValueNotifier<LiveStatus>(LiveStatus.idle);
@@ -100,6 +112,10 @@ class LiveSocket {
   LiveConnection? _conn;
   StreamSubscription<Object?>? _sub;
   bool _stopped = false;
+
+  /// A reconnect was held back (nobody using the app, or [maxAttempts] reached); [resume] makes it.
+  bool _owed = false;
+  bool get reconnectOwed => _owed;
   String? _view;
 
   /// `course.archived` was pushed: the 4010 close that follows means archived, not deleted.
@@ -129,7 +145,16 @@ class LiveSocket {
   void reconnectNow() {
     if (_stopped || status.value == LiveStatus.open || status.value == LiveStatus.connecting) return;
     _retry?.cancel();
+    _owed = false;
     _connect();
+  }
+
+  /// The visitor is back (shown, online, input after idle): dial now — the reconnect held back
+  /// meanwhile gets a fresh attempt budget, a pending backoff is cut short. No-op while open.
+  void resume() {
+    if (_stopped) return;
+    if (_owed) _failures = 0;
+    reconnectNow();
   }
 
   /// Background on native (SDD §16.7): drop the socket but keep [lastSeq]; [reconnectNow] resumes.
@@ -138,6 +163,7 @@ class LiveSocket {
     _retry?.cancel();
     _generation++;
     _teardown(LiveClose.normal);
+    _owed = true;
     status.value = LiveStatus.reconnecting;
   }
 
@@ -242,15 +268,30 @@ class LiveSocket {
       case LiveClose.expired:
         // Ticket / connection lifetime: a fresh ticket is fetched on every connect, so retry at once.
         status.value = LiveStatus.reconnecting;
-        _retry = Timer(Duration.zero, _connect);
+        _retry = Timer(Duration.zero, _retryDue);
         return;
     }
     _failures++;
     if (_failures >= 3) degraded.value = true;
+    status.value = LiveStatus.reconnecting;
+    if (_failures >= maxAttempts) {
+      _owed = true;
+      return;
+    }
     var delay = backoffDelay(_failures, _random);
     if (code == LiveClose.rate && delay < const Duration(seconds: 10)) delay = const Duration(seconds: 10);
-    status.value = LiveStatus.reconnecting;
-    _retry = Timer(delay, _connect);
+    _retry = Timer(delay, _retryDue);
+  }
+
+  /// A scheduled retry: dial only if someone is using the app, else owe it to [resume].
+  void _retryDue() {
+    _retry = null;
+    if (_stopped) return;
+    if (!_canRetry()) {
+      _owed = true;
+      return;
+    }
+    _connect();
   }
 
   void _terminal(LiveStop reason) {

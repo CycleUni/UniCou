@@ -21,6 +21,7 @@ class Harness {
       helloExtra: () => {'client': 'web', 'device_id': 'd1'},
       random: Random(1),
       nowMs: () => now,
+      canRetry: () => canRetry,
     );
     socket.events.listen(events.add);
   }
@@ -31,6 +32,7 @@ class Harness {
   AppError? ticketError;
   int tickets = 0;
   int now = 1000;
+  bool canRetry = true;
 }
 
 void main() {
@@ -105,6 +107,61 @@ void main() {
       t.flushMicrotasks();
       expect(h.socket.degraded.value, isFalse);
       expect(h.connector.last.sent.first['data'], containsPair('last_seq', 42));
+    });
+  });
+
+  test('nobody using the app: a dropped socket is not redialed (owed); resume dials it', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.canRetry = false;
+      h.connector.last.serverClose(1006);
+      t.flushMicrotasks();
+      t.elapse(const Duration(minutes: 10));
+      expect(h.connector.connections, hasLength(1), reason: 'no ticket request, no dial while away');
+      expect(h.tickets, 1);
+      expect(h.socket.reconnectOwed, isTrue);
+
+      h.canRetry = true;
+      h.socket.resume();
+      t.flushMicrotasks();
+      expect(h.connector.connections, hasLength(2));
+      expect(h.socket.reconnectOwed, isFalse);
+    });
+  });
+
+  test('gives up after ${LiveSocket.maxAttempts} failures in a row until resume, with a fresh budget', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      for (var i = 0; i < LiveSocket.maxAttempts; i++) {
+        h.connector.last.failHandshake();
+        t.flushMicrotasks();
+        t.elapse(const Duration(seconds: 40));
+      }
+      expect(h.connector.connections, hasLength(LiveSocket.maxAttempts));
+      expect(h.socket.reconnectOwed, isTrue);
+      t.elapse(const Duration(hours: 1));
+      expect(h.connector.connections, hasLength(LiveSocket.maxAttempts), reason: 'no redial all night');
+
+      h.socket.resume();
+      t.flushMicrotasks();
+      expect(h.connector.connections, hasLength(LiveSocket.maxAttempts + 1));
+      expect(h.socket.failures, 0);
+    });
+  });
+
+  test('an open socket stays open while nobody uses the app', () {
+    fakeAsync((t) {
+      final h = Harness()..socket.start();
+      t.flushMicrotasks();
+      h.connector.last.open();
+      t.flushMicrotasks();
+      h.canRetry = false;
+      t.elapse(const Duration(hours: 1));
+      expect(h.socket.status.value, LiveStatus.open);
     });
   });
 
