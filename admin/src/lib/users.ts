@@ -6,6 +6,7 @@ export const userBadges = (u: AdminUser): HTMLElement[] => [
   ...(u.is_banned ? [badge('停權', 'danger')] : []),
   ...(!u.is_active ? [badge('停用', 'danger')] : []),
   ...(!u.activated ? [badge('未啟用', 'muted')] : []),
+  ...(u.google_linked ? [badge('Google', 'muted')] : []),
 ];
 
 export const patchUser = (u: AdminUser, body: Record<string, unknown>) =>

@@ -8,6 +8,7 @@ const { title, bare = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const nav = [
   { href: `${base}/`, label: '總覽' },
+  { href: `${base}/stats/`, label: '統計' },
   { href: `${base}/users/`, label: '使用者' },
   { href: `${base}/courses/`, label: '課程' },
   { href: `${base}/schools/`, label: '學校', platform: true },

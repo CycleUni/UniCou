@@ -19,6 +19,10 @@ import Layout from '../layouts/Layout.astro';
     <div id="ts"></div>
     <button class="btn primary block" type="submit" id="go">登入</button>
   </form>
+  <div id="google-box" class="google-box" hidden>
+    <div class="or"><span>或</span></div>
+    <div id="google-btn" class="google-btn" aria-busy="false"></div>
+  </div>
 </Layout>
 
 <script>
@@ -36,11 +40,75 @@ import Layout from '../layouts/Layout.astro';
       turnstile?: { render(el: HTMLElement, o: { sitekey: string; callback: (t: string) => void; 'expired-callback': () => void }): string; reset(id?: string): void };
     }
   }
+  interface GoogleId {
+    initialize(o: { client_id: string; callback: (r: { credential: string }) => void; ux_mode?: string; auto_select?: boolean; itp_support?: boolean }): void;
+    renderButton(el: HTMLElement, o: Record<string, string | number>): void;
+  }
   let token = '';
   let widget: string | undefined;
 
+  async function afterSignIn(user: Me) {
+    if (user.role !== 'admin') {
+      await api('POST', '/auth/logout').catch(() => undefined);
+      show('此帳號沒有後台權限。');
+      return;
+    }
+    const next = params.get('next');
+    location.assign(next && next.startsWith(`${BASE}/`) ? next : `${BASE}/`);
+  }
+
+  /**
+   * Google sign-in (UniBooks' design): Google Identity Services draws its own button; its ID token goes to
+   * POST /auth/google. `create_account: false`: the console signs in existing accounts only.
+   */
+  function loadScript(src: string): Promise<void> {
+    return new Promise((ok, fail) => {
+      const s = document.createElement('script');
+      s.src = src;
+      s.async = true;
+      s.onload = () => ok();
+      s.onerror = () => fail(new Error(src));
+      document.head.append(s);
+    });
+  }
+
+  async function loadGoogle(clientId: string) {
+    if (!clientId) return;
+    const box = $('#google-box');
+    const host = $('#google-btn');
+    box.hidden = false;
+    try {
+      await loadScript('https://accounts.google.com/gsi/client');
+    } catch {
+      host.textContent = '無法載入 Google 登入，請改用 Email 與密碼。';
+      host.classList.add('muted');
+      return;
+    }
+    const gid = (window as unknown as { google?: { accounts?: { id?: GoogleId } } }).google?.accounts?.id;
+    if (!gid) return;
+    gid.initialize({
+      client_id: clientId,
+      itp_support: true,
+      callback: async ({ credential }) => {
+        msg.hidden = true;
+        host.setAttribute('aria-busy', 'true');
+        try {
+          const res = await api<{ user: Me }>('POST', '/auth/google', { credential, client: 'web', device_label: 'admin-console', create_account: false });
+          await afterSignIn(res.user);
+        } catch (err) {
+          show(err instanceof ApiError ? err.message : 'Google 登入失敗。', err);
+        } finally {
+          host.setAttribute('aria-busy', 'false');
+        }
+      },
+    });
+    const dark = matchMedia('(prefers-color-scheme: dark)').matches;
+    gid.renderButton(host, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', locale: 'zh-TW', width: Math.min(host.clientWidth || 360, 400) });
+  }
+
   async function loadTurnstile() {
-    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { turnstile_site_key: string };
+    const cfg = (await (await fetch(`${API_BASE}/config`)).json()) as { turnstile_site_key: string; google_client_id?: string };
+    void loadGoogle(cfg.google_client_id ?? '');
     await new Promise<void>((ok, fail) => {
       const s = document.createElement('script');
       s.src = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
@@ -70,13 +138,7 @@ import Layout from '../layouts/Layout.astro';
         device_label: 'admin-console',
         turnstile_token: token,
       });
-      if (res.user.role !== 'admin') {
-        await api('POST', '/auth/logout').catch(() => undefined);
-        show('此帳號沒有後台權限。');
-        return;
-      }
-      const next = params.get('next');
-      location.assign(next && next.startsWith(`${BASE}/`) ? next : `${BASE}/`);
+      await afterSignIn(res.user);
     } catch (err) {
       show(err instanceof ApiError ? err.message : '登入失敗。', err);
       token = '';

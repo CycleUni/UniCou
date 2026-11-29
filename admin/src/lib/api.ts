@@ -118,6 +118,9 @@ export interface Me {
   role: Role;
   admin_scope: AdminScope;
   school: School | null;
+  /** Sign-in methods (Google sign-in). */
+  has_password?: boolean;
+  google_linked?: boolean;
 }
 
 export interface AdminUser {
@@ -130,6 +133,8 @@ export interface AdminUser {
   is_active: boolean;
   is_banned: boolean;
   activated: boolean;
+  /** Linked to a Google account (Google sign-in). */
+  google_linked?: boolean;
   created_at: number;
   updated_at: number;
 }

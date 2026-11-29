@@ -156,16 +156,16 @@ dl.kv dt { color: var(--muted); }
 dl.kv dd { margin: 0; }
 @media (max-width: 640px) {
   /* tables become card rows: header text is shown per cell via data-label (set in shell.ts) */
-  .table-wrap:has(table:not(.periods)) { background: none; border: 0; overflow: visible; }
-  table:not(.periods), table:not(.periods) tbody { display: block; }
-  table:not(.periods) thead { display: none; }
-  table:not(.periods) tr { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 4px 12px; margin-bottom: 8px; }
-  table:not(.periods) td { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 0; text-align: right; overflow-wrap: anywhere; }
-  table:not(.periods) td + td { border-top: 1px solid var(--line); }
-  table:not(.periods) td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700; flex: none; text-align: left; }
-  table:not(.periods) td:empty { display: none; }
-  table:not(.periods) td.actions::before { content: none; }
-  table:not(.periods) td.actions { justify-content: flex-end; white-space: normal; }
+  .table-wrap:has(table:not(.periods):not(.cohorts)) { background: none; border: 0; overflow: visible; }
+  table:not(.periods):not(.cohorts), table:not(.periods):not(.cohorts) tbody { display: block; }
+  table:not(.periods):not(.cohorts) thead { display: none; }
+  table:not(.periods):not(.cohorts) tr { display: block; background: var(--card); border: 1px solid var(--line); border-radius: var(--r-card); padding: 4px 12px; margin-bottom: 8px; }
+  table:not(.periods):not(.cohorts) td { display: flex; gap: 12px; justify-content: space-between; align-items: baseline; padding: 6px 0; border-bottom: 0; text-align: right; overflow-wrap: anywhere; }
+  table:not(.periods):not(.cohorts) td + td { border-top: 1px solid var(--line); }
+  table:not(.periods):not(.cohorts) td::before { content: attr(data-label); color: var(--muted); font-size: 12px; font-weight: 700; flex: none; text-align: left; }
+  table:not(.periods):not(.cohorts) td:empty { display: none; }
+  table:not(.periods):not(.cohorts) td.actions::before { content: none; }
+  table:not(.periods):not(.cohorts) td.actions { justify-content: flex-end; white-space: normal; }
   tbody tr:hover { background: var(--card); }
   /* period editor: each period is a small card (name + delete on top, start / end below) */
   .filters label.f { flex: 1 1 140px; }
@@ -185,3 +185,39 @@ dl.kv dd { margin: 0; }
   dl.kv { grid-template-columns: 1fr; }
   .brand { margin-right: 0; }
 }
+
+/* Google sign-in (login): GIS draws its own iframe button; the box keeps its height so the page does not jump.
+   The iframe is a light-scheme document: keep this light so dark pages get no white backing behind it. */
+.google-box { margin-top: 16px; }
+.or { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 13px; margin: 4px 0 16px; }
+.or::before, .or::after { content: ''; flex: 1; border-top: 1px solid var(--line); }
+.google-btn { min-height: 44px; display: flex; justify-content: center; color-scheme: light; }
+.google-btn.muted { color-scheme: normal; font-size: 13px; text-align: center; }
+.google-btn[aria-busy='true'] { opacity: 0.5; pointer-events: none; }
+
+/* statistics: small multiples, one measure per chart (lib/charts.ts) */
+.charts { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(min(100%, 420px), 1fr)); margin-bottom: 24px; }
+.chart-card { margin: 0; min-width: 0; }
+.chart-card figcaption { display: flex; justify-content: space-between; gap: 8px; align-items: baseline; margin-bottom: 8px; }
+.chart-title { font-weight: 700; }
+.chart-total { color: var(--muted); font-size: 12px; }
+svg.chart { width: 100%; height: auto; display: block; overflow: visible; }
+svg.chart .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
+svg.chart .axis { stroke: var(--line-strong); stroke-width: 1; }
+svg.chart .tick { fill: var(--muted); font-size: 12px; }
+svg.chart .val { fill: var(--ink); font-size: 13px; font-weight: 700; }
+svg.chart .line { fill: none; stroke: var(--accent); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+svg.chart .dot { fill: var(--accent); stroke: var(--card); stroke-width: 2; }
+svg.chart .bar { fill: var(--accent); }
+svg.chart .hit { fill: transparent; }
+svg.chart .hit:hover, svg.chart .hit:focus-visible { fill: var(--accent); fill-opacity: 0.08; outline: none; }
+.chart-table { margin-top: 8px; font-size: 13px; }
+.chart-table summary { cursor: pointer; color: var(--muted); }
+.chart-table .table-wrap { max-height: 240px; overflow: auto; margin-top: 6px; }
+table.cohorts th, table.cohorts td { text-align: center; }
+table.cohorts th:first-child, table.cohorts td:first-child { text-align: left; }
+table.cohorts td.heat { background: color-mix(in srgb, var(--accent) calc(var(--heat, 0) * 45%), var(--card)); color: var(--ink); }
+table.cohorts td.na { background: var(--paper); }
+#retention { margin-bottom: 16px; }
+@media (prefers-color-scheme: dark) { table.cohorts td.heat { background: color-mix(in srgb, var(--accent) calc(var(--heat, 0) * 40%), var(--card)); } }
+table.cohorts { min-width: 560px; }

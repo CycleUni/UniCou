@@ -1,0 +1,189 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="統計">
+  <form id="filters" class="filters">
+    <label class="f">期間
+      <select name="days">
+        <option value="1">今天</option>
+        <option value="7">近 7 天</option>
+        <option value="30" selected>近 30 天</option>
+        <option value="90">近 90 天</option>
+        <option value="365">近一年</option>
+        <option value="0">全部</option>
+      </select>
+    </label>
+    <label class="f" id="school-field" hidden>學校
+      <select name="school_id" id="school">
+        <option value="">全平台</option>
+      </select>
+    </label>
+  </form>
+
+  <h2 class="section">活躍使用者</h2>
+  <p class="muted" id="active-note" hidden></p>
+  <div class="grid" id="active-cards"></div>
+  <div class="charts" id="active-charts"></div>
+
+  <h2 class="section">使用趨勢</h2>
+  <div class="charts" id="series"></div>
+
+  <h2 class="section">教學參與</h2>
+  <div class="grid" id="engagement"></div>
+
+  <h2 class="section">學期留存</h2>
+  <form id="retention-form" class="filters">
+    <label class="f">對象
+      <select name="role">
+        <option value="student">學生（作答、簽到、繳交作業）</option>
+        <option value="teacher">教師（發起活動或點名）</option>
+      </select>
+    </label>
+    <label class="f">學期數
+      <select name="terms">
+        <option value="4">4</option>
+        <option value="6" selected>6</option>
+        <option value="8">8</option>
+      </select>
+    </label>
+  </form>
+  <p class="muted">依第一次在 UniCou 有活動的學期分組，之後每學期仍有活動的比例。</p>
+  <div id="retention"></div>
+  <p class="muted" id="stamp"></p>
+</Layout>
+
+<script>
+  import { api, qs, type AdminSchool } from '../lib/api';
+  import { chart, cohortTable } from '../lib/charts';
+  import { bootstrap, isPlatform } from '../lib/shell';
+  import { $, clear, errText, fmtTime, h, toast } from '../lib/ui';
+
+  type Rate = number | null;
+  interface ActiveUsers {
+    available: boolean;
+    today_dau?: number;
+    active_7d?: number;
+    active_30d?: number;
+    stickiness?: Rate;
+    by_role?: Record<string, number>;
+    dau_series?: { date: string; dau: number }[];
+    mau_series?: { month: string; mau: number }[];
+  }
+  interface Series {
+    unit: 'hour' | 'day';
+    totals: Record<string, number>;
+    series: (Record<string, number> & { date: string })[];
+  }
+  interface Engagement {
+    courses: { active: number; used: number; with_activity: number; with_attendance: number; usage_rate: Rate; teachers: number };
+    students: { participating: number; answering: number; checking_in: number; submitting: number };
+    attendance: { marked: number; present_rate: Rate; late_rate: Rate; absent_rate: Rate };
+    answering: { runs: number; response_rate: Rate; median_seconds: number | null; sample: number };
+    assignments: { submissions: number; on_time_rate: Rate };
+  }
+  interface Term {
+    roc_year: number;
+    semester: number;
+  }
+  interface Retention {
+    terms: Term[];
+    cohorts: { term: Term; size: number; retained: number[]; rates: Rate[] }[];
+  }
+
+  const SERIES: [key: string, title: string][] = [
+    ['new_users', '新帳號'],
+    ['new_courses', '新課程'],
+    ['activities_run', '開始的課堂活動'],
+    ['answers', '學生作答'],
+    ['attendance_sessions', '點名'],
+    ['check_ins', '簽到'],
+  ];
+  const fmt = (n: number) => n.toLocaleString('zh-TW');
+  const pct = (r: Rate | undefined) => (r === null || r === undefined ? '—' : `${(r * 100).toFixed(1)}%`);
+  const term = (t: Term) => `${t.roc_year}-${t.semester}`;
+  const card = (label: string, value: string, sub = '') =>
+    h('div', { class: 'card stat' }, h('div', { class: 'n' }, value), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
+
+  const me = await bootstrap();
+  const form = $<HTMLFormElement>('#filters');
+  if (isPlatform(me)) {
+    $('#school-field').hidden = false;
+    const schools = await api<{ results: AdminSchool[] }>('GET', '/admin/schools').then((r) => r.results, () => []);
+    for (const s of schools) $('#school').append(h('option', { value: s.id }, s.name));
+  }
+
+  const params = () => {
+    const f = new FormData(form);
+    return { days: Number(f.get('days')), school_id: String(f.get('school_id') ?? '') };
+  };
+
+  async function loadActive() {
+    const { days, school_id } = params();
+    const cards = $('#active-cards');
+    const charts = $('#active-charts');
+    const note = $('#active-note');
+    clear(cards);
+    clear(charts);
+    // Analytics Engine keeps ~90 days: "all" and a year show the last 90.
+    const a = await api<ActiveUsers>('GET', `/admin/stats/active-users${qs({ days: Math.min(Math.max(days, 1), 90), school_id })}`);
+    note.hidden = a.available;
+    if (!a.available) {
+      note.textContent = '尚未設定活躍使用者統計（需要 CF_ACCOUNT_ID 與 CF_ANALYTICS_TOKEN），或暫時無法讀取。';
+      return;
+    }
+    const r = a.by_role ?? {};
+    cards.append(
+      card('今日活躍', fmt(a.today_dau ?? 0)),
+      card('近 7 日活躍', fmt(a.active_7d ?? 0)),
+      card('近 30 日活躍', fmt(a.active_30d ?? 0), `學生 ${fmt(r.student ?? 0)}・助教 ${fmt(r.ta ?? 0)}・教師 ${fmt(r.teacher ?? 0)}`),
+      card('黏著度（DAU/MAU）', pct(a.stickiness), '近 30 日平均每日活躍 ÷ 30 日活躍'),
+    );
+    charts.append(
+      chart('每日活躍使用者（DAU）', (a.dau_series ?? []).map((p) => ({ label: p.date, value: p.dau })), { unit: ' 人' }),
+      chart('每月活躍使用者（MAU）', (a.mau_series ?? []).map((p) => ({ label: p.month, value: p.mau })), { bars: true, unit: ' 人' }),
+    );
+  }
+
+  async function loadSeries() {
+    const box = $('#series');
+    clear(box);
+    const s = await api<Series>('GET', `/admin/stats/timeseries${qs(params())}`);
+    for (const [key, title] of SERIES) {
+      box.append(chart(title, s.series.map((p) => ({ label: p.date, value: p[key] ?? 0 })), { bars: s.unit === 'hour' || s.series.length <= 31, total: `合計 ${fmt(s.totals[key] ?? 0)}` }));
+    }
+  }
+
+  async function loadEngagement() {
+    const box = $('#engagement');
+    clear(box);
+    const e = await api<Engagement>('GET', `/admin/stats/engagement${qs(params())}`);
+    box.append(
+      card('使用中的課程', `${fmt(e.courses.used)} / ${fmt(e.courses.active)}`, `使用率 ${pct(e.courses.usage_rate)}・有活動 ${fmt(e.courses.with_activity)}・有點名 ${fmt(e.courses.with_attendance)}`),
+      card('授課教師', fmt(e.courses.teachers), '期間內發起活動、點名或作業'),
+      card('參與學生', fmt(e.students.participating), `作答 ${fmt(e.students.answering)}・簽到 ${fmt(e.students.checking_in)}・繳交 ${fmt(e.students.submitting)}`),
+      card('作答率', pct(e.answering.response_rate), `${fmt(e.answering.runs)} 次個人作答活動`),
+      card('作答時間中位數', e.answering.median_seconds === null ? '—' : `${e.answering.median_seconds} 秒`, '活動開始到交卷'),
+      card('出席率', pct(e.attendance.present_rate), `遲到 ${pct(e.attendance.late_rate)}・缺席 ${pct(e.attendance.absent_rate)}・共 ${fmt(e.attendance.marked)} 筆`),
+      card('作業準時率', pct(e.assignments.on_time_rate), `繳交 ${fmt(e.assignments.submissions)} 份`),
+    );
+  }
+
+  async function loadRetention() {
+    const box = $('#retention');
+    clear(box);
+    const f = new FormData($<HTMLFormElement>('#retention-form'));
+    const r = await api<Retention>('GET', `/admin/stats/retention${qs({ role: String(f.get('role')), terms: String(f.get('terms')), school_id: params().school_id })}`);
+    const cols = r.terms.map((_, k) => (k === 0 ? '當學期' : `+${k}`));
+    box.append(cohortTable(cols, r.cohorts.map((c) => ({ label: term(c.term), size: c.size, retained: c.retained, rates: c.rates }))));
+  }
+
+  const run = (fns: (() => Promise<void>)[]) =>
+    Promise.all(fns.map((fn) => fn().catch((e: unknown) => toast(errText(e), 'error')))).then(() => {
+      $('#stamp').textContent = `統計時間：${fmtTime(Date.now())}`;
+    });
+
+  form.addEventListener('change', () => void run([loadActive, loadSeries, loadEngagement, loadRetention]));
+  $<HTMLFormElement>('#retention-form').addEventListener('change', () => void run([loadRetention]));
+  void run([loadActive, loadSeries, loadEngagement, loadRetention]);
+</script>

@@ -22,6 +22,7 @@ import Layout from '../layouts/Layout.astro';
   row('Email', me.email);
   row('身分', roleLabel(me.role, me.admin_scope));
   row('學校', me.school?.name ?? '—');
+  row('登入方式', [me.has_password ? '密碼' : null, me.google_linked ? 'Google' : null].filter(Boolean).join('、') || '—');
 
   $<HTMLButtonElement>('#logout').addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {
