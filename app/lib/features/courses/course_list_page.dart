@@ -48,7 +48,11 @@ class CourseListPage extends ConsumerWidget {
     final canCreate = user?.canCreateCourses ?? false;
     final canJoin = user?.canJoinCourses ?? false;
     final courses = ref.watch(coursesProvider);
-    final Widget? fab = canCreate
+    // No courses yet: the empty state's button is the one way in, not a second copy in the FAB.
+    final empty = courses.hasValue && courses.requireValue.isEmpty;
+    final Widget? fab = empty
+        ? null
+        : canCreate
         ? FloatingActionButton.extended(
             key: const ValueKey('create-course'),
             onPressed: () => _create(context, ref),

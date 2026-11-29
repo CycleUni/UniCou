@@ -38,15 +38,34 @@ void main() {
     expect(currentPath(c), '/courses/c1/live');
   });
 
-  testWidgets('empty student: join entry', (tester) async {
+  testWidgets('empty student: one join entry, in the empty state (no FAB repeating it)', (tester) async {
     final student = await signedInApi(courseRoutes(), me: meJson(role: 'student'));
-    await bootApp(tester, student, location: '/courses');
+    final c = await bootApp(tester, student, location: '/courses');
     expect(find.text('還沒有加入課程，請輸入老師提供的加課碼'), findsOneWidget);
+    expect(find.text('加入課程'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+    await tester.tap(find.text('加入課程'));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/courses/join');
+  });
+
+  testWidgets('student with courses: the join FAB', (tester) async {
+    final student = await signedInApi(
+      courseRoutes(list: [courseSummary('c1', '微積分')]),
+      me: meJson(role: 'student'),
+    );
+    await bootApp(tester, student, location: '/courses');
     expect(find.byKey(const ValueKey('join-course')), findsOneWidget);
   });
 
+  testWidgets('empty teacher: no create FAB next to "create the first course"', (tester) async {
+    await bootApp(tester, await signedInApi(courseRoutes()), location: '/courses');
+    expect(find.text('建立第一門課'), findsOneWidget);
+    expect(find.byType(FloatingActionButton), findsNothing);
+  });
+
   testWidgets('teacher: create FAB plus a join action in the app bar', (tester) async {
-    final teacher = await signedInApi(courseRoutes());
+    final teacher = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
     final c = await bootApp(tester, teacher, location: '/courses');
     expect(find.byKey(const ValueKey('create-course')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('join-course-action')));
