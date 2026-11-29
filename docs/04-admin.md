@@ -42,8 +42,9 @@
 
 | 路徑 | 頁面 | 內容 | 角色 |
 |---|---|---|---|
-| `/login/` | 登入 | Email、密碼、Turnstile；成功後依角色導向 `/` | 公開 |
+| `/login/` | 登入 | Email、密碼、Turnstile；或「使用 Google 帳號登入」（設定 `GOOGLE_CLIENT_ID` 才出現，只登入既有帳號）；成功後依角色導向 `/` | 公開 |
 | `/` | 總覽 | 使用者數（依角色）、課程數（使用中／封存）、近 7 日開課活動與點名數 | A、SA |
+| `/stats/` | 統計 | 活躍使用者（DAU／MAU／7・30 日活躍／黏著度）、使用趨勢、教學參與、學期留存（見 §4.4）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色 | A、SA |
 | `/courses/` | 課程 | 搜尋、學期、封存篩選、分頁；欄位：標題、學期、擁有者、成員數、活動數、建立時間、狀態 | A、SA |
 | `/courses/detail/?id=` | 課程詳情 | 基本資料、擁有者、成員數（student／ta）、活動／點名／作業數量、封存切換 | A、SA |
@@ -95,6 +96,10 @@
 | 方法 | 路徑 | 角色 | 說明 |
 |---|---|---|---|
 | GET | `/admin/overview` | A、SA | 彙總統計（見 4.3），`private, no-store` |
+| GET | `/admin/stats/active-users?days=&school_id=` | A、SA | 活躍使用者（§4.4）；未設定 Analytics Engine 讀取時回 `{available:false}` |
+| GET | `/admin/stats/timeseries?days=&school_id=` | A、SA | 每日（`days=1` 為每小時）新帳號、新課程、開始的活動、作答、點名、簽到 |
+| GET | `/admin/stats/engagement?days=&school_id=` | A、SA | 期間內的課程使用率、參與學生、出席率、作答率與作答時間中位數、作業準時率 |
+| GET | `/admin/stats/retention?terms=&role=&school_id=` | A、SA | 學期留存（`role` = `student`｜`teacher`，`terms` 1–8） |
 | GET | `/admin/users` | A、SA | 既有；新增 `admin_scope`、`school_id` 篩選，回應含 `admin_scope`、`school:{id,name}\|null` |
 | PATCH | `/admin/users/{uid}` | A、SA（受限）＋近期登入 | 既有；加目標與角色限制；`school_id` 只有 A 能改（SA 送出得 `admin.errForbiddenTarget`） |
 | GET | `/admin/courses?q=&archived=&cursor=` | A、SA | 課程列表（含擁有者、成員數） |
@@ -121,6 +126,17 @@
 ```
 
 全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。
+
+### 4.4 統計（參照 UniBooks 的後台統計）
+
+只回彙總數字，不回個別使用者或作答。SA 一律只看自己的學校（帶別校 `school_id` 得 403 `admin.errForbiddenTarget`，沒有學校得 `admin.errNoSchool`）；A 不帶 `school_id` 為全平台。人依 `users.school_id` 歸校，課程依開課教師的學校歸校。公開作答的訪客不算人。「一天」是台北時間的一天。
+
+- **期間** `days`：`1`（今天，從台北午夜起，圖表每小時一點）、`7`、`30`、`90`、`365`、`0`（全部；圖表只畫最近一年）。
+- **活躍使用者**（`services/admin/activity.ts`）：登入後的每個 API 請求，由 auth middleware 寫一筆到 Analytics Engine 資料集 `unicou_activity`（同一 isolate 每人每 5 分鐘最多一筆；管理後台、背景 refresh、即時連線的重連不算）。欄位：index＝使用者 id、blob1＝學校 id、blob2＝使用者 id、blob3＝角色。讀取用 Analytics Engine SQL API（`COUNT(DISTINCT blob2)`），需要 vars `CF_ACCOUNT_ID` 與 secret `CF_ANALYTICS_TOKEN`（Account Analytics: Read）；任一沒設或查詢失敗就回 `{available:false}`。結果在 KV 快取 10 分鐘；Analytics Engine 約保留 90 天，所以 `days` 上限 90。
+- **使用趨勢**：在 D1 依時間區間計數（一次查詢回每區間一列）。
+- **教學參與**：課程使用率＝期間內有活動／點名／作業的課程 ÷ 使用中的課程；作答率＝期間內已結束的個人作答活動，作答人數 ÷ 開始當下的課程學生數；作答時間＝活動開始到交卷（最多取最近 5000 筆）；出席率＝（準時＋遲到）÷ 已結束點名的全部紀錄。
+- **學期留存**：依第一次在 UniCou 有活動的學期分組（上學期 8–1 月、下學期 2–7 月，以民國學年標示），看之後每學期仍有活動的比例。學生的活動＝作答、簽到、繳交作業；教師的活動＝在自己的課程開始活動或點名。
+
 
 ## 5. 前端（admin/）
 

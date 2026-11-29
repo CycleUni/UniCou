@@ -19,6 +19,9 @@ npx wrangler secret put SECRET_KEY
 - [ ] `TURNSTILE_SECRET`（正式 key）
 - [ ] `EMAIL_API_KEY`、`EMAIL_API_SECRET`；寄件網域完成 SPF／DKIM／DMARC
 - [ ] `SENTRY_DSN`
+- [ ] `CF_ANALYTICS_TOKEN`（選填，Account Analytics: Read；搭配 vars `CF_ACCOUNT_ID`，管理後台才有活躍使用者統計）
+- [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID` 並在 `Info.plist` 加上反轉後的 URL scheme；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client
+- [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity），只影響 Web App 的建置與 CSP
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
 
