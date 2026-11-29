@@ -1,5 +1,5 @@
 /** Page bootstrap: session guard + role-aware navigation. Every protected page awaits `bootstrap()`. */
-import { api, ApiError, BASE, loginUrl, type Me } from './api';
+import { api, ApiError, BASE, cachedGet, loginUrl, type Me } from './api';
 import { lang, langOf, loadPref, pref, prefFromWire, savePref, t, type LanguagePref } from './i18n';
 import { h, showOffline } from './ui';
 
@@ -60,7 +60,8 @@ function labelCells(): void {
 export async function bootstrap(): Promise<Me> {
   let me: Me;
   try {
-    me = await api<Me>('GET', '/me');
+    // Cached for a few minutes (see cachedGet): moving between console pages does not ask again.
+    me = await cachedGet<Me>('/me');
   } catch (e) {
     // Backend unreachable (network error) or down (5xx): say so instead of leaving a blank page.
     if (e instanceof ApiError && (e.status === 0 || e.status >= 500)) showOffline(e);

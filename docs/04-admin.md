@@ -143,7 +143,8 @@
 - **Astro 5 靜態輸出**，TypeScript；不引入 UI 框架。每頁一支 `src/scripts/*.ts`，共用 `lib/api.ts`、`lib/auth.ts`、`lib/ui.ts`。
 - **登入**：`POST /auth/login`（`client: "web"`，cookie 模式，`credentials: "include"`）。Turnstile site key 取自 `GET /config`。
 - **Session**：access 過期（`auth.errTokenExpired`）→ 自動 `POST /auth/refresh` 一次後重試；refresh 失敗導向登入。需要近期登入（`auth.errRecentSignInRequired`）→ 導向登入並帶 `?reauth=1`。
-- **守衛**：每頁載入先 `GET /me`，角色不是 admin／school_admin 就登出並顯示無權限；導覽依角色渲染。
+- **守衛**：每頁載入先取 `GET /me`，角色不是 admin／school_admin 就登出並顯示無權限；導覽依角色渲染。
+- **減少請求**（比照 UniBooks 的 AuthStore：資料取一次，過期才重取）：後台每頁都是整頁載入，所以 `GET /me` 與 `GET /admin/schools` 存在分頁的 sessionStorage 5 分鐘（`cachedGet`，`lib/api.ts`），換頁不再重問。登入回應的 user 直接當作 `/me` 存起來；任何成功的變更請求（POST／PUT／PATCH／DELETE）、401／403、登出、進登入頁都會清空。學校頁一律重新取（它會改學校）並更新快取。統計頁只重抓請求網址真的變了的區塊（改期間不重抓留存；超過 90 天的期間是同一個活躍使用者請求）。這只是畫面上的捷徑，每個 `/admin/*` 請求伺服器仍會檢查權限。
 - **錯誤**：以後端 `error-codes.json` 的代碼對應訊息（`admin/src/lib/errors.ts` 維護對照表）。
 - **語言**：繁體中文／English，與 App 共用設定（C-AUTH-05）。同源，偏好存在 App `shared_preferences` 在網頁上用的同一個 localStorage 項目 `flutter.uc_language`（JSON 字串 `"system"`／`"zhTw"`／`"en"`）；跟隨系統時取瀏覽器第一個中文或英文語言，其他一律繁中。登入後規則同 App 的 `locale_sync.dart`：跟隨系統就改用帳號的 `locale`，自己選過就以 `PATCH /me` 寫回帳號。字串以中文原文為鍵（`t('…')`），英文對照在 `admin/src/lib/i18n-en.ts`，缺鍵會是型別錯誤；靜態標記在載入時依原文翻譯，中英對不上一詞多譯的用 `原文#情境` 鍵與 `data-i18n`。切換語言在「帳號」頁與登入頁。
 - **安全**：不使用 `innerHTML` 插入任何伺服器資料（一律 `textContent`）；CSP 以 `_headers` 限制 script／connect 來源；無 localStorage 存憑證。

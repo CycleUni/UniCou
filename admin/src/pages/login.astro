@@ -27,7 +27,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, ApiError, BASE, API_BASE, type Me } from '../lib/api';
+  import { api, ApiError, BASE, API_BASE, forgetAll, remember, type Me } from '../lib/api';
   import { lang, t } from '../lib/i18n';
   import { languagePicker } from '../lib/shell';
   import { $, showErrorBanner } from '../lib/ui';
@@ -52,7 +52,12 @@ import Layout from '../layouts/Layout.astro';
   let token = '';
   let widget: string | undefined;
 
+  // Whoever was signed in before (another account, this tab) is not who the next page should show.
+  forgetAll();
+
   async function afterSignIn(user: Me) {
+    // The sign-in answer is the same user GET /me returns: the first page uses it instead of asking again.
+    if (user.role === 'admin') remember('/me', user);
     if (user.role !== 'admin') {
       await api('POST', '/auth/logout').catch(() => undefined);
       show(t('此帳號沒有後台權限。'));

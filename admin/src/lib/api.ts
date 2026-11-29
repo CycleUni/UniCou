@@ -58,6 +58,60 @@ async function toError(res: Response): Promise<ApiError> {
   return new ApiError(res.status, code ?? 'common.errInternal', extra, Number.isFinite(retry) && retry > 0 ? Math.ceil(retry) : 0);
 }
 
+/**
+ * Short-lived GET cache in sessionStorage (this tab only). Every console page is a full page load, so without it
+ * each navigation asks again for things that rarely change: who is signed in (`GET /me`) and the school list.
+ * Like UniBooks' AuthStore (profile fetched once, fetched again only when stale), an entry lives [CACHE_TTL_MS]
+ * and is dropped by any successful change (POST/PUT/PATCH/DELETE — rare here, and the page shows its result) and by
+ * a 401/403. Purely a UI shortcut: the server still checks admin rights on every `/admin/*` call. Storage that throws
+ * (private mode, blocked) just means no cache.
+ */
+const CACHE_KEY = 'uc-admin-cache:';
+export const CACHE_TTL_MS = 5 * 60_000;
+
+function cacheGet<T>(path: string): T | undefined {
+  try {
+    const raw = sessionStorage.getItem(CACHE_KEY + path);
+    if (raw === null) return undefined;
+    const { at, value } = JSON.parse(raw) as { at: number; value: T };
+    if (Date.now() - at < CACHE_TTL_MS) return value;
+    sessionStorage.removeItem(CACHE_KEY + path);
+  } catch {
+    // no storage: no cache
+  }
+  return undefined;
+}
+
+/** Store [value] for [path], e.g. the user a sign-in returned (so the first page needs no `GET /me`). */
+export function remember(path: string, value: unknown): void {
+  try {
+    sessionStorage.setItem(CACHE_KEY + path, JSON.stringify({ at: Date.now(), value }));
+  } catch {
+    // no storage: no cache
+  }
+}
+
+/** Drop every cached GET (sign-in / sign-out, a change, a 401/403). */
+export function forgetAll(): void {
+  try {
+    for (let i = sessionStorage.length - 1; i >= 0; i--) {
+      const k = sessionStorage.key(i);
+      if (k?.startsWith(CACHE_KEY)) sessionStorage.removeItem(k);
+    }
+  } catch {
+    // no storage: nothing cached
+  }
+}
+
+/** `GET path` answered from the cache when it is fresh; otherwise fetched and cached. */
+export async function cachedGet<T>(path: string): Promise<T> {
+  const hit = cacheGet<T>(path);
+  if (hit !== undefined) return hit;
+  const value = await api<T>('GET', path);
+  remember(path, value);
+  return value;
+}
+
 export async function api<T = unknown>(method: string, path: string, body?: unknown, retried = false): Promise<T> {
   const init: RequestInit = { method, credentials: 'include', headers: {} };
   if (body !== undefined) {
@@ -70,8 +124,12 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   } catch {
     throw new ApiError(0, 'common.errUnavailable');
   }
-  if (res.ok) return (res.status === 204 ? undefined : await res.json()) as T;
+  if (res.ok) {
+    if (method !== 'GET') forgetAll();
+    return (res.status === 204 ? undefined : await res.json()) as T;
+  }
   const err = await toError(res);
+  if (err.status === 401 || err.status === 403) forgetAll();
   if (err.code === 'auth.errTokenExpired' && !retried && (await refreshSession())) return api<T>(method, path, body, true);
   if (err.status === 401 && err.code !== 'auth.errRecentSignInRequired' && !path.startsWith('/auth/')) {
     location.assign(loginUrl());

@@ -27,7 +27,7 @@ import Layout from '../../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, type AdminSchool } from '../../lib/api';
+  import { api, cachedGet, type AdminSchool } from '../../lib/api';
   import { t } from '../../lib/i18n';
   import { bootstrap, isPlatform } from '../../lib/shell';
   import { $, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
@@ -43,7 +43,7 @@ import Layout from '../../layouts/Layout.astro';
 
   let schools: AdminSchool[] = [];
   try {
-    schools = (await api<{ results: AdminSchool[] }>('GET', '/admin/schools')).results;
+    schools = (await cachedGet<{ results: AdminSchool[] }>('/admin/schools')).results;
   } catch (e) {
     toast(errText(e), 'error');
   }

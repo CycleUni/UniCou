@@ -54,7 +54,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, qs, type AdminSchool } from '../lib/api';
+  import { api, cachedGet, qs, type AdminSchool } from '../lib/api';
   import { chart, cohortTable } from '../lib/charts';
   import { numLocale, t, type Msg } from '../lib/i18n';
   import { bootstrap, isPlatform } from '../lib/shell';
@@ -110,7 +110,7 @@ import Layout from '../layouts/Layout.astro';
   const form = $<HTMLFormElement>('#filters');
   if (isPlatform(me)) {
     $('#school-field').hidden = false;
-    const schools = await api<{ results: AdminSchool[] }>('GET', '/admin/schools').then((r) => r.results, () => []);
+    const schools = await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []);
     for (const s of schools) $('#school').append(h('option', { value: s.id }, s.name));
   }
 
@@ -119,15 +119,31 @@ import Layout from '../layouts/Layout.astro';
     return { days: Number(f.get('days')), school_id: String(f.get('school_id') ?? '') };
   };
 
+  /**
+   * The URL each block last showed: a filter change asks only for blocks whose request actually changed (the date
+   * range does not touch retention; any range past 90 days is the same active-users request).
+   */
+  const shown = new Map<string, string>();
+  const same = (block: string, url: string) => shown.get(block) === url;
+  /** When the newest block on screen was fetched (the 統計時間 stamp). */
+  let fetchedAt = 0;
+  const mark = (block: string, url: string) => {
+    shown.set(block, url);
+    fetchedAt = Date.now();
+  };
+
   async function loadActive() {
     const { days, school_id } = params();
+    // Analytics Engine keeps ~90 days: "all" and a year show the last 90.
+    const url = `/admin/stats/active-users${qs({ days: Math.min(Math.max(days, 1), 90), school_id })}`;
+    if (same('active', url)) return;
     const cards = $('#active-cards');
     const charts = $('#active-charts');
     const note = $('#active-note');
     clear(cards);
     clear(charts);
-    // Analytics Engine keeps ~90 days: "all" and a year show the last 90.
-    const a = await api<ActiveUsers>('GET', `/admin/stats/active-users${qs({ days: Math.min(Math.max(days, 1), 90), school_id })}`);
+    const a = await api<ActiveUsers>('GET', url);
+    mark('active', url);
     note.hidden = a.available;
     if (!a.available) {
       note.textContent = t('尚未設定活躍使用者統計（需要 CF_ACCOUNT_ID 與 CF_ANALYTICS_TOKEN），或暫時無法讀取。');
@@ -147,18 +163,24 @@ import Layout from '../layouts/Layout.astro';
   }
 
   async function loadSeries() {
+    const url = `/admin/stats/timeseries${qs(params())}`;
+    if (same('series', url)) return;
     const box = $('#series');
     clear(box);
-    const s = await api<Series>('GET', `/admin/stats/timeseries${qs(params())}`);
+    const s = await api<Series>('GET', url);
+    mark('series', url);
     for (const [key, title] of SERIES) {
       box.append(chart(t(title), s.series.map((p) => ({ label: p.date, value: p[key] ?? 0 })), { bars: s.unit === 'hour' || s.series.length <= 31, total: t('合計 {n}', { n: fmt(s.totals[key] ?? 0) }) }));
     }
   }
 
   async function loadEngagement() {
+    const url = `/admin/stats/engagement${qs(params())}`;
+    if (same('engagement', url)) return;
     const box = $('#engagement');
     clear(box);
-    const e = await api<Engagement>('GET', `/admin/stats/engagement${qs(params())}`);
+    const e = await api<Engagement>('GET', url);
+    mark('engagement', url);
     box.append(
       card(t('使用中的課程'), `${fmt(e.courses.used)} / ${fmt(e.courses.active)}`, t('使用率 {rate}・有活動 {activity}・有點名 {attendance}', { rate: pct(e.courses.usage_rate), activity: fmt(e.courses.with_activity), attendance: fmt(e.courses.with_attendance) })),
       card(t('授課教師'), fmt(e.courses.teachers), t('期間內發起活動、點名或作業')),
@@ -171,17 +193,20 @@ import Layout from '../layouts/Layout.astro';
   }
 
   async function loadRetention() {
+    const f = new FormData($<HTMLFormElement>('#retention-form'));
+    const url = `/admin/stats/retention${qs({ role: String(f.get('role')), terms: String(f.get('terms')), school_id: params().school_id })}`;
+    if (same('retention', url)) return;
     const box = $('#retention');
     clear(box);
-    const f = new FormData($<HTMLFormElement>('#retention-form'));
-    const r = await api<Retention>('GET', `/admin/stats/retention${qs({ role: String(f.get('role')), terms: String(f.get('terms')), school_id: params().school_id })}`);
+    const r = await api<Retention>('GET', url);
+    mark('retention', url);
     const cols = r.terms.map((_, k) => (k === 0 ? t('當學期') : `+${k}`));
     box.append(cohortTable(cols, r.cohorts.map((c) => ({ label: term(c.term), size: c.size, retained: c.retained, rates: c.rates }))));
   }
 
   const run = (fns: (() => Promise<void>)[]) =>
     Promise.all(fns.map((fn) => fn().catch((e: unknown) => toast(errText(e), 'error')))).then(() => {
-      $('#stamp').textContent = t('統計時間：{time}', { time: fmtTime(Date.now()) });
+      if (fetchedAt) $('#stamp').textContent = t('統計時間：{time}', { time: fmtTime(fetchedAt) });
     });
 
   form.addEventListener('change', () => void run([loadActive, loadSeries, loadEngagement, loadRetention]));

@@ -21,7 +21,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, BASE, type AdminSchool } from '../lib/api';
+  import { api, BASE, remember, type AdminSchool } from '../lib/api';
   import { t } from '../lib/i18n';
   import { bootstrap, isPlatform } from '../lib/shell';
   import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, promptDialog, toast } from '../lib/ui';
@@ -35,7 +35,10 @@ import Layout from '../layouts/Layout.astro';
 
     async function load() {
       try {
-        const { results } = await api<{ results: AdminSchool[] }>('GET', '/admin/schools');
+        // Always fresh here (this page changes them); the other pages reuse it (see cachedGet).
+        const all = await api<{ results: AdminSchool[] }>('GET', '/admin/schools');
+        remember('/admin/schools', all);
+        const { results } = all;
         clear(rows);
         $('#empty').hidden = results.length > 0;
         for (const s of results)

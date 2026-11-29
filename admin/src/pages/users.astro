@@ -32,7 +32,7 @@ import Layout from '../layouts/Layout.astro';
 </Layout>
 
 <script>
-  import { api, qs, type AdminSchool, type AdminUser, type Page } from '../lib/api';
+  import { api, cachedGet, qs, type AdminSchool, type AdminUser, type Page } from '../lib/api';
   import { bootstrap } from '../lib/shell';
   import { canManage, editDialog, userBadges } from '../lib/users';
   import { t } from '../lib/i18n';
@@ -40,7 +40,7 @@ import Layout from '../layouts/Layout.astro';
 
   const me = await bootstrap();
   // Platform admins can assign schools; the list also feeds the filter.
-  const schools: AdminSchool[] = await api<{ results: AdminSchool[] }>('GET', '/admin/schools').then((r) => r.results, () => []);
+  const schools: AdminSchool[] = await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []);
   for (const s of schools) $('#school-filter').append(h('option', { value: s.id }, s.name));
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
