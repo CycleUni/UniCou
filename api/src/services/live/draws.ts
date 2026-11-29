@@ -26,6 +26,7 @@ import type { DrawBody } from '../../schemas/draws';
 import { isLive } from '../activities/activities';
 import { audit, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from './liveClient';
+import { jsonArrayHas } from '../../lib/sql';
 
 const seatOrder = [asc(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`), asc(courseMembers.userId)];
 
@@ -84,10 +85,7 @@ async function d1Respondents(env: Env, activityId: string, runNo: number, option
   const db = createDb(env.UNICOU_DB);
   const r = responses;
   const s = activityGroupSnapshots;
-  const pick =
-    optionId === null
-      ? undefined
-      : sql`EXISTS (SELECT 1 FROM json_each(json_extract(${r.answerJson}, '$.options')) o WHERE o.value = ${optionId})`;
+  const pick = optionId === null ? undefined : jsonArrayHas(r.answerJson, 'options', optionId);
   const results = await db
     .select({ user_id: r.userId })
     .from(r)

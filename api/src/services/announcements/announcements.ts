@@ -13,7 +13,7 @@ import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { inList, notInList, outer } from '../../lib/sql';
+import { inList, jsonIndex, jsonRows, jsonValue, notInList, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { enqueuePush } from '../notify/push';
@@ -215,7 +215,9 @@ async function attachmentStmts(
           // insert().select(sql) lists every column in table order: owner_type, owner_id, file_id, sort.
           db
             .insert(attachments)
-            .select(sql`SELECT 'announcement', ${id}, value, CAST(key AS INTEGER) FROM json_each(${keep}) WHERE ${guard ?? sql`1`}`),
+            .select(
+              sql`SELECT 'announcement', ${id}, ${jsonValue()}, CAST(${jsonIndex()} AS INTEGER) FROM ${jsonRows(keep)} WHERE ${guard ?? sql`1`}`,
+            ),
         ]
       : []),
   ];

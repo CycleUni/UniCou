@@ -24,3 +24,60 @@ export function notInList(column: SQLWrapper, values: readonly (string | number)
 export function outer(column: AnyColumn): SQL {
   return sql`${sql.identifier(getTableName(column.table))}.${sql.identifier(column.name)}`;
 }
+
+// ── JSON (SQLite JSON1) ───────────────────────────────────────────────────────────────────────────────────
+// Every SQLite-specific JSON construct the D1 queries use goes through these helpers, so a move to Postgres
+// (docs/database.md) rewrites this file instead of every query. The DO's own storage (durable-objects/live/
+// store.ts) is not D1 and stays SQLite.
+
+const PATH = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const ALIAS = /^[a-z]$/;
+
+function checkPath(path: string): string {
+  if (!PATH.test(path)) throw new Error(`invalid JSON path segment: ${path}`);
+  return path;
+}
+
+function checkAlias(alias: string): string {
+  if (!ALIAS.test(alias)) throw new Error(`invalid alias: ${alias}`);
+  return alias;
+}
+
+/**
+ * A bound JSON array as a row source: `FROM ${jsonRows(json)}` → `json_each(?) AS j`, one row per element.
+ * Binds ONE parameter however long the list (D1's 100-parameter cap), e.g. for INSERT … SELECT.
+ * Read the rows with jsonCol / jsonValue / jsonIndex using the same alias.
+ */
+export function jsonRows(json: string, alias = 'j'): SQL {
+  return sql`json_each(${json}) AS ${sql.raw(checkAlias(alias))}`;
+}
+
+/** Field of the current jsonRows element: `json_extract(j.value, '$.path')`. */
+export function jsonCol(alias: string, path: string): SQL {
+  return sql.raw(`json_extract(${checkAlias(alias)}.value, '$.${checkPath(path)}')`);
+}
+
+/** The current jsonRows element itself (for an array of scalars). */
+export function jsonValue(alias = 'j'): SQL {
+  return sql.raw(`${checkAlias(alias)}.value`);
+}
+
+/** Zero-based position of the current jsonRows element. */
+export function jsonIndex(alias = 'j'): SQL {
+  return sql.raw(`${checkAlias(alias)}.key`);
+}
+
+/** Field of a JSON text column: `json_extract(col, '$.path')`. */
+export function jsonField(column: SQLWrapper, path: string): SQL {
+  return sql`json_extract(${column}, ${sql.raw(`'$.${checkPath(path)}'`)})`;
+}
+
+/** Whether the JSON array at `column.path` contains `value`. */
+export function jsonArrayHas(column: SQLWrapper, path: string, value: unknown): SQL {
+  return sql`EXISTS (SELECT 1 FROM json_each(${jsonField(column, path)}) o WHERE o.value = ${value})`;
+}
+
+/** Value under a computed key of a bound JSON object: `json_extract(?, '$."' || key || '"')`. */
+export function jsonLookup(json: string, key: SQLWrapper): SQL {
+  return sql`json_extract(${json}, '$."' || ${key} || '"')`;
+}

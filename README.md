@@ -29,6 +29,7 @@ UniCou 的 monorepo：後端 API、Flutter App、管理後台與設計文件放�
 - **命名前綴**：binding 一律 `UNICOU_*`（`env.UNICOU_DB`、`env.UNICOU_R2_FILES`…），資源一律 `unicou-*`（Analytics Engine 資料集 `unicou_*`），與同一個 Cloudflare 帳號裡的 UniBooks 分開。`api/test/security/launch.test.ts` 會檢查。
 - **前端組成**：Flutter（含原生手機 App）加 Astro 管理後台，而不是單一 Angular。
 - **錯誤碼合約**：見下方。
+- **資料庫**：和 UniBooks 一樣只跑 D1，不同時支援 Postgres，但 SQLite 專有寫法集中在 `api/src/lib/sql.ts`（lint 會擋其他地方直接寫），何時與如何轉移到 Hyperdrive + Postgres 見 [`docs/database.md`](docs/database.md)。
 
 ## 開發
 

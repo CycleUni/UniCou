@@ -11,6 +11,7 @@ import type { Store, UnitRow } from '../store';
 import type { FlushRow, Stmt, UnitAdapter } from './adapter';
 import { activityAdapter, type ActivityConfig, type LiveGroup } from './activity';
 import { PeerStore, type PeerReviewRow, type PeerTargetRow } from './peerStore';
+import { jsonCol, jsonField, jsonRows } from '../../../lib/sql';
 
 export type PeerMode = 'inter' | 'intra';
 
@@ -48,8 +49,8 @@ function targetsStmt(db: Database, unit: UnitRow, rows: readonly PeerTargetRow[]
   return db
     .insert(peerTargets)
     .select(
-      sql`SELECT ${unit.unit_id}, ${unit.run_no}, json_extract(j.value, '$.g'), json_extract(j.value, '$.o'), COALESCE(json_extract(j.value, '$.c'), ${end})
-            FROM json_each(${json}) AS j WHERE true`,
+      sql`SELECT ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'g')}, ${jsonCol('j', 'o')}, COALESCE(${jsonCol('j', 'c')}, ${end})
+            FROM ${jsonRows(json)} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [peerTargets.activityId, peerTargets.groupId, peerTargets.openedAt],
@@ -74,10 +75,10 @@ function reviewsStmt(db: Database, unit: UnitRow, rows: readonly PeerReviewRow[]
   return db
     .insert(peerReviews)
     .select(
-      sql`SELECT json_extract(j.value, '$.id'), ${unit.unit_id}, ${unit.run_no}, json_extract(j.value, '$.r'), json_extract(j.value, '$.tg'),
-                 json_extract(j.value, '$.tu'), json_extract(j.value, '$.c'), json_extract(j.value, '$.s'), json_extract(j.value, '$.m'),
-                 json_extract(j.value, '$.at'), json_extract(j.value, '$.rev')
-            FROM json_each(${json}) AS j WHERE true`,
+      sql`SELECT ${jsonCol('j', 'id')}, ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'r')}, ${jsonCol('j', 'tg')},
+                 ${jsonCol('j', 'tu')}, ${jsonCol('j', 'c')}, ${jsonCol('j', 's')}, ${jsonCol('j', 'm')},
+                 ${jsonCol('j', 'at')}, ${jsonCol('j', 'rev')}
+            FROM ${jsonRows(json)} WHERE true`,
     )
     .onConflictDoUpdate({
       target: peerReviews.id,
@@ -311,7 +312,7 @@ export async function loadPeerConfig(d1: D1Database, activityId: string): Promis
       .where(eq(peerCriteria.activityId, activityId))
       .orderBy(asc(peerCriteria.sort), asc(peerCriteria.id)),
     db
-      .select({ mode: sql<string | null>`json_extract(${activities.settingsJson}, '$.peer_mode')` })
+      .select({ mode: sql<string | null>`${jsonField(activities.settingsJson, 'peer_mode')}` })
       .from(activities)
       .where(eq(activities.id, activityId)),
   ]);

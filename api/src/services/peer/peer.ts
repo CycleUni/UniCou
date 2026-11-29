@@ -16,7 +16,7 @@ import { loadPeerConfig, type PeerConfig, type PeerMode } from '../../durable-ob
 import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { inList } from '../../lib/sql';
+import { inList, jsonCol, jsonRows } from '../../lib/sql';
 import type { PeerReviewBody, PeerSettingsInput } from '../../schemas/peer';
 import { liveStub, unwrap } from '../live/liveClient';
 import { computePeerResults, type PeerResults } from './results';
@@ -56,8 +56,8 @@ export function peerCriteriaInsert(db: Database, activityId: string, settings: P
     })),
   );
   return db.insert(peerCriteria).select(
-    sql`SELECT json_extract(value, '$.id'), ${activityId}, json_extract(value, '$.sort'), json_extract(value, '$.name'), json_extract(value, '$.max'),
-                 json_extract(value, '$.d'), json_extract(value, '$.r'), json_extract(value, '$.m') FROM json_each(${rows})${
+    sql`SELECT ${jsonCol('j', 'id')}, ${activityId}, ${jsonCol('j', 'sort')}, ${jsonCol('j', 'name')}, ${jsonCol('j', 'max')},
+                 ${jsonCol('j', 'd')}, ${jsonCol('j', 'r')}, ${jsonCol('j', 'm')} FROM ${jsonRows(rows)}${
                    guard === undefined ? sql`` : sql` WHERE ${guardApplied(db, activityId, guard)}`
                  }`,
   );
@@ -114,8 +114,8 @@ export async function copyPeerCriteria(db: Database, map: readonly { o: string; 
   const pairs = JSON.stringify(results.map((r) => ({ o: r.id, n: uuidv7(), a: newAct.get(r.activity_id) ?? '' })));
   return [
     db.insert(peerCriteria).select(
-      sql`SELECT json_extract(m.value, '$.n'), json_extract(m.value, '$.a'), c.sort, c.name, c.max_score, c.descriptions_json, c.rating_enabled, c.comment_enabled
-              FROM json_each(${pairs}) m JOIN ${peerCriteria} c ON c.id = json_extract(m.value, '$.o')`,
+      sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, c.sort, c.name, c.max_score, c.descriptions_json, c.rating_enabled, c.comment_enabled
+              FROM ${jsonRows(pairs, 'm')} JOIN ${peerCriteria} c ON c.id = ${jsonCol('m', 'o')}`,
     ),
   ];
 }

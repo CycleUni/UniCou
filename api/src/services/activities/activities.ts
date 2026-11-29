@@ -11,7 +11,7 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { inList, outer } from '../../lib/sql';
+import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
@@ -399,7 +399,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
         db
           .insert(itemOptions)
           .select(
-            sql`SELECT json_extract(value, '$.id'), ${itemId}, CAST(key AS INTEGER), json_extract(value, '$.label'), json_extract(value, '$.m'), json_extract(value, '$.ok') FROM json_each(${opts})`,
+            sql`SELECT ${jsonCol('j', 'id')}, ${itemId}, CAST(${jsonIndex()} AS INTEGER), ${jsonCol('j', 'label')}, ${jsonCol('j', 'm')}, ${jsonCol('j', 'ok')} FROM ${jsonRows(opts)}`,
           ),
       );
     }

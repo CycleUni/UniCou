@@ -12,6 +12,7 @@ import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
+import { jsonCol, jsonRows } from '../../lib/sql';
 
 export interface ScheduleInput {
   mode: 'quick' | 'gps';
@@ -227,11 +228,11 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
     // D1's 100-parameter cap. insert().select(sql) lists every column in table order, so the SELECT supplies each one
     // (columns the original left to their DEFAULT get the same default here: record_count 0, rev 0, the rest NULL).
     db.insert(ss).select(
-      sql`SELECT json_extract(value, '$.id'), ${courseId}, NULL, json_extract(value, '$.title'), ${input.mode}, 'scheduled',
+      sql`SELECT ${jsonCol('j', 'id')}, ${courseId}, NULL, ${jsonCol('j', 'title')}, ${input.mode}, 'scheduled',
                  ${input.on_time_min}, ${input.late_min}, ${Number(input.record_late)}, 0, ${center?.lat ?? null}, ${center?.lng ?? null},
-                 ${center?.accuracy_m ?? null}, ${radius}, json_extract(value, '$.at'), NULL, NULL, NULL, NULL, ${t}, NULL, 0, ${id}, 0,
+                 ${center?.accuracy_m ?? null}, ${radius}, ${jsonCol('j', 'at')}, NULL, NULL, NULL, NULL, ${t}, NULL, 0, ${id}, 0,
                  ${actorId}, ${t}, NULL, NULL, ${Number(input.show_on_home)}
-            FROM json_each(${JSON.stringify(sessions)})`,
+            FROM ${jsonRows(JSON.stringify(sessions))}`,
     ),
     auditInsert(db, {
       actorId,

@@ -5,7 +5,7 @@
  */
 import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
 import { activities, activityGroupSnapshots, courses, responses, submissions, type Database } from '../../../db';
-import { inList } from '../../../lib/sql';
+import { inList, jsonCol, jsonRows } from '../../../lib/sql';
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
@@ -113,8 +113,8 @@ export function activityOpenStmts(
           db
             .insert(activityGroupSnapshots)
             .select(
-              sql`SELECT ${f.id}, ${f.runNo}, json_extract(j.value, '$.g'), json_extract(j.value, '$.n'), json_extract(j.value, '$.u')
-                    FROM json_each(${JSON.stringify(snapshot)}) AS j
+              sql`SELECT ${f.id}, ${f.runNo}, ${jsonCol('j', 'g')}, ${jsonCol('j', 'n')}, ${jsonCol('j', 'u')}
+                    FROM ${jsonRows(JSON.stringify(snapshot))}
                    WHERE EXISTS (SELECT 1 FROM ${activities} WHERE ${activities.id} = ${f.id} AND ${activities.runNo} = ${f.runNo}
                                     AND ${activities.status} = 'open' AND ${activities.statusChangedAt} = ${f.t})`,
             )
@@ -185,10 +185,10 @@ function submissionsStmt(db: Database, unit: UnitRow, rows: readonly SubmissionR
   return db
     .insert(submissions)
     .select(
-      sql`SELECT json_extract(j.value, '$.id'), ${unit.unit_id}, ${unit.run_no}, json_extract(j.value, '$.rk'), json_extract(j.value, '$.uid'),
-                 json_extract(j.value, '$.gid'), json_extract(j.value, '$.st'), json_extract(j.value, '$.start'), json_extract(j.value, '$.at'),
-                 NULL, NULL, NULL, json_extract(j.value, '$.seed'), json_extract(j.value, '$.rev')
-            FROM json_each(${json}) AS j WHERE true`,
+      sql`SELECT ${jsonCol('j', 'id')}, ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'rk')}, ${jsonCol('j', 'uid')},
+                 ${jsonCol('j', 'gid')}, ${jsonCol('j', 'st')}, ${jsonCol('j', 'start')}, ${jsonCol('j', 'at')},
+                 NULL, NULL, NULL, ${jsonCol('j', 'seed')}, ${jsonCol('j', 'rev')}
+            FROM ${jsonRows(json)} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [submissions.activityId, submissions.runNo, submissions.respondentKey],
@@ -225,10 +225,10 @@ function responsesStmt(db: Database, unit: UnitRow, rows: readonly AnswerRow[]):
   return db
     .insert(responses)
     .select(
-      sql`SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.sid'), ${unit.unit_id}, json_extract(j.value, '$.item'), ${unit.run_no},
-                 json_extract(j.value, '$.rk'), json_extract(j.value, '$.uid'), json_extract(j.value, '$.gid'), json_extract(j.value, '$.ans'),
-                 json_extract(j.value, '$.ok'), json_extract(j.value, '$.sc'), NULL, NULL, json_extract(j.value, '$.at'), json_extract(j.value, '$.rev'), 0
-            FROM json_each(${json}) AS j WHERE true`,
+      sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'sid')}, ${unit.unit_id}, ${jsonCol('j', 'item')}, ${unit.run_no},
+                 ${jsonCol('j', 'rk')}, ${jsonCol('j', 'uid')}, ${jsonCol('j', 'gid')}, ${jsonCol('j', 'ans')},
+                 ${jsonCol('j', 'ok')}, ${jsonCol('j', 'sc')}, NULL, NULL, ${jsonCol('j', 'at')}, ${jsonCol('j', 'rev')}, 0
+            FROM ${jsonRows(json)} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [responses.itemId, responses.runNo, responses.respondentKey],

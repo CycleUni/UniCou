@@ -10,7 +10,7 @@
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { activities, activityItems, createDb, folders, itemOptions } from '../../db';
-import { inList } from '../../lib/sql';
+import { inList, jsonCol, jsonLookup, jsonRows } from '../../lib/sql';
 import { copyPeerCriteria } from '../peer/peer';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -94,28 +94,28 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   for (const part of chunks(actMap, MAP_CHUNK))
     stmts.push(
       db.insert(activities).select(
-        sql`SELECT json_extract(m.value, '$.n'), ${targetCid}, ${input.folder_id ?? null}, a.kind, a.title,
+        sql`SELECT ${jsonCol('m', 'n')}, ${targetCid}, ${input.folder_id ?? null}, a.kind, a.title,
                    CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
                    0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
                    1, a.settings_json, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL
-              FROM json_each(${JSON.stringify(part)}) m JOIN ${activities} a ON a.id = json_extract(m.value, '$.o')
+              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
              ORDER BY m.key`,
       ),
     );
   for (const part of chunks(itemMap, MAP_CHUNK))
     stmts.push(
       db.insert(activityItems).select(
-        sql`SELECT json_extract(m.value, '$.n'), json_extract(m.value, '$.a'), i.sort, i.type, i.prompt, NULL, i.points, i.correct_text,
+        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, NULL, i.points, i.correct_text,
                    i.require_image, i.max_chars, NULL
-              FROM json_each(${JSON.stringify(part)}) m JOIN ${activityItems} i ON i.id = json_extract(m.value, '$.o')`,
+              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
       ),
     );
   const itemJson = JSON.stringify(Object.fromEntries(newItemOf));
   for (const part of chunks(optMap, MAP_CHUNK))
     stmts.push(
       db.insert(itemOptions).select(
-        sql`SELECT json_extract(m.value, '$.n'), json_extract(${itemJson}, '$."' || o.item_id || '"'), o.sort, o.label, NULL, o.is_correct
-              FROM json_each(${JSON.stringify(part)}) m JOIN ${itemOptions} o ON o.id = json_extract(m.value, '$.o')`,
+        sql`SELECT ${jsonCol('m', 'n')}, ${jsonLookup(itemJson, sql`o.item_id`)}, o.sort, o.label, NULL, o.is_correct
+              FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${itemOptions} o ON o.id = ${jsonCol('m', 'o')}`,
       ),
     );
   stmts.push(...(await copyPeerCriteria(db, actMap))); // M5-B07: peer criteria travel with the activity

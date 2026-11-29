@@ -19,6 +19,7 @@ import { liveStub, unwrap } from '../live/liveClient';
 import { isUniqueViolation } from '../roster/members';
 import { createActivity, isSettling, loadActivity, snapshotGroups, toActivityJson, type ActivityRow } from './activities';
 import { openActivity, usableAnswerFiles } from './live';
+import { jsonField } from '../../lib/sql';
 
 // ── quick question (T-QST-07) ───────────────────────────
 function quickTitle(): string {
@@ -41,15 +42,11 @@ async function findQuick(env: Env, actorId: string, key: string): Promise<QuickI
       course_id: activities.courseId,
       status: activities.status,
       deleted_at: activities.deletedAt,
-      idem_hash: sql<string | null>`json_extract(${activities.settingsJson}, '$.idem_hash')`,
+      idem_hash: sql<string | null>`${jsonField(activities.settingsJson, 'idem_hash')}`,
     })
     .from(activities)
     .where(
-      and(
-        eq(activities.createdBy, actorId),
-        eq(activities.kind, 'quick'),
-        sql`json_extract(${activities.settingsJson}, '$.idem_key') = ${key}`,
-      ),
+      and(eq(activities.createdBy, actorId), eq(activities.kind, 'quick'), sql`${jsonField(activities.settingsJson, 'idem_key')} = ${key}`),
     )
     .limit(1);
   return row ?? null;

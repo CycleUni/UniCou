@@ -12,7 +12,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
-import { inList } from '../../lib/sql';
+import { inList, jsonCol, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from './members';
@@ -213,7 +213,7 @@ function moveMembers(db: Database, cid: string, gid: string, userIds: readonly s
     db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), inList(groupMembers.userId, userIds))),
     // INSERT … SELECT FROM json_each: one bound list instead of one parameter per user (D1 100-parameter cap).
     // insert().select(sql) lists every column in table order (group_id, user_id, course_id).
-    db.insert(groupMembers).select(sql`SELECT ${gid}, value, ${cid} FROM json_each(${ids})`),
+    db.insert(groupMembers).select(sql`SELECT ${gid}, ${jsonValue()}, ${cid} FROM ${jsonRows(ids)}`),
   ];
 }
 
@@ -396,12 +396,12 @@ export async function autoGroups(
     ...disband(db, cid, t),
     // insert().select(sql) lists every column in table order; deleted_at (left to its default before) is NULL.
     db.insert(groups).select(
-      sql`SELECT json_extract(value, '$.id'), ${cid}, json_extract(value, '$.name'), json_extract(value, '$.sort'), ${t}, NULL
-              FROM json_each(${JSON.stringify(newGroups)})`,
+      sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')}, ${jsonCol('j', 'sort')}, ${t}, NULL
+              FROM ${jsonRows(JSON.stringify(newGroups))}`,
     ),
     db
       .insert(groupMembers)
-      .select(sql`SELECT json_extract(value, '$.g'), json_extract(value, '$.u'), ${cid} FROM json_each(${JSON.stringify(members)})`),
+      .select(sql`SELECT ${jsonCol('j', 'g')}, ${jsonCol('j', 'u')}, ${cid} FROM ${jsonRows(JSON.stringify(members))}`),
     auditInsert(db, {
       actorId,
       courseId: cid,
@@ -446,18 +446,18 @@ export function importGroupQueries(
   const guard = sql`(SELECT ${rosterImports.status} FROM ${rosterImports} WHERE ${rosterImports.id} = ${importId}) = 'committed'`;
   return [
     db.insert(groups).select(
-      sql`SELECT json_extract(j.value, '$.id'), ${cid}, json_extract(j.value, '$.name'),
+      sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'name')},
                  (SELECT COALESCE(MAX(sort), 0) FROM ${groups} WHERE course_id = ${cid} AND deleted_at IS NULL) + j.key + 1, ${t}, NULL
-            FROM json_each(${JSON.stringify(names.map((name) => ({ id: uuidv7(), name })))}) j
+            FROM ${jsonRows(JSON.stringify(names.map((name) => ({ id: uuidv7(), name }))))}
            WHERE ${guard}
-             AND NOT EXISTS (SELECT 1 FROM ${groups} g WHERE g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = json_extract(j.value, '$.name'))`,
+             AND NOT EXISTS (SELECT 1 FROM ${groups} g WHERE g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = ${jsonCol('j', 'name')})`,
     ),
     db
       .delete(groupMembers)
       .where(
         and(
           eq(groupMembers.courseId, cid),
-          sql`${groupMembers.userId} IN (SELECT u.id FROM json_each(${assignJson}) j JOIN ${users} u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL)`,
+          sql`${groupMembers.userId} IN (SELECT u.id FROM ${jsonRows(assignJson)} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL)`,
           guard,
         ),
       ),
@@ -465,10 +465,10 @@ export function importGroupQueries(
       .insert(groupMembers)
       .select(
         sql`SELECT g.id, u.id, ${cid}
-            FROM json_each(${assignJson}) j
-            JOIN ${users} u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL
+            FROM ${jsonRows(assignJson)}
+            JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
             JOIN ${courseMembers} cm ON cm.course_id = ${cid} AND cm.user_id = u.id AND cm.status = 'active' AND cm.course_role = 'student'
-            JOIN ${groups} g ON g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = json_extract(j.value, '$.group')
+            JOIN ${groups} g ON g.course_id = ${cid} AND g.deleted_at IS NULL AND g.name = ${jsonCol('j', 'group')}
            WHERE ${guard}`,
       )
       .onConflictDoNothing(),

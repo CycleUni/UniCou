@@ -29,7 +29,7 @@ import { sha256Hex } from '../../lib/crypto';
 import { encodeCursor, type Cursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
-import { inList, outer } from '../../lib/sql';
+import { inList, jsonCol, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { ensureClassSession } from '../attendance/attendance';
 import { downloadUrlFor } from '../files/uploads';
@@ -320,7 +320,7 @@ async function setClosedKey(env: Env, a: Awaited<ReturnType<typeof loadActivity>
     db
       .update(responses)
       .set({
-        isCorrect: sql`(SELECT json_extract(j.value, '$.ok') FROM json_each(${JSON.stringify(marks)}) AS j WHERE json_extract(j.value, '$.id') = ${outer(responses.id)})`,
+        isCorrect: sql`(SELECT ${jsonCol('j', 'ok')} FROM ${jsonRows(JSON.stringify(marks))} WHERE ${jsonCol('j', 'id')} = ${outer(responses.id)})`,
       })
       .where(eq(responses.itemId, key.itemId)),
     bumpStatsRev(db, a.row.course_id),

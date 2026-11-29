@@ -15,7 +15,7 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { runAlone } from '../../lib/jobLock';
 import { POLICY } from '../../lib/policy';
-import { inList } from '../../lib/sql';
+import { inList, jsonCol, jsonIndex, jsonRows, jsonValue } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { findUserByEmail, normaliseEmail } from '../accounts/users';
@@ -350,18 +350,18 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
       db
         .insert(users)
         .select(
-          sql`SELECT json_extract(value, '$.id'), json_extract(value, '$.email'), NULL, NULL, json_extract(value, '$.name'),
-                     json_extract(value, '$.student_no'), 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL,
+          sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
+                     ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL,
                      ${t}, ${t}, NULL
-                FROM json_each(${payload}) WHERE ${committed}`,
+                FROM ${jsonRows(payload)} WHERE ${committed}`,
         )
         .onConflictDoNothing(),
       db
         .insert(courseMembers)
         .select(
           sql`SELECT ${cid}, u.id, 'student', (SELECT COALESCE(MAX(seat_no), 0) FROM ${courseMembers} WHERE course_id = ${cid}) + j.key + 1,
-                     json_extract(j.value, '$.student_no'), 'import', 'active', ${t}, NULL
-                FROM json_each(${payload}) j JOIN ${users} u ON u.email = json_extract(j.value, '$.email') AND u.deleted_at IS NULL
+                     ${jsonCol('j', 'student_no')}, 'import', 'active', ${t}, NULL
+                FROM ${jsonRows(payload)} JOIN ${users} u ON u.email = ${jsonCol('j', 'email')} AND u.deleted_at IS NULL
                WHERE ${committed}`,
         )
         .onConflictDoUpdate({
@@ -400,7 +400,7 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     const affected = await db
       .select({ id: users.id, activated_at: users.activatedAt })
       .from(users)
-      .where(and(isNull(users.deletedAt), sql`${users.email} IN (SELECT json_extract(value, '$.email') FROM json_each(${payload}))`));
+      .where(and(isNull(users.deletedAt), sql`${users.email} IN (SELECT ${jsonCol('j', 'email')} FROM ${jsonRows(payload)})`));
     return {
       created_accounts: results[1]?.meta.changes ?? 0,
       added: results[2]?.meta.changes ?? 0,
@@ -462,7 +462,7 @@ export async function reorderMembers(env: Env, cid: string, actorId: string, inp
     db
       .update(courseMembers)
       .set({
-        seatNo: sql`COALESCE((SELECT j.key + 1 FROM json_each(${orderJson}) j WHERE j.value = ${courseMembers.userId}),
+        seatNo: sql`COALESCE((SELECT ${jsonIndex()} + 1 FROM ${jsonRows(orderJson)} WHERE ${jsonValue()} = ${courseMembers.userId}),
                              json_array_length(${orderJson}) + COALESCE(${courseMembers.seatNo} - ${SHIFT}, 0) + 1)`,
       })
       .where(activeStudents),

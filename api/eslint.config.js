@@ -29,6 +29,21 @@ export default tseslint.config(
       ],
     },
   },
+  // docs/database.md: SQLite-only JSON functions in D1 queries go through src/lib/sql.ts, so a move to Postgres
+  // rewrites one file. The DO's own storage (live/store.ts) is SQLite for good.
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/lib/sql.ts', 'src/durable-objects/live/store.ts'],
+    rules: {
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector: 'TemplateElement[value.raw=/json_(each|extract)\\s*\\(/i]',
+          message: 'Use the JSON helpers in src/lib/sql.ts (jsonRows, jsonCol, jsonField…), see docs/database.md',
+        },
+      ],
+    },
+  },
   {
     files: ['**/*.js', '**/*.mjs'],
     ...tseslint.configs.disableTypeChecked,

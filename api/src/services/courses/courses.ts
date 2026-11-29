@@ -15,6 +15,7 @@ import type { MeetingInput } from '../../schemas/courses';
 import { type EffectivePeriods, type Period, defaultPeriodsSql, parsePeriods, resolvePeriods, schoolPeriodsRev } from '../periods/periods';
 import { deriveMeeting, groupMeetings, meetingCols, meetingOrder, meetingsQuery, type MeetingJson, type MeetingRow } from './meetings';
 import type { CourseRole } from './membership';
+import { jsonCol, jsonRows } from '../../lib/sql';
 
 export const courseNs = (cid: string) => `course:${cid}`;
 export const userCoursesNs = (uid: string) => `user-courses:${uid}`;
@@ -361,9 +362,9 @@ function replaceMeetingsQueries(db: Database, cid: string, rows: ReturnType<type
     // INSERT … SELECT FROM json_each (one parameter for every row, guarded by EXISTS): the SELECT is a whole `sql`
     // (its columns follow the table's column order). db.run(sql) cannot go in a D1 db.batch, insert().select() can.
     db.insert(courseMeetings).select(
-      sql`SELECT json_extract(value, '$.id'), ${cid}, json_extract(value, '$.weekday'), json_extract(value, '$.period_from'),
-                 json_extract(value, '$.period_to'), json_extract(value, '$.location'), json_extract(value, '$.sort'), ${t}
-            FROM json_each(${JSON.stringify(rows)})
+      sql`SELECT ${jsonCol('j', 'id')}, ${cid}, ${jsonCol('j', 'weekday')}, ${jsonCol('j', 'period_from')},
+                 ${jsonCol('j', 'period_to')}, ${jsonCol('j', 'location')}, ${jsonCol('j', 'sort')}, ${t}
+            FROM ${jsonRows(JSON.stringify(rows))}
            WHERE EXISTS (SELECT 1 FROM ${courses} WHERE ${courses.id} = ${cid} AND ${courses.deletedAt} IS NULL)`,
     ),
   ] as const;

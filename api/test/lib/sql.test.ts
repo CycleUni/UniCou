@@ -1,9 +1,9 @@
 import { env } from 'cloudflare:workers';
-import { asc } from 'drizzle-orm';
+import { asc, sql } from 'drizzle-orm';
 import { drizzle } from 'drizzle-orm/d1';
 import { describe, expect, it } from 'vitest';
 import { users } from '../../src/db/schema';
-import { inList, notInList } from '../../src/lib/sql';
+import { inList, jsonArrayHas, jsonCol, jsonField, jsonIndex, jsonLookup, jsonRows, jsonValue, notInList } from '../../src/lib/sql';
 
 const db = drizzle(env.UNICOU_DB);
 const T = 1_790_000_000_000;
@@ -38,5 +38,36 @@ describe('inList / notInList (json_each, SDD §12.3)', () => {
       .from(users)
       .where(inList(users.id, ["x') OR 1=1 --"]));
     expect(got).toEqual([]);
+  });
+});
+
+describe('JSON helpers (docs/database.md: the only place that knows SQLite JSON1)', () => {
+  it('reads a bound JSON array as rows with one parameter', async () => {
+    const json = JSON.stringify([
+      { id: 'a', n: 1 },
+      { id: 'b', n: 2 },
+    ]);
+    const q = sql`SELECT ${jsonCol('j', 'id')} AS id, ${jsonCol('j', 'n')} AS n, ${jsonIndex()} AS i FROM ${jsonRows(json)}`;
+    const rows = await db.all<{ id: string; n: number; i: number }>(q);
+    expect(rows).toEqual([
+      { id: 'a', n: 1, i: 0 },
+      { id: 'b', n: 2, i: 1 },
+    ]);
+  });
+
+  it('scalar arrays, JSON columns, membership and computed keys', async () => {
+    const scalars = await db.all<{ v: string }>(sql`SELECT ${jsonValue('x')} AS v FROM ${jsonRows('["p","q"]', 'x')}`);
+    expect(scalars.map((r) => r.v)).toEqual(['p', 'q']);
+    const doc = sql`${'{"options":["o1","o2"],"k":"v"}'}`;
+    const [row] = await db.all<{ k: string; has1: number; has3: number; look: string }>(
+      sql`SELECT ${jsonField(doc, 'k')} AS k, ${jsonArrayHas(doc, 'options', 'o1')} AS has1, ${jsonArrayHas(doc, 'options', 'o3')} AS has3,
+                 ${jsonLookup('{"x-1":"found"}', sql`'x-1'`)} AS look`,
+    );
+    expect(row).toEqual({ k: 'v', has1: 1, has3: 0, look: 'found' });
+  });
+
+  it('rejects paths and aliases that could inject SQL', () => {
+    expect(() => jsonCol('j', "id') OR 1=1 --")).toThrow(/invalid JSON path/);
+    expect(() => jsonRows('[]', 'j; DROP TABLE users')).toThrow(/invalid alias/);
   });
 });

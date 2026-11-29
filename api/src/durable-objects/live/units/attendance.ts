@@ -4,7 +4,7 @@
  */
 import { and, eq, exists, inArray, isNull, sql } from 'drizzle-orm';
 import { attendanceRecords, attendanceSessions, courses, type Database } from '../../../db';
-import { inList } from '../../../lib/sql';
+import { inList, jsonCol, jsonRows } from '../../../lib/sql';
 import type { CheckinRow, Store, UnitRow } from '../store';
 import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
 
@@ -97,11 +97,11 @@ export function flushChunkStmt(db: Database, attendanceId: string, rows: readonl
   return db
     .insert(attendanceRecords)
     .select(
-      sql`SELECT ${attendanceId}, json_extract(j.value, '$.uid'), json_extract(j.value, '$.st'), json_extract(j.value, '$.lt'), json_extract(j.value, '$.at'),
-                 json_extract(j.value, '$.src'), json_extract(j.value, '$.lat'), json_extract(j.value, '$.lng'), json_extract(j.value, '$.acc'),
-                 json_extract(j.value, '$.dist'), json_extract(j.value, '$.flag'), json_extract(j.value, '$.dev'), json_extract(j.value, '$.by'),
-                 json_extract(j.value, '$.upd'), json_extract(j.value, '$.rev')
-            FROM json_each(${json}) AS j WHERE true`,
+      sql`SELECT ${attendanceId}, ${jsonCol('j', 'uid')}, ${jsonCol('j', 'st')}, ${jsonCol('j', 'lt')}, ${jsonCol('j', 'at')},
+                 ${jsonCol('j', 'src')}, ${jsonCol('j', 'lat')}, ${jsonCol('j', 'lng')}, ${jsonCol('j', 'acc')},
+                 ${jsonCol('j', 'dist')}, ${jsonCol('j', 'flag')}, ${jsonCol('j', 'dev')}, ${jsonCol('j', 'by')},
+                 ${jsonCol('j', 'upd')}, ${jsonCol('j', 'rev')}
+            FROM ${jsonRows(json)} WHERE true`,
     )
     .onConflictDoUpdate({
       target: [attendanceRecords.attendanceId, attendanceRecords.userId],
