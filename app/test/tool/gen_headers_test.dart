@@ -1,0 +1,30 @@
+// tool/gen_headers.dart: third-party sources only for what the build turns on.
+import 'package:flutter_test/flutter_test.dart';
+
+import '../../tool/gen_headers.dart';
+
+void main() {
+  String csp(Map<String, Object?> d) => cspFor(d).join('; ');
+
+  test('a build without Google or analytics ids allows no Google, GA or Clarity host', () {
+    final c = csp(const {'API_BASE': ''});
+    expect(c, isNot(contains('google')));
+    expect(c, isNot(contains('clarity')));
+    expect(c, contains("connect-src 'self'"));
+  });
+
+  test('GOOGLE_CLIENT_ID allows Google Identity Services', () {
+    final c = csp(const {'GOOGLE_CLIENT_ID': 'x.apps.googleusercontent.com'});
+    expect(c, contains('https://accounts.google.com/gsi/client'));
+    expect(c, contains('frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/'));
+    expect(c, isNot(contains('googletagmanager')));
+  });
+
+  test('GA and Clarity ids allow their tags and collectors', () {
+    final c = csp(const {'GA_MEASUREMENT_ID': 'G-ABC', 'CLARITY_PROJECT_ID': 'abc12'});
+    expect(c, contains('https://www.googletagmanager.com'));
+    expect(c, contains('https://*.google-analytics.com'));
+    expect(c, contains('https://www.clarity.ms'));
+    expect(headersFor(const {}), contains('Referrer-Policy: strict-origin-when-cross-origin'));
+  });
+}

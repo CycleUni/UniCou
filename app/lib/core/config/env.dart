@@ -17,6 +17,18 @@ class Env {
 
   static const String turnstileSiteKey = String.fromEnvironment('TURNSTILE_SITE_KEY');
 
+  /// Google sign-in: the OAuth *web* client id (also the audience native ID tokens are issued for). `/config`
+  /// overrides it at run time; empty = no Google button.
+  static const String googleClientId = String.fromEnvironment('GOOGLE_CLIENT_ID');
+
+  /// iOS only: the iOS OAuth client id (google_sign_in needs it; its reversed form is the URL scheme in
+  /// Info.plist). Empty = no Google button on iOS.
+  static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
+
+  /// Web analytics (like UniBooks): Google Analytics 4 measurement id and Microsoft Clarity project id. Empty = off.
+  static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
+  static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
+
   /// Path prefix every API call lives under, in every phase.
   static const String apiPrefix = '/api/v1';
 }

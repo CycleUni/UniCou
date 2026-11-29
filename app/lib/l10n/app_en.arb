@@ -1212,5 +1212,16 @@
   "schoolPickerTitle": "Choose a school",
   "schoolPickerNone": "No school",
   "schoolSearch": "Search schools",
-  "schoolsEmpty": "No schools available yet"
+  "schoolsEmpty": "No schools available yet",
+  "orDivider": "or",
+  "googleSignIn": "Sign in with Google",
+  "googleSignUp": "Sign up with Google",
+  "googleUnavailable": "Google sign-in could not load. Use your email and password instead.",
+  "noPasswordNotice": "This account signs in with Google and has no password yet. To set one, sign out and use \"Forgot password\".",
+  "err_auth_errGoogleNotConfigured": "Google sign-in is unavailable right now. Use your email and password instead",
+  "err_auth_errGoogleTokenInvalid": "Google sign-in could not be verified. Please try again",
+  "err_auth_errGoogleEmailUnverified": "This Google account's email address is not verified",
+  "err_auth_errGoogleAccountMismatch": "The account with this email is linked to a different Google account",
+  "err_auth_errGoogleNoAccount": "No account uses this Google email address",
+  "err_auth_errNoPassword": "This account has no password yet. Use \"Forgot password\" to set one"
 }

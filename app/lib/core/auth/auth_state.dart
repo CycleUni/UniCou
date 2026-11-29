@@ -48,6 +48,8 @@ class SignedIn extends AuthState {
     this.notifyPrefs = const NotifyPrefs(),
     this.periods = PeriodTable.builtin,
     this.school,
+    this.hasPassword = true,
+    this.googleLinked = false,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -62,6 +64,8 @@ class SignedIn extends AuthState {
     notifyPrefs: j['notify_prefs'] is Map ? NotifyPrefs.fromJson(Map<String, dynamic>.from(j['notify_prefs'] as Map)) : const NotifyPrefs(),
     periods: PeriodTable.fromJson(j['periods']),
     school: j['school'] is Map ? SchoolRef.fromJson(Map<String, dynamic>.from(j['school'] as Map)) : null,
+    hasPassword: j['has_password'] as bool? ?? true,
+    googleLinked: j['google_linked'] as bool? ?? false,
   );
 
   final String userId;
@@ -84,6 +88,10 @@ class SignedIn extends AuthState {
   /// The school the user picked (or was assigned), or null.
   final SchoolRef? school;
 
+  /// Sign-in methods: an account created by Google sign-in has no password until "forgot password" sets one.
+  final bool hasPassword;
+  final bool googleLinked;
+
   /// After `PUT|DELETE /me/periods`.
   SignedIn withPeriods(PeriodTable next) => SignedIn(
     userId: userId,
@@ -96,6 +104,8 @@ class SignedIn extends AuthState {
     notifyPrefs: notifyPrefs,
     periods: next,
     school: school,
+    hasPassword: hasPassword,
+    googleLinked: googleLinked,
   );
 
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;

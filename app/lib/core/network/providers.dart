@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../analytics/analytics.dart';
 import '../config/env.dart';
 import 'api_base.dart';
 import 'api_client.dart';
@@ -32,10 +33,13 @@ class SessionEnded extends Notifier<int> {
   void signal() => state++;
 }
 
-final apiClientProvider = Provider<ApiClient>(
-  (ref) => ApiClient(
+final apiClientProvider = Provider<ApiClient>((ref) {
+  final client = ApiClient(
     baseUrl: apiBaseUrl(Env.apiBase, Uri.base),
     store: ref.watch(tokenStoreProvider),
     onSessionEnded: () => ref.read(sessionEndedProvider.notifier).signal(),
-  ),
-);
+  );
+  // Sign-in / sign-up / join / check-in / answer events for web analytics (a no-op without GA or Clarity).
+  client.dio.interceptors.add(AnalyticsInterceptor(ref.read(analyticsProvider)));
+  return client;
+});

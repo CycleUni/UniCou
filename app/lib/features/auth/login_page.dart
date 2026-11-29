@@ -8,6 +8,7 @@ import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/turnstile/turnstile.dart';
 
 /// C-AUTH-01. Success needs no navigation: the router redirects on the new auth state (to `from`).
@@ -50,6 +51,21 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         _token = null;
         _challenge++;
       });
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Google sign-in (UniBooks' design): the ID token from the Google button goes to `POST /auth/google`.
+  Future<void> _google(String credential) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider).googleSignIn(credential: credential);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -106,6 +122,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
         ErrorBanner(error: _error),
         const SizedBox(height: 12),
         SubmitButton(label: l10n.loginAction, busy: _busy, onPressed: _token == null ? null : _submit),
+        GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e)),
         const SizedBox(height: 8),
         TextButton(onPressed: () => context.go(Routes.register), child: Text(l10n.goRegister)),
         TextButton(

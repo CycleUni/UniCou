@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'core/analytics/analytics_tracking.dart';
 import 'core/l10n/locale.dart' as l10n;
 import 'core/l10n/locale_sync.dart';
 import 'core/push/push_service.dart';
@@ -18,6 +19,8 @@ class UniCouApp extends ConsumerWidget {
     ref.watch(localeSyncProvider);
     // C-FBK-01: device token registration and notification deep links.
     ref.watch(pushServiceProvider);
+    // Web analytics (GA4 / Clarity, like UniBooks): page views and the signed-in user.
+    ref.watch(analyticsTrackingProvider);
     return MaterialApp.router(
       routerConfig: ref.watch(routerProvider),
       scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),

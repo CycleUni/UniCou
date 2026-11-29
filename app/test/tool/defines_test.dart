@@ -35,7 +35,27 @@ void main() {
       'ENV': 'production',
       'API_BASE': 'https://unicou.example.workers.dev',
       'TURNSTILE_SITE_KEY': 'prod-key',
+      'GOOGLE_CLIENT_ID': '',
+      'GOOGLE_IOS_CLIENT_ID': '',
+      'GA_MEASUREMENT_ID': '',
+      'CLARITY_PROJECT_ID': '',
     });
+  });
+
+  test('Google sign-in and web analytics ids come from the same vars', () {
+    final out = defines(
+      wranglerVars: {
+        ...wranglerVars,
+        'GOOGLE_CLIENT_ID': 'web.apps.googleusercontent.com',
+        'GA_MEASUREMENT_ID': 'G-ABC123',
+        'CLARITY_PROJECT_ID': 'abc12',
+      },
+      production: true,
+      web: true,
+    );
+    expect(out, containsPair('GOOGLE_CLIENT_ID', 'web.apps.googleusercontent.com'));
+    expect(out, containsPair('GA_MEASUREMENT_ID', 'G-ABC123'));
+    expect(out, containsPair('CLARITY_PROJECT_ID', 'abc12'));
   });
 
   test('local builds overlay .dev.vars', () {

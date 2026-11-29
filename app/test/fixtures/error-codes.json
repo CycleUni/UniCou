@@ -78,12 +78,36 @@
       "status": 400
     },
     {
+      "code": "auth.errGoogleAccountMismatch",
+      "status": 409
+    },
+    {
+      "code": "auth.errGoogleEmailUnverified",
+      "status": 403
+    },
+    {
+      "code": "auth.errGoogleNoAccount",
+      "status": 404
+    },
+    {
+      "code": "auth.errGoogleNotConfigured",
+      "status": 503
+    },
+    {
+      "code": "auth.errGoogleTokenInvalid",
+      "status": 401
+    },
+    {
       "code": "auth.errInvalidCredentials",
       "status": 401
     },
     {
       "code": "auth.errInvalidToken",
       "status": 400
+    },
+    {
+      "code": "auth.errNoPassword",
+      "status": 409
     },
     {
       "code": "auth.errRecentSignInRequired",

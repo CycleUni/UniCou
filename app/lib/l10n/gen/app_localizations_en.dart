@@ -3964,4 +3964,38 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get schoolsEmpty => 'No schools available yet';
+
+  @override
+  String get orDivider => 'or';
+
+  @override
+  String get googleSignIn => 'Sign in with Google';
+
+  @override
+  String get googleSignUp => 'Sign up with Google';
+
+  @override
+  String get googleUnavailable => 'Google sign-in could not load. Use your email and password instead.';
+
+  @override
+  String get noPasswordNotice =>
+      'This account signs in with Google and has no password yet. To set one, sign out and use \"Forgot password\".';
+
+  @override
+  String get err_auth_errGoogleNotConfigured => 'Google sign-in is unavailable right now. Use your email and password instead';
+
+  @override
+  String get err_auth_errGoogleTokenInvalid => 'Google sign-in could not be verified. Please try again';
+
+  @override
+  String get err_auth_errGoogleEmailUnverified => 'This Google account\'s email address is not verified';
+
+  @override
+  String get err_auth_errGoogleAccountMismatch => 'The account with this email is linked to a different Google account';
+
+  @override
+  String get err_auth_errGoogleNoAccount => 'No account uses this Google email address';
+
+  @override
+  String get err_auth_errNoPassword => 'This account has no password yet. Use \"Forgot password\" to set one';
 }

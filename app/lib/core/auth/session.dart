@@ -72,6 +72,10 @@ class SessionService {
   Future<void> login({required String email, required String password, required String turnstileToken}) =>
       _startSession('/auth/login', {'email': email, 'password': password, 'turnstile_token': turnstileToken});
 
+  /// `POST /auth/google`: a Google ID token (GIS on the web, google_sign_in on iOS / Android). Creates the account
+  /// on first use (201) or signs into / links the one with that address.
+  Future<void> googleSignIn({required String credential}) => _startSession('/auth/google', {'credential': credential});
+
   /// `POST /auth/activate` (D-13): set the first password from an activation link, then signed in.
   Future<void> activate({required String token, required String password}) =>
       _startSession('/auth/activate', {'token': token, 'password': password});

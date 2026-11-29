@@ -8,6 +8,7 @@ class AppConfig {
   const AppConfig({
     required this.turnstileSiteKey,
     required this.webAuthMode,
+    this.googleClientId = Env.googleClientId,
     this.minAppVersion,
     this.passwordMinLength = 8,
     this.joinCodeLength = 6,
@@ -33,6 +34,7 @@ class AppConfig {
     return AppConfig(
       turnstileSiteKey: siteKey is String && siteKey.isNotEmpty ? siteKey : Env.turnstileSiteKey,
       webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
+      googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
       minAppVersion: j['min_app_version'] as String?,
       passwordMinLength: policyInt('PASSWORD_MIN_LEN', 8),
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
@@ -56,6 +58,9 @@ class AppConfig {
   static const fallback = AppConfig(turnstileSiteKey: Env.turnstileSiteKey, webAuthMode: 'cookie');
 
   final String turnstileSiteKey;
+
+  /// Google sign-in web client id (`google_client_id` of /config); empty = Google sign-in is off.
+  final String googleClientId;
 
   /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
   final String webAuthMode;

@@ -100,4 +100,42 @@ void main() {
     expect(find.text('人機驗證暫時無法使用，請稍後再試'), findsOneWidget);
     expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '登入')).onPressed, isNull);
   });
+
+  group('Google sign-in', () {
+    const withGoogle = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', googleClientId: 'web.apps.googleusercontent.com');
+
+    testWidgets('no client id: no Google button', (tester) async {
+      await bootApp(tester, FakeApi({}), location: '/login');
+      expect(find.byKey(const ValueKey('google-sign-in')), findsNothing);
+    });
+
+    testWidgets('the Google ID token signs in through POST /auth/google', (tester) async {
+      final api = FakeApi({
+        'POST /auth/google': (o) async {
+          expect(bodyOf(o), containsPair('credential', 'google-id-token'));
+          expect(bodyOf(o), contains('client'));
+          return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()}, 201);
+        },
+        'GET /courses': (o) async => json({'results': <Object>[]}),
+      });
+      final c = await bootApp(tester, api, location: '/me', config: withGoogle);
+      expect(currentPath(c), startsWith('/login'));
+      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/me');
+    });
+
+    testWidgets('a refused Google sign-in shows the translated error', (tester) async {
+      final api = FakeApi({'POST /auth/google': (o) async => FakeResponse.error(409, 'auth.errGoogleAccountMismatch')});
+      await bootApp(tester, api, location: '/login', config: withGoogle);
+      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.pumpAndSettle();
+      expect(find.text('此 Email 的帳號已連結另一個 Google 帳號'), findsOneWidget);
+    });
+
+    testWidgets('register offers "sign up with Google"', (tester) async {
+      await bootApp(tester, FakeApi({}), location: '/register', config: withGoogle);
+      expect(find.text('google-sign-up'), findsOneWidget);
+    });
+  });
 }

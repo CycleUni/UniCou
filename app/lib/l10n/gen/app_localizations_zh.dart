@@ -3946,6 +3946,39 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get schoolsEmpty => '目前沒有可選的學校';
+
+  @override
+  String get orDivider => '或';
+
+  @override
+  String get googleSignIn => '使用 Google 帳號登入';
+
+  @override
+  String get googleSignUp => '使用 Google 帳號註冊';
+
+  @override
+  String get googleUnavailable => '無法載入 Google 登入，請改用 Email 與密碼。';
+
+  @override
+  String get noPasswordNotice => '這個帳號以 Google 登入，尚未設定密碼。需要密碼時，請登出後用「忘記密碼」設定。';
+
+  @override
+  String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 Email 與密碼';
+
+  @override
+  String get err_auth_errGoogleTokenInvalid => 'Google 登入驗證失敗，請再試一次';
+
+  @override
+  String get err_auth_errGoogleEmailUnverified => '這個 Google 帳號的 Email 尚未驗證';
+
+  @override
+  String get err_auth_errGoogleAccountMismatch => '此 Email 的帳號已連結另一個 Google 帳號';
+
+  @override
+  String get err_auth_errGoogleNoAccount => '找不到這個 Google 帳號 Email 對應的帳號';
+
+  @override
+  String get err_auth_errNoPassword => '此帳號尚未設定密碼，請用「忘記密碼」設定';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

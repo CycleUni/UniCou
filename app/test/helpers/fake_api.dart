@@ -21,6 +21,7 @@ import 'package:unicou_app/core/platform/location.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/attendance/attendance_repository.dart' show GeoPoint;
+import 'package:unicou_app/shared/google/google_sign_in_button.dart';
 import 'package:unicou_app/shared/turnstile/turnstile.dart';
 
 import 'fake_adapter.dart';
@@ -90,6 +91,13 @@ class FakeApi {
     }),
     appConfigProvider.overrideWithValue(config),
     turnstileBuilderProvider.overrideWithValue((siteKey, onToken) => FakeTurnstile(onToken: onToken)),
+    googleButtonBuilderProvider.overrideWithValue(
+      (clientId, {required signUp, required onCredential, required onError}) => TextButton(
+        key: const ValueKey('fake-google'),
+        onPressed: () => onCredential('google-id-token'),
+        child: Text(signUp ? 'google-sign-up' : 'google-sign-in'),
+      ),
+    ),
     // Tests run with an en_US device locale; pin the UI to zh_TW unless a test switches it.
     initialLanguageProvider.overrideWithValue(language),
     languageStoreProvider.overrideWithValue(languageStore),

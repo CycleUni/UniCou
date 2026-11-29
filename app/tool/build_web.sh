@@ -42,5 +42,5 @@ else
   cp "build/site$PREFIX/index.html" build/site/index.html
 fi
 
-dart run tool/gen_headers.dart --out build/site/_headers
+dart run tool/gen_headers.dart --out build/site/_headers --defines build/dart-defines.json
 echo "built $MODE mode (base $BASE) for $ENV into build/site"

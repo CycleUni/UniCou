@@ -65,7 +65,14 @@ class AccountPage extends ConsumerWidget {
               const Divider(),
               PersonalPeriodsSection(me: me),
               const Divider(),
-              const _ChangePassword(),
+              if (me.hasPassword)
+                const _ChangePassword()
+              else
+                Padding(
+                  key: const ValueKey('no-password'),
+                  padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
+                  child: Text(AppLocalizations.of(context).noPasswordNotice),
+                ),
               const Divider(),
               ListTile(
                 key: const ValueKey('logout'),

@@ -7327,6 +7327,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'目前沒有可選的學校'**
   String get schoolsEmpty;
+
+  /// No description provided for @orDivider.
+  ///
+  /// In zh, this message translates to:
+  /// **'或'**
+  String get orDivider;
+
+  /// No description provided for @googleSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 Google 帳號登入'**
+  String get googleSignIn;
+
+  /// No description provided for @googleSignUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 Google 帳號註冊'**
+  String get googleSignUp;
+
+  /// No description provided for @googleUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法載入 Google 登入，請改用 Email 與密碼。'**
+  String get googleUnavailable;
+
+  /// No description provided for @noPasswordNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個帳號以 Google 登入，尚未設定密碼。需要密碼時，請登出後用「忘記密碼」設定。'**
+  String get noPasswordNotice;
+
+  /// No description provided for @err_auth_errGoogleNotConfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'Google 登入目前無法使用，請改用 Email 與密碼'**
+  String get err_auth_errGoogleNotConfigured;
+
+  /// No description provided for @err_auth_errGoogleTokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'Google 登入驗證失敗，請再試一次'**
+  String get err_auth_errGoogleTokenInvalid;
+
+  /// No description provided for @err_auth_errGoogleEmailUnverified.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個 Google 帳號的 Email 尚未驗證'**
+  String get err_auth_errGoogleEmailUnverified;
+
+  /// No description provided for @err_auth_errGoogleAccountMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'此 Email 的帳號已連結另一個 Google 帳號'**
+  String get err_auth_errGoogleAccountMismatch;
+
+  /// No description provided for @err_auth_errGoogleNoAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到這個 Google 帳號 Email 對應的帳號'**
+  String get err_auth_errGoogleNoAccount;
+
+  /// No description provided for @err_auth_errNoPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'此帳號尚未設定密碼，請用「忘記密碼」設定'**
+  String get err_auth_errNoPassword;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

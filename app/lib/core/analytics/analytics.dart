@@ -1,0 +1,89 @@
+/// Product analytics, modelled on UniBooks' GoogleAnalyticsService + ClarityService: page views on every route
+/// change, a few named events (sign-in / sign-up / joining a course / checking in / answering), and the signed-in
+/// user's id and role. Web only, and only when the build has GA_MEASUREMENT_ID or CLARITY_PROJECT_ID; native builds
+/// and tests use [NoAnalytics]. Never sends tokens: paths lose their query and fragment (mail links carry
+/// `#token=`), and ids in paths are replaced by `:id`.
+library;
+
+import 'package:dio/dio.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../config/env.dart';
+import 'analytics_stub.dart' if (dart.library.js_interop) 'analytics_web.dart' as platform;
+
+abstract class Analytics {
+  void pageView(String path);
+  void event(String name, [Map<String, Object?> params = const {}]);
+
+  /// null on sign-out.
+  void setUser(String? userId, {String? role});
+}
+
+class NoAnalytics implements Analytics {
+  const NoAnalytics();
+  @override
+  void pageView(String path) {}
+  @override
+  void event(String name, [Map<String, Object?> params = const {}]) {}
+  @override
+  void setUser(String? userId, {String? role}) {}
+}
+
+final analyticsProvider = Provider<Analytics>(
+  (ref) => platform.createAnalytics(gaMeasurementId: Env.gaMeasurementId, clarityProjectId: Env.clarityProjectId),
+);
+
+final _uuid = RegExp(r'^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$');
+final _code = RegExp(r'^[A-Za-z0-9]{6}$');
+
+/// `/courses/0190…/live?x=1#token=abc` → `/courses/:id/live`. Join and public-play codes become `:code`.
+String redactPath(String location) {
+  final path = Uri.tryParse(location)?.path ?? location.split(RegExp('[?#]')).first;
+  final segments = path.split('/');
+  for (var i = 0; i < segments.length; i++) {
+    final s = segments[i];
+    if (_uuid.hasMatch(s)) {
+      segments[i] = ':id';
+    } else if (i > 0 && (segments[i - 1] == 'join' || segments[i - 1] == 'play') && _code.hasMatch(s)) {
+      segments[i] = ':code';
+    }
+  }
+  final out = segments.join('/');
+  return out.isEmpty ? '/' : out;
+}
+
+typedef AnalyticsEvent = ({String name, Map<String, Object?> params});
+
+final _checkIn = RegExp(r'^/attendance/[^/]+/check-in$');
+final _answer = RegExp(r'^/activities/[^/]+/(responses|submission)$');
+final _homework = RegExp(r'^/assignments/[^/]+/submission$');
+
+/// The GA4 event a successful API call stands for (GA's recommended `login` / `sign_up` names), or null.
+AnalyticsEvent? eventFor(String method, String path, int status) {
+  if (method != 'POST' || status < 200 || status >= 300) return null;
+  final p = path.startsWith('/api/v1') ? path.substring('/api/v1'.length) : path;
+  return switch (p) {
+    '/auth/login' => (name: 'login', params: {'method': 'password'}),
+    '/auth/google' => status == 201 ? (name: 'sign_up', params: {'method': 'google'}) : (name: 'login', params: {'method': 'google'}),
+    '/auth/register' => (name: 'sign_up', params: {'method': 'email'}),
+    '/auth/activate' => (name: 'activate_account', params: const {}),
+    '/courses/join' => (name: 'join_course', params: const {}),
+    _ when _checkIn.hasMatch(p) => (name: 'check_in', params: const {}),
+    _ when _answer.hasMatch(p) => (name: 'submit_answer', params: const {}),
+    _ when _homework.hasMatch(p) => (name: 'submit_assignment', params: const {}),
+    _ => null,
+  };
+}
+
+/// Turns successful API calls into analytics events (one place instead of one call per feature).
+class AnalyticsInterceptor extends Interceptor {
+  AnalyticsInterceptor(this._analytics);
+  final Analytics _analytics;
+
+  @override
+  void onResponse(Response<dynamic> response, ResponseInterceptorHandler handler) {
+    final e = eventFor(response.requestOptions.method, response.requestOptions.path, response.statusCode ?? 0);
+    if (e != null) _analytics.event(e.name, e.params);
+    handler.next(response);
+  }
+}

@@ -1,0 +1,70 @@
+import 'package:flutter/foundation.dart';
+import 'package:google_sign_in/google_sign_in.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/config/env.dart';
+import '../../l10n/gen/app_localizations.dart';
+
+Widget platformGoogleButton(
+  String clientId, {
+  required bool signUp,
+  required ValueChanged<String> onCredential,
+  required ValueChanged<Object> onError,
+}) => _NativeGoogleButton(clientId: clientId, signUp: signUp, onCredential: onCredential, onError: onError);
+
+Future<void>? _initialized;
+
+/// google_sign_in 7: `serverClientId` is the *web* client id, so the ID token's audience is the one the API checks
+/// (GOOGLE_CLIENT_ID); iOS also needs its own client id. Android needs an Android OAuth client for the app's
+/// package name and signing certificate in the same Google Cloud project.
+Future<void> _init(String webClientId) => _initialized ??= GoogleSignIn.instance.initialize(
+  clientId: defaultTargetPlatform == TargetPlatform.iOS ? Env.googleIosClientId : null,
+  serverClientId: webClientId,
+);
+
+class _NativeGoogleButton extends StatefulWidget {
+  const _NativeGoogleButton({required this.clientId, required this.signUp, required this.onCredential, required this.onError});
+  final String clientId;
+  final bool signUp;
+  final ValueChanged<String> onCredential;
+  final ValueChanged<Object> onError;
+
+  @override
+  State<_NativeGoogleButton> createState() => _NativeGoogleButtonState();
+}
+
+class _NativeGoogleButtonState extends State<_NativeGoogleButton> {
+  bool _busy = false;
+
+  Future<void> _signIn() async {
+    setState(() => _busy = true);
+    try {
+      await _init(widget.clientId);
+      final account = await GoogleSignIn.instance.authenticate();
+      final token = account.authentication.idToken;
+      if (token == null || token.isEmpty) throw StateError('Google returned no ID token');
+      widget.onCredential(token);
+    } on GoogleSignInException catch (e) {
+      // Closing the account chooser is not an error.
+      if (e.code != GoogleSignInExceptionCode.canceled && e.code != GoogleSignInExceptionCode.interrupted) widget.onError(e);
+    } on Object catch (e) {
+      widget.onError(e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return SizedBox(
+      width: 320,
+      child: OutlinedButton.icon(
+        key: const ValueKey('google-button'),
+        onPressed: _busy ? null : _signIn,
+        icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+        label: Text(widget.signUp ? l10n.googleSignUp : l10n.googleSignIn),
+      ),
+    );
+  }
+}

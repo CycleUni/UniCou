@@ -2,12 +2,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/turnstile/turnstile.dart';
 import 'auth_repository.dart';
 
@@ -64,6 +66,21 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           _challenge++;
         });
       }
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  /// Google sign-up: no mail round trip — the verified Google address creates the account and signs in: the ID token from the Google button goes to `POST /auth/google`.
+  Future<void> _google(String credential) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider).googleSignIn(credential: credential);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -127,6 +144,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
         ErrorBanner(error: _error),
         const SizedBox(height: 12),
         SubmitButton(label: l10n.registerAction, busy: _busy, onPressed: _token == null ? null : _submit),
+        GoogleSignInSection(signUp: true, busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e)),
         TextButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
       ],
     );
