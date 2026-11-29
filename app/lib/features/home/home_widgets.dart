@@ -101,12 +101,13 @@ class HomeAllClear extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     return Padding(
       key: const ValueKey('home-all-clear'),
-      padding: const EdgeInsets.symmetric(vertical: 24),
+      // The page already leaves homeSectionGap under the header, as above the first section title when
+      // there are classes; no extra space on top.
+      padding: const EdgeInsets.only(bottom: 24),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          const RuleDivider(strong: true),
-          const SizedBox(height: 20),
+          // No rule of its own: the header's rule right above already closes the top (two would stack).
           Text(l10n.homeAllClearTitle, style: theme.textTheme.headlineSmall),
           const SizedBox(height: 8),
           ConstrainedBox(

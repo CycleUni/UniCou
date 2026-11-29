@@ -81,14 +81,14 @@ void main() {
     test('summary line from the data', () {
       final l = AppLocalizationsZh();
       HomeSummary s(Map<String, dynamic> j) => HomeSummary.fromJson(j, receivedAt: 0);
-      expect(homeSummaryLine(l, s(homeJson())), '今天沒有課');
+      expect(homeSummaryLine(l, s(homeJson())), '', reason: 'nothing to count: the all-clear card says it');
       expect(homeSummaryLine(l, s(busyHome(mondayMorning))), '1 項進行中 · 今天 4 堂課 · 3 項待辦 · 2 則未讀公告');
       expect(
         homeSummaryLine(l, s(homeJson(live: [live('q1', done: true)], todo: [todo('h1')]))),
-        '今天沒有課 · 1 項待辦',
+        '1 項待辦',
         reason: 'items a student already answered are not counted',
       );
-      expect(homeSummaryLine(l, s(homeJson(live: [live('q1', role: 'owner', done: true)]))), '1 項進行中 · 今天沒有課');
+      expect(homeSummaryLine(l, s(homeJson(live: [live('q1', role: 'owner', done: true)]))), '1 項進行中');
     });
 
     testWidgets('shows the summary under the greeting; the page title is announced', (tester) async {
@@ -107,6 +107,7 @@ void main() {
     expect(currentPath(c), '/home');
     expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
     expect(find.text('一切就緒'), findsOneWidget);
+    expect(find.byKey(const ValueKey('home-summary')), findsNothing, reason: 'the card already says there are no classes');
     expect(find.text('現在進行中'), findsNothing);
     expect(find.byKey(const ValueKey('home-todo')), findsNothing);
     expect(find.byKey(const ValueKey('home-announcements')), findsNothing);
@@ -123,6 +124,8 @@ void main() {
     expect(find.byKey(const ValueKey('home-todo')), findsNothing);
     expect(find.byKey(const ValueKey('home-today-empty')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('home-today-empty')), matching: find.text('今天沒有課')), findsOneWidget);
+    expect(find.textContaining('今天沒有課'), findsOneWidget, reason: 'said once, not again in the header');
+    expect(find.text('1 則未讀公告'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-announcements')), findsOneWidget);
   });
 

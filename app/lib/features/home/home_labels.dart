@@ -61,10 +61,11 @@ String homeGreetingLine(AppLocalizations l, DateTime taipei, String name) {
 String homeDateLine(AppLocalizations l, DateTime taipei) =>
     l.homeDate(taipei.month, taipei.day, l.weekdayFull(weekdayLabel(l, taipei.weekday % 7)));
 
-/// 今天 3 堂課 · 2 項待辦 · 1 則未讀公告 (parts that are zero are left out; no classes says so).
+/// 今天 3 堂課 · 2 項待辦 · 1 則未讀公告 (parts that are zero are left out). Empty when there is nothing to
+/// count: "no classes today" is said once, by the today section or the all-clear card below.
 String homeSummaryLine(AppLocalizations l, HomeSummary s) => [
   if (s.live.any((x) => x.role.isStaff || !x.done)) l.homeSummaryLive(s.live.where((x) => x.role.isStaff || !x.done).length),
-  if (s.today.isEmpty) l.homeTodayEmpty else l.homeSummaryClasses(s.today.length),
+  if (s.today.isNotEmpty) l.homeSummaryClasses(s.today.length),
   if (s.todo.isNotEmpty) l.homeSummaryTodo(s.todo.length),
   if (s.unreadCount > 0) l.homeSummaryUnread(s.unreadCount),
 ].join(' · ');

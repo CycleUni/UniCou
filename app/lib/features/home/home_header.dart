@@ -11,7 +11,7 @@ import 'home_labels.dart';
 import 'home_models.dart';
 
 /// Top of the home page: date small, a big "Today" title, a time-of-day greeting with the user's name and a
-/// one-line summary of the day. Announced as the page title for screen readers.
+/// one-line summary of the day (left out when there is nothing to count). Announced as the page title for screen readers.
 class HomeHeader extends ConsumerWidget {
   const HomeHeader({super.key, required this.summary});
   final HomeSummary summary;
@@ -57,11 +57,12 @@ class HomeHeader extends ConsumerWidget {
             key: const ValueKey('home-greeting'),
             style: theme.textTheme.bodyLarge?.copyWith(color: c.ink),
           ),
-          Text(
-            homeSummaryLine(l10n, summary),
-            key: const ValueKey('home-summary'),
-            style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
-          ),
+          if (homeSummaryLine(l10n, summary) case final line when line.isNotEmpty)
+            Text(
+              line,
+              key: const ValueKey('home-summary'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+            ),
           const SizedBox(height: 14),
           const RuleDivider(strong: true),
         ],
