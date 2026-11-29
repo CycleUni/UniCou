@@ -34,7 +34,7 @@ import Layout from '../layouts/Layout.astro';
 
   <h2 class="section">學期留存</h2>
   <form id="retention-form" class="filters">
-    <label class="f">對象
+    <label class="f"><span data-i18n="對象#留存">對象</span>
       <select name="role">
         <option value="student">學生（作答、簽到、繳交作業）</option>
         <option value="teacher">教師（發起活動或點名）</option>
@@ -56,6 +56,7 @@ import Layout from '../layouts/Layout.astro';
 <script>
   import { api, qs, type AdminSchool } from '../lib/api';
   import { chart, cohortTable } from '../lib/charts';
+  import { numLocale, t, type Msg } from '../lib/i18n';
   import { bootstrap, isPlatform } from '../lib/shell';
   import { $, clear, errText, fmtTime, h, toast } from '../lib/ui';
 
@@ -91,7 +92,7 @@ import Layout from '../layouts/Layout.astro';
     cohorts: { term: Term; size: number; retained: number[]; rates: Rate[] }[];
   }
 
-  const SERIES: [key: string, title: string][] = [
+  const SERIES: [key: string, title: Msg][] = [
     ['new_users', '新帳號'],
     ['new_courses', '新課程'],
     ['activities_run', '開始的課堂活動'],
@@ -99,7 +100,7 @@ import Layout from '../layouts/Layout.astro';
     ['attendance_sessions', '點名'],
     ['check_ins', '簽到'],
   ];
-  const fmt = (n: number) => n.toLocaleString('zh-TW');
+  const fmt = (n: number) => n.toLocaleString(numLocale);
   const pct = (r: Rate | undefined) => (r === null || r === undefined ? '—' : `${(r * 100).toFixed(1)}%`);
   const term = (t: Term) => `${t.roc_year}-${t.semester}`;
   const card = (label: string, value: string, sub = '') =>
@@ -129,19 +130,19 @@ import Layout from '../layouts/Layout.astro';
     const a = await api<ActiveUsers>('GET', `/admin/stats/active-users${qs({ days: Math.min(Math.max(days, 1), 90), school_id })}`);
     note.hidden = a.available;
     if (!a.available) {
-      note.textContent = '尚未設定活躍使用者統計（需要 CF_ACCOUNT_ID 與 CF_ANALYTICS_TOKEN），或暫時無法讀取。';
+      note.textContent = t('尚未設定活躍使用者統計（需要 CF_ACCOUNT_ID 與 CF_ANALYTICS_TOKEN），或暫時無法讀取。');
       return;
     }
     const r = a.by_role ?? {};
     cards.append(
-      card('今日活躍', fmt(a.today_dau ?? 0)),
-      card('近 7 日活躍', fmt(a.active_7d ?? 0)),
-      card('近 30 日活躍', fmt(a.active_30d ?? 0), `學生 ${fmt(r.student ?? 0)}・助教 ${fmt(r.ta ?? 0)}・教師 ${fmt(r.teacher ?? 0)}`),
-      card('黏著度（DAU/MAU）', pct(a.stickiness), '近 30 日平均每日活躍 ÷ 30 日活躍'),
+      card(t('今日活躍'), fmt(a.today_dau ?? 0)),
+      card(t('近 7 日活躍'), fmt(a.active_7d ?? 0)),
+      card(t('近 30 日活躍'), fmt(a.active_30d ?? 0), t('學生 {student}・助教 {ta}・教師 {teacher}', { student: fmt(r.student ?? 0), ta: fmt(r.ta ?? 0), teacher: fmt(r.teacher ?? 0) })),
+      card(t('黏著度（DAU/MAU）'), pct(a.stickiness), t('近 30 日平均每日活躍 ÷ 30 日活躍')),
     );
     charts.append(
-      chart('每日活躍使用者（DAU）', (a.dau_series ?? []).map((p) => ({ label: p.date, value: p.dau })), { unit: ' 人' }),
-      chart('每月活躍使用者（MAU）', (a.mau_series ?? []).map((p) => ({ label: p.month, value: p.mau })), { bars: true, unit: ' 人' }),
+      chart(t('每日活躍使用者（DAU）'), (a.dau_series ?? []).map((p) => ({ label: p.date, value: p.dau })), { unit: t(' 人') }),
+      chart(t('每月活躍使用者（MAU）'), (a.mau_series ?? []).map((p) => ({ label: p.month, value: p.mau })), { bars: true, unit: t(' 人') }),
     );
   }
 
@@ -150,7 +151,7 @@ import Layout from '../layouts/Layout.astro';
     clear(box);
     const s = await api<Series>('GET', `/admin/stats/timeseries${qs(params())}`);
     for (const [key, title] of SERIES) {
-      box.append(chart(title, s.series.map((p) => ({ label: p.date, value: p[key] ?? 0 })), { bars: s.unit === 'hour' || s.series.length <= 31, total: `合計 ${fmt(s.totals[key] ?? 0)}` }));
+      box.append(chart(t(title), s.series.map((p) => ({ label: p.date, value: p[key] ?? 0 })), { bars: s.unit === 'hour' || s.series.length <= 31, total: t('合計 {n}', { n: fmt(s.totals[key] ?? 0) }) }));
     }
   }
 
@@ -159,13 +160,13 @@ import Layout from '../layouts/Layout.astro';
     clear(box);
     const e = await api<Engagement>('GET', `/admin/stats/engagement${qs(params())}`);
     box.append(
-      card('使用中的課程', `${fmt(e.courses.used)} / ${fmt(e.courses.active)}`, `使用率 ${pct(e.courses.usage_rate)}・有活動 ${fmt(e.courses.with_activity)}・有點名 ${fmt(e.courses.with_attendance)}`),
-      card('授課教師', fmt(e.courses.teachers), '期間內發起活動、點名或作業'),
-      card('參與學生', fmt(e.students.participating), `作答 ${fmt(e.students.answering)}・簽到 ${fmt(e.students.checking_in)}・繳交 ${fmt(e.students.submitting)}`),
-      card('作答率', pct(e.answering.response_rate), `${fmt(e.answering.runs)} 次個人作答活動`),
-      card('作答時間中位數', e.answering.median_seconds === null ? '—' : `${e.answering.median_seconds} 秒`, '活動開始到交卷'),
-      card('出席率', pct(e.attendance.present_rate), `遲到 ${pct(e.attendance.late_rate)}・缺席 ${pct(e.attendance.absent_rate)}・共 ${fmt(e.attendance.marked)} 筆`),
-      card('作業準時率', pct(e.assignments.on_time_rate), `繳交 ${fmt(e.assignments.submissions)} 份`),
+      card(t('使用中的課程'), `${fmt(e.courses.used)} / ${fmt(e.courses.active)}`, t('使用率 {rate}・有活動 {activity}・有點名 {attendance}', { rate: pct(e.courses.usage_rate), activity: fmt(e.courses.with_activity), attendance: fmt(e.courses.with_attendance) })),
+      card(t('授課教師'), fmt(e.courses.teachers), t('期間內發起活動、點名或作業')),
+      card(t('參與學生'), fmt(e.students.participating), t('作答 {answering}・簽到 {checking}・繳交 {submitting}', { answering: fmt(e.students.answering), checking: fmt(e.students.checking_in), submitting: fmt(e.students.submitting) })),
+      card(t('作答率'), pct(e.answering.response_rate), t('{n} 次個人作答活動', { n: fmt(e.answering.runs) })),
+      card(t('作答時間中位數'), e.answering.median_seconds === null ? '—' : t('{n} 秒', { n: e.answering.median_seconds }), t('活動開始到交卷')),
+      card(t('出席率'), pct(e.attendance.present_rate), t('遲到 {late}・缺席 {absent}・共 {n} 筆', { late: pct(e.attendance.late_rate), absent: pct(e.attendance.absent_rate), n: fmt(e.attendance.marked) })),
+      card(t('作業準時率'), pct(e.assignments.on_time_rate), t('繳交 {n} 份', { n: fmt(e.assignments.submissions) })),
     );
   }
 
@@ -174,13 +175,13 @@ import Layout from '../layouts/Layout.astro';
     clear(box);
     const f = new FormData($<HTMLFormElement>('#retention-form'));
     const r = await api<Retention>('GET', `/admin/stats/retention${qs({ role: String(f.get('role')), terms: String(f.get('terms')), school_id: params().school_id })}`);
-    const cols = r.terms.map((_, k) => (k === 0 ? '當學期' : `+${k}`));
+    const cols = r.terms.map((_, k) => (k === 0 ? t('當學期') : `+${k}`));
     box.append(cohortTable(cols, r.cohorts.map((c) => ({ label: term(c.term), size: c.size, retained: c.retained, rates: c.rates }))));
   }
 
   const run = (fns: (() => Promise<void>)[]) =>
     Promise.all(fns.map((fn) => fn().catch((e: unknown) => toast(errText(e), 'error')))).then(() => {
-      $('#stamp').textContent = `統計時間：${fmtTime(Date.now())}`;
+      $('#stamp').textContent = t('統計時間：{time}', { time: fmtTime(Date.now()) });
     });
 
   form.addEventListener('change', () => void run([loadActive, loadSeries, loadEngagement, loadRetention]));

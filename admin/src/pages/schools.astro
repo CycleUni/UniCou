@@ -2,7 +2,7 @@
 import Layout from '../layouts/Layout.astro';
 ---
 
-<Layout title="學校">
+<Layout title="學校" titleKey="學校#nav">
   <p class="muted">每間學校有自己的節次表；使用者可在 App 自己選學校，管理員也能在「使用者」頁指派。課程使用開課教師所屬學校的節次表。</p>
   <div id="deny" class="alert bad" hidden>學校管理僅限平台管理員。</div>
   <div id="box" hidden>
@@ -22,6 +22,7 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { api, BASE, type AdminSchool } from '../lib/api';
+  import { t } from '../lib/i18n';
   import { bootstrap, isPlatform } from '../lib/shell';
   import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, promptDialog, toast } from '../lib/ui';
 
@@ -44,16 +45,16 @@ import Layout from '../layouts/Layout.astro';
               {},
               h('td', {}, s.name),
               h('td', {}, String(s.member_count)),
-              h('td', {}, s.has_periods ? badge('自訂', 'success') : badge('沿用平台預設', 'muted')),
+              h('td', {}, s.has_periods ? badge(t('自訂'), 'success') : badge(t('沿用平台預設'), 'muted')),
               h('td', {}, fmtTime(s.created_at)),
               h(
                 'td',
                 { class: 'actions' },
-                h('a', { class: 'btn small', href: `${BASE}/settings/periods/?school=${encodeURIComponent(s.id)}` }, '節次表'),
+                h('a', { class: 'btn small', href: `${BASE}/settings/periods/?school=${encodeURIComponent(s.id)}` }, t('節次表')),
                 ' ',
-                h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, '改名'),
+                h('button', { class: 'btn small', onclick: (e: Event) => void rename(s, e.currentTarget as HTMLButtonElement) }, t('改名')),
                 ' ',
-                h('button', { class: 'btn small danger', onclick: (e: Event) => void remove(s, e.currentTarget as HTMLButtonElement) }, '刪除'),
+                h('button', { class: 'btn small danger', onclick: (e: Event) => void remove(s, e.currentTarget as HTMLButtonElement) }, t('刪除')),
               ),
             ),
           );
@@ -63,20 +64,20 @@ import Layout from '../layouts/Layout.astro';
     }
 
     async function rename(s: AdminSchool, btn: HTMLButtonElement) {
-      const name = await promptDialog('學校名稱', s.name);
+      const name = await promptDialog(t('學校名稱'), s.name);
       if (name === null || name === s.name) return;
       await guarded(btn, async () => {
         await api('PATCH', `/admin/schools/${s.id}`, { name });
-        toast('已儲存');
+        toast(t('已儲存'));
         await load();
       });
     }
 
     async function remove(s: AdminSchool, btn: HTMLButtonElement) {
-      if (!(await confirmDialog(`刪除「${s.name}」？此學校自訂的節次表也會一併刪除，無法復原。`, '刪除'))) return;
+      if (!(await confirmDialog(t('刪除「{name}」？此學校自訂的節次表也會一併刪除，無法復原。', { name: s.name }), t('刪除')))) return;
       await guarded(btn, async () => {
         await api('DELETE', `/admin/schools/${s.id}`);
-        toast('已刪除');
+        toast(t('已刪除'));
         await load();
       });
     }
@@ -89,7 +90,7 @@ import Layout from '../layouts/Layout.astro';
       void guarded(form.querySelector('button'), async () => {
         await api('POST', '/admin/schools', { name });
         form.reset();
-        toast('已新增');
+        toast(t('已新增'));
         await load();
       });
     });

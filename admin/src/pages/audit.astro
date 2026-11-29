@@ -24,6 +24,7 @@ import Layout from '../layouts/Layout.astro';
 <script>
   import { api, qs, type Page } from '../lib/api';
   import { bootstrap, isPlatform } from '../lib/shell';
+  import { t } from '../lib/i18n';
   import { $, clear, fmtTime, h, pager } from '../lib/ui';
 
   interface Entry { id: string; actor_id: string | null; course_id: string | null; action: string; target_type: string | null; target_id: string | null; details: unknown; created_at: number }
@@ -51,7 +52,7 @@ import Layout from '../layouts/Layout.astro';
               h('td', {}, r.action),
               h('td', { title: r.actor_id ?? '' }, short(r.actor_id)),
               h('td', { title: r.target_id ?? '' }, r.target_type ? `${r.target_type}:${short(r.target_id)}` : '—'),
-              h('td', {}, r.details ? h('details', {}, h('summary', {}, '展開'), h('pre', {}, JSON.stringify(r.details, null, 2))) : '—'),
+              h('td', {}, r.details ? h('details', {}, h('summary', {}, t('展開')), h('pre', {}, JSON.stringify(r.details, null, 2))) : '—'),
             ),
           );
       },

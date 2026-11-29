@@ -1,5 +1,7 @@
-/** Backend error code → 中文訊息 (codes: api/error-codes.json). Unknown codes fall back to the code itself. */
-const MESSAGES: Record<string, string> = {
+/** Backend error code → message (codes: api/error-codes.json), Chinese source text translated by t(). Unknown codes fall back to the code itself. */
+import { t, type Msg } from './i18n';
+
+const MESSAGES: Record<string, Msg> = {
   'admin.errForbiddenTarget': '校方帳號不能修改管理員帳號，也不能授予管理員身分。',
   'admin.errSelfModify': '不能修改自己的帳號。',
   'admin.errNoSchool': '你的帳號尚未指派學校，請聯絡平台管理員。',
@@ -44,5 +46,6 @@ const MESSAGES: Record<string, string> = {
 };
 
 export function messageFor(code: string): string {
-  return MESSAGES[code] ?? `發生錯誤（${code}）`;
+  const m = MESSAGES[code];
+  return m ? t(m) : t('發生錯誤（{code}）', { code });
 }

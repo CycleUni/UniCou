@@ -39,6 +39,8 @@
 [hidden] { display: none !important; }
 body { margin: 0; background: var(--paper); color: var(--ink); font: 14px/1.55 var(--sans); font-variant-numeric: tabular-nums; }
 body[data-state='loading'] main { opacity: 0.4; pointer-events: none; }
+/* English UI: hidden until lib/i18n.ts has translated the static markup (see Layout.astro). */
+html[data-lang-pending] body { visibility: hidden; }
 a { color: var(--accent); text-underline-offset: 2px; }
 a:hover { color: var(--accent-ink); }
 h2.section { font-size: 17px; margin: 0 0 16px; }
@@ -221,3 +223,6 @@ table.cohorts td.na { background: var(--paper); }
 #retention { margin-bottom: 16px; }
 @media (prefers-color-scheme: dark) { table.cohorts td.heat { background: color-mix(in srgb, var(--accent) calc(var(--heat, 0) * 40%), var(--card)); } }
 table.cohorts { min-width: 560px; }
+/* language picker under the sign-in form */
+.login-language { display: flex; justify-content: center; margin-top: 24px; }
+.login-language .f { flex-direction: row; align-items: center; gap: 8px; }

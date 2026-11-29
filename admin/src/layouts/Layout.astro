@@ -2,16 +2,18 @@
 import '../styles/global.css';
 interface Props {
   title: string;
+  /** Catalog key for the title when its English differs from the plain Chinese one (e.g. 學校#nav). */
+  titleKey?: string;
   bare?: boolean;
 }
-const { title, bare = false } = Astro.props;
+const { title, titleKey, bare = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const nav = [
   { href: `${base}/`, label: '總覽' },
   { href: `${base}/stats/`, label: '統計' },
   { href: `${base}/users/`, label: '使用者' },
-  { href: `${base}/courses/`, label: '課程' },
-  { href: `${base}/schools/`, label: '學校', platform: true },
+  { href: `${base}/courses/`, label: '課程', key: '課程#nav' },
+  { href: `${base}/schools/`, label: '學校', key: '學校#nav', platform: true },
   { href: `${base}/settings/periods/`, label: '節次表' },
   { href: `${base}/audit/`, label: '稽核', platform: true },
 ];
@@ -28,6 +30,29 @@ const nav = [
     <link rel="icon" type="image/png" href={`${base}/favicon.png`} />
     <link rel="apple-touch-icon" href={`${base}/apple-touch-icon.png`} />
     <title>{title} · UniCou 管理後台</title>
+    <script is:inline>
+      // Same language rule as lib/i18n.ts (shared with the App: localStorage "flutter.uc_language"), run before the
+      // first paint: set <html lang> and hide the page until lib/i18n.ts has translated it, so Chinese never flashes.
+      (function () {
+        var p = null;
+        try { p = JSON.parse(localStorage.getItem('flutter.uc_language') || 'null'); } catch (e) {}
+        var en = p === 'en';
+        if (p !== 'en' && p !== 'zhTw') {
+          var ls = navigator.languages && navigator.languages.length ? navigator.languages : [navigator.language || ''];
+          for (var i = 0; i < ls.length; i++) {
+            var c = String(ls[i]).toLowerCase().split('-')[0];
+            if (c === 'zh') break;
+            if (c === 'en') { en = true; break; }
+          }
+        }
+        var html = document.documentElement;
+        html.lang = en ? 'en' : 'zh-Hant';
+        if (en) {
+          html.dataset.langPending = '';
+          setTimeout(function () { delete html.dataset.langPending; }, 3000);
+        }
+      })();
+    </script>
   </head>
   <body data-state={bare ? 'ready' : 'loading'}>
     {
@@ -40,7 +65,7 @@ const nav = [
           </a>
           <nav aria-label="主選單">
             {nav.map((n) => (
-              <a href={n.href} data-platform-only={n.platform ? '' : undefined} hidden={n.platform}>
+              <a href={n.href} data-platform-only={n.platform ? '' : undefined} hidden={n.platform} data-i18n={n.key}>
                 {n.label}
               </a>
             ))}
@@ -51,7 +76,7 @@ const nav = [
       )
     }
     <main class={bare ? 'bare' : 'page'}>
-      <h1 class="title">{title}</h1>
+      <h1 class="title" data-i18n={titleKey}>{title}</h1>
       <slot />
     </main>
   </body>

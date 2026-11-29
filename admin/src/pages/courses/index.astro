@@ -2,7 +2,7 @@
 import Layout from '../../layouts/Layout.astro';
 ---
 
-<Layout title="課程">
+<Layout title="課程" titleKey="課程#nav">
   <form id="filters" class="filters">
     <label class="f">搜尋<input name="q" type="search" placeholder="課名、教師姓名或 Email" /></label>
     <label class="f">狀態
@@ -27,6 +27,7 @@ import Layout from '../../layouts/Layout.astro';
 <script>
   import { api, BASE, qs, type AdminCourse, type Page } from '../../lib/api';
   import { bootstrap } from '../../lib/shell';
+  import { t } from '../../lib/i18n';
   import { $, badge, clear, fmtTime, h, pager } from '../../lib/ui';
 
   await bootstrap();
@@ -44,7 +45,7 @@ import Layout from '../../layouts/Layout.astro';
           h(
             'tr',
             {},
-            h('td', {}, h('a', { href: `${BASE}/courses/detail/?id=${encodeURIComponent(c.id)}` }, c.title), c.archived ? badge('已封存', 'muted') : null),
+            h('td', {}, h('a', { href: `${BASE}/courses/detail/?id=${encodeURIComponent(c.id)}` }, c.title), c.archived ? badge(t('已封存'), 'muted') : null),
             h('td', {}, c.semester ?? '—'),
             h('td', {}, h('span', {}, c.owner.display_name, h('div', { class: 'muted' }, c.owner.email))),
             h('td', {}, String(c.student_count)),

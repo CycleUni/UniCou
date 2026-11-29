@@ -1,5 +1,6 @@
 /** Tiny DOM helpers. Server data is only ever inserted via textContent — never innerHTML. */
 import { API_BASE, ApiError } from './api';
+import { numLocale, t } from './i18n';
 
 type Child = Node | string | null | undefined | false;
 type Attrs = Record<string, string | boolean | number | ((e: Event) => void) | undefined>;
@@ -37,7 +38,7 @@ export function toast(message: string, kind: 'ok' | 'error' = 'ok'): void {
   setTimeout(() => t.remove(), kind === 'error' ? 6000 : 3000);
 }
 
-export function confirmDialog(message: string, okLabel = '確定'): Promise<boolean> {
+export function confirmDialog(message: string, okLabel = t('確定')): Promise<boolean> {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'dlg' });
     const finish = (v: boolean) => {
@@ -50,7 +51,7 @@ export function confirmDialog(message: string, okLabel = '確定'): Promise<bool
       h(
         'div',
         { class: 'row end' },
-        h('button', { class: 'btn', onclick: () => finish(false) }, '取消'),
+        h('button', { class: 'btn', onclick: () => finish(false) }, t('取消')),
         h('button', { class: 'btn primary', onclick: () => finish(true) }, okLabel),
       ),
     );
@@ -61,7 +62,7 @@ export function confirmDialog(message: string, okLabel = '確定'): Promise<bool
 }
 
 /** Single-line text prompt in a dialog; resolves to the trimmed text, or null when cancelled. */
-export function promptDialog(title: string, value = '', okLabel = '儲存'): Promise<string | null> {
+export function promptDialog(title: string, value = '', okLabel = t('儲存')): Promise<string | null> {
   return new Promise((resolve) => {
     const dlg = h('dialog', { class: 'dlg' });
     const input = h('input', { type: 'text', maxlength: 60, value, required: true }) as HTMLInputElement;
@@ -74,7 +75,7 @@ export function promptDialog(title: string, value = '', okLabel = '儲存'): Pro
       'form',
       { class: 'form', method: 'dialog' },
       h('label', { class: 'f' }, title, input),
-      h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: () => finish(null) }, '取消'), h('button', { class: 'btn primary', type: 'submit' }, okLabel)),
+      h('div', { class: 'row end' }, h('button', { class: 'btn', type: 'button', onclick: () => finish(null) }, t('取消')), h('button', { class: 'btn primary', type: 'submit' }, okLabel)),
     );
     form.addEventListener('submit', (e) => {
       e.preventDefault();
@@ -90,12 +91,13 @@ export function promptDialog(title: string, value = '', okLabel = '儲存'): Pro
 }
 
 export const fmtTime = (ms: number | null | undefined): string =>
-  ms ? new Date(ms).toLocaleString('zh-TW', { hour12: false, dateStyle: 'short', timeStyle: 'short' }) : '—';
+  ms ? new Date(ms).toLocaleString(numLocale, { hour12: false, dateStyle: 'short', timeStyle: 'short' }) : '—';
 
-export const ROLE_LABEL: Record<string, string> = { student: '學生', ta: '助教', teacher: '教師', admin: '管理員', school_admin: '校方' };
+const ROLE_LABEL = { student: '學生', ta: '助教', teacher: '教師', admin: '管理員', school_admin: '校方' } as const;
 
 export function roleLabel(role: string, scope?: string): string {
-  return role === 'admin' ? (scope === 'school' ? '校方' : '平台管理員') : (ROLE_LABEL[role] ?? role);
+  if (role === 'admin') return t(scope === 'school' ? '校方' : '平台管理員');
+  return role in ROLE_LABEL ? t(ROLE_LABEL[role as keyof typeof ROLE_LABEL]) : role;
 }
 
 /** PaperTag variants: normal (ink), brick (needs attention), success, danger, muted (archived / inactive). */
@@ -160,10 +162,10 @@ export function showOffline(err?: unknown): void {
     h(
       'div',
       { class: 'alert bad offline', role: 'alert' },
-      h('strong', {}, down ? '後端服務發生錯誤' : '無法連線到後端服務'),
-      h('p', {}, down ? '伺服器暫時無法處理請求，請稍後再試。' : '請確認網路連線，以及 API 是否正在運行，然後重試。'),
-      h('p', { class: 'muted' }, `API 位置：${API_BASE}`),
-      h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, '重試'),
+      h('strong', {}, t(down ? '後端服務發生錯誤' : '無法連線到後端服務')),
+      h('p', {}, t(down ? '伺服器暫時無法處理請求，請稍後再試。' : '請確認網路連線，以及 API 是否正在運行，然後重試。')),
+      h('p', { class: 'muted' }, t('API 位置：{url}', { url: API_BASE })),
+      h('button', { class: 'btn', type: 'button', onclick: () => location.reload() }, t('重試')),
     ),
   );
 }
@@ -176,7 +178,7 @@ export function showErrorBanner(el: HTMLElement, message: string, err?: unknown)
   const render = (left: number) => {
     clear(el);
     el.append(h('div', {}, message));
-    if (left > 0) el.append(h('div', {}, `請於 ${left} 秒後再試`));
+    if (left > 0) el.append(h('div', {}, t('請於 {n} 秒後再試', { n: left })));
   };
   let left = api?.status === 429 ? api.retryAfter : 0;
   render(left);

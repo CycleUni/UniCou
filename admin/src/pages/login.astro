@@ -23,17 +23,22 @@ import Layout from '../layouts/Layout.astro';
     <div class="or"><span>或</span></div>
     <div id="google-btn" class="google-btn" aria-busy="false"></div>
   </div>
+  <div id="language" class="login-language"></div>
 </Layout>
 
 <script>
   import { api, ApiError, BASE, API_BASE, type Me } from '../lib/api';
+  import { lang, t } from '../lib/i18n';
+  import { languagePicker } from '../lib/shell';
   import { $, showErrorBanner } from '../lib/ui';
+
+  $('#language').append(languagePicker(false));
 
   const params = new URLSearchParams(location.search);
   const msg = $('#msg');
   const show = (t: string, err?: unknown) => showErrorBanner(msg, t, err);
-  if (params.get('denied')) show('此帳號沒有後台權限。');
-  if (params.get('reauth')) show('為了安全，請重新輸入密碼以繼續。');
+  if (params.get('denied')) show(t('此帳號沒有後台權限。'));
+  if (params.get('reauth')) show(t('為了安全，請重新輸入密碼以繼續。'));
 
   declare global {
     interface Window {
@@ -50,7 +55,7 @@ import Layout from '../layouts/Layout.astro';
   async function afterSignIn(user: Me) {
     if (user.role !== 'admin') {
       await api('POST', '/auth/logout').catch(() => undefined);
-      show('此帳號沒有後台權限。');
+      show(t('此帳號沒有後台權限。'));
       return;
     }
     const next = params.get('next');
@@ -80,7 +85,7 @@ import Layout from '../layouts/Layout.astro';
     try {
       await loadScript('https://accounts.google.com/gsi/client');
     } catch {
-      host.textContent = '無法載入 Google 登入，請改用 Email 與密碼。';
+      host.textContent = t('無法載入 Google 登入，請改用 Email 與密碼。');
       host.classList.add('muted');
       return;
     }
@@ -96,14 +101,14 @@ import Layout from '../layouts/Layout.astro';
           const res = await api<{ user: Me }>('POST', '/auth/google', { credential, client: 'web', device_label: 'admin-console', create_account: false });
           await afterSignIn(res.user);
         } catch (err) {
-          show(err instanceof ApiError ? err.message : 'Google 登入失敗。', err);
+          show(err instanceof ApiError ? err.message : t('Google 登入失敗。'), err);
         } finally {
           host.setAttribute('aria-busy', 'false');
         }
       },
     });
     const dark = matchMedia('(prefers-color-scheme: dark)').matches;
-    gid.renderButton(host, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', locale: 'zh-TW', width: Math.min(host.clientWidth || 360, 400) });
+    gid.renderButton(host, { type: 'standard', theme: dark ? 'filled_black' : 'outline', size: 'large', text: 'signin_with', shape: 'rectangular', locale: lang, width: Math.min(host.clientWidth || 360, 400) });
   }
 
   async function loadTurnstile() {
@@ -120,14 +125,14 @@ import Layout from '../layouts/Layout.astro';
   }
   // No answer from the config endpoint = the backend is unreachable; a reachable backend with a blocked widget is the other case.
   loadTurnstile().catch((e: unknown) =>
-    show(e instanceof TypeError ? `無法連線到後端服務（${API_BASE}），請確認網路與 API 是否正在運行，然後重新整理頁面。` : '無法載入人機驗證，請檢查網路或 API 設定。'),
+    show(e instanceof TypeError ? t('無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。', { url: API_BASE }) : t('無法載入人機驗證，請檢查網路或 API 設定。')),
   );
 
   $<HTMLFormElement>('#form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const f = new FormData(e.currentTarget as HTMLFormElement);
     const btn = $<HTMLButtonElement>('#go');
-    if (!token) return show('請先完成人機驗證。');
+    if (!token) return show(t('請先完成人機驗證。'));
     btn.disabled = true;
     msg.hidden = true;
     try {
@@ -140,7 +145,7 @@ import Layout from '../layouts/Layout.astro';
       });
       await afterSignIn(res.user);
     } catch (err) {
-      show(err instanceof ApiError ? err.message : '登入失敗。', err);
+      show(err instanceof ApiError ? err.message : t('登入失敗。'), err);
       token = '';
       window.turnstile?.reset(widget);
     } finally {

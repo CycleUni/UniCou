@@ -3,6 +3,7 @@
  * or a second axis), in the accent ink; text stays in the text colours. Every point has a hit target wider than the
  * mark with a native tooltip, and every chart has a table view (<details>) so nothing depends on seeing the line.
  */
+import { numLocale, t } from './i18n';
 import { h } from './ui';
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -19,7 +20,7 @@ export interface Point {
   value: number;
 }
 
-const fmt = (n: number) => n.toLocaleString('zh-TW');
+const fmt = (n: number) => n.toLocaleString(numLocale);
 
 /** A round axis maximum (1, 2, 5 × 10^k) at or above `max`. */
 function niceMax(max: number): number {
@@ -36,14 +37,14 @@ function tableView(points: Point[], unit: string): HTMLElement {
   return h(
     'details',
     { class: 'chart-table' },
-    h('summary', {}, '表格檢視'),
+    h('summary', {}, t('表格檢視')),
     h(
       'div',
       { class: 'table-wrap' },
       h(
         'table',
         {},
-        h('thead', {}, h('tr', {}, h('th', {}, '時間'), h('th', {}, unit))),
+        h('thead', {}, h('tr', {}, h('th', {}, t('時間')), h('th', {}, unit))),
         h('tbody', {}, ...points.map((p) => h('tr', {}, h('td', {}, p.label), h('td', {}, fmt(p.value))))),
       ),
     ),
@@ -67,7 +68,7 @@ export function chart(title: string, points: Point[], opts: { bars?: boolean; un
   const x = (i: number) => pad.l + step * i + step / 2;
   const y = (v: number) => pad.t + ih - (v / max) * ih;
 
-  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': `${title}，共 ${points.length} 個時間點` });
+  const root = svg('svg', { viewBox: `0 0 ${W} ${H}`, class: 'chart', role: 'img', 'aria-label': t('{title}，共 {n} 個時間點', { title, n: points.length }) });
   // Recessive grid: baseline + mid + top, labels in muted ink.
   for (const g of [0, max / 2, max]) {
     root.append(
@@ -108,7 +109,7 @@ export function chart(title: string, points: Point[], opts: { bars?: boolean; un
   // Hover: a full-height hit column per point with a tooltip.
   points.forEach((p, i) => {
     root.append(
-      svg('rect', { x: pad.l + step * i, y: pad.t, width: step, height: ih, class: 'hit', tabindex: 0 }, svg('title', {}, `${p.label}：${fmt(p.value)}${opts.unit ?? ''}`)),
+      svg('rect', { x: pad.l + step * i, y: pad.t, width: step, height: ih, class: 'hit', tabindex: 0 }, svg('title', {}, t('{label}：{value}{unit}', { label: p.label, value: fmt(p.value), unit: opts.unit ?? '' }))),
     );
   });
 
@@ -130,7 +131,7 @@ export function cohortTable(columns: string[], rows: { label: string; size: numb
     h(
       'table',
       { class: 'cohorts' },
-      h('thead', {}, h('tr', {}, h('th', {}, '首次使用學期'), h('th', {}, '人數'), ...columns.map((c) => h('th', {}, c)))),
+      h('thead', {}, h('tr', {}, h('th', {}, t('首次使用學期')), h('th', {}, t('人數')), ...columns.map((c) => h('th', {}, c)))),
       h(
         'tbody',
         {},
@@ -143,7 +144,7 @@ export function cohortTable(columns: string[], rows: { label: string; size: numb
             ...columns.map((_, k) => {
               const rate = r.rates[k];
               if (rate === undefined) return h('td', { class: 'na' }, '');
-              const cell = h('td', { class: 'heat', title: `${fmt(r.retained[k] ?? 0)} / ${fmt(r.size)} 人` }, pct(rate));
+              const cell = h('td', { class: 'heat', title: t('{retained} / {size} 人', { retained: fmt(r.retained[k] ?? 0), size: fmt(r.size) }) }, pct(rate));
               cell.style.setProperty('--heat', String(rate ?? 0));
               return cell;
             }),

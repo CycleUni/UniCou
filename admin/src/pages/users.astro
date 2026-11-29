@@ -35,6 +35,7 @@ import Layout from '../layouts/Layout.astro';
   import { api, qs, type AdminSchool, type AdminUser, type Page } from '../lib/api';
   import { bootstrap } from '../lib/shell';
   import { canManage, editDialog, userBadges } from '../lib/users';
+  import { t } from '../lib/i18n';
   import { $, clear, fmtTime, h, pager } from '../lib/ui';
 
   const me = await bootstrap();
@@ -60,7 +61,7 @@ import Layout from '../layouts/Layout.astro';
             h('td', {}, u.school?.name ?? '—'),
             h('td', {}, ...userBadges(u)),
             h('td', {}, fmtTime(u.created_at)),
-            h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, schools, () => void list.reload()) }, '編輯') : null),
+            h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, schools, () => void list.reload()) }, t('編輯')) : null),
           ),
         );
     },

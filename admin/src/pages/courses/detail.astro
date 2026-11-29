@@ -15,6 +15,7 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 
 <script>
   import { api, type AdminCourse } from '../../lib/api';
+  import { t } from '../../lib/i18n';
   import { bootstrap } from '../../lib/shell';
   import { $, badge, clear, confirmDialog, fmtTime, guarded, h, toast, errText } from '../../lib/ui';
 
@@ -30,14 +31,14 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
     const info = $('#info');
     clear(info);
     const row = (k: string, ...v: (Node | string)[]) => info.append(h('dt', {}, k), h('dd', {}, ...v));
-    row('狀態', c.archived ? badge('已封存', 'muted') : badge('使用中', 'success'));
-    row('學期', c.semester ?? '—');
-    row('開課教師', `${c.owner.display_name}（${c.owner.email}）`);
-    row('成員', `學生 ${c.student_count}・助教 ${c.ta_count}`);
-    row('內容', `課堂活動 ${c.counts.activities}・點名 ${c.counts.attendance_sessions}・作業 ${c.counts.assignments}`);
-    row('建立時間', fmtTime(c.created_at));
-    if (c.archived_at) row('封存時間', fmtTime(c.archived_at));
-    toggle.textContent = c.archived ? '取消封存' : '封存課程';
+    row(t('狀態'), c.archived ? badge(t('已封存'), 'muted') : badge(t('使用中'), 'success'));
+    row(t('學期'), c.semester ?? '—');
+    row(t('開課教師'), t('{name}（{email}）', { name: c.owner.display_name, email: c.owner.email }));
+    row(t('成員'), t('學生 {student}・助教 {ta}', { student: c.student_count, ta: c.ta_count }));
+    row(t('內容#課程'), t('課堂活動 {activities}・點名 {attendance}・作業 {assignments}', { activities: c.counts.activities, attendance: c.counts.attendance_sessions, assignments: c.counts.assignments }));
+    row(t('建立時間'), fmtTime(c.created_at));
+    if (c.archived_at) row(t('封存時間'), fmtTime(c.archived_at));
+    toggle.textContent = t(c.archived ? '取消封存' : '封存課程');
     $('#box').hidden = false;
   }
   try {
@@ -47,10 +48,10 @@ const base = import.meta.env.BASE_URL.replace(/\/$/, '');
   }
   toggle.addEventListener('click', async () => {
     const next = !course.archived;
-    if (!(await confirmDialog(next ? `封存「${course.title}」？` : `取消封存「${course.title}」？`))) return;
+    if (!(await confirmDialog(t(next ? '封存「{title}」？' : '取消封存「{title}」？', { title: course.title })))) return;
     await guarded(toggle, async () => {
       render(await api<Detail>('PATCH', `/admin/courses/${encodeURIComponent(course.id)}`, { archived: next }));
-      toast(next ? '已封存' : '已取消封存');
+      toast(t(next ? '已封存' : '已取消封存'));
     });
   });
 </script>

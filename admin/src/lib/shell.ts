@@ -1,6 +1,47 @@
 /** Page bootstrap: session guard + role-aware navigation. Every protected page awaits `bootstrap()`. */
 import { api, ApiError, BASE, loginUrl, type Me } from './api';
-import { showOffline } from './ui';
+import { lang, langOf, loadPref, pref, prefFromWire, savePref, t, type LanguagePref } from './i18n';
+import { h, showOffline } from './ui';
+
+/**
+ * C-AUTH-05, as the App's locale_sync.dart: a console that follows the browser language takes the account's language
+ * (and keeps it, like a choice made here); a language chosen here is saved to the account (`PATCH /me` `locale`).
+ * Resolves false when the page reloads into the account's language. Failures are silent.
+ */
+function syncLanguage(me: Me): boolean {
+  if (!me.locale || me.locale === lang) return true;
+  if (pref === 'system') {
+    savePref(prefFromWire(me.locale));
+    // Reload only when the choice was stored, or a blocked storage would reload forever.
+    if (loadPref() !== 'system') {
+      location.reload();
+      return false;
+    }
+    return true;
+  }
+  void api('PATCH', '/me', { locale: lang }).catch(() => undefined);
+  return true;
+}
+
+/** Language picker (跟隨系統 / 繁體中文 / English): stores the choice where the App reads it, saves it to the account when signed in, reloads. */
+export function languagePicker(signedIn: boolean): HTMLLabelElement {
+  const select = h(
+    'select',
+    { name: 'language' },
+    h('option', { value: 'system' }, t('跟隨系統')),
+    h('option', { value: 'zhTw' }, t('繁體中文')),
+    h('option', { value: 'en' }, t('English')),
+  ) as HTMLSelectElement;
+  select.value = pref;
+  select.addEventListener('change', async () => {
+    const next = select.value as LanguagePref;
+    select.disabled = true;
+    savePref(next);
+    if (signedIn) await api('PATCH', '/me', { locale: langOf(next) }).catch(() => undefined);
+    location.reload();
+  });
+  return h('label', { class: 'f' }, t('語言'), select);
+}
 
 export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'platform';
 
@@ -30,6 +71,7 @@ export async function bootstrap(): Promise<Me> {
     location.assign(loginUrl('?denied=1'));
     return new Promise<Me>(() => undefined);
   }
+  if (!syncLanguage(me)) return new Promise<Me>(() => undefined);
   // Top right: just the account name, linking to the account page (which also holds sign-out).
   const who = document.getElementById('who');
   if (who) {

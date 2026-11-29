@@ -3,6 +3,7 @@
  * token ever touches JS. On `auth.errTokenExpired` we rotate once via POST /auth/refresh and retry.
  */
 import { messageFor } from './errors';
+import { t } from './i18n';
 
 export const API_BASE = (import.meta.env.PUBLIC_API_BASE ?? '/api/v1').replace(/\/$/, '');
 export const BASE = import.meta.env.BASE_URL.replace(/\/$/, '');
@@ -13,7 +14,7 @@ function describe(code: string, extra: Record<string, unknown>): string {
   if (code === 'common.errValidation' && fields !== null && typeof fields === 'object') {
     const first = Object.values(fields as Record<string, unknown>).find((v): v is string => typeof v === 'string');
     if (first !== undefined) {
-      const n = typeof extra.course_count === 'number' ? `（${extra.course_count} 門課程）` : '';
+      const n = typeof extra.course_count === 'number' ? t('（{n} 門課程）', { n: extra.course_count }) : '';
       return `${messageFor(first)}${n}`;
     }
   }
@@ -118,6 +119,8 @@ export interface Me {
   role: Role;
   admin_scope: AdminScope;
   school: School | null;
+  /** Account language (mails, App UI); kept in step with the console's language by shell.ts. */
+  locale?: 'zh-TW' | 'en';
   /** Sign-in methods (Google sign-in). */
   has_password?: boolean;
   google_linked?: boolean;

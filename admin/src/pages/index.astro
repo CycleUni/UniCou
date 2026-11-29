@@ -9,6 +9,7 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { api } from '../lib/api';
+  import { numLocale, t } from '../lib/i18n';
   import { bootstrap } from '../lib/shell';
   import { $, fmtTime, h, toast, errText } from '../lib/ui';
 
@@ -19,20 +20,20 @@ import Layout from '../layouts/Layout.astro';
     generated_at: number;
   }
   const card = (label: string, n: number, sub = '') =>
-    h('div', { class: 'card stat' }, h('div', { class: 'n' }, n.toLocaleString('zh-TW')), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
+    h('div', { class: 'card stat' }, h('div', { class: 'n' }, n.toLocaleString(numLocale)), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
 
   await bootstrap();
   try {
     const o = await api<Overview>('GET', '/admin/overview');
     $('#stats').append(
-      card('使用者', o.users.total, `學生 ${o.users.student}・助教 ${o.users.ta}・教師 ${o.users.teacher}・管理 ${o.users.admin + o.users.school_admin}`),
-      card('課程（使用中）', o.courses.active, `已封存 ${o.courses.archived}`),
-      card('近 7 日新帳號', o.last_7d.new_users),
-      card('近 7 日課堂活動', o.last_7d.activities),
-      card('近 7 日點名', o.last_7d.attendance_sessions),
-      card('停權帳號', o.users.banned),
+      card(t('使用者'), o.users.total, t('學生 {student}・助教 {ta}・教師 {teacher}・管理 {admin}', { student: o.users.student, ta: o.users.ta, teacher: o.users.teacher, admin: o.users.admin + o.users.school_admin })),
+      card(t('課程（使用中）'), o.courses.active, t('已封存 {n}', { n: o.courses.archived })),
+      card(t('近 7 日新帳號'), o.last_7d.new_users),
+      card(t('近 7 日課堂活動'), o.last_7d.activities),
+      card(t('近 7 日點名'), o.last_7d.attendance_sessions),
+      card(t('停權帳號'), o.users.banned),
     );
-    $('#stamp').textContent = `統計時間：${fmtTime(o.generated_at)}`;
+    $('#stamp').textContent = t('統計時間：{time}', { time: fmtTime(o.generated_at) });
   } catch (e) {
     toast(errText(e), 'error');
   }
