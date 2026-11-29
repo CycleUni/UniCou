@@ -1,11 +1,14 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/realtime/live_controller.dart' show connectivityChangesProvider;
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
@@ -13,6 +16,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/error_view.dart';
 import 'home_header.dart';
 import 'home_models.dart';
+import 'home_refresh.dart';
 import 'home_repository.dart';
 import 'home_sections.dart';
 import 'home_widgets.dart';
@@ -20,45 +24,51 @@ import 'home_widgets.dart';
 export 'home_sections.dart' show homeLiveRoute;
 
 /// `/home` (SDD §22.10): a greeting, what is open now, today's classes, to-dos and the latest
-/// announcements across every course, from one `GET /me/home`. Refreshed by pull, on app resume and
-/// every 30 s while visible.
+/// announcements across every course, from one `GET /me/home`. Kept fresh by [HomeRefreshScheduler]:
+/// every 30 s only while someone is looking (shown, app in front, online, not idle), and on coming back
+/// only when the data is already older than that. Pull to refresh and an open item running out fetch at
+/// once.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
 
   static const refreshEvery = Duration(seconds: 30);
+
+  /// No input for one to two of these and polling stops until the next one (UniBooks: 10 min idle).
+  static const idleCheck = Duration(minutes: 5);
 
   @override
   ConsumerState<HomePage> createState() => _HomePageState();
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
-  late final AppLifecycleListener _lifecycle;
-  Timer? _timer;
+  late final HomeRefreshScheduler _scheduler;
+  StreamSubscription<List<ConnectivityResult>>? _net;
   bool _visible = false;
-  bool _shown = false;
 
   @override
   void initState() {
     super.initState();
-    _lifecycle = AppLifecycleListener(onResume: _refresh);
+    _scheduler = HomeRefreshScheduler(onDue: _refresh, freshFor: HomePage.refreshEvery, idleCheck: HomePage.idleCheck);
+    // Every fetch, whoever started it (first load, ours, mark-all-read, archiving a course), restarts
+    // the freshness window, so nothing is fetched twice in a row.
+    ref.listenManual(homeProvider, (prev, next) {
+      if (next.isLoading && !(prev?.isLoading ?? false)) _scheduler.fetchStarted();
+    }, fireImmediately: true);
+    _net = ref.read(connectivityChangesProvider).listen((r) => _scheduler.setOnline(!r.contains(ConnectivityResult.none)));
   }
 
   /// Visible = ticking: hidden branches of the top-level shell and pages covered by a course page are
-  /// built with TickerMode off, so no polling happens behind them.
+  /// built with TickerMode off, so nothing is fetched behind them.
   @override
   void didChangeDependencies() {
     super.didChangeDependencies();
     final visible = TickerMode.valuesOf(context).enabled;
     if (visible == _visible) return;
     _visible = visible;
-    _timer?.cancel();
-    _timer = null;
-    if (!visible) return;
-    _timer = Timer.periodic(HomePage.refreshEvery, (_) => _refresh());
-    // Coming back to the tab (or from a course page): show fresh data right away.
-    // (After this frame: providers cannot change while widgets build.)
-    if (_shown) WidgetsBinding.instance.addPostFrameCallback((_) => _refresh());
-    _shown = true;
+    // After this frame: providers cannot change while widgets build.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _scheduler.setVisible(_visible);
+    });
   }
 
   void _refresh() {
@@ -68,8 +78,8 @@ class _HomePageState extends ConsumerState<HomePage> {
 
   @override
   void dispose() {
-    _timer?.cancel();
-    _lifecycle.dispose();
+    _scheduler.dispose();
+    unawaited(_net?.cancel());
     super.dispose();
   }
 

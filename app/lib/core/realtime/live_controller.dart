@@ -57,6 +57,7 @@ class LiveController extends Notifier<LiveState> {
   late LiveSocket _socket;
   Timer? _poll;
   Timer? _background;
+  bool _hidden = false;
   AppLifecycleListener? _lifecycle;
 
   ApiClient get _api => ref.read(apiClientProvider);
@@ -123,11 +124,16 @@ class LiveController extends Notifier<LiveState> {
   }
 
   void _onDegraded() {
-    final degraded = _socket.degraded.value;
-    state = state.copyWith(degraded: degraded);
+    state = state.copyWith(degraded: _socket.degraded.value);
+    _syncPoll();
+  }
+
+  /// Polls only while degraded and shown: a background tab (or app) has nobody to show a snapshot to,
+  /// and catches up with one poll when it comes back.
+  void _syncPoll() {
     _poll?.cancel();
     _poll = null;
-    if (degraded) {
+    if (_socket.degraded.value && !_hidden) {
       unawaited(pollOnce());
       _poll = Timer.periodic(livePollInterval, (_) => pollOnce());
     }
@@ -154,8 +160,16 @@ class LiveController extends Notifier<LiveState> {
       case AppLifecycleState.resumed:
         _background?.cancel();
         _background = null;
+        if (_hidden) {
+          _hidden = false;
+          _syncPoll();
+        }
         _socket.reconnectNow();
       case AppLifecycleState.paused || AppLifecycleState.hidden:
+        if (!_hidden) {
+          _hidden = true;
+          _syncPoll();
+        }
         if (kIsWeb) return; // a background tab keeps its socket
         _background ??= Timer(liveBackgroundGrace, () {
           _background = null;

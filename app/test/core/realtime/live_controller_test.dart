@@ -1,4 +1,5 @@
 import 'package:fake_async/fake_async.dart';
+import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
@@ -58,6 +59,18 @@ void main() {
       final before = polls;
       t.elapse(livePollInterval);
       expect(polls, before + 1);
+
+      // A background tab or app polls nothing; coming back catches up with one poll at once.
+      final binding = TestWidgetsFlutterBinding.instance;
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      final hidden = polls;
+      t.elapse(livePollInterval * 4);
+      expect(polls, hidden);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      t.elapse(const Duration(milliseconds: 50));
+      expect(polls, hidden + 1);
 
       sub.close();
       c.dispose();

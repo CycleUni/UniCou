@@ -1,5 +1,7 @@
 import 'dart:async';
 
+import 'package:connectivity_plus/connectivity_plus.dart';
+import 'package:flutter/gestures.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -516,23 +518,98 @@ void main() {
     expect(calls(), 3);
   });
 
-  testWidgets('refreshes when the app comes back to the foreground; pull to refresh', (tester) async {
+  testWidgets('a background app or tab fetches nothing; on return only if the data is due', (tester) async {
     final api = await homeApi(homeJson);
     await bootApp(tester, api);
     int calls() => api.calls('GET', '/me/home').length;
+    void background() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
+    }
+
+    void foreground() {
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+    }
+
+    expect(calls(), 1);
+    // Away briefly: the data is still fresh, so coming back (or a window refocus) costs nothing.
+    background();
+    await tester.pump(const Duration(seconds: 5));
+    foreground();
+    await tester.pumpAndSettle();
+    expect(calls(), 1);
+
+    // Away for a long time: no polling meanwhile, one fetch on return.
+    background();
+    await tester.pump(HomePage.refreshEvery * 4);
+    await tester.pumpAndSettle();
+    expect(calls(), 1);
+    foreground();
+    await tester.pumpAndSettle();
+    expect(calls(), 2);
+
+    // A blurred but shown window (inactive) keeps polling.
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.paused);
-    await tester.pump();
-    final before = calls();
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
-    tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+    await tester.pump(HomePage.refreshEvery);
+    await tester.pumpAndSettle();
+    expect(calls(), 3);
     tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
     await tester.pumpAndSettle();
-    expect(calls(), before + 1);
+    expect(calls(), 3);
+  });
 
+  testWidgets('a quick tab switch on fresh data does not fetch', (tester) async {
+    final api = await homeApi(homeJson);
+    await bootApp(tester, api);
+    int calls() => api.calls('GET', '/me/home').length;
+    await tester.tap(find.text('課表'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('首頁'));
+    await tester.pumpAndSettle();
+    expect(calls(), 1);
+  });
+
+  testWidgets('idle: no input for a while stops polling; the next input catches up', (tester) async {
+    final api = await homeApi(homeJson);
+    await bootApp(tester, api);
+    int calls() => api.calls('GET', '/me/home').length;
+    await tester.pump(HomePage.idleCheck * 2);
+    await tester.pumpAndSettle();
+    final idle = calls();
+    await tester.pump(HomePage.refreshEvery * 10);
+    await tester.pumpAndSettle();
+    expect(calls(), idle, reason: 'nobody touched the page: no more polling');
+
+    final gesture = await tester.createGesture(kind: PointerDeviceKind.mouse);
+    await gesture.addPointer(location: const Offset(10, 10));
+    await gesture.moveTo(const Offset(20, 20));
+    await tester.pumpAndSettle();
+    expect(calls(), idle + 1);
+    await gesture.removePointer();
+  });
+
+  testWidgets('offline: no polling; back online fetches if due', (tester) async {
+    final api = await homeApi(homeJson);
+    await bootApp(tester, api);
+    int calls() => api.calls('GET', '/me/home').length;
+    api.connectivity.add([ConnectivityResult.none]);
+    await tester.pump(HomePage.refreshEvery * 3);
+    await tester.pumpAndSettle();
+    expect(calls(), 1);
+    api.connectivity.add([ConnectivityResult.wifi]);
+    await tester.pumpAndSettle();
+    expect(calls(), 2);
+  });
+
+  testWidgets('pull to refresh always fetches', (tester) async {
+    final api = await homeApi(homeJson);
+    await bootApp(tester, api);
+    int calls() => api.calls('GET', '/me/home').length;
     await tester.fling(find.byKey(const ValueKey('home-greeting')), const Offset(0, 400), 1000);
     await tester.pumpAndSettle();
-    expect(calls(), before + 2);
+    expect(calls(), 2);
   });
 }
