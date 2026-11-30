@@ -41,6 +41,14 @@ class _WebTurnstileState extends State<_WebTurnstile> {
   JSAny? _widgetId;
   bool _failed = false;
 
+  /// UniBooks' design: `interaction-only` shows nothing while Cloudflare can verify the visitor by
+  /// itself, so the box takes no room until the check needs them (a checkbox or puzzle).
+  bool _interactive = false;
+
+  void _setInteractive(bool v) {
+    if (mounted && _interactive != v) setState(() => _interactive = v);
+  }
+
   Future<void> _render(web.HTMLElement el) async {
     try {
       await _ensureScript();
@@ -56,6 +64,9 @@ class _WebTurnstileState extends State<_WebTurnstile> {
     if (!mounted || !el.isConnected) return;
     final opts = JSObject()
       ..['sitekey'] = widget.siteKey.toJS
+      ..['appearance'] = 'interaction-only'.toJS
+      ..['before-interactive-callback'] = (() => _setInteractive(true)).toJS
+      ..['after-interactive-callback'] = (() => _setInteractive(false)).toJS
       ..['callback'] = ((JSString t) => widget.onToken(t.toDart)).toJS
       ..['expired-callback'] = (() => widget.onToken(null)).toJS
       ..['error-callback'] = (() => widget.onToken(null)).toJS;
@@ -74,15 +85,18 @@ class _WebTurnstileState extends State<_WebTurnstile> {
   @override
   Widget build(BuildContext context) {
     if (_failed) return const Icon(Icons.error_outline);
-    return SizedBox(
-      width: 300,
-      height: 65,
-      child: HtmlElementView.fromTagName(
-        tagName: 'div',
-        onElementCreated: (el) {
-          // Render once the element is in the DOM.
-          scheduleMicrotask(() => _render(el as web.HTMLElement));
-        },
+    // Kept in the tree at zero height (not removed) so the invisible check keeps running.
+    return ClipRect(
+      child: SizedBox(
+        width: 300,
+        height: _interactive ? 65 : 0,
+        child: HtmlElementView.fromTagName(
+          tagName: 'div',
+          onElementCreated: (el) {
+            // Render once the element is in the DOM.
+            scheduleMicrotask(() => _render(el as web.HTMLElement));
+          },
+        ),
       ),
     );
   }

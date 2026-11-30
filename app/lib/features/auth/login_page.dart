@@ -19,11 +19,9 @@ class LoginPage extends ConsumerStatefulWidget {
   ConsumerState<LoginPage> createState() => _LoginPageState();
 }
 
-class _LoginPageState extends ConsumerState<LoginPage> {
+class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginPage> {
   final _email = TextEditingController();
   final _password = TextEditingController();
-  String? _token;
-  int _challenge = 0;
   bool _busy = false;
   Object? _error;
 
@@ -35,7 +33,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
   }
 
   Future<void> _submit() async {
-    final token = _token;
+    final token = takeChallengeToken(_submit, (e) => setState(() => _error = e));
     if (token == null) return;
     setState(() {
       _busy = true;
@@ -48,8 +46,7 @@ class _LoginPageState extends ConsumerState<LoginPage> {
       // Turnstile tokens are single-use: every failed attempt needs a fresh challenge.
       setState(() {
         _error = e;
-        _token = null;
-        _challenge++;
+        spendChallenge();
       });
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -117,11 +114,11 @@ class _LoginPageState extends ConsumerState<LoginPage> {
           ),
         ),
         const SizedBox(height: 16),
-        TurnstileField(key: ValueKey('turnstile-$_challenge'), onToken: (t) => setState(() => _token = t)),
+        turnstileField(),
         const SizedBox(height: 12),
         ErrorBanner(error: _error),
         const SizedBox(height: 12),
-        SubmitButton(label: l10n.loginAction, busy: _busy, onPressed: _token == null ? null : _submit),
+        SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e)),
         const SizedBox(height: 8),
         TextButton(onPressed: () => context.go(Routes.register), child: Text(l10n.goRegister)),

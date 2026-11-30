@@ -116,10 +116,8 @@ class _ResendActivation extends ConsumerStatefulWidget {
   ConsumerState<_ResendActivation> createState() => _ResendActivationState();
 }
 
-class _ResendActivationState extends ConsumerState<_ResendActivation> {
+class _ResendActivationState extends ConsumerState<_ResendActivation> with TurnstileGate<_ResendActivation> {
   final _email = TextEditingController();
-  String? _token;
-  int _challenge = 0;
   bool _busy = false;
   bool _sent = false;
   Object? _error;
@@ -131,7 +129,7 @@ class _ResendActivationState extends ConsumerState<_ResendActivation> {
   }
 
   Future<void> _submit() async {
-    final token = _token;
+    final token = takeChallengeToken(_submit, (e) => setState(() => _error = e));
     if (token == null) return;
     setState(() {
       _busy = true;
@@ -144,8 +142,7 @@ class _ResendActivationState extends ConsumerState<_ResendActivation> {
       if (mounted) {
         setState(() {
           _error = e;
-          _token = null;
-          _challenge++;
+          spendChallenge();
         });
       }
     } finally {
@@ -174,11 +171,15 @@ class _ResendActivationState extends ConsumerState<_ResendActivation> {
             decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
           ),
           const SizedBox(height: 16),
-          TurnstileField(key: ValueKey('turnstile-$_challenge'), onToken: (t) => setState(() => _token = t)),
+          turnstileField(),
           const SizedBox(height: 12),
           ErrorBanner(error: _error),
           const SizedBox(height: 12),
-          SubmitButton(label: l10n.resendActivationAction, busy: _busy, onPressed: _token == null ? null : _submit),
+          SubmitButton(
+            label: l10n.resendActivationAction,
+            busy: _busy || awaitingChallenge,
+            onPressed: challengeAvailable ? _submit : null,
+          ),
         ],
         TextButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
       ],

@@ -121,10 +121,8 @@ class _ForgotPassword extends ConsumerStatefulWidget {
   ConsumerState<_ForgotPassword> createState() => _ForgotPasswordState();
 }
 
-class _ForgotPasswordState extends ConsumerState<_ForgotPassword> {
+class _ForgotPasswordState extends ConsumerState<_ForgotPassword> with TurnstileGate<_ForgotPassword> {
   final _email = TextEditingController();
-  String? _token;
-  int _challenge = 0;
   bool _busy = false;
   bool _sent = false;
   Object? _error;
@@ -136,7 +134,7 @@ class _ForgotPasswordState extends ConsumerState<_ForgotPassword> {
   }
 
   Future<void> _submit() async {
-    final token = _token;
+    final token = takeChallengeToken(_submit, (e) => setState(() => _error = e));
     if (token == null) return;
     setState(() {
       _busy = true;
@@ -150,8 +148,7 @@ class _ForgotPasswordState extends ConsumerState<_ForgotPassword> {
         // Turnstile tokens are single-use: a failed attempt needs a fresh challenge.
         setState(() {
           _error = e;
-          _token = null;
-          _challenge++;
+          spendChallenge();
         });
       }
     } finally {
@@ -183,11 +180,11 @@ class _ForgotPasswordState extends ConsumerState<_ForgotPassword> {
             decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
           ),
           const SizedBox(height: 16),
-          TurnstileField(key: ValueKey('turnstile-$_challenge'), onToken: (t) => setState(() => _token = t)),
+          turnstileField(),
           const SizedBox(height: 12),
           ErrorBanner(error: _error),
           const SizedBox(height: 12),
-          SubmitButton(label: l10n.forgotPasswordAction, busy: _busy, onPressed: _token == null ? null : _submit),
+          SubmitButton(label: l10n.forgotPasswordAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         ],
         TextButton(key: const ValueKey('forgot-go-login'), onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
       ],

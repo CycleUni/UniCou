@@ -81,7 +81,9 @@ nav a[aria-current='page'] { color: var(--accent); font-weight: 700; border-bott
 @media (prefers-color-scheme: dark) { .mark-body { fill: var(--ink); } .mark-spine { fill: #e08a5f; } }
 .login-note { text-align: center; margin: 0 0 20px; }
 .login-form { display: grid; gap: 12px; }
-.login-form #ts { display: flex; justify-content: center; min-height: 0; margin-top: 4px; }
+/* Turnstile (interaction-only, as in UniBooks): zero height — and no grid gap — until the check needs the visitor. */
+.login-form .challenge-box { display: flex; justify-content: center; height: 0; overflow: hidden; margin-top: -12px; }
+.login-form .challenge-box.interactive { height: auto; min-height: 65px; overflow: visible; margin-top: 4px; }
 .btn.block { width: 100%; }
 .title { font-size: 25px; margin: 0 0 20px; }
 .title::after { content: ''; display: block; width: 22px; height: 2px; background: var(--accent); margin-top: 6px; }

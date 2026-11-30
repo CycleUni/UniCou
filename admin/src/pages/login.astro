@@ -16,7 +16,7 @@ import Layout from '../layouts/Layout.astro';
   <form id="form" class="login-form" novalidate>
     <label class="f">Email<input name="email" type="email" autocomplete="username" required /></label>
     <label class="f">密碼<input name="password" type="password" autocomplete="current-password" required /></label>
-    <div id="ts"></div>
+    <div id="ts" class="challenge-box"></div>
     <button class="btn primary block" type="submit" id="go">登入</button>
   </form>
   <div id="google-box" class="google-box" hidden>
@@ -42,7 +42,7 @@ import Layout from '../layouts/Layout.astro';
 
   declare global {
     interface Window {
-      turnstile?: { render(el: HTMLElement, o: { sitekey: string; callback: (t: string) => void; 'expired-callback': () => void }): string; reset(id?: string): void };
+      turnstile?: { render(el: HTMLElement, o: Record<string, unknown>): string; reset(id?: string): void };
     }
   }
   interface GoogleId {
@@ -51,6 +51,20 @@ import Layout from '../layouts/Layout.astro';
   }
   let token = '';
   let widget: string | undefined;
+  const form = $<HTMLFormElement>('#form');
+  const btn = $<HTMLButtonElement>('#go');
+  /**
+   * UniBooks' design: the button works before the (usually invisible) check has a token; a sign-in without
+   * one waits here and goes out by itself when the token comes.
+   */
+  let awaiting = false;
+  /** The widget's script or config could not load: no token will ever come. */
+  let unavailable = false;
+  function setAwaiting(on: boolean) {
+    awaiting = on;
+    btn.disabled = on;
+    btn.textContent = on ? t('人機驗證中…') : t('登入');
+  }
 
   // Whoever was signed in before (another account, this tab) is not who the next page should show.
   forgetAll();
@@ -126,18 +140,48 @@ import Layout from '../layouts/Layout.astro';
       s.onerror = () => fail(new Error('turnstile'));
       document.head.append(s);
     });
-    widget = window.turnstile?.render($('#ts'), { sitekey: cfg.turnstile_site_key, callback: (t) => (token = t), 'expired-callback': () => (token = '') });
+    // UniBooks' design: `interaction-only` shows nothing while Cloudflare can verify the visitor by itself;
+    // the box stays at zero height until the check needs them (a checkbox or puzzle).
+    const box = $('#ts');
+    widget = window.turnstile?.render(box, {
+      sitekey: cfg.turnstile_site_key,
+      appearance: 'interaction-only',
+      callback: (tok: string) => {
+        token = tok;
+        // Only a sign-in the visitor asked for goes out, once: the widget can hand out a new token by itself.
+        if (awaiting) {
+          setAwaiting(false);
+          form.requestSubmit();
+        }
+      },
+      'expired-callback': () => (token = ''),
+      'error-callback': () => {
+        // Turnstile retries by itself; a visitor who submitted must not be left on "checking" for good.
+        token = '';
+        if (awaiting) {
+          setAwaiting(false);
+          show(t('人機驗證失敗，請再試一次。'));
+        }
+      },
+      'before-interactive-callback': () => box.classList.add('interactive'),
+      'after-interactive-callback': () => box.classList.remove('interactive'),
+    });
   }
   // No answer from the config endpoint = the backend is unreachable; a reachable backend with a blocked widget is the other case.
-  loadTurnstile().catch((e: unknown) =>
-    show(e instanceof TypeError ? t('無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。', { url: API_BASE }) : t('無法載入人機驗證，請檢查網路或 API 設定。')),
-  );
+  loadTurnstile().catch((e: unknown) => {
+    unavailable = true;
+    setAwaiting(false);
+    show(e instanceof TypeError ? t('無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。', { url: API_BASE }) : t('無法載入人機驗證，請檢查網路或 API 設定。'));
+  });
 
-  $<HTMLFormElement>('#form').addEventListener('submit', async (e) => {
+  form.addEventListener('submit', async (e) => {
     e.preventDefault();
-    const f = new FormData(e.currentTarget as HTMLFormElement);
-    const btn = $<HTMLButtonElement>('#go');
-    if (!token) return show(t('請先完成人機驗證。'));
+    const f = new FormData(form);
+    if (!token) {
+      if (unavailable) return show(t('無法載入人機驗證，請檢查網路或 API 設定。'));
+      msg.hidden = true;
+      return setAwaiting(true);
+    }
     btn.disabled = true;
     msg.hidden = true;
     try {

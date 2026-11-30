@@ -21,13 +21,11 @@ class RegisterPage extends ConsumerStatefulWidget {
   ConsumerState<RegisterPage> createState() => _RegisterPageState();
 }
 
-class _RegisterPageState extends ConsumerState<RegisterPage> {
+class _RegisterPageState extends ConsumerState<RegisterPage> with TurnstileGate<RegisterPage> {
   final _name = TextEditingController();
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _teacher = false;
-  String? _token;
-  int _challenge = 0;
   bool _busy = false;
   bool _done = false;
   Object? _error;
@@ -41,7 +39,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
   }
 
   Future<void> _submit() async {
-    final token = _token;
+    final token = takeChallengeToken(_submit, (e) => setState(() => _error = e));
     if (token == null) return;
     setState(() {
       _busy = true;
@@ -62,8 +60,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
       if (mounted) {
         setState(() {
           _error = e;
-          _token = null;
-          _challenge++;
+          spendChallenge();
         });
       }
     } finally {
@@ -139,11 +136,11 @@ class _RegisterPageState extends ConsumerState<RegisterPage> {
           subtitle: Text(l10n.registerAsTeacherHint),
         ),
         const SizedBox(height: 8),
-        TurnstileField(key: ValueKey('turnstile-$_challenge'), onToken: (t) => setState(() => _token = t)),
+        turnstileField(),
         const SizedBox(height: 12),
         ErrorBanner(error: _error),
         const SizedBox(height: 12),
-        SubmitButton(label: l10n.registerAction, busy: _busy, onPressed: _token == null ? null : _submit),
+        SubmitButton(label: l10n.registerAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         GoogleSignInSection(signUp: true, busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e)),
         TextButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
       ],

@@ -17,10 +17,21 @@ class _NativeTurnstile extends StatefulWidget {
 }
 
 class _NativeTurnstileState extends State<_NativeTurnstile> {
+  /// UniBooks' design: `interaction-only` shows nothing while Cloudflare can verify the visitor by
+  /// itself, so the view takes (almost) no room until the check needs them.
+  bool _interactive = false;
+
   late final WebViewController _controller = WebViewController()
     ..setJavaScriptMode(JavaScriptMode.unrestricted)
     ..setBackgroundColor(const Color(0x00000000))
     ..addJavaScriptChannel('UniCou', onMessageReceived: (m) => widget.onToken(m.message.isEmpty ? null : m.message))
+    ..addJavaScriptChannel(
+      'UniCouView',
+      onMessageReceived: (m) {
+        final v = m.message == 'show';
+        if (mounted && _interactive != v) setState(() => _interactive = v);
+      },
+    )
     ..loadHtmlString(_page(widget.siteKey), baseUrl: Env.apiBase);
 
   // siteKey is validated by TurnstileField ([A-Za-z0-9_-]), so it is safe to interpolate.
@@ -29,10 +40,17 @@ class _NativeTurnstileState extends State<_NativeTurnstile> {
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
 <script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script></head>
 <body style="margin:0;display:flex;justify-content:center">
-<div class="cf-turnstile" data-sitekey="$siteKey" data-callback="ok" data-expired-callback="no" data-error-callback="no"></div>
-<script>function ok(t){UniCou.postMessage(t)}function no(){UniCou.postMessage('')}</script>
+<div class="cf-turnstile" data-sitekey="$siteKey" data-appearance="interaction-only" data-callback="ok" data-expired-callback="no" data-error-callback="no" data-before-interactive-callback="show" data-after-interactive-callback="hide"></div>
+<script>function ok(t){UniCou.postMessage(t)}function no(){UniCou.postMessage('')}function show(){UniCouView.postMessage('show')}function hide(){UniCouView.postMessage('hide')}</script>
 </body></html>''';
 
   @override
-  Widget build(BuildContext context) => SizedBox(width: 320, height: 80, child: WebViewWidget(controller: _controller));
+  // 1 px, not 0, while hidden: a zero-size WebView may be paused by the platform and never finish the check.
+  Widget build(BuildContext context) => ClipRect(
+    child: SizedBox(
+      width: 320,
+      height: _interactive ? 80 : 1,
+      child: WebViewWidget(controller: _controller),
+    ),
+  );
 }

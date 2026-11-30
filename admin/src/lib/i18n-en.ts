@@ -85,7 +85,8 @@ export const EN = {
   '無法連線到後端服務（{url}），請確認網路與 API 是否正在運行，然後重新整理頁面。':
     'Cannot reach the backend service ({url}). Check your network and that the API is running, then reload the page.',
   '無法載入人機驗證，請檢查網路或 API 設定。': 'The human check could not load. Check your network or API settings.',
-  '請先完成人機驗證。': 'Complete the human check first.',
+  '人機驗證中…': 'Checking you are human…',
+  '人機驗證失敗，請再試一次。': 'The human check failed. Please try again.',
   '登入失敗。': 'Sign-in failed.',
 
   // account

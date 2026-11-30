@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/shared/turnstile/turnstile.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -87,6 +88,55 @@ void main() {
     c.read(sessionNoticeProvider.notifier).show(SessionNotice.ended);
     await tester.pumpAndSettle();
     expect(find.text('已在其他裝置登出或工作階段失效，請重新登入'), findsOneWidget);
+  });
+
+  group('the challenge has no token yet (UniBooks: submit waits for it)', () {
+    late List<ValueChanged<String?>> challenges;
+    TurnstileBuilder byHand() {
+      challenges = [];
+      return (siteKey, onToken) {
+        challenges.add(onToken);
+        return const SizedBox(width: 300, height: 0);
+      };
+    }
+
+    testWidgets('the button works; the attempt goes out once the token comes', (tester) async {
+      final api = FakeApi({
+        'POST /auth/login': (o) async {
+          expect(bodyOf(o), containsPair('turnstile_token', 'late-token'));
+          return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()});
+        },
+        'GET /courses': (o) async => json({'results': <Object>[]}),
+      });
+      await bootApp(tester, api, location: '/login', turnstile: byHand());
+      await fillLogin(tester);
+      final button = find.byType(FilledButton).first;
+      expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+      await tester.tap(button);
+      await tester.pump();
+      expect(api.calls('POST', '/auth/login'), isEmpty);
+      expect(find.byType(CircularProgressIndicator), findsWidgets);
+      challenges.last('late-token');
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/auth/login'), hasLength(1));
+    });
+
+    testWidgets('a check that fails while waiting says so and sends nothing', (tester) async {
+      final api = FakeApi({});
+      await bootApp(tester, api, location: '/login', turnstile: byHand());
+      await fillLogin(tester);
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pump();
+      challenges.last(null);
+      await tester.pumpAndSettle();
+      expect(find.text('機器人驗證失敗，請再試一次'), findsOneWidget);
+      expect(api.calls('POST', '/auth/login'), isEmpty);
+      // Trying again starts a fresh challenge.
+      expect(find.byKey(const ValueKey('turnstile-0')), findsOneWidget);
+      await tester.tap(find.byType(FilledButton).first);
+      await tester.pump();
+      expect(find.byKey(const ValueKey('turnstile-1')), findsOneWidget);
+    });
   });
 
   testWidgets('without a Turnstile site key the form fails closed', (tester) async {

@@ -83,14 +83,15 @@ class FakeApi {
       if (r.method == method && r.path == path) r,
   ];
 
-  List<Override> overrides({AppConfig config = testConfig}) => [
+  /// [turnstile] replaces the challenge that answers at once (e.g. one the test answers by hand).
+  List<Override> overrides({AppConfig config = testConfig, TurnstileBuilder? turnstile}) => [
     tokenStoreProvider.overrideWithValue(store),
     apiClientProvider.overrideWith((ref) {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
       return client;
     }),
     appConfigProvider.overrideWithValue(config),
-    turnstileBuilderProvider.overrideWithValue((siteKey, onToken) => FakeTurnstile(onToken: onToken)),
+    turnstileBuilderProvider.overrideWithValue(turnstile ?? (siteKey, onToken) => FakeTurnstile(onToken: onToken)),
     googleButtonBuilderProvider.overrideWithValue(
       (clientId, {required signUp, required onCredential, required onError}) => TextButton(
         key: const ValueKey('fake-google'),
@@ -147,6 +148,7 @@ Future<ProviderContainer> bootApp(
   Size size = const Size(390, 844),
   List<Override> extra = const [],
   AppConfig config = testConfig,
+  TurnstileBuilder? turnstile,
   bool settle = true,
 }) async {
   tester.view.physicalSize = size * tester.view.devicePixelRatio;
@@ -154,7 +156,7 @@ Future<ProviderContainer> bootApp(
   await tester.pumpWidget(
     ProviderScope(
       overrides: [
-        ...api.overrides(config: config),
+        ...api.overrides(config: config, turnstile: turnstile),
         ...extra,
       ],
       child: const UniCouApp(),
