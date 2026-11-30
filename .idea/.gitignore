@@ -10,3 +10,5 @@
 # Datasource local storage ignored files
 /dataSources/
 /dataSources.local.xml
+# Device Manager UI state
+/deviceManager.xml
