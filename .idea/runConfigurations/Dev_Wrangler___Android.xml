@@ -1,0 +1,7 @@
+<component name="ProjectRunConfigurationManager">
+  <configuration default="false" name="Dev (Wrangler + Android)" type="CompoundRunConfigurationType" factoryName="Compound Run Configuration">
+    <toRun name="Wrangler API" type="js.build_tools.npm" />
+    <toRun name="Flutter (Android Emulator)" type="ShConfigurationType" />
+    <method v="2" />
+  </configuration>
+</component>
