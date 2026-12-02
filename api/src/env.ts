@@ -62,6 +62,8 @@ export interface Env {
   APPLE_CLIENT_IDS?: string;
   /** '1' = e-mail/password self-registration open (local and test only); production signs up through Google / Apple. */
   SIGNUP_ENABLED?: string;
+  /** '1' = every admin must register a passkey and pass it per session to use the admin API (SDD §22.16). */
+  ADMIN_PASSKEY_REQUIRED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
 

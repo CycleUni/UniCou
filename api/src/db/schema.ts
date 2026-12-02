@@ -276,6 +276,43 @@ export const userIdentities = sqliteTable(
   (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
 );
 
+/** Passkeys (migration 0009, SDD §22.16): WebAuthn credentials used as a second factor. */
+export const userPasskeys = sqliteTable(
+  'user_passkeys',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    publicKey: text('public_key').notNull(),
+    counter: integer('counter').notNull().default(0),
+    transports: text('transports'),
+    name: text('name').notNull(),
+    createdAt: integer('created_at').notNull(),
+    lastUsedAt: integer('last_used_at'),
+  },
+  (t) => [index('ix_passkeys_user').on(t.userId)],
+);
+
+export const webauthnChallenges = sqliteTable('webauthn_challenges', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id),
+  kind: text('kind', { enum: ['register', 'verify'] }).notNull(),
+  challenge: text('challenge').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+});
+
+/** Which sign-in session (refresh family) passed the passkey step, and when. */
+export const sessionSecondFactors = sqliteTable('session_second_factors', {
+  familyId: text('family_id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id),
+  verifiedAt: integer('verified_at').notNull(),
+});
+
 /** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */
 export const schools = sqliteTable(
   'schools',

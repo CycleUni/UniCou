@@ -52,6 +52,8 @@
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
     // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.
     "GOOGLE_CLIENT_ID": "",
+    // SDD §22.16: "1" = every admin must register a passkey and pass it once per sign-in (turn on after admins enrol).
+    "ADMIN_PASSKEY_REQUIRED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
     "GOOGLE_IOS_CLIENT_ID": "",
     // Web analytics for the Flutter Web App, like UniBooks (the Worker does not read these; app/tool/defines.dart

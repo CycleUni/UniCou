@@ -2522,3 +2522,13 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
 - **密碼規則**（承襲 UniBooks）：常見密碼、全數字、與 Email／姓名過於相似皆拒絕（`auth.validation.passwordTooCommon|passwordNumeric|passwordTooSimilar`）。啟用與重設連結先讀取、通過檢查後才在同一個 batch 中作廢，密碼被拒或寫入失敗時連結仍可使用。
+
+### 22.16 管理員第二道驗證（Passkey）
+
+承襲 UniBooks 的 passkey（`@simplewebauthn/server` 與 `/browser`），用作管理後台的第二道驗證，綁定在「這次登入的工作階段」（refresh family）上，不改 token 格式。
+
+- 表（migration 0009）：`user_passkeys`（credential id、公鑰、counter、transports、名稱）；`webauthn_challenges`（單次使用，5 分鐘，讀取即刪除）；`session_second_factors`（family 通過的時間）。
+- `GET /me/passkeys`、`POST /me/passkeys/register/options|verify`（需最近登入，最多 10 把）、`DELETE /me/passkeys/{id}`（`ADMIN_PASSKEY_REQUIRED=1` 時管理員不能刪最後一把，`auth.errPasskeyLast`）。
+- `POST /me/second-factor/options|verify`：以自己的 passkey 回答挑戰，該工作階段 `SECOND_FACTOR_TTL`（12 小時）內視為通過。
+- `/admin/*` 掛 `requireSecondFactor()`：有 passkey 的管理員須在本工作階段通過（否則 403 `auth.errSecondFactorRequired`，後台會跳出 passkey 驗證並自動重試）；`ADMIN_PASSKEY_REQUIRED=1` 時，沒有 passkey 的管理員一律先註冊（403 `auth.errSecondFactorEnrolRequired`，後台導向帳號頁）。正式環境預設 `0`，管理員都註冊後再改為 `1`。
+- Relying party 取頁面來源（允許的 Origin 標頭，否則請求本身的 origin）。

@@ -150,8 +150,32 @@
       "status": 409
     },
     {
+      "code": "auth.errPasskeyChallenge",
+      "status": 400
+    },
+    {
+      "code": "auth.errPasskeyInvalid",
+      "status": 401
+    },
+    {
+      "code": "auth.errPasskeyLast",
+      "status": 409
+    },
+    {
+      "code": "auth.errPasskeyLimit",
+      "status": 409
+    },
+    {
       "code": "auth.errRecentSignInRequired",
       "status": 401
+    },
+    {
+      "code": "auth.errSecondFactorEnrolRequired",
+      "status": 403
+    },
+    {
+      "code": "auth.errSecondFactorRequired",
+      "status": 403
     },
     {
       "code": "auth.errSessionExpired",

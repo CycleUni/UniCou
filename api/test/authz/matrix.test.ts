@@ -134,6 +134,13 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me/friends', expect: authed },
   // Sign-in methods and merging (SDD §22.15): invalid bodies here; behaviour in test/routes/identities.test.ts.
   { method: 'GET', path: '/api/v1/me/identities', expect: authed },
+  // Passkeys (SDD §22.16): behaviour in test/routes/passkeys.test.ts.
+  { method: 'GET', path: '/api/v1/me/passkeys', expect: authed },
+  { method: 'POST', path: '/api/v1/me/passkeys/register/options', expect: authed },
+  { method: 'POST', path: '/api/v1/me/passkeys/register/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
+  { method: 'DELETE', path: '/api/v1/me/passkeys/:id', expect: authed },
+  { method: 'POST', path: '/api/v1/me/second-factor/options', expect: { ...all(403), anon: 401 } },
+  { method: 'POST', path: '/api/v1/me/second-factor/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
   // DELETE /me really deletes the persona: covered by test/routes/deleteAccount.test.ts instead.
   { method: 'DELETE', path: '/api/v1/me', expect: 'pub' },
   { method: 'POST', path: '/api/v1/me/identities/google', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
@@ -617,6 +624,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace('/api/v1', '')
     .replace(':cid', f.ids.cid)
     .replace(':provider', 'apple')
+    .replace(':id', 'no-such-passkey')
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)
     .replace(':eid', f.ids.eid)

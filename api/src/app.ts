@@ -28,6 +28,7 @@ import { attendanceRoutes, attendanceScheduleRoutes, courseAttendanceRoutes } fr
 import { liveRoutes, userLiveRoutes } from './routes/live';
 import { friendRoutes } from './routes/friends';
 import { identityRoutes } from './routes/identities';
+import { passkeyRoutes } from './routes/passkeys';
 import { authRoutes } from './routes/auth';
 import { courseRoutes, folderRoutes } from './routes/courses';
 import { publicRoutes } from './routes/public';
@@ -59,6 +60,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/me/live', userLiveRoutes);
   api.route('/me/friends', friendRoutes);
   api.route('/me', identityRoutes);
+  api.route('/me', passkeyRoutes);
   api.route('/courses', courseRoutes);
   api.route('/public', publicRoutes);
   api.route('/courses', memberRoutes);

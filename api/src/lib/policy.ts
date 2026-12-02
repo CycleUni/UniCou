@@ -94,6 +94,10 @@ export const POLICY = {
   /** Friends plus pending requests of one user (SDD §22.13). */
   FRIENDS_MAX: 200,
   FRIEND_CODE_LENGTH: 8,
+  /** A passed passkey step lasts this long per sign-in session (SDD §22.16). */
+  SECOND_FACTOR_TTL: 12 * HOUR,
+  WEBAUTHN_CHALLENGE_TTL: 5 * MINUTE,
+  PASSKEYS_MAX: 10,
   /** Class-period tables (school / course / personal, SDD §22.10): periods per table, label length in characters. */
   PERIODS_MAX: 20,
   PERIOD_LABEL_MAX: 8,
