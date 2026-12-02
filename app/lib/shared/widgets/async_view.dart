@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/ui.dart';
 import 'empty_view.dart';
 import 'error_view.dart';
 import 'fill_scrollable.dart';
@@ -37,7 +38,7 @@ class AsyncView<T> extends StatelessWidget {
       error: (e, _) => FillScrollable(
         child: ErrorView(error: e, onRetry: onRetry, describe: describeError),
       ),
-      loading: () => loading ?? const Center(child: CircularProgressIndicator()),
+      loading: () => loading ?? const ULoading(),
     );
   }
 }

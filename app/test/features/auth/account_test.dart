@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -31,7 +32,7 @@ void main() {
       expect(currentPath(c), '/me/security');
       expect(find.byKey(const ValueKey('current-password')), findsOneWidget);
       expect(find.byKey(const ValueKey('logout-all')), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(UBackButton));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/me');
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
@@ -41,15 +42,15 @@ void main() {
       final c = await bootApp(tester, await signedInApi({}), location: '/me', size: const Size(1280, 900));
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
       expect(find.byKey(const ValueKey('account-detail-profile')), findsOneWidget);
-      expect(tester.widget<ListTile>(find.byKey(const ValueKey('account-profile'))).selected, isTrue);
+      expect(tester.widget<URow>(find.byKey(const ValueKey('account-profile'))).selected, isTrue);
 
       await tester.tap(find.byKey(const ValueKey('account-notifications')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/me/notifications');
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
       expect(find.byKey(const ValueKey('account-detail-notifications')), findsOneWidget);
-      expect(tester.widget<ListTile>(find.byKey(const ValueKey('account-notifications'))).selected, isTrue);
-      expect(find.byType(BackButton), findsNothing);
+      expect(tester.widget<URow>(find.byKey(const ValueKey('account-notifications'))).selected, isTrue);
+      expect(find.byType(UBackButton), findsNothing);
     });
 
     testWidgets('an unknown section goes to the menu', (tester) async {
@@ -69,8 +70,8 @@ void main() {
     await scrollTo(tester, find.byKey(const ValueKey('current-password')));
     await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
     await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
-    await scrollTo(tester, find.widgetWithText(FilledButton, '變更密碼'));
-    await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
+    await scrollTo(tester, find.widgetWithText(UButton, '變更密碼'));
+    await tester.tap(find.widgetWithText(UButton, '變更密碼'));
     await tester.pumpAndSettle();
     expect(find.text('密碼已變更'), findsOneWidget);
     expect(api.store.accessToken, 'at2');
@@ -86,8 +87,8 @@ void main() {
     await scrollTo(tester, find.byKey(const ValueKey('current-password')));
     await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
     await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
-    await scrollTo(tester, find.widgetWithText(FilledButton, '變更密碼'));
-    await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
+    await scrollTo(tester, find.widgetWithText(UButton, '變更密碼'));
+    await tester.tap(find.widgetWithText(UButton, '變更密碼'));
     await tester.pumpAndSettle();
     expect(find.text('為了安全，請重新登入後再操作'), findsOneWidget);
     await scrollTo(tester, find.text('重新登入'));

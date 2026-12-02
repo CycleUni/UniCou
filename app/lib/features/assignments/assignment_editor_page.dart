@@ -5,6 +5,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/uploads/upload_repository.dart';
@@ -39,17 +41,14 @@ class AssignmentEditorPage extends ConsumerWidget {
       if (list.hasError && !list.hasValue) {
         body = EmptyView(icon: Icons.error_outline, message: ErrorCodeMapper.describe(context, list.error!));
       } else if (!list.hasValue) {
-        body = const Center(child: CircularProgressIndicator());
+        body = const ULoading();
       } else if (current == null) {
         body = EmptyView(key: const ValueKey('hw-missing'), icon: Icons.assignment_late_outlined, message: l10n.hwMissing);
       } else {
         body = AssignmentEditor(courseId: courseId, assignment: current);
       }
     }
-    return Scaffold(
-      appBar: AppBar(title: Text(id == null ? l10n.hwNew : l10n.hwEdit)),
-      body: body,
-    );
+    return UPage(title: Text(id == null ? l10n.hwNew : l10n.hwEdit), body: body);
   }
 }
 
@@ -119,14 +118,14 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   }
 
   Future<void> _pickDue() async {
-    final date = await showDatePicker(
+    final date = await showUDatePicker(
       context: context,
       initialDate: _due,
       firstDate: DateTime.now().subtract(const Duration(days: 365)),
       lastDate: DateTime.now().add(const Duration(days: 365 * 2)),
     );
     if (date == null || !mounted) return;
-    final time = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_due));
+    final time = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_due));
     if (!mounted) return;
     final t = time ?? TimeOfDay.fromDateTime(_due);
     setState(() => _due = DateTime(date.year, date.month, date.day, t.hour, t.minute));
@@ -188,43 +187,39 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
+              UTextField(
                 key: const ValueKey('hw-title'),
                 controller: _title,
                 enabled: !_busy,
                 maxLength: 200,
-                decoration: InputDecoration(
-                  labelText: l10n.hwTitle,
-                  border: const OutlineInputBorder(),
-                  errorText: ErrorCodeMapper.fieldError(l10n, _error, 'title'),
-                ),
+                boxed: true,
+                label: l10n.hwTitle,
+                error: ErrorCodeMapper.fieldError(l10n, _error, 'title'),
               ),
               const SizedBox(height: 8),
-              TextField(
+              UTextField(
                 key: const ValueKey('hw-body'),
                 controller: _body,
                 enabled: !_busy,
                 minLines: 3,
                 maxLines: 10,
                 maxLength: 10000,
-                decoration: InputDecoration(
-                  labelText: l10n.hwBody,
-                  border: const OutlineInputBorder(),
-                  errorText: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
-                ),
+                boxed: true,
+                label: l10n.hwBody,
+                error: ErrorCodeMapper.fieldError(l10n, _error, 'body'),
               ),
-              SwitchListTile(
+              USwitchRow(
                 key: const ValueKey('hw-has-due'),
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 title: Text(l10n.hwHasDue),
                 subtitle: _hasDue ? null : Text(l10n.hwNoDue),
                 value: _hasDue,
                 onChanged: _busy ? null : (v) => setState(() => _hasDue = v),
               ),
               if (_hasDue)
-                ListTile(
+                URow(
                   key: const ValueKey('hw-due-field'),
-                  contentPadding: EdgeInsets.zero,
+                  padding: EdgeInsets.zero,
                   leading: const Icon(Icons.event_outlined),
                   title: Text(l10n.hwDue),
                   subtitle: Text(dateTime(_due.millisecondsSinceEpoch), key: const ValueKey('hw-due-value')),
@@ -237,14 +232,14 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                   key: const ValueKey('hw-due-past'),
                   style: TextStyle(color: theme.colorScheme.error),
                 ),
-              const Divider(height: 32),
+              const RuleDivider(height: 32),
               Row(
                 children: [
                   Expanded(child: Text(l10n.hwAttachments, style: theme.textTheme.titleMedium)),
-                  TextButton.icon(
+                  UButton.quiet(
                     key: const ValueKey('hw-add-attachment'),
                     onPressed: !_busy && _attachmentCount < hwMaxAttachments ? _addAttachment : null,
-                    icon: const Icon(Icons.attach_file),
+                    icon: Icons.attach_file,
                     label: Text(l10n.hwAddAttachment),
                   ),
                 ],
@@ -252,16 +247,16 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
               Text(l10n.hwAttachmentsHint(hwMaxAttachments), style: theme.textTheme.bodySmall),
               const SizedBox(height: 8),
               for (final f in _kept)
-                ListTile(
+                URow(
                   key: ValueKey('hw-kept-${f.fileId}'),
-                  contentPadding: EdgeInsets.zero,
+                  padding: EdgeInsets.zero,
                   leading: const Icon(Icons.insert_drive_file_outlined),
                   title: Text(f.displayName),
-                  trailing: IconButton(
+                  trailing: UIconButton(
                     key: ValueKey('hw-kept-remove-${f.fileId}'),
                     tooltip: l10n.uploadRemove,
                     onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
-                    icon: const Icon(Icons.delete_outline),
+                    icon: Icons.delete_outline,
                   ),
                 ),
               for (final u in _uploads)
@@ -278,22 +273,22 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                 runSpacing: 8,
                 children: [
                   if (a == null)
-                    OutlinedButton(
+                    UButton.secondary(
                       key: const ValueKey('hw-save-draft'),
                       onPressed: enabled ? () => _save(publish: false) : null,
-                      child: Text(l10n.hwSaveDraft),
+                      label: Text(l10n.hwSaveDraft),
                     )
                   else
-                    OutlinedButton(
+                    UButton.secondary(
                       key: const ValueKey('hw-save'),
                       onPressed: enabled ? () => _save(publish: false) : null,
-                      child: Text(l10n.save),
+                      label: Text(l10n.save),
                     ),
                   if (isDraft)
-                    FilledButton(
+                    UButton(
                       key: const ValueKey('hw-save-publish'),
                       onPressed: enabled ? () => _save(publish: true) : null,
-                      child: Text(l10n.hwPublish),
+                      label: Text(l10n.hwPublish),
                     ),
                 ],
               ),

@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -161,7 +162,7 @@ void main() {
     await openLive(tester, api, [liveExam()]);
     expect(find.byKey(const ValueKey('exam-draft-restored')), findsOneWidget);
     expect(find.text('草稿內容'), findsOneWidget);
-    final card = tester.widget<Card>(find.descendant(of: find.byKey(const ValueKey('item1-exam-option-1')), matching: find.byType(Card)));
+    final card = tester.widget<UCard>(find.descendant(of: find.byKey(const ValueKey('item1-exam-option-1')), matching: find.byType(UCard)));
     expect(card.color, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });

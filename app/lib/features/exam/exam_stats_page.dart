@@ -4,6 +4,8 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -58,23 +60,21 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
     final l10n = AppLocalizations.of(context);
     final s = _stats;
     final title = _activity?.title;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(title == null ? l10n.examStatsTitle : '${l10n.examStatsTitle} · $title'),
-        actions: [
-          IconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: const Icon(Icons.refresh)),
-          IconButton(
-            key: const ValueKey('exam-stats-export'),
-            tooltip: l10n.examExportScores,
-            onPressed: () => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: widget.activityId),
-            icon: const Icon(Icons.file_download_outlined),
-          ),
-        ],
-      ),
+    return UPage(
+      title: Text(title == null ? l10n.examStatsTitle : '${l10n.examStatsTitle} · $title'),
+      actions: [
+        UIconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: Icons.refresh),
+        UIconButton(
+          key: const ValueKey('exam-stats-export'),
+          tooltip: l10n.examExportScores,
+          onPressed: () => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: widget.activityId),
+          icon: Icons.file_download_outlined,
+        ),
+      ],
       body: _error != null
           ? ErrorView(error: _error!, describe: ErrorCodeMapper.describe, onRetry: _load)
           : s == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const ULoading()
           : _StatsBody(
               stats: s,
               onStudent: (u) => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/grading?user=$u'),
@@ -94,18 +94,15 @@ class _Tile extends StatelessWidget {
     final theme = Theme.of(context);
     return SizedBox(
       width: 132,
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(12),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: theme.textTheme.labelMedium),
-              const SizedBox(height: 4),
-              Text(value, key: ValueKey(valueKey), style: theme.textTheme.titleLarge),
-            ],
-          ),
+      child: UCard(
+        padding: const EdgeInsets.all(12),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.textTheme.labelMedium),
+            const SizedBox(height: 4),
+            Text(value, key: ValueKey(valueKey), style: theme.textTheme.titleLarge),
+          ],
         ),
       ),
     );
@@ -168,13 +165,7 @@ class _StatsBody extends StatelessWidget {
                     child: Row(
                       children: [
                         SizedBox(width: 104, child: Text('${formatScore(s.distribution[i].from)}–${formatScore(s.distribution[i].to)}')),
-                        Expanded(
-                          child: LinearProgressIndicator(
-                            value: maxBucket == 0 ? 0 : s.distribution[i].count / maxBucket,
-                            minHeight: 14,
-                            borderRadius: BorderRadius.circular(4),
-                          ),
-                        ),
+                        Expanded(child: UProgressBar(value: maxBucket == 0 ? 0 : s.distribution[i].count / maxBucket, height: 14)),
                         SizedBox(
                           width: 64,
                           child: Text(
@@ -191,9 +182,10 @@ class _StatsBody extends StatelessWidget {
             const SizedBox(height: 24),
             Text(l10n.examByItem, style: theme.textTheme.titleMedium),
             for (var i = 0; i < s.items.length; i++)
-              ListTile(
+              URow(
                 key: ValueKey('exam-stat-item-$i'),
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
+                threeLine: true,
                 title: Text(
                   [
                     l10n.actItemNo(i + 1),
@@ -222,37 +214,34 @@ class _StatsBody extends StatelessWidget {
                   key: ValueKey('exam-stat-item-$i-avg'),
                 ),
               ),
-            const Divider(height: 32),
+            const RuleDivider(height: 32),
             Text(l10n.examByStudent, style: theme.textTheme.titleMedium),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                key: const ValueKey('exam-students'),
-                showCheckboxColumn: false,
-                columns: [
-                  DataColumn(label: Text(l10n.examSeat)),
-                  DataColumn(label: Text(l10n.examStudent)),
-                  DataColumn(label: Text(l10n.examStatus)),
-                  DataColumn(label: Text(l10n.examAutoScore), numeric: true),
-                  DataColumn(label: Text(l10n.examManualScore), numeric: true),
-                  DataColumn(label: Text(l10n.examTotalScore), numeric: true),
-                ],
-                rows: [
-                  for (final st in s.students)
-                    DataRow(
-                      key: ValueKey('exam-student-${st.userId}'),
-                      onSelectChanged: st.submissionId == null ? null : (_) => onStudent(st.userId),
-                      cells: [
-                        DataCell(Text(st.seatNo?.toString() ?? '–')),
-                        DataCell(Text([st.displayName, if (st.studentNo != null) st.studentNo!].join(' '))),
-                        DataCell(Text(examSubmissionStatusLabel(l10n, st.status))),
-                        DataCell(Text(formatScore(st.autoScore))),
-                        DataCell(Text(formatScore(st.manualScore))),
-                        DataCell(Text(formatScore(st.totalScore), key: ValueKey('exam-student-${st.userId}-total'))),
-                      ],
-                    ),
-                ],
-              ),
+            // UTable scrolls sideways itself.
+            UTable(
+              key: const ValueKey('exam-students'),
+              columns: [
+                UColumn(label: l10n.examSeat),
+                UColumn(label: l10n.examStudent),
+                UColumn(label: l10n.examStatus),
+                UColumn(label: l10n.examAutoScore, numeric: true),
+                UColumn(label: l10n.examManualScore, numeric: true),
+                UColumn(label: l10n.examTotalScore, numeric: true),
+              ],
+              rows: [
+                for (final st in s.students)
+                  URowData(
+                    key: ValueKey('exam-student-${st.userId}'),
+                    onTap: st.submissionId == null ? null : () => onStudent(st.userId),
+                    cells: [
+                      Text(st.seatNo?.toString() ?? '–'),
+                      Text([st.displayName, if (st.studentNo != null) st.studentNo!].join(' ')),
+                      Text(examSubmissionStatusLabel(l10n, st.status)),
+                      Text(formatScore(st.autoScore)),
+                      Text(formatScore(st.manualScore)),
+                      Text(formatScore(st.totalScore), key: ValueKey('exam-student-${st.userId}-total')),
+                    ],
+                  ),
+              ],
             ),
           ],
         ),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -101,7 +102,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('B1 · 目前在「第 01 組」'), findsOneWidget);
     expect(find.text('B4 · 未分組'), findsOneWidget);
-    expect(tester.widget<CheckboxListTile>(find.byKey(const ValueKey('pick-member-u3'))).value, isTrue);
+    expect(tester.widget<UCheckRow>(find.byKey(const ValueKey('pick-member-u3'))).value, isTrue);
 
     await tester.tap(find.byKey(const ValueKey('pick-member-u5')));
     await tester.tap(find.byKey(const ValueKey('pick-member-u1')));
@@ -143,7 +144,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('auto-count')), '9');
     await tester.pump();
     expect(find.text('請輸入 1～5'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.byKey(const ValueKey('auto-group-go'))).onPressed, isNull);
+    expect(tester.widget<UButton>(find.byKey(const ValueKey('auto-group-go'))).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('auto-count')), '2');
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('auto-group-go')));
@@ -174,7 +175,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('group-name')), '第 01 組');
     await tester.tap(find.byKey(const ValueKey('group-name-save')));
     await tester.pumpAndSettle();
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(find.byKey(const ValueKey('groups-toast')), findsOneWidget);
     expect(api.calls('GET', '/courses/c1/groups').length, greaterThan(loads));
   });
 

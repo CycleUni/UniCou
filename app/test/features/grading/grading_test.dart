@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -77,9 +78,7 @@ void main() {
     await typeIn(tester, 'grade-r2', '6');
     expect(find.text('分數不能超過配分'), findsOneWidget);
     expect(
-      tester
-          .widget<FilledButton>(find.descendant(of: find.byKey(const ValueKey('grading-save')), matching: find.byType(FilledButton)))
-          .onPressed,
+      tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('grading-save')), matching: find.byType(UButton))).onPressed,
       isNull,
     );
     await typeIn(tester, 'grade-r2', '3.5');
@@ -95,7 +94,7 @@ void main() {
     });
     expect(find.text('1 筆分數已被其他人修改，已重新載入，請確認後再儲存'), findsOneWidget);
     // The other grader's score is shown now.
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('grade-r2'))).controller!.text, '1');
+    expect(tester.widget<UTextField>(find.byKey(const ValueKey('grade-r2'))).controller!.text, '1');
   });
 
   testWidgets('one student at a time: choice items auto-scored, PATCH with grade_rev, conflict reloads', (tester) async {
@@ -160,7 +159,7 @@ void main() {
     await tapKey(tester, 'grading-save');
     expect(loads, 2);
     expect(find.text('1 筆分數已被其他人修改，已重新載入，請確認後再儲存'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('grade-r2'))).controller!.text, '4');
+    expect(tester.widget<UTextField>(find.byKey(const ValueKey('grade-r2'))).controller!.text, '4');
   });
 
   testWidgets('switching students with unsaved grades asks first; next / previous follow the seat order', (tester) async {
@@ -183,7 +182,7 @@ void main() {
     expect(find.text('有未儲存的分數'), findsOneWidget);
     await tapKey(tester, 'confirm-ok');
     expect(find.byKey(const ValueKey('grade-r-s2')), findsOneWidget);
-    expect(tester.widget<IconButton>(find.byKey(const ValueKey('grading-next'))).onPressed, isNull);
+    expect(tester.widget<UIconButton>(find.byKey(const ValueKey('grading-next'))).onPressed, isNull);
   });
 
   testWidgets('grading waits until the exam has settled', (tester) async {

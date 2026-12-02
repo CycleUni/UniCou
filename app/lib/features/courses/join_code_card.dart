@@ -5,7 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import 'course_banner.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -65,19 +68,19 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
                     style: theme.textTheme.displaySmall?.copyWith(letterSpacing: 8, color: theme.colorScheme.primary),
                   ),
                 ),
-                IconButton(
+                UIconButton(
                   key: const ValueKey('copy-join-code'),
                   tooltip: l10n.copy,
-                  icon: const Icon(Icons.copy),
+                  icon: Icons.copy,
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: code));
-                    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.copied)));
+                    showToast(context, l10n.copied);
                   },
                 ),
-                IconButton(
+                UIconButton(
                   key: const ValueKey('present-join-code'),
                   tooltip: l10n.joinCodePresent,
-                  icon: const Icon(Icons.fullscreen),
+                  icon: Icons.fullscreen,
                   onPressed: () => showJoinCodeFullScreen(context, title: c.title, code: code),
                 ),
               ],
@@ -91,13 +94,13 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
             spacing: 8,
             children: [
               if (code == null)
-                FilledButton(
+                UButton(
                   key: const ValueKey('reset-join-code'),
                   onPressed: _busy ? null : () => _run(() => repo.resetJoinCode(c.id)),
-                  child: Text(l10n.joinCodeEnable),
+                  label: Text(l10n.joinCodeEnable),
                 )
               else
-                OutlinedButton(
+                UButton.secondary(
                   key: const ValueKey('reset-join-code'),
                   onPressed: _busy
                       ? null
@@ -105,13 +108,13 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
                           if (!await confirm(context, title: l10n.joinCodeReset, message: l10n.joinCodeResetConfirm)) return;
                           await _run(() => repo.resetJoinCode(c.id));
                         },
-                  child: Text(l10n.joinCodeReset),
+                  label: Text(l10n.joinCodeReset),
                 ),
               if (code != null)
-                TextButton(
+                UButton.quiet(
                   key: const ValueKey('disable-join-code'),
                   onPressed: _busy ? null : () => _run(() => repo.disableJoinCode(c.id)),
-                  child: Text(l10n.joinCodeDisable),
+                  label: Text(l10n.joinCodeDisable),
                 ),
             ],
           ),
@@ -119,7 +122,7 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
         ],
       ),
     );
-    return widget.elevated ? Card(child: body) : body;
+    return widget.elevated ? UCard(child: body) : body;
   }
 }
 
@@ -131,9 +134,9 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
       builder: (context) {
         final l10n = AppLocalizations.of(context);
         final theme = Theme.of(context);
-        return Scaffold(
+        return UPage(
           key: const ValueKey('join-code-fullscreen'),
-          appBar: AppBar(title: Text(title)),
+          title: Text(title),
           body: SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(24),
@@ -165,11 +168,8 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
 
 /// "Invite students": the join code first, then the roster for adding people by hand or by CSV.
 Future<void> showInviteStudentsSheet(BuildContext context, {required String courseId}) {
-  return showModalBottomSheet<void>(
+  return showUSheet<void>(
     context: context,
-    isScrollControlled: true,
-    useSafeArea: true,
-    showDragHandle: true,
     builder: (sheetContext) => Consumer(
       builder: (context, ref, _) {
         final l10n = AppLocalizations.of(context);
@@ -187,12 +187,12 @@ Future<void> showInviteStudentsSheet(BuildContext context, {required String cour
               if (course == null)
                 const Padding(
                   padding: EdgeInsets.all(24),
-                  child: Center(child: CircularProgressIndicator()),
+                  child: Center(child: USpinner()),
                 )
               else
                 JoinCodeCard(course: course, elevated: false),
-              const Divider(),
-              ListTile(
+              const RuleDivider(height: 16),
+              URow(
                 key: const ValueKey('invite-open-roster'),
                 leading: const Icon(Icons.group_add_outlined),
                 title: Text(l10n.inviteByRoster),
@@ -217,10 +217,10 @@ class InviteStudentsButton extends StatelessWidget {
   final String courseId;
 
   @override
-  Widget build(BuildContext context) => IconButton(
+  Widget build(BuildContext context) => UIconButton(
     key: const ValueKey('invite-students'),
     tooltip: AppLocalizations.of(context).inviteStudents,
-    icon: const Icon(Icons.person_add_alt_1_outlined),
+    icon: Icons.person_add_alt_1_outlined,
     onPressed: () => showInviteStudentsSheet(context, courseId: courseId),
   );
 }
@@ -235,18 +235,19 @@ class EmptyCourseBanner extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final code = course.joinCodeEnabled ? course.joinCode : null;
-    return MaterialBanner(
+    return CourseBanner(
       key: const ValueKey('empty-course-banner'),
-      backgroundColor: scheme.primaryContainer,
-      leading: Icon(Icons.campaign_outlined, color: scheme.onPrimaryContainer),
-      content: Text(
+      background: scheme.primaryContainer,
+      foreground: scheme.onPrimaryContainer,
+      icon: Icons.campaign_outlined,
+      message: Text(
         code == null ? l10n.emptyCourseBannerDisabled : l10n.emptyCourseBanner(code),
-        style: TextStyle(color: scheme.onPrimaryContainer, fontWeight: FontWeight.w600),
+        style: const TextStyle(fontWeight: FontWeight.w600),
       ),
       actions: [
-        FilledButton.icon(
+        UButton(
           key: const ValueKey('empty-course-invite'),
-          icon: const Icon(Icons.person_add_alt_1_outlined),
+          icon: Icons.person_add_alt_1_outlined,
           label: Text(l10n.inviteStudents),
           onPressed: () => showInviteStudentsSheet(context, courseId: course.id),
         ),

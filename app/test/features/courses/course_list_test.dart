@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -12,7 +13,7 @@ void main() {
     final api = await signedInApi({'GET /courses': (o) => pending.future});
     await bootApp(tester, api, location: '/courses');
     expect(find.byKey(const ValueKey('skeleton')), findsOneWidget);
-    expect(find.byType(Card), findsNWidgets(3));
+    expect(find.byType(UCard), findsNWidgets(3));
     pending.complete(json({'results': <Object>[]}));
     await tester.pumpAndSettle();
   });
@@ -49,7 +50,7 @@ void main() {
     final c = await bootApp(tester, student, location: '/courses');
     expect(find.text('還沒有加入課程，請輸入老師提供的加課碼'), findsOneWidget);
     expect(find.text('加入課程'), findsOneWidget);
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(UFab), findsNothing);
     await tester.tap(find.text('加入課程'));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses/join');
@@ -67,7 +68,7 @@ void main() {
   testWidgets('empty teacher: no create FAB next to "create the first course"', (tester) async {
     await bootApp(tester, await signedInApi(courseRoutes()), location: '/courses');
     expect(find.text('建立第一門課'), findsOneWidget);
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(UFab), findsNothing);
   });
 
   testWidgets('teacher: create FAB plus a join action in the app bar', (tester) async {
@@ -83,7 +84,7 @@ void main() {
     final ta = await signedInApi(courseRoutes(), me: meJson(role: 'ta'));
     await bootApp(tester, ta, location: '/courses');
     expect(find.text('尚未加入任何課程'), findsOneWidget);
-    expect(find.byType(FloatingActionButton), findsNothing);
+    expect(find.byType(UFab), findsNothing);
   });
 
   testWidgets('error shows the request id; retry refetches', (tester) async {

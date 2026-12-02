@@ -4,6 +4,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/course_fixtures.dart';
@@ -100,7 +101,7 @@ void main() {
       expect(find.byKey(const ValueKey('ann-edit')), findsNothing);
       expect(api.calls('PUT', '/announcements/n1/read'), hasLength(1));
 
-      await tester.tap(find.byType(BackButton).last);
+      await tester.tap(find.byType(UBackButton).last);
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ann-unread-n1')), findsNothing);
       expect(find.byKey(const ValueKey('nav-badge-公告')), findsNothing);

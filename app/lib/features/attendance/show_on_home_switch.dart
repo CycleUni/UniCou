@@ -2,8 +2,8 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
-
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 
 /// 「顯示在學生首頁」 (SDD §22.10): off = students only see the open sheet after opening the course.
 /// Attendance never sends push (D-18), so this is the only way it reaches students' Home page.
@@ -16,9 +16,9 @@ class ShowOnHomeSwitch extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return SwitchListTile(
+    return USwitchRow(
       key: const ValueKey('show-on-home'),
-      contentPadding: EdgeInsets.zero,
+      padding: EdgeInsets.zero,
       value: value,
       onChanged: onChanged,
       title: Text(l10n.attShowOnHome),

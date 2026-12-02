@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../live/activity_actions.dart';
 import 'exam_repository.dart';
 
@@ -23,22 +24,22 @@ Future<void> showExamScoresExport(BuildContext context, WidgetRef ref, {required
 List<Widget> examStaffActions(BuildContext context, WidgetRef ref, {required String courseId, required String activityId}) {
   final l10n = AppLocalizations.of(context);
   return [
-    FilledButton.tonalIcon(
+    UButton(
       key: const ValueKey('exam-grading'),
       onPressed: () => context.push('/courses/$courseId/activities/$activityId/grading'),
-      icon: const Icon(Icons.rate_review_outlined),
+      icon: Icons.rate_review_outlined,
       label: Text(l10n.gradingTitle),
     ),
-    OutlinedButton.icon(
+    UButton.secondary(
       key: const ValueKey('exam-stats'),
       onPressed: () => context.push('/courses/$courseId/activities/$activityId/exam-stats'),
-      icon: const Icon(Icons.leaderboard_outlined),
+      icon: Icons.leaderboard_outlined,
       label: Text(l10n.examStatsTitle),
     ),
-    OutlinedButton.icon(
+    UButton.secondary(
       key: const ValueKey('exam-export'),
       onPressed: () => showExamScoresExport(context, ref, courseId: courseId, activityId: activityId),
-      icon: const Icon(Icons.file_download_outlined),
+      icon: Icons.file_download_outlined,
       label: Text(l10n.examExportScores),
     ),
   ];

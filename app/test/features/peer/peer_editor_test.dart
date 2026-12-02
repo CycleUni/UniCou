@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 import 'peer_fixtures.dart';
@@ -91,7 +92,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities/new', size: const Size(900, 1600));
     await tester.tap(find.text('同儕互評'));
     await tester.pumpAndSettle();
-    final del = tester.widget<IconButton>(find.byKey(const ValueKey('peer-criterion-del-0')));
+    final del = tester.widget<UIconButton>(find.byKey(const ValueKey('peer-criterion-del-0')));
     expect(del.onPressed, isNull);
     await tapKey(tester, 'peer-criterion-add');
     await tapKey(tester, 'act-save');
@@ -113,8 +114,13 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities/p1', size: const Size(500, 1600));
     expect(find.byKey(const ValueKey('act-locked')), findsOneWidget);
     expect(find.text('內容'), findsOneWidget);
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('peer-criterion-name-0'))).enabled, isFalse);
-    expect(tester.widget<OutlinedButton>(find.byKey(const ValueKey('peer-criterion-add'))).onPressed, isNull);
+    expect(
+      tester
+          .widget<TextField>(find.descendant(of: find.byKey(const ValueKey('peer-criterion-name-0')), matching: find.byType(TextField)))
+          .enabled,
+      isFalse,
+    );
+    expect(tester.widget<UButton>(find.byKey(const ValueKey('peer-criterion-add'))).onPressed, isNull);
     await typeIn(tester, 'act-title', '改名');
     await tapKey(tester, 'act-save');
     expect(sent, {'rev': 3, 'title': '改名', 'folder_id': null});

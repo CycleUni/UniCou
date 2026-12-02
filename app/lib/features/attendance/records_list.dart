@@ -7,6 +7,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'attendance_labels.dart';
@@ -75,9 +76,8 @@ class RecordsListState extends ConsumerState<RecordsList> {
   }
 
   Future<void> _override(AttendanceRecord r) async {
-    final choice = await showModalBottomSheet<_Override>(
+    final choice = await showUSheet<_Override>(
       context: context,
-      showDragHandle: true,
       builder: (_) => _OverrideSheet(record: r),
     );
     if (choice == null || !mounted) return;
@@ -122,7 +122,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
             child: ErrorBanner(error: _actionError),
           ),
         Expanded(
-          child: RefreshIndicator(
+          child: URefresh(
             onRefresh: reload,
             child: ListView.builder(
               key: const ValueKey('records'),
@@ -130,9 +130,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
               itemBuilder: (context, i) {
                 final r = rows[i];
                 final flag = gpsFlagLabel(l10n, r.gpsFlag);
-                return ListTile(
-                  key: ValueKey('record-${r.userId}'),
-                  tileColor: r.suspicious ? suspiciousColor(context).withValues(alpha: 0.12) : null,
+                final row = URow(
                   leading: SeatNo(r.seatNo),
                   title: Text(r.displayName),
                   subtitle: Text(
@@ -146,6 +144,12 @@ class RecordsListState extends ConsumerState<RecordsList> {
                   ),
                   trailing: PaperTag(attStatusLabel(l10n, r.status), variant: statusTagVariant(r.status)),
                   onTap: () => _override(r),
+                );
+                // Suspicious GPS rows sit on a caution tint (ListTile.tileColor before).
+                return ColoredBox(
+                  key: ValueKey('record-${r.userId}'),
+                  color: r.suspicious ? suspiciousColor(context).withValues(alpha: 0.12) : Colors.transparent,
+                  child: row,
                 );
               },
             ),
@@ -198,9 +202,9 @@ class _OverrideSheetState extends State<_OverrideSheet> {
               runSpacing: 8,
               children: [
                 for (final s in const ['on_time', 'late', 'absent'])
-                  ChoiceChip(
+                  UChip(
                     key: ValueKey('set-$s'),
-                    label: Text(attStatusLabel(l10n, s)),
+                    label: attStatusLabel(l10n, s),
                     selected: r.status == s,
                     onSelected: (_) => Navigator.of(context).pop(_Override(status: s)),
                   ),
@@ -210,28 +214,29 @@ class _OverrideSheetState extends State<_OverrideSheet> {
             Row(
               children: [
                 Expanded(
-                  child: TextField(
+                  child: UTextField(
                     key: const ValueKey('leave-type'),
                     controller: _leaveType,
                     maxLength: 30,
-                    decoration: InputDecoration(labelText: l10n.attLeaveType, helperText: l10n.optional),
+                    label: l10n.attLeaveType,
+                    helper: l10n.optional,
                   ),
                 ),
                 const SizedBox(width: 8),
-                FilledButton.tonal(
+                UButton.secondary(
                   key: const ValueKey('set-leave'),
                   onPressed: () =>
                       Navigator.of(context)
                           .pop(_Override(status: 'leave', leaveType: _leaveType.text.trim().isEmpty ? null : _leaveType.text.trim())),
-                  child: Text(l10n.attLeave),
+                  label: Text(l10n.attLeave),
                 ),
               ],
             ),
             if (r.suspicious) ...[
               const SizedBox(height: 8),
-              OutlinedButton.icon(
+              UButton.secondary(
                 key: const ValueKey('confirm-gps'),
-                icon: const Icon(Icons.where_to_vote_outlined),
+                icon: Icons.where_to_vote_outlined,
                 label: Text(l10n.gpsConfirmAction),
                 onPressed: () => Navigator.of(context).pop(const _Override(confirmGps: true)),
               ),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/platform/location.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 
 /// What went wrong with location and how to fix it (S-ATT-02: guide the user to settings).
 class LocationProblemText extends ConsumerWidget {
@@ -29,14 +30,13 @@ class LocationProblemText extends ConsumerWidget {
         children: [
           Text(text, style: TextStyle(color: scheme.onErrorContainer)),
           if (problem == LocationProblem.deniedForever || problem == LocationProblem.serviceDisabled)
-            TextButton(
+            UButton.quiet(
               onPressed: () async {
+                final toast = UToaster.of(context);
                 final opened = await ref.read(locationServiceProvider).openSettings();
-                if (!opened && context.mounted) {
-                  ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.locOpenBrowserSettings)));
-                }
+                if (!opened) toast.show(l10n.locOpenBrowserSettings);
               },
-              child: Text(l10n.locOpenSettings),
+              label: Text(l10n.locOpenSettings),
             ),
         ],
       ),

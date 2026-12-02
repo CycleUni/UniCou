@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -74,7 +75,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delete-account')));
     await tester.pumpAndSettle();
     final confirm = find.byKey(const ValueKey('delete-account-confirm'));
-    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    expect(tester.widget<UButton>(confirm).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('delete-account-confirm-text')), '刪除');
     await tester.pump();
     await tester.tap(confirm);

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'course_periods_card.dart';
@@ -25,12 +26,10 @@ class CourseSetupPage extends ConsumerWidget {
     final theme = Theme.of(context);
     final course = ref.watch(courseProvider(courseId));
     void done() => context.go(Routes.course(courseId));
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.courseSetupTitle),
-        automaticallyImplyLeading: false,
-        actions: [TextButton(key: const ValueKey('setup-skip'), onPressed: done, child: Text(l10n.courseSetupSkip))],
-      ),
+    return UPage(
+      title: Text(l10n.courseSetupTitle),
+      automaticallyImplyLeading: false,
+      actions: [UButton.quiet(key: const ValueKey('setup-skip'), onPressed: done, label: Text(l10n.courseSetupSkip))],
       body: AsyncView(
         value: course,
         loading: const SkeletonList(count: 2),
@@ -53,9 +52,8 @@ class CourseSetupPage extends ConsumerWidget {
                     _Step(number: 1, title: l10n.courseSetupStepTimes, hint: l10n.courseSetupStepTimesHint),
                     MeetingTimesCard(course: c),
                     const SizedBox(height: 8),
-                    ExpansionTile(
+                    UExpander(
                       key: const ValueKey('setup-periods'),
-                      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
                       title: Text(l10n.courseSetupPeriodsOptional, style: theme.textTheme.bodyMedium),
                       children: [CoursePeriodsCard(course: c)],
                     ),
@@ -63,12 +61,12 @@ class CourseSetupPage extends ConsumerWidget {
                     _Step(number: 2, title: l10n.courseSetupStepJoin, hint: l10n.courseSetupStepJoinHint),
                     JoinCodeCard(course: c),
                     const SizedBox(height: 28),
-                    FilledButton.icon(
+                    UButton(
                       key: const ValueKey('setup-done'),
                       onPressed: done,
-                      icon: const Icon(Icons.check),
+                      icon: Icons.check,
                       label: Text(l10n.courseSetupDone),
-                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                      expand: true,
                     ),
                   ],
                 ),

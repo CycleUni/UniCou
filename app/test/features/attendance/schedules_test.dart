@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/attendance/attendance_labels.dart';
 import 'package:unicou_app/features/attendance/create_schedule_dialog.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -150,7 +151,7 @@ void main() {
     await tester.ensureVisible(showOnHome);
     await tester.pumpAndSettle();
     expect(find.text('關閉後，學生需點開課程才會看到這次點名'), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(showOnHome).value, isTrue);
+    expect(tester.widget<USwitchRow>(showOnHome).value, isTrue);
     await tester.tap(showOnHome);
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('create-schedule')));

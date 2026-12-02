@@ -7,6 +7,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -61,16 +62,13 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final result = await showAddMemberDialog(context, courseId: widget.courseId);
     if (result == null || !mounted) return;
     final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.alreadyMember
-              ? l10n.memberAlreadyIn
-              : result.createdAccount
-              ? l10n.memberAddedNewAccount
-              : l10n.memberAdded,
-        ),
-      ),
+    showToast(
+      context,
+      result.alreadyMember
+          ? l10n.memberAlreadyIn
+          : result.createdAccount
+          ? l10n.memberAddedNewAccount
+          : l10n.memberAdded,
     );
     await _paged.reload();
   }
@@ -90,7 +88,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     if (!mounted) return;
     if (_paged.error != null) {
       setState(() => _reordering = false);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, _paged.error!))));
+      showToast(context, ErrorCodeMapper.describe(context, _paged.error!));
       return;
     }
     setState(() => _seats = [..._paged.items]);
@@ -122,16 +120,16 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _seats = before);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      showToast(context, ErrorCodeMapper.describe(context, e));
     }
   }
 
   Widget _seatList(AppLocalizations l10n, bool wide) {
     final seats = _seats;
-    if (seats == null) return const Center(child: CircularProgressIndicator());
+    if (seats == null) return const ULoading();
     Widget tile(int i, {Widget? trailing}) {
       final m = seats[i];
-      return ListTile(
+      return URow(
         key: ValueKey('seat-${m.userId}'),
         leading: SeatNo(m.seatNo),
         title: Text(m.displayName),
@@ -163,16 +161,16 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         trailing: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            IconButton(
+            UIconButton(
               key: ValueKey('seat-up-${seats[i].userId}'),
               tooltip: l10n.seatMoveUp,
-              icon: const Icon(Icons.arrow_upward),
+              icon: Icons.arrow_upward,
               onPressed: i == 0 ? null : () => _move(i, i - 1),
             ),
-            IconButton(
+            UIconButton(
               key: ValueKey('seat-down-${seats[i].userId}'),
               tooltip: l10n.seatMoveDown,
-              icon: const Icon(Icons.arrow_downward),
+              icon: Icons.arrow_downward,
               onPressed: i == seats.length - 1 ? null : () => _move(i, i + 1),
             ),
           ],
@@ -197,7 +195,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       _paged.removeWhere((x) => x.userId == m.userId);
     } on Object catch (e) {
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      showToast(context, ErrorCodeMapper.describe(context, e));
     }
   }
 
@@ -210,53 +208,56 @@ class _RosterPageState extends ConsumerState<RosterPage> {
   /// Role switch, search and actions. Phones: each on its own line, the actions sharing one row (a wrap left them
   /// ragged); wide windows: one wrapping row.
   Widget _toolbar(AppLocalizations l10n, bool wide, bool students, bool isOwner) {
-    final segment = SegmentedButton<String>(
+    final segment = USegmented<String>(
+      expand: !wide,
       segments: [
-        ButtonSegment(value: 'student', label: Text(l10n.rosterStudents)),
-        ButtonSegment(value: 'staff', label: Text(l10n.rosterStaff)),
+        USegment(value: 'student', label: l10n.rosterStudents),
+        USegment(value: 'staff', label: l10n.rosterStaff),
       ],
-      selected: {_role},
-      onSelectionChanged: (s) {
-        setState(() => _role = s.first);
+      selected: _role,
+      onChanged: (s) {
+        setState(() => _role = s);
         _paged.setFetcher(_fetcher());
       },
     );
     final search = SizedBox(
       width: wide ? 320 : double.infinity,
-      child: TextField(
+      child: UTextField(
         key: const ValueKey('roster-search'),
         controller: _search,
         onChanged: _onSearch,
-        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: l10n.rosterSearchHint, isDense: true),
+        prefixIcon: Icons.search,
+        hint: l10n.rosterSearchHint,
+        dense: true,
       ),
     );
     final actions = <Widget>[
       if (students)
-        OutlinedButton.icon(
+        UButton.secondary(
           key: const ValueKey('import-roster'),
           onPressed: _import,
-          icon: const Icon(Icons.upload_file),
+          icon: Icons.upload_file,
           label: Text(l10n.rosterImport),
         ),
       if (students)
-        OutlinedButton.icon(
+        UButton.secondary(
           key: const ValueKey('reorder-seats'),
           onPressed: _startReorder,
-          icon: const Icon(Icons.swap_vert),
+          icon: Icons.swap_vert,
           label: Text(l10n.rosterReorder),
         ),
       if (students)
-        OutlinedButton.icon(
+        UButton.secondary(
           key: const ValueKey('open-groups'),
           onPressed: () => context.push('/courses/${widget.courseId}/roster/groups'),
-          icon: const Icon(Icons.groups_outlined),
+          icon: Icons.groups_outlined,
           label: Text(l10n.rosterGroups),
         ),
       if (!students && isOwner)
-        OutlinedButton.icon(
+        UButton.secondary(
           key: const ValueKey('manage-tas'),
           onPressed: _manageTas,
-          icon: const Icon(Icons.supervisor_account_outlined),
+          icon: Icons.supervisor_account_outlined,
           label: Text(l10n.tasManage),
         ),
     ];
@@ -280,14 +281,9 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final isOwner = ref.watch(courseProvider(widget.courseId)).value?.role == CourseRole.owner;
     final wide = WindowSize.of(context).showsTwoPanes;
     final students = _role == 'student';
-    return Scaffold(
-      floatingActionButton: students && !_reordering
-          ? FloatingActionButton.extended(
-              key: const ValueKey('add-member'),
-              onPressed: _add,
-              icon: const Icon(Icons.person_add_alt),
-              label: Text(l10n.memberAdd),
-            )
+    return UPage(
+      floatingAction: students && !_reordering
+          ? UFab(key: const ValueKey('add-member'), onPressed: _add, icon: Icons.person_add_alt, label: Text(l10n.memberAdd))
           : null,
       body: Column(
         children: [
@@ -298,7 +294,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                     children: [
                       Expanded(child: Text(l10n.rosterReorderHint)),
                       const SizedBox(width: 8),
-                      FilledButton(key: const ValueKey('reorder-done'), onPressed: _finishReorder, child: Text(l10n.rosterReorderDone)),
+                      UButton(key: const ValueKey('reorder-done'), onPressed: _finishReorder, label: Text(l10n.rosterReorderDone)),
                     ],
                   )
                 : _toolbar(l10n, wide, students, isOwner),
@@ -319,13 +315,13 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                                 ? Wrap(
                                     spacing: 8,
                                     children: [
-                                      FilledButton(onPressed: _import, child: Text(l10n.rosterImport)),
-                                      OutlinedButton(onPressed: _add, child: Text(l10n.memberAdd)),
+                                      UButton(onPressed: _import, label: Text(l10n.rosterImport)),
+                                      UButton.secondary(onPressed: _add, label: Text(l10n.memberAdd)),
                                     ],
                                   )
                                 : null,
                           ),
-                    itemBuilder: (context, m) => ListTile(
+                    itemBuilder: (context, m) => URow(
                       key: ValueKey('member-${m.userId}'),
                       leading: SeatNo(m.seatNo),
                       title: Text(m.displayName),
@@ -335,11 +331,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                         children: [
                           if (!m.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
                           if (m.courseRole == 'student')
-                            IconButton(
-                              tooltip: l10n.memberRemove,
-                              icon: const Icon(Icons.person_remove_outlined),
-                              onPressed: () => _remove(m),
-                            ),
+                            UIconButton(tooltip: l10n.memberRemove, icon: Icons.person_remove_outlined, onPressed: () => _remove(m)),
                         ],
                       ),
                     ),

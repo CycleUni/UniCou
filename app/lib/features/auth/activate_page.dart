@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/turnstile/turnstile.dart';
+import '../../shared/ui/ui.dart';
 import 'auth_repository.dart';
 
 /// D-13: imported accounts set their first password from a one-time link (`/activate#token=…`), then are
@@ -77,26 +78,25 @@ class _ActivatePageState extends ConsumerState<ActivatePage> {
       children: [
         Text(l10n.activateIntro),
         const SizedBox(height: 16),
-        TextField(
+        UTextField(
           key: const ValueKey('activate-password'),
           controller: _password,
           enabled: !_busy,
           obscureText: true,
           autofillHints: const [AutofillHints.newPassword],
-          decoration: InputDecoration(
-            labelText: l10n.fieldNewPassword,
-            helperText: l10n.passwordHint(minLen),
-            errorText: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
-          ),
+          label: l10n.fieldNewPassword,
+          helper: l10n.passwordHint(minLen),
+          error: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
         ),
         const SizedBox(height: 12),
-        TextField(
+        UTextField(
           key: const ValueKey('activate-confirm'),
           controller: _confirm,
           enabled: !_busy,
           obscureText: true,
           onSubmitted: (_) => _submit(),
-          decoration: InputDecoration(labelText: l10n.fieldConfirmPassword, errorText: _mismatch ? l10n.passwordMismatch : null),
+          label: l10n.fieldConfirmPassword,
+          error: _mismatch ? l10n.passwordMismatch : null,
         ),
         const SizedBox(height: 12),
         ErrorBanner(error: _error),
@@ -163,12 +163,13 @@ class _ResendActivationState extends ConsumerState<_ResendActivation> with Turns
         if (_sent)
           Text(l10n.resendActivationSent, key: const ValueKey('resend-sent'))
         else ...[
-          TextField(
+          UTextField(
             key: const ValueKey('resend-email'),
             controller: _email,
             enabled: !_busy,
             keyboardType: TextInputType.emailAddress,
-            decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
+            label: l10n.fieldEmail,
+            error: ErrorCodeMapper.fieldError(l10n, _error, 'email'),
           ),
           const SizedBox(height: 16),
           turnstileField(),
@@ -181,7 +182,7 @@ class _ResendActivationState extends ConsumerState<_ResendActivation> with Turns
             onPressed: challengeAvailable ? _submit : null,
           ),
         ],
-        TextButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+        UButton.quiet(onPressed: () => context.go(Routes.login), label: Text(l10n.goLogin)),
       ],
     );
   }

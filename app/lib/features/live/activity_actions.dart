@@ -8,6 +8,7 @@ import '../../core/platform/file_saver.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
@@ -21,14 +22,13 @@ Future<Activity?> confirmResetActivity(BuildContext context, WidgetRef ref, Stri
   final l10n = AppLocalizations.of(context);
   final ok = await confirm(context, title: l10n.liveReset, message: l10n.liveResetConfirm, confirmLabel: l10n.liveReset, destructive: true);
   if (!ok || !context.mounted) return null;
+  final toast = UToaster.of(context);
   try {
     final a = await ref.read(activitiesRepositoryProvider).reset(activityId);
-    if (context.mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.liveResetDone)));
+    if (context.mounted) toast.show(l10n.liveResetDone);
     return a;
   } on Object catch (e) {
-    if (context.mounted) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
-    }
+    if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
     return null;
   }
 }
@@ -42,7 +42,7 @@ Future<void> showActivityExport(
   required String activityId,
   Future<ExportJob> Function(String format)? start,
   String? title,
-}) => showDialog<void>(
+}) => showUDialog<void>(
   context: context,
   builder: (context) => ActivityExportDialog(courseId: courseId, activityId: activityId, start: start, title: title),
 );
@@ -128,26 +128,24 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
     final l10n = AppLocalizations.of(context);
     final job = _job;
     final ready = job != null && job.status == 'done';
-    return AlertDialog(
+    return UDialog(
       title: Text(widget.title ?? l10n.liveExport),
       content: Column(
         mainAxisSize: MainAxisSize.min,
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          SegmentedButton<String>(
+          USegmented<String>(
             key: const ValueKey('export-format'),
-            segments: [for (final f in exportFormats) ButtonSegment(value: f, label: Text(f.toUpperCase()))],
-            selected: {_format},
-            onSelectionChanged: job != null || _busy ? null : (s) => setState(() => _format = s.first),
+            expand: true,
+            segments: [for (final f in exportFormats) USegment(value: f, label: f.toUpperCase())],
+            selected: _format,
+            onChanged: job != null || _busy ? null : (f) => setState(() => _format = f),
           ),
           if (job != null) ...[
             const SizedBox(height: 16),
             Row(
               children: [
-                if (job.isPending) ...[
-                  const SizedBox.square(dimension: 18, child: CircularProgressIndicator(strokeWidth: 2)),
-                  const SizedBox(width: 12),
-                ],
+                if (job.isPending) ...[const USpinner(size: 18, strokeWidth: 2), const SizedBox(width: 12)],
                 Expanded(child: Text(exportStatusLabel(l10n, job.status), key: const ValueKey('export-status'))),
               ],
             ),
@@ -157,7 +155,7 @@ class _ActivityExportDialogState extends ConsumerState<ActivityExportDialog> {
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.liveCloseDialog)),
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.liveCloseDialog)),
         if (job == null)
           SubmitButton(key: const ValueKey('export-start'), label: l10n.liveExport, busy: _busy, onPressed: _start)
         else if (ready)

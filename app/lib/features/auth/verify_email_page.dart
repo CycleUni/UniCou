@@ -7,6 +7,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import 'auth_repository.dart';
 
 /// `/verify-email#token=…` from the verification mail. Reachable signed in or out.
@@ -49,7 +50,7 @@ class _VerifyEmailPageState extends ConsumerState<VerifyEmailPage> {
     final signedIn = ref.watch(authStateProvider) is SignedIn;
     final Widget body;
     if (_busy) {
-      body = const Center(child: CircularProgressIndicator());
+      body = const Center(child: USpinner());
     } else if (widget.token == null) {
       body = Text(l10n.linkMissingToken, key: const ValueKey('verify-error'));
     } else if (_error != null) {
@@ -63,9 +64,9 @@ class _VerifyEmailPageState extends ConsumerState<VerifyEmailPage> {
         body,
         const SizedBox(height: 16),
         if (!_busy)
-          FilledButton(
+          UButton(
             onPressed: () => context.go(signedIn ? Routes.home : Routes.login),
-            child: Text(signedIn ? l10n.goCourses : l10n.goLogin),
+            label: Text(signedIn ? l10n.goCourses : l10n.goLogin),
           ),
       ],
     );

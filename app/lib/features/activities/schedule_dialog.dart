@@ -5,12 +5,13 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 
 /// T-LIVE-14: pick when a `ready` activity plays itself (and, optionally, for how long). Pops `true` once saved.
 Future<bool> showScheduleDialog(BuildContext context, {required String activityId, int? initialOpenAt}) async =>
-    await showDialog<bool>(
+    await showUDialog<bool>(
       context: context,
       builder: (context) => ScheduleDialog(activityId: activityId, initialOpenAt: initialOpenAt),
     ) ??
@@ -41,7 +42,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   Future<void> _pickDate() async {
     final today = taipeiWall(DateTime.now().millisecondsSinceEpoch);
     final first = DateTime(today.year, today.month, today.day);
-    final picked = await showDatePicker(
+    final picked = await showUDatePicker(
       context: context,
       initialDate: _openAt.isBefore(first) ? first : _openAt,
       firstDate: first,
@@ -52,7 +53,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_openAt));
+    final picked = await showUTimePicker(context: context, initialTime: TimeOfDay.fromDateTime(_openAt));
     if (picked == null || !mounted) return;
     setState(() => _openAt = DateTime(_openAt.year, _openAt.month, _openAt.day, picked.hour, picked.minute));
   }
@@ -82,7 +83,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.actScheduleTitle),
       content: SingleChildScrollView(
         child: Column(
@@ -94,19 +95,21 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
             Row(
               children: [
                 Expanded(
-                  child: OutlinedButton.icon(
+                  child: UButton.secondary(
                     key: const ValueKey('schedule-date'),
+                    expand: true,
                     onPressed: _busy ? null : _pickDate,
-                    icon: const Icon(Icons.calendar_today_outlined),
+                    icon: Icons.calendar_today_outlined,
                     label: Text(_dateText),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: OutlinedButton.icon(
+                  child: UButton.secondary(
                     key: const ValueKey('schedule-time'),
+                    expand: true,
                     onPressed: _busy ? null : _pickTime,
-                    icon: const Icon(Icons.schedule),
+                    icon: Icons.schedule,
                     label: Text(_timeText),
                   ),
                 ),
@@ -124,7 +127,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
         SubmitButton(key: const ValueKey('schedule-save'), label: l10n.save, busy: _busy, onPressed: _save),
       ],
     );

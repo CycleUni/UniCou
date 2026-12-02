@@ -14,6 +14,8 @@ import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/rule_divider.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/language_menu.dart';
 import '../periods/personal_periods.dart';
@@ -84,17 +86,18 @@ class AccountPage extends ConsumerWidget {
     final twoPanes = WindowSize.of(context).showsTwoPanes;
 
     if (!twoPanes && section != null) {
-      return Scaffold(
-        appBar: AppBar(title: Text(section!.label(l10n))),
+      return UPage(
+        title: Text(section!.label(l10n)),
         body: _SectionBody(section: section!, me: me, showTitle: false),
       );
     }
 
     final open = section ?? AccountSection.profile;
     final menu = _AccountMenu(me: me, selected: twoPanes ? open : null);
-    return Scaffold(
+    return UPage(
       // A top-level destination (帳號): no back button, also when a wide window shows `/me/<section>`.
-      appBar: AppBar(title: Text(l10n.accountTitle), automaticallyImplyLeading: false),
+      title: Text(l10n.accountTitle),
+      automaticallyImplyLeading: false,
       body: twoPanes
           ? ListDetail(
               listWidth: 320,
@@ -122,16 +125,16 @@ class _AccountMenu extends ConsumerWidget {
       key: const ValueKey('account-menu'),
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
-        ListTile(
+        URow(
           leading: const Icon(Icons.account_circle_outlined, size: 40),
           title: Text(me.displayName),
           subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
         ),
-        if (!me.emailVerified) ListTile(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(l10n.emailNotVerified)),
+        if (!me.emailVerified) URow(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(l10n.emailNotVerified)),
         for (final (title, sections) in _groups) ...[
           _GroupTitle(title(l10n)),
           for (final s in sections)
-            ListTile(
+            URow(
               key: ValueKey('account-${s.path}'),
               leading: Icon(s.icon),
               title: Text(s.label(l10n)),
@@ -142,8 +145,8 @@ class _AccountMenu extends ConsumerWidget {
               onTap: () => context.go('${Routes.me}/${s.path}'),
             ),
         ],
-        const Divider(),
-        ListTile(
+        const RuleDivider(height: 16),
+        URow(
           key: const ValueKey('logout'),
           leading: const Icon(Icons.logout),
           title: Text(l10n.logout),
@@ -187,14 +190,14 @@ class _SectionBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me, showTitle: showTitle),
-          if (me.canBecomeTeacher) ...[const Divider(), const _BecomeTeacher()],
+          if (me.canBecomeTeacher) ...[const RuleDivider(height: 16), const _BecomeTeacher()],
         ],
       ),
       AccountSection.security => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SignInMethodsSection(),
-          const Divider(),
+          const RuleDivider(height: 16),
           if (me.hasPassword)
             const _ChangePassword()
           else
@@ -203,9 +206,9 @@ class _SectionBody extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
               child: Text(l10n.noPasswordNotice),
             ),
-          const Divider(),
+          const RuleDivider(height: 16),
           _LogoutAll(),
-          const Divider(),
+          const RuleDivider(height: 16),
           const _DeleteAccount(),
         ],
       ),
@@ -244,7 +247,7 @@ class _LanguageChoices extends ConsumerWidget {
             child: Text(l10n.languageTitle, style: Theme.of(context).textTheme.titleMedium),
           ),
         for (final p in LanguagePref.values)
-          ListTile(
+          URow(
             key: ValueKey('language-${p.name}'),
             title: Text(languageLabel(l10n, p)),
             selected: p == current,
@@ -283,7 +286,7 @@ class _BecomeTeacherState extends ConsumerState<_BecomeTeacher> {
     });
     try {
       await ref.read(sessionProvider).becomeTeacher();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.becomeTeacherDone)));
+      if (mounted) showToast(context, l10n.becomeTeacherDone);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -296,7 +299,7 @@ class _BecomeTeacherState extends ConsumerState<_BecomeTeacher> {
     final l10n = AppLocalizations.of(context);
     return Column(
       children: [
-        ListTile(
+        URow(
           key: const ValueKey('become-teacher'),
           leading: const Icon(Icons.school_outlined),
           title: Text(l10n.becomeTeacherTitle),
@@ -323,7 +326,7 @@ class _LogoutAllState extends ConsumerState<_LogoutAll> {
     final l10n = AppLocalizations.of(context);
     return Column(
       children: [
-        ListTile(
+        URow(
           key: const ValueKey('logout-all'),
           leading: const Icon(Icons.devices_other),
           title: Text(l10n.logoutAll),
@@ -354,12 +357,12 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
 
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
-    final typed = await showDialog<bool>(
+    final typed = await showUDialog<bool>(
       context: context,
       builder: (context) {
         final ctrl = TextEditingController();
         return StatefulBuilder(
-          builder: (context, setState) => AlertDialog(
+          builder: (context, setState) => UDialog(
             title: Text(l10n.deleteAccountTitle),
             content: Column(
               mainAxisSize: MainAxisSize.min,
@@ -367,21 +370,20 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
               children: [
                 Text(l10n.deleteAccountMessage),
                 const SizedBox(height: 12),
-                TextField(
+                UTextField(
                   key: const ValueKey('delete-account-confirm-text'),
                   controller: ctrl,
-                  decoration: InputDecoration(labelText: l10n.deleteAccountTypeToConfirm(l10n.deleteAccountWord)),
+                  label: l10n.deleteAccountTypeToConfirm(l10n.deleteAccountWord),
                   onChanged: (_) => setState(() {}),
                 ),
               ],
             ),
             actions: [
-              TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l10n.cancel)),
-              FilledButton(
+              UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
+              UButton.danger(
                 key: const ValueKey('delete-account-confirm'),
-                style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
                 onPressed: ctrl.text.trim() == l10n.deleteAccountWord ? () => Navigator.of(context).pop(true) : null,
-                child: Text(l10n.deleteAccountTitle),
+                label: Text(l10n.deleteAccountTitle),
               ),
             ],
           ),
@@ -402,7 +404,7 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
     final danger = Theme.of(context).colorScheme.error;
     return Column(
       children: [
-        ListTile(
+        URow(
           key: const ValueKey('delete-account'),
           leading: Icon(Icons.delete_forever_outlined, color: danger),
           title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
@@ -447,7 +449,7 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
       await ref.read(sessionProvider).changePassword(current: _current.text, next: _next.text);
       _current.clear();
       _next.clear();
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).passwordChanged)));
+      if (mounted) showToast(context, AppLocalizations.of(context).passwordChanged);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -467,33 +469,29 @@ class _ChangePasswordState extends ConsumerState<_ChangePassword> {
         children: [
           Text(l10n.changePasswordTitle, style: Theme.of(context).textTheme.titleMedium),
           const SizedBox(height: 8),
-          TextField(
+          UTextField(
             key: const ValueKey('current-password'),
             controller: _current,
             enabled: !_busy,
             obscureText: true,
             autofillHints: const [AutofillHints.password],
-            decoration: InputDecoration(
-              labelText: l10n.fieldCurrentPassword,
-              errorText: ErrorCodeMapper.fieldError(l10n, _error, 'current_password'),
-            ),
+            label: l10n.fieldCurrentPassword,
+            error: ErrorCodeMapper.fieldError(l10n, _error, 'current_password'),
           ),
           const SizedBox(height: 8),
-          TextField(
+          UTextField(
             key: const ValueKey('new-password'),
             controller: _next,
             enabled: !_busy,
             obscureText: true,
             autofillHints: const [AutofillHints.newPassword],
-            decoration: InputDecoration(
-              labelText: l10n.fieldNewPassword,
-              helperText: l10n.passwordHint(minLen),
-              errorText: ErrorCodeMapper.fieldError(l10n, _error, 'new_password'),
-            ),
+            label: l10n.fieldNewPassword,
+            helper: l10n.passwordHint(minLen),
+            error: ErrorCodeMapper.fieldError(l10n, _error, 'new_password'),
           ),
           const SizedBox(height: 8),
           ErrorBanner(error: _error),
-          if (needsSignIn) TextButton(onPressed: () => ref.read(sessionProvider).logout(), child: Text(l10n.signInAgain)),
+          if (needsSignIn) UButton.quiet(onPressed: () => ref.read(sessionProvider).logout(), label: Text(l10n.signInAgain)),
           const SizedBox(height: 8),
           Align(
             alignment: Alignment.centerRight,

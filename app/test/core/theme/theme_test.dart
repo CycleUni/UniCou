@@ -6,6 +6,7 @@ import 'package:unicou_app/core/layout/theme.dart'; // legacy re-export must kee
 import 'package:unicou_app/core/theme/app_colors.dart';
 import 'package:unicou_app/core/theme/component_themes.dart';
 import 'package:unicou_app/core/theme/tokens.dart';
+import 'package:unicou_app/core/theme/ui_metrics.dart';
 import 'package:unicou_app/features/timetable/course_colors.dart';
 
 double _lum(Color c) {
@@ -33,8 +34,7 @@ void main() {
       expect(t.snackBarTheme.elevation, 0);
       expect(t.floatingActionButtonTheme.elevation, 0);
       expect(t.floatingActionButtonTheme.highlightElevation, 0);
-      expect(t.navigationBarTheme.indicatorColor, Colors.transparent);
-      expect(t.navigationBarTheme.labelBehavior, NavigationDestinationLabelBehavior.alwaysShow);
+      expect(t.extension<UiMetrics>(), isNotNull);
       expect(t.splashFactory, NoSplash.splashFactory);
     }
     expect(AppTheme.light().brightness, Brightness.light);

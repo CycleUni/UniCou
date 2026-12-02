@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -16,12 +17,12 @@ void main() {
   testWidgets('switching to English on the sign-in screen translates it and is remembered', (tester) async {
     final api = FakeApi({});
     await bootApp(tester, api, location: '/login');
-    expect(find.widgetWithText(FilledButton, '登入'), findsOneWidget);
+    expect(find.widgetWithText(UButton, '登入'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('language-menu')));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('language-en')));
     await tester.pumpAndSettle();
-    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(find.widgetWithText(UButton, 'Sign in'), findsOneWidget);
     expect(find.text('No account yet? Sign up'), findsOneWidget);
     expect(api.languageStore.value, LanguagePref.en);
   });
@@ -29,7 +30,7 @@ void main() {
   testWidgets('"system" follows the device language (en_US in tests)', (tester) async {
     final api = FakeApi({})..language = LanguagePref.system;
     await bootApp(tester, api, location: '/login');
-    expect(find.widgetWithText(FilledButton, 'Sign in'), findsOneWidget);
+    expect(find.widgetWithText(UButton, 'Sign in'), findsOneWidget);
   });
 
   testWidgets('backend errors are translated in English too', (tester) async {
@@ -38,7 +39,7 @@ void main() {
     await bootApp(tester, api, location: '/login');
     await tester.enterText(find.byKey(const ValueKey('login-email')), 'a@b.c');
     await tester.enterText(find.byKey(const ValueKey('login-password')), 'x');
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.tap(find.widgetWithText(UButton, 'Sign in'));
     await tester.pumpAndSettle();
     expect(find.text('Incorrect email or password'), findsOneWidget);
   });

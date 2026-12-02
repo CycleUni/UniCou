@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 
 /// Longest time limit the server accepts (POLICY.LIVE_DURATION_MAX, 3 h).
 const maxDurationSec = 3 * 3600;
@@ -168,12 +169,13 @@ class _DurationFieldState extends State<DurationField> {
     // Keyed by the unit so an outside change (didUpdateWidget) shows in the menu too.
     final unit = KeyedSubtree(
       key: ValueKey(_unit),
-      child: DropdownButtonFormField<DurationUnit>(
+      child: USelect<DurationUnit>(
         key: ValueKey('${widget.id}-unit'),
-        initialValue: _unit,
-        decoration: InputDecoration(labelText: limited ? null : widget.label, errorText: limited ? null : widget.errorText),
-        items: [for (final u in DurationUnit.values) DropdownMenuItem(value: u, child: Text(_unitLabel(l10n, u)))],
-        onChanged: editable ? (u) => _setUnit(u!) : null,
+        value: _unit,
+        label: limited ? null : widget.label,
+        error: limited ? null : widget.errorText,
+        options: [for (final u in DurationUnit.values) USelectOption(u, _unitLabel(l10n, u))],
+        onChanged: editable ? _setUnit : null,
       ),
     );
     if (!limited) return KeyedSubtree(key: ValueKey(widget.id), child: unit);
@@ -187,7 +189,7 @@ class _DurationFieldState extends State<DurationField> {
               const SingleActivator(LogicalKeyboardKey.arrowUp): () => _setN(_n + 1),
               const SingleActivator(LogicalKeyboardKey.arrowDown): () => _setN(_n - 1),
             },
-            child: TextField(
+            child: UTextField(
               key: ValueKey('${widget.id}-value'),
               controller: _text,
               focusNode: _focus,
@@ -195,27 +197,25 @@ class _DurationFieldState extends State<DurationField> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(5)],
               onChanged: _typed,
-              decoration: InputDecoration(
-                labelText: widget.label,
-                errorText: error,
-                suffixIcon: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  mainAxisAlignment: MainAxisAlignment.center,
-                  children: [
-                    _Step(
-                      key: ValueKey('${widget.id}-up'),
-                      icon: Icons.keyboard_arrow_up,
-                      tooltip: l10n.actDurationMore,
-                      onPressed: canEditNumber && _n < _maxN ? () => _setN(_n + 1) : null,
-                    ),
-                    _Step(
-                      key: ValueKey('${widget.id}-down'),
-                      icon: Icons.keyboard_arrow_down,
-                      tooltip: l10n.actDurationLess,
-                      onPressed: canEditNumber && _n > 1 ? () => _setN(_n - 1) : null,
-                    ),
-                  ],
-                ),
+              label: widget.label,
+              error: error,
+              suffixIcon: Column(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  _Step(
+                    key: ValueKey('${widget.id}-up'),
+                    icon: Icons.keyboard_arrow_up,
+                    tooltip: l10n.actDurationMore,
+                    onPressed: canEditNumber && _n < _maxN ? () => _setN(_n + 1) : null,
+                  ),
+                  _Step(
+                    key: ValueKey('${widget.id}-down'),
+                    icon: Icons.keyboard_arrow_down,
+                    tooltip: l10n.actDurationLess,
+                    onPressed: canEditNumber && _n > 1 ? () => _setN(_n - 1) : null,
+                  ),
+                ],
               ),
             ),
           ),
@@ -238,6 +238,11 @@ class _Step extends StatelessWidget {
   Widget build(BuildContext context) => SizedBox(
     width: 32,
     height: 20,
-    child: IconButton(padding: EdgeInsets.zero, iconSize: 20, tooltip: tooltip, onPressed: onPressed, icon: Icon(icon)),
+    child: UTappable(
+      onTap: onPressed,
+      tooltip: tooltip,
+      builder: (context, s) =>
+          Icon(icon, size: 20, color: s.contains(WidgetState.disabled) ? context.appColors.muted : context.appColors.inkSoft),
+    ),
   );
 }

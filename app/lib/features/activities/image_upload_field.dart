@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/uploads/upload_repository.dart';
@@ -93,29 +94,29 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
           Flexible(
             child: MediaImage(fileId: fid, height: widget.compact ? 40 : 120),
           ),
-          IconButton(
+          UIconButton(
             key: ValueKey('$p-remove'),
             tooltip: l10n.actRemoveImage,
             onPressed: widget.enabled ? () => widget.onChanged(null) : null,
-            icon: const Icon(Icons.close),
+            icon: Icons.close,
           ),
         ],
       );
     }
     if (widget.compact) {
-      return IconButton(
+      return UIconButton(
         key: ValueKey('$p-pick'),
         tooltip: widget.label ?? l10n.actAddImage,
         onPressed: widget.enabled ? _pick : null,
-        icon: const Icon(Icons.add_photo_alternate_outlined),
+        icon: Icons.add_photo_alternate_outlined,
       );
     }
     return Align(
       alignment: AlignmentDirectional.centerStart,
-      child: OutlinedButton.icon(
+      child: UButton.secondary(
         key: ValueKey('$p-pick'),
         onPressed: widget.enabled ? _pick : null,
-        icon: const Icon(Icons.add_photo_alternate_outlined),
+        icon: Icons.add_photo_alternate_outlined,
         label: Text(widget.label ?? l10n.actAddImage),
       ),
     );

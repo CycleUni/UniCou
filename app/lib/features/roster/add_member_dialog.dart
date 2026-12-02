@@ -5,10 +5,11 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import 'roster_repository.dart';
 
 /// T-ROS-01: add one student by email. Unknown emails get an account and an activation mail (D-13).
-Future<AddMemberResult?> showAddMemberDialog(BuildContext context, {required String courseId}) => showDialog<AddMemberResult>(
+Future<AddMemberResult?> showAddMemberDialog(BuildContext context, {required String courseId}) => showUDialog<AddMemberResult>(
   context: context,
   builder: (_) => _AddMemberDialog(courseId: courseId),
 );
@@ -57,7 +58,7 @@ class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.memberAdd),
       content: SizedBox(
         width: 420,
@@ -65,25 +66,30 @@ class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              UTextField(
                 key: const ValueKey('member-email'),
                 controller: _email,
                 enabled: !_busy,
                 autofocus: true,
                 keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: err('email')),
+                label: l10n.fieldEmail,
+                error: err('email'),
               ),
-              TextField(
+              UTextField(
                 key: const ValueKey('member-name'),
                 controller: _name,
                 enabled: !_busy,
-                decoration: InputDecoration(labelText: l10n.fieldDisplayName, helperText: l10n.optional, errorText: err('display_name')),
+                label: l10n.fieldDisplayName,
+                helper: l10n.optional,
+                error: err('display_name'),
               ),
-              TextField(
+              UTextField(
                 key: const ValueKey('member-student-no'),
                 controller: _studentNo,
                 enabled: !_busy,
-                decoration: InputDecoration(labelText: l10n.fieldStudentNo, helperText: l10n.optional, errorText: err('student_no')),
+                label: l10n.fieldStudentNo,
+                helper: l10n.optional,
+                error: err('student_no'),
               ),
               const SizedBox(height: 8),
               ErrorBanner(error: _error),
@@ -92,7 +98,7 @@ class _AddMemberDialogState extends ConsumerState<_AddMemberDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         SubmitButton(label: l10n.memberAddAction, busy: _busy, onPressed: _save),
       ],
     );

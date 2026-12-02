@@ -9,6 +9,7 @@ import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import 'courses_repository.dart';
 
 /// S-CRS-01: a student types the join code and lands in the course.
@@ -50,11 +51,9 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final length = ref.watch(appConfigProvider).joinCodeLength;
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: () => context.go(Routes.courses)),
-        title: Text(l10n.courseJoin),
-      ),
+    return UPage(
+      leading: UBackButton(onPressed: () => context.go(Routes.courses)),
+      title: Text(l10n.courseJoin),
       body: Center(
         child: SingleChildScrollView(
           padding: const EdgeInsets.all(24),
@@ -65,7 +64,7 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
               children: [
                 Text(l10n.courseJoinIntro),
                 const SizedBox(height: 16),
-                TextField(
+                UTextField(
                   key: const ValueKey('join-code'),
                   controller: _code,
                   enabled: !_busy,
@@ -77,7 +76,8 @@ class _JoinCoursePageState extends ConsumerState<JoinCoursePage> {
                   inputFormatters: [FilteringTextInputFormatter.allow(RegExp('[A-Za-z0-9]')), _UpperCase()],
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) => _code.text.length == length ? _join() : null,
-                  decoration: InputDecoration(labelText: l10n.courseJoinCode, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'code')),
+                  label: l10n.courseJoinCode,
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'code'),
                 ),
                 const SizedBox(height: 8),
                 ErrorBanner(error: _error),

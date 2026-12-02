@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import 'peer_models.dart';
 
@@ -58,7 +58,7 @@ class PeerResultsView extends StatelessWidget {
         children: [
           for (var k = 0; k < r.distribution.length; k++)
             Expanded(
-              child: Tooltip(
+              child: UTooltip(
                 message: '${k + 1}: ${r.distribution[k]}',
                 child: Container(
                   margin: const EdgeInsets.symmetric(horizontal: 1),
@@ -101,9 +101,9 @@ class PeerResultsView extends StatelessWidget {
             Text(l10n.peerNoComments, style: theme.textTheme.bodySmall)
           else
             for (final m in t.comments)
-              ListTile(
+              URow(
                 dense: true,
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 leading: const Icon(Icons.chat_bubble_outline),
                 title: Text(m.comment),
                 subtitle: Text(
@@ -136,7 +136,7 @@ class PeerResultsView extends StatelessWidget {
       );
       final subtitle = Text(t.totalAvg == null ? l10n.peerUnrated : l10n.peerReviewers(t.reviewerCount));
       if (large) {
-        return ListTile(
+        return URow(
           key: ValueKey('peer-result-${t.key}'),
           leading: _rankBadge(context, t.rank),
           title: Text(peerTargetName(l10n, t), style: theme.textTheme.headlineSmall),
@@ -144,12 +144,18 @@ class PeerResultsView extends StatelessWidget {
           trailing: total,
         );
       }
-      return ExpansionTile(
+      // The expander's trailing slot holds its chevron, so the total sits at the end of the title line.
+      return UExpander(
         key: ValueKey('peer-result-${t.key}'),
         leading: _rankBadge(context, t.rank),
-        title: Text(peerTargetName(l10n, t)),
+        title: Row(
+          children: [
+            Expanded(child: Text(peerTargetName(l10n, t))),
+            const SizedBox(width: 12),
+            total,
+          ],
+        ),
         subtitle: subtitle,
-        trailing: total,
         children: [_details(context, t)],
       );
     }

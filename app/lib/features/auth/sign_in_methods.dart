@@ -9,6 +9,7 @@ import '../../core/network/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/courses_repository.dart';
 
@@ -123,14 +124,14 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
       ref
         ..invalidate(signInMethodsProvider)
         ..invalidate(coursesProvider);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.mergeDone(moved))));
+      if (mounted) showToast(context, l10n.mergeDone(moved));
     } on Object catch (err) {
       if (mounted) setState(() => _error = err);
     }
   }
 
   Future<void> _linkSso() async {
-    final result = await showDialog<(String, String)>(context: context, builder: (_) => const _SsoAccountDialog());
+    final result = await showUDialog<(String, String)>(context: context, builder: (_) => const _SsoAccountDialog());
     if (result == null) return;
     await _run(() => _repo.linkSso(result.$1, result.$2));
   }
@@ -163,7 +164,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
     final googleId = ref.watch(appConfigProvider).googleClientId;
     final google = methods?.providers.contains('google') ?? false;
     Widget row({required Key key, required IconData icon, required String title, required String subtitle, Widget? trailing}) =>
-        ListTile(key: key, leading: Icon(icon), title: Text(title), subtitle: Text(subtitle), trailing: trailing);
+        URow(key: key, leading: Icon(icon), title: Text(title), subtitle: Text(subtitle), trailing: trailing);
     return Column(
       key: const ValueKey('sign-in-methods'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -181,7 +182,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
           icon: Icons.g_mobiledata,
           title: 'Google',
           subtitle: google ? (methods?.emails['google'] ?? '') : l10n.signInNotLinked,
-          trailing: google ? TextButton(onPressed: _busy ? null : () => _unlink('google'), child: Text(l10n.signInUnlink)) : null,
+          trailing: google ? UButton.quiet(onPressed: _busy ? null : () => _unlink('google'), label: Text(l10n.signInUnlink)) : null,
         ),
         if (!google && googleSignInAvailable(googleId))
           Padding(
@@ -200,8 +201,8 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
           subtitle: methods?.hasPassword ?? false ? email : l10n.signInNotLinked,
           // One school account per account: bind when there is none, unbind the one there is.
           trailing: methods?.hasPassword ?? false
-              ? TextButton(key: const ValueKey('unbind-sso'), onPressed: _busy ? null : _unbindSso, child: Text(l10n.signInUnbind))
-              : TextButton(key: const ValueKey('bind-sso'), onPressed: _busy ? null : _linkSso, child: Text(l10n.signInBind)),
+              ? UButton.quiet(key: const ValueKey('unbind-sso'), onPressed: _busy ? null : _unbindSso, label: Text(l10n.signInUnbind))
+              : UButton.quiet(key: const ValueKey('bind-sso'), onPressed: _busy ? null : _linkSso, label: Text(l10n.signInBind)),
         ),
         row(key: const ValueKey('method-apple'), icon: Icons.apple, title: 'Apple', subtitle: l10n.signInComingSoon),
         Padding(
@@ -235,7 +236,7 @@ class _SsoAccountDialogState extends State<_SsoAccountDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.signInBindSso),
       content: SizedBox(
         width: 400,
@@ -243,27 +244,24 @@ class _SsoAccountDialogState extends State<_SsoAccountDialog> {
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(l10n.signInBindSsoHint, style: Theme.of(context).textTheme.bodySmall),
-            TextField(
+            const SizedBox(height: 12),
+            UTextField(
               key: const ValueKey('merge-email'),
               controller: _email,
               keyboardType: TextInputType.emailAddress,
-              decoration: InputDecoration(labelText: l10n.fieldEmail),
+              label: l10n.fieldEmail,
             ),
-            TextField(
-              key: const ValueKey('merge-password'),
-              controller: _password,
-              obscureText: true,
-              decoration: InputDecoration(labelText: l10n.fieldPassword),
-            ),
+            const SizedBox(height: 12),
+            UTextField(key: const ValueKey('merge-password'), controller: _password, obscureText: true, label: l10n.fieldPassword),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        UButton(
           key: const ValueKey('merge-continue'),
           onPressed: () => Navigator.of(context).pop((_email.text.trim(), _password.text)),
-          child: Text(l10n.signInContinue),
+          label: Text(l10n.signInContinue),
         ),
       ],
     );

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 import 'peer_fixtures.dart';
@@ -54,7 +55,7 @@ void main() {
     });
     api.live.last.push('peer.targets', seq: 2, data: targetsResponse(['g1']));
     await tester.pumpAndSettle();
-    expect(tester.widget<FilterChip>(find.byKey(const ValueKey('peer-target-g1'))).selected, isTrue);
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('peer-target-g1'))).selected, isTrue);
     await tapKey(tester, 'peer-target-g2');
     expect(puts.last, {
       'group_ids': ['g2'],

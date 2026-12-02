@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 
 Widget platformGoogleButton(
   String clientId, {
@@ -59,11 +60,18 @@ class _NativeGoogleButtonState extends State<_NativeGoogleButton> {
     final l10n = AppLocalizations.of(context);
     return SizedBox(
       width: 320,
-      child: OutlinedButton.icon(
+      child: UButton.secondary(
         key: const ValueKey('google-button'),
-        onPressed: _busy ? null : _signIn,
-        icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-        label: Text(widget.signUp ? l10n.googleSignUp : l10n.googleSignIn),
+        onPressed: _signIn,
+        busy: _busy,
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('G', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+            const SizedBox(width: 8),
+            Flexible(child: Text(widget.signUp ? l10n.googleSignUp : l10n.googleSignIn)),
+          ],
+        ),
       ),
     );
   }

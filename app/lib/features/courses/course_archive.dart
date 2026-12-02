@@ -7,8 +7,10 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../home/home_repository.dart';
+import 'course_banner.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -31,10 +33,10 @@ Future<bool> archiveCourse(BuildContext context, WidgetRef ref, CourseDetail cou
   if (!ok || !context.mounted) return false;
   await ref.read(coursesRepositoryProvider).archive(course.id);
   if (!context.mounted) return true;
-  final messenger = ScaffoldMessenger.of(context);
+  final toast = UToaster.of(context);
   context.go(Routes.courses);
   invalidateCourseArchive(ref, course.id);
-  messenger.showSnackBar(SnackBar(content: Text(l10n.courseArchived)));
+  toast.show(l10n.courseArchived);
   return true;
 }
 
@@ -50,11 +52,11 @@ Future<bool> unarchiveCourse(BuildContext context, WidgetRef ref, CourseDetail c
   if (!ok || !context.mounted) return false;
   await ref.read(coursesRepositoryProvider).unarchive(course.id);
   if (!context.mounted) return true;
-  final messenger = ScaffoldMessenger.of(context);
+  final toast = UToaster.of(context);
   invalidateCourseArchive(ref, course.id);
   // The socket stopped for good when the course was archived (close 4010).
   ref.invalidate(liveProvider(course.id));
-  messenger.showSnackBar(SnackBar(content: Text(l10n.courseUnarchived)));
+  toast.show(l10n.courseUnarchived);
   return true;
 }
 
@@ -92,39 +94,37 @@ class _ArchiveCourseCardState extends ConsumerState<ArchiveCourseCard> {
     final c = widget.course;
     final owner = c.role == CourseRole.owner;
     final archived = c.isArchived;
-    return Card(
+    return UCard(
       key: const ValueKey('archive-course-card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(archived ? l10n.courseUnarchive : l10n.courseArchive, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(
-              !owner ? l10n.courseArchiveOwnerOnly : (archived ? l10n.courseUnarchiveHint : l10n.courseArchiveHint),
-              style: theme.textTheme.bodySmall,
-            ),
-            if (owner) ...[
-              const SizedBox(height: 8),
-              if (archived)
-                FilledButton.icon(
-                  key: const ValueKey('unarchive-course'),
-                  icon: const Icon(Icons.unarchive_outlined),
-                  label: Text(l10n.courseUnarchive),
-                  onPressed: _busy ? null : () => _run(unarchiveCourse),
-                )
-              else
-                OutlinedButton.icon(
-                  key: const ValueKey('archive-course'),
-                  icon: const Icon(Icons.archive_outlined),
-                  label: Text(l10n.courseArchive),
-                  onPressed: _busy ? null : () => _run(archiveCourse),
-                ),
-            ],
-            ErrorBanner(error: _error),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(archived ? l10n.courseUnarchive : l10n.courseArchive, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(
+            !owner ? l10n.courseArchiveOwnerOnly : (archived ? l10n.courseUnarchiveHint : l10n.courseArchiveHint),
+            style: theme.textTheme.bodySmall,
+          ),
+          if (owner) ...[
+            const SizedBox(height: 8),
+            if (archived)
+              UButton(
+                key: const ValueKey('unarchive-course'),
+                icon: Icons.unarchive_outlined,
+                label: Text(l10n.courseUnarchive),
+                onPressed: _busy ? null : () => _run(unarchiveCourse),
+              )
+            else
+              UButton.secondary(
+                key: const ValueKey('archive-course'),
+                icon: Icons.archive_outlined,
+                label: Text(l10n.courseArchive),
+                onPressed: _busy ? null : () => _run(archiveCourse),
+              ),
           ],
-        ),
+          ErrorBanner(error: _error),
+        ],
       ),
     );
   }
@@ -147,7 +147,7 @@ class _ArchivedCourseBannerState extends ConsumerState<ArchivedCourseBanner> {
     try {
       await unarchiveCourse(context, ref, widget.course);
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -158,16 +158,15 @@ class _ArchivedCourseBannerState extends ConsumerState<ArchivedCourseBanner> {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final owner = widget.course.role == CourseRole.owner;
-    return MaterialBanner(
+    return CourseBanner(
       key: const ValueKey('archived-banner'),
-      backgroundColor: scheme.secondaryContainer,
-      leading: Icon(Icons.archive_outlined, color: scheme.onSecondaryContainer),
-      content: Text(l10n.courseArchivedBanner, style: TextStyle(color: scheme.onSecondaryContainer)),
+      background: scheme.secondaryContainer,
+      foreground: scheme.onSecondaryContainer,
+      icon: Icons.archive_outlined,
+      message: Text(l10n.courseArchivedBanner),
       actions: [
         if (owner)
-          TextButton(key: const ValueKey('banner-unarchive'), onPressed: _busy ? null : _restore, child: Text(l10n.courseUnarchive))
-        else
-          const SizedBox.shrink(),
+          UButton.quiet(key: const ValueKey('banner-unarchive'), onPressed: _busy ? null : _restore, label: Text(l10n.courseUnarchive)),
       ],
     );
   }
@@ -186,10 +185,10 @@ Future<bool> leaveCourse(BuildContext context, WidgetRef ref, CourseDetail cours
   if (!ok || !context.mounted) return false;
   await ref.read(coursesRepositoryProvider).leave(course.id);
   if (!context.mounted) return true;
-  final messenger = ScaffoldMessenger.of(context);
+  final toast = UToaster.of(context);
   context.go(Routes.courses);
   invalidateCourseArchive(ref, course.id);
-  messenger.showSnackBar(SnackBar(content: Text(l10n.courseLeft)));
+  toast.show(l10n.courseLeft);
   return true;
 }
 
@@ -201,25 +200,20 @@ class LeaveCourseMenu extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return PopupMenuButton<String>(
+    return UMenuButton<String>(
       key: const ValueKey('course-menu'),
+      icon: Icons.more_vert,
       tooltip: l10n.courseMenu,
       onSelected: (_) async {
         try {
           await leaveCourse(context, ref, course);
         } on Object catch (e) {
           if (context.mounted) {
-            ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+            showToast(context, ErrorCodeMapper.describe(context, e));
           }
         }
       },
-      itemBuilder: (_) => [
-        PopupMenuItem(
-          key: const ValueKey('leave-course'),
-          value: 'leave',
-          child: ListTile(contentPadding: EdgeInsets.zero, leading: const Icon(Icons.logout), title: Text(l10n.courseLeave)),
-        ),
-      ],
+      items: [UMenuItem(key: const ValueKey('leave-course'), value: 'leave', icon: Icons.logout, label: l10n.courseLeave)],
     );
   }
 }

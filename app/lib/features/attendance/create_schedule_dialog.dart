@@ -8,6 +8,7 @@ import '../../core/platform/location.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -30,7 +31,7 @@ int countScheduleDates(DateTime start, DateTime end, Set<int> weekdays) {
 
 /// T-ATT-09: a weekly pattern of quick / GPS sheets that open by themselves. GPS schedules take the
 /// teacher's current position as every sheet's centre (nobody is at the device when they open, D-03).
-Future<AttendanceSchedule?> showCreateScheduleDialog(BuildContext context, {required String courseId}) => showDialog<AttendanceSchedule>(
+Future<AttendanceSchedule?> showCreateScheduleDialog(BuildContext context, {required String courseId}) => showUDialog<AttendanceSchedule>(
   context: context,
   builder: (_) => _CreateScheduleDialog(courseId: courseId),
 );
@@ -88,7 +89,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   Future<void> _pickDate({required bool start}) async {
     final first = _today();
     final current = start ? _start : _end;
-    final picked = await showDatePicker(
+    final picked = await showUDatePicker(
       context: context,
       initialDate: current.isBefore(first) ? first : current,
       firstDate: first,
@@ -106,7 +107,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   }
 
   Future<void> _pickTime() async {
-    final picked = await showTimePicker(context: context, initialTime: _time);
+    final picked = await showUTimePicker(context: context, initialTime: _time);
     if (picked != null && mounted) setState(() => _time = picked);
   }
 
@@ -153,7 +154,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
     final theme = Theme.of(context);
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
     final problem = _problem(l10n);
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.attScheduleNew),
       content: SizedBox(
         width: 520,
@@ -162,13 +163,13 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SegmentedButton<String>(
+              USegmented<String>(
                 key: const ValueKey('schedule-mode'),
                 segments: [
-                  for (final m in const ['quick', 'gps']) ButtonSegment(value: m, label: Text(attModeLabel(l10n, m))),
+                  for (final m in const ['quick', 'gps']) USegment(value: m, label: attModeLabel(l10n, m)),
                 ],
-                selected: {_mode},
-                onSelectionChanged: _busy ? null : (s) => setState(() => _mode = s.first),
+                selected: _mode,
+                onChanged: _busy ? null : (m) => setState(() => _mode = m),
               ),
               const SizedBox(height: 8),
               Text(_mode == 'gps' ? l10n.attScheduleGpsHint : l10n.attModeQuickHint, style: theme.textTheme.bodySmall),
@@ -211,9 +212,9 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                 runSpacing: 6,
                 children: [
                   for (final d in weekdayOrder)
-                    FilterChip(
+                    UChip(
                       key: ValueKey('weekday-$d'),
-                      label: Text(weekdayLabel(l10n, d)),
+                      label: weekdayLabel(l10n, d),
                       selected: _weekdays.contains(d),
                       onSelected: _busy ? null : (on) => setState(() => on ? _weekdays.add(d) : _weekdays.remove(d)),
                     ),
@@ -226,34 +227,34 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               Row(
                 children: [
                   Expanded(
-                    child: TextField(
+                    child: UTextField(
                       key: const ValueKey('schedule-on-time-min'),
                       controller: _onTime,
                       enabled: !_busy,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(
-                        labelText: l10n.attOnTimeMin,
-                        suffixText: l10n.minutesUnit,
-                        errorText: err('on_time_min'),
-                      ),
+                      label: l10n.attOnTimeMin,
+                      suffixText: l10n.minutesUnit,
+                      error: err('on_time_min'),
                     ),
                   ),
                   const SizedBox(width: 12),
                   Expanded(
-                    child: TextField(
+                    child: UTextField(
                       key: const ValueKey('schedule-late-min'),
                       controller: _late,
                       enabled: !_busy,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: InputDecoration(labelText: l10n.attLateMin, suffixText: l10n.minutesUnit, errorText: err('late_min')),
+                      label: l10n.attLateMin,
+                      suffixText: l10n.minutesUnit,
+                      error: err('late_min'),
                     ),
                   ),
                 ],
               ),
-              SwitchListTile(
-                contentPadding: EdgeInsets.zero,
+              USwitchRow(
+                padding: EdgeInsets.zero,
                 value: _recordLate,
                 onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
                 title: Text(l10n.attRecordLate),
@@ -261,7 +262,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               ShowOnHomeSwitch(value: _showOnHome, onChanged: _busy ? null : (v) => setState(() => _showOnHome = v)),
               if (_mode == 'gps') ...[
                 Text(l10n.attRadius(_radius.round())),
-                Slider(
+                USlider(
                   key: const ValueKey('schedule-radius'),
                   value: _radius,
                   min: _cfg.gpsRadiusMin.toDouble(),
@@ -284,7 +285,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         SubmitButton(
           key: const ValueKey('create-schedule'),
           label: l10n.attScheduleCreate,
@@ -308,11 +309,10 @@ class _PickerField extends StatelessWidget {
   @override
   Widget build(BuildContext context) => SizedBox(
     width: 150,
-    child: InkWell(
+    child: UTappable(
       onTap: onTap,
-      borderRadius: BorderRadius.circular(4),
-      child: InputDecorator(
-        decoration: InputDecoration(labelText: label, suffixIcon: Icon(icon), errorText: errorText, enabled: onTap != null),
+      builder: (context, _) => InputDecorator(
+        decoration: uFieldDecoration(context, label: label, suffixIcon: Icon(icon), error: errorText).copyWith(enabled: onTap != null),
         child: Text(value),
       ),
     ),

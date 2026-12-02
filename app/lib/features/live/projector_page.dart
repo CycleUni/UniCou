@@ -4,8 +4,8 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -137,7 +137,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         builder: (context) {
           final theme = Theme.of(context);
           final c = context.appColors;
-          return Scaffold(
+          return UPage(
+            backgroundColor: theme.scaffoldBackgroundColor,
             body: SafeArea(
               child: Padding(
                 padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
@@ -147,10 +148,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                     // Top strip: close on the left, the time left (or the phase) on the right.
                     Row(
                       children: [
-                        IconButton(
+                        UIconButton(
                           key: const ValueKey('projector-close'),
                           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                          icon: Icon(Icons.close, color: c.muted),
+                          icon: Icons.close,
+                          color: c.muted,
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
                         if (showTitle) ...[
@@ -185,7 +187,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                     ),
                     Expanded(
                       child: item == null
-                          ? const Center(child: CircularProgressIndicator())
+                          ? const ULoading()
                           : ListView(
                               padding: const EdgeInsets.only(top: 16),
                               children: [
@@ -382,32 +384,26 @@ class _AnswerWall extends StatelessWidget {
         for (final e in entries)
           ConstrainedBox(
             constraints: const BoxConstraints(minWidth: 200, maxWidth: 480),
-            child: Card(
+            child: UCard(
               key: ValueKey('wall-${e.id}'),
-              child: Padding(
-                padding: const EdgeInsets.all(16),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    if (e.answer.isImage) ...[
-                      MediaImage(fileId: e.answer.fileId!, url: e.answer.fileUrl, height: 200),
-                      if (e.answer.note != null && e.answer.note!.isNotEmpty) ...[
-                        const SizedBox(height: 8),
-                        Text(e.answer.note!, style: theme.textTheme.titleMedium),
-                      ],
-                    ] else
-                      Text(e.answer.text ?? '', style: theme.textTheme.titleLarge),
-                    if ((e.groupName ?? e.displayName) != null) ...[
+              padding: const EdgeInsets.all(16),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  if (e.answer.isImage) ...[
+                    MediaImage(fileId: e.answer.fileId!, url: e.answer.fileUrl, height: 200),
+                    if (e.answer.note != null && e.answer.note!.isNotEmpty) ...[
                       const SizedBox(height: 8),
-                      Text(
-                        [?e.groupName, ?e.displayName].join(' · '),
-                        key: ValueKey('wall-name-${e.id}'),
-                        style: theme.textTheme.bodyMedium,
-                      ),
+                      Text(e.answer.note!, style: theme.textTheme.titleMedium),
                     ],
+                  ] else
+                    Text(e.answer.text ?? '', style: theme.textTheme.titleLarge),
+                  if ((e.groupName ?? e.displayName) != null) ...[
+                    const SizedBox(height: 8),
+                    Text([?e.groupName, ?e.displayName].join(' · '), key: ValueKey('wall-name-${e.id}'), style: theme.textTheme.bodyMedium),
                   ],
-                ),
+                ],
               ),
             ),
           ),

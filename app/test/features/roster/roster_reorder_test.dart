@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 import 'roster_test.dart' show member, rosterRoutes;
@@ -19,10 +20,8 @@ Map<String, dynamic> applyMove(List<String> order, Map<String, dynamic> body) {
 }
 
 List<String> shownOrder(WidgetTester tester) => [
-  for (final e in tester.widgetList<ListTile>(
-    find.descendant(of: find.byKey(const ValueKey('seat-list')), matching: find.byType(ListTile)),
-  ))
-    (e.title! as Text).data!,
+  for (final e in tester.widgetList<URow>(find.descendant(of: find.byKey(const ValueKey('seat-list')), matching: find.byType(URow))))
+    (e.title as Text).data!,
 ];
 
 void main() {
@@ -41,7 +40,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('拖曳或使用箭頭調整順序，座號會自動重新編排'), findsOneWidget);
     expect(find.byKey(const ValueKey('add-member')), findsNothing);
-    expect(tester.widget<IconButton>(find.byKey(const ValueKey('seat-up-u1'))).onPressed, isNull);
+    expect(tester.widget<UIconButton>(find.byKey(const ValueKey('seat-up-u1'))).onPressed, isNull);
 
     await tester.tap(find.byKey(const ValueKey('seat-down-u1')));
     await tester.pumpAndSettle();

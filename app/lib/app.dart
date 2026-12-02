@@ -8,6 +8,7 @@ import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
 import 'l10n/gen/app_localizations.dart';
+import 'shared/ui/ui.dart';
 
 /// Root widget: router, themes, zh_TW / en localisation (user choice or device language).
 class UniCouApp extends ConsumerWidget {
@@ -24,6 +25,8 @@ class UniCouApp extends ConsumerWidget {
     return MaterialApp.router(
       routerConfig: ref.watch(routerProvider),
       scaffoldMessengerKey: ref.watch(rootMessengerKeyProvider),
+      // One look and scroll feel on every platform (lib/shared/ui).
+      scrollBehavior: const UScrollBehavior(),
       theme: AppTheme.light(),
       darkTheme: AppTheme.dark(),
       onGenerateTitle: (context) => AppLocalizations.of(context).appTitle,

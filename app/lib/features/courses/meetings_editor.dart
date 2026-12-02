@@ -7,6 +7,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../periods/period_models.dart';
 import 'course_models.dart';
@@ -153,7 +154,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
       ref
         ..invalidate(courseProvider(widget.course.id))
         ..invalidate(coursesProvider);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).meetingsSaved)));
+      if (mounted) showToast(context, AppLocalizations.of(context).meetingsSaved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -174,73 +175,71 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
     final max = ref.watch(appConfigProvider).courseMeetingsMax;
     final fields = _fields;
     final errorStyle = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error);
-    return Card(
+    return UCard(
       key: const ValueKey('meetings-card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.meetingsTitle, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(l10n.meetingsHint, style: theme.textTheme.bodySmall),
-            const SizedBox(height: 8),
-            if (_rows.isEmpty)
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text(l10n.meetingsEmpty, key: const ValueKey('meetings-empty')),
-              ),
-            for (var i = 0; i < _rows.length; i++)
-              _MeetingRow(
-                key: _rows[i].key,
-                index: i,
-                row: _rows[i],
-                periods: _periods,
-                enabled: !_busy,
-                fields: fields,
-                errorStyle: errorStyle,
-                onWeekday: (d) => _edit(() => _rows[i].weekday = d),
-                onFrom: (p) => _edit(() {
-                  _rows[i].from = p;
-                  // Keep the range the right way round.
-                  if (_rows[i].to < p) _rows[i].to = p;
-                }),
-                onTo: (p) => _edit(() => _rows[i].to = p),
-                onLocation: () => _edit(() {}),
-                onRemove: () => _remove(i),
-              ),
-            if (fields['meetings'] != null)
-              Padding(
-                padding: const EdgeInsets.only(top: 8),
-                child: Text(ErrorCodeMapper.field(l10n, fields['meetings']!), key: const ValueKey('meetings-error'), style: errorStyle),
-              ),
-            const SizedBox(height: 8),
-            ErrorBanner(error: _error),
-            const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.spaceBetween,
-              crossAxisAlignment: WrapCrossAlignment.center,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                Row(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    TextButton.icon(
-                      key: const ValueKey('meeting-add'),
-                      icon: const Icon(Icons.add),
-                      label: Text(l10n.meetingsAdd),
-                      onPressed: _busy || _rows.length >= max ? null : _add,
-                    ),
-                    if (_rows.length >= max)
-                      Text(l10n.meetingsMax(max), key: const ValueKey('meetings-max'), style: theme.textTheme.bodySmall),
-                  ],
-                ),
-                SubmitButton(key: const ValueKey('meetings-save'), label: l10n.meetingsSave, busy: _busy, onPressed: _save),
-              ],
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.meetingsTitle, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(l10n.meetingsHint, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          if (_rows.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(l10n.meetingsEmpty, key: const ValueKey('meetings-empty')),
             ),
-          ],
-        ),
+          for (var i = 0; i < _rows.length; i++)
+            _MeetingRow(
+              key: _rows[i].key,
+              index: i,
+              row: _rows[i],
+              periods: _periods,
+              enabled: !_busy,
+              fields: fields,
+              errorStyle: errorStyle,
+              onWeekday: (d) => _edit(() => _rows[i].weekday = d),
+              onFrom: (p) => _edit(() {
+                _rows[i].from = p;
+                // Keep the range the right way round.
+                if (_rows[i].to < p) _rows[i].to = p;
+              }),
+              onTo: (p) => _edit(() => _rows[i].to = p),
+              onLocation: () => _edit(() {}),
+              onRemove: () => _remove(i),
+            ),
+          if (fields['meetings'] != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(ErrorCodeMapper.field(l10n, fields['meetings']!), key: const ValueKey('meetings-error'), style: errorStyle),
+            ),
+          const SizedBox(height: 8),
+          ErrorBanner(error: _error),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  UButton.quiet(
+                    key: const ValueKey('meeting-add'),
+                    icon: Icons.add,
+                    label: Text(l10n.meetingsAdd),
+                    onPressed: _busy || _rows.length >= max ? null : _add,
+                  ),
+                  if (_rows.length >= max)
+                    Text(l10n.meetingsMax(max), key: const ValueKey('meetings-max'), style: theme.textTheme.bodySmall),
+                ],
+              ),
+              SubmitButton(key: const ValueKey('meetings-save'), label: l10n.meetingsSave, busy: _busy, onPressed: _save),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -274,17 +273,18 @@ class _MeetingRow extends StatelessWidget {
   final VoidCallback onLocation;
   final VoidCallback onRemove;
 
+  static const _weekdayWidth = 120.0;
+  static const _periodWidth = 170.0;
+
   /// One item per period of the table (label and start or end time); an index beyond the table (the table
   /// was shortened) stays selectable as 「第N節」 so the row can be fixed.
-  List<DropdownMenuItem<int>> _items(AppLocalizations l10n, int current, {required bool start}) => [
+  List<USelectOption<int>> _items(AppLocalizations l10n, int current, {required bool start}) => [
     for (var p = 0; p < periods.length || p <= current; p++)
-      DropdownMenuItem(
-        value: p,
-        child: Text(
-          p < periods.length
-              ? '${periodName(l10n, periods[p].label)} ${start ? periods[p].startTime : periods[p].endTime}'
-              : l10n.periodNth('${p + 1}'),
-        ),
+      USelectOption(
+        p,
+        p < periods.length
+            ? '${periodName(l10n, periods[p].label)} ${start ? periods[p].startTime : periods[p].endTime}'
+            : l10n.periodNth('${p + 1}'),
       ),
   ];
 
@@ -315,59 +315,64 @@ class _MeetingRow extends StatelessWidget {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 8,
                   children: [
-                    DropdownButton<int>(
-                      key: ValueKey('meeting-weekday-$i'),
-                      value: row.weekday,
-                      underline: const SizedBox.shrink(),
-                      onChanged: enabled ? (d) => d == null ? null : onWeekday(d) : null,
-                      items: [
-                        for (final d in weekdayOrder) DropdownMenuItem(value: d, child: Text(l10n.weekdayFull(weekdayLabel(l10n, d)))),
-                      ],
+                    SizedBox(
+                      width: _weekdayWidth,
+                      child: USelect<int>(
+                        key: ValueKey('meeting-weekday-$i'),
+                        value: row.weekday,
+                        dense: true,
+                        onChanged: enabled ? onWeekday : null,
+                        options: [for (final d in weekdayOrder) USelectOption(d, l10n.weekdayFull(weekdayLabel(l10n, d)))],
+                      ),
                     ),
                     Semantics(
                       label: l10n.meetingFrom,
-                      child: DropdownButton<int>(
-                        key: ValueKey('meeting-from-$i'),
-                        value: row.from,
-                        underline: const SizedBox.shrink(),
-                        onChanged: enabled ? (p) => p == null ? null : onFrom(p) : null,
-                        items: _items(l10n, row.from, start: true),
+                      child: SizedBox(
+                        width: _periodWidth,
+                        child: USelect<int>(
+                          key: ValueKey('meeting-from-$i'),
+                          value: row.from,
+                          dense: true,
+                          onChanged: enabled ? onFrom : null,
+                          options: _items(l10n, row.from, start: true),
+                        ),
                       ),
                     ),
                     const Text('–'),
                     Semantics(
                       label: l10n.meetingTo,
-                      child: DropdownButton<int>(
-                        key: ValueKey('meeting-to-$i'),
-                        value: row.to,
-                        underline: const SizedBox.shrink(),
-                        onChanged: enabled ? (p) => p == null ? null : onTo(p) : null,
-                        items: _items(l10n, row.to, start: false),
+                      child: SizedBox(
+                        width: _periodWidth,
+                        child: USelect<int>(
+                          key: ValueKey('meeting-to-$i'),
+                          value: row.to,
+                          dense: true,
+                          onChanged: enabled ? onTo : null,
+                          options: _items(l10n, row.to, start: false),
+                        ),
                       ),
                     ),
                   ],
                 ),
               ),
-              IconButton(
+              UIconButton(
                 key: ValueKey('meeting-remove-$i'),
                 tooltip: l10n.meetingRemove,
-                icon: const Icon(Icons.delete_outline),
+                icon: Icons.delete_outline,
                 onPressed: enabled ? onRemove : null,
               ),
             ],
           ),
           Padding(
             padding: const EdgeInsets.only(right: 8),
-            child: TextField(
+            child: UTextField(
               key: ValueKey('meeting-location-$i'),
               controller: row.location,
               enabled: enabled,
               onChanged: (_) => onLocation(),
-              decoration: InputDecoration(
-                isDense: true,
-                labelText: l10n.meetingLocation,
-                errorText: f('location') == null ? null : ErrorCodeMapper.field(l10n, f('location')!),
-              ),
+              dense: true,
+              label: l10n.meetingLocation,
+              error: f('location') == null ? null : ErrorCodeMapper.field(l10n, f('location')!),
             ),
           ),
           if (rowErrors.isNotEmpty)
@@ -391,13 +396,13 @@ class MeetingTimesButton extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final meetings = ref.watch(courseProvider(courseId)).value?.meetings ?? const [];
     if (meetings.isEmpty) return const SizedBox.shrink();
-    return IconButton(
+    return UIconButton(
       key: const ValueKey('course-meetings'),
       tooltip: l10n.meetingsTitle,
-      icon: const Icon(Icons.schedule),
-      onPressed: () => showDialog<void>(
+      icon: Icons.schedule,
+      onPressed: () => showUDialog<void>(
         context: context,
-        builder: (context) => AlertDialog(
+        builder: (context) => UDialog(
           title: Text(l10n.meetingsTitle),
           content: SingleChildScrollView(
             child: Column(
@@ -406,8 +411,8 @@ class MeetingTimesButton extends ConsumerWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 for (final m in meetings)
-                  ListTile(
-                    contentPadding: EdgeInsets.zero,
+                  URow(
+                    padding: EdgeInsets.zero,
                     leading: const Icon(Icons.schedule),
                     title: Text(meetingLabel(l10n, m)),
                     subtitle: m.location == null || m.location!.isEmpty ? null : Text(m.location!),
@@ -415,7 +420,7 @@ class MeetingTimesButton extends ConsumerWidget {
               ],
             ),
           ),
-          actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.close))],
+          actions: [UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.close))],
         ),
       ),
     );

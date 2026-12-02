@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/error_view.dart';
 import 'course_models.dart';
@@ -40,7 +41,7 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
     }
   }
 
-  Future<String?> _askName(String title, {String initial = ''}) => showDialog<String>(
+  Future<String?> _askName(String title, {String initial = ''}) => showUDialog<String>(
     context: context,
     builder: (_) => _NameDialog(title: title, initial: initial),
   );
@@ -59,105 +60,103 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final folders = ref.watch(foldersProvider(widget.courseId));
-    return Card(
+    return UCard(
       key: const ValueKey('folders-panel'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(l10n.foldersTitle, style: Theme.of(context).textTheme.titleMedium)),
+              UButton.quiet(
+                key: const ValueKey('add-folder'),
+                icon: Icons.create_new_folder_outlined,
+                label: Text(l10n.folderAdd),
+                onPressed: _busy
+                    ? null
+                    : () async {
+                        final name = await _askName(l10n.folderAdd);
+                        if (name == null || name.isEmpty) return;
+                        final count = folders.value?.length ?? 0;
+                        await _run(() => _repo.createFolder(widget.courseId, name: name, sort: count * 10));
+                      },
+              ),
+            ],
+          ),
+          // Keep showing the previous list while a refresh after an edit is in flight.
+          switch ((folders.value, folders.error)) {
+            (final List<Folder> value, _) when value.isEmpty => Padding(
+              padding: const EdgeInsets.symmetric(vertical: 16),
+              child: Text(l10n.foldersEmpty, key: const ValueKey('folders-empty'), textAlign: TextAlign.center),
+            ),
+            (final List<Folder> value, _) => Column(
               children: [
-                Expanded(child: Text(l10n.foldersTitle, style: Theme.of(context).textTheme.titleMedium)),
-                TextButton.icon(
-                  key: const ValueKey('add-folder'),
-                  icon: const Icon(Icons.create_new_folder_outlined),
-                  label: Text(l10n.folderAdd),
-                  onPressed: _busy
-                      ? null
-                      : () async {
-                          final name = await _askName(l10n.folderAdd);
-                          if (name == null || name.isEmpty) return;
-                          final count = folders.value?.length ?? 0;
-                          await _run(() => _repo.createFolder(widget.courseId, name: name, sort: count * 10));
-                        },
-                ),
+                for (var i = 0; i < value.length; i++)
+                  URow(
+                    key: ValueKey('folder-${value[i].id}'),
+                    padding: EdgeInsets.zero,
+                    leading: const Icon(Icons.folder_outlined),
+                    title: Text(value[i].name),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        UIconButton(
+                          tooltip: l10n.moveUp,
+                          icon: Icons.arrow_upward,
+                          onPressed: _busy || i == 0 ? null : () => _move(value, i, i - 1),
+                        ),
+                        UIconButton(
+                          tooltip: l10n.moveDown,
+                          icon: Icons.arrow_downward,
+                          onPressed: _busy || i == value.length - 1 ? null : () => _move(value, i, i + 1),
+                        ),
+                        UIconButton(
+                          tooltip: l10n.rename,
+                          icon: Icons.edit_outlined,
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  final name = await _askName(l10n.rename, initial: value[i].name);
+                                  if (name == null || name.isEmpty || name == value[i].name) return;
+                                  await _run(() => _repo.updateFolder(value[i].id, name: name));
+                                },
+                        ),
+                        UIconButton(
+                          tooltip: l10n.delete,
+                          icon: Icons.delete_outline,
+                          onPressed: _busy
+                              ? null
+                              : () async {
+                                  if (!await confirm(
+                                    context,
+                                    title: l10n.folderDelete,
+                                    message: l10n.folderDeleteConfirm(value[i].name),
+                                    confirmLabel: l10n.delete,
+                                    destructive: true,
+                                  )) {
+                                    return;
+                                  }
+                                  await _run(() => _repo.deleteFolder(value[i].id));
+                                },
+                        ),
+                      ],
+                    ),
+                  ),
               ],
             ),
-            // Keep showing the previous list while a refresh after an edit is in flight.
-            switch ((folders.value, folders.error)) {
-              (final List<Folder> value, _) when value.isEmpty => Padding(
-                padding: const EdgeInsets.symmetric(vertical: 16),
-                child: Text(l10n.foldersEmpty, key: const ValueKey('folders-empty'), textAlign: TextAlign.center),
-              ),
-              (final List<Folder> value, _) => Column(
-                children: [
-                  for (var i = 0; i < value.length; i++)
-                    ListTile(
-                      key: ValueKey('folder-${value[i].id}'),
-                      contentPadding: EdgeInsets.zero,
-                      leading: const Icon(Icons.folder_outlined),
-                      title: Text(value[i].name),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          IconButton(
-                            tooltip: l10n.moveUp,
-                            icon: const Icon(Icons.arrow_upward),
-                            onPressed: _busy || i == 0 ? null : () => _move(value, i, i - 1),
-                          ),
-                          IconButton(
-                            tooltip: l10n.moveDown,
-                            icon: const Icon(Icons.arrow_downward),
-                            onPressed: _busy || i == value.length - 1 ? null : () => _move(value, i, i + 1),
-                          ),
-                          IconButton(
-                            tooltip: l10n.rename,
-                            icon: const Icon(Icons.edit_outlined),
-                            onPressed: _busy
-                                ? null
-                                : () async {
-                                    final name = await _askName(l10n.rename, initial: value[i].name);
-                                    if (name == null || name.isEmpty || name == value[i].name) return;
-                                    await _run(() => _repo.updateFolder(value[i].id, name: name));
-                                  },
-                          ),
-                          IconButton(
-                            tooltip: l10n.delete,
-                            icon: const Icon(Icons.delete_outline),
-                            onPressed: _busy
-                                ? null
-                                : () async {
-                                    if (!await confirm(
-                                      context,
-                                      title: l10n.folderDelete,
-                                      message: l10n.folderDeleteConfirm(value[i].name),
-                                      confirmLabel: l10n.delete,
-                                      destructive: true,
-                                    )) {
-                                      return;
-                                    }
-                                    await _run(() => _repo.deleteFolder(value[i].id));
-                                  },
-                          ),
-                        ],
-                      ),
-                    ),
-                ],
-              ),
-              (_, final Object error) => ErrorView(
-                error: error,
-                describe: ErrorCodeMapper.describe,
-                onRetry: () => ref.invalidate(foldersProvider(widget.courseId)),
-              ),
-              _ => const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              ),
-            },
-            ErrorBanner(error: _error),
-          ],
-        ),
+            (_, final Object error) => ErrorView(
+              error: error,
+              describe: ErrorCodeMapper.describe,
+              onRetry: () => ref.invalidate(foldersProvider(widget.courseId)),
+            ),
+            _ => const Padding(
+              padding: EdgeInsets.all(16),
+              child: Center(child: USpinner()),
+            ),
+          },
+          ErrorBanner(error: _error),
+        ],
       ),
     );
   }
@@ -185,22 +184,22 @@ class _NameDialogState extends State<_NameDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AlertDialog(
+    return UDialog(
       title: Text(widget.title),
-      content: TextField(
+      content: UTextField(
         key: const ValueKey('folder-name'),
         controller: _controller,
         autofocus: true,
         maxLength: 50,
-        decoration: InputDecoration(labelText: l10n.folderName),
+        label: l10n.folderName,
         onSubmitted: (v) => Navigator.of(context).pop(v.trim()),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        UButton(
           key: const ValueKey('folder-save'),
           onPressed: () => Navigator.of(context).pop(_controller.text.trim()),
-          child: Text(l10n.save),
+          label: Text(l10n.save),
         ),
       ],
     );

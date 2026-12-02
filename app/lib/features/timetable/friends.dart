@@ -8,6 +8,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/course_models.dart';
 import '../periods/period_models.dart';
@@ -157,19 +158,25 @@ class FriendsBar extends ConsumerWidget {
     if (selected != null && state != null && !friends.any((f) => f.userId == selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => onSelect(null));
     }
-    Widget person(String? id, String name, String label) => InkWell(
+    Widget person(String? id, String name, String label) => UTappable(
       key: ValueKey('friend-chip-${id ?? 'me'}'),
-      borderRadius: BorderRadius.circular(12),
       onTap: () => onSelect(id),
-      child: SizedBox(
-        width: 56,
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 16, selected: selected == id),
-            const SizedBox(height: 2),
-            Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
-          ],
+      selected: selected == id,
+      builder: (context, s) => DecoratedBox(
+        decoration: BoxDecoration(
+          color: s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) ? context.appColors.accentSoft : Colors.transparent,
+          borderRadius: BorderRadius.circular(12),
+        ),
+        child: SizedBox(
+          width: 56,
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 16, selected: selected == id),
+              const SizedBox(height: 2),
+              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+            ],
+          ),
         ),
       ),
     );
@@ -188,16 +195,15 @@ class FriendsBar extends ConsumerWidget {
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
-                Badge(
-                  isLabelVisible: incoming > 0,
-                  label: Text('$incoming'),
-                  child: IconButton.filledTonal(
+                UBadge(
+                  count: incoming,
+                  child: UIconButton(
                     key: const ValueKey('friends-open'),
                     tooltip: l10n.friendsTitle,
-                    iconSize: 18,
-                    constraints: const BoxConstraints.tightFor(width: 38, height: 38),
-                    style: IconButton.styleFrom(minimumSize: const Size(38, 38), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
-                    icon: const Icon(Icons.person_add_alt_1_outlined),
+                    size: 18,
+                    compact: true,
+                    filled: true,
+                    icon: Icons.person_add_alt_1_outlined,
                     onPressed: () => showFriendsSheet(context),
                   ),
                 ),
@@ -223,7 +229,7 @@ class FriendViewingBanner extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final scheme = Theme.of(context).colorScheme;
     final name = ref.watch(friendsProvider).value?.friends.where((f) => f.userId == userId).firstOrNull?.displayName ?? '';
-    return Material(
+    return ColoredBox(
       key: const ValueKey('friend-viewing-banner'),
       color: scheme.secondaryContainer,
       child: Padding(
@@ -235,7 +241,7 @@ class FriendViewingBanner extends ConsumerWidget {
             Expanded(
               child: Text(l10n.friendsViewing(name), style: TextStyle(color: scheme.onSecondaryContainer)),
             ),
-            TextButton(onPressed: onBack, child: Text(l10n.friendsBackToMine)),
+            UButton.quiet(onPressed: onBack, label: Text(l10n.friendsBackToMine)),
           ],
         ),
       ),
@@ -243,14 +249,7 @@ class FriendViewingBanner extends ConsumerWidget {
   }
 }
 
-Future<void> showFriendsSheet(BuildContext context) => showModalBottomSheet<void>(
-  context: context,
-  useRootNavigator: true,
-  isScrollControlled: true,
-  useSafeArea: true,
-  showDragHandle: true,
-  builder: (_) => const _FriendsSheet(),
-);
+Future<void> showFriendsSheet(BuildContext context) => showUSheet<void>(context: context, builder: (_) => const _FriendsSheet());
 
 class _FriendsSheet extends ConsumerStatefulWidget {
   const _FriendsSheet();
@@ -288,13 +287,12 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
   }
 
   Future<void> _send() => _run(() async {
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
     final r = await _repo.request(_code.text);
     _code.clear();
     if (!mounted) return;
-    final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(content: Text(r.accepted ? l10n.friendsNowFriends(r.user.displayName) : l10n.friendsRequestSent(r.user.displayName))),
-    );
+    toast.show(r.accepted ? l10n.friendsNowFriends(r.user.displayName) : l10n.friendsRequestSent(r.user.displayName));
   });
 
   @override
@@ -325,20 +323,20 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                   style: theme.textTheme.headlineMedium?.copyWith(letterSpacing: 6, color: theme.colorScheme.primary),
                 ),
               ),
-              IconButton(
+              UIconButton(
                 tooltip: l10n.copy,
-                icon: const Icon(Icons.copy),
+                icon: Icons.copy,
                 onPressed: s == null
                     ? null
                     : () {
                         Clipboard.setData(ClipboardData(text: s.code));
-                        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.copied)));
+                        showToast(context, l10n.copied);
                       },
               ),
-              IconButton(
+              UIconButton(
                 key: const ValueKey('friends-reset-code'),
                 tooltip: l10n.friendsResetCode,
-                icon: const Icon(Icons.refresh),
+                icon: Icons.refresh,
                 onPressed: _busy || s == null
                     ? null
                     : () async {
@@ -354,13 +352,15 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
-                child: TextField(
+                child: UTextField(
                   key: const ValueKey('friends-code-input'),
                   controller: _code,
                   enabled: !_busy,
                   textCapitalization: TextCapitalization.characters,
                   maxLength: 8,
-                  decoration: InputDecoration(labelText: l10n.friendsEnterCode, errorText: codeError, counterText: ''),
+                  label: l10n.friendsEnterCode,
+                  error: codeError,
+                  showCounter: false,
                   onChanged: (_) => setState(() {}),
                   onSubmitted: (_) => _code.text.trim().length == 8 ? _send() : null,
                 ),
@@ -368,10 +368,10 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               const SizedBox(width: 8),
               Padding(
                 padding: const EdgeInsets.only(top: 8),
-                child: FilledButton(
+                child: UButton(
                   key: const ValueKey('friends-send'),
                   onPressed: _busy || _code.text.trim().length != 8 ? null : _send,
-                  child: Text(l10n.friendsAdd),
+                  label: Text(l10n.friendsAdd),
                 ),
               ),
             ],
@@ -381,19 +381,19 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
             const SizedBox(height: 16),
             Text(l10n.friendsIncoming, style: theme.textTheme.titleSmall),
             for (final f in s.incoming)
-              ListTile(
+              URow(
                 key: ValueKey('friend-incoming-${f.userId}'),
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
                 title: Text(f.displayName),
                 trailing: Wrap(
                   spacing: 4,
                   children: [
-                    TextButton(onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)), child: Text(l10n.friendsDecline)),
-                    FilledButton(
+                    UButton.quiet(onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)), label: Text(l10n.friendsDecline)),
+                    UButton(
                       key: ValueKey('friend-accept-${f.userId}'),
                       onPressed: _busy ? null : () => _run(() => _repo.accept(f.userId)),
-                      child: Text(l10n.friendsAccept),
+                      label: Text(l10n.friendsAccept),
                     ),
                   ],
                 ),
@@ -403,35 +403,31 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
             const SizedBox(height: 16),
             Text(l10n.friendsOutgoing, style: theme.textTheme.titleSmall),
             for (final f in s.outgoing)
-              ListTile(
-                contentPadding: EdgeInsets.zero,
+              URow(
+                padding: EdgeInsets.zero,
                 leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
                 title: Text(f.displayName),
                 subtitle: Text(l10n.friendsWaiting),
-                trailing: TextButton(onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)), child: Text(l10n.cancel)),
+                trailing: UButton.quiet(onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)), label: Text(l10n.cancel)),
               ),
           ],
           const SizedBox(height: 16),
           Text(l10n.friendsList, style: theme.textTheme.titleSmall),
-          if (s == null && state.isLoading)
-            const Padding(
-              padding: EdgeInsets.all(16),
-              child: Center(child: CircularProgressIndicator()),
-            ),
+          if (s == null && state.isLoading) const ULoading(padding: EdgeInsets.all(16)),
           if (s != null && s.friends.isEmpty)
             Padding(
               padding: const EdgeInsets.symmetric(vertical: 8),
               child: Text(l10n.friendsNone, style: theme.textTheme.bodySmall),
             ),
           for (final f in s?.friends ?? const <Friend>[])
-            ListTile(
+            URow(
               key: ValueKey('friend-row-${f.userId}'),
-              contentPadding: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
               leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
               title: Text(f.displayName),
-              trailing: IconButton(
+              trailing: UIconButton(
                 tooltip: l10n.friendsRemove,
-                icon: const Icon(Icons.person_remove_outlined),
+                icon: Icons.person_remove_outlined,
                 onPressed: _busy
                     ? null
                     : () async {

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import 'period_models.dart';
 import 'period_table_editor.dart';
@@ -34,6 +35,7 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
   Future<void> _customise() async {
     final l10n = AppLocalizations.of(context);
     final repo = ref.read(periodsRepositoryProvider);
+    final toast = UToaster.of(context);
     final saved = await showPeriodTableEditor(
       context,
       title: l10n.myPeriodsTitle,
@@ -48,7 +50,7 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
       ],
       onSave: (periods) async => _apply(await repo.setMine(periods)),
     );
-    if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.periodsSaved)));
+    if (saved && mounted) toast.show(l10n.periodsSaved);
   }
 
   Future<void> _reset() async {
@@ -87,10 +89,10 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
             spacing: 8,
             children: [
               if (table.source == PeriodSource.user)
-                TextButton(key: const ValueKey('my-periods-reset'), onPressed: _busy ? null : _reset, child: Text(l10n.myPeriodsReset)),
-              OutlinedButton.icon(
+                UButton.quiet(key: const ValueKey('my-periods-reset'), onPressed: _busy ? null : _reset, label: Text(l10n.myPeriodsReset)),
+              UButton.secondary(
                 key: const ValueKey('my-periods-edit'),
-                icon: const Icon(Icons.edit_calendar_outlined),
+                icon: Icons.edit_calendar_outlined,
                 label: Text(l10n.myPeriodsCustomize),
                 onPressed: _busy ? null : _customise,
               ),

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../brand/unicou_mark.dart';
+import '../ui/ui.dart';
 import '../widgets/language_menu.dart';
 
 /// Centered, width-capped form used by the auth screens on every breakpoint.
@@ -13,8 +14,9 @@ class FormCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(automaticallyImplyLeading: false, actions: const [LanguageMenuButton()]),
+    return UPage(
+      automaticallyImplyLeading: false,
+      actions: const [LanguageMenuButton()],
       // Anchored to the top, not centred: centring re-laid the form out each time the keyboard opened or closed, so it
       // jumped under the finger. The top gap comes from the screen height, which the keyboard does not change.
       body: SafeArea(
@@ -52,9 +54,6 @@ class SubmitButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return FilledButton(
-      onPressed: busy ? null : onPressed,
-      child: busy ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2)) : Text(label),
-    );
+    return UButton(onPressed: onPressed, busy: busy, label: Text(label));
   }
 }

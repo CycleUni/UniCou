@@ -9,6 +9,7 @@ import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -63,36 +64,34 @@ class _StudentAccessCardState extends ConsumerState<StudentAccessCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final c = widget.course;
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.symmetric(vertical: 8),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
-              child: Text(l10n.courseStudentAccess, style: Theme.of(context).textTheme.titleMedium),
-            ),
-            SwitchListTile(
-              key: const ValueKey('visible-to-students'),
-              value: c.visibleToStudents,
-              title: Text(l10n.courseVisibleToStudents),
-              subtitle: Text(l10n.courseVisibleToStudentsHint),
-              onChanged: _busy ? null : (v) => _set(visible: v),
-            ),
-            SwitchListTile(
-              key: const ValueKey('student-history'),
-              value: c.studentHistoryEnabled,
-              title: Text(l10n.courseHistoryEnabled),
-              subtitle: Text(l10n.courseHistoryEnabledHint),
-              onChanged: _busy ? null : (v) => _set(history: v),
-            ),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: ErrorBanner(error: _error),
-            ),
-          ],
-        ),
+    return UCard(
+      padding: const EdgeInsets.symmetric(vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(l10n.courseStudentAccess, style: Theme.of(context).textTheme.titleMedium),
+          ),
+          USwitchRow(
+            key: const ValueKey('visible-to-students'),
+            value: c.visibleToStudents,
+            title: Text(l10n.courseVisibleToStudents),
+            subtitle: Text(l10n.courseVisibleToStudentsHint),
+            onChanged: _busy ? null : (v) => _set(visible: v),
+          ),
+          USwitchRow(
+            key: const ValueKey('student-history'),
+            value: c.studentHistoryEnabled,
+            title: Text(l10n.courseHistoryEnabled),
+            subtitle: Text(l10n.courseHistoryEnabledHint),
+            onChanged: _busy ? null : (v) => _set(history: v),
+          ),
+          Padding(
+            padding: const EdgeInsets.symmetric(horizontal: 16),
+            child: ErrorBanner(error: _error),
+          ),
+        ],
       ),
     );
   }
@@ -106,32 +105,31 @@ class CopyActivitiesCard extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.copyActivities, style: Theme.of(context).textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(l10n.copyActivitiesHint, style: Theme.of(context).textTheme.bodySmall),
-            const SizedBox(height: 8),
-            OutlinedButton.icon(
-              key: const ValueKey('copy-activities'),
-              icon: const Icon(Icons.content_copy),
-              label: Text(l10n.copyActivities),
-              onPressed: () async {
-                final n = await showDialog<int>(
-                  context: context,
-                  builder: (_) => CopyActivitiesDialog(courseId: courseId),
-                );
-                if (n == null || n == 0 || !context.mounted) return;
-                ref.read(activitiesCopiedProvider.notifier).bump();
-                ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.copyDone(n))));
-              },
-            ),
-          ],
-        ),
+    return UCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.copyActivities, style: Theme.of(context).textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(l10n.copyActivitiesHint, style: Theme.of(context).textTheme.bodySmall),
+          const SizedBox(height: 8),
+          UButton.secondary(
+            key: const ValueKey('copy-activities'),
+            icon: Icons.content_copy,
+            label: Text(l10n.copyActivities),
+            onPressed: () async {
+              final toast = UToaster.of(context);
+              final n = await showUDialog<int>(
+                context: context,
+                builder: (_) => CopyActivitiesDialog(courseId: courseId),
+              );
+              if (n == null || n == 0 || !context.mounted) return;
+              ref.read(activitiesCopiedProvider.notifier).bump();
+              toast.show(l10n.copyDone(n));
+            },
+          ),
+        ],
       ),
     );
   }
@@ -218,7 +216,7 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
     final full = _picked.length >= CopyActivitiesDialog.maxCopy;
     final fieldError = ErrorCodeMapper.fieldError(l10n, _error, 'activity_ids') ?? ErrorCodeMapper.fieldError(l10n, _error, 'folder_id');
     final acts = _activities;
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.copyActivities),
       content: SizedBox(
         width: 520,
@@ -226,40 +224,29 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            DropdownButtonFormField<String>(
+            USelect<String>(
               key: const ValueKey('copy-source'),
-              initialValue: _source,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: l10n.copySourceCourse),
-              items: [
+              value: _source,
+              label: l10n.copySourceCourse,
+              options: [
                 for (final c in courses)
-                  DropdownMenuItem(
-                    value: c.id,
-                    child: Text(
-                      [c.title, if (c.semester != null && c.semester!.isNotEmpty) c.semester!].join(' · '),
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
+                  USelectOption(c.id, [c.title, if (c.semester != null && c.semester!.isNotEmpty) c.semester!].join(' · ')),
               ],
               onChanged: _busy ? null : _pickSource,
             ),
             const SizedBox(height: 8),
-            DropdownButtonFormField<String?>(
+            USelect<String?>(
               key: const ValueKey('copy-folder'),
-              initialValue: _folder,
-              isExpanded: true,
-              decoration: InputDecoration(labelText: l10n.copyTargetFolder),
-              items: [
-                DropdownMenuItem(value: null, child: Text(l10n.copyNoFolder)),
-                for (final f in folders) DropdownMenuItem(value: f.id, child: Text(f.name)),
-              ],
+              value: _folder,
+              label: l10n.copyTargetFolder,
+              options: [USelectOption(null, l10n.copyNoFolder), for (final f in folders) USelectOption(f.id, f.name)],
               onChanged: _busy ? null : (v) => setState(() => _folder = v),
             ),
             const SizedBox(height: 8),
             if (acts != null) Text(l10n.copySelected(_picked.length, CopyActivitiesDialog.maxCopy), style: theme.textTheme.bodySmall),
             Expanded(
               child: _loading
-                  ? const Center(child: CircularProgressIndicator())
+                  ? const Center(child: USpinner())
                   : acts == null
                   ? const SizedBox.shrink()
                   : acts.isEmpty
@@ -269,16 +256,18 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
                       itemBuilder: (context, i) {
                         final a = acts[i];
                         final on = _picked.contains(a.id);
-                        return CheckboxListTile(
+                        return UCheckRow(
                           key: ValueKey('copy-pick-${a.id}'),
                           value: on,
-                          dense: true,
-                          secondary: Icon(actTypeIcon(a.itemType)),
-                          title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                          title: Row(
+                            children: [
+                              Icon(actTypeIcon(a.itemType), size: 20),
+                              const SizedBox(width: 8),
+                              Expanded(child: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis)),
+                            ],
+                          ),
                           subtitle: Text(actTypeLabel(l10n, a.itemType)),
-                          onChanged: _busy || (!on && full)
-                              ? null
-                              : (v) => setState(() => v == true ? _picked.add(a.id) : _picked.remove(a.id)),
+                          onChanged: _busy || (!on && full) ? null : (v) => setState(() => v ? _picked.add(a.id) : _picked.remove(a.id)),
                         );
                       },
                     ),
@@ -289,7 +278,7 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         SubmitButton(
           key: const ValueKey('copy-submit'),
           label: l10n.copyAction(_picked.length),
@@ -317,7 +306,7 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
 
   Future<void> _delete() async {
     final c = widget.course;
-    final ok = await showDialog<bool>(
+    final ok = await showUDialog<bool>(
       context: context,
       builder: (_) => _DeleteCourseDialog(title: c.title),
     );
@@ -329,11 +318,11 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
     try {
       await ref.read(coursesRepositoryProvider).delete(c.id);
       if (!mounted) return;
-      final messenger = ScaffoldMessenger.of(context);
+      final toast = UToaster.of(context);
       final l10n = AppLocalizations.of(context);
       context.go(Routes.courses);
       ref.invalidate(coursesProvider);
-      messenger.showSnackBar(SnackBar(content: Text(l10n.courseDeleted)));
+      toast.show(l10n.courseDeleted);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -348,35 +337,32 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
     // SDD §22.14: co-teachers manage everything else; deleting stays with the primary teacher.
     final owner = widget.course.role == CourseRole.owner && widget.course.isPrimary;
     final needsSignIn = _error is AppError && (_error! as AppError).code == 'auth.errRecentSignInRequired';
-    return Card(
+    return UCard(
       key: const ValueKey('delete-course-card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.courseDelete, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.error)),
-            const SizedBox(height: 4),
-            Text(owner ? l10n.courseDeleteHint : l10n.courseDeleteOwnerOnly, style: theme.textTheme.bodySmall),
-            if (owner) ...[
-              const SizedBox(height: 8),
-              FilledButton.icon(
-                key: const ValueKey('delete-course'),
-                style: FilledButton.styleFrom(backgroundColor: theme.colorScheme.error, foregroundColor: theme.colorScheme.onError),
-                icon: const Icon(Icons.delete_forever_outlined),
-                label: Text(l10n.courseDelete),
-                onPressed: _busy ? null : _delete,
-              ),
-            ],
-            ErrorBanner(error: _error),
-            if (needsSignIn)
-              TextButton(
-                key: const ValueKey('sign-in-again'),
-                onPressed: () => ref.read(sessionProvider).logout(),
-                child: Text(l10n.signInAgain),
-              ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.courseDelete, style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.error)),
+          const SizedBox(height: 4),
+          Text(owner ? l10n.courseDeleteHint : l10n.courseDeleteOwnerOnly, style: theme.textTheme.bodySmall),
+          if (owner) ...[
+            const SizedBox(height: 8),
+            UButton.danger(
+              key: const ValueKey('delete-course'),
+              icon: Icons.delete_forever_outlined,
+              label: Text(l10n.courseDelete),
+              onPressed: _busy ? null : _delete,
+            ),
           ],
-        ),
+          ErrorBanner(error: _error),
+          if (needsSignIn)
+            UButton.quiet(
+              key: const ValueKey('sign-in-again'),
+              onPressed: () => ref.read(sessionProvider).logout(),
+              label: Text(l10n.signInAgain),
+            ),
+        ],
       ),
     );
   }
@@ -402,9 +388,8 @@ class _DeleteCourseDialogState extends State<_DeleteCourseDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
     final armed = _typed.text.trim() == widget.title.trim();
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.courseDeleteConfirmTitle(widget.title)),
       content: SizedBox(
         width: 420,
@@ -414,23 +399,23 @@ class _DeleteCourseDialogState extends State<_DeleteCourseDialog> {
           children: [
             Text(l10n.courseDeleteHint),
             const SizedBox(height: 12),
-            TextField(
+            UTextField(
               key: const ValueKey('delete-course-name'),
               controller: _typed,
               autofocus: true,
-              decoration: InputDecoration(labelText: l10n.courseDeleteTypeName, hintText: widget.title),
+              label: l10n.courseDeleteTypeName,
+              hint: widget.title,
               onChanged: (_) => setState(() {}),
             ),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
+        UButton.danger(
           key: const ValueKey('delete-course-confirm'),
-          style: FilledButton.styleFrom(backgroundColor: scheme.error, foregroundColor: scheme.onError),
           onPressed: armed ? () => Navigator.of(context).pop(true) : null,
-          child: Text(l10n.delete),
+          label: Text(l10n.delete),
         ),
       ],
     );

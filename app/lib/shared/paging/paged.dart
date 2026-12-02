@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 import '../widgets/error_view.dart';
 import '../widgets/skeleton.dart';
 
@@ -137,19 +139,16 @@ class PagedListView<T> extends StatelessWidget {
             itemBuilder: (context, i) {
               if (i < rows.length) return itemBuilder(context, rows[i]);
               if (c.error != null) {
-                return ListTile(
+                return URow(
                   key: const ValueKey('page-error'),
                   leading: const Icon(Icons.error_outline),
                   title: Text(ErrorCodeMapper.describe(context, c.error!)),
-                  trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: c.loadMore),
+                  trailing: UIconButton(icon: Icons.refresh, tooltip: AppLocalizations.of(context).retry, onPressed: c.loadMore),
                 );
               }
               // Reaching the end of a short first page also pulls the next one.
               WidgetsBinding.instance.addPostFrameCallback((_) => c.loadMore());
-              return const Padding(
-                padding: EdgeInsets.all(16),
-                child: Center(child: CircularProgressIndicator()),
-              );
+              return const ULoading(padding: EdgeInsets.all(16));
             },
           ),
         );

@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/realtime/live_socket.dart';
 import 'package:unicou_app/core/realtime/live_state.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -112,7 +113,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('quick-key-A')));
     await tester.tap(find.byKey(const ValueKey('quick-key-B')));
     await tester.pump();
-    expect(tester.widget<FilterChip>(find.byKey(const ValueKey('quick-key-A'))).selected, isFalse);
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('quick-key-A'))).selected, isFalse);
     expect(find.text('稍後再說'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('quick-key-skip')));
     await frames(tester);
@@ -186,7 +187,7 @@ void main() {
 
     // Change it: the dialog starts from the current key; only the key is sent.
     await tapKey(tester, 'live-change-key');
-    expect(tester.widget<FilterChip>(find.byKey(const ValueKey('quick-key-B'))).selected, isTrue);
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('quick-key-B'))).selected, isTrue);
     await tester.tap(find.byKey(const ValueKey('quick-key-C')));
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('quick-key-confirm')));
@@ -212,7 +213,7 @@ void main() {
     expect(find.byKey(const ValueKey('live-prompt')), findsOneWidget);
     expect(find.text('2'), findsOneWidget);
     expect(find.text('3'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('question-0')), matching: find.byType(ListTile)), findsNothing);
+    expect(find.descendant(of: find.byKey(const ValueKey('question-0')), matching: find.byType(URow)), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 

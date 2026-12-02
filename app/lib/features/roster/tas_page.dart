@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../courses/course_models.dart';
@@ -23,12 +24,12 @@ class TasPage extends ConsumerWidget {
   final String courseId;
 
   Future<void> _invite(BuildContext context, WidgetRef ref) async {
-    final message = await showDialog<String>(
+    final message = await showUDialog<String>(
       context: context,
       builder: (_) => _InviteTaDialog(courseId: courseId),
     );
     if (message == null || !context.mounted) return;
-    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(message)));
+    showToast(context, message);
     ref
       ..invalidate(staffProvider(courseId))
       ..invalidate(tasProvider(courseId));
@@ -56,11 +57,11 @@ class TasPage extends ConsumerWidget {
         context.go(Routes.courses);
         return;
       }
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(teacher ? l10n.teacherRemoved : l10n.taRemoved)));
+      showToast(context, teacher ? l10n.teacherRemoved : l10n.taRemoved);
       ref.invalidate(staffProvider(courseId));
     } on Object catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      showToast(context, ErrorCodeMapper.describe(context, e));
     }
   }
 
@@ -73,16 +74,14 @@ class TasPage extends ConsumerWidget {
     final myId = me is SignedIn ? me.userId : '';
     final iAmTeacher = course?.role == CourseRole.owner;
     final iAmPrimary = course?.isPrimary ?? false;
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(key: const ValueKey('tas-back'), onPressed: () => context.pop()),
-        title: Text(l10n.staffTitle),
-      ),
-      floatingActionButton: iAmTeacher
-          ? FloatingActionButton.extended(
+    return UPage(
+      leading: UBackButton(key: const ValueKey('tas-back'), onPressed: () => context.pop()),
+      title: Text(l10n.staffTitle),
+      floatingAction: iAmTeacher
+          ? UFab(
               key: const ValueKey('invite-ta'),
               onPressed: () => _invite(context, ref),
-              icon: const Icon(Icons.person_add_alt),
+              icon: Icons.person_add_alt,
               label: Text(l10n.staffAdd),
             )
           : null,
@@ -98,7 +97,7 @@ class TasPage extends ConsumerWidget {
               children: [
                 Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
                 for (final m in list)
-                  ListTile(
+                  URow(
                     key: ValueKey('ta-${m.userId}'),
                     leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? Icons.badge_outlined : Icons.school_outlined)),
                     title: Text(m.displayName),
@@ -117,10 +116,10 @@ class TasPage extends ConsumerWidget {
                         ),
                         // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
                         if (iAmTeacher && (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
-                          IconButton(
+                          UIconButton(
                             key: ValueKey('remove-ta-${m.userId}'),
                             tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
-                            icon: Icon(m.userId == myId ? Icons.logout : Icons.person_remove_outlined),
+                            icon: m.userId == myId ? Icons.logout : Icons.person_remove_outlined,
                             onPressed: () => _remove(context, ref, m, self: m.userId == myId),
                           ),
                       ],
@@ -189,7 +188,7 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.staffAdd),
       content: SizedBox(
         width: 420,
@@ -198,32 +197,36 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SegmentedButton<bool>(
+              USegmented<bool>(
                 key: const ValueKey('staff-kind'),
+                expand: true,
                 segments: [
-                  ButtonSegment(value: false, label: Text(l10n.staffLevelTa), icon: const Icon(Icons.badge_outlined)),
-                  ButtonSegment(value: true, label: Text(l10n.staffLevelTeacher), icon: const Icon(Icons.school_outlined)),
+                  USegment(value: false, label: l10n.staffLevelTa, icon: Icons.badge_outlined),
+                  USegment(value: true, label: l10n.staffLevelTeacher, icon: Icons.school_outlined),
                 ],
-                selected: {_teacher},
-                onSelectionChanged: _busy ? null : (v) => setState(() => _teacher = v.first),
+                selected: _teacher,
+                onChanged: _busy ? null : (v) => setState(() => _teacher = v),
               ),
               const SizedBox(height: 8),
               Text(_teacher ? l10n.staffTeacherHint : l10n.staffTaHint, style: Theme.of(context).textTheme.bodySmall),
-              TextField(
+              UTextField(
                 key: const ValueKey('ta-email'),
                 controller: _email,
                 enabled: !_busy,
                 autofocus: true,
                 keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: err('email')),
+                label: l10n.fieldEmail,
+                error: err('email'),
               ),
               if (!_teacher)
-                TextField(
+                UTextField(
                   key: const ValueKey('ta-name'),
                   controller: _name,
                   enabled: !_busy,
                   onSubmitted: (_) => _save(),
-                  decoration: InputDecoration(labelText: l10n.fieldDisplayName, helperText: l10n.optional, errorText: err('display_name')),
+                  label: l10n.fieldDisplayName,
+                  helper: l10n.optional,
+                  error: err('display_name'),
                 ),
               const SizedBox(height: 12),
               ErrorBanner(error: _error),
@@ -232,7 +235,7 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         SubmitButton(key: const ValueKey('ta-save'), label: l10n.staffAdd, busy: _busy, onPressed: _save),
       ],
     );

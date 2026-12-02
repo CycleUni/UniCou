@@ -9,10 +9,10 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
@@ -125,36 +125,31 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
     final staffish = (me is SignedIn && me.canCreateCourses) || (courses.value?.any((c) => c.role.isStaff) ?? false);
     final compact = !WindowSize.of(context).showsTwoPanes;
     final periods = me is SignedIn ? me.periods : PeriodTable.builtin;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.timetableTitle),
-        actions: [
-          if (compact)
-            IconButton(
-              key: const ValueKey('timetable-toggle-view'),
-              tooltip: _dayView ? l10n.timetableShowWeek : l10n.timetableShowDay,
-              icon: Icon(_dayView ? Icons.calendar_view_week_outlined : Icons.view_agenda_outlined),
-              onPressed: () => setState(() => _dayView = !_dayView),
-            ),
-        ],
-      ),
-      floatingActionButton: _friend != null
+    return UPage(
+      title: Text(l10n.timetableTitle),
+      actions: [
+        if (compact)
+          UIconButton(
+            key: const ValueKey('timetable-toggle-view'),
+            tooltip: _dayView ? l10n.timetableShowWeek : l10n.timetableShowDay,
+            icon: _dayView ? Icons.calendar_view_week_outlined : Icons.view_agenda_outlined,
+            onPressed: () => setState(() => _dayView = !_dayView),
+          ),
+      ],
+      floatingAction: _friend != null
           ? null
           : compact
-          // Phone: a round button, so the afternoon blocks under it stay visible.
-          ? FloatingActionButton(
+          // Phone: a square icon-only button, so the afternoon blocks under it stay visible.
+          ? UFab(
               key: const ValueKey('timetable-add-personal'),
-              heroTag: null,
               tooltip: l10n.ttPersonalAdd,
               onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
-              child: const Icon(Icons.add),
+              icon: Icons.add,
             )
-          : FloatingActionButton.extended(
+          : UFab(
               key: const ValueKey('timetable-add-personal'),
-              // The course list's FAB lives in another branch of the same shell.
-              heroTag: null,
               onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
-              icon: const Icon(Icons.add),
+              icon: Icons.add,
               label: Text(l10n.ttPersonalAdd),
             ),
       body: Column(
@@ -173,7 +168,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                     day: _day,
                     onDay: (d) => setState(() => _day = d),
                   )
-                : RefreshIndicator(
+                : URefresh(
                     onRefresh: () async {
                       try {
                         ref.invalidate(personalTimetableProvider);
@@ -232,7 +227,7 @@ class _FriendWeek extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final tt = ref.watch(friendTimetableProvider(userId));
-    return RefreshIndicator(
+    return URefresh(
       onRefresh: () => ref.refresh(friendTimetableProvider(userId).future),
       child: AsyncView<FriendTimetable>(
         value: tt,
@@ -321,11 +316,11 @@ class _DayList extends StatelessWidget {
               for (final d in weekdayOrder)
                 Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 4),
-                  child: ChoiceChip(
+                  child: UChip(
                     key: ValueKey('timetable-day-$d'),
-                    label: Text(weekdayLabel(l10n, d)),
+                    label: weekdayLabel(l10n, d),
                     selected: d == day,
-                    avatar: d == today && d != day ? Icon(Icons.today, size: 16, color: theme.colorScheme.primary) : null,
+                    icon: d == today && d != day ? Icons.today : null,
                     onSelected: (_) => onDay(d),
                   ),
                 ),
@@ -355,51 +350,57 @@ class _DayList extends StatelessWidget {
               final location = e.meeting.location;
               return Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                child: Card(
+                // A course block, not a stock card: tint ground, course-colour spine on the left; the class in
+                // progress gets a brick frame.
+                child: DecoratedBox(
                   key: ValueKey('timetable-item-${e.key}'),
-                  margin: EdgeInsets.zero,
-                  clipBehavior: Clip.antiAlias,
-                  color: courseBlockColor(courseHue(e.course.id), theme.brightness, context.appColors.card),
-                  // Tint ground, 4px course-colour spine on the left; the class in progress gets a brick frame.
-                  shape: RoundedRectangleBorder(
-                    borderRadius: BorderRadius.circular(_blockRadius),
-                    side: current ? BorderSide(color: context.appColors.brick, width: 1.5) : BorderSide.none,
-                  ),
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(
-                        left: BorderSide(color: colors.accent, width: _spineWidth),
-                      ),
+                  position: DecorationPosition.foreground,
+                  decoration: ShapeDecoration(
+                    shape: RoundedRectangleBorder(
+                      borderRadius: BorderRadius.circular(_blockRadius),
+                      side: current ? BorderSide(color: context.appColors.brick, width: 1.5) : BorderSide.none,
                     ),
-                    child: ListTile(
-                      textColor: colors.foreground,
-                      iconColor: colors.foreground,
-                      // Clock times instead of period numbers: start over end, like the hour axis of the week view.
-                      leading: Column(
-                        mainAxisSize: MainAxisSize.min,
-                        mainAxisAlignment: MainAxisAlignment.center,
-                        crossAxisAlignment: CrossAxisAlignment.center,
-                        children: [
-                          Text(
-                            e.meeting.startTime,
-                            key: ValueKey('timetable-item-start-${e.key}'),
-                            style: AppTypography.serifStyle(17, colors.foreground),
-                          ),
-                          Text(
-                            e.meeting.endTime,
-                            style: theme.textTheme.labelSmall?.copyWith(color: colors.foreground.withValues(alpha: 0.7)),
-                          ),
-                        ],
+                  ),
+                  child: ClipRRect(
+                    borderRadius: BorderRadius.circular(_blockRadius),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        color: courseBlockColor(courseHue(e.course.id), theme.brightness, context.appColors.card),
+                        border: Border(
+                          left: BorderSide(color: colors.accent, width: _spineWidth),
+                        ),
                       ),
-                      title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground)),
-                      subtitle: Text(
-                        [
-                          if (location != null && location.isNotEmpty) location,
-                          if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
-                        ].join(' · '),
+                      child: URow(
+                        // Clock times instead of period numbers: start over end, like the hour axis of the week view.
+                        leading: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          crossAxisAlignment: CrossAxisAlignment.center,
+                          children: [
+                            Text(
+                              e.meeting.startTime,
+                              key: ValueKey('timetable-item-start-${e.key}'),
+                              style: AppTypography.serifStyle(17, colors.foreground),
+                            ),
+                            Text(
+                              e.meeting.endTime,
+                              style: theme.textTheme.labelSmall?.copyWith(color: colors.foreground.withValues(alpha: 0.7)),
+                            ),
+                          ],
+                        ),
+                        title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground)),
+                        subtitle: Text(
+                          [
+                            if (location != null && location.isNotEmpty) location,
+                            if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
+                          ].join(' · '),
+                          style: TextStyle(color: colors.foreground),
+                        ),
+                        trailing: current
+                            ? Text(AppLocalizations.of(context).homeInProgress, style: TextStyle(color: colors.foreground))
+                            : Icon(Icons.chevron_right, color: colors.foreground),
+                        onTap: () => openTimetableEntry(context, e),
                       ),
-                      trailing: current ? Text(AppLocalizations.of(context).homeInProgress) : const Icon(Icons.chevron_right),
-                      onTap: () => openTimetableEntry(context, e),
                     ),
                   ),
                 ),
@@ -688,11 +689,9 @@ class _Block extends StatelessWidget {
   }
 
   /// Phone: the block is too small for time and room, so a tap shows them before opening the course.
-  Future<void> _details(BuildContext context) => showModalBottomSheet<void>(
+  Future<void> _details(BuildContext context) => showUSheet<void>(
     context: context,
-    showDragHandle: true,
-    // Above the bottom navigation, and as wide as the screen.
-    useRootNavigator: true,
+    // Above the bottom navigation (the root navigator).
     builder: (sheet) {
       final l10n = AppLocalizations.of(sheet);
       final m = entry.meeting;
@@ -723,13 +722,13 @@ class _Block extends StatelessWidget {
                 ),
               const SizedBox(height: 16),
               if (!entry.readOnly)
-                FilledButton(
+                UButton(
                   key: const ValueKey('timetable-open-course'),
                   onPressed: () {
                     Navigator.of(sheet).pop();
                     context.go(Routes.course(entry.course.id));
                   },
-                  child: Text(l10n.timetableOpenCourse),
+                  label: Text(l10n.timetableOpenCourse),
                 ),
             ],
           ),
@@ -748,90 +747,101 @@ class _Block extends StatelessWidget {
     final hasRoom = location != null && location.isNotEmpty;
     final owner = _ownerName;
     final titleStyle = theme.textTheme.labelMedium?.copyWith(color: c.ink, fontWeight: FontWeight.w700, height: 1.3);
-    return Material(
+    final ground = courseBlockColor(hue, brightness, c.card);
+    return UTappable(
       key: ValueKey('timetable-block-${entry.key}'),
-      color: courseBlockColor(hue, brightness, c.card),
-      shape: RoundedRectangleBorder(
-        borderRadius: BorderRadius.circular(_blockRadius),
-        side: current ? BorderSide(color: c.brick, width: 1.5) : BorderSide.none,
-      ),
-      clipBehavior: Clip.antiAlias,
-      child: InkWell(
-        onTap: compact && entry.personal == null
-            ? () => _details(context)
-            : entry.readOnly
-            ? null
-            : () => openTimetableEntry(context, entry),
-        child: Container(
-          decoration: BoxDecoration(
-            border: Border(
-              left: BorderSide(color: hue.spineOf(brightness), width: _spineWidth),
-            ),
+      onTap: compact && entry.personal == null
+          ? () => _details(context)
+          : entry.readOnly
+          ? null
+          : () => openTimetableEntry(context, entry),
+      builder: (context, s) => DecoratedBox(
+        position: DecorationPosition.foreground,
+        decoration: ShapeDecoration(
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(_blockRadius),
+            side: current ? BorderSide(color: c.brick, width: 1.5) : BorderSide.none,
           ),
-          padding: EdgeInsets.fromLTRB(compact ? 3 : 6, 3, 2, 3),
-          child: LayoutBuilder(
-            builder: (context, box) {
-              // Cells shorter than ~40dp keep only the title; taller ones add the instructor and the room tag.
-              final tall = box.maxHeight + 6 >= 40;
-              final showRoom = hasRoom && tall;
-              // Lines of title that fit above the room tag; short cells keep at least one.
-              final avail = box.maxHeight - (showRoom ? 21 : 0);
-              // The instructor line (11px) is dropped when the cell is too short to keep a title line above it.
-              final showOwner = owner != null && tall && avail >= 16 + 14;
-              final lines = math.max(1, ((avail - (showOwner ? 14 : 0)) / 16).floor());
-              return Stack(
-                children: [
-                  Positioned(
-                    top: 0,
-                    left: 0,
-                    right: 0,
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(entry.course.title, maxLines: lines, overflow: TextOverflow.ellipsis, style: titleStyle),
-                        if (showOwner)
-                          Text(
-                            owner,
-                            key: ValueKey('timetable-owner-${entry.key}'),
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.labelSmall?.copyWith(color: c.muted, fontSize: 11, height: 1.2),
-                          ),
-                      ],
-                    ),
-                  ),
-                  if (showRoom)
-                    Positioned(
-                      left: 0,
-                      right: 0,
-                      bottom: 0,
-                      child: Row(
-                        children: [
-                          Flexible(
-                            child: DecoratedBox(
-                              key: ValueKey('timetable-room-${entry.key}'),
-                              decoration: BoxDecoration(
-                                color: c.paper,
-                                border: Border.all(color: c.ink, width: context.ruleWidth),
-                                borderRadius: BorderRadius.circular(2),
+        ),
+        child: ClipRRect(
+          borderRadius: BorderRadius.circular(_blockRadius),
+          child: ColoredBox(
+            // Hover / press: the block's tint deepens a little, no ripple.
+            color: s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered)
+                ? Color.alphaBlend(c.ink.withValues(alpha: 0.06), ground)
+                : ground,
+            child: Container(
+              decoration: BoxDecoration(
+                border: Border(
+                  left: BorderSide(color: hue.spineOf(brightness), width: _spineWidth),
+                ),
+              ),
+              padding: EdgeInsets.fromLTRB(compact ? 3 : 6, 3, 2, 3),
+              child: LayoutBuilder(
+                builder: (context, box) {
+                  // Cells shorter than ~40dp keep only the title; taller ones add the instructor and the room tag.
+                  final tall = box.maxHeight + 6 >= 40;
+                  final showRoom = hasRoom && tall;
+                  // Lines of title that fit above the room tag; short cells keep at least one.
+                  final avail = box.maxHeight - (showRoom ? 21 : 0);
+                  // The instructor line (11px) is dropped when the cell is too short to keep a title line above it.
+                  final showOwner = owner != null && tall && avail >= 16 + 14;
+                  final lines = math.max(1, ((avail - (showOwner ? 14 : 0)) / 16).floor());
+                  return Stack(
+                    children: [
+                      Positioned(
+                        top: 0,
+                        left: 0,
+                        right: 0,
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(entry.course.title, maxLines: lines, overflow: TextOverflow.ellipsis, style: titleStyle),
+                            if (showOwner)
+                              Text(
+                                owner,
+                                key: ValueKey('timetable-owner-${entry.key}'),
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.labelSmall?.copyWith(color: c.muted, fontSize: 11, height: 1.2),
                               ),
-                              child: Padding(
-                                padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
-                                child: Text(
-                                  location,
-                                  maxLines: 1,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: theme.textTheme.labelSmall?.copyWith(color: c.ink, fontSize: 11, height: 1.2),
+                          ],
+                        ),
+                      ),
+                      if (showRoom)
+                        Positioned(
+                          left: 0,
+                          right: 0,
+                          bottom: 0,
+                          child: Row(
+                            children: [
+                              Flexible(
+                                child: DecoratedBox(
+                                  key: ValueKey('timetable-room-${entry.key}'),
+                                  decoration: BoxDecoration(
+                                    color: c.paper,
+                                    border: Border.all(color: c.ink, width: context.ruleWidth),
+                                    borderRadius: BorderRadius.circular(2),
+                                  ),
+                                  child: Padding(
+                                    padding: const EdgeInsets.symmetric(horizontal: 3, vertical: 1),
+                                    child: Text(
+                                      location,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: theme.textTheme.labelSmall?.copyWith(color: c.ink, fontSize: 11, height: 1.2),
+                                    ),
+                                  ),
                                 ),
                               ),
-                            ),
+                            ],
                           ),
-                        ],
-                      ),
-                    ),
-                ],
-              );
-            },
+                        ),
+                    ],
+                  );
+                },
+              ),
+            ),
           ),
         ),
       ),

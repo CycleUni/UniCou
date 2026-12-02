@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'course_archive.dart';
@@ -87,34 +88,32 @@ class _CourseInfoCard extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Card(
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(l10n.courseInfo, style: theme.textTheme.titleMedium)),
-                TextButton.icon(
-                  key: const ValueKey('edit-course'),
-                  icon: const Icon(Icons.edit_outlined),
-                  label: Text(l10n.courseEdit),
-                  onPressed: () async {
-                    await showCourseFormDialog(context, existing: course);
-                    // Saved or conflicted: either way show the server's current version.
-                    ref
-                      ..invalidate(courseProvider(course.id))
-                      ..invalidate(coursesProvider);
-                  },
-                ),
-              ],
-            ),
-            Text(course.title, style: theme.textTheme.titleLarge),
-            if (course.semester != null && course.semester!.isNotEmpty) Text(course.semester!, style: theme.textTheme.bodyMedium),
-            if (course.description != null && course.description!.isNotEmpty) ...[const SizedBox(height: 8), Text(course.description!)],
-          ],
-        ),
+    return UCard(
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(l10n.courseInfo, style: theme.textTheme.titleMedium)),
+              UButton.quiet(
+                key: const ValueKey('edit-course'),
+                icon: Icons.edit_outlined,
+                label: Text(l10n.courseEdit),
+                onPressed: () async {
+                  await showCourseFormDialog(context, existing: course);
+                  // Saved or conflicted: either way show the server's current version.
+                  ref
+                    ..invalidate(courseProvider(course.id))
+                    ..invalidate(coursesProvider);
+                },
+              ),
+            ],
+          ),
+          Text(course.title, style: theme.textTheme.titleLarge),
+          if (course.semester != null && course.semester!.isNotEmpty) Text(course.semester!, style: theme.textTheme.bodyMedium),
+          if (course.description != null && course.description!.isNotEmpty) ...[const SizedBox(height: 8), Text(course.description!)],
+        ],
       ),
     );
   }

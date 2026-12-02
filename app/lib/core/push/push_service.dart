@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../auth/auth_state.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
@@ -170,18 +171,16 @@ class PushService {
   void _onForeground(PushMessage m) {
     final auth = _ref.read(authStateProvider);
     if (auth is! SignedIn || !pushAllowedByPrefs(auth.notifyPrefs, m.type)) return;
-    final messenger = _ref.read(rootMessengerKeyProvider).currentState;
-    final context = _ref.read(rootMessengerKeyProvider).currentContext;
-    if (messenger == null || context == null) return;
+    final overlay = _ref.read(routerProvider).routerDelegate.navigatorKey.currentState?.overlay;
+    if (overlay == null) return;
     final text = [?m.title, ?m.body].join('\n');
     if (text.isEmpty) return;
     final route = pushRoute(m);
-    messenger.showSnackBar(
-      SnackBar(
-        key: const ValueKey('push-foreground'),
-        content: Text(text),
-        action: route == null ? null : SnackBarAction(label: AppLocalizations.of(context).pushOpen, onPressed: () => open(m)),
-      ),
+    UToaster(overlay).show(
+      text,
+      key: const ValueKey('push-foreground'),
+      actionLabel: route == null ? null : AppLocalizations.of(overlay.context).pushOpen,
+      onAction: route == null ? null : () => open(m),
     );
   }
 

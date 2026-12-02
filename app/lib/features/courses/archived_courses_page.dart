@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
@@ -19,12 +20,10 @@ class ArchivedCoursesPage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final courses = ref.watch(archivedCoursesProvider);
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(key: const ValueKey('archived-back'), onPressed: () => context.go(Routes.courses)),
-        title: Text(l10n.archivedCoursesTitle),
-      ),
-      body: RefreshIndicator(
+    return UPage(
+      leading: UBackButton(key: const ValueKey('archived-back'), onPressed: () => context.go(Routes.courses)),
+      title: Text(l10n.archivedCoursesTitle),
+      body: URefresh(
         onRefresh: () => ref.refresh(archivedCoursesProvider.future),
         child: AsyncView(
           value: courses,

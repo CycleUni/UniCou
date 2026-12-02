@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -77,13 +78,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('start-attendance')));
     await tester.pumpAndSettle();
     final sw = find.byKey(const ValueKey('show-on-home'));
-    expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+    expect(tester.widget<USwitchRow>(sw).value, isTrue);
     expect(find.text('顯示在學生首頁'), findsOneWidget);
     expect(find.text('關閉後，學生需點開課程才會看到這次點名'), findsOneWidget);
     await tester.tap(find.text('人工點名'));
     await tester.pumpAndSettle();
     expect(sw, findsNothing);
-    await tester.tap(find.descendant(of: find.byType(SegmentedButton<String>), matching: find.text('快速點名')));
+    await tester.tap(find.descendant(of: find.byType(USegmented<String>), matching: find.text('快速點名')));
     await tester.pumpAndSettle();
     await tester.ensureVisible(sw);
     await tester.tap(sw);
@@ -110,17 +111,17 @@ void main() {
     await connectLive(tester, api, attendance: [liveSheet()]);
     final sw = find.byKey(const ValueKey('show-on-home'));
     expect(api.calls('GET', '/attendance/a1'), hasLength(1));
-    expect(tester.widget<SwitchListTile>(sw).value, isTrue);
+    expect(tester.widget<USwitchRow>(sw).value, isTrue);
     await tester.tap(sw);
     await tester.pumpAndSettle();
     expect(patches.single, {'show_on_home': false});
-    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    expect(tester.widget<USwitchRow>(sw).value, isFalse);
     // A failed save puts the switch back and explains.
     fail = true;
     await tester.tap(sw);
     await tester.pumpAndSettle();
     expect(patches, hasLength(2));
-    expect(tester.widget<SwitchListTile>(sw).value, isFalse);
+    expect(tester.widget<USwitchRow>(sw).value, isFalse);
     expect(find.textContaining('系統發生錯誤'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });

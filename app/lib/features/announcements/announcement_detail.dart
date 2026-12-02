@@ -6,6 +6,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/file_download.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/async_view.dart';
@@ -32,8 +33,8 @@ class AnnouncementRoutePage extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(announcementProvider(announcementId));
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.annTitle)),
+    return UPage(
+      title: Text(l10n.annTitle),
       body: AsyncView<Announcement>(
         value: value,
         onRetry: () => ref.invalidate(announcementProvider(announcementId)),
@@ -108,6 +109,7 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
 
   Future<void> _delete() async {
     final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
     if (!await confirm(context, title: l10n.annDelete, message: l10n.annDeleteConfirm, confirmLabel: l10n.delete, destructive: true)) {
       return;
     }
@@ -118,7 +120,7 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
     try {
       await ref.read(announcementsRepositoryProvider).delete(widget.announcement.id);
       if (!mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.annDeleted)));
+      toast.show(l10n.annDeleted);
       widget.onDeleted?.call();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -152,16 +154,16 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
             Wrap(
               spacing: 8,
               children: [
-                OutlinedButton.icon(
+                UButton.secondary(
                   key: const ValueKey('ann-edit'),
                   onPressed: _busy ? null : _edit,
-                  icon: const Icon(Icons.edit_outlined),
+                  icon: Icons.edit_outlined,
                   label: Text(l10n.annEdit),
                 ),
-                OutlinedButton.icon(
+                UButton.secondary(
                   key: const ValueKey('ann-delete'),
                   onPressed: _busy ? null : _delete,
-                  icon: const Icon(Icons.delete_outline),
+                  icon: Icons.delete_outline,
                   label: Text(l10n.delete),
                 ),
               ],
@@ -174,17 +176,17 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
             Text(l10n.annAttachments, style: theme.textTheme.titleSmall),
             const SizedBox(height: 4),
             for (final f in a.attachments)
-              ListTile(
+              URow(
                 key: ValueKey('ann-attachment-${f.fileId}'),
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 leading: Icon(f.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
                 title: Text(f.displayName),
                 subtitle: f.sizeBytes == null ? null : Text(formatBytes(f.sizeBytes!)),
-                trailing: IconButton(
+                trailing: UIconButton(
                   key: ValueKey('ann-download-${f.fileId}'),
                   tooltip: l10n.uploadDownload,
                   onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
-                  icon: const Icon(Icons.download),
+                  icon: Icons.download,
                 ),
                 onTap: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
               ),

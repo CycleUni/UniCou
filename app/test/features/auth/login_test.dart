@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/session.dart';
 import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/shared/turnstile/turnstile.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -39,11 +40,11 @@ void main() {
     });
     await bootApp(tester, api, location: '/login');
     await fillLogin(tester);
-    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    await tester.tap(find.widgetWithText(UButton, '登入'));
     await tester.pumpAndSettle();
     expect(find.text('帳號或密碼錯誤'), findsOneWidget);
     // New turnstile token → the button works again.
-    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    await tester.tap(find.widgetWithText(UButton, '登入'));
     await tester.pumpAndSettle();
     expect(attempts, 2);
   });
@@ -60,7 +61,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/login');
     await fillLogin(tester, email: 'nope');
-    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    await tester.tap(find.widgetWithText(UButton, '登入'));
     await tester.pumpAndSettle();
     expect(find.text('Email 格式不正確'), findsOneWidget);
     expect(find.byKey(const ValueKey('error-banner')), findsNothing);
@@ -72,7 +73,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/login');
     await fillLogin(tester);
-    await tester.tap(find.widgetWithText(FilledButton, '登入'));
+    await tester.tap(find.widgetWithText(UButton, '登入'));
     for (var i = 0; i < 5; i++) {
       await tester.pump(const Duration(milliseconds: 10));
     }
@@ -110,12 +111,12 @@ void main() {
       });
       await bootApp(tester, api, location: '/login', turnstile: byHand());
       await fillLogin(tester);
-      final button = find.byType(FilledButton).first;
-      expect(tester.widget<FilledButton>(button).onPressed, isNotNull);
+      final button = find.byType(UButton).first;
+      expect(tester.widget<UButton>(button).onPressed, isNotNull);
       await tester.tap(button);
       await tester.pump();
       expect(api.calls('POST', '/auth/login'), isEmpty);
-      expect(find.byType(CircularProgressIndicator), findsWidgets);
+      expect(find.byType(USpinner), findsWidgets);
       challenges.last('late-token');
       await tester.pumpAndSettle();
       expect(api.calls('POST', '/auth/login'), hasLength(1));
@@ -125,7 +126,7 @@ void main() {
       final api = FakeApi({});
       await bootApp(tester, api, location: '/login', turnstile: byHand());
       await fillLogin(tester);
-      await tester.tap(find.byType(FilledButton).first);
+      await tester.tap(find.byType(UButton).first);
       await tester.pump();
       challenges.last(null);
       await tester.pumpAndSettle();
@@ -133,7 +134,7 @@ void main() {
       expect(api.calls('POST', '/auth/login'), isEmpty);
       // Trying again starts a fresh challenge.
       expect(find.byKey(const ValueKey('turnstile-0')), findsOneWidget);
-      await tester.tap(find.byType(FilledButton).first);
+      await tester.tap(find.byType(UButton).first);
       await tester.pump();
       expect(find.byKey(const ValueKey('turnstile-1')), findsOneWidget);
     });
@@ -148,7 +149,7 @@ void main() {
       config: const AppConfig(turnstileSiteKey: '', webAuthMode: 'cookie'),
     );
     expect(find.text('人機驗證暫時無法使用，請稍後再試'), findsOneWidget);
-    expect(tester.widget<FilledButton>(find.widgetWithText(FilledButton, '登入')).onPressed, isNull);
+    expect(tester.widget<UButton>(find.widgetWithText(UButton, '登入')).onPressed, isNull);
   });
 
   group('Google sign-in', () {

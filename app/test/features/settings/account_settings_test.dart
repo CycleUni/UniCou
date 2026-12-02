@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -89,13 +90,13 @@ void main() {
     await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
     await tester.pumpAndSettle();
     expect(find.text('推播通知'), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
+    expect(tester.widget<USwitchRow>(tile).value, isTrue);
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(sent.single, {
       'notify_prefs': {'activity_open': false},
     });
-    expect(tester.widget<SwitchListTile>(tile).value, isFalse);
+    expect(tester.widget<USwitchRow>(tile).value, isFalse);
     final prefs = (c.read(authStateProvider) as SignedIn).notifyPrefs;
     expect([prefs.announcement, prefs.activityOpen], [true, false]);
   });
@@ -123,8 +124,8 @@ void main() {
     await tester.tap(tile);
     await tester.pumpAndSettle();
     expect(api.calls('PATCH', '/me'), hasLength(1));
-    expect(tester.widget<SwitchListTile>(tile).value, isTrue);
-    expect(find.byType(SnackBar), findsOneWidget);
+    expect(tester.widget<USwitchRow>(tile).value, isTrue);
+    expect(find.text('系統發生錯誤，請稍後再試'), findsOneWidget);
   });
 
   testWidgets('GET /me without notify_prefs means everything on', (tester) async {

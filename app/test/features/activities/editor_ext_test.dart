@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -81,7 +82,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities/new', size: const Size(900, 1600));
     await tester.tap(find.text('題組'));
     await tester.pumpAndSettle();
-    expect(tester.widget<IconButton>(find.byKey(const ValueKey('item-del-0'))).onPressed, isNull);
+    expect(tester.widget<UIconButton>(find.byKey(const ValueKey('item-del-0'))).onPressed, isNull);
     await tapKey(tester, 'item-add');
     expect(find.byKey(const ValueKey('set-item-1')), findsOneWidget);
     await tapKey(tester, 'item-del-1');
@@ -132,7 +133,7 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1');
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('act-group'))).value, isTrue);
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('act-group'))).value, isTrue);
     await tapKey(tester, 'act-group');
     await tapKey(tester, 'act-save');
     expect(sent!['answer_mode'], 'individual');

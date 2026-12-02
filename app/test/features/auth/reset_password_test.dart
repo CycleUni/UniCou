@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -23,7 +24,7 @@ void main() {
     expect(find.text('忘記密碼'), findsWidgets);
     expect(find.byKey(const ValueKey('reset-link-expired')), findsNothing);
     await tester.enterText(find.byKey(const ValueKey('forgot-email')), 's@example.edu');
-    await tester.tap(find.widgetWithText(FilledButton, '寄送重設連結'));
+    await tester.tap(find.widgetWithText(UButton, '寄送重設連結'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('forgot-sent')), findsOneWidget);
     expect(api.calls('POST', '/auth/password/forgot'), hasLength(1));
@@ -47,12 +48,12 @@ void main() {
     });
     await bootApp(tester, api, location: '/reset-password');
     await tester.enterText(find.byKey(const ValueKey('forgot-email')), 'nope');
-    await tester.tap(find.widgetWithText(FilledButton, '寄送重設連結'));
+    await tester.tap(find.widgetWithText(UButton, '寄送重設連結'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('forgot-sent')), findsNothing);
     expect(find.byKey(const ValueKey('turnstile-1')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('forgot-email')), 's@example.edu');
-    await tester.tap(find.widgetWithText(FilledButton, '寄送重設連結'));
+    await tester.tap(find.widgetWithText(UButton, '寄送重設連結'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('forgot-sent')), findsOneWidget);
   });
@@ -68,7 +69,7 @@ void main() {
     expect(find.text('重設密碼'), findsWidgets);
     await tester.enterText(find.byKey(const ValueKey('reset-password')), 'newpassword1');
     await tester.enterText(find.byKey(const ValueKey('reset-confirm')), 'newpassword1');
-    await tester.tap(find.widgetWithText(FilledButton, '重設密碼'));
+    await tester.tap(find.widgetWithText(UButton, '重設密碼'));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/login');
     expect(find.byKey(const ValueKey('session-notice')), findsOneWidget);
@@ -82,7 +83,7 @@ void main() {
     await bootApp(tester, api, extra: [launchFragmentProvider.overrideWithValue('token=$token')], location: '/reset-password');
     await tester.enterText(find.byKey(const ValueKey('reset-password')), 'newpassword1');
     await tester.enterText(find.byKey(const ValueKey('reset-confirm')), 'other');
-    await tester.tap(find.widgetWithText(FilledButton, '重設密碼'));
+    await tester.tap(find.widgetWithText(UButton, '重設密碼'));
     await tester.pumpAndSettle();
     expect(find.text('兩次輸入的密碼不一致'), findsOneWidget);
     expect(api.calls('POST', '/auth/password/reset'), isEmpty);
@@ -101,7 +102,7 @@ void main() {
     await bootApp(tester, api, extra: [launchFragmentProvider.overrideWithValue('token=$token')], location: '/reset-password');
     await tester.enterText(find.byKey(const ValueKey('reset-password')), 'short');
     await tester.enterText(find.byKey(const ValueKey('reset-confirm')), 'short');
-    await tester.tap(find.widgetWithText(FilledButton, '重設密碼'));
+    await tester.tap(find.widgetWithText(UButton, '重設密碼'));
     await tester.pumpAndSettle();
     expect(find.text('密碼太短'), findsOneWidget);
     expect(find.byKey(const ValueKey('reset-password')), findsOneWidget);
@@ -112,7 +113,7 @@ void main() {
     await bootApp(tester, api, extra: [launchFragmentProvider.overrideWithValue('token=$token')], location: '/reset-password');
     await tester.enterText(find.byKey(const ValueKey('reset-password')), 'newpassword1');
     await tester.enterText(find.byKey(const ValueKey('reset-confirm')), 'newpassword1');
-    await tester.tap(find.widgetWithText(FilledButton, '重設密碼'));
+    await tester.tap(find.widgetWithText(UButton, '重設密碼'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('reset-link-expired')), findsOneWidget);
     expect(find.byKey(const ValueKey('forgot-email')), findsOneWidget);

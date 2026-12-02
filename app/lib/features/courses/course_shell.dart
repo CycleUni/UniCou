@@ -8,6 +8,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/user_menu.dart';
@@ -65,8 +66,8 @@ class CourseShell extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final course = ref.watch(courseProvider(courseId));
     if (course.hasError && !course.hasValue) {
-      return Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: () => context.go(Routes.courses))),
+      return UPage(
+        leading: UBackButton(onPressed: () => context.go(Routes.courses)),
         body: ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId))),
       );
     }
@@ -100,7 +101,7 @@ class CourseShell extends ConsumerWidget {
     if (selected < 0 && compact && hubBranchPaths.contains(courseTabs[current].path)) selected = visible.length - 1;
     final blocked = isStudent && courseTabs[current].staffOnly;
     return AdaptiveScaffold(
-      leading: BackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
+      leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
       title: Text(course.value?.title ?? '', key: const ValueKey('course-title')),
       actions: [
         if (role != null && role.isStaff && !archived) InviteStudentsButton(courseId: courseId),

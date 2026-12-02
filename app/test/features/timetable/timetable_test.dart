@@ -1,11 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:unicou_app/core/theme/app_colors.dart';
 import 'package:unicou_app/core/time/clock.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
 import 'package:unicou_app/features/periods/period_models.dart';
 import 'package:unicou_app/features/timetable/timetable_page.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -109,7 +109,7 @@ void main() {
     expect(currentPath(c), '/timetable');
     await tester.tap(find.byKey(const ValueKey('timetable-toggle-view')));
     await tester.pumpAndSettle();
-    expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('timetable-day-1'))).selected, isTrue);
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('timetable-day-1'))).selected, isTrue);
     expect(find.text('週一'), findsOneWidget);
     final first = tester.getTopLeft(find.byKey(const ValueKey('timetable-item-c2-m3'))).dy;
     final second = tester.getTopLeft(find.byKey(const ValueKey('timetable-item-c1-m1'))).dy;
@@ -204,12 +204,20 @@ void main() {
     expect(tester.getRect(wash).left, closeTo(tester.getRect(find.byKey(const ValueKey('timetable-head-1'))).left, 1));
     expect(tester.getRect(wash).width, closeTo(tester.getRect(find.byKey(const ValueKey('timetable-head-1'))).width, 1));
     // The class in progress (calculus, 10:30) has a brick frame; the others none.
-    BorderSide frame(String key) => (tester.widget<Material>(find.byKey(ValueKey(key))).shape! as RoundedRectangleBorder).side;
+    BorderSide frame(String key) {
+      final outline = find.descendant(
+        of: find.byKey(ValueKey(key)),
+        matching: find.byWidgetPredicate((w) => w is DecoratedBox && w.decoration is ShapeDecoration),
+      );
+      return ((tester.widget<DecoratedBox>(outline.first).decoration as ShapeDecoration).shape as RoundedRectangleBorder).side;
+    }
+
     expect(frame('timetable-block-c1-m1').color, (tester.element(block) as BuildContext).appColors.brick);
     expect(frame('timetable-block-c1-m1').width, 1.5);
     expect(frame('timetable-block-c1-m2').style, BorderStyle.none);
     // Same course, same colour; another course, another colour.
-    Color colour(String key) => tester.widget<Material>(find.byKey(ValueKey(key))).color!;
+    Color colour(String key) =>
+        tester.widget<ColoredBox>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(ColoredBox)).first).color;
     expect(colour('timetable-block-c1-m1'), colour('timetable-block-c1-m2'));
     expect(colour('timetable-block-c1-m1'), isNot(colour('timetable-block-c2-m3')));
     // The 10:20 cell sits below the 08:10 one.

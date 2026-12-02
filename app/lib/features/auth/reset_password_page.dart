@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/turnstile/turnstile.dart';
+import '../../shared/ui/ui.dart';
 import 'auth_repository.dart';
 
 /// C-AUTH-04. With a link token (`/reset-password#token=…`): choose a new password, then sign in with it
@@ -81,32 +82,31 @@ class _ResetPasswordPageState extends ConsumerState<ResetPasswordPage> {
       children: [
         Text(l10n.resetPasswordIntro),
         const SizedBox(height: 16),
-        TextField(
+        UTextField(
           key: const ValueKey('reset-password'),
           controller: _password,
           enabled: !_busy,
           obscureText: true,
           autofillHints: const [AutofillHints.newPassword],
-          decoration: InputDecoration(
-            labelText: l10n.fieldNewPassword,
-            helperText: l10n.passwordHint(minLen),
-            errorText: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
-          ),
+          label: l10n.fieldNewPassword,
+          helper: l10n.passwordHint(minLen),
+          error: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
         ),
         const SizedBox(height: 12),
-        TextField(
+        UTextField(
           key: const ValueKey('reset-confirm'),
           controller: _confirm,
           enabled: !_busy,
           obscureText: true,
           onSubmitted: (_) => _submit(),
-          decoration: InputDecoration(labelText: l10n.fieldConfirmPassword, errorText: _mismatch ? l10n.passwordMismatch : null),
+          label: l10n.fieldConfirmPassword,
+          error: _mismatch ? l10n.passwordMismatch : null,
         ),
         const SizedBox(height: 12),
         ErrorBanner(error: _error),
         const SizedBox(height: 12),
         SubmitButton(label: l10n.resetPasswordAction, busy: _busy, onPressed: _submit),
-        TextButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+        UButton.quiet(onPressed: () => context.go(Routes.login), label: Text(l10n.goLogin)),
       ],
     );
   }
@@ -171,13 +171,14 @@ class _ForgotPasswordState extends ConsumerState<_ForgotPassword> with Turnstile
         else ...[
           Text(l10n.forgotPasswordIntro),
           const SizedBox(height: 16),
-          TextField(
+          UTextField(
             key: const ValueKey('forgot-email'),
             controller: _email,
             enabled: !_busy,
             keyboardType: TextInputType.emailAddress,
             autofillHints: const [AutofillHints.email],
-            decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
+            label: l10n.fieldEmail,
+            error: ErrorCodeMapper.fieldError(l10n, _error, 'email'),
           ),
           const SizedBox(height: 16),
           turnstileField(),
@@ -186,7 +187,7 @@ class _ForgotPasswordState extends ConsumerState<_ForgotPassword> with Turnstile
           const SizedBox(height: 12),
           SubmitButton(label: l10n.forgotPasswordAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         ],
-        TextButton(key: const ValueKey('forgot-go-login'), onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+        UButton.quiet(key: const ValueKey('forgot-go-login'), onPressed: () => context.go(Routes.login), label: Text(l10n.goLogin)),
       ],
     );
   }

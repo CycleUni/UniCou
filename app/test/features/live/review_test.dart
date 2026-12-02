@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -156,8 +157,8 @@ void main() {
     });
     await bootApp(tester, a, location: '/courses/c1/activities/q1');
     // The status sits beside the page title.
-    expect(find.descendant(of: find.byType(AppBar), matching: find.byKey(const ValueKey('act-status'))), findsOneWidget);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text('已結束')), findsOneWidget);
+    expect(find.descendant(of: find.byType(UTopBar), matching: find.byKey(const ValueKey('act-status'))), findsOneWidget);
+    expect(find.descendant(of: find.byType(UTopBar), matching: find.text('已結束')), findsOneWidget);
     // Phone: export and clear records are in the "more" menu with copy and delete.
     expect(find.byKey(const ValueKey('act-export')), findsNothing);
     expect(find.byKey(const ValueKey('act-reset')), findsNothing);

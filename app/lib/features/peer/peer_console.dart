@@ -10,6 +10,7 @@ import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -188,67 +189,56 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (open) ...[
-          FilledButton.icon(
+          UButton.danger(
             key: const ValueKey('live-stop'),
-            style: FilledButton.styleFrom(backgroundColor: theme.colorScheme.error),
             onPressed: _busy ? null : () => _run(() => _repo.close(_aid)),
-            icon: const Icon(Icons.stop),
+            icon: Icons.stop,
             label: Text(l10n.liveStop),
           ),
-          OutlinedButton(
+          UButton.secondary(
             key: const ValueKey('live-extend-60'),
             onPressed: _busy ? null : () => _patch(() => _repo.patchLive(_aid, extendSec: 60)),
-            child: Text(l10n.liveExtend(60)),
+            label: Text(l10n.liveExtend(60)),
           ),
-          FilterChip(
+          UChip(
             key: const ValueKey('live-allow-revise'),
-            label: Text(l10n.actAllowRevise),
+            label: l10n.actAllowRevise,
             selected: allowRevise,
             onSelected: _busy ? null : (v) => _patch(() => _repo.patchLive(_aid, allowRevise: v)),
           ),
         ],
         if (phase == 'closed' || phase == 'ready')
-          FilledButton.icon(
+          UButton(
             key: const ValueKey('live-reopen'),
             onPressed: _busy ? null : () => _run(() => _repo.open(_aid)),
-            icon: Icon(phase == 'ready' ? Icons.play_arrow : Icons.replay),
+            icon: phase == 'ready' ? Icons.play_arrow : Icons.replay,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
         if (phase == 'closed')
-          OutlinedButton.icon(
+          UButton.secondary(
             key: const ValueKey('live-reset'),
             onPressed: _busy ? null : _reset,
-            icon: const Icon(Icons.restart_alt),
+            icon: Icons.restart_alt,
             label: Text(l10n.liveReset),
           ),
         if (phase == 'closed' && widget.onDone != null)
-          TextButton.icon(
-            key: const ValueKey('console-done'),
-            onPressed: widget.onDone,
-            icon: const Icon(Icons.done),
-            label: Text(l10n.liveDone),
-          ),
+          UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: Icons.done, label: Text(l10n.liveDone)),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
         if (!a.anonymous)
-          FilterChip(
+          UChip(
             key: const ValueKey('peer-hide-reviewers'),
-            label: Text(l10n.peerHideReviewers),
+            label: l10n.peerHideReviewers,
             selected: _hideReviewers,
             onSelected: (v) {
               setState(() => _hideReviewers = v);
               _loadResults();
             },
           ),
-        OutlinedButton.icon(
-          key: const ValueKey('peer-refresh'),
-          onPressed: _loadResults,
-          icon: const Icon(Icons.refresh),
-          label: Text(l10n.reload),
-        ),
-        OutlinedButton.icon(
+        UButton.secondary(key: const ValueKey('peer-refresh'), onPressed: _loadResults, icon: Icons.refresh, label: Text(l10n.reload)),
+        UButton.secondary(
           key: const ValueKey('live-projector'),
           onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/peer-projector'),
-          icon: const Icon(Icons.present_to_all),
+          icon: Icons.present_to_all,
           label: Text(l10n.liveProjector),
         ),
       ],
@@ -272,9 +262,9 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
                 runSpacing: 8,
                 children: [
                   for (final g in groups)
-                    FilterChip(
+                    UChip(
                       key: ValueKey('peer-target-${g.groupId}'),
-                      label: Text(g.groupName),
+                      label: g.groupName,
                       selected: current.contains(g.groupId),
                       onSelected: _busy
                           ? null
@@ -292,21 +282,21 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   if (mode == 'inter')
-                    FilterChip(
+                    UChip(
                       key: const ValueKey('peer-multi'),
-                      label: Text(l10n.peerMultiTargets),
+                      label: l10n.peerMultiTargets,
                       selected: _multi,
                       onSelected: (v) => setState(() => _multi = v),
                     ),
-                  TextButton(
+                  UButton.quiet(
                     key: const ValueKey('peer-open-all'),
                     onPressed: _busy || groups.isEmpty ? null : () => _setTargets({for (final g in groups) g.groupId}),
-                    child: Text(l10n.peerOpenAll),
+                    label: Text(l10n.peerOpenAll),
                   ),
-                  TextButton(
+                  UButton.quiet(
                     key: const ValueKey('peer-close-all'),
                     onPressed: _busy || current.isEmpty ? null : () => _setTargets(const {}),
-                    child: Text(l10n.peerCloseAll),
+                    label: Text(l10n.peerCloseAll),
                   ),
                 ],
               ),
@@ -317,7 +307,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
     final resultsView = results == null
         ? const Padding(
             padding: EdgeInsets.all(24),
-            child: Center(child: CircularProgressIndicator()),
+            child: Center(child: USpinner()),
           )
         : PeerResultsView(results: results, inline: true);
 
@@ -342,7 +332,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           top,
-          const Divider(height: 1),
+          const RuleDivider(height: 1),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -350,7 +340,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
                 Expanded(
                   child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: targets),
                 ),
-                const VerticalDivider(width: 1),
+                const RuleDivider(vertical: true),
                 Expanded(flex: 2, child: ListView(children: [resultsTitle, resultsView])),
               ],
             ),
@@ -363,7 +353,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       children: [
         top,
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: targets),
-        const Divider(height: 32),
+        const RuleDivider(height: 32),
         resultsTitle,
         resultsView,
       ],

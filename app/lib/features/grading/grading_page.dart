@@ -3,10 +3,11 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/rule_divider.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -292,25 +293,22 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       children: [
         SizedBox(
           width: 120,
-          child: TextField(
+          child: UTextField(
             key: ValueKey('grade-${r.responseId}'),
             controller: _scores[r.responseId],
             enabled: !_saving,
             keyboardType: const TextInputType.numberWithOptions(decimal: true),
-            decoration: InputDecoration(
-              isDense: true,
-              suffixText: '/ ${formatScore(item.points)}',
-              errorText: local != null ? ErrorCodeMapper.field(l10n, local) : (server == null ? null : ErrorCodeMapper.field(l10n, server)),
-              errorMaxLines: 2,
-            ),
+            dense: true,
+            suffixText: '/ ${formatScore(item.points)}',
+            error: local != null ? ErrorCodeMapper.field(l10n, local) : (server == null ? null : ErrorCodeMapper.field(l10n, server)),
             onChanged: (_) => setState(() => _serverErrors.remove(r.responseId)),
           ),
         ),
-        IconButton(
+        UIconButton(
           key: ValueKey('grade-full-${r.responseId}'),
           tooltip: l10n.gradingFullMarks,
           onPressed: _saving || item.points == null ? null : () => setState(() => _scores[r.responseId]!.text = formatScore(item.points)),
-          icon: const Icon(Icons.done_all),
+          icon: Icons.done_all,
         ),
       ],
     );
@@ -325,38 +323,36 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         ? (r.displayName ?? '–')
         : [l10n.actItemNo(index + 1), if (item != null) actTypeLabel(l10n, item.type)].join(' · ');
     final manual = item?.isManual ?? false;
-    return Card(
+    return UCard(
       key: ValueKey('grade-row-${r.responseId}'),
       margin: const EdgeInsets.only(bottom: 8),
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Icon(
-                  manual ? (r.graded ? Icons.check_circle : Icons.pending_outlined) : Icons.auto_awesome_outlined,
-                  size: 18,
-                  color: r.graded ? context.appColors.success : theme.colorScheme.outline,
-                ),
-                const SizedBox(width: 8),
-                Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
-                if (!manual) Text(l10n.gradingAuto(examScoreOf(l10n, r.score, item?.points)), key: ValueKey('grade-auto-${r.responseId}')),
-              ],
-            ),
-            if (!byItem && item != null) ...[
-              const SizedBox(height: 4),
-              Text(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
+      padding: const EdgeInsets.all(12),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(
+                manual ? (r.graded ? Icons.check_circle : Icons.pending_outlined) : Icons.auto_awesome_outlined,
+                size: 18,
+                color: r.graded ? context.appColors.success : theme.colorScheme.outline,
+              ),
+              const SizedBox(width: 8),
+              Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
+              if (!manual) Text(l10n.gradingAuto(examScoreOf(l10n, r.score, item?.points)), key: ValueKey('grade-auto-${r.responseId}')),
             ],
-            const SizedBox(height: 8),
-            _answer(context, r, item),
-            if (manual && item != null) ...[
-              const SizedBox(height: 8),
-              Align(alignment: AlignmentDirectional.centerEnd, child: _scoreField(context, r, item)),
-            ],
+          ),
+          if (!byItem && item != null) ...[
+            const SizedBox(height: 4),
+            Text(item.prompt, maxLines: 3, overflow: TextOverflow.ellipsis, style: theme.textTheme.bodySmall),
           ],
-        ),
+          const SizedBox(height: 8),
+          _answer(context, r, item),
+          if (manual && item != null) ...[
+            const SizedBox(height: 8),
+            Align(alignment: AlignmentDirectional.centerEnd, child: _scoreField(context, r, item)),
+          ],
+        ],
       ),
     );
   }
@@ -370,21 +366,12 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        DropdownButtonFormField<String>(
+        USelect<String?>(
           key: const ValueKey('grading-item'),
-          initialValue: _itemId,
-          isExpanded: true,
-          decoration: InputDecoration(labelText: l10n.gradingPickItem),
-          items: [
-            for (final i in items)
-              DropdownMenuItem(
-                value: i.id,
-                child: Text(
-                  '${l10n.actItemNo(_activity!.items.indexOf(i) + 1)} · ${i.prompt}',
-                  maxLines: 1,
-                  overflow: TextOverflow.ellipsis,
-                ),
-              ),
+          value: _itemId,
+          label: l10n.gradingPickItem,
+          options: [
+            for (final i in items) USelectOption<String?>(i.id, '${l10n.actItemNo(_activity!.items.indexOf(i) + 1)} · ${i.prompt}'),
           ],
           onChanged: _saving ? null : (v) => _switch(() => _itemId = v),
         ),
@@ -400,7 +387,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         const SizedBox(height: 8),
         Text(l10n.gradingProgress(graded, _rows.length), key: const ValueKey('grading-progress')),
         const SizedBox(height: 4),
-        LinearProgressIndicator(value: _rows.isEmpty ? 0 : graded / _rows.length, minHeight: 6, borderRadius: BorderRadius.circular(3)),
+        UProgressBar(value: _rows.isEmpty ? 0 : graded / _rows.length, height: 6),
       ],
     );
   }
@@ -416,37 +403,29 @@ class _GradingPageState extends ConsumerState<GradingPage> {
       children: [
         Row(
           children: [
-            IconButton(
+            UIconButton(
               key: const ValueKey('grading-prev'),
               tooltip: l10n.gradingPrev,
               onPressed: _saving || i <= 0 ? null : () => _switch(() => _userId = students[i - 1].userId),
-              icon: const Icon(Icons.chevron_left),
+              icon: Icons.chevron_left,
             ),
             Expanded(
-              child: DropdownButtonFormField<String>(
+              child: USelect<String>(
                 key: ValueKey('grading-student-$_userId'),
-                initialValue: current?.userId,
-                isExpanded: true,
-                decoration: InputDecoration(labelText: l10n.gradingPickStudent),
-                items: [
+                value: current?.userId,
+                label: l10n.gradingPickStudent,
+                options: [
                   for (final s in students)
-                    DropdownMenuItem(
-                      value: s.userId,
-                      child: Text(
-                        [if (s.seatNo != null) l10n.drawSeat(s.seatNo!), s.displayName].join(' · '),
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                      ),
-                    ),
+                    USelectOption(s.userId, [if (s.seatNo != null) l10n.drawSeat(s.seatNo!), s.displayName].join(' · ')),
                 ],
                 onChanged: _saving ? null : (v) => _switch(() => _userId = v),
               ),
             ),
-            IconButton(
+            UIconButton(
               key: const ValueKey('grading-next'),
               tooltip: l10n.gradingNext,
               onPressed: _saving || i < 0 || i >= students.length - 1 ? null : () => _switch(() => _userId = students[i + 1].userId),
-              icon: const Icon(Icons.chevron_right),
+              icon: Icons.chevron_right,
             ),
           ],
         ),
@@ -471,9 +450,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     final a = _activity;
     Widget body;
     if (a == null) {
-      body = _loadError == null
-          ? const Center(child: CircularProgressIndicator())
-          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _load);
+      body = _loadError == null ? const ULoading() : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _load);
     } else if (a.status != 'closed') {
       body = EmptyView(
         key: const ValueKey('grading-not-settled'),
@@ -499,14 +476,15 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                 child: ListView(
                   padding: const EdgeInsets.all(16),
                   children: [
-                    SegmentedButton<String>(
+                    USegmented<String>(
                       key: const ValueKey('grading-mode'),
+                      expand: true,
                       segments: [
-                        ButtonSegment(value: 'item', icon: const Icon(Icons.view_list_outlined), label: Text(l10n.gradingByItem)),
-                        ButtonSegment(value: 'student', icon: const Icon(Icons.person_outline), label: Text(l10n.gradingByStudent)),
+                        USegment(value: 'item', icon: Icons.view_list_outlined, label: l10n.gradingByItem),
+                        USegment(value: 'student', icon: Icons.person_outline, label: l10n.gradingByStudent),
                       ],
-                      selected: {_mode},
-                      onSelectionChanged: _saving ? null : (s) => _switch(() => _mode = s.first),
+                      selected: _mode,
+                      onChanged: _saving ? null : (v) => _switch(() => _mode = v),
                     ),
                     const SizedBox(height: 16),
                     if (byItem) _byItem(context) else _byStudent(context),
@@ -514,7 +492,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                     if (_loadingRows)
                       const Padding(
                         padding: EdgeInsets.all(24),
-                        child: Center(child: CircularProgressIndicator()),
+                        child: Center(child: USpinner()),
                       )
                     else if (_rowsError != null)
                       ErrorView(error: _rowsError!, describe: ErrorCodeMapper.describe, onRetry: _loadRows)
@@ -530,7 +508,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
               ),
             ),
           ),
-          const Divider(height: 1),
+          const RuleDivider(height: 1),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
             child: Column(
@@ -563,10 +541,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
         if (didPop) return;
         if (await _canLeave() && context.mounted) Navigator.of(context).pop();
       },
-      child: Scaffold(
-        appBar: AppBar(title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}')),
-        body: body,
-      ),
+      child: UPage(title: Text(a == null ? l10n.gradingTitle : '${l10n.gradingTitle} · ${a.title}'), body: body),
     );
   }
 }

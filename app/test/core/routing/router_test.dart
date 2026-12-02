@@ -13,6 +13,7 @@ import 'package:unicou_app/features/home/home_page.dart';
 import 'package:unicou_app/features/live/live_tab.dart';
 import 'package:unicou_app/features/stats/stats_tab.dart';
 import 'package:unicou_app/features/timetable/timetable_page.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -62,7 +63,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StatsTab), findsOneWidget);
     expect(c.read(routerProvider).routerDelegate.currentConfiguration.uri.path, '/courses/c1/stats');
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(UNavBar), findsOneWidget);
     expect(GoRouter.of(tester.element(find.byType(StatsTab))), isNotNull);
   });
 }
@@ -74,7 +75,7 @@ void topLevelShellTests() {
       final c = await bootApp(tester, api);
       expect(currentPath(c), '/home');
       expect(find.byType(HomePage), findsOneWidget);
-      final bar = find.byType(NavigationBar);
+      final bar = find.byType(UNavBar);
       expect(bar, findsOneWidget);
       for (final label in ['首頁', '課程', '課表', '帳號']) {
         expect(find.descendant(of: bar, matching: find.text(label)), findsOneWidget);
@@ -84,8 +85,8 @@ void topLevelShellTests() {
     testWidgets('medium: a navigation rail; large: a drawer', (tester) async {
       final api = await signedInApi(courseRoutes());
       await bootApp(tester, api, size: const Size(800, 900));
-      expect(find.byType(NavigationRail), findsOneWidget);
-      expect(find.byType(NavigationBar), findsNothing);
+      expect(find.byType(URail), findsOneWidget);
+      expect(find.byType(UNavBar), findsNothing);
       await tester.pumpWidget(const SizedBox());
       final api2 = await signedInApi(courseRoutes());
       await bootApp(tester, api2, size: const Size(1280, 900));
@@ -97,11 +98,11 @@ void topLevelShellTests() {
       await bootApp(tester, api, location: '/courses', size: const Size(1280, 900));
       expect(find.byKey(const ValueKey('desktop-top-bar')), findsOneWidget);
       // Same row as the page's app bar title, not a strip above it.
-      final title = tester.getRect(find.descendant(of: find.byType(AppBar), matching: find.text('我的課程')));
+      final title = tester.getRect(find.descendant(of: find.byType(UTopBar), matching: find.text('我的課程')));
       final menu = tester.getRect(find.byKey(const ValueKey('user-menu')));
       expect(menu.center.dy, closeTo(title.center.dy, 4));
       // The page's own actions end left of the menu.
-      for (final action in find.descendant(of: find.byType(AppBar), matching: find.byType(IconButton)).evaluate()) {
+      for (final action in find.descendant(of: find.byType(UTopBar), matching: find.byType(UIconButton)).evaluate()) {
         expect(tester.getRect(find.byWidget(action.widget)).right, lessThanOrEqualTo(menu.left));
       }
       await tester.tap(find.byKey(const ValueKey('user-menu')));
@@ -150,7 +151,7 @@ void topLevelShellTests() {
       await tester.tap(find.text('課表'));
       await tester.pumpAndSettle();
       // Still on Wednesday (state kept by the StatefulShellRoute branch).
-      expect(tester.widget<ChoiceChip>(find.byKey(const ValueKey('timetable-day-3'))).selected, isTrue);
+      expect(tester.widget<UChip>(find.byKey(const ValueKey('timetable-day-3'))).selected, isTrue);
     });
 
     testWidgets('course pages open full screen above the shell; back returns to the course list', (tester) async {
@@ -164,8 +165,8 @@ void topLevelShellTests() {
       await pumpFrames(tester, 20);
       expect(find.byKey(const ValueKey('app-shell')), findsNothing);
       // The course shell's own bottom bar (course tabs), not the top-level one.
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('首頁')), findsNothing);
-      expect(find.descendant(of: find.byType(NavigationBar), matching: find.text('即時')), findsOneWidget);
+      expect(find.descendant(of: find.byType(UNavBar), matching: find.text('首頁')), findsNothing);
+      expect(find.descendant(of: find.byType(UNavBar), matching: find.text('即時')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('back-to-courses')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses');

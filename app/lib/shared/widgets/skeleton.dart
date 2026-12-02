@@ -1,5 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/ui.dart';
+
 /// Static placeholder block for loading states (no shimmer animation, so goldens and tests settle).
 class SkeletonBox extends StatelessWidget {
   const SkeletonBox({super.key, this.width, this.height = 16});
@@ -26,7 +28,7 @@ class SkeletonList extends StatelessWidget {
     padding: const EdgeInsets.all(16),
     itemCount: count,
     separatorBuilder: (_, _) => const SizedBox(height: 12),
-    itemBuilder: (_, _) => Card(
+    itemBuilder: (_, _) => UCard(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: SizedBox(

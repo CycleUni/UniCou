@@ -7,12 +7,12 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/component_themes.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
@@ -54,42 +54,40 @@ class CourseListPage extends ConsumerWidget {
     final Widget? fab = empty
         ? null
         : canCreate
-        ? FloatingActionButton.extended(
+        ? UFab(
             key: const ValueKey('create-course'),
             onPressed: () => _create(context, ref),
-            icon: const Icon(Icons.add),
+            icon: Icons.add,
             label: Text(l10n.courseCreate),
           )
         : canJoin
-        ? FloatingActionButton.extended(
+        ? UFab(
             key: const ValueKey('join-course'),
             onPressed: () => context.go(Routes.joinCourse),
-            icon: const Icon(Icons.vpn_key_outlined),
+            icon: Icons.vpn_key_outlined,
             label: Text(l10n.courseJoin),
           )
         : null;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.coursesTitle),
-        actions: [
-          // Teachers get the create FAB; joining another course (as a student) lives here.
-          if (canCreate && canJoin)
-            IconButton(
-              key: const ValueKey('join-course-action'),
-              tooltip: l10n.courseJoin,
-              icon: const Icon(Icons.vpn_key_outlined),
-              onPressed: () => context.go(Routes.joinCourse),
-            ),
-          IconButton(
-            key: const ValueKey('go-archived'),
-            tooltip: l10n.archivedCoursesTitle,
-            icon: const Icon(Icons.archive_outlined),
-            onPressed: () => context.go(Routes.archivedCourses),
+    return UPage(
+      title: Text(l10n.coursesTitle),
+      actions: [
+        // Teachers get the create FAB; joining another course (as a student) lives here.
+        if (canCreate && canJoin)
+          UIconButton(
+            key: const ValueKey('join-course-action'),
+            tooltip: l10n.courseJoin,
+            icon: Icons.vpn_key_outlined,
+            onPressed: () => context.go(Routes.joinCourse),
           ),
-        ],
-      ),
-      floatingActionButton: fab,
-      body: RefreshIndicator(
+        UIconButton(
+          key: const ValueKey('go-archived'),
+          tooltip: l10n.archivedCoursesTitle,
+          icon: Icons.archive_outlined,
+          onPressed: () => context.go(Routes.archivedCourses),
+        ),
+      ],
+      floatingAction: fab,
+      body: URefresh(
         onRefresh: () => ref.refresh(coursesProvider.future),
         child: AsyncView(
           value: courses,
@@ -102,9 +100,9 @@ class CourseListPage extends ConsumerWidget {
             icon: Icons.school_outlined,
             message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
             action: canCreate
-                ? FilledButton(onPressed: () => _create(context, ref), child: Text(l10n.courseCreateFirst))
+                ? UButton(onPressed: () => _create(context, ref), label: Text(l10n.courseCreateFirst))
                 : canJoin
-                ? FilledButton(onPressed: () => context.go(Routes.joinCourse), child: Text(l10n.courseJoin))
+                ? UButton(onPressed: () => context.go(Routes.joinCourse), label: Text(l10n.courseJoin))
                 : null,
           ),
           data: (list) => CourseCardGrid(courses: list),
@@ -208,65 +206,74 @@ class CourseCard extends StatelessWidget {
       if (!c.visibleToStudents)
         PaperTag(l10n.courseHiddenFromStudents, icon: Icons.visibility_off_outlined, variant: PaperTagVariant.muted),
     ];
-    return Material(
-      color: colors.card,
-      clipBehavior: Clip.antiAlias,
-      shape: appCardShape(colors, interactive: !archived, lineWidth: context.ruleWidth, radius: AppRadius.cover),
-      child: InkWell(
-        onTap: () => context.go(Routes.course(c.id)),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            CourseSpine(color: archived ? colors.lineStrong : courseHue(c.id).spineOf(theme.brightness), width: 6),
-            Expanded(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(
-                      c.title,
-                      maxLines: 2,
-                      overflow: TextOverflow.ellipsis,
-                      style: AppTypography.serifStyle(18, archived ? colors.muted : colors.ink, height: 1.3),
-                    ),
-                    if (subtitle.isNotEmpty) ...[
-                      const SizedBox(height: 2),
-                      Text(
-                        subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: theme.textTheme.bodySmall!.copyWith(color: archived ? colors.muted : colors.inkSoft),
-                      ),
-                    ],
-                    if (tags.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 6, runSpacing: 6, children: tags)],
-                    const Spacer(),
-                    const SizedBox(height: 12),
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
+    final radius = BorderRadius.circular(AppRadius.cover);
+    final shape = appCardShape(colors, interactive: !archived, lineWidth: context.ruleWidth, radius: AppRadius.cover);
+    return UTappable(
+      onTap: () => context.go(Routes.course(c.id)),
+      builder: (context, s) {
+        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
+        return DecoratedBox(
+          decoration: ShapeDecoration(
+            color: colors.card,
+            shape: active ? shape.copyWith(side: shape.side.copyWith(color: colors.accent)) : shape,
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CourseSpine(color: archived ? colors.lineStrong : courseHue(c.id).spineOf(theme.brightness), width: 6),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
                       children: [
-                        Padding(
-                          padding: const EdgeInsets.only(top: 1),
-                          child: Icon(footIcon, size: 15, color: colors.muted),
+                        Text(
+                          c.title,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.serifStyle(18, archived ? colors.muted : colors.ink, height: 1.3),
                         ),
-                        const SizedBox(width: 6),
-                        Expanded(
-                          child: Text(
-                            footText,
-                            maxLines: 2,
+                        if (subtitle.isNotEmpty) ...[
+                          const SizedBox(height: 2),
+                          Text(
+                            subtitle,
+                            maxLines: 1,
                             overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall!.copyWith(color: footColor),
+                            style: theme.textTheme.bodySmall!.copyWith(color: archived ? colors.muted : colors.inkSoft),
                           ),
+                        ],
+                        if (tags.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 6, runSpacing: 6, children: tags)],
+                        const Spacer(),
+                        const SizedBox(height: 12),
+                        Row(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Padding(
+                              padding: const EdgeInsets.only(top: 1),
+                              child: Icon(footIcon, size: 15, color: colors.muted),
+                            ),
+                            const SizedBox(width: 6),
+                            Expanded(
+                              child: Text(
+                                footText,
+                                maxLines: 2,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.bodySmall!.copyWith(color: footColor),
+                              ),
+                            ),
+                          ],
                         ),
                       ],
                     ),
-                  ],
+                  ),
                 ),
-              ),
+              ],
             ),
-          ],
-        ),
-      ),
+          ),
+        );
+      },
     );
   }
 }

@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/errors/app_error.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/widgets/async_view.dart';
 import 'package:unicou_app/shared/widgets/empty_view.dart';
 import 'package:unicou_app/shared/widgets/error_view.dart';
@@ -21,7 +22,7 @@ Widget view(AsyncValue<List<int>> v, {VoidCallback? retry}) => AsyncView<List<in
 void main() {
   testWidgets('loading / empty / error / data', (tester) async {
     await pumpApp(tester, view(const AsyncLoading()), settle: false);
-    expect(find.byType(CircularProgressIndicator), findsOneWidget);
+    expect(find.byType(USpinner), findsOneWidget);
     await pumpApp(tester, view(const AsyncData([])));
     expect(find.text('尚無資料'), findsOneWidget);
     await pumpApp(tester, view(const AsyncData([1, 2])));
@@ -51,7 +52,7 @@ void main() {
     await tester.pump();
     expect(calls, 2);
     expect(find.text('n=1'), findsOneWidget); // still the old data, no spinner
-    expect(find.byType(CircularProgressIndicator), findsNothing);
+    expect(find.byType(USpinner), findsNothing);
     completers.last.complete([1, 2, 3]);
     await tester.pumpAndSettle();
     expect(find.text('n=3'), findsOneWidget);

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -14,66 +15,92 @@ import 'stats_table.dart';
 
 /// Course "stats" tab: for students their own statistics (S-GRD-01); for staff (T-GRD-01～04): grade summary, per-student and per-chapter answering, links
 /// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06).
-class StatsTab extends ConsumerWidget {
+class StatsTab extends ConsumerStatefulWidget {
   const StatsTab({super.key, required this.courseId});
   final String courseId;
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  ConsumerState<StatsTab> createState() => _StatsTabState();
+}
+
+class _StatsTabState extends ConsumerState<StatsTab> {
+  int _tab = 0;
+
+  /// Views opened so far: each one loads on first open and keeps its state after.
+  final Set<int> _opened = {0};
+
+  void _select(int i) => setState(() {
+    _tab = i;
+    _opened.add(i);
+  });
+
+  @override
+  Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final courseId = widget.courseId;
     final role = ref.watch(courseProvider(courseId)).value?.role;
-    // Tab pages sit in the shell's nested navigator: give tables and tiles their own Material.
-    return Material(
+    final views = <Widget Function()>[
+      () => _SummaryView(courseId: courseId),
+      () => _StudentsView(courseId: courseId),
+      () => _FoldersView(courseId: courseId),
+    ];
+    // Tab pages sit in the shell's nested navigator: give tables and rows a paper ground of their own.
+    return ColoredBox(
+      color: context.appColors.paper,
       child: switch (role) {
-        null => const Center(child: CircularProgressIndicator()),
+        null => const ULoading(),
         // S-GRD-01: students read their own numbers here.
         final r when !r.isStaff => MyStatsView(courseId: courseId),
-        _ => DefaultTabController(
-          length: 3,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-                child: Wrap(
-                  spacing: 8,
-                  runSpacing: 8,
-                  children: [
-                    OutlinedButton.icon(
-                      key: const ValueKey('stats-attendance'),
-                      onPressed: () => context.push('/courses/$courseId/stats/attendance'),
-                      icon: const Icon(Icons.how_to_reg_outlined),
-                      label: Text(l10n.attSummary),
-                    ),
-                    FilledButton.tonalIcon(
-                      key: const ValueKey('stats-exports'),
-                      onPressed: () => context.push('/courses/$courseId/stats/exports'),
-                      icon: const Icon(Icons.download_outlined),
-                      label: Text(l10n.exportTitle),
-                    ),
-                  ],
-                ),
-              ),
-              TabBar(
-                isScrollable: true,
-                tabAlignment: TabAlignment.start,
-                tabs: [
-                  Tab(key: const ValueKey('stats-tab-summary'), text: l10n.statsTabSummary),
-                  Tab(key: const ValueKey('stats-tab-students'), text: l10n.statsTabStudents),
-                  Tab(key: const ValueKey('stats-tab-folders'), text: l10n.statsTabFolders),
+        _ => Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+              child: Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: [
+                  UButton.secondary(
+                    key: const ValueKey('stats-attendance'),
+                    onPressed: () => context.push('/courses/$courseId/stats/attendance'),
+                    icon: Icons.how_to_reg_outlined,
+                    label: Text(l10n.attSummary),
+                  ),
+                  UButton.secondary(
+                    key: const ValueKey('stats-exports'),
+                    onPressed: () => context.push('/courses/$courseId/stats/exports'),
+                    icon: Icons.download_outlined,
+                    label: Text(l10n.exportTitle),
+                  ),
                 ],
               ),
-              Expanded(
-                child: TabBarView(
-                  children: [
-                    _SummaryView(courseId: courseId),
-                    _StudentsView(courseId: courseId),
-                    _FoldersView(courseId: courseId),
-                  ],
+            ),
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
+              child: Align(
+                alignment: AlignmentDirectional.centerStart,
+                child: SingleChildScrollView(
+                  scrollDirection: Axis.horizontal,
+                  child: USegmented<int>(
+                    segments: [
+                      USegment(key: const ValueKey('stats-tab-summary'), value: 0, label: l10n.statsTabSummary),
+                      USegment(key: const ValueKey('stats-tab-students'), value: 1, label: l10n.statsTabStudents),
+                      USegment(key: const ValueKey('stats-tab-folders'), value: 2, label: l10n.statsTabFolders),
+                    ],
+                    selected: _tab,
+                    onChanged: _select,
+                  ),
                 ),
               ),
-            ],
-          ),
+            ),
+            Expanded(
+              child: IndexedStack(
+                index: _tab,
+                sizing: StackFit.expand,
+                children: [for (var i = 0; i < views.length; i++) _opened.contains(i) ? views[i]() : const SizedBox.shrink()],
+              ),
+            ),
+          ],
         ),
       },
     );
@@ -219,14 +246,17 @@ class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeep
           padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
           child: Align(
             alignment: AlignmentDirectional.centerStart,
-            child: DropdownButton<String?>(
-              key: const ValueKey('stats-folder'),
-              value: folders.any((f) => f.id == _folder) ? _folder : null,
-              onChanged: _pick,
-              items: [
-                DropdownMenuItem<String?>(value: null, child: Text(l10n.statsAllFolders)),
-                for (final f in folders) DropdownMenuItem<String?>(value: f.id, child: Text(f.name)),
-              ],
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(maxWidth: 360),
+              child: USelect<String?>(
+                key: const ValueKey('stats-folder'),
+                value: folders.any((f) => f.id == _folder) ? _folder : null,
+                onChanged: _pick,
+                options: [
+                  USelectOption<String?>(null, l10n.statsAllFolders),
+                  for (final f in folders) USelectOption<String?>(f.id, f.name),
+                ],
+              ),
             ),
           ),
         ),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/uploads/upload_repository.dart';
@@ -25,13 +26,13 @@ class ExplanationView extends ConsumerWidget {
 
   Future<void> _save(BuildContext context, WidgetRef ref, Uint8List bytes) async {
     final l10n = AppLocalizations.of(context);
-    final messenger = ScaffoldMessenger.of(context);
+    final toast = UToaster.of(context);
     final name = '$saveName.pdf';
     try {
       await ref.read(fileSaverProvider)(name, bytes, pdfType);
-      messenger.showSnackBar(SnackBar(content: Text(l10n.uploadSaved(name))));
+      toast.show(l10n.uploadSaved(name));
     } on Object catch (e) {
-      if (context.mounted) messenger.showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
     }
   }
 
@@ -40,10 +41,10 @@ class ExplanationView extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final bytes = ref.watch(mediaBytesProvider((fileId: fileId, url: null))).value;
     if (bytes != null && _isPdf(bytes)) {
-      return OutlinedButton.icon(
+      return UButton.secondary(
         key: ValueKey('explanation-pdf-$fileId'),
         onPressed: () => _save(context, ref, bytes),
-        icon: const Icon(Icons.picture_as_pdf_outlined),
+        icon: Icons.picture_as_pdf_outlined,
         label: Text(l10n.examExplanationPdf),
       );
     }
@@ -126,21 +127,21 @@ class _ExplanationFieldState extends ConsumerState<ExplanationField> {
           Flexible(
             child: ExplanationView(fileId: fid, saveName: 'explanation', height: 80),
           ),
-          IconButton(
+          UIconButton(
             key: ValueKey('$p-remove'),
             tooltip: l10n.examExplanationRemove,
             onPressed: widget.enabled ? () => widget.onChanged(null) : null,
-            icon: const Icon(Icons.close),
+            icon: Icons.close,
           ),
         ],
       );
     }
     return Align(
       alignment: AlignmentDirectional.centerStart,
-      child: OutlinedButton.icon(
+      child: UButton.secondary(
         key: ValueKey('$p-pick'),
         onPressed: widget.enabled ? _pick : null,
-        icon: const Icon(Icons.attach_file),
+        icon: Icons.attach_file,
         label: Text(l10n.examExplanationAdd),
       ),
     );

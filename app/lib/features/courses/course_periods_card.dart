@@ -8,6 +8,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../periods/period_models.dart';
 import '../periods/period_table_editor.dart';
@@ -63,9 +64,9 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
       for (final m in widget.course.meetings)
         if (m.periodTo >= n) m,
     ];
-    final ok = await showDialog<bool>(
+    final ok = await showUDialog<bool>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => UDialog(
         key: const ValueKey('course-periods-fit'),
         title: Text(l10n.coursePeriodsFitTitle),
         content: SingleChildScrollView(
@@ -90,11 +91,11 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
           ),
         ),
         actions: [
-          TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l10n.cancel)),
-          FilledButton(
+          UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
+          UButton(
             key: const ValueKey('course-periods-fit-save'),
             onPressed: () => Navigator.of(context).pop(true),
-            child: Text(l10n.coursePeriodsFitSave),
+            label: Text(l10n.coursePeriodsFitSave),
           ),
         ],
       ),
@@ -127,7 +128,7 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
         _changed();
       },
     );
-    if (saved && mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.periodsSaved)));
+    if (saved && mounted) showToast(context, l10n.periodsSaved);
   }
 
   Future<void> _reset() async {
@@ -154,49 +155,47 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
     final table = widget.course.periods;
     final e = _error;
     final refused = e is AppError ? e.fields['periods'] : null;
-    return Card(
+    return UCard(
       key: const ValueKey('course-periods-card'),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Text(l10n.periodsTitle, style: theme.textTheme.titleMedium),
-            const SizedBox(height: 4),
-            Text(l10n.coursePeriodsHint, style: theme.textTheme.bodySmall),
-            PeriodTableOverview(table: table),
-            if (refused != null)
-              Text(
-                refused == 'courses.validation.periodsMeetingOutOfRange'
-                    ? l10n.coursePeriodsResetRefused
-                    : ErrorCodeMapper.field(l10n, refused),
-                key: const ValueKey('course-periods-error'),
-                style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
-              )
-            else
-              ErrorBanner(error: _error),
-            const SizedBox(height: 8),
-            Wrap(
-              alignment: WrapAlignment.end,
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (table.source == PeriodSource.course)
-                  TextButton(
-                    key: const ValueKey('course-periods-reset'),
-                    onPressed: _busy ? null : _reset,
-                    child: Text(l10n.coursePeriodsReset),
-                  ),
-                OutlinedButton.icon(
-                  key: const ValueKey('course-periods-edit'),
-                  icon: const Icon(Icons.edit_calendar_outlined),
-                  label: Text(l10n.coursePeriodsCustomize),
-                  onPressed: _busy ? null : _customise,
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Text(l10n.periodsTitle, style: theme.textTheme.titleMedium),
+          const SizedBox(height: 4),
+          Text(l10n.coursePeriodsHint, style: theme.textTheme.bodySmall),
+          PeriodTableOverview(table: table),
+          if (refused != null)
+            Text(
+              refused == 'courses.validation.periodsMeetingOutOfRange'
+                  ? l10n.coursePeriodsResetRefused
+                  : ErrorCodeMapper.field(l10n, refused),
+              key: const ValueKey('course-periods-error'),
+              style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.error),
+            )
+          else
+            ErrorBanner(error: _error),
+          const SizedBox(height: 8),
+          Wrap(
+            alignment: WrapAlignment.end,
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (table.source == PeriodSource.course)
+                UButton.quiet(
+                  key: const ValueKey('course-periods-reset'),
+                  onPressed: _busy ? null : _reset,
+                  label: Text(l10n.coursePeriodsReset),
                 ),
-              ],
-            ),
-          ],
-        ),
+              UButton.secondary(
+                key: const ValueKey('course-periods-edit'),
+                icon: Icons.edit_calendar_outlined,
+                label: Text(l10n.coursePeriodsCustomize),
+                onPressed: _busy ? null : _customise,
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }

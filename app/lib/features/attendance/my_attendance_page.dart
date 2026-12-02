@@ -5,6 +5,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
@@ -35,12 +36,12 @@ class MyAttendancePage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(myAttendanceProvider(courseId));
     void retry() => ref.invalidate(myAttendanceProvider(courseId));
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.myAttendance)),
-      body: RefreshIndicator(
+    return UPage(
+      title: Text(l10n.myAttendance),
+      body: URefresh(
         onRefresh: () => ref.refresh(myAttendanceProvider(courseId).future),
         child: value.when(
-          loading: () => const Center(child: CircularProgressIndicator()),
+          loading: () => const Center(child: USpinner()),
           error: (e, _) => FillScrollable(child: historyErrorView(context, e, retry)),
           data: (d) => d.rows.isEmpty
               ? FillScrollable(
@@ -73,33 +74,28 @@ class _Totals extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final d = data;
-    Widget count(String label, int n, Color color) => Chip(
-      avatar: CircleAvatar(backgroundColor: color, radius: 6),
-      label: Text('$label $n'),
-    );
-    return Card(
+    Widget count(String label, int n, Color color) => StatusCountTag(label: label, value: n, color: color);
+    return UCard(
       key: const ValueKey('my-attendance-totals'),
       margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(l10n.myAttendanceRate(formatRate(d.attendanceRate)), style: theme.textTheme.headlineSmall),
-            Text(l10n.attClosedSessions(d.closedSessions), style: theme.textTheme.bodySmall),
-            const SizedBox(height: 8),
-            Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                count(l10n.attOnTime, d.onTime, statusColor(context, 'on_time')),
-                count(l10n.attLate, d.late, statusColor(context, 'late')),
-                count(l10n.attAbsent, d.absent, statusColor(context, 'absent')),
-                count(l10n.attLeave, d.leave, statusColor(context, 'leave')),
-              ],
-            ),
-          ],
-        ),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.myAttendanceRate(formatRate(d.attendanceRate)), style: theme.textTheme.headlineSmall),
+          Text(l10n.attClosedSessions(d.closedSessions), style: theme.textTheme.bodySmall),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              count(l10n.attOnTime, d.onTime, statusColor(context, 'on_time')),
+              count(l10n.attLate, d.late, statusColor(context, 'late')),
+              count(l10n.attAbsent, d.absent, statusColor(context, 'absent')),
+              count(l10n.attLeave, d.leave, statusColor(context, 'leave')),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -116,7 +112,7 @@ class _Row extends StatelessWidget {
     final r = row;
     final at = r.openedAt ?? r.closedAt;
     final status = r.status;
-    return ListTile(
+    return URow(
       key: ValueKey('my-att-${r.attendanceId}'),
       leading: Icon(r.mode == 'gps' ? Icons.location_on_outlined : (r.mode == 'manual' ? Icons.edit_note : Icons.bolt)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),

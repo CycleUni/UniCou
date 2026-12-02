@@ -1,0 +1,20 @@
+/// The UniCou component library. Pages build from these widgets, never from the engine's Material widgets
+/// directly (test/architecture/no_raw_material_test.dart enforces it): every control's look comes from the
+/// "Handout" tokens (lib/core/theme/tokens.dart), so nothing on screen reads as stock Material.
+library;
+
+export '../../core/theme/app_colors.dart';
+export '../../core/theme/ui_metrics.dart';
+
+export 'button.dart';
+export 'choice.dart';
+export 'dialog.dart';
+export 'field.dart';
+export 'menu.dart';
+export 'page.dart';
+export 'pickers.dart';
+export 'progress.dart';
+export 'surfaces.dart';
+export 'table.dart';
+export 'tappable.dart';
+export 'toast.dart';

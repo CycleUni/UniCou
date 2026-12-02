@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import 'attendance_repository.dart';
 
 /// Projector page for the rotating attendance code (A-04). The socket switches to `projector` view so
@@ -82,14 +82,9 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
           _periodMs = leftMs > _periodMs ? leftMs : _periodMs;
           final code = _code ?? '······';
           final digit = AppTypography.serifStyle(140, c.ink, height: 1.1);
-          return Scaffold(
+          return UPage(
             backgroundColor: c.paper,
-            appBar: AppBar(
-              backgroundColor: c.paper,
-              foregroundColor: c.ink,
-              leading: IconButton(icon: const Icon(Icons.close), onPressed: () => Navigator.of(context).maybePop()),
-              title: Text(l10n.attCode),
-            ),
+            topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(l10n.attCode)),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),
@@ -125,12 +120,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
                     const SizedBox(height: 16),
                     SizedBox(
                       width: 360,
-                      child: LinearProgressIndicator(
-                        value: (leftMs / _periodMs).clamp(0.0, 1.0),
-                        minHeight: 3,
-                        color: c.ink,
-                        backgroundColor: c.rule,
-                      ),
+                      child: UProgressBar(value: (leftMs / _periodMs).clamp(0.0, 1.0), height: 3, color: c.ink),
                     ),
                   ],
                 ),

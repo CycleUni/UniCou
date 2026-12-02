@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -127,8 +128,8 @@ void main() {
       extra: [pickPng],
     );
     expect(find.text('拍下你的作品'), findsOneWidget);
-    final submit = find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(FilledButton));
-    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    final submit = find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton));
+    expect(tester.widget<UButton>(submit).onPressed, isNull);
 
     await tapKey(tester, 'answer-image-pick');
     await tapKey(tester, 'pick-gallery');

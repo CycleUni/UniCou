@@ -14,13 +14,13 @@ import '../../core/platform/device_id.dart';
 import '../../core/platform/location.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/courses_repository.dart';
@@ -49,10 +49,10 @@ class CheckInPage extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final live = ref.watch(liveProvider(courseId));
     final sheet = live.openAttendance;
-    final history = TextButton.icon(
+    final history = UButton.quiet(
       key: const ValueKey('my-attendance'),
       onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-      icon: const Icon(Icons.history),
+      icon: Icons.history,
       label: Text(l10n.myAttendance),
     );
     // White paper page: the course shows as text, not as a colour wash.
@@ -74,14 +74,14 @@ class CheckInPage extends ConsumerWidget {
                                 icon: Icons.event_available_outlined,
                                 message: l10n.attNoneOpen,
                                 // S-ATT-03: nothing to sign — the history is the useful thing here.
-                                action: FilledButton.tonalIcon(
+                                action: UButton.secondary(
                                   key: const ValueKey('my-attendance'),
                                   onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-                                  icon: const Icon(Icons.history),
+                                  icon: Icons.history,
                                   label: Text(l10n.myAttendance),
                                 ),
                               )
-                            : const Center(child: CircularProgressIndicator()))
+                            : const ULoading())
                       : _CheckInCard(key: ValueKey('checkin-${sheet.id}'), courseId: courseId, sheet: sheet, offsetMs: live.offsetMs),
                 ),
                 if (sheet != null)
@@ -441,29 +441,22 @@ class _CodeBoxes extends StatelessWidget {
             ],
           ],
         ),
+        // The real input lies over the cells, unpainted (no text, cursor or underline of its own): taps and
+        // the keyboard reach it, screen readers still find it, and the cells above show what was typed.
         Positioned.fill(
-          child: TextField(
-            key: const ValueKey('attend-code'),
-            controller: controller,
-            enabled: enabled,
-            keyboardType: TextInputType.number,
-            inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-            style: const TextStyle(color: Colors.transparent),
-            cursorColor: Colors.transparent,
-            showCursor: false,
-            enableInteractiveSelection: false,
-            // The theme's underline borders would otherwise draw a stray line above the cells.
-            decoration: const InputDecoration(
-              isCollapsed: true,
-              filled: false,
-              border: InputBorder.none,
-              enabledBorder: InputBorder.none,
-              focusedBorder: InputBorder.none,
-              disabledBorder: InputBorder.none,
-              errorBorder: InputBorder.none,
-              focusedErrorBorder: InputBorder.none,
+          child: Opacity(
+            opacity: 0,
+            alwaysIncludeSemantics: true,
+            child: UTextField(
+              key: const ValueKey('attend-code'),
+              controller: controller,
+              enabled: enabled,
+              dense: true,
+              showCounter: false,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
+              onChanged: (_) => onChanged(),
             ),
-            onChanged: (_) => onChanged(),
           ),
         ),
       ],
@@ -506,15 +499,11 @@ class _RemainingLineState extends State<_RemainingLine> {
     final now = DateTime.now().millisecondsSinceEpoch + widget.offsetMs;
     final left = widget.closesAt - now;
     final c = context.appColors;
-    return ClipRRect(
-      borderRadius: BorderRadius.circular(999),
-      child: LinearProgressIndicator(
-        key: const ValueKey('remaining-line'),
-        value: total > 0 ? (left / total).clamp(0.0, 1.0) : 0,
-        minHeight: 6,
-        color: now <= widget.onTimeUntil ? c.success : c.caution,
-        backgroundColor: c.line,
-      ),
+    return UProgressBar(
+      key: const ValueKey('remaining-line'),
+      value: total > 0 ? (left / total).clamp(0.0, 1.0) : 0,
+      height: 6,
+      color: now <= widget.onTimeUntil ? c.success : c.caution,
     );
   }
 }

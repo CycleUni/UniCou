@@ -7,6 +7,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 
 /// S-AUTH-02: display name and (students) the default student number, saved with `PATCH /me`.
 class ProfileSettings extends ConsumerStatefulWidget {
@@ -42,7 +43,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
     final nameChanged = name != me.displayName;
     final noChanged = _showStudentNo && no != (me.defaultStudentNo ?? '');
     if (!nameChanged && !noChanged) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).profileSaved)));
+      showToast(context, AppLocalizations.of(context).profileSaved);
       return;
     }
     setState(() {
@@ -56,7 +57,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
       } else {
         await session.updateMe(displayName: name);
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).profileSaved)));
+      if (mounted) showToast(context, AppLocalizations.of(context).profileSaved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -73,27 +74,23 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showTitle) ...[Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
-          TextField(
+          UTextField(
             key: const ValueKey('profile-name'),
             controller: _name,
             enabled: !_busy,
             autofillHints: const [AutofillHints.name],
-            decoration: InputDecoration(
-              labelText: l10n.fieldDisplayName,
-              errorText: ErrorCodeMapper.fieldError(l10n, _error, 'display_name'),
-            ),
+            label: l10n.fieldDisplayName,
+            error: ErrorCodeMapper.fieldError(l10n, _error, 'display_name'),
           ),
           if (_showStudentNo) ...[
             const SizedBox(height: 8),
-            TextField(
+            UTextField(
               key: const ValueKey('profile-student-no'),
               controller: _studentNo,
               enabled: !_busy,
-              decoration: InputDecoration(
-                labelText: l10n.fieldDefaultStudentNo,
-                helperText: l10n.defaultStudentNoHint,
-                errorText: ErrorCodeMapper.fieldError(l10n, _error, 'default_student_no'),
-              ),
+              label: l10n.fieldDefaultStudentNo,
+              helper: l10n.defaultStudentNoHint,
+              error: ErrorCodeMapper.fieldError(l10n, _error, 'default_student_no'),
             ),
           ],
           const SizedBox(height: 8),
@@ -134,7 +131,7 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _pending = null);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      showToast(context, ErrorCodeMapper.describe(context, e));
     }
   }
 
@@ -155,7 +152,7 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
             child: Text(l10n.notifyTitle, style: Theme.of(context).textTheme.titleMedium),
           ),
         for (final key in NotifyPrefs.keys)
-          SwitchListTile(
+          USwitchRow(
             key: ValueKey('notify-$key'),
             title: Text(label(key)),
             value: prefs[key],

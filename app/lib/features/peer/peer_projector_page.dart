@@ -7,6 +7,7 @@ import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -89,32 +90,30 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       child: Builder(
         builder: (context) {
           final theme = Theme.of(context);
-          return Scaffold(
-            appBar: AppBar(
-              leading: IconButton(
-                key: const ValueKey('projector-close'),
-                icon: const Icon(Icons.close),
-                onPressed: () => Navigator.of(context).maybePop(),
-              ),
-              title: Text(a?.title ?? ''),
-              actions: [
-                Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  child: Center(
-                    child: phase == 'open' && endsAt != null
-                        ? Countdown(
-                            key: ValueKey('cd-$endsAt'),
-                            endsAt: endsAt,
-                            offsetMs: live.offsetMs,
-                            style: theme.textTheme.headlineMedium,
-                          )
-                        : Text(actStatusLabel(l10n, phase), key: const ValueKey('projector-phase')),
-                  ),
-                ),
-              ],
+          return UPage(
+            leading: UIconButton(
+              key: const ValueKey('projector-close'),
+              icon: Icons.close,
+              onPressed: () => Navigator.of(context).maybePop(),
             ),
+            title: Text(a?.title ?? ''),
+            actions: [
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                child: Center(
+                  child: phase == 'open' && endsAt != null
+                      ? Countdown(
+                          key: ValueKey('cd-$endsAt'),
+                          endsAt: endsAt,
+                          offsetMs: live.offsetMs,
+                          style: theme.textTheme.headlineMedium,
+                        )
+                      : Text(actStatusLabel(l10n, phase), key: const ValueKey('projector-phase')),
+                ),
+              ),
+            ],
             body: r == null
-                ? const Center(child: CircularProgressIndicator())
+                ? const ULoading()
                 : ListView(
                     padding: const EdgeInsets.all(32),
                     children: [

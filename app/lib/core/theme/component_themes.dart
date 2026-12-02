@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'tokens.dart';
+import 'ui_metrics.dart';
 
 /// Fade + slight horizontal drift instead of the platform zoom / fade-upwards transitions.
 class AppPageTransitionsBuilder extends PageTransitionsBuilder {
@@ -127,7 +128,10 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     textTheme: text,
     primaryTextTheme: text,
     pageTransitionsTheme: appPageTransitions,
-    extensions: [c],
+    extensions: [
+      c,
+      UiMetrics(lineWidth: lineWidth, minTarget: minTarget ?? 48),
+    ],
     cardTheme: CardThemeData(
       color: p.card,
       surfaceTintColor: clear,

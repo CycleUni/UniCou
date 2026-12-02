@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 
 /// Translated message and retry (SDD §16.10).
 /// [describe] maps an error to text; ErrorCodeMapper (M0-F04) provides the default.
@@ -25,7 +26,7 @@ class ErrorView extends StatelessWidget {
             Icon(Icons.error_outline, size: 48, color: theme.colorScheme.error),
             const SizedBox(height: 12),
             Text(message, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
-            if (onRetry != null) ...[const SizedBox(height: 16), FilledButton(onPressed: onRetry, child: Text(l10n.retry))],
+            if (onRetry != null) ...[const SizedBox(height: 16), UButton(onPressed: onRetry, label: Text(l10n.retry))],
           ],
         ),
       ),

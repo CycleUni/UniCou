@@ -5,10 +5,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/theme/app_colors.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import 'attendance_labels.dart';
@@ -101,9 +101,8 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
   }
 
   Future<void> _open(LocationPin p) async {
-    final action = await showModalBottomSheet<_PinAction>(
+    final action = await showUSheet<_PinAction>(
       context: context,
-      showDragHandle: true,
       builder: (_) => _PinSheet(pin: p),
     );
     if (action == null || !mounted) return;
@@ -140,18 +139,11 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.gpsMap),
-        actions: [
-          IconButton(
-            key: const ValueKey('gps-map-reload'),
-            tooltip: l10n.retry,
-            icon: const Icon(Icons.refresh),
-            onPressed: _loading ? null : _load,
-          ),
-        ],
-      ),
+    return UPage(
+      title: Text(l10n.gpsMap),
+      actions: [
+        UIconButton(key: const ValueKey('gps-map-reload'), tooltip: l10n.retry, icon: Icons.refresh, onPressed: _loading ? null : _load),
+      ],
       body: _body(l10n),
     );
   }
@@ -160,7 +152,7 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
     final d = _data;
     if (d == null) {
       if (_loadError != null) return ErrorView(error: _loadError!, onRetry: _load, describe: ErrorCodeMapper.describe);
-      return const Center(child: CircularProgressIndicator());
+      return const ULoading();
     }
     if (d.purged) return EmptyView(key: const ValueKey('gps-purged'), icon: Icons.location_off_outlined, message: l10n.gpsMapPurged);
     if (!d.hasCenter) {
@@ -213,16 +205,16 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
               ),
           ],
         ),
-        const Divider(height: 24),
+        const RuleDivider(height: 24),
         if (pins.isEmpty)
           Padding(
             padding: const EdgeInsets.all(16),
             child: Text(l10n.gpsMapNoPins, key: const ValueKey('gps-no-pins'), textAlign: TextAlign.center),
           ),
         for (final p in pins)
-          ListTile(
+          URow(
             key: ValueKey('pin-${p.userId}'),
-            contentPadding: EdgeInsets.zero,
+            padding: EdgeInsets.zero,
             leading: CircleAvatar(radius: 8, backgroundColor: gpsFlagColor(context, p.gpsFlag)),
             title: Text([?p.studentNo, p.displayName].join(' ')),
             subtitle: Text(
@@ -413,16 +405,16 @@ class _PinSheet extends StatelessWidget {
               runSpacing: 8,
               children: [
                 if (p.suspicious)
-                  FilledButton.icon(
+                  UButton(
                     key: const ValueKey('confirm-gps'),
-                    icon: const Icon(Icons.where_to_vote_outlined),
+                    icon: Icons.where_to_vote_outlined,
                     label: Text(l10n.gpsConfirmAction),
                     onPressed: () => Navigator.of(context).pop(_PinAction.confirm),
                   ),
                 if (p.status != 'absent')
-                  OutlinedButton.icon(
+                  UButton.secondary(
                     key: const ValueKey('mark-absent'),
-                    icon: const Icon(Icons.person_off_outlined),
+                    icon: Icons.person_off_outlined,
                     label: Text(l10n.gpsMapMarkAbsent),
                     onPressed: () => Navigator.of(context).pop(_PinAction.absent),
                   ),

@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -20,7 +21,7 @@ void main() {
     final c = await bootApp(tester, api, extra: [launchFragmentProvider.overrideWithValue('token=$token')], location: '/activate');
     await tester.enterText(find.byKey(const ValueKey('activate-password')), 'newpassword1');
     await tester.enterText(find.byKey(const ValueKey('activate-confirm')), 'newpassword1');
-    await tester.tap(find.widgetWithText(FilledButton, '設定密碼並登入'));
+    await tester.tap(find.widgetWithText(UButton, '設定密碼並登入'));
     await tester.pumpAndSettle();
     expect(c.read(authStateProvider), isA<SignedIn>());
     expect(currentPath(c), '/home');
@@ -31,7 +32,7 @@ void main() {
     await bootApp(tester, api, extra: [launchFragmentProvider.overrideWithValue('token=$token')], location: '/activate');
     await tester.enterText(find.byKey(const ValueKey('activate-password')), 'newpassword1');
     await tester.enterText(find.byKey(const ValueKey('activate-confirm')), 'different');
-    await tester.tap(find.widgetWithText(FilledButton, '設定密碼並登入'));
+    await tester.tap(find.widgetWithText(UButton, '設定密碼並登入'));
     await tester.pumpAndSettle();
     expect(find.text('兩次輸入的密碼不一致'), findsOneWidget);
     expect(api.calls('POST', '/auth/activate'), isEmpty);
@@ -48,11 +49,11 @@ void main() {
     await bootApp(tester, api, extra: [launchFragmentProvider.overrideWithValue('token=$token')], location: '/activate');
     await tester.enterText(find.byKey(const ValueKey('activate-password')), 'newpassword1');
     await tester.enterText(find.byKey(const ValueKey('activate-confirm')), 'newpassword1');
-    await tester.tap(find.widgetWithText(FilledButton, '設定密碼並登入'));
+    await tester.tap(find.widgetWithText(UButton, '設定密碼並登入'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('activate-link-expired')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('resend-email')), 's@example.edu');
-    await tester.tap(find.widgetWithText(FilledButton, '重寄啟用信'));
+    await tester.tap(find.widgetWithText(UButton, '重寄啟用信'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('resend-sent')), findsOneWidget);
   });

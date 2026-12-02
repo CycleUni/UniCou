@@ -5,9 +5,9 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import 'home_header.dart';
@@ -67,10 +67,10 @@ class _HomePageState extends ConsumerState<HomePage> {
     return Title(
       title: l10n.homeTitle,
       color: Theme.of(context).colorScheme.primary,
-      child: Scaffold(
+      child: UPage(
         body: SafeArea(
           bottom: false,
-          child: RefreshIndicator(onRefresh: _pull, child: body),
+          child: URefresh(onRefresh: _pull, child: body),
         ),
       ),
     );

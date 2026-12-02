@@ -7,6 +7,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
 import '../courses/courses_repository.dart';
@@ -172,21 +174,21 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
 
   Future<void> _resolveConflict(PeerDraft draft) async {
     final l10n = AppLocalizations.of(context);
-    final choice = await showDialog<String>(
+    final choice = await showUDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => UDialog(
         title: Text(l10n.actConflictTitle),
         content: Text(l10n.actConflictMessage),
         actions: [
-          TextButton(
+          UButton.quiet(
             key: const ValueKey('conflict-reload'),
             onPressed: () => Navigator.of(context).pop('reload'),
-            child: Text(l10n.reload),
+            label: Text(l10n.reload),
           ),
-          FilledButton(
+          UButton(
             key: const ValueKey('conflict-overwrite'),
             onPressed: () => Navigator.of(context).pop('overwrite'),
-            child: Text(l10n.actConflictOverwrite),
+            label: Text(l10n.actConflictOverwrite),
           ),
         ],
       ),
@@ -229,79 +231,77 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
     final c = _criteria[i];
     final scores = {for (var n = 1; n <= peerScoreMax; n++) n, c.maxScore}.toList()..sort();
     final other = _criterionError(l10n, i);
-    return Card(
+    return UCard(
       key: ValueKey('peer-criterion-$i'),
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
-        child: Column(
-          key: c.key,
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(child: Text(l10n.peerCriterionNo(i + 1), style: theme.textTheme.titleSmall)),
-                IconButton(
-                  key: ValueKey('peer-criterion-del-$i'),
-                  tooltip: l10n.peerRemoveCriterion,
-                  onPressed: editable && _criteria.length > 1 ? () => setState(() => _criteria.removeAt(i).dispose()) : null,
-                  icon: const Icon(Icons.delete_outline),
-                ),
-              ],
-            ),
-            TextField(
-              key: ValueKey('peer-criterion-name-$i'),
-              controller: c.name,
-              enabled: editable,
-              maxLength: peerCriterionNameMax,
-              decoration: InputDecoration(labelText: l10n.peerCriterionName, errorText: _criterionError(l10n, i, 'name')),
-            ),
-            SwitchListTile(
-              key: ValueKey('peer-rating-$i'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.peerRatingEnabled),
-              value: c.rating,
-              onChanged: editable ? (v) => setState(() => c.rating = v) : null,
-            ),
-            if (c.rating) ...[
-              DropdownButtonFormField<int>(
-                key: ValueKey('peer-max-$i'),
-                initialValue: c.maxScore,
-                decoration: InputDecoration(labelText: l10n.peerMaxScore, errorText: _criterionError(l10n, i, 'max_score')),
-                items: [for (final n in scores) DropdownMenuItem(value: n, child: Text('$n'))],
-                onChanged: editable ? (v) => setState(() => c.maxScore = v ?? peerScoreDefault) : null,
-              ),
-              const SizedBox(height: 8),
-              TextField(
-                key: ValueKey('peer-descriptions-$i'),
-                controller: c.descriptions,
-                enabled: editable,
-                minLines: 2,
-                maxLines: 6,
-                decoration: InputDecoration(
-                  labelText: l10n.peerDescriptions,
-                  helperText: l10n.peerDescriptionsHint,
-                  helperMaxLines: 2,
-                  border: const OutlineInputBorder(),
-                  errorText: _criterionError(l10n, i, 'descriptions'),
-                ),
+      padding: const EdgeInsets.fromLTRB(12, 4, 12, 12),
+      child: Column(
+        key: c.key,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(child: Text(l10n.peerCriterionNo(i + 1), style: theme.textTheme.titleSmall)),
+              UIconButton(
+                key: ValueKey('peer-criterion-del-$i'),
+                tooltip: l10n.peerRemoveCriterion,
+                onPressed: editable && _criteria.length > 1 ? () => setState(() => _criteria.removeAt(i).dispose()) : null,
+                icon: Icons.delete_outline,
               ),
             ],
-            SwitchListTile(
-              key: ValueKey('peer-comment-$i'),
-              contentPadding: EdgeInsets.zero,
-              title: Text(l10n.peerCommentEnabled),
-              value: c.comment,
-              onChanged: editable ? (v) => setState(() => c.comment = v) : null,
+          ),
+          UTextField(
+            key: ValueKey('peer-criterion-name-$i'),
+            controller: c.name,
+            enabled: editable,
+            maxLength: peerCriterionNameMax,
+            label: l10n.peerCriterionName,
+            error: _criterionError(l10n, i, 'name'),
+          ),
+          USwitchRow(
+            key: ValueKey('peer-rating-$i'),
+            padding: EdgeInsets.zero,
+            title: Text(l10n.peerRatingEnabled),
+            value: c.rating,
+            onChanged: editable ? (v) => setState(() => c.rating = v) : null,
+          ),
+          if (c.rating) ...[
+            USelect<int>(
+              key: ValueKey('peer-max-$i'),
+              value: c.maxScore,
+              label: l10n.peerMaxScore,
+              error: _criterionError(l10n, i, 'max_score'),
+              options: [for (final n in scores) USelectOption(n, '$n')],
+              onChanged: editable ? (v) => setState(() => c.maxScore = v) : null,
             ),
-            if (other != null && _criterionError(l10n, i, 'name') == null)
-              Text(
-                other,
-                key: ValueKey('peer-criterion-error-$i'),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
+            const SizedBox(height: 8),
+            UTextField(
+              key: ValueKey('peer-descriptions-$i'),
+              controller: c.descriptions,
+              enabled: editable,
+              minLines: 2,
+              maxLines: 6,
+              label: l10n.peerDescriptions,
+              helper: l10n.peerDescriptionsHint,
+              helperMaxLines: 2,
+              boxed: true,
+              error: _criterionError(l10n, i, 'descriptions'),
+            ),
           ],
-        ),
+          USwitchRow(
+            key: ValueKey('peer-comment-$i'),
+            padding: EdgeInsets.zero,
+            title: Text(l10n.peerCommentEnabled),
+            value: c.comment,
+            onChanged: editable ? (v) => setState(() => c.comment = v) : null,
+          ),
+          if (other != null && _criterionError(l10n, i, 'name') == null)
+            Text(
+              other,
+              key: ValueKey('peer-criterion-error-$i'),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+        ],
       ),
     );
   }
@@ -334,15 +334,15 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
               if (widget.header != null) ...[widget.header!, const SizedBox(height: 16)],
               Text(l10n.peerMode, style: theme.textTheme.labelLarge),
               const SizedBox(height: 8),
-              SegmentedButton<String>(
+              USegmented<String>(
                 key: const ValueKey('peer-mode'),
-                showSelectedIcon: false,
+                expand: true,
                 segments: [
-                  ButtonSegment(value: 'inter', icon: const Icon(Icons.co_present_outlined), label: Text(l10n.peerModeInter)),
-                  ButtonSegment(value: 'intra', icon: const Icon(Icons.group_outlined), label: Text(l10n.peerModeIntra)),
+                  USegment(value: 'inter', icon: Icons.co_present_outlined, label: l10n.peerModeInter),
+                  USegment(value: 'intra', icon: Icons.group_outlined, label: l10n.peerModeIntra),
                 ],
-                selected: {_mode},
-                onSelectionChanged: peerEditable ? (s) => setState(() => _mode = s.first) : null,
+                selected: _mode,
+                onChanged: peerEditable ? (v) => setState(() => _mode = v) : null,
               ),
               const SizedBox(height: 4),
               Text(
@@ -365,27 +365,27 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
               for (var i = 0; i < _criteria.length; i++) _criterionCard(context, i, peerEditable),
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: OutlinedButton.icon(
+                child: UButton.secondary(
                   key: const ValueKey('peer-criterion-add'),
                   onPressed: peerEditable && _criteria.length < peerCriteriaMax
                       ? () => setState(() => _criteria.add(_CriterionEdit()))
                       : null,
-                  icon: const Icon(Icons.add),
+                  icon: Icons.add,
                   label: Text(l10n.peerAddCriterion),
                 ),
               ),
-              const Divider(height: 32),
-              SwitchListTile(
+              const RuleDivider(height: 32),
+              USwitchRow(
                 key: const ValueKey('act-anonymous'),
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 title: Text(l10n.actAnonymous),
                 subtitle: Text(l10n.peerAnonymousHint),
                 value: _anonymous,
                 onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
               ),
-              SwitchListTile(
+              USwitchRow(
                 key: const ValueKey('act-allow-revise'),
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 title: Text(l10n.actAllowRevise),
                 value: _allowRevise,
                 onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
@@ -399,21 +399,13 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
                 onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
               ),
               const SizedBox(height: 16),
-              TextField(
-                key: const ValueKey('act-title'),
-                controller: _title,
-                enabled: !_busy,
-                maxLength: 200,
-                decoration: InputDecoration(labelText: l10n.actTitle),
-              ),
-              DropdownButtonFormField<String?>(
+              UTextField(key: const ValueKey('act-title'), controller: _title, enabled: !_busy, maxLength: 200, label: l10n.actTitle),
+              USelect<String?>(
                 key: const ValueKey('act-folder'),
-                initialValue: folders.any((f) => f.id == _folderId) ? _folderId : null,
-                decoration: InputDecoration(labelText: l10n.actFolder, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id')),
-                items: [
-                  DropdownMenuItem(value: null, child: Text(l10n.actFolderAuto)),
-                  for (final f in folders) DropdownMenuItem(value: f.id, child: Text(f.name)),
-                ],
+                value: folders.any((f) => f.id == _folderId) ? _folderId : null,
+                label: l10n.actFolder,
+                error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
+                options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
                 onChanged: _busy ? null : (v) => setState(() => _folderId = v),
               ),
               const SizedBox(height: 8),
@@ -425,10 +417,10 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
                 runSpacing: 8,
                 children: [
                   if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-                    OutlinedButton(
+                    UButton.secondary(
                       key: const ValueKey('act-save-draft'),
                       onPressed: _busy ? null : () => _save('draft'),
-                      child: Text(l10n.actSaveDraft),
+                      label: Text(l10n.actSaveDraft),
                     ),
                   SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
                 ],

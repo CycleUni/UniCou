@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/exam/exam_models.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -170,7 +171,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 1800));
     expect(find.text('總分 9.25'), findsOneWidget);
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('exam-shuffle-items'))).value, isTrue);
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-shuffle-items'))).value, isTrue);
     expect(find.byKey(const ValueKey('explanation-remove')), findsOneWidget);
     await tapKey(tester, 'act-save');
     expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing'});

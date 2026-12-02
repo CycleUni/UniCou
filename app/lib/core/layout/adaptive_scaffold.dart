@@ -1,7 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../shared/brand/unicou_mark.dart';
-import '../theme/app_colors.dart';
+import '../../shared/ui/ui.dart';
 import 'breakpoints.dart';
 
 /// Widest the page area grows on a desktop window; wider monitors get side margins.
@@ -25,13 +25,13 @@ class AdaptiveDestination {
 
   Widget _badged(IconData i) {
     final n = badge ?? 0;
-    if (n <= 0) return dot ? Badge(key: ValueKey('nav-dot-$label'), child: Icon(i)) : Icon(i);
-    return Badge(key: ValueKey('nav-badge-$label'), label: Text(n > 99 ? '99+' : '$n'), child: Icon(i));
+    if (n <= 0) return dot ? UBadge(key: ValueKey('nav-dot-$label'), dot: true, child: Icon(i)) : Icon(i);
+    return UBadge(key: ValueKey('nav-badge-$label'), count: n, child: Icon(i));
   }
 }
 
 /// Navigation that follows the window size (SDD §16.5):
-/// compact → bottom NavigationBar; medium → NavigationRail; expanded → extended rail; large → permanent drawer.
+/// compact → bottom bar ([UNavBar]); medium → icon rail ([URail]); expanded → labelled rail; large → permanent sidebar.
 class AdaptiveScaffold extends StatelessWidget {
   const AdaptiveScaffold({
     super.key,
@@ -62,29 +62,14 @@ class AdaptiveScaffold extends StatelessWidget {
     final size = WindowSize.of(context);
     final desktop = size == WindowSize.large;
     final menu = desktop ? userMenu : null;
-    final appBar = title == null ? null : AppBar(leading: leading, title: title, actions: [...actions, ?menu]);
+    final appBar = title == null ? null : UTopBar(leading: leading, title: title, actions: [...actions, ?menu]);
     if (size.isCompact || destinations.length < 2) {
-      return Scaffold(
-        appBar: appBar,
+      return UPage(
+        topBar: appBar,
         body: SafeArea(child: body),
-        bottomNavigationBar: destinations.length < 2
+        bottomBar: destinations.length < 2
             ? null
-            // 1px lineStrong on top replaces the shadow (the NavigationBar theme has no border).
-            : Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
-                  Divider(color: context.appColors.lineStrong),
-                  NavigationBar(
-                    selectedIndex: selectedIndex,
-                    onDestinationSelected: onDestinationSelected,
-                    labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
-                    destinations: [
-                      for (final d in destinations)
-                        NavigationDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: d.label),
-                    ],
-                  ),
-                ],
-              ),
+            : UNavBar(destinations: destinations, selectedIndex: selectedIndex, onSelected: onDestinationSelected),
       );
     }
     final large = size == WindowSize.large;
@@ -95,24 +80,20 @@ class AdaptiveScaffold extends StatelessWidget {
             onSelected: onDestinationSelected,
             showBrand: title == null,
           )
-        : NavigationRail(
+        : URail(
+            destinations: destinations,
             selectedIndex: selectedIndex,
-            onDestinationSelected: onDestinationSelected,
+            onSelected: onDestinationSelected,
             extended: size == WindowSize.expanded,
-            labelType: size == WindowSize.expanded ? NavigationRailLabelType.none : NavigationRailLabelType.all,
-            destinations: [
-              for (final d in destinations)
-                NavigationRailDestination(icon: d.iconWidget, selectedIcon: d.selectedIconWidget, label: Text(d.label)),
-            ],
           );
-    return Scaffold(
-      appBar: appBar,
+    return UPage(
+      topBar: appBar,
       body: SafeArea(
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
             nav,
-            VerticalDivider(width: 1, color: context.appColors.lineStrong),
+            Container(width: context.ui.lineWidth, color: context.appColors.lineStrong),
             // Desktop: content is centred and capped so wide monitors do not stretch every page edge to edge.
             Expanded(
               child: large
@@ -154,7 +135,7 @@ class DesktopSidebar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
-    return Material(
+    return ColoredBox(
       color: p.paper,
       child: SizedBox(
         width: width,
@@ -200,16 +181,17 @@ class SidebarItem extends StatelessWidget {
     final color = selected ? p.accent : p.inkSoft;
     return Padding(
       padding: const EdgeInsets.only(bottom: 2),
-      child: Semantics(
+      child: UTappable(
+        onTap: onTap,
         selected: selected,
-        button: true,
-        child: InkWell(
-          onTap: onTap,
-          borderRadius: BorderRadius.circular(8),
-          hoverColor: p.accentSoft.withValues(alpha: 0.5),
-          child: Ink(
+        builder: (context, st) {
+          final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused) || st.contains(WidgetState.pressed);
+          return Container(
             height: 40,
-            decoration: BoxDecoration(color: selected ? p.accentSoft : null, borderRadius: BorderRadius.circular(8)),
+            decoration: BoxDecoration(
+              color: selected ? p.accentSoft : (hover ? p.accentSoft.withValues(alpha: 0.5) : null),
+              borderRadius: BorderRadius.circular(8),
+            ),
             child: Row(
               children: [
                 Container(
@@ -233,7 +215,174 @@ class SidebarItem extends StatelessWidget {
                 ),
               ],
             ),
+          );
+        },
+      ),
+    );
+  }
+}
+
+/// Phone navigation: a slim row of icon-over-label slots on paper under a 1px line. The selected slot is
+/// ink-blue with a short bar over its icon.
+class UNavBar extends StatelessWidget {
+  const UNavBar({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
+
+  final List<AdaptiveDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+
+  static const height = 54.0;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.appColors.palette;
+    final text = Theme.of(context).textTheme;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.paper,
+        border: Border(
+          top: BorderSide(color: p.lineStrong, width: context.ui.lineWidth),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        // Labels grow with the text size only so far (like the platform bars): the bar keeps its height.
+        child: MediaQuery.withClampedTextScaling(
+          maxScaleFactor: 1.3,
+          child: SizedBox(
+            height: height,
+            child: Row(
+              children: [
+                for (var i = 0; i < destinations.length; i++)
+                  Expanded(
+                    child: UTappable(
+                      key: ValueKey('nav-${destinations[i].label}'),
+                      onTap: () => onSelected(i),
+                      selected: i == selectedIndex,
+                      semanticLabel: destinations[i].label,
+                      excludeChildSemantics: true,
+                      builder: (context, st) {
+                        final on = i == selectedIndex;
+                        final color = on ? p.accent : p.inkSoft;
+                        return Column(
+                          mainAxisAlignment: MainAxisAlignment.center,
+                          children: [
+                            Container(
+                              width: 20,
+                              height: 2,
+                              margin: const EdgeInsets.only(bottom: 4),
+                              color: on ? p.accent : Colors.transparent,
+                            ),
+                            IconTheme(
+                              data: IconThemeData(color: color, size: 22),
+                              child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              destinations[i].label,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: text.labelSmall!.copyWith(
+                                fontSize: 11,
+                                color: color,
+                                fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    ),
+                  ),
+              ],
+            ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// Tablet navigation: a rail of icon-over-label slots ([extended]: icon beside label, wider).
+class URail extends StatelessWidget {
+  const URail({super.key, required this.destinations, required this.selectedIndex, required this.onSelected, this.extended = false});
+
+  final List<AdaptiveDestination> destinations;
+  final int selectedIndex;
+  final ValueChanged<int> onSelected;
+  final bool extended;
+
+  @override
+  Widget build(BuildContext context) {
+    final p = context.appColors.palette;
+    final text = Theme.of(context).textTheme;
+    if (extended) {
+      return ColoredBox(
+        color: p.paper,
+        child: SizedBox(
+          width: 200,
+          child: ListView(
+            padding: const EdgeInsets.fromLTRB(12, 16, 12, 16),
+            children: [
+              for (var i = 0; i < destinations.length; i++)
+                SidebarItem(
+                  key: ValueKey('rail-${destinations[i].label}'),
+                  destination: destinations[i],
+                  selected: i == selectedIndex,
+                  onTap: () => onSelected(i),
+                ),
+            ],
+          ),
+        ),
+      );
+    }
+    return ColoredBox(
+      color: p.paper,
+      child: SizedBox(
+        width: 80,
+        child: ListView(
+          padding: const EdgeInsets.symmetric(vertical: 12),
+          children: [
+            for (var i = 0; i < destinations.length; i++)
+              UTappable(
+                key: ValueKey('rail-${destinations[i].label}'),
+                onTap: () => onSelected(i),
+                selected: i == selectedIndex,
+                semanticLabel: destinations[i].label,
+                excludeChildSemantics: true,
+                builder: (context, st) {
+                  final on = i == selectedIndex;
+                  final hover = st.contains(WidgetState.hovered) || st.contains(WidgetState.focused);
+                  final color = on ? p.accent : p.inkSoft;
+                  return Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 6),
+                    child: Column(
+                      children: [
+                        Container(
+                          width: 52,
+                          height: 30,
+                          decoration: BoxDecoration(color: on || hover ? p.accentSoft : null, borderRadius: BorderRadius.circular(15)),
+                          child: IconTheme(
+                            data: IconThemeData(color: color, size: 22),
+                            child: Center(child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget),
+                          ),
+                        ),
+                        const SizedBox(height: 4),
+                        Padding(
+                          padding: const EdgeInsets.symmetric(horizontal: 4),
+                          child: Text(
+                            destinations[i].label,
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            textAlign: TextAlign.center,
+                            style: text.labelSmall!.copyWith(color: color, fontWeight: on ? FontWeight.w700 : FontWeight.w500),
+                          ),
+                        ),
+                      ],
+                    ),
+                  );
+                },
+              ),
+          ],
         ),
       ),
     );

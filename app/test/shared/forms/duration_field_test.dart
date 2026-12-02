@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/shared/forms/duration_field.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/pump.dart';
 
@@ -29,7 +30,7 @@ void main() {
   }
 
   Finder value() => find.byKey(const ValueKey('d-value'));
-  String text(WidgetTester tester) => tester.widget<TextField>(value()).controller!.text;
+  String text(WidgetTester tester) => tester.widget<TextField>(find.descendant(of: value(), matching: find.byType(TextField))).controller!.text;
 
   testWidgets('shows seconds as the largest whole unit; null is no limit', (tester) async {
     for (final (sec, n, unit) in [(90, '90', '秒'), (120, '2', '分鐘'), (7200, '2', '小時')]) {
@@ -59,7 +60,7 @@ void main() {
     expect(text(tester), '1');
     expect(reported.last, 60);
     expect(
-      tester.widget<IconButton>(find.descendant(of: find.byKey(const ValueKey('d-down')), matching: find.byType(IconButton))).onPressed,
+      tester.widget<UTappable>(find.descendant(of: find.byKey(const ValueKey('d-down')), matching: find.byType(UTappable))).onTap,
       isNull,
     );
   });

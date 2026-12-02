@@ -10,7 +10,9 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
+import '../../shared/paper/rule_divider.dart';
 import '../../shared/turnstile/turnstile.dart';
+import '../../shared/ui/ui.dart';
 
 /// C-AUTH-01. Success needs no navigation: the router redirects on the new auth state (to `from`).
 class LoginPage extends ConsumerStatefulWidget {
@@ -84,16 +86,14 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
       title: l10n.loginTitle,
       children: [
         if (notice != null) ...[
-          Card(
+          UCard(
             key: const ValueKey('session-notice'),
-            child: Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text(switch (notice) {
-                SessionNotice.ended => l10n.sessionEnded,
-                SessionNotice.signedOut => l10n.signedOutNotice,
-                SessionNotice.passwordReset => l10n.passwordResetNotice,
-              }),
-            ),
+            padding: const EdgeInsets.all(12),
+            child: Text(switch (notice) {
+              SessionNotice.ended => l10n.sessionEnded,
+              SessionNotice.signedOut => l10n.signedOutNotice,
+              SessionNotice.passwordReset => l10n.passwordResetNotice,
+            }),
           ),
           const SizedBox(height: 12),
         ],
@@ -104,21 +104,21 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 16),
           Row(
             children: [
-              const Expanded(child: Divider()),
+              const Expanded(child: RuleDivider(height: 16)),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(l10n.orDivider, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
-              const Expanded(child: Divider()),
+              const Expanded(child: RuleDivider(height: 16)),
             ],
           ),
           const SizedBox(height: 12),
-          OutlinedButton.icon(
+          UButton.secondary(
             key: const ValueKey('sso-open'),
             onPressed: () => setState(() => _ssoOpen = true),
-            icon: const Icon(Icons.account_balance_outlined),
+            icon: Icons.account_balance_outlined,
             label: Text(l10n.ssoSignIn),
-            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+            expand: true,
           ),
         ],
         if (ssoOpen) ...[
@@ -137,17 +137,18 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           AutofillGroup(
             child: Column(
               children: [
-                TextField(
+                UTextField(
                   key: const ValueKey('login-email'),
                   controller: _email,
                   enabled: !_busy,
                   keyboardType: TextInputType.emailAddress,
                   textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.email],
-                  decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
+                  label: l10n.fieldEmail,
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'email'),
                 ),
                 const SizedBox(height: 12),
-                TextField(
+                UTextField(
                   key: const ValueKey('login-password'),
                   controller: _password,
                   enabled: !_busy,
@@ -155,10 +156,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
                   textInputAction: TextInputAction.go,
                   autofillHints: const [AutofillHints.password],
                   onSubmitted: (_) => _submit(),
-                  decoration: InputDecoration(
-                    labelText: l10n.fieldPassword,
-                    errorText: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
-                  ),
+                  label: l10n.fieldPassword,
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
                 ),
               ],
             ),
@@ -170,13 +169,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 12),
           SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
           const SizedBox(height: 8),
-          if (signupEnabled) TextButton(onPressed: () => context.go(Routes.register), child: Text(l10n.goRegister)),
-          TextButton(
+          if (signupEnabled) UButton.quiet(onPressed: () => context.go(Routes.register), label: Text(l10n.goRegister)),
+          UButton.quiet(
             key: const ValueKey('go-forgot-password'),
             onPressed: () => context.go(Routes.resetPassword),
-            child: Text(l10n.goForgotPassword),
+            label: Text(l10n.goForgotPassword),
           ),
-          TextButton(onPressed: () => context.go(Routes.activate), child: Text(l10n.goResendActivation)),
+          UButton.quiet(onPressed: () => context.go(Routes.activate), label: Text(l10n.goResendActivation)),
         ],
       ],
     );

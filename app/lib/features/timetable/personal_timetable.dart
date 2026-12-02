@@ -6,6 +6,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
@@ -70,9 +71,8 @@ final personalTimetableProvider = FutureProvider<List<PersonalEntry>>((ref) {
 
 /// Add ([existing] null) or edit / delete one entry; the whole list is saved. Returns true when saved.
 Future<bool> showPersonalEntryEditor(BuildContext context, {PersonalEntry? existing, int? weekday}) async =>
-    await showDialog<bool>(
+    await showUDialog<bool>(
       context: context,
-      useRootNavigator: true,
       builder: (_) => _PersonalEntryDialog(existing: existing, weekday: weekday),
     ) ??
     false;
@@ -147,17 +147,15 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
 
   /// The collapsed field: the same period and time on one line, without the wide brackets, so a phone-width
   /// half-row still shows the time rather than wrapping it away.
-  Widget _periodShort(AppLocalizations l, ClassPeriod p, {required bool start}) => Align(
-    alignment: AlignmentDirectional.centerStart,
-    child: Text('${periodName(l, p.label)} ${start ? p.startTime : p.endTime}', maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
-  );
+  String _periodShort(AppLocalizations l, ClassPeriod p, {required bool start}) =>
+      '${periodName(l, p.label)} ${start ? p.startTime : p.endTime}';
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final periods = _periods.periods;
     final last = periods.isEmpty ? 0 : periods.length - 1;
-    return AlertDialog(
+    return UDialog(
       key: const ValueKey('personal-entry-dialog'),
       title: Text(widget.existing == null ? l10n.ttPersonalAdd : l10n.ttPersonalEdit),
       scrollable: true,
@@ -167,89 +165,76 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextField(
+            UTextField(
               key: const ValueKey('personal-title'),
               controller: _title,
               autofocus: widget.existing == null,
               maxLength: 100,
-              decoration: InputDecoration(labelText: l10n.ttPersonalTitle),
+              label: l10n.ttPersonalTitle,
               onChanged: (_) => setState(() {}),
             ),
-            DropdownButtonFormField<int>(
+            USelect<int>(
               key: const ValueKey('personal-weekday'),
-              initialValue: _weekday,
-              decoration: InputDecoration(labelText: l10n.ttPersonalWeekday),
-              items: [for (final d in weekdayOrder) DropdownMenuItem(value: d, child: Text(l10n.weekdayFull(weekdayLabel(l10n, d))))],
-              onChanged: _busy ? null : (v) => setState(() => _weekday = v ?? _weekday),
+              value: _weekday,
+              label: l10n.ttPersonalWeekday,
+              options: [for (final d in weekdayOrder) USelectOption(d, l10n.weekdayFull(weekdayLabel(l10n, d)))],
+              onChanged: _busy ? null : (v) => setState(() => _weekday = v),
             ),
             const SizedBox(height: 8),
             Row(
               children: [
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: USelect<int>(
                     key: const ValueKey('personal-from'),
-                    initialValue: _from.clamp(0, last),
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.ttPersonalFrom),
-                    selectedItemBuilder: (_) => [for (final p in periods) _periodShort(l10n, p, start: true)],
-                    items: [
+                    value: _from.clamp(0, last),
+                    label: l10n.ttPersonalFrom,
+                    options: [
                       for (var i = 0; i < periods.length; i++)
-                        DropdownMenuItem(value: i, child: Text(_periodText(l10n, periods[i], start: true))),
+                        USelectOption(i, _periodText(l10n, periods[i], start: true), short: _periodShort(l10n, periods[i], start: true)),
                     ],
                     onChanged: _busy
                         ? null
                         : (v) => setState(() {
-                            _from = v ?? _from;
+                            _from = v;
                             if (_to < _from) _to = _from;
                           }),
                   ),
                 ),
                 const SizedBox(width: 8),
                 Expanded(
-                  child: DropdownButtonFormField<int>(
+                  child: USelect<int>(
                     key: ValueKey('personal-to-$_from'),
-                    initialValue: _to.clamp(_from, last),
-                    isExpanded: true,
-                    decoration: InputDecoration(labelText: l10n.ttPersonalTo),
-                    selectedItemBuilder: (_) => [for (final p in periods.skip(_from)) _periodShort(l10n, p, start: false)],
-                    items: [
+                    value: _to.clamp(_from, last),
+                    label: l10n.ttPersonalTo,
+                    options: [
                       for (var i = _from; i < periods.length; i++)
-                        DropdownMenuItem(value: i, child: Text(_periodText(l10n, periods[i], start: false))),
+                        USelectOption(i, _periodText(l10n, periods[i], start: false), short: _periodShort(l10n, periods[i], start: false)),
                     ],
-                    onChanged: _busy ? null : (v) => setState(() => _to = v ?? _to),
+                    onChanged: _busy ? null : (v) => setState(() => _to = v),
                   ),
                 ),
               ],
             ),
             const SizedBox(height: 8),
-            TextField(
-              key: const ValueKey('personal-location'),
-              controller: _location,
-              maxLength: 50,
-              decoration: InputDecoration(labelText: l10n.ttPersonalLocation),
-            ),
-            TextField(
-              key: const ValueKey('personal-teacher'),
-              controller: _teacher,
-              maxLength: 50,
-              decoration: InputDecoration(labelText: l10n.ttPersonalTeacher),
-            ),
+            UTextField(key: const ValueKey('personal-location'), controller: _location, maxLength: 50, label: l10n.ttPersonalLocation),
+            UTextField(key: const ValueKey('personal-teacher'), controller: _teacher, maxLength: 50, label: l10n.ttPersonalTeacher),
             ErrorBanner(error: _error),
           ],
         ),
       ),
       actions: [
         if (widget.existing != null)
-          TextButton(
+          UButton(
             key: const ValueKey('personal-delete'),
+            variant: UButtonVariant.dangerQuiet,
             onPressed: _busy ? null : () => _save(delete: true),
-            child: Text(l10n.ttPersonalDelete, style: TextStyle(color: Theme.of(context).colorScheme.error)),
+            label: Text(l10n.ttPersonalDelete),
           ),
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(false), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
+        UButton(
           key: const ValueKey('personal-save'),
           onPressed: _busy || _title.text.trim().isEmpty ? null : _save,
-          child: Text(l10n.save),
+          label: Text(l10n.save),
         ),
       ],
     );

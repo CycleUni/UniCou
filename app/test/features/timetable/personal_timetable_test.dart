@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -41,7 +42,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('personal-title')), '通識音樂');
     await tester.pump();
-    final save = tester.widget<FilledButton>(find.byKey(const ValueKey('personal-save')));
+    final save = tester.widget<UButton>(find.byKey(const ValueKey('personal-save')));
     expect(save.onPressed, isNotNull, reason: 'save enabled');
     await tester.tap(find.byKey(const ValueKey('personal-save')));
     await tester.pumpAndSettle();

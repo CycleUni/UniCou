@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -207,7 +208,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/join');
     await tester.enterText(find.byKey(const ValueKey('join-code')), 'ABC123');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '加入'));
+    await tester.tap(find.widgetWithText(UButton, '加入'));
     await tester.pumpAndSettle();
     expect(find.text('課程已封存，無法進行此操作'), findsOneWidget);
   });

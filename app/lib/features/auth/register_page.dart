@@ -11,6 +11,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/turnstile/turnstile.dart';
+import '../../shared/ui/ui.dart';
 import 'auth_repository.dart';
 
 /// S-AUTH-01 / T-AUTH-01: sign-up with an optional teacher application (approved by an admin, A-07).
@@ -93,7 +94,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> with TurnstileGate<
         children: [
           Text(l10n.err_auth_errSignupClosed, key: const ValueKey('signup-closed')),
           const SizedBox(height: 16),
-          FilledButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+          UButton(onPressed: () => context.go(Routes.login), label: Text(l10n.goLogin)),
         ],
       );
     }
@@ -103,7 +104,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> with TurnstileGate<
         children: [
           Text(_teacher ? l10n.registerDoneTeacher : l10n.registerDone, key: const ValueKey('register-done')),
           const SizedBox(height: 16),
-          FilledButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+          UButton(onPressed: () => context.go(Routes.login), label: Text(l10n.goLogin)),
         ],
       );
     }
@@ -112,37 +113,41 @@ class _RegisterPageState extends ConsumerState<RegisterPage> with TurnstileGate<
     return FormCard(
       title: l10n.registerTitle,
       children: [
-        TextField(
+        UTextField(
           key: const ValueKey('register-name'),
           controller: _name,
           enabled: !_busy,
           autofillHints: const [AutofillHints.name],
-          decoration: InputDecoration(labelText: l10n.fieldDisplayName, errorText: err('display_name')),
+          label: l10n.fieldDisplayName,
+          error: err('display_name'),
         ),
         const SizedBox(height: 12),
-        TextField(
+        UTextField(
           key: const ValueKey('register-email'),
           controller: _email,
           enabled: !_busy,
           keyboardType: TextInputType.emailAddress,
           autofillHints: const [AutofillHints.email],
-          decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: err('email')),
+          label: l10n.fieldEmail,
+          error: err('email'),
         ),
         const SizedBox(height: 12),
-        TextField(
+        UTextField(
           key: const ValueKey('register-password'),
           controller: _password,
           enabled: !_busy,
           obscureText: true,
           autofillHints: const [AutofillHints.newPassword],
-          decoration: InputDecoration(labelText: l10n.fieldPassword, helperText: l10n.passwordHint(minLen), errorText: err('password')),
+          label: l10n.fieldPassword,
+          helper: l10n.passwordHint(minLen),
+          error: err('password'),
         ),
         const SizedBox(height: 8),
-        CheckboxListTile(
+        UCheckRow(
           key: const ValueKey('register-teacher'),
-          contentPadding: EdgeInsets.zero,
+          padding: EdgeInsets.zero,
           value: _teacher,
-          onChanged: _busy ? null : (v) => setState(() => _teacher = v ?? false),
+          onChanged: _busy ? null : (v) => setState(() => _teacher = v),
           title: Text(l10n.registerAsTeacher),
           subtitle: Text(l10n.registerAsTeacherHint),
         ),
@@ -153,7 +158,7 @@ class _RegisterPageState extends ConsumerState<RegisterPage> with TurnstileGate<
         const SizedBox(height: 12),
         SubmitButton(label: l10n.registerAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         GoogleSignInSection(signUp: true, busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e)),
-        TextButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+        UButton.quiet(onPressed: () => context.go(Routes.login), label: Text(l10n.goLogin)),
       ],
     );
   }

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -49,22 +50,20 @@ class _ActivityReviewPageState extends ConsumerState<ActivityReviewPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final r = _review;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(r == null ? l10n.liveReview : '${l10n.liveReview} · ${r.activity.title}'),
-        actions: [
-          IconButton(
-            key: const ValueKey('review-export'),
-            tooltip: l10n.liveExport,
-            onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: widget.activityId),
-            icon: const Icon(Icons.file_download_outlined),
-          ),
-        ],
-      ),
+    return UPage(
+      title: Text(r == null ? l10n.liveReview : '${l10n.liveReview} · ${r.activity.title}'),
+      actions: [
+        UIconButton(
+          key: const ValueKey('review-export'),
+          tooltip: l10n.liveExport,
+          onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: widget.activityId),
+          icon: Icons.file_download_outlined,
+        ),
+      ],
       body: _error != null
           ? ErrorView(error: _error!, describe: ErrorCodeMapper.describe, onRetry: _load)
           : r == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const ULoading()
           : _ReviewBody(
               review: r,
               onRun: (n) {
@@ -105,13 +104,17 @@ class _ReviewBody extends StatelessWidget {
                 PaperTag(actKindLabel(l10n, a)),
                 if (a.anonymous) PaperTag(l10n.actAnonymousShort),
                 if (r.currentRunNo > 1)
-                  DropdownButton<int>(
-                    key: const ValueKey('review-run'),
-                    value: r.runNo,
-                    items: [for (var n = r.currentRunNo; n >= 1; n--) DropdownMenuItem(value: n, child: Text(l10n.liveRunNo(n)))],
-                    onChanged: (n) {
-                      if (n != null && n != r.runNo) onRun(n);
-                    },
+                  SizedBox(
+                    width: 180,
+                    child: USelect<int>(
+                      key: const ValueKey('review-run'),
+                      value: r.runNo,
+                      dense: true,
+                      options: [for (var n = r.currentRunNo; n >= 1; n--) USelectOption(n, l10n.liveRunNo(n))],
+                      onChanged: (n) {
+                        if (n != r.runNo) onRun(n);
+                      },
+                    ),
                   ),
               ],
             ),
@@ -134,13 +137,7 @@ class _ReviewBody extends StatelessWidget {
                       child: Row(
                         children: [
                           SizedBox(width: 96, child: Text(l10n.reviewCorrectItems(d.correct, r.keyedItemCount))),
-                          Expanded(
-                            child: LinearProgressIndicator(
-                              value: maxBucket == 0 ? 0 : d.count / maxBucket,
-                              minHeight: 14,
-                              borderRadius: BorderRadius.circular(4),
-                            ),
-                          ),
+                          Expanded(child: UProgressBar(value: maxBucket == 0 ? 0 : d.count / maxBucket, height: 14)),
                           SizedBox(
                             width: 64,
                             child: Text(
@@ -163,13 +160,13 @@ class _ReviewBody extends StatelessWidget {
                 item: a.items[i],
                 stats: r.stats?.item(a.items[i].id),
               ),
-            const Divider(height: 32),
+            const RuleDivider(height: 32),
             if (r.students == null)
               Text(l10n.reviewAnonymous, key: const ValueKey('review-anonymous'))
             else if (group && r.groups != null) ...[
               Text(l10n.reviewByGroup, style: theme.textTheme.titleMedium),
               for (final g in r.groups!)
-                ListTile(
+                URow(
                   key: ValueKey('review-group-${g.id}'),
                   leading: Icon(g.answered ? Icons.check_circle : Icons.radio_button_unchecked),
                   title: Text(g.name),
@@ -184,7 +181,7 @@ class _ReviewBody extends StatelessWidget {
             ] else ...[
               Text(l10n.reviewByStudent, style: theme.textTheme.titleMedium),
               for (final s in r.students!)
-                ListTile(
+                URow(
                   key: ValueKey('review-student-${s.userId}'),
                   dense: true,
                   leading: Icon(s.answered ? Icons.check_circle : Icons.radio_button_unchecked),

@@ -6,6 +6,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import 'period_models.dart';
 
 /// A table to start from ("從學校預設帶入", …): replaces the rows being edited.
@@ -145,14 +146,11 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
   });
 
   Future<void> _pickTime(int i, {required bool start}) async {
-    final l10n = AppLocalizations.of(context);
     final r = _rows[i];
     final m = start ? r.start : r.end;
-    final picked = await showTimePicker(
+    final picked = await showUTimePicker(
       context: context,
       initialTime: TimeOfDay(hour: m ~/ 60, minute: m % 60),
-      helpText: start ? l10n.periodStart : l10n.periodEnd,
-      builder: (context, child) => MediaQuery(data: MediaQuery.of(context).copyWith(alwaysUse24HourFormat: true), child: child!),
     );
     if (picked == null || !mounted) return;
     _edit(() {
@@ -229,17 +227,15 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
     final e = _error;
     final extra = e is AppError ? widget.errorNote?.call(l10n, e) : null;
     final top = fields['periods'];
-    return Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          key: const ValueKey('period-editor-close'),
-          tooltip: l10n.cancel,
-          icon: const Icon(Icons.close),
-          onPressed: () => Navigator.of(context).pop(false),
-        ),
-        title: Text(widget.title),
-        actions: [TextButton(key: const ValueKey('period-editor-save'), onPressed: _busy ? null : _save, child: Text(l10n.save))],
+    return UPage(
+      leading: UIconButton(
+        key: const ValueKey('period-editor-close'),
+        tooltip: l10n.cancel,
+        icon: Icons.close,
+        onPressed: () => Navigator.of(context).pop(false),
       ),
+      title: Text(widget.title),
+      actions: [UButton.quiet(key: const ValueKey('period-editor-save'), onPressed: _busy ? null : _save, label: Text(l10n.save))],
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 640),
@@ -247,7 +243,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
             key: const ValueKey('period-editor'),
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 32),
             children: [
-              if (_busy) const LinearProgressIndicator(),
+              if (_busy) const UProgressBar(),
               if (widget.note != null) ...[Text(widget.note!, style: theme.textTheme.bodyMedium), const SizedBox(height: 8)],
               Text(l10n.periodEditorHint(config.periodLabelMax), style: theme.textTheme.bodySmall),
               if (widget.templates.isNotEmpty) ...[
@@ -257,11 +253,12 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
                   runSpacing: 4,
                   children: [
                     for (final t in widget.templates)
-                      ActionChip(
+                      UChip(
                         key: ValueKey('period-template-${t.id}'),
-                        avatar: const Icon(Icons.content_copy, size: 18),
-                        label: Text(t.label),
-                        onPressed: _busy ? null : () => _useTemplate(t),
+                        icon: Icons.content_copy,
+                        label: t.label,
+                        showCheck: false,
+                        onSelected: _busy ? null : (_) => _useTemplate(t),
                       ),
                   ],
                 ),
@@ -293,9 +290,9 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
                 ),
               Row(
                 children: [
-                  TextButton.icon(
+                  UButton.quiet(
                     key: const ValueKey('period-add'),
-                    icon: const Icon(Icons.add),
+                    icon: Icons.add,
                     label: Text(l10n.periodAdd),
                     onPressed: _busy || _rows.length >= config.periodsMax ? null : _add,
                   ),
@@ -344,21 +341,19 @@ class _PeriodRow extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
+    final c = context.appColors;
     final i = index;
     String? f(String name) => fields['periods.$i.$name'];
     final rowErrors = [
       for (final k in [f('label'), f('start_time'), f('end_time'), fields['periods.$i']])
         if (k != null) ErrorCodeMapper.field(l10n, k),
     ];
-    const dense = VisualDensity.compact;
-    final timeStyle = TextButton.styleFrom(padding: const EdgeInsets.symmetric(horizontal: 6), minimumSize: const Size(48, 40));
     return Container(
       key: ValueKey('period-row-$i'),
       margin: const EdgeInsets.only(bottom: 8),
       padding: const EdgeInsets.fromLTRB(8, 4, 0, 4),
       decoration: BoxDecoration(
-        border: Border.all(color: rowErrors.isEmpty ? scheme.outlineVariant : scheme.error),
+        border: Border.all(color: rowErrors.isEmpty ? c.line : c.danger),
         borderRadius: BorderRadius.circular(8),
       ),
       child: Column(
@@ -368,48 +363,49 @@ class _PeriodRow extends StatelessWidget {
             children: [
               SizedBox(
                 width: 72,
-                child: TextField(
+                child: UTextField(
                   key: ValueKey('period-label-$i'),
                   controller: row.label,
                   enabled: enabled,
                   onChanged: (_) => onLabel(),
-                  decoration: InputDecoration(isDense: true, labelText: l10n.periodLabel),
+                  dense: true,
+                  label: l10n.periodLabel,
                 ),
               ),
               const SizedBox(width: 4),
-              TextButton(
+              UButton.quiet(
                 key: ValueKey('period-start-$i'),
-                style: timeStyle,
+                compact: true,
                 onPressed: enabled ? onPickStart : null,
-                child: Semantics(label: l10n.periodStart, child: Text(hhmmOf(row.start))),
+                label: Semantics(label: l10n.periodStart, child: Text(hhmmOf(row.start))),
               ),
               const Text('–'),
-              TextButton(
+              UButton.quiet(
                 key: ValueKey('period-end-$i'),
-                style: timeStyle,
+                compact: true,
                 onPressed: enabled ? onPickEnd : null,
-                child: Semantics(label: l10n.periodEnd, child: Text(hhmmOf(row.end))),
+                label: Semantics(label: l10n.periodEnd, child: Text(hhmmOf(row.end))),
               ),
               const Spacer(),
-              IconButton(
+              UIconButton(
                 key: ValueKey('period-up-$i'),
-                visualDensity: dense,
+                compact: true,
                 tooltip: l10n.moveUp,
-                icon: const Icon(Icons.arrow_upward),
+                icon: Icons.arrow_upward,
                 onPressed: enabled && i > 0 ? () => onMove(-1) : null,
               ),
-              IconButton(
+              UIconButton(
                 key: ValueKey('period-down-$i'),
-                visualDensity: dense,
+                compact: true,
                 tooltip: l10n.moveDown,
-                icon: const Icon(Icons.arrow_downward),
+                icon: Icons.arrow_downward,
                 onPressed: enabled && i < count - 1 ? () => onMove(1) : null,
               ),
-              IconButton(
+              UIconButton(
                 key: ValueKey('period-remove-$i'),
-                visualDensity: dense,
+                compact: true,
                 tooltip: l10n.periodRemove,
-                icon: const Icon(Icons.delete_outline),
+                icon: Icons.delete_outline,
                 onPressed: enabled ? onRemove : null,
               ),
             ],
@@ -436,7 +432,6 @@ class PeriodTableList extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -444,7 +439,7 @@ class PeriodTableList extends StatelessWidget {
           Container(
             key: ValueKey('period-view-$i'),
             padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-            color: i == highlight ? theme.colorScheme.primaryContainer : null,
+            color: i == highlight ? context.appColors.accentSoft : null,
             child: Row(
               children: [
                 SizedBox(width: 96, child: Text(periodName(l10n, periods[i].label))),
@@ -472,13 +467,16 @@ class PeriodTableOverview extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return ExpansionTile(
+    return UExpander(
       key: const ValueKey('period-overview'),
-      tilePadding: EdgeInsets.zero,
-      childrenPadding: const EdgeInsets.only(bottom: 8),
       title: Text(sourceText ?? l10n.periodsSource(periodSourceLabel(l10n, table.source)), key: const ValueKey('period-source')),
       subtitle: Text(periodSummary(l10n, table.periods)),
-      children: [PeriodTableList(periods: table.periods)],
+      children: [
+        Padding(
+          padding: const EdgeInsets.only(bottom: 8),
+          child: PeriodTableList(periods: table.periods),
+        ),
+      ],
     );
   }
 }

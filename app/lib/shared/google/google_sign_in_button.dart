@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../paper/rule_divider.dart';
 import 'google_native.dart' if (dart.library.js_interop) 'google_web.dart';
 
 /// Builds the platform's Google button. [onCredential] gets a Google ID token; [onError] a failure that is not the
@@ -65,12 +66,12 @@ class GoogleSignInSection extends ConsumerWidget {
           const SizedBox(height: 16),
           Row(
             children: [
-              const Expanded(child: Divider()),
+              const Expanded(child: RuleDivider()),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 12),
                 child: Text(l10n.orDivider, style: TextStyle(color: muted)),
               ),
-              const Expanded(child: Divider()),
+              const Expanded(child: RuleDivider()),
             ],
           ),
           const SizedBox(height: 16),

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -115,7 +116,7 @@ void main() {
     });
     final c = await bootApp(tester, api, location: '/courses/c1');
     expect(find.text('沒有權限執行這個操作'), findsOneWidget);
-    await tester.tap(find.byType(BackButton));
+    await tester.tap(find.byType(UBackButton));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses');
   });

@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -58,7 +59,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/roster');
     expect(find.byKey(const ValueKey('manage-tas')), findsNothing);
     await openTas(tester);
-    expect(find.widgetWithText(AppBar, '教師與助教'), findsOneWidget);
+    expect(find.widgetWithText(UTopBar, '教師與助教'), findsOneWidget);
     expect(find.text('陳助教'), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('staff-level-owner')), matching: find.text('主授教師')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('staff-level-t2')), matching: find.text('教師')), findsOneWidget);

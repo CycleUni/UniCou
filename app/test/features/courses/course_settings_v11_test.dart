@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/course_fixtures.dart';
@@ -30,12 +31,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('visible-to-students')));
     await tester.pumpAndSettle();
     expect(bodies.single, {'rev': 3, 'visible_to_students': false});
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('visible-to-students'))).value, isFalse);
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('visible-to-students'))).value, isFalse);
 
     await tester.tap(find.byKey(const ValueKey('student-history')));
     await tester.pumpAndSettle();
     expect(bodies.last, {'rev': 3, 'student_history_enabled': false});
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('student-history'))).value, isFalse);
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('student-history'))).value, isFalse);
   });
 
   testWidgets('a concurrent edit (409) on a switch shows the error and reloads the course', (tester) async {
@@ -73,11 +74,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('確定刪除「微積分」？'), findsOneWidget);
     final confirmButton = find.byKey(const ValueKey('delete-course-confirm'));
-    expect(tester.widget<FilledButton>(confirmButton).onPressed, isNull);
+    expect(tester.widget<UButton>(confirmButton).onPressed, isNull);
 
     await tester.enterText(find.byKey(const ValueKey('delete-course-name')), '微積');
     await tester.pump();
-    expect(tester.widget<FilledButton>(confirmButton).onPressed, isNull);
+    expect(tester.widget<UButton>(confirmButton).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('delete-course-name')), '微積分');
     await tester.pump();
     await tester.tap(confirmButton);
@@ -168,9 +169,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('copy-activities')));
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<FilledButton>(find.descendant(of: find.byKey(const ValueKey('copy-submit')), matching: find.byType(FilledButton)))
-          .onPressed,
+      tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('copy-submit')), matching: find.byType(UButton))).onPressed,
       isNull,
     );
 
