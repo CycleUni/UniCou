@@ -12,6 +12,7 @@ import {
   activateBody,
   changePasswordBody,
   forgotPasswordBody,
+  appleSignInBody,
   googleSignInBody,
   loginBody,
   logoutBody,
@@ -25,6 +26,7 @@ import {
   activate,
   changePassword,
   forgotPassword,
+  appleSignIn,
   googleSignIn,
   login,
   logoutAll,
@@ -43,6 +45,8 @@ const authIp = (name: string) => rateLimit(name, POLICY.AUTH_IP_LIMIT, byIp);
 
 export const authRoutes = new Hono<AppEnv>()
   .post('/register', rateLimit('register', POLICY.REGISTER_LIMIT, byIp), validate('json', registerBody), async (c) => {
+    // SDD §22.15: accounts come from Google / Apple (later school SSO); e-mail sign-up only where enabled (local, test).
+    if (c.env.SIGNUP_ENABLED !== '1') throw new AppError('auth.errSignupClosed');
     const body = c.req.valid('json');
     await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
     await register(c.env, { email: body.email, password: body.password, displayName: body.display_name, isTeacher: body.is_teacher });
@@ -99,6 +103,24 @@ export const authRoutes = new Hono<AppEnv>()
     const { session, user, created } = await googleSignIn(
       c.env,
       { credential: body.credential, client: body.client, deviceLabel: body.device_label, createAccount: body.create_account },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user, created ? 201 : 200);
+  })
+
+  // Sign in with Apple (SDD §22.15), like Google: verified identity token → session; creates or links the account.
+  .post('/apple', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', appleSignInBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user, created } = await appleSignIn(
+      c.env,
+      {
+        credential: body.credential,
+        name: body.name,
+        client: body.client,
+        deviceLabel: body.device_label,
+        createAccount: body.create_account,
+      },
       requestMeta(c),
     );
     return sessionResponse(c, session, user, created ? 201 : 200);

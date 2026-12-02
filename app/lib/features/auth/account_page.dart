@@ -19,6 +19,7 @@ import '../../shared/widgets/language_menu.dart';
 import '../periods/personal_periods.dart';
 import '../schools/school_settings.dart';
 import 'account_settings.dart';
+import 'sign_in_methods.dart';
 
 String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.student => l10n.roleStudent,
@@ -192,6 +193,8 @@ class _SectionBody extends StatelessWidget {
       AccountSection.security => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
+          const SignInMethodsSection(),
+          const Divider(),
           if (me.hasPassword)
             const _ChangePassword()
           else

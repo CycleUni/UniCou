@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/session.dart';
+import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -24,6 +25,9 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   final _password = TextEditingController();
   bool _busy = false;
   Object? _error;
+
+  /// SDD §22.15: the e-mail/password form stands in for school SSO; folded away when Google is offered.
+  bool _ssoOpen = false;
 
   @override
   void dispose() {
@@ -72,6 +76,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final notice = ref.watch(sessionNoticeProvider);
+    final config = ref.watch(appConfigProvider);
+    final google = googleSignInAvailable(config.googleClientId);
+    final signupEnabled = config.signupEnabled;
+    final ssoOpen = _ssoOpen || !google;
     return FormCard(
       title: l10n.loginTitle,
       children: [
@@ -89,45 +97,85 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ),
           const SizedBox(height: 12),
         ],
-        AutofillGroup(
-          child: Column(
+        // Social sign-in first (SDD §22.15); without it (local dev) the school form is the only way and is open.
+        if (google) GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e), divider: false),
+        if (google && !ssoOpen) ...[
+          ErrorBanner(error: _error),
+          const SizedBox(height: 16),
+          Row(
             children: [
-              TextField(
-                key: const ValueKey('login-email'),
-                controller: _email,
-                enabled: !_busy,
-                keyboardType: TextInputType.emailAddress,
-                autofillHints: const [AutofillHints.email],
-                decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
+              const Expanded(child: Divider()),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(l10n.orDivider, style: TextStyle(color: Theme.of(context).colorScheme.onSurfaceVariant)),
               ),
-              const SizedBox(height: 12),
-              TextField(
-                key: const ValueKey('login-password'),
-                controller: _password,
-                enabled: !_busy,
-                obscureText: true,
-                autofillHints: const [AutofillHints.password],
-                onSubmitted: (_) => _submit(),
-                decoration: InputDecoration(labelText: l10n.fieldPassword, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'password')),
-              ),
+              const Expanded(child: Divider()),
             ],
           ),
-        ),
-        const SizedBox(height: 16),
-        turnstileField(),
-        const SizedBox(height: 12),
-        ErrorBanner(error: _error),
-        const SizedBox(height: 12),
-        SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
-        GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e)),
-        const SizedBox(height: 8),
-        TextButton(onPressed: () => context.go(Routes.register), child: Text(l10n.goRegister)),
-        TextButton(
-          key: const ValueKey('go-forgot-password'),
-          onPressed: () => context.go(Routes.resetPassword),
-          child: Text(l10n.goForgotPassword),
-        ),
-        TextButton(onPressed: () => context.go(Routes.activate), child: Text(l10n.goResendActivation)),
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            key: const ValueKey('sso-open'),
+            onPressed: () => setState(() => _ssoOpen = true),
+            icon: const Icon(Icons.account_balance_outlined),
+            label: Text(l10n.ssoSignIn),
+            style: OutlinedButton.styleFrom(minimumSize: const Size.fromHeight(48)),
+          ),
+        ],
+        if (ssoOpen) ...[
+          if (google) const SizedBox(height: 16),
+          Row(
+            children: [
+              Icon(Icons.account_balance_outlined, size: 20, color: Theme.of(context).colorScheme.primary),
+              const SizedBox(width: 8),
+              Flexible(child: Text(l10n.ssoSignIn, style: Theme.of(context).textTheme.titleMedium)),
+            ],
+          ),
+          Padding(
+            padding: const EdgeInsets.only(top: 4, bottom: 8),
+            child: Text(l10n.ssoStandInHint, key: const ValueKey('sso-hint'), style: Theme.of(context).textTheme.bodySmall),
+          ),
+          AutofillGroup(
+            child: Column(
+              children: [
+                TextField(
+                  key: const ValueKey('login-email'),
+                  controller: _email,
+                  enabled: !_busy,
+                  keyboardType: TextInputType.emailAddress,
+                  autofillHints: const [AutofillHints.email],
+                  decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
+                ),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('login-password'),
+                  controller: _password,
+                  enabled: !_busy,
+                  obscureText: true,
+                  autofillHints: const [AutofillHints.password],
+                  onSubmitted: (_) => _submit(),
+                  decoration: InputDecoration(
+                    labelText: l10n.fieldPassword,
+                    errorText: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 16),
+          turnstileField(),
+          const SizedBox(height: 12),
+          ErrorBanner(error: _error),
+          const SizedBox(height: 12),
+          SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
+          const SizedBox(height: 8),
+          if (signupEnabled) TextButton(onPressed: () => context.go(Routes.register), child: Text(l10n.goRegister)),
+          TextButton(
+            key: const ValueKey('go-forgot-password'),
+            onPressed: () => context.go(Routes.resetPassword),
+            child: Text(l10n.goForgotPassword),
+          ),
+          TextButton(onPressed: () => context.go(Routes.activate), child: Text(l10n.goResendActivation)),
+        ],
       ],
     );
   }

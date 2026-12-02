@@ -38,6 +38,16 @@ export const ERROR_CODES = {
   'auth.errGoogleEmailUnverified': 403,
   /** The address belongs to an account linked to a different Google account. */
   'auth.errGoogleAccountMismatch': 409,
+  'auth.errAppleNotConfigured': 503,
+  'auth.errAppleTokenInvalid': 401,
+  'auth.errAppleAccountMismatch': 409,
+  'auth.errSignupClosed': 403,
+  'auth.errIdentityTaken': 409,
+  'auth.errLastSignInMethod': 409,
+  'auth.errMergeSharedCourse': 409,
+  'auth.errMergeBusy': 409,
+  'auth.errMergeProviderConflict': 409,
+  'auth.errMergeTokenInvalid': 400,
   /** create_account: false (admin console) and no account has this address. */
   'auth.errGoogleNoAccount': 404,
   /** Password change on an account without a password (created by Google sign-in): use "forgot password". */

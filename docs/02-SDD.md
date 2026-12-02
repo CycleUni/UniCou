@@ -2511,3 +2511,11 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - `POST /courses/{cid}/teachers {email}`（教師）：只接受已存在的教師帳號，不代建帳號（`teachers.errNoAccount` 404、`teachers.errNotTeacher` 409）；本課程的助教直接升為教師（並以 4001 讓其即時連線以新角色重連）；學生席位不可轉為教職員（`tas.errNotEligible`）。
 - `DELETE /courses/{cid}/teachers/{uid}`（教師）：主授教師移除共同教師，或共同教師自己離開；主授教師不可被移除（`teachers.errPrimary`），其他情況 403 `courses.errPrimaryOnly`。`DELETE /courses/{cid}` 也只限主授教師。
 - `GET /courses/{cid}` 對教職員多回 `is_primary`。
+
+### 22.15 社群登入、登入方式與帳號合併
+
+- **註冊**：關閉 Email／密碼自行註冊（`POST /auth/register` 回 403 `auth.errSignupClosed`；只有 `SIGNUP_ENABLED=1` 的本機／測試環境開放）。帳號由 Google 登入（之後 Apple、校園 SSO）建立。`GET /config` 多回 `signup_enabled`、`apple_enabled`，App 據此隱藏註冊入口與按鈕。
+- **帳密登入＝校園 SSO 的暫代**：App 把 Email／密碼登入標示為「使用校園 SSO 登入」（有 Google 時收合在按鈕後），後端行為不變；測試帳號、管理後台照常使用。
+- **登入方式**（migration 0008，`user_identities`，PK `(provider, subject)`、`UNIQUE(user_id, provider)`）：一個帳號最多一個 Google、一個 Apple、一個校園 SSO。原 `users.google_id` 已搬入此表，欄位保留僅供回滾、不再讀寫。
+- **Apple 登入**：`POST /auth/apple {credential, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端原生按鈕待 Apple 開發者設定後加入。
+- **連結與合併**（皆需 `requireRecentSignIn`）：`GET /me/identities`；`POST /me/identities/google|apple {credential}`；`POST /me/identities/sso {email, password}`（證明擁有另一個帳密帳號）；`DELETE /me/identities/{provider}`（不可移除最後一種登入方式，`auth.errLastSignInMethod`）。連結的登入方式若屬於另一個帳號 B，回 409 `auth.errIdentityTaken`，附 `merge_token`（10 分鐘、綁定目前帳號）與 B 的名稱、Email、課程數；使用者確認後 `POST /me/merge {merge_token}` 把 B 併入目前帳號：課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。拒絕條件：兩帳號同在一門課（`auth.errMergeSharedCourse`）、B 的課程有進行中的點名或作答（`auth.errMergeBusy`）、兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`）。

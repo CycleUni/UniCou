@@ -32,7 +32,17 @@ bool googleSignInAvailable(String clientId) {
 
 /// "or" divider + the Google button (UniBooks' sign-in design). Nothing at all when Google sign-in is off.
 class GoogleSignInSection extends ConsumerWidget {
-  const GoogleSignInSection({super.key, required this.onCredential, required this.onError, this.signUp = false, this.busy = false});
+  const GoogleSignInSection({
+    super.key,
+    required this.onCredential,
+    required this.onError,
+    this.signUp = false,
+    this.busy = false,
+    this.divider = true,
+  });
+
+  /// The 「或」 rule above the button (off when Google is the first option on the page).
+  final bool divider;
 
   final ValueChanged<String> onCredential;
   final ValueChanged<Object> onError;
@@ -51,18 +61,20 @@ class GoogleSignInSection extends ConsumerWidget {
       key: const ValueKey('google-sign-in'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        const SizedBox(height: 16),
-        Row(
-          children: [
-            const Expanded(child: Divider()),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 12),
-              child: Text(l10n.orDivider, style: TextStyle(color: muted)),
-            ),
-            const Expanded(child: Divider()),
-          ],
-        ),
-        const SizedBox(height: 16),
+        if (divider) ...[
+          const SizedBox(height: 16),
+          Row(
+            children: [
+              const Expanded(child: Divider()),
+              Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12),
+                child: Text(l10n.orDivider, style: TextStyle(color: muted)),
+              ),
+              const Expanded(child: Divider()),
+            ],
+          ),
+          const SizedBox(height: 16),
+        ],
         Center(
           child: AbsorbPointer(
             absorbing: busy,

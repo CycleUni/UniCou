@@ -4,7 +4,7 @@
  * register and activation-resend never reveal whether the e-mail exists.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
-import { createDb, users } from '../../db';
+import { createDb, userIdentities, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -14,7 +14,9 @@ import { hitLimit, outcomeGuard } from '../../middleware/rateLimit';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
 import { enqueueEmail } from '../notify/enqueue';
+import { appleClientIds, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
+import { identityOf, identityOwner } from './identities';
 import { consumeOneTimeToken } from './oneTimeTokens';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, type ClientKind, type IssuedSession } from './sessions';
@@ -150,6 +152,18 @@ export async function googleSignIn(
   input: { credential: string; client: ClientKind; deviceLabel?: string | undefined; createAccount?: boolean },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
+  const claims = await verifiedGoogleClaims(env, input.credential);
+  const email = normaliseEmail(claims.email ?? '');
+  return providerSignIn(
+    env,
+    { provider: 'google', subject: claims.sub, email, displayName: googleDisplayName(claims, email) },
+    input,
+    meta,
+  );
+}
+
+/** A Google ID token for our client id with a verified address, else the matching AppError. */
+export async function verifiedGoogleClaims(env: Env, credential: string): Promise<GoogleClaims> {
   const clientId = env.GOOGLE_CLIENT_ID?.trim();
   if (!clientId) {
     console.error(JSON.stringify({ level: 'error', msg: 'Google sign-in is not configured (GOOGLE_CLIENT_ID)' }));
@@ -157,7 +171,7 @@ export async function googleSignIn(
   }
   let claims: GoogleClaims;
   try {
-    claims = await verifyGoogleIdToken(input.credential, clientId);
+    claims = await verifyGoogleIdToken(credential, clientId);
   } catch (e) {
     if (e instanceof GoogleTokenInvalid) throw new AppError('auth.errGoogleTokenInvalid');
     if (e instanceof GoogleUnavailable) throw new AppError('auth.errGoogleNotConfigured', { status: 503, cause: e });
@@ -167,47 +181,101 @@ export async function googleSignIn(
   if (typeof claims.email !== 'string' || claims.email.trim() === '' || !googleEmailVerified(claims)) {
     throw new AppError('auth.errGoogleEmailUnverified');
   }
+  return claims;
+}
+
+/** An Apple identity token for one of our client ids, else the matching AppError (SDD §22.15). */
+export async function verifiedAppleClaims(env: Env, credential: string): Promise<AppleClaims> {
+  const ids = appleClientIds(env.APPLE_CLIENT_IDS);
+  if (ids.length === 0) throw new AppError('auth.errAppleNotConfigured');
+  try {
+    return await verifyAppleIdToken(credential, ids);
+  } catch (e) {
+    if (e instanceof GoogleTokenInvalid) throw new AppError('auth.errAppleTokenInvalid');
+    if (e instanceof GoogleUnavailable) throw new AppError('auth.errAppleNotConfigured', { status: 503, cause: e });
+    throw e;
+  }
+}
+
+/**
+ * Sign in with Apple (SDD §22.15). Same rules as Google: the linked account signs in; else an account with the
+ * same verified address is linked (a private relay address matches nothing, so it makes a new account); else a new
+ * student account. [name] is what the app received on the first authorisation (Apple sends it only once).
+ */
+export async function appleSignIn(
+  env: Env,
+  input: { credential: string; name?: string | undefined; client: ClientKind; deviceLabel?: string | undefined; createAccount?: boolean },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  const claims = await verifiedAppleClaims(env, input.credential);
+  if (typeof claims.email !== 'string' || claims.email.trim() === '' || !appleEmailVerified(claims)) {
+    throw new AppError('auth.errGoogleEmailUnverified');
+  }
   const email = normaliseEmail(claims.email);
+  const name = input.name?.trim().replace(/\s+/g, ' ');
+  const displayName = name ? Array.from(name).slice(0, 50).join('') : (email.split('@')[0] ?? 'User').slice(0, 50) || 'User';
+  return providerSignIn(env, { provider: 'apple', subject: claims.sub, email, displayName }, input, meta);
+}
+
+/**
+ * Sign in with a verified provider identity (Google, Apple; later the school SSO).
+ *  - A user already linked to this identity signs in, whatever their address is now.
+ *  - Otherwise the account with that (provider-verified) address is used: an account already linked to a different
+ *    identity of the same provider never signs in with this one (a recycled mailbox); a never-activated row
+ *    (self-registered without verifying, or roster-imported) is claimed — the verified address proves the mailbox,
+ *    so any password set by whoever registered it is dropped and the account is activated.
+ *  - No account: a new student account is created, activated, with no password, unless the caller (the admin
+ *    console) asked not to.
+ * Disabled or banned accounts are refused like a password login. No Turnstile: the provider token is the proof.
+ */
+export async function providerSignIn(
+  env: Env,
+  profile: { provider: 'google' | 'apple'; subject: string; email: string; displayName: string },
+  input: { client: ClientKind; deviceLabel?: string | undefined; createAccount?: boolean },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  const { provider, subject, email } = profile;
   const db = createDb(env.UNICOU_DB);
   const t = now();
   let created = false;
+  const mismatch = provider === 'google' ? 'auth.errGoogleAccountMismatch' : 'auth.errAppleAccountMismatch';
 
-  const [linked] = await db
-    .select({ id: users.id })
-    .from(users)
-    .where(and(eq(users.googleId, claims.sub), isNull(users.deletedAt)))
-    .limit(1);
-  let user = linked ? await findUserById(env, linked.id) : await findUserByEmail(env, email);
+  const linkedId = await identityOwner(env, provider, subject);
+  let user = linkedId !== null ? await findUserById(env, linkedId) : await findUserByEmail(env, email);
 
   if (user === null && input.createAccount === false) throw new AppError('auth.errGoogleNoAccount');
   if (user === null) {
     const id = uuidv7();
     try {
-      await db.insert(users).values({
-        id,
-        email,
-        passwordHash: null,
-        passwordParams: null,
-        displayName: googleDisplayName(claims, email),
-        role: 'student',
-        googleId: claims.sub,
-        emailVerifiedAt: t,
-        activatedAt: t,
-        createdAt: t,
-        updatedAt: t,
-      });
+      await db.batch([
+        db.insert(users).values({
+          id,
+          email,
+          passwordHash: null,
+          passwordParams: null,
+          displayName: profile.displayName,
+          role: 'student',
+          emailVerifiedAt: t,
+          activatedAt: t,
+          createdAt: t,
+          updatedAt: t,
+        }),
+        db.insert(userIdentities).values({ provider, subject, userId: id, email, createdAt: t }),
+      ]);
       created = true;
     } catch (e) {
       if (!isUniqueViolation(e)) throw e; // a concurrent sign-in / registration created it first
     }
-    user = await findUserByEmail(env, email);
-    if (user === null) throw new AppError('auth.errGoogleAccountMismatch');
+    user =
+      (await findUserByEmail(env, email)) ?? (await identityOwner(env, provider, subject).then((u) => (u ? findUserById(env, u) : null)));
+    if (user === null) throw new AppError(mismatch);
   }
 
-  if (user.google_id !== null && user.google_id !== claims.sub) throw new AppError('auth.errGoogleAccountMismatch');
+  const current = await identityOf(env, user.id, provider);
+  if (current !== null && current !== subject) throw new AppError(mismatch);
 
   if (user.activated_at === null && user.is_banned === 0 && user.is_active === 1) {
-    // Claim a pending row: the verified Google address proves the mailbox; a password set by whoever registered it does not.
+    // Claim a pending row: the verified address proves the mailbox; a password set by whoever registered it does not.
     await db
       .update(users)
       .set({
@@ -221,29 +289,32 @@ export async function googleSignIn(
   }
   assertUsable(user);
 
-  if (user.google_id === null) {
+  if (current === null) {
     try {
-      await db
-        .update(users)
-        .set({ googleId: claims.sub, emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`, updatedAt: t })
-        .where(and(eq(users.id, user.id), isNull(users.googleId)));
+      await db.batch([
+        db.insert(userIdentities).values({ provider, subject, userId: user.id, email, createdAt: t }),
+        db
+          .update(users)
+          .set({ emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`, updatedAt: t })
+          .where(eq(users.id, user.id)),
+      ]);
     } catch (e) {
-      // The `sub` is already linked to another row (a race): refuse rather than sign into this one.
-      if (isUniqueViolation(e)) throw new AppError('auth.errGoogleAccountMismatch');
+      // The identity is already linked to another row (a race): refuse rather than sign into this one.
+      if (isUniqueViolation(e)) throw new AppError(mismatch);
       throw e;
     }
   }
   const fresh = await findUserById(env, user.id);
-  if (fresh === null) throw new AppError('auth.errGoogleAccountMismatch');
+  if (fresh === null) throw new AppError(mismatch);
   assertUsable(fresh);
 
   const session = await issueSession(env, fresh.id, fresh.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
   await audit(env, {
     actorId: fresh.id,
-    action: created ? 'auth.register_google' : 'auth.login',
+    action: created ? `auth.register_${provider}` : 'auth.login',
     targetType: 'refresh_family',
     targetId: session.familyId,
-    details: { client: input.client, method: 'google' },
+    details: { client: input.client, method: provider },
     ...meta,
   });
   return { session, user: fresh, created };

@@ -135,7 +135,9 @@ describe('POST /auth/google', () => {
       display_name: '王小明',
     });
     expect(setCookies(res).has('__Host-uc_at')).toBe(true);
-    const row = await env.UNICOU_DB.prepare(`SELECT google_id, activated_at, email_verified_at, password_hash FROM users WHERE email = ?`)
+    const row = await env.UNICOU_DB.prepare(
+      `SELECT (SELECT subject FROM user_identities WHERE user_id = users.id AND provider = 'google') AS google_id, activated_at, email_verified_at, password_hash FROM users WHERE email = ?`,
+    )
       .bind(email.toLowerCase())
       .first<{ google_id: string; activated_at: number; email_verified_at: number; password_hash: string | null }>();
     expect(row).toMatchObject({ google_id: sub, password_hash: null });
@@ -181,7 +183,9 @@ describe('POST /auth/google', () => {
     serveCerts();
     const u = await createUser();
     const sub = `sub-${uniq()}`;
-    await env.UNICOU_DB.prepare(`UPDATE users SET google_id = ? WHERE id = ?`).bind(sub, u.id).run();
+    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+      .bind(sub, u.id)
+      .run();
     const res = await signIn(await idToken({ email: `new-${uniq()}@example.edu`, sub }));
     expect(res.status).toBe(200);
     expect((await res.json<{ user: { id: string } }>()).user.id).toBe(u.id);
@@ -204,7 +208,9 @@ describe('POST /auth/google', () => {
   it('refuses an address whose account is linked to another Google account (409)', async () => {
     serveCerts();
     const u = await createUser();
-    await env.UNICOU_DB.prepare(`UPDATE users SET google_id = ? WHERE id = ?`).bind(`sub-${uniq()}`, u.id).run();
+    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+      .bind(`sub-${uniq()}`, u.id)
+      .run();
     const res = await signIn(await idToken({ email: u.email, sub: `other-${uniq()}` }));
     expect(res.status).toBe(409);
     expect(await errCode(res)).toBe('auth.errGoogleAccountMismatch');

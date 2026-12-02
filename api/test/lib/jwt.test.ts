@@ -13,6 +13,7 @@ describe('HKDF-typed JWT (SDD §6.3)', () => {
       'unicou/v1/jwt/ws',
       'unicou/v1/jwt/upload',
       'unicou/v1/jwt/download',
+      'unicou/v1/jwt/merge',
     ]);
   });
 

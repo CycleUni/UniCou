@@ -70,6 +70,18 @@
       "status": 403
     },
     {
+      "code": "auth.errAppleAccountMismatch",
+      "status": 409
+    },
+    {
+      "code": "auth.errAppleNotConfigured",
+      "status": 503
+    },
+    {
+      "code": "auth.errAppleTokenInvalid",
+      "status": 401
+    },
+    {
       "code": "auth.errClientMismatch",
       "status": 400
     },
@@ -98,11 +110,35 @@
       "status": 401
     },
     {
+      "code": "auth.errIdentityTaken",
+      "status": 409
+    },
+    {
       "code": "auth.errInvalidCredentials",
       "status": 401
     },
     {
       "code": "auth.errInvalidToken",
+      "status": 400
+    },
+    {
+      "code": "auth.errLastSignInMethod",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeBusy",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeProviderConflict",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeSharedCourse",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeTokenInvalid",
       "status": 400
     },
     {
@@ -120,6 +156,10 @@
     {
       "code": "auth.errSessionRevoked",
       "status": 401
+    },
+    {
+      "code": "auth.errSignupClosed",
+      "status": 403
     },
     {
       "code": "auth.errTokenExpired",

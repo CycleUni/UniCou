@@ -86,6 +86,17 @@ class _RegisterPageState extends ConsumerState<RegisterPage> with TurnstileGate<
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // SDD §22.15: e-mail sign-up is closed outside local / test; accounts come from Google (later Apple, school SSO).
+    if (!ref.watch(appConfigProvider).signupEnabled) {
+      return FormCard(
+        title: l10n.registerTitle,
+        children: [
+          Text(l10n.err_auth_errSignupClosed, key: const ValueKey('signup-closed')),
+          const SizedBox(height: 16),
+          FilledButton(onPressed: () => context.go(Routes.login), child: Text(l10n.goLogin)),
+        ],
+      );
+    }
     if (_done) {
       return FormCard(
         title: l10n.registerDoneTitle,

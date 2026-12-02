@@ -29,6 +29,9 @@ export const googleSignInBody = z.object({
   create_account: z.boolean().default(true),
 });
 
+/** SDD §22.15: Apple identity token; `name` only on the first authorisation (Apple sends it to the app once). */
+export const appleSignInBody = googleSignInBody.extend({ name: z.string().trim().max(100).optional() });
+
 export const activateBody = z.object({
   token: linkToken,
   password,

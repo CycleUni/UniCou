@@ -1,0 +1,62 @@
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/config/app_config.dart';
+
+import '../../helpers/fake_api.dart';
+
+void main() {
+  testWidgets('with Google configured: Google first, the school form folded behind 「使用校園 SSO 登入」, no sign-up link', (tester) async {
+    final api = FakeApi({});
+    await bootApp(
+      tester,
+      api,
+      location: '/login',
+      config: const AppConfig(
+        turnstileSiteKey: 'test-key',
+        webAuthMode: 'cookie',
+        googleClientId: 'cid.apps.googleusercontent.com',
+        signupEnabled: false,
+      ),
+    );
+    expect(find.byKey(const ValueKey('fake-google')), findsOneWidget);
+    expect(find.byKey(const ValueKey('login-email')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('sso-open')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sso-hint')), findsOneWidget);
+    expect(find.text('還沒有帳號？註冊'), findsNothing);
+  });
+
+  testWidgets('merging another school account: the offer is confirmed, then POST /me/merge', (tester) async {
+    String? merged;
+    final api = await signedInApi({
+      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+      'POST /me/identities/sso': (o) async => FakeResponse.error(
+        409,
+        'auth.errIdentityTaken',
+        extra: {
+          'merge_token': 'merge-token-0123456789',
+          'other': {'display_name': '舊帳號', 'email': 'old@example.edu', 'course_count': 2},
+        },
+      ),
+      'POST /me/merge': (o) async {
+        merged = bodyOf(o)['merge_token'] as String?;
+        return json({'moved_courses': 2});
+      },
+    });
+    await bootApp(tester, api, location: '/me/security');
+    expect(find.byKey(const ValueKey('sign-in-methods')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('merge-sso')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('merge-email')), 'old@example.edu');
+    await tester.enterText(find.byKey(const ValueKey('merge-password')), 'secret-password');
+    await tester.tap(find.byKey(const ValueKey('merge-continue')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('舊帳號'), findsOneWidget);
+    expect(find.textContaining('2 門課程'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(merged, 'merge-token-0123456789');
+    expect(find.text('已合併，移入 2 門課程'), findsOneWidget);
+  });
+}

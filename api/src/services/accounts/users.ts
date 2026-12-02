@@ -1,5 +1,5 @@
 /** User lookups shared by auth middleware and account services. */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -90,7 +90,8 @@ export const userRowCols = {
   notify_prefs_json: users.notifyPrefsJson,
   periods_json: users.periodsJson,
   school_id: users.schoolId,
-  google_id: users.googleId,
+  // The linked Google identity (user_identities, SDD §22.15); NULL = none.
+  google_id: sql<string | null>`(SELECT subject FROM user_identities WHERE user_id = ${users.id} AND provider = 'google')`,
   attendance_show_on_home: users.attendanceShowOnHome,
   created_at: users.createdAt,
   updated_at: users.updatedAt,

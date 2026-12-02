@@ -459,6 +459,88 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginAction => '登入';
 
   @override
+  String get signInMethodsTitle => '登入方式';
+
+  @override
+  String get signInMethodsIntro => '同一個人只需要一個帳號。連結 Google、Apple 或校園 SSO 後，用其中任何一種都能登入；若該登入方式已屬於你的另一個帳號，可以把那個帳號合併進來。';
+
+  @override
+  String get signInNotLinked => '尚未連結';
+
+  @override
+  String get signInUnlink => '解除連結';
+
+  @override
+  String get signInUnlinkConfirm => '解除後就不能再用這個方式登入。帳號至少需要保留一種登入方式。';
+
+  @override
+  String get signInSso => '校園 SSO';
+
+  @override
+  String get signInMergeSso => '合併另一個校園帳號';
+
+  @override
+  String get signInMergeSsoHint => '輸入另一個帳號的 Email 與密碼，證明那是你的帳號。';
+
+  @override
+  String get signInContinue => '繼續';
+
+  @override
+  String get signInComingSoon => '即將推出';
+
+  @override
+  String get mergeTitle => '合併帳號';
+
+  @override
+  String mergeMessage(String name, String email, int count) {
+    return '要把「$name」（$email）合併到目前的帳號嗎？它的 $count 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。';
+  }
+
+  @override
+  String get mergeConfirm => '合併';
+
+  @override
+  String mergeDone(int count) {
+    return '已合併，移入 $count 門課程';
+  }
+
+  @override
+  String get err_auth_errAppleNotConfigured => 'Apple 登入尚未開放';
+
+  @override
+  String get err_auth_errAppleTokenInvalid => 'Apple 登入驗證失敗，請再試一次';
+
+  @override
+  String get err_auth_errAppleAccountMismatch => '這個 Email 的帳號已連結另一個 Apple 帳號';
+
+  @override
+  String get err_auth_errSignupClosed => '目前不開放以 Email 註冊，請使用 Google 登入';
+
+  @override
+  String get err_auth_errIdentityTaken => '這個登入方式屬於你的另一個帳號';
+
+  @override
+  String get err_auth_errLastSignInMethod => '帳號至少需要保留一種登入方式';
+
+  @override
+  String get err_auth_errMergeSharedCourse => '兩個帳號在同一門課程中，無法合併，請先退出其中一個帳號的課程';
+
+  @override
+  String get err_auth_errMergeBusy => '另一個帳號的課程正在進行點名或作答，請結束後再合併';
+
+  @override
+  String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
+
+  @override
+  String get err_auth_errMergeTokenInvalid => '合併確認已過期，請重新連結一次';
+
+  @override
+  String get ssoSignIn => '使用校園 SSO 登入';
+
+  @override
+  String get ssoStandInHint => '校園 SSO 尚在串接中，目前請以學校提供的帳號密碼登入。';
+
+  @override
   String get sessionEnded => '已在其他裝置登出或工作階段失效，請重新登入';
 
   @override

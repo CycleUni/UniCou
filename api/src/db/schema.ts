@@ -41,7 +41,7 @@ export const users = sqliteTable(
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
-    /** The linked Google account's `sub` (migration 0003, Google sign-in); NULL = not linked. */
+    /** Superseded by user_identities (migration 0008); kept only for rollback, never read or written. */
     googleId: text('google_id'),
     /** Default of attendance "show on students' Home" (migration 0004): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
@@ -259,6 +259,21 @@ export const friendships = sqliteTable(
     acceptedAt: integer('accepted_at'),
   },
   (t) => [primaryKey({ columns: [t.userLo, t.userHi] }), index('ix_friendships_hi').on(t.userHi)],
+);
+
+/** Sign-in methods (migration 0008): at most one identity per provider per account. */
+export const userIdentities = sqliteTable(
+  'user_identities',
+  {
+    provider: text('provider', { enum: ['google', 'apple', 'sso'] }).notNull(),
+    subject: text('subject').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    email: text('email'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
 );
 
 /** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */

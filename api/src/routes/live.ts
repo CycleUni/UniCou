@@ -7,8 +7,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import type { Actor } from '../durable-objects/live/protocol';
-import { SUBPROTOCOL } from '../durable-objects/live/protocol';
+import { headerJson, SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
 import { AppError } from '../lib/errors';
 import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
@@ -83,7 +82,7 @@ export const liveRoutes = new Hono<AppEnv>()
     const profile = await findUserById(c.env, user.id);
     const actor: Actor = { userId: user.id, courseRole: access.role, displayName: profile?.display_name ?? '' };
     const internal = new Request('https://course-live.internal/ws', {
-      headers: { Upgrade: 'websocket', 'X-UniCou-Actor': JSON.stringify(actor), 'X-UniCou-Course': cid },
+      headers: { Upgrade: 'websocket', 'X-UniCou-Actor': headerJson(actor), 'X-UniCou-Course': cid },
     });
     const upgraded = await liveStub(c.env, cid).fetch(internal);
     // Re-wrap: the DO's 101 response has immutable headers, but the global middleware (request id,

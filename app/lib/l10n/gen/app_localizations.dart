@@ -986,6 +986,162 @@ abstract class AppLocalizations {
   /// **'登入'**
   String get loginAction;
 
+  /// No description provided for @signInMethodsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入方式'**
+  String get signInMethodsTitle;
+
+  /// No description provided for @signInMethodsIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一個人只需要一個帳號。連結 Google、Apple 或校園 SSO 後，用其中任何一種都能登入；若該登入方式已屬於你的另一個帳號，可以把那個帳號合併進來。'**
+  String get signInMethodsIntro;
+
+  /// No description provided for @signInNotLinked.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未連結'**
+  String get signInNotLinked;
+
+  /// No description provided for @signInUnlink.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除連結'**
+  String get signInUnlink;
+
+  /// No description provided for @signInUnlinkConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除後就不能再用這個方式登入。帳號至少需要保留一種登入方式。'**
+  String get signInUnlinkConfirm;
+
+  /// No description provided for @signInSso.
+  ///
+  /// In zh, this message translates to:
+  /// **'校園 SSO'**
+  String get signInSso;
+
+  /// No description provided for @signInMergeSso.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併另一個校園帳號'**
+  String get signInMergeSso;
+
+  /// No description provided for @signInMergeSsoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入另一個帳號的 Email 與密碼，證明那是你的帳號。'**
+  String get signInMergeSsoHint;
+
+  /// No description provided for @signInContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'繼續'**
+  String get signInContinue;
+
+  /// No description provided for @signInComingSoon.
+  ///
+  /// In zh, this message translates to:
+  /// **'即將推出'**
+  String get signInComingSoon;
+
+  /// No description provided for @mergeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併帳號'**
+  String get mergeTitle;
+
+  /// No description provided for @mergeMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'要把「{name}」（{email}）合併到目前的帳號嗎？它的 {count} 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。'**
+  String mergeMessage(String name, String email, int count);
+
+  /// No description provided for @mergeConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併'**
+  String get mergeConfirm;
+
+  /// No description provided for @mergeDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已合併，移入 {count} 門課程'**
+  String mergeDone(int count);
+
+  /// No description provided for @err_auth_errAppleNotConfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'Apple 登入尚未開放'**
+  String get err_auth_errAppleNotConfigured;
+
+  /// No description provided for @err_auth_errAppleTokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'Apple 登入驗證失敗，請再試一次'**
+  String get err_auth_errAppleTokenInvalid;
+
+  /// No description provided for @err_auth_errAppleAccountMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個 Email 的帳號已連結另一個 Apple 帳號'**
+  String get err_auth_errAppleAccountMismatch;
+
+  /// No description provided for @err_auth_errSignupClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前不開放以 Email 註冊，請使用 Google 登入'**
+  String get err_auth_errSignupClosed;
+
+  /// No description provided for @err_auth_errIdentityTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個登入方式屬於你的另一個帳號'**
+  String get err_auth_errIdentityTaken;
+
+  /// No description provided for @err_auth_errLastSignInMethod.
+  ///
+  /// In zh, this message translates to:
+  /// **'帳號至少需要保留一種登入方式'**
+  String get err_auth_errLastSignInMethod;
+
+  /// No description provided for @err_auth_errMergeSharedCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號在同一門課程中，無法合併，請先退出其中一個帳號的課程'**
+  String get err_auth_errMergeSharedCourse;
+
+  /// No description provided for @err_auth_errMergeBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'另一個帳號的課程正在進行點名或作答，請結束後再合併'**
+  String get err_auth_errMergeBusy;
+
+  /// No description provided for @err_auth_errMergeProviderConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號各自連結了不同的同類登入方式，請先解除其中一個'**
+  String get err_auth_errMergeProviderConflict;
+
+  /// No description provided for @err_auth_errMergeTokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併確認已過期，請重新連結一次'**
+  String get err_auth_errMergeTokenInvalid;
+
+  /// No description provided for @ssoSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用校園 SSO 登入'**
+  String get ssoSignIn;
+
+  /// No description provided for @ssoStandInHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'校園 SSO 尚在串接中，目前請以學校提供的帳號密碼登入。'**
+  String get ssoStandInHint;
+
   /// No description provided for @sessionEnded.
   ///
   /// In zh, this message translates to:

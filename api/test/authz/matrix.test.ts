@@ -21,7 +21,8 @@ import { accessToken } from '../helpers/fixtures';
 
 const PERSONAS = ['anon', 'user', 'cstudent', 'ta', 'owner', 'otherOwner', 'admin'] as const;
 type Persona = (typeof PERSONAS)[number];
-type Expect = 'allow' | 401 | 403 | 404 | 409;
+/** 400: passes auth, refused by validation (routes whose valid body needs an external token). */
+type Expect = 'allow' | 400 | 401 | 403 | 404 | 409;
 
 interface Fixture {
   ids: Record<
@@ -105,6 +106,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/google', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/password/forgot', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/password/reset', expect: 'pub' },
@@ -130,6 +132,13 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/live/ticket', expect: authed },
   { method: 'GET', path: '/api/v1/me/timetable', expect: authed },
   { method: 'GET', path: '/api/v1/me/friends', expect: authed },
+  // Sign-in methods and merging (SDD §22.15): invalid bodies here; behaviour in test/routes/identities.test.ts.
+  { method: 'GET', path: '/api/v1/me/identities', expect: authed },
+  { method: 'POST', path: '/api/v1/me/identities/google', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
+  { method: 'POST', path: '/api/v1/me/identities/apple', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
+  { method: 'POST', path: '/api/v1/me/identities/sso', expect: { ...all(400), anon: 401 }, body: () => ({ email: 'x' }) },
+  { method: 'DELETE', path: '/api/v1/me/identities/:provider', expect: authed },
+  { method: 'POST', path: '/api/v1/me/merge', expect: { ...all(400), anon: 401 }, body: () => ({ merge_token: 'x' }) },
   { method: 'POST', path: '/api/v1/me/friends/code/reset', expect: authed },
   { method: 'POST', path: '/api/v1/me/friends/requests', expect: { ...all(404), anon: 401 }, body: () => ({ code: 'ZZZZZZZZ' }) },
   { method: 'POST', path: '/api/v1/me/friends/:uid/accept', expect: { ...all(404), anon: 401 } },
@@ -605,6 +614,7 @@ function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
     .replace(':cid', f.ids.cid)
+    .replace(':provider', 'apple')
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)
     .replace(':eid', f.ids.eid)

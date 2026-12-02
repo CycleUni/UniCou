@@ -459,6 +459,89 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginAction => 'Sign in';
 
   @override
+  String get signInMethodsTitle => 'Sign-in methods';
+
+  @override
+  String get signInMethodsIntro =>
+      'One account per person. Link Google, Apple or school SSO and any of them signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
+
+  @override
+  String get signInNotLinked => 'Not linked';
+
+  @override
+  String get signInUnlink => 'Unlink';
+
+  @override
+  String get signInUnlinkConfirm => 'You will no longer sign in this way. An account keeps at least one sign-in method.';
+
+  @override
+  String get signInSso => 'School SSO';
+
+  @override
+  String get signInMergeSso => 'Merge another school account';
+
+  @override
+  String get signInMergeSsoHint => 'Enter the other account\'s e-mail and password to prove it is yours.';
+
+  @override
+  String get signInContinue => 'Continue';
+
+  @override
+  String get signInComingSoon => 'Coming soon';
+
+  @override
+  String get mergeTitle => 'Merge accounts';
+
+  @override
+  String mergeMessage(String name, String email, int count) {
+    return 'Merge “$name” ($email) into this account? Its $count courses, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone.';
+  }
+
+  @override
+  String get mergeConfirm => 'Merge';
+
+  @override
+  String mergeDone(int count) {
+    return 'Merged; $count courses moved';
+  }
+
+  @override
+  String get err_auth_errAppleNotConfigured => 'Sign in with Apple is not available yet';
+
+  @override
+  String get err_auth_errAppleTokenInvalid => 'Apple sign-in could not be verified; try again';
+
+  @override
+  String get err_auth_errAppleAccountMismatch => 'The account with this e-mail is linked to another Apple ID';
+
+  @override
+  String get err_auth_errSignupClosed => 'E-mail sign-up is closed; sign in with Google';
+
+  @override
+  String get err_auth_errIdentityTaken => 'This sign-in method belongs to another account of yours';
+
+  @override
+  String get err_auth_errLastSignInMethod => 'An account keeps at least one sign-in method';
+
+  @override
+  String get err_auth_errMergeSharedCourse => 'Both accounts are in the same course and cannot be merged; leave it on one of them first';
+
+  @override
+  String get err_auth_errMergeBusy => 'A course of the other account has attendance or a question running; merge when it ends';
+
+  @override
+  String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
+
+  @override
+  String get err_auth_errMergeTokenInvalid => 'The merge confirmation expired; link again';
+
+  @override
+  String get ssoSignIn => 'Sign in with school SSO';
+
+  @override
+  String get ssoStandInHint => 'School SSO is on its way; for now, sign in with the account your school gave you.';
+
+  @override
   String get sessionEnded => 'You were signed out on another device or your session ended. Please sign in again.';
 
   @override

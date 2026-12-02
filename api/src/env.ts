@@ -58,6 +58,10 @@ export interface Env {
   MIN_APP_VERSION: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
   GOOGLE_CLIENT_ID?: string;
+  /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */
+  APPLE_CLIENT_IDS?: string;
+  /** '1' = e-mail/password self-registration open (local and test only); production signs up through Google / Apple. */
+  SIGNUP_ENABLED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
 
