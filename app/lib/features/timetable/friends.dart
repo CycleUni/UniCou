@@ -2,126 +2,25 @@ import 'dart:async';
 
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/network/api_client.dart';
-import '../../core/network/providers.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import '../courses/course_models.dart';
-import '../periods/period_models.dart';
+import '../friends/friend_actions.dart';
+import '../friends/friend_pass.dart';
+import '../friends/friend_scanner.dart';
+import '../friends/friends_repository.dart';
+import '../friends/site_base.dart';
 import 'course_colors.dart';
-import 'personal_timetable.dart';
 
-/// Someone on the friends list (or a request either way).
-class Friend {
-  const Friend({required this.userId, required this.displayName});
-
-  factory Friend.fromJson(Map<String, dynamic> j) =>
-      Friend(userId: j['user_id'] as String, displayName: j['display_name'] as String? ?? '');
-
-  final String userId;
-  final String displayName;
-}
-
-/// `GET /me/friends` (SDD §22.13): my code, friends, and pending requests both ways.
-class FriendsState {
-  const FriendsState({required this.code, this.friends = const [], this.incoming = const [], this.outgoing = const []});
-
-  factory FriendsState.fromJson(Map<String, dynamic> j) {
-    List<Friend> list(String k) => [
-      for (final f in (j[k] as List<dynamic>? ?? const [])) Friend.fromJson(Map<String, dynamic>.from(f as Map)),
-    ];
-    return FriendsState(code: j['code'] as String? ?? '', friends: list('friends'), incoming: list('incoming'), outgoing: list('outgoing'));
-  }
-
-  final String code;
-  final List<Friend> friends;
-  final List<Friend> incoming;
-  final List<Friend> outgoing;
-}
-
-/// `GET /me/friends/{uid}/timetable`: a friend's visible courses (with their meetings) and own classes.
-class FriendTimetable {
-  const FriendTimetable({required this.displayName, required this.periods, this.courses = const [], this.entries = const []});
-
-  factory FriendTimetable.fromJson(Map<String, dynamic> j) => FriendTimetable(
-    displayName: j['display_name'] as String? ?? '',
-    periods: PeriodTable.fromJson(j['periods']),
-    courses: [
-      for (final c in (j['courses'] as List<dynamic>? ?? const []))
-        CourseSummary.fromJson({...Map<String, dynamic>.from(c as Map), 'role': 'student'}),
-    ],
-    entries: [for (final e in (j['entries'] as List<dynamic>? ?? const [])) PersonalEntry.fromJson(Map<String, dynamic>.from(e as Map))],
-  );
-
-  final String displayName;
-  final PeriodTable periods;
-  final List<CourseSummary> courses;
-  final List<PersonalEntry> entries;
-}
-
-class FriendsRepository {
-  FriendsRepository(this._api);
-  final ApiClient _api;
-
-  Future<FriendsState> list() => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/me/friends');
-    return FriendsState.fromJson(res.data ?? const {});
-  });
-
-  /// Sends a request; `accepted` when they had already asked me.
-  Future<({bool accepted, Friend user})> request(String code) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/me/friends/requests', data: {'code': code.trim()});
-    final d = res.data ?? const {};
-    return (accepted: d['status'] == 'accepted', user: Friend.fromJson(Map<String, dynamic>.from(d['user'] as Map)));
-  });
-
-  Future<void> accept(String userId) => apiCall(() => _api.dio.post<void>('/me/friends/$userId/accept', data: const <String, Object?>{}));
-
-  /// Unfriend, decline or cancel.
-  Future<void> remove(String userId) => apiCall(() => _api.dio.delete<void>('/me/friends/$userId'));
-
-  Future<String> resetCode() => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/me/friends/code/reset', data: const <String, Object?>{});
-    return res.data!['code'] as String;
-  });
-
-  Future<FriendTimetable> timetable(String userId) => apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>('/me/friends/$userId/timetable');
-    return FriendTimetable.fromJson(res.data ?? const {});
-  });
-}
-
-final friendsRepositoryProvider = Provider((ref) => FriendsRepository(ref.watch(apiClientProvider)));
-
-final friendsProvider = FutureProvider<FriendsState>((ref) {
-  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-  return ref.watch(friendsRepositoryProvider).list();
-}, retry: noRetry);
-
-/// How long a friend's week stays cached after leaving it, so switching between friends doesn't refetch.
-/// Pull to refresh still reloads it.
-const friendTimetableCacheFor = Duration(minutes: 5);
-
-final friendTimetableProvider = FutureProvider.autoDispose.family<FriendTimetable, String>((ref, userId) async {
-  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-  final link = ref.keepAlive();
-  final timer = Timer(friendTimetableCacheFor, link.close);
-  ref.onDispose(timer.cancel);
-  try {
-    return await ref.watch(friendsRepositoryProvider).timetable(userId);
-  } on Object {
-    // A failure isn't kept: the next visit tries again.
-    link.close();
-    rethrow;
-  }
-}, retry: noRetry);
+export '../friends/friends_repository.dart';
 
 /// Round initial for a person; the colour is stable per user (the course palette).
 class PersonAvatar extends StatelessWidget {
@@ -156,7 +55,7 @@ class PersonAvatar extends StatelessWidget {
   }
 }
 
-/// The row above the timetable: me, each friend, and "+" (friends sheet, with a dot for new requests).
+/// The row above the timetable: me, each friend, and "+" (friends sheet, with a badge for new requests).
 /// Picking a friend shows their week; picking me returns to mine.
 class FriendsBar extends ConsumerWidget {
   const FriendsBar({super.key, required this.selected, required this.onSelect});
@@ -169,7 +68,7 @@ class FriendsBar extends ConsumerWidget {
     final me = ref.watch(authStateProvider);
     final state = ref.watch(friendsProvider).value;
     final friends = state?.friends ?? const <Friend>[];
-    final incoming = state?.incoming.length ?? 0;
+    final incoming = state?.incomingCount ?? 0;
     // A friend who was removed elsewhere: fall back to my own week.
     if (selected != null && state != null && !friends.any((f) => f.userId == selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => onSelect(null));
@@ -267,6 +166,8 @@ class FriendViewingBanner extends ConsumerWidget {
 
 Future<void> showFriendsSheet(BuildContext context) => showUSheet<void>(context: context, builder: (_) => const _FriendsSheet());
 
+/// The friends sheet (SDD §22.13): my link and friend pass, scan or add by `@username`, requests both ways, and
+/// the friends list.
 class _FriendsSheet extends ConsumerStatefulWidget {
   const _FriendsSheet();
 
@@ -275,13 +176,13 @@ class _FriendsSheet extends ConsumerStatefulWidget {
 }
 
 class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
-  final _code = TextEditingController();
+  final _username = TextEditingController();
   bool _busy = false;
   Object? _error;
 
   @override
   void dispose() {
-    _code.dispose();
+    _username.dispose();
     super.dispose();
   }
 
@@ -302,22 +203,49 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
     }
   }
 
+  bool get _usernameReady => isValidUsername(normaliseUsername(_username.text));
+
   Future<void> _send() => _run(() async {
     final l10n = AppLocalizations.of(context);
     final toast = UToaster.of(context);
-    final r = await _repo.request(_code.text);
-    _code.clear();
+    final r = await _repo.request(username: _username.text);
+    _username.clear();
     if (!mounted) return;
     toast.show(r.accepted ? l10n.friendsNowFriends(r.user.displayName) : l10n.friendsRequestSent(r.user.displayName));
   });
+
+  Future<void> _scan() async {
+    final raw = await ref.read(friendScannerProvider)(context);
+    if (raw == null || !mounted) return;
+    final router = GoRouter.of(context);
+    final navigator = Navigator.of(context);
+    final scan = parseFriendScan(raw);
+    if (scan is ScannedProfile) {
+      navigator.pop();
+      unawaited(router.push<void>(Routes.profile(scan.username)));
+      return;
+    }
+    await handleFriendScan(context, ref, scan);
+  }
+
+  void _openSettings(String path) {
+    final router = GoRouter.of(context);
+    Navigator.of(context).pop();
+    router.go('${Routes.me}/$path');
+  }
 
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
+    final c = context.appColors;
+    final me = ref.watch(authStateProvider);
+    final username = me is SignedIn ? me.username : null;
     final state = ref.watch(friendsProvider);
     final s = state.value;
-    final codeError = ErrorCodeMapper.fieldError(l10n, _error, 'code');
+    final link = username == null ? null : profileLink(ref.watch(siteBaseProvider), username).toString();
+    final usernameError = ErrorCodeMapper.fieldError(l10n, _error, 'username');
+    Widget subtitleOf(Friend f) => Text(f.username == null ? '' : '@${f.username}');
     return SingleChildScrollView(
       key: const ValueKey('friends-sheet'),
       padding: EdgeInsets.fromLTRB(20, 0, 20, 24 + MediaQuery.viewInsetsOf(context).bottom),
@@ -328,57 +256,83 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
           const SizedBox(height: 4),
           Text(l10n.friendsIntro, style: theme.textTheme.bodySmall),
           const SizedBox(height: 16),
-          // My code.
-          Text(l10n.friendsMyCode, style: theme.textTheme.titleSmall),
-          Row(
-            children: [
-              Expanded(
-                child: SelectableText(
-                  s?.code ?? '········',
-                  key: const ValueKey('friends-my-code'),
-                  style: theme.textTheme.headlineMedium?.copyWith(letterSpacing: 6, color: theme.colorScheme.primary),
+          // My link and pass; both need a username.
+          Text(l10n.friendsMyLink, style: theme.textTheme.titleSmall),
+          const SizedBox(height: 4),
+          if (link == null)
+            URow(
+              key: const ValueKey('friends-need-username'),
+              padding: EdgeInsets.zero,
+              leading: Icon(AppIcons.atSign, color: c.muted),
+              title: Text(l10n.friendsNeedUsername),
+              trailing: UButton.secondary(
+                key: const ValueKey('friends-set-username'),
+                onPressed: () => _openSettings('profile'),
+                label: Text(l10n.friendsSetUsername),
+              ),
+            )
+          else
+            Row(
+              children: [
+                Expanded(
+                  child: SelectableText(
+                    link,
+                    key: const ValueKey('friends-my-link'),
+                    maxLines: 1,
+                    style: theme.textTheme.bodyMedium?.copyWith(color: theme.colorScheme.primary),
+                  ),
                 ),
-              ),
-              UIconButton(
-                tooltip: l10n.copy,
-                icon: AppIcons.copy,
-                onPressed: s == null
-                    ? null
-                    : () {
-                        Clipboard.setData(ClipboardData(text: s.code));
-                        showToast(context, l10n.copied);
-                      },
-              ),
-              UIconButton(
-                key: const ValueKey('friends-reset-code'),
-                tooltip: l10n.friendsResetCode,
-                icon: AppIcons.refreshCw,
-                onPressed: _busy || s == null
-                    ? null
-                    : () async {
-                        if (!await confirm(context, title: l10n.friendsResetCode, message: l10n.friendsResetCodeConfirm)) return;
-                        await _run(_repo.resetCode);
-                      },
-              ),
+                UIconButton(
+                  key: const ValueKey('friends-copy-link'),
+                  tooltip: l10n.friendsCopyLink,
+                  icon: AppIcons.copy,
+                  onPressed: () {
+                    Clipboard.setData(ClipboardData(text: link));
+                    showToast(context, l10n.copied);
+                  },
+                ),
+              ],
+            ),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 8,
+            runSpacing: 8,
+            children: [
+              if (link != null)
+                UButton.secondary(
+                  key: const ValueKey('friends-show-pass'),
+                  onPressed: () => showFriendPass(context),
+                  icon: AppIcons.qrCode,
+                  label: Text(l10n.friendsShowPass),
+                ),
+              if (ref.watch(scanAvailableProvider))
+                UButton.secondary(
+                  key: const ValueKey('friends-scan'),
+                  onPressed: _busy ? null : _scan,
+                  icon: AppIcons.scanQrCode,
+                  label: Text(l10n.friendsScan),
+                ),
             ],
           ),
           const SizedBox(height: 12),
-          // Add by code.
+          // Add by @username.
           Row(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Expanded(
                 child: UTextField(
-                  key: const ValueKey('friends-code-input'),
-                  controller: _code,
+                  key: const ValueKey('friends-username-input'),
+                  controller: _username,
                   enabled: !_busy,
-                  textCapitalization: TextCapitalization.characters,
-                  maxLength: 8,
-                  label: l10n.friendsEnterCode,
-                  error: codeError,
+                  autocorrect: false,
+                  enableSuggestions: false,
+                  maxLength: usernameMax + 1,
+                  prefixText: '@',
+                  label: l10n.friendsAddByUsername,
+                  error: usernameError,
                   showCounter: false,
                   onChanged: (_) => setState(() {}),
-                  onSubmitted: (_) => _code.text.trim().length == 8 ? _send() : null,
+                  onSubmitted: (_) => _usernameReady ? _send() : null,
                 ),
               ),
               const SizedBox(width: 8),
@@ -386,26 +340,46 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                 padding: const EdgeInsets.only(top: 8),
                 child: UButton(
                   key: const ValueKey('friends-send'),
-                  onPressed: _busy || _code.text.trim().length != 8 ? null : _send,
+                  onPressed: _busy || !_usernameReady ? null : _send,
                   label: Text(l10n.friendsAdd),
                 ),
               ),
             ],
           ),
-          if (codeError == null) ErrorBanner(error: _error),
+          if (usernameError == null) ErrorBanner(error: _error),
+          // Requests both ways.
+          const SizedBox(height: 16),
+          Row(
+            key: const ValueKey('friends-requests'),
+            children: [
+              Text(l10n.friendsRequests, style: theme.textTheme.titleSmall),
+              const SizedBox(width: 8),
+              if ((s?.incomingCount ?? 0) > 0) UBadge(count: s!.incomingCount, child: const SizedBox(width: 8, height: 16)),
+            ],
+          ),
+          if (s != null && s.incoming.isEmpty && s.outgoing.isEmpty)
+            Padding(
+              padding: const EdgeInsets.symmetric(vertical: 8),
+              child: Text(l10n.friendsNoRequests, style: theme.textTheme.bodySmall),
+            ),
           if (s != null && s.incoming.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(l10n.friendsIncoming, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text(l10n.friendsIncoming, style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
             for (final f in s.incoming)
               URow(
                 key: ValueKey('friend-incoming-${f.userId}'),
                 padding: EdgeInsets.zero,
                 leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
                 title: Text(f.displayName),
+                subtitle: f.username == null ? null : subtitleOf(f),
                 trailing: Wrap(
                   spacing: 4,
                   children: [
-                    UButton.quiet(onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)), label: Text(l10n.friendsDecline)),
+                    UButton.quiet(
+                      key: ValueKey('friend-decline-${f.userId}'),
+                      onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
+                      label: Text(l10n.friendsDecline),
+                    ),
                     UButton(
                       key: ValueKey('friend-accept-${f.userId}'),
                       onPressed: _busy ? null : () => _run(() => _repo.accept(f.userId)),
@@ -416,15 +390,20 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               ),
           ],
           if (s != null && s.outgoing.isNotEmpty) ...[
-            const SizedBox(height: 16),
-            Text(l10n.friendsOutgoing, style: theme.textTheme.titleSmall),
+            const SizedBox(height: 4),
+            Text(l10n.friendsOutgoing, style: theme.textTheme.labelMedium?.copyWith(color: c.muted)),
             for (final f in s.outgoing)
               URow(
+                key: ValueKey('friend-outgoing-${f.userId}'),
                 padding: EdgeInsets.zero,
                 leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
                 title: Text(f.displayName),
-                subtitle: Text(l10n.friendsWaiting),
-                trailing: UButton.quiet(onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)), label: Text(l10n.cancel)),
+                subtitle: Text([if (f.username != null) '@${f.username}', l10n.friendsWaiting].join(' · ')),
+                trailing: UButton.quiet(
+                  key: ValueKey('friend-cancel-${f.userId}'),
+                  onPressed: _busy ? null : () => _run(() => _repo.remove(f.userId)),
+                  label: Text(l10n.cancel),
+                ),
               ),
           ],
           const SizedBox(height: 16),
@@ -441,7 +420,9 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               padding: EdgeInsets.zero,
               leading: PersonAvatar(id: f.userId, name: f.displayName, radius: 18),
               title: Text(f.displayName),
+              subtitle: f.username == null ? null : subtitleOf(f),
               trailing: UIconButton(
+                key: ValueKey('friend-remove-${f.userId}'),
                 tooltip: l10n.friendsRemove,
                 icon: AppIcons.userMinus,
                 onPressed: _busy

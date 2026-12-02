@@ -15,7 +15,6 @@ void main() {
       ...courseRoutes(),
       'GET /me/timetable': (o) async => json({'periods': periodTable(), 'entries': <Object>[]}),
       'GET /me/friends': (o) async => json({
-        'code': 'ABCD2345',
         'friends': [
           {'user_id': friendId, 'display_name': '林同學', 'since': 0},
         ],
@@ -71,57 +70,5 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('資料庫管理系統'), findsOneWidget);
     expect(fetched, 1);
-  });
-
-  testWidgets('friends sheet: shows my code, sends a request by code, accepts an incoming one', (tester) async {
-    Map<String, dynamic>? sent;
-    var accepted = false;
-    final api = await signedInApi({
-      ...courseRoutes(),
-      'GET /me/timetable': (o) async => json({'periods': periodTable(), 'entries': <Object>[]}),
-      'GET /me/friends': (o) async => json({
-        'code': 'ABCD2345',
-        'friends': <Object>[],
-        'incoming': accepted
-            ? <Object>[]
-            : [
-                {'user_id': friendId, 'display_name': '陳同學', 'since': 0},
-              ],
-        'outgoing': <Object>[],
-      }),
-      'POST /me/friends/requests': (o) async {
-        sent = bodyOf(o);
-        return json({
-          'status': 'pending',
-          'user': {'user_id': 'u2', 'display_name': '王同學'},
-        });
-      },
-      'POST /me/friends/$friendId/accept': (o) async {
-        accepted = true;
-        return const FakeResponse(204);
-      },
-    });
-    await bootApp(
-      tester,
-      api,
-      location: '/timetable',
-      size: const Size(1280, 900),
-      extra: [clockProvider.overrideWithValue(() => mondayMorning)],
-    );
-    await tester.tap(find.byKey(const ValueKey('friends-open')));
-    await tester.pumpAndSettle();
-    expect(find.text('ABCD2345'), findsOneWidget);
-
-    await tester.enterText(find.byKey(const ValueKey('friends-code-input')), 'wxyz6789');
-    await tester.pump();
-    await tester.tap(find.byKey(const ValueKey('friends-send')));
-    await tester.pumpAndSettle();
-    expect(sent, {'code': 'wxyz6789'});
-    expect(find.text('已送出好友邀請給 王同學'), findsOneWidget);
-
-    await tester.tap(find.byKey(const ValueKey('friend-accept-$friendId')));
-    await tester.pumpAndSettle();
-    expect(accepted, isTrue);
-    expect(find.byKey(const ValueKey('friend-incoming-$friendId')), findsNothing);
   });
 }

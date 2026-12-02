@@ -28,6 +28,7 @@ import '../../features/courses/course_shell.dart';
 import '../../features/courses/join_course_page.dart';
 import '../../features/exam/exam_stats_page.dart';
 import '../../features/exports/exports_page.dart';
+import '../../features/friends/profile_page.dart';
 import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/live/live_tab.dart';
@@ -65,6 +66,15 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
+      // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
+      GoRoute(
+        path: '/@:username',
+        builder: (_, state) => ProfilePage(
+          key: ValueKey('profile-${state.pathParameters['username']}'),
+          username: state.pathParameters['username']!,
+          pass: state.uri.queryParameters['pass'],
+        ),
+      ),
       // Top level (SDD §16.5): 首頁 / 課程 / 課表 / 帳號, each branch keeping its own state.
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),

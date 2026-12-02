@@ -16,6 +16,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/fill_scrollable.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel, weekdayOrder;
 import '../courses/course_models.dart';
@@ -206,7 +207,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 }
 
 /// A friend's week (`GET /me/friends/{uid}/timetable`): their visible courses and own classes, read-only, laid
-/// out against their own period table.
+/// out against their own period table. A friend whose timetable is private shows a note instead (also when the
+/// server refuses with `friends.errTimetableHidden`).
 class _FriendWeek extends ConsumerWidget {
   const _FriendWeek({
     super.key,
@@ -227,7 +229,13 @@ class _FriendWeek extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
+    final hiddenView = FillScrollable(
+      child: EmptyView(key: const ValueKey('friend-timetable-hidden'), icon: AppIcons.eyeOff, message: l10n.friendsTimetableHidden),
+    );
+    final friend = ref.watch(friendsProvider).value?.friends.where((f) => f.userId == userId).firstOrNull;
+    if (friend != null && !friend.timetableVisible) return hiddenView;
     final tt = ref.watch(friendTimetableProvider(userId));
+    if (isTimetableHidden(tt.error) && !tt.isLoading) return hiddenView;
     return URefresh(
       onRefresh: () => ref.refresh(friendTimetableProvider(userId).future),
       child: AsyncView<FriendTimetable>(
@@ -235,19 +243,32 @@ class _FriendWeek extends ConsumerWidget {
         loading: const SkeletonList(),
         onRetry: () => ref.invalidate(friendTimetableProvider(userId)),
         describeError: ErrorCodeMapper.describe,
-        isEmpty: (t) => t.courses.every((c) => c.meetings.isEmpty) && t.entries.isEmpty,
+        isEmpty: (t) => t.isEmpty,
         empty: EmptyView(key: const ValueKey('friend-timetable-empty'), icon: AppIcons.calendarDays, message: l10n.friendsTimetableEmpty),
         data: (t) {
-          final entries = [
-            for (final e in timetableEntries(t.courses, t.entries))
-              TimetableEntry(e.course, e.meeting, personal: e.personal, readOnly: true),
-          ];
-          if (!dayView) return _WeekGrid(entries: entries, periods: t.periods, now: now, compact: compact);
-          return _DayList(entries: entries, day: day ?? backendWeekday(now), now: now, onDay: onDay);
+          if (!dayView) return ReadOnlyWeek(timetable: t, now: now, compact: compact);
+          return _DayList(entries: readOnlyEntries(t), day: day ?? backendWeekday(now), now: now, onDay: onDay);
         },
       ),
     );
   }
+}
+
+/// Someone else's classes as timetable entries that open nothing.
+List<TimetableEntry> readOnlyEntries(FriendTimetable t) => [
+  for (final e in timetableEntries(t.courses, t.entries)) TimetableEntry(e.course, e.meeting, personal: e.personal, readOnly: true),
+];
+
+/// A week someone shares (a friend's, a public profile's): read-only, against their own period table.
+class ReadOnlyWeek extends StatelessWidget {
+  const ReadOnlyWeek({super.key, required this.timetable, required this.now, this.compact = false});
+  final FriendTimetable timetable;
+  final DateTime now;
+  final bool compact;
+
+  @override
+  Widget build(BuildContext context) =>
+      _WeekGrid(entries: readOnlyEntries(timetable), periods: timetable.periods, now: now, compact: compact);
 }
 
 /// Minutes since midnight a meeting occupies, in the viewer's [periods]: from the start of its first period to the

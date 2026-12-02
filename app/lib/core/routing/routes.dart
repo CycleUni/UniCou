@@ -17,6 +17,13 @@ class Routes {
   static String courseTab(String cid, String tab) => '/courses/$cid/$tab';
   static const me = '/me';
 
+  /// Public profile behind a share link, `<site>/@username` (SDD §22.13); [pass] is a friend pass from a QR.
+  static String profile(String username, {String? pass}) =>
+      Uri(path: '/@$username', queryParameters: pass == null ? null : {'pass': pass}).toString();
+
+  /// Pages anyone may open, signed in or out, and stay on after signing in (profile links).
+  static bool isOpen(String path) => path.startsWith('/@') && path.length > 2;
+
   /// Reachable without a session.
   static const public = {login};
 

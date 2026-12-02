@@ -3650,31 +3650,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get friendsMe => '我';
 
   @override
-  String get friendsIntro => '將好友碼提供給對方，或輸入對方的好友碼。成為好友後，雙方可查看彼此的課表。';
+  String get friendsIntro => '分享個人連結或出示好友條碼，對方送出請求並經你接受後即成為好友。好友可依彼此的隱私設定查看課表。';
 
   @override
-  String get friendsMyCode => '我的好友碼';
+  String get friendsAdd => '加入好友';
 
   @override
-  String get friendsResetCode => '重設好友碼';
+  String get friendsIncoming => '收到的';
 
   @override
-  String get friendsResetCodeConfirm => '舊的好友碼會立即失效，已經是好友的人不受影響。';
+  String get friendsOutgoing => '已送出的';
 
   @override
-  String get friendsEnterCode => '輸入朋友的好友碼';
-
-  @override
-  String get friendsAdd => '加好友';
-
-  @override
-  String get friendsIncoming => '好友邀請';
-
-  @override
-  String get friendsOutgoing => '等待對方接受';
-
-  @override
-  String get friendsWaiting => '已送出邀請';
+  String get friendsWaiting => '等待對方接受';
 
   @override
   String get friendsAccept => '接受';
@@ -3698,7 +3686,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String friendsRequestSent(String name) {
-    return '已送出好友邀請給 $name';
+    return '已送出好友請求給 $name';
   }
 
   @override
@@ -3710,10 +3698,168 @@ class AppLocalizationsZh extends AppLocalizations {
   String get friendsTimetableEmpty => '此好友的課表目前沒有課程';
 
   @override
-  String get err_friends_errCodeInvalid => '找不到這個好友碼';
+  String get friendsMyLink => '我的個人連結';
 
   @override
-  String get err_friends_errSelf => '這是你自己的好友碼';
+  String get friendsCopyLink => '複製連結';
+
+  @override
+  String get friendsMyPass => '我的好友條碼';
+
+  @override
+  String get friendsShowPass => '好友條碼';
+
+  @override
+  String get friendsScan => '掃描好友條碼';
+
+  @override
+  String get friendsScanHint => '將好友條碼對準方框';
+
+  @override
+  String get friendsScanNoCamera => '無法使用相機，請在系統設定中允許 UniCou 使用相機';
+
+  @override
+  String get friendsScanInvalid => '這不是 UniCou 的好友條碼或個人連結';
+
+  @override
+  String get friendsNeedUsername => '設定使用者名稱後即可分享個人連結';
+
+  @override
+  String get friendsSetUsername => '設定使用者名稱';
+
+  @override
+  String get friendsAddByUsername => '輸入對方的使用者名稱';
+
+  @override
+  String get friendsRequests => '好友請求';
+
+  @override
+  String get friendsNoRequests => '目前沒有好友請求';
+
+  @override
+  String get friendsTimetableHidden => '此好友的課表未公開';
+
+  @override
+  String friendsPassCountdown(int s) {
+    return '$s 秒後更新';
+  }
+
+  @override
+  String get friendsPassPaused => '好友條碼已暫停更新';
+
+  @override
+  String get friendsPassRegenerate => '重新產生';
+
+  @override
+  String get friendsPassHelp => '請對方以 UniCou 掃描，或以手機相機開啟';
+
+  @override
+  String get profileNotFound => '找不到此使用者';
+
+  @override
+  String get profileTimetableHidden => '此使用者的課表未公開';
+
+  @override
+  String get profileTimetableEmpty => '此使用者的課表目前沒有課程';
+
+  @override
+  String get profileOnlyInPerson => '此使用者僅接受當面掃碼加入';
+
+  @override
+  String get profileRequestSent => '已送出請求';
+
+  @override
+  String get profileFriends => '好友';
+
+  @override
+  String get profileLoginToAdd => '登入後加入好友';
+
+  @override
+  String get profileThisIsYou => '這是你的個人頁面';
+
+  @override
+  String get profileEditSettings => '編輯設定';
+
+  @override
+  String get privacyTitle => '隱私';
+
+  @override
+  String get privacyTimetable => '課表公開範圍';
+
+  @override
+  String get visibilityPrivate => '僅自己';
+
+  @override
+  String get visibilityFriends => '好友';
+
+  @override
+  String get visibilityPublic => '公開';
+
+  @override
+  String get visibilityHelpPrivate => '只有你看得到自己的課表';
+
+  @override
+  String get visibilityHelpFriends => '已接受的好友可以查看';
+
+  @override
+  String get visibilityHelpPublic => '任何取得連結的人都能查看，包括未登入的訪客';
+
+  @override
+  String get privacyRequestsOpen => '開放加入好友';
+
+  @override
+  String get privacyRequestsOpenOn => '任何取得你連結的人都可以送出好友請求';
+
+  @override
+  String get privacyRequestsOpenOff => '只能當面掃描你的好友條碼加入';
+
+  @override
+  String get usernameTitle => '使用者名稱';
+
+  @override
+  String get usernameHelper => '3–20 個字元，可使用英文小寫、數字、底線與句點';
+
+  @override
+  String get usernameSaved => '已更新使用者名稱';
+
+  @override
+  String get usernameLink => '個人連結';
+
+  @override
+  String get err_friends_errUserNotFound => '找不到此使用者';
+
+  @override
+  String get err_friends_errRequestsClosed => '此使用者僅接受當面掃碼加入';
+
+  @override
+  String get err_friends_errPassInvalid => '好友條碼無效';
+
+  @override
+  String get err_friends_errPassExpired => '好友條碼已過期，請對方重新出示';
+
+  @override
+  String get err_friends_errTimetableHidden => '此好友的課表未公開';
+
+  @override
+  String get err_users_errUsernameTaken => '此使用者名稱已有人使用';
+
+  @override
+  String get err_users_errUsernameReserved => '此使用者名稱無法使用';
+
+  @override
+  String get v_users_validation_usernameFormat => '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用';
+
+  @override
+  String get v_users_validation_timetableVisibility => '請選擇課表公開範圍';
+
+  @override
+  String get v_friends_validation_passFormat => '好友條碼格式不符';
+
+  @override
+  String get v_friends_validation_usernameOrPass => '請輸入使用者名稱或掃描好友條碼';
+
+  @override
+  String get err_friends_errSelf => '無法將自己加為好友';
 
   @override
   String get err_friends_errAlreadyFriends => '你們已是好友';
@@ -3723,9 +3869,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_friends_errNotFriends => '你們尚未成為好友，無法查看課表';
-
-  @override
-  String get v_friends_validation_codeFormat => '好友碼為 8 碼英數字';
 
   @override
   String get ttPersonalAdd => '自行新增課程';

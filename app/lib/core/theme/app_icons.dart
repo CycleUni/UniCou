@@ -127,6 +127,12 @@ abstract final class AppIcons {
   static const IconData wifiOff = LucideIcons.wifiOff;
   static const IconData x = LucideIcons.x;
   static const IconData zap = LucideIcons.zap;
+  static const IconData atSign = LucideIcons.atSign;
+  static const IconData circlePause = LucideIcons.circlePause;
+  static const IconData link = LucideIcons.link;
+  static const IconData qrCode = LucideIcons.qrCode;
+  static const IconData scanQrCode = LucideIcons.scanQrCode;
+  static const IconData shieldCheck = LucideIcons.shieldCheck;
 
   // Brand marks for the sign-in buttons (Lucide has no brand logos).
   static const IconData google = Icons.g_mobiledata;

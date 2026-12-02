@@ -6827,55 +6827,31 @@ abstract class AppLocalizations {
   /// No description provided for @friendsIntro.
   ///
   /// In zh, this message translates to:
-  /// **'將好友碼提供給對方，或輸入對方的好友碼。成為好友後，雙方可查看彼此的課表。'**
+  /// **'分享個人連結或出示好友條碼，對方送出請求並經你接受後即成為好友。好友可依彼此的隱私設定查看課表。'**
   String get friendsIntro;
-
-  /// No description provided for @friendsMyCode.
-  ///
-  /// In zh, this message translates to:
-  /// **'我的好友碼'**
-  String get friendsMyCode;
-
-  /// No description provided for @friendsResetCode.
-  ///
-  /// In zh, this message translates to:
-  /// **'重設好友碼'**
-  String get friendsResetCode;
-
-  /// No description provided for @friendsResetCodeConfirm.
-  ///
-  /// In zh, this message translates to:
-  /// **'舊的好友碼會立即失效，已經是好友的人不受影響。'**
-  String get friendsResetCodeConfirm;
-
-  /// No description provided for @friendsEnterCode.
-  ///
-  /// In zh, this message translates to:
-  /// **'輸入朋友的好友碼'**
-  String get friendsEnterCode;
 
   /// No description provided for @friendsAdd.
   ///
   /// In zh, this message translates to:
-  /// **'加好友'**
+  /// **'加入好友'**
   String get friendsAdd;
 
   /// No description provided for @friendsIncoming.
   ///
   /// In zh, this message translates to:
-  /// **'好友邀請'**
+  /// **'收到的'**
   String get friendsIncoming;
 
   /// No description provided for @friendsOutgoing.
   ///
   /// In zh, this message translates to:
-  /// **'等待對方接受'**
+  /// **'已送出的'**
   String get friendsOutgoing;
 
   /// No description provided for @friendsWaiting.
   ///
   /// In zh, this message translates to:
-  /// **'已送出邀請'**
+  /// **'等待對方接受'**
   String get friendsWaiting;
 
   /// No description provided for @friendsAccept.
@@ -6917,7 +6893,7 @@ abstract class AppLocalizations {
   /// No description provided for @friendsRequestSent.
   ///
   /// In zh, this message translates to:
-  /// **'已送出好友邀請給 {name}'**
+  /// **'已送出好友請求給 {name}'**
   String friendsRequestSent(String name);
 
   /// No description provided for @friendsNowFriends.
@@ -6932,16 +6908,328 @@ abstract class AppLocalizations {
   /// **'此好友的課表目前沒有課程'**
   String get friendsTimetableEmpty;
 
-  /// No description provided for @err_friends_errCodeInvalid.
+  /// No description provided for @friendsMyLink.
   ///
   /// In zh, this message translates to:
-  /// **'找不到這個好友碼'**
-  String get err_friends_errCodeInvalid;
+  /// **'我的個人連結'**
+  String get friendsMyLink;
+
+  /// No description provided for @friendsCopyLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製連結'**
+  String get friendsCopyLink;
+
+  /// No description provided for @friendsMyPass.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的好友條碼'**
+  String get friendsMyPass;
+
+  /// No description provided for @friendsShowPass.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼'**
+  String get friendsShowPass;
+
+  /// No description provided for @friendsScan.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描好友條碼'**
+  String get friendsScan;
+
+  /// No description provided for @friendsScanHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'將好友條碼對準方框'**
+  String get friendsScanHint;
+
+  /// No description provided for @friendsScanNoCamera.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法使用相機，請在系統設定中允許 UniCou 使用相機'**
+  String get friendsScanNoCamera;
+
+  /// No description provided for @friendsScanInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是 UniCou 的好友條碼或個人連結'**
+  String get friendsScanInvalid;
+
+  /// No description provided for @friendsNeedUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定使用者名稱後即可分享個人連結'**
+  String get friendsNeedUsername;
+
+  /// No description provided for @friendsSetUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定使用者名稱'**
+  String get friendsSetUsername;
+
+  /// No description provided for @friendsAddByUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入對方的使用者名稱'**
+  String get friendsAddByUsername;
+
+  /// No description provided for @friendsRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友請求'**
+  String get friendsRequests;
+
+  /// No description provided for @friendsNoRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有好友請求'**
+  String get friendsNoRequests;
+
+  /// No description provided for @friendsTimetableHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'此好友的課表未公開'**
+  String get friendsTimetableHidden;
+
+  /// No description provided for @friendsPassCountdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'{s} 秒後更新'**
+  String friendsPassCountdown(int s);
+
+  /// No description provided for @friendsPassPaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼已暫停更新'**
+  String get friendsPassPaused;
+
+  /// No description provided for @friendsPassRegenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新產生'**
+  String get friendsPassRegenerate;
+
+  /// No description provided for @friendsPassHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'請對方以 UniCou 掃描，或以手機相機開啟'**
+  String get friendsPassHelp;
+
+  /// No description provided for @profileNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到此使用者'**
+  String get profileNotFound;
+
+  /// No description provided for @profileTimetableHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者的課表未公開'**
+  String get profileTimetableHidden;
+
+  /// No description provided for @profileTimetableEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者的課表目前沒有課程'**
+  String get profileTimetableEmpty;
+
+  /// No description provided for @profileOnlyInPerson.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者僅接受當面掃碼加入'**
+  String get profileOnlyInPerson;
+
+  /// No description provided for @profileRequestSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出請求'**
+  String get profileRequestSent;
+
+  /// No description provided for @profileFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get profileFriends;
+
+  /// No description provided for @profileLoginToAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入後加入好友'**
+  String get profileLoginToAdd;
+
+  /// No description provided for @profileThisIsYou.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是你的個人頁面'**
+  String get profileThisIsYou;
+
+  /// No description provided for @profileEditSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯設定'**
+  String get profileEditSettings;
+
+  /// No description provided for @privacyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱私'**
+  String get privacyTitle;
+
+  /// No description provided for @privacyTimetable.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表公開範圍'**
+  String get privacyTimetable;
+
+  /// No description provided for @visibilityPrivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅自己'**
+  String get visibilityPrivate;
+
+  /// No description provided for @visibilityFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get visibilityFriends;
+
+  /// No description provided for @visibilityPublic.
+  ///
+  /// In zh, this message translates to:
+  /// **'公開'**
+  String get visibilityPublic;
+
+  /// No description provided for @visibilityHelpPrivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有你看得到自己的課表'**
+  String get visibilityHelpPrivate;
+
+  /// No description provided for @visibilityHelpFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'已接受的好友可以查看'**
+  String get visibilityHelpFriends;
+
+  /// No description provided for @visibilityHelpPublic.
+  ///
+  /// In zh, this message translates to:
+  /// **'任何取得連結的人都能查看，包括未登入的訪客'**
+  String get visibilityHelpPublic;
+
+  /// No description provided for @privacyRequestsOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放加入好友'**
+  String get privacyRequestsOpen;
+
+  /// No description provided for @privacyRequestsOpenOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'任何取得你連結的人都可以送出好友請求'**
+  String get privacyRequestsOpenOn;
+
+  /// No description provided for @privacyRequestsOpenOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能當面掃描你的好友條碼加入'**
+  String get privacyRequestsOpenOff;
+
+  /// No description provided for @usernameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者名稱'**
+  String get usernameTitle;
+
+  /// No description provided for @usernameHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'3–20 個字元，可使用英文小寫、數字、底線與句點'**
+  String get usernameHelper;
+
+  /// No description provided for @usernameSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新使用者名稱'**
+  String get usernameSaved;
+
+  /// No description provided for @usernameLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人連結'**
+  String get usernameLink;
+
+  /// No description provided for @err_friends_errUserNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到此使用者'**
+  String get err_friends_errUserNotFound;
+
+  /// No description provided for @err_friends_errRequestsClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者僅接受當面掃碼加入'**
+  String get err_friends_errRequestsClosed;
+
+  /// No description provided for @err_friends_errPassInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼無效'**
+  String get err_friends_errPassInvalid;
+
+  /// No description provided for @err_friends_errPassExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼已過期，請對方重新出示'**
+  String get err_friends_errPassExpired;
+
+  /// No description provided for @err_friends_errTimetableHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'此好友的課表未公開'**
+  String get err_friends_errTimetableHidden;
+
+  /// No description provided for @err_users_errUsernameTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者名稱已有人使用'**
+  String get err_users_errUsernameTaken;
+
+  /// No description provided for @err_users_errUsernameReserved.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者名稱無法使用'**
+  String get err_users_errUsernameReserved;
+
+  /// No description provided for @v_users_validation_usernameFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用'**
+  String get v_users_validation_usernameFormat;
+
+  /// No description provided for @v_users_validation_timetableVisibility.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇課表公開範圍'**
+  String get v_users_validation_timetableVisibility;
+
+  /// No description provided for @v_friends_validation_passFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼格式不符'**
+  String get v_friends_validation_passFormat;
+
+  /// No description provided for @v_friends_validation_usernameOrPass.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入使用者名稱或掃描好友條碼'**
+  String get v_friends_validation_usernameOrPass;
 
   /// No description provided for @err_friends_errSelf.
   ///
   /// In zh, this message translates to:
-  /// **'這是你自己的好友碼'**
+  /// **'無法將自己加為好友'**
   String get err_friends_errSelf;
 
   /// No description provided for @err_friends_errAlreadyFriends.
@@ -6961,12 +7249,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'你們尚未成為好友，無法查看課表'**
   String get err_friends_errNotFriends;
-
-  /// No description provided for @v_friends_validation_codeFormat.
-  ///
-  /// In zh, this message translates to:
-  /// **'好友碼為 8 碼英數字'**
-  String get v_friends_validation_codeFormat;
 
   /// No description provided for @ttPersonalAdd.
   ///

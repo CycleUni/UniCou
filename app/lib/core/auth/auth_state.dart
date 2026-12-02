@@ -51,6 +51,9 @@ class SignedIn extends AuthState {
     this.hasPassword = true,
     this.googleLinked = false,
     this.attendanceShowOnHome = true,
+    this.username,
+    this.timetableVisibility = TimetableVisibility.friends,
+    this.friendRequestsOpen = true,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -68,6 +71,9 @@ class SignedIn extends AuthState {
     hasPassword: j['has_password'] as bool? ?? true,
     googleLinked: j['google_linked'] as bool? ?? false,
     attendanceShowOnHome: j['attendance_show_on_home'] as bool? ?? true,
+    username: j['username'] as String?,
+    timetableVisibility: TimetableVisibility.fromWire(j['timetable_visibility'] as String?),
+    friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
   );
 
   final String userId;
@@ -98,6 +104,15 @@ class SignedIn extends AuthState {
   /// across courses and devices (it updates whenever the switch is used).
   final bool attendanceShowOnHome;
 
+  /// `@username` for the share link `<site>/@username` (SDD §22.13); null until the user picks one.
+  final String? username;
+
+  /// Who sees my week (SDD §22.13).
+  final TimetableVisibility timetableVisibility;
+
+  /// Whether anyone with my link may send a friend request (a friend pass works either way).
+  final bool friendRequestsOpen;
+
   SignedIn copyWith({PeriodTable? periods, bool? attendanceShowOnHome}) => SignedIn(
     userId: userId,
     role: role,
@@ -112,6 +127,9 @@ class SignedIn extends AuthState {
     hasPassword: hasPassword,
     googleLinked: googleLinked,
     attendanceShowOnHome: attendanceShowOnHome ?? this.attendanceShowOnHome,
+    username: username,
+    timetableVisibility: timetableVisibility,
+    friendRequestsOpen: friendRequestsOpen,
   );
 
   /// After `PUT|DELETE /me/periods`.
@@ -125,6 +143,15 @@ class SignedIn extends AuthState {
 
   /// A student account can switch itself to a teacher account in settings (`POST /me/become-teacher`).
   bool get canBecomeTeacher => role == GlobalRole.student;
+}
+
+/// `timetable_visibility` of `GET /me`: only me, me and my friends (default), or anyone with the link.
+enum TimetableVisibility {
+  private,
+  friends,
+  public;
+
+  static TimetableVisibility fromWire(String? v) => values.firstWhere((e) => e.name == v, orElse: () => TimetableVisibility.friends);
 }
 
 bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == GlobalRole.teacher;

@@ -298,11 +298,19 @@
       "status": 409
     },
     {
-      "code": "friends.errCodeInvalid",
-      "status": 404
+      "code": "friends.errNotFriends",
+      "status": 403
     },
     {
-      "code": "friends.errNotFriends",
+      "code": "friends.errPassExpired",
+      "status": 410
+    },
+    {
+      "code": "friends.errPassInvalid",
+      "status": 400
+    },
+    {
+      "code": "friends.errRequestsClosed",
       "status": 403
     },
     {
@@ -310,8 +318,16 @@
       "status": 409
     },
     {
+      "code": "friends.errTimetableHidden",
+      "status": 403
+    },
+    {
       "code": "friends.errTooMany",
       "status": 409
+    },
+    {
+      "code": "friends.errUserNotFound",
+      "status": 404
     },
     {
       "code": "group.errNameTaken",
@@ -488,6 +504,14 @@
     {
       "code": "upload.errTypeNotAllowed",
       "status": 415
+    },
+    {
+      "code": "users.errUsernameReserved",
+      "status": 409
+    },
+    {
+      "code": "users.errUsernameTaken",
+      "status": 409
     }
   ]
 }

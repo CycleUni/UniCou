@@ -88,6 +88,9 @@ class SessionService {
     String? locale,
     Map<String, bool>? notifyPrefs,
     Object? schoolId = _unset,
+    Object? username = _unset,
+    TimetableVisibility? timetableVisibility,
+    bool? friendRequestsOpen,
   }) async {
     try {
       final res = await _api.dio.patch<Map<String, dynamic>>(
@@ -98,6 +101,9 @@ class SessionService {
           'locale': ?locale,
           if (!identical(schoolId, _unset)) 'school_id': schoolId,
           'notify_prefs': ?notifyPrefs,
+          if (!identical(username, _unset)) 'username': username,
+          'timetable_visibility': ?timetableVisibility?.name,
+          'friend_requests_open': ?friendRequestsOpen,
         },
       );
       if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));

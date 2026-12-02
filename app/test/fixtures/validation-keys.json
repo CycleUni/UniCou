@@ -108,7 +108,8 @@
     "exports.validation.activityRequired",
     "folders.validation.nameRequired",
     "folders.validation.nameTooLong",
-    "friends.validation.codeFormat",
+    "friends.validation.passFormat",
+    "friends.validation.usernameOrPass",
     "group.validation.countRange",
     "group.validation.countTooLarge",
     "group.validation.nameRequired",
@@ -192,6 +193,8 @@
     "timetable.validation.titleTooLong",
     "timetable.validation.tooMany",
     "upload.validation.contentType",
-    "upload.validation.lengthMismatch"
+    "upload.validation.lengthMismatch",
+    "users.validation.timetableVisibility",
+    "users.validation.usernameFormat"
   ]
 }

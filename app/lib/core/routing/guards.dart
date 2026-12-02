@@ -6,22 +6,28 @@ import 'routes.dart';
 ///  - signed out on a private page → `/login?from=<page>` (no `from` after an explicit sign-out);
 ///  - cold start on a public page → that page;
 ///  - signed in on an auth page or the splash → `from` or /home;
+///  - `/@username` profile links are open to both: no redirect either way, and a cold start lands there;
 ///  - global `ta` / admin accounts never see student-only pages (students and teachers do) (back to /courses, where the join page lives).
 String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
   final path = location.path;
+  // A link whose `@` came percent-encoded: the same profile.
+  if (path.startsWith('/%40')) return location.replace(path: '/@${path.substring(4)}').toString();
   final isPublic = Routes.public.contains(path);
+  final isOpen = Routes.isOpen(path);
   switch (auth) {
     case AuthUnknown():
       return path == Routes.splash ? null : '${Routes.splash}?from=${Uri.encodeComponent(location.toString())}';
     case SignedOut():
-      if (isPublic) return null;
+      if (isPublic || isOpen) return null;
       final from = path == Routes.splash ? location.queryParameters['from'] : location.toString();
       if (from == null || from.isEmpty || from == Routes.splash || !_isLocalPath(from)) return Routes.login;
       // Cold start on a public page: go straight there.
-      if (Routes.public.contains(Uri.parse(from).path)) return from;
+      final fromPath = Uri.parse(from).path;
+      if (Routes.public.contains(fromPath) || Routes.isOpen(fromPath)) return from;
       // After an explicit sign-out the next person should not land on the previous user's page.
       return forgetTarget ? Routes.login : '${Routes.login}?from=${Uri.encodeComponent(from)}';
     case SignedIn(:final role):
+      if (isOpen) return null;
       if (isPublic || path == Routes.splash) {
         final from = location.queryParameters['from'];
         return from != null && _isLocalPath(from) && !Routes.public.contains(Uri.parse(from).path) ? from : Routes.home;

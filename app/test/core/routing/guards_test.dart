@@ -51,4 +51,15 @@ void main() {
     expect(go(const SignedIn(userId: 'k', role: GlobalRole.teacher, displayName: 'K'), '/courses/join'), isNull);
     expect(go(const SignedIn(userId: 'a', role: GlobalRole.admin, displayName: 'A'), '/courses/join'), '/courses');
   });
+
+  test('profile links /@username are open signed in and out, and survive the cold start and sign-in', () {
+    expect(go(const SignedOut(), '/@ken'), isNull);
+    expect(go(const SignedOut(), '/@ken?pass=x'), isNull);
+    expect(go(student, '/@ken'), isNull);
+    expect(go(const SignedOut(), '/?from=${Uri.encodeComponent('/@ken?pass=x')}'), '/@ken?pass=x');
+    expect(go(student, '/login?from=${Uri.encodeComponent('/@ken')}'), '/@ken');
+    expect(go(const SignedOut(), '/%40ken'), '/@ken');
+    // A bare `@` is not a profile.
+    expect(go(const SignedOut(), '/@'), '/login?from=%2F%40');
+  });
 }

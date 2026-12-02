@@ -35,6 +35,7 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
 /// (who I am and how I sign in / how my classes reach me / how the app looks).
 enum AccountSection {
   profile('profile', AppIcons.user),
+  privacy('privacy', AppIcons.shieldCheck),
   security('security', AppIcons.lock),
   school('school', AppIcons.graduationCap),
   periods('periods', AppIcons.clock),
@@ -51,6 +52,7 @@ enum AccountSection {
 
   String label(AppLocalizations l10n) => switch (this) {
     profile => l10n.profileTitle,
+    privacy => l10n.privacyTitle,
     security => l10n.securityTitle,
     school => l10n.schoolTitle,
     periods => l10n.myPeriodsTitle,
@@ -60,7 +62,7 @@ enum AccountSection {
 }
 
 const _groups = <(String Function(AppLocalizations), List<AccountSection>)>[
-  (_groupAccount, [AccountSection.profile, AccountSection.security]),
+  (_groupAccount, [AccountSection.profile, AccountSection.privacy, AccountSection.security]),
   (_groupClasses, [AccountSection.school, AccountSection.periods, AccountSection.notifications]),
   (_groupPrefs, [AccountSection.language]),
 ];
@@ -191,6 +193,8 @@ class _SectionBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me, showTitle: showTitle),
+          const RuleDivider(height: 16),
+          UsernameSettings(key: ValueKey('username-${me.userId}'), me: me),
           if (me.canBecomeTeacher) ...[const RuleDivider(height: 16), const _BecomeTeacher()],
         ],
       ),
@@ -213,6 +217,7 @@ class _SectionBody extends StatelessWidget {
           const _DeleteAccount(),
         ],
       ),
+      AccountSection.privacy => PrivacySettings(me: me, showTitle: showTitle),
       AccountSection.school => SchoolSettings(me: me, showTitle: showTitle),
       AccountSection.periods => PersonalPeriodsSection(me: me, showTitle: showTitle),
       AccountSection.notifications => NotifySettings(me: me, showTitle: showTitle),

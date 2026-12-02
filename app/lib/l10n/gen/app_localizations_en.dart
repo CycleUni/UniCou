@@ -3668,31 +3668,20 @@ class AppLocalizationsEn extends AppLocalizations {
   String get friendsMe => 'Me';
 
   @override
-  String get friendsIntro => 'Give your friend code to a friend, or enter theirs. Friends can see each other\'s timetable.';
+  String get friendsIntro =>
+      'Share your link or show your friend pass. Once a request is accepted, friends can see each other\'s timetable as their privacy settings allow.';
 
   @override
-  String get friendsMyCode => 'My friend code';
+  String get friendsAdd => 'Add friend';
 
   @override
-  String get friendsResetCode => 'Reset friend code';
+  String get friendsIncoming => 'Received';
 
   @override
-  String get friendsResetCodeConfirm => 'Your old code stops working immediately; existing friends are not affected.';
+  String get friendsOutgoing => 'Sent';
 
   @override
-  String get friendsEnterCode => 'Enter a friend\'s code';
-
-  @override
-  String get friendsAdd => 'Add';
-
-  @override
-  String get friendsIncoming => 'Friend requests';
-
-  @override
-  String get friendsOutgoing => 'Awaiting response';
-
-  @override
-  String get friendsWaiting => 'Request sent';
+  String get friendsWaiting => 'Awaiting response';
 
   @override
   String get friendsAccept => 'Accept';
@@ -3728,10 +3717,169 @@ class AppLocalizationsEn extends AppLocalizations {
   String get friendsTimetableEmpty => 'This friend\'s timetable is empty';
 
   @override
-  String get err_friends_errCodeInvalid => 'Friend code not found';
+  String get friendsMyLink => 'My link';
 
   @override
-  String get err_friends_errSelf => 'That is your own code';
+  String get friendsCopyLink => 'Copy link';
+
+  @override
+  String get friendsMyPass => 'My friend pass';
+
+  @override
+  String get friendsShowPass => 'Friend pass';
+
+  @override
+  String get friendsScan => 'Scan a friend pass';
+
+  @override
+  String get friendsScanHint => 'Point the camera at a friend pass';
+
+  @override
+  String get friendsScanNoCamera => 'The camera is unavailable. Allow UniCou to use the camera in system settings.';
+
+  @override
+  String get friendsScanInvalid => 'This is not a UniCou friend pass or profile link';
+
+  @override
+  String get friendsNeedUsername => 'Set a username to share your link';
+
+  @override
+  String get friendsSetUsername => 'Set username';
+
+  @override
+  String get friendsAddByUsername => 'Enter a friend\'s username';
+
+  @override
+  String get friendsRequests => 'Friend requests';
+
+  @override
+  String get friendsNoRequests => 'No friend requests';
+
+  @override
+  String get friendsTimetableHidden => 'This friend\'s timetable is not shared';
+
+  @override
+  String friendsPassCountdown(int s) {
+    return 'Refreshes in $s s';
+  }
+
+  @override
+  String get friendsPassPaused => 'The friend pass has stopped refreshing';
+
+  @override
+  String get friendsPassRegenerate => 'Generate again';
+
+  @override
+  String get friendsPassHelp => 'Ask your friend to scan it in UniCou or with a phone camera';
+
+  @override
+  String get profileNotFound => 'User not found';
+
+  @override
+  String get profileTimetableHidden => 'This user\'s timetable is not public';
+
+  @override
+  String get profileTimetableEmpty => 'This user\'s timetable has no classes';
+
+  @override
+  String get profileOnlyInPerson => 'This user accepts friends only by scanning their pass in person';
+
+  @override
+  String get profileRequestSent => 'Request sent';
+
+  @override
+  String get profileFriends => 'Friends';
+
+  @override
+  String get profileLoginToAdd => 'Sign in to add friend';
+
+  @override
+  String get profileThisIsYou => 'This is your profile';
+
+  @override
+  String get profileEditSettings => 'Edit settings';
+
+  @override
+  String get privacyTitle => 'Privacy';
+
+  @override
+  String get privacyTimetable => 'Who can see my timetable';
+
+  @override
+  String get visibilityPrivate => 'Only me';
+
+  @override
+  String get visibilityFriends => 'Friends';
+
+  @override
+  String get visibilityPublic => 'Public';
+
+  @override
+  String get visibilityHelpPrivate => 'Only you can see your timetable';
+
+  @override
+  String get visibilityHelpFriends => 'Accepted friends can see it';
+
+  @override
+  String get visibilityHelpPublic => 'Anyone with your link can see it, including visitors who are not signed in';
+
+  @override
+  String get privacyRequestsOpen => 'Accept requests by link';
+
+  @override
+  String get privacyRequestsOpenOn => 'Anyone with your link can send you a friend request';
+
+  @override
+  String get privacyRequestsOpenOff => 'People can add you only by scanning your friend pass in person';
+
+  @override
+  String get usernameTitle => 'Username';
+
+  @override
+  String get usernameHelper => '3–20 characters: lowercase letters, digits, underscores and dots';
+
+  @override
+  String get usernameSaved => 'Username updated';
+
+  @override
+  String get usernameLink => 'Your link';
+
+  @override
+  String get err_friends_errUserNotFound => 'User not found';
+
+  @override
+  String get err_friends_errRequestsClosed => 'This user accepts friends only by scanning their pass in person';
+
+  @override
+  String get err_friends_errPassInvalid => 'This friend pass is not valid';
+
+  @override
+  String get err_friends_errPassExpired => 'This friend pass has expired. Ask your friend to show it again.';
+
+  @override
+  String get err_friends_errTimetableHidden => 'This friend\'s timetable is not shared';
+
+  @override
+  String get err_users_errUsernameTaken => 'This username is taken';
+
+  @override
+  String get err_users_errUsernameReserved => 'This username is not available';
+
+  @override
+  String get v_users_validation_usernameFormat =>
+      'Usernames are 3–20 lowercase letters, digits, underscores or dots, with no dot at the start or end and no two dots in a row';
+
+  @override
+  String get v_users_validation_timetableVisibility => 'Choose who can see your timetable';
+
+  @override
+  String get v_friends_validation_passFormat => 'The friend pass is not valid';
+
+  @override
+  String get v_friends_validation_usernameOrPass => 'Enter a username or scan a friend pass';
+
+  @override
+  String get err_friends_errSelf => 'You cannot add yourself';
 
   @override
   String get err_friends_errAlreadyFriends => 'You are already friends';
@@ -3741,9 +3889,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_friends_errNotFriends => 'You are not friends and cannot view this timetable';
-
-  @override
-  String get v_friends_validation_codeFormat => 'Friend codes are 8 letters or digits';
 
   @override
   String get ttPersonalAdd => 'Add a class';
