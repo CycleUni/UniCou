@@ -114,7 +114,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('quick-key-B')));
     await tester.pump();
     expect(tester.widget<UChip>(find.byKey(const ValueKey('quick-key-A'))).selected, isFalse);
-    expect(find.text('稍後再說'), findsOneWidget);
+    expect(find.text('稍後設定'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('quick-key-skip')));
     await frames(tester);
     expect(sent, [

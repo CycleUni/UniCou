@@ -169,10 +169,10 @@ void main() {
         }),
       });
       await bootApp(tester, api, location: '/courses/c1/assignments', size: const Size(1280, 900));
-      expect(find.text('選一份作業查看內容'), findsOneWidget);
+      expect(find.text('請選擇一份作業以查看內容'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-h1')));
       await tester.pumpAndSettle();
-      expect(find.text('選一份作業查看內容'), findsNothing);
+      expect(find.text('請選擇一份作業以查看內容'), findsNothing);
       expect(find.byKey(const ValueKey('sub-u1')), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-h1')), findsOneWidget);
       expect(find.byKey(const ValueKey('hw-new')), findsOneWidget);

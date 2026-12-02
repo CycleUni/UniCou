@@ -162,7 +162,7 @@ void main() {
     await tester.pumpAndSettle();
     await tapKey(tester, 'act-play');
     expect(find.byKey(const ValueKey('play-peer-error')), findsOneWidget);
-    expect(find.text('課程還沒有分組，無法開始互評'), findsOneWidget);
+    expect(find.text('課程尚未分組，無法開始互評'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -107,7 +107,7 @@ void main() {
     final c = await bootApp(tester, api);
     expect(currentPath(c), '/home');
     expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
-    expect(find.text('一切就緒'), findsOneWidget);
+    expect(find.text('目前沒有待處理事項'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-summary')), findsNothing, reason: 'the card already says there are no classes');
     expect(find.text('現在進行中'), findsNothing);
     expect(find.byKey(const ValueKey('home-todo')), findsNothing);
@@ -124,8 +124,8 @@ void main() {
     expect(find.byKey(const ValueKey('home-live')), findsNothing);
     expect(find.byKey(const ValueKey('home-todo')), findsNothing);
     expect(find.byKey(const ValueKey('home-today-empty')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('home-today-empty')), matching: find.text('今天沒有課')), findsOneWidget);
-    expect(find.textContaining('今天沒有課'), findsOneWidget, reason: 'said once, not again in the header');
+    expect(find.descendant(of: find.byKey(const ValueKey('home-today-empty')), matching: find.text('今天沒有課程')), findsOneWidget);
+    expect(find.textContaining('今天沒有課程'), findsOneWidget, reason: 'said once, not again in the header');
     expect(find.text('1 則未讀公告'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-announcements')), findsOneWidget);
   });
@@ -302,7 +302,7 @@ void main() {
       // 10:30 in 10:20–12:10: 10 of 110 minutes, 100 left.
       final p = tester.widget<UProgressBar>(inRow('m2', find.byKey(const ValueKey('home-today-progress'))));
       expect(p.value, closeTo(10 / 110, 0.001));
-      expect(inRow('m2', find.text('還剩 100 分鐘')), findsOneWidget);
+      expect(inRow('m2', find.text('剩餘 100 分鐘')), findsOneWidget);
       // The next class starts in 170 minutes: more than 2 h, so no "還有 N 分鐘".
       expect(find.byKey(const ValueKey('home-today-starts-in')), findsNothing);
       // Finished: a check, labelled for screen readers.
@@ -482,7 +482,7 @@ void main() {
     await bootApp(tester, api);
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
-    expect(find.text('一切就緒'), findsOneWidget);
+    expect(find.text('目前沒有待處理事項'), findsOneWidget);
   });
 
   testWidgets('a failed pull to refresh keeps the data and says so', (tester) async {

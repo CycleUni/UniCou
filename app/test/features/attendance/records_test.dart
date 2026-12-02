@@ -55,10 +55,10 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
     await connectLive(tester, api);
-    expect(find.text('選一場點名查看紀錄'), findsOneWidget);
+    expect(find.text('請選擇一場點名以查看紀錄'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('sheet-a1')));
     await tester.pumpAndSettle();
-    expect(find.text('選一場點名查看紀錄'), findsNothing);
+    expect(find.text('請選擇一場點名以查看紀錄'), findsNothing);
     expect(find.byKey(const ValueKey('record-u1')), findsOneWidget);
     expect(find.byKey(const ValueKey('sheet-a1')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('delete-sheet')));
@@ -67,7 +67,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(api.calls('DELETE', '/attendance/a1'), hasLength(1));
     expect(find.byKey(const ValueKey('record-u1')), findsNothing);
-    expect(find.text('選一場點名查看紀錄'), findsOneWidget);
+    expect(find.text('請選擇一場點名以查看紀錄'), findsOneWidget);
   });
 
   testWidgets('a conflicting edit reloads the records', (tester) async {

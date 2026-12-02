@@ -130,7 +130,7 @@ void main() {
     testWidgets('empty list', (tester) async {
       final api = await studentApi({}, list: [], unread: 0);
       await bootApp(tester, api, location: '/courses/c1/announcements');
-      expect(find.text('還沒有公告'), findsOneWidget);
+      expect(find.text('尚無公告'), findsOneWidget);
     });
 
     testWidgets('cursor paging loads the next page', (tester) async {
@@ -265,7 +265,7 @@ void main() {
         ],
       );
       await bootApp(tester, api, location: '/courses/c1/announcements', size: const Size(1280, 900));
-      expect(find.text('選一則公告查看內容'), findsOneWidget);
+      expect(find.text('請選擇一則公告以查看內容'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('ann-n1')));
       await tester.pumpAndSettle();
       expect(find.byKey(const ValueKey('ann-view-n1')), findsOneWidget);

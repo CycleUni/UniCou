@@ -163,7 +163,7 @@ void main() {
     final api = await signedInApi(courseRoutes(detail: courseDetail(role: 'ta')));
     await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
     expect(find.byKey(const ValueKey('archive-course')), findsNothing);
-    expect(find.text('只有課程擁有者可以封存課程'), findsOneWidget);
+    expect(find.text('只有主授教師可以封存課程'), findsOneWidget);
   });
 
   testWidgets('a TA in an archived course gets no restore button', (tester) async {
@@ -231,7 +231,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('leave-course')));
     await tester.pumpAndSettle();
-    expect(find.textContaining('之後可以用加入碼重新加入'), findsOneWidget);
+    expect(find.textContaining('之後可使用加課碼重新加入'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
     expect(api.calls('POST', '/courses/c1/leave'), hasLength(1));

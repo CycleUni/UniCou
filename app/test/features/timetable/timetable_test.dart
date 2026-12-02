@@ -125,7 +125,7 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('timetable-day-2')));
     await tester.pumpAndSettle();
-    expect(find.text('這天沒有課'), findsOneWidget);
+    expect(find.text('當天沒有課程'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('timetable-day-3')));
     await tester.pumpAndSettle();
@@ -364,12 +364,12 @@ void main() {
 
   testWidgets('no meeting times: staff are pointed to course settings, students told there are none', (tester) async {
     await openTimetable(tester, [courseSummary('c1', '微積分')]);
-    expect(find.text('還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。'), findsOneWidget);
+    expect(find.text('尚無上課時間。在課程的「設定」新增上課時間後，將顯示於此。'), findsOneWidget);
   });
 
   testWidgets('no meeting times (student)', (tester) async {
     await openTimetable(tester, [courseSummary('c1', '微積分', role: 'student')], me: meJson(role: 'student'));
-    expect(find.text('你的課程還沒有設定上課時間'), findsOneWidget);
+    expect(find.text('你的課程尚未設定上課時間'), findsOneWidget);
   });
 
   test('CourseSummary / CourseDetail read owner_name; missing or null is null', () {
@@ -403,7 +403,7 @@ void main() {
     await openTimetable(tester, [taught, algebra]);
     await tester.tap(find.byKey(const ValueKey('timetable-block-c1-m1')));
     await tester.pumpAndSettle();
-    expect(find.text('老師 王老師'), findsOneWidget);
+    expect(find.text('教師 王老師'), findsOneWidget);
   });
 
   testWidgets('compact: no instructor row in the details sheet without a name', (tester) async {

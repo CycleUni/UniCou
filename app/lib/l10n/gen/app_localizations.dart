@@ -143,7 +143,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_admin_errSchoolInUse.
   ///
   /// In zh, this message translates to:
-  /// **'這間學校還有成員，無法刪除'**
+  /// **'此學校仍有成員，無法刪除'**
   String get err_admin_errSchoolInUse;
 
   /// No description provided for @err_admin_errSchoolNameTaken.
@@ -1001,7 +1001,7 @@ abstract class AppLocalizations {
   /// No description provided for @deleteAccountMessage.
   ///
   /// In zh, this message translates to:
-  /// **'刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給老師，但顯示為「已刪除的使用者」。'**
+  /// **'刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給教師，但顯示為「已刪除的使用者」。'**
   String get deleteAccountMessage;
 
   /// No description provided for @deleteAccountWord.
@@ -1025,7 +1025,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_auth_validation_passwordTooCommon.
   ///
   /// In zh, this message translates to:
-  /// **'這個密碼太常見，請換一個不容易被猜到的'**
+  /// **'此密碼過於常見，請改用較不易猜測的密碼'**
   String get v_auth_validation_passwordTooCommon;
 
   /// No description provided for @v_auth_validation_passwordNumeric.
@@ -1037,7 +1037,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_auth_validation_passwordTooSimilar.
   ///
   /// In zh, this message translates to:
-  /// **'密碼和你的 Email 或姓名太像了'**
+  /// **'密碼與你的 Email 或姓名過於相似'**
   String get v_auth_validation_passwordTooSimilar;
 
   /// No description provided for @signInBind.
@@ -1271,7 +1271,7 @@ abstract class AppLocalizations {
   /// No description provided for @goResendActivation.
   ///
   /// In zh, this message translates to:
-  /// **'收到啟用信但連結過期？重寄啟用信'**
+  /// **'啟用連結已過期？重寄啟用信'**
   String get goResendActivation;
 
   /// No description provided for @goLogin.
@@ -1661,13 +1661,13 @@ abstract class AppLocalizations {
   /// No description provided for @coursesEmptyTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有課程，建立第一門課開始使用'**
+  /// **'尚無課程，請建立第一門課程'**
   String get coursesEmptyTeacher;
 
   /// No description provided for @coursesEmptyStudent.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有加入課程，請輸入老師提供的加課碼'**
+  /// **'尚未加入課程，請輸入教師提供的加課碼'**
   String get coursesEmptyStudent;
 
   /// No description provided for @coursesEmptyOther.
@@ -1685,7 +1685,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseJoinIntro.
   ///
   /// In zh, this message translates to:
-  /// **'請輸入老師提供的 6 碼加課碼。'**
+  /// **'請輸入教師提供的 6 碼加課碼。'**
   String get courseJoinIntro;
 
   /// No description provided for @courseJoinCode.
@@ -1745,13 +1745,13 @@ abstract class AppLocalizations {
   /// No description provided for @courseSetupSkip.
   ///
   /// In zh, this message translates to:
-  /// **'稍後再說'**
+  /// **'稍後設定'**
   String get courseSetupSkip;
 
   /// No description provided for @courseSetupIntro.
   ///
   /// In zh, this message translates to:
-  /// **'課程已建立。完成下面兩步，學生就能加入並在課表看到這門課；之後都可以在「設定」修改。'**
+  /// **'課程已建立。完成以下兩個步驟後，學生即可加入並在課表中看到本課程；之後皆可在「設定」修改。'**
   String get courseSetupIntro;
 
   /// No description provided for @courseSetupStepTimes.
@@ -1763,13 +1763,13 @@ abstract class AppLocalizations {
   /// No description provided for @courseSetupStepTimesHint.
   ///
   /// In zh, this message translates to:
-  /// **'每週哪幾天、第幾節到第幾節上課'**
+  /// **'設定每週上課的星期與節次'**
   String get courseSetupStepTimesHint;
 
   /// No description provided for @courseSetupPeriodsOptional.
   ///
   /// In zh, this message translates to:
-  /// **'學校節次時間不同？自訂這門課的節次表（選填）'**
+  /// **'學校節次時間不同時，可自訂本課程的節次表（選填）'**
   String get courseSetupPeriodsOptional;
 
   /// No description provided for @courseSetupStepJoin.
@@ -1781,7 +1781,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseSetupStepJoinHint.
   ///
   /// In zh, this message translates to:
-  /// **'把加課碼告訴學生，或投影到全螢幕'**
+  /// **'將加課碼提供給學生，或以全螢幕顯示'**
   String get courseSetupStepJoinHint;
 
   /// No description provided for @courseSetupDone.
@@ -1823,13 +1823,13 @@ abstract class AppLocalizations {
   /// No description provided for @emptyCourseBanner.
   ///
   /// In zh, this message translates to:
-  /// **'這門課還沒有學生。請學生在「加入課程」輸入加課碼 {code}'**
+  /// **'本課程尚無學生。請學生在「加入課程」輸入加課碼 {code}'**
   String emptyCourseBanner(String code);
 
   /// No description provided for @emptyCourseBannerDisabled.
   ///
   /// In zh, this message translates to:
-  /// **'這門課還沒有學生，加課碼也尚未啟用。點「邀請學生」開始'**
+  /// **'本課程尚無學生，加課碼也未啟用。請點「邀請學生」新增學生'**
   String get emptyCourseBannerDisabled;
 
   /// No description provided for @foldersTitle.
@@ -1841,7 +1841,7 @@ abstract class AppLocalizations {
   /// No description provided for @foldersEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有章節，題目可以依章節分組'**
+  /// **'尚無章節。章節可用於將題目分組'**
   String get foldersEmpty;
 
   /// No description provided for @folderAdd.
@@ -2009,7 +2009,7 @@ abstract class AppLocalizations {
   /// No description provided for @rosterEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'名單是空的，可以匯入名單或單筆加入學生'**
+  /// **'名單中尚無學生，可匯入名單或單筆加入學生'**
   String get rosterEmpty;
 
   /// No description provided for @rosterImport.
@@ -2309,7 +2309,7 @@ abstract class AppLocalizations {
   /// No description provided for @gpsConfirmAction.
   ///
   /// In zh, this message translates to:
-  /// **'確認位置沒問題'**
+  /// **'確認位置'**
   String get gpsConfirmAction;
 
   /// No description provided for @attLeaveType.
@@ -2423,7 +2423,7 @@ abstract class AppLocalizations {
   /// No description provided for @attNoSheets.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有點名紀錄'**
+  /// **'尚無點名紀錄'**
   String get attNoSheets;
 
   /// No description provided for @attRecordCount.
@@ -2519,7 +2519,7 @@ abstract class AppLocalizations {
   /// No description provided for @attCodeEnterHint.
   ///
   /// In zh, this message translates to:
-  /// **'輸入老師投影的 6 位數字'**
+  /// **'輸入教師投影的 6 位數字'**
   String get attCodeEnterHint;
 
   /// No description provided for @attStampChar.
@@ -2981,7 +2981,7 @@ abstract class AppLocalizations {
   /// No description provided for @actEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有題目'**
+  /// **'尚無題目'**
   String get actEmpty;
 
   /// No description provided for @actStudentEmpty.
@@ -3263,7 +3263,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveQuickKeySkip.
   ///
   /// In zh, this message translates to:
-  /// **'稍後再說'**
+  /// **'稍後設定'**
   String get liveQuickKeySkip;
 
   /// No description provided for @liveQuickStart.
@@ -3329,7 +3329,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoResponses.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有人作答'**
+  /// **'尚無人作答'**
   String get liveNoResponses;
 
   /// No description provided for @liveAnonymousRespondent.
@@ -3359,7 +3359,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveCheckInPrompt.
   ///
   /// In zh, this message translates to:
-  /// **'點名進行中，你還沒簽到'**
+  /// **'點名進行中，你尚未簽到'**
   String get liveCheckInPrompt;
 
   /// No description provided for @liveGoCheckIn.
@@ -3395,13 +3395,13 @@ abstract class AppLocalizations {
   /// No description provided for @liveCorrect.
   ///
   /// In zh, this message translates to:
-  /// **'答對了'**
+  /// **'答對'**
   String get liveCorrect;
 
   /// No description provided for @liveWrong.
   ///
   /// In zh, this message translates to:
-  /// **'答錯了'**
+  /// **'答錯'**
   String get liveWrong;
 
   /// No description provided for @liveAnswered.
@@ -3551,7 +3551,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有作業，按「新增作業」建立第一份'**
+  /// **'尚無作業。請點「新增作業」建立'**
   String get hwEmpty;
 
   /// No description provided for @hwStudentEmpty.
@@ -3689,7 +3689,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwNoStudents.
   ///
   /// In zh, this message translates to:
-  /// **'課程還沒有學生'**
+  /// **'課程尚無學生'**
   String get hwNoStudents;
 
   /// No description provided for @hwNotSubmitted.
@@ -3767,7 +3767,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_tas_errIsOwner.
   ///
   /// In zh, this message translates to:
-  /// **'課程擁有者不能再被加為助教'**
+  /// **'主授教師不能同時擔任助教'**
   String get err_tas_errIsOwner;
 
   /// No description provided for @err_tas_errNotEligible.
@@ -3779,7 +3779,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_courses_errHistoryDisabled.
   ///
   /// In zh, this message translates to:
-  /// **'老師已關閉這門課的歷史紀錄'**
+  /// **'教師已關閉本課程的歷史紀錄'**
   String get err_courses_errHistoryDisabled;
 
   /// No description provided for @err_group_errNameTaken.
@@ -3917,13 +3917,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_roster_validation_emailDomainInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'電子郵件網域格式不正確'**
+  /// **'Email 網域格式不正確'**
   String get v_roster_validation_emailDomainInvalid;
 
   /// No description provided for @v_roster_validation_emailDomainRequired.
   ///
   /// In zh, this message translates to:
-  /// **'只有學號時請填寫電子郵件網域'**
+  /// **'只有學號時請填寫 Email 網域'**
   String get v_roster_validation_emailDomainRequired;
 
   /// No description provided for @v_roster_validation_groupNameTooLong.
@@ -4007,7 +4007,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_duplicateLabel.
   ///
   /// In zh, this message translates to:
-  /// **'正確答案重複了'**
+  /// **'正確答案重複'**
   String get v_activities_validation_duplicateLabel;
 
   /// No description provided for @v_activities_validation_itemsRequired.
@@ -4145,7 +4145,7 @@ abstract class AppLocalizations {
   /// No description provided for @forgotPasswordIntro.
   ///
   /// In zh, this message translates to:
-  /// **'輸入帳號的電子郵件，我們會寄送重設密碼的連結。'**
+  /// **'請輸入帳號的 Email，系統將寄送重設密碼的連結。'**
   String get forgotPasswordIntro;
 
   /// No description provided for @forgotPasswordAction.
@@ -4157,7 +4157,7 @@ abstract class AppLocalizations {
   /// No description provided for @forgotPasswordSent.
   ///
   /// In zh, this message translates to:
-  /// **'如果這個電子郵件有帳號，重設連結已經寄出，請到信箱查看。'**
+  /// **'若此 Email 已註冊帳號，重設連結已寄出，請至信箱查看。'**
   String get forgotPasswordSent;
 
   /// No description provided for @resetPasswordIntro.
@@ -4367,13 +4367,13 @@ abstract class AppLocalizations {
   /// No description provided for @tasIntro.
   ///
   /// In zh, this message translates to:
-  /// **'助教可以協助點名、出題與管理名單。沒有帳號的電子郵件會建立助教帳號並寄出啟用信。'**
+  /// **'助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教帳號並寄出啟用信。'**
   String get tasIntro;
 
   /// No description provided for @tasEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有助教'**
+  /// **'尚無助教'**
   String get tasEmpty;
 
   /// No description provided for @taInvite.
@@ -4427,7 +4427,7 @@ abstract class AppLocalizations {
   /// No description provided for @attSchedulesEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有排程點名'**
+  /// **'尚無排程點名'**
   String get attSchedulesEmpty;
 
   /// No description provided for @attSchedulesHint.
@@ -4619,7 +4619,7 @@ abstract class AppLocalizations {
   /// No description provided for @gpsMapNoPins.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有附定位的簽到'**
+  /// **'尚無附定位的簽到'**
   String get gpsMapNoPins;
 
   /// No description provided for @gpsMapPurged.
@@ -4667,7 +4667,7 @@ abstract class AppLocalizations {
   /// No description provided for @myAttendanceEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有已結束的點名'**
+  /// **'尚無已結束的點名'**
   String get myAttendanceEmpty;
 
   /// No description provided for @myAttendanceRate.
@@ -4697,7 +4697,7 @@ abstract class AppLocalizations {
   /// No description provided for @myStatsEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有已結束的點名或活動'**
+  /// **'尚無已結束的點名或活動'**
   String get myStatsEmpty;
 
   /// No description provided for @myStatsAnsweredOf.
@@ -4961,7 +4961,7 @@ abstract class AppLocalizations {
   /// No description provided for @groupsEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有分組'**
+  /// **'尚無分組'**
   String get groupsEmpty;
 
   /// No description provided for @groupAdd.
@@ -5075,7 +5075,7 @@ abstract class AppLocalizations {
   /// No description provided for @myGroupNone.
   ///
   /// In zh, this message translates to:
-  /// **'你還沒有被分到組別'**
+  /// **'你尚未分組'**
   String get myGroupNone;
 
   /// No description provided for @courseNoMeetings.
@@ -5165,25 +5165,25 @@ abstract class AppLocalizations {
   /// No description provided for @annEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有公告'**
+  /// **'尚無公告'**
   String get annEmpty;
 
   /// No description provided for @annPickOne.
   ///
   /// In zh, this message translates to:
-  /// **'選一則公告查看內容'**
+  /// **'請選擇一則公告以查看內容'**
   String get annPickOne;
 
   /// No description provided for @hwPickOne.
   ///
   /// In zh, this message translates to:
-  /// **'選一份作業查看內容'**
+  /// **'請選擇一份作業以查看內容'**
   String get hwPickOne;
 
   /// No description provided for @attPickOne.
   ///
   /// In zh, this message translates to:
-  /// **'選一場點名查看紀錄'**
+  /// **'請選擇一場點名以查看紀錄'**
   String get attPickOne;
 
   /// No description provided for @annFieldTitle.
@@ -5315,7 +5315,7 @@ abstract class AppLocalizations {
   /// No description provided for @actGroupModeHint.
   ///
   /// In zh, this message translates to:
-  /// **'每組一份答案，以播放當下的分組為準；組員都看得到組內答案'**
+  /// **'每組一份答案，以播放當下的分組為準；組員皆可查看組內答案'**
   String get actGroupModeHint;
 
   /// No description provided for @actRequireImage.
@@ -5609,7 +5609,7 @@ abstract class AppLocalizations {
   /// No description provided for @drawYou.
   ///
   /// In zh, this message translates to:
-  /// **'抽到你了！'**
+  /// **'你已被抽中'**
   String get drawYou;
 
   /// No description provided for @drawSeat.
@@ -5645,7 +5645,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_noGroups.
   ///
   /// In zh, this message translates to:
-  /// **'課程還沒有分組，無法分組作答'**
+  /// **'課程尚未分組，無法分組作答'**
   String get v_activities_validation_noGroups;
 
   /// No description provided for @v_activities_validation_requireImage.
@@ -5705,7 +5705,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerModeInterHint.
   ///
   /// In zh, this message translates to:
-  /// **'各組為正在報告的組別評分，老師可隨時切換報告組別。'**
+  /// **'各組為正在報告的組別評分，教師可隨時切換報告組別。'**
   String get peerModeInterHint;
 
   /// No description provided for @peerModeIntraHint.
@@ -5849,7 +5849,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerNoResults.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有人評分'**
+  /// **'尚無評分'**
   String get peerNoResults;
 
   /// No description provided for @peerTotalOf.
@@ -5963,7 +5963,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerWaitTargets.
   ///
   /// In zh, this message translates to:
-  /// **'等待老師開放報告組別'**
+  /// **'等待教師開放報告組別'**
   String get peerWaitTargets;
 
   /// No description provided for @peerOwnGroupPresenting.
@@ -5987,7 +5987,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerResultsTeacherOnly.
   ///
   /// In zh, this message translates to:
-  /// **'互評結果只有老師看得到'**
+  /// **'互評結果僅教師可查看'**
   String get peerResultsTeacherOnly;
 
   /// No description provided for @err_peer_errNotPeer.
@@ -6119,7 +6119,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_peer_validation_noGroups.
   ///
   /// In zh, this message translates to:
-  /// **'課程還沒有分組，無法開始互評'**
+  /// **'課程尚未分組，無法開始互評'**
   String get v_peer_validation_noGroups;
 
   /// No description provided for @v_peer_validation_noItems.
@@ -6329,7 +6329,7 @@ abstract class AppLocalizations {
   /// No description provided for @examSubmitMissing.
   ///
   /// In zh, this message translates to:
-  /// **'還有 {n} 題未作答'**
+  /// **'尚有 {n} 題未作答'**
   String examSubmitMissing(int n);
 
   /// No description provided for @examSubmitFinal.
@@ -6815,13 +6815,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeTodayTitle.
   ///
   /// In zh, this message translates to:
-  /// **'今天的課'**
+  /// **'今日課程'**
   String get homeTodayTitle;
 
   /// No description provided for @homeTodayEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'今天沒有課'**
+  /// **'今天沒有課程'**
   String get homeTodayEmpty;
 
   /// No description provided for @homeTodoTitle.
@@ -7007,7 +7007,7 @@ abstract class AppLocalizations {
   /// No description provided for @friendsIntro.
   ///
   /// In zh, this message translates to:
-  /// **'把好友碼給朋友，或輸入朋友的好友碼。成為好友後，可以互相看到彼此的課表。'**
+  /// **'將好友碼提供給對方，或輸入對方的好友碼。成為好友後，雙方可查看彼此的課表。'**
   String get friendsIntro;
 
   /// No description provided for @friendsMyCode.
@@ -7079,7 +7079,7 @@ abstract class AppLocalizations {
   /// No description provided for @friendsNone.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有好友'**
+  /// **'尚無好友'**
   String get friendsNone;
 
   /// No description provided for @friendsRemove.
@@ -7109,7 +7109,7 @@ abstract class AppLocalizations {
   /// No description provided for @friendsTimetableEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'這位好友的課表還是空的'**
+  /// **'此好友的課表目前沒有課程'**
   String get friendsTimetableEmpty;
 
   /// No description provided for @err_friends_errCodeInvalid.
@@ -7127,7 +7127,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_friends_errAlreadyFriends.
   ///
   /// In zh, this message translates to:
-  /// **'你們已經是好友了'**
+  /// **'你們已是好友'**
   String get err_friends_errAlreadyFriends;
 
   /// No description provided for @err_friends_errTooMany.
@@ -7139,7 +7139,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_friends_errNotFriends.
   ///
   /// In zh, this message translates to:
-  /// **'你們還不是好友，無法查看課表'**
+  /// **'你們尚未成為好友，無法查看課表'**
   String get err_friends_errNotFriends;
 
   /// No description provided for @v_friends_validation_codeFormat.
@@ -7193,7 +7193,7 @@ abstract class AppLocalizations {
   /// No description provided for @ttPersonalTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'授課老師（選填）'**
+  /// **'授課教師（選填）'**
   String get ttPersonalTeacher;
 
   /// No description provided for @ttPersonalDelete.
@@ -7223,7 +7223,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_timetable_validation_teacherTooLong.
   ///
   /// In zh, this message translates to:
-  /// **'老師名稱最多 50 字'**
+  /// **'教師名稱最多 50 字'**
   String get v_timetable_validation_teacherTooLong;
 
   /// No description provided for @v_timetable_validation_periodRange.
@@ -7241,19 +7241,19 @@ abstract class AppLocalizations {
   /// No description provided for @timetableEmptyStaff.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。'**
+  /// **'尚無上課時間。在課程的「設定」新增上課時間後，將顯示於此。'**
   String get timetableEmptyStaff;
 
   /// No description provided for @timetableEmptyStudent.
   ///
   /// In zh, this message translates to:
-  /// **'你的課程還沒有設定上課時間'**
+  /// **'你的課程尚未設定上課時間'**
   String get timetableEmptyStudent;
 
   /// No description provided for @timetableDayEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'這天沒有課'**
+  /// **'當天沒有課程'**
   String get timetableDayEmpty;
 
   /// No description provided for @timetableNow.
@@ -7373,13 +7373,13 @@ abstract class AppLocalizations {
   /// No description provided for @timetableInstructor.
   ///
   /// In zh, this message translates to:
-  /// **'老師'**
+  /// **'教師'**
   String get timetableInstructor;
 
   /// No description provided for @courseInstructor.
   ///
   /// In zh, this message translates to:
-  /// **'老師'**
+  /// **'教師'**
   String get courseInstructor;
 
   /// No description provided for @periodNth.
@@ -7439,7 +7439,7 @@ abstract class AppLocalizations {
   /// No description provided for @periodEditorHint.
   ///
   /// In zh, this message translates to:
-  /// **'名稱可用數字或字母（例如 1–10、A–D），最多 {n} 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（相連可以）。'**
+  /// **'名稱可用數字或字母（例如 1–10、A–D），最多 {n} 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（可相連）。'**
   String periodEditorHint(int n);
 
   /// No description provided for @periodLabel.
@@ -7565,7 +7565,7 @@ abstract class AppLocalizations {
   /// No description provided for @coursePeriodsFitHint.
   ///
   /// In zh, this message translates to:
-  /// **'若不想這樣調整，請取消，先到「上課時間」修改後再儲存節次表。'**
+  /// **'若不採用此調整，請取消，並先至「上課時間」修改後再儲存節次表。'**
   String get coursePeriodsFitHint;
 
   /// No description provided for @coursePeriodsFitSave.
@@ -7805,7 +7805,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeClassEndsIn.
   ///
   /// In zh, this message translates to:
-  /// **'還剩 {n} 分鐘'**
+  /// **'剩餘 {n} 分鐘'**
   String homeClassEndsIn(int n);
 
   /// No description provided for @homeClassFinished.
@@ -7823,13 +7823,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeAllClearTitle.
   ///
   /// In zh, this message translates to:
-  /// **'一切就緒'**
+  /// **'目前沒有待處理事項'**
   String get homeAllClearTitle;
 
   /// No description provided for @homeAllClearBody.
   ///
   /// In zh, this message translates to:
-  /// **'今天沒有課，也沒有待辦或新公告。好好休息吧！'**
+  /// **'今天沒有課程、待辦事項或新公告。'**
   String get homeAllClearBody;
 
   /// No description provided for @homeRelJustNow.
@@ -7931,7 +7931,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseArchiveOwnerOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有課程擁有者可以封存課程'**
+  /// **'只有主授教師可以封存課程'**
   String get courseArchiveOwnerOnly;
 
   /// No description provided for @courseArchiveConfirmTitle.
@@ -7961,7 +7961,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseLeaveConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'退出後這門課會從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可以用加入碼重新加入。'**
+  /// **'退出後本課程將從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可使用加課碼重新加入。'**
   String get courseLeaveConfirm;
 
   /// No description provided for @courseLeft.

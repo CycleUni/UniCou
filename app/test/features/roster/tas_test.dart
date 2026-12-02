@@ -142,7 +142,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('ta-email')), 'owner@example.edu');
     await tester.tap(find.byKey(const ValueKey('ta-save')));
     await tester.pumpAndSettle();
-    expect(find.text('課程擁有者不能再被加為助教'), findsOneWidget);
+    expect(find.text('主授教師不能同時擔任助教'), findsOneWidget);
     // The dialog stays open for another try.
     expect(find.byKey(const ValueKey('ta-email')), findsOneWidget);
   });

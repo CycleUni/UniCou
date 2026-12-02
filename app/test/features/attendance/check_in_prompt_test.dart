@@ -21,7 +21,7 @@ void main() {
     final api = await studentApi();
     await openLive(tester, api, [liveSheet()]);
     expect(find.byKey(const ValueKey('check-in-prompt')), findsOneWidget);
-    expect(find.text('點名進行中，你還沒簽到'), findsOneWidget);
+    expect(find.text('點名進行中，你尚未簽到'), findsOneWidget);
     expect(attendanceDot, findsWidgets);
     await tester.tap(find.byKey(const ValueKey('go-check-in')));
     await tester.pumpAndSettle();

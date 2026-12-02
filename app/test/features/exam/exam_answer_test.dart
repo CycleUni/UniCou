@@ -137,7 +137,7 @@ void main() {
     await openLive(tester, api, [liveExam()]);
     await tapKey(tester, 'item1-exam-option-1');
     await tapKey(tester, 'exam-submit');
-    expect(find.textContaining('還有 1 題未作答'), findsOneWidget);
+    expect(find.textContaining('尚有 1 題未作答'), findsOneWidget);
     expect(find.textContaining('交卷後不能再修改'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();

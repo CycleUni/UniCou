@@ -208,7 +208,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('my-group')));
     await pumpFrames(tester);
     expect(find.byKey(const ValueKey('my-group-none')), findsOneWidget);
-    expect(find.text('你還沒有被分到組別'), findsOneWidget);
+    expect(find.text('你尚未分組'), findsOneWidget);
   });
 
   testWidgets('staff do not get the my-group button', (tester) async {

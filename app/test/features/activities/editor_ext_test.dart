@@ -152,7 +152,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/c1/activities/new');
     await tapKey(tester, 'act-group');
     await tapKey(tester, 'act-save');
-    expect(find.text('課程還沒有分組，無法分組作答'), findsOneWidget);
+    expect(find.text('課程尚未分組，無法分組作答'), findsOneWidget);
   });
 
   testWidgets('bank rows: a set shows its item count, quick and group are marked', (tester) async {
