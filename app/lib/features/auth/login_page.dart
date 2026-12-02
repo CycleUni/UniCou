@@ -142,6 +142,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
                   controller: _email,
                   enabled: !_busy,
                   keyboardType: TextInputType.emailAddress,
+                  textInputAction: TextInputAction.next,
                   autofillHints: const [AutofillHints.email],
                   decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email')),
                 ),
@@ -151,6 +152,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
                   controller: _password,
                   enabled: !_busy,
                   obscureText: true,
+                  textInputAction: TextInputAction.go,
                   autofillHints: const [AutofillHints.password],
                   onSubmitted: (_) => _submit(),
                   decoration: InputDecoration(

@@ -45,7 +45,7 @@ final courseTabs = [
   CourseTab('stats', Icons.bar_chart_outlined, (l) => l.tabStats),
   CourseTab('settings', Icons.settings_outlined, (l) => l.tabSettings, staffOnly: true),
   // Appended last so the other branch indexes stay put; the label depends on the role (see the shell).
-  CourseTab('hub', Icons.menu_book_outlined, (l) => l.tabHubStudent, hubOnly: true),
+  CourseTab('hub', Icons.dashboard_customize_outlined, (l) => l.tabHubStudent, hubOnly: true),
 ];
 
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
@@ -115,7 +115,8 @@ class CourseShell extends ConsumerWidget {
       destinations: [
         for (final i in visible)
           AdaptiveDestination(
-            icon: courseTabs[i].icon,
+            // The hub holds a student's own record but the staff's tools: different icons for different pages.
+            icon: courseTabs[i].hubOnly && isStudent ? Icons.insights_outlined : courseTabs[i].icon,
             label: courseTabs[i].hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : courseTabs[i].label(l10n),
             badge: courseTabs[i].path == 'announcements' ? unread : null,
             dot: courseTabs[i].path == 'attendance' && checkInDue,

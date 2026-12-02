@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -300,8 +301,21 @@ class DrawReveal extends StatefulWidget {
 class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateMixin {
   static const _perCard = Duration(milliseconds: 600);
   late final int _cards = math.max(1, widget.result.groups.isNotEmpty ? widget.result.groups.length : widget.result.users.length);
-  late final AnimationController _flip = AnimationController(vsync: this, duration: _perCard * _cards + const Duration(milliseconds: 300))
-    ..forward();
+  late final AnimationController _flip = AnimationController(vsync: this, duration: _perCard * _cards + const Duration(milliseconds: 300));
+  var _started = false;
+
+  /// With the system's reduce-motion setting on, the cards are dealt face up instead of flipped.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _flip.value = 1;
+    } else {
+      unawaited(_flip.forward());
+    }
+  }
 
   @override
   void dispose() {

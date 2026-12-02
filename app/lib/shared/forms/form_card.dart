@@ -15,10 +15,13 @@ class FormCard extends StatelessWidget {
   Widget build(BuildContext context) {
     return Scaffold(
       appBar: AppBar(automaticallyImplyLeading: false, actions: const [LanguageMenuButton()]),
+      // Anchored to the top, not centred: centring re-laid the form out each time the keyboard opened or closed, so it
+      // jumped under the finger. The top gap comes from the screen height, which the keyboard does not change.
       body: SafeArea(
-        child: Center(
+        child: Align(
+          alignment: Alignment.topCenter,
           child: SingleChildScrollView(
-            padding: const EdgeInsets.all(24),
+            padding: EdgeInsets.fromLTRB(24, (MediaQuery.sizeOf(context).height * 0.08).clamp(16, 96), 24, 24),
             child: ConstrainedBox(
               constraints: BoxConstraints(maxWidth: maxWidth),
               child: Column(

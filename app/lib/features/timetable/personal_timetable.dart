@@ -145,6 +145,13 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
   String _periodText(AppLocalizations l, ClassPeriod p, {required bool start}) =>
       '${periodName(l, p.label)}（${start ? p.startTime : p.endTime}）';
 
+  /// The collapsed field: the same period and time on one line, without the wide brackets, so a phone-width
+  /// half-row still shows the time rather than wrapping it away.
+  Widget _periodShort(AppLocalizations l, ClassPeriod p, {required bool start}) => Align(
+    alignment: AlignmentDirectional.centerStart,
+    child: Text('${periodName(l, p.label)} ${start ? p.startTime : p.endTime}', maxLines: 1, softWrap: false, overflow: TextOverflow.fade),
+  );
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -184,6 +191,7 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
                     initialValue: _from.clamp(0, last),
                     isExpanded: true,
                     decoration: InputDecoration(labelText: l10n.ttPersonalFrom),
+                    selectedItemBuilder: (_) => [for (final p in periods) _periodShort(l10n, p, start: true)],
                     items: [
                       for (var i = 0; i < periods.length; i++)
                         DropdownMenuItem(value: i, child: Text(_periodText(l10n, periods[i], start: true))),
@@ -203,6 +211,7 @@ class _PersonalEntryDialogState extends ConsumerState<_PersonalEntryDialog> {
                     initialValue: _to.clamp(_from, last),
                     isExpanded: true,
                     decoration: InputDecoration(labelText: l10n.ttPersonalTo),
+                    selectedItemBuilder: (_) => [for (final p in periods.skip(_from)) _periodShort(l10n, p, start: false)],
                     items: [
                       for (var i = _from; i < periods.length; i++)
                         DropdownMenuItem(value: i, child: Text(_periodText(l10n, periods[i], start: false))),
