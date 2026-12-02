@@ -47,3 +47,49 @@ export async function consumeOneTimeToken(env: Env, raw: string, purpose: OneTim
     .returning({ user_id: oneTimeTokens.userId });
   return row?.user_id ?? null;
 }
+
+/**
+ * Read-then-consume (UniBooks' oneTimeTokens): the user a still-valid token belongs to, without using it up, so a
+ * request that then fails validation (a weak password) leaves the e-mail link working.
+ */
+export async function peekOneTimeToken(
+  env: Env,
+  raw: string,
+  purpose: OneTimePurpose,
+): Promise<{ userId: string; tokenHash: string } | null> {
+  if (raw.length < 20 || raw.length > 200) return null;
+  const t = now();
+  const tokenHash = await sha256Hex(raw);
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ user_id: oneTimeTokens.userId })
+    .from(oneTimeTokens)
+    .where(
+      and(
+        eq(oneTimeTokens.tokenHash, tokenHash),
+        eq(oneTimeTokens.purpose, purpose),
+        isNull(oneTimeTokens.consumedAt),
+        gt(oneTimeTokens.expiresAt, t),
+      ),
+    )
+    .limit(1);
+  return row ? { userId: row.user_id, tokenHash } : null;
+}
+
+/**
+ * The consuming UPDATE for a db.batch, so the token is spent in the same transaction as the work it authorises:
+ * a later write failing rolls the consumption back. Check its RETURNING row: none = someone else used it first.
+ */
+export function consumeTokenQuery(db: ReturnType<typeof createDb>, tokenHash: string, purpose: OneTimePurpose, at: number) {
+  return db
+    .update(oneTimeTokens)
+    .set({ consumedAt: at })
+    .where(
+      and(
+        eq(oneTimeTokens.tokenHash, tokenHash),
+        eq(oneTimeTokens.purpose, purpose),
+        isNull(oneTimeTokens.consumedAt),
+        gt(oneTimeTokens.expiresAt, at),
+      ),
+    )
+    .returning({ user_id: oneTimeTokens.userId });
+}

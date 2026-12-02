@@ -459,6 +459,15 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginAction => 'Sign in';
 
   @override
+  String get v_auth_validation_passwordTooCommon => 'This password is too common; choose one that is harder to guess';
+
+  @override
+  String get v_auth_validation_passwordNumeric => 'A password cannot be only digits';
+
+  @override
+  String get v_auth_validation_passwordTooSimilar => 'The password is too similar to your e-mail or name';
+
+  @override
   String get signInBind => 'Bind';
 
   @override

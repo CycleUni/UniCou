@@ -17,7 +17,8 @@ import { enqueueEmail } from '../notify/enqueue';
 import { appleClientIds, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner } from './identities';
-import { consumeOneTimeToken } from './oneTimeTokens';
+import { consumeOneTimeToken, consumeTokenQuery, peekOneTimeToken } from './oneTimeTokens';
+import { assertPasswordNotSimilar } from './passwordRules';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, type ClientKind, type IssuedSession } from './sessions';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
@@ -33,6 +34,7 @@ export async function register(
   input: { email: string; password: string; displayName: string; isTeacher: boolean },
 ): Promise<void> {
   const email = normaliseEmail(input.email);
+  assertPasswordNotSimilar(input.password, { email, displayName: input.displayName });
   const existing = await findUserByEmail(env, email);
   if (existing !== null) {
     await dummyVerify(input.password); // equalise timing with the hashing path
@@ -327,21 +329,30 @@ export async function activate(
   env: Env,
   input: { token: string; password: string; client: ClientKind; deviceLabel?: string | undefined },
 ): Promise<SessionResult> {
-  const userId = await consumeOneTimeToken(env, input.token, 'activate');
-  if (userId === null) throw new AppError('auth.errInvalidToken');
+  // Read, check, then consume in the same batch as the write: a refused password or a failed write keeps the link.
+  const token = await peekOneTimeToken(env, input.token, 'activate');
+  if (token === null) throw new AppError('auth.errInvalidToken');
+  const pending = await findUserById(env, token.userId);
+  if (pending === null) throw new AppError('auth.errInvalidToken');
+  assertPasswordNotSimilar(input.password, { email: pending.email, displayName: pending.display_name });
   const { hash, params } = await hashPassword(input.password);
   const t = now();
-  await createDb(env.UNICOU_DB)
-    .update(users)
-    .set({
-      passwordHash: hash,
-      passwordParams: params,
-      activatedAt: sql`COALESCE(${users.activatedAt}, ${t})`,
-      emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
-      updatedAt: t,
-    })
-    .where(eq(users.id, userId));
-  const user = await findUserById(env, userId);
+  const db = createDb(env.UNICOU_DB);
+  const [consumed] = await db.batch([
+    consumeTokenQuery(db, token.tokenHash, 'activate', t),
+    db
+      .update(users)
+      .set({
+        passwordHash: hash,
+        passwordParams: params,
+        activatedAt: sql`COALESCE(${users.activatedAt}, ${t})`,
+        emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
+        updatedAt: t,
+      })
+      .where(and(eq(users.id, token.userId), tokenSpentAt(token.tokenHash, t))),
+  ]);
+  if (consumed.length === 0) throw new AppError('auth.errInvalidToken');
+  const user = await findUserById(env, token.userId);
   if (user === null) throw new AppError('auth.errInvalidToken');
   assertUsable(user);
   const session = await issueSession(env, user.id, user.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
@@ -371,6 +382,7 @@ export async function changePassword(
     await guard.fail();
     throw new AppError('auth.errInvalidCredentials');
   }
+  assertPasswordNotSimilar(input.next, { email: user.email, displayName: user.display_name }, 'new_password');
   const kind = (await familyClientKind(env, input.familyId)) ?? 'native';
   const { hash, params } = await hashPassword(input.next);
   const db = createDb(env.UNICOU_DB);
@@ -414,20 +426,30 @@ export async function forgotPassword(env: Env, emailRaw: string, ip = ''): Promi
  * the client signs in with the new password.
  */
 export async function resetPassword(env: Env, input: { token: string; password: string }, meta: RequestMeta): Promise<void> {
-  const userId = await consumeOneTimeToken(env, input.token, 'reset_password');
-  if (userId === null) throw new AppError('auth.errInvalidToken');
+  const token = await peekOneTimeToken(env, input.token, 'reset_password');
+  if (token === null) throw new AppError('auth.errInvalidToken');
+  const user = await findUserById(env, token.userId);
+  if (user === null) throw new AppError('auth.errInvalidToken');
+  assertPasswordNotSimilar(input.password, { email: user.email, displayName: user.display_name });
+  const userId = token.userId;
   const { hash, params } = await hashPassword(input.password);
   const t = now();
   const db = createDb(env.UNICOU_DB);
-  await db.batch([
+  const [consumed] = await db.batch([
+    consumeTokenQuery(db, token.tokenHash, 'reset_password', t),
     db
       .update(users)
       .set({ passwordHash: hash, passwordParams: params, emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`, updatedAt: t })
-      .where(eq(users.id, userId)),
+      .where(and(eq(users.id, userId), tokenSpentAt(token.tokenHash, t))),
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.password_reset', targetType: 'user', targetId: userId, ...meta }),
   ]);
+  if (consumed.length === 0) throw new AppError('auth.errInvalidToken');
 }
+
+/** This request spent the token (consumed at exactly [at], in the same batch): guards the write that follows it. */
+const tokenSpentAt = (tokenHash: string, at: number) =>
+  sql`EXISTS (SELECT 1 FROM one_time_tokens WHERE token_hash = ${tokenHash} AND consumed_at = ${at})`;
 
 /**
  * Reset / activation mail (UniBooks' design): a tight limit per (e-mail, IP) pair and a looser one per e-mail, both

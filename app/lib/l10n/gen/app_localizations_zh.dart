@@ -459,6 +459,15 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginAction => '登入';
 
   @override
+  String get v_auth_validation_passwordTooCommon => '這個密碼太常見，請換一個不容易被猜到的';
+
+  @override
+  String get v_auth_validation_passwordNumeric => '密碼不能全是數字';
+
+  @override
+  String get v_auth_validation_passwordTooSimilar => '密碼和你的 Email 或姓名太像了';
+
+  @override
   String get signInBind => '綁定';
 
   @override

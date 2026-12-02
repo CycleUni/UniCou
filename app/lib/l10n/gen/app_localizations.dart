@@ -986,6 +986,24 @@ abstract class AppLocalizations {
   /// **'登入'**
   String get loginAction;
 
+  /// No description provided for @v_auth_validation_passwordTooCommon.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個密碼太常見，請換一個不容易被猜到的'**
+  String get v_auth_validation_passwordTooCommon;
+
+  /// No description provided for @v_auth_validation_passwordNumeric.
+  ///
+  /// In zh, this message translates to:
+  /// **'密碼不能全是數字'**
+  String get v_auth_validation_passwordNumeric;
+
+  /// No description provided for @v_auth_validation_passwordTooSimilar.
+  ///
+  /// In zh, this message translates to:
+  /// **'密碼和你的 Email 或姓名太像了'**
+  String get v_auth_validation_passwordTooSimilar;
+
   /// No description provided for @signInBind.
   ///
   /// In zh, this message translates to:
