@@ -90,7 +90,7 @@ class SignedIn extends AuthState {
   /// The school the user picked (or was assigned), or null.
   final SchoolRef? school;
 
-  /// Sign-in methods: an account created by Google sign-in has no password until "forgot password" sets one.
+  /// Sign-in methods: an account created by Google / Apple sign-in has no password.
   final bool hasPassword;
   final bool googleLinked;
 

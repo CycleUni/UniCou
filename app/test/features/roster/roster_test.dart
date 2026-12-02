@@ -74,7 +74,7 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
-    expect(find.text('未啟用'), findsOneWidget);
+    expect(find.text('邀請中'), findsOneWidget);
     await tester.tap(
       find.descendant(
         of: find.byKey(const ValueKey('member-u1')),
@@ -107,7 +107,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('member-student-no')), 'B9');
     await tester.tap(find.widgetWithText(UButton, '加入'));
     await tester.pumpAndSettle();
-    expect(find.text('已建立帳號並寄出啟用信'), findsOneWidget);
+    expect(find.text('已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'), findsOneWidget);
     expect(find.text('學生1'), findsOneWidget);
   });
 

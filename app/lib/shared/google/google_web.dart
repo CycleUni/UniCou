@@ -45,17 +45,12 @@ String? _initializedFor;
 Future<String?> platformGoogleCredential(String clientId) =>
     Future.error(UnsupportedError('Google sign-in on the web starts from the Google button'));
 
-Widget platformGoogleButton(
-  String clientId, {
-  required bool signUp,
-  required ValueChanged<String> onCredential,
-  required ValueChanged<Object> onError,
-}) => _WebGoogleButton(clientId: clientId, signUp: signUp, onCredential: onCredential, onError: onError);
+Widget platformGoogleButton(String clientId, {required ValueChanged<String> onCredential, required ValueChanged<Object> onError}) =>
+    _WebGoogleButton(clientId: clientId, onCredential: onCredential, onError: onError);
 
 class _WebGoogleButton extends StatefulWidget {
-  const _WebGoogleButton({required this.clientId, required this.signUp, required this.onCredential, required this.onError});
+  const _WebGoogleButton({required this.clientId, required this.onCredential, required this.onError});
   final String clientId;
-  final bool signUp;
   final ValueChanged<String> onCredential;
   final ValueChanged<Object> onError;
 
@@ -114,7 +109,7 @@ class _WebGoogleButtonState extends State<_WebGoogleButton> {
       ..['type'] = 'standard'.toJS
       ..['theme'] = (dark ? 'filled_black' : 'outline').toJS
       ..['size'] = 'large'.toJS
-      ..['text'] = (widget.signUp ? 'signup_with' : 'signin_with').toJS
+      ..['text'] = 'signin_with'.toJS
       ..['shape'] = 'rectangular'.toJS
       ..['locale'] = lang.toJS
       ..['width'] = 300.toJS;

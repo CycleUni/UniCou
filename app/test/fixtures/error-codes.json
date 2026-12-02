@@ -122,10 +122,6 @@
       "status": 401
     },
     {
-      "code": "auth.errInvalidToken",
-      "status": 400
-    },
-    {
       "code": "auth.errLastSignInMethod",
       "status": 409
     },
@@ -150,8 +146,32 @@
       "status": 409
     },
     {
+      "code": "auth.errPasskeyChallenge",
+      "status": 400
+    },
+    {
+      "code": "auth.errPasskeyInvalid",
+      "status": 401
+    },
+    {
+      "code": "auth.errPasskeyLast",
+      "status": 409
+    },
+    {
+      "code": "auth.errPasskeyLimit",
+      "status": 409
+    },
+    {
       "code": "auth.errRecentSignInRequired",
       "status": 401
+    },
+    {
+      "code": "auth.errSecondFactorEnrolRequired",
+      "status": 403
+    },
+    {
+      "code": "auth.errSecondFactorRequired",
+      "status": 403
     },
     {
       "code": "auth.errSessionExpired",
@@ -160,10 +180,6 @@
     {
       "code": "auth.errSessionRevoked",
       "status": 401
-    },
-    {
-      "code": "auth.errSignupClosed",
-      "status": 403
     },
     {
       "code": "auth.errTokenExpired",

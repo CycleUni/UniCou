@@ -188,18 +188,5 @@ void main() {
       expect(api.store.accessToken, isNull);
       expect(api.calls('POST', '/auth/logout'), hasLength(1));
     });
-
-    test('activate posts token + password + client and signs in', () async {
-      final api = FakeApi({
-        'POST /auth/activate': (o) async {
-          expect(bodyOf(o), containsPair('token', 'tok'));
-          expect(bodyOf(o), containsPair('client', 'web_bearer'));
-          return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson(role: 'student')});
-        },
-      });
-      final c = containerFor(api);
-      await c.read(sessionProvider).activate(token: 'tok', password: 'longpassword');
-      expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.student);
-    });
   });
 }

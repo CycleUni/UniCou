@@ -32,7 +32,7 @@ void main() {
         sent = bodyOf(o);
         return json(groupedPreview(), 201);
       },
-      'POST /roster-imports/imp2/commit': (o) async => json({'created_accounts': 3, 'added': 3, 'activation_emails': 3, 'grouped': 2}),
+      'POST /roster-imports/imp2/commit': (o) async => json({'created_accounts': 3, 'added': 3, 'pending_invitations': 3, 'grouped': 2}),
     });
     await bootApp(tester, api, location: '/courses/c1/roster/import', size: const Size(1280, 900));
     await tester.tap(find.text('貼上名單'));

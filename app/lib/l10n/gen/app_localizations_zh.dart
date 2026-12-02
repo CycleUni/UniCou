@@ -85,10 +85,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errInvalidCredentials => '帳號或密碼錯誤';
 
   @override
-  String get err_auth_errInvalidToken => '連結無效或已過期';
+  String get err_auth_errRecentSignInRequired => '為了安全，請重新登入後再操作';
 
   @override
-  String get err_auth_errRecentSignInRequired => '為了安全，請重新登入後再操作';
+  String get err_auth_errPasskeyChallenge => '通行金鑰驗證已逾時，請再試一次';
+
+  @override
+  String get err_auth_errPasskeyInvalid => '通行金鑰驗證失敗';
+
+  @override
+  String get err_auth_errPasskeyLast => '管理員須至少保留一把通行金鑰';
+
+  @override
+  String get err_auth_errPasskeyLimit => '通行金鑰數量已達上限';
+
+  @override
+  String get err_auth_errSecondFactorRequired => '請先以通行金鑰完成驗證';
+
+  @override
+  String get err_auth_errSecondFactorEnrolRequired => '請先註冊通行金鑰';
 
   @override
   String get err_auth_errSessionExpired => '登入已逾時，請重新登入';
@@ -506,7 +521,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signInMethodsTitle => '登入方式';
 
   @override
-  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，用其中任何一種都能登入；若該登入方式已屬於你的另一個帳號，可以把那個帳號合併進來。';
+  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
 
   @override
   String get signInNotLinked => '尚未綁定';
@@ -522,9 +537,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get signInContinue => '繼續';
-
-  @override
-  String get signInComingSoon => '即將推出';
 
   @override
   String get mergeTitle => '合併帳號';
@@ -552,9 +564,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errAppleAccountMismatch => '這個 Email 的帳號已連結另一個 Apple 帳號';
 
   @override
-  String get err_auth_errSignupClosed => '目前不開放以 Email 註冊，請使用 Google 登入';
-
-  @override
   String get err_auth_errIdentityTaken => '這個登入方式屬於你的另一個帳號';
 
   @override
@@ -576,7 +585,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get ssoSignIn => '使用校園 SSO 登入';
 
   @override
-  String get ssoStandInHint => '校園 SSO 尚在串接中，目前請以學校提供的帳號密碼登入。';
+  String get ssoFormTitle => '校園 SSO 登入';
 
   @override
   String get sessionEnded => '已在其他裝置登出或工作階段失效，請重新登入';
@@ -597,81 +606,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fieldCurrentPassword => '目前密碼';
 
   @override
-  String get fieldConfirmPassword => '再輸入一次新密碼';
-
-  @override
   String get fieldDisplayName => '姓名';
-
-  @override
-  String get goRegister => '還沒有帳號？註冊';
-
-  @override
-  String get goResendActivation => '啟用連結已過期？重寄啟用信';
-
-  @override
-  String get goLogin => '回到登入';
-
-  @override
-  String get goCourses => '前往我的課程';
-
-  @override
-  String get registerTitle => '註冊';
-
-  @override
-  String get registerAction => '註冊';
-
-  @override
-  String get registerAsTeacher => '我是教師';
-
-  @override
-  String get registerAsTeacherHint => '直接以教師帳號開通，可建立課程，也能用加課碼加入其他課程';
-
-  @override
-  String get registerDoneTitle => '請驗證 Email';
-
-  @override
-  String get registerDone => '驗證信已寄出，請到信箱點擊連結完成驗證後登入。';
-
-  @override
-  String get registerDoneTeacher => '驗證信已寄出，請到信箱點擊連結完成驗證，之後即可以教師身分建立課程。';
 
   @override
   String passwordHint(int n) {
     return '至少 $n 個字元';
   }
-
-  @override
-  String get passwordMismatch => '兩次輸入的密碼不一致';
-
-  @override
-  String get verifyEmailTitle => '驗證 Email';
-
-  @override
-  String get verifyEmailDone => 'Email 已驗證完成。';
-
-  @override
-  String get linkMissingToken => '連結不完整，請從信件中重新開啟連結。';
-
-  @override
-  String get activateTitle => '啟用帳號';
-
-  @override
-  String get activateIntro => '第一次使用請設定密碼，設定後會自動登入。';
-
-  @override
-  String get activateAction => '設定密碼並登入';
-
-  @override
-  String get activateLinkExpired => '啟用連結無效或已過期，請重寄一封新的啟用信。';
-
-  @override
-  String get resendActivationTitle => '重寄啟用信';
-
-  @override
-  String get resendActivationAction => '重寄啟用信';
-
-  @override
-  String get resendActivationSent => '如果此 Email 有尚未啟用的帳號，新的啟用信已寄出。';
 
   @override
   String get accountTitle => '個人設定';
@@ -716,7 +656,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get becomeTeacherDone => '已轉為教師帳號';
 
   @override
-  String get emailNotVerified => 'Email 尚未驗證，請到信箱點擊驗證連結';
+  String get emailNotVerified => 'Email 尚未驗證';
 
   @override
   String get changePasswordTitle => '變更密碼';
@@ -996,7 +936,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立帳號並寄出啟用信';
+  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -1010,7 +950,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get memberNotActivated => '未啟用';
+  String get memberNotActivated => '邀請中';
 
   @override
   String get importIntro => '請選擇 UTF-8 編碼的 CSV 檔，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。email 為必填。';
@@ -1050,7 +990,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importErrorsSkipped => '錯誤列不會匯入；可修正檔案後重新選擇。';
 
   @override
-  String get importStatusNew => '將建立新帳號並寄出啟用信';
+  String get importStatusNew => '尚無帳號，將建立邀請';
 
   @override
   String get importStatusExisting => '既有帳號，將加入課程';
@@ -1072,8 +1012,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String importActivationSent(int n) {
-    return '已寄出 $n 封啟用信';
+  String importPendingInvitations(int n) {
+    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
   }
 
   @override
@@ -1090,9 +1030,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get languageEn => 'English';
-
-  @override
-  String get resetPasswordTitle => '重設密碼';
 
   @override
   String get attOnTime => '準時';
@@ -2125,33 +2062,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_push_validation_tokenInvalid => '推播憑證無效';
 
   @override
-  String get goForgotPassword => '忘記密碼？';
-
-  @override
-  String get forgotPasswordTitle => '忘記密碼';
-
-  @override
-  String get forgotPasswordIntro => '請輸入帳號的 Email，系統將寄送重設密碼的連結。';
-
-  @override
-  String get forgotPasswordAction => '寄送重設連結';
-
-  @override
-  String get forgotPasswordSent => '若此 Email 已註冊帳號，重設連結已寄出，請至信箱查看。';
-
-  @override
-  String get resetPasswordIntro => '請設定新的密碼。重設後所有裝置都需要重新登入。';
-
-  @override
-  String get resetPasswordAction => '重設密碼';
-
-  @override
-  String get resetLinkExpired => '重設連結無效、已使用或已過期，請重新申請。';
-
-  @override
-  String get passwordResetNotice => '密碼已重設，請用新密碼登入。';
-
-  @override
   String get profileTitle => '個人資料';
 
   @override
@@ -2200,10 +2110,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get staffLevelTa => '助教';
 
   @override
-  String get staffTeacherHint => '輸入已註冊的教師帳號 Email。已是本課程助教的人會升為教師。';
+  String get staffTeacherHint => '輸入既有教師帳號的 Email。已是本課程助教的人會升為教師。';
 
   @override
-  String get staffTaHint => '沒有帳號的 Email 會建立助教帳號並寄出啟用信。';
+  String get staffTaHint => '沒有帳號的 Email 會建立助教邀請，對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入。';
 
   @override
   String get teacherAdded => '已加入教師';
@@ -2229,7 +2139,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get teacherLeaveConfirm => '離開後你將無法再管理這門課，需要主授教師重新加入。';
 
   @override
-  String get err_teachers_errNoAccount => '找不到這個 Email 的帳號，請對方先註冊教師帳號';
+  String get err_teachers_errNoAccount => '找不到這個 Email 的帳號，請對方先登入並改為教師帳號';
 
   @override
   String get err_teachers_errNotTeacher => '這個帳號不是教師帳號';
@@ -2244,7 +2154,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tasTitle => '助教';
 
   @override
-  String get tasIntro => '助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教帳號並寄出啟用信。';
+  String get tasIntro => '助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。';
 
   @override
   String get tasEmpty => '尚無助教';
@@ -2256,7 +2166,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教帳號並寄出啟用信';
+  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
 
   @override
   String get taAlreadyMember => '這位已經是本課程的助教';
@@ -4343,13 +4253,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get googleSignIn => '使用 Google 帳號登入';
 
   @override
-  String get googleSignUp => '使用 Google 帳號註冊';
-
-  @override
   String get googleUnavailable => '無法載入 Google 登入，請改用 Email 與密碼。';
 
   @override
-  String get noPasswordNotice => '這個帳號以 Google 登入，尚未設定密碼。需要密碼時，請登出後用「忘記密碼」設定。';
+  String get noPasswordNotice => '這個帳號以 Google 或 Apple 登入，未設定密碼。';
 
   @override
   String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 Email 與密碼';
@@ -4367,7 +4274,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errGoogleNoAccount => '找不到這個 Google 帳號 Email 對應的帳號';
 
   @override
-  String get err_auth_errNoPassword => '此帳號尚未設定密碼，請用「忘記密碼」設定';
+  String get err_auth_errNoPassword => '此帳號未設定密碼';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

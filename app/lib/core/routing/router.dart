@@ -17,12 +17,8 @@ import '../../features/attendance/attendance_tab.dart';
 import '../../features/attendance/gps_map_page.dart';
 import '../../features/attendance/my_attendance_page.dart';
 import '../../features/auth/account_page.dart';
-import '../../features/auth/activate_page.dart';
 import '../../features/auth/login_page.dart';
-import '../../features/auth/register_page.dart';
-import '../../features/auth/reset_password_page.dart';
 import '../../features/auth/splash_page.dart';
-import '../../features/auth/verify_email_page.dart';
 import '../../features/courses/archived_courses_page.dart';
 import '../../features/courses/course_hub_page.dart';
 import '../../features/courses/course_list_page.dart';
@@ -47,7 +43,6 @@ import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
-import '../config/app_config.dart';
 import '../layout/breakpoints.dart';
 import 'app_shell.dart';
 import 'guards.dart';
@@ -58,10 +53,6 @@ final routerProvider = Provider<GoRouter>((ref) {
   // Root navigator: course pages sit above the top-level shell, full-screen pages (projector) above the
   // course shell.
   final rootNavigatorKey = GlobalKey<NavigatorState>();
-  // `#token=` from a mail link: the route's own fragment (native deep links), else the one the app was
-  // opened with (web — captured in main() before redirects through the splash drop it).
-  String? linkToken(GoRouterState state) => fragmentToken(state.uri.fragment) ?? fragmentToken(ref.read(launchFragmentProvider));
-
   final refresh = ValueNotifier<int>(0);
   ref.listen(authStateProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
@@ -74,19 +65,6 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
-      GoRoute(path: Routes.register, builder: (_, _) => const RegisterPage()),
-      GoRoute(
-        path: Routes.activate,
-        builder: (_, state) => ActivatePage(token: linkToken(state)),
-      ),
-      GoRoute(
-        path: Routes.resetPassword,
-        builder: (_, state) => ResetPasswordPage(token: linkToken(state)),
-      ),
-      GoRoute(
-        path: Routes.verifyEmail,
-        builder: (_, state) => VerifyEmailPage(token: linkToken(state)),
-      ),
       // Top level (SDD §16.5): 首頁 / 課程 / 課表 / 帳號, each branch keeping its own state.
       StatefulShellRoute.indexedStack(
         builder: (context, state, shell) => AppShell(shell: shell),

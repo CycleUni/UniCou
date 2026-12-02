@@ -30,7 +30,7 @@ class Ta {
   /// `ta` or `teacher` (teachers may assist in other courses).
   final String globalRole;
 
-  /// False until a newly created TA account uses its activation link.
+  /// False while the account is a pending invitation (claimed by a Google / Apple sign-in with this e-mail).
   final bool activated;
   final int addedAt;
 }
@@ -52,7 +52,7 @@ class TasRepository {
     return [for (final r in res.data!['results'] as List<dynamic>) Ta.fromJson(Map<String, dynamic>.from(r as Map))];
   });
 
-  /// 201 new seat / 200 already a TA. Unknown emails get a `ta` account and an activation mail.
+  /// 201 new seat / 200 already a TA. Unknown emails get a pending `ta` invitation (nothing is mailed).
   Future<AddTaResult> add(String cid, {required String email, String? displayName}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/tas',

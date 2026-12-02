@@ -11,9 +11,9 @@
 // origin check), so the browser run would fail before reaching the flow. (Flutter also refuses web devices
 // for integration tests: "Web devices are not supported".)
 //
-// Only one student account is active locally (the seed script's; a roster-added account stays inactive
-// until its e-mailed activation link is used, and local dev sends no mail). So the second group is made of
-// a roster-added, never-activated classmate: it still counts for the group snapshot (active course
+// Only one student account is active locally (the seed script's; a roster-added account stays a pending
+// invitation until a Google / Apple sign-in claims it). So the second group is made of a roster-added,
+// never-claimed classmate: it still counts for the group snapshot (active course
 // membership), which is all the group stats denominator and the inter-group peer target need.
 // Skips itself when the API is not running.
 import 'dart:async';

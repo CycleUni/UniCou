@@ -9,7 +9,6 @@ class AppConfig {
     required this.turnstileSiteKey,
     required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
-    this.signupEnabled = true,
     this.minAppVersion,
     this.passwordMinLength = 8,
     this.joinCodeLength = 6,
@@ -36,8 +35,6 @@ class AppConfig {
       turnstileSiteKey: siteKey is String && siteKey.isNotEmpty ? siteKey : Env.turnstileSiteKey,
       webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
-      // Older servers did not send it: sign-up was open then.
-      signupEnabled: j['signup_enabled'] as bool? ?? true,
       minAppVersion: j['min_app_version'] as String?,
       passwordMinLength: policyInt('PASSWORD_MIN_LEN', 8),
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
@@ -64,10 +61,6 @@ class AppConfig {
 
   /// Google sign-in web client id (`google_client_id` of /config); empty = Google sign-in is off.
   final String googleClientId;
-
-  /// SDD §22.15: e-mail/password self-registration is open (local / test only); otherwise accounts come from
-  /// Google (later Apple and school SSO) and the "sign up" link is hidden.
-  final bool signupEnabled;
 
   /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
   final String webAuthMode;
@@ -113,15 +106,4 @@ Future<AppConfig> loadAppConfig(String apiBaseUrl, {HttpClientAdapter? adapter})
   } finally {
     dio.close();
   }
-}
-
-/// The URL fragment the app was opened with (`#token=…` on activation / verification links, A-11),
-/// captured before the router runs and then removed from the address bar.
-final launchFragmentProvider = Provider<String>((ref) => '');
-
-/// `token` from a fragment like `token=abc`.
-String? fragmentToken(String fragment) {
-  if (fragment.isEmpty) return null;
-  final t = Uri.splitQueryString(fragment)['token'];
-  return t == null || t.isEmpty ? null : t;
 }

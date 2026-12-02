@@ -144,7 +144,7 @@ class _InviteTaDialog extends ConsumerStatefulWidget {
 }
 
 class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
-  /// Adding a teacher (existing teacher account) or a TA (any e-mail; new accounts get an activation mail).
+  /// Adding a teacher (existing teacher account) or a TA (any e-mail; unknown ones get a pending invitation).
   bool _teacher = false;
   final _email = TextEditingController();
   final _name = TextEditingController();

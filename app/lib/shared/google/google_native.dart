@@ -6,12 +6,8 @@ import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 
-Widget platformGoogleButton(
-  String clientId, {
-  required bool signUp,
-  required ValueChanged<String> onCredential,
-  required ValueChanged<Object> onError,
-}) => _NativeGoogleButton(clientId: clientId, signUp: signUp, onCredential: onCredential, onError: onError);
+Widget platformGoogleButton(String clientId, {required ValueChanged<String> onCredential, required ValueChanged<Object> onError}) =>
+    _NativeGoogleButton(clientId: clientId, onCredential: onCredential, onError: onError);
 
 Future<void>? _initialized;
 
@@ -39,9 +35,8 @@ Future<String?> platformGoogleCredential(String clientId) async {
 }
 
 class _NativeGoogleButton extends StatefulWidget {
-  const _NativeGoogleButton({required this.clientId, required this.signUp, required this.onCredential, required this.onError});
+  const _NativeGoogleButton({required this.clientId, required this.onCredential, required this.onError});
   final String clientId;
-  final bool signUp;
   final ValueChanged<String> onCredential;
   final ValueChanged<Object> onError;
 
@@ -78,7 +73,7 @@ class _NativeGoogleButtonState extends State<_NativeGoogleButton> {
           children: [
             const Text('G', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
             const SizedBox(width: 8),
-            Flexible(child: Text(widget.signUp ? l10n.googleSignUp : l10n.googleSignIn)),
+            Flexible(child: Text(l10n.googleSignIn)),
           ],
         ),
       ),

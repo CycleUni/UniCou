@@ -304,7 +304,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
       const Icon(AppIcons.circleCheck, size: 48),
       const SizedBox(height: 12),
       Text(l10n.importDone(r.added, r.createdAccounts), key: const ValueKey('import-done'), textAlign: TextAlign.center),
-      if (r.activationEmails > 0) Text(l10n.importActivationSent(r.activationEmails), textAlign: TextAlign.center),
+      if (r.pendingInvitations > 0)
+        Text(l10n.importPendingInvitations(r.pendingInvitations), key: const ValueKey('import-invitations'), textAlign: TextAlign.center),
       if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       Align(

@@ -10,7 +10,6 @@ import 'core/config/env.dart';
 import 'core/l10n/locale.dart';
 import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
-import 'core/platform/browser_stub.dart' if (dart.library.js_interop) 'core/platform/browser_web.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
@@ -21,9 +20,6 @@ Future<void> main() async {
   LucideIcons.forceCompileTimeTreeShaking();
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
   usePathUrlStrategy();
-  // Read the link token before the router (and its redirects) can drop the fragment.
-  final fragment = Uri.base.fragment;
-  clearUrlFragment();
   final languageStore = SharedPrefsLanguageStore();
   final (config, language, deviceId) = (
     await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
@@ -35,7 +31,6 @@ Future<void> main() async {
       overrides: [
         appConfigProvider.overrideWithValue(config),
         webAuthModeProvider.overrideWithValue(config.webAuthMode),
-        launchFragmentProvider.overrideWithValue(fragment),
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),
         deviceIdProvider.overrideWithValue(deviceId),

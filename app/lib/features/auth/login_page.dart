@@ -1,11 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
-import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -15,7 +13,8 @@ import '../../shared/paper/rule_divider.dart';
 import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
 
-/// C-AUTH-01. Success needs no navigation: the router redirects on the new auth state (to `from`).
+/// C-AUTH-01: every sign-in is third-party — Google, Apple and school SSO (SDD §22.15). School SSO is the e-mail /
+/// password form, signed in inline on this page (no redirect). Success needs no navigation: the router redirects on the new auth state (to `from`).
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
 
@@ -29,7 +28,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   bool _busy = false;
   Object? _error;
 
-  /// SDD §22.15: the e-mail/password form stands in for school SSO; folded away when Google is offered.
+  /// The school SSO form, one tap away below Google; open from the start when Google is not offered.
   bool _ssoOpen = false;
 
   @override
@@ -81,7 +80,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     final notice = ref.watch(sessionNoticeProvider);
     final config = ref.watch(appConfigProvider);
     final google = googleSignInAvailable(config.googleClientId);
-    final signupEnabled = config.signupEnabled;
     final ssoOpen = _ssoOpen || !google;
     return FormCard(
       title: l10n.loginTitle,
@@ -93,12 +91,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             child: Text(switch (notice) {
               SessionNotice.ended => l10n.sessionEnded,
               SessionNotice.signedOut => l10n.signedOutNotice,
-              SessionNotice.passwordReset => l10n.passwordResetNotice,
             }),
           ),
           const SizedBox(height: 12),
         ],
-        // Social sign-in first (SDD §22.15); without it (local dev) the school form is the only way and is open.
+        // Google first when configured; without it the school SSO form is the only way and is open.
         if (google) GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e), divider: false),
         if (google && !ssoOpen) ...[
           ErrorBanner(error: _error),
@@ -128,13 +125,10 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             children: [
               Icon(AppIcons.landmark, size: 20, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 8),
-              Flexible(child: Text(l10n.ssoSignIn, style: Theme.of(context).textTheme.titleMedium)),
+              Flexible(child: Text(l10n.ssoFormTitle, style: Theme.of(context).textTheme.titleMedium)),
             ],
           ),
-          Padding(
-            padding: const EdgeInsets.only(top: 4, bottom: 8),
-            child: Text(l10n.ssoStandInHint, key: const ValueKey('sso-hint'), style: Theme.of(context).textTheme.bodySmall),
-          ),
+          const SizedBox(height: 12),
           AutofillGroup(
             child: Column(
               children: [
@@ -169,14 +163,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ErrorBanner(error: _error),
           const SizedBox(height: 12),
           SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
-          const SizedBox(height: 8),
-          if (signupEnabled) UButton.quiet(onPressed: () => context.go(Routes.register), label: Text(l10n.goRegister)),
-          UButton.quiet(
-            key: const ValueKey('go-forgot-password'),
-            onPressed: () => context.go(Routes.resetPassword),
-            label: Text(l10n.goForgotPassword),
-          ),
-          UButton.quiet(onPressed: () => context.go(Routes.activate), label: Text(l10n.goResendActivation)),
         ],
       ],
     );

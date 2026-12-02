@@ -242,17 +242,47 @@ abstract class AppLocalizations {
   /// **'帳號或密碼錯誤'**
   String get err_auth_errInvalidCredentials;
 
-  /// No description provided for @err_auth_errInvalidToken.
-  ///
-  /// In zh, this message translates to:
-  /// **'連結無效或已過期'**
-  String get err_auth_errInvalidToken;
-
   /// No description provided for @err_auth_errRecentSignInRequired.
   ///
   /// In zh, this message translates to:
   /// **'為了安全，請重新登入後再操作'**
   String get err_auth_errRecentSignInRequired;
+
+  /// No description provided for @err_auth_errPasskeyChallenge.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行金鑰驗證已逾時，請再試一次'**
+  String get err_auth_errPasskeyChallenge;
+
+  /// No description provided for @err_auth_errPasskeyInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行金鑰驗證失敗'**
+  String get err_auth_errPasskeyInvalid;
+
+  /// No description provided for @err_auth_errPasskeyLast.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理員須至少保留一把通行金鑰'**
+  String get err_auth_errPasskeyLast;
+
+  /// No description provided for @err_auth_errPasskeyLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行金鑰數量已達上限'**
+  String get err_auth_errPasskeyLimit;
+
+  /// No description provided for @err_auth_errSecondFactorRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先以通行金鑰完成驗證'**
+  String get err_auth_errSecondFactorRequired;
+
+  /// No description provided for @err_auth_errSecondFactorEnrolRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先註冊通行金鑰'**
+  String get err_auth_errSecondFactorEnrolRequired;
 
   /// No description provided for @err_auth_errSessionExpired.
   ///
@@ -1079,7 +1109,7 @@ abstract class AppLocalizations {
   /// No description provided for @signInMethodsIntro.
   ///
   /// In zh, this message translates to:
-  /// **'同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，用其中任何一種都能登入；若該登入方式已屬於你的另一個帳號，可以把那個帳號合併進來。'**
+  /// **'同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。'**
   String get signInMethodsIntro;
 
   /// No description provided for @signInNotLinked.
@@ -1111,12 +1141,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'繼續'**
   String get signInContinue;
-
-  /// No description provided for @signInComingSoon.
-  ///
-  /// In zh, this message translates to:
-  /// **'即將推出'**
-  String get signInComingSoon;
 
   /// No description provided for @mergeTitle.
   ///
@@ -1160,12 +1184,6 @@ abstract class AppLocalizations {
   /// **'這個 Email 的帳號已連結另一個 Apple 帳號'**
   String get err_auth_errAppleAccountMismatch;
 
-  /// No description provided for @err_auth_errSignupClosed.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前不開放以 Email 註冊，請使用 Google 登入'**
-  String get err_auth_errSignupClosed;
-
   /// No description provided for @err_auth_errIdentityTaken.
   ///
   /// In zh, this message translates to:
@@ -1208,11 +1226,11 @@ abstract class AppLocalizations {
   /// **'使用校園 SSO 登入'**
   String get ssoSignIn;
 
-  /// No description provided for @ssoStandInHint.
+  /// No description provided for @ssoFormTitle.
   ///
   /// In zh, this message translates to:
-  /// **'校園 SSO 尚在串接中，目前請以學校提供的帳號密碼登入。'**
-  String get ssoStandInHint;
+  /// **'校園 SSO 登入'**
+  String get ssoFormTitle;
 
   /// No description provided for @sessionEnded.
   ///
@@ -1250,155 +1268,17 @@ abstract class AppLocalizations {
   /// **'目前密碼'**
   String get fieldCurrentPassword;
 
-  /// No description provided for @fieldConfirmPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'再輸入一次新密碼'**
-  String get fieldConfirmPassword;
-
   /// No description provided for @fieldDisplayName.
   ///
   /// In zh, this message translates to:
   /// **'姓名'**
   String get fieldDisplayName;
 
-  /// No description provided for @goRegister.
-  ///
-  /// In zh, this message translates to:
-  /// **'還沒有帳號？註冊'**
-  String get goRegister;
-
-  /// No description provided for @goResendActivation.
-  ///
-  /// In zh, this message translates to:
-  /// **'啟用連結已過期？重寄啟用信'**
-  String get goResendActivation;
-
-  /// No description provided for @goLogin.
-  ///
-  /// In zh, this message translates to:
-  /// **'回到登入'**
-  String get goLogin;
-
-  /// No description provided for @goCourses.
-  ///
-  /// In zh, this message translates to:
-  /// **'前往我的課程'**
-  String get goCourses;
-
-  /// No description provided for @registerTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'註冊'**
-  String get registerTitle;
-
-  /// No description provided for @registerAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'註冊'**
-  String get registerAction;
-
-  /// No description provided for @registerAsTeacher.
-  ///
-  /// In zh, this message translates to:
-  /// **'我是教師'**
-  String get registerAsTeacher;
-
-  /// No description provided for @registerAsTeacherHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'直接以教師帳號開通，可建立課程，也能用加課碼加入其他課程'**
-  String get registerAsTeacherHint;
-
-  /// No description provided for @registerDoneTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'請驗證 Email'**
-  String get registerDoneTitle;
-
-  /// No description provided for @registerDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'驗證信已寄出，請到信箱點擊連結完成驗證後登入。'**
-  String get registerDone;
-
-  /// No description provided for @registerDoneTeacher.
-  ///
-  /// In zh, this message translates to:
-  /// **'驗證信已寄出，請到信箱點擊連結完成驗證，之後即可以教師身分建立課程。'**
-  String get registerDoneTeacher;
-
   /// No description provided for @passwordHint.
   ///
   /// In zh, this message translates to:
   /// **'至少 {n} 個字元'**
   String passwordHint(int n);
-
-  /// No description provided for @passwordMismatch.
-  ///
-  /// In zh, this message translates to:
-  /// **'兩次輸入的密碼不一致'**
-  String get passwordMismatch;
-
-  /// No description provided for @verifyEmailTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'驗證 Email'**
-  String get verifyEmailTitle;
-
-  /// No description provided for @verifyEmailDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'Email 已驗證完成。'**
-  String get verifyEmailDone;
-
-  /// No description provided for @linkMissingToken.
-  ///
-  /// In zh, this message translates to:
-  /// **'連結不完整，請從信件中重新開啟連結。'**
-  String get linkMissingToken;
-
-  /// No description provided for @activateTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'啟用帳號'**
-  String get activateTitle;
-
-  /// No description provided for @activateIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'第一次使用請設定密碼，設定後會自動登入。'**
-  String get activateIntro;
-
-  /// No description provided for @activateAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'設定密碼並登入'**
-  String get activateAction;
-
-  /// No description provided for @activateLinkExpired.
-  ///
-  /// In zh, this message translates to:
-  /// **'啟用連結無效或已過期，請重寄一封新的啟用信。'**
-  String get activateLinkExpired;
-
-  /// No description provided for @resendActivationTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'重寄啟用信'**
-  String get resendActivationTitle;
-
-  /// No description provided for @resendActivationAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'重寄啟用信'**
-  String get resendActivationAction;
-
-  /// No description provided for @resendActivationSent.
-  ///
-  /// In zh, this message translates to:
-  /// **'如果此 Email 有尚未啟用的帳號，新的啟用信已寄出。'**
-  String get resendActivationSent;
 
   /// No description provided for @accountTitle.
   ///
@@ -1487,7 +1367,7 @@ abstract class AppLocalizations {
   /// No description provided for @emailNotVerified.
   ///
   /// In zh, this message translates to:
-  /// **'Email 尚未驗證，請到信箱點擊驗證連結'**
+  /// **'Email 尚未驗證'**
   String get emailNotVerified;
 
   /// No description provided for @changePasswordTitle.
@@ -2039,7 +1919,7 @@ abstract class AppLocalizations {
   /// No description provided for @memberAddedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立帳號並寄出啟用信'**
+  /// **'已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
   String get memberAddedNewAccount;
 
   /// No description provided for @memberAlreadyIn.
@@ -2063,7 +1943,7 @@ abstract class AppLocalizations {
   /// No description provided for @memberNotActivated.
   ///
   /// In zh, this message translates to:
-  /// **'未啟用'**
+  /// **'邀請中'**
   String get memberNotActivated;
 
   /// No description provided for @importIntro.
@@ -2123,7 +2003,7 @@ abstract class AppLocalizations {
   /// No description provided for @importStatusNew.
   ///
   /// In zh, this message translates to:
-  /// **'將建立新帳號並寄出啟用信'**
+  /// **'尚無帳號，將建立邀請'**
   String get importStatusNew;
 
   /// No description provided for @importStatusExisting.
@@ -2156,11 +2036,11 @@ abstract class AppLocalizations {
   /// **'已加入 {n} 位學生，其中新建 {created} 個帳號'**
   String importDone(int n, int created);
 
-  /// No description provided for @importActivationSent.
+  /// No description provided for @importPendingInvitations.
   ///
   /// In zh, this message translates to:
-  /// **'已寄出 {n} 封啟用信'**
-  String importActivationSent(int n);
+  /// **'其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
+  String importPendingInvitations(int n);
 
   /// No description provided for @importBackToRoster.
   ///
@@ -2191,12 +2071,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'English'**
   String get languageEn;
-
-  /// No description provided for @resetPasswordTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'重設密碼'**
-  String get resetPasswordTitle;
 
   /// No description provided for @attOnTime.
   ///
@@ -4130,60 +4004,6 @@ abstract class AppLocalizations {
   /// **'推播憑證無效'**
   String get v_push_validation_tokenInvalid;
 
-  /// No description provided for @goForgotPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'忘記密碼？'**
-  String get goForgotPassword;
-
-  /// No description provided for @forgotPasswordTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'忘記密碼'**
-  String get forgotPasswordTitle;
-
-  /// No description provided for @forgotPasswordIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'請輸入帳號的 Email，系統將寄送重設密碼的連結。'**
-  String get forgotPasswordIntro;
-
-  /// No description provided for @forgotPasswordAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'寄送重設連結'**
-  String get forgotPasswordAction;
-
-  /// No description provided for @forgotPasswordSent.
-  ///
-  /// In zh, this message translates to:
-  /// **'若此 Email 已註冊帳號，重設連結已寄出，請至信箱查看。'**
-  String get forgotPasswordSent;
-
-  /// No description provided for @resetPasswordIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'請設定新的密碼。重設後所有裝置都需要重新登入。'**
-  String get resetPasswordIntro;
-
-  /// No description provided for @resetPasswordAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'重設密碼'**
-  String get resetPasswordAction;
-
-  /// No description provided for @resetLinkExpired.
-  ///
-  /// In zh, this message translates to:
-  /// **'重設連結無效、已使用或已過期，請重新申請。'**
-  String get resetLinkExpired;
-
-  /// No description provided for @passwordResetNotice.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼已重設，請用新密碼登入。'**
-  String get passwordResetNotice;
-
   /// No description provided for @profileTitle.
   ///
   /// In zh, this message translates to:
@@ -4283,13 +4103,13 @@ abstract class AppLocalizations {
   /// No description provided for @staffTeacherHint.
   ///
   /// In zh, this message translates to:
-  /// **'輸入已註冊的教師帳號 Email。已是本課程助教的人會升為教師。'**
+  /// **'輸入既有教師帳號的 Email。已是本課程助教的人會升為教師。'**
   String get staffTeacherHint;
 
   /// No description provided for @staffTaHint.
   ///
   /// In zh, this message translates to:
-  /// **'沒有帳號的 Email 會建立助教帳號並寄出啟用信。'**
+  /// **'沒有帳號的 Email 會建立助教邀請，對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入。'**
   String get staffTaHint;
 
   /// No description provided for @teacherAdded.
@@ -4337,7 +4157,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_teachers_errNoAccount.
   ///
   /// In zh, this message translates to:
-  /// **'找不到這個 Email 的帳號，請對方先註冊教師帳號'**
+  /// **'找不到這個 Email 的帳號，請對方先登入並改為教師帳號'**
   String get err_teachers_errNoAccount;
 
   /// No description provided for @err_teachers_errNotTeacher.
@@ -4367,7 +4187,7 @@ abstract class AppLocalizations {
   /// No description provided for @tasIntro.
   ///
   /// In zh, this message translates to:
-  /// **'助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教帳號並寄出啟用信。'**
+  /// **'助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。'**
   String get tasIntro;
 
   /// No description provided for @tasEmpty.
@@ -4391,7 +4211,7 @@ abstract class AppLocalizations {
   /// No description provided for @taInvitedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立助教帳號並寄出啟用信'**
+  /// **'已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
   String get taInvitedNewAccount;
 
   /// No description provided for @taAlreadyMember.
@@ -8078,12 +7898,6 @@ abstract class AppLocalizations {
   /// **'使用 Google 帳號登入'**
   String get googleSignIn;
 
-  /// No description provided for @googleSignUp.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用 Google 帳號註冊'**
-  String get googleSignUp;
-
   /// No description provided for @googleUnavailable.
   ///
   /// In zh, this message translates to:
@@ -8093,7 +7907,7 @@ abstract class AppLocalizations {
   /// No description provided for @noPasswordNotice.
   ///
   /// In zh, this message translates to:
-  /// **'這個帳號以 Google 登入，尚未設定密碼。需要密碼時，請登出後用「忘記密碼」設定。'**
+  /// **'這個帳號以 Google 或 Apple 登入，未設定密碼。'**
   String get noPasswordNotice;
 
   /// No description provided for @err_auth_errGoogleNotConfigured.
@@ -8129,7 +7943,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errNoPassword.
   ///
   /// In zh, this message translates to:
-  /// **'此帳號尚未設定密碼，請用「忘記密碼」設定'**
+  /// **'此帳號未設定密碼'**
   String get err_auth_errNoPassword;
 }
 

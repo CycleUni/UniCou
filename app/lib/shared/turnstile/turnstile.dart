@@ -13,7 +13,7 @@ typedef TurnstileBuilder = Widget Function(String siteKey, ValueChanged<String?>
 /// Tests override this with a fake that answers immediately.
 final turnstileBuilderProvider = Provider<TurnstileBuilder>((ref) => platformTurnstile);
 
-/// Turnstile challenge for login / register / resend (SDD §7 #15). Fails closed: without a site key
+/// Turnstile challenge for the school SSO sign-in form (SDD §7 #15). Fails closed: without a site key
 /// no token is ever produced and the form stays disabled. Tokens are single-use — give the field a new
 /// key after a failed submit to get a fresh challenge.
 class TurnstileField extends ConsumerWidget {

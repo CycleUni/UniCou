@@ -30,7 +30,7 @@ class SignInMethods {
   final Set<String> providers;
   final Map<String, String> emails;
 
-  /// The e-mail/password sign-in, standing in for school SSO.
+  /// School SSO (the e-mail / password sign-in).
   final bool hasPassword;
 }
 
@@ -47,7 +47,7 @@ class SignInMethodsRepository {
   Future<void> linkGoogle(String credential) =>
       apiCall(() => _api.dio.post<void>('/me/identities/google', data: {'credential': credential}));
 
-  /// School-SSO stand-in: prove another e-mail/password account (always a merge offer when it is not this one).
+  /// School SSO: prove another e-mail / password account (always a merge offer when it is not this one).
   Future<void> linkSso(String email, String password) =>
       apiCall(() => _api.dio.post<void>('/me/identities/sso', data: {'email': email, 'password': password}));
 
@@ -66,7 +66,8 @@ final signInMethodsProvider = FutureProvider.autoDispose<SignInMethods>(
   retry: noRetry,
 );
 
-/// Settings › security: the ways into this account (Google, Apple, school SSO), linking and merging.
+/// Settings › security: the ways into this account (Google, school SSO; Apple only when already linked), linking and
+/// merging.
 /// One account per person: linking a method that already belongs to another account of theirs offers to merge
 /// that account into this one.
 class SignInMethodsSection extends ConsumerStatefulWidget {
@@ -173,6 +174,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
     final email = me is SignedIn ? me.email : '';
     final googleId = ref.watch(appConfigProvider).googleClientId;
     final google = methods?.providers.contains('google') ?? false;
+    final apple = methods?.providers.contains('apple') ?? false;
     final googleReady = googleSignInAvailable(googleId);
     Widget row({required Key key, required IconData icon, required String title, required String subtitle, Widget? trailing}) =>
         URow(key: key, leading: Icon(icon), title: Text(title), subtitle: Text(subtitle), trailing: trailing);
@@ -232,7 +234,19 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
               ? UButton.quiet(key: const ValueKey('unbind-sso'), onPressed: _busy ? null : _unbindSso, label: Text(l10n.signInUnbind))
               : UButton.quiet(key: const ValueKey('bind-sso'), onPressed: _busy ? null : _linkSso, label: Text(l10n.signInBind)),
         ),
-        row(key: const ValueKey('method-apple'), icon: AppIcons.apple, title: 'Apple', subtitle: l10n.signInComingSoon),
+        // Apple cannot be linked from here: the row appears only for an account that already has an Apple identity.
+        if (apple)
+          row(
+            key: const ValueKey('method-apple'),
+            icon: AppIcons.apple,
+            title: 'Apple',
+            subtitle: methods?.emails['apple'] ?? '',
+            trailing: UButton.quiet(
+              key: const ValueKey('unbind-apple'),
+              onPressed: _busy ? null : () => _unlink('apple'),
+              label: Text(l10n.signInUnbind),
+            ),
+          ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: ErrorBanner(error: _error),

@@ -93,10 +93,10 @@ class FakeApi {
     appConfigProvider.overrideWithValue(config),
     turnstileBuilderProvider.overrideWithValue(turnstile ?? (siteKey, onToken) => FakeTurnstile(onToken: onToken)),
     googleButtonBuilderProvider.overrideWithValue(
-      (clientId, {required signUp, required onCredential, required onError}) => TextButton(
+      (clientId, {required onCredential, required onError}) => TextButton(
         key: const ValueKey('fake-google'),
         onPressed: () => onCredential('google-id-token'),
-        child: Text(signUp ? 'google-sign-up' : 'google-sign-in'),
+        child: const Text('google-sign-in'),
       ),
     ),
     googleCredentialProvider.overrideWithValue((clientId) async => 'google-id-token'),

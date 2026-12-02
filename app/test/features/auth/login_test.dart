@@ -83,6 +83,15 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('without Google the school SSO form shows directly, with no stand-in hint or e-mail-only links', (tester) async {
+    await bootApp(tester, FakeApi({}), location: '/login');
+    expect(find.text('校園 SSO 登入'), findsOneWidget);
+    expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
+    expect(find.byKey(const ValueKey('sso-open')), findsNothing);
+    expect(find.byKey(const ValueKey('sso-hint')), findsNothing);
+    expect(find.byKey(const ValueKey('go-forgot-password')), findsNothing);
+  });
+
   testWidgets('session-ended notice is shown on the login page', (tester) async {
     final api = FakeApi({});
     final c = await bootApp(tester, api, location: '/login');
@@ -182,11 +191,6 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('fake-google')));
       await tester.pumpAndSettle();
       expect(find.text('此 Email 的帳號已連結另一個 Google 帳號'), findsOneWidget);
-    });
-
-    testWidgets('register offers "sign up with Google"', (tester) async {
-      await bootApp(tester, FakeApi({}), location: '/register', config: withGoogle);
-      expect(find.text('google-sign-up'), findsOneWidget);
     });
   });
 }

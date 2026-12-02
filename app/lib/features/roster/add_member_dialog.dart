@@ -8,7 +8,8 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/ui/ui.dart';
 import 'roster_repository.dart';
 
-/// T-ROS-01: add one student by email. Unknown emails get an account and an activation mail (D-13).
+/// T-ROS-01: add one student by email. Unknown emails get a pending invitation, claimed by a Google / Apple
+/// sign-in with that e-mail within 14 days (nothing is mailed).
 Future<AddMemberResult?> showAddMemberDialog(BuildContext context, {required String courseId}) => showUDialog<AddMemberResult>(
   context: context,
   builder: (_) => _AddMemberDialog(courseId: courseId),

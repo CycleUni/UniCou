@@ -34,7 +34,7 @@ class Member {
   final int? seatNo;
   final String courseRole;
 
-  /// False for imported accounts that have not used their activation link yet (D-13).
+  /// False while the account is a pending invitation: not yet claimed by a Google / Apple sign-in with this e-mail.
   final bool activated;
 
   Member withSeat(int? seat) => Member(
@@ -125,10 +125,12 @@ class ImportGroup {
 }
 
 class ImportResult {
-  const ImportResult({required this.createdAccounts, required this.added, required this.activationEmails, this.grouped = 0});
+  const ImportResult({required this.createdAccounts, required this.added, required this.pendingInvitations, this.grouped = 0});
   final int createdAccounts;
   final int added;
-  final int activationEmails;
+
+  /// Accounts in this import still waiting to be claimed by a Google / Apple sign-in (nothing is mailed).
+  final int pendingInvitations;
 
   /// Students placed in a group from the file (T-ROS-10).
   final int grouped;
@@ -199,7 +201,7 @@ class RosterRepository {
     return ImportResult(
       createdAccounts: (d['created_accounts'] as num?)?.toInt() ?? 0,
       added: (d['added'] as num?)?.toInt() ?? 0,
-      activationEmails: (d['activation_emails'] as num?)?.toInt() ?? 0,
+      pendingInvitations: (d['pending_invitations'] as num?)?.toInt() ?? 0,
       grouped: (d['grouped'] as num?)?.toInt() ?? 0,
     );
   });

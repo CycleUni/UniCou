@@ -9,10 +9,9 @@ import '../paper/rule_divider.dart';
 import 'google_native.dart' if (dart.library.js_interop) 'google_web.dart';
 
 /// Builds the platform's Google button. [onCredential] gets a Google ID token; [onError] a failure that is not the
-/// user closing the account chooser. [signUp] picks the "Sign up with Google" wording.
+/// user closing the account chooser.
 typedef GoogleButtonBuilder = Widget Function(
   String clientId, {
-  required bool signUp,
   required ValueChanged<String> onCredential,
   required ValueChanged<Object> onError,
 });
@@ -42,21 +41,13 @@ bool googleSignInAvailable(String clientId) {
 
 /// "or" divider + the Google button (UniBooks' sign-in design). Nothing at all when Google sign-in is off.
 class GoogleSignInSection extends ConsumerWidget {
-  const GoogleSignInSection({
-    super.key,
-    required this.onCredential,
-    required this.onError,
-    this.signUp = false,
-    this.busy = false,
-    this.divider = true,
-  });
+  const GoogleSignInSection({super.key, required this.onCredential, required this.onError, this.busy = false, this.divider = true});
 
   /// The 「或」 rule above the button (off when Google is the first option on the page).
   final bool divider;
 
   final ValueChanged<String> onCredential;
   final ValueChanged<Object> onError;
-  final bool signUp;
 
   /// While the API call runs: the button is covered and ignores taps.
   final bool busy;
@@ -91,7 +82,7 @@ class GoogleSignInSection extends ConsumerWidget {
             child: AnimatedOpacity(
               opacity: busy ? 0.5 : 1,
               duration: const Duration(milliseconds: 150),
-              child: ref.watch(googleButtonBuilderProvider)(clientId, signUp: signUp, onCredential: onCredential, onError: onError),
+              child: ref.watch(googleButtonBuilderProvider)(clientId, onCredential: onCredential, onError: onError),
             ),
           ),
         ),

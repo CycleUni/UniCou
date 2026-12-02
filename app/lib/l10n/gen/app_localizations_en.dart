@@ -85,10 +85,25 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errInvalidCredentials => 'Incorrect email or password';
 
   @override
-  String get err_auth_errInvalidToken => 'This link is invalid or has expired';
+  String get err_auth_errRecentSignInRequired => 'For your security, please sign in again before doing this';
 
   @override
-  String get err_auth_errRecentSignInRequired => 'For your security, please sign in again before doing this';
+  String get err_auth_errPasskeyChallenge => 'The passkey request has expired. Try again';
+
+  @override
+  String get err_auth_errPasskeyInvalid => 'Passkey verification failed';
+
+  @override
+  String get err_auth_errPasskeyLast => 'Admins must keep at least one passkey';
+
+  @override
+  String get err_auth_errPasskeyLimit => 'You have reached the passkey limit';
+
+  @override
+  String get err_auth_errSecondFactorRequired => 'Verify with your passkey to continue';
+
+  @override
+  String get err_auth_errSecondFactorEnrolRequired => 'Register a passkey to continue';
 
   @override
   String get err_auth_errSessionExpired => 'Your session has expired. Please sign in again.';
@@ -511,7 +526,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInMethodsIntro =>
-      'One account per person. Link Google, Apple or school SSO and any of them signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
+      'One account per person. Link Google or school SSO and either one signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
 
   @override
   String get signInNotLinked => 'Not linked';
@@ -527,9 +542,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInContinue => 'Continue';
-
-  @override
-  String get signInComingSoon => 'Coming soon';
 
   @override
   String get mergeTitle => 'Merge accounts';
@@ -557,9 +569,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errAppleAccountMismatch => 'The account with this email is linked to another Apple ID';
 
   @override
-  String get err_auth_errSignupClosed => 'Email sign-up is closed; sign in with Google';
-
-  @override
   String get err_auth_errIdentityTaken => 'This sign-in method belongs to another account of yours';
 
   @override
@@ -581,7 +590,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get ssoSignIn => 'Sign in with school SSO';
 
   @override
-  String get ssoStandInHint => 'School SSO is not yet available. Sign in with the account provided by your school.';
+  String get ssoFormTitle => 'School SSO sign-in';
 
   @override
   String get sessionEnded => 'You were signed out on another device or your session ended. Please sign in again.';
@@ -602,81 +611,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fieldCurrentPassword => 'Current password';
 
   @override
-  String get fieldConfirmPassword => 'Repeat new password';
-
-  @override
   String get fieldDisplayName => 'Name';
-
-  @override
-  String get goRegister => 'No account yet? Sign up';
-
-  @override
-  String get goResendActivation => 'Activation link expired? Resend it';
-
-  @override
-  String get goLogin => 'Back to sign in';
-
-  @override
-  String get goCourses => 'Go to my courses';
-
-  @override
-  String get registerTitle => 'Sign up';
-
-  @override
-  String get registerAction => 'Sign up';
-
-  @override
-  String get registerAsTeacher => 'I\'m a teacher';
-
-  @override
-  String get registerAsTeacherHint => 'Registers a teacher account that can create courses and still join other courses with a join code';
-
-  @override
-  String get registerDoneTitle => 'Verify your email';
-
-  @override
-  String get registerDone => 'A verification email has been sent. Open the link in it, then sign in.';
-
-  @override
-  String get registerDoneTeacher => 'A verification email has been sent. Open the link in it; you can then create courses as a teacher.';
 
   @override
   String passwordHint(int n) {
     return 'At least $n characters';
   }
-
-  @override
-  String get passwordMismatch => 'The passwords don\'t match';
-
-  @override
-  String get verifyEmailTitle => 'Verify email';
-
-  @override
-  String get verifyEmailDone => 'Your email is verified.';
-
-  @override
-  String get linkMissingToken => 'The link is incomplete. Please open it again from the email.';
-
-  @override
-  String get activateTitle => 'Activate account';
-
-  @override
-  String get activateIntro => 'Set a password for your first sign-in. You\'ll be signed in right after.';
-
-  @override
-  String get activateAction => 'Set password and sign in';
-
-  @override
-  String get activateLinkExpired => 'This activation link is invalid or has expired. Request a new one below.';
-
-  @override
-  String get resendActivationTitle => 'Resend activation email';
-
-  @override
-  String get resendActivationAction => 'Resend activation email';
-
-  @override
-  String get resendActivationSent => 'If this email has an account awaiting activation, a new activation email has been sent.';
 
   @override
   String get accountTitle => 'Account';
@@ -722,7 +662,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get becomeTeacherDone => 'Switched to a teacher account';
 
   @override
-  String get emailNotVerified => 'Email not verified yet. Open the link in the verification email.';
+  String get emailNotVerified => 'Email not verified';
 
   @override
   String get changePasswordTitle => 'Change password';
@@ -1003,7 +943,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get memberAdded => 'Added to the course';
 
   @override
-  String get memberAddedNewAccount => 'Account created and activation email sent';
+  String get memberAddedNewAccount =>
+      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
 
   @override
   String get memberAlreadyIn => 'This student is already in the course';
@@ -1017,7 +958,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get memberNotActivated => 'Not activated';
+  String get memberNotActivated => 'Invited';
 
   @override
   String get importIntro =>
@@ -1058,7 +999,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importErrorsSkipped => 'Rows with errors are skipped. Fix the file and choose it again if needed.';
 
   @override
-  String get importStatusNew => 'A new account will be created and an activation email sent';
+  String get importStatusNew => 'No account yet; an invitation will be created';
 
   @override
   String get importStatusExisting => 'Existing account; will be added to the course';
@@ -1080,8 +1021,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String importActivationSent(int n) {
-    return '$n activation emails sent';
+  String importPendingInvitations(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations created', one: '1 invitation created');
+    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 14 days.';
   }
 
   @override
@@ -1098,9 +1040,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageEn => 'English';
-
-  @override
-  String get resetPasswordTitle => 'Reset password';
 
   @override
   String get attOnTime => 'On time';
@@ -2134,33 +2073,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_push_validation_tokenInvalid => 'Invalid push token';
 
   @override
-  String get goForgotPassword => 'Forgot your password?';
-
-  @override
-  String get forgotPasswordTitle => 'Forgot password';
-
-  @override
-  String get forgotPasswordIntro => 'Enter your account\'s email to receive a password reset link.';
-
-  @override
-  String get forgotPasswordAction => 'Send reset link';
-
-  @override
-  String get forgotPasswordSent => 'If this email has an account, a reset link has been sent. Check your inbox.';
-
-  @override
-  String get resetPasswordIntro => 'Choose a new password. You\'ll need to sign in again on every device.';
-
-  @override
-  String get resetPasswordAction => 'Reset password';
-
-  @override
-  String get resetLinkExpired => 'This reset link is invalid, used or expired. Request a new one.';
-
-  @override
-  String get passwordResetNotice => 'Your password has been reset. Sign in with the new password.';
-
-  @override
   String get profileTitle => 'Profile';
 
   @override
@@ -2213,7 +2125,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get staffTeacherHint => 'Enter the email of an existing teacher account. A TA of this course becomes a teacher.';
 
   @override
-  String get staffTaHint => 'An email without an account receives a new TA account and an activation email.';
+  String get staffTaHint =>
+      'An email without an account gets a TA invitation; they join by signing in with Google or Apple using the same email.';
 
   @override
   String get teacherAdded => 'Teacher added';
@@ -2239,7 +2152,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get teacherLeaveConfirm => 'You will no longer manage this course until the primary teacher adds you again.';
 
   @override
-  String get err_teachers_errNoAccount => 'No account uses this email; ask them to sign up as a teacher first';
+  String get err_teachers_errNoAccount => 'No account uses this email; ask them to sign in and switch to a teacher account first';
 
   @override
   String get err_teachers_errNotTeacher => 'This is not a teacher account';
@@ -2254,8 +2167,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tasTitle => 'Teaching assistants';
 
   @override
-  String get tasIntro =>
-      'TAs can help with attendance, questions and the roster. An email without an account gets a new TA account and an activation email.';
+  String get tasIntro => 'TAs can help with attendance, questions and the roster. An email without an account gets a TA invitation.';
 
   @override
   String get tasEmpty => 'No TAs yet';
@@ -2267,7 +2179,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taInvited => 'TA added';
 
   @override
-  String get taInvitedNewAccount => 'TA account created; activation email sent';
+  String get taInvitedNewAccount =>
+      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
 
   @override
   String get taAlreadyMember => 'Already a TA in this course';
@@ -4368,14 +4281,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get googleSignIn => 'Sign in with Google';
 
   @override
-  String get googleSignUp => 'Sign up with Google';
-
-  @override
   String get googleUnavailable => 'Google sign-in could not load. Use your email and password instead.';
 
   @override
-  String get noPasswordNotice =>
-      'This account signs in with Google and has no password yet. To set one, sign out and use \"Forgot password\".';
+  String get noPasswordNotice => 'This account signs in with Google or Apple and has no password.';
 
   @override
   String get err_auth_errGoogleNotConfigured => 'Google sign-in is unavailable right now. Use your email and password instead';
@@ -4393,5 +4302,5 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errGoogleNoAccount => 'No account uses this Google email address';
 
   @override
-  String get err_auth_errNoPassword => 'This account has no password yet. Use \"Forgot password\" to set one';
+  String get err_auth_errNoPassword => 'This account has no password';
 }

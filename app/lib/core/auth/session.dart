@@ -8,7 +8,7 @@ import '../push/push_service.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6).
-enum SessionNotice { ended, signedOut, passwordReset }
+enum SessionNotice { ended, signedOut }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -75,10 +75,6 @@ class SessionService {
   /// `POST /auth/google`: a Google ID token (GIS on the web, google_sign_in on iOS / Android). Creates the account
   /// on first use (201) or signs into / links the one with that address.
   Future<void> googleSignIn({required String credential}) => _startSession('/auth/google', {'credential': credential});
-
-  /// `POST /auth/activate` (D-13): set the first password from an activation link, then signed in.
-  Future<void> activate({required String token, required String password}) =>
-      _startSession('/auth/activate', {'token': token, 'password': password});
 
   /// `POST /auth/password/change`: the response is a fresh session (old access tokens die with token_version).
   Future<void> changePassword({required String current, required String next}) =>

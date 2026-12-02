@@ -5,10 +5,6 @@ class Routes {
 
   static const splash = '/';
   static const login = '/login';
-  static const register = '/register';
-  static const activate = '/activate';
-  static const resetPassword = '/reset-password';
-  static const verifyEmail = '/verify-email';
 
   /// Signed-in landing (top-level shell, first destination).
   static const home = '/home';
@@ -22,10 +18,7 @@ class Routes {
   static const me = '/me';
 
   /// Reachable without a session.
-  static const public = {login, register, activate, resetPassword, verifyEmail};
-
-  /// Mail-link pages that make sense signed in or out.
-  static const anyAuth = {verifyEmail};
+  static const public = {login};
 
   /// Student-side pages a global `ta` account must not use (C-AUTH-03).
   static const studentOnly = {joinCourse};

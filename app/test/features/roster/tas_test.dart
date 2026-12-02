@@ -69,7 +69,7 @@ void main() {
     expect(find.byKey(const ValueKey('remove-ta-owner')), findsNothing);
   });
 
-  testWidgets('invite by email: new account → activation mail notice, list reloads', (tester) async {
+  testWidgets('invite by email: new account → invitation notice, list reloads', (tester) async {
     final tas = <Map<String, dynamic>>[];
     final api = await signedInApi(
       tasRoutes(
@@ -92,7 +92,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('ta-name')), '新助教');
     await tester.tap(find.byKey(const ValueKey('ta-save')));
     await tester.pumpAndSettle();
-    expect(find.text('已建立助教帳號並寄出啟用信'), findsOneWidget);
+    expect(find.text('已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'), findsOneWidget);
     expect(find.byKey(const ValueKey('ta-t9')), findsOneWidget);
     expect(api.calls('GET', '/courses/c1/staff'), hasLength(2));
   });

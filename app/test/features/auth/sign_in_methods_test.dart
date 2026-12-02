@@ -6,26 +6,23 @@ import 'package:unicou_app/shared/ui/ui.dart';
 import '../../helpers/fake_api.dart';
 
 void main() {
-  testWidgets('with Google configured: Google first, the school form folded behind 「使用校園 SSO 登入」, no sign-up link', (tester) async {
+  testWidgets('with Google configured: Google first, the school SSO form one tap away, no e-mail-only links', (tester) async {
     final api = FakeApi({});
     await bootApp(
       tester,
       api,
       location: '/login',
-      config: const AppConfig(
-        turnstileSiteKey: 'test-key',
-        webAuthMode: 'cookie',
-        googleClientId: 'cid.apps.googleusercontent.com',
-        signupEnabled: false,
-      ),
+      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', googleClientId: 'cid.apps.googleusercontent.com'),
     );
     expect(find.byKey(const ValueKey('fake-google')), findsOneWidget);
     expect(find.byKey(const ValueKey('login-email')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('sso-open')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
-    expect(find.byKey(const ValueKey('sso-hint')), findsOneWidget);
-    expect(find.text('還沒有帳號？註冊'), findsNothing);
+    expect(find.text('校園 SSO 登入'), findsOneWidget);
+    for (final gone in ['還沒有帳號？註冊', '忘記密碼？', '啟用連結已過期？重寄啟用信']) {
+      expect(find.text(gone), findsNothing);
+    }
   });
 
   testWidgets('merging another school account: the offer is confirmed, then POST /me/merge', (tester) async {
@@ -82,6 +79,32 @@ void main() {
     await tester.pumpAndSettle();
     expect(deleted, isTrue);
     expect(currentPath(c), '/login');
+  });
+
+  testWidgets('Apple is listed only once linked, and then only to unbind it', (tester) async {
+    var linked = true;
+    final api = await signedInApi({
+      'GET /me/identities': (o) async => json({
+        'identities': [
+          if (linked) {'provider': 'apple', 'email': 'me@icloud.com'},
+        ],
+        'has_password': true,
+      }),
+      'DELETE /me/identities/apple': (o) async {
+        linked = false;
+        return const FakeResponse(204);
+      },
+    });
+    await bootApp(tester, api, location: '/me/security');
+    expect(find.byKey(const ValueKey('method-apple')), findsOneWidget);
+    expect(find.text('me@icloud.com'), findsOneWidget);
+    expect(find.text('即將推出'), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('unbind-apple')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('DELETE', '/me/identities/apple'), hasLength(1));
+    expect(find.byKey(const ValueKey('method-apple')), findsNothing);
   });
 
   testWidgets('Google not linked and not enabled in this build: a disabled 綁定 and a note why', (tester) async {

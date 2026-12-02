@@ -23,7 +23,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('language-en')));
     await tester.pumpAndSettle();
     expect(find.widgetWithText(UButton, 'Sign in'), findsOneWidget);
-    expect(find.text('No account yet? Sign up'), findsOneWidget);
+    expect(find.text('School SSO sign-in'), findsOneWidget);
     expect(api.languageStore.value, LanguagePref.en);
   });
 
