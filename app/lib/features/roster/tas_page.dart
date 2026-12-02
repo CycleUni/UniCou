@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -81,7 +82,7 @@ class TasPage extends ConsumerWidget {
           ? UFab(
               key: const ValueKey('invite-ta'),
               onPressed: () => _invite(context, ref),
-              icon: Icons.person_add_alt,
+              icon: AppIcons.userPlus,
               label: Text(l10n.staffAdd),
             )
           : null,
@@ -99,7 +100,7 @@ class TasPage extends ConsumerWidget {
                 for (final m in list)
                   URow(
                     key: ValueKey('ta-${m.userId}'),
-                    leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? Icons.badge_outlined : Icons.school_outlined)),
+                    leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
                     title: Text(m.displayName),
                     subtitle: Text(m.email),
                     trailing: Row(
@@ -119,7 +120,7 @@ class TasPage extends ConsumerWidget {
                           UIconButton(
                             key: ValueKey('remove-ta-${m.userId}'),
                             tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
-                            icon: m.userId == myId ? Icons.logout : Icons.person_remove_outlined,
+                            icon: m.userId == myId ? AppIcons.logOut : AppIcons.userMinus,
                             onPressed: () => _remove(context, ref, m, self: m.userId == myId),
                           ),
                       ],
@@ -201,8 +202,8 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
                 key: const ValueKey('staff-kind'),
                 expand: true,
                 segments: [
-                  USegment(value: false, label: l10n.staffLevelTa, icon: Icons.badge_outlined),
-                  USegment(value: true, label: l10n.staffLevelTeacher, icon: Icons.school_outlined),
+                  USegment(value: false, label: l10n.staffLevelTa, icon: AppIcons.idCard),
+                  USegment(value: true, label: l10n.staffLevelTeacher, icon: AppIcons.graduationCap),
                 ],
                 selected: _teacher,
                 onChanged: _busy ? null : (v) => setState(() => _teacher = v),

@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -19,11 +20,7 @@ bool isHistoryDisabled(Object e) => e is AppError && e.code == 'courses.errHisto
 
 /// The clear "history is off" state shared by S-ATT-03 and S-GRD-01, or the generic error view.
 Widget historyErrorView(BuildContext context, Object error, VoidCallback onRetry) => isHistoryDisabled(error)
-    ? EmptyView(
-        key: const ValueKey('history-disabled'),
-        icon: Icons.visibility_off_outlined,
-        message: AppLocalizations.of(context).myHistoryDisabled,
-      )
+    ? EmptyView(key: const ValueKey('history-disabled'), icon: AppIcons.eyeOff, message: AppLocalizations.of(context).myHistoryDisabled)
     : ErrorView(error: error, onRetry: onRetry, describe: ErrorCodeMapper.describe);
 
 /// S-ATT-03: the student's own record on every settled sheet, newest first, with totals.
@@ -47,7 +44,7 @@ class MyAttendancePage extends ConsumerWidget {
               ? FillScrollable(
                   child: EmptyView(
                     key: const ValueKey('my-attendance-empty'),
-                    icon: Icons.event_available_outlined,
+                    icon: AppIcons.calendarCheck,
                     message: l10n.myAttendanceEmpty,
                   ),
                 )
@@ -114,7 +111,7 @@ class _Row extends StatelessWidget {
     final status = r.status;
     return URow(
       key: ValueKey('my-att-${r.attendanceId}'),
-      leading: Icon(r.mode == 'gps' ? Icons.location_on_outlined : (r.mode == 'manual' ? Icons.edit_note : Icons.bolt)),
+      leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(
         [if (at != null) dateTime(at), if (r.checkedInAt != null) l10n.attCheckedInAt(clockTime(r.checkedInAt!)), ?r.leaveType].join(' · '),

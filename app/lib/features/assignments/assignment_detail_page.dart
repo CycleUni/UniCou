@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
@@ -55,7 +56,7 @@ class _Brief extends ConsumerWidget {
               for (final f in a.attachments)
                 UChip(
                   key: ValueKey('hw-attachment-${f.fileId}'),
-                  icon: Icons.attach_file,
+                  icon: AppIcons.paperclip,
                   label: f.displayName,
                   onSelected: (_) => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
                 ),
@@ -154,9 +155,9 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
           key: const ValueKey('hw-edit'),
           tooltip: l10n.hwEdit,
           onPressed: _busy ? null : () => context.push('/courses/${widget.courseId}/assignments/${a.id}/edit'),
-          icon: Icons.edit_outlined,
+          icon: AppIcons.pencil,
         ),
-        UIconButton(key: const ValueKey('hw-delete'), tooltip: l10n.delete, onPressed: _busy ? null : _delete, icon: Icons.delete_outline),
+        UIconButton(key: const ValueKey('hw-delete'), tooltip: l10n.delete, onPressed: _busy ? null : _delete, icon: AppIcons.trash2),
       ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -176,14 +177,14 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                       UButton(
                         key: const ValueKey('hw-publish'),
                         onPressed: _busy ? null : () => _setStatus('published'),
-                        icon: Icons.send_outlined,
+                        icon: AppIcons.send,
                         label: Text(l10n.hwPublish),
                       ),
                     if (a.status == 'published')
                       UButton.secondary(
                         key: const ValueKey('hw-close'),
                         onPressed: _busy ? null : () => _setStatus('closed'),
-                        icon: Icons.lock_outline,
+                        icon: AppIcons.lock,
                         label: Text(l10n.hwClose),
                       ),
                   ],
@@ -206,7 +207,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
             child: PagedListView<SubmissionRow>(
               controller: _rows,
               padding: EdgeInsets.zero,
-              empty: EmptyView(key: const ValueKey('hw-no-students'), icon: Icons.people_outline, message: l10n.hwNoStudents),
+              empty: EmptyView(key: const ValueKey('hw-no-students'), icon: AppIcons.users, message: l10n.hwNoStudents),
               itemBuilder: (context, r) => _SubmissionTile(row: r),
             ),
           ),
@@ -230,7 +231,7 @@ class _SubmissionTile extends ConsumerWidget {
     return URow(
       key: ValueKey('sub-${r.userId}'),
       leading: Icon(
-        r.submitted ? Icons.check_circle : Icons.radio_button_unchecked,
+        r.submitted ? AppIcons.circleCheck : AppIcons.circle,
         color: r.submitted ? theme.colorScheme.primary : theme.colorScheme.outline,
       ),
       title: Text(who),
@@ -249,7 +250,7 @@ class _SubmissionTile extends ConsumerWidget {
               key: ValueKey('sub-download-${r.userId}'),
               tooltip: l10n.uploadDownload,
               onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
-              icon: Icons.download,
+              icon: AppIcons.download,
             ),
     );
   }
@@ -382,7 +383,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                   UCard(
                     key: const ValueKey('hw-my-submission'),
                     child: URow(
-                      leading: Icon(Icons.assignment_turned_in_outlined, color: theme.colorScheme.primary),
+                      leading: Icon(AppIcons.clipboardCheck, color: theme.colorScheme.primary),
                       title: Text(l10n.hwSubmitted),
                       subtitle: Text(
                         mine.submittedAt == null
@@ -393,7 +394,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                         key: const ValueKey('hw-my-download'),
                         tooltip: l10n.uploadDownload,
                         onPressed: () => downloadFile(context, ref, fileId: mine.fileId, name: '${a.title}-v${mine.version}'),
-                        icon: Icons.download,
+                        icon: AppIcons.download,
                       ),
                     ),
                   ),
@@ -405,7 +406,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                     decoration: BoxDecoration(color: theme.colorScheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
                     child: Row(
                       children: [
-                        const Icon(Icons.lock_clock_outlined),
+                        const Icon(AppIcons.lockKeyhole),
                         const SizedBox(width: 12),
                         Expanded(child: Text(l10n.hwPastDue)),
                       ],
@@ -426,14 +427,14 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                           UButton(
                             key: const ValueKey('hw-upload'),
                             onPressed: busy ? null : _pickAndUpload,
-                            icon: Icons.upload_file,
+                            icon: AppIcons.fileUp,
                             label: Text(mine == null ? l10n.hwUpload : l10n.hwReupload),
                           ),
                           if (_pendingFileId != null && !busy)
                             UButton.secondary(
                               key: const ValueKey('hw-submit-retry'),
                               onPressed: () => _submit(_pendingFileId!),
-                              icon: Icons.refresh,
+                              icon: AppIcons.refreshCw,
                               label: Text(l10n.hwSubmitRetry),
                             ),
                           if (_submitting) const USpinner(size: 20, strokeWidth: 2),

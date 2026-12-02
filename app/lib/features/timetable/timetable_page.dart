@@ -9,6 +9,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -132,7 +133,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           UIconButton(
             key: const ValueKey('timetable-toggle-view'),
             tooltip: _dayView ? l10n.timetableShowWeek : l10n.timetableShowDay,
-            icon: _dayView ? Icons.calendar_view_week_outlined : Icons.view_agenda_outlined,
+            icon: _dayView ? AppIcons.calendarDays : AppIcons.rows2,
             onPressed: () => setState(() => _dayView = !_dayView),
           ),
       ],
@@ -144,12 +145,12 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
               key: const ValueKey('timetable-add-personal'),
               tooltip: l10n.ttPersonalAdd,
               onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
-              icon: Icons.add,
+              icon: AppIcons.plus,
             )
           : UFab(
               key: const ValueKey('timetable-add-personal'),
               onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
-              icon: Icons.add,
+              icon: AppIcons.plus,
               label: Text(l10n.ttPersonalAdd),
             ),
       body: Column(
@@ -186,7 +187,7 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
                       isEmpty: (list) => personal.isEmpty && list.every((c) => c.meetings.isEmpty),
                       empty: EmptyView(
                         key: const ValueKey('timetable-empty'),
-                        icon: Icons.calendar_view_week_outlined,
+                        icon: AppIcons.calendarDays,
                         message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
                       ),
                       data: (list) {
@@ -235,11 +236,7 @@ class _FriendWeek extends ConsumerWidget {
         onRetry: () => ref.invalidate(friendTimetableProvider(userId)),
         describeError: ErrorCodeMapper.describe,
         isEmpty: (t) => t.courses.every((c) => c.meetings.isEmpty) && t.entries.isEmpty,
-        empty: EmptyView(
-          key: const ValueKey('friend-timetable-empty'),
-          icon: Icons.calendar_view_week_outlined,
-          message: l10n.friendsTimetableEmpty,
-        ),
+        empty: EmptyView(key: const ValueKey('friend-timetable-empty'), icon: AppIcons.calendarDays, message: l10n.friendsTimetableEmpty),
         data: (t) {
           final entries = [
             for (final e in timetableEntries(t.courses, t.entries))
@@ -320,7 +317,7 @@ class _DayList extends StatelessWidget {
                     key: ValueKey('timetable-day-$d'),
                     label: weekdayLabel(l10n, d),
                     selected: d == day,
-                    icon: d == today && d != day ? Icons.today : null,
+                    icon: d == today && d != day ? AppIcons.calendarDays : null,
                     onSelected: (_) => onDay(d),
                   ),
                 ),
@@ -398,7 +395,7 @@ class _DayList extends StatelessWidget {
                         ),
                         trailing: current
                             ? Text(AppLocalizations.of(context).homeInProgress, style: TextStyle(color: colors.foreground))
-                            : Icon(Icons.chevron_right, color: colors.foreground),
+                            : Icon(AppIcons.chevronRight, color: colors.foreground),
                         onTap: () => openTimetableEntry(context, e),
                       ),
                     ),

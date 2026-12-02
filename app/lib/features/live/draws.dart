@@ -8,6 +8,7 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -236,12 +237,12 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
                 UIconButton(
                   key: const ValueKey('draw-count-minus'),
                   onPressed: _busy || _count <= 1 ? null : () => setState(() => _count--),
-                  icon: Icons.remove,
+                  icon: AppIcons.minus,
                 ),
                 UIconButton(
                   key: const ValueKey('draw-count-plus'),
                   onPressed: _busy || _count >= drawCountMax ? null : () => setState(() => _count++),
-                  icon: Icons.add,
+                  icon: AppIcons.plus,
                 ),
               ],
             ),
@@ -426,7 +427,7 @@ class _FlipCard extends StatelessWidget {
                 ],
               ),
             )
-          : Icon(Icons.help_outline, size: 48, color: scheme.onPrimary),
+          : Icon(AppIcons.circleQuestionMark, size: 48, color: scheme.onPrimary),
     );
     return Transform(
       alignment: Alignment.center,

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -71,7 +72,7 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
               Expanded(child: Text(l10n.foldersTitle, style: Theme.of(context).textTheme.titleMedium)),
               UButton.quiet(
                 key: const ValueKey('add-folder'),
-                icon: Icons.create_new_folder_outlined,
+                icon: AppIcons.folderPlus,
                 label: Text(l10n.folderAdd),
                 onPressed: _busy
                     ? null
@@ -96,24 +97,24 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
                   URow(
                     key: ValueKey('folder-${value[i].id}'),
                     padding: EdgeInsets.zero,
-                    leading: const Icon(Icons.folder_outlined),
+                    leading: const Icon(AppIcons.folder),
                     title: Text(value[i].name),
                     trailing: Row(
                       mainAxisSize: MainAxisSize.min,
                       children: [
                         UIconButton(
                           tooltip: l10n.moveUp,
-                          icon: Icons.arrow_upward,
+                          icon: AppIcons.arrowUp,
                           onPressed: _busy || i == 0 ? null : () => _move(value, i, i - 1),
                         ),
                         UIconButton(
                           tooltip: l10n.moveDown,
-                          icon: Icons.arrow_downward,
+                          icon: AppIcons.arrowDown,
                           onPressed: _busy || i == value.length - 1 ? null : () => _move(value, i, i + 1),
                         ),
                         UIconButton(
                           tooltip: l10n.rename,
-                          icon: Icons.edit_outlined,
+                          icon: AppIcons.pencil,
                           onPressed: _busy
                               ? null
                               : () async {
@@ -124,7 +125,7 @@ class _FoldersPanelState extends ConsumerState<FoldersPanel> {
                         ),
                         UIconButton(
                           tooltip: l10n.delete,
-                          icon: Icons.delete_outline,
+                          icon: AppIcons.trash2,
                           onPressed: _busy
                               ? null
                               : () async {

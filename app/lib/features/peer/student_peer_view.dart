@@ -7,6 +7,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -261,7 +262,7 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     final rest = _rest;
     if (live == null && rest == null) {
       return _restFailed
-          ? EmptyView(key: const ValueKey('activity-ended'), icon: Icons.task_alt, message: l10n.liveEnded)
+          ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
           : const ULoading();
     }
     final me = switch (ref.watch(authStateProvider)) {
@@ -354,10 +355,8 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PaperTag(peerModeLabel(l10n, mode), key: const ValueKey('peer-mode-chip')),
-                  if (myGroup != null)
-                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: Icons.groups_outlined),
-                  if (anonymous)
-                    PaperTag(l10n.peerAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: Icons.visibility_off_outlined),
+                  if (myGroup != null) PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
+                  if (anonymous) PaperTag(l10n.peerAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
                   if (open && endsAt != null)
                     Countdown(
                       key: ValueKey('cd-$endsAt'),
@@ -378,7 +377,7 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                     for (final t in targets)
                       UChip(
                         key: ValueKey('peer-target-${t.key}'),
-                        icon: rated.contains(t.key) ? Icons.check_circle : null,
+                        icon: rated.contains(t.key) ? AppIcons.circleCheck : null,
                         label: t.own ? l10n.peerOwnGroupLabel(t.label) : t.label,
                         selected: t.key == _selected,
                         onSelected: t.own || _busy
@@ -437,7 +436,7 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                   UButton.secondary(
                     key: const ValueKey('peer-revise'),
                     onPressed: () => setState(() => _editing.add(target.key)),
-                    icon: Icons.edit,
+                    icon: AppIcons.pencil,
                     label: Text(l10n.liveRevise),
                   ),
               ],

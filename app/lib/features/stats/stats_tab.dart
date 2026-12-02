@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -63,13 +64,13 @@ class _StatsTabState extends ConsumerState<StatsTab> {
                   UButton.secondary(
                     key: const ValueKey('stats-attendance'),
                     onPressed: () => context.push('/courses/$courseId/stats/attendance'),
-                    icon: Icons.how_to_reg_outlined,
+                    icon: AppIcons.userCheck,
                     label: Text(l10n.attSummary),
                   ),
                   UButton.secondary(
                     key: const ValueKey('stats-exports'),
                     onPressed: () => context.push('/courses/$courseId/stats/exports'),
-                    icon: Icons.download_outlined,
+                    icon: AppIcons.download,
                     label: Text(l10n.exportTitle),
                   ),
                 ],
@@ -169,7 +170,7 @@ class _SummaryViewState extends ConsumerState<_SummaryView> with AutomaticKeepAl
       controller: _c,
       // Nothing to show until a sheet or an activity has closed (or nobody is enrolled).
       isEmpty: (c) => c.items.isEmpty || ((c.total ?? 0) == 0 && c.items.every((r) => r.totalItems == 0)),
-      empty: EmptyView(key: const ValueKey('stats-summary-empty'), icon: Icons.table_chart_outlined, message: l10n.statsEmpty),
+      empty: EmptyView(key: const ValueKey('stats-summary-empty'), icon: AppIcons.table, message: l10n.statsEmpty),
       data: (context, c) => ListView(
         key: const ValueKey('stats-summary'),
         padding: const EdgeInsets.all(16),
@@ -266,7 +267,7 @@ class _StudentsViewState extends ConsumerState<_StudentsView> with AutomaticKeep
             isEmpty: (c) => c.items.isEmpty || c.items.every((r) => r.totalItems == 0),
             empty: EmptyView(
               key: const ValueKey('stats-students-empty'),
-              icon: Icons.quiz_outlined,
+              icon: AppIcons.fileQuestionMark,
               message: _folder == null ? l10n.statsEmpty : l10n.statsFolderEmpty,
             ),
             data: (context, c) => ListView(
@@ -328,7 +329,7 @@ class _FoldersViewState extends ConsumerState<_FoldersView> with AutomaticKeepAl
     return StatsStateView<FolderStat>(
       controller: _c,
       isEmpty: (c) => c.items.isEmpty,
-      empty: EmptyView(key: const ValueKey('stats-folders-empty'), icon: Icons.folder_outlined, message: l10n.statsEmpty),
+      empty: EmptyView(key: const ValueKey('stats-folders-empty'), icon: AppIcons.folder, message: l10n.statsEmpty),
       data: (context, c) => ListView(
         key: const ValueKey('stats-folders'),
         padding: const EdgeInsets.all(16),

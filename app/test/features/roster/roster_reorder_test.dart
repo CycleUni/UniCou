@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
@@ -77,7 +78,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('seat-down-u1')), findsNothing);
 
-    final handle = find.descendant(of: find.byKey(const ValueKey('seat-row-u3')), matching: find.byIcon(Icons.drag_handle));
+    final handle = find.descendant(of: find.byKey(const ValueKey('seat-row-u3')), matching: find.byIcon(AppIcons.gripHorizontal));
     final gesture = await tester.startGesture(tester.getCenter(handle));
     await tester.pump();
     for (var i = 0; i < 10; i++) {

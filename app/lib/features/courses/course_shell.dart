@@ -7,6 +7,7 @@ import '../../core/layout/adaptive_scaffold.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -36,17 +37,17 @@ class CourseTab {
 }
 
 final courseTabs = [
-  CourseTab('live', Icons.bolt_outlined, (l) => l.tabLive),
-  CourseTab('activities', Icons.quiz_outlined, (l) => l.tabActivities),
-  CourseTab('attendance', Icons.how_to_reg_outlined, (l) => l.tabAttendance),
-  CourseTab('assignments', Icons.assignment_outlined, (l) => l.tabAssignments),
-  CourseTab('announcements', Icons.campaign_outlined, (l) => l.tabAnnouncements),
-  CourseTab('roster', Icons.people_outline, (l) => l.tabRoster, staffOnly: true),
+  CourseTab('live', AppIcons.zap, (l) => l.tabLive),
+  CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities),
+  CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
+  CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
+  CourseTab('announcements', AppIcons.megaphone, (l) => l.tabAnnouncements),
+  CourseTab('roster', AppIcons.users, (l) => l.tabRoster, staffOnly: true),
   // Students see their own statistics here (S-GRD-01).
-  CourseTab('stats', Icons.bar_chart_outlined, (l) => l.tabStats),
-  CourseTab('settings', Icons.settings_outlined, (l) => l.tabSettings, staffOnly: true),
+  CourseTab('stats', AppIcons.chartColumn, (l) => l.tabStats),
+  CourseTab('settings', AppIcons.settings, (l) => l.tabSettings, staffOnly: true),
   // Appended last so the other branch indexes stay put; the label depends on the role (see the shell).
-  CourseTab('hub', Icons.dashboard_customize_outlined, (l) => l.tabHubStudent, hubOnly: true),
+  CourseTab('hub', AppIcons.layoutDashboard, (l) => l.tabHubStudent, hubOnly: true),
 ];
 
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
@@ -117,7 +118,7 @@ class CourseShell extends ConsumerWidget {
         for (final i in visible)
           AdaptiveDestination(
             // The hub holds a student's own record but the staff's tools: different icons for different pages.
-            icon: courseTabs[i].hubOnly && isStudent ? Icons.insights_outlined : courseTabs[i].icon,
+            icon: courseTabs[i].hubOnly && isStudent ? AppIcons.trendingUp : courseTabs[i].icon,
             label: courseTabs[i].hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : courseTabs[i].label(l10n),
             badge: courseTabs[i].path == 'announcements' ? unread : null,
             dot: courseTabs[i].path == 'attendance' && checkInDue,
@@ -129,7 +130,7 @@ class CourseShell extends ConsumerWidget {
           if (archived) ArchivedCourseBanner(course: course.value!),
           if (!archived && course.value?.studentCount == 0) EmptyCourseBanner(course: course.value!),
           Expanded(
-            child: blocked ? EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly) : shell,
+            child: blocked ? EmptyView(icon: AppIcons.lock, message: l10n.staffOnly) : shell,
           ),
         ],
       ),

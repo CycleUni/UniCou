@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -103,7 +104,7 @@ class _HomeContent extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.cloud_off_outlined, size: 20, color: context.appColors.brick),
+                Icon(AppIcons.cloudOff, size: 20, color: context.appColors.brick),
                 const SizedBox(width: 12),
                 Expanded(child: Text(l10n.homeRefreshFailed, style: theme.textTheme.bodyMedium)),
               ],

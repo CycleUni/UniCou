@@ -2,6 +2,7 @@ import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'menu.dart';
@@ -273,7 +274,7 @@ class USelect<T> extends StatelessWidget {
           helper: helper,
           boxed: boxed,
           dense: dense,
-          suffixIcon: Icon(Icons.expand_more, color: enabled ? c.inkSoft : c.muted),
+          suffixIcon: Icon(AppIcons.chevronDown, color: enabled ? c.inkSoft : c.muted),
         ).copyWith(enabled: enabled),
         child: current == null
             ? null

@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
 
@@ -33,7 +34,7 @@ class MediaImage extends ConsumerWidget {
       width: height,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-      child: bytes.isLoading ? const USpinner(size: 20, strokeWidth: 2) : Icon(Icons.broken_image_outlined, color: scheme.outline),
+      child: bytes.isLoading ? const USpinner(size: 20, strokeWidth: 2) : Icon(AppIcons.imageOff, color: scheme.outline),
     );
     final data = bytes.value;
     final child = data == null || data.isEmpty

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
@@ -151,7 +152,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                         UIconButton(
                           key: const ValueKey('projector-close'),
                           tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                          icon: Icons.close,
+                          icon: AppIcons.x,
                           color: c.muted,
                           onPressed: () => Navigator.of(context).maybePop(),
                         ),
@@ -314,7 +315,7 @@ class _ProjectorBars extends StatelessWidget {
                       ),
                     if (correct) ...[
                       if (hasLabel) const SizedBox(width: 12),
-                      Icon(Icons.check_circle, key: ValueKey('correct-$i'), color: c.success, size: 28),
+                      Icon(AppIcons.circleCheck, key: ValueKey('correct-$i'), color: c.success, size: 28),
                       const SizedBox(width: 6),
                       Text(
                         l10n.liveCorrectAnswer,

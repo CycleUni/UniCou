@@ -5,6 +5,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
@@ -73,7 +74,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
         UButton.quiet(
           key: const ValueKey('export-csv'),
           onPressed: _exporting ? null : _export,
-          icon: Icons.download,
+          icon: AppIcons.download,
           label: Text(l10n.exportCsv),
         ),
       ],
@@ -83,7 +84,7 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
         onRetry: () => ref.invalidate(attendanceSummaryProvider(widget.courseId)),
         describeError: ErrorCodeMapper.describe,
         isEmpty: (s) => s.closedSessions == 0,
-        empty: EmptyView(key: const ValueKey('summary-empty'), icon: Icons.table_chart_outlined, message: l10n.attSummaryEmpty),
+        empty: EmptyView(key: const ValueKey('summary-empty'), icon: AppIcons.table, message: l10n.attSummaryEmpty),
         data: (s) => ListView(
           padding: const EdgeInsets.all(16),
           children: [

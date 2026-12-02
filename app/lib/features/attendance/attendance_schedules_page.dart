@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -70,7 +71,7 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
       title: Text(l10n.attSchedules),
       floatingAction: ref.watch(courseArchivedProvider(widget.courseId))
           ? null
-          : UFab(key: const ValueKey('new-schedule'), onPressed: _create, icon: Icons.add, label: Text(l10n.attScheduleNew)),
+          : UFab(key: const ValueKey('new-schedule'), onPressed: _create, icon: AppIcons.plus, label: Text(l10n.attScheduleNew)),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -91,11 +92,7 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
                 onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
                 describeError: ErrorCodeMapper.describe,
                 isEmpty: (list) => list.isEmpty,
-                empty: EmptyView(
-                  key: const ValueKey('schedules-empty'),
-                  icon: Icons.event_repeat_outlined,
-                  message: l10n.attSchedulesEmpty,
-                ),
+                empty: EmptyView(key: const ValueKey('schedules-empty'), icon: AppIcons.calendarSync, message: l10n.attSchedulesEmpty),
                 data: (list) => ListView.builder(
                   key: const ValueKey('schedules'),
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
@@ -133,10 +130,7 @@ class _ScheduleCard extends StatelessWidget {
       child: Row(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Padding(
-            padding: const EdgeInsets.only(top: 2, right: 12),
-            child: Icon(s.mode == 'gps' ? Icons.location_on_outlined : Icons.bolt),
-          ),
+          Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
           Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
@@ -163,7 +157,7 @@ class _ScheduleCard extends StatelessWidget {
           UIconButton(
             key: ValueKey('delete-schedule-${s.id}'),
             tooltip: l10n.attScheduleDelete,
-            icon: Icons.delete_outline,
+            icon: AppIcons.trash2,
             onPressed: onDelete,
           ),
         ],

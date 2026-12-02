@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'button.dart';
 import 'dialog.dart';
@@ -57,13 +58,13 @@ class _DatePickerState extends State<_DatePicker> {
               Expanded(child: Text(ml.formatMonthYear(_month), style: text.titleMedium)),
               UIconButton(
                 key: const ValueKey('date-prev-month'),
-                icon: Icons.chevron_left,
+                icon: AppIcons.chevronLeft,
                 tooltip: ml.previousMonthTooltip,
                 onPressed: DateTime(prev.year, prev.month + 1, 0).isBefore(widget.first) ? null : () => setState(() => _month = prev),
               ),
               UIconButton(
                 key: const ValueKey('date-next-month'),
-                icon: Icons.chevron_right,
+                icon: AppIcons.chevronRight,
                 tooltip: ml.nextMonthTooltip,
                 onPressed: next.isAfter(widget.last) ? null : () => setState(() => _month = next),
               ),

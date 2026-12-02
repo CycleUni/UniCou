@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
@@ -99,7 +100,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
                     key: const ValueKey('schedule-date'),
                     expand: true,
                     onPressed: _busy ? null : _pickDate,
-                    icon: Icons.calendar_today_outlined,
+                    icon: AppIcons.calendar,
                     label: Text(_dateText),
                   ),
                 ),
@@ -109,7 +110,7 @@ class _ScheduleDialogState extends ConsumerState<ScheduleDialog> {
                     key: const ValueKey('schedule-time'),
                     expand: true,
                     onPressed: _busy ? null : _pickTime,
-                    icon: Icons.schedule,
+                    icon: AppIcons.clock,
                     label: Text(_timeText),
                   ),
                 ),

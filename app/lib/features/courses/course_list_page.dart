@@ -7,6 +7,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/component_themes.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
@@ -57,14 +58,14 @@ class CourseListPage extends ConsumerWidget {
         ? UFab(
             key: const ValueKey('create-course'),
             onPressed: () => _create(context, ref),
-            icon: Icons.add,
+            icon: AppIcons.plus,
             label: Text(l10n.courseCreate),
           )
         : canJoin
         ? UFab(
             key: const ValueKey('join-course'),
             onPressed: () => context.go(Routes.joinCourse),
-            icon: Icons.vpn_key_outlined,
+            icon: AppIcons.keyRound,
             label: Text(l10n.courseJoin),
           )
         : null;
@@ -76,13 +77,13 @@ class CourseListPage extends ConsumerWidget {
           UIconButton(
             key: const ValueKey('join-course-action'),
             tooltip: l10n.courseJoin,
-            icon: Icons.vpn_key_outlined,
+            icon: AppIcons.keyRound,
             onPressed: () => context.go(Routes.joinCourse),
           ),
         UIconButton(
           key: const ValueKey('go-archived'),
           tooltip: l10n.archivedCoursesTitle,
-          icon: Icons.archive_outlined,
+          icon: AppIcons.archive,
           onPressed: () => context.go(Routes.archivedCourses),
         ),
       ],
@@ -97,7 +98,7 @@ class CourseListPage extends ConsumerWidget {
           isEmpty: (list) => list.isEmpty,
           empty: EmptyView(
             key: const ValueKey('courses-empty'),
-            icon: Icons.school_outlined,
+            icon: AppIcons.graduationCap,
             message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
             action: canCreate
                 ? UButton(onPressed: () => _create(context, ref), label: Text(l10n.courseCreateFirst))
@@ -188,7 +189,7 @@ class CourseCard extends StatelessWidget {
     final c = course;
     final meetings = courseMeetingsLine(l10n, c.meetings);
     final archived = c.isArchived;
-    final footIcon = archived ? Icons.archive_outlined : (meetings == null ? Icons.event_busy_outlined : Icons.schedule_outlined);
+    final footIcon = archived ? AppIcons.archive : (meetings == null ? AppIcons.calendarX : AppIcons.clock);
     final footText = archived
         ? l10n.courseArchivedOn(DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(c.archivedAt!)))
         : (meetings ?? l10n.courseNoMeetings);
@@ -203,8 +204,7 @@ class CourseCard extends StatelessWidget {
     final subtitle = [if (semester != null && semester.isNotEmpty) semester, ?instructor].join(' · ');
     final tags = [
       if (showRole) PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
-      if (!c.visibleToStudents)
-        PaperTag(l10n.courseHiddenFromStudents, icon: Icons.visibility_off_outlined, variant: PaperTagVariant.muted),
+      if (!c.visibleToStudents) PaperTag(l10n.courseHiddenFromStudents, icon: AppIcons.eyeOff, variant: PaperTagVariant.muted),
     ];
     final radius = BorderRadius.circular(AppRadius.cover);
     final shape = appCardShape(colors, interactive: !archived, lineWidth: context.ruleWidth, radius: AppRadius.cover);

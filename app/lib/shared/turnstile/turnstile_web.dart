@@ -5,6 +5,8 @@ import 'dart:js_interop_unsafe';
 import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
+import '../../core/theme/app_icons.dart';
+
 const _scriptUrl = 'https://challenges.cloudflare.com/turnstile/v0/api.js?render=explicit';
 
 Completer<void>? _loading;
@@ -90,7 +92,7 @@ class _WebTurnstileState extends State<_WebTurnstile> {
 
   @override
   Widget build(BuildContext context) {
-    if (_failed) return const Icon(Icons.error_outline);
+    if (_failed) return const Icon(AppIcons.circleAlert);
     // Kept in the tree, 1 px tall while invisible: Flutter web never attaches a zero-sized platform view to
     // the page, and Turnstile needs its element in the document to run at all (a 0 px box left the login
     // button spinning with no request sent).

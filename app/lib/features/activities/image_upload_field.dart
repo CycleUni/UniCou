@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
@@ -98,7 +99,7 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
             key: ValueKey('$p-remove'),
             tooltip: l10n.actRemoveImage,
             onPressed: widget.enabled ? () => widget.onChanged(null) : null,
-            icon: Icons.close,
+            icon: AppIcons.x,
           ),
         ],
       );
@@ -108,7 +109,7 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
         key: ValueKey('$p-pick'),
         tooltip: widget.label ?? l10n.actAddImage,
         onPressed: widget.enabled ? _pick : null,
-        icon: Icons.add_photo_alternate_outlined,
+        icon: AppIcons.imagePlus,
       );
     }
     return Align(
@@ -116,7 +117,7 @@ class _ImageUploadFieldState extends ConsumerState<ImageUploadField> {
       child: UButton.secondary(
         key: ValueKey('$p-pick'),
         onPressed: widget.enabled ? _pick : null,
-        icon: Icons.add_photo_alternate_outlined,
+        icon: AppIcons.imagePlus,
         label: Text(widget.label ?? l10n.actAddImage),
       ),
     );

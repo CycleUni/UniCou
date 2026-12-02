@@ -6,6 +6,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/l10n/locale.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../features/auth/account_page.dart' show roleLabel;
 import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
@@ -34,7 +35,7 @@ class UserMenuButton extends ConsumerWidget {
         UMenuItem(
           key: const ValueKey('user-menu-account'),
           value: () => context.go(Routes.me),
-          icon: Icons.account_circle_outlined,
+          icon: AppIcons.circleUser,
           label: l10n.accountTitle,
         ),
         for (final p in LanguagePref.values)
@@ -47,7 +48,7 @@ class UserMenuButton extends ConsumerWidget {
         UMenuItem(
           key: const ValueKey('user-menu-logout'),
           value: () => ref.read(sessionProvider).logout(),
-          icon: Icons.logout,
+          icon: AppIcons.logOut,
           label: l10n.logout,
         ),
       ],
@@ -62,7 +63,7 @@ class UserMenuButton extends ConsumerWidget {
               constraints: const BoxConstraints(maxWidth: 160),
               child: Text(name, maxLines: 1, overflow: TextOverflow.ellipsis, style: theme.textTheme.labelLarge),
             ),
-            const Icon(Icons.arrow_drop_down),
+            const Icon(AppIcons.chevronDown),
           ],
         ),
       ),

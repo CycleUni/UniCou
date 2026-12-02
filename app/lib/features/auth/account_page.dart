@@ -11,6 +11,7 @@ import '../../core/l10n/locale.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -33,12 +34,12 @@ String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
 /// The pages of `/me`, grouped as UniBooks groups its account menu: each group answers one question
 /// (who I am and how I sign in / how my classes reach me / how the app looks).
 enum AccountSection {
-  profile('profile', Icons.person_outline),
-  security('security', Icons.lock_outline),
-  school('school', Icons.school_outlined),
-  periods('periods', Icons.schedule_outlined),
-  notifications('notifications', Icons.notifications_outlined),
-  language('language', Icons.language);
+  profile('profile', AppIcons.user),
+  security('security', AppIcons.lock),
+  school('school', AppIcons.graduationCap),
+  periods('periods', AppIcons.clock),
+  notifications('notifications', AppIcons.bell),
+  language('language', AppIcons.globe);
 
   const AccountSection(this.path, this.icon);
 
@@ -126,11 +127,11 @@ class _AccountMenu extends ConsumerWidget {
       padding: const EdgeInsets.symmetric(vertical: 8),
       children: [
         URow(
-          leading: const Icon(Icons.account_circle_outlined, size: 40),
+          leading: const Icon(AppIcons.circleUser, size: 40),
           title: Text(me.displayName),
           subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
         ),
-        if (!me.emailVerified) URow(leading: const Icon(Icons.mark_email_unread_outlined), title: Text(l10n.emailNotVerified)),
+        if (!me.emailVerified) URow(leading: const Icon(AppIcons.mailWarning), title: Text(l10n.emailNotVerified)),
         for (final (title, sections) in _groups) ...[
           _GroupTitle(title(l10n)),
           for (final s in sections)
@@ -140,7 +141,7 @@ class _AccountMenu extends ConsumerWidget {
               title: Text(s.label(l10n)),
               // The current choice at a glance, as settings lists show it.
               subtitle: s == AccountSection.language ? Text(languageLabel(l10n, ref.watch(languageProvider))) : null,
-              trailing: selected == null ? const Icon(Icons.chevron_right) : null,
+              trailing: selected == null ? const Icon(AppIcons.chevronRight) : null,
               selected: s == selected,
               onTap: () => context.go('${Routes.me}/${s.path}'),
             ),
@@ -148,7 +149,7 @@ class _AccountMenu extends ConsumerWidget {
         const RuleDivider(height: 16),
         URow(
           key: const ValueKey('logout'),
-          leading: const Icon(Icons.logout),
+          leading: const Icon(AppIcons.logOut),
           title: Text(l10n.logout),
           onTap: () => ref.read(sessionProvider).logout(),
         ),
@@ -251,7 +252,7 @@ class _LanguageChoices extends ConsumerWidget {
             key: ValueKey('language-${p.name}'),
             title: Text(languageLabel(l10n, p)),
             selected: p == current,
-            trailing: p == current ? const Icon(Icons.check) : null,
+            trailing: p == current ? const Icon(AppIcons.check) : null,
             onTap: () => ref.read(languageProvider.notifier).set(p),
           ),
       ],
@@ -301,7 +302,7 @@ class _BecomeTeacherState extends ConsumerState<_BecomeTeacher> {
       children: [
         URow(
           key: const ValueKey('become-teacher'),
-          leading: const Icon(Icons.school_outlined),
+          leading: const Icon(AppIcons.graduationCap),
           title: Text(l10n.becomeTeacherTitle),
           subtitle: Text(l10n.becomeTeacherHint),
           enabled: !_busy,
@@ -328,7 +329,7 @@ class _LogoutAllState extends ConsumerState<_LogoutAll> {
       children: [
         URow(
           key: const ValueKey('logout-all'),
-          leading: const Icon(Icons.devices_other),
+          leading: const Icon(AppIcons.monitorSmartphone),
           title: Text(l10n.logoutAll),
           onTap: () async {
             try {
@@ -406,7 +407,7 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
       children: [
         URow(
           key: const ValueKey('delete-account'),
-          leading: Icon(Icons.delete_forever_outlined, color: danger),
+          leading: Icon(AppIcons.trash2, color: danger),
           title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
           subtitle: Text(l10n.deleteAccountHint),
           onTap: _delete,

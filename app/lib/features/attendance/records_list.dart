@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
@@ -236,7 +237,7 @@ class _OverrideSheetState extends State<_OverrideSheet> {
               const SizedBox(height: 8),
               UButton.secondary(
                 key: const ValueKey('confirm-gps'),
-                icon: Icons.where_to_vote_outlined,
+                icon: AppIcons.mapPinCheck,
                 label: Text(l10n.gpsConfirmAction),
                 onPressed: () => Navigator.of(context).pop(const _Override(confirmGps: true)),
               ),

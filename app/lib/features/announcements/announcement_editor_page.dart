@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/rule_divider.dart';
@@ -242,7 +243,7 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                   UButton.quiet(
                     key: const ValueKey('ann-add-attachment'),
                     onPressed: !_busy && _attachmentCount < annMaxAttachments ? _addAttachment : null,
-                    icon: Icons.attach_file,
+                    icon: AppIcons.paperclip,
                     label: Text(l10n.annAddAttachment),
                   ),
                 ],
@@ -253,13 +254,13 @@ class _AnnouncementEditorState extends ConsumerState<AnnouncementEditor> {
                 URow(
                   key: ValueKey('ann-kept-${f.fileId}'),
                   padding: EdgeInsets.zero,
-                  leading: Icon(f.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
+                  leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
                   title: Text(f.displayName),
                   trailing: UIconButton(
                     key: ValueKey('ann-kept-remove-${f.fileId}'),
                     tooltip: l10n.uploadRemove,
                     onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
-                    icon: Icons.delete_outline,
+                    icon: AppIcons.trash2,
                   ),
                 ),
               for (final u in _uploads)

@@ -14,6 +14,7 @@ import '../../core/platform/device_id.dart';
 import '../../core/platform/location.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -52,7 +53,7 @@ class CheckInPage extends ConsumerWidget {
     final history = UButton.quiet(
       key: const ValueKey('my-attendance'),
       onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-      icon: Icons.history,
+      icon: AppIcons.history,
       label: Text(l10n.myAttendance),
     );
     // White paper page: the course shows as text, not as a colour wash.
@@ -71,13 +72,13 @@ class CheckInPage extends ConsumerWidget {
                       ? (live.synced
                             ? EmptyView(
                                 key: const ValueKey('no-open-attendance'),
-                                icon: Icons.event_available_outlined,
+                                icon: AppIcons.calendarCheck,
                                 message: l10n.attNoneOpen,
                                 // S-ATT-03: nothing to sign — the history is the useful thing here.
                                 action: UButton.secondary(
                                   key: const ValueKey('my-attendance'),
                                   onPressed: () => context.push('/courses/$courseId/attendance/mine'),
-                                  icon: Icons.history,
+                                  icon: AppIcons.history,
                                   label: Text(l10n.myAttendance),
                                 ),
                               )
@@ -237,7 +238,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                 _Panel(
                   child: Row(
                     children: [
-                      Icon(Icons.lock_clock_outlined, color: c.muted),
+                      Icon(AppIcons.lockKeyhole, color: c.muted),
                       const SizedBox(width: 12),
                       Expanded(
                         child: Text(
@@ -263,7 +264,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                       padding: const EdgeInsets.only(top: 8),
                       child: Row(
                         children: [
-                          Icon(Icons.error_outline, size: 18, color: c.danger),
+                          Icon(AppIcons.circleAlert, size: 18, color: c.danger),
                           const SizedBox(width: 6),
                           Expanded(
                             child: Text(fieldError, style: TextStyle(color: c.danger)),
@@ -278,7 +279,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                     padding: const EdgeInsets.only(bottom: 12),
                     child: Row(
                       children: [
-                        Icon(Icons.location_on_outlined, size: 18, color: c.info),
+                        Icon(AppIcons.mapPin, size: 18, color: c.info),
                         const SizedBox(width: 6),
                         Expanded(
                           child: Text(l10n.attGpsNotice, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
@@ -355,7 +356,7 @@ class _StatusPanel extends StatelessWidget {
             children: [
               _LiveTag(endsAt: sheet.closesAt, offsetMs: offsetMs),
               const Spacer(),
-              Icon(Icons.schedule, size: 16, color: c.muted),
+              Icon(AppIcons.clock, size: 16, color: c.muted),
               const SizedBox(width: 4),
               Text(l10n.attOnTimeUntil(clockTime(sheet.onTimeUntil)), style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
             ],
@@ -565,7 +566,7 @@ class _Result extends StatelessWidget {
                 key: const ValueKey('gps-pending'),
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  Icon(Icons.info_outline, size: 18, color: c.caution),
+                  Icon(AppIcons.info, size: 18, color: c.caution),
                   const SizedBox(width: 6),
                   Expanded(
                     child: Text(l10n.attSubmittedTeacherWillCheck, style: TextStyle(color: c.onCautionContainer)),

@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -57,7 +58,7 @@ class _ActivityReviewPageState extends ConsumerState<ActivityReviewPage> {
           key: const ValueKey('review-export'),
           tooltip: l10n.liveExport,
           onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: widget.activityId),
-          icon: Icons.file_download_outlined,
+          icon: AppIcons.download,
         ),
       ],
       body: _error != null
@@ -168,7 +169,7 @@ class _ReviewBody extends StatelessWidget {
               for (final g in r.groups!)
                 URow(
                   key: ValueKey('review-group-${g.id}'),
-                  leading: Icon(g.answered ? Icons.check_circle : Icons.radio_button_unchecked),
+                  leading: Icon(g.answered ? AppIcons.circleCheck : AppIcons.circle),
                   title: Text(g.name),
                   subtitle: Text(
                     [
@@ -184,7 +185,7 @@ class _ReviewBody extends StatelessWidget {
                 URow(
                   key: ValueKey('review-student-${s.userId}'),
                   dense: true,
-                  leading: Icon(s.answered ? Icons.check_circle : Icons.radio_button_unchecked),
+                  leading: Icon(s.answered ? AppIcons.circleCheck : AppIcons.circle),
                   title: Text(s.displayName),
                   subtitle: Text(
                     [

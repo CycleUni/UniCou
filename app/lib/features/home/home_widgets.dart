@@ -3,6 +3,7 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -116,7 +117,7 @@ class HomeAllClear extends StatelessWidget {
             child: Text(l10n.homeAllClearBody, style: theme.textTheme.bodyLarge?.copyWith(color: c.inkSoft)),
           ),
           const SizedBox(height: 20),
-          UButton.secondary(onPressed: onOpenTimetable, icon: Icons.calendar_view_week_outlined, label: Text(l10n.homeOpenTimetable)),
+          UButton.secondary(onPressed: onOpenTimetable, icon: AppIcons.calendarDays, label: Text(l10n.homeOpenTimetable)),
         ],
       ),
     );

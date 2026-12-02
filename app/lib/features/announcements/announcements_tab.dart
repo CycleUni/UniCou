@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
@@ -96,12 +97,13 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
-              if (staff && !archived) UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: Icons.add, label: Text(l10n.annNew)),
+              if (staff && !archived)
+                UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew)),
               if (unread > 0)
                 UButton.quiet(
                   key: const ValueKey('ann-read-all'),
                   onPressed: _markingAll ? null : _markAllRead,
-                  icon: Icons.done_all,
+                  icon: AppIcons.checkCheck,
                   label: Text(l10n.annMarkAllRead(unread)),
                 ),
             ],
@@ -112,7 +114,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
             onRefresh: _paged.reload,
             child: PagedListView<Announcement>(
               controller: _paged,
-              empty: EmptyView(key: const ValueKey('ann-empty'), icon: Icons.campaign_outlined, message: l10n.annEmpty),
+              empty: EmptyView(key: const ValueKey('ann-empty'), icon: AppIcons.megaphone, message: l10n.annEmpty),
               itemBuilder: (context, a) =>
                   _AnnouncementTile(announcement: a, selected: twoPanes && a.id == _selectedId, onTap: () => _open(a)),
             ),
@@ -148,7 +150,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
         builder: (context, _) => ListDetail(
           list: list,
           detail: detail,
-          placeholder: EmptyView(icon: Icons.campaign_outlined, message: l10n.annPickOne),
+          placeholder: EmptyView(icon: AppIcons.megaphone, message: l10n.annPickOne),
         ),
       ),
     );
@@ -171,8 +173,8 @@ class _AnnouncementTile extends StatelessWidget {
       key: ValueKey('ann-${a.id}'),
       selected: selected,
       leading: unread
-          ? UBadge(key: ValueKey('ann-unread-${a.id}'), dot: true, child: const Icon(Icons.campaign))
-          : const Icon(Icons.campaign_outlined),
+          ? UBadge(key: ValueKey('ann-unread-${a.id}'), dot: true, child: const Icon(AppIcons.megaphone))
+          : const Icon(AppIcons.megaphone),
       title: Text(
         a.title,
         maxLines: 2,

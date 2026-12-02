@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -111,14 +112,14 @@ class _ArchiveCourseCardState extends ConsumerState<ArchiveCourseCard> {
             if (archived)
               UButton(
                 key: const ValueKey('unarchive-course'),
-                icon: Icons.unarchive_outlined,
+                icon: AppIcons.archiveRestore,
                 label: Text(l10n.courseUnarchive),
                 onPressed: _busy ? null : () => _run(unarchiveCourse),
               )
             else
               UButton.secondary(
                 key: const ValueKey('archive-course'),
-                icon: Icons.archive_outlined,
+                icon: AppIcons.archive,
                 label: Text(l10n.courseArchive),
                 onPressed: _busy ? null : () => _run(archiveCourse),
               ),
@@ -162,7 +163,7 @@ class _ArchivedCourseBannerState extends ConsumerState<ArchivedCourseBanner> {
       key: const ValueKey('archived-banner'),
       background: scheme.secondaryContainer,
       foreground: scheme.onSecondaryContainer,
-      icon: Icons.archive_outlined,
+      icon: AppIcons.archive,
       message: Text(l10n.courseArchivedBanner),
       actions: [
         if (owner)
@@ -202,7 +203,7 @@ class LeaveCourseMenu extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     return UMenuButton<String>(
       key: const ValueKey('course-menu'),
-      icon: Icons.more_vert,
+      icon: AppIcons.ellipsisVertical,
       tooltip: l10n.courseMenu,
       onSelected: (_) async {
         try {
@@ -213,7 +214,7 @@ class LeaveCourseMenu extends ConsumerWidget {
           }
         }
       },
-      items: [UMenuItem(key: const ValueKey('leave-course'), value: 'leave', icon: Icons.logout, label: l10n.courseLeave)],
+      items: [UMenuItem(key: const ValueKey('leave-course'), value: 'leave', icon: AppIcons.logOut, label: l10n.courseLeave)],
     );
   }
 }

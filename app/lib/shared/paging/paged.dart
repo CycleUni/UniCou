@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 import '../widgets/error_view.dart';
@@ -141,9 +142,9 @@ class PagedListView<T> extends StatelessWidget {
               if (c.error != null) {
                 return URow(
                   key: const ValueKey('page-error'),
-                  leading: const Icon(Icons.error_outline),
+                  leading: const Icon(AppIcons.circleAlert),
                   title: Text(ErrorCodeMapper.describe(context, c.error!)),
-                  trailing: UIconButton(icon: Icons.refresh, tooltip: AppLocalizations.of(context).retry, onPressed: c.loadMore),
+                  trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: AppLocalizations.of(context).retry, onPressed: c.loadMore),
                 );
               }
               // Reaching the end of a short first page also pulls the next one.

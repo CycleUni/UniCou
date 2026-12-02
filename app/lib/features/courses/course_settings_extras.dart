@@ -6,6 +6,7 @@ import '../../core/auth/session.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -116,7 +117,7 @@ class CopyActivitiesCard extends ConsumerWidget {
           const SizedBox(height: 8),
           UButton.secondary(
             key: const ValueKey('copy-activities'),
-            icon: Icons.content_copy,
+            icon: AppIcons.copy,
             label: Text(l10n.copyActivities),
             onPressed: () async {
               final toast = UToaster.of(context);
@@ -350,7 +351,7 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
             const SizedBox(height: 8),
             UButton.danger(
               key: const ValueKey('delete-course'),
-              icon: Icons.delete_forever_outlined,
+              icon: AppIcons.trash2,
               label: Text(l10n.courseDelete),
               onPressed: _busy ? null : _delete,
             ),

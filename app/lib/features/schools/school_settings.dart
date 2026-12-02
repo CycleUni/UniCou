@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -82,9 +83,9 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
           URow(
             key: const ValueKey('school-tile'),
             padding: EdgeInsets.zero,
-            leading: const Icon(Icons.school_outlined),
+            leading: const Icon(AppIcons.graduationCap),
             title: Text(widget.me.school?.name ?? l10n.schoolNone),
-            trailing: _busy ? const USpinner(size: 20, strokeWidth: 2) : const Icon(Icons.chevron_right),
+            trailing: _busy ? const USpinner(size: 20, strokeWidth: 2) : const Icon(AppIcons.chevronRight),
             enabled: !_busy,
             onTap: _pick,
           ),
@@ -142,7 +143,7 @@ class _SchoolPickerDialogState extends ConsumerState<_SchoolPickerDialog> {
                 if (all.length > 8)
                   UTextField(
                     key: const ValueKey('school-search'),
-                    prefixIcon: Icons.search,
+                    prefixIcon: AppIcons.search,
                     hint: l10n.schoolSearch,
                     onChanged: (v) => setState(() => _query = v),
                   ),
@@ -154,7 +155,7 @@ class _SchoolPickerDialogState extends ConsumerState<_SchoolPickerDialog> {
                         key: const ValueKey('school-option-none'),
                         title: Text(l10n.schoolPickerNone),
                         selected: widget.selectedId == null,
-                        trailing: widget.selectedId == null ? const Icon(Icons.check) : null,
+                        trailing: widget.selectedId == null ? const Icon(AppIcons.check) : null,
                         onTap: () => Navigator.of(context).pop(const _Choice(null)),
                       ),
                       for (final s in shown)
@@ -162,7 +163,7 @@ class _SchoolPickerDialogState extends ConsumerState<_SchoolPickerDialog> {
                           key: ValueKey('school-option-${s.id}'),
                           title: Text(s.name),
                           selected: s.id == widget.selectedId,
-                          trailing: s.id == widget.selectedId ? const Icon(Icons.check) : null,
+                          trailing: s.id == widget.selectedId ? const Icon(AppIcons.check) : null,
                           onTap: () => Navigator.of(context).pop(_Choice(s)),
                         ),
                       if (all.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text(l10n.schoolsEmpty)),

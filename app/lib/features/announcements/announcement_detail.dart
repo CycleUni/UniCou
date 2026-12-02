@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -157,13 +158,13 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
                 UButton.secondary(
                   key: const ValueKey('ann-edit'),
                   onPressed: _busy ? null : _edit,
-                  icon: Icons.edit_outlined,
+                  icon: AppIcons.pencil,
                   label: Text(l10n.annEdit),
                 ),
                 UButton.secondary(
                   key: const ValueKey('ann-delete'),
                   onPressed: _busy ? null : _delete,
-                  icon: Icons.delete_outline,
+                  icon: AppIcons.trash2,
                   label: Text(l10n.delete),
                 ),
               ],
@@ -179,14 +180,14 @@ class _AnnouncementViewState extends ConsumerState<AnnouncementView> {
               URow(
                 key: ValueKey('ann-attachment-${f.fileId}'),
                 padding: EdgeInsets.zero,
-                leading: Icon(f.isImage ? Icons.image_outlined : Icons.picture_as_pdf_outlined),
+                leading: Icon(f.isImage ? AppIcons.image : AppIcons.fileText),
                 title: Text(f.displayName),
                 subtitle: f.sizeBytes == null ? null : Text(formatBytes(f.sizeBytes!)),
                 trailing: UIconButton(
                   key: ValueKey('ann-download-${f.fileId}'),
                   tooltip: l10n.uploadDownload,
                   onPressed: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
-                  icon: Icons.download,
+                  icon: AppIcons.download,
                 ),
                 onTap: () => downloadFile(context, ref, fileId: f.fileId, name: f.displayName),
               ),

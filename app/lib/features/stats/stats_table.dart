@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
@@ -121,7 +122,7 @@ class StatsComputingView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.hourglass_top, size: 48, color: theme.colorScheme.primary),
+            Icon(AppIcons.hourglass, size: 48, color: theme.colorScheme.primary),
             const SizedBox(height: 12),
             Text(l10n.statsComputing, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
             const SizedBox(height: 4),
@@ -130,7 +131,7 @@ class StatsComputingView extends StatelessWidget {
             UButton.secondary(
               key: const ValueKey('stats-refresh'),
               onPressed: onRefresh,
-              icon: Icons.refresh,
+              icon: AppIcons.refreshCw,
               label: Text(l10n.statsRefreshNow),
             ),
           ],
@@ -149,8 +150,8 @@ class StatsPageError extends StatelessWidget {
   @override
   Widget build(BuildContext context) => URow(
     key: const ValueKey('stats-page-error'),
-    leading: const Icon(Icons.error_outline),
+    leading: const Icon(AppIcons.circleAlert),
     title: Text(ErrorCodeMapper.describe(context, error)),
-    trailing: UIconButton(icon: Icons.refresh, tooltip: AppLocalizations.of(context).retry, onPressed: onRetry),
+    trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: AppLocalizations.of(context).retry, onPressed: onRetry),
   );
 }

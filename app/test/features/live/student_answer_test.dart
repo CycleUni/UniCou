@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -182,7 +183,7 @@ void main() {
     expect(find.byKey(const ValueKey('anonymous-notice')), findsOneWidget);
     expect(find.byKey(const ValueKey('answered')), findsOneWidget);
     // my choice is highlighted: the selected option shows the filled mark and the accent line
-    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(Icons.radio_button_checked)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

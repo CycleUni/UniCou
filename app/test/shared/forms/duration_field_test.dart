@@ -30,7 +30,8 @@ void main() {
   }
 
   Finder value() => find.byKey(const ValueKey('d-value'));
-  String text(WidgetTester tester) => tester.widget<TextField>(find.descendant(of: value(), matching: find.byType(TextField))).controller!.text;
+  String text(WidgetTester tester) =>
+      tester.widget<TextField>(find.descendant(of: value(), matching: find.byType(TextField))).controller!.text;
 
   testWidgets('shows seconds as the largest whole unit; null is no limit', (tester) async {
     for (final (sec, n, unit) in [(90, '90', '秒'), (120, '2', '分鐘'), (7200, '2', '小時')]) {

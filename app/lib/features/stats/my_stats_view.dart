@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -28,7 +29,7 @@ class MyStatsView extends ConsumerWidget {
         error: (e, _) => FillScrollable(child: historyErrorView(context, e, retry)),
         data: (s) => s.isEmpty
             ? FillScrollable(
-                child: EmptyView(key: const ValueKey('my-stats-empty'), icon: Icons.bar_chart_outlined, message: l10n.myStatsEmpty),
+                child: EmptyView(key: const ValueKey('my-stats-empty'), icon: AppIcons.chartColumn, message: l10n.myStatsEmpty),
               )
             : _Body(stats: s),
       ),

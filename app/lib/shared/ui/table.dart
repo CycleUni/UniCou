@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'tappable.dart';
 
@@ -70,11 +71,7 @@ class UTable extends StatelessWidget {
       final col = columns[i];
       final sorted = sortColumn == i;
       final label = Text(col.label, style: text.labelLarge!.copyWith(color: sorted ? c.accent : c.inkSoft));
-      final arrow = Icon(
-        sortAscending ? Icons.arrow_upward : Icons.arrow_downward,
-        size: 14,
-        color: sorted ? c.accent : Colors.transparent,
-      );
+      final arrow = Icon(sortAscending ? AppIcons.arrowUp : AppIcons.arrowDown, size: 14, color: sorted ? c.accent : Colors.transparent);
       final face = Row(
         mainAxisSize: MainAxisSize.min,
         children: col.numeric ? [arrow, const SizedBox(width: 2), label] : [label, const SizedBox(width: 2), arrow],

@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/location.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -182,7 +183,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                     key: const ValueKey('schedule-start'),
                     label: l10n.attScheduleStartDate,
                     value: isoDate(_start),
-                    icon: Icons.event_outlined,
+                    icon: AppIcons.calendar,
                     errorText: err('start_date'),
                     onTap: _busy ? null : () => _pickDate(start: true),
                   ),
@@ -190,7 +191,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                     key: const ValueKey('schedule-end'),
                     label: l10n.attScheduleEndDate,
                     value: isoDate(_end),
-                    icon: Icons.event_outlined,
+                    icon: AppIcons.calendar,
                     errorText: err('end_date'),
                     onTap: _busy ? null : () => _pickDate(start: false),
                   ),
@@ -198,7 +199,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                     key: const ValueKey('schedule-time'),
                     label: l10n.attScheduleTime,
                     value: _timeText,
-                    icon: Icons.schedule,
+                    icon: AppIcons.clock,
                     errorText: err('time_of_day'),
                     onTap: _busy ? null : _pickTime,
                   ),

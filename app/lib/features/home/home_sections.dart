@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -75,7 +76,7 @@ class _LiveCard extends StatelessWidget {
         key: ValueKey('home-live-done-${item.id}'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_outline, size: 20, color: c.success),
+          Icon(AppIcons.circleCheck, size: 20, color: c.success),
           const SizedBox(width: 6),
           Text(
             item.isAttendance ? l10n.homeCheckedIn : l10n.homeAnswered,
@@ -86,7 +87,7 @@ class _LiveCard extends StatelessWidget {
     } else {
       final label = Text(homeLiveActionLabel(l10n, item));
       action = item.role.isStaff
-          ? UButton(key: ValueKey('home-live-action-${item.id}'), onPressed: open, icon: Icons.space_dashboard_outlined, label: label)
+          ? UButton(key: ValueKey('home-live-action-${item.id}'), onPressed: open, icon: AppIcons.layoutDashboard, label: label)
           : UButton(key: ValueKey('home-live-action-${item.id}'), onPressed: open, label: label);
     }
     return HomeCoverCard(
@@ -190,7 +191,7 @@ class _LiveFooterState extends ConsumerState<_LiveFooter> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.timer_outlined, size: 22, color: c.brick),
+            Icon(AppIcons.timer, size: 22, color: c.brick),
             const SizedBox(width: 6),
             Text(
               text,
@@ -256,7 +257,7 @@ class HomeTodaySection extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.event_available_outlined, color: c.muted),
+            Icon(AppIcons.calendarCheck, color: c.muted),
             const SizedBox(width: 12),
             Expanded(child: Text(l10n.homeTodayEmpty, style: theme.textTheme.bodyLarge)),
             UButton.quiet(onPressed: () => context.go(Routes.timetable), label: Text(l10n.homeOpenTimetable)),
@@ -391,7 +392,7 @@ class _TimelineRow extends StatelessWidget {
                         const SizedBox(height: 12),
                         Row(
                           children: [
-                            Icon(Icons.schedule_outlined, size: 15, color: c.muted),
+                            Icon(AppIcons.clock, size: 15, color: c.muted),
                             const SizedBox(width: 6),
                             Text(range, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
                           ],
@@ -461,7 +462,7 @@ class _TimelineRow extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (finished) ...[
-                        Icon(Icons.check_rounded, size: 16, color: muted, semanticLabel: l10n.homeClassFinished),
+                        Icon(AppIcons.check, size: 16, color: muted, semanticLabel: l10n.homeClassFinished),
                         const SizedBox(width: 4),
                       ],
                       PaperTag(range, variant: finished ? PaperTagVariant.muted : PaperTagVariant.normal),
@@ -525,7 +526,7 @@ class _TodoRow extends StatelessWidget {
         when,
         key: ValueKey('home-todo-due-${t.assignmentId}'),
         variant: variant,
-        icon: t.dueAt == null ? Icons.all_inclusive : Icons.schedule,
+        icon: t.dueAt == null ? AppIcons.infinity : AppIcons.clock,
       ),
     );
     final roster = t.rosterCount;
@@ -640,7 +641,7 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
                 key: const ValueKey('home-mark-all-read'),
                 tooltip: l10n.homeMarkAllRead,
                 onPressed: _busy ? null : _markAllRead,
-                icon: Icons.done_all,
+                icon: AppIcons.checkCheck,
               ),
           ],
         ),

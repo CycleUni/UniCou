@@ -9,6 +9,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -615,7 +616,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     _editing = true;
                     _autoTried = false;
                   }),
-                  icon: Icons.edit,
+                  icon: AppIcons.pencil,
                   label: Text(l10n.liveRevise),
                 ),
             ],
@@ -655,9 +656,7 @@ class _ExamOptionTile extends StatelessWidget {
       child: URow(
         onTap: onTap,
         leading: Icon(
-          multi
-              ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
-              : (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
           color: selected ? c.accent : null,
         ),
         title: option.mediaFileId == null
@@ -669,7 +668,7 @@ class _ExamOptionTile extends StatelessWidget {
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],
               ),
-        trailing: correct ? Icon(Icons.check_circle, color: c.success) : null,
+        trailing: correct ? Icon(AppIcons.circleCheck, color: c.success) : null,
       ),
     );
   }

@@ -7,6 +7,7 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -69,7 +70,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
         Expanded(
           child: current == null
               ? (live.synced
-                    ? EmptyView(key: const ValueKey('no-open-activity'), icon: Icons.quiz_outlined, message: l10n.liveNoneOpen)
+                    ? EmptyView(key: const ValueKey('no-open-activity'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoneOpen)
                     : const ULoading())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
@@ -497,7 +498,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
     if (live == null && rest == null) {
       return _restFailed
-          ? EmptyView(key: const ValueKey('activity-ended'), icon: Icons.task_alt, message: l10n.liveEnded)
+          ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
           : const ULoading();
     }
     final allItems = live != null ? [for (final i in live.items) ActivityItem.fromJson(i)] : rest!.items;
@@ -551,10 +552,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
-                  if (anonymous)
-                    PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: Icons.visibility_off_outlined),
+                  if (anonymous) PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
                   if (group && myGroup != null)
-                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: Icons.groups_outlined),
+                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
                   if (open && endsAt != null)
                     Countdown(
                       key: ValueKey('cd-$endsAt'),
@@ -642,7 +642,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 UButton.secondary(
                   key: const ValueKey('revise-answer'),
                   onPressed: () => setState(() => _editing = true),
-                  icon: Icons.edit,
+                  icon: AppIcons.pencil,
                   label: Text(l10n.liveRevise),
                 ),
             ],
@@ -690,9 +690,7 @@ class _OptionTile extends StatelessWidget {
       child: URow(
         onTap: onTap,
         leading: Icon(
-          multi
-              ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
-              : (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
           color: selected ? colors.accent : null,
         ),
         title: option.mediaFileId == null
@@ -711,7 +709,7 @@ class _OptionTile extends StatelessWidget {
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.check_circle, color: colors.success),
+                  Icon(AppIcons.circleCheck, color: colors.success),
                   const SizedBox(width: 4),
                   Text(
                     AppLocalizations.of(context).liveCorrectAnswer,
@@ -761,7 +759,7 @@ class _CheckInPrompt extends StatelessWidget {
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           child: Row(
             children: [
-              Icon(Icons.how_to_reg_outlined, color: c.brick),
+              Icon(AppIcons.userCheck, color: c.brick),
               const SizedBox(width: 12),
               Expanded(child: Text(l10n.liveCheckInPrompt)),
               const SizedBox(width: 8),

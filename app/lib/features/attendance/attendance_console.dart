@@ -6,6 +6,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
@@ -111,7 +112,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
           ActionBar(
             primary: archived
                 ? null
-                : UButton(key: const ValueKey('start-attendance'), onPressed: _start, icon: Icons.how_to_reg, label: Text(l10n.attStart)),
+                : UButton(key: const ValueKey('start-attendance'), onPressed: _start, icon: AppIcons.userCheck, label: Text(l10n.attStart)),
             secondary: [
               UButton.secondary(
                 key: const ValueKey('attendance-schedules'),
@@ -120,13 +121,13 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                   // New or cancelled scheduled sheets show up in the history.
                   if (mounted) await _history.reload();
                 },
-                icon: Icons.event_repeat_outlined,
+                icon: AppIcons.calendarSync,
                 label: Text(l10n.attSchedules),
               ),
               UButton.secondary(
                 key: const ValueKey('attendance-summary'),
                 onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
-                icon: Icons.table_chart_outlined,
+                icon: AppIcons.table,
                 label: Text(l10n.attSummary),
               ),
             ],
@@ -136,11 +137,11 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
               list: PagedListView<AttendanceSheet>(
                 controller: _history,
                 padding: EdgeInsets.zero,
-                empty: EmptyView(key: const ValueKey('attendance-empty'), icon: Icons.how_to_reg_outlined, message: l10n.attNoSheets),
+                empty: EmptyView(key: const ValueKey('attendance-empty'), icon: AppIcons.userCheck, message: l10n.attNoSheets),
                 itemBuilder: (context, s) => URow(
                   key: ValueKey('sheet-${s.id}'),
                   selected: twoPanes && s.id == _selectedId,
-                  leading: Icon(s.mode == 'gps' ? Icons.location_on_outlined : (s.mode == 'manual' ? Icons.edit_note : Icons.bolt)),
+                  leading: Icon(s.mode == 'gps' ? AppIcons.mapPin : (s.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
                   title: Text(s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title),
                   subtitle: Text(
                     [
@@ -169,7 +170,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
                       },
                     )
                   : null,
-              placeholder: EmptyView(icon: Icons.how_to_reg_outlined, message: l10n.attPickOne),
+              placeholder: EmptyView(icon: AppIcons.userCheck, message: l10n.attPickOne),
             ),
           ),
         ],
@@ -324,21 +325,21 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
                     UButton(
                       key: const ValueKey('close-attendance'),
                       onPressed: _closing ? null : _close,
-                      icon: Icons.stop_circle_outlined,
+                      icon: AppIcons.circleStop,
                       label: Text(l10n.attClose),
                     ),
                   if (s.mode == 'gps')
                     UButton.secondary(
                       key: const ValueKey('live-gps-map'),
                       onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/map'),
-                      icon: Icons.map_outlined,
+                      icon: AppIcons.map,
                       label: Text(l10n.gpsMap),
                     ),
                   if (s.isOpen && s.codeRequired)
                     UButton.secondary(
                       key: const ValueKey('show-code'),
                       onPressed: () => context.push('/courses/${widget.courseId}/attendance/${s.id}/code'),
-                      icon: Icons.pin_outlined,
+                      icon: AppIcons.hash,
                       label: Text(l10n.attShowCode),
                     ),
                 ],

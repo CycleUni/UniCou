@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -70,7 +71,7 @@ class CourseHubPage extends ConsumerWidget {
                       const SizedBox(width: 8),
                       const Expanded(child: DottedLine()),
                       const SizedBox(width: 8),
-                      Icon(Icons.chevron_right, size: 20, color: c.muted),
+                      Icon(AppIcons.chevronRight, size: 20, color: c.muted),
                     ],
                   ),
                 ),

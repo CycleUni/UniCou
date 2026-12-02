@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'surfaces.dart';
@@ -62,7 +63,7 @@ class USegmented<T> extends StatelessWidget {
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
                     if (on) ...[
-                      Icon(Icons.check, size: 16, color: fg),
+                      Icon(AppIcons.check, size: 16, color: fg),
                       const SizedBox(width: 6),
                     ] else if (showIcons && seg.icon != null) ...[
                       Icon(seg.icon, size: 18, color: fg),
@@ -125,7 +126,7 @@ class UChip extends StatelessWidget {
     Widget face(Set<WidgetState> s) {
       final active = s.contains(WidgetState.hovered) || s.contains(WidgetState.pressed) || s.contains(WidgetState.focused);
       final fg = s.contains(WidgetState.disabled) && onSelected != null ? c.muted : (selected ? c.accent : c.ink);
-      final lead = selected && showCheck ? Icons.check : icon;
+      final lead = selected && showCheck ? AppIcons.check : icon;
       return DecoratedBox(
         decoration: BoxDecoration(
           color: selected ? c.accentSoft : (active ? c.paper : c.card),
@@ -154,7 +155,7 @@ class UChip extends StatelessWidget {
                     tooltip: MaterialLocalizations.of(context).deleteButtonTooltip,
                     builder: (_, _) => Padding(
                       padding: const EdgeInsets.all(6),
-                      child: Icon(Icons.close, size: 16, color: c.inkSoft),
+                      child: Icon(AppIcons.x, size: 16, color: c.inkSoft),
                     ),
                   ),
               ],
@@ -266,7 +267,7 @@ class UCheckbox extends StatelessWidget {
                   width: 1.5,
                 ),
               ),
-              child: value ? Icon(Icons.check, size: 16, color: c.onAccent) : null,
+              child: value ? Icon(AppIcons.check, size: 16, color: c.onAccent) : null,
             ),
           ),
         );

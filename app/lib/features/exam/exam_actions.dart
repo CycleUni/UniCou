@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../live/activity_actions.dart';
@@ -27,19 +28,19 @@ List<Widget> examStaffActions(BuildContext context, WidgetRef ref, {required Str
     UButton(
       key: const ValueKey('exam-grading'),
       onPressed: () => context.push('/courses/$courseId/activities/$activityId/grading'),
-      icon: Icons.rate_review_outlined,
+      icon: AppIcons.messageSquareQuote,
       label: Text(l10n.gradingTitle),
     ),
     UButton.secondary(
       key: const ValueKey('exam-stats'),
       onPressed: () => context.push('/courses/$courseId/activities/$activityId/exam-stats'),
-      icon: Icons.leaderboard_outlined,
+      icon: AppIcons.trophy,
       label: Text(l10n.examStatsTitle),
     ),
     UButton.secondary(
       key: const ValueKey('exam-export'),
       onPressed: () => showExamScoresExport(context, ref, courseId: courseId, activityId: activityId),
-      icon: Icons.file_download_outlined,
+      icon: AppIcons.download,
       label: Text(l10n.examExportScores),
     ),
   ];

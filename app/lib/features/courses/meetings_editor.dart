@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -228,7 +229,7 @@ class _MeetingTimesCardState extends ConsumerState<MeetingTimesCard> {
                 children: [
                   UButton.quiet(
                     key: const ValueKey('meeting-add'),
-                    icon: Icons.add,
+                    icon: AppIcons.plus,
                     label: Text(l10n.meetingsAdd),
                     onPressed: _busy || _rows.length >= max ? null : _add,
                   ),
@@ -358,7 +359,7 @@ class _MeetingRow extends StatelessWidget {
               UIconButton(
                 key: ValueKey('meeting-remove-$i'),
                 tooltip: l10n.meetingRemove,
-                icon: Icons.delete_outline,
+                icon: AppIcons.trash2,
                 onPressed: enabled ? onRemove : null,
               ),
             ],
@@ -399,7 +400,7 @@ class MeetingTimesButton extends ConsumerWidget {
     return UIconButton(
       key: const ValueKey('course-meetings'),
       tooltip: l10n.meetingsTitle,
-      icon: Icons.schedule,
+      icon: AppIcons.clock,
       onPressed: () => showUDialog<void>(
         context: context,
         builder: (context) => UDialog(
@@ -413,7 +414,7 @@ class MeetingTimesButton extends ConsumerWidget {
                 for (final m in meetings)
                   URow(
                     padding: EdgeInsets.zero,
-                    leading: const Icon(Icons.schedule),
+                    leading: const Icon(AppIcons.clock),
                     title: Text(meetingLabel(l10n, m)),
                     subtitle: m.location == null || m.location!.isEmpty ? null : Text(m.location!),
                   ),

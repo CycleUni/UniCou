@@ -9,6 +9,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
@@ -205,7 +206,7 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                   key: const ValueKey('draw-open'),
                   tooltip: l10n.drawTitle,
                   onPressed: () => showDrawDialog(context, ref, widget.courseId),
-                  icon: Icons.casino_outlined,
+                  icon: AppIcons.dices,
                 ),
             ],
           ),
@@ -216,7 +217,7 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
             child: UButton.secondary(
               key: const ValueKey('quick-question'),
               onPressed: _busy == null ? _quick : null,
-              icon: Icons.flash_on,
+              icon: AppIcons.zap,
               label: Text(l10n.liveQuickTitle),
             ),
           ),
@@ -243,7 +244,7 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
           child: PagedListView<Activity>(
             controller: _ready,
             padding: EdgeInsets.zero,
-            empty: EmptyView(key: const ValueKey('no-ready'), icon: Icons.quiz_outlined, message: l10n.liveNoReady),
+            empty: EmptyView(key: const ValueKey('no-ready'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoReady),
             itemBuilder: (context, a) => URow(
               key: ValueKey('ready-${a.id}'),
               leading: Icon(actIcon(a)),
@@ -254,7 +255,7 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                 filled: true,
                 tooltip: l10n.actPlay,
                 onPressed: _busy == null ? () => _play(a) : null,
-                icon: Icons.play_arrow,
+                icon: AppIcons.play,
               ),
             ),
           ),
@@ -463,7 +464,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           UButton.danger(
             key: const ValueKey('live-stop'),
             onPressed: _busy ? null : () => _act(() => _repo.close(_aid)),
-            icon: Icons.stop,
+            icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
           // Extending only makes sense with a countdown: on an untimed question it would start one instead.
@@ -489,31 +490,31 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                     final r = await _repo.open(_aid);
                     return {...r, 'status': r['phase']};
                   }),
-            icon: phase == 'ready' ? Icons.play_arrow : Icons.replay,
+            icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
         if (phase == 'closed') ...[
           UButton.secondary(
             key: const ValueKey('live-review'),
             onPressed: () => context.push('/courses/${widget.courseId}/activities/$_aid/review'),
-            icon: Icons.insights_outlined,
+            icon: AppIcons.trendingUp,
             label: Text(l10n.liveReview),
           ),
           UButton.secondary(
             key: const ValueKey('live-export'),
             onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: _aid),
-            icon: Icons.file_download_outlined,
+            icon: AppIcons.download,
             label: Text(l10n.liveExport),
           ),
           UButton.secondary(
             key: const ValueKey('live-reset'),
             onPressed: _busy ? null : _reset,
-            icon: Icons.restart_alt,
+            icon: AppIcons.rotateCcw,
             label: Text(l10n.liveReset),
           ),
         ],
         if (phase == 'closed' && widget.onDone != null)
-          UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: Icons.done, label: Text(l10n.liveDone)),
+          UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
         UButton.secondary(
           key: const ValueKey('live-draw'),
@@ -529,13 +530,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                       if (i.isChoice) ...i.options,
                   ],
           ),
-          icon: Icons.casino_outlined,
+          icon: AppIcons.dices,
           label: Text(l10n.drawTitle),
         ),
         UButton.secondary(
           key: const ValueKey('live-projector'),
           onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/projector'),
-          icon: Icons.present_to_all,
+          icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
       ],
@@ -560,7 +561,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         UButton.quiet(
           key: const ValueKey('live-change-key'),
           onPressed: _busy || settling ? null : () => _setKey(reveal: false),
-          icon: Icons.edit_outlined,
+          icon: AppIcons.pencil,
           label: Text(l10n.liveChangeKey),
         ),
       if (open)
@@ -804,7 +805,7 @@ class _QuestionPanel extends StatelessWidget {
                         MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
                       ],
                     ),
-              trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: context.appColors.success) : null,
+              trailing: showKey && it.options[i].isCorrect == true ? Icon(AppIcons.check, color: context.appColors.success) : null,
             ),
       ],
     );
@@ -878,9 +879,9 @@ class _ResponsesPanel extends StatelessWidget {
       dense: true,
       threeLine: r.answer.isImage,
       leading: switch (r.isCorrect) {
-        true => Icon(Icons.check_circle, color: context.appColors.success),
-        false => Icon(Icons.cancel, color: context.appColors.danger),
-        null => Icon(r.answer.isImage ? Icons.image_outlined : Icons.chat_bubble_outline),
+        true => Icon(AppIcons.circleCheck, color: context.appColors.success),
+        false => Icon(AppIcons.circleX, color: context.appColors.danger),
+        null => Icon(r.answer.isImage ? AppIcons.image : AppIcons.messageCircle),
       },
       title: Text(who),
       subtitle: r.answer.isImage

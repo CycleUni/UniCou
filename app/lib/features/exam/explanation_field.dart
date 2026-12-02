@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_controller.dart';
@@ -44,7 +45,7 @@ class ExplanationView extends ConsumerWidget {
       return UButton.secondary(
         key: ValueKey('explanation-pdf-$fileId'),
         onPressed: () => _save(context, ref, bytes),
-        icon: Icons.picture_as_pdf_outlined,
+        icon: AppIcons.fileText,
         label: Text(l10n.examExplanationPdf),
       );
     }
@@ -131,7 +132,7 @@ class _ExplanationFieldState extends ConsumerState<ExplanationField> {
             key: ValueKey('$p-remove'),
             tooltip: l10n.examExplanationRemove,
             onPressed: widget.enabled ? () => widget.onChanged(null) : null,
-            icon: Icons.close,
+            icon: AppIcons.x,
           ),
         ],
       );
@@ -141,7 +142,7 @@ class _ExplanationFieldState extends ConsumerState<ExplanationField> {
       child: UButton.secondary(
         key: ValueKey('$p-pick'),
         onPressed: widget.enabled ? _pick : null,
-        icon: Icons.attach_file,
+        icon: AppIcons.paperclip,
         label: Text(l10n.examExplanationAdd),
       ),
     );

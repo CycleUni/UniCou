@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -189,7 +190,7 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
                 ),
               UButton.secondary(
                 key: const ValueKey('course-periods-edit'),
-                icon: Icons.edit_calendar_outlined,
+                icon: AppIcons.calendarCog,
                 label: Text(l10n.coursePeriodsCustomize),
                 onPressed: _busy ? null : _customise,
               ),

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -120,8 +121,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
         child: USegmented<_Source>(
           key: const ValueKey('import-source'),
           segments: [
-            USegment(value: _Source.file, icon: Icons.upload_file, label: l10n.importModeFile),
-            USegment(value: _Source.paste, icon: Icons.content_paste, label: l10n.importModePaste),
+            USegment(value: _Source.file, icon: AppIcons.fileUp, label: l10n.importModeFile),
+            USegment(value: _Source.paste, icon: AppIcons.clipboardPaste, label: l10n.importModePaste),
           ],
           selected: _source,
           onChanged: _busy ? null : (v) => setState(() => _source = v),
@@ -191,7 +192,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     Align(
       child: _busy
           ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
-          : UButton(key: const ValueKey('pick-csv'), onPressed: _pick, icon: Icons.upload_file, label: Text(l10n.importPick)),
+          : UButton(key: const ValueKey('pick-csv'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
     ),
   ];
 
@@ -234,7 +235,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                     for (final g in p.groups)
                       PaperTag(
                         [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
-                        icon: g.exists ? null : Icons.fiber_new_outlined,
+                        icon: g.exists ? null : AppIcons.sparkles,
                       ),
                   ],
                 ),
@@ -300,7 +301,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   Widget _doneStep(AppLocalizations l10n, ImportResult r) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
-      const Icon(Icons.check_circle_outline, size: 48),
+      const Icon(AppIcons.circleCheck, size: 48),
       const SizedBox(height: 12),
       Text(l10n.importDone(r.added, r.createdAccounts), key: const ValueKey('import-done'), textAlign: TextAlign.center),
       if (r.activationEmails > 0) Text(l10n.importActivationSent(r.activationEmails), textAlign: TextAlign.center),

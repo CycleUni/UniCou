@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
@@ -348,8 +349,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     selected: item.options[i].correct,
                     onPressed: editable ? () => _toggleCorrect(item, i) : null,
                     icon: item.options[i].correct
-                        ? (item.type == 'single' ? Icons.radio_button_checked : Icons.check_box)
-                        : (item.type == 'single' ? Icons.radio_button_unchecked : Icons.check_box_outline_blank),
+                        ? (item.type == 'single' ? AppIcons.circleDot : AppIcons.squareCheck)
+                        : (item.type == 'single' ? AppIcons.circle : AppIcons.square),
                   ),
                   Expanded(
                     child: UTextField(
@@ -375,7 +376,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     key: ValueKey(_k(index, 'opt-del-$i')),
                     tooltip: l10n.delete,
                     onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).text.dispose()) : null,
-                    icon: Icons.close,
+                    icon: AppIcons.x,
                   ),
                 ],
               ),
@@ -391,7 +392,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
             child: UButton.quiet(
               key: ValueKey(_k(index, 'opt-add')),
               onPressed: editable ? () => setState(() => item.options.add(_OptionEdit('', false))) : null,
-              icon: Icons.add,
+              icon: AppIcons.plus,
               label: Text(l10n.actAddOption),
             ),
           ),
@@ -417,9 +418,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     key: const ValueKey('act-kind'),
     expand: true,
     segments: [
-      USegment(value: 'question', icon: Icons.quiz_outlined, label: l10n.actKindQuestion),
-      USegment(value: 'set', icon: Icons.library_books_outlined, label: l10n.actKindSet),
-      USegment(value: 'exam', icon: Icons.assignment_outlined, label: l10n.examKind),
+      USegment(value: 'question', icon: AppIcons.fileQuestionMark, label: l10n.actKindQuestion),
+      USegment(value: 'set', icon: AppIcons.library, label: l10n.actKindSet),
+      USegment(value: 'exam', icon: AppIcons.clipboardList, label: l10n.examKind),
       USegment(value: 'peer', icon: actTypeIcon('peer'), label: l10n.actKindPeer),
     ],
     selected: _kind,
@@ -483,7 +484,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                                 key: ValueKey('item-del-$i'),
                                 tooltip: l10n.actRemoveItem,
                                 onPressed: editable && _items.length > 1 ? () => setState(() => _items.removeAt(i).dispose()) : null,
-                                icon: Icons.delete_outline,
+                                icon: AppIcons.trash2,
                               ),
                             ],
                           ),
@@ -497,7 +498,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   child: UButton.secondary(
                     key: const ValueKey('item-add'),
                     onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
-                    icon: Icons.add,
+                    icon: AppIcons.plus,
                     label: Text(l10n.actAddItem),
                   ),
                 ),

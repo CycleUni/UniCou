@@ -6,6 +6,7 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -116,7 +117,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           UButton.secondary(
             key: const ValueKey('sso-open'),
             onPressed: () => setState(() => _ssoOpen = true),
-            icon: Icons.account_balance_outlined,
+            icon: AppIcons.landmark,
             label: Text(l10n.ssoSignIn),
             expand: true,
           ),
@@ -125,7 +126,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           if (google) const SizedBox(height: 16),
           Row(
             children: [
-              Icon(Icons.account_balance_outlined, size: 20, color: Theme.of(context).colorScheme.primary),
+              Icon(AppIcons.landmark, size: 20, color: Theme.of(context).colorScheme.primary),
               const SizedBox(width: 8),
               Flexible(child: Text(l10n.ssoSignIn, style: Theme.of(context).textTheme.titleMedium)),
             ],

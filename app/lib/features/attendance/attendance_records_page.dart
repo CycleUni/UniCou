@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -64,10 +65,10 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
           UIconButton(
             key: const ValueKey('gps-map'),
             tooltip: l10n.gpsMap,
-            icon: Icons.map_outlined,
+            icon: AppIcons.map,
             onPressed: () => context.push('/courses/${widget.courseId}/attendance/${widget.attendanceId}/map'),
           ),
-        UIconButton(key: const ValueKey('delete-sheet'), tooltip: l10n.attDelete, icon: Icons.delete_outline, onPressed: _delete),
+        UIconButton(key: const ValueKey('delete-sheet'), tooltip: l10n.attDelete, icon: AppIcons.trash2, onPressed: _delete),
       ],
       body: Column(
         children: [

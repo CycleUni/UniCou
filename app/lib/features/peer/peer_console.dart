@@ -7,6 +7,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
@@ -192,7 +193,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           UButton.danger(
             key: const ValueKey('live-stop'),
             onPressed: _busy ? null : () => _run(() => _repo.close(_aid)),
-            icon: Icons.stop,
+            icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
           UButton.secondary(
@@ -211,18 +212,18 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           UButton(
             key: const ValueKey('live-reopen'),
             onPressed: _busy ? null : () => _run(() => _repo.open(_aid)),
-            icon: phase == 'ready' ? Icons.play_arrow : Icons.replay,
+            icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
         if (phase == 'closed')
           UButton.secondary(
             key: const ValueKey('live-reset'),
             onPressed: _busy ? null : _reset,
-            icon: Icons.restart_alt,
+            icon: AppIcons.rotateCcw,
             label: Text(l10n.liveReset),
           ),
         if (phase == 'closed' && widget.onDone != null)
-          UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: Icons.done, label: Text(l10n.liveDone)),
+          UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
         if (!a.anonymous)
           UChip(
@@ -234,11 +235,11 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
               _loadResults();
             },
           ),
-        UButton.secondary(key: const ValueKey('peer-refresh'), onPressed: _loadResults, icon: Icons.refresh, label: Text(l10n.reload)),
+        UButton.secondary(key: const ValueKey('peer-refresh'), onPressed: _loadResults, icon: AppIcons.refreshCw, label: Text(l10n.reload)),
         UButton.secondary(
           key: const ValueKey('live-projector'),
           onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/peer-projector'),
-          icon: Icons.present_to_all,
+          icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
       ],

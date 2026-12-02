@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'tappable.dart';
@@ -126,7 +127,7 @@ class _MenuRow<T> extends StatelessWidget {
                   Expanded(
                     child: Text(item.label, style: text.bodyMedium!.copyWith(color: fg)),
                   ),
-                  if (item.selected) ...[const SizedBox(width: 12), Icon(Icons.check, size: 18, color: c.accent)],
+                  if (item.selected) ...[const SizedBox(width: 12), Icon(AppIcons.check, size: 18, color: c.accent)],
                 ],
               ),
             ),
@@ -169,7 +170,7 @@ class _MenuLayout extends SingleChildLayoutDelegate {
 
 /// A button (by default the "more" dots) that opens a menu of [items].
 class UMenuButton<T> extends StatelessWidget {
-  const UMenuButton({super.key, required this.items, required this.onSelected, this.icon = Icons.more_horiz, this.tooltip, this.child});
+  const UMenuButton({super.key, required this.items, required this.onSelected, this.icon = AppIcons.ellipsis, this.tooltip, this.child});
 
   final List<UMenuItem<T>> items;
   final ValueChanged<T> onSelected;

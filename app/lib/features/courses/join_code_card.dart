@@ -3,6 +3,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
@@ -71,7 +72,7 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
                 UIconButton(
                   key: const ValueKey('copy-join-code'),
                   tooltip: l10n.copy,
-                  icon: Icons.copy,
+                  icon: AppIcons.copy,
                   onPressed: () {
                     Clipboard.setData(ClipboardData(text: code));
                     showToast(context, l10n.copied);
@@ -80,7 +81,7 @@ class _JoinCodeCardState extends ConsumerState<JoinCodeCard> {
                 UIconButton(
                   key: const ValueKey('present-join-code'),
                   tooltip: l10n.joinCodePresent,
-                  icon: Icons.fullscreen,
+                  icon: AppIcons.maximize,
                   onPressed: () => showJoinCodeFullScreen(context, title: c.title, code: code),
                 ),
               ],
@@ -194,10 +195,10 @@ Future<void> showInviteStudentsSheet(BuildContext context, {required String cour
               const RuleDivider(height: 16),
               URow(
                 key: const ValueKey('invite-open-roster'),
-                leading: const Icon(Icons.group_add_outlined),
+                leading: const Icon(AppIcons.userPlus),
                 title: Text(l10n.inviteByRoster),
                 subtitle: Text(l10n.inviteByRosterHint),
-                trailing: const Icon(Icons.chevron_right),
+                trailing: const Icon(AppIcons.chevronRight),
                 onTap: () {
                   Navigator.of(sheetContext).pop();
                   context.go('/courses/$courseId/roster');
@@ -220,7 +221,7 @@ class InviteStudentsButton extends StatelessWidget {
   Widget build(BuildContext context) => UIconButton(
     key: const ValueKey('invite-students'),
     tooltip: AppLocalizations.of(context).inviteStudents,
-    icon: Icons.person_add_alt_1_outlined,
+    icon: AppIcons.userPlus,
     onPressed: () => showInviteStudentsSheet(context, courseId: courseId),
   );
 }
@@ -239,7 +240,7 @@ class EmptyCourseBanner extends StatelessWidget {
       key: const ValueKey('empty-course-banner'),
       background: scheme.primaryContainer,
       foreground: scheme.onPrimaryContainer,
-      icon: Icons.campaign_outlined,
+      icon: AppIcons.megaphone,
       message: Text(
         code == null ? l10n.emptyCourseBannerDisabled : l10n.emptyCourseBanner(code),
         style: const TextStyle(fontWeight: FontWeight.w600),
@@ -247,7 +248,7 @@ class EmptyCourseBanner extends StatelessWidget {
       actions: [
         UButton(
           key: const ValueKey('empty-course-invite'),
-          icon: Icons.person_add_alt_1_outlined,
+          icon: AppIcons.userPlus,
           label: Text(l10n.inviteStudents),
           onPressed: () => showInviteStudentsSheet(context, courseId: course.id),
         ),

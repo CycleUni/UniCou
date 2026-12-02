@@ -6,6 +6,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
 import '../../core/realtime/live_controller.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
@@ -104,7 +105,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               ),
               if (!archived) ...[
                 const SizedBox(width: 12),
-                UButton(key: const ValueKey('new-activity'), onPressed: () => _open(_newId), icon: Icons.add, label: Text(l10n.actNew)),
+                UButton(key: const ValueKey('new-activity'), onPressed: () => _open(_newId), icon: AppIcons.plus, label: Text(l10n.actNew)),
               ],
             ],
           ),
@@ -113,7 +114,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
           child: PagedListView<Activity>(
             controller: _list,
             padding: EdgeInsets.zero,
-            empty: EmptyView(key: const ValueKey('activities-empty'), icon: Icons.quiz_outlined, message: l10n.actEmpty),
+            empty: EmptyView(key: const ValueKey('activities-empty'), icon: AppIcons.fileQuestionMark, message: l10n.actEmpty),
             itemBuilder: (context, a) => URow(
               key: ValueKey('activity-${a.id}'),
               selected: a.id == _selected,
@@ -137,7 +138,7 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
     final sel = _selected;
     return ListDetail(
       list: list,
-      placeholder: EmptyView(icon: Icons.edit_note, message: l10n.actPickOne),
+      placeholder: EmptyView(icon: AppIcons.notebookPen, message: l10n.actPickOne),
       detail: sel == null
           ? null
           : ActivityDetailPanel(
@@ -303,21 +304,21 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                   UButton(
                     key: const ValueKey('act-console'),
                     onPressed: () => _console(a.id),
-                    icon: Icons.bolt,
+                    icon: AppIcons.zap,
                     label: Text(l10n.actOpenConsole),
                   )
                 else
                   UButton(
                     key: const ValueKey('act-play'),
                     onPressed: _busy || !a.playable ? null : () => _play(a),
-                    icon: Icons.play_arrow,
+                    icon: AppIcons.play,
                     label: Text(a.status == 'closed' ? l10n.actReplay : l10n.actPlay),
                   ),
                 if (a.status == 'ready')
                   UButton.secondary(
                     key: const ValueKey('act-schedule'),
                     onPressed: _busy ? null : () => _schedule(a),
-                    icon: Icons.schedule_send_outlined,
+                    icon: AppIcons.calendarClock,
                     label: Text(l10n.actSchedule),
                   ),
                 if (a.isScheduled) ...[
@@ -326,13 +327,13 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                   UButton.secondary(
                     key: const ValueKey('act-schedule-edit'),
                     onPressed: _busy ? null : () => _schedule(a),
-                    icon: Icons.edit_calendar_outlined,
+                    icon: AppIcons.calendarCog,
                     label: Text(l10n.actScheduleEdit),
                   ),
                   UButton.secondary(
                     key: const ValueKey('act-unschedule'),
                     onPressed: _busy ? null : () => _unschedule(a),
-                    icon: Icons.event_busy_outlined,
+                    icon: AppIcons.calendarX,
                     label: Text(l10n.actScheduleCancel),
                   ),
                 ],
@@ -343,7 +344,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     onPressed: () => a.isPeer
                         ? context.go('/courses/${widget.courseId}/live/${a.id}')
                         : context.push('/courses/${widget.courseId}/activities/${a.id}/review'),
-                    icon: Icons.insights_outlined,
+                    icon: AppIcons.trendingUp,
                     label: Text(l10n.liveReview),
                   ),
                   // Phones: export goes into the "more" menu with copy and delete.
@@ -351,7 +352,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     UButton.secondary(
                       key: const ValueKey('act-export'),
                       onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                      icon: Icons.file_download_outlined,
+                      icon: AppIcons.download,
                       label: Text(l10n.liveExport),
                     ),
                 ],
@@ -369,20 +370,20 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                             UMenuItem(
                               key: const ValueKey('act-export'),
                               value: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                              icon: Icons.file_download_outlined,
+                              icon: AppIcons.download,
                               label: l10n.liveExport,
                             ),
                           if (a.status == 'closed')
                             UMenuItem(
                               key: const ValueKey('act-reset'),
                               value: () => _reset(a),
-                              icon: Icons.restart_alt,
+                              icon: AppIcons.rotateCcw,
                               label: l10n.liveReset,
                             ),
                           UMenuItem(
                             key: const ValueKey('act-duplicate'),
                             value: () => _duplicate(a),
-                            icon: Icons.copy,
+                            icon: AppIcons.copy,
                             label: l10n.actDuplicate,
                           ),
                           UMenuItem(
@@ -390,7 +391,7 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                             value: () => _delete(a),
                             // A playing activity cannot be deleted (stop it first).
                             enabled: !a.isLive,
-                            icon: Icons.delete_outline,
+                            icon: AppIcons.trash2,
                             label: l10n.delete,
                           ),
                         ],

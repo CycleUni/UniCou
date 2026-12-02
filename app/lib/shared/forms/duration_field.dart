@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 
@@ -205,13 +206,13 @@ class _DurationFieldState extends State<DurationField> {
                 children: [
                   _Step(
                     key: ValueKey('${widget.id}-up'),
-                    icon: Icons.keyboard_arrow_up,
+                    icon: AppIcons.chevronUp,
                     tooltip: l10n.actDurationMore,
                     onPressed: canEditNumber && _n < _maxN ? () => _setN(_n + 1) : null,
                   ),
                   _Step(
                     key: ValueKey('${widget.id}-down'),
-                    icon: Icons.keyboard_arrow_down,
+                    icon: AppIcons.chevronDown,
                     tooltip: l10n.actDurationLess,
                     onPressed: canEditNumber && _n > 1 ? () => _setN(_n - 1) : null,
                   ),

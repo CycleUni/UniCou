@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -92,7 +93,7 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
                 UButton.quiet(key: const ValueKey('my-periods-reset'), onPressed: _busy ? null : _reset, label: Text(l10n.myPeriodsReset)),
               UButton.secondary(
                 key: const ValueKey('my-periods-edit'),
-                icon: Icons.edit_calendar_outlined,
+                icon: AppIcons.calendarCog,
                 label: Text(l10n.myPeriodsCustomize),
                 onPressed: _busy ? null : _customise,
               ),

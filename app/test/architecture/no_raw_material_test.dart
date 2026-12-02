@@ -76,6 +76,7 @@ const _banned = {
   'Divider': 'RuleDivider',
   'VerticalDivider': 'a 1px Container',
   'Drawer': 'DesktopSidebar',
+  'Icons': 'AppIcons (Lucide, lib/core/theme/app_icons.dart)',
 };
 
 void main() {

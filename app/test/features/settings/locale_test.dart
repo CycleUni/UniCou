@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/l10n/locale_sync.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
@@ -26,7 +27,7 @@ void main() {
     expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
     expect(c.read(languageProvider), LanguagePref.en);
     expect(find.descendant(of: find.byType(UTopBar), matching: find.text('Language')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('language-en')), matching: find.byIcon(Icons.check)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('language-en')), matching: find.byIcon(AppIcons.check)), findsOneWidget);
     expect(api.languageStore.value, LanguagePref.en);
   });
 

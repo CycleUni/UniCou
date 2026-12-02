@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
@@ -148,7 +149,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
           key: ValueKey('seat-row-${seats[i].userId}'),
           child: tile(
             i,
-            trailing: ReorderableDragStartListener(index: i, child: const Icon(Icons.drag_handle)),
+            trailing: ReorderableDragStartListener(index: i, child: const Icon(AppIcons.gripHorizontal)),
           ),
         ),
       );
@@ -164,13 +165,13 @@ class _RosterPageState extends ConsumerState<RosterPage> {
             UIconButton(
               key: ValueKey('seat-up-${seats[i].userId}'),
               tooltip: l10n.seatMoveUp,
-              icon: Icons.arrow_upward,
+              icon: AppIcons.arrowUp,
               onPressed: i == 0 ? null : () => _move(i, i - 1),
             ),
             UIconButton(
               key: ValueKey('seat-down-${seats[i].userId}'),
               tooltip: l10n.seatMoveDown,
-              icon: Icons.arrow_downward,
+              icon: AppIcons.arrowDown,
               onPressed: i == seats.length - 1 ? null : () => _move(i, i + 1),
             ),
           ],
@@ -226,40 +227,30 @@ class _RosterPageState extends ConsumerState<RosterPage> {
         key: const ValueKey('roster-search'),
         controller: _search,
         onChanged: _onSearch,
-        prefixIcon: Icons.search,
+        prefixIcon: AppIcons.search,
         hint: l10n.rosterSearchHint,
         dense: true,
       ),
     );
     final actions = <Widget>[
       if (students)
-        UButton.secondary(
-          key: const ValueKey('import-roster'),
-          onPressed: _import,
-          icon: Icons.upload_file,
-          label: Text(l10n.rosterImport),
-        ),
+        UButton.secondary(key: const ValueKey('import-roster'), onPressed: _import, icon: AppIcons.fileUp, label: Text(l10n.rosterImport)),
       if (students)
         UButton.secondary(
           key: const ValueKey('reorder-seats'),
           onPressed: _startReorder,
-          icon: Icons.swap_vert,
+          icon: AppIcons.arrowUpDown,
           label: Text(l10n.rosterReorder),
         ),
       if (students)
         UButton.secondary(
           key: const ValueKey('open-groups'),
           onPressed: () => context.push('/courses/${widget.courseId}/roster/groups'),
-          icon: Icons.groups_outlined,
+          icon: AppIcons.users,
           label: Text(l10n.rosterGroups),
         ),
       if (!students && isOwner)
-        UButton.secondary(
-          key: const ValueKey('manage-tas'),
-          onPressed: _manageTas,
-          icon: Icons.supervisor_account_outlined,
-          label: Text(l10n.tasManage),
-        ),
+        UButton.secondary(key: const ValueKey('manage-tas'), onPressed: _manageTas, icon: AppIcons.usersRound, label: Text(l10n.tasManage)),
     ];
     if (wide) {
       return Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [segment, search, ...actions]);
@@ -283,7 +274,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final students = _role == 'student';
     return UPage(
       floatingAction: students && !_reordering
-          ? UFab(key: const ValueKey('add-member'), onPressed: _add, icon: Icons.person_add_alt, label: Text(l10n.memberAdd))
+          ? UFab(key: const ValueKey('add-member'), onPressed: _add, icon: AppIcons.userPlus, label: Text(l10n.memberAdd))
           : null,
       body: Column(
         children: [
@@ -306,10 +297,10 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                     controller: _paged,
                     filter: _search.text.trim().isEmpty ? null : (m) => m.matches(_search.text),
                     empty: _search.text.trim().isNotEmpty
-                        ? EmptyView(icon: Icons.search_off, message: l10n.rosterNoMatch)
+                        ? EmptyView(icon: AppIcons.searchX, message: l10n.rosterNoMatch)
                         : EmptyView(
                             key: const ValueKey('roster-empty'),
-                            icon: Icons.group_add_outlined,
+                            icon: AppIcons.userPlus,
                             message: l10n.rosterEmpty,
                             action: students
                                 ? Wrap(
@@ -331,7 +322,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                         children: [
                           if (!m.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
                           if (m.courseRole == 'student')
-                            UIconButton(tooltip: l10n.memberRemove, icon: Icons.person_remove_outlined, onPressed: () => _remove(m)),
+                            UIconButton(tooltip: l10n.memberRemove, icon: AppIcons.userMinus, onPressed: () => _remove(m)),
                         ],
                       ),
                     ),

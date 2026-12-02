@@ -2,6 +2,7 @@ import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'button.dart';
 import 'progress.dart';
@@ -100,7 +101,7 @@ class UBackButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) => UIconButton(
     // A plain chevron: neither the platform-specific Android arrow nor the iOS one.
-    icon: Icons.chevron_left,
+    icon: AppIcons.chevronLeft,
     size: 28,
     tooltip: MaterialLocalizations.of(context).backButtonTooltip,
     onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
@@ -115,7 +116,7 @@ class UCloseButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => UIconButton(
-    icon: Icons.close,
+    icon: AppIcons.x,
     tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
     onPressed: onPressed ?? () => Navigator.of(context).maybePop(),
   );

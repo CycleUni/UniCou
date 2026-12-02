@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
@@ -98,7 +99,7 @@ class _CourseInfoCard extends ConsumerWidget {
               Expanded(child: Text(l10n.courseInfo, style: theme.textTheme.titleMedium)),
               UButton.quiet(
                 key: const ValueKey('edit-course'),
-                icon: Icons.edit_outlined,
+                icon: AppIcons.pencil,
                 label: Text(l10n.courseEdit),
                 onPressed: () async {
                   await showCourseFormDialog(context, existing: course);

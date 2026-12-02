@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
@@ -67,7 +68,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
               child: UButton(
                 key: const ValueKey('hw-new'),
                 onPressed: () => _push('/courses/$_cid/assignments/new'),
-                icon: Icons.add,
+                icon: AppIcons.plus,
                 label: Text(l10n.hwNew),
               ),
             ),
@@ -83,7 +84,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
               isEmpty: (v) => v.isEmpty,
               empty: EmptyView(
                 key: const ValueKey('hw-empty'),
-                icon: Icons.assignment_outlined,
+                icon: AppIcons.clipboardList,
                 message: staff ? l10n.hwEmpty : l10n.hwStudentEmpty,
               ),
               data: (items) => ListView.builder(
@@ -95,7 +96,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
                     key: ValueKey('hw-${a.id}'),
                     selected: twoPanes && a.id == _selectedId,
                     leading: Icon(
-                      a.mySubmission != null ? Icons.assignment_turned_in_outlined : Icons.assignment_outlined,
+                      a.mySubmission != null ? AppIcons.clipboardCheck : AppIcons.clipboardList,
                       color: a.mySubmission != null ? context.appColors.accent : null,
                     ),
                     title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
@@ -135,7 +136,7 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
           : ListDetail(
               list: listPane,
               detail: detail,
-              placeholder: EmptyView(icon: Icons.assignment_outlined, message: l10n.hwPickOne),
+              placeholder: EmptyView(icon: AppIcons.clipboardList, message: l10n.hwPickOne),
             ),
     );
   }
@@ -170,7 +171,7 @@ class AssignmentRoutePage extends ConsumerWidget {
         if (a == null) {
           return UPage(
             topBar: const UTopBar(),
-            body: EmptyView(key: const ValueKey('hw-missing'), icon: Icons.assignment_late_outlined, message: l10n.hwMissing),
+            body: EmptyView(key: const ValueKey('hw-missing'), icon: AppIcons.clipboardX, message: l10n.hwMissing),
           );
         }
         return role.isStaff

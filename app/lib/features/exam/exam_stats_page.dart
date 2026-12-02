@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -63,12 +64,12 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
     return UPage(
       title: Text(title == null ? l10n.examStatsTitle : '${l10n.examStatsTitle} · $title'),
       actions: [
-        UIconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: Icons.refresh),
+        UIconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: AppIcons.refreshCw),
         UIconButton(
           key: const ValueKey('exam-stats-export'),
           tooltip: l10n.examExportScores,
           onPressed: () => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: widget.activityId),
-          icon: Icons.file_download_outlined,
+          icon: AppIcons.download,
         ),
       ],
       body: _error != null

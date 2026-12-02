@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
@@ -125,7 +126,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
           UButton.quiet(
             key: const ValueKey('auto-group'),
             onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
-            icon: Icons.shuffle,
+            icon: AppIcons.shuffle,
             label: Text(l10n.groupAuto),
           ),
           if (view.groups.isNotEmpty)
@@ -133,14 +134,14 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
               key: const ValueKey('disband-groups'),
               tooltip: l10n.groupDisband,
               onPressed: _busy ? null : _disband,
-              icon: Icons.group_off_outlined,
+              icon: AppIcons.userRoundX,
             ),
         ],
       ],
       floatingAction: UFab(
         key: const ValueKey('add-group'),
         onPressed: _busy ? null : _add,
-        icon: Icons.group_add_outlined,
+        icon: AppIcons.userPlus,
         label: Text(l10n.groupAdd),
       ),
       body: AsyncView<GroupsView>(
@@ -155,8 +156,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
                 if (_busy) const UProgressBar(),
-                if (v.groups.isEmpty)
-                  EmptyView(key: const ValueKey('groups-empty'), icon: Icons.groups_outlined, message: l10n.groupsEmpty),
+                if (v.groups.isEmpty) EmptyView(key: const ValueKey('groups-empty'), icon: AppIcons.users, message: l10n.groupsEmpty),
                 for (final g in v.groups)
                   UCard(
                     key: ValueKey('group-${g.id}'),
@@ -178,19 +178,19 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
                                 key: ValueKey('group-members-${g.id}'),
                                 tooltip: l10n.groupEditMembers,
                                 onPressed: _busy ? null : () => _editMembers(v, g),
-                                icon: Icons.manage_accounts_outlined,
+                                icon: AppIcons.userCog,
                               ),
                               UIconButton(
                                 key: ValueKey('group-rename-${g.id}'),
                                 tooltip: l10n.rename,
                                 onPressed: _busy ? null : () => _rename(g),
-                                icon: Icons.edit_outlined,
+                                icon: AppIcons.pencil,
                               ),
                               UIconButton(
                                 key: ValueKey('group-delete-${g.id}'),
                                 tooltip: l10n.groupDelete,
                                 onPressed: _busy ? null : () => _delete(g),
-                                icon: Icons.delete_outline,
+                                icon: AppIcons.trash2,
                               ),
                             ],
                           ),
@@ -416,7 +416,7 @@ class MyGroupButton extends ConsumerWidget {
     return UIconButton(
       key: const ValueKey('my-group'),
       tooltip: l10n.myGroup,
-      icon: Icons.groups_outlined,
+      icon: AppIcons.users,
       onPressed: () => showUDialog<void>(
         context: context,
         builder: (_) => _MyGroupDialog(courseId: courseId),
@@ -451,8 +451,7 @@ class _MyGroupDialog extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final m in v.groups.first.members)
-                  URow(dense: true, leading: const Icon(Icons.person_outline), title: Text(_memberLabel(m))),
+                for (final m in v.groups.first.members) URow(dense: true, leading: const Icon(AppIcons.user), title: Text(_memberLabel(m))),
               ],
             ),
           ),

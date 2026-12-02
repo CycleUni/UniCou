@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
@@ -308,7 +309,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           key: ValueKey('grade-full-${r.responseId}'),
           tooltip: l10n.gradingFullMarks,
           onPressed: _saving || item.points == null ? null : () => setState(() => _scores[r.responseId]!.text = formatScore(item.points)),
-          icon: Icons.done_all,
+          icon: AppIcons.checkCheck,
         ),
       ],
     );
@@ -333,7 +334,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
           Row(
             children: [
               Icon(
-                manual ? (r.graded ? Icons.check_circle : Icons.pending_outlined) : Icons.auto_awesome_outlined,
+                manual ? (r.graded ? AppIcons.circleCheck : AppIcons.circleDashed) : AppIcons.sparkles,
                 size: 18,
                 color: r.graded ? context.appColors.success : theme.colorScheme.outline,
               ),
@@ -407,7 +408,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
               key: const ValueKey('grading-prev'),
               tooltip: l10n.gradingPrev,
               onPressed: _saving || i <= 0 ? null : () => _switch(() => _userId = students[i - 1].userId),
-              icon: Icons.chevron_left,
+              icon: AppIcons.chevronLeft,
             ),
             Expanded(
               child: USelect<String>(
@@ -425,7 +426,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
               key: const ValueKey('grading-next'),
               tooltip: l10n.gradingNext,
               onPressed: _saving || i < 0 || i >= students.length - 1 ? null : () => _switch(() => _userId = students[i + 1].userId),
-              icon: Icons.chevron_right,
+              icon: AppIcons.chevronRight,
             ),
           ],
         ),
@@ -454,11 +455,11 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     } else if (a.status != 'closed') {
       body = EmptyView(
         key: const ValueKey('grading-not-settled'),
-        icon: Icons.hourglass_empty,
+        icon: AppIcons.hourglass,
         message: a.isLive ? l10n.gradingNotSettled : l10n.err_live_errNotClosed,
       );
     } else if (_manualItems.isEmpty && _mode == 'item') {
-      body = EmptyView(key: const ValueKey('grading-empty'), icon: Icons.task_alt, message: l10n.gradingNothing);
+      body = EmptyView(key: const ValueKey('grading-empty'), icon: AppIcons.circleCheckBig, message: l10n.gradingNothing);
     } else {
       final byItem = _mode == 'item';
       final rows = byItem
@@ -480,8 +481,8 @@ class _GradingPageState extends ConsumerState<GradingPage> {
                       key: const ValueKey('grading-mode'),
                       expand: true,
                       segments: [
-                        USegment(value: 'item', icon: Icons.view_list_outlined, label: l10n.gradingByItem),
-                        USegment(value: 'student', icon: Icons.person_outline, label: l10n.gradingByStudent),
+                        USegment(value: 'item', icon: AppIcons.list, label: l10n.gradingByItem),
+                        USegment(value: 'student', icon: AppIcons.user, label: l10n.gradingByStudent),
                       ],
                       selected: _mode,
                       onChanged: _saving ? null : (v) => _switch(() => _mode = v),

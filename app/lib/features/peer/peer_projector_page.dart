@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
@@ -93,7 +94,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
           return UPage(
             leading: UIconButton(
               key: const ValueKey('projector-close'),
-              icon: Icons.close,
+              icon: AppIcons.x,
               onPressed: () => Navigator.of(context).maybePop(),
             ),
             title: Text(a?.title ?? ''),

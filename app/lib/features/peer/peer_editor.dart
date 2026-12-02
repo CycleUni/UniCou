@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
@@ -246,7 +247,7 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
                 key: ValueKey('peer-criterion-del-$i'),
                 tooltip: l10n.peerRemoveCriterion,
                 onPressed: editable && _criteria.length > 1 ? () => setState(() => _criteria.removeAt(i).dispose()) : null,
-                icon: Icons.delete_outline,
+                icon: AppIcons.trash2,
               ),
             ],
           ),
@@ -338,8 +339,8 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
                 key: const ValueKey('peer-mode'),
                 expand: true,
                 segments: [
-                  USegment(value: 'inter', icon: Icons.co_present_outlined, label: l10n.peerModeInter),
-                  USegment(value: 'intra', icon: Icons.group_outlined, label: l10n.peerModeIntra),
+                  USegment(value: 'inter', icon: AppIcons.presentation, label: l10n.peerModeInter),
+                  USegment(value: 'intra', icon: AppIcons.users, label: l10n.peerModeIntra),
                 ],
                 selected: _mode,
                 onChanged: peerEditable ? (v) => setState(() => _mode = v) : null,
@@ -370,7 +371,7 @@ class _PeerEditorState extends ConsumerState<PeerEditor> {
                   onPressed: peerEditable && _criteria.length < peerCriteriaMax
                       ? () => setState(() => _criteria.add(_CriterionEdit()))
                       : null,
-                  icon: Icons.add,
+                  icon: AppIcons.plus,
                   label: Text(l10n.peerAddCriterion),
                 ),
               ),

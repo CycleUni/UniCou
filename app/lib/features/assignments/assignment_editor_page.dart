@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
@@ -39,11 +40,11 @@ class AssignmentEditorPage extends ConsumerWidget {
       final list = ref.watch(assignmentsProvider(courseId));
       current = list.value?.where((a) => a.id == id).firstOrNull;
       if (list.hasError && !list.hasValue) {
-        body = EmptyView(icon: Icons.error_outline, message: ErrorCodeMapper.describe(context, list.error!));
+        body = EmptyView(icon: AppIcons.circleAlert, message: ErrorCodeMapper.describe(context, list.error!));
       } else if (!list.hasValue) {
         body = const ULoading();
       } else if (current == null) {
-        body = EmptyView(key: const ValueKey('hw-missing'), icon: Icons.assignment_late_outlined, message: l10n.hwMissing);
+        body = EmptyView(key: const ValueKey('hw-missing'), icon: AppIcons.clipboardX, message: l10n.hwMissing);
       } else {
         body = AssignmentEditor(courseId: courseId, assignment: current);
       }
@@ -220,10 +221,10 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                 URow(
                   key: const ValueKey('hw-due-field'),
                   padding: EdgeInsets.zero,
-                  leading: const Icon(Icons.event_outlined),
+                  leading: const Icon(AppIcons.calendar),
                   title: Text(l10n.hwDue),
                   subtitle: Text(dateTime(_due.millisecondsSinceEpoch), key: const ValueKey('hw-due-value')),
-                  trailing: const Icon(Icons.edit_calendar_outlined),
+                  trailing: const Icon(AppIcons.calendarCog),
                   onTap: _busy ? null : _pickDue,
                 ),
               if (_hasDue && _due.isBefore(DateTime.now()))
@@ -239,7 +240,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                   UButton.quiet(
                     key: const ValueKey('hw-add-attachment'),
                     onPressed: !_busy && _attachmentCount < hwMaxAttachments ? _addAttachment : null,
-                    icon: Icons.attach_file,
+                    icon: AppIcons.paperclip,
                     label: Text(l10n.hwAddAttachment),
                   ),
                 ],
@@ -250,13 +251,13 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                 URow(
                   key: ValueKey('hw-kept-${f.fileId}'),
                   padding: EdgeInsets.zero,
-                  leading: const Icon(Icons.insert_drive_file_outlined),
+                  leading: const Icon(AppIcons.file),
                   title: Text(f.displayName),
                   trailing: UIconButton(
                     key: ValueKey('hw-kept-remove-${f.fileId}'),
                     tooltip: l10n.uploadRemove,
                     onPressed: _busy ? null : () => setState(() => _kept.remove(f)),
-                    icon: Icons.delete_outline,
+                    icon: AppIcons.trash2,
                   ),
                 ),
               for (final u in _uploads)

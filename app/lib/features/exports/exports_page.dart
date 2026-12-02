@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
@@ -189,7 +190,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
                 UButton(
                   key: const ValueKey('export-create'),
                   onPressed: _creating ? null : _create,
-                  icon: Icons.file_download_outlined,
+                  icon: AppIcons.download,
                   label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
                 ),
               ],
@@ -214,7 +215,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
               child: PagedListView<ExportJob>(
                 controller: _history,
                 padding: EdgeInsets.zero,
-                empty: EmptyView(key: const ValueKey('exports-empty'), icon: Icons.history, message: l10n.exportEmpty),
+                empty: EmptyView(key: const ValueKey('exports-empty'), icon: AppIcons.history, message: l10n.exportEmpty),
                 itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
               ),
             ),
@@ -264,7 +265,7 @@ class _JobTile extends StatelessWidget {
     ];
     return URow(
       key: ValueKey('export-${job.id}'),
-      leading: Icon(job.format == 'xlsx' ? Icons.grid_on : Icons.description_outlined),
+      leading: Icon(job.format == 'xlsx' ? AppIcons.grid3x3 : AppIcons.fileText),
       title: Text('${exportKindLabel(l10n, job.kind)} · ${job.format.toUpperCase()}'),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -283,12 +284,12 @@ class _JobTile extends StatelessWidget {
           key: ValueKey('download-${job.id}'),
           tooltip: l10n.exportDownload,
           onPressed: downloading ? null : onDownload,
-          icon: Icons.download,
+          icon: AppIcons.download,
         ),
         // Static icon, not a spinner: the poller updates the row.
-        'queued' || 'running' => Icon(Icons.hourglass_top, key: ValueKey('export-pending-${job.id}'), color: theme.colorScheme.primary),
-        'failed' => Icon(Icons.error_outline, color: theme.colorScheme.error),
-        _ => Icon(Icons.timer_off_outlined, color: theme.colorScheme.outline),
+        'queued' || 'running' => Icon(AppIcons.hourglass, key: ValueKey('export-pending-${job.id}'), color: theme.colorScheme.primary),
+        'failed' => Icon(AppIcons.circleAlert, color: theme.colorScheme.error),
+        _ => Icon(AppIcons.timerOff, color: theme.colorScheme.outline),
       },
     );
   }

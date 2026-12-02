@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'tappable.dart';
@@ -184,7 +185,7 @@ class _UExpanderState extends State<UExpander> {
             trailing: AnimatedRotation(
               turns: _open ? 0.5 : 0,
               duration: animate ? const Duration(milliseconds: 180) : Duration.zero,
-              child: const Icon(Icons.expand_more),
+              child: const Icon(AppIcons.chevronDown),
             ),
             onTap: () {
               setState(() => _open = !_open);

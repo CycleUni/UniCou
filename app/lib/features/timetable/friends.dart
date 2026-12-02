@@ -6,6 +6,7 @@ import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -203,7 +204,7 @@ class FriendsBar extends ConsumerWidget {
                     size: 18,
                     compact: true,
                     filled: true,
-                    icon: Icons.person_add_alt_1_outlined,
+                    icon: AppIcons.userPlus,
                     onPressed: () => showFriendsSheet(context),
                   ),
                 ),
@@ -236,7 +237,7 @@ class FriendViewingBanner extends ConsumerWidget {
         padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
         child: Row(
           children: [
-            Icon(Icons.visibility_outlined, size: 18, color: scheme.onSecondaryContainer),
+            Icon(AppIcons.eye, size: 18, color: scheme.onSecondaryContainer),
             const SizedBox(width: 8),
             Expanded(
               child: Text(l10n.friendsViewing(name), style: TextStyle(color: scheme.onSecondaryContainer)),
@@ -325,7 +326,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               ),
               UIconButton(
                 tooltip: l10n.copy,
-                icon: Icons.copy,
+                icon: AppIcons.copy,
                 onPressed: s == null
                     ? null
                     : () {
@@ -336,7 +337,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               UIconButton(
                 key: const ValueKey('friends-reset-code'),
                 tooltip: l10n.friendsResetCode,
-                icon: Icons.refresh,
+                icon: AppIcons.refreshCw,
                 onPressed: _busy || s == null
                     ? null
                     : () async {
@@ -427,7 +428,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
               title: Text(f.displayName),
               trailing: UIconButton(
                 tooltip: l10n.friendsRemove,
-                icon: Icons.person_remove_outlined,
+                icon: AppIcons.userMinus,
                 onPressed: _busy
                     ? null
                     : () async {

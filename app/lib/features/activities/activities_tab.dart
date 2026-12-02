@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/realtime/live_controller.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/ui/ui.dart';
@@ -78,13 +79,13 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
     return PagedListView<Activity>(
       controller: _list,
       padding: EdgeInsets.zero,
-      empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: Icons.quiz_outlined, message: l10n.actStudentEmpty),
+      empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: AppIcons.fileQuestionMark, message: l10n.actStudentEmpty),
       itemBuilder: (context, a) => URow(
         key: ValueKey('activity-${a.id}'),
         leading: Icon(actIcon(a)),
         title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
-        trailing: a.status == 'open' ? const Icon(Icons.bolt) : null,
+        trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
         onTap: () => a.status == 'open'
             ? context.go('/courses/${widget.courseId}/live')
             : context.push('/courses/${widget.courseId}/activities/${a.id}'),

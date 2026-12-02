@@ -6,6 +6,7 @@ import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
@@ -179,7 +180,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
         ),
         row(
           key: const ValueKey('method-google'),
-          icon: Icons.g_mobiledata,
+          icon: AppIcons.google,
           title: 'Google',
           subtitle: google ? (methods?.emails['google'] ?? '') : l10n.signInNotLinked,
           trailing: google ? UButton.quiet(onPressed: _busy ? null : () => _unlink('google'), label: Text(l10n.signInUnlink)) : null,
@@ -196,7 +197,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
           ),
         row(
           key: const ValueKey('method-sso'),
-          icon: Icons.account_balance_outlined,
+          icon: AppIcons.landmark,
           title: l10n.signInSso,
           subtitle: methods?.hasPassword ?? false ? email : l10n.signInNotLinked,
           // One school account per account: bind when there is none, unbind the one there is.
@@ -204,7 +205,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
               ? UButton.quiet(key: const ValueKey('unbind-sso'), onPressed: _busy ? null : _unbindSso, label: Text(l10n.signInUnbind))
               : UButton.quiet(key: const ValueKey('bind-sso'), onPressed: _busy ? null : _linkSso, label: Text(l10n.signInBind)),
         ),
-        row(key: const ValueKey('method-apple'), icon: Icons.apple, title: 'Apple', subtitle: l10n.signInComingSoon),
+        row(key: const ValueKey('method-apple'), icon: AppIcons.apple, title: 'Apple', subtitle: l10n.signInComingSoon),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),
           child: ErrorBanner(error: _error),

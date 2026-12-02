@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -286,7 +287,7 @@ void main() {
     expect(find.byKey(const ValueKey('exam-explanation')), findsOneWidget);
     expect(find.byKey(const ValueKey('item1-exam-explanation')), findsNothing);
     expect(
-      find.descendant(of: find.byKey(const ValueKey('item1-exam-option-0')), matching: find.byIcon(Icons.check_circle)),
+      find.descendant(of: find.byKey(const ValueKey('item1-exam-option-0')), matching: find.byIcon(AppIcons.circleCheck)),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('exam-submit')), findsNothing);

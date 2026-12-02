@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/ui/ui.dart';
@@ -231,7 +232,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
       leading: UIconButton(
         key: const ValueKey('period-editor-close'),
         tooltip: l10n.cancel,
-        icon: Icons.close,
+        icon: AppIcons.x,
         onPressed: () => Navigator.of(context).pop(false),
       ),
       title: Text(widget.title),
@@ -255,7 +256,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
                     for (final t in widget.templates)
                       UChip(
                         key: ValueKey('period-template-${t.id}'),
-                        icon: Icons.content_copy,
+                        icon: AppIcons.copy,
                         label: t.label,
                         showCheck: false,
                         onSelected: _busy ? null : (_) => _useTemplate(t),
@@ -292,7 +293,7 @@ class _PeriodTableEditorState extends ConsumerState<PeriodTableEditor> {
                 children: [
                   UButton.quiet(
                     key: const ValueKey('period-add'),
-                    icon: Icons.add,
+                    icon: AppIcons.plus,
                     label: Text(l10n.periodAdd),
                     onPressed: _busy || _rows.length >= config.periodsMax ? null : _add,
                   ),
@@ -391,21 +392,21 @@ class _PeriodRow extends StatelessWidget {
                 key: ValueKey('period-up-$i'),
                 compact: true,
                 tooltip: l10n.moveUp,
-                icon: Icons.arrow_upward,
+                icon: AppIcons.arrowUp,
                 onPressed: enabled && i > 0 ? () => onMove(-1) : null,
               ),
               UIconButton(
                 key: ValueKey('period-down-$i'),
                 compact: true,
                 tooltip: l10n.moveDown,
-                icon: Icons.arrow_downward,
+                icon: AppIcons.arrowDown,
                 onPressed: enabled && i < count - 1 ? () => onMove(1) : null,
               ),
               UIconButton(
                 key: ValueKey('period-remove-$i'),
                 compact: true,
                 tooltip: l10n.periodRemove,
-                icon: Icons.delete_outline,
+                icon: AppIcons.trash2,
                 onPressed: enabled ? onRemove : null,
               ),
             ],

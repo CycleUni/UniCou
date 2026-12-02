@@ -5,6 +5,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
@@ -142,7 +143,12 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
     return UPage(
       title: Text(l10n.gpsMap),
       actions: [
-        UIconButton(key: const ValueKey('gps-map-reload'), tooltip: l10n.retry, icon: Icons.refresh, onPressed: _loading ? null : _load),
+        UIconButton(
+          key: const ValueKey('gps-map-reload'),
+          tooltip: l10n.retry,
+          icon: AppIcons.refreshCw,
+          onPressed: _loading ? null : _load,
+        ),
       ],
       body: _body(l10n),
     );
@@ -154,9 +160,9 @@ class _GpsMapPageState extends ConsumerState<GpsMapPage> {
       if (_loadError != null) return ErrorView(error: _loadError!, onRetry: _load, describe: ErrorCodeMapper.describe);
       return const ULoading();
     }
-    if (d.purged) return EmptyView(key: const ValueKey('gps-purged'), icon: Icons.location_off_outlined, message: l10n.gpsMapPurged);
+    if (d.purged) return EmptyView(key: const ValueKey('gps-purged'), icon: AppIcons.mapPinOff, message: l10n.gpsMapPurged);
     if (!d.hasCenter) {
-      return EmptyView(key: const ValueKey('gps-no-center'), icon: Icons.location_off_outlined, message: l10n.gpsMapNoCenter);
+      return EmptyView(key: const ValueKey('gps-no-center'), icon: AppIcons.mapPinOff, message: l10n.gpsMapNoCenter);
     }
     final theme = Theme.of(context);
     final radius = (d.radiusM ?? 100).toDouble();
@@ -407,14 +413,14 @@ class _PinSheet extends StatelessWidget {
                 if (p.suspicious)
                   UButton(
                     key: const ValueKey('confirm-gps'),
-                    icon: Icons.where_to_vote_outlined,
+                    icon: AppIcons.mapPinCheck,
                     label: Text(l10n.gpsConfirmAction),
                     onPressed: () => Navigator.of(context).pop(_PinAction.confirm),
                   ),
                 if (p.status != 'absent')
                   UButton.secondary(
                     key: const ValueKey('mark-absent'),
-                    icon: Icons.person_off_outlined,
+                    icon: AppIcons.userX,
                     label: Text(l10n.gpsMapMarkAbsent),
                     onPressed: () => Navigator.of(context).pop(_PinAction.absent),
                   ),

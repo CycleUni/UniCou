@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../activities/activity_labels.dart';
@@ -117,7 +118,7 @@ class VoteBars extends StatelessWidget {
                                                       WidgetSpan(
                                                         alignment: PlaceholderAlignment.middle,
                                                         child: Icon(
-                                                          Icons.check_circle_outline,
+                                                          AppIcons.circleCheck,
                                                           key: ValueKey('correct-$i'),
                                                           size: 18,
                                                           color: c.success,

@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
@@ -64,7 +65,7 @@ class CourseSetupPage extends ConsumerWidget {
                     UButton(
                       key: const ValueKey('setup-done'),
                       onPressed: done,
-                      icon: Icons.check,
+                      icon: AppIcons.check,
                       label: Text(l10n.courseSetupDone),
                       expand: true,
                     ),

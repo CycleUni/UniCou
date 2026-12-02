@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -104,7 +105,7 @@ class PeerResultsView extends StatelessWidget {
               URow(
                 dense: true,
                 padding: EdgeInsets.zero,
-                leading: const Icon(Icons.chat_bubble_outline),
+                leading: const Icon(AppIcons.messageCircle),
                 title: Text(m.comment),
                 subtitle: Text(
                   [?names[m.criterionId], m.reviewerName ?? l10n.liveAnonymousRespondent, clockTime(m.submittedAt)].join(' · '),
