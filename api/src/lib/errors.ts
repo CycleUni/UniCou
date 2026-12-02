@@ -63,6 +63,10 @@ export const ERROR_CODES = {
   /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
   'tas.errNotEligible': 409,
   'tas.errIsOwner': 409,
+  'teachers.errNoAccount': 404,
+  'teachers.errNotTeacher': 409,
+  'teachers.errPrimary': 409,
+  'courses.errPrimaryOnly': 403,
 
   'roster.errNotStudentAccount': 409,
   'roster.errCannotRemoveStaff': 409,

@@ -2056,7 +2056,69 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notifyActivityOpen => '題目開放作答';
 
   @override
-  String get tasManage => '管理助教';
+  String get tasManage => '管理教師與助教';
+
+  @override
+  String get staffTitle => '教師與助教';
+
+  @override
+  String get staffIntro => '教師可以管理課程的所有內容；只有主授教師能刪除課程或移除其他教師。助教可以協助點名、出題與管理名單。';
+
+  @override
+  String get staffAdd => '新增教師或助教';
+
+  @override
+  String get staffRemove => '移除';
+
+  @override
+  String get staffLevelPrimary => '主授教師';
+
+  @override
+  String get staffLevelTeacher => '教師';
+
+  @override
+  String get staffLevelTa => '助教';
+
+  @override
+  String get staffTeacherHint => '輸入已註冊的教師帳號 Email。已是本課程助教的人會升為教師。';
+
+  @override
+  String get staffTaHint => '沒有帳號的 Email 會建立助教帳號並寄出啟用信。';
+
+  @override
+  String get teacherAdded => '已加入教師';
+
+  @override
+  String get teacherAlreadyMember => '這位已經是本課程的教師';
+
+  @override
+  String get teacherRemove => '移除教師';
+
+  @override
+  String teacherRemoveConfirm(String name) {
+    return '確定將「$name」從教師移除？之後將無法管理這門課。';
+  }
+
+  @override
+  String get teacherRemoved => '已移除教師';
+
+  @override
+  String get teacherLeave => '離開課程';
+
+  @override
+  String get teacherLeaveConfirm => '離開後你將無法再管理這門課，需要主授教師重新加入。';
+
+  @override
+  String get err_teachers_errNoAccount => '找不到這個 Email 的帳號，請對方先註冊教師帳號';
+
+  @override
+  String get err_teachers_errNotTeacher => '這個帳號不是教師帳號';
+
+  @override
+  String get err_teachers_errPrimary => '主授教師無法被移除';
+
+  @override
+  String get err_courses_errPrimaryOnly => '只有主授教師可以這麼做';
 
   @override
   String get tasTitle => '助教';
@@ -2297,7 +2359,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseDeleteHint => '刪除後學生與助教都無法再進入，進行中的點名與題目會被結束。';
 
   @override
-  String get courseDeleteOwnerOnly => '只有課程擁有者可以刪除課程';
+  String get courseDeleteOwnerOnly => '只有主授教師可以刪除課程';
 
   @override
   String courseDeleteConfirmTitle(String title) {

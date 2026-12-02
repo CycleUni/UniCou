@@ -15,6 +15,8 @@ export interface CourseAccess {
   studentHistory: boolean;
   /** SDD §22.11: archived courses are read-only (requireActiveCourse). */
   archived: boolean;
+  /** SDD §22.14: the course's primary teacher (`courses.owner_id`); other teachers are co-teachers. */
+  primary: boolean;
 }
 
 export async function loadCourseAccess(env: Env, courseId: string, userId: string): Promise<CourseAccess | null> {
@@ -25,6 +27,7 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
         visible_to_students: boolean;
         student_history_enabled: boolean;
         archived_at: number | null;
+        owner_id: string;
       }
     | undefined;
   try {
@@ -35,6 +38,7 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
         visible_to_students: courses.visibleToStudents,
         student_history_enabled: courses.studentHistoryEnabled,
         archived_at: courses.archivedAt,
+        owner_id: courses.ownerId,
       })
       .from(courseMembers)
       .innerJoin(courses, eq(courses.id, courseMembers.courseId))
@@ -58,6 +62,7 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
     visibleToStudents: row.visible_to_students,
     studentHistory: row.student_history_enabled,
     archived: row.archived_at !== null,
+    primary: row.owner_id === userId,
   };
 }
 

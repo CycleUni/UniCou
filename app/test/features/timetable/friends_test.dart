@@ -39,7 +39,13 @@ void main() {
         ],
       }),
     });
-    await bootApp(tester, api, location: '/timetable', size: const Size(1280, 900), extra: [clockProvider.overrideWithValue(() => mondayMorning)]);
+    await bootApp(
+      tester,
+      api,
+      location: '/timetable',
+      size: const Size(1280, 900),
+      extra: [clockProvider.overrideWithValue(() => mondayMorning)],
+    );
     expect(find.byKey(const ValueKey('friends-bar')), findsOneWidget);
     expect(find.byKey(const ValueKey('timetable-add-personal')), findsOneWidget);
 
@@ -86,7 +92,13 @@ void main() {
         return const FakeResponse(204);
       },
     });
-    await bootApp(tester, api, location: '/timetable', size: const Size(1280, 900), extra: [clockProvider.overrideWithValue(() => mondayMorning)]);
+    await bootApp(
+      tester,
+      api,
+      location: '/timetable',
+      size: const Size(1280, 900),
+      extra: [clockProvider.overrideWithValue(() => mondayMorning)],
+    );
     await tester.tap(find.byKey(const ValueKey('friends-open')));
     await tester.pumpAndSettle();
     expect(find.text('ABCD2345'), findsOneWidget);

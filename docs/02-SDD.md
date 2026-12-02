@@ -2496,3 +2496,18 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `GET /me/friends`（自己的碼、好友、收到與送出的邀請）、`POST /me/friends/code/reset`、`POST /me/friends/requests {code}`（每人 10/min）、`POST /me/friends/{uid}/accept`、`DELETE /me/friends/{uid}`（刪除好友、拒絕或取消邀請）。
   - `GET /me/friends/{uid}/timetable`：只限已接受的好友。內容為對方可見的使用中課程（課名、老師、上課時間與教室）與自訂課表，不含加課碼或任何其他資料；非好友回 403 `friends.errNotFriends`。
 - App：課表頁上方的頭像列（我、好友、＋），點好友切換成對方的唯讀週課表；＋ 開啟好友面板（我的好友碼、輸入好友碼、邀請、好友清單）。
+
+### 22.14 共同教師與權限等級
+
+一門課可以有多位教師（`course_role = 'owner'`，migration 0007 移除「每門課一位 owner」的唯一索引）；`courses.owner_id` 是**主授教師**。權限由高到低：
+
+| 等級 | 可以做的事 |
+| --- | --- |
+| 主授教師 | 全部；只有主授教師能刪除課程、移除其他教師 |
+| 教師（共同教師） | 主授教師以外的一切：內容、名單、助教、設定、封存／還原、新增教師；可以自己離開課程 |
+| 助教 | 原有的助教權限（不能管理助教與教師、不能封存或刪除課程） |
+
+- `GET /courses/{cid}/staff`（教師與助教皆可讀）：`{results: [{user_id, display_name, email, level: primary|teacher|ta, added_at}]}`，主授在前。
+- `POST /courses/{cid}/teachers {email}`（教師）：只接受已存在的教師帳號，不代建帳號（`teachers.errNoAccount` 404、`teachers.errNotTeacher` 409）；本課程的助教直接升為教師（並以 4001 讓其即時連線以新角色重連）；學生席位不可轉為教職員（`tas.errNotEligible`）。
+- `DELETE /courses/{cid}/teachers/{uid}`（教師）：主授教師移除共同教師，或共同教師自己離開；主授教師不可被移除（`teachers.errPrimary`），其他情況 403 `courses.errPrimaryOnly`。`DELETE /courses/{cid}` 也只限主授教師。
+- `GET /courses/{cid}` 對教職員多回 `is_primary`。

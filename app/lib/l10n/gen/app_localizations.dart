@@ -4007,8 +4007,128 @@ abstract class AppLocalizations {
   /// No description provided for @tasManage.
   ///
   /// In zh, this message translates to:
-  /// **'管理助教'**
+  /// **'管理教師與助教'**
   String get tasManage;
+
+  /// No description provided for @staffTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師與助教'**
+  String get staffTitle;
+
+  /// No description provided for @staffIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師可以管理課程的所有內容；只有主授教師能刪除課程或移除其他教師。助教可以協助點名、出題與管理名單。'**
+  String get staffIntro;
+
+  /// No description provided for @staffAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增教師或助教'**
+  String get staffAdd;
+
+  /// No description provided for @staffRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get staffRemove;
+
+  /// No description provided for @staffLevelPrimary.
+  ///
+  /// In zh, this message translates to:
+  /// **'主授教師'**
+  String get staffLevelPrimary;
+
+  /// No description provided for @staffLevelTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師'**
+  String get staffLevelTeacher;
+
+  /// No description provided for @staffLevelTa.
+  ///
+  /// In zh, this message translates to:
+  /// **'助教'**
+  String get staffLevelTa;
+
+  /// No description provided for @staffTeacherHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入已註冊的教師帳號 Email。已是本課程助教的人會升為教師。'**
+  String get staffTeacherHint;
+
+  /// No description provided for @staffTaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有帳號的 Email 會建立助教帳號並寄出啟用信。'**
+  String get staffTaHint;
+
+  /// No description provided for @teacherAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已加入教師'**
+  String get teacherAdded;
+
+  /// No description provided for @teacherAlreadyMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位已經是本課程的教師'**
+  String get teacherAlreadyMember;
+
+  /// No description provided for @teacherRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除教師'**
+  String get teacherRemove;
+
+  /// No description provided for @teacherRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定將「{name}」從教師移除？之後將無法管理這門課。'**
+  String teacherRemoveConfirm(String name);
+
+  /// No description provided for @teacherRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除教師'**
+  String get teacherRemoved;
+
+  /// No description provided for @teacherLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開課程'**
+  String get teacherLeave;
+
+  /// No description provided for @teacherLeaveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開後你將無法再管理這門課，需要主授教師重新加入。'**
+  String get teacherLeaveConfirm;
+
+  /// No description provided for @err_teachers_errNoAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到這個 Email 的帳號，請對方先註冊教師帳號'**
+  String get err_teachers_errNoAccount;
+
+  /// No description provided for @err_teachers_errNotTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個帳號不是教師帳號'**
+  String get err_teachers_errNotTeacher;
+
+  /// No description provided for @err_teachers_errPrimary.
+  ///
+  /// In zh, this message translates to:
+  /// **'主授教師無法被移除'**
+  String get err_teachers_errPrimary;
+
+  /// No description provided for @err_courses_errPrimaryOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有主授教師可以這麼做'**
+  String get err_courses_errPrimaryOnly;
 
   /// No description provided for @tasTitle.
   ///
@@ -4421,7 +4541,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseDeleteOwnerOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有課程擁有者可以刪除課程'**
+  /// **'只有主授教師可以刪除課程'**
   String get courseDeleteOwnerOnly;
 
   /// No description provided for @courseDeleteConfirmTitle.

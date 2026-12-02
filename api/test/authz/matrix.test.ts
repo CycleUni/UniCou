@@ -176,6 +176,15 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/tas', expect: ownerOnly },
   { method: 'POST', path: '/api/v1/courses/:cid/tas', expect: ownerOnly, body: () => ({ email: `ta-${uuidv7()}@school.edu` }) },
   { method: 'DELETE', path: '/api/v1/courses/:cid/tas/:uid', expect: ownerOnly, uid: 'ta' },
+  // Co-teachers (SDD §22.14): no such account → 404 for the owner; :uid is a TA, not a teacher → 404.
+  { method: 'GET', path: '/api/v1/courses/:cid/staff', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/teachers',
+    expect: { ...ownerOnly, owner: 404 },
+    body: () => ({ email: `t-${uuidv7()}@school.edu` }),
+  },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/teachers/:uid', expect: { ...ownerOnly, owner: 404 }, uid: 'ta' },
   // roster
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },

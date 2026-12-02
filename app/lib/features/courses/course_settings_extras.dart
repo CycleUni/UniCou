@@ -345,7 +345,8 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final owner = widget.course.role == CourseRole.owner;
+    // SDD §22.14: co-teachers manage everything else; deleting stays with the primary teacher.
+    final owner = widget.course.role == CourseRole.owner && widget.course.isPrimary;
     final needsSignIn = _error is AppError && (_error! as AppError).code == 'auth.errRecentSignInRequired';
     return Card(
       key: const ValueKey('delete-course-card'),

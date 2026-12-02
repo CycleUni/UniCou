@@ -2273,11 +2273,12 @@ export class CourseLive extends DurableObject<Env> {
     return ok(done);
   }
 
-  kick(input: { userId: string; code: 4003 | 4010 }): RpcResult<number> {
+  /** 4003 removed, 4010 course ended, 4001 role changed (the client reconnects at once with its new role). */
+  kick(input: { userId: string; code: 4001 | 4003 | 4010 }): RpcResult<number> {
     let n = 0;
     for (const { ws, att } of this.sockets()) {
       if (att.uid === input.userId) {
-        ws.close(input.code, input.code === CLOSE.COURSE_ENDED ? 'course ended' : 'forbidden');
+        ws.close(input.code, input.code === CLOSE.COURSE_ENDED ? 'course ended' : input.code === CLOSE.EXPIRED ? 'expired' : 'forbidden');
         n++;
       }
     }

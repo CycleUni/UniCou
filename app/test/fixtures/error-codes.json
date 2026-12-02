@@ -198,6 +198,10 @@
       "status": 403
     },
     {
+      "code": "courses.errPrimaryOnly",
+      "status": 403
+    },
+    {
       "code": "courses.errRosterFull",
       "status": 409
     },
@@ -387,6 +391,18 @@
     },
     {
       "code": "tas.errNotEligible",
+      "status": 409
+    },
+    {
+      "code": "teachers.errNoAccount",
+      "status": 404
+    },
+    {
+      "code": "teachers.errNotTeacher",
+      "status": 409
+    },
+    {
+      "code": "teachers.errPrimary",
       "status": 409
     },
     {

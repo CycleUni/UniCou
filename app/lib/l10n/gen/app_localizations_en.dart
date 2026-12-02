@@ -2061,7 +2061,70 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifyActivityOpen => 'Questions open';
 
   @override
-  String get tasManage => 'Manage TAs';
+  String get tasManage => 'Manage teachers and TAs';
+
+  @override
+  String get staffTitle => 'Teachers and TAs';
+
+  @override
+  String get staffIntro =>
+      'Teachers manage everything in the course; only the primary teacher deletes the course or removes other teachers. TAs help with attendance, questions and the roster.';
+
+  @override
+  String get staffAdd => 'Add teacher or TA';
+
+  @override
+  String get staffRemove => 'Remove';
+
+  @override
+  String get staffLevelPrimary => 'Primary teacher';
+
+  @override
+  String get staffLevelTeacher => 'Teacher';
+
+  @override
+  String get staffLevelTa => 'TA';
+
+  @override
+  String get staffTeacherHint => 'The e-mail of an existing teacher account. A TA of this course becomes a teacher.';
+
+  @override
+  String get staffTaHint => 'An e-mail without an account gets a TA account and an activation mail.';
+
+  @override
+  String get teacherAdded => 'Teacher added';
+
+  @override
+  String get teacherAlreadyMember => 'Already a teacher of this course';
+
+  @override
+  String get teacherRemove => 'Remove teacher';
+
+  @override
+  String teacherRemoveConfirm(String name) {
+    return 'Remove “$name” as a teacher? They will no longer manage this course.';
+  }
+
+  @override
+  String get teacherRemoved => 'Teacher removed';
+
+  @override
+  String get teacherLeave => 'Leave course';
+
+  @override
+  String get teacherLeaveConfirm => 'You will no longer manage this course until the primary teacher adds you again.';
+
+  @override
+  String get err_teachers_errNoAccount => 'No account has this e-mail; ask them to sign up as a teacher first';
+
+  @override
+  String get err_teachers_errNotTeacher => 'This is not a teacher account';
+
+  @override
+  String get err_teachers_errPrimary => 'The primary teacher cannot be removed';
+
+  @override
+  String get err_courses_errPrimaryOnly => 'Only the primary teacher can do this';
 
   @override
   String get tasTitle => 'Teaching assistants';
@@ -2303,7 +2366,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseDeleteHint => 'Students and TAs lose access; running attendance and questions are ended.';
 
   @override
-  String get courseDeleteOwnerOnly => 'Only the course owner can delete the course';
+  String get courseDeleteOwnerOnly => 'Only the primary teacher can delete the course';
 
   @override
   String courseDeleteConfirmTitle(String title) {

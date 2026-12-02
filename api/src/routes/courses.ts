@@ -37,6 +37,7 @@ import {
   updateFolder,
 } from '../services/courses/courses';
 import { folderCourseId } from '../services/courses/membership';
+import { AppError } from '../lib/errors';
 import { requestMeta } from './helpers';
 
 const folderCourse = requireCourseRole(STAFF, (c) => folderCourseId(c.env, c.req.param('fid') ?? ''));
@@ -64,7 +65,8 @@ export const courseRoutes = new Hono<AppEnv>()
 
   .get('/:cid', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
     const course = getCourse(c);
-    return c.json(await getCourseDetail(c.env, course.courseId, course.role));
+    const detail = await getCourseDetail(c.env, course.courseId, course.role);
+    return c.json(course.role === 'student' ? detail : { ...detail, is_primary: course.primary });
   })
 
   .patch(
@@ -131,6 +133,8 @@ export const courseRoutes = new Hono<AppEnv>()
     platformRateLimit('course-delete', '10/min'),
     noBody(),
     async (c) => {
+      // SDD §22.14: co-teachers do everything else, but only the primary teacher deletes the course.
+      if (!getCourse(c).primary) throw new AppError('courses.errPrimaryOnly');
       await deleteCourse(c.env, getCourse(c).courseId, getAuth(c).userId, requestMeta(c));
       return c.body(null, 204);
     },

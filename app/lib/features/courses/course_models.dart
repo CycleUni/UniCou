@@ -151,6 +151,7 @@ class CourseDetail {
     this.archivedAt,
     this.ownerName,
     this.studentCount,
+    this.isPrimary = false,
   });
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
@@ -169,6 +170,8 @@ class CourseDetail {
     archivedAt: (j['archived_at'] as num?)?.toInt(),
     ownerName: j['owner_name'] as String?,
     studentCount: (j['student_count'] as num?)?.toInt(),
+    // Older servers (one teacher per course) did not send it: the owner was the primary teacher.
+    isPrimary: j['is_primary'] as bool? ?? (j['role'] == 'owner'),
   );
 
   final String id;
@@ -203,6 +206,10 @@ class CourseDetail {
   /// Staff only: active students right now (null for students). 0 = nobody joined yet, so the course asks
   /// its staff to share the join code.
   final int? studentCount;
+
+  /// SDD §22.14: the viewer is the course's primary teacher (only they delete the course or remove a teacher).
+  /// Other teachers have role owner too, with this false.
+  final bool isPrimary;
 }
 
 /// Chapter folder (T-QST-01 grouping).
