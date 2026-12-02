@@ -9,6 +9,7 @@ export '../../core/theme/ui_metrics.dart';
 export 'button.dart';
 export 'choice.dart';
 export 'dialog.dart';
+export 'document_title.dart';
 export 'field.dart';
 export 'menu.dart';
 export 'page.dart';

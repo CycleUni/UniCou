@@ -5,6 +5,7 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/ui_metrics.dart';
 import 'button.dart';
+import 'document_title.dart';
 import 'progress.dart';
 
 /// The bar across the top of a page: serif title on paper, a hairline underneath, no shadow. Shows a back
@@ -137,6 +138,7 @@ class UPage extends StatelessWidget {
     this.bottomBar,
     this.backgroundColor,
     this.resizeToAvoidBottomInset,
+    this.documentTitle,
   });
 
   final Widget body;
@@ -152,6 +154,12 @@ class UPage extends StatelessWidget {
   final Color? backgroundColor;
   final bool? resizeToAvoidBottomInset;
 
+  /// Names the browser tab while this page is in front ("<title> · UniCou"). Defaults to the text of [title]
+  /// (or of [topBar]'s title); pages without a text title pass it here.
+  final String? documentTitle;
+
+  static String? _textOf(Widget? w) => w is Text ? (w.data ?? w.textSpan?.toPlainText()) : null;
+
   @override
   Widget build(BuildContext context) {
     final bar =
@@ -159,13 +167,18 @@ class UPage extends StatelessWidget {
         (title == null && leading == null && actions.isEmpty
             ? null
             : UTopBar(title: title, leading: leading, actions: actions, automaticallyImplyLeading: automaticallyImplyLeading));
-    return Scaffold(
-      appBar: bar,
-      body: body,
-      floatingActionButton: floatingAction,
-      bottomNavigationBar: bottomBar,
-      backgroundColor: backgroundColor ?? context.appColors.paper,
-      resizeToAvoidBottomInset: resizeToAvoidBottomInset,
+    final top = topBar;
+    final name = documentTitle ?? _textOf(title) ?? (top is UTopBar ? _textOf(top.title) : null);
+    return UDocumentTitle(
+      title: name,
+      child: Scaffold(
+        appBar: bar,
+        body: body,
+        floatingActionButton: floatingAction,
+        bottomNavigationBar: bottomBar,
+        backgroundColor: backgroundColor ?? context.appColors.paper,
+        resizeToAvoidBottomInset: resizeToAvoidBottomInset,
+      ),
     );
   }
 }

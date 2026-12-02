@@ -65,14 +65,11 @@ class _HomePageState extends ConsumerState<HomePage> {
       body = const HomeSkeleton();
     }
     // No app bar: the greeting header at the top of the scroll view names the page (see HomeHeader).
-    return Title(
-      title: l10n.homeTitle,
-      color: Theme.of(context).colorScheme.primary,
-      child: UPage(
-        body: SafeArea(
-          bottom: false,
-          child: URefresh(onRefresh: _pull, child: body),
-        ),
+    return UPage(
+      documentTitle: l10n.homeTitle,
+      body: SafeArea(
+        bottom: false,
+        child: URefresh(onRefresh: _pull, child: body),
       ),
     );
   }

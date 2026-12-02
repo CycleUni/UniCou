@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -65,6 +66,32 @@ void main() {
     expect(c.read(routerProvider).routerDelegate.currentConfiguration.uri.path, '/courses/c1/stats');
     expect(find.byType(UNavBar), findsOneWidget);
     expect(GoRouter.of(tester.element(find.byType(StatsTab))), isNotNull);
+  });
+
+  testWidgets('the browser title follows the page in front, not the home branch kept in the background', (tester) async {
+    final titles = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, (call) async {
+      if (call.method == 'SystemChrome.setApplicationSwitcherDescription') {
+        titles.add((call.arguments as Map<Object?, Object?>)['label']! as String);
+      }
+      return null;
+    });
+    addTearDown(() => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(SystemChannels.platform, null));
+    final c = await boot(tester);
+    c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u', role: GlobalRole.teacher, displayName: 'T'));
+    await tester.pumpAndSettle();
+    expect(titles.last, '首頁 · UniCou');
+    c.read(routerProvider).go('/courses');
+    await tester.pumpAndSettle();
+    expect(titles.last, isNot('首頁 · UniCou'));
+    expect(titles.last, endsWith(' · UniCou'));
+    final courses = titles.last;
+    c.read(routerProvider).go('/home');
+    await tester.pumpAndSettle();
+    expect(titles.last, '首頁 · UniCou');
+    c.read(routerProvider).go('/courses');
+    await tester.pumpAndSettle();
+    expect(titles.last, courses);
   });
 }
 
