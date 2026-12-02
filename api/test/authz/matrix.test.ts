@@ -128,6 +128,14 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
   { method: 'POST', path: '/api/v1/me/live/ticket', expect: authed },
+  { method: 'GET', path: '/api/v1/me/timetable', expect: authed },
+  { method: 'GET', path: '/api/v1/me/friends', expect: authed },
+  { method: 'POST', path: '/api/v1/me/friends/code/reset', expect: authed },
+  { method: 'POST', path: '/api/v1/me/friends/requests', expect: { ...all(404), anon: 401 }, body: () => ({ code: 'ZZZZZZZZ' }) },
+  { method: 'POST', path: '/api/v1/me/friends/:uid/accept', expect: { ...all(404), anon: 401 } },
+  { method: 'DELETE', path: '/api/v1/me/friends/:uid', expect: authed },
+  { method: 'GET', path: '/api/v1/me/friends/:uid/timetable', expect: { ...all(403), anon: 401 } },
+  { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
   { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },

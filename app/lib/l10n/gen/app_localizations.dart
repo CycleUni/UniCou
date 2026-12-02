@@ -6632,6 +6632,264 @@ abstract class AppLocalizations {
   /// **'課表'**
   String get timetableTitle;
 
+  /// No description provided for @friendsViewing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在看 {name} 的課表'**
+  String friendsViewing(String name);
+
+  /// No description provided for @friendsBackToMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到我的'**
+  String get friendsBackToMine;
+
+  /// No description provided for @friendsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get friendsTitle;
+
+  /// No description provided for @friendsMe.
+  ///
+  /// In zh, this message translates to:
+  /// **'我'**
+  String get friendsMe;
+
+  /// No description provided for @friendsIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'把好友碼給朋友，或輸入朋友的好友碼。成為好友後，可以互相看到彼此的課表。'**
+  String get friendsIntro;
+
+  /// No description provided for @friendsMyCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的好友碼'**
+  String get friendsMyCode;
+
+  /// No description provided for @friendsResetCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'重設好友碼'**
+  String get friendsResetCode;
+
+  /// No description provided for @friendsResetCodeConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'舊的好友碼會立即失效，已經是好友的人不受影響。'**
+  String get friendsResetCodeConfirm;
+
+  /// No description provided for @friendsEnterCode.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入朋友的好友碼'**
+  String get friendsEnterCode;
+
+  /// No description provided for @friendsAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加好友'**
+  String get friendsAdd;
+
+  /// No description provided for @friendsIncoming.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友邀請'**
+  String get friendsIncoming;
+
+  /// No description provided for @friendsOutgoing.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待對方接受'**
+  String get friendsOutgoing;
+
+  /// No description provided for @friendsWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出邀請'**
+  String get friendsWaiting;
+
+  /// No description provided for @friendsAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受'**
+  String get friendsAccept;
+
+  /// No description provided for @friendsDecline.
+  ///
+  /// In zh, this message translates to:
+  /// **'拒絕'**
+  String get friendsDecline;
+
+  /// No description provided for @friendsList.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的好友'**
+  String get friendsList;
+
+  /// No description provided for @friendsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有好友'**
+  String get friendsNone;
+
+  /// No description provided for @friendsRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除好友'**
+  String get friendsRemove;
+
+  /// No description provided for @friendsRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後你們將看不到彼此的課表。確定刪除「{name}」？'**
+  String friendsRemoveConfirm(String name);
+
+  /// No description provided for @friendsRequestSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出好友邀請給 {name}'**
+  String friendsRequestSent(String name);
+
+  /// No description provided for @friendsNowFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'你和 {name} 已成為好友'**
+  String friendsNowFriends(String name);
+
+  /// No description provided for @friendsTimetableEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位好友的課表還是空的'**
+  String get friendsTimetableEmpty;
+
+  /// No description provided for @err_friends_errCodeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到這個好友碼'**
+  String get err_friends_errCodeInvalid;
+
+  /// No description provided for @err_friends_errSelf.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是你自己的好友碼'**
+  String get err_friends_errSelf;
+
+  /// No description provided for @err_friends_errAlreadyFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'你們已經是好友了'**
+  String get err_friends_errAlreadyFriends;
+
+  /// No description provided for @err_friends_errTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友與邀請已達上限'**
+  String get err_friends_errTooMany;
+
+  /// No description provided for @err_friends_errNotFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'你們還不是好友，無法查看課表'**
+  String get err_friends_errNotFriends;
+
+  /// No description provided for @v_friends_validation_codeFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友碼為 8 碼英數字'**
+  String get v_friends_validation_codeFormat;
+
+  /// No description provided for @ttPersonalAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'自行新增課程'**
+  String get ttPersonalAdd;
+
+  /// No description provided for @ttPersonalEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯課程'**
+  String get ttPersonalEdit;
+
+  /// No description provided for @ttPersonalTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程名稱'**
+  String get ttPersonalTitle;
+
+  /// No description provided for @ttPersonalWeekday.
+  ///
+  /// In zh, this message translates to:
+  /// **'星期'**
+  String get ttPersonalWeekday;
+
+  /// No description provided for @ttPersonalFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'從'**
+  String get ttPersonalFrom;
+
+  /// No description provided for @ttPersonalTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'到'**
+  String get ttPersonalTo;
+
+  /// No description provided for @ttPersonalLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'教室（選填）'**
+  String get ttPersonalLocation;
+
+  /// No description provided for @ttPersonalTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'授課老師（選填）'**
+  String get ttPersonalTeacher;
+
+  /// No description provided for @ttPersonalDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除'**
+  String get ttPersonalDelete;
+
+  /// No description provided for @ttPersonalDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'從課表移除「{title}」？'**
+  String ttPersonalDeleteConfirm(String title);
+
+  /// No description provided for @v_timetable_validation_titleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入課程名稱'**
+  String get v_timetable_validation_titleRequired;
+
+  /// No description provided for @v_timetable_validation_titleTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程名稱最多 100 字'**
+  String get v_timetable_validation_titleTooLong;
+
+  /// No description provided for @v_timetable_validation_teacherTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師名稱最多 50 字'**
+  String get v_timetable_validation_teacherTooLong;
+
+  /// No description provided for @v_timetable_validation_periodRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次超出你的節次表'**
+  String get v_timetable_validation_periodRange;
+
+  /// No description provided for @v_timetable_validation_tooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'自行新增的課程最多 40 筆'**
+  String get v_timetable_validation_tooMany;
+
   /// No description provided for @timetableEmptyStaff.
   ///
   /// In zh, this message translates to:

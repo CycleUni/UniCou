@@ -22,27 +22,54 @@ import '../courses/courses_repository.dart';
 import '../courses/meetings_editor.dart' show meetingLabel;
 import '../periods/period_models.dart';
 import 'course_colors.dart';
+import 'friends.dart';
+import 'personal_timetable.dart';
 
 /// One meeting of one course.
 class TimetableEntry {
-  const TimetableEntry(this.course, this.meeting);
+  const TimetableEntry(this.course, this.meeting, {this.personal, this.readOnly = false});
+
+  /// A class the user added by hand, shown like a course meeting (its "course" is synthesized: the title, the
+  /// teacher as owner). A tap edits it instead of opening a course.
+  factory TimetableEntry.personal(PersonalEntry p) => TimetableEntry(
+    CourseSummary(id: 'personal:${p.id}', title: p.title, role: CourseRole.student, ownerName: p.teacher, meetings: [p.meeting]),
+    p.meeting,
+    personal: p,
+  );
+
   final CourseSummary course;
   final CourseMeeting meeting;
+  final PersonalEntry? personal;
+
+  /// A friend's entry: details only, never opens or edits anything.
+  final bool readOnly;
 
   String get key => '${course.id}-${meeting.id.isEmpty ? '${meeting.weekday}-${meeting.periodFrom}' : meeting.id}';
 }
 
-/// Every meeting of [courses], sorted by (weekday, first period, title).
-List<TimetableEntry> timetableEntries(List<CourseSummary> courses) =>
+/// Every meeting of [courses] and every [personal] entry, sorted by (weekday, first period, title).
+List<TimetableEntry> timetableEntries(List<CourseSummary> courses, [List<PersonalEntry> personal = const []]) =>
     [
       for (final c in courses)
         for (final m in c.meetings) TimetableEntry(c, m),
+      for (final p in personal) TimetableEntry.personal(p),
     ]..sort((a, b) {
       final d = a.meeting.weekday.compareTo(b.meeting.weekday);
       if (d != 0) return d;
       final s = a.meeting.periodFrom.compareTo(b.meeting.periodFrom);
       return s != 0 ? s : a.course.title.compareTo(b.course.title);
     });
+
+/// Tap on a timetable entry: a course opens; a hand-added class opens its editor.
+void openTimetableEntry(BuildContext context, TimetableEntry e) {
+  if (e.readOnly) return;
+  final p = e.personal;
+  if (p != null) {
+    showPersonalEntryEditor(context, existing: p);
+  } else {
+    context.go(Routes.course(e.course.id));
+  }
+}
 
 /// Columns of the week grid: Monday–Friday, plus the weekend when anything meets then.
 List<int> timetableDays(List<TimetableEntry> entries) {
@@ -67,6 +94,9 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
 
   /// Compact only: the day list instead of the week (the week is the default everywhere).
   bool _dayView = false;
+
+  /// Whose week is shown: null = mine, else a friend's user id (read-only).
+  String? _friend;
   Timer? _minute;
 
   @override
@@ -88,6 +118,8 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final courses = ref.watch(coursesProvider);
+    // Hand-added classes; their failure never hides the courses.
+    final personal = ref.watch(personalTimetableProvider).value ?? const <PersonalEntry>[];
     final now = taipeiTime(ref.watch(clockProvider)().millisecondsSinceEpoch);
     final me = ref.watch(authStateProvider);
     final staffish = (me is SignedIn && me.canCreateCourses) || (courses.value?.any((c) => c.role.isStaff) ?? false);
@@ -106,33 +138,121 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             ),
         ],
       ),
-      body: RefreshIndicator(
-        onRefresh: () async {
-          try {
-            final done = ref.refresh(coursesProvider.future);
-            await done;
-          } on Object {
-            // The error view shows it.
-          }
-        },
-        child: AsyncView<List<CourseSummary>>(
-          value: courses,
-          loading: const SkeletonList(),
-          onRetry: () => ref.invalidate(coursesProvider),
-          describeError: ErrorCodeMapper.describe,
-          isEmpty: (list) => list.every((c) => c.meetings.isEmpty),
-          empty: EmptyView(
-            key: const ValueKey('timetable-empty'),
-            icon: Icons.calendar_view_week_outlined,
-            message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
+      floatingActionButton: _friend != null
+          ? null
+          : compact
+          // Phone: a round button, so the afternoon blocks under it stay visible.
+          ? FloatingActionButton(
+              key: const ValueKey('timetable-add-personal'),
+              heroTag: null,
+              tooltip: l10n.ttPersonalAdd,
+              onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
+              child: const Icon(Icons.add),
+            )
+          : FloatingActionButton.extended(
+              key: const ValueKey('timetable-add-personal'),
+              // The course list's FAB lives in another branch of the same shell.
+              heroTag: null,
+              onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
+              icon: const Icon(Icons.add),
+              label: Text(l10n.ttPersonalAdd),
+            ),
+      body: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
+          if (_friend != null) FriendViewingBanner(userId: _friend!, onBack: () => setState(() => _friend = null)),
+          Expanded(
+            child: _friend != null
+                ? _FriendWeek(
+                    key: ValueKey('friend-week-$_friend'),
+                    userId: _friend!,
+                    now: now,
+                    compact: compact,
+                    dayView: compact && _dayView,
+                    day: _day,
+                    onDay: (d) => setState(() => _day = d),
+                  )
+                : RefreshIndicator(
+                    onRefresh: () async {
+                      try {
+                        ref.invalidate(personalTimetableProvider);
+                        final done = ref.refresh(coursesProvider.future);
+                        await done;
+                      } on Object {
+                        // The error view shows it.
+                      }
+                    },
+                    child: AsyncView<List<CourseSummary>>(
+                      value: courses,
+                      loading: const SkeletonList(),
+                      onRetry: () => ref.invalidate(coursesProvider),
+                      describeError: ErrorCodeMapper.describe,
+                      isEmpty: (list) => personal.isEmpty && list.every((c) => c.meetings.isEmpty),
+                      empty: EmptyView(
+                        key: const ValueKey('timetable-empty'),
+                        icon: Icons.calendar_view_week_outlined,
+                        message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
+                      ),
+                      data: (list) {
+                        final entries = timetableEntries(list, personal);
+                        if (!compact || !_dayView) return _WeekGrid(entries: entries, periods: periods, now: now, compact: compact);
+                        final day = _day ?? backendWeekday(now);
+                        return _DayList(entries: entries, day: day, now: now, onDay: (d) => setState(() => _day = d));
+                      },
+                    ),
+                  ),
           ),
-          data: (list) {
-            final entries = timetableEntries(list);
-            if (!compact || !_dayView) return _WeekGrid(entries: entries, periods: periods, now: now, compact: compact);
-            final day = _day ?? backendWeekday(now);
-            return _DayList(entries: entries, day: day, now: now, onDay: (d) => setState(() => _day = d));
-          },
+        ],
+      ),
+    );
+  }
+}
+
+/// A friend's week (`GET /me/friends/{uid}/timetable`): their visible courses and own classes, read-only, laid
+/// out against their own period table.
+class _FriendWeek extends ConsumerWidget {
+  const _FriendWeek({
+    super.key,
+    required this.userId,
+    required this.now,
+    required this.compact,
+    required this.dayView,
+    required this.day,
+    required this.onDay,
+  });
+  final String userId;
+  final DateTime now;
+  final bool compact;
+  final bool dayView;
+  final int? day;
+  final ValueChanged<int> onDay;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final tt = ref.watch(friendTimetableProvider(userId));
+    return RefreshIndicator(
+      onRefresh: () => ref.refresh(friendTimetableProvider(userId).future),
+      child: AsyncView<FriendTimetable>(
+        value: tt,
+        loading: const SkeletonList(),
+        onRetry: () => ref.invalidate(friendTimetableProvider(userId)),
+        describeError: ErrorCodeMapper.describe,
+        isEmpty: (t) => t.courses.every((c) => c.meetings.isEmpty) && t.entries.isEmpty,
+        empty: EmptyView(
+          key: const ValueKey('friend-timetable-empty'),
+          icon: Icons.calendar_view_week_outlined,
+          message: l10n.friendsTimetableEmpty,
         ),
+        data: (t) {
+          final entries = [
+            for (final e in timetableEntries(t.courses, t.entries))
+              TimetableEntry(e.course, e.meeting, personal: e.personal, readOnly: true),
+          ];
+          if (!dayView) return _WeekGrid(entries: entries, periods: t.periods, now: now, compact: compact);
+          return _DayList(entries: entries, day: day ?? backendWeekday(now), now: now, onDay: onDay);
+        },
       ),
     );
   }
@@ -279,7 +399,7 @@ class _DayList extends StatelessWidget {
                         ].join(' · '),
                       ),
                       trailing: current ? Text(AppLocalizations.of(context).homeInProgress) : const Icon(Icons.chevron_right),
-                      onTap: () => context.go(Routes.course(e.course.id)),
+                      onTap: () => openTimetableEntry(context, e),
                     ),
                   ),
                 ),
@@ -602,14 +722,15 @@ class _Block extends StatelessWidget {
                   ),
                 ),
               const SizedBox(height: 16),
-              FilledButton(
-                key: const ValueKey('timetable-open-course'),
-                onPressed: () {
-                  Navigator.of(sheet).pop();
-                  context.go(Routes.course(entry.course.id));
-                },
-                child: Text(l10n.timetableOpenCourse),
-              ),
+              if (!entry.readOnly)
+                FilledButton(
+                  key: const ValueKey('timetable-open-course'),
+                  onPressed: () {
+                    Navigator.of(sheet).pop();
+                    context.go(Routes.course(entry.course.id));
+                  },
+                  child: Text(l10n.timetableOpenCourse),
+                ),
             ],
           ),
         ),
@@ -636,7 +757,11 @@ class _Block extends StatelessWidget {
       ),
       clipBehavior: Clip.antiAlias,
       child: InkWell(
-        onTap: compact ? () => _details(context) : () => context.go(Routes.course(entry.course.id)),
+        onTap: compact && entry.personal == null
+            ? () => _details(context)
+            : entry.readOnly
+            ? null
+            : () => openTimetableEntry(context, entry),
         child: Container(
           decoration: BoxDecoration(
             border: Border(

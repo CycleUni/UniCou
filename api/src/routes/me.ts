@@ -7,10 +7,12 @@ import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
+import { putPersonalTimetableBody } from '../schemas/timetable';
 import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { findUserById, loadMe } from '../services/accounts/users';
 import { homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
+import { listPersonalEntries, putPersonalEntries } from '../services/timetable/personal';
 import { requestMeta } from './helpers';
 
 export const meRoutes = new Hono<AppEnv>()
@@ -36,6 +38,17 @@ export const meRoutes = new Hono<AppEnv>()
   .delete('/periods', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await setUserPeriods(c.env, getAuth(c).userId, null));
+  })
+
+  // Personal timetable (SDD §22.10): classes added by hand, next to the joined courses' meetings.
+  .get('/timetable', requireAuth(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listPersonalEntries(c.env, getAuth(c).userId));
+  })
+
+  .put('/timetable', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', putPersonalTimetableBody), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await putPersonalEntries(c.env, getAuth(c).userId, c.req.valid('json').entries));
   })
 
   // Settings: a student account switches itself to a teacher account (no approval).

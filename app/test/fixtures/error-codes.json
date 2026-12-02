@@ -230,6 +230,26 @@
       "status": 409
     },
     {
+      "code": "friends.errAlreadyFriends",
+      "status": 409
+    },
+    {
+      "code": "friends.errCodeInvalid",
+      "status": 404
+    },
+    {
+      "code": "friends.errNotFriends",
+      "status": 403
+    },
+    {
+      "code": "friends.errSelf",
+      "status": 409
+    },
+    {
+      "code": "friends.errTooMany",
+      "status": 409
+    },
+    {
       "code": "group.errNameTaken",
       "status": 409
     },

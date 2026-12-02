@@ -3553,6 +3553,145 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timetableTitle => 'Timetable';
 
   @override
+  String friendsViewing(String name) {
+    return 'Viewing $name\'s timetable';
+  }
+
+  @override
+  String get friendsBackToMine => 'Back to mine';
+
+  @override
+  String get friendsTitle => 'Friends';
+
+  @override
+  String get friendsMe => 'Me';
+
+  @override
+  String get friendsIntro => 'Give your friend code to a friend, or enter theirs. Friends can see each other\'s timetable.';
+
+  @override
+  String get friendsMyCode => 'My friend code';
+
+  @override
+  String get friendsResetCode => 'Reset friend code';
+
+  @override
+  String get friendsResetCodeConfirm => 'Your old code stops working at once; existing friends stay.';
+
+  @override
+  String get friendsEnterCode => 'Enter a friend\'s code';
+
+  @override
+  String get friendsAdd => 'Add';
+
+  @override
+  String get friendsIncoming => 'Friend requests';
+
+  @override
+  String get friendsOutgoing => 'Waiting for them';
+
+  @override
+  String get friendsWaiting => 'Request sent';
+
+  @override
+  String get friendsAccept => 'Accept';
+
+  @override
+  String get friendsDecline => 'Decline';
+
+  @override
+  String get friendsList => 'My friends';
+
+  @override
+  String get friendsNone => 'No friends yet';
+
+  @override
+  String get friendsRemove => 'Remove friend';
+
+  @override
+  String friendsRemoveConfirm(String name) {
+    return 'You will no longer see each other\'s timetable. Remove “$name”?';
+  }
+
+  @override
+  String friendsRequestSent(String name) {
+    return 'Friend request sent to $name';
+  }
+
+  @override
+  String friendsNowFriends(String name) {
+    return 'You and $name are now friends';
+  }
+
+  @override
+  String get friendsTimetableEmpty => 'This friend\'s timetable is empty';
+
+  @override
+  String get err_friends_errCodeInvalid => 'No one has this friend code';
+
+  @override
+  String get err_friends_errSelf => 'That is your own code';
+
+  @override
+  String get err_friends_errAlreadyFriends => 'You are already friends';
+
+  @override
+  String get err_friends_errTooMany => 'Too many friends and requests';
+
+  @override
+  String get err_friends_errNotFriends => 'You are not friends, so the timetable is private';
+
+  @override
+  String get v_friends_validation_codeFormat => 'Friend codes are 8 letters or digits';
+
+  @override
+  String get ttPersonalAdd => 'Add a class';
+
+  @override
+  String get ttPersonalEdit => 'Edit class';
+
+  @override
+  String get ttPersonalTitle => 'Class name';
+
+  @override
+  String get ttPersonalWeekday => 'Day';
+
+  @override
+  String get ttPersonalFrom => 'From';
+
+  @override
+  String get ttPersonalTo => 'To';
+
+  @override
+  String get ttPersonalLocation => 'Room (optional)';
+
+  @override
+  String get ttPersonalTeacher => 'Teacher (optional)';
+
+  @override
+  String get ttPersonalDelete => 'Delete';
+
+  @override
+  String ttPersonalDeleteConfirm(String title) {
+    return 'Remove “$title” from your timetable?';
+  }
+
+  @override
+  String get v_timetable_validation_titleRequired => 'Enter a class name';
+
+  @override
+  String get v_timetable_validation_titleTooLong => 'Class names are at most 100 characters';
+
+  @override
+  String get v_timetable_validation_teacherTooLong => 'Teacher names are at most 50 characters';
+
+  @override
+  String get v_timetable_validation_periodRange => 'Outside your period table';
+
+  @override
+  String get v_timetable_validation_tooMany => 'At most 40 hand-added classes';
+
+  @override
   String get timetableEmptyStaff => 'No meeting times yet. Add them in a course\'s Settings and they will show up here.';
 
   @override

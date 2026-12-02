@@ -2488,3 +2488,11 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 課程 JSON（`GET /courses` 每列、`GET /courses/{cid}`、`POST`／`PATCH /courses` 與封存端點的回應）新增唯讀欄位 `owner_name`（string | null）：課程擁有者（`courses.owner_id`）的 `users.display_name`；擁有者不存在或已刪除時為 `null`。所有成員角色（owner／ta／student）都看得到，沿用既有授權（只有能讀到該課程的人才讀得到），不新增端點，不回傳 email 等其他個資。display_name 在成員之間本來就可見（點名名單、live roster）。
 - 查詢：以 `LEFT JOIN users u ON u.id = c.owner_id AND u.deleted_at IS NULL` 在原查詢內取得（列表仍是單一查詢，無 N+1；`users.id` 為主鍵，不需新索引）。
 - 快取：快取鍵改為 `list5:<a|n>:<school rev>`、`detail4:<school rev>`；擁有者修改 `display_name`（`PATCH /me`）時，best effort 遞增其擁有課程的 `course:{cid}` 與成員 `user-courses:{uid}` 版本，使名稱立即更新（失敗則最久等 TTL 300 秒）。
+
+### 22.13 自訂課表與好友課表
+
+- **自訂課表**（migration 0005，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。`GET /me/timetable`、`PUT /me/timetable {entries}`（整份取代，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表），只有本人可讀寫。
+- **好友**（migration 0006，`users.friend_code`、`friendships`）：每人一組 8 碼好友碼（首次使用時產生，可重設，重設後舊碼失效）。輸入對方的碼即送出邀請；對方已邀請自己時直接成為好友。不提供以姓名或 Email 搜尋，只有對方主動分享的碼能找到人。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
+  - `GET /me/friends`（自己的碼、好友、收到與送出的邀請）、`POST /me/friends/code/reset`、`POST /me/friends/requests {code}`（每人 10/min）、`POST /me/friends/{uid}/accept`、`DELETE /me/friends/{uid}`（刪除好友、拒絕或取消邀請）。
+  - `GET /me/friends/{uid}/timetable`：只限已接受的好友。內容為對方可見的使用中課程（課名、老師、上課時間與教室）與自訂課表，不含加課碼或任何其他資料；非好友回 403 `friends.errNotFriends`。
+- App：課表頁上方的頭像列（我、好友、＋），點好友切換成對方的唯讀週課表；＋ 開啟好友面板（我的好友碼、輸入好友碼、邀請、好友清單）。

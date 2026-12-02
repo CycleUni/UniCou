@@ -44,6 +44,11 @@ export const ERROR_CODES = {
   'auth.errNoPassword': 409,
 
   'courses.errJoinCodeInvalid': 404,
+  'friends.errCodeInvalid': 404,
+  'friends.errSelf': 409,
+  'friends.errAlreadyFriends': 409,
+  'friends.errTooMany': 409,
+  'friends.errNotFriends': 403,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
   'public.errCodeInvalid': 404,
   'public.errNotAllowed': 409,

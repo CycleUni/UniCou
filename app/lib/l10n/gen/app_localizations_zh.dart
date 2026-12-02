@@ -3544,6 +3544,145 @@ class AppLocalizationsZh extends AppLocalizations {
   String get timetableTitle => '課表';
 
   @override
+  String friendsViewing(String name) {
+    return '正在看 $name 的課表';
+  }
+
+  @override
+  String get friendsBackToMine => '回到我的';
+
+  @override
+  String get friendsTitle => '好友';
+
+  @override
+  String get friendsMe => '我';
+
+  @override
+  String get friendsIntro => '把好友碼給朋友，或輸入朋友的好友碼。成為好友後，可以互相看到彼此的課表。';
+
+  @override
+  String get friendsMyCode => '我的好友碼';
+
+  @override
+  String get friendsResetCode => '重設好友碼';
+
+  @override
+  String get friendsResetCodeConfirm => '舊的好友碼會立即失效，已經是好友的人不受影響。';
+
+  @override
+  String get friendsEnterCode => '輸入朋友的好友碼';
+
+  @override
+  String get friendsAdd => '加好友';
+
+  @override
+  String get friendsIncoming => '好友邀請';
+
+  @override
+  String get friendsOutgoing => '等待對方接受';
+
+  @override
+  String get friendsWaiting => '已送出邀請';
+
+  @override
+  String get friendsAccept => '接受';
+
+  @override
+  String get friendsDecline => '拒絕';
+
+  @override
+  String get friendsList => '我的好友';
+
+  @override
+  String get friendsNone => '還沒有好友';
+
+  @override
+  String get friendsRemove => '刪除好友';
+
+  @override
+  String friendsRemoveConfirm(String name) {
+    return '刪除後你們將看不到彼此的課表。確定刪除「$name」？';
+  }
+
+  @override
+  String friendsRequestSent(String name) {
+    return '已送出好友邀請給 $name';
+  }
+
+  @override
+  String friendsNowFriends(String name) {
+    return '你和 $name 已成為好友';
+  }
+
+  @override
+  String get friendsTimetableEmpty => '這位好友的課表還是空的';
+
+  @override
+  String get err_friends_errCodeInvalid => '找不到這個好友碼';
+
+  @override
+  String get err_friends_errSelf => '這是你自己的好友碼';
+
+  @override
+  String get err_friends_errAlreadyFriends => '你們已經是好友了';
+
+  @override
+  String get err_friends_errTooMany => '好友與邀請已達上限';
+
+  @override
+  String get err_friends_errNotFriends => '你們還不是好友，無法查看課表';
+
+  @override
+  String get v_friends_validation_codeFormat => '好友碼為 8 碼英數字';
+
+  @override
+  String get ttPersonalAdd => '自行新增課程';
+
+  @override
+  String get ttPersonalEdit => '編輯課程';
+
+  @override
+  String get ttPersonalTitle => '課程名稱';
+
+  @override
+  String get ttPersonalWeekday => '星期';
+
+  @override
+  String get ttPersonalFrom => '從';
+
+  @override
+  String get ttPersonalTo => '到';
+
+  @override
+  String get ttPersonalLocation => '教室（選填）';
+
+  @override
+  String get ttPersonalTeacher => '授課老師（選填）';
+
+  @override
+  String get ttPersonalDelete => '刪除';
+
+  @override
+  String ttPersonalDeleteConfirm(String title) {
+    return '從課表移除「$title」？';
+  }
+
+  @override
+  String get v_timetable_validation_titleRequired => '請輸入課程名稱';
+
+  @override
+  String get v_timetable_validation_titleTooLong => '課程名稱最多 100 字';
+
+  @override
+  String get v_timetable_validation_teacherTooLong => '老師名稱最多 50 字';
+
+  @override
+  String get v_timetable_validation_periodRange => '節次超出你的節次表';
+
+  @override
+  String get v_timetable_validation_tooMany => '自行新增的課程最多 40 筆';
+
+  @override
   String get timetableEmptyStaff => '還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。';
 
   @override

@@ -45,11 +45,16 @@ export const users = sqliteTable(
     googleId: text('google_id'),
     /** Default of attendance "show on students' Home" (migration 0004): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
+    /** Personal friend code (migration 0006), made on first use; NULL = none yet. */
+    friendCode: text('friend_code'),
     ...timestamps,
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
     index('ix_users_school').on(t.schoolId),
+    uniqueIndex('ux_users_friend_code')
+      .on(t.friendCode)
+      .where(sql`${t.friendCode} IS NOT NULL`),
     uniqueIndex('ux_users_google_id')
       .on(t.googleId)
       .where(sql`${t.googleId} IS NOT NULL`),
@@ -214,6 +219,46 @@ export const courseMeetings = sqliteTable(
     createdAt: integer('created_at').notNull(),
   },
   (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.periodFrom)],
+);
+
+/** Personal timetable entries (migration 0005): a user's own classes, as period ranges of their effective table. */
+export const personalTimetableEntries = sqliteTable(
+  'personal_timetable_entries',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    weekday: integer('weekday').notNull(),
+    periodFrom: integer('period_from').notNull(),
+    periodTo: integer('period_to').notNull(),
+    location: text('location'),
+    teacher: text('teacher'),
+    sort: integer('sort').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_pte_user').on(t.userId, t.weekday, t.periodFrom)],
+);
+
+/** Friend pairs (migration 0006): one row per pair, lower user id first. */
+export const friendships = sqliteTable(
+  'friendships',
+  {
+    userLo: text('user_lo')
+      .notNull()
+      .references(() => users.id),
+    userHi: text('user_hi')
+      .notNull()
+      .references(() => users.id),
+    requestedBy: text('requested_by')
+      .notNull()
+      .references(() => users.id),
+    status: text('status', { enum: ['pending', 'accepted'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+    acceptedAt: integer('accepted_at'),
+  },
+  (t) => [primaryKey({ columns: [t.userLo, t.userHi] }), index('ix_friendships_hi').on(t.userHi)],
 );
 
 /** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */

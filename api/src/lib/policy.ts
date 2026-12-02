@@ -87,6 +87,11 @@ export const POLICY = {
   ROSTER_MAX: 500,
   /** Weekly meeting times per course (timetable, SDD §22.10; 建議). */
   COURSE_MEETINGS_MAX: 14,
+  /** Hand-added classes in one user's timetable (SDD §22.10). */
+  PERSONAL_ENTRIES_MAX: 40,
+  /** Friends plus pending requests of one user (SDD §22.13). */
+  FRIENDS_MAX: 200,
+  FRIEND_CODE_LENGTH: 8,
   /** Class-period tables (school / course / personal, SDD §22.10): periods per table, label length in characters. */
   PERIODS_MAX: 20,
   PERIOD_LABEL_MAX: 8,
@@ -226,6 +231,7 @@ export const PUBLIC_POLICY = {
   OPTIONS_MAX: POLICY.OPTIONS_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
+  PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,
   PERIODS_MAX: POLICY.PERIODS_MAX,
   PERIOD_LABEL_MAX: POLICY.PERIOD_LABEL_MAX,
   JOIN_CODE_LENGTH: POLICY.JOIN_CODE_LENGTH,

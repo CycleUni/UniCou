@@ -105,6 +105,7 @@
     "exports.validation.activityRequired",
     "folders.validation.nameRequired",
     "folders.validation.nameTooLong",
+    "friends.validation.codeFormat",
     "group.validation.countRange",
     "group.validation.countTooLarge",
     "group.validation.nameRequired",
@@ -182,6 +183,11 @@
     "schools.validation.nameRequired",
     "schools.validation.nameTooLong",
     "schools.validation.unknown",
+    "timetable.validation.periodRange",
+    "timetable.validation.teacherTooLong",
+    "timetable.validation.titleRequired",
+    "timetable.validation.titleTooLong",
+    "timetable.validation.tooMany",
     "upload.validation.contentType",
     "upload.validation.lengthMismatch"
   ]
