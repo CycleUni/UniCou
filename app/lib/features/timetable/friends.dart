@@ -162,19 +162,20 @@ class FriendsBar extends ConsumerWidget {
       borderRadius: BorderRadius.circular(12),
       onTap: () => onSelect(id),
       child: SizedBox(
-        width: 64,
+        width: 56,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 20, selected: selected == id),
-            const SizedBox(height: 4),
+            PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 16, selected: selected == id),
+            const SizedBox(height: 2),
             Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
           ],
         ),
       ),
     );
+    // Compact: the week below is what the page is for.
     return SizedBox(
-      height: 84,
+      height: 66,
       child: ListView(
         key: const ValueKey('friends-bar'),
         scrollDirection: Axis.horizontal,
@@ -183,7 +184,7 @@ class FriendsBar extends ConsumerWidget {
           person(null, me is SignedIn ? me.displayName : '', l10n.friendsMe),
           for (final f in friends) person(f.userId, f.displayName, f.displayName),
           SizedBox(
-            width: 64,
+            width: 56,
             child: Column(
               mainAxisSize: MainAxisSize.min,
               children: [
@@ -193,13 +194,14 @@ class FriendsBar extends ConsumerWidget {
                   child: IconButton.filledTonal(
                     key: const ValueKey('friends-open'),
                     tooltip: l10n.friendsTitle,
-                    iconSize: 22,
-                    constraints: const BoxConstraints.tightFor(width: 48, height: 48),
+                    iconSize: 18,
+                    constraints: const BoxConstraints.tightFor(width: 38, height: 38),
+                    style: IconButton.styleFrom(minimumSize: const Size(38, 38), tapTargetSize: MaterialTapTargetSize.shrinkWrap),
                     icon: const Icon(Icons.person_add_alt_1_outlined),
                     onPressed: () => showFriendsSheet(context),
                   ),
                 ),
-                const SizedBox(height: 4),
+                const SizedBox(height: 2),
                 Text(l10n.friendsTitle, style: Theme.of(context).textTheme.labelSmall),
               ],
             ),
