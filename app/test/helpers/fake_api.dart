@@ -99,6 +99,7 @@ class FakeApi {
         child: Text(signUp ? 'google-sign-up' : 'google-sign-in'),
       ),
     ),
+    googleCredentialProvider.overrideWithValue((clientId) async => 'google-id-token'),
     // Tests run with an en_US device locale; pin the UI to zh_TW unless a test switches it.
     initialLanguageProvider.overrideWithValue(language),
     languageStoreProvider.overrideWithValue(languageStore),

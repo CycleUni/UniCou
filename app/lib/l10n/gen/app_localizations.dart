@@ -1079,20 +1079,20 @@ abstract class AppLocalizations {
   /// No description provided for @signInMethodsIntro.
   ///
   /// In zh, this message translates to:
-  /// **'同一個人只需要一個帳號。連結 Google、Apple 或校園 SSO 後，用其中任何一種都能登入；若該登入方式已屬於你的另一個帳號，可以把那個帳號合併進來。'**
+  /// **'同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，用其中任何一種都能登入；若該登入方式已屬於你的另一個帳號，可以把那個帳號合併進來。'**
   String get signInMethodsIntro;
 
   /// No description provided for @signInNotLinked.
   ///
   /// In zh, this message translates to:
-  /// **'尚未連結'**
+  /// **'尚未綁定'**
   String get signInNotLinked;
 
-  /// No description provided for @signInUnlink.
+  /// No description provided for @signInGoogleUnavailable.
   ///
   /// In zh, this message translates to:
-  /// **'解除連結'**
-  String get signInUnlink;
+  /// **'此版本未啟用 Google 登入'**
+  String get signInGoogleUnavailable;
 
   /// No description provided for @signInUnlinkConfirm.
   ///

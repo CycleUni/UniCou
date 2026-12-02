@@ -21,6 +21,15 @@ typedef GoogleButtonBuilder = Widget Function(
 /// Tests override this with a fake.
 final googleButtonBuilderProvider = Provider<GoogleButtonBuilder>((ref) => platformGoogleButton);
 
+/// Opens Google's account chooser and returns an ID token (null when the user closes it). Native only: on the web
+/// sign-in starts from the Google button ([googleCredentialInline] is false there). Tests override this.
+typedef GoogleCredentialGetter = Future<String?> Function(String clientId);
+
+final googleCredentialProvider = Provider<GoogleCredentialGetter>((ref) => platformGoogleCredential);
+
+/// Whether a plain button of ours can start Google sign-in (iOS / Android), rather than Google's own web button.
+const googleCredentialInline = !kIsWeb;
+
 /// Whether this build can offer Google sign-in: a client id from /config, and on iOS the iOS client id too.
 bool googleSignInAvailable(String clientId) {
   if (clientId.isEmpty) return false;

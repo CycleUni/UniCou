@@ -41,6 +41,10 @@ JSObject? _gsi() {
 ValueChanged<String>? _onCredential;
 String? _initializedFor;
 
+/// The web has no programmatic Google sign-in: Google Identity Services only starts from its own button.
+Future<String?> platformGoogleCredential(String clientId) =>
+    Future.error(UnsupportedError('Google sign-in on the web starts from the Google button'));
+
 Widget platformGoogleButton(
   String clientId, {
   required bool signUp,

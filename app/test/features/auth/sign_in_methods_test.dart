@@ -83,4 +83,45 @@ void main() {
     expect(deleted, isTrue);
     expect(currentPath(c), '/login');
   });
+
+  testWidgets('Google not linked and not enabled in this build: a disabled 綁定 and a note why', (tester) async {
+    final api = await signedInApi({
+      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+    });
+    await bootApp(tester, api, location: '/me/security');
+    final bind = find.byKey(const ValueKey('bind-google'));
+    expect(tester.widget<UButton>(bind).onPressed, isNull);
+    expect(find.text('此版本未啟用 Google 登入'), findsOneWidget);
+  });
+
+  testWidgets('Google enabled: 綁定 in the row posts the credential; once linked the row offers 解除綁定', (tester) async {
+    String? credential;
+    var linked = false;
+    final api = await signedInApi({
+      'GET /me/identities': (o) async => json({
+        'identities': [
+          if (linked) {'provider': 'google', 'email': 'me@gmail.com'},
+        ],
+        'has_password': true,
+      }),
+      'POST /me/identities/google': (o) async {
+        credential = bodyOf(o)['credential'] as String?;
+        linked = true;
+        return const FakeResponse(204);
+      },
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/me/security',
+      config: const AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', googleClientId: 'cid.apps.googleusercontent.com'),
+    );
+    expect(find.text('尚未綁定'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('bind-google')));
+    await tester.pumpAndSettle();
+    expect(credential, 'google-id-token');
+    expect(find.text('me@gmail.com'), findsOneWidget);
+    expect(find.byKey(const ValueKey('unbind-google')), findsOneWidget);
+    expect(find.byKey(const ValueKey('bind-google')), findsNothing);
+  });
 }

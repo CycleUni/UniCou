@@ -490,17 +490,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_auth_validation_passwordTooSimilar => 'The password is too similar to your email or name';
 
   @override
-  String get signInBind => 'Bind';
+  String get signInBind => 'Link';
 
   @override
-  String get signInUnbind => 'Unbind';
+  String get signInUnbind => 'Unlink';
 
   @override
-  String get signInBindSso => 'Bind school account';
+  String get signInBindSso => 'Link school account';
 
   @override
   String get signInBindSsoHint =>
-      'Enter the school account\'s email and password. An account binds one school account; if it is another account of yours, you can merge it in.';
+      'Enter the school account\'s email and password. An account links one school account; if it is another account of yours, you can merge it in.';
 
   @override
   String get signInSsoUnbindConfirm =>
@@ -517,7 +517,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get signInNotLinked => 'Not linked';
 
   @override
-  String get signInUnlink => 'Unlink';
+  String get signInGoogleUnavailable => 'Google sign-in is not enabled in this build';
 
   @override
   String get signInUnlinkConfirm => 'You will no longer sign in this way. An account keeps at least one sign-in method.';

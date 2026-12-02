@@ -23,6 +23,21 @@ Future<void> _init(String webClientId) => _initialized ??= GoogleSignIn.instance
   serverClientId: webClientId,
 );
 
+/// Opens Google's account chooser and returns the ID token, or null when the user closes it.
+Future<String?> platformGoogleCredential(String clientId) async {
+  await _init(clientId);
+  try {
+    final account = await GoogleSignIn.instance.authenticate();
+    final token = account.authentication.idToken;
+    if (token == null || token.isEmpty) throw StateError('Google returned no ID token');
+    return token;
+  } on GoogleSignInException catch (e) {
+    // Closing the account chooser is not an error.
+    if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return null;
+    rethrow;
+  }
+}
+
 class _NativeGoogleButton extends StatefulWidget {
   const _NativeGoogleButton({required this.clientId, required this.signUp, required this.onCredential, required this.onError});
   final String clientId;
@@ -40,14 +55,8 @@ class _NativeGoogleButtonState extends State<_NativeGoogleButton> {
   Future<void> _signIn() async {
     setState(() => _busy = true);
     try {
-      await _init(widget.clientId);
-      final account = await GoogleSignIn.instance.authenticate();
-      final token = account.authentication.idToken;
-      if (token == null || token.isEmpty) throw StateError('Google returned no ID token');
-      widget.onCredential(token);
-    } on GoogleSignInException catch (e) {
-      // Closing the account chooser is not an error.
-      if (e.code != GoogleSignInExceptionCode.canceled && e.code != GoogleSignInExceptionCode.interrupted) widget.onError(e);
+      final token = await platformGoogleCredential(widget.clientId);
+      if (token != null) widget.onCredential(token);
     } on Object catch (e) {
       widget.onError(e);
     } finally {

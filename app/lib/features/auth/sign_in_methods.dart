@@ -149,9 +149,18 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
     if (done && mounted) await ref.read(sessionProvider).logout();
   }
 
+  Future<void> _linkGoogle() async {
+    final clientId = ref.read(appConfigProvider).googleClientId;
+    final getCredential = ref.read(googleCredentialProvider);
+    await _run(() async {
+      final token = await getCredential(clientId);
+      if (token != null) await _repo.linkGoogle(token);
+    });
+  }
+
   Future<void> _unlink(String provider) async {
     final l10n = AppLocalizations.of(context);
-    if (!await confirm(context, title: l10n.signInUnlink, message: l10n.signInUnlinkConfirm, destructive: true)) return;
+    if (!await confirm(context, title: l10n.signInUnbind, message: l10n.signInUnlinkConfirm, destructive: true)) return;
     await _run(() => _repo.unlink(provider));
   }
 
@@ -164,6 +173,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
     final email = me is SignedIn ? me.email : '';
     final googleId = ref.watch(appConfigProvider).googleClientId;
     final google = methods?.providers.contains('google') ?? false;
+    final googleReady = googleSignInAvailable(googleId);
     Widget row({required Key key, required IconData icon, required String title, required String subtitle, Widget? trailing}) =>
         URow(key: key, leading: Icon(icon), title: Text(title), subtitle: Text(subtitle), trailing: trailing);
     return Column(
@@ -182,10 +192,27 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
           key: const ValueKey('method-google'),
           icon: AppIcons.google,
           title: 'Google',
-          subtitle: google ? (methods?.emails['google'] ?? '') : l10n.signInNotLinked,
-          trailing: google ? UButton.quiet(onPressed: _busy ? null : () => _unlink('google'), label: Text(l10n.signInUnlink)) : null,
+          subtitle: google
+              ? (methods?.emails['google'] ?? '')
+              : googleReady
+              ? l10n.signInNotLinked
+              : l10n.signInGoogleUnavailable,
+          trailing: google
+              ? UButton.quiet(
+                  key: const ValueKey('unbind-google'),
+                  onPressed: _busy ? null : () => _unlink('google'),
+                  label: Text(l10n.signInUnbind),
+                )
+              // On the web Google's own button (below) starts sign-in; elsewhere ours does.
+              : googleReady && !googleCredentialInline
+              ? null
+              : UButton.quiet(
+                  key: const ValueKey('bind-google'),
+                  onPressed: googleReady && !_busy ? _linkGoogle : null,
+                  label: Text(l10n.signInBind),
+                ),
         ),
-        if (!google && googleSignInAvailable(googleId))
+        if (!google && googleReady && !googleCredentialInline)
           Padding(
             padding: const EdgeInsets.symmetric(horizontal: 16),
             child: GoogleSignInSection(
