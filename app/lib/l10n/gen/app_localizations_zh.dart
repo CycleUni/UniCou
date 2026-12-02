@@ -459,6 +459,21 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginAction => '登入';
 
   @override
+  String get signInBind => '綁定';
+
+  @override
+  String get signInUnbind => '解除綁定';
+
+  @override
+  String get signInBindSso => '綁定校園帳號';
+
+  @override
+  String get signInBindSsoHint => '輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。';
+
+  @override
+  String get signInSsoUnbindConfirm => '解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。';
+
+  @override
   String get signInMethodsTitle => '登入方式';
 
   @override
@@ -475,12 +490,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get signInSso => '校園 SSO';
-
-  @override
-  String get signInMergeSso => '合併另一個校園帳號';
-
-  @override
-  String get signInMergeSsoHint => '輸入另一個帳號的 Email 與密碼，證明那是你的帳號。';
 
   @override
   String get signInContinue => '繼續';

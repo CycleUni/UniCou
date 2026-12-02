@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
+import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
@@ -134,6 +135,18 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
     await _run(() => _repo.linkSso(result.$1, result.$2));
   }
 
+  /// Unbinding the school account removes the password and ends every session, this one included.
+  Future<void> _unbindSso() async {
+    final l10n = AppLocalizations.of(context);
+    if (!await confirm(context, title: l10n.signInUnbind, message: l10n.signInSsoUnbindConfirm, destructive: true)) return;
+    var done = false;
+    await _run(() async {
+      await _repo.unlink('sso');
+      done = true;
+    });
+    if (done && mounted) await ref.read(sessionProvider).logout();
+  }
+
   Future<void> _unlink(String provider) async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.signInUnlink, message: l10n.signInUnlinkConfirm, destructive: true)) return;
@@ -185,7 +198,10 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
           icon: Icons.account_balance_outlined,
           title: l10n.signInSso,
           subtitle: methods?.hasPassword ?? false ? email : l10n.signInNotLinked,
-          trailing: TextButton(key: const ValueKey('merge-sso'), onPressed: _busy ? null : _linkSso, child: Text(l10n.signInMergeSso)),
+          // One school account per account: bind when there is none, unbind the one there is.
+          trailing: methods?.hasPassword ?? false
+              ? TextButton(key: const ValueKey('unbind-sso'), onPressed: _busy ? null : _unbindSso, child: Text(l10n.signInUnbind))
+              : TextButton(key: const ValueKey('bind-sso'), onPressed: _busy ? null : _linkSso, child: Text(l10n.signInBind)),
         ),
         row(key: const ValueKey('method-apple'), icon: Icons.apple, title: 'Apple', subtitle: l10n.signInComingSoon),
         Padding(
@@ -220,13 +236,13 @@ class _SsoAccountDialogState extends State<_SsoAccountDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     return AlertDialog(
-      title: Text(l10n.signInMergeSso),
+      title: Text(l10n.signInBindSso),
       content: SizedBox(
         width: 400,
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Text(l10n.signInMergeSsoHint, style: Theme.of(context).textTheme.bodySmall),
+            Text(l10n.signInBindSsoHint, style: Theme.of(context).textTheme.bodySmall),
             TextField(
               key: const ValueKey('merge-email'),
               controller: _email,

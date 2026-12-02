@@ -986,6 +986,36 @@ abstract class AppLocalizations {
   /// **'登入'**
   String get loginAction;
 
+  /// No description provided for @signInBind.
+  ///
+  /// In zh, this message translates to:
+  /// **'綁定'**
+  String get signInBind;
+
+  /// No description provided for @signInUnbind.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除綁定'**
+  String get signInUnbind;
+
+  /// No description provided for @signInBindSso.
+  ///
+  /// In zh, this message translates to:
+  /// **'綁定校園帳號'**
+  String get signInBindSso;
+
+  /// No description provided for @signInBindSsoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。'**
+  String get signInBindSsoHint;
+
+  /// No description provided for @signInSsoUnbindConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。'**
+  String get signInSsoUnbindConfirm;
+
   /// No description provided for @signInMethodsTitle.
   ///
   /// In zh, this message translates to:
@@ -1021,18 +1051,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'校園 SSO'**
   String get signInSso;
-
-  /// No description provided for @signInMergeSso.
-  ///
-  /// In zh, this message translates to:
-  /// **'合併另一個校園帳號'**
-  String get signInMergeSso;
-
-  /// No description provided for @signInMergeSsoHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'輸入另一個帳號的 Email 與密碼，證明那是你的帳號。'**
-  String get signInMergeSsoHint;
 
   /// No description provided for @signInContinue.
   ///

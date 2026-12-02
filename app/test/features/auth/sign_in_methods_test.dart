@@ -30,7 +30,7 @@ void main() {
   testWidgets('merging another school account: the offer is confirmed, then POST /me/merge', (tester) async {
     String? merged;
     final api = await signedInApi({
-      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': false}),
       'POST /me/identities/sso': (o) async => FakeResponse.error(
         409,
         'auth.errIdentityTaken',
@@ -46,7 +46,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/me/security');
     expect(find.byKey(const ValueKey('sign-in-methods')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('merge-sso')));
+    await tester.tap(find.byKey(const ValueKey('bind-sso')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('merge-email')), 'old@example.edu');
     await tester.enterText(find.byKey(const ValueKey('merge-password')), 'secret-password');

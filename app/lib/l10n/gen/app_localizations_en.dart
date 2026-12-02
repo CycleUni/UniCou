@@ -459,6 +459,23 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginAction => 'Sign in';
 
   @override
+  String get signInBind => 'Bind';
+
+  @override
+  String get signInUnbind => 'Unbind';
+
+  @override
+  String get signInBindSso => 'Bind school account';
+
+  @override
+  String get signInBindSsoHint =>
+      'Enter the school account\'s e-mail and password. An account binds one school account; if it is another account of yours, you can merge it in.';
+
+  @override
+  String get signInSsoUnbindConfirm =>
+      'You will no longer sign in with the school account and every device signs out; sign in again with Google or another method.';
+
+  @override
   String get signInMethodsTitle => 'Sign-in methods';
 
   @override
@@ -476,12 +493,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInSso => 'School SSO';
-
-  @override
-  String get signInMergeSso => 'Merge another school account';
-
-  @override
-  String get signInMergeSsoHint => 'Enter the other account\'s e-mail and password to prove it is yours.';
 
   @override
   String get signInContinue => 'Continue';

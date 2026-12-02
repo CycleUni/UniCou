@@ -127,4 +127,32 @@ describe('/me/identities', () => {
     const token = (await offer.json<{ error: { merge_token: string } }>()).error.merge_token;
     expect(await errCode(await call('POST', '/me/merge', { headers: h, body: { merge_token: token } }))).toBe('auth.errMergeSharedCourse');
   });
+
+  it('the school account is one per account: bound → refused to bind another; unbinding needs another method', async () => {
+    const pw = await hashPassword('a-secret-password-1');
+    const a = await createUser({ passwordHash: pw.hash });
+    await env.UNICOU_DB.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(pw.params, a.id).run();
+    const h = await bearer(a);
+    const other = await hashPassword('c-secret-password-1');
+    const c = await createUser({ passwordHash: other.hash });
+    await env.UNICOU_DB.prepare('UPDATE users SET password_params = ? WHERE id = ?').bind(other.params, c.id).run();
+    expect(
+      await errCode(await call('POST', '/me/identities/sso', { headers: h, body: { email: c.email, password: 'c-secret-password-1' } })),
+    ).toBe('auth.errMergeProviderConflict');
+    // Only the school account: cannot unbind it.
+    expect(await errCode(await call('DELETE', '/me/identities/sso', { headers: h }))).toBe('auth.errLastSignInMethod');
+    // With Google linked, unbinding removes the password.
+    await call('POST', '/me/identities/google', {
+      headers: h,
+      body: { credential: await googleToken(`g-${uniq()}`, a.email) },
+      env: genv(),
+    });
+    expect((await call('DELETE', '/me/identities/sso', { headers: h })).status).toBe(204);
+    // Password gone and every session ended (token_version bumped).
+    const row = await env.UNICOU_DB.prepare('SELECT password_hash FROM users WHERE id = ?')
+      .bind(a.id)
+      .first<{ password_hash: string | null }>();
+    expect(row?.password_hash).toBeNull();
+    expect((await call('GET', '/me/identities', { headers: h })).status).toBe(401);
+  });
 });

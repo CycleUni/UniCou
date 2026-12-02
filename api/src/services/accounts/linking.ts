@@ -99,8 +99,8 @@ export async function linkApple(env: Env, me: string, credential: string): Promi
 }
 
 /**
- * School-SSO stand-in: prove ownership of another e-mail/password account. The same account → nothing to do;
- * another one → a merge offer. Wrong credentials look the same whatever the reason.
+ * Bind the school account (stand-in: an e-mail/password account). One per account: already bound → refused;
+ * the same account → nothing to do; another one → a merge offer. Wrong credentials look the same whatever the reason.
  */
 export async function linkPasswordAccount(env: Env, me: string, input: { email: string; password: string }): Promise<LinkResult> {
   const user = await findUserByEmail(env, normaliseEmail(input.email));
@@ -110,17 +110,33 @@ export async function linkPasswordAccount(env: Env, me: string, input: { email: 
       : (await dummyVerify(input.password), false);
   if (!ok || user === null) throw new AppError('auth.errInvalidCredentials');
   if (user.id === me) return { status: 'already_linked' };
+  // One school account per account: unbind the current one first.
+  const self = await findUserById(env, me);
+  if (self?.password_hash !== null && self?.password_hash !== undefined) throw new AppError('auth.errMergeProviderConflict');
   throw await mergeOffer(env, me, user.id);
 }
 
-/** DELETE /me/identities/{provider}: never the last way to sign in. */
+/**
+ * DELETE /me/identities/{provider}: never the last way to sign in. `sso` is the school account, at most one per
+ * account; until school SSO exists it is the e-mail/password sign-in, so unbinding it removes the password.
+ */
 export async function unlinkIdentity(env: Env, me: string, provider: IdentityProvider): Promise<void> {
   const { identities, has_password } = await signInMethods(env, me);
+  const db = createDb(env.UNICOU_DB);
+  if (provider === 'sso') {
+    if (!has_password) return;
+    if (identities.length === 0) throw new AppError('auth.errLastSignInMethod');
+    await db
+      .update(users)
+      .set({ passwordHash: null, passwordParams: null, tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
+      .where(eq(users.id, me));
+    // Sessions started with the password end; this one needs a fresh sign-in with a remaining method.
+    await db.delete(refreshTokens).where(eq(refreshTokens.userId, me));
+    return;
+  }
   if (!identities.some((i) => i.provider === provider)) return;
   if (!has_password && identities.length <= 1) throw new AppError('auth.errLastSignInMethod');
-  await createDb(env.UNICOU_DB)
-    .delete(userIdentities)
-    .where(and(eq(userIdentities.userId, me), eq(userIdentities.provider, provider)));
+  await db.delete(userIdentities).where(and(eq(userIdentities.userId, me), eq(userIdentities.provider, provider)));
 }
 
 /** POST /me/merge {merge_token}: move the other account into this one (see the file comment for the rules). */
