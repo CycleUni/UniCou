@@ -121,12 +121,10 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
           onRetry: () => ref.invalidate(coursesProvider),
           describeError: ErrorCodeMapper.describe,
           isEmpty: (list) => list.every((c) => c.meetings.isEmpty),
-          empty: _ScrollableEmpty(
-            child: EmptyView(
-              key: const ValueKey('timetable-empty'),
-              icon: Icons.calendar_view_week_outlined,
-              message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
-            ),
+          empty: EmptyView(
+            key: const ValueKey('timetable-empty'),
+            icon: Icons.calendar_view_week_outlined,
+            message: staffish ? l10n.timetableEmptyStaff : l10n.timetableEmptyStudent,
           ),
           data: (list) {
             final entries = timetableEntries(list);
@@ -138,22 +136,6 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
       ),
     );
   }
-}
-
-class _ScrollableEmpty extends StatelessWidget {
-  const _ScrollableEmpty({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: c.maxHeight),
-        child: Center(child: child),
-      ),
-    ),
-  );
 }
 
 /// Minutes since midnight a meeting occupies, in the viewer's [periods]: from the start of its first period to the
@@ -257,7 +239,7 @@ class _DayList extends StatelessWidget {
                   key: ValueKey('timetable-item-${e.key}'),
                   margin: EdgeInsets.zero,
                   clipBehavior: Clip.antiAlias,
-                  color: colors.background,
+                  color: courseBlockColor(courseHue(e.course.id), theme.brightness, context.appColors.card),
                   // Tint ground, 4px course-colour spine on the left; the class in progress gets a brick frame.
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(_blockRadius),
@@ -387,14 +369,17 @@ class _WeekGridState extends State<_WeekGrid> {
                   child: Container(
                     key: ValueKey('timetable-head-$d'),
                     alignment: Alignment.center,
-                    padding: const EdgeInsets.only(top: 4, bottom: 6),
-                    // Today: accent underline and accent text; the column itself stays plain paper.
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: d == today ? c.accent : Colors.transparent, width: 2)),
-                    ),
-                    child: Text(
-                      compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
-                      style: AppTypography.serifStyle(compact ? 15 : 16, d == today ? c.accent : c.ink),
+                    padding: const EdgeInsets.only(top: 2, bottom: 6),
+                    // Today: a filled ink pill — a shape, not a hue, so it never reads like a course block.
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(color: d == today ? c.ink : Colors.transparent, borderRadius: BorderRadius.circular(999)),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                        child: Text(
+                          compact ? weekdayLabel(l10n, d) : l10n.weekdayFull(weekdayLabel(l10n, d)),
+                          style: AppTypography.serifStyle(compact ? 15 : 16, d == today ? c.paper : c.inkSoft),
+                        ),
+                      ),
                     ),
                   ),
                 ),
@@ -430,7 +415,7 @@ class _WeekGridState extends State<_WeekGrid> {
                               width: colWidth,
                               top: 0,
                               bottom: 0,
-                              child: ColoredBox(color: c.accentSoft.withValues(alpha: 0.55)),
+                              child: ColoredBox(color: c.ink.withValues(alpha: 0.035)),
                             ),
                           Positioned(
                             left: gutter,
@@ -644,7 +629,7 @@ class _Block extends StatelessWidget {
     final titleStyle = theme.textTheme.labelMedium?.copyWith(color: c.ink, fontWeight: FontWeight.w700, height: 1.3);
     return Material(
       key: ValueKey('timetable-block-${entry.key}'),
-      color: hue.tintOf(brightness),
+      color: courseBlockColor(hue, brightness, c.card),
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(_blockRadius),
         side: current ? BorderSide(color: c.brick, width: 1.5) : BorderSide.none,

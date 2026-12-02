@@ -37,7 +37,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
   bool _recordLate = true;
   bool _codeRequired = false;
-  bool _showOnHome = true;
+  late bool _showOnHome = initialShowOnHome(ref);
   bool _busy = false;
   Object? _error;
   LocationProblem? _locationProblem;
@@ -71,6 +71,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
             center: center,
             showOnHome: _showOnHome,
           );
+      rememberShowOnHome(ref, _showOnHome);
       if (mounted) Navigator.of(context).pop(sheet);
     } on LocationException catch (e) {
       if (mounted) setState(() => _locationProblem = e.problem);

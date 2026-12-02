@@ -72,6 +72,7 @@
   "durable_objects": {
     "bindings": [
       { "name": "UNICOU_COURSE_LIVE", "class_name": "CourseLive" },
+      { "name": "UNICOU_USER_LIVE", "class_name": "UserLive" },
       { "name": "UNICOU_RATE_LIMITER", "class_name": "RateLimiter" },
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
     ],
@@ -106,5 +107,8 @@
   ],
   "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
-  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] }],
+  "migrations": [
+    { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] },
+    { "tag": "v2", "new_sqlite_classes": ["UserLive"] },
+  ],
 }

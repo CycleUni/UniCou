@@ -7,6 +7,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/fill_scrollable.dart';
 import '../stats/stats_models.dart' show formatRate;
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
@@ -36,14 +37,20 @@ class MyAttendancePage extends ConsumerWidget {
     void retry() => ref.invalidate(myAttendanceProvider(courseId));
     return Scaffold(
       appBar: AppBar(title: Text(l10n.myAttendance)),
-      body: value.when(
-        loading: () => const Center(child: CircularProgressIndicator()),
-        error: (e, _) => historyErrorView(context, e, retry),
-        data: (d) => d.rows.isEmpty
-            ? EmptyView(key: const ValueKey('my-attendance-empty'), icon: Icons.event_available_outlined, message: l10n.myAttendanceEmpty)
-            : RefreshIndicator(
-                onRefresh: () => ref.refresh(myAttendanceProvider(courseId).future),
-                child: ListView(
+      body: RefreshIndicator(
+        onRefresh: () => ref.refresh(myAttendanceProvider(courseId).future),
+        child: value.when(
+          loading: () => const Center(child: CircularProgressIndicator()),
+          error: (e, _) => FillScrollable(child: historyErrorView(context, e, retry)),
+          data: (d) => d.rows.isEmpty
+              ? FillScrollable(
+                  child: EmptyView(
+                    key: const ValueKey('my-attendance-empty'),
+                    icon: Icons.event_available_outlined,
+                    message: l10n.myAttendanceEmpty,
+                  ),
+                )
+              : ListView(
                   key: const ValueKey('my-attendance'),
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   children: [
@@ -51,7 +58,7 @@ class MyAttendancePage extends ConsumerWidget {
                     for (final r in d.rows) _Row(row: r),
                   ],
                 ),
-              ),
+        ),
       ),
     );
   }

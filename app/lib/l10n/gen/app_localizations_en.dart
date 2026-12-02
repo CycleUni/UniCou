@@ -724,6 +724,57 @@ class AppLocalizationsEn extends AppLocalizations {
   String get joinCodeDisable => 'Disable join code';
 
   @override
+  String get courseSetupTitle => 'Set up your course';
+
+  @override
+  String get courseSetupSkip => 'Later';
+
+  @override
+  String get courseSetupIntro =>
+      'Your course is ready. Two steps and students can join and see it in their timetable; you can change both later in Settings.';
+
+  @override
+  String get courseSetupStepTimes => 'Pick class times';
+
+  @override
+  String get courseSetupStepTimesHint => 'Which days, and from which period to which';
+
+  @override
+  String get courseSetupPeriodsOptional => 'Different period times? Customise this course\'s table (optional)';
+
+  @override
+  String get courseSetupStepJoin => 'Let students join';
+
+  @override
+  String get courseSetupStepJoinHint => 'Share the join code, or show it full screen';
+
+  @override
+  String get courseSetupDone => 'Done, open the course';
+
+  @override
+  String get joinCodePresent => 'Show full screen';
+
+  @override
+  String get joinCodeFullScreenHint => 'Open UniCou → “Join course” and enter the code';
+
+  @override
+  String get inviteStudents => 'Invite students';
+
+  @override
+  String get inviteByRoster => 'Add or import students';
+
+  @override
+  String get inviteByRosterHint => 'By email or student number, or upload a CSV';
+
+  @override
+  String emptyCourseBanner(String code) {
+    return 'No students yet. Ask them to enter join code $code under “Join course”';
+  }
+
+  @override
+  String get emptyCourseBannerDisabled => 'No students yet, and the join code is off. Tap “Invite students” to start';
+
+  @override
   String get foldersTitle => 'Chapters';
 
   @override
@@ -1090,11 +1141,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attLiveTag => 'Roll call';
 
   @override
+  String get attTimeLeft => 'until check-in closes';
+
+  @override
+  String get attCodeEnterHint => 'Enter the 6 digits your teacher shows';
+
+  @override
   String get attStampChar => 'IN';
 
   @override
   String attCheckedInAt(String time) {
-    return 'Checked in at $time (server time)';
+    return 'Checked in at $time';
   }
 
   @override
@@ -1574,7 +1631,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String liveAnsweredAt(String time) {
-    return 'Answered $time (server time)';
+    return 'Answered $time';
   }
 
   @override

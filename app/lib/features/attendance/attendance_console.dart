@@ -238,6 +238,7 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
     });
     try {
       final sheet = await ref.read(attendanceRepositoryProvider).setShowOnHome(widget.sheet.id, v);
+      rememberShowOnHome(ref, sheet.showOnHome);
       if (mounted) setState(() => _showOnHome = sheet.showOnHome);
     } on Object catch (e) {
       if (mounted) {

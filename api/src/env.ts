@@ -1,6 +1,7 @@
 /** Bindings, vars and secrets of the API Worker (SDD §4.2, §4.3). */
 import type { JobLock } from './durable-objects/JobLock';
 import type { CourseLive } from './durable-objects/live/CourseLive';
+import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
 import type { CourseAccess } from './services/courses/membership';
@@ -15,6 +16,8 @@ export interface Env {
 
   // Durable Objects
   UNICOU_COURSE_LIVE: DurableObjectNamespace<CourseLive>;
+  /** One per user: the Home page's live channel. */
+  UNICOU_USER_LIVE: DurableObjectNamespace<UserLive>;
   UNICOU_RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   UNICOU_JOB_LOCK: DurableObjectNamespace<JobLock>;
 

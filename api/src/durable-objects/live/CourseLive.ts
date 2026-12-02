@@ -16,6 +16,7 @@ import {
   activityGroupSnapshots,
   activityItems,
   attendanceSessions,
+  courseMembers,
   courses,
   createDb,
   itemOptions,
@@ -28,6 +29,7 @@ import { uuidv7 } from '../../lib/ids';
 import { log } from '../../lib/log';
 import { POLICY } from '../../lib/policy';
 import { now as clockNow } from '../../lib/time';
+import { userLiveName } from './UserLive';
 import { acceptAnswer, choiceCorrectness, respondentOf, type Answer, type Respondent } from './policies/acceptAnswer';
 import { backoffDelay, flushJitter } from './policies/backoff';
 import { judgeCheckIn, type AttendanceConfig, type Geo } from './policies/checkIn';
@@ -88,6 +90,30 @@ interface Attachment {
 }
 
 /** Events a guest is nudged by (its activity's lifecycle, reveal / key changes, results, its own answer). */
+/** Course events that change what Home lists (open sheets / activities), by the kind Home is told. */
+const HOME_EVENTS = new Map([
+  ['attendance.opened', 'attendance'],
+  ['attendance.closed', 'attendance'],
+  ['activity.opened', 'activity'],
+  ['activity.closed', 'activity'],
+  ['activity.reset', 'activity'],
+]);
+const HOME_NUDGE_DELAY_MS = 250;
+const HOME_NUDGE_BATCH = 50;
+
+/** Events whose items may carry a revealed key: a student who has not answered yet gets them without it. */
+const KEY_EVENTS = new Set(['activity.opened', 'activity.updated']);
+
+/** The event with every option's `is_correct` removed. */
+function withoutKey(data: unknown): unknown {
+  const d = data as { items?: { options?: Record<string, unknown>[] }[] } | null;
+  if (!d?.items) return data;
+  return {
+    ...d,
+    items: d.items.map((i) => ({ ...i, options: i.options?.map(({ is_correct: _k, ...o }) => o) })),
+  };
+}
+
 const GUEST_EVENTS = new Set([
   'activity.opened',
   'activity.updated',
@@ -389,6 +415,9 @@ export class CourseLive extends DurableObject<Env> {
   private readonly peer: PeerStore;
   private chain: Promise<unknown> = Promise.resolve();
 
+  /** Home nudge kinds waiting to be sent (see nudgeHome). */
+  private readonly homeKinds = new Set<string>();
+
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
     this.store = new Store(ctx.storage.sql);
@@ -431,20 +460,74 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   private push(type: string, data: unknown, audience: Audience): void {
+    if (audience === 'all') {
+      const kind = HOME_EVENTS.get(type);
+      if (kind !== undefined) this.nudgeHome(kind);
+    }
     const ts = clockNow();
     const seq = this.store.next('seq');
     this.store.appendEvent(seq, type, audience, data, ts, POLICY.LIVE_EVENT_BUFFER);
     const msg = JSON.stringify({ v: 1, type, seq, ts, data });
     for (const { ws, att } of this.sockets()) {
       if (!this.canSee(att, audience, type, data)) continue;
-      this.send(ws, type === DRAW_EVENT || att.guestOf !== undefined ? this.frameFor(att, type, seq, ts, data) : msg);
+      const personal = type === DRAW_EVENT || att.guestOf !== undefined || (KEY_EVENTS.has(type) && !att.staff);
+      this.send(ws, personal ? this.frameFor(att, type, seq, ts, data) : msg);
     }
+  }
+
+  /**
+   * Home (SDD §22.10) lists what is open in every course: tell each member's UserLive. Nudges of one turn are
+   * coalesced (closing several units at once is one nudge per kind) and sent after the event, off the hot path.
+   */
+  private nudgeHome(kind: string): void {
+    const first = this.homeKinds.size === 0;
+    this.homeKinds.add(kind);
+    if (!first) return;
+    this.ctx.waitUntil(
+      (async () => {
+        await new Promise((r) => setTimeout(r, HOME_NUDGE_DELAY_MS));
+        const kinds = [...this.homeKinds];
+        this.homeKinds.clear();
+        const courseId = this.courseId();
+        if (courseId === '') return;
+        try {
+          const rows = await createDb(this.d1)
+            .select({ uid: courseMembers.userId })
+            .from(courseMembers)
+            .where(and(eq(courseMembers.courseId, courseId), eq(courseMembers.status, 'active')));
+          const nudges = kinds.map((kind) => ({ course_id: courseId, kind }));
+          const ns = this.env.UNICOU_USER_LIVE;
+          for (let i = 0; i < rows.length; i += HOME_NUDGE_BATCH) {
+            await Promise.allSettled(
+              rows.slice(i, i + HOME_NUDGE_BATCH).map(({ uid }) => ns.get(ns.idFromName(userLiveName(uid))).notify(nudges)),
+            );
+          }
+        } catch (e) {
+          // Home also refreshes on its own (pull, focus); a lost nudge only delays it.
+          log('warn', { msg: 'live.home_nudge_failed', err: String(e) });
+        }
+      })(),
+    );
+  }
+
+  /**
+   * Revealed while still open: a student sees the key (and the class's answers) only once they — or their
+   * group — have answered, so revealing never hands it to someone who has yet to answer. Closed: everyone.
+   */
+  private keyLocked(activityId: unknown, uid: string): boolean {
+    if (typeof activityId !== 'string') return false;
+    const u = this.store.unit(activityId);
+    if (u === null || u.kind !== 'activity' || u.phase !== 'open') return false;
+    const who = respondentOf(actCfg(u), uid);
+    return who === null || this.store.submission(u.unit_id, u.run_no, who.key) === null;
   }
 
   /** Recipient-specific frame (only `draw.result` differs per recipient: its `you` flag, SDD §9.4). */
   private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
     if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, data: { activity_id: att.guestOf } });
-    const d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
+    let d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
+    if (KEY_EVENTS.has(type) && !att.staff)
+      d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(data) : data;
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
   }
 
@@ -454,6 +537,9 @@ export class CourseLive extends DurableObject<Env> {
       // Student-only copies (e.g. revealed stats) still pass: the guest re-reads its own view anyway.
       return GUEST_EVENTS.has(type) && (data as { activity_id?: unknown } | null)?.activity_id === att.guestOf;
     }
+    // Students' copy of revealed stats: not before they have answered (see keyLocked).
+    if (type === 'stats.update' && !att.staff && this.keyLocked((data as { activity_id?: unknown } | null)?.activity_id, att.uid))
+      return false;
     if (audience === 'all') return true;
     if (audience === 'staff') return att.staff;
     if (audience === 'projector') return att.staff && att.view === 'projector';
@@ -854,6 +940,21 @@ export class CourseLive extends DurableObject<Env> {
     return this.closeUnit(input.courseId, input.activityId, 'activity', input.reason);
   }
 
+  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers. */
+  private sendKeyAfterAnswer(u: UnitRow, c: ActivityConfig, uids: readonly string[]): void {
+    if (!c.revealed || u.phase !== 'open') return;
+    const state = this.activityState(u);
+    const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
+    for (const uid of uids) {
+      this.push('activity.updated', { ...state, items: publicItems(c, true) }, `user:${uid}`);
+      this.push(
+        'stats.update',
+        { activity_id: u.unit_id, run_no: u.run_no, items, answered_count, roster_count, audience: 'students' },
+        `user:${uid}`,
+      );
+    }
+  }
+
   private activityState(u: UnitRow): ActivityLiveState {
     const c = actCfg(u);
     return {
@@ -1010,6 +1111,7 @@ export class CourseLive extends DurableObject<Env> {
         { activity_id: u.unit_id, item_id: input.itemId, rev, ...(who.groupId !== null ? { group_id: who.groupId } : {}) },
         `user:${uid}`,
       );
+    this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
     // Await: the stats alarm must be durable before we acknowledge the answer.
     await this.scheduleAlarm();
     this.touchActivity(input.activityId);
@@ -1116,6 +1218,7 @@ export class CourseLive extends DurableObject<Env> {
         { activity_id: u.unit_id, submission_id: subId, rev: subRev, ...(who.groupId !== null ? { group_id: who.groupId } : {}) },
         `user:${uid}`,
       );
+    this.sendKeyAfterAnswer(u, c, membersOf(c, who, input.actor.userId));
     await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
@@ -1471,7 +1574,7 @@ export class CourseLive extends DurableObject<Env> {
           revealed: c.revealed,
           opened_at: u.opened_at,
           ends_at: u.ends_at,
-          items: publicItems(c, staff || c.revealed),
+          items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))),
           ...(staff
             ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }
             : {

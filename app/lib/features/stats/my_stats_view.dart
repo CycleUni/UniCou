@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/fill_scrollable.dart';
 import '../attendance/attendance_labels.dart';
 import '../attendance/my_attendance_page.dart' show historyErrorView;
 import 'my_stats_repository.dart';
@@ -19,15 +20,17 @@ class MyStatsView extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(myStatsProvider(courseId));
     void retry() => ref.invalidate(myStatsProvider(courseId));
-    return value.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => historyErrorView(context, e, retry),
-      data: (s) => s.isEmpty
-          ? EmptyView(key: const ValueKey('my-stats-empty'), icon: Icons.bar_chart_outlined, message: l10n.myStatsEmpty)
-          : RefreshIndicator(
-              onRefresh: () => ref.refresh(myStatsProvider(courseId).future),
-              child: _Body(stats: s),
-            ),
+    return RefreshIndicator(
+      onRefresh: () => ref.refresh(myStatsProvider(courseId).future),
+      child: value.when(
+        loading: () => const Center(child: CircularProgressIndicator()),
+        error: (e, _) => FillScrollable(child: historyErrorView(context, e, retry)),
+        data: (s) => s.isEmpty
+            ? FillScrollable(
+                child: EmptyView(key: const ValueKey('my-stats-empty'), icon: Icons.bar_chart_outlined, message: l10n.myStatsEmpty),
+              )
+            : _Body(stats: s),
+      ),
     );
   }
 }

@@ -17,7 +17,7 @@ void main() {
     await tester.pumpAndSettle();
   });
 
-  testWidgets('empty teacher: "create the first course"; create → lands in the new course', (tester) async {
+  testWidgets('empty teacher: "create the first course"; create → setup steps → the new course', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi({
       ...courseRoutes(),
@@ -35,6 +35,12 @@ void main() {
     await tester.tap(find.text('儲存'));
     await pumpFrames(tester);
     expect(sent, {'title': '微積分', 'semester': '114-1'});
+    expect(currentPath(c), '/courses/c1/setup');
+    await pumpFrames(tester);
+    expect(find.byKey(const ValueKey('course-setup')), findsOneWidget);
+    expect(find.byKey(const ValueKey('join-code-value')), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('setup-skip')));
+    await pumpFrames(tester);
     expect(currentPath(c), '/courses/c1/live');
   });
 

@@ -39,7 +39,7 @@ void main() {
     expect(bodyOf(req), {'device_id': 'device-1'});
     expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
     expect(find.text('準時'), findsOneWidget);
-    expect(find.text('簽到時間 09:03:12（伺服器時間）'), findsOneWidget);
+    expect(find.text('簽到時間 09:03:12'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

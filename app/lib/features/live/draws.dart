@@ -120,10 +120,17 @@ Future<void> showDrawDialog(
   String? activityId,
   List<ActivityOption> options = const [],
 }) async {
-  final result = await showDialog<DrawResult>(
-    context: context,
-    builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId, options: options),
-  );
+  if (_drawDialogOpen) return;
+  _drawDialogOpen = true;
+  final DrawResult? result;
+  try {
+    result = await showDialog<DrawResult>(
+      context: context,
+      builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId, options: options),
+    );
+  } finally {
+    _drawDialogOpen = false;
+  }
   if (result == null || !context.mounted) return;
   // The pushed event may have beaten the response here and been revealed already.
   if (ref.read(seenDrawsProvider(courseId)).add(result.id)) await showDrawReveal(context, result);
@@ -256,10 +263,31 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
 }
 
 /// The card-flip reveal: one face-down card per drawn student / group, turned over one after another.
-Future<void> showDrawReveal(BuildContext context, DrawResult result) => showDialog<void>(
-  context: context,
-  builder: (context) => DrawReveal(result: result),
-);
+///
+/// Only one reveal is ever on screen: a draw arriving while one is open replaces its cards (the newest
+/// result is the one that matters) instead of stacking a second dialog on top.
+Future<void> showDrawReveal(BuildContext context, DrawResult result) async {
+  _shownDraw.value = result;
+  if (_revealOpen) return;
+  _revealOpen = true;
+  try {
+    await showDialog<void>(
+      context: context,
+      builder: (context) => ValueListenableBuilder<DrawResult?>(
+        valueListenable: _shownDraw,
+        builder: (context, r, _) => DrawReveal(key: ValueKey(r!.id), result: r),
+      ),
+    );
+  } finally {
+    _revealOpen = false;
+  }
+}
+
+final _shownDraw = ValueNotifier<DrawResult?>(null);
+var _revealOpen = false;
+
+/// The draw settings dialog is open (a double tap must not open a second one).
+var _drawDialogOpen = false;
 
 class DrawReveal extends StatefulWidget {
   const DrawReveal({super.key, required this.result});

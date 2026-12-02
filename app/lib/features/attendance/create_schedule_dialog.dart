@@ -50,7 +50,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   late final _late = TextEditingController(text: '${_cfg.attLateMinDefault}');
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
   bool _recordLate = true;
-  bool _showOnHome = true;
+  late bool _showOnHome = initialShowOnHome(ref);
   late DateTime _start = _today();
   // About one semester of weekly classes.
   late DateTime _end = DateTime(_start.year, _start.month, _start.day + 7 * 18 - 1);
@@ -136,6 +136,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               showOnHome: _showOnHome,
             ),
           );
+      rememberShowOnHome(ref, _showOnHome);
       if (mounted) Navigator.of(context).pop(created);
     } on LocationException catch (e) {
       if (mounted) setState(() => _locationProblem = e.problem);

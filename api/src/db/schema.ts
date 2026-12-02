@@ -43,6 +43,8 @@ export const users = sqliteTable(
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
     /** The linked Google account's `sub` (migration 0003, Google sign-in); NULL = not linked. */
     googleId: text('google_id'),
+    /** Default of attendance "show on students' Home" (migration 0004): the teacher's last choice, in every course. */
+    attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
   },
   (t) => [

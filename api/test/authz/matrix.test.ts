@@ -127,6 +127,8 @@ export const ROUTES: Row[] = [
   // push device tokens (M5-B10)
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
+  { method: 'POST', path: '/api/v1/me/live/ticket', expect: authed },
+  { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },

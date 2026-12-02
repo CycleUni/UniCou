@@ -1,0 +1,121 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/routing/routes.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/async_view.dart';
+import '../../shared/widgets/skeleton.dart';
+import 'course_periods_card.dart';
+import 'courses_repository.dart';
+import 'join_code_card.dart';
+import 'meetings_editor.dart';
+
+/// Right after a course is created: the two things a new course needs before class, as numbered steps —
+/// when it meets (a range of class periods; the period table itself is optional) and how students join (the
+/// join code). Everything here also lives in the settings tab; "skip" is always allowed.
+class CourseSetupPage extends ConsumerWidget {
+  const CourseSetupPage({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final course = ref.watch(courseProvider(courseId));
+    void done() => context.go(Routes.course(courseId));
+    return Scaffold(
+      appBar: AppBar(
+        title: Text(l10n.courseSetupTitle),
+        automaticallyImplyLeading: false,
+        actions: [TextButton(key: const ValueKey('setup-skip'), onPressed: done, child: Text(l10n.courseSetupSkip))],
+      ),
+      body: AsyncView(
+        value: course,
+        loading: const SkeletonList(count: 2),
+        onRetry: () => ref.invalidate(courseProvider(courseId)),
+        describeError: ErrorCodeMapper.describe,
+        data: (c) => ListView(
+          key: const ValueKey('course-setup'),
+          padding: const EdgeInsets.fromLTRB(16, 8, 16, 32),
+          children: [
+            Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Text(c.title, style: theme.textTheme.headlineSmall),
+                    const SizedBox(height: 4),
+                    Text(l10n.courseSetupIntro, style: theme.textTheme.bodyMedium),
+                    const SizedBox(height: 20),
+                    _Step(number: 1, title: l10n.courseSetupStepTimes, hint: l10n.courseSetupStepTimesHint),
+                    MeetingTimesCard(course: c),
+                    const SizedBox(height: 8),
+                    ExpansionTile(
+                      key: const ValueKey('setup-periods'),
+                      tilePadding: const EdgeInsets.symmetric(horizontal: 4),
+                      title: Text(l10n.courseSetupPeriodsOptional, style: theme.textTheme.bodyMedium),
+                      children: [CoursePeriodsCard(course: c)],
+                    ),
+                    const SizedBox(height: 20),
+                    _Step(number: 2, title: l10n.courseSetupStepJoin, hint: l10n.courseSetupStepJoinHint),
+                    JoinCodeCard(course: c),
+                    const SizedBox(height: 28),
+                    FilledButton.icon(
+                      key: const ValueKey('setup-done'),
+                      onPressed: done,
+                      icon: const Icon(Icons.check),
+                      label: Text(l10n.courseSetupDone),
+                      style: FilledButton.styleFrom(minimumSize: const Size.fromHeight(52)),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _Step extends StatelessWidget {
+  const _Step({required this.number, required this.title, required this.hint});
+  final int number;
+  final String title;
+  final String hint;
+
+  @override
+  Widget build(BuildContext context) {
+    final theme = Theme.of(context);
+    final scheme = theme.colorScheme;
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          CircleAvatar(
+            radius: 14,
+            backgroundColor: scheme.primary,
+            child: Text(
+              '$number',
+              style: TextStyle(color: scheme.onPrimary, fontWeight: FontWeight.w700),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(title, style: theme.textTheme.titleMedium?.copyWith(fontWeight: FontWeight.w700)),
+                Text(hint, style: theme.textTheme.bodySmall),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}

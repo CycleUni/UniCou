@@ -271,7 +271,7 @@ export const activityRoutes = new Hono<AppEnv>()
   })
   .get('/:aid/stats', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await activityStats(c.env, c.req.valid('param').aid, { staff: viewOf(c).staff }));
+    return c.json(await activityStats(c.env, c.req.valid('param').aid, viewOf(c)));
   })
   .get('/:aid/responses', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', responsesQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');

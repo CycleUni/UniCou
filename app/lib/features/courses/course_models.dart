@@ -150,6 +150,7 @@ class CourseDetail {
     this.periods = PeriodTable.builtin,
     this.archivedAt,
     this.ownerName,
+    this.studentCount,
   });
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
@@ -167,6 +168,7 @@ class CourseDetail {
     periods: PeriodTable.fromJson(j['periods']),
     archivedAt: (j['archived_at'] as num?)?.toInt(),
     ownerName: j['owner_name'] as String?,
+    studentCount: (j['student_count'] as num?)?.toInt(),
   );
 
   final String id;
@@ -197,6 +199,10 @@ class CourseDetail {
 
   /// Display name of the course owner (read-only; null when missing or deleted).
   final String? ownerName;
+
+  /// Staff only: active students right now (null for students). 0 = nobody joined yet, so the course asks
+  /// its staff to share the join code.
+  final int? studentCount;
 }
 
 /// Chapter folder (T-QST-01 grouping).

@@ -65,7 +65,7 @@ void main() {
       },
     });
     expect(api.calls('POST', '/activities/q1/responses').single.headers['Idempotency-Key'], isA<String>());
-    expect(find.text('已作答 10:00:05（伺服器時間）'), findsOneWidget);
+    expect(find.text('已作答 10:00:05'), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     expect(find.byKey(const ValueKey('revise-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());

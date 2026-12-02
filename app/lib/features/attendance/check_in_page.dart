@@ -203,37 +203,60 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     final sheetTitle = s.title.isEmpty ? attModeLabel(l10n, s.mode) : s.title;
     return Center(
       child: SingleChildScrollView(
-        padding: const EdgeInsets.all(24),
+        padding: const EdgeInsets.fromLTRB(20, 20, 20, 24),
         child: ConstrainedBox(
-          constraints: const BoxConstraints(maxWidth: 420),
+          constraints: const BoxConstraints(maxWidth: 440),
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              Text(l10n.attCheckIn, style: theme.textTheme.headlineLarge),
-              const SizedBox(height: 6),
-              if (courseTitle != null && courseTitle.isNotEmpty) Text(courseTitle, style: theme.textTheme.bodyLarge),
-              Text(sheetTitle, style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
-              const SizedBox(height: 14),
-              const RuleDivider(strong: true),
+              if (courseTitle != null && courseTitle.isNotEmpty)
+                Text(courseTitle, style: theme.textTheme.labelLarge?.copyWith(color: c.muted, letterSpacing: 0.5)),
+              const SizedBox(height: 2),
+              Row(
+                crossAxisAlignment: CrossAxisAlignment.end,
+                children: [
+                  Text(l10n.attCheckIn, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    child: Padding(
+                      padding: const EdgeInsets.only(bottom: 4),
+                      child: Text(
+                        sheetTitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
               const SizedBox(height: 16),
-              if (open && !done)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    _LiveTag(endsAt: s.closesAt, offsetMs: widget.offsetMs),
-                    const SizedBox(height: 12),
-                    _RemainingLine(openedAt: s.openedAt, closesAt: s.closesAt, offsetMs: widget.offsetMs),
-                    const SizedBox(height: 8),
-                    Text(l10n.attOnTimeUntil(clockTime(s.onTimeUntil)), style: theme.textTheme.bodyMedium?.copyWith(color: c.muted)),
-                  ],
-                ),
-              const SizedBox(height: 24),
               if (done)
                 _Result(mine: mine!)
               else if (!open)
-                Text(l10n.err_attendance_errClosed, key: const ValueKey('attendance-closed'), style: theme.textTheme.bodyLarge)
+                _Panel(
+                  child: Row(
+                    children: [
+                      Icon(Icons.lock_clock_outlined, color: c.muted),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Text(
+                          l10n.err_attendance_errClosed,
+                          key: const ValueKey('attendance-closed'),
+                          style: theme.textTheme.bodyLarge,
+                        ),
+                      ),
+                    ],
+                  ),
+                )
               else ...[
+                _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
+                const SizedBox(height: 20),
                 if (s.codeRequired) ...[
+                  Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(l10n.attCodeEnterHint, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+                  const SizedBox(height: 4),
                   _CodeBoxes(controller: _code, enabled: !_busy, onChanged: () => setState(() {})),
                   if (fieldError != null)
                     Padding(
@@ -248,18 +271,41 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                         ],
                       ),
                     ),
-                  const SizedBox(height: 16),
+                  const SizedBox(height: 20),
                 ],
-                if (s.mode == 'gps') Text(l10n.attGpsNotice, style: theme.textTheme.bodySmall),
+                if (s.mode == 'gps')
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: Row(
+                      children: [
+                        Icon(Icons.location_on_outlined, size: 18, color: c.info),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(l10n.attGpsNotice, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
+                        ),
+                      ],
+                    ),
+                  ),
                 if (_locationProblem != null) LocationProblemText(problem: _locationProblem!),
                 ErrorBanner(error: _error),
-                const SizedBox(height: 12),
-                if (!online) Text(l10n.offlineNotice, key: const ValueKey('offline')),
-                SubmitButton(
-                  key: const ValueKey('check-in'),
-                  label: _locating ? l10n.attLocating : l10n.attCheckIn,
-                  busy: _busy,
-                  onPressed: online && codeOk ? _submit : null,
+                if (!online)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text(
+                      l10n.offlineNotice,
+                      key: const ValueKey('offline'),
+                      style: TextStyle(color: c.danger),
+                    ),
+                  ),
+                const SizedBox(height: 4),
+                SizedBox(
+                  height: 52,
+                  child: SubmitButton(
+                    key: const ValueKey('check-in'),
+                    label: _locating ? l10n.attLocating : l10n.attCheckIn,
+                    busy: _busy,
+                    onPressed: online && codeOk ? _submit : null,
+                  ),
                 ),
               ],
             ],
@@ -270,7 +316,66 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   }
 }
 
-/// "點名中 mm:ss": a brick-framed square tag (the paper tag look) around a live countdown.
+/// Rounded paper surface the page's blocks sit on.
+class _Panel extends StatelessWidget {
+  const _Panel({required this.child});
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.paper,
+        border: Border.all(color: c.line),
+        borderRadius: BorderRadius.circular(AppRadius.dialog),
+      ),
+      child: Padding(padding: const EdgeInsets.all(16), child: child),
+    );
+  }
+}
+
+/// The open sheet at a glance: live tag and on-time deadline, a large countdown, and the time-left bar
+/// (green while still on time, amber once only "late" is left).
+class _StatusPanel extends StatelessWidget {
+  const _StatusPanel({required this.sheet, required this.offsetMs});
+  final LiveAttendance sheet;
+  final int offsetMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    return _Panel(
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              _LiveTag(endsAt: sheet.closesAt, offsetMs: offsetMs),
+              const Spacer(),
+              Icon(Icons.schedule, size: 16, color: c.muted),
+              const SizedBox(width: 4),
+              Text(l10n.attOnTimeUntil(clockTime(sheet.onTimeUntil)), style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
+            ],
+          ),
+          const SizedBox(height: 12),
+          Center(
+            child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.serifStyle(52, c.ink, height: 1.1)),
+          ),
+          Center(
+            child: Text(l10n.attTimeLeft, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+          ),
+          const SizedBox(height: 12),
+          _RemainingLine(openedAt: sheet.openedAt, closesAt: sheet.closesAt, onTimeUntil: sheet.onTimeUntil, offsetMs: offsetMs),
+        ],
+      ),
+    );
+  }
+}
+
+/// "● 點名中": a small brick pill with a dot.
 class _LiveTag extends StatelessWidget {
   const _LiveTag({required this.endsAt, required this.offsetMs});
   final int endsAt;
@@ -280,25 +385,23 @@ class _LiveTag extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final l10n = AppLocalizations.of(context);
-    final style = Theme.of(context).textTheme.titleMedium!.copyWith(color: c.brick);
-    return Align(
-      alignment: AlignmentDirectional.centerStart,
-      child: DecoratedBox(
-        decoration: BoxDecoration(
-          color: c.paper,
-          border: Border.all(color: c.brick, width: context.ruleWidth),
-          borderRadius: BorderRadius.circular(AppRadius.tag),
-        ),
-        child: Padding(
-          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
-          child: Row(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              Text(l10n.attLiveTag, style: style.copyWith(fontFamily: null, fontSize: 14, fontWeight: FontWeight.w700)),
-              const SizedBox(width: 8),
-              Countdown(endsAt: endsAt, offsetMs: offsetMs, style: style),
-            ],
-          ),
+    return DecoratedBox(
+      decoration: BoxDecoration(color: c.brick.withValues(alpha: 0.1), borderRadius: BorderRadius.circular(999)),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(color: c.brick, shape: BoxShape.circle),
+              child: const SizedBox(width: 8, height: 8),
+            ),
+            const SizedBox(width: 6),
+            Text(
+              l10n.attLiveTag,
+              style: TextStyle(color: c.brick, fontSize: 13, fontWeight: FontWeight.w700),
+            ),
+          ],
         ),
       ),
     );
@@ -368,11 +471,12 @@ class _CodeBoxes extends StatelessWidget {
   }
 }
 
-/// 2px line of the time left until the sheet closes.
+/// Rounded bar of the time left until the sheet closes.
 class _RemainingLine extends StatefulWidget {
-  const _RemainingLine({required this.openedAt, required this.closesAt, required this.offsetMs});
+  const _RemainingLine({required this.openedAt, required this.closesAt, required this.onTimeUntil, required this.offsetMs});
   final int openedAt;
   final int closesAt;
+  final int onTimeUntil;
   final int offsetMs;
 
   @override
@@ -399,13 +503,18 @@ class _RemainingLineState extends State<_RemainingLine> {
   @override
   Widget build(BuildContext context) {
     final total = widget.closesAt - widget.openedAt;
-    final left = widget.closesAt - (DateTime.now().millisecondsSinceEpoch + widget.offsetMs);
-    return LinearProgressIndicator(
-      key: const ValueKey('remaining-line'),
-      value: total > 0 ? (left / total).clamp(0.0, 1.0) : 0,
-      minHeight: 2,
-      color: context.appColors.ink,
-      backgroundColor: context.appColors.line,
+    final now = DateTime.now().millisecondsSinceEpoch + widget.offsetMs;
+    final left = widget.closesAt - now;
+    final c = context.appColors;
+    return ClipRRect(
+      borderRadius: BorderRadius.circular(999),
+      child: LinearProgressIndicator(
+        key: const ValueKey('remaining-line'),
+        value: total > 0 ? (left / total).clamp(0.0, 1.0) : 0,
+        minHeight: 6,
+        color: now <= widget.onTimeUntil ? c.success : c.caution,
+        backgroundColor: c.line,
+      ),
     );
   }
 }
@@ -437,7 +546,18 @@ class _Result extends StatelessWidget {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Text(attStatusLabel(l10n, mine.status), style: theme.textTheme.headlineSmall),
+                      Text(
+                        attStatusLabel(l10n, mine.status),
+                        style: theme.textTheme.headlineSmall?.copyWith(
+                          fontWeight: FontWeight.w700,
+                          color: switch (mine.status) {
+                            'on_time' => c.success,
+                            'late' => c.caution,
+                            'absent' => c.danger,
+                            _ => c.ink,
+                          },
+                        ),
+                      ),
                       if (mine.checkedInAt != null) ...[
                         const SizedBox(height: 4),
                         Text(

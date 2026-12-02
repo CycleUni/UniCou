@@ -62,6 +62,7 @@ export interface UserRow {
   periods_json: string | null;
   school_id: string | null;
   google_id: string | null;
+  attendance_show_on_home: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -90,6 +91,7 @@ export const userRowCols = {
   periods_json: users.periodsJson,
   school_id: users.schoolId,
   google_id: users.googleId,
+  attendance_show_on_home: users.attendanceShowOnHome,
   created_at: users.createdAt,
   updated_at: users.updatedAt,
 };
@@ -157,6 +159,8 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     has_password: u.password_hash !== null,
     google_linked: u.google_id !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
+    /** Default of the attendance "show on students' Home" switch: the user's last choice (migration 0004). */
+    attendance_show_on_home: u.attendance_show_on_home,
     school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
     periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),
   };

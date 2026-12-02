@@ -50,6 +50,7 @@ class SignedIn extends AuthState {
     this.school,
     this.hasPassword = true,
     this.googleLinked = false,
+    this.attendanceShowOnHome = true,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -66,6 +67,7 @@ class SignedIn extends AuthState {
     school: j['school'] is Map ? SchoolRef.fromJson(Map<String, dynamic>.from(j['school'] as Map)) : null,
     hasPassword: j['has_password'] as bool? ?? true,
     googleLinked: j['google_linked'] as bool? ?? false,
+    attendanceShowOnHome: j['attendance_show_on_home'] as bool? ?? true,
   );
 
   final String userId;
@@ -92,8 +94,11 @@ class SignedIn extends AuthState {
   final bool hasPassword;
   final bool googleLinked;
 
-  /// After `PUT|DELETE /me/periods`.
-  SignedIn withPeriods(PeriodTable next) => SignedIn(
+  /// Starting value of attendance "show on students' Home": the teacher's last choice, kept by the server
+  /// across courses and devices (it updates whenever the switch is used).
+  final bool attendanceShowOnHome;
+
+  SignedIn copyWith({PeriodTable? periods, bool? attendanceShowOnHome}) => SignedIn(
     userId: userId,
     role: role,
     displayName: displayName,
@@ -102,11 +107,15 @@ class SignedIn extends AuthState {
     locale: locale,
     defaultStudentNo: defaultStudentNo,
     notifyPrefs: notifyPrefs,
-    periods: next,
+    periods: periods ?? this.periods,
     school: school,
     hasPassword: hasPassword,
     googleLinked: googleLinked,
+    attendanceShowOnHome: attendanceShowOnHome ?? this.attendanceShowOnHome,
   );
+
+  /// After `PUT|DELETE /me/periods`.
+  SignedIn withPeriods(PeriodTable next) => copyWith(periods: next);
 
   bool get canCreateCourses => role == GlobalRole.teacher || role == GlobalRole.admin;
 

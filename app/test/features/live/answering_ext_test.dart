@@ -201,7 +201,7 @@ void main() {
     });
     expect(api.calls('POST', '/activities/q1/submission').single.headers['Idempotency-Key'], isA<String>());
     expect(api.calls('POST', '/activities/q1/responses'), isEmpty);
-    expect(find.text('已作答 10:00:05（伺服器時間）'), findsOneWidget);
+    expect(find.text('已作答 10:00:05'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 

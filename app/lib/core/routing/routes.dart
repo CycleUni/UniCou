@@ -17,6 +17,7 @@ class Routes {
   static const joinCourse = '/courses/join';
   static const archivedCourses = '/courses/archived';
   static String course(String cid) => '/courses/$cid';
+  static String courseSetup(String cid) => '/courses/$cid/setup';
   static String courseTab(String cid, String tab) => '/courses/$cid/$tab';
   static const me = '/me';
 

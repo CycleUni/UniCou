@@ -518,7 +518,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final open = phase == 'open';
     final timeUp = endsAt != null && liveState.serverNow() > endsAt;
     final answered = _mine.isNotEmpty || (live?.mine.isNotEmpty ?? false) || (live?.submissionRev ?? 0) > 0;
-    final canEdit = open && !timeUp && !noGroup && (!answered || _editing);
+    // The key shows once answered (revealed): from then on the answer is final, as the server enforces.
+    final canEdit = open && !timeUp && !noGroup && (!answered || (_editing && !revealed));
     final online = ref.watch(onlineProvider).value ?? true;
     final statsMap = live?.stats;
     final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
@@ -635,7 +636,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                           }),
                     child: Text(l10n.cancel),
                   ),
-              ] else if (answered && open && !timeUp && allowRevise && !noGroup)
+              ] else if (answered && open && !timeUp && allowRevise && !revealed && !noGroup)
                 OutlinedButton.icon(
                   key: const ValueKey('revise-answer'),
                   onPressed: () => setState(() => _editing = true),

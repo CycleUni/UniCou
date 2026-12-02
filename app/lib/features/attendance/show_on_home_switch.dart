@@ -1,4 +1,7 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
+
+import '../../core/auth/auth_state.dart';
 
 import '../../l10n/gen/app_localizations.dart';
 
@@ -21,5 +24,20 @@ class ShowOnHomeSwitch extends StatelessWidget {
       title: Text(l10n.attShowOnHome),
       subtitle: Text(l10n.attShowOnHomeHint),
     );
+  }
+}
+
+/// Starting value of the switch: the teacher's last choice, from any course (kept by the server).
+bool initialShowOnHome(WidgetRef ref) => switch (ref.read(authStateProvider)) {
+  final SignedIn me => me.attendanceShowOnHome,
+  _ => true,
+};
+
+/// The server stored [value] as the new default with the request that used it; mirror it locally so the next
+/// dialog in any course starts from it without reloading `/me`.
+void rememberShowOnHome(WidgetRef ref, bool value) {
+  final me = ref.read(authStateProvider);
+  if (me is SignedIn && me.attendanceShowOnHome != value) {
+    ref.read(authStateProvider.notifier).set(me.copyWith(attendanceShowOnHome: value));
   }
 }

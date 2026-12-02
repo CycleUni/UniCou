@@ -12,5 +12,11 @@ Uri liveSocketUri(String apiBase, Uri page, String courseId) {
   return http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws', path: '/api/v1/courses/$courseId/live/ws');
 }
 
+/// The Home page's live channel (one per user, UserLive).
+Uri homeSocketUri(String apiBase, Uri page) {
+  final http = Uri.parse(apiBase.isEmpty ? page.origin : apiBase);
+  return http.replace(scheme: http.scheme == 'https' ? 'wss' : 'ws', path: '/api/v1/me/live/ws');
+}
+
 /// True when the App and the API are different origins (W phase) — cookies need `withCredentials`.
 bool isCrossOrigin(String apiBase, Uri page) => apiBase.isNotEmpty && Uri.parse(apiBase).origin != page.origin;

@@ -27,6 +27,7 @@ import '../../features/courses/archived_courses_page.dart';
 import '../../features/courses/course_hub_page.dart';
 import '../../features/courses/course_list_page.dart';
 import '../../features/courses/course_settings_page.dart';
+import '../../features/courses/course_setup_page.dart';
 import '../../features/courses/course_shell.dart';
 import '../../features/courses/join_course_page.dart';
 import '../../features/exam/exam_stats_page.dart';
@@ -107,6 +108,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: ':cid',
                     redirect: (_, state) => state.uri.pathSegments.length == 2 ? '${state.uri.path}/${courseTabs.first.path}' : null,
                     routes: [
+                      // Right after creating a course (times and join code); full screen, no tabs.
+                      GoRoute(
+                        path: 'setup',
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (_, state) => CourseSetupPage(courseId: state.pathParameters['cid']!),
+                      ),
                       // Course pages open full screen above the top-level shell (their own navigation, back button);
                       // the course list stays underneath, so popping returns to it.
                       StatefulShellRoute.indexedStack(

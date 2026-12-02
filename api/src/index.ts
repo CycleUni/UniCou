@@ -7,6 +7,7 @@ import { runCron } from './jobs';
 import { dispatchQueue } from './queues';
 
 export { CourseLive } from './durable-objects/live/CourseLive';
+export { UserLive } from './durable-objects/live/UserLive';
 export { JobLock } from './durable-objects/JobLock';
 export { RateLimiter } from './durable-objects/RateLimiter';
 

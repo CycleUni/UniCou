@@ -88,15 +88,19 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
               child: ErrorBanner(error: _error),
             ),
           Expanded(
-            child: AsyncView<List<AttendanceSchedule>>(
-              value: schedules,
-              onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
-              describeError: ErrorCodeMapper.describe,
-              isEmpty: (list) => list.isEmpty,
-              empty: EmptyView(key: const ValueKey('schedules-empty'), icon: Icons.event_repeat_outlined, message: l10n.attSchedulesEmpty),
-              data: (list) => RefreshIndicator(
-                onRefresh: () => ref.refresh(attendanceSchedulesProvider(widget.courseId).future),
-                child: ListView.builder(
+            child: RefreshIndicator(
+              onRefresh: () => ref.refresh(attendanceSchedulesProvider(widget.courseId).future),
+              child: AsyncView<List<AttendanceSchedule>>(
+                value: schedules,
+                onRetry: () => ref.invalidate(attendanceSchedulesProvider(widget.courseId)),
+                describeError: ErrorCodeMapper.describe,
+                isEmpty: (list) => list.isEmpty,
+                empty: EmptyView(
+                  key: const ValueKey('schedules-empty'),
+                  icon: Icons.event_repeat_outlined,
+                  message: l10n.attSchedulesEmpty,
+                ),
+                data: (list) => ListView.builder(
                   key: const ValueKey('schedules'),
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   itemCount: list.length,

@@ -29,8 +29,8 @@ export const createAttendanceBody = z
     center: center.optional(),
     /** quick/gps open immediately unless false (SDD §11.2). */
     open: z.boolean().default(true),
-    /** false = students only see the open sheet inside the course, not on GET /me/home (SDD §22.10). */
-    show_on_home: z.boolean().default(true),
+    /** false = students only see the open sheet inside the course, not on GET /me/home (SDD §22.10). Omitted = the teacher's last choice. */
+    show_on_home: z.boolean().optional(),
   })
   .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
   .refine((b) => !(b.mode === 'gps' && b.open && b.center === undefined), {
@@ -129,8 +129,8 @@ export const createScheduleBody = z
     radius_m: radius.optional(),
     /** Required for GPS: unattended sheets have no teacher device at open time. */
     center: center.optional(),
-    /** Inherited by every expanded sheet (SDD §22.10). */
-    show_on_home: z.boolean().default(true),
+    /** Inherited by every expanded sheet (SDD §22.10). Omitted = the teacher's last choice. */
+    show_on_home: z.boolean().optional(),
   })
   .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
   .refine((b) => b.mode !== 'gps' || b.center !== undefined, { message: 'attendance.validation.centerRequired', path: ['center'] })

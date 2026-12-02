@@ -188,12 +188,16 @@ void main() {
     expect(tester.getRect(now).center.dy, closeTo(tester.getRect(line).center.dy, 1));
     expect(tester.getRect(now).right, lessThanOrEqualTo(tester.getRect(find.byKey(const ValueKey('timetable-today-wash'))).left));
     expect(find.byKey(const ValueKey('timetable-current-period')), findsNothing);
-    // Today (Monday) head: accent underline; another day: none.
-    BoxDecoration headDeco(int d) => tester.widget<Container>(find.byKey(ValueKey('timetable-head-$d'))).decoration! as BoxDecoration;
-    expect(headDeco(1).border!.bottom.color, (tester.element(block) as BuildContext).appColors.accent);
-    expect(headDeco(1).border!.bottom.width, 2);
-    expect(headDeco(2).border!.bottom.color, Colors.transparent);
-    expect(headDeco(1).color, isNull);
+    // Today (Monday) head: a filled ink pill; another day: none.
+    BoxDecoration headDeco(int d) =>
+        tester
+                .widget<DecoratedBox>(
+                  find.descendant(of: find.byKey(ValueKey('timetable-head-$d')), matching: find.byType(DecoratedBox)).first,
+                )
+                .decoration
+            as BoxDecoration;
+    expect(headDeco(1).color, (tester.element(block) as BuildContext).appColors.ink);
+    expect(headDeco(2).color, Colors.transparent);
     // The page has no grid lines; today's column carries a faint wash, spanning the column width of its head.
     final wash = find.byKey(const ValueKey('timetable-today-wash'));
     expect(wash, findsOneWidget);

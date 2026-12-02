@@ -61,7 +61,13 @@ class _WebTurnstileState extends State<_WebTurnstile> {
     for (var i = 0; i < 300 && mounted && !el.isConnected; i++) {
       await Future<void>.delayed(const Duration(milliseconds: 16));
     }
-    if (!mounted || !el.isConnected) return;
+    if (!mounted) return;
+    if (!el.isConnected) {
+      // Never attached: no token would ever come and a waiting submit would spin forever — fail instead.
+      setState(() => _failed = true);
+      widget.onToken(null);
+      return;
+    }
     final opts = JSObject()
       ..['sitekey'] = widget.siteKey.toJS
       ..['appearance'] = 'interaction-only'.toJS
@@ -85,11 +91,13 @@ class _WebTurnstileState extends State<_WebTurnstile> {
   @override
   Widget build(BuildContext context) {
     if (_failed) return const Icon(Icons.error_outline);
-    // Kept in the tree at zero height (not removed) so the invisible check keeps running.
+    // Kept in the tree, 1 px tall while invisible: Flutter web never attaches a zero-sized platform view to
+    // the page, and Turnstile needs its element in the document to run at all (a 0 px box left the login
+    // button spinning with no request sent).
     return ClipRect(
       child: SizedBox(
         width: 300,
-        height: _interactive ? 65 : 0,
+        height: _interactive ? 65 : 1,
         child: HtmlElementView.fromTagName(
           tagName: 'div',
           onElementCreated: (el) {

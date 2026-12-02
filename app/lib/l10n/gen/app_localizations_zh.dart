@@ -722,6 +722,56 @@ class AppLocalizationsZh extends AppLocalizations {
   String get joinCodeDisable => '停用加課碼';
 
   @override
+  String get courseSetupTitle => '設定新課程';
+
+  @override
+  String get courseSetupSkip => '稍後再說';
+
+  @override
+  String get courseSetupIntro => '課程已建立。完成下面兩步，學生就能加入並在課表看到這門課；之後都可以在「設定」修改。';
+
+  @override
+  String get courseSetupStepTimes => '選擇上課時間';
+
+  @override
+  String get courseSetupStepTimesHint => '每週哪幾天、第幾節到第幾節上課';
+
+  @override
+  String get courseSetupPeriodsOptional => '學校節次時間不同？自訂這門課的節次表（選填）';
+
+  @override
+  String get courseSetupStepJoin => '開放學生加入';
+
+  @override
+  String get courseSetupStepJoinHint => '把加課碼告訴學生，或投影到全螢幕';
+
+  @override
+  String get courseSetupDone => '完成，進入課程';
+
+  @override
+  String get joinCodePresent => '全螢幕顯示';
+
+  @override
+  String get joinCodeFullScreenHint => '打開 UniCou →「加入課程」，輸入加課碼';
+
+  @override
+  String get inviteStudents => '邀請學生';
+
+  @override
+  String get inviteByRoster => '手動新增或匯入名單';
+
+  @override
+  String get inviteByRosterHint => '用 Email 或學號新增，或上傳 CSV';
+
+  @override
+  String emptyCourseBanner(String code) {
+    return '這門課還沒有學生。請學生在「加入課程」輸入加課碼 $code';
+  }
+
+  @override
+  String get emptyCourseBannerDisabled => '這門課還沒有學生，加課碼也尚未啟用。點「邀請學生」開始';
+
+  @override
   String get foldersTitle => '章節';
 
   @override
@@ -1087,11 +1137,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attLiveTag => '點名中';
 
   @override
+  String get attTimeLeft => '距離點名結束';
+
+  @override
+  String get attCodeEnterHint => '輸入老師投影的 6 位數字';
+
+  @override
   String get attStampChar => '到';
 
   @override
   String attCheckedInAt(String time) {
-    return '簽到時間 $time（伺服器時間）';
+    return '簽到時間 $time';
   }
 
   @override
@@ -1570,7 +1626,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String liveAnsweredAt(String time) {
-    return '已作答 $time（伺服器時間）';
+    return '已作答 $time';
   }
 
   @override

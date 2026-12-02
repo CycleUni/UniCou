@@ -280,7 +280,10 @@ export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
   // Cache key 'detail4:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`.
   const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail4'), CACHE_TTL_S, () => loadCourseView(env, cid));
   if (hit === null) throw new AppError('common.errNotFound');
-  return toCourseJson(hit.row, role, hit);
+  const json = toCourseJson(hit.row, role, hit);
+  if (role === 'student') return json;
+  // Staff only, read live (not cached): an empty course shows the "share the join code" prompt until the first student joins.
+  return { ...json, student_count: await activeStudentCount(env, cid) };
 }
 
 export async function updateCourse(

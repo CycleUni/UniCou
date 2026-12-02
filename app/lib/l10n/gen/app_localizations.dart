@@ -1508,6 +1508,102 @@ abstract class AppLocalizations {
   /// **'停用加課碼'**
   String get joinCodeDisable;
 
+  /// No description provided for @courseSetupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定新課程'**
+  String get courseSetupTitle;
+
+  /// No description provided for @courseSetupSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍後再說'**
+  String get courseSetupSkip;
+
+  /// No description provided for @courseSetupIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程已建立。完成下面兩步，學生就能加入並在課表看到這門課；之後都可以在「設定」修改。'**
+  String get courseSetupIntro;
+
+  /// No description provided for @courseSetupStepTimes.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇上課時間'**
+  String get courseSetupStepTimes;
+
+  /// No description provided for @courseSetupStepTimesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每週哪幾天、第幾節到第幾節上課'**
+  String get courseSetupStepTimesHint;
+
+  /// No description provided for @courseSetupPeriodsOptional.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校節次時間不同？自訂這門課的節次表（選填）'**
+  String get courseSetupPeriodsOptional;
+
+  /// No description provided for @courseSetupStepJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放學生加入'**
+  String get courseSetupStepJoin;
+
+  /// No description provided for @courseSetupStepJoinHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'把加課碼告訴學生，或投影到全螢幕'**
+  String get courseSetupStepJoinHint;
+
+  /// No description provided for @courseSetupDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成，進入課程'**
+  String get courseSetupDone;
+
+  /// No description provided for @joinCodePresent.
+  ///
+  /// In zh, this message translates to:
+  /// **'全螢幕顯示'**
+  String get joinCodePresent;
+
+  /// No description provided for @joinCodeFullScreenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打開 UniCou →「加入課程」，輸入加課碼'**
+  String get joinCodeFullScreenHint;
+
+  /// No description provided for @inviteStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'邀請學生'**
+  String get inviteStudents;
+
+  /// No description provided for @inviteByRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'手動新增或匯入名單'**
+  String get inviteByRoster;
+
+  /// No description provided for @inviteByRosterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用 Email 或學號新增，或上傳 CSV'**
+  String get inviteByRosterHint;
+
+  /// No description provided for @emptyCourseBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課還沒有學生。請學生在「加入課程」輸入加課碼 {code}'**
+  String emptyCourseBanner(String code);
+
+  /// No description provided for @emptyCourseBannerDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課還沒有學生，加課碼也尚未啟用。點「邀請學生」開始'**
+  String get emptyCourseBannerDisabled;
+
   /// No description provided for @foldersTitle.
   ///
   /// In zh, this message translates to:
@@ -2186,6 +2282,18 @@ abstract class AppLocalizations {
   /// **'點名中'**
   String get attLiveTag;
 
+  /// No description provided for @attTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'距離點名結束'**
+  String get attTimeLeft;
+
+  /// No description provided for @attCodeEnterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入老師投影的 6 位數字'**
+  String get attCodeEnterHint;
+
   /// No description provided for @attStampChar.
   ///
   /// In zh, this message translates to:
@@ -2195,7 +2303,7 @@ abstract class AppLocalizations {
   /// No description provided for @attCheckedInAt.
   ///
   /// In zh, this message translates to:
-  /// **'簽到時間 {time}（伺服器時間）'**
+  /// **'簽到時間 {time}'**
   String attCheckedInAt(String time);
 
   /// No description provided for @attSubmittedTeacherWillCheck.
@@ -3077,7 +3185,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveAnsweredAt.
   ///
   /// In zh, this message translates to:
-  /// **'已作答 {time}（伺服器時間）'**
+  /// **'已作答 {time}'**
   String liveAnsweredAt(String time);
 
   /// No description provided for @liveOfflineNotice.

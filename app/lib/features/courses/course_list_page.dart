@@ -37,7 +37,8 @@ class CourseListPage extends ConsumerWidget {
     final created = await showCourseFormDialog(context);
     if (created == null || !context.mounted) return;
     ref.invalidate(coursesProvider);
-    context.go(Routes.course(created.id));
+    // New course: times and join code first (both skippable), then the course.
+    context.go(Routes.courseSetup(created.id));
   }
 
   @override

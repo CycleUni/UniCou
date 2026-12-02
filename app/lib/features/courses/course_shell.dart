@@ -17,6 +17,7 @@ import 'course_archive.dart';
 import 'course_hub_page.dart' show hubBranchPaths;
 import 'course_models.dart';
 import 'courses_repository.dart';
+import 'join_code_card.dart';
 import 'meetings_editor.dart';
 
 /// A course tab: one StatefulShellRoute branch each (SDD §16.4).
@@ -76,6 +77,10 @@ class CourseShell extends ConsumerWidget {
       if (e?.courseId == courseId) invalidateCourseArchive(ref, courseId);
     });
     final archived = course.value?.isArchived ?? false;
+    // Empty course: the first student joining (roster.changed) takes the "invite students" banner away.
+    if (course.value?.studentCount == 0) {
+      ref.listen(liveProvider(courseId).select((s) => s.rosterRevision), (_, _) => ref.invalidate(courseProvider(courseId)));
+    }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
     final isStudent = role == CourseRole.student;
@@ -98,6 +103,7 @@ class CourseShell extends ConsumerWidget {
       leading: BackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
       title: Text(course.value?.title ?? '', key: const ValueKey('course-title')),
       actions: [
+        if (role != null && role.isStaff && !archived) InviteStudentsButton(courseId: courseId),
         MeetingTimesButton(courseId: courseId),
         if (isStudent) MyGroupButton(courseId: courseId),
         if (isStudent && course.value != null) LeaveCourseMenu(course: course.value!),
@@ -119,6 +125,7 @@ class CourseShell extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (archived) ArchivedCourseBanner(course: course.value!),
+          if (!archived && course.value?.studentCount == 0) EmptyCourseBanner(course: course.value!),
           Expanded(
             child: blocked ? EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly) : shell,
           ),

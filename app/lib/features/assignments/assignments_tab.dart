@@ -72,20 +72,20 @@ class _AssignmentsTabState extends ConsumerState<AssignmentsTab> {
             ),
           ),
         Expanded(
-          child: AsyncView<List<Assignment>>(
-            value: list,
-            loading: const SkeletonList(count: 4, itemHeight: 64),
-            onRetry: () => ref.invalidate(assignmentsProvider(_cid)),
-            describeError: ErrorCodeMapper.describe,
-            isEmpty: (v) => v.isEmpty,
-            empty: EmptyView(
-              key: const ValueKey('hw-empty'),
-              icon: Icons.assignment_outlined,
-              message: staff ? l10n.hwEmpty : l10n.hwStudentEmpty,
-            ),
-            data: (items) => RefreshIndicator(
-              onRefresh: () => ref.refresh(assignmentsProvider(_cid).future),
-              child: ListView.builder(
+          child: RefreshIndicator(
+            onRefresh: () => ref.refresh(assignmentsProvider(_cid).future),
+            child: AsyncView<List<Assignment>>(
+              value: list,
+              loading: const SkeletonList(count: 4, itemHeight: 64),
+              onRetry: () => ref.invalidate(assignmentsProvider(_cid)),
+              describeError: ErrorCodeMapper.describe,
+              isEmpty: (v) => v.isEmpty,
+              empty: EmptyView(
+                key: const ValueKey('hw-empty'),
+                icon: Icons.assignment_outlined,
+                message: staff ? l10n.hwEmpty : l10n.hwStudentEmpty,
+              ),
+              data: (items) => ListView.builder(
                 padding: const EdgeInsets.only(bottom: 88),
                 itemCount: items.length,
                 itemBuilder: (context, i) {
