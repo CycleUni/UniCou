@@ -18,6 +18,7 @@ import { listMyCourses, type MyCourse } from '../courses/courses';
 import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
 import { doneUnitIds } from '../live/liveClient';
+import { listPersonalEntries } from '../timetable/personal';
 
 export interface HomeLive {
   course_id: string;
@@ -47,6 +48,8 @@ export interface HomeToday {
   start_time: string;
   end_time: string;
   location: string | null;
+  /** `personal`: a class the user added to their own timetable (course_id is ''); `course` otherwise. */
+  kind: 'course' | 'personal';
 }
 
 export type HomeTodo =
@@ -90,8 +93,23 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
   const role = (cid: string): CourseRole => byId.get(cid)?.role ?? 'student';
 
   const weekday = taipeiWeekday(t);
-  const today: HomeToday[] = courses
-    .flatMap((c) =>
+  // Hand-added classes count as today's classes too (SDD §22.13).
+  const personal = (await listPersonalEntries(env, userId)).entries.filter((e) => e.weekday === weekday);
+  const today: HomeToday[] = [
+    ...personal.map((e): HomeToday => ({
+      course_id: '',
+      course_title: e.title,
+      meeting_id: e.id,
+      period_from: e.period_from,
+      period_to: e.period_to,
+      from_label: e.from_label,
+      to_label: e.to_label,
+      start_time: e.start_time,
+      end_time: e.end_time,
+      location: e.location,
+      kind: 'personal',
+    })),
+    ...courses.flatMap((c) =>
       c.meetings
         .filter((m) => m.weekday === weekday)
         .map((m) => ({
@@ -105,12 +123,13 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
           start_time: m.start_time,
           end_time: m.end_time,
           location: m.location,
+          kind: 'course' as const,
         })),
-    )
-    .sort(
-      (a, b) =>
-        a.start_time.localeCompare(b.start_time) || a.end_time.localeCompare(b.end_time) || a.course_title.localeCompare(b.course_title),
-    );
+    ),
+  ].sort(
+    (a, b) =>
+      a.start_time.localeCompare(b.start_time) || a.end_time.localeCompare(b.end_time) || a.course_title.localeCompare(b.course_title),
+  );
 
   if (courses.length === 0) return { server_now: t, live: [], today, todo: [], announcements: [], unread_count: 0 };
 

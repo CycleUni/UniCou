@@ -219,3 +219,24 @@ describe('GET /me/home', () => {
     ]);
   });
 });
+
+describe('GET /me/home today: hand-added classes', () => {
+  it("lists today's own classes as kind personal, beside course meetings", async () => {
+    const u = await createUser();
+    const h = await bearer(u);
+    const wd = taipeiWeekday(clock());
+    await call('PUT', '/me/timetable', {
+      headers: h,
+      body: {
+        entries: [
+          { title: '社團', weekday: wd, period_from: 7, period_to: 8 },
+          { title: '別天的課', weekday: (wd + 1) % 7, period_from: 0, period_to: 0 },
+        ],
+      },
+    });
+    const home = await (
+      await call('GET', '/me/home', { headers: h })
+    ).json<{ today: { course_title: string; kind: string; course_id: string }[] }>();
+    expect(home.today).toEqual([expect.objectContaining({ course_title: '社團', kind: 'personal', course_id: '' })]);
+  });
+});

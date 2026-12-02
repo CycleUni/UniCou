@@ -346,7 +346,8 @@ class _TimelineRow extends StatelessWidget {
     final hasLocation = location != null && location.isNotEmpty;
     final detail = hasLocation ? '$period · $location' : period;
     final range = '${row.startTime}–${row.endTime}';
-    void open() => context.go(Routes.course(row.courseId));
+    // A hand-added class has no course: it opens the timetable instead.
+    void open() => context.go(row.personal ? Routes.timetable : Routes.course(row.courseId));
 
     if (hero) {
       final current = state == _ClassState.current;
