@@ -6,9 +6,10 @@ import '../../tool/gen_headers.dart';
 void main() {
   String csp(Map<String, Object?> d) => cspFor(d).join('; ');
 
-  test('a build without Google or analytics ids allows no Google, GA or Clarity host', () {
+  test('a build without Google or analytics ids allows no Google, GA or Clarity host but the GIS script', () {
     final c = csp(const {'API_BASE': ''});
-    expect(c, isNot(contains('google')));
+    // The google_sign_in plugin's web part loads gsi/client on registration, configured or not.
+    expect(c.replaceAll('https://accounts.google.com/gsi/client', ''), isNot(contains('google')));
     expect(c, isNot(contains('clarity')));
     expect(c, contains("connect-src 'self'"));
   });

@@ -21,7 +21,9 @@ List<String> cspFor(Map<String, Object?> defines) {
     "default-src 'self'",
     join([
       "script-src 'self' 'wasm-unsafe-eval' https://challenges.cloudflare.com",
-      if (google) 'https://accounts.google.com/gsi/client',
+      // Always: the google_sign_in plugin's web part loads this script as soon as it is registered, whether or not
+      // Google sign-in is configured; blocking it showed a CSP / cross-origin error on every page load.
+      'https://accounts.google.com/gsi/client',
       if (ga) 'https://www.googletagmanager.com',
       if (clarity) 'https://www.clarity.ms https://*.clarity.ms',
     ]),

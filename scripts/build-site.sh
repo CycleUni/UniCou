@@ -26,10 +26,12 @@ cp -R "$ROOT/admin/dist/admin" "$OUT/admin"
   echo
   # Both rules match /admin/*; detach the App's headers there so the Admin's own policy is the only one sent.
   echo '/admin/*'
-  for h in Content-Security-Policy X-Frame-Options X-Content-Type-Options Referrer-Policy Permissions-Policy; do
+  for h in Content-Security-Policy X-Frame-Options X-Content-Type-Options Referrer-Policy Permissions-Policy Strict-Transport-Security Cross-Origin-Opener-Policy; do
     echo "  ! $h"
   done
-  sed -n '/^\/admin\/\*/,$p' "$ROOT/admin/edge/_headers" | tail -n +2
+  # Inline <script> hashes replace 'unsafe-inline' in the admin script-src (computed from this build).
+  HASHES="$(cd "$ROOT/admin" && node scripts/csp-script-hashes.mjs)"
+  sed -n '/^\/admin\/\*/,$p' "$ROOT/admin/edge/_headers" | tail -n +2 | sed "s|__INLINE_SCRIPT_HASHES__|$HASHES|"
 } > "$OUT/_headers"
 
 echo "built site for $ENV into $OUT"

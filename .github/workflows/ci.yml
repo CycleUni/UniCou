@@ -37,6 +37,8 @@ jobs:
       - run: npm ci
       - run: npm run check
       - run: npm run error-codes:check
+      # Known vulnerabilities in what ships (dev tools excluded); high and above fail the build.
+      - run: npm audit --omit=dev --audit-level=high
       - name: actionlint
         uses: docker://rhysd/actionlint:1.7.12
         with:
@@ -92,6 +94,7 @@ jobs:
           cache-dependency-path: admin/package-lock.json
       - run: npm ci
       - run: npm run check
+      - run: npm audit --omit=dev --audit-level=high
 
   # The Worker serves the App and Admin builds as Static Assets; check the whole thing deploys.
   bundle:
