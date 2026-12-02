@@ -7,6 +7,7 @@ import '../../core/layout/breakpoints.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
@@ -206,6 +207,73 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     if (mounted && _role == 'staff') await _paged.reload();
   }
 
+  /// Role switch, search and actions. Phones: each on its own line, the actions sharing one row (a wrap left them
+  /// ragged); wide windows: one wrapping row.
+  Widget _toolbar(AppLocalizations l10n, bool wide, bool students, bool isOwner) {
+    final segment = SegmentedButton<String>(
+      segments: [
+        ButtonSegment(value: 'student', label: Text(l10n.rosterStudents)),
+        ButtonSegment(value: 'staff', label: Text(l10n.rosterStaff)),
+      ],
+      selected: {_role},
+      onSelectionChanged: (s) {
+        setState(() => _role = s.first);
+        _paged.setFetcher(_fetcher());
+      },
+    );
+    final search = SizedBox(
+      width: wide ? 320 : double.infinity,
+      child: TextField(
+        key: const ValueKey('roster-search'),
+        controller: _search,
+        onChanged: _onSearch,
+        decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: l10n.rosterSearchHint, isDense: true),
+      ),
+    );
+    final actions = <Widget>[
+      if (students)
+        OutlinedButton.icon(
+          key: const ValueKey('import-roster'),
+          onPressed: _import,
+          icon: const Icon(Icons.upload_file),
+          label: Text(l10n.rosterImport),
+        ),
+      if (students)
+        OutlinedButton.icon(
+          key: const ValueKey('reorder-seats'),
+          onPressed: _startReorder,
+          icon: const Icon(Icons.swap_vert),
+          label: Text(l10n.rosterReorder),
+        ),
+      if (students)
+        OutlinedButton.icon(
+          key: const ValueKey('open-groups'),
+          onPressed: () => context.push('/courses/${widget.courseId}/roster/groups'),
+          icon: const Icon(Icons.groups_outlined),
+          label: Text(l10n.rosterGroups),
+        ),
+      if (!students && isOwner)
+        OutlinedButton.icon(
+          key: const ValueKey('manage-tas'),
+          onPressed: _manageTas,
+          icon: const Icon(Icons.supervisor_account_outlined),
+          label: Text(l10n.tasManage),
+        ),
+    ];
+    if (wide) {
+      return Wrap(spacing: 12, runSpacing: 8, crossAxisAlignment: WrapCrossAlignment.center, children: [segment, search, ...actions]);
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        segment,
+        const SizedBox(height: 8),
+        search,
+        if (actions.isNotEmpty) ActionBar(padding: const EdgeInsets.only(top: 8), secondary: actions),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -233,61 +301,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                       FilledButton(key: const ValueKey('reorder-done'), onPressed: _finishReorder, child: Text(l10n.rosterReorderDone)),
                     ],
                   )
-                : Wrap(
-                    spacing: 12,
-                    runSpacing: 8,
-                    crossAxisAlignment: WrapCrossAlignment.center,
-                    children: [
-                      SegmentedButton<String>(
-                        segments: [
-                          ButtonSegment(value: 'student', label: Text(l10n.rosterStudents)),
-                          ButtonSegment(value: 'staff', label: Text(l10n.rosterStaff)),
-                        ],
-                        selected: {_role},
-                        onSelectionChanged: (s) {
-                          setState(() => _role = s.first);
-                          _paged.setFetcher(_fetcher());
-                        },
-                      ),
-                      SizedBox(
-                        width: wide ? 320 : double.infinity,
-                        child: TextField(
-                          key: const ValueKey('roster-search'),
-                          controller: _search,
-                          onChanged: _onSearch,
-                          decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: l10n.rosterSearchHint, isDense: true),
-                        ),
-                      ),
-                      if (students)
-                        OutlinedButton.icon(
-                          key: const ValueKey('import-roster'),
-                          onPressed: _import,
-                          icon: const Icon(Icons.upload_file),
-                          label: Text(l10n.rosterImport),
-                        ),
-                      if (students)
-                        OutlinedButton.icon(
-                          key: const ValueKey('reorder-seats'),
-                          onPressed: _startReorder,
-                          icon: const Icon(Icons.swap_vert),
-                          label: Text(l10n.rosterReorder),
-                        ),
-                      if (students)
-                        OutlinedButton.icon(
-                          key: const ValueKey('open-groups'),
-                          onPressed: () => context.push('/courses/${widget.courseId}/roster/groups'),
-                          icon: const Icon(Icons.groups_outlined),
-                          label: Text(l10n.rosterGroups),
-                        ),
-                      if (!students && isOwner)
-                        OutlinedButton.icon(
-                          key: const ValueKey('manage-tas'),
-                          onPressed: _manageTas,
-                          icon: const Icon(Icons.supervisor_account_outlined),
-                          label: Text(l10n.tasManage),
-                        ),
-                    ],
-                  ),
+                : _toolbar(l10n, wide, students, isOwner),
           ),
           Expanded(
             child: _reordering

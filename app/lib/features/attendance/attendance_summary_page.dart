@@ -2,6 +2,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -91,6 +92,9 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
               scrollDirection: Axis.horizontal,
               child: DataTable(
                 key: const ValueKey('summary-table'),
+                // Phones: tighter columns so all five fit (it still scrolls sideways when names are long).
+                columnSpacing: WindowSize.of(context).isCompact ? 20 : 56,
+                horizontalMargin: WindowSize.of(context).isCompact ? 8 : 24,
                 sortColumnIndex: _sortColumn,
                 sortAscending: _ascending,
                 columns: [

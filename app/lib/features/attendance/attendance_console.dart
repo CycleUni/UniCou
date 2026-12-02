@@ -10,6 +10,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -106,37 +107,33 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
             child: _LiveSheetPanel(courseId: widget.courseId, sheet: current, offsetMs: live.offsetMs),
           )
         else ...[
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: Wrap(
-              spacing: 8,
-              runSpacing: 8,
-              children: [
-                if (!archived)
-                  FilledButton.icon(
+          ActionBar(
+            primary: archived
+                ? null
+                : FilledButton.icon(
                     key: const ValueKey('start-attendance'),
                     onPressed: _start,
                     icon: const Icon(Icons.how_to_reg),
                     label: Text(l10n.attStart),
                   ),
-                OutlinedButton.icon(
-                  key: const ValueKey('attendance-schedules'),
-                  onPressed: () async {
-                    await context.push('/courses/${widget.courseId}/attendance/schedules');
-                    // New or cancelled scheduled sheets show up in the history.
-                    if (mounted) await _history.reload();
-                  },
-                  icon: const Icon(Icons.event_repeat_outlined),
-                  label: Text(l10n.attSchedules),
-                ),
-                OutlinedButton.icon(
-                  key: const ValueKey('attendance-summary'),
-                  onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
-                  icon: const Icon(Icons.table_chart_outlined),
-                  label: Text(l10n.attSummary),
-                ),
-              ],
-            ),
+            secondary: [
+              OutlinedButton.icon(
+                key: const ValueKey('attendance-schedules'),
+                onPressed: () async {
+                  await context.push('/courses/${widget.courseId}/attendance/schedules');
+                  // New or cancelled scheduled sheets show up in the history.
+                  if (mounted) await _history.reload();
+                },
+                icon: const Icon(Icons.event_repeat_outlined),
+                label: Text(l10n.attSchedules),
+              ),
+              OutlinedButton.icon(
+                key: const ValueKey('attendance-summary'),
+                onPressed: () => context.push('/courses/${widget.courseId}/attendance/summary'),
+                icon: const Icon(Icons.table_chart_outlined),
+                label: Text(l10n.attSummary),
+              ),
+            ],
           ),
           Expanded(
             child: ListDetail(
