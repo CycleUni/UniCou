@@ -32,13 +32,21 @@ class _NativeTurnstileState extends State<_NativeTurnstile> {
         if (mounted && _interactive != v) setState(() => _interactive = v);
       },
     )
+    // The page or Cloudflare's script failing to load must end a waiting submit (it would spin forever otherwise).
+    ..setNavigationDelegate(
+      NavigationDelegate(
+        onWebResourceError: (e) {
+          if (e.isForMainFrame ?? true) widget.onToken(null);
+        },
+      ),
+    )
     ..loadHtmlString(_page(widget.siteKey), baseUrl: Env.apiBase);
 
   // siteKey is validated by TurnstileField ([A-Za-z0-9_-]), so it is safe to interpolate.
   static String _page(String siteKey) =>
       '''
 <!doctype html><html><head><meta name="viewport" content="width=device-width,initial-scale=1">
-<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer></script></head>
+<script src="https://challenges.cloudflare.com/turnstile/v0/api.js" async defer onerror="no()"></script></head>
 <body style="margin:0;display:flex;justify-content:center">
 <div class="cf-turnstile" data-sitekey="$siteKey" data-appearance="interaction-only" data-callback="ok" data-expired-callback="no" data-error-callback="no" data-before-interactive-callback="show" data-after-interactive-callback="hide"></div>
 <script>function ok(t){UniCou.postMessage(t)}function no(){UniCou.postMessage('')}function show(){UniCouView.postMessage('show')}function hide(){UniCouView.postMessage('hide')}</script>
