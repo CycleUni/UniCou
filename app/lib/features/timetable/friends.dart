@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
@@ -103,10 +105,23 @@ final friendsProvider = FutureProvider<FriendsState>((ref) {
   return ref.watch(friendsRepositoryProvider).list();
 }, retry: noRetry);
 
-final friendTimetableProvider = FutureProvider.autoDispose.family<FriendTimetable, String>(
-  (ref, userId) => ref.watch(friendsRepositoryProvider).timetable(userId),
-  retry: noRetry,
-);
+/// How long a friend's week stays cached after leaving it, so switching between friends doesn't refetch.
+/// Pull to refresh still reloads it.
+const friendTimetableCacheFor = Duration(minutes: 5);
+
+final friendTimetableProvider = FutureProvider.autoDispose.family<FriendTimetable, String>((ref, userId) async {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  final link = ref.keepAlive();
+  final timer = Timer(friendTimetableCacheFor, link.close);
+  ref.onDispose(timer.cancel);
+  try {
+    return await ref.watch(friendsRepositoryProvider).timetable(userId);
+  } on Object {
+    // A failure isn't kept: the next visit tries again.
+    link.close();
+    rethrow;
+  }
+}, retry: noRetry);
 
 /// Round initial for a person; the colour is stable per user (the course palette).
 class PersonAvatar extends StatelessWidget {
@@ -434,6 +449,7 @@ class _FriendsSheetState extends ConsumerState<_FriendsSheet> {
                     : () async {
                         if (!await confirm(context, title: l10n.friendsRemove, message: l10n.friendsRemoveConfirm(f.displayName))) return;
                         await _run(() => _repo.remove(f.userId));
+                        ref.invalidate(friendTimetableProvider(f.userId));
                       },
               ),
             ),

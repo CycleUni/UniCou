@@ -9,7 +9,8 @@ final mondayMorning = DateTime.utc(2026, 11, 23, 2, 30);
 const friendId = '01900000-0000-7000-8000-0000000000f1';
 
 void main() {
-  testWidgets('pick a friend: their week shows read-only; back to me', (tester) async {
+  testWidgets('pick a friend: their week shows read-only; back to me; back again uses the cache', (tester) async {
+    var fetched = 0;
     final api = await signedInApi({
       ...courseRoutes(),
       'GET /me/timetable': (o) async => json({'periods': periodTable(), 'entries': <Object>[]}),
@@ -21,23 +22,26 @@ void main() {
         'incoming': <Object>[],
         'outgoing': <Object>[],
       }),
-      'GET /me/friends/$friendId/timetable': (o) async => json({
-        'user_id': friendId,
-        'display_name': '林同學',
-        'periods': periodTable(),
-        'courses': [
-          {
-            'id': 'c9',
-            'title': '資料庫管理系統',
-            'owner_name': '鍾老師',
-            'periods': periodTable(),
-            'meetings': [meetingJson('m9', 1, 0, 1)],
-          },
-        ],
-        'entries': [
-          {...meetingJson('p9', 3, 4, 5), 'title': '社團', 'teacher': null},
-        ],
-      }),
+      'GET /me/friends/$friendId/timetable': (o) async => (
+        fetched++,
+        json({
+          'user_id': friendId,
+          'display_name': '林同學',
+          'periods': periodTable(),
+          'courses': [
+            {
+              'id': 'c9',
+              'title': '資料庫管理系統',
+              'owner_name': '鍾老師',
+              'periods': periodTable(),
+              'meetings': [meetingJson('m9', 1, 0, 1)],
+            },
+          ],
+          'entries': [
+            {...meetingJson('p9', 3, 4, 5), 'title': '社團', 'teacher': null},
+          ],
+        }),
+      ).$2,
     });
     await bootApp(
       tester,
@@ -62,6 +66,11 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('friend-chip-me')));
     await tester.pumpAndSettle();
     expect(find.text('資料庫管理系統'), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('friend-chip-$friendId')));
+    await tester.pumpAndSettle();
+    expect(find.text('資料庫管理系統'), findsOneWidget);
+    expect(fetched, 1);
   });
 
   testWidgets('friends sheet: shows my code, sends a request by code, accepts an incoming one', (tester) async {
