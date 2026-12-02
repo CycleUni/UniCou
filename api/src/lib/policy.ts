@@ -71,6 +71,8 @@ export const POLICY = {
   /** Per IP; 300/時 so a class can self-register from the campus network (mail is limited per e-mail). */
   REGISTER_LIMIT: { limit: 300, windowMs: HOUR },
   MAIL_SEND_LIMIT: { limit: 3, windowMs: HOUR },
+  /** Per e-mail across every IP (looser than the per-pair MAIL_SEND_LIMIT); over it the request is silently dropped. */
+  MAIL_SEND_EMAIL_LIMIT: { limit: 10, windowMs: HOUR },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },

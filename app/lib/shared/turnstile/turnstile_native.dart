@@ -35,6 +35,12 @@ class _NativeTurnstileState extends State<_NativeTurnstile> {
     // The page or Cloudflare's script failing to load must end a waiting submit (it would spin forever otherwise).
     ..setNavigationDelegate(
       NavigationDelegate(
+        // Only Cloudflare's challenge and our own origin may load in this WebView (it has JS channels).
+        onNavigationRequest: (r) {
+          final host = Uri.tryParse(r.url)?.host ?? '';
+          final ok = r.url == 'about:blank' || host == 'challenges.cloudflare.com' || host == Uri.parse(Env.apiBase).host;
+          return ok ? NavigationDecision.navigate : NavigationDecision.prevent;
+        },
         onWebResourceError: (e) {
           if (e.isForMainFrame ?? true) widget.onToken(null);
         },

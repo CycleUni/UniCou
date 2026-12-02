@@ -76,21 +76,22 @@ export const authRoutes = new Hono<AppEnv>()
     },
   )
 
-  .post('/activation/resend', validate('json', resendActivationBody), async (c) => {
+  .post('/activation/resend', authIp('activation-resend'), validate('json', resendActivationBody), async (c) => {
     const body = c.req.valid('json');
     await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await resendActivation(c.env, body.email);
+    await resendActivation(c.env, body.email, clientIp(c));
     return c.json({ status: 'sent_if_applicable' }, 202);
   })
 
   .post('/login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', loginBody), async (c) => {
     const body = c.req.valid('json');
-    await hitLimit(c.env, 'login-account', POLICY.LOGIN_ACCOUNT_LIMIT, normaliseEmail(body.email));
+    // Per (e-mail, IP): per e-mail alone, anyone could keep a known address from signing in.
+    await hitLimit(c.env, 'login-account', POLICY.LOGIN_ACCOUNT_LIMIT, `${normaliseEmail(body.email)}|${clientIp(c)}`);
     assertClientAllowed(c, body.client);
     await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
     const { session, user } = await login(
       c.env,
-      { email: body.email, password: body.password, client: body.client, deviceLabel: body.device_label },
+      { email: body.email, password: body.password, client: body.client, deviceLabel: body.device_label, ip: clientIp(c) },
       requestMeta(c),
     );
     return sessionResponse(c, session, user);
@@ -181,10 +182,10 @@ export const authRoutes = new Hono<AppEnv>()
   })
 
   // C-AUTH-04: always 202 — never reveals whether the e-mail has an account (SDD §7 #8).
-  .post('/password/forgot', validate('json', forgotPasswordBody), async (c) => {
+  .post('/password/forgot', authIp('password-forgot'), validate('json', forgotPasswordBody), async (c) => {
     const body = c.req.valid('json');
     await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await forgotPassword(c.env, body.email);
+    await forgotPassword(c.env, body.email, clientIp(c));
     return c.json({ status: 'sent_if_applicable' }, 202);
   })
 

@@ -108,7 +108,7 @@ describe('POST /auth/activation/resend', () => {
     expect(q.sent).toEqual([expect.objectContaining({ template: 'activate', to_user_id: pending.id, origin: API })]);
   });
 
-  it('is limited to 3 per hour per e-mail', async () => {
+  it('is limited to 3 per hour per e-mail and IP, silently (202, nothing sent)', async () => {
     const m = turnstile();
     restore = m.restore;
     const q = fakeEmailQueue();
@@ -118,8 +118,10 @@ describe('POST /auth/activation/resend', () => {
       expect((await call('POST', '/auth/activation/resend', { body: { email: pending.email, turnstile_token: 't' }, env: e })).status).toBe(
         202,
       );
+    const sentBefore = q.sent.length;
     expect((await call('POST', '/auth/activation/resend', { body: { email: pending.email, turnstile_token: 't' }, env: e })).status).toBe(
-      429,
+      202,
     );
+    expect(q.sent.length).toBe(sentBefore);
   });
 });

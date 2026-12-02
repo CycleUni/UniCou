@@ -49,6 +49,10 @@ String headersFor(Map<String, Object?> defines) => [
   '/*',
   '  Content-Security-Policy: ${cspFor(defines).join('; ')}',
   '  X-Frame-Options: DENY',
+  // UniBooks' static headers: HSTS and COOP on the pages too, not only on /api (same-origin-allow-popups keeps
+  // Google Identity Services' popup working).
+  '  Strict-Transport-Security: max-age=31536000; includeSubDomains',
+  '  Cross-Origin-Opener-Policy: same-origin-allow-popups',
   '  X-Content-Type-Options: nosniff',
   // strict-origin-when-cross-origin also lets Google Identity Services see the page's origin.
   '  Referrer-Policy: strict-origin-when-cross-origin',

@@ -86,11 +86,13 @@ function assertUsable(user: UserRow): void {
 // ── login (C-AUTH-01) ───────────────────────────────────
 export async function login(
   env: Env,
-  input: { email: string; password: string; client: ClientKind; deviceLabel?: string | undefined },
+  input: { email: string; password: string; client: ClientKind; deviceLabel?: string | undefined; ip?: string },
   meta: RequestMeta,
 ): Promise<SessionResult> {
   const email = normaliseEmail(input.email);
-  const guard = outcomeGuard(env, 'login-fail', POLICY.LOGIN_FAIL_LIMIT, email);
+  // Failures count per (e-mail, IP) like UniBooks: every attempt already passed Turnstile, and a per-e-mail lock
+  // would let anyone lock a known address out of its own account.
+  const guard = outcomeGuard(env, 'login-fail', POLICY.LOGIN_FAIL_LIMIT, `${email}|${input.ip ?? ''}`);
   await guard.check();
 
   const user = await findUserByEmail(env, email);
@@ -346,9 +348,9 @@ export async function activate(
   return { session, user };
 }
 
-export async function resendActivation(env: Env, emailRaw: string): Promise<void> {
+export async function resendActivation(env: Env, emailRaw: string, ip = ''): Promise<void> {
   const email = normaliseEmail(emailRaw);
-  await hitLimit(env, 'mail-send', POLICY.MAIL_SEND_LIMIT, email);
+  if (!(await mailAllowed(env, email, ip))) return;
   const user = await findUserByEmail(env, email);
   if (user !== null && user.activated_at === null && user.is_banned === 0) await enqueueEmail(env, 'activate', user.id);
 }
@@ -396,11 +398,11 @@ export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Pr
 /**
  * Never reveals whether the e-mail exists (SDD §7 #8): the caller always answers 202. Activated
  * accounts get a reset link; never-activated ones get a fresh activation link instead (same outcome
- * for the user: a link to set a password). Limited per e-mail (MAIL_SEND_LIMIT, shared with resend).
+ * for the user: a link to set a password). Limited like UniBooks (see mailAllowed), shared with resend.
  */
-export async function forgotPassword(env: Env, emailRaw: string): Promise<void> {
+export async function forgotPassword(env: Env, emailRaw: string, ip = ''): Promise<void> {
   const email = normaliseEmail(emailRaw);
-  await hitLimit(env, 'mail-send', POLICY.MAIL_SEND_LIMIT, email);
+  if (!(await mailAllowed(env, email, ip))) return;
   const user = await findUserByEmail(env, email);
   if (user === null || user.is_banned === 1 || user.is_active === 0) return;
   await enqueueEmail(env, user.activated_at === null ? 'activate' : 'reset_password', user.id);
@@ -425,4 +427,20 @@ export async function resetPassword(env: Env, input: { token: string; password: 
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.password_reset', targetType: 'user', targetId: userId, ...meta }),
   ]);
+}
+
+/**
+ * Reset / activation mail (UniBooks' design): a tight limit per (e-mail, IP) pair and a looser one per e-mail, both
+ * silent — over the limit nothing is sent and the caller still answers 202, so a stranger can neither flood a
+ * mailbox nor learn anything, and cannot spend the owner's own allowance from another network.
+ */
+async function mailAllowed(env: Env, email: string, ip: string): Promise<boolean> {
+  try {
+    await hitLimit(env, 'mail-send-pair', POLICY.MAIL_SEND_LIMIT, `${email}|${ip}`);
+    await hitLimit(env, 'mail-send', POLICY.MAIL_SEND_EMAIL_LIMIT, email);
+    return true;
+  } catch (e) {
+    if (e instanceof AppError && e.code === 'common.errThrottled') return false;
+    throw e;
+  }
 }

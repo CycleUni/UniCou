@@ -56,15 +56,17 @@ describe('POST /auth/password/forgot', () => {
     expect(b.queue.sent).toHaveLength(0);
   });
 
-  it('requires Turnstile and is limited per e-mail (MAIL_SEND_LIMIT)', async () => {
+  it('requires Turnstile and is limited per e-mail and IP, silently (MAIL_SEND_LIMIT)', async () => {
     const m = turnstile(false);
     const u = await createUser();
     expect(await errCode(await forgot(u.email).res)).toBe('auth.errTurnstileFailed');
     m.restore();
     restore = turnstile().restore;
     for (let i = 0; i < 3; i++) expect((await forgot(u.email, { limits: true }).res).status).toBe(202);
-    const res = await forgot(u.email, { limits: true }).res;
-    expect(res.status).toBe(429);
+    // Over the limit: the same 202, and no mail (a stranger learns nothing and floods nothing).
+    const over = forgot(u.email, { limits: true });
+    expect((await over.res).status).toBe(202);
+    expect(over.queue.sent).toHaveLength(0);
   });
 });
 
