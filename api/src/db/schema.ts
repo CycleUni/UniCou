@@ -45,18 +45,24 @@ export const users = sqliteTable(
     googleId: text('google_id'),
     /** Default of attendance "show on students' Home" (migration 0004): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
-    /** Personal friend code (migration 0006), made on first use; NULL = none yet. */
-    friendCode: text('friend_code'),
     /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0010). */
     inviteExpiresAt: integer('invite_expires_at'),
+    /** Public handle (SDD §22.13, migration 0011), stored lowercase; NULL = not chosen. Replaces the friend code. */
+    username: text('username'),
+    /** Who sees the week timetable (migration 0011). */
+    timetableVisibility: text('timetable_visibility', { enum: ['private', 'friends', 'public'] })
+      .notNull()
+      .default('friends'),
+    /** Whether requests by username are accepted (migration 0011); a friend pass works either way. */
+    friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
     index('ix_users_school').on(t.schoolId),
-    uniqueIndex('ux_users_friend_code')
-      .on(t.friendCode)
-      .where(sql`${t.friendCode} IS NOT NULL`),
+    uniqueIndex('ux_users_username')
+      .on(t.username)
+      .where(sql`${t.username} IS NOT NULL`),
     index('ix_users_invite_expiry')
       .on(t.inviteExpiresAt)
       .where(sql`${t.inviteExpiresAt} IS NOT NULL`),

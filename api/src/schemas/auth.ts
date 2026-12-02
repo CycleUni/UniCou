@@ -1,6 +1,6 @@
 import { schoolIdOrNull } from './schools';
 import { z } from 'zod';
-import { clientKind, deviceLabel, displayName, email, password, studentNo, turnstileToken } from './common';
+import { clientKind, deviceLabel, displayName, email, password, studentNo, turnstileToken, username } from './common';
 
 export const loginBody = z.object({
   email,
@@ -44,10 +44,17 @@ export const updateMeBody = z
         activity_open: z.boolean().optional(),
       })
       .optional(),
+    /** SDD §22.13: null clears it. Taken → users.errUsernameTaken, reserved → users.errUsernameReserved. */
+    username: username.nullable().optional(),
+    timetable_visibility: z.enum(['private', 'friends', 'public'], 'users.validation.timetableVisibility').optional(),
+    friend_requests_open: z.boolean().optional(),
   })
   .refine(
     (b) =>
       b.display_name !== undefined ||
+      b.username !== undefined ||
+      b.timetable_visibility !== undefined ||
+      b.friend_requests_open !== undefined ||
       b.default_student_no !== undefined ||
       b.locale !== undefined ||
       b.school_id !== undefined ||

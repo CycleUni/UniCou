@@ -9,6 +9,8 @@ export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
 export type AdminScope = 'platform' | 'school';
 
+export type TimetableVisibility = 'private' | 'friends' | 'public';
+
 export interface AuthUser {
   id: string;
   role: GlobalRole;
@@ -65,6 +67,10 @@ export interface UserRow {
   school_id: string | null;
   google_id: string | null;
   attendance_show_on_home: boolean;
+  /** SDD §22.13 (migration 0011). */
+  username: string | null;
+  timetable_visibility: TimetableVisibility;
+  friend_requests_open: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -96,6 +102,9 @@ export const userRowCols = {
   // The linked Google identity (user_identities, SDD §22.15); NULL = none.
   google_id: sql<string | null>`(SELECT subject FROM user_identities WHERE user_id = ${users.id} AND provider = 'google')`,
   attendance_show_on_home: users.attendanceShowOnHome,
+  username: users.username,
+  timetable_visibility: users.timetableVisibility,
+  friend_requests_open: users.friendRequestsOpen,
   created_at: users.createdAt,
   updated_at: users.updatedAt,
 };
@@ -154,6 +163,10 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     id: u.id,
     email: u.email,
     display_name: u.display_name,
+    /** SDD §22.13: public handle (null until chosen) and privacy settings. */
+    username: u.username,
+    timetable_visibility: u.timetable_visibility,
+    friend_requests_open: u.friend_requests_open,
     role: u.role,
     admin_scope: u.admin_scope,
     locale: u.locale,

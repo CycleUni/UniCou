@@ -979,6 +979,13 @@ erDiagram
 | GET | `/me/home` | auth | R；120/min | — | 首頁摘要（22.10） |
 | PUT | `/me/periods` | auth（body `{periods}`） | 30/min | 天然冪等（PUT 覆蓋） | 個人節次表（22.10） |
 | DELETE | `/me/periods` | auth | 30/min | 天然冪等 | 清除個人節次表，回落學校預設→內建（22.10） |
+| GET | `/me/friends` | auth | R | — | 好友、收到／送出的邀請與 `incoming_count`（22.13） |
+| GET | `/me/friends/pass` | auth | 30/min | — | 好友通行碼 QR（22.13） |
+| POST | `/me/friends/requests` | auth（body `{username}` 或 `{pass}`） | 10/min | 天然冪等（重送不變） | 送出好友邀請（22.13） |
+| POST | `/me/friends/{uid}/accept` | auth | 30/min | — | 接受邀請（22.13） |
+| DELETE | `/me/friends/{uid}` | auth | 30/min | 天然冪等 | 刪除好友、拒絕或取消邀請（22.13） |
+| GET | `/me/friends/{uid}/timetable` | auth（已接受的好友，且對方非 private） | R | — | 好友課表（22.13） |
+| GET | `/users/@{username}` | pub（選擇性登入） | 60/min | — | 公開個人頁與可見的課表（22.13） |
 | PUT | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等（PUT） | C-FBK-01 |
 | DELETE | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等 | C-FBK-01 |
 
@@ -2339,7 +2346,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 ### 22.4 帳號、課程、名單（M5-B01～B03、B09）
 
 - **重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。
-- **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open}`（未設定為 true）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
+- **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open}`（未設定為 true）；`username`、`timetable_visibility`、`friend_requests_open`（22.13）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
 - **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
 - **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
 - **複製題目**（T-CRS-07）上限 50 題，不複製附圖與詳解檔（檔案權限以課程為單位）。
@@ -2482,10 +2489,16 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 ### 22.13 自訂課表與好友課表
 
 - **自訂課表**（migration 0005，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。`GET /me/timetable`、`PUT /me/timetable {entries}`（整份取代，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表），只有本人可讀寫。
-- **好友**（migration 0006，`users.friend_code`、`friendships`）：每人一組 8 碼好友碼（首次使用時產生，可重設，重設後舊碼失效）。輸入對方的碼即送出邀請；對方已邀請自己時直接成為好友。不提供以姓名或 Email 搜尋，只有對方主動分享的碼能找到人。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
-  - `GET /me/friends`（自己的碼、好友、收到與送出的邀請）、`POST /me/friends/code/reset`、`POST /me/friends/requests {code}`（每人 10/min）、`POST /me/friends/{uid}/accept`、`DELETE /me/friends/{uid}`（刪除好友、拒絕或取消邀請）。
-  - `GET /me/friends/{uid}/timetable`：只限已接受的好友。內容為對方可見的使用中課程（課名、老師、上課時間與教室）與自訂課表，不含加課碼或任何其他資料；非好友回 403 `friends.errNotFriends`。
-- App：課表頁上方的頭像列（我、好友、＋），點好友切換成對方的唯讀週課表；＋ 開啟好友面板（我的好友碼、輸入好友碼、邀請、好友清單）。
+- **使用者名稱**（migration 0011，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
+- **隱私設定**（migration 0011）：`timetable_visibility`＝`private`（只有自己）｜`friends`（自己與已接受的好友，預設）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
+- **好友**（migration 0006 的 `friendships`；0011 移除 `users.friend_code` 與其唯一索引，好友碼由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
+  - `GET /me/friends`：`{friends[], incoming[], outgoing[], incoming_count}`，每人 `{user_id, username, display_name, since}`，`friends` 另含 `timetable_visible`（對方設為 private 時為 false）；不再回傳 `code`。`incoming_count` 供徽章使用。
+  - `POST /me/friends/requests {username}` 或 `{pass}`（恰好一個，每人 10/min），回 `{status: 'pending'|'accepted', user}`。以使用者名稱：查無（含已刪除、停權、停用、未認領的邀請帳號）404 `friends.errUserNotFound`；對方 `friend_requests_open` 為 false 時 403 `friends.errRequestsClosed`（但對方已邀請自己時仍會直接接受）。以通行碼：不受 `friend_requests_open` 限制，同樣只建立待確認邀請；格式錯誤、簽章不符或持有人已不可用 400 `friends.errPassInvalid`；持有人 `friend_requests_open` 為 true 時，簽章正確即接受（即使時間步已過）；為 false 時時間步須為目前 ±1，否則 410 `friends.errPassExpired`。自己 409 `friends.errSelf`；已是好友 409 `friends.errAlreadyFriends`；已邀請過則不變（回 `pending`）。舊的 `POST /me/friends/code/reset` 與 `{code}` 已移除。
+  - `GET /me/friends/pass`（30/min）：`{token, step_seconds, expires_in_ms, username}`。好友通行碼（QR，移植自 UniBooks 會員通行碼，`src/lib/friendPass.ts`）：`<user id>.<時間步>.<HMAC-SHA256("<user id>:<時間步>") 前 16 bytes 的 hex>`，時間步 30 秒，金鑰為 HKDF(SECRET_KEY, info `unicou/friend-pass`)，與 JWT 及點名碼金鑰分開，常數時間比對，不儲存任何東西。驗證回傳原因（`malformed`／`bad_signature`／`expired` 附持有人），由呼叫端依持有人的設定判斷。
+  - `POST /me/friends/{uid}/accept`、`DELETE /me/friends/{uid}`（刪除好友、拒絕或取消邀請）。
+  - `GET /me/friends/{uid}/timetable`：只限已接受的好友（否則 403 `friends.errNotFriends`），且對方未設為 private（否則 403 `friends.errTimetableHidden`）。內容為對方可見的使用中課程（課名、老師、上課時間與教室）與自訂課表，不含加課碼或任何其他資料。
+- **公開個人頁** `GET /users/@{username}`（選擇性登入；Hono 無法在路徑段內放字面前綴，以 `/:handle{(?:@|%40)[^/]+}` 比對，`@` 也可編碼為 `%40`；名稱不分大小寫；每位使用者或每個 IP 60/min；`Cache-Control: private, no-store`）：`{user_id, username, display_name, friend_requests_open, relationship, timetable}`。`relationship` 對登入者為 `self`｜`friends`｜`outgoing`｜`incoming`｜`none`，未登入為 `null`。`timetable` 與好友課表同格式，可見時才帶：public → 任何人；friends → 好友與本人；private → 只有本人；否則為 `null`。已刪除、停權、停用或未認領的邀請帳號，以及格式不符的名稱，一律 404。
+- App：課表頁上方的頭像列（我、好友、＋），點好友切換成對方的唯讀週課表；＋ 開啟好友面板（我的使用者名稱連結與好友通行碼 QR、輸入使用者名稱或掃描通行碼、收到的邀請、好友清單）；設定頁可設定使用者名稱與兩項隱私設定。
 
 ### 22.14 共同教師與權限等級
 

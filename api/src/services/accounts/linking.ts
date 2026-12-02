@@ -248,7 +248,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
         email: `merged+${other}@invalid.unicou`,
         passwordHash: null,
         passwordParams: null,
-        friendCode: null,
+        username: null,
         tokenVersion: sql`${users.tokenVersion} + 1`,
         updatedAt: t,
       })

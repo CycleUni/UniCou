@@ -142,13 +142,15 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/me/identities/sso', expect: { ...all(400), anon: 401 }, body: () => ({ email: 'x' }) },
   { method: 'DELETE', path: '/api/v1/me/identities/:provider', expect: authed },
   { method: 'POST', path: '/api/v1/me/merge', expect: { ...all(400), anon: 401 }, body: () => ({ merge_token: 'x' }) },
-  { method: 'POST', path: '/api/v1/me/friends/code/reset', expect: authed },
-  { method: 'POST', path: '/api/v1/me/friends/requests', expect: { ...all(404), anon: 401 }, body: () => ({ code: 'ZZZZZZZZ' }) },
+  { method: 'GET', path: '/api/v1/me/friends/pass', expect: authed },
+  { method: 'POST', path: '/api/v1/me/friends/requests', expect: { ...all(404), anon: 401 }, body: () => ({ username: 'nobody.here' }) },
   { method: 'POST', path: '/api/v1/me/friends/:uid/accept', expect: { ...all(404), anon: 401 } },
   { method: 'DELETE', path: '/api/v1/me/friends/:uid', expect: authed },
   { method: 'GET', path: '/api/v1/me/friends/:uid/timetable', expect: { ...all(403), anon: 401 } },
   { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
   { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
+  // Public profile by username, optional sign-in (SDD §22.13): behaviour in test/routes/friends.test.ts.
+  { method: 'GET', path: '/api/v1/users/:handle{(?:@|%40)[^/]+}', expect: 'pub' },
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },

@@ -3,6 +3,7 @@ import { z } from 'zod';
 import { isCommonPassword, isNumericPassword } from '../services/accounts/passwordRules';
 import { UUID_RE } from '../lib/ids';
 import { POLICY } from '../lib/policy';
+import { isValidUsername, normaliseUsername } from '../lib/username';
 
 export const uuid = z.string().regex(UUID_RE, 'common.validation.invalidId');
 export const email = z
@@ -35,3 +36,10 @@ export const params = {
 
 /** For bodyless writes: rejects any JSON body content beyond `{}`. */
 export const emptyBody = z.object({}).strict();
+
+/** A username as typed (SDD §22.13): normalised (trim, one leading `@` dropped, lowercase), then checked. */
+export const username = z
+  .string('users.validation.usernameFormat')
+  .max(64, 'users.validation.usernameFormat')
+  .transform(normaliseUsername)
+  .refine(isValidUsername, 'users.validation.usernameFormat');

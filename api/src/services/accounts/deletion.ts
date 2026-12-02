@@ -58,7 +58,7 @@ export async function deleteAccount(env: Env, userId: string, meta: RequestMeta)
         defaultStudentNo: null,
         passwordHash: null,
         passwordParams: null,
-        friendCode: null,
+        username: null,
         notifyPrefsJson: null,
         periodsJson: null,
         tokenVersion: sql`${users.tokenVersion} + 1`,

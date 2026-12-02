@@ -59,11 +59,23 @@ export const ERROR_CODES = {
   'auth.errNoPassword': 409,
 
   'courses.errJoinCodeInvalid': 404,
-  'friends.errCodeInvalid': 404,
+  /** SDD §22.13: no active account has this username. */
+  'friends.errUserNotFound': 404,
   'friends.errSelf': 409,
   'friends.errAlreadyFriends': 409,
   'friends.errTooMany': 409,
   'friends.errNotFriends': 403,
+  /** The user does not take requests by username (friend_requests_open off); a friend pass still works. */
+  'friends.errRequestsClosed': 403,
+  /** Friend pass (QR) malformed, forged, or its holder is gone. */
+  'friends.errPassInvalid': 400,
+  /** Friend pass older than the current step ± 1 while its holder has friend_requests_open off. */
+  'friends.errPassExpired': 410,
+  /** The friend set their timetable to private. */
+  'friends.errTimetableHidden': 403,
+  /** PATCH /me username: taken by another account / on the reserved list. */
+  'users.errUsernameTaken': 409,
+  'users.errUsernameReserved': 409,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
   'public.errCodeInvalid': 404,
   'public.errNotAllowed': 409,

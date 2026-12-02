@@ -88,7 +88,11 @@ export const POLICY = {
   PERSONAL_ENTRIES_MAX: 40,
   /** Friends plus pending requests of one user (SDD §22.13). */
   FRIENDS_MAX: 200,
-  FRIEND_CODE_LENGTH: 8,
+  /** Usernames (SDD §22.13): length in characters; a–z, 0–9, `_` and `.` (no leading, trailing or double dot). */
+  USERNAME_MIN: 3,
+  USERNAME_MAX: 20,
+  /** Friend pass (QR, SDD §22.13): one HMAC time step; a closed holder's pass is accepted for the current step ± 1. */
+  FRIEND_PASS_STEP: 30 * SECOND,
   /** A passed passkey step lasts this long per sign-in session (SDD §22.16). */
   SECOND_FACTOR_TTL: 12 * HOUR,
   WEBAUTHN_CHALLENGE_TTL: 5 * MINUTE,
