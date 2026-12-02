@@ -1,7 +1,8 @@
 /**
- * Account flows (SDD §6, §9.2 AUTH): register, verify e-mail, login, activation, password change.
- * Anti-enumeration (SDD §7 #8): unknown, unactivated and wrong-password logins look identical;
- * register and activation-resend never reveal whether the e-mail exists.
+ * Account flows (SDD §6, §9.2 AUTH): login, Google / Apple sign-in, password change.
+ * E-mail is not sent for now, so there is no self-registration, e-mail verification, activation link or password
+ * reset: accounts come from Google / Apple sign-in, which also claims a pending roster / TA invitation.
+ * Anti-enumeration (SDD §7 #8): unknown, unactivated (pending invitation) and wrong-password logins look identical.
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, userIdentities, users } from '../../db';
@@ -10,14 +11,13 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
-import { hitLimit, outcomeGuard } from '../../middleware/rateLimit';
+import { outcomeGuard } from '../../middleware/rateLimit';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
-import { enqueueEmail } from '../notify/enqueue';
 import { appleClientIds, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner } from './identities';
-import { consumeOneTimeToken, consumeTokenQuery, peekOneTimeToken } from './oneTimeTokens';
+import { deleteExpiredInvitation } from './invitations';
 import { assertPasswordNotSimilar } from './passwordRules';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, type ClientKind, type IssuedSession } from './sessions';
@@ -26,59 +26,6 @@ import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './u
 export interface SessionResult {
   session: IssuedSession;
   user: UserRow;
-}
-
-// ── register (S-AUTH-01, T-AUTH-01) ─────────────────────
-export async function register(
-  env: Env,
-  input: { email: string; password: string; displayName: string; isTeacher: boolean },
-): Promise<void> {
-  const email = normaliseEmail(input.email);
-  assertPasswordNotSimilar(input.password, { email, displayName: input.displayName });
-  const existing = await findUserByEmail(env, email);
-  if (existing !== null) {
-    await dummyVerify(input.password); // equalise timing with the hashing path
-    // Imported-but-unactivated accounts get a fresh activation link; activated accounts get nothing.
-    if (existing.activated_at === null && existing.is_banned === 0) await enqueueEmail(env, 'activate', existing.id);
-    return;
-  }
-  const { hash, params } = await hashPassword(input.password);
-  const id = uuidv7();
-  const t = now();
-  try {
-    await createDb(env.UNICOU_DB)
-      .insert(users)
-      .values({
-        id,
-        email,
-        passwordHash: hash,
-        passwordParams: params,
-        displayName: input.displayName,
-        // Self-registered teachers are usable at once (no admin approval).
-        role: input.isTeacher ? 'teacher' : 'student',
-        createdAt: t,
-        updatedAt: t,
-      });
-  } catch (e) {
-    if (isUniqueViolation(e)) return; // concurrent registration with the same e-mail
-    throw e;
-  }
-  await enqueueEmail(env, 'verify_email', id);
-}
-
-// ── verify e-mail ───────────────────────────────────────
-export async function verifyEmail(env: Env, token: string): Promise<void> {
-  const userId = await consumeOneTimeToken(env, token, 'verify_email');
-  if (userId === null) throw new AppError('auth.errInvalidToken');
-  const t = now();
-  await createDb(env.UNICOU_DB)
-    .update(users)
-    .set({
-      emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
-      activatedAt: sql`COALESCE(${users.activatedAt}, ${t})`,
-      updatedAt: t,
-    })
-    .where(eq(users.id, userId));
 }
 
 function assertUsable(user: UserRow): void {
@@ -144,11 +91,10 @@ export function googleDisplayName(claims: GoogleClaims, email: string): string {
  * and carry a verified address.
  *  - A user already linked to this Google account (`sub`) signs in, whatever their address is now.
  *  - Otherwise the account with that address is used: an account linked to a different Google identity never signs
- *    in with this one (a recycled Workspace mailbox); a never-activated row (self-registered without verifying, or
- *    roster-imported) is claimed: the verified Google address proves the mailbox, so any password set by whoever
- *    registered it is dropped and the account is activated.
- *  - No account: a new student account is created, activated, with no password (they can set one via "forgot
- *    password"; teachers switch with "become teacher"), unless the caller (the admin console) asked not to.
+ *    in with this one (a recycled Workspace mailbox); a pending invitation (roster / TA, never activated) is claimed.
+ *  - No account: a new student account is created, activated, with no password (teachers switch with "become
+ *    teacher"), unless the caller (the admin console) asked not to.
+ * See providerSignIn.
  * Disabled or banned accounts are refused like a password login. No Turnstile: the Google token is the proof.
  */
 export async function googleSignIn(
@@ -225,9 +171,12 @@ export async function appleSignIn(
  * Sign in with a verified provider identity (Google, Apple; later the school SSO).
  *  - A user already linked to this identity signs in, whatever their address is now.
  *  - Otherwise the account with that (provider-verified) address is used: an account already linked to a different
- *    identity of the same provider never signs in with this one (a recycled mailbox); a never-activated row
- *    (self-registered without verifying, or roster-imported) is claimed — the verified address proves the mailbox,
- *    so any password set by whoever registered it is dropped and the account is activated.
+ *    identity of the same provider never signs in with this one (a recycled mailbox); a pending invitation (a
+ *    never-activated row made by a roster import / add / TA invite, or an old unverified self-registration) is
+ *    claimed — the verified address proves the mailbox, so the identity is linked, the account activated, its
+ *    invitation expiry cleared and any password set by whoever registered it dropped. An invitation already past
+ *    its expiry (invite_expires_at) is deleted first, as the cleanup job would, and the sign-in carries on as for
+ *    an unknown address.
  *  - No account: a new student account is created, activated, with no password, unless the caller (the admin
  *    console) asked not to.
  * Disabled or banned accounts are refused like a password login. No Turnstile: the provider token is the proof.
@@ -246,6 +195,10 @@ export async function providerSignIn(
 
   const linkedId = await identityOwner(env, provider, subject);
   let user = linkedId !== null ? await findUserById(env, linkedId) : await findUserByEmail(env, email);
+  if (user !== null && user.activated_at === null && user.invite_expires_at !== null && user.invite_expires_at < t) {
+    // An expired invitation is not claimed: it goes (with its enrolments), and this is a sign-in for a new address.
+    if ((await deleteExpiredInvitation(env, user.id, 'sign_in')) === 'deleted') user = null;
+  }
 
   if (user === null && input.createAccount === false) throw new AppError('auth.errGoogleNoAccount');
   if (user === null) {
@@ -286,6 +239,7 @@ export async function providerSignIn(
         passwordHash: null,
         passwordParams: null,
         activatedAt: t,
+        inviteExpiresAt: null,
         emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
         updatedAt: t,
       })
@@ -322,48 +276,6 @@ export async function providerSignIn(
     ...meta,
   });
   return { session, user: fresh, created };
-}
-
-// ── activation (D-13) ───────────────────────────────────
-export async function activate(
-  env: Env,
-  input: { token: string; password: string; client: ClientKind; deviceLabel?: string | undefined },
-): Promise<SessionResult> {
-  // Read, check, then consume in the same batch as the write: a refused password or a failed write keeps the link.
-  const token = await peekOneTimeToken(env, input.token, 'activate');
-  if (token === null) throw new AppError('auth.errInvalidToken');
-  const pending = await findUserById(env, token.userId);
-  if (pending === null) throw new AppError('auth.errInvalidToken');
-  assertPasswordNotSimilar(input.password, { email: pending.email, displayName: pending.display_name });
-  const { hash, params } = await hashPassword(input.password);
-  const t = now();
-  const db = createDb(env.UNICOU_DB);
-  const [consumed] = await db.batch([
-    consumeTokenQuery(db, token.tokenHash, 'activate', t),
-    db
-      .update(users)
-      .set({
-        passwordHash: hash,
-        passwordParams: params,
-        activatedAt: sql`COALESCE(${users.activatedAt}, ${t})`,
-        emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`,
-        updatedAt: t,
-      })
-      .where(and(eq(users.id, token.userId), tokenSpentAt(token.tokenHash, t))),
-  ]);
-  if (consumed.length === 0) throw new AppError('auth.errInvalidToken');
-  const user = await findUserById(env, token.userId);
-  if (user === null) throw new AppError('auth.errInvalidToken');
-  assertUsable(user);
-  const session = await issueSession(env, user.id, user.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
-  return { session, user };
-}
-
-export async function resendActivation(env: Env, emailRaw: string, ip = ''): Promise<void> {
-  const email = normaliseEmail(emailRaw);
-  if (!(await mailAllowed(env, email, ip))) return;
-  const user = await findUserByEmail(env, email);
-  if (user !== null && user.activated_at === null && user.is_banned === 0) await enqueueEmail(env, 'activate', user.id);
 }
 
 // ── password change (C-AUTH-02) ─────────────────────────
@@ -404,65 +316,4 @@ export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Pr
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);
-}
-
-// ── forgot / reset password (C-AUTH-04) ─────────────────
-/**
- * Never reveals whether the e-mail exists (SDD §7 #8): the caller always answers 202. Activated
- * accounts get a reset link; never-activated ones get a fresh activation link instead (same outcome
- * for the user: a link to set a password). Limited like UniBooks (see mailAllowed), shared with resend.
- */
-export async function forgotPassword(env: Env, emailRaw: string, ip = ''): Promise<void> {
-  const email = normaliseEmail(emailRaw);
-  if (!(await mailAllowed(env, email, ip))) return;
-  const user = await findUserByEmail(env, email);
-  if (user === null || user.is_banned === 1 || user.is_active === 0) return;
-  await enqueueEmail(env, user.activated_at === null ? 'activate' : 'reset_password', user.id);
-}
-
-/**
- * Consume the link, set the password, and sign the user out everywhere (token_version + 1, all refresh
- * families revoked) — a reset usually means the old password may be compromised. No session is issued:
- * the client signs in with the new password.
- */
-export async function resetPassword(env: Env, input: { token: string; password: string }, meta: RequestMeta): Promise<void> {
-  const token = await peekOneTimeToken(env, input.token, 'reset_password');
-  if (token === null) throw new AppError('auth.errInvalidToken');
-  const user = await findUserById(env, token.userId);
-  if (user === null) throw new AppError('auth.errInvalidToken');
-  assertPasswordNotSimilar(input.password, { email: user.email, displayName: user.display_name });
-  const userId = token.userId;
-  const { hash, params } = await hashPassword(input.password);
-  const t = now();
-  const db = createDb(env.UNICOU_DB);
-  const [consumed] = await db.batch([
-    consumeTokenQuery(db, token.tokenHash, 'reset_password', t),
-    db
-      .update(users)
-      .set({ passwordHash: hash, passwordParams: params, emailVerifiedAt: sql`COALESCE(${users.emailVerifiedAt}, ${t})`, updatedAt: t })
-      .where(and(eq(users.id, userId), tokenSpentAt(token.tokenHash, t))),
-    ...revokeAllForUser(db, userId),
-    auditInsert(db, { actorId: userId, action: 'auth.password_reset', targetType: 'user', targetId: userId, ...meta }),
-  ]);
-  if (consumed.length === 0) throw new AppError('auth.errInvalidToken');
-}
-
-/** This request spent the token (consumed at exactly [at], in the same batch): guards the write that follows it. */
-const tokenSpentAt = (tokenHash: string, at: number) =>
-  sql`EXISTS (SELECT 1 FROM one_time_tokens WHERE token_hash = ${tokenHash} AND consumed_at = ${at})`;
-
-/**
- * Reset / activation mail (UniBooks' design): a tight limit per (e-mail, IP) pair and a looser one per e-mail, both
- * silent — over the limit nothing is sent and the caller still answers 202, so a stranger can neither flood a
- * mailbox nor learn anything, and cannot spend the owner's own allowance from another network.
- */
-async function mailAllowed(env: Env, email: string, ip: string): Promise<boolean> {
-  try {
-    await hitLimit(env, 'mail-send-pair', POLICY.MAIL_SEND_LIMIT, `${email}|${ip}`);
-    await hitLimit(env, 'mail-send', POLICY.MAIL_SEND_EMAIL_LIMIT, email);
-    return true;
-  } catch (e) {
-    if (e instanceof AppError && e.code === 'common.errThrottled') return false;
-    throw e;
-  }
 }

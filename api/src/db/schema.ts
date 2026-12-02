@@ -47,6 +47,8 @@ export const users = sqliteTable(
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
     /** Personal friend code (migration 0006), made on first use; NULL = none yet. */
     friendCode: text('friend_code'),
+    /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0010). */
+    inviteExpiresAt: integer('invite_expires_at'),
     ...timestamps,
   },
   (t) => [
@@ -55,6 +57,9 @@ export const users = sqliteTable(
     uniqueIndex('ux_users_friend_code')
       .on(t.friendCode)
       .where(sql`${t.friendCode} IS NOT NULL`),
+    index('ix_users_invite_expiry')
+      .on(t.inviteExpiresAt)
+      .where(sql`${t.inviteExpiresAt} IS NOT NULL`),
     uniqueIndex('ux_users_google_id')
       .on(t.googleId)
       .where(sql`${t.googleId} IS NOT NULL`),

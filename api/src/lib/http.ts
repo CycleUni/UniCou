@@ -1,6 +1,6 @@
 /**
  * Outbound fetch indirection. Production uses global fetch; tests swap it with setOutboundFetch()
- * so no test ever reaches Turnstile, Mailjet or FCM.
+ * so no test ever reaches Turnstile or FCM.
  */
 let impl: typeof fetch = (input, init) => fetch(input, init);
 

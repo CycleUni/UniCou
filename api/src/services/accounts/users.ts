@@ -57,6 +57,8 @@ export interface UserRow {
   token_version: number;
   email_verified_at: number | null;
   activated_at: number | null;
+  /** Pending invitation (never activated): expires at this time (migration 0010); NULL otherwise. */
+  invite_expires_at: number | null;
   locale: 'zh-TW' | 'en';
   notify_prefs_json: string | null;
   periods_json: string | null;
@@ -86,6 +88,7 @@ export const userRowCols = {
   token_version: users.tokenVersion,
   email_verified_at: users.emailVerifiedAt,
   activated_at: users.activatedAt,
+  invite_expires_at: users.inviteExpiresAt,
   locale: users.locale,
   notify_prefs_json: users.notifyPrefsJson,
   periods_json: users.periodsJson,
@@ -156,7 +159,7 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     locale: u.locale,
     default_student_no: u.default_student_no,
     email_verified: u.email_verified_at !== null,
-    /** Sign-in methods: a Google-created account has no password until it sets one through "forgot password". */
+    /** Sign-in methods: a Google / Apple-created account has no password (no e-mail is sent, so none can be set). */
     has_password: u.password_hash !== null,
     google_linked: u.google_id !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),

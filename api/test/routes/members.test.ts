@@ -1,6 +1,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
+import { POLICY } from '../../src/lib/policy';
+import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 type Page = { results: { user_id: string; seat_no: number; course_role: string; activated: boolean }[]; next_cursor: string | null };
@@ -37,21 +38,22 @@ describe('GET /courses/{cid}/members (T-ROS-03)', () => {
 });
 
 describe('POST /courses/{cid}/members (T-ROS-01, D-13)', () => {
-  it('creates an unactivated account for a new e-mail and queues an activation link', async () => {
+  it('creates a pending invitation (unactivated, expiring, nothing mailed) for a new e-mail', async () => {
     const { cid, h } = await setup();
-    const q = fakeEmailQueue();
     const email = `new-${crypto.randomUUID()}@school.edu`;
+    const before = Date.now();
     const res = await call('POST', `/courses/${cid}/members`, {
       body: { email, display_name: '陳同學', student_no: 'B1101' },
       headers: h,
-      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
     });
     expect(res.status).toBe(201);
     const body = await res.json<{ user_id: string; created_account: boolean }>();
     expect(body.created_account).toBe(true);
-    const u = await env.UNICOU_DB.prepare(`SELECT password_hash, activated_at FROM users WHERE id = ?`).bind(body.user_id).first();
-    expect(u).toEqual({ password_hash: null, activated_at: null });
-    expect(q.sent).toEqual([expect.objectContaining({ template: 'activate', to_user_id: body.user_id })]);
+    const u = await env.UNICOU_DB.prepare(`SELECT password_hash, activated_at, invite_expires_at FROM users WHERE id = ?`)
+      .bind(body.user_id)
+      .first<{ password_hash: null; activated_at: null; invite_expires_at: number }>();
+    expect(u).toMatchObject({ password_hash: null, activated_at: null });
+    expect(u?.invite_expires_at).toBeGreaterThanOrEqual(before + POLICY.INVITE_TTL);
     const m = await env.UNICOU_DB.prepare(`SELECT seat_no, student_no, joined_via FROM course_members WHERE course_id = ? AND user_id = ?`)
       .bind(cid, body.user_id)
       .first();

@@ -45,8 +45,9 @@ export function configDocument(env: Env) {
     google_client_id: env.GOOGLE_CLIENT_ID?.trim() ?? '',
     /** SDD §22.15: Sign in with Apple is configured (clients show the button). */
     apple_enabled: (env.APPLE_CLIENT_IDS ?? '').trim() !== '',
-    /** false: e-mail/password self-registration is closed; accounts come from Google / Apple (and later school SSO). */
-    signup_enabled: env.SIGNUP_ENABLED === '1',
+    /** Always false: e-mail is not sent, so there is no e-mail/password self-registration; accounts come from Google /
+     *  Apple (and later school SSO). Kept because clients default a missing flag to true. */
+    signup_enabled: false,
     min_app_version: env.MIN_APP_VERSION,
     web_auth_mode: env.WEB_AUTH_MODE,
     policy: PUBLIC_POLICY,

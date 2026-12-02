@@ -21,7 +21,6 @@ export const password = z
 export const displayName = z.string().trim().min(1, 'auth.validation.displayNameRequired').max(50, 'auth.validation.displayNameTooLong');
 export const studentNo = z.string().trim().min(1, 'roster.validation.studentNoInvalid').max(20, 'roster.validation.studentNoInvalid');
 export const turnstileToken = z.string().min(1, 'auth.validation.turnstileRequired').max(2048, 'auth.validation.turnstileRequired');
-export const linkToken = z.string().min(20, 'auth.validation.invalidToken').max(200, 'auth.validation.invalidToken');
 export const clientKind = z.enum(['web', 'native', 'web_bearer'], 'auth.validation.invalidClient');
 export const deviceLabel = z.string().trim().max(60).optional();
 

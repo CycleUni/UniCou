@@ -94,22 +94,16 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/periods', expect: 'pub' },
   { method: 'GET', path: '/api/v1/schools', expect: 'pub' },
   // auth (public flows: covered by test/routes/auth*.test.ts)
-  { method: 'POST', path: '/api/v1/auth/register', expect: 'pub' },
   // Public play: guests are identified by X-Guest-Token (test/routes/publicPlay.test.ts).
   { method: 'POST', path: '/api/v1/public/join', expect: 'pub' },
   { method: 'GET', path: '/api/v1/public/activities/:aid', expect: 'pub' },
   { method: 'POST', path: '/api/v1/public/activities/:aid/responses', expect: 'pub' },
   { method: 'POST', path: '/api/v1/public/activities/:aid/ticket', expect: 'pub' },
   { method: 'GET', path: '/api/v1/public/activities/:aid/ws', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/verify-email', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/activate', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/google', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/password/forgot', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/password/reset', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
   {

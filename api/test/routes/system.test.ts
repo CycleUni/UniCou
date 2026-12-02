@@ -46,7 +46,7 @@ describe('GET /api/v1/config', () => {
     const res = await get('/config');
     const text = await res.text();
     expect(text).not.toContain('test-secret-key');
-    expect(text).not.toMatch(/SECRET|EMAIL_API|SENTRY/);
+    expect(text).not.toMatch(/SECRET|SENTRY/);
   });
 });
 

@@ -109,9 +109,8 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
 | --- | --- | --- |
 | `SITE_ORIGIN` | `api/wrangler.jsonc` vars | 空；填 `https://unicou.<帳號子網域>.workers.dev`，有網域後改成網域，再重新建置原生 App |
 | `TURNSTILE_SITE_KEY` | `api/wrangler.jsonc` vars | `TODO_` |
-| `EMAIL_FROM` | `api/wrangler.jsonc` vars | `TODO_` |
 | Custom Domain | `api/wrangler.jsonc` `routes` | 選填，目前空 |
-| Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`TURNSTILE_SECRET`、`EMAIL_API_KEY`、`EMAIL_API_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
+| Worker secrets | `npx wrangler secret put <NAME>` | `SECRET_KEY`、`TURNSTILE_SECRET`、`FCM_SERVICE_ACCOUNT`、`SENTRY_DSN`；選填 `CF_ANALYTICS_TOKEN`（後台活躍使用者統計） |
 | Google 登入 | `api/wrangler.jsonc` vars | `GOOGLE_CLIENT_ID`（Web client id，公開值）、`GOOGLE_IOS_CLIENT_ID`（iOS）；空著＝不顯示 Google 按鈕 |
 | 統計與分析 | `api/wrangler.jsonc` vars | `CF_ACCOUNT_ID`（讀 Analytics Engine）；`GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID`（Web App 的 GA4／Clarity）；空著＝關閉 |
 
@@ -119,7 +118,7 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
 
 ## Google 登入與分析（參照 UniBooks）
 
-- **Google 登入**：`POST /api/v1/auth/google` 收 Google ID token，後端用 Google 公開金鑰驗證簽章、issuer、audience（`GOOGLE_CLIENT_ID`）與期限（`api/src/services/accounts/google.ts`，與 UniBooks 相同做法）。只接受已驗證的 Google Email；已連結的帳號依 Google `sub` 登入，否則依 Email 找帳號並連結；從未啟用的帳號會被認領（啟用並移除他人可能設的密碼）；沒有帳號就建立學生帳號（沒有密碼，可用「忘記密碼」設定）。一個帳號只連結一個 Google 帳號（`users.google_id`，migration 0003）。管理後台送 `create_account: false`，只登入既有帳號。Web App 與後台用 Google Identity Services 的按鈕，iOS／Android 用 `google_sign_in`。`GOOGLE_CLIENT_ID` 空著時按鈕不顯示、端點回 503。
+- **Google 登入**：`POST /api/v1/auth/google` 收 Google ID token，後端用 Google 公開金鑰驗證簽章、issuer、audience（`GOOGLE_CLIENT_ID`）與期限（`api/src/services/accounts/google.ts`，與 UniBooks 相同做法）。只接受已驗證的 Google Email；已連結的帳號依 Google `sub` 登入，否則依 Email 找帳號並連結；從未啟用的帳號（教師邀請的待啟用帳號，14 天內有效）會被認領（連結、啟用並移除他人可能設的密碼）；沒有帳號就建立學生帳號（沒有密碼）。目前不寄任何 Email：沒有自行註冊、啟用連結與忘記密碼（SDD §6.7、§14.1）。一個帳號只連結一個 Google 帳號（`users.google_id`，migration 0003）。管理後台送 `create_account: false`，只登入既有帳號。Web App 與後台用 Google Identity Services 的按鈕，iOS／Android 用 `google_sign_in`。`GOOGLE_CLIENT_ID` 空著時按鈕不顯示、端點回 503。
 - **後台統計**：`/admin/` 的「統計」頁，見 [`docs/04-admin.md`](docs/04-admin.md) §4.4。活躍使用者寫進 Analytics Engine（`unicou_activity`），讀取需要 `CF_ACCOUNT_ID` 與 `CF_ANALYTICS_TOKEN`。
 - **網站分析**：Web App 設了 `GA_MEASUREMENT_ID` 或 `CLARITY_PROJECT_ID` 才載入 GA4／Clarity（`app/web/analytics.js`），並自動放寬 CSP；路徑先去掉 query、`#token=` 與 id 才送出。事件：`login`、`sign_up`、`join_course`、`check_in`、`submit_answer`、`submit_assignment`。原生 App 不送。
 

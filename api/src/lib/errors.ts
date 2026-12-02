@@ -28,7 +28,6 @@ export const ERROR_CODES = {
   'auth.errAccountDisabled': 403,
   'auth.errClientMismatch': 400,
   'auth.errTurnstileFailed': 400,
-  'auth.errInvalidToken': 400,
   'auth.errDuplicateRefreshCookie': 400,
   /** Google sign-in: GOOGLE_CLIENT_ID unset (503), or Google's keys unreachable (thrown with status 503 too). */
   'auth.errGoogleNotConfigured': 503,
@@ -41,7 +40,6 @@ export const ERROR_CODES = {
   'auth.errAppleNotConfigured': 503,
   'auth.errAppleTokenInvalid': 401,
   'auth.errAppleAccountMismatch': 409,
-  'auth.errSignupClosed': 403,
   'auth.errDeleteOwnsCourses': 409,
   'auth.errSecondFactorRequired': 403,
   'auth.errSecondFactorEnrolRequired': 403,
@@ -57,7 +55,7 @@ export const ERROR_CODES = {
   'auth.errMergeTokenInvalid': 400,
   /** create_account: false (admin console) and no account has this address. */
   'auth.errGoogleNoAccount': 404,
-  /** Password change on an account without a password (created by Google sign-in): use "forgot password". */
+  /** Password change on an account without a password (created by Google / Apple sign-in). */
   'auth.errNoPassword': 409,
 
   'courses.errJoinCodeInvalid': 404,

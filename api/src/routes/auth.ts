@@ -6,83 +6,23 @@ import { POLICY } from '../lib/policy';
 import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
 import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
-import { clientIp, hitLimit, outcomeLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import {
-  activateBody,
-  changePasswordBody,
-  forgotPasswordBody,
-  appleSignInBody,
-  googleSignInBody,
-  loginBody,
-  logoutBody,
-  refreshBody,
-  registerBody,
-  resendActivationBody,
-  resetPasswordBody,
-  verifyEmailBody,
-} from '../schemas/auth';
-import {
-  activate,
-  changePassword,
-  forgotPassword,
-  appleSignIn,
-  googleSignIn,
-  login,
-  logoutAll,
-  register,
-  resendActivation,
-  resetPassword,
-  verifyEmail,
-} from '../services/accounts/auth';
+import { appleSignInBody, changePasswordBody, googleSignInBody, loginBody, logoutBody, refreshBody } from '../schemas/auth';
+import { appleSignIn, changePassword, googleSignIn, login, logoutAll } from '../services/accounts/auth';
 import { revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { findUserById, normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
 
 const byIp = (c: Parameters<typeof clientIp>[0]) => `ip:${clientIp(c)}`;
-/** Shared per-IP ceiling for the public token endpoints (see POLICY.AUTH_IP_LIMIT). */
+/** Per-IP ceiling for the public token endpoint (see POLICY.AUTH_IP_LIMIT). */
 const authIp = (name: string) => rateLimit(name, POLICY.AUTH_IP_LIMIT, byIp);
 
+/**
+ * E-mail is not sent (for now): no self-registration, e-mail verification, activation link or password reset. Accounts
+ * come from Google / Apple sign-in (which also claims a pending roster / TA invitation, see providerSignIn).
+ */
 export const authRoutes = new Hono<AppEnv>()
-  .post('/register', rateLimit('register', POLICY.REGISTER_LIMIT, byIp), validate('json', registerBody), async (c) => {
-    // SDD §22.15: accounts come from Google / Apple (later school SSO); e-mail sign-up only where enabled (local, test).
-    if (c.env.SIGNUP_ENABLED !== '1') throw new AppError('auth.errSignupClosed');
-    const body = c.req.valid('json');
-    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await register(c.env, { email: body.email, password: body.password, displayName: body.display_name, isTeacher: body.is_teacher });
-    return c.json({ status: 'pending_verification' }, 202);
-  })
-
-  .post('/verify-email', authIp('verify-email'), validate('json', verifyEmailBody), async (c) => {
-    await verifyEmail(c.env, c.req.valid('json').token);
-    return c.json({ status: 'verified' });
-  })
-
-  .post(
-    '/activate',
-    authIp('activate'),
-    outcomeLimit('activate-fail', POLICY.ACTIVATE_FAIL_LIMIT, { key: byIp }),
-    validate('json', activateBody),
-    async (c) => {
-      const body = c.req.valid('json');
-      assertClientAllowed(c, body.client);
-      const { session, user } = await activate(c.env, {
-        token: body.token,
-        password: body.password,
-        client: body.client,
-        deviceLabel: body.device_label,
-      });
-      return sessionResponse(c, session, user);
-    },
-  )
-
-  .post('/activation/resend', authIp('activation-resend'), validate('json', resendActivationBody), async (c) => {
-    const body = c.req.valid('json');
-    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await resendActivation(c.env, body.email, clientIp(c));
-    return c.json({ status: 'sent_if_applicable' }, 202);
-  })
-
   .post('/login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', loginBody), async (c) => {
     const body = c.req.valid('json');
     // Per (e-mail, IP): per e-mail alone, anyone could keep a known address from signing in.
@@ -179,18 +119,4 @@ export const authRoutes = new Hono<AppEnv>()
       requestMeta(c),
     );
     return sessionResponse(c, session, user);
-  })
-
-  // C-AUTH-04: always 202 — never reveals whether the e-mail has an account (SDD §7 #8).
-  .post('/password/forgot', authIp('password-forgot'), validate('json', forgotPasswordBody), async (c) => {
-    const body = c.req.valid('json');
-    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await forgotPassword(c.env, body.email, clientIp(c));
-    return c.json({ status: 'sent_if_applicable' }, 202);
-  })
-
-  .post('/password/reset', authIp('password-reset'), validate('json', resetPasswordBody), async (c) => {
-    const body = c.req.valid('json');
-    await resetPassword(c.env, { token: body.token, password: body.password }, requestMeta(c));
-    return c.body(null, 204);
   });

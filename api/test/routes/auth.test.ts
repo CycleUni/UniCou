@@ -1,9 +1,8 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
 import { hashPassword } from '../../src/services/accounts/passwords';
-import { issueOneTimeToken } from '../../src/services/accounts/oneTimeTokens';
 import { nowSeconds } from '../../src/lib/time';
-import { call, cookieValue, errCode, fakeEmailQueue, setCookies, testEnv } from '../helpers/app';
+import { call, cookieValue, errCode, setCookies, testEnv } from '../helpers/app';
 import { accessToken, bearer, createUser } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
 
@@ -26,74 +25,6 @@ async function userWithPassword(opts: Parameters<typeof createUser>[0] = {}) {
 }
 const login = (email: string, client = 'web', extra: Record<string, unknown> = {}, opts: Parameters<typeof call>[2] = {}) =>
   call('POST', '/auth/login', { body: { email, password: PW, client, turnstile_token: 'tok', ...extra }, ...opts });
-
-describe('POST /auth/register (S-AUTH-01, T-AUTH-01)', () => {
-  it('creates an unverified account, queues a verification mail and answers 202', async () => {
-    passTurnstile();
-    const q = fakeEmailQueue();
-    const email = `new-${crypto.randomUUID()}@Example.edu`;
-    const res = await call('POST', '/auth/register', {
-      body: { email, password: PW, display_name: '王小明', is_teacher: true, turnstile_token: 't' },
-      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
-    });
-    expect(res.status).toBe(202);
-    const row = await env.UNICOU_DB.prepare(`SELECT role, activated_at FROM users WHERE email = ?`).bind(email.toLowerCase()).first();
-    expect(row).toEqual({ role: 'teacher', activated_at: null }); // no admin approval
-    expect(q.sent).toEqual([expect.objectContaining({ template: 'verify_email' })]);
-    expect(JSON.stringify(q.sent)).not.toContain(email.toLowerCase()); // queue carries ids, not addresses
-  });
-
-  it('does not reveal existing accounts', async () => {
-    passTurnstile();
-    const q = fakeEmailQueue();
-    const u = await userWithPassword();
-    const res = await call('POST', '/auth/register', {
-      body: { email: u.email, password: PW, display_name: 'x', turnstile_token: 't' },
-      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
-    });
-    expect(res.status).toBe(202);
-    expect(q.sent).toEqual([]);
-  });
-
-  it('fails closed when Turnstile fails', async () => {
-    passTurnstile(false);
-    const res = await call('POST', '/auth/register', { body: { email: 'a@b.edu', password: PW, display_name: 'x', turnstile_token: 't' } });
-    expect(res.status).toBe(400);
-    expect(await errCode(res)).toBe('auth.errTurnstileFailed');
-  });
-
-  it('validates fields with i18n keys', async () => {
-    const res = await call('POST', '/auth/register', {
-      body: { email: 'nope', password: 'short', display_name: '', turnstile_token: 't' },
-    });
-    expect(res.status).toBe(400);
-    expect((await res.json<{ error: { fields: Record<string, string> } }>()).error.fields).toMatchObject({
-      email: 'common.validation.invalidEmail',
-      password: 'auth.validation.passwordTooShort',
-      display_name: 'auth.validation.displayNameRequired',
-    });
-  });
-});
-
-describe('POST /auth/verify-email', () => {
-  it('activates the account once; the token cannot be reused', async () => {
-    const u = await createUser({ activated: false });
-    const token = await issueOneTimeToken(env, u.id, 'verify_email', 60_000);
-    expect((await call('POST', '/auth/verify-email', { body: { token } })).status).toBe(200);
-    const row = await env.UNICOU_DB.prepare(`SELECT activated_at, email_verified_at FROM users WHERE id = ?`)
-      .bind(u.id)
-      .first<{ activated_at: number; email_verified_at: number }>();
-    expect(row?.activated_at).toBeGreaterThan(0);
-    const again = await call('POST', '/auth/verify-email', { body: { token } });
-    expect(await errCode(again)).toBe('auth.errInvalidToken');
-  });
-
-  it('rejects expired tokens', async () => {
-    const u = await createUser({ activated: false });
-    const token = await issueOneTimeToken(env, u.id, 'verify_email', -1);
-    expect(await errCode(await call('POST', '/auth/verify-email', { body: { token } }))).toBe('auth.errInvalidToken');
-  });
-});
 
 describe('POST /auth/login (C-AUTH-01)', () => {
   it('web: sets the four cookies with SDD §6.4 attributes and returns no token in the body', async () => {
@@ -151,7 +82,7 @@ describe('POST /auth/login (C-AUTH-01)', () => {
     expect(await res.json()).toHaveProperty('refresh_token');
   });
 
-  it('unknown e-mail, wrong password and unactivated account are indistinguishable', async () => {
+  it('unknown e-mail, wrong password and unactivated account (pending invitation) are indistinguishable', async () => {
     passTurnstile();
     const u = await userWithPassword();
     const unactivated = await userWithPassword({ activated: false });
@@ -305,5 +236,19 @@ describe('campus NAT: many students behind one IP', () => {
       expect((await login(u.email, 'web', {}, { env: e, headers: { 'CF-Connecting-IP': ip } })).status).toBe(200);
     const blocked = await login(u.email, 'web', {}, { env: e, headers: { 'CF-Connecting-IP': ip } });
     expect(blocked.status).toBe(429);
+  });
+});
+
+describe('removed e-mail flows (no e-mail is sent)', () => {
+  it.each([
+    '/auth/register',
+    '/auth/verify-email',
+    '/auth/activate',
+    '/auth/activation/resend',
+    '/auth/password/forgot',
+    '/auth/password/reset',
+  ])('POST %s is gone', async (path) => {
+    const res = await call('POST', path, { body: { email: 'a@b.edu', token: 'x'.repeat(40), password: PW, turnstile_token: 't' } });
+    expect(res.status).toBe(404);
   });
 });

@@ -22,7 +22,7 @@
   //   "routes": [{ "pattern": "unicou.tw", "custom_domain": true }],
   "routes": [],
   // Local wrangler dev would otherwise rewrite requests to the first route's host (http://unicou.example),
-  // which breaks the same-origin checks and local email links.
+  // which breaks the same-origin checks.
   "dev": { "port": 8787, "host": "localhost:8787" },
   "assets": {
     "directory": "../build/site",
@@ -44,9 +44,6 @@
     "SMOKE_ENABLED": "0",
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",
-    "EMAIL_PROVIDER": "mailjet",
-    "EMAIL_FROM": "TODO_EMAIL_FROM",
-    "EMAIL_SANDBOX": "0",
     "MIN_APP_VERSION": "0.0.0",
     // Google sign-in (like UniBooks): the OAuth 2.0 *Web* client id from Google Cloud Console (public, not a secret).
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
@@ -81,12 +78,10 @@
   },
   "queues": {
     "producers": [
-      { "binding": "UNICOU_EMAIL_QUEUE", "queue": "unicou-email" },
       { "binding": "UNICOU_PUSH_QUEUE", "queue": "unicou-push" },
       { "binding": "UNICOU_EXPORT_QUEUE", "queue": "unicou-export" },
     ],
     "consumers": [
-      { "queue": "unicou-email", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-email-dlq" },
       { "queue": "unicou-export", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq" },
       { "queue": "unicou-push", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq" },
     ],

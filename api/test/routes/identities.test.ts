@@ -18,7 +18,7 @@ const genv = () => testEnv({ GOOGLE_CLIENT_ID: GOOGLE_CLIENT });
 const uniq = () => crypto.randomUUID().slice(0, 8);
 
 describe('sign-up', () => {
-  it('e-mail sign-up is closed unless SIGNUP_ENABLED', async () => {
+  it('e-mail sign-up does not exist (no e-mail is sent); /config says so', async () => {
     const res = await call('POST', '/auth/register', {
       body: {
         email: `x-${uniq()}@example.edu`,
@@ -26,12 +26,9 @@ describe('sign-up', () => {
         display_name: 'X',
         turnstile_token: 'XXXX.DUMMY.TOKEN.XXXX',
       },
-      env: testEnv({ SIGNUP_ENABLED: '0' }),
     });
-    expect(await errCode(res)).toBe('auth.errSignupClosed');
-    const cfg = await (
-      await call('GET', '/config', { env: testEnv({ SIGNUP_ENABLED: '0' }) })
-    ).json<{ signup_enabled: boolean; apple_enabled: boolean }>();
+    expect(res.status).toBe(404);
+    const cfg = await (await call('GET', '/config')).json<{ signup_enabled: boolean; apple_enabled: boolean }>();
     expect(cfg).toMatchObject({ signup_enabled: false, apple_enabled: true });
   });
 });

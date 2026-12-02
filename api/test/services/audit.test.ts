@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';
 import worker from '../../src/index';
-import { call, fakeEmailQueue, testEnv } from '../helpers/app';
+import { call, fakeQueue, testEnv } from '../helpers/app';
 import { checkIn, closeAndSettle, liveCourse, openSheet, uploadFile } from '../helpers/live';
 
 async function actions(courseId: string): Promise<string[]> {
@@ -32,15 +32,12 @@ describe('audit coverage', () => {
         headers: lc.staffHeaders,
       })
     ).json<{ import_id: string }>();
-    await call('POST', `/roster-imports/${p.import_id}/commit`, {
-      headers: lc.staffHeaders,
-      env: testEnv({ UNICOU_EMAIL_QUEUE: fakeEmailQueue().queue }),
-    });
+    await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: lc.staffHeaders });
     const job = await (
       await call('POST', `/courses/${lc.cid}/exports`, {
         body: { kind: 'attendance' },
         headers: lc.staffHeaders,
-        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue }),
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
       })
     ).json<{ id: string }>();
     const batch = createMessageBatch('unicou-export', [

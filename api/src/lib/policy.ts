@@ -34,9 +34,11 @@ export const POLICY = {
   WS_TICKET_TTL: 60 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
-  ACTIVATION_TOKEN_TTL: 72 * HOUR,
-  RESET_TOKEN_TTL: 1 * HOUR,
-  VERIFY_EMAIL_TTL: 24 * HOUR,
+  /**
+   * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
+   * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
+   */
+  INVITE_TTL: 14 * DAY,
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
   PASSWORD_MIN_LEN: 8,
@@ -55,24 +57,17 @@ export const POLICY = {
   /**
    * Unauthenticated endpoints see only the client IP, and a campus NAT puts a whole classroom behind one. So the
    * per-IP numbers are an abuse ceiling sized for a lecture hall (~300 students logging in together); the real
-   * per-identity guards are LOGIN_ACCOUNT_LIMIT, LOGIN_FAIL_LIMIT (per e-mail) and MAIL_SEND_LIMIT.
+   * per-identity guards are LOGIN_ACCOUNT_LIMIT and LOGIN_FAIL_LIMIT (per e-mail).
    */
   LOGIN_IP_LIMIT: { limit: 1200, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
-  /** verify-email / activate / password reset / refresh: shared per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
+  /** refresh: per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
   AUTH_IP_LIMIT: { limit: 600, windowMs: MINUTE },
   /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
-  /** SDD §9.2 /auth/activate: DO fail per IP; 100/時 because a whole class shares one campus IP (tokens are 256-bit). */
-  ACTIVATE_FAIL_LIMIT: { limit: 100, windowMs: HOUR },
   /** SDD §9.2 /auth/password/change: DO fail:5/15分 (per user). */
   PASSWORD_CHANGE_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
-  /** Per IP; 300/時 so a class can self-register from the campus network (mail is limited per e-mail). */
-  REGISTER_LIMIT: { limit: 300, windowMs: HOUR },
-  MAIL_SEND_LIMIT: { limit: 3, windowMs: HOUR },
-  /** Per e-mail across every IP (looser than the per-pair MAIL_SEND_LIMIT); over it the request is silently dropped. */
-  MAIL_SEND_EMAIL_LIMIT: { limit: 10, windowMs: HOUR },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
@@ -202,7 +197,6 @@ export const POLICY = {
   ROSTER_IMPORT_RETENTION: 1 * DAY,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
-  EMAIL_SEND_TIMEOUT: 10 * SECOND,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 
 /**

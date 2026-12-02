@@ -101,7 +101,6 @@ flowchart LR
     RL{{Rate Limiting bindings}}
   end
 
-  MAIL[外部交易信 API<br/>預設 Mailjet（A-06）]
   FCM[Firebase Cloud Messaging]
   SEN[Sentry]
 
@@ -165,7 +164,6 @@ flowchart LR
 | Durable Objects | `UNICOU_COURSE_LIVE` | class `CourseLive` | 每課程即時互動、結束判定與轉存 |
 | Durable Objects | `UNICOU_RATE_LIMITER` | class `RateLimiter` | 固定窗計數（小時／日級、登入類） |
 | Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，含 live sweeper）、匯入名單 mutex |
-| Queues（producer） | `UNICOU_EMAIL_QUEUE` | `unicou-email`（DLQ `unicou-email-dlq`） | 啟用信、重設密碼信，consumer 呼叫外部交易信 API（A-06） |
 | Queues（producer） | `UNICOU_PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
 | Queues（producer） | `UNICOU_EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
 | Rate Limiting | `UNICOU_API_READ_LIMIT` | namespace 2001 | 全域讀取，per IP |
@@ -187,7 +185,7 @@ flowchart LR
 | Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
 
 > namespace_id 是本帳號內自選的標籤，不得與 UniBooks（1001～1009）重複，因此改用 2001 起。
-> 寄信沒有對應 binding：由 Queue consumer 以 `fetch` 呼叫外部交易信 API（14.1），只需 4.3 的 secret。
+> 目前不寄任何 Email（14.1）：沒有寄信的 Queue、binding 或 secret。
 
 **Static Assets**（同一個 Worker，`assets` 在每個 env 重複寫）
 
@@ -208,20 +206,14 @@ flowchart LR
 | `SMOKE_ENABLED` | var | `1` 時啟用 `/api/v1/_smoke/*` 測試端點（只在本機 `.dev.vars`；production 強制關閉，啟動時檢查） |
 | `TURNSTILE_SITE_KEY` | var | 前端由 `/api/v1/config` 取得；Turnstile widget 的 hostname 白名單需含 workers.dev 與正式網域 |
 | `FCM_PROJECT_ID` | var | FCM HTTP v1 專案 |
-| `EMAIL_PROVIDER` | var | 交易信供應商轉接器名稱，預設 `mailjet`（A-06） |
-| `EMAIL_FROM` | var | 寄件地址與名稱（需完成 SPF／DKIM／DMARC） |
-| `EMAIL_SANDBOX` | var | `1`＝供應商的 sandbox 模式（只驗證不寄送；本機與測試用） |
 | `MIN_APP_VERSION` | var | 原生 App 低於此版本即提示更新（`/api/v1/config`） |
 | `SECRET_KEY` | secret | 主金鑰，≥ 32 字元，所有 HKDF 推導的來源；不足即 fail closed |
 | `TURNSTILE_SECRET` | secret | siteverify |
-| `EMAIL_API_KEY` | secret | 交易信 API 金鑰（Mailjet：API key） |
-| `EMAIL_API_SECRET` | secret | 交易信 API 秘密（Mailjet：secret key；單一 token 型供應商可留空） |
 | `FCM_SERVICE_ACCOUNT` | secret | Service account JSON（簽 OAuth JWT 用） |
 | `SENTRY_DSN` | secret | 錯誤回報 |
 
 - 啟動檢查（fail closed）：`APP_ORIGINS` 任一項不是 `https://` 完整 origin（development／test 允許 `http://localhost:<port>`）或含 `*` → 拒絕啟動（所有請求回 503 並寫 Sentry）；`ENVIRONMENT=production` 且 `SMOKE_ENABLED=1` → 同樣拒絕。
 - Worker 自身 origin＝請求 URL 的 origin（Cloudflare 只把綁定此 Worker 的主機名送進來：workers.dev 與 Custom Domain）。非 https 的請求在 development／test 以外一律不視為合法 origin，寫入類請求回 403。本機 `wrangler dev` 以 `dev.host` 保留 `localhost:8787`，否則它會把請求改寫成第一個 route 的主機。
-- 信件連結：排入 `UNICOU_EMAIL_QUEUE` 時記下觸發請求的 origin，consumer 用它組連結（寄信一律由請求觸發）。
 
 **Flutter App 建置參數**（`app/tool/defines.dart` 從 `api/wrangler.jsonc` 的 vars 產生 `build/dart-defines.json`，本機疊上 `api/.dev.vars`；同 UniBooks 的 `set-env.js`）
 
@@ -308,7 +300,7 @@ UniCou/
 │  │  ├─ courses/ roster/ groups/ activities/ grading/ attendance/
 │  │  ├─ live/             # liveClient.ts：DO RPC 封裝
 │  │  ├─ files/ exports/ stats/
-│  │  ├─ notify/           # emailProvider.ts（轉接器介面＋mailjet.ts）、templates/、push.ts
+│  │  ├─ notify/           # push.ts、fcm.ts、deviceTokens.ts（Email 已移除，14.1）
 │  │  └─ admin/audit.ts
 │  ├─ lib/
 │  │  ├─ jwt.ts            # HKDF 分型（info 前綴 unicou/v1/）
@@ -391,7 +383,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | `upload` | `unicou/v1/jwt/upload` | 15 分 | 兩段式上傳第二段 |
 | `download` | `unicou/v1/jwt/download` | 5 分 | 私有檔案短效下載連結 |
 | （非 JWT）點名碼 | `unicou/v1/attend-code` | 30 秒時間窗 | 動態點名碼（A-04） |
-| （非 JWT）啟用／重設連結 | 存 SHA-256 | 72 小時／1 小時 | D-13 啟用連結、C-AUTH-04 |
+| （非 JWT）啟用／重設連結 | 存 SHA-256 | —（已停用：不寄信，14.1） | 原 D-13 啟用連結、C-AUTH-04 |
 
 - 所有 info 字串帶 `unicou/v1/` 前綴，與 UniBooks 的 `unibooks/jwt/*`、`unibooks/member-token` 不同，即使誤用同一把 `SECRET_KEY` 也不能互通。
 - payload 必含 `sub`、`token_type`、`jti`、`iat`、`exp`；access 另含 `auth_time`（給 `requireRecentSignIn`）與 `fam`（refresh family，登出全部時用）。驗證時強制比對 `token_type`。
@@ -424,7 +416,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 | 角色 | 取得方式 | 能力 |
 |---|---|---|
-| `student` | 自行註冊（S-AUTH-01）或教師匯入（T-ROS-02，D-13 啟用連結） | 學生端功能 |
+| `student` | Google／Apple 登入建立，或教師匯入／加入後以 Google／Apple 認領邀請（T-ROS-02，6.7） | 學生端功能 |
 | `ta` | 教師以 email 邀請不存在的帳號時建立（T-AUTH-02，D-11：email 登入，不造 `ta_` 帳號） | 不可開課、不可使用學生端；只能在被指派的課程擔任 `ta` |
 | `teacher` | 自行註冊勾選「我是教師」、學生在設定中自行轉換，或 admin 改角色（T-AUTH-01，A-07） | 可開課；可在他人課程擔任 `ta` |
 | `admin` | 只能由 seed／既有 admin 授予 | 平台維運：開通教師、停權、查稽核；**不自動擁有課程權限** |
@@ -453,12 +445,14 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 > 權限矩陣在測試中以表格驅動（每條路由 × 每個角色）驗證，見第 17 章。
 
-### 6.7 帳號啟用（D-13）
+### 6.7 帳號啟用（D-13）：邀請，不寄信
 
-- 教師匯入或單筆加入學生時，若 email 不存在：建立 `users`（`password_hash = NULL`, `activated_at = NULL`），產生一次性啟用 token（只存 SHA-256），經 `EMAIL_QUEUE` 寄出啟用連結。
-- 學生點連結 → Web 頁面 `<origin>/activate#token=`（origin 取自觸發寄信的請求，4.3） → `POST /api/v1/auth/activate {token, password}` → 條件式 UPDATE 消耗 token、設定密碼。
-- 未啟用帳號登入 → 回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉），另提供 `POST /auth/activation/resend`（限流、不揭露帳號是否存在）。
-- 啟用連結 token 本身放 URL 路徑片段（`#token=`），不進伺服器存取日誌（A-11 細節）。
+> 2026-12 更新：**目前完全不寄 Email**（14.1）。原本的啟用連結、自行註冊與驗證信、忘記／重設密碼端點都已移除。
+
+- 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0010）＝現在＋`POLICY.INVITE_TTL`（**14 天**）；再次邀請同一個待啟用帳號會延長期限。
+- 受邀者以 **Google 或 Apple 登入**，且供應商回報的 Email 已驗證（Google `email_verified=true`）並與待啟用帳號相同 → 認領該帳號：連結登入方式、設定 `activated_at`、清除 `invite_expires_at`，登入的就是這個帳號（不會另建一個）。已過期的邀請不認領：先比照清理工作刪除，再當作新 Email 處理。
+- 過期邀請由每小時的清理工作（cron `17 * * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。
+- 待啟用帳號沒有密碼也無法取得密碼，只能用 Google／Apple 登入；`POST /auth/login` 對它回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉）。
 
 ### 6.8 兩個部署階段的認證與 CORS（A-08、A-20）
 
@@ -974,17 +968,11 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| POST | `/auth/register` | pub＋Turnstile | DO:300/時 per IP（校園 NAT；寄信另限每 e-mail） | — | S-AUTH-01、T-AUTH-01 |
-| POST | `/auth/verify-email` | pub | DO:600/min per IP（校園 NAT） | token 單次 | S-AUTH-01 |
-| POST | `/auth/activate` | pub | DO:600/min per IP；DO fail:100/時 per IP（校園 NAT） | token 單次 | C-AUTH-01（D-13） |
-| POST | `/auth/activation/resend` | pub＋Turnstile | DO:3/時 per email | — | C-AUTH-01（D-13） |
 | POST | `/auth/login` | pub＋Turnstile | DO:1200/min per IP（校園 NAT 上限）；DO:10/min per email；DO fail:5/15分 per email | — | C-AUTH-01 |
 | POST | `/auth/refresh` | refresh token | DO:600/min per IP（校園 NAT） | 60 秒寬限 | C-AUTH-01 |
 | POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
 | POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
 | POST | `/auth/password/change` | auth＋近期登入 | DO fail:5/15分 | — | C-AUTH-02 |
-| POST | `/auth/password/forgot` | pub＋Turnstile | DO:3/時 per email | — | C-AUTH-04 |
-| POST | `/auth/password/reset` | pub | DO:600/min per IP（校園 NAT） | token 單次 | C-AUTH-04 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
 | POST | `/me/become-teacher` | auth（僅 student；teacher 冪等） | 30/min | 天然冪等 | 學生帳號在設定中自行轉為教師（A-07） |
@@ -1736,7 +1724,7 @@ stateDiagram-v2
 | `WS_TICKET_TTL` | 60 秒 | 建議 |
 | `UPLOAD_TOKEN_TTL` | 15 分 | UniBooks |
 | `DOWNLOAD_TOKEN_TTL` | 5 分 | 建議 |
-| `ACTIVATION_TOKEN_TTL` | 72 小時 | 建議（D-13 未定效期） |
+| `INVITE_TTL` | 14 天 | 邀請（待啟用帳號）效期，再次邀請即延長（6.7） |
 | `RESET_TOKEN_TTL` | 1 小時 | 建議 |
 | `VERIFY_EMAIL_TTL` | 24 小時 | 建議 |
 | `PBKDF2_ITERATIONS` | 100,000 | UniBooks（Workers 上限） |
@@ -1889,7 +1877,9 @@ sequenceDiagram
 
 ## 14. 通知：Queues、FCM、Email
 
-### 14.1 Email（`EMAIL_QUEUE` → 外部交易信 API，A-06）
+### 14.1 Email（已移除）
+
+> 2026-12：**目前不寄任何 Email**。`UNICOU_EMAIL_QUEUE`、寄信 consumer、Mailjet 轉接器、信件範本與 `EMAIL_*` 設定都已移除；自行註冊、驗證信、啟用連結、忘記／重設密碼端點一併移除。roster／TA 邀請改為 14 天到期的待啟用帳號，由 Google／Apple 登入認領（6.7）。以下為原設計，僅供日後恢復寄信時參考。
 
 | 觸發 | 範本 | 功能 |
 |---|---|---|
@@ -2237,7 +2227,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 | 編號 | 項目 | 優先級 | 採用的預設值 | 設計落點 |
 |---|---|---|---|---|
-| D-13 | 預設密碼 | **P0（已採用）** | 不沿用預設密碼；匯入／新增帳號寄一次性啟用連結，首次登入設密碼 | 6.7、`one_time_tokens`、14.1 |
+| D-13 | 預設密碼 | **P0（已採用）** | 不沿用預設密碼；~~寄一次性啟用連結~~ 2026-12 起不寄信：匯入／新增帳號為 14 天到期的邀請，以 Google／Apple 登入認領 | 6.7、`users.invite_expires_at` |
 | D-03 | GPS 判定 | **已決定** | 教師座標為圓心；半徑預設 100 m，教師可逐張調整（50～500 m，建議值）；超出仍可簽到但標「疑似場外」，人工確認 | 10.12、`attendance_sessions.radius_m`、`ATT_GPS_RADIUS_*`、9.2 點名端點 |
 | D-12 | 學號與帳號 | **已決定** | email 為登入帳號；學號存於每門課的 `course_members.student_no`，加入課程時綁定 | 8.3 course_members |
 | D-05 | 匿名對教師可見 | **已決定** | 匿名作答者對任何人都不顯示：後端保留 user_id，但沒有任何 API、匯出或 WS 推送揭露；序列化層去識別 | 7 #37、10.7、12.2、15 |
@@ -2267,7 +2257,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | A-02 | DO 切分粒度 | **已決定** | 每門課一個 CourseLive DO，「一堂課」為 DO 內的 class_session | 10.1 |
 | A-03 | DO 寫入策略 | **已決定** | 開放期間作答與簽到只存 DO SQLite（回應前已耐久，無週期性批次）；結束後 `closing → flushing → closed`，分批冪等轉存 D1、驗證筆數與 rev 總和才標 `closed`；`flush_failed` 退避重試；cron sweeper 補推 | 10.3、11.1、11.2 |
 | A-05 | Web 部署 | **已決定** | 一個 Worker 服務整個站（同 UniBooks）：Flutter Web 與管理後台是 Static Assets，只有 `/api/*` 執行 Worker（`run_worker_first`）；兩個階段都同源 | 4.1、4.2、16.1、18 |
-| A-06 | 寄信服務 | **已決定** | 外部交易信 API 經 `EMAIL_QUEUE` 呼叫（承襲 UniBooks 模式）；預設範例 Mailjet；secret `EMAIL_API_KEY`／`EMAIL_API_SECRET`；無寄信 binding | 14.1；供應商最終選擇見 A-24 |
+| A-06 | 寄信服務 | **已決定** | **2026-12 暫停**：目前不寄任何 Email，寄信程式與設定已移除（原設計：外部交易信 API 經 `EMAIL_QUEUE`，預設 Mailjet） | 14.1 |
 | A-07 | 教師帳號開通 | **已決定（改）** | 自行註冊時勾選「我是教師」→ 直接 `role=teacher`，不需 admin 核准（已移除 `teacher_status` 與後台教師審核）；學生帳號可在設定中以 `POST /me/become-teacher` 自行轉為教師。教師也能用加課碼以學生身分加入他人課程（global ta／admin 仍不可） | T-AUTH-01 |
 | A-08 | 正式網域 | **已決定（網域名稱待定）** | 上線前以 `*.workers.dev` 開發與測試（W 階段）；上線時改用正式網域（D 階段），API `/api/*`、Admin `/admin/*`、App 其餘 `/*`；兩個階段的設定並存（4.1、4.4） | 網域名稱需在 D 階段切換（M4-B09）前決定 |
 | A-20 | W 階段 Web 認證模式 | **P0（M0 驗證）** | `WEB_AUTH_MODE=cookie`，依賴 `workers.dev` 在 PSL 的 same-site 假設；M0-B12 smoke 失敗則改 `bearer` 後備（記憶體 token、重新整理需重新登入） | 6.8.3、6.8.4、R-18 |
@@ -2514,7 +2504,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.15 社群登入、登入方式與帳號合併
 
-- **註冊**：關閉 Email／密碼自行註冊（`POST /auth/register` 回 403 `auth.errSignupClosed`；只有 `SIGNUP_ENABLED=1` 的本機／測試環境開放）。帳號由 Google 登入（之後 Apple、校園 SSO）建立。`GET /config` 多回 `signup_enabled`、`apple_enabled`，App 據此隱藏註冊入口與按鈕。
+- **註冊**：沒有 Email／密碼自行註冊（目前不寄信，`POST /auth/register` 已移除）。帳號由 Google／Apple 登入（之後校園 SSO）建立，或由教師邀請後以 Google／Apple 認領（6.7）。`GET /config` 的 `signup_enabled` 固定為 `false`（App 缺此欄位時預設為 true，故保留），另回 `apple_enabled`。
 - **帳密登入＝校園 SSO 的暫代**：App 把 Email／密碼登入標示為「使用校園 SSO 登入」（有 Google 時收合在按鈕後），後端行為不變；測試帳號、管理後台照常使用。
 - **登入方式**（migration 0008，`user_identities`，PK `(provider, subject)`、`UNIQUE(user_id, provider)`）：一個帳號最多一個 Google、一個 Apple、一個校園 SSO。原 `users.google_id` 已搬入此表，欄位保留僅供回滾、不再讀寫。
 - **Apple 登入**：`POST /auth/apple {credential, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端原生按鈕待 Apple 開發者設定後加入。

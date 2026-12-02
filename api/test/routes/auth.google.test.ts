@@ -5,7 +5,7 @@ import { _resetGoogleKeyCache, verifyGoogleIdToken, GoogleTokenInvalid, GoogleUn
 import { googleDisplayName } from '../../src/services/accounts/auth';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { call, errCode, setCookies, testEnv } from '../helpers/app';
-import { bearer, createUser } from '../helpers/fixtures';
+import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { mockOutbound } from '../helpers/outbound';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
@@ -203,6 +203,61 @@ describe('POST /auth/google', () => {
       .first<{ activated_at: number | null; password_hash: string | null }>();
     expect(row?.activated_at).toBeGreaterThan(0);
     expect(row?.password_hash).toBeNull();
+  });
+
+  it('claims a roster invitation: same account (no duplicate), enrolment kept, identity linked, expiry cleared', async () => {
+    serveCerts();
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher, { joinCode: null });
+    const email = `invited-${uniq()}@example.edu`;
+    const add = await call('POST', `/courses/${cid}/members`, { body: { email }, headers: await bearer(teacher) });
+    const { user_id } = await add.json<{ user_id: string }>();
+    const sub = `sub-${uniq()}`;
+    const res = await signIn(await idToken({ email: email.toUpperCase(), sub }));
+    expect(res.status).toBe(200); // not 201: no new account
+    expect(await res.json()).toMatchObject({ user: { id: user_id } });
+    const row = await env.UNICOU_DB.prepare(
+      `SELECT activated_at, invite_expires_at, (SELECT COUNT(*) FROM users WHERE email = ?) AS n,
+              (SELECT user_id FROM user_identities WHERE provider = 'google' AND subject = ?) AS linked,
+              (SELECT status FROM course_members WHERE course_id = ? AND user_id = users.id) AS enrolment
+         FROM users WHERE id = ?`,
+    )
+      .bind(email, sub, cid, user_id)
+      .first();
+    expect(row).toMatchObject({ invite_expires_at: null, n: 1, linked: user_id, enrolment: 'active' });
+    expect(row?.activated_at).toBeGreaterThan(0);
+  });
+
+  it('an expired invitation is not claimed: it is deleted with its enrolment and a fresh account is made', async () => {
+    serveCerts();
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher, { joinCode: null });
+    const email = `expired-${uniq()}@example.edu`;
+    const { user_id } = await (
+      await call('POST', `/courses/${cid}/members`, { body: { email }, headers: await bearer(teacher) })
+    ).json<{ user_id: string }>();
+    await env.UNICOU_DB.prepare(`UPDATE users SET invite_expires_at = ? WHERE id = ?`)
+      .bind(Date.now() - 1000, user_id)
+      .run();
+    const res = await signIn(await idToken({ email, sub: `sub-${uniq()}` }));
+    expect(res.status).toBe(201);
+    const body = await res.json<{ user: { id: string } }>();
+    expect(body.user.id).not.toBe(user_id);
+    const gone = await env.UNICOU_DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM users WHERE id = ?1) AS u, (SELECT COUNT(*) FROM course_members WHERE user_id = ?1) AS cm`,
+    )
+      .bind(user_id)
+      .first();
+    expect(gone).toEqual({ u: 0, cm: 0 });
+  });
+
+  it('an unverified Google address never claims an invitation', async () => {
+    serveCerts();
+    const u = await createUser({ activated: false, email: `pending-${uniq()}@example.edu` });
+    const res = await signIn(await idToken({ email: u.email, sub: `sub-${uniq()}`, email_verified: false }));
+    expect(await errCode(res)).toBe('auth.errGoogleEmailUnverified');
+    const row = await env.UNICOU_DB.prepare(`SELECT activated_at FROM users WHERE id = ?`).bind(u.id).first();
+    expect(row).toEqual({ activated_at: null });
   });
 
   it('refuses an address whose account is linked to another Google account (409)', async () => {

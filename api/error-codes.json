@@ -122,10 +122,6 @@
       "status": 401
     },
     {
-      "code": "auth.errInvalidToken",
-      "status": 400
-    },
-    {
       "code": "auth.errLastSignInMethod",
       "status": 409
     },
@@ -184,10 +180,6 @@
     {
       "code": "auth.errSessionRevoked",
       "status": 401
-    },
-    {
-      "code": "auth.errSignupClosed",
-      "status": 403
     },
     {
       "code": "auth.errTokenExpired",

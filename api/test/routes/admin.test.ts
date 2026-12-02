@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { nowSeconds } from '../../src/lib/time';
 import { issueSession } from '../../src/services/accounts/sessions';
-import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
+import { call, errCode } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
 type AdminUser = { id: string; role: string; is_banned: boolean; updated_at: number };
@@ -43,20 +43,17 @@ describe('admin routes', () => {
     expect((await (await call('GET', `/admin/users?q=%25`, { headers: h })).json<Page<AdminUser>>()).results).toEqual([]);
   });
 
-  it('granting the teacher role is audited, sends no mail, and applies at once', async () => {
+  it('granting the teacher role is audited and applies at once', async () => {
     const { a, h } = await adminHeaders();
     const u = await createUser();
-    const q = fakeEmailQueue();
     const res = await call('PATCH', `/admin/users/${u.id}`, {
       body: { expected_updated_at: await current(u.id), role: 'teacher' },
       headers: h,
-      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
     });
     expect(res.status).toBe(200);
     const body = await res.json<Record<string, unknown>>();
     expect(body).toMatchObject({ role: 'teacher' });
     expect(body).not.toHaveProperty('teacher_status');
-    expect(q.sent).toEqual([]);
     const audit = await (
       await call('GET', `/admin/audit?actor=${a.id}`, { headers: h })
     ).json<Page<{ action: string; target_id: string }>>();

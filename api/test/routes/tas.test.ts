@@ -1,7 +1,7 @@
 /** T-AUTH-02 (D-11): owner invites / removes TAs by e-mail; global `ta` accounts; staff access follows at once. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
-import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
+import { call, errCode } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 async function setup() {
@@ -11,15 +11,14 @@ async function setup() {
 }
 
 function invite(cid: string, headers: Record<string, string>, body: Record<string, unknown>) {
-  const queue = fakeEmailQueue();
-  return { queue, res: call('POST', `/courses/${cid}/tas`, { headers, body, env: testEnv({ UNICOU_EMAIL_QUEUE: queue.queue }) }) };
+  return { res: call('POST', `/courses/${cid}/tas`, { headers, body }) };
 }
 
 describe('POST /courses/{cid}/tas', () => {
-  it('creates a global ta account for an unknown e-mail and sends an activation link', async () => {
+  it('creates a pending global ta account (an invitation, nothing mailed) for an unknown e-mail', async () => {
     const { cid, headers } = await setup();
     const email = `ta-${crypto.randomUUID()}@school.edu`;
-    const { res, queue } = invite(cid, headers, { email: email.toUpperCase(), display_name: '助教甲' });
+    const { res } = invite(cid, headers, { email: email.toUpperCase(), display_name: '助教甲' });
     const r = await res;
     expect(r.status).toBe(201);
     const body = await r.json<{ ta: { user_id: string }; created_account: boolean; already_member: boolean }>();
@@ -28,13 +27,12 @@ describe('POST /courses/{cid}/tas', () => {
       already_member: false,
       ta: { email, display_name: '助教甲', global_role: 'ta', activated: false },
     });
-    expect(queue.sent).toEqual([expect.objectContaining({ template: 'activate', to_user_id: body.ta.user_id })]);
     const row = await env.UNICOU_DB.prepare(
-      `SELECT u.role, u.password_hash, cm.course_role, cm.joined_via, cm.seat_no FROM users u JOIN course_members cm ON cm.user_id = u.id WHERE u.id = ? AND cm.course_id = ?`,
+      `SELECT u.role, u.password_hash, u.invite_expires_at > unixepoch('now') * 1000 + 13 * 86400000 AS invite_14d, cm.course_role, cm.joined_via, cm.seat_no FROM users u JOIN course_members cm ON cm.user_id = u.id WHERE u.id = ? AND cm.course_id = ?`,
     )
       .bind(body.ta.user_id, cid)
       .first();
-    expect(row).toEqual({ role: 'ta', password_hash: null, course_role: 'ta', joined_via: 'invite', seat_no: null });
+    expect(row).toEqual({ role: 'ta', password_hash: null, invite_14d: 1, course_role: 'ta', joined_via: 'invite', seat_no: null });
 
     // listed, and inviting again is idempotent (200)
     const list = await (await call('GET', `/courses/${cid}/tas`, { headers })).json<{ results: { user_id: string }[] }>();
@@ -44,12 +42,13 @@ describe('POST /courses/{cid}/tas', () => {
     expect(await again.json()).toMatchObject({ already_member: true, created_account: false });
   });
 
-  it('adds an existing teacher without e-mail and grants staff access immediately', async () => {
+  it('adds an existing teacher and grants staff access immediately (no invitation expiry on an activated account)', async () => {
     const { cid, headers } = await setup();
     const teacher = await createUser({ role: 'teacher' });
-    const { res, queue } = invite(cid, headers, { email: teacher.email });
+    const { res } = invite(cid, headers, { email: teacher.email });
     expect((await res).status).toBe(201);
-    expect(queue.sent).toHaveLength(0);
+    const row = await env.UNICOU_DB.prepare(`SELECT invite_expires_at FROM users WHERE id = ?`).bind(teacher.id).first();
+    expect(row).toEqual({ invite_expires_at: null });
     const detail = await call('GET', `/courses/${cid}`, { headers: await bearer(teacher) });
     expect(await detail.json()).toMatchObject({ role: 'ta' });
     expect((await call('GET', `/courses/${cid}/members`, { headers: await bearer(teacher) })).status).toBe(200);
