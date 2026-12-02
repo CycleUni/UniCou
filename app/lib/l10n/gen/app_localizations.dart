@@ -986,6 +986,42 @@ abstract class AppLocalizations {
   /// **'登入'**
   String get loginAction;
 
+  /// No description provided for @deleteAccountTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除帳號'**
+  String get deleteAccountTitle;
+
+  /// No description provided for @deleteAccountHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'永久刪除帳號與個人資料'**
+  String get deleteAccountHint;
+
+  /// No description provided for @deleteAccountMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給老師，但顯示為「已刪除的使用者」。'**
+  String get deleteAccountMessage;
+
+  /// No description provided for @deleteAccountWord.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除'**
+  String get deleteAccountWord;
+
+  /// No description provided for @deleteAccountTypeToConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入「{word}」確認'**
+  String deleteAccountTypeToConfirm(String word);
+
+  /// No description provided for @err_auth_errDeleteOwnsCourses.
+  ///
+  /// In zh, this message translates to:
+  /// **'你仍是課程的主授教師，請先刪除課程或改由其他教師主授'**
+  String get err_auth_errDeleteOwnsCourses;
+
   /// No description provided for @v_auth_validation_passwordTooCommon.
   ///
   /// In zh, this message translates to:

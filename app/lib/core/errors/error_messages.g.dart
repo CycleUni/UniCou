@@ -26,6 +26,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_auth_errAppleNotConfigured' => l.err_auth_errAppleNotConfigured,
   'err_auth_errAppleTokenInvalid' => l.err_auth_errAppleTokenInvalid,
   'err_auth_errClientMismatch' => l.err_auth_errClientMismatch,
+  'err_auth_errDeleteOwnsCourses' => l.err_auth_errDeleteOwnsCourses,
   'err_auth_errDuplicateRefreshCookie' => l.err_auth_errDuplicateRefreshCookie,
   'err_auth_errGoogleAccountMismatch' => l.err_auth_errGoogleAccountMismatch,
   'err_auth_errGoogleEmailUnverified' => l.err_auth_errGoogleEmailUnverified,

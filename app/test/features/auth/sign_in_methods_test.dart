@@ -59,4 +59,27 @@ void main() {
     expect(merged, 'merge-token-0123456789');
     expect(find.text('已合併，移入 2 門課程'), findsOneWidget);
   });
+
+  testWidgets('delete account: typing 刪除 enables it, then DELETE /me and back to sign-in', (tester) async {
+    var deleted = false;
+    final api = await signedInApi({
+      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+      'DELETE /me': (o) async {
+        deleted = true;
+        return const FakeResponse(204);
+      },
+    });
+    final c = await bootApp(tester, api, location: '/me/security');
+    await tester.scrollUntilVisible(find.byKey(const ValueKey('delete-account')), 200, scrollable: find.byType(Scrollable).last);
+    await tester.tap(find.byKey(const ValueKey('delete-account')));
+    await tester.pumpAndSettle();
+    final confirm = find.byKey(const ValueKey('delete-account-confirm'));
+    expect(tester.widget<FilledButton>(confirm).onPressed, isNull);
+    await tester.enterText(find.byKey(const ValueKey('delete-account-confirm-text')), '刪除');
+    await tester.pump();
+    await tester.tap(confirm);
+    await tester.pumpAndSettle();
+    expect(deleted, isTrue);
+    expect(currentPath(c), '/login');
+  });
 }

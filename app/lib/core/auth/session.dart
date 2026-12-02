@@ -144,6 +144,16 @@ class SessionService {
     _auth.set(const SignedOut());
   }
 
+  /// `DELETE /me` (SDD §22.15): the account and its personal data go; then signed out here. Throws on refusal
+  /// (`auth.errDeleteOwnsCourses`, `auth.errRecentSignInRequired`) with nothing changed.
+  Future<void> deleteAccount() async {
+    await _unregisterPush();
+    await _api.dio.delete<void>('/me');
+    await _store.clear();
+    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
+    _auth.set(const SignedOut());
+  }
+
   /// Best effort: a failure must never block signing out.
   Future<void> _unregisterPush() async {
     try {

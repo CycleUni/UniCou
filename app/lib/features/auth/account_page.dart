@@ -205,6 +205,8 @@ class _SectionBody extends StatelessWidget {
             ),
           const Divider(),
           _LogoutAll(),
+          const Divider(),
+          const _DeleteAccount(),
         ],
       ),
       AccountSection.school => SchoolSettings(me: me, showTitle: showTitle),
@@ -334,6 +336,83 @@ class _LogoutAllState extends ConsumerState<_LogoutAll> {
           },
         ),
         ErrorBanner(error: _error),
+      ],
+    );
+  }
+}
+
+/// SDD §22.15: delete the account (asks twice: a confirm, then typing 刪除).
+class _DeleteAccount extends ConsumerStatefulWidget {
+  const _DeleteAccount();
+
+  @override
+  ConsumerState<_DeleteAccount> createState() => _DeleteAccountState();
+}
+
+class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
+  Object? _error;
+
+  Future<void> _delete() async {
+    final l10n = AppLocalizations.of(context);
+    final typed = await showDialog<bool>(
+      context: context,
+      builder: (context) {
+        final ctrl = TextEditingController();
+        return StatefulBuilder(
+          builder: (context, setState) => AlertDialog(
+            title: Text(l10n.deleteAccountTitle),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(l10n.deleteAccountMessage),
+                const SizedBox(height: 12),
+                TextField(
+                  key: const ValueKey('delete-account-confirm-text'),
+                  controller: ctrl,
+                  decoration: InputDecoration(labelText: l10n.deleteAccountTypeToConfirm(l10n.deleteAccountWord)),
+                  onChanged: (_) => setState(() {}),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l10n.cancel)),
+              FilledButton(
+                key: const ValueKey('delete-account-confirm'),
+                style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
+                onPressed: ctrl.text.trim() == l10n.deleteAccountWord ? () => Navigator.of(context).pop(true) : null,
+                child: Text(l10n.deleteAccountTitle),
+              ),
+            ],
+          ),
+        );
+      },
+    );
+    if (typed != true || !mounted) return;
+    try {
+      await ref.read(sessionProvider).deleteAccount();
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final danger = Theme.of(context).colorScheme.error;
+    return Column(
+      children: [
+        ListTile(
+          key: const ValueKey('delete-account'),
+          leading: Icon(Icons.delete_forever_outlined, color: danger),
+          title: Text(l10n.deleteAccountTitle, style: TextStyle(color: danger)),
+          subtitle: Text(l10n.deleteAccountHint),
+          onTap: _delete,
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: ErrorBanner(error: _error),
+        ),
       ],
     );
   }

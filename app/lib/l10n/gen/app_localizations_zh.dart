@@ -459,6 +459,26 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginAction => '登入';
 
   @override
+  String get deleteAccountTitle => '刪除帳號';
+
+  @override
+  String get deleteAccountHint => '永久刪除帳號與個人資料';
+
+  @override
+  String get deleteAccountMessage => '刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給老師，但顯示為「已刪除的使用者」。';
+
+  @override
+  String get deleteAccountWord => '刪除';
+
+  @override
+  String deleteAccountTypeToConfirm(String word) {
+    return '請輸入「$word」確認';
+  }
+
+  @override
+  String get err_auth_errDeleteOwnsCourses => '你仍是課程的主授教師，請先刪除課程或改由其他教師主授';
+
+  @override
   String get v_auth_validation_passwordTooCommon => '這個密碼太常見，請換一個不容易被猜到的';
 
   @override

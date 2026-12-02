@@ -42,6 +42,7 @@ export const ERROR_CODES = {
   'auth.errAppleTokenInvalid': 401,
   'auth.errAppleAccountMismatch': 409,
   'auth.errSignupClosed': 403,
+  'auth.errDeleteOwnsCourses': 409,
   'auth.errIdentityTaken': 409,
   'auth.errLastSignInMethod': 409,
   'auth.errMergeSharedCourse': 409,

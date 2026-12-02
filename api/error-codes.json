@@ -86,6 +86,10 @@
       "status": 400
     },
     {
+      "code": "auth.errDeleteOwnsCourses",
+      "status": 409
+    },
+    {
       "code": "auth.errDuplicateRefreshCookie",
       "status": 400
     },

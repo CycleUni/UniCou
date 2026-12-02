@@ -134,6 +134,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me/friends', expect: authed },
   // Sign-in methods and merging (SDD §22.15): invalid bodies here; behaviour in test/routes/identities.test.ts.
   { method: 'GET', path: '/api/v1/me/identities', expect: authed },
+  // DELETE /me really deletes the persona: covered by test/routes/deleteAccount.test.ts instead.
+  { method: 'DELETE', path: '/api/v1/me', expect: 'pub' },
   { method: 'POST', path: '/api/v1/me/identities/google', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
   { method: 'POST', path: '/api/v1/me/identities/apple', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
   { method: 'POST', path: '/api/v1/me/identities/sso', expect: { ...all(400), anon: 401 }, body: () => ({ email: 'x' }) },

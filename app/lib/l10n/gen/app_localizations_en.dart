@@ -459,6 +459,28 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginAction => 'Sign in';
 
   @override
+  String get deleteAccountTitle => 'Delete account';
+
+  @override
+  String get deleteAccountHint => 'Permanently delete your account and personal data';
+
+  @override
+  String get deleteAccountMessage =>
+      'This cannot be undone: your e-mail, name, sign-in methods, friends and own timetable are erased and every device signs out. Answers and attendance in courses stay for the teachers, shown as “Deleted user”.';
+
+  @override
+  String get deleteAccountWord => 'DELETE';
+
+  @override
+  String deleteAccountTypeToConfirm(String word) {
+    return 'Type “$word” to confirm';
+  }
+
+  @override
+  String get err_auth_errDeleteOwnsCourses =>
+      'You are still the primary teacher of a course; delete it or hand it to another teacher first';
+
+  @override
   String get v_auth_validation_passwordTooCommon => 'This password is too common; choose one that is harder to guess';
 
   @override
