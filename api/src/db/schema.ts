@@ -402,6 +402,8 @@ export const attendanceSchedules = sqliteTable('attendance_schedules', {
   centerAccuracyM: real('center_accuracy_m'),
   // 0018: sheets expanded from the schedule inherit it.
   showOnHome: integer('show_on_home', { mode: 'boolean' }).notNull().default(true),
+  // 0012: opt-in — the cron opens the schedule's sheets only while this is on (off by default).
+  autoOpen: integer('auto_open', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const ATTENDANCE_STATUSES = ['scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed', 'cancelled'] as const;

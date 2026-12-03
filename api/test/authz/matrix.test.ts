@@ -253,6 +253,7 @@ export const ROUTES: Row[] = [
       return { mode: 'quick', start_date: d, end_date: d, weekdays: [0, 1, 2, 3, 4, 5, 6], time_of_day: '09:00' };
     },
   },
+  { method: 'PATCH', path: '/api/v1/attendance-schedules/:sid', expect: staff, body: () => ({ auto_open: true }) },
   { method: 'DELETE', path: '/api/v1/attendance-schedules/:sid', expect: staff },
   // live (M2)
   { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },

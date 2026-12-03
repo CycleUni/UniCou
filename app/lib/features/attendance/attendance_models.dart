@@ -225,6 +225,7 @@ class AttendanceSchedule {
     this.createdAt = 0,
     this.createdSessions,
     this.showOnHome = true,
+    this.autoOpen = false,
   });
 
   factory AttendanceSchedule.fromJson(Map<String, dynamic> j) {
@@ -249,6 +250,7 @@ class AttendanceSchedule {
       createdAt: _int(j['created_at']),
       createdSessions: created is List ? created.length : null,
       showOnHome: j['show_on_home'] != false,
+      autoOpen: j['auto_open'] == true,
     );
   }
 
@@ -274,6 +276,9 @@ class AttendanceSchedule {
 
   /// Inherited by every sheet the schedule creates (SDD §22.10).
   final bool showOnHome;
+
+  /// Opt-in (SDD §22.17): only then does the backend open the sheets on time; otherwise the teacher opens them.
+  final bool autoOpen;
 
   /// Sheet counts: not yet opened / opened (live or closed) / cancelled.
   final int scheduled;

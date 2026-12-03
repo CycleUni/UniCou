@@ -286,7 +286,12 @@ export async function createAttendance(env: Env, courseId: string, actorId: stri
 export async function openAttendance(
   env: Env,
   id: string,
-  input: { center?: { lat: number; lng: number; accuracy_m: number } | undefined; radius_m?: number | undefined },
+  input: {
+    center?: { lat: number; lng: number; accuracy_m: number } | undefined;
+    radius_m?: number | undefined;
+    /** Scheduled opens only: see OpenAttendanceInput.anchorAt. */
+    anchorAt?: number | undefined;
+  },
 ) {
   const row = await mustGet(env, id);
   if ((LIVE_STATUSES as readonly string[]).includes(row.status) || row.status === 'closed') {
@@ -341,6 +346,7 @@ export async function openAttendance(
       center: row.mode === 'gps' ? (center ?? null) : null,
       rosterCount: await rosterCount(env, row.course_id),
       classSessionId,
+      anchorAt: input.anchorAt,
     }),
   );
   // No push: attendance never notifies (D-18); students see it on Home (show_on_home) or inside the course.

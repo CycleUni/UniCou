@@ -2170,7 +2170,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attSchedulesEmpty => 'No scheduled attendance yet';
 
   @override
-  String get attSchedulesHint => 'Attendance opens automatically at a fixed weekly time; no manual start is needed.';
+  String get attSchedulesHint => 'Creates attendance sheets at a fixed weekly time.';
+
+  @override
+  String get attScheduleAutoOpen => 'Open automatically';
 
   @override
   String get attScheduleNew => 'New schedule';

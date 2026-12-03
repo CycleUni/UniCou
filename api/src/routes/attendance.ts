@@ -11,6 +11,7 @@ import {
   checkInBody,
   createAttendanceBody,
   createScheduleBody,
+  patchScheduleBody,
   listQuery,
   openAttendanceBody,
   patchRecordBody,
@@ -33,7 +34,7 @@ import {
   readAttendance,
   updateAttendance,
 } from '../services/attendance/attendance';
-import { createSchedule, deleteSchedule, listSchedules, scheduleCourseId } from '../services/attendance/schedules';
+import { createSchedule, deleteSchedule, listSchedules, scheduleCourseId, updateSchedule } from '../services/attendance/schedules';
 import { attendanceShowOnHome, rememberAttendanceShowOnHome } from '../services/accounts/prefs';
 import { attendanceCsv, attendanceSummary } from '../services/attendance/summary';
 import { requestMeta } from './helpers';
@@ -215,12 +216,23 @@ export const attendanceRoutes = new Hono<AppEnv>()
 
 const sidParam = z.object({ sid: uuid });
 
-export const attendanceScheduleRoutes = new Hono<AppEnv>().delete(
-  '/:sid',
-  requireAuth(),
-  validate('param', sidParam),
-  requireCourseRole(STAFF, (c) => scheduleCourseId(c.env, c.req.param('sid') ?? '')),
-  platformRateLimit('attendance-schedules', '10/min'),
-  noBody(),
-  async (c) => c.json(await deleteSchedule(c.env, c.req.valid('param').sid, getAuth(c).userId, requestMeta(c))),
-);
+export const attendanceScheduleRoutes = new Hono<AppEnv>()
+  .patch(
+    '/:sid',
+    requireAuth(),
+    validate('param', sidParam),
+    requireCourseRole(STAFF, (c) => scheduleCourseId(c.env, c.req.param('sid') ?? '')),
+    requireActiveCourse(),
+    platformRateLimit('attendance-schedules', '10/min'),
+    validate('json', patchScheduleBody),
+    async (c) => c.json(await updateSchedule(c.env, c.req.valid('param').sid, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+  )
+  .delete(
+    '/:sid',
+    requireAuth(),
+    validate('param', sidParam),
+    requireCourseRole(STAFF, (c) => scheduleCourseId(c.env, c.req.param('sid') ?? '')),
+    platformRateLimit('attendance-schedules', '10/min'),
+    noBody(),
+    async (c) => c.json(await deleteSchedule(c.env, c.req.valid('param').sid, getAuth(c).userId, requestMeta(c))),
+  );

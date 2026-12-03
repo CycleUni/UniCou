@@ -4187,8 +4187,14 @@ abstract class AppLocalizations {
   /// No description provided for @attSchedulesHint.
   ///
   /// In zh, this message translates to:
-  /// **'依每週固定時間自動開放點名，不需要在場操作。'**
+  /// **'依每週固定時間建立點名單。'**
   String get attSchedulesHint;
+
+  /// No description provided for @attScheduleAutoOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'到點自動開放'**
+  String get attScheduleAutoOpen;
 
   /// No description provided for @attScheduleNew.
   ///
