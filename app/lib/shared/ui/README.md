@@ -1,0 +1,47 @@
+# UniCou components (`lib/shared/ui`)
+
+Pages build from these widgets, never from Material widgets directly. The engine underneath (text editing,
+scrolling, focus, routes) is still Flutter's, but every visible control is drawn here from the "Handout"
+tokens (`lib/core/theme/tokens.dart`, read through `context.appColors` / `context.ui`).
+`test/architecture/no_raw_material_test.dart` fails on any raw Material widget outside this folder and
+`lib/core/theme`.
+
+Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `app_colors.dart` and `ui_metrics.dart`).
+
+| Instead of | Use | Notes |
+| --- | --- | --- |
+| `Scaffold` + `AppBar` | `UPage(title:, actions:, leading:, body:, floatingAction:, bottomBar:)` | `topBar:` takes a whole `UTopBar` |
+| `AppBar` alone | `UTopBar(title:, actions:, leading:, automaticallyImplyLeading:)` | back button is automatic when the route can pop |
+| `BackButton` / `CloseButton` | `UBackButton` / `UCloseButton` | |
+| `FilledButton` | `UButton(onPressed:, label: Text(..), icon:, busy:, expand:)` | `label:` is a widget; `.icon` constructors → `icon:` |
+| `OutlinedButton` / `ElevatedButton` | `UButton.secondary(...)` | |
+| `TextButton` | `UButton.quiet(...)` | `variant: UButtonVariant.dangerQuiet` for red text |
+| destructive `FilledButton` (error colour) | `UButton.danger(...)` | |
+| `IconButton` | `UIconButton(icon: AppIcons.x, tooltip:, onPressed:)` | `icon:` is the `IconData`, not an `Icon` |
+| `FloatingActionButton(.extended)` | `UFab(icon:, label: Text(..), onPressed:)` | |
+| `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, boxed:, dense:, …)` | still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
+| `InputDecorator` with a decoration | `InputDecorator(decoration: uFieldDecoration(context, label: …))` | |
+| `DropdownButtonFormField` | `USelect<T>(value:, options: [USelectOption(v, 'label', short: '…')], onChanged:, label:)` | opens a menu; tests tap the field then `find.text('label').last` |
+| `showDialog` + `AlertDialog` | `showUDialog(context:, builder: (_) => UDialog(title:, content:, actions:, scrollable:))` | `confirm()` in `shared/widgets/confirm_dialog.dart` for yes/no |
+| `showModalBottomSheet` | `showUSheet(context:, builder:)` | |
+| `showDatePicker` / `showTimePicker` | `showUDatePicker(...)` / `showUTimePicker(context:, initialTime:)` | keys: `date-day-N`, `date-ok`, `time-ok` |
+| `ScaffoldMessenger…showSnackBar(SnackBar(…))` | `showToast(context, 'text', actionLabel:, onAction:)` | across an `await`: `final toast = UToaster.of(context); await …; toast.show('…');` |
+| `ListTile` | `URow(title:, subtitle:, leading:, trailing:, onTap:, dense:, selected:)` | no `contentPadding`: use `padding:` |
+| `SwitchListTile` / `CheckboxListTile` | `USwitchRow(...)` / `UCheckRow(...)` | |
+| `Switch` / `Checkbox` | `USwitch` / `UCheckbox` | |
+| `ExpansionTile` | `UExpander(title:, children:)` | |
+| `Card` | `UCard(child:, onTap:, padding:, margin:)` | margin defaults to zero (Card's was 4) |
+| `Chip` / `FilterChip` / `ChoiceChip` / `ActionChip` | `UChip(label: 'text', selected:, onSelected:, icon:)` or `PaperTag` for a static label | `label:` is a `String` |
+| `SegmentedButton` | `USegmented<T>(segments: [USegment(value:, label:, icon:)], selected:, onChanged:)` | single choice |
+| `TabBar` + `TabBarView` | `USegmented` + `IndexedStack` | |
+| `Slider` | `USlider` | |
+| `PopupMenuButton` | `UMenuButton<T>(items: [UMenuItem(value:, label:, icon:)], onSelected:)` | |
+| `CircularProgressIndicator` | `USpinner()` / `ULoading()` (centred) | |
+| `LinearProgressIndicator` | `UProgressBar(value:)` | |
+| `RefreshIndicator` | `URefresh(onRefresh:, child:)` | |
+| `DataTable` | `UTable(columns: [UColumn(label:, numeric:, onSort:)], rows: [URowData(cells: [...])], sortColumn:, sortAscending:)` | |
+| `Badge` | `UBadge(count:, dot:)` | |
+| `Tooltip` | `UTooltip(message:)` or a control's `tooltip:` | |
+| `InkWell` / `Material` / `Ink` | `UTappable(onTap:, builder: (context, states) => …)` / `ColoredBox` / `DecoratedBox` | |
+| Material `Icons.*` | `AppIcons.*` (`lib/core/theme/app_icons.dart`, Lucide line icons) | add a glyph there when a page needs a new one |
+| `Divider` / `VerticalDivider` | `RuleDivider(height: 16)` / `RuleDivider(vertical: true)` | `Divider()` took 16 px; pass `height:` to keep spacing |

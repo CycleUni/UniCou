@@ -34,6 +34,7 @@ import {
   updateAttendance,
 } from '../services/attendance/attendance';
 import { createSchedule, deleteSchedule, listSchedules, scheduleCourseId } from '../services/attendance/schedules';
+import { attendanceShowOnHome, rememberAttendanceShowOnHome } from '../services/accounts/prefs';
 import { attendanceCsv, attendanceSummary } from '../services/attendance/summary';
 import { requestMeta } from './helpers';
 import type { Actor } from '../durable-objects/live/protocol';
@@ -65,7 +66,12 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('attendance', '30/min'),
     validate('json', createAttendanceBody),
-    async (c) => c.json(await createAttendance(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+    async (c) => {
+      const uid = getAuth(c).userId;
+      const body = c.req.valid('json');
+      const show_on_home = await attendanceShowOnHome(c.env, uid, body.show_on_home);
+      return c.json(await createAttendance(c.env, getCourse(c).courseId, uid, { ...body, show_on_home }, requestMeta(c)), 201);
+    },
   )
   .get(
     '/:cid/attendance/summary',
@@ -86,7 +92,12 @@ export const courseAttendanceRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('attendance-schedules', '10/min'),
     validate('json', createScheduleBody),
-    async (c) => c.json(await createSchedule(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+    async (c) => {
+      const uid = getAuth(c).userId;
+      const body = c.req.valid('json');
+      const show_on_home = await attendanceShowOnHome(c.env, uid, body.show_on_home);
+      return c.json(await createSchedule(c.env, getCourse(c).courseId, uid, { ...body, show_on_home }, requestMeta(c)), 201);
+    },
   )
   .get(
     '/:cid/attendance/export',
@@ -116,7 +127,13 @@ export const attendanceRoutes = new Hono<AppEnv>()
     byAttendance(STAFF),
     platformRateLimit('attendance', '30/min'),
     validate('json', updateAttendanceBody),
-    async (c) => c.json(await updateAttendance(c.env, c.req.valid('param').atid, c.req.valid('json'))),
+    async (c) => {
+      const body = c.req.valid('json');
+      const updated = await updateAttendance(c.env, c.req.valid('param').atid, body);
+      // Flipping the switch on a sheet is also the teacher's new default for the next ones, in every course.
+      if (body.show_on_home !== undefined) await rememberAttendanceShowOnHome(c.env, getAuth(c).userId, body.show_on_home);
+      return c.json(updated);
+    },
   )
   .delete(
     '/:atid',

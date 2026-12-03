@@ -21,7 +21,8 @@ import { accessToken } from '../helpers/fixtures';
 
 const PERSONAS = ['anon', 'user', 'cstudent', 'ta', 'owner', 'otherOwner', 'admin'] as const;
 type Persona = (typeof PERSONAS)[number];
-type Expect = 'allow' | 401 | 403 | 404 | 409;
+/** 400: passes auth, refused by validation (routes whose valid body needs an external token). */
+type Expect = 'allow' | 400 | 401 | 403 | 404 | 409;
 
 interface Fixture {
   ids: Record<
@@ -93,29 +94,19 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/periods', expect: 'pub' },
   { method: 'GET', path: '/api/v1/schools', expect: 'pub' },
   // auth (public flows: covered by test/routes/auth*.test.ts)
-  { method: 'POST', path: '/api/v1/auth/register', expect: 'pub' },
   // Public play: guests are identified by X-Guest-Token (test/routes/publicPlay.test.ts).
   { method: 'POST', path: '/api/v1/public/join', expect: 'pub' },
   { method: 'GET', path: '/api/v1/public/activities/:aid', expect: 'pub' },
   { method: 'POST', path: '/api/v1/public/activities/:aid/responses', expect: 'pub' },
   { method: 'POST', path: '/api/v1/public/activities/:aid/ticket', expect: 'pub' },
   { method: 'GET', path: '/api/v1/public/activities/:aid/ws', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/verify-email', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/activate', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/activation/resend', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/google', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/password/forgot', expect: 'pub' },
-  { method: 'POST', path: '/api/v1/auth/password/reset', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
-  {
-    method: 'POST',
-    path: '/api/v1/auth/password/change',
-    expect: authed,
-    body: () => ({ current_password: PW, new_password: 'another matrix pw' }),
-  },
+  { method: 'POST', path: '/api/v1/auth/reauth', expect: authed, body: () => ({ provider: 'sso', password: PW }) },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
@@ -127,6 +118,34 @@ export const ROUTES: Row[] = [
   // push device tokens (M5-B10)
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
+  { method: 'POST', path: '/api/v1/me/live/ticket', expect: authed },
+  { method: 'GET', path: '/api/v1/me/timetable', expect: authed },
+  { method: 'GET', path: '/api/v1/me/friends', expect: authed },
+  // Sign-in methods and merging (SDD §22.15): invalid bodies here; behaviour in test/routes/identities.test.ts.
+  { method: 'GET', path: '/api/v1/me/identities', expect: authed },
+  // Passkeys (SDD §22.16): behaviour in test/routes/passkeys.test.ts.
+  { method: 'GET', path: '/api/v1/me/passkeys', expect: authed },
+  { method: 'POST', path: '/api/v1/me/passkeys/register/options', expect: authed },
+  { method: 'POST', path: '/api/v1/me/passkeys/register/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
+  { method: 'DELETE', path: '/api/v1/me/passkeys/:id', expect: authed },
+  { method: 'POST', path: '/api/v1/me/second-factor/options', expect: { ...all(403), anon: 401 } },
+  { method: 'POST', path: '/api/v1/me/second-factor/verify', expect: { ...all(400), anon: 401 }, body: () => ({}) },
+  // DELETE /me really deletes the persona: covered by test/routes/deleteAccount.test.ts instead.
+  { method: 'DELETE', path: '/api/v1/me', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/me/identities/google', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
+  { method: 'POST', path: '/api/v1/me/identities/apple', expect: { ...all(400), anon: 401 }, body: () => ({ credential: 'x' }) },
+  { method: 'POST', path: '/api/v1/me/identities/sso', expect: { ...all(400), anon: 401 }, body: () => ({ email: 'x' }) },
+  { method: 'DELETE', path: '/api/v1/me/identities/:provider', expect: authed },
+  { method: 'POST', path: '/api/v1/me/merge', expect: { ...all(400), anon: 401 }, body: () => ({ merge_token: 'x' }) },
+  { method: 'GET', path: '/api/v1/me/friends/pass', expect: authed },
+  { method: 'POST', path: '/api/v1/me/friends/requests', expect: { ...all(404), anon: 401 }, body: () => ({ username: 'nobody.here' }) },
+  { method: 'POST', path: '/api/v1/me/friends/:uid/accept', expect: { ...all(404), anon: 401 } },
+  { method: 'DELETE', path: '/api/v1/me/friends/:uid', expect: authed },
+  { method: 'GET', path: '/api/v1/me/friends/:uid/timetable', expect: { ...all(403), anon: 401 } },
+  { method: 'PUT', path: '/api/v1/me/timetable', expect: authed, body: () => ({ entries: [] }) },
+  { method: 'GET', path: '/api/v1/me/live/ws', expect: 'pub' }, // ticket-authenticated; see test/routes/homeLive.test.ts
+  // Public profile by username, optional sign-in (SDD §22.13): behaviour in test/routes/friends.test.ts.
+  { method: 'GET', path: '/api/v1/users/:handle{(?:@|%40)[^/]+}', expect: 'pub' },
   // courses
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
@@ -166,6 +185,15 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/tas', expect: ownerOnly },
   { method: 'POST', path: '/api/v1/courses/:cid/tas', expect: ownerOnly, body: () => ({ email: `ta-${uuidv7()}@school.edu` }) },
   { method: 'DELETE', path: '/api/v1/courses/:cid/tas/:uid', expect: ownerOnly, uid: 'ta' },
+  // Co-teachers (SDD §22.14): no such account → 404 for the owner; :uid is a TA, not a teacher → 404.
+  { method: 'GET', path: '/api/v1/courses/:cid/staff', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/teachers',
+    expect: { ...ownerOnly, owner: 404 },
+    body: () => ({ email: `t-${uuidv7()}@school.edu` }),
+  },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/teachers/:uid', expect: { ...ownerOnly, owner: 404 }, uid: 'ta' },
   // roster
   { method: 'GET', path: '/api/v1/courses/:cid/members', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/members', expect: staff, body: () => ({ email: `m-${uuidv7()}@school.edu` }) },
@@ -586,6 +614,8 @@ function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
     .replace(':cid', f.ids.cid)
+    .replace(':provider', 'apple')
+    .replace(':id', 'no-such-passkey')
     .replace(':fid', row.file ? f.ids.staffFile : f.ids.fid)
     .replace(':hid', f.ids.hid)
     .replace(':eid', f.ids.eid)

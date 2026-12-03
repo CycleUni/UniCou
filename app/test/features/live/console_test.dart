@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -132,7 +133,7 @@ void main() {
       {'revealed': true},
       {'show_names': true},
     ]);
-    expect(tester.widget<FilterChip>(find.byKey(const ValueKey('live-show-names'))).selected, isTrue);
+    expect(tester.widget<UChip>(find.byKey(const ValueKey('live-show-names'))).selected, isTrue);
 
     await tester.tap(find.byKey(const ValueKey('live-stop')));
     await tester.pumpAndSettle();

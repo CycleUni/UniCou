@@ -34,14 +34,13 @@ export const POLICY = {
   WS_TICKET_TTL: 60 * SECOND,
   UPLOAD_TOKEN_TTL: 15 * MINUTE,
   DOWNLOAD_TOKEN_TTL: 5 * MINUTE,
-  ACTIVATION_TOKEN_TTL: 72 * HOUR,
-  RESET_TOKEN_TTL: 1 * HOUR,
-  VERIFY_EMAIL_TTL: 24 * HOUR,
+  /**
+   * A roster / TA invitation (a pending, never-activated account) is claimed by signing in with Google or Apple
+   * under the same verified address within this long; each re-invite extends it; then the cleanup job deletes it.
+   */
+  INVITE_TTL: 14 * DAY,
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
-  PASSWORD_MIN_LEN: 8,
-  /** Upper bound keeps PBKDF2 input bounded (建議). */
-  PASSWORD_MAX_LEN: 128,
   TURNSTILE_TIMEOUT: 5 * SECOND,
 
   // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
@@ -55,22 +54,17 @@ export const POLICY = {
   /**
    * Unauthenticated endpoints see only the client IP, and a campus NAT puts a whole classroom behind one. So the
    * per-IP numbers are an abuse ceiling sized for a lecture hall (~300 students logging in together); the real
-   * per-identity guards are LOGIN_ACCOUNT_LIMIT, LOGIN_FAIL_LIMIT (per e-mail) and MAIL_SEND_LIMIT.
+   * per-identity guards are LOGIN_ACCOUNT_LIMIT and LOGIN_FAIL_LIMIT (per e-mail).
    */
   LOGIN_IP_LIMIT: { limit: 1200, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
-  /** verify-email / activate / password reset / refresh: shared per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
+  /** refresh: per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
   AUTH_IP_LIMIT: { limit: 600, windowMs: MINUTE },
   /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
-  /** SDD §9.2 /auth/activate: DO fail per IP; 100/時 because a whole class shares one campus IP (tokens are 256-bit). */
-  ACTIVATE_FAIL_LIMIT: { limit: 100, windowMs: HOUR },
-  /** SDD §9.2 /auth/password/change: DO fail:5/15分 (per user). */
-  PASSWORD_CHANGE_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
-  /** Per IP; 300/時 so a class can self-register from the campus network (mail is limited per e-mail). */
-  REGISTER_LIMIT: { limit: 300, windowMs: HOUR },
-  MAIL_SEND_LIMIT: { limit: 3, windowMs: HOUR },
+  /** /auth/reauth: DO fail:5/15分 (per user). */
+  REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
@@ -87,6 +81,19 @@ export const POLICY = {
   ROSTER_MAX: 500,
   /** Weekly meeting times per course (timetable, SDD §22.10; 建議). */
   COURSE_MEETINGS_MAX: 14,
+  /** Hand-added classes in one user's timetable (SDD §22.10). */
+  PERSONAL_ENTRIES_MAX: 40,
+  /** Friends plus pending requests of one user (SDD §22.13). */
+  FRIENDS_MAX: 200,
+  /** Usernames (SDD §22.13): length in characters; a–z, 0–9, `_` and `.` (no leading, trailing or double dot). */
+  USERNAME_MIN: 3,
+  USERNAME_MAX: 20,
+  /** Friend pass (QR, SDD §22.13): one HMAC time step; a closed holder's pass is accepted for the current step ± 1. */
+  FRIEND_PASS_STEP: 30 * SECOND,
+  /** A passed passkey step lasts this long per sign-in session (SDD §22.16). */
+  SECOND_FACTOR_TTL: 12 * HOUR,
+  WEBAUTHN_CHALLENGE_TTL: 5 * MINUTE,
+  PASSKEYS_MAX: 10,
   /** Class-period tables (school / course / personal, SDD §22.10): periods per table, label length in characters. */
   PERIODS_MAX: 20,
   PERIOD_LABEL_MAX: 8,
@@ -191,7 +198,6 @@ export const POLICY = {
   ROSTER_IMPORT_RETENTION: 1 * DAY,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
-  EMAIL_SEND_TIMEOUT: 10 * SECOND,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 
 /**
@@ -220,12 +226,12 @@ export type PolicyKey = keyof typeof POLICY;
 
 /** Policy values the client needs for display/validation; served by GET /api/v1/config. */
 export const PUBLIC_POLICY = {
-  PASSWORD_MIN_LEN: POLICY.PASSWORD_MIN_LEN,
   TEXT_ANSWER_MAX_CHARS: POLICY.TEXT_ANSWER_MAX_CHARS,
   PROMPT_MAX_CHARS: POLICY.PROMPT_MAX_CHARS,
   OPTIONS_MAX: POLICY.OPTIONS_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
+  PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,
   PERIODS_MAX: POLICY.PERIODS_MAX,
   PERIOD_LABEL_MAX: POLICY.PERIOD_LABEL_MAX,
   JOIN_CODE_LENGTH: POLICY.JOIN_CODE_LENGTH,

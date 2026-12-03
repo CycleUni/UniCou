@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/session.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 
 /// Runs the session bootstrap (M1-F02). The router leaves this page once the auth state is known;
@@ -35,10 +36,8 @@ class _SplashPageState extends ConsumerState<SplashPage> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: _error == null
-          ? const Center(child: CircularProgressIndicator())
-          : ErrorView(error: _error!, onRetry: _run, describe: ErrorCodeMapper.describe),
+    return UPage(
+      body: _error == null ? const Center(child: USpinner()) : ErrorView(error: _error!, onRetry: _run, describe: ErrorCodeMapper.describe),
     );
   }
 }

@@ -1,11 +1,14 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/config/app_config.dart';
 import 'package:unicou_app/core/routing/router.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
-/// The account page is a long list (settings above the password form): bring [f] on screen first.
+/// The account page is a long list: bring [f] on screen first.
 Future<void> scrollTo(WidgetTester tester, Finder f) async {
   await tester.scrollUntilVisible(f, 200, scrollable: find.byType(Scrollable).first);
   await tester.pumpAndSettle();
@@ -22,16 +25,18 @@ void main() {
       double y(String key) => tester.getTopLeft(find.byKey(ValueKey(key))).dy;
       expect(y('account-profile'), lessThan(y('account-school')));
       expect(y('account-notifications'), lessThan(y('logout')));
-      // Section forms are not on the menu itself.
-      expect(find.byKey(const ValueKey('current-password')), findsNothing);
+      // Section contents are not on the menu itself.
+      expect(find.byKey(const ValueKey('sign-in-methods')), findsNothing);
 
       await scrollTo(tester, find.byKey(const ValueKey('account-security')));
       await tester.tap(find.byKey(const ValueKey('account-security')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/me/security');
-      expect(find.byKey(const ValueKey('current-password')), findsOneWidget);
+      expect(find.byKey(const ValueKey('sign-in-methods')), findsOneWidget);
+      // No password to change: school SSO is a sign-in method, not a password this app manages.
+      expect(find.byKey(const ValueKey('current-password')), findsNothing);
       expect(find.byKey(const ValueKey('logout-all')), findsOneWidget);
-      await tester.tap(find.byType(BackButton));
+      await tester.tap(find.byType(UBackButton));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/me');
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
@@ -41,15 +46,15 @@ void main() {
       final c = await bootApp(tester, await signedInApi({}), location: '/me', size: const Size(1280, 900));
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
       expect(find.byKey(const ValueKey('account-detail-profile')), findsOneWidget);
-      expect(tester.widget<ListTile>(find.byKey(const ValueKey('account-profile'))).selected, isTrue);
+      expect(tester.widget<URow>(find.byKey(const ValueKey('account-profile'))).selected, isTrue);
 
       await tester.tap(find.byKey(const ValueKey('account-notifications')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/me/notifications');
       expect(find.byKey(const ValueKey('account-menu')), findsOneWidget);
       expect(find.byKey(const ValueKey('account-detail-notifications')), findsOneWidget);
-      expect(tester.widget<ListTile>(find.byKey(const ValueKey('account-notifications'))).selected, isTrue);
-      expect(find.byType(BackButton), findsNothing);
+      expect(tester.widget<URow>(find.byKey(const ValueKey('account-notifications'))).selected, isTrue);
+      expect(find.byType(UBackButton), findsNothing);
     });
 
     testWidgets('an unknown section goes to the menu', (tester) async {
@@ -58,43 +63,97 @@ void main() {
     });
   });
 
-  testWidgets('change password posts both fields and keeps the user signed in', (tester) async {
-    final api = await signedInApi({
-      'POST /auth/password/change': (o) async {
-        expect(bodyOf(o), {'current_password': 'oldpassword', 'new_password': 'newpassword1'});
-        return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
-      },
-    });
-    final c = await bootApp(tester, api, location: '/me/security');
-    await scrollTo(tester, find.byKey(const ValueKey('current-password')));
-    await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
-    await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
-    await scrollTo(tester, find.widgetWithText(FilledButton, '變更密碼'));
-    await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
-    await tester.pumpAndSettle();
-    expect(find.text('密碼已變更'), findsOneWidget);
-    expect(api.store.accessToken, 'at2');
-    expect(c.read(authStateProvider), isA<SignedIn>());
-  });
+  group('confirming identity again (auth.errRecentSignInRequired)', () {
+    /// `POST /auth/logout-all` refuses until a reauth went through, then succeeds with the new token.
+    Future<FakeApi> staleApi({required bool google, required bool sso, Future<FakeResponse> Function(RequestOptions o)? reauth}) =>
+        signedInApi({
+          'GET /me/identities': (o) async => json({
+            'identities': [
+              if (google) {'provider': 'google', 'email': 'me@gmail.com'},
+            ],
+            'has_password': sso,
+          }),
+          'POST /auth/logout-all': (o) async => o.headers['Authorization'] == 'Bearer at2'
+              ? const FakeResponse(204)
+              : FakeResponse.error(401, 'auth.errRecentSignInRequired'),
+          'POST /auth/reauth': reauth ?? (o) async => json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()}),
+        });
 
-  testWidgets('stale sign-in: explains and offers to sign in again', (tester) async {
-    final api = await signedInApi({
-      'POST /auth/password/change': (o) async => FakeResponse.error(403, 'auth.errRecentSignInRequired'),
-      'POST /auth/logout': (o) async => const FakeResponse(204),
+    Future<ProviderContainer> tapLogoutAll(WidgetTester tester, FakeApi api, {AppConfig config = testConfig}) async {
+      final c = await bootApp(tester, api, location: '/me/security', config: config);
+      await scrollTo(tester, find.byKey(const ValueKey('logout-all')));
+      await tester.tap(find.byKey(const ValueKey('logout-all')));
+      await tester.pumpAndSettle();
+      return c;
+    }
+
+    testWidgets('the school password: the dialog opens by itself, then the action continues', (tester) async {
+      final api = await staleApi(
+        google: false,
+        sso: true,
+        reauth: (o) async {
+          expect(bodyOf(o), {'provider': 'sso', 'password': 'pw'});
+          return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
+        },
+      );
+      final c = await tapLogoutAll(tester, api);
+      expect(find.byKey(const ValueKey('reauth-dialog')), findsOneWidget);
+      expect(tester.widget<Text>(find.byKey(const ValueKey('reauth-email'))).data, 'u1@example.edu');
+      expect(find.byKey(const ValueKey('reauth-google')), findsNothing);
+      await tester.enterText(find.byKey(const ValueKey('reauth-password')), 'pw');
+      await tester.tap(find.byKey(const ValueKey('reauth-sso')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reauth-dialog')), findsNothing);
+      // Sent again with the new session, and it went through: signed out everywhere.
+      expect(api.calls('POST', '/auth/logout-all'), hasLength(2));
+      expect(c.read(authStateProvider), isA<SignedOut>());
     });
-    final c = await bootApp(tester, api, location: '/me/security');
-    await scrollTo(tester, find.byKey(const ValueKey('current-password')));
-    await tester.enterText(find.byKey(const ValueKey('current-password')), 'oldpassword');
-    await tester.enterText(find.byKey(const ValueKey('new-password')), 'newpassword1');
-    await scrollTo(tester, find.widgetWithText(FilledButton, '變更密碼'));
-    await tester.tap(find.widgetWithText(FilledButton, '變更密碼'));
-    await tester.pumpAndSettle();
-    expect(find.text('為了安全，請重新登入後再操作'), findsOneWidget);
-    await scrollTo(tester, find.text('重新登入'));
-    await tester.tap(find.text('重新登入'));
-    await tester.pumpAndSettle();
-    expect(c.read(authStateProvider), isA<SignedOut>());
-    expect(currentPath(c), startsWith('/login'));
+
+    testWidgets('Google: one tap with the linked Google account', (tester) async {
+      final api = await staleApi(
+        google: true,
+        sso: false,
+        reauth: (o) async {
+          expect(bodyOf(o), {'provider': 'google', 'credential': 'google-id-token'});
+          return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
+        },
+      );
+      final c = await tapLogoutAll(
+        tester,
+        api,
+        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', googleClientId: 'gid'),
+      );
+      expect(find.byKey(const ValueKey('reauth-password')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('reauth-google')));
+      await tester.pumpAndSettle();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+    });
+
+    testWidgets('a wrong password stays in the dialog; cancelling shows why nothing happened', (tester) async {
+      final api = await staleApi(google: false, sso: true, reauth: (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'));
+      final c = await tapLogoutAll(tester, api);
+      await tester.enterText(find.byKey(const ValueKey('reauth-password')), 'nope');
+      await tester.tap(find.byKey(const ValueKey('reauth-sso')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reauth-dialog')), findsOneWidget);
+      expect(find.text('帳號或密碼錯誤'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('reauth-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('reauth-dialog')), findsNothing);
+      expect(find.text('此操作需要先確認身分', skipOffstage: false), findsOneWidget);
+      expect(api.calls('POST', '/auth/logout-all'), hasLength(1));
+      expect(c.read(authStateProvider), isA<SignedIn>());
+    });
+
+    testWidgets('no method usable here (Apple only): offers to sign out and in again', (tester) async {
+      final api = await staleApi(google: false, sso: false);
+      api.routes['POST /auth/logout'] = (o) async => const FakeResponse(204);
+      final c = await tapLogoutAll(tester, api);
+      expect(find.byKey(const ValueKey('reauth-none')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('reauth-sign-out')));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), startsWith('/login'));
+    });
   });
 
   testWidgets('student switches to a teacher account under 個人資料 after confirming', (tester) async {

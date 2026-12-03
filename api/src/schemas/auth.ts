@@ -1,16 +1,6 @@
 import { schoolIdOrNull } from './schools';
 import { z } from 'zod';
-import { clientKind, deviceLabel, displayName, email, linkToken, password, studentNo, turnstileToken } from './common';
-
-export const registerBody = z.object({
-  email,
-  password,
-  display_name: displayName,
-  is_teacher: z.boolean().default(false),
-  turnstile_token: turnstileToken,
-});
-
-export const verifyEmailBody = z.object({ token: linkToken });
+import { clientKind, deviceLabel, displayName, email, studentNo, turnstileToken, username } from './common';
 
 export const loginBody = z.object({
   email,
@@ -29,24 +19,21 @@ export const googleSignInBody = z.object({
   create_account: z.boolean().default(true),
 });
 
-export const activateBody = z.object({
-  token: linkToken,
-  password,
-  client: clientKind,
-  device_label: deviceLabel,
-});
-
-export const resendActivationBody = z.object({ email, turnstile_token: turnstileToken });
+/** SDD §22.15: Apple identity token; `name` only on the first authorisation (Apple sends it to the app once). */
+export const appleSignInBody = googleSignInBody.extend({ name: z.string().trim().max(100).optional() });
 
 export const refreshBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
 
 export const logoutBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
 
-export const changePasswordBody = z.object({ current_password: z.string().min(1).max(256), new_password: password });
+const idToken = z.string().min(20, 'auth.validation.invalidToken').max(8192, 'auth.validation.invalidToken');
 
-export const forgotPasswordBody = z.object({ email, turnstile_token: turnstileToken });
-
-export const resetPasswordBody = z.object({ token: linkToken, password });
+/** POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password). */
+export const reauthBody = z.discriminatedUnion('provider', [
+  z.object({ provider: z.literal('google'), credential: idToken }),
+  z.object({ provider: z.literal('apple'), credential: idToken }),
+  z.object({ provider: z.literal('sso'), password: z.string().min(1).max(256) }),
+]);
 
 /** PATCH /me (S-AUTH-02, C-AUTH-05). */
 export const updateMeBody = z
@@ -64,10 +51,17 @@ export const updateMeBody = z
         activity_open: z.boolean().optional(),
       })
       .optional(),
+    /** SDD §22.13: null clears it. Taken → users.errUsernameTaken, reserved → users.errUsernameReserved. */
+    username: username.nullable().optional(),
+    timetable_visibility: z.enum(['private', 'friends', 'public'], 'users.validation.timetableVisibility').optional(),
+    friend_requests_open: z.boolean().optional(),
   })
   .refine(
     (b) =>
       b.display_name !== undefined ||
+      b.username !== undefined ||
+      b.timetable_visibility !== undefined ||
+      b.friend_requests_open !== undefined ||
       b.default_student_no !== undefined ||
       b.locale !== undefined ||
       b.school_id !== undefined ||

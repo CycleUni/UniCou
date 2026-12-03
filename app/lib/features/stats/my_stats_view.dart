@@ -1,8 +1,11 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../../shared/widgets/fill_scrollable.dart';
 import '../attendance/attendance_labels.dart';
 import '../attendance/my_attendance_page.dart' show historyErrorView;
 import 'my_stats_repository.dart';
@@ -19,15 +22,17 @@ class MyStatsView extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(myStatsProvider(courseId));
     void retry() => ref.invalidate(myStatsProvider(courseId));
-    return value.when(
-      loading: () => const Center(child: CircularProgressIndicator()),
-      error: (e, _) => historyErrorView(context, e, retry),
-      data: (s) => s.isEmpty
-          ? EmptyView(key: const ValueKey('my-stats-empty'), icon: Icons.bar_chart_outlined, message: l10n.myStatsEmpty)
-          : RefreshIndicator(
-              onRefresh: () => ref.refresh(myStatsProvider(courseId).future),
-              child: _Body(stats: s),
-            ),
+    return URefresh(
+      onRefresh: () => ref.refresh(myStatsProvider(courseId).future),
+      child: value.when(
+        loading: () => const ULoading(),
+        error: (e, _) => FillScrollable(child: historyErrorView(context, e, retry)),
+        data: (s) => s.isEmpty
+            ? FillScrollable(
+                child: EmptyView(key: const ValueKey('my-stats-empty'), icon: AppIcons.chartColumn, message: l10n.myStatsEmpty),
+              )
+            : _Body(stats: s),
+      ),
     );
   }
 }
@@ -91,9 +96,9 @@ class _Body extends StatelessWidget {
           const SizedBox(height: 16),
           Text(l10n.myStatsByFolder, style: theme.textTheme.titleMedium),
           for (final f in s.folders)
-            ListTile(
+            URow(
               key: ValueKey('my-folder-${f.folderId ?? 'none'}'),
-              contentPadding: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
               title: Text(f.folderName ?? l10n.statsUnfiled),
               subtitle: Text(l10n.myStatsAnsweredOf(f.answered, f.totalItems)),
               trailing: Text(
@@ -123,21 +128,18 @@ class _RateCard extends StatelessWidget {
     final theme = Theme.of(context);
     return SizedBox(
       width: width,
-      child: Card(
-        margin: EdgeInsets.zero,
-        child: Padding(
-          padding: const EdgeInsets.all(16),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(label, style: theme.textTheme.labelLarge),
-              Text(formatRate(rate), style: theme.textTheme.headlineMedium),
-              const SizedBox(height: 6),
-              LinearProgressIndicator(value: rate ?? 0, color: color, minHeight: 6, borderRadius: BorderRadius.circular(3)),
-              const SizedBox(height: 6),
-              for (final t in detail) Text(t, style: theme.textTheme.bodySmall),
-            ],
-          ),
+      child: UCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(label, style: theme.textTheme.labelLarge),
+            Text(formatRate(rate), style: theme.textTheme.headlineMedium),
+            const SizedBox(height: 6),
+            UProgressBar(value: rate ?? 0, color: color, height: 6),
+            const SizedBox(height: 6),
+            for (final t in detail) Text(t, style: theme.textTheme.bodySmall),
+          ],
         ),
       ),
     );

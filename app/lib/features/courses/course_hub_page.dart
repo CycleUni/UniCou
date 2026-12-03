@@ -2,9 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
@@ -57,10 +58,10 @@ class CourseHubPage extends ConsumerWidget {
           SectionHeading(staff ? l10n.tabHubStaff : l10n.tabHubStudent, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12)),
           const RuleDivider(),
           for (final e in entries) ...[
-            InkWell(
+            UTappable(
               key: ValueKey('hub-${e.key}'),
               onTap: () => context.go('/courses/$courseId/${e.path}'),
-              child: ConstrainedBox(
+              builder: (context, s) => ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),
                 child: Padding(
                   padding: const EdgeInsets.symmetric(horizontal: 20),
@@ -70,7 +71,7 @@ class CourseHubPage extends ConsumerWidget {
                       const SizedBox(width: 8),
                       const Expanded(child: DottedLine()),
                       const SizedBox(width: 8),
-                      Icon(Icons.chevron_right, size: 20, color: c.muted),
+                      Icon(AppIcons.chevronRight, size: 20, color: c.muted),
                     ],
                   ),
                 ),

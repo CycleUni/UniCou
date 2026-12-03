@@ -46,3 +46,11 @@ ColorScheme courseScheme(BuildContext context, String courseId) {
   final scheme = courseScheme(context, courseId);
   return (background: scheme.primaryContainer, foreground: scheme.onPrimaryContainer, accent: scheme.primary);
 }
+
+/// Timetable block ground. The light tints are almost white, which on a phone in daylight reads the same
+/// as the paper and the day header; blocks get a visibly coloured ground (the spine at 16 % over the card)
+/// instead. Dark mode does the same with the lighter dark spine at 24 %: the dark tints sit within a few steps of
+/// the dark card (靛藍 and 青灰 read as grey), so blocks of different courses were hard to tell apart.
+Color courseBlockColor(CourseHue hue, Brightness brightness, Color card) => brightness == Brightness.light
+    ? Color.alphaBlend(hue.spine.withValues(alpha: 0.16), card)
+    : Color.alphaBlend(hue.spineDark.withValues(alpha: 0.24), card);

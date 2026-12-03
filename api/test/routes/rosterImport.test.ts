@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { parseCsv } from '../../src/lib/csv';
-import { API, APP_ORIGIN, call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
+import { API, APP_ORIGIN, call, errCode, testEnv } from '../helpers/app';
 import { app } from '../../src/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
@@ -63,14 +63,17 @@ describe('roster import (T-ROS-02)', () => {
     ]);
     expect(p.summary).toEqual({ total: 7, new_accounts: 1, existing_accounts: 1, already_members: 1, errors: 4 });
 
-    const q = fakeEmailQueue();
-    const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, {
-      headers: h,
-      env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }),
-    });
+    const commit = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
     expect(commit.status).toBe(200);
-    expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, activation_emails: 1, grouped: 0 });
-    expect(q.sent).toHaveLength(1);
+    expect(await commit.json()).toEqual({ created_accounts: 1, added: 2, pending_invitations: 1, grouped: 0 });
+    // The new account is a pending invitation (nothing mailed) that expires INVITE_TTL from now.
+    const pending = await env.UNICOU_DB.prepare(
+      `SELECT COUNT(*) AS n FROM course_members cm JOIN users u ON u.id = cm.user_id
+        WHERE cm.course_id = ? AND u.activated_at IS NULL AND u.invite_expires_at > ?`,
+    )
+      .bind(cid, Date.now() + POLICY.INVITE_TTL - 60_000)
+      .first<{ n: number }>();
+    expect(pending?.n).toBe(1);
 
     const seats = await env.UNICOU_DB.prepare(
       `SELECT u.email, cm.seat_no, cm.student_no, cm.joined_via FROM course_members cm JOIN users u ON u.id = cm.user_id WHERE cm.course_id = ? AND cm.course_role = 'student' ORDER BY cm.seat_no`,
@@ -144,10 +147,8 @@ describe('roster import (T-ROS-02)', () => {
     const csv = ['email,學號', ...Array.from({ length: POLICY.ROSTER_MAX }, (_, i) => `bulk${i}-${tag}@school.edu,S${tag}${i}`)].join('\n');
     const p = await (await preview(cid, h, csv)).json<Preview>();
     expect(p.summary.new_accounts).toBe(POLICY.ROSTER_MAX);
-    const q = fakeEmailQueue();
-    const res = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h, env: testEnv({ UNICOU_EMAIL_QUEUE: q.queue }) });
-    expect(await res.json()).toEqual({ created_accounts: 500, added: 500, activation_emails: 500, grouped: 0 });
-    expect(q.sent).toHaveLength(500);
+    const res = await call('POST', `/roster-imports/${p.import_id}/commit`, { headers: h });
+    expect(await res.json()).toEqual({ created_accounts: 500, added: 500, pending_invitations: 500, grouped: 0 });
     const seats = await env.UNICOU_DB.prepare(
       `SELECT MIN(seat_no) AS lo, MAX(seat_no) AS hi, COUNT(DISTINCT seat_no) AS n FROM course_members WHERE course_id = ? AND course_role = 'student'`,
     )

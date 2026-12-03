@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel;
 import '../courses/course_models.dart';
@@ -20,13 +21,13 @@ String homeLiveKindLabel(AppLocalizations l, HomeLive item) {
 }
 
 IconData homeLiveIcon(HomeLive item) {
-  if (item.isAttendance) return Icons.how_to_reg_outlined;
+  if (item.isAttendance) return AppIcons.userCheck;
   return switch (item.activityKind) {
-    'quick' => Icons.bolt_outlined,
-    'set' => Icons.library_books_outlined,
-    'exam' => Icons.assignment_outlined,
-    'peer' => Icons.reviews_outlined,
-    _ => Icons.quiz_outlined,
+    'quick' => AppIcons.zap,
+    'set' => AppIcons.library,
+    'exam' => AppIcons.clipboardList,
+    'peer' => AppIcons.messageSquareText,
+    _ => AppIcons.fileQuestionMark,
   };
 }
 

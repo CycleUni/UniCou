@@ -6,11 +6,12 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
 
 /// Create (no [existing]) or edit a course (T-CRS-01/02). Resolves to the saved course, or null if cancelled.
-Future<CourseDetail?> showCourseFormDialog(BuildContext context, {CourseDetail? existing}) => showDialog<CourseDetail>(
+Future<CourseDetail?> showCourseFormDialog(BuildContext context, {CourseDetail? existing}) => showUDialog<CourseDetail>(
   context: context,
   builder: (_) => _CourseFormDialog(existing: existing),
 );
@@ -69,7 +70,7 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
-    return AlertDialog(
+    return UDialog(
       title: Text(widget.existing == null ? l10n.courseCreate : l10n.courseEdit),
       content: SizedBox(
         width: 480,
@@ -77,32 +78,32 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
           child: Column(
             mainAxisSize: MainAxisSize.min,
             children: [
-              TextField(
+              UTextField(
                 key: const ValueKey('course-title'),
                 controller: _title,
                 enabled: !_busy,
                 autofocus: true,
                 maxLength: 100,
-                decoration: InputDecoration(labelText: l10n.courseFieldTitle, errorText: err('title')),
+                label: l10n.courseFieldTitle,
+                error: err('title'),
               ),
-              TextField(
+              UTextField(
                 key: const ValueKey('course-semester'),
                 controller: _semester,
                 enabled: !_busy,
                 maxLength: 20,
-                decoration: InputDecoration(
-                  labelText: l10n.courseFieldSemester,
-                  hintText: l10n.courseSemesterHint,
-                  errorText: err('semester'),
-                ),
+                label: l10n.courseFieldSemester,
+                hint: l10n.courseSemesterHint,
+                error: err('semester'),
               ),
-              TextField(
+              UTextField(
                 key: const ValueKey('course-description'),
                 controller: _description,
                 enabled: !_busy,
                 maxLines: 4,
                 maxLength: 2000,
-                decoration: InputDecoration(labelText: l10n.courseFieldDescription, errorText: err('description')),
+                label: l10n.courseFieldDescription,
+                error: err('description'),
               ),
               ErrorBanner(error: _error),
             ],
@@ -110,10 +111,10 @@ class _CourseFormDialogState extends ConsumerState<_CourseFormDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         // A conflict means our rev is stale: close and let the caller reload instead of overwriting.
         if (_conflict)
-          FilledButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.reload))
+          UButton(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.reload))
         else
           SubmitButton(label: l10n.save, busy: _busy, onPressed: _save),
       ],

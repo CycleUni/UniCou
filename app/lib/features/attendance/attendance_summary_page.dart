@@ -2,9 +2,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/layout/breakpoints.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
@@ -32,13 +35,14 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
 
   Future<void> _export() async {
     final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
     setState(() => _exporting = true);
     try {
       final bytes = await ref.read(attendanceRepositoryProvider).exportCsv(widget.courseId);
       await ref.read(fileSaverProvider)('attendance-${widget.courseId}.csv', bytes, 'text/csv');
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.exportSaved)));
+      if (mounted) toast.show(l10n.exportSaved);
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      if (mounted) toast.show(ErrorCodeMapper.describe(context, e));
     } finally {
       if (mounted) setState(() => _exporting = false);
     }
@@ -64,55 +68,54 @@ class _AttendanceSummaryPageState extends ConsumerState<AttendanceSummaryPage> {
       _sortColumn = i;
       _ascending = asc;
     });
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.attSummary),
-        actions: [
-          TextButton.icon(
-            key: const ValueKey('export-csv'),
-            onPressed: _exporting ? null : _export,
-            icon: const Icon(Icons.download),
-            label: Text(l10n.exportCsv),
-          ),
-        ],
-      ),
+    return UPage(
+      title: Text(l10n.attSummary),
+      actions: [
+        UButton.quiet(
+          key: const ValueKey('export-csv'),
+          onPressed: _exporting ? null : _export,
+          icon: AppIcons.download,
+          label: Text(l10n.exportCsv),
+        ),
+      ],
       body: AsyncView(
         value: summary,
         loading: const SkeletonList(count: 6, itemHeight: 48),
         onRetry: () => ref.invalidate(attendanceSummaryProvider(widget.courseId)),
         describeError: ErrorCodeMapper.describe,
         isEmpty: (s) => s.closedSessions == 0,
-        empty: EmptyView(key: const ValueKey('summary-empty'), icon: Icons.table_chart_outlined, message: l10n.attSummaryEmpty),
+        empty: EmptyView(key: const ValueKey('summary-empty'), icon: AppIcons.table, message: l10n.attSummaryEmpty),
         data: (s) => ListView(
           padding: const EdgeInsets.all(16),
           children: [
             Text(l10n.attClosedSessions(s.closedSessions)),
-            SingleChildScrollView(
-              scrollDirection: Axis.horizontal,
-              child: DataTable(
-                key: const ValueKey('summary-table'),
-                sortColumnIndex: _sortColumn,
-                sortAscending: _ascending,
-                columns: [
-                  DataColumn(label: Text(l10n.fieldDisplayName), onSort: sort),
-                  DataColumn(label: Text(l10n.attOnTime), numeric: true, onSort: sort),
-                  DataColumn(label: Text(l10n.attLate), numeric: true, onSort: sort),
-                  DataColumn(label: Text(l10n.attAbsent), numeric: true, onSort: sort),
-                  DataColumn(label: Text(l10n.attLeave), numeric: true, onSort: sort),
-                ],
-                rows: [
-                  for (final r in _sorted(s.rows))
-                    DataRow(
-                      cells: [
-                        DataCell(Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' '))),
-                        DataCell(Text('${r.onTime}')),
-                        DataCell(Text('${r.late}')),
-                        DataCell(Text('${r.absent}')),
-                        DataCell(Text('${r.leave}')),
-                      ],
-                    ),
-                ],
-              ),
+            // UTable scrolls sideways by itself when names are long.
+            UTable(
+              key: const ValueKey('summary-table'),
+              // Phones: tighter columns so all five fit.
+              columnSpacing: WindowSize.of(context).isCompact ? 20 : 56,
+              horizontalMargin: WindowSize.of(context).isCompact ? 8 : 24,
+              sortColumn: _sortColumn,
+              sortAscending: _ascending,
+              columns: [
+                UColumn(label: l10n.fieldDisplayName, onSort: sort),
+                UColumn(label: l10n.attOnTime, numeric: true, onSort: sort),
+                UColumn(label: l10n.attLate, numeric: true, onSort: sort),
+                UColumn(label: l10n.attAbsent, numeric: true, onSort: sort),
+                UColumn(label: l10n.attLeave, numeric: true, onSort: sort),
+              ],
+              rows: [
+                for (final r in _sorted(s.rows))
+                  URowData(
+                    cells: [
+                      Text([if (r.studentNo != null) r.studentNo!, r.displayName].join(' ')),
+                      Text('${r.onTime}'),
+                      Text('${r.late}'),
+                      Text('${r.absent}'),
+                      Text('${r.leave}'),
+                    ],
+                  ),
+              ],
             ),
           ],
         ),

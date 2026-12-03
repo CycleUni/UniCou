@@ -3,6 +3,8 @@ import 'dart:convert';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -135,7 +137,7 @@ void main() {
     await openLive(tester, api, [liveExam()]);
     await tapKey(tester, 'item1-exam-option-1');
     await tapKey(tester, 'exam-submit');
-    expect(find.textContaining('還有 1 題未作答'), findsOneWidget);
+    expect(find.textContaining('尚有 1 題未作答'), findsOneWidget);
     expect(find.textContaining('交卷後不能再修改'), findsOneWidget);
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
@@ -161,7 +163,7 @@ void main() {
     await openLive(tester, api, [liveExam()]);
     expect(find.byKey(const ValueKey('exam-draft-restored')), findsOneWidget);
     expect(find.text('草稿內容'), findsOneWidget);
-    final card = tester.widget<Card>(find.descendant(of: find.byKey(const ValueKey('item1-exam-option-1')), matching: find.byType(Card)));
+    final card = tester.widget<UCard>(find.descendant(of: find.byKey(const ValueKey('item1-exam-option-1')), matching: find.byType(UCard)));
     expect(card.color, isNotNull);
     await tester.pumpWidget(const SizedBox());
   });
@@ -285,7 +287,7 @@ void main() {
     expect(find.byKey(const ValueKey('exam-explanation')), findsOneWidget);
     expect(find.byKey(const ValueKey('item1-exam-explanation')), findsNothing);
     expect(
-      find.descendant(of: find.byKey(const ValueKey('item1-exam-option-0')), matching: find.byIcon(Icons.check_circle)),
+      find.descendant(of: find.byKey(const ValueKey('item1-exam-option-0')), matching: find.byIcon(AppIcons.circleCheck)),
       findsOneWidget,
     );
     expect(find.byKey(const ValueKey('exam-submit')), findsNothing);

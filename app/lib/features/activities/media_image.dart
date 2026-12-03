@@ -3,6 +3,8 @@ import 'dart:typed_data';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_repository.dart';
 
 /// Bytes of an uploaded image: through [url] when the backend already signed one (`file_url`), else a
@@ -32,9 +34,7 @@ class MediaImage extends ConsumerWidget {
       width: height,
       alignment: Alignment.center,
       decoration: BoxDecoration(color: scheme.surfaceContainerHighest, borderRadius: BorderRadius.circular(8)),
-      child: bytes.isLoading
-          ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-          : Icon(Icons.broken_image_outlined, color: scheme.outline),
+      child: bytes.isLoading ? const USpinner(size: 20, strokeWidth: 2) : Icon(AppIcons.imageOff, color: scheme.outline),
     );
     final data = bytes.value;
     final child = data == null || data.isEmpty
@@ -46,14 +46,15 @@ class MediaImage extends ConsumerWidget {
     final tap = onTap ?? (data == null || data.isEmpty ? null : () => _showFull(context, data));
     return Semantics(
       image: true,
-      child: InkWell(key: ValueKey('media-$fileId'), onTap: tap, child: child),
+      child: UTappable(key: ValueKey('media-$fileId'), onTap: tap, builder: (_, _) => child),
     );
   }
 
-  static void _showFull(BuildContext context, Uint8List data) => showDialog<void>(
+  static void _showFull(BuildContext context, Uint8List data) => showUDialog<void>(
     context: context,
-    builder: (context) => Dialog(
-      child: InteractiveViewer(
+    builder: (context) => UDialog(
+      contentPadding: EdgeInsets.zero,
+      content: InteractiveViewer(
         child: Image.memory(data, fit: BoxFit.contain, errorBuilder: (_, _, _) => const SizedBox.shrink()),
       ),
     ),

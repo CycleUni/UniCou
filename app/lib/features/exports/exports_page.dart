@@ -7,9 +7,11 @@ import 'package:uuid/uuid.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import 'export_models.dart';
@@ -107,6 +109,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   Future<void> _create() async {
     final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
     // One key per distinct request: a retry after a network failure is not a second job.
     final key = _idempotencyKey ??= const Uuid().v4();
     setState(() {
@@ -122,7 +125,7 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
       }
       // replaceWhere notifies listeners (the list and the poller).
       _history.replaceWhere((j) => j.id == job.id, job);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.exportCreated)));
+      toast.show(l10n.exportCreated);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -132,15 +135,16 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
 
   Future<void> _download(ExportJob job) async {
     final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
     setState(() => _downloading.add(job.id));
     try {
       final bytes = await ref.read(exportsRepositoryProvider).download(job.id);
       await ref.read(fileSaverProvider)(job.saveName, bytes, job.mimeType);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.exportDownloaded)));
+      if (mounted) toast.show(l10n.exportDownloaded);
     } on Object catch (e) {
       if (!mounted) return;
       if (e is AppError && e.code == 'export.errExpired') _history.replaceWhere((j) => j.id == job.id, job.withStatus('expired'));
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      toast.show(ErrorCodeMapper.describe(context, e));
     } finally {
       if (mounted) setState(() => _downloading.remove(job.id));
     }
@@ -150,8 +154,8 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    return Scaffold(
-      appBar: AppBar(title: Text(l10n.exportTitle)),
+    return UPage(
+      title: Text(l10n.exportTitle),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
@@ -164,29 +168,29 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
               children: [
                 _Labeled(
                   label: l10n.exportKind,
-                  child: SegmentedButton<String>(
+                  child: USegmented<String>(
                     key: const ValueKey('export-kind'),
-                    segments: [for (final k in exportKinds) ButtonSegment(value: k, label: Text(exportKindLabel(l10n, k)))],
-                    selected: {_kind},
-                    onSelectionChanged: _creating ? null : (s) => _setKind(s.single),
+                    segments: [for (final k in exportKinds) USegment(value: k, label: exportKindLabel(l10n, k))],
+                    selected: _kind,
+                    onChanged: _creating ? null : _setKind,
                   ),
                 ),
                 _Labeled(
                   label: l10n.exportFormat,
-                  child: SegmentedButton<String>(
+                  child: USegmented<String>(
                     key: const ValueKey('export-format'),
                     segments: [
-                      ButtonSegment(value: 'csv', label: Text(l10n.exportFormatCsv)),
-                      ButtonSegment(value: 'xlsx', label: Text(l10n.exportFormatXlsx)),
+                      USegment(value: 'csv', label: l10n.exportFormatCsv),
+                      USegment(value: 'xlsx', label: l10n.exportFormatXlsx),
                     ],
-                    selected: {_format},
-                    onSelectionChanged: _creating ? null : (s) => _setFormat(s.single),
+                    selected: _format,
+                    onChanged: _creating ? null : _setFormat,
                   ),
                 ),
-                FilledButton.icon(
+                UButton(
                   key: const ValueKey('export-create'),
                   onPressed: _creating ? null : _create,
-                  icon: const Icon(Icons.file_download_outlined),
+                  icon: AppIcons.download,
                   label: Text(_creating ? l10n.exportCreating : l10n.exportCreate),
                 ),
               ],
@@ -206,11 +210,12 @@ class _ExportsPageState extends ConsumerState<ExportsPage> {
             child: Text(l10n.exportRetention(exportRetentionDays), style: theme.textTheme.bodySmall),
           ),
           Expanded(
-            child: Material(
+            child: ColoredBox(
+              color: context.appColors.paper,
               child: PagedListView<ExportJob>(
                 controller: _history,
                 padding: EdgeInsets.zero,
-                empty: EmptyView(key: const ValueKey('exports-empty'), icon: Icons.history, message: l10n.exportEmpty),
+                empty: EmptyView(key: const ValueKey('exports-empty'), icon: AppIcons.history, message: l10n.exportEmpty),
                 itemBuilder: (context, j) => _JobTile(job: j, downloading: _downloading.contains(j.id), onDownload: () => _download(j)),
               ),
             ),
@@ -258,9 +263,9 @@ class _JobTile extends StatelessWidget {
       if (status == 'done' && job.rowCount != null) l10n.exportRows(job.rowCount!),
       if (status == 'done' && job.expiresAt != null) l10n.exportExpiresAt(dateTime(job.expiresAt!)),
     ];
-    return ListTile(
+    return URow(
       key: ValueKey('export-${job.id}'),
-      leading: Icon(job.format == 'xlsx' ? Icons.grid_on : Icons.description_outlined),
+      leading: Icon(job.format == 'xlsx' ? AppIcons.grid3x3 : AppIcons.fileText),
       title: Text('${exportKindLabel(l10n, job.kind)} · ${job.format.toUpperCase()}'),
       subtitle: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
@@ -275,16 +280,16 @@ class _JobTile extends StatelessWidget {
         ],
       ),
       trailing: switch (status) {
-        'done' => IconButton(
+        'done' => UIconButton(
           key: ValueKey('download-${job.id}'),
           tooltip: l10n.exportDownload,
           onPressed: downloading ? null : onDownload,
-          icon: const Icon(Icons.download),
+          icon: AppIcons.download,
         ),
         // Static icon, not a spinner: the poller updates the row.
-        'queued' || 'running' => Icon(Icons.hourglass_top, key: ValueKey('export-pending-${job.id}'), color: theme.colorScheme.primary),
-        'failed' => Icon(Icons.error_outline, color: theme.colorScheme.error),
-        _ => Icon(Icons.timer_off_outlined, color: theme.colorScheme.outline),
+        'queued' || 'running' => Icon(AppIcons.hourglass, key: ValueKey('export-pending-${job.id}'), color: theme.colorScheme.primary),
+        'failed' => Icon(AppIcons.circleAlert, color: theme.colorScheme.error),
+        _ => Icon(AppIcons.timerOff, color: theme.colorScheme.outline),
       },
     );
   }

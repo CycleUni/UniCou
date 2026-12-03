@@ -113,15 +113,7 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
   });
 
   it('no secret is configured as a plain var', () => {
-    const secrets = [
-      'SECRET_KEY',
-      'TURNSTILE_SECRET',
-      'EMAIL_API_KEY',
-      'EMAIL_API_SECRET',
-      'FCM_SERVICE_ACCOUNT',
-      'SENTRY_DSN',
-      'CF_ANALYTICS_TOKEN',
-    ];
+    const secrets = ['SECRET_KEY', 'TURNSTILE_SECRET', 'FCM_SERVICE_ACCOUNT', 'SENTRY_DSN', 'CF_ANALYTICS_TOKEN'];
     for (const s of secrets) expect(cfg.vars).not.toHaveProperty(s);
   });
 

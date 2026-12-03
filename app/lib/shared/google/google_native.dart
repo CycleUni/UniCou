@@ -4,13 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 
-Widget platformGoogleButton(
-  String clientId, {
-  required bool signUp,
-  required ValueChanged<String> onCredential,
-  required ValueChanged<Object> onError,
-}) => _NativeGoogleButton(clientId: clientId, signUp: signUp, onCredential: onCredential, onError: onError);
+Widget platformGoogleButton(String clientId, {required ValueChanged<String> onCredential, required ValueChanged<Object> onError}) =>
+    _NativeGoogleButton(clientId: clientId, onCredential: onCredential, onError: onError);
 
 Future<void>? _initialized;
 
@@ -22,10 +19,24 @@ Future<void> _init(String webClientId) => _initialized ??= GoogleSignIn.instance
   serverClientId: webClientId,
 );
 
+/// Opens Google's account chooser and returns the ID token, or null when the user closes it.
+Future<String?> platformGoogleCredential(String clientId) async {
+  await _init(clientId);
+  try {
+    final account = await GoogleSignIn.instance.authenticate();
+    final token = account.authentication.idToken;
+    if (token == null || token.isEmpty) throw StateError('Google returned no ID token');
+    return token;
+  } on GoogleSignInException catch (e) {
+    // Closing the account chooser is not an error.
+    if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return null;
+    rethrow;
+  }
+}
+
 class _NativeGoogleButton extends StatefulWidget {
-  const _NativeGoogleButton({required this.clientId, required this.signUp, required this.onCredential, required this.onError});
+  const _NativeGoogleButton({required this.clientId, required this.onCredential, required this.onError});
   final String clientId;
-  final bool signUp;
   final ValueChanged<String> onCredential;
   final ValueChanged<Object> onError;
 
@@ -39,14 +50,8 @@ class _NativeGoogleButtonState extends State<_NativeGoogleButton> {
   Future<void> _signIn() async {
     setState(() => _busy = true);
     try {
-      await _init(widget.clientId);
-      final account = await GoogleSignIn.instance.authenticate();
-      final token = account.authentication.idToken;
-      if (token == null || token.isEmpty) throw StateError('Google returned no ID token');
-      widget.onCredential(token);
-    } on GoogleSignInException catch (e) {
-      // Closing the account chooser is not an error.
-      if (e.code != GoogleSignInExceptionCode.canceled && e.code != GoogleSignInExceptionCode.interrupted) widget.onError(e);
+      final token = await platformGoogleCredential(widget.clientId);
+      if (token != null) widget.onCredential(token);
     } on Object catch (e) {
       widget.onError(e);
     } finally {
@@ -59,11 +64,18 @@ class _NativeGoogleButtonState extends State<_NativeGoogleButton> {
     final l10n = AppLocalizations.of(context);
     return SizedBox(
       width: 320,
-      child: OutlinedButton.icon(
+      child: UButton.secondary(
         key: const ValueKey('google-button'),
-        onPressed: _busy ? null : _signIn,
-        icon: const Text('G', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
-        label: Text(widget.signUp ? l10n.googleSignUp : l10n.googleSignIn),
+        onPressed: _signIn,
+        busy: _busy,
+        label: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Text('G', style: TextStyle(fontWeight: FontWeight.w700, fontSize: 18)),
+            const SizedBox(width: 8),
+            Flexible(child: Text(l10n.googleSignIn)),
+          ],
+        ),
       ),
     );
   }

@@ -28,6 +28,7 @@ import { engagement, retention, type StatsScope, timeseries } from '../services/
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
+import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 
 /** Platform admins reach every school; a school admin only the one they belong to (403 admin.errNoSchool without one). */
@@ -46,7 +47,8 @@ function statsScope(auth: AuthContext, schoolId: string | undefined): StatsScope
 }
 
 export const adminRoutes = new Hono<AppEnv>()
-  .use('*', requireAuth(), requireGlobalRole('admin'))
+  // SDD §22.16: admins pass a passkey once per sign-in session (and must register one when ADMIN_PASSKEY_REQUIRED=1).
+  .use('*', requireAuth(), requireGlobalRole('admin'), requireSecondFactor())
   .get('/overview', async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await adminOverview(c.env));

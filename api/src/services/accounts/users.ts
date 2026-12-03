@@ -1,5 +1,5 @@
 /** User lookups shared by auth middleware and account services. */
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -8,6 +8,8 @@ import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../p
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
 export type AdminScope = 'platform' | 'school';
+
+export type TimetableVisibility = 'private' | 'friends' | 'public';
 
 export interface AuthUser {
   id: string;
@@ -57,11 +59,18 @@ export interface UserRow {
   token_version: number;
   email_verified_at: number | null;
   activated_at: number | null;
+  /** Pending invitation (never activated): expires at this time (migration 0010); NULL otherwise. */
+  invite_expires_at: number | null;
   locale: 'zh-TW' | 'en';
   notify_prefs_json: string | null;
   periods_json: string | null;
   school_id: string | null;
   google_id: string | null;
+  attendance_show_on_home: boolean;
+  /** SDD §22.13 (migration 0011). */
+  username: string | null;
+  timetable_visibility: TimetableVisibility;
+  friend_requests_open: boolean;
   created_at: number;
   updated_at: number;
 }
@@ -85,11 +94,17 @@ export const userRowCols = {
   token_version: users.tokenVersion,
   email_verified_at: users.emailVerifiedAt,
   activated_at: users.activatedAt,
+  invite_expires_at: users.inviteExpiresAt,
   locale: users.locale,
   notify_prefs_json: users.notifyPrefsJson,
   periods_json: users.periodsJson,
   school_id: users.schoolId,
-  google_id: users.googleId,
+  // The linked Google identity (user_identities, SDD §22.15); NULL = none.
+  google_id: sql<string | null>`(SELECT subject FROM user_identities WHERE user_id = ${users.id} AND provider = 'google')`,
+  attendance_show_on_home: users.attendanceShowOnHome,
+  username: users.username,
+  timetable_visibility: users.timetableVisibility,
+  friend_requests_open: users.friendRequestsOpen,
   created_at: users.createdAt,
   updated_at: users.updatedAt,
 };
@@ -148,15 +163,21 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     id: u.id,
     email: u.email,
     display_name: u.display_name,
+    /** SDD §22.13: public handle (null until chosen) and privacy settings. */
+    username: u.username,
+    timetable_visibility: u.timetable_visibility,
+    friend_requests_open: u.friend_requests_open,
     role: u.role,
     admin_scope: u.admin_scope,
     locale: u.locale,
     default_student_no: u.default_student_no,
     email_verified: u.email_verified_at !== null,
-    /** Sign-in methods: a Google-created account has no password until it sets one through "forgot password". */
+    /** Sign-in methods: a Google / Apple-created account has no password (no e-mail is sent, so none can be set). */
     has_password: u.password_hash !== null,
     google_linked: u.google_id !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
+    /** Default of the attendance "show on students' Home" switch: the user's last choice (migration 0004). */
+    attendance_show_on_home: u.attendance_show_on_home,
     school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
     periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),
   };

@@ -5,10 +5,6 @@ class Routes {
 
   static const splash = '/';
   static const login = '/login';
-  static const register = '/register';
-  static const activate = '/activate';
-  static const resetPassword = '/reset-password';
-  static const verifyEmail = '/verify-email';
 
   /// Signed-in landing (top-level shell, first destination).
   static const home = '/home';
@@ -17,14 +13,19 @@ class Routes {
   static const joinCourse = '/courses/join';
   static const archivedCourses = '/courses/archived';
   static String course(String cid) => '/courses/$cid';
+  static String courseSetup(String cid) => '/courses/$cid/setup';
   static String courseTab(String cid, String tab) => '/courses/$cid/$tab';
   static const me = '/me';
 
-  /// Reachable without a session.
-  static const public = {login, register, activate, resetPassword, verifyEmail};
+  /// Public profile behind a share link, `<site>/@username` (SDD §22.13); [pass] is a friend pass from a QR.
+  static String profile(String username, {String? pass}) =>
+      Uri(path: '/@$username', queryParameters: pass == null ? null : {'pass': pass}).toString();
 
-  /// Mail-link pages that make sense signed in or out.
-  static const anyAuth = {verifyEmail};
+  /// Pages anyone may open, signed in or out, and stay on after signing in (profile links).
+  static bool isOpen(String path) => path.startsWith('/@') && path.length > 2;
+
+  /// Reachable without a session.
+  static const public = {login};
 
   /// Student-side pages a global `ta` account must not use (C-AUTH-03).
   static const studentOnly = {joinCourse};

@@ -6,13 +6,12 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
-import '../../core/theme/app_colors.dart';
-import '../../core/theme/component_themes.dart';
-import '../../core/theme/tokens.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/typography.dart';
 import '../../core/time/clock.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../announcements/announcements_repository.dart';
 import '../courses/course_models.dart';
@@ -77,7 +76,7 @@ class _LiveCard extends StatelessWidget {
         key: ValueKey('home-live-done-${item.id}'),
         mainAxisSize: MainAxisSize.min,
         children: [
-          Icon(Icons.check_circle_outline, size: 20, color: c.success),
+          Icon(AppIcons.circleCheck, size: 20, color: c.success),
           const SizedBox(width: 6),
           Text(
             item.isAttendance ? l10n.homeCheckedIn : l10n.homeAnswered,
@@ -88,56 +87,46 @@ class _LiveCard extends StatelessWidget {
     } else {
       final label = Text(homeLiveActionLabel(l10n, item));
       action = item.role.isStaff
-          ? FilledButton.icon(
-              key: ValueKey('home-live-action-${item.id}'),
-              onPressed: open,
-              icon: const Icon(Icons.space_dashboard_outlined, size: 18),
-              label: label,
-            )
-          : FilledButton(key: ValueKey('home-live-action-${item.id}'), onPressed: open, child: label);
+          ? UButton(key: ValueKey('home-live-action-${item.id}'), onPressed: open, icon: AppIcons.layoutDashboard, label: label)
+          : UButton(key: ValueKey('home-live-action-${item.id}'), onPressed: open, label: label);
     }
-    return Material(
+    return HomeCoverCard(
       key: ValueKey('home-live-${item.id}'),
-      color: c.card,
-      clipBehavior: Clip.antiAlias,
-      shape: appCardShape(c, interactive: true, lineWidth: context.ruleWidth, radius: AppRadius.cover),
-      child: InkWell(
-        onTap: open,
-        child: IntrinsicHeight(
-          child: Row(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              CourseSpine(color: _spineOf(context, item.courseId), width: 6),
-              Expanded(
-                child: Padding(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      Row(
-                        children: [
-                          Icon(homeLiveIcon(item), size: 16, color: c.inkSoft),
-                          const SizedBox(width: 6),
-                          Expanded(
-                            child: Text(
-                              '${item.courseTitle} · ${homeLiveKindLabel(l10n, item)}',
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.labelMedium?.copyWith(color: c.inkSoft),
-                            ),
+      onTap: open,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            CourseSpine(color: _spineOf(context, item.courseId), width: 6),
+            Expanded(
+              child: Padding(
+                padding: const EdgeInsets.all(14),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      children: [
+                        Icon(homeLiveIcon(item), size: 16, color: c.inkSoft),
+                        const SizedBox(width: 6),
+                        Expanded(
+                          child: Text(
+                            '${item.courseTitle} · ${homeLiveKindLabel(l10n, item)}',
+                            maxLines: 1,
+                            overflow: TextOverflow.ellipsis,
+                            style: theme.textTheme.labelMedium?.copyWith(color: c.inkSoft),
                           ),
-                        ],
-                      ),
-                      const SizedBox(height: 4),
-                      Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
-                      const SizedBox(height: 14),
-                      _LiveFooter(item: item, offsetMs: offsetMs, onExpired: onExpired, action: action),
-                    ],
-                  ),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 4),
+                    Text(item.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
+                    const SizedBox(height: 14),
+                    _LiveFooter(item: item, offsetMs: offsetMs, onExpired: onExpired, action: action),
+                  ],
                 ),
               ),
-            ],
-          ),
+            ),
+          ],
         ),
       ),
     );
@@ -202,7 +191,7 @@ class _LiveFooterState extends ConsumerState<_LiveFooter> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.timer_outlined, size: 22, color: c.brick),
+            Icon(AppIcons.timer, size: 22, color: c.brick),
             const SizedBox(width: 6),
             Text(
               text,
@@ -231,13 +220,7 @@ class _LiveFooterState extends ConsumerState<_LiveFooter> {
         ),
         if (progress != null) ...[
           const SizedBox(height: 12),
-          LinearProgressIndicator(
-            key: ValueKey('home-live-progress-${widget.item.id}'),
-            value: progress,
-            minHeight: 2,
-            color: c.ink,
-            backgroundColor: c.line,
-          ),
+          UProgressBar(key: ValueKey('home-live-progress-${widget.item.id}'), value: progress, height: 2, color: c.ink),
         ],
       ],
     );
@@ -274,10 +257,10 @@ class HomeTodaySection extends ConsumerWidget {
         ),
         child: Row(
           children: [
-            Icon(Icons.event_available_outlined, color: c.muted),
+            Icon(AppIcons.calendarCheck, color: c.muted),
             const SizedBox(width: 12),
             Expanded(child: Text(l10n.homeTodayEmpty, style: theme.textTheme.bodyLarge)),
-            TextButton(onPressed: () => context.go(Routes.timetable), child: Text(l10n.homeOpenTimetable)),
+            UButton.quiet(onPressed: () => context.go(Routes.timetable), label: Text(l10n.homeOpenTimetable)),
           ],
         ),
       );
@@ -346,7 +329,8 @@ class _TimelineRow extends StatelessWidget {
     final hasLocation = location != null && location.isNotEmpty;
     final detail = hasLocation ? '$period · $location' : period;
     final range = '${row.startTime}–${row.endTime}';
-    void open() => context.go(Routes.course(row.courseId));
+    // A hand-added class has no course: it opens the timetable instead.
+    void open() => context.go(row.personal ? Routes.timetable : Routes.course(row.courseId));
 
     if (hero) {
       final current = state == _ClassState.current;
@@ -365,78 +349,68 @@ class _TimelineRow extends StatelessWidget {
       // frame, like the class in progress on the timetable.
       return Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
-        child: Material(
-          color: c.card,
-          clipBehavior: Clip.antiAlias,
-          shape: current
-              ? RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(AppRadius.cover),
-                  side: BorderSide(color: c.brick, width: 1.5),
-                )
-              : appCardShape(c, interactive: true, lineWidth: context.ruleWidth, radius: AppRadius.cover),
-          child: InkWell(
-            onTap: open,
-            child: IntrinsicHeight(
-              child: Row(
-                crossAxisAlignment: CrossAxisAlignment.stretch,
-                children: [
-                  CourseSpine(color: spine, width: 6),
-                  Expanded(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.stretch,
-                        children: [
-                          Row(
-                            children: [
-                              PaperTag(
-                                current ? l10n.homeInProgress : l10n.homeNext,
-                                key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
-                                variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
-                              ),
-                              const Spacer(),
-                              ?tail,
-                            ],
-                          ),
-                          const SizedBox(height: 10),
-                          Text(
-                            row.courseTitle,
-                            maxLines: 2,
-                            overflow: TextOverflow.ellipsis,
-                            style: AppTypography.serifStyle(20, c.ink, height: 1.3),
-                          ),
-                          const SizedBox(height: 2),
-                          Text(
-                            detail,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft),
-                          ),
-                          const SizedBox(height: 12),
-                          Row(
-                            children: [
-                              Icon(Icons.schedule_outlined, size: 15, color: c.muted),
-                              const SizedBox(width: 6),
-                              Text(range, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
-                            ],
-                          ),
-                          if (current && end > start) ...[
-                            const SizedBox(height: 8),
-                            LinearProgressIndicator(
-                              key: const ValueKey('home-today-progress'),
-                              value: ((now - start) / (end - start)).clamp(0.0, 1.0),
-                              minHeight: 3,
-                              color: c.brick,
-                              backgroundColor: c.line,
-                              borderRadius: BorderRadius.circular(2),
+        child: HomeCoverCard(
+          onTap: open,
+          frame: current ? c.brick : null,
+          frameWidth: current ? 1.5 : null,
+          child: IntrinsicHeight(
+            child: Row(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                CourseSpine(color: spine, width: 6),
+                Expanded(
+                  child: Padding(
+                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 14),
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        Row(
+                          children: [
+                            PaperTag(
+                              current ? l10n.homeInProgress : l10n.homeNext,
+                              key: ValueKey(current ? 'home-today-current' : 'home-today-next'),
+                              variant: current ? PaperTagVariant.brick : PaperTagVariant.normal,
                             ),
+                            const Spacer(),
+                            ?tail,
                           ],
+                        ),
+                        const SizedBox(height: 10),
+                        Text(
+                          row.courseTitle,
+                          maxLines: 2,
+                          overflow: TextOverflow.ellipsis,
+                          style: AppTypography.serifStyle(20, c.ink, height: 1.3),
+                        ),
+                        const SizedBox(height: 2),
+                        Text(
+                          detail,
+                          maxLines: 1,
+                          overflow: TextOverflow.ellipsis,
+                          style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft),
+                        ),
+                        const SizedBox(height: 12),
+                        Row(
+                          children: [
+                            Icon(AppIcons.clock, size: 15, color: c.muted),
+                            const SizedBox(width: 6),
+                            Text(range, style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
+                          ],
+                        ),
+                        if (current && end > start) ...[
+                          const SizedBox(height: 8),
+                          UProgressBar(
+                            key: const ValueKey('home-today-progress'),
+                            value: ((now - start) / (end - start)).clamp(0.0, 1.0),
+                            height: 3,
+                            color: c.brick,
+                          ),
                         ],
-                      ),
+                      ],
                     ),
                   ),
-                ],
-              ),
+                ),
+              ],
             ),
           ),
         ),
@@ -444,9 +418,9 @@ class _TimelineRow extends StatelessWidget {
     }
 
     final muted = c.muted;
-    return InkWell(
+    return UTappable(
       onTap: open,
-      child: Padding(
+      builder: (context, _) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 10),
         child: IntrinsicHeight(
           child: Row(
@@ -488,7 +462,7 @@ class _TimelineRow extends StatelessWidget {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       if (finished) ...[
-                        Icon(Icons.check_rounded, size: 16, color: muted, semanticLabel: l10n.homeClassFinished),
+                        Icon(AppIcons.check, size: 16, color: muted, semanticLabel: l10n.homeClassFinished),
                         const SizedBox(width: 4),
                       ],
                       PaperTag(range, variant: finished ? PaperTagVariant.muted : PaperTagVariant.normal),
@@ -552,14 +526,14 @@ class _TodoRow extends StatelessWidget {
         when,
         key: ValueKey('home-todo-due-${t.assignmentId}'),
         variant: variant,
-        icon: t.dueAt == null ? Icons.all_inclusive : Icons.schedule,
+        icon: t.dueAt == null ? AppIcons.infinity : AppIcons.clock,
       ),
     );
     final roster = t.rosterCount;
-    return InkWell(
+    return UTappable(
       key: ValueKey('home-todo-${t.assignmentId}'),
       onTap: () => context.go('${Routes.courseTab(t.courseId, 'assignments')}/${t.assignmentId}'),
-      child: Padding(
+      builder: (context, _) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: IntrinsicHeight(
           child: Row(
@@ -586,12 +560,7 @@ class _TodoRow extends StatelessWidget {
                         key: ValueKey('home-todo-progress-${t.assignmentId}'),
                         children: [
                           Expanded(
-                            child: LinearProgressIndicator(
-                              value: roster > 0 ? (t.submittedCount / roster).clamp(0.0, 1.0) : 0,
-                              minHeight: 4,
-                              color: c.ink,
-                              backgroundColor: c.line,
-                            ),
+                            child: UProgressBar(value: roster > 0 ? (t.submittedCount / roster).clamp(0.0, 1.0) : 0, color: c.ink),
                           ),
                           const SizedBox(width: 8),
                           // Wraps rather than overflowing on narrow rows with large text.
@@ -633,7 +602,7 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
         if (!a.isRead) a.courseId,
     };
     setState(() => _busy = true);
-    final messenger = ScaffoldMessenger.of(context);
+    final toast = UToaster.of(context);
     final describe = ErrorCodeMapper.describe;
     try {
       final repo = ref.read(announcementsRepositoryProvider);
@@ -642,7 +611,7 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
         ref.invalidate(announcementUnreadProvider(cid));
       }
     } on Object catch (e) {
-      if (mounted) messenger.showSnackBar(SnackBar(content: Text(describe(context, e))));
+      if (mounted) toast.show(describe(context, e));
     } finally {
       if (mounted) setState(() => _busy = false);
       ref.invalidate(homeProvider);
@@ -668,11 +637,11 @@ class _HomeAnnouncementsSectionState extends ConsumerState<HomeAnnouncementsSect
                 child: PaperTag(l10n.homeUnreadCount(summary.unreadCount), key: const ValueKey('home-unread-count')),
               ),
             if (anyUnread)
-              IconButton(
+              UIconButton(
                 key: const ValueKey('home-mark-all-read'),
                 tooltip: l10n.homeMarkAllRead,
                 onPressed: _busy ? null : _markAllRead,
-                icon: const Icon(Icons.done_all),
+                icon: AppIcons.checkCheck,
               ),
           ],
         ),
@@ -695,10 +664,10 @@ class _AnnouncementRow extends StatelessWidget {
     final c = context.appColors;
     final l10n = AppLocalizations.of(context);
     final a = announcement;
-    return InkWell(
+    return UTappable(
       key: ValueKey('home-ann-${a.id}'),
       onTap: () => context.go('${Routes.courseTab(a.courseId, 'announcements')}/${a.id}'),
-      child: Padding(
+      builder: (context, _) => Padding(
         padding: const EdgeInsets.symmetric(vertical: 12),
         child: IntrinsicHeight(
           child: Row(

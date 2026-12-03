@@ -1,6 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
+import '../../core/theme/tokens.dart';
+import '../../core/theme/ui_metrics.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 
@@ -84,3 +86,37 @@ PaperTagVariant statusTagVariant(String s) => switch (s) {
   'absent' => PaperTagVariant.brick,
   _ => PaperTagVariant.normal,
 };
+
+/// A static count ("On time 12") with the status colour as a dot in front: a framed tag, not a tappable chip.
+class StatusCountTag extends StatelessWidget {
+  const StatusCountTag({super.key, required this.label, required this.value, required this.color});
+  final String label;
+  final int? value;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.card,
+        borderRadius: BorderRadius.circular(AppRadius.button),
+        border: Border.all(color: c.line, width: context.ui.lineWidth),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+        child: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            DecoratedBox(
+              decoration: BoxDecoration(color: color, shape: BoxShape.circle),
+              child: const SizedBox.square(dimension: 12),
+            ),
+            const SizedBox(width: 8),
+            Text('$label ${value ?? '–'}', style: Theme.of(context).textTheme.labelLarge!.copyWith(color: c.ink)),
+          ],
+        ),
+      ),
+    );
+  }
+}

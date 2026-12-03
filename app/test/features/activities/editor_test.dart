@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -175,7 +176,7 @@ void main() {
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1');
     expect(find.byKey(const ValueKey('act-locked')), findsOneWidget);
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('act-prompt'))).enabled, isFalse);
+    expect(tester.widget<UTextField>(find.byKey(const ValueKey('act-prompt'))).enabled, isFalse);
     expect(find.byKey(const ValueKey('act-save-draft')), findsNothing);
     expect(find.text('再次開放'), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('act-title')), '新標題');

@@ -135,6 +135,15 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
     location.assign(loginUrl());
     return new Promise<T>(() => undefined); // navigating away
   }
+  // SDD §22.16: the admin API wants this session's passkey (once per sign-in) — ask, then retry once.
+  if (err.code === 'auth.errSecondFactorRequired' && !retried) {
+    const { passSecondFactor } = await import('./passkeys');
+    if (await passSecondFactor()) return api<T>(method, path, body, true);
+  }
+  if (err.code === 'auth.errSecondFactorEnrolRequired' && !location.pathname.startsWith(`${BASE}/account`)) {
+    location.assign(`${BASE}/account/?enrol=1`);
+    return new Promise<T>(() => undefined);
+  }
   if (err.code === 'auth.errRecentSignInRequired') {
     location.assign(loginUrl(`?reauth=1&next=${encodeURIComponent(location.pathname)}`));
     return new Promise<T>(() => undefined);

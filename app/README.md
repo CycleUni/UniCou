@@ -50,3 +50,9 @@ flutter analyze && flutter test
 原生正式版：`dart run tool/defines.dart --production && flutter build appbundle --dart-define-from-file=build/dart-defines.json`（iOS 用 `flutter build ipa`）。
 
 用瀏覽器直接跑開發版（`flutter run -d web-server --web-port 8080 --dart-define-from-file=build/dart-defines.json`，先跑 `dart run tool/defines.dart`）時請固定使用 8080：本機 API 的 `APP_ORIGINS` 只允許 `http://localhost:8080`，其他 port 會因 CORS 顯示「離線」。
+
+本機測 Google 登入（跨域錯誤的常見原因）：
+
+- Web 開發伺服器一定要固定在 `http://localhost:8080`（IDE 用「Flutter (Web 8080)」執行設定）。隨機 port 不在 `APP_ORIGINS` 裡，登入請求會被擋成 CORS／`common.errForbiddenOrigin`。
+- `api/.dev.vars` 設 `GOOGLE_CLIENT_ID`（Web 用戶端 ID），並在 Google Cloud Console 該用戶端的「已授權的 JavaScript 來源」加入 `http://localhost`、`http://localhost:8080`、`http://localhost:8787`。少了這一步，Google 按鈕會顯示「The given origin is not allowed」並出現跨域錯誤。
+- 改完 `.dev.vars` 要重新 `npm start`（整站建置會把 client ID 寫進 CSP 與前端設定）。

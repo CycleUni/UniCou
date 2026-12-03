@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -14,8 +15,8 @@ void main() {
       },
     }, me: meJson(role: 'student'));
     final c = await bootApp(tester, api, location: '/courses/join');
-    final button = find.widgetWithText(FilledButton, '加入');
-    expect(tester.widget<FilledButton>(button).onPressed, isNull);
+    final button = find.widgetWithText(UButton, '加入');
+    expect(tester.widget<UButton>(button).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('join-code')), 'abc123');
     await tester.pump();
     await tester.tap(button);
@@ -30,7 +31,7 @@ void main() {
     await bootApp(tester, api, location: '/courses/join');
     await tester.enterText(find.byKey(const ValueKey('join-code')), 'ZZZ999');
     await tester.pump();
-    await tester.tap(find.widgetWithText(FilledButton, '加入'));
+    await tester.tap(find.widgetWithText(UButton, '加入'));
     await tester.pumpAndSettle();
     expect(find.text('加課碼錯誤或已停用'), findsOneWidget);
   });

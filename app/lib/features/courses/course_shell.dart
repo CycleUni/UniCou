@@ -7,7 +7,9 @@ import '../../core/layout/adaptive_scaffold.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/user_menu.dart';
@@ -17,6 +19,7 @@ import 'course_archive.dart';
 import 'course_hub_page.dart' show hubBranchPaths;
 import 'course_models.dart';
 import 'courses_repository.dart';
+import 'join_code_card.dart';
 import 'meetings_editor.dart';
 
 /// A course tab: one StatefulShellRoute branch each (SDD §16.4).
@@ -34,17 +37,17 @@ class CourseTab {
 }
 
 final courseTabs = [
-  CourseTab('live', Icons.bolt_outlined, (l) => l.tabLive),
-  CourseTab('activities', Icons.quiz_outlined, (l) => l.tabActivities),
-  CourseTab('attendance', Icons.how_to_reg_outlined, (l) => l.tabAttendance),
-  CourseTab('assignments', Icons.assignment_outlined, (l) => l.tabAssignments),
-  CourseTab('announcements', Icons.campaign_outlined, (l) => l.tabAnnouncements),
-  CourseTab('roster', Icons.people_outline, (l) => l.tabRoster, staffOnly: true),
+  CourseTab('live', AppIcons.zap, (l) => l.tabLive),
+  CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities),
+  CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
+  CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
+  CourseTab('announcements', AppIcons.megaphone, (l) => l.tabAnnouncements),
+  CourseTab('roster', AppIcons.users, (l) => l.tabRoster, staffOnly: true),
   // Students see their own statistics here (S-GRD-01).
-  CourseTab('stats', Icons.bar_chart_outlined, (l) => l.tabStats),
-  CourseTab('settings', Icons.settings_outlined, (l) => l.tabSettings, staffOnly: true),
+  CourseTab('stats', AppIcons.chartColumn, (l) => l.tabStats),
+  CourseTab('settings', AppIcons.settings, (l) => l.tabSettings, staffOnly: true),
   // Appended last so the other branch indexes stay put; the label depends on the role (see the shell).
-  CourseTab('hub', Icons.menu_book_outlined, (l) => l.tabHubStudent, hubOnly: true),
+  CourseTab('hub', AppIcons.layoutDashboard, (l) => l.tabHubStudent, hubOnly: true),
 ];
 
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
@@ -64,8 +67,8 @@ class CourseShell extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final course = ref.watch(courseProvider(courseId));
     if (course.hasError && !course.hasValue) {
-      return Scaffold(
-        appBar: AppBar(leading: BackButton(onPressed: () => context.go(Routes.courses))),
+      return UPage(
+        leading: UBackButton(onPressed: () => context.go(Routes.courses)),
         body: ErrorView(error: course.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(courseProvider(courseId))),
       );
     }
@@ -76,6 +79,10 @@ class CourseShell extends ConsumerWidget {
       if (e?.courseId == courseId) invalidateCourseArchive(ref, courseId);
     });
     final archived = course.value?.isArchived ?? false;
+    // Empty course: the first student joining (roster.changed) takes the "invite students" banner away.
+    if (course.value?.studentCount == 0) {
+      ref.listen(liveProvider(courseId).select((s) => s.rosterRevision), (_, _) => ref.invalidate(courseProvider(courseId)));
+    }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
     final isStudent = role == CourseRole.student;
@@ -95,9 +102,10 @@ class CourseShell extends ConsumerWidget {
     if (selected < 0 && compact && hubBranchPaths.contains(courseTabs[current].path)) selected = visible.length - 1;
     final blocked = isStudent && courseTabs[current].staffOnly;
     return AdaptiveScaffold(
-      leading: BackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
+      leading: UBackButton(key: const ValueKey('back-to-courses'), onPressed: () => context.go(Routes.courses)),
       title: Text(course.value?.title ?? '', key: const ValueKey('course-title')),
       actions: [
+        if (role != null && role.isStaff && !archived) InviteStudentsButton(courseId: courseId),
         MeetingTimesButton(courseId: courseId),
         if (isStudent) MyGroupButton(courseId: courseId),
         if (isStudent && course.value != null) LeaveCourseMenu(course: course.value!),
@@ -109,7 +117,8 @@ class CourseShell extends ConsumerWidget {
       destinations: [
         for (final i in visible)
           AdaptiveDestination(
-            icon: courseTabs[i].icon,
+            // The hub holds a student's own record but the staff's tools: different icons for different pages.
+            icon: courseTabs[i].hubOnly && isStudent ? AppIcons.trendingUp : courseTabs[i].icon,
             label: courseTabs[i].hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : courseTabs[i].label(l10n),
             badge: courseTabs[i].path == 'announcements' ? unread : null,
             dot: courseTabs[i].path == 'attendance' && checkInDue,
@@ -119,8 +128,9 @@ class CourseShell extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (archived) ArchivedCourseBanner(course: course.value!),
+          if (!archived && course.value?.studentCount == 0) EmptyCourseBanner(course: course.value!),
           Expanded(
-            child: blocked ? EmptyView(icon: Icons.lock_outline, message: l10n.staffOnly) : shell,
+            child: blocked ? EmptyView(icon: AppIcons.lock, message: l10n.staffOnly) : shell,
           ),
         ],
       ),

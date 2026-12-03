@@ -4,112 +4,128 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/routing/routes.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
-import '../../shared/widgets/empty_view.dart';
-import '../auth/account_page.dart' show roleLabel;
+import '../courses/course_models.dart';
+import '../courses/courses_repository.dart';
 import 'tas_repository.dart';
 
-/// T-AUTH-02 (D-11): the course owner lists, invites (by email) and removes TAs.
+/// Teachers and TAs of a course (T-AUTH-02, SDD §22.14), with their level: primary teacher, teacher, TA.
+/// Any teacher adds teachers (existing teacher accounts) or TAs and removes TAs; only the primary teacher
+/// removes another teacher; a co-teacher may leave.
 class TasPage extends ConsumerWidget {
   const TasPage({super.key, required this.courseId});
   final String courseId;
 
   Future<void> _invite(BuildContext context, WidgetRef ref) async {
-    final result = await showDialog<AddTaResult>(
+    final message = await showUDialog<String>(
       context: context,
       builder: (_) => _InviteTaDialog(courseId: courseId),
     );
-    if (result == null || !context.mounted) return;
-    final l10n = AppLocalizations.of(context);
-    ScaffoldMessenger.of(context).showSnackBar(
-      SnackBar(
-        content: Text(
-          result.alreadyMember
-              ? l10n.taAlreadyMember
-              : result.createdAccount
-              ? l10n.taInvitedNewAccount
-              : l10n.taInvited,
-        ),
-      ),
-    );
-    ref.invalidate(tasProvider(courseId));
+    if (message == null || !context.mounted) return;
+    showToast(context, message);
+    ref
+      ..invalidate(staffProvider(courseId))
+      ..invalidate(tasProvider(courseId));
   }
 
-  Future<void> _remove(BuildContext context, WidgetRef ref, Ta ta) async {
+  Future<void> _remove(BuildContext context, WidgetRef ref, StaffMember m, {required bool self}) async {
     final l10n = AppLocalizations.of(context);
-    if (!await confirm(
-      context,
-      title: l10n.taRemove,
-      message: l10n.taRemoveConfirm(ta.displayName),
-      confirmLabel: l10n.taRemove,
-      destructive: true,
-    )) {
-      return;
-    }
+    final teacher = m.level != StaffLevel.ta;
+    final title = self ? l10n.teacherLeave : (teacher ? l10n.teacherRemove : l10n.taRemove);
+    final message = self
+        ? l10n.teacherLeaveConfirm
+        : teacher
+        ? l10n.teacherRemoveConfirm(m.displayName)
+        : l10n.taRemoveConfirm(m.displayName);
+    if (!await confirm(context, title: title, message: message, confirmLabel: title, destructive: true)) return;
     try {
-      await ref.read(tasRepositoryProvider).remove(courseId, ta.userId);
+      if (teacher) {
+        await ref.read(staffRepositoryProvider).removeTeacher(courseId, m.userId);
+      } else {
+        await ref.read(tasRepositoryProvider).remove(courseId, m.userId);
+      }
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(l10n.taRemoved)));
-      ref.invalidate(tasProvider(courseId));
+      if (self) {
+        ref.invalidate(coursesProvider);
+        context.go(Routes.courses);
+        return;
+      }
+      showToast(context, teacher ? l10n.teacherRemoved : l10n.taRemoved);
+      ref.invalidate(staffProvider(courseId));
     } on Object catch (e) {
       if (!context.mounted) return;
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      showToast(context, ErrorCodeMapper.describe(context, e));
     }
   }
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    final tas = ref.watch(tasProvider(courseId));
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(key: const ValueKey('tas-back'), onPressed: () => context.pop()),
-        title: Text(l10n.tasTitle),
-      ),
-      floatingActionButton: FloatingActionButton.extended(
-        key: const ValueKey('invite-ta'),
-        onPressed: () => _invite(context, ref),
-        icon: const Icon(Icons.person_add_alt),
-        label: Text(l10n.taInvite),
-      ),
+    final staff = ref.watch(staffProvider(courseId));
+    final course = ref.watch(courseProvider(courseId)).value;
+    final me = ref.watch(authStateProvider);
+    final myId = me is SignedIn ? me.userId : '';
+    final iAmTeacher = course?.role == CourseRole.owner;
+    final iAmPrimary = course?.isPrimary ?? false;
+    return UPage(
+      leading: UBackButton(key: const ValueKey('tas-back'), onPressed: () => context.pop()),
+      title: Text(l10n.staffTitle),
+      floatingAction: iAmTeacher
+          ? UFab(
+              key: const ValueKey('invite-ta'),
+              onPressed: () => _invite(context, ref),
+              icon: AppIcons.userPlus,
+              label: Text(l10n.staffAdd),
+            )
+          : null,
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),
-          child: AsyncView<List<Ta>>(
-            value: tas,
+          child: AsyncView<List<StaffMember>>(
+            value: staff,
             describeError: ErrorCodeMapper.describe,
-            onRetry: () => ref.invalidate(tasProvider(courseId)),
+            onRetry: () => ref.invalidate(staffProvider(courseId)),
             data: (list) => ListView(
               padding: const EdgeInsets.only(bottom: 88),
               children: [
-                Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.tasIntro)),
-                if (list.isEmpty)
-                  EmptyView(key: const ValueKey('tas-empty'), icon: Icons.supervisor_account_outlined, message: l10n.tasEmpty)
-                else
-                  for (final ta in list)
-                    ListTile(
-                      key: ValueKey('ta-${ta.userId}'),
-                      leading: const SizedBox(width: 40, child: Icon(Icons.badge_outlined)),
-                      title: Text(ta.displayName),
-                      subtitle: Text('${ta.email} · ${roleLabel(l10n, roleFromWire(ta.globalRole))}'),
-                      trailing: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          if (!ta.activated) PaperTag(l10n.memberNotActivated, variant: PaperTagVariant.muted),
-                          IconButton(
-                            key: ValueKey('remove-ta-${ta.userId}'),
-                            tooltip: l10n.taRemove,
-                            icon: const Icon(Icons.person_remove_outlined),
-                            onPressed: () => _remove(context, ref, ta),
+                Padding(padding: const EdgeInsets.fromLTRB(16, 16, 16, 8), child: Text(l10n.staffIntro)),
+                for (final m in list)
+                  URow(
+                    key: ValueKey('ta-${m.userId}'),
+                    leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
+                    title: Text(m.displayName),
+                    subtitle: Text(m.email),
+                    trailing: Row(
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        PaperTag(
+                          switch (m.level) {
+                            StaffLevel.primary => l10n.staffLevelPrimary,
+                            StaffLevel.teacher => l10n.staffLevelTeacher,
+                            StaffLevel.ta => l10n.staffLevelTa,
+                          },
+                          key: ValueKey('staff-level-${m.userId}'),
+                          variant: m.level == StaffLevel.primary ? PaperTagVariant.brick : PaperTagVariant.muted,
+                        ),
+                        // Who may remove whom: any teacher → TAs; the primary → teachers; a teacher → themselves.
+                        if (iAmTeacher && (m.level == StaffLevel.ta || (m.level == StaffLevel.teacher && (iAmPrimary || m.userId == myId))))
+                          UIconButton(
+                            key: ValueKey('remove-ta-${m.userId}'),
+                            tooltip: m.userId == myId ? l10n.teacherLeave : l10n.staffRemove,
+                            icon: m.userId == myId ? AppIcons.logOut : AppIcons.userMinus,
+                            onPressed: () => _remove(context, ref, m, self: m.userId == myId),
                           ),
-                        ],
-                      ),
+                      ],
                     ),
+                  ),
               ],
             ),
           ),
@@ -128,6 +144,8 @@ class _InviteTaDialog extends ConsumerStatefulWidget {
 }
 
 class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
+  /// Adding a teacher (existing teacher account) or a TA (any e-mail; unknown ones get a pending invitation).
+  bool _teacher = false;
   final _email = TextEditingController();
   final _name = TextEditingController();
   bool _busy = false;
@@ -146,8 +164,20 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
       _error = null;
     });
     try {
-      final r = await ref.read(tasRepositoryProvider).add(widget.courseId, email: _email.text.trim(), displayName: _name.text.trim());
-      if (mounted) Navigator.of(context).pop(r);
+      final l10n = AppLocalizations.of(context);
+      final String message;
+      if (_teacher) {
+        final already = await ref.read(staffRepositoryProvider).addTeacher(widget.courseId, _email.text.trim());
+        message = already ? l10n.teacherAlreadyMember : l10n.teacherAdded;
+      } else {
+        final r = await ref.read(tasRepositoryProvider).add(widget.courseId, email: _email.text.trim(), displayName: _name.text.trim());
+        message = r.alreadyMember
+            ? l10n.taAlreadyMember
+            : r.createdAccount
+            ? l10n.taInvitedNewAccount
+            : l10n.taInvited;
+      }
+      if (mounted) Navigator.of(context).pop(message);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -159,29 +189,46 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
-    return AlertDialog(
-      title: Text(l10n.taInvite),
+    return UDialog(
+      title: Text(l10n.staffAdd),
       content: SizedBox(
         width: 420,
         child: SingleChildScrollView(
           child: Column(
             mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              TextField(
+              USegmented<bool>(
+                key: const ValueKey('staff-kind'),
+                expand: true,
+                segments: [
+                  USegment(value: false, label: l10n.staffLevelTa, icon: AppIcons.idCard),
+                  USegment(value: true, label: l10n.staffLevelTeacher, icon: AppIcons.graduationCap),
+                ],
+                selected: _teacher,
+                onChanged: _busy ? null : (v) => setState(() => _teacher = v),
+              ),
+              const SizedBox(height: 8),
+              Text(_teacher ? l10n.staffTeacherHint : l10n.staffTaHint, style: Theme.of(context).textTheme.bodySmall),
+              UTextField(
                 key: const ValueKey('ta-email'),
                 controller: _email,
                 enabled: !_busy,
                 autofocus: true,
                 keyboardType: TextInputType.emailAddress,
-                decoration: InputDecoration(labelText: l10n.fieldEmail, errorText: err('email')),
+                label: l10n.fieldEmail,
+                error: err('email'),
               ),
-              TextField(
-                key: const ValueKey('ta-name'),
-                controller: _name,
-                enabled: !_busy,
-                onSubmitted: (_) => _save(),
-                decoration: InputDecoration(labelText: l10n.fieldDisplayName, helperText: l10n.optional, errorText: err('display_name')),
-              ),
+              if (!_teacher)
+                UTextField(
+                  key: const ValueKey('ta-name'),
+                  controller: _name,
+                  enabled: !_busy,
+                  onSubmitted: (_) => _save(),
+                  label: l10n.fieldDisplayName,
+                  helper: l10n.optional,
+                  error: err('display_name'),
+                ),
               const SizedBox(height: 12),
               ErrorBanner(error: _error),
             ],
@@ -189,8 +236,8 @@ class _InviteTaDialogState extends ConsumerState<_InviteTaDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        SubmitButton(key: const ValueKey('ta-save'), label: l10n.taInvite, busy: _busy, onPressed: _save),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        SubmitButton(key: const ValueKey('ta-save'), label: l10n.staffAdd, busy: _busy, onPressed: _save),
       ],
     );
   }

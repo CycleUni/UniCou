@@ -5,11 +5,14 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import '../../shared/widgets/fill_scrollable.dart';
 import 'home_header.dart';
+import 'home_live.dart';
 import 'home_models.dart';
 import 'home_repository.dart';
 import 'home_sections.dart';
@@ -18,8 +21,9 @@ import 'home_widgets.dart';
 export 'home_sections.dart' show homeLiveRoute;
 
 /// `/home` (SDD §22.10): a greeting, what is open now, today's classes, to-dos and the latest
-/// announcements across every course, from one `GET /me/home`. Fetched once, then only on pull to
-/// refresh (or when the visitor acts: an open item running out, mark all read, archiving a course).
+/// announcements across every course, from one `GET /me/home`. Re-read when the server nudges over the
+/// Home live channel (something opened or closed in one of the courses, see [homeLiveProvider]), on pull to
+/// refresh, or when the visitor acts (an open item running out, mark all read, archiving a course).
 /// Switching tabs, refocusing the window or resuming the app shows the data already loaded.
 class HomePage extends ConsumerStatefulWidget {
   const HomePage({super.key});
@@ -47,46 +51,28 @@ class _HomePageState extends ConsumerState<HomePage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    // Kept open while Home is shown: nudges from any course reload the summary.
+    ref.watch(homeLiveProvider);
     final home = ref.watch(homeProvider);
     final Widget body;
     if (home.hasValue) {
       body = _HomeContent(summary: home.requireValue, refreshFailed: home.hasError, onExpired: _onExpired);
     } else if (home.hasError) {
-      body = _Scrollable(
+      body = FillScrollable(
         child: ErrorView(error: home.error!, describe: ErrorCodeMapper.describe, onRetry: () => ref.invalidate(homeProvider)),
       );
     } else {
       body = const HomeSkeleton();
     }
     // No app bar: the greeting header at the top of the scroll view names the page (see HomeHeader).
-    return Title(
-      title: l10n.homeTitle,
-      color: Theme.of(context).colorScheme.primary,
-      child: Scaffold(
-        body: SafeArea(
-          bottom: false,
-          child: RefreshIndicator(onRefresh: _pull, child: body),
-        ),
+    return UPage(
+      documentTitle: l10n.homeTitle,
+      body: SafeArea(
+        bottom: false,
+        child: URefresh(onRefresh: _pull, child: body),
       ),
     );
   }
-}
-
-/// Lets pull-to-refresh work on a page that does not fill the screen.
-class _Scrollable extends StatelessWidget {
-  const _Scrollable({required this.child});
-  final Widget child;
-
-  @override
-  Widget build(BuildContext context) => LayoutBuilder(
-    builder: (context, c) => SingleChildScrollView(
-      physics: const AlwaysScrollableScrollPhysics(),
-      child: ConstrainedBox(
-        constraints: BoxConstraints(minHeight: c.maxHeight),
-        child: Center(child: child),
-      ),
-    ),
-  );
 }
 
 class _HomeContent extends StatelessWidget {
@@ -115,7 +101,7 @@ class _HomeContent extends StatelessWidget {
             ),
             child: Row(
               children: [
-                Icon(Icons.cloud_off_outlined, size: 20, color: context.appColors.brick),
+                Icon(AppIcons.cloudOff, size: 20, color: context.appColors.brick),
                 const SizedBox(width: 12),
                 Expanded(child: Text(l10n.homeRefreshFailed, style: theme.textTheme.bodyMedium)),
               ],

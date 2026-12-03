@@ -6,6 +6,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
 import 'package:unicou_app/core/layout/list_detail.dart';
 import 'package:unicou_app/core/layout/theme.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/pump.dart';
 
@@ -14,12 +16,12 @@ Widget scaffold() => AdaptiveScaffold(
   selectedIndex: 1,
   onDestinationSelected: (_) {},
   destinations: const [
-    AdaptiveDestination(icon: Icons.quiz_outlined, label: '題目'),
-    AdaptiveDestination(icon: Icons.how_to_reg_outlined, label: '點名'),
-    AdaptiveDestination(icon: Icons.people_outline, label: '名單'),
+    AdaptiveDestination(icon: AppIcons.fileQuestionMark, label: '題目'),
+    AdaptiveDestination(icon: AppIcons.userCheck, label: '點名'),
+    AdaptiveDestination(icon: AppIcons.users, label: '名單'),
   ],
   body: ListDetail(
-    list: ListView(children: [for (var i = 1; i <= 5; i++) ListTile(title: Text('點名單 $i'))]),
+    list: ListView(children: [for (var i = 1; i <= 5; i++) URow(title: Text('點名單 $i'))]),
     detail: null,
     placeholder: const Center(child: Text('選擇一張點名單')),
   ),
@@ -28,11 +30,11 @@ Widget scaffold() => AdaptiveScaffold(
 void main() {
   testWidgets('navigation follows the window size', (tester) async {
     await pumpApp(tester, scaffold(), size: const Size(390, 844));
-    expect(find.byType(NavigationBar), findsOneWidget);
+    expect(find.byType(UNavBar), findsOneWidget);
     await pumpApp(tester, scaffold(), size: const Size(800, 1024));
-    expect(find.byType(NavigationRail), findsOneWidget);
+    expect(find.byType(URail), findsOneWidget);
     await pumpApp(tester, scaffold(), size: const Size(1000, 800));
-    expect(tester.widget<NavigationRail>(find.byType(NavigationRail)).extended, isTrue);
+    expect(tester.widget<URail>(find.byType(URail)).extended, isTrue);
     expect(find.text('選擇一張點名單'), findsOneWidget); // list-detail from expanded
     await pumpApp(tester, scaffold(), size: const Size(1280, 800));
     expect(find.byType(DesktopSidebar), findsOneWidget);

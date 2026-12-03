@@ -1,7 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
+
 class EmptyView extends StatelessWidget {
-  const EmptyView({super.key, required this.message, this.icon = Icons.inbox_outlined, this.action});
+  const EmptyView({super.key, required this.message, this.icon = AppIcons.inbox, this.action});
 
   final String message;
   final IconData icon;

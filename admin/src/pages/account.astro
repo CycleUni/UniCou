@@ -8,13 +8,24 @@ import Layout from '../layouts/Layout.astro';
     <div class="filters" id="language" style="margin-top: 16px"></div>
     <div class="row" style="margin-top: 16px"><button id="logout" class="btn danger" type="button">登出</button></div>
   </div>
+  <div class="card" style="margin-top: 16px">
+    <h2>通行密鑰（Passkey）</h2>
+    <p id="enrol-notice" class="muted" hidden>使用管理後台前，請先註冊一把通行密鑰作為第二道驗證。</p>
+    <p class="muted">登入後台時，除了密碼或 Google，還要用通行密鑰（指紋、Face ID 或安全金鑰）確認一次；每次登入有效 12 小時。</p>
+    <ul id="passkeys" class="list"></ul>
+    <div class="row" style="margin-top: 12px">
+      <input id="passkey-name" type="text" maxlength="60" placeholder="名稱（例如：我的 MacBook）" />
+      <button id="passkey-add" class="btn" type="button">新增通行密鑰</button>
+    </div>
+  </div>
 </Layout>
 
 <script>
   import { api, loginUrl } from '../lib/api';
   import { t } from '../lib/i18n';
   import { bootstrap, languagePicker } from '../lib/shell';
-  import { $, clear, guarded, h, roleLabel } from '../lib/ui';
+  import { type Passkey, registerPasskey } from '../lib/passkeys';
+  import { $, clear, guarded, h, roleLabel, toast } from '../lib/ui';
 
   const me = await bootstrap();
   const info = $('#info');
@@ -26,6 +37,35 @@ import Layout from '../layouts/Layout.astro';
   row(t('學校'), me.school?.name ?? '—');
   row(t('登入方式'), [me.has_password ? t('密碼') : null, me.google_linked ? 'Google' : null].filter(Boolean).join(t('、')) || '—');
   $('#language').append(languagePicker(true));
+
+  // Passkeys (SDD §22.16).
+  if (new URLSearchParams(location.search).get('enrol') === '1') $('#enrol-notice').hidden = false;
+  const list = $('#passkeys');
+  async function renderPasskeys(): Promise<void> {
+    const { results } = await api<{ results: Passkey[] }>('GET', '/me/passkeys');
+    clear(list);
+    if (results.length === 0) list.append(h('li', { class: 'muted' }, t('尚未註冊通行密鑰')));
+    for (const p of results) {
+      const remove = h('button', { class: 'btn danger', type: 'button' }, t('移除'));
+      remove.addEventListener('click', () =>
+        guarded(remove, async () => {
+          if (!confirm(t('移除「{name}」？', { name: p.name }))) return;
+          await api('DELETE', `/me/passkeys/${encodeURIComponent(p.id)}`);
+          await renderPasskeys();
+        }),
+      );
+      list.append(h('li', { class: 'row' }, h('span', {}, p.name), remove));
+    }
+  }
+  await renderPasskeys();
+  $<HTMLButtonElement>('#passkey-add').addEventListener('click', (e) =>
+    guarded(e.currentTarget as HTMLButtonElement, async () => {
+      await registerPasskey($<HTMLInputElement>('#passkey-name').value.trim() || 'Passkey');
+      toast(t('已新增通行密鑰'));
+      $('#enrol-notice').hidden = true;
+      await renderPasskeys();
+    }),
+  );
 
   $<HTMLButtonElement>('#logout').addEventListener('click', (e) =>
     guarded(e.currentTarget as HTMLButtonElement, async () => {

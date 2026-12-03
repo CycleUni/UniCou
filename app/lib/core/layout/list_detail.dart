@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/paper/rule_divider.dart';
 import 'breakpoints.dart';
 
 /// List + detail (SDD §16.5). From `expanded` up both panes show side by side; below that the detail
@@ -22,7 +23,7 @@ class ListDetail extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         SizedBox(width: listWidth, child: list),
-        const VerticalDivider(width: 1),
+        const RuleDivider(vertical: true),
         Expanded(child: detail ?? placeholder ?? const SizedBox.shrink()),
       ],
     );

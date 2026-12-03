@@ -8,6 +8,7 @@ import '../../core/platform/location.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import 'attendance_labels.dart';
 import 'attendance_models.dart';
 import 'attendance_repository.dart';
@@ -16,7 +17,7 @@ import 'show_on_home_switch.dart';
 
 /// T-ATT-01～04: start a sheet. Quick and GPS open at once; GPS first reads the teacher's position as
 /// the circle centre (D-03). Manual creates a closed sheet to mark by hand.
-Future<AttendanceSheet?> showCreateAttendanceDialog(BuildContext context, {required String courseId}) => showDialog<AttendanceSheet>(
+Future<AttendanceSheet?> showCreateAttendanceDialog(BuildContext context, {required String courseId}) => showUDialog<AttendanceSheet>(
   context: context,
   builder: (_) => _CreateAttendanceDialog(courseId: courseId),
 );
@@ -37,7 +38,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
   bool _recordLate = true;
   bool _codeRequired = false;
-  bool _showOnHome = true;
+  late bool _showOnHome = initialShowOnHome(ref);
   bool _busy = false;
   Object? _error;
   LocationProblem? _locationProblem;
@@ -71,6 +72,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
             center: center,
             showOnHome: _showOnHome,
           );
+      rememberShowOnHome(ref, _showOnHome);
       if (mounted) Navigator.of(context).pop(sheet);
     } on LocationException catch (e) {
       if (mounted) setState(() => _locationProblem = e.problem);
@@ -86,7 +88,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
     final l10n = AppLocalizations.of(context);
     String? err(String f) => ErrorCodeMapper.fieldError(l10n, _error, f);
     final timed = _mode != 'manual';
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.attStart),
       content: SizedBox(
         width: 480,
@@ -95,12 +97,12 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              SegmentedButton<String>(
+              USegmented<String>(
                 segments: [
-                  for (final m in const ['quick', 'gps', 'manual']) ButtonSegment(value: m, label: Text(attModeLabel(l10n, m))),
+                  for (final m in const ['quick', 'gps', 'manual']) USegment(value: m, label: attModeLabel(l10n, m)),
                 ],
-                selected: {_mode},
-                onSelectionChanged: _busy ? null : (s) => setState(() => _mode = s.first),
+                selected: _mode,
+                onChanged: _busy ? null : (m) => setState(() => _mode = m),
               ),
               const SizedBox(height: 8),
               Text(switch (_mode) {
@@ -113,41 +115,41 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
                 Row(
                   children: [
                     Expanded(
-                      child: TextField(
+                      child: UTextField(
                         key: const ValueKey('on-time-min'),
                         controller: _onTime,
                         enabled: !_busy,
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: InputDecoration(
-                          labelText: l10n.attOnTimeMin,
-                          suffixText: l10n.minutesUnit,
-                          errorText: err('on_time_min'),
-                        ),
+                        label: l10n.attOnTimeMin,
+                        suffixText: l10n.minutesUnit,
+                        error: err('on_time_min'),
                       ),
                     ),
                     const SizedBox(width: 12),
                     Expanded(
-                      child: TextField(
+                      child: UTextField(
                         key: const ValueKey('late-min'),
                         controller: _late,
                         enabled: !_busy,
                         keyboardType: TextInputType.number,
                         inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                        decoration: InputDecoration(labelText: l10n.attLateMin, suffixText: l10n.minutesUnit, errorText: err('late_min')),
+                        label: l10n.attLateMin,
+                        suffixText: l10n.minutesUnit,
+                        error: err('late_min'),
                       ),
                     ),
                   ],
                 ),
-                SwitchListTile(
-                  contentPadding: EdgeInsets.zero,
+                USwitchRow(
+                  padding: EdgeInsets.zero,
                   value: _recordLate,
                   onChanged: _busy ? null : (v) => setState(() => _recordLate = v),
                   title: Text(l10n.attRecordLate),
                 ),
-                SwitchListTile(
+                USwitchRow(
                   key: const ValueKey('code-required'),
-                  contentPadding: EdgeInsets.zero,
+                  padding: EdgeInsets.zero,
                   value: _codeRequired,
                   onChanged: _busy ? null : (v) => setState(() => _codeRequired = v),
                   title: Text(l10n.attCodeRequired),
@@ -158,7 +160,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
               ],
               if (_mode == 'gps') ...[
                 Text(l10n.attRadius(_radius.round())),
-                Slider(
+                USlider(
                   key: const ValueKey('radius'),
                   value: _radius,
                   min: _cfg.gpsRadiusMin.toDouble(),
@@ -175,7 +177,7 @@ class _CreateAttendanceDialogState extends ConsumerState<_CreateAttendanceDialog
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         SubmitButton(
           key: const ValueKey('create-attendance'),
           label: _mode == 'manual' ? l10n.attCreateManual : l10n.attOpenNow,

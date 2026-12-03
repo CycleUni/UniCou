@@ -1,0 +1,106 @@
+import 'dart:async';
+
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/activity/activity_monitor.dart';
+import '../../core/auth/auth_state.dart';
+import '../../core/config/env.dart';
+import '../../core/network/api_base.dart';
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+import '../../core/realtime/live_controller.dart' show liveBackgroundGrace, liveConnectorProvider;
+import '../../core/realtime/live_socket.dart';
+import 'home_repository.dart';
+
+/// Coalesces a burst of nudges (several courses closing at the bell) into one `GET /me/home`.
+const homeNudgeDebounce = Duration(milliseconds: 600);
+
+/// Home's live channel (one socket per user, `GET /me/live/ws`): the server nudges `home.changed` when any of
+/// the user's courses opens or closes attendance or an activity, and Home re-reads `GET /me/home`. A
+/// reconnect also re-reads once, for what was missed meanwhile. Same dialing rules as the course channel:
+/// retries only while someone is using the app, native apps drop it after a while in the background.
+final homeLiveProvider = Provider.autoDispose<HomeLive>((ref) {
+  // A different user (sign-out, sign-in) gets a new socket.
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  final live = HomeLive(ref);
+  ref.onDispose(live.dispose);
+  return live;
+});
+
+class HomeLive {
+  HomeLive(this._ref) {
+    final activity = _activity = _ref.read(activityMonitorProvider);
+    _socket = LiveSocket(
+      uri: homeSocketUri(Env.apiBase, Uri.base),
+      connector: _ref.read(liveConnectorProvider),
+      fetchProtocols: _fetchProtocols,
+      canRetry: () => activity.active.value,
+    );
+    _sub = _socket.events.listen(_onEvent);
+    activity.active.addListener(_onActivity);
+    _lifecycle = AppLifecycleListener(onStateChange: _onLifecycle);
+    scheduleMicrotask(_socket.start);
+  }
+
+  final Ref _ref;
+  late final LiveSocket _socket;
+  late final ActivityMonitor _activity;
+  late final StreamSubscription<LiveEnvelope> _sub;
+  AppLifecycleListener? _lifecycle;
+  Timer? _debounce;
+  Timer? _background;
+  bool _connectedOnce = false;
+
+  LiveSocket get socket => _socket;
+
+  Future<List<String>> _fetchProtocols() => apiCall(() async {
+    final res = await _ref.read(apiClientProvider).dio.post<Map<String, dynamic>>('/me/live/ticket', data: const <String, Object?>{});
+    return (res.data!['protocols'] as List<dynamic>).cast<String>();
+  });
+
+  void _onEvent(LiveEnvelope e) {
+    switch (e.type) {
+      case 'snapshot':
+        // The first connect follows Home's own fetch; a reconnect may have missed nudges.
+        if (_connectedOnce) _refresh();
+        _connectedOnce = true;
+      case 'home.changed':
+        _refresh();
+    }
+  }
+
+  void _refresh() {
+    _debounce?.cancel();
+    _debounce = Timer(homeNudgeDebounce, () => _ref.invalidate(homeProvider));
+  }
+
+  void _onActivity() {
+    if (_activity.active.value) _socket.resume();
+  }
+
+  void _onLifecycle(AppLifecycleState s) {
+    switch (s) {
+      case AppLifecycleState.resumed:
+        _background?.cancel();
+        _background = null;
+      case AppLifecycleState.paused || AppLifecycleState.hidden:
+        if (kIsWeb) return;
+        _background ??= Timer(liveBackgroundGrace, () {
+          _background = null;
+          _socket.suspend();
+        });
+      default:
+    }
+  }
+
+  void dispose() {
+    _debounce?.cancel();
+    _background?.cancel();
+    _lifecycle?.dispose();
+    _activity.active.removeListener(_onActivity);
+    unawaited(_sub.cancel());
+    unawaited(_socket.dispose());
+  }
+}

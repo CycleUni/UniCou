@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/shared/forms/form_card.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -26,7 +27,7 @@ Future<void> openLive(WidgetTester tester, FakeApi api, List<Object> activities)
 /// Drags slider [i] to [score] (of [max]) by calling its callback, like a finger would.
 Future<void> slide(WidgetTester tester, int i, int score) async {
   await tester.ensureVisible(find.byKey(ValueKey('peer-slider-$i')));
-  tester.widget<Slider>(find.byKey(ValueKey('peer-slider-$i'))).onChanged!(score.toDouble());
+  tester.widget<USlider>(find.byKey(ValueKey('peer-slider-$i'))).onChanged!(score.toDouble());
   await tester.pumpAndSettle();
 }
 

@@ -14,6 +14,7 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { examSettingsOf, type ExamSettings } from '../../durable-objects/live/policies/exam';
+import { liveStub, unwrap } from '../live/liveClient';
 import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { examStudentView } from '../exams/exams';
@@ -213,14 +214,15 @@ export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
   return r.kind === 'exam' ? examSettingsOf(r.settings_json) : null;
 }
 
-/** Staff see everything; students never see correct answers before `revealed` (S-LIVE, T-LIVE-07). */
+/** Staff see everything; students never see correct answers before `revealed`, nor while it is still open (S-LIVE, T-LIVE-07). */
 export function toActivityJson(
   a: FullActivity,
   view: 'staff' | 'student',
-  extra: { myGroup?: MyGroup | null; peerGroup?: Awaited<ReturnType<typeof myPeerGroup>> } = {},
+  extra: { myGroup?: MyGroup | null; peerGroup?: Awaited<ReturnType<typeof myPeerGroup>>; answered?: boolean } = {},
 ) {
   const r = a.row;
-  const showCorrect = view === 'staff' || r.revealed === 1;
+  // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
+  const showCorrect = view === 'staff' || (r.revealed === 1 && (r.status !== 'open' || extra.answered === true));
   const exam = examSettingsOfRow(r);
   return {
     id: r.id,
@@ -573,6 +575,16 @@ export async function getActivityFor(env: Env, id: string, view: { staff: boolea
   if (!view.staff) {
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && view.studentHistory);
     if (!visible) throw new AppError('common.errNotFound');
+    // Revealed while open: whether this student (or their group) has answered decides if the key shows.
+    if (a.row.revealed === 1 && a.row.status === 'open' && view.userId !== undefined && a.row.kind !== 'exam' && a.row.kind !== 'peer') {
+      const mine = unwrap(
+        await liveStub(env, a.row.course_id).readActivity({ courseId: a.row.course_id, activityId: id, view: 'mine', userId: view.userId }),
+      );
+      const answered = !mine.gone && mine.view === 'mine' && mine.answers.length > 0;
+      if (a.row.answer_mode === 'group')
+        return toActivityJson(a, 'student', { answered, myGroup: await snapshotGroupOf(env, id, a.row.run_no, view.userId) });
+      return toActivityJson(a, 'student', { answered });
+    }
     // S-LIVE-08: a student of a group activity sees which group they answer for (D-14 snapshot).
     // T-EXAM-02 / S-EXAM-01: the student's own order; opening an open exam starts the paper.
     if (a.row.kind === 'exam' && view.userId !== undefined) return examStudentView(env, a, toActivityJson(a, 'student'), view.userId);

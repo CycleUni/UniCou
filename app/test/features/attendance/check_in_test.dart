@@ -2,6 +2,7 @@ import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -39,7 +40,7 @@ void main() {
     expect(bodyOf(req), {'device_id': 'device-1'});
     expect(find.byKey(const ValueKey('check-in-result')), findsOneWidget);
     expect(find.text('準時'), findsOneWidget);
-    expect(find.text('簽到時間 09:03:12（伺服器時間）'), findsOneWidget);
+    expect(find.text('簽到時間 09:03:12'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -85,7 +86,7 @@ void main() {
     final api = await studentApi({'POST /attendance/a1/check-in': (o) async => FakeResponse.error(400, 'attendance.errCodeInvalid')});
     await open(tester, api, liveSheet(code: true));
     final button = find.byKey(const ValueKey('check-in'));
-    expect(tester.widget<FilledButton>(find.descendant(of: button, matching: find.byType(FilledButton))).onPressed, isNull);
+    expect(tester.widget<UButton>(find.descendant(of: button, matching: find.byType(UButton))).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('attend-code')), '123456');
     await tester.pump();
     await tester.tap(button);
@@ -128,9 +129,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('offline')), findsOneWidget);
     expect(
-      tester
-          .widget<FilledButton>(find.descendant(of: find.byKey(const ValueKey('check-in')), matching: find.byType(FilledButton)))
-          .onPressed,
+      tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('check-in')), matching: find.byType(UButton))).onPressed,
       isNull,
     );
     await tester.pumpWidget(const SizedBox());

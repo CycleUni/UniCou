@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/l10n/locale_sync.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
 
@@ -24,8 +26,8 @@ void main() {
     await tester.pumpAndSettle();
     expect(bodyOf(api.calls('PATCH', '/me').single), {'locale': 'en'});
     expect(c.read(languageProvider), LanguagePref.en);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Language')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('language-en')), matching: find.byIcon(Icons.check)), findsOneWidget);
+    expect(find.descendant(of: find.byType(UTopBar), matching: find.text('Language')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('language-en')), matching: find.byIcon(AppIcons.check)), findsOneWidget);
     expect(api.languageStore.value, LanguagePref.en);
   });
 
@@ -41,7 +43,7 @@ void main() {
       ],
     );
     expect(c.read(languageProvider), LanguagePref.en);
-    expect(find.descendant(of: find.byType(AppBar), matching: find.text('Account')), findsOneWidget);
+    expect(find.descendant(of: find.byType(UTopBar), matching: find.text('Account')), findsOneWidget);
     expect(api.calls('PATCH', '/me'), isEmpty);
   });
 
@@ -83,7 +85,7 @@ void main() {
     expect(api.calls('PATCH', '/me'), isEmpty);
     await tester.enterText(find.byKey(const ValueKey('login-email')), 'u1@example.edu');
     await tester.enterText(find.byKey(const ValueKey('login-password')), 'password123');
-    await tester.tap(find.widgetWithText(FilledButton, 'Sign in'));
+    await tester.tap(find.widgetWithText(UButton, 'Sign in'));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/home');
     expect(c.read(languageProvider), LanguagePref.en);
@@ -96,6 +98,6 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('language-en')));
     await tester.pumpAndSettle();
     expect(c.read(languageProvider), LanguagePref.en);
-    expect(find.byType(SnackBar), findsNothing);
+    expect(find.byType(UToast), findsNothing);
   });
 }

@@ -1,6 +1,7 @@
 /**
  * Roster (T-ROS-01～04, D-13): list with cursors, single add, CSV import preview/commit, removal.
- * Unknown e-mails become unactivated accounts (password NULL) and receive an activation link by mail.
+ * Unknown e-mails become pending invitations: unactivated accounts (password NULL), nothing is mailed; the student
+ * claims one by signing in with Google / Apple under that address before it expires (accounts/invitations.ts).
  * Commit runs under JobLock `roster-import:<cid>` and as ONE db.batch, so a conflicting concurrent
  * write rolls the whole import back instead of leaving it half-applied.
  */
@@ -23,7 +24,7 @@ import { activeGroupCount, importGroupQueries, importGroups } from './groups';
 import { type ImportSource, parseImportSource } from './importParse';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { notifyRosterChanged } from '../live/liveClient';
-import { enqueueEmail, enqueueEmails } from '../notify/enqueue';
+import { inviteExpiry, renewInvites } from '../accounts/invitations';
 import { activeStudentCount, bumpStatsRev, isUniqueViolation, membershipOf, upsertStudent } from './members';
 
 // ── list (T-ROS-03) ─────────────────────────────────────
@@ -97,7 +98,16 @@ function createPendingUser(db: Database, id: string, email: string, displayName:
   const t = now();
   return db
     .insert(users)
-    .values({ id, email, displayName, defaultStudentNo: studentNo, role: 'student', createdAt: t, updatedAt: t })
+    .values({
+      id,
+      email,
+      displayName,
+      defaultStudentNo: studentNo,
+      role: 'student',
+      inviteExpiresAt: inviteExpiry(t),
+      createdAt: t,
+      updatedAt: t,
+    })
     .onConflictDoNothing();
 }
 
@@ -155,7 +165,8 @@ export async function addMember(
       throw new AppError('common.errValidation', { extra: { fields: { student_no: 'roster.validation.studentNoTaken' } } });
     throw e;
   }
-  if (user.activated_at === null) await enqueueEmail(env, 'activate', user.id);
+  // A still-pending invitation runs INVITE_TTL from this (re-)invite; nothing is mailed.
+  if (user.activated_at === null) await renewInvites(env, [user.id]);
   await invalidateCourse(env, cid, [user.id]);
   return { user_id: user.id, created_account: created, already_member: false };
 }
@@ -346,13 +357,14 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
       // INSERT … SELECT FROM json_each: up to ROSTER_MAX rows, beyond D1's 100-parameter cap as multi-row VALUES.
       // insert().select(sql) lists every column in table order, so the SELECT supplies each one; columns the
       // original left to their DEFAULT get the same default (admin_scope 'platform', is_active 1, is_banned 0,
-      // token_version 0, locale 'zh-TW'; the rest NULL, google_id included).
+      // token_version 0, locale 'zh-TW', attendance_show_on_home 1, timetable_visibility 'friends', friend_requests_open 1;
+      // the rest NULL, username, google_id included; invite_expires_at = INVITE_TTL from now: a pending invitation).
       db
         .insert(users)
         .select(
           sql`SELECT ${jsonCol('j', 'id')}, ${jsonCol('j', 'email')}, NULL, NULL, ${jsonCol('j', 'name')},
-                     ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, NULL,
-                     ${t}, ${t}, NULL
+                     ${jsonCol('j', 'student_no')}, 'student', 'platform', 1, 0, 0, NULL, NULL, 'zh-TW', NULL, NULL, NULL, NULL, 1,
+                     ${inviteExpiry(t)}, NULL, 'friends', 1, ${t}, ${t}, NULL
                 FROM ${jsonRows(payload)} WHERE ${committed}`,
         )
         .onConflictDoNothing(),
@@ -410,12 +422,14 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     };
   });
   if (!res.ran) throw new AppError('roster.errImportInProgress');
-  await enqueueEmails(env, 'activate', res.result.pendingActivation);
+  // Pending invitations (new or re-invited) run INVITE_TTL from now; nothing is mailed.
+  await renewInvites(env, res.result.pendingActivation);
   await invalidateCourse(env, cid, res.result.userIds);
   return {
     created_accounts: res.result.created_accounts,
     added: res.result.added,
-    activation_emails: res.result.pendingActivation.length,
+    /** Accounts in this import still waiting to be claimed by a Google / Apple sign-in (no e-mail is sent). */
+    pending_invitations: res.result.pendingActivation.length,
     grouped: res.result.grouped,
   };
 }

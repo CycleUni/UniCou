@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 
 /// Yes/no dialog; resolves to true only on the confirm button.
 Future<bool> confirm(
@@ -11,18 +12,18 @@ Future<bool> confirm(
   bool destructive = false,
 }) async {
   final l10n = AppLocalizations.of(context);
-  final ok = await showDialog<bool>(
+  final ok = await showUDialog<bool>(
     context: context,
-    builder: (context) => AlertDialog(
+    builder: (context) => UDialog(
       title: Text(title),
       content: Text(message),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(false), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
+        UButton(
           key: const ValueKey('confirm-ok'),
-          style: destructive ? FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error) : null,
+          variant: destructive ? UButtonVariant.danger : UButtonVariant.primary,
           onPressed: () => Navigator.of(context).pop(true),
-          child: Text(confirmLabel ?? l10n.confirm),
+          label: Text(confirmLabel ?? l10n.confirm),
         ),
       ],
     ),

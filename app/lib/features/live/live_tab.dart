@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../shared/ui/ui.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
 import 'draws.dart';
@@ -16,13 +17,10 @@ class LiveTab extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final role = ref.watch(courseProvider(courseId)).value?.role;
-    return Material(
-      child: role == null
-          ? const Center(child: CircularProgressIndicator())
-          : DrawListener(
-              courseId: courseId,
-              child: role.isStaff ? LiveConsole(courseId: courseId, activityId: activityId) : StudentLivePage(courseId: courseId),
-            ),
+    if (role == null) return const Center(child: USpinner());
+    return DrawListener(
+      courseId: courseId,
+      child: role.isStaff ? LiveConsole(courseId: courseId, activityId: activityId) : StudentLivePage(courseId: courseId),
     );
   }
 }

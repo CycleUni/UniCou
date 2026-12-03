@@ -25,7 +25,11 @@ import { courseExportRoutes, exportRoutes } from './routes/exports';
 import { statsRoutes } from './routes/stats';
 import { fileRoutes, uploadRoutes } from './routes/uploads';
 import { attendanceRoutes, attendanceScheduleRoutes, courseAttendanceRoutes } from './routes/attendance';
-import { liveRoutes } from './routes/live';
+import { liveRoutes, userLiveRoutes } from './routes/live';
+import { friendRoutes } from './routes/friends';
+import { userRoutes } from './routes/users';
+import { identityRoutes } from './routes/identities';
+import { passkeyRoutes } from './routes/passkeys';
 import { authRoutes } from './routes/auth';
 import { courseRoutes, folderRoutes } from './routes/courses';
 import { publicRoutes } from './routes/public';
@@ -40,7 +44,7 @@ export const API_PREFIX = '/api/v1';
 export function createApp(): Hono<AppEnv> {
   const app = new Hono<AppEnv>();
 
-  // Lets request-scoped helpers (enqueueEmail's link origin) read the current request without threading it through.
+  // Lets request-scoped helpers read the current request without threading it through.
   app.use('*', contextStorage());
   app.use('*', observe());
   app.use('*', secureHeaders());
@@ -54,6 +58,11 @@ export function createApp(): Hono<AppEnv> {
   api.route('/auth', authRoutes);
   api.route('/me', meRoutes);
   api.route('/me/push-tokens', pushTokenRoutes);
+  api.route('/me/live', userLiveRoutes);
+  api.route('/me/friends', friendRoutes);
+  api.route('/users', userRoutes);
+  api.route('/me', identityRoutes);
+  api.route('/me', passkeyRoutes);
   api.route('/courses', courseRoutes);
   api.route('/public', publicRoutes);
   api.route('/courses', memberRoutes);

@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -256,7 +257,7 @@ void main() {
     expect(find.byKey(const ValueKey('summary-empty')), findsOneWidget);
 
     // The pushed page's own back button (not the shell's back-to-courses).
-    await tester.tap(find.byWidgetPredicate((w) => w is BackButton && w.key == null));
+    await tester.tap(find.byWidgetPredicate((w) => w is UBackButton && w.key == null));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('stats-exports')));
     await tester.pumpAndSettle();

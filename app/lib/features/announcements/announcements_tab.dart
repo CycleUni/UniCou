@@ -5,8 +5,10 @@ import 'package:material_ui/material_ui.dart' hide Page;
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
 import '../courses/course_models.dart';
@@ -61,6 +63,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
   void _markedRead(String id) => _paged.replaceWhere((x) => x.id == id, _paged.items.firstWhere((x) => x.id == id).asRead());
 
   Future<void> _markAllRead() async {
+    final toast = UToaster.of(context);
     setState(() => _markingAll = true);
     try {
       await ref.read(announcementsRepositoryProvider).markAllRead(widget.courseId);
@@ -69,7 +72,7 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
         if (!a.isRead) _paged.replaceWhere((x) => x.id == a.id, a.asRead());
       }
     } on Object catch (e) {
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      if (mounted) toast.show(ErrorCodeMapper.describe(context, e));
     } finally {
       if (mounted) setState(() => _markingAll = false);
     }
@@ -95,23 +98,23 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
             crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               if (staff && !archived)
-                FilledButton.icon(key: const ValueKey('ann-new'), onPressed: _new, icon: const Icon(Icons.add), label: Text(l10n.annNew)),
+                UButton(key: const ValueKey('ann-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.annNew)),
               if (unread > 0)
-                TextButton.icon(
+                UButton.quiet(
                   key: const ValueKey('ann-read-all'),
                   onPressed: _markingAll ? null : _markAllRead,
-                  icon: const Icon(Icons.done_all),
+                  icon: AppIcons.checkCheck,
                   label: Text(l10n.annMarkAllRead(unread)),
                 ),
             ],
           ),
         ),
         Expanded(
-          child: RefreshIndicator(
+          child: URefresh(
             onRefresh: _paged.reload,
             child: PagedListView<Announcement>(
               controller: _paged,
-              empty: EmptyView(key: const ValueKey('ann-empty'), icon: Icons.campaign_outlined, message: l10n.annEmpty),
+              empty: EmptyView(key: const ValueKey('ann-empty'), icon: AppIcons.megaphone, message: l10n.annEmpty),
               itemBuilder: (context, a) =>
                   _AnnouncementTile(announcement: a, selected: twoPanes && a.id == _selectedId, onTap: () => _open(a)),
             ),
@@ -139,13 +142,15 @@ class _AnnouncementsTabState extends ConsumerState<AnnouncementsTab> {
       }
     }
 
-    return Material(
+    // Tab pages sit in the shell's nested navigator: give the rows a paper ground of their own.
+    return ColoredBox(
+      color: context.appColors.paper,
       child: ListenableBuilder(
         listenable: _paged,
         builder: (context, _) => ListDetail(
           list: list,
           detail: detail,
-          placeholder: EmptyView(icon: Icons.campaign_outlined, message: l10n.annPickOne),
+          placeholder: EmptyView(icon: AppIcons.megaphone, message: l10n.annPickOne),
         ),
       ),
     );
@@ -161,15 +166,15 @@ class _AnnouncementTile extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
+    final c = context.appColors;
     final a = announcement;
     final unread = !a.isRead;
-    return ListTile(
+    return URow(
       key: ValueKey('ann-${a.id}'),
       selected: selected,
       leading: unread
-          ? Badge(key: ValueKey('ann-unread-${a.id}'), smallSize: 10, child: const Icon(Icons.campaign))
-          : const Icon(Icons.campaign_outlined),
+          ? UBadge(key: ValueKey('ann-unread-${a.id}'), dot: true, child: const Icon(AppIcons.megaphone))
+          : const Icon(AppIcons.megaphone),
       title: Text(
         a.title,
         maxLines: 2,
@@ -183,7 +188,7 @@ class _AnnouncementTile extends StatelessWidget {
           if (a.attachments.isNotEmpty) l10n.annAttachmentCount(a.attachments.length),
           if (unread) l10n.annUnread,
         ].join(' · '),
-        style: unread ? TextStyle(color: theme.colorScheme.primary) : null,
+        style: unread ? TextStyle(color: c.accent) : null,
       ),
       onTap: onTap,
     );

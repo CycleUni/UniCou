@@ -7,8 +7,7 @@
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
-import type { Actor } from '../durable-objects/live/protocol';
-import { SUBPROTOCOL } from '../durable-objects/live/protocol';
+import { headerJson, SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
 import { AppError } from '../lib/errors';
 import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
@@ -21,6 +20,7 @@ import { loadAuthUser } from '../services/accounts/users';
 import { loadCourseAccess } from '../services/courses/membership';
 import { liveStub, unwrap } from '../services/live/liveClient';
 import { findUserById } from '../services/accounts/users';
+import { userLiveName } from '../durable-objects/live/UserLive';
 
 interface TicketExtra {
   cid: string;
@@ -82,10 +82,47 @@ export const liveRoutes = new Hono<AppEnv>()
     const profile = await findUserById(c.env, user.id);
     const actor: Actor = { userId: user.id, courseRole: access.role, displayName: profile?.display_name ?? '' };
     const internal = new Request('https://course-live.internal/ws', {
-      headers: { Upgrade: 'websocket', 'X-UniCou-Actor': JSON.stringify(actor), 'X-UniCou-Course': cid },
+      headers: { Upgrade: 'websocket', 'X-UniCou-Actor': headerJson(actor), 'X-UniCou-Course': cid },
     });
     const upgraded = await liveStub(c.env, cid).fetch(internal);
     // Re-wrap: the DO's 101 response has immutable headers, but the global middleware (request id,
     // secure headers, CORS) must still decorate it.
+    return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });
+  });
+
+interface HomeTicketExtra {
+  scope: 'home';
+}
+
+/**
+ * /api/v1/me/live* — the Home page's channel (one UserLive per user, SDD §22.10). Same ticket scheme as the
+ * course channel; a home ticket carries `scope: home` and no course, so it never opens a course socket and
+ * a course ticket never opens this one.
+ */
+export const userLiveRoutes = new Hono<AppEnv>()
+  .post('/ticket', requireAuth(), platformRateLimit('live-ticket', '30/min'), noBody(), async (c) => {
+    const ttl = POLICY.WS_TICKET_TTL / 1000;
+    const ticket = await signJwt(c.env.SECRET_KEY, 'ws', getAuth(c).userId, { scope: 'home' } satisfies HomeTicketExtra, {
+      ttlSeconds: ttl,
+    });
+    return c.json({ ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] });
+  })
+  .get('/ws', async (c) => {
+    if (c.req.header('Upgrade')?.toLowerCase() !== 'websocket')
+      throw new AppError('common.errValidation', { extra: { fields: { Upgrade: 'live.validation.upgradeRequired' } } });
+    const { hasV1, ticket } = parseSubprotocols(c.req.header('Sec-WebSocket-Protocol'));
+    if (!hasV1 || ticket === null) throw new AppError('live.errTicketInvalid');
+    let claims;
+    try {
+      claims = await verifyJwt<Partial<HomeTicketExtra & TicketExtra>>(c.env.SECRET_KEY, 'ws', ticket);
+    } catch (e) {
+      if (e instanceof JwtError) throw new AppError('live.errTicketInvalid');
+      throw e;
+    }
+    if (claims.scope !== 'home' || claims.cid !== undefined) throw new AppError('live.errTicketInvalid');
+    const user = await loadAuthUser(c.env, claims.sub);
+    if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
+    const internal = new Request('https://user-live.internal/ws', { headers: { Upgrade: 'websocket', 'X-UniCou-User': user.id } });
+    const upgraded = await c.env.UNICOU_USER_LIVE.get(c.env.UNICOU_USER_LIVE.idFromName(userLiveName(user.id))).fetch(internal);
     return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });
   });

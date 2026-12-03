@@ -165,7 +165,7 @@ export async function publicView(env: Env, activityId: string, guest: Guest) {
   let stats: unknown = null;
   if ((activity as { revealed?: boolean }).revealed === true) {
     try {
-      stats = await activityStats(env, activityId, { staff: false });
+      stats = await activityStats(env, activityId, { staff: false, userId: guest.id });
     } catch (e) {
       if (!(e instanceof AppError)) throw e;
     }

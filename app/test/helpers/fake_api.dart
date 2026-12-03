@@ -21,6 +21,7 @@ import 'package:unicou_app/core/platform/location.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/attendance/attendance_repository.dart' show GeoPoint;
+import 'package:unicou_app/features/auth/reauth_dialog.dart';
 import 'package:unicou_app/shared/google/google_sign_in_button.dart';
 import 'package:unicou_app/shared/turnstile/turnstile.dart';
 
@@ -68,6 +69,7 @@ class FakeApi {
       store: this.store,
       adapter: adapter,
       onSessionEnded: () => onSessionEnded?.call(),
+      onReauthRequired: () => onReauthRequired?.call() ?? Future.value(false),
     );
   }
 
@@ -76,6 +78,7 @@ class FakeApi {
   late final FakeAdapter adapter;
   late final ApiClient client;
   void Function()? onSessionEnded;
+  Future<bool> Function()? onReauthRequired;
 
   List<RequestOptions> get requests => adapter.requests;
   List<RequestOptions> calls(String method, String path) => [
@@ -88,17 +91,19 @@ class FakeApi {
     tokenStoreProvider.overrideWithValue(store),
     apiClientProvider.overrideWith((ref) {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
+      onReauthRequired = () => ref.read(reauthPromptProvider)();
       return client;
     }),
     appConfigProvider.overrideWithValue(config),
     turnstileBuilderProvider.overrideWithValue(turnstile ?? (siteKey, onToken) => FakeTurnstile(onToken: onToken)),
     googleButtonBuilderProvider.overrideWithValue(
-      (clientId, {required signUp, required onCredential, required onError}) => TextButton(
+      (clientId, {required onCredential, required onError}) => TextButton(
         key: const ValueKey('fake-google'),
         onPressed: () => onCredential('google-id-token'),
-        child: Text(signUp ? 'google-sign-up' : 'google-sign-in'),
+        child: const Text('google-sign-in'),
       ),
     ),
+    googleCredentialProvider.overrideWithValue((clientId) async => 'google-id-token'),
     // Tests run with an en_US device locale; pin the UI to zh_TW unless a test switches it.
     initialLanguageProvider.overrideWithValue(language),
     languageStoreProvider.overrideWithValue(languageStore),

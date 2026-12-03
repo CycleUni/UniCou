@@ -4,7 +4,10 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -37,7 +40,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
         final text = e is AppError && e.fields.isNotEmpty
             ? ErrorCodeMapper.field(l10n, e.fields.values.first)
             : ErrorCodeMapper.describe(context, e);
-        ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
+        showToast(context, text, key: const ValueKey('groups-toast'));
       }
     } finally {
       ref.invalidate(groupsProvider(widget.courseId));
@@ -45,7 +48,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
     }
   }
 
-  Future<String?> _askName(String title, {String initial = '', bool allowBlank = false}) => showDialog<String>(
+  Future<String?> _askName(String title, {String initial = '', bool allowBlank = false}) => showUDialog<String>(
     context: context,
     builder: (_) => _GroupNameDialog(title: title, initial: initial, allowBlank: allowBlank),
   );
@@ -79,7 +82,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
   }
 
   Future<void> _editMembers(GroupsView view, CourseGroup g) async {
-    final ids = await showDialog<List<String>>(
+    final ids = await showUDialog<List<String>>(
       context: context,
       builder: (_) => _MembersDialog(view: view, group: g),
     );
@@ -89,7 +92,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
 
   Future<void> _auto(GroupsView view) async {
     final students = view.allStudents.length;
-    final count = await showDialog<int>(
+    final count = await showUDialog<int>(
       context: context,
       builder: (_) => _AutoGroupDialog(students: students),
     );
@@ -116,31 +119,29 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
     final l10n = AppLocalizations.of(context);
     final groups = ref.watch(groupsProvider(widget.courseId));
     final view = groups.value;
-    return Scaffold(
-      appBar: AppBar(
-        title: Text(l10n.groupsTitle),
-        actions: [
-          if (view != null) ...[
-            TextButton.icon(
-              key: const ValueKey('auto-group'),
-              onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
-              icon: const Icon(Icons.shuffle),
-              label: Text(l10n.groupAuto),
+    return UPage(
+      title: Text(l10n.groupsTitle),
+      actions: [
+        if (view != null) ...[
+          UButton.quiet(
+            key: const ValueKey('auto-group'),
+            onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
+            icon: AppIcons.shuffle,
+            label: Text(l10n.groupAuto),
+          ),
+          if (view.groups.isNotEmpty)
+            UIconButton(
+              key: const ValueKey('disband-groups'),
+              tooltip: l10n.groupDisband,
+              onPressed: _busy ? null : _disband,
+              icon: AppIcons.userRoundX,
             ),
-            if (view.groups.isNotEmpty)
-              IconButton(
-                key: const ValueKey('disband-groups'),
-                tooltip: l10n.groupDisband,
-                onPressed: _busy ? null : _disband,
-                icon: const Icon(Icons.group_off_outlined),
-              ),
-          ],
         ],
-      ),
-      floatingActionButton: FloatingActionButton.extended(
+      ],
+      floatingAction: UFab(
         key: const ValueKey('add-group'),
         onPressed: _busy ? null : _add,
-        icon: const Icon(Icons.group_add_outlined),
+        icon: AppIcons.userPlus,
         label: Text(l10n.groupAdd),
       ),
       body: AsyncView<GroupsView>(
@@ -154,12 +155,12 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
             child: ListView(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
               children: [
-                if (_busy) const LinearProgressIndicator(),
-                if (v.groups.isEmpty)
-                  EmptyView(key: const ValueKey('groups-empty'), icon: Icons.groups_outlined, message: l10n.groupsEmpty),
+                if (_busy) const UProgressBar(),
+                if (v.groups.isEmpty) EmptyView(key: const ValueKey('groups-empty'), icon: AppIcons.users, message: l10n.groupsEmpty),
                 for (final g in v.groups)
-                  Card(
+                  UCard(
                     key: ValueKey('group-${g.id}'),
+                    margin: const EdgeInsets.all(4),
                     child: Padding(
                       padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
                       child: Column(
@@ -173,43 +174,38 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
                                   style: Theme.of(context).textTheme.titleMedium,
                                 ),
                               ),
-                              IconButton(
+                              UIconButton(
                                 key: ValueKey('group-members-${g.id}'),
                                 tooltip: l10n.groupEditMembers,
                                 onPressed: _busy ? null : () => _editMembers(v, g),
-                                icon: const Icon(Icons.manage_accounts_outlined),
+                                icon: AppIcons.userCog,
                               ),
-                              IconButton(
+                              UIconButton(
                                 key: ValueKey('group-rename-${g.id}'),
                                 tooltip: l10n.rename,
                                 onPressed: _busy ? null : () => _rename(g),
-                                icon: const Icon(Icons.edit_outlined),
+                                icon: AppIcons.pencil,
                               ),
-                              IconButton(
+                              UIconButton(
                                 key: ValueKey('group-delete-${g.id}'),
                                 tooltip: l10n.groupDelete,
                                 onPressed: _busy ? null : () => _delete(g),
-                                icon: const Icon(Icons.delete_outline),
+                                icon: AppIcons.trash2,
                               ),
                             ],
                           ),
                           if (g.members.isEmpty)
                             Text(l10n.groupNoMembers, style: Theme.of(context).textTheme.bodySmall)
                           else
-                            Wrap(
-                              spacing: 6,
-                              runSpacing: 6,
-                              children: [
-                                for (final m in g.members) Chip(visualDensity: VisualDensity.compact, label: Text(_memberLabel(m))),
-                              ],
-                            ),
+                            Wrap(spacing: 6, runSpacing: 6, children: [for (final m in g.members) PaperTag(_memberLabel(m))]),
                         ],
                       ),
                     ),
                   ),
                 if ((v.ungrouped ?? const []).isNotEmpty)
-                  Card(
+                  UCard(
                     key: const ValueKey('ungrouped'),
+                    margin: const EdgeInsets.all(4),
                     child: Padding(
                       padding: const EdgeInsets.all(16),
                       child: Column(
@@ -220,13 +216,7 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
                             style: Theme.of(context).textTheme.titleMedium,
                           ),
                           const SizedBox(height: 8),
-                          Wrap(
-                            spacing: 6,
-                            runSpacing: 6,
-                            children: [
-                              for (final m in v.ungrouped!) Chip(visualDensity: VisualDensity.compact, label: Text(_memberLabel(m))),
-                            ],
-                          ),
+                          Wrap(spacing: 6, runSpacing: 6, children: [for (final m in v.ungrouped!) PaperTag(_memberLabel(m))]),
                         ],
                       ),
                     ),
@@ -264,25 +254,26 @@ class _GroupNameDialogState extends State<_GroupNameDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AlertDialog(
+    return UDialog(
       title: Text(widget.title),
-      content: TextField(
+      content: UTextField(
         key: const ValueKey('group-name'),
         controller: _controller,
         autofocus: true,
         maxLength: 30,
-        decoration: InputDecoration(labelText: l10n.groupName, helperText: widget.allowBlank ? l10n.groupNameHint : null),
+        label: l10n.groupName,
+        helper: widget.allowBlank ? l10n.groupNameHint : null,
         onChanged: (_) => setState(() {}),
         onSubmitted: (v) {
           if (_ok) Navigator.of(context).pop(v.trim());
         },
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        UButton(
           key: const ValueKey('group-name-save'),
           onPressed: _ok ? () => Navigator.of(context).pop(_controller.text.trim()) : null,
-          child: Text(l10n.save),
+          label: Text(l10n.save),
         ),
       ],
     );
@@ -306,7 +297,7 @@ class _MembersDialogState extends State<_MembersDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final students = widget.view.allStudents;
-    return AlertDialog(
+    return UDialog(
       title: Text('${l10n.groupEditMembers}：${widget.group.name}'),
       content: SizedBox(
         width: 460,
@@ -316,9 +307,8 @@ class _MembersDialogState extends State<_MembersDialog> {
           itemBuilder: (context, i) {
             final m = students[i];
             final other = widget.view.groupOf(m.userId);
-            return CheckboxListTile(
+            return UCheckRow(
               key: ValueKey('pick-member-${m.userId}'),
-              dense: true,
               value: _picked.contains(m.userId),
               title: Text(_memberLabel(m)),
               subtitle: Text(
@@ -333,15 +323,15 @@ class _MembersDialogState extends State<_MembersDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        UButton(
           key: const ValueKey('members-save'),
           // Seat order, so the request is stable whatever order the boxes were ticked in.
           onPressed: () => Navigator.of(context).pop([
             for (final m in students)
               if (_picked.contains(m.userId)) m.userId,
           ]),
-          child: Text(l10n.save),
+          label: Text(l10n.save),
         ),
       ],
     );
@@ -379,7 +369,7 @@ class _AutoGroupDialogState extends State<_AutoGroupDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final typed = _count.text.trim().isNotEmpty;
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.groupAuto),
       content: SizedBox(
         width: 380,
@@ -389,27 +379,25 @@ class _AutoGroupDialogState extends State<_AutoGroupDialog> {
           children: [
             Text(l10n.groupAutoHint(widget.students)),
             const SizedBox(height: 12),
-            TextField(
+            UTextField(
               key: const ValueKey('auto-count'),
               controller: _count,
               autofocus: true,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: InputDecoration(
-                labelText: l10n.groupAutoCount,
-                errorText: typed && _value == null ? l10n.groupAutoCountInvalid(_max) : null,
-              ),
+              label: l10n.groupAutoCount,
+              error: typed && _value == null ? l10n.groupAutoCountInvalid(_max) : null,
               onChanged: (_) => setState(() {}),
             ),
           ],
         ),
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
-        FilledButton(
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        UButton(
           key: const ValueKey('auto-group-go'),
           onPressed: _value == null ? null : () => Navigator.of(context).pop(_value),
-          child: Text(l10n.groupAutoAction),
+          label: Text(l10n.groupAutoAction),
         ),
       ],
     );
@@ -425,11 +413,11 @@ class MyGroupButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return IconButton(
+    return UIconButton(
       key: const ValueKey('my-group'),
       tooltip: l10n.myGroup,
-      icon: const Icon(Icons.groups_outlined),
-      onPressed: () => showDialog<void>(
+      icon: AppIcons.users,
+      onPressed: () => showUDialog<void>(
         context: context,
         builder: (_) => _MyGroupDialog(courseId: courseId),
       ),
@@ -446,7 +434,7 @@ class _MyGroupDialog extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final groups = ref.watch(groupsProvider(courseId));
     final mine = groups.value?.groups.firstOrNull;
-    return AlertDialog(
+    return UDialog(
       title: Text(mine == null ? l10n.myGroup : '${l10n.myGroup}：${mine.name}'),
       content: SizedBox(
         width: 360,
@@ -454,7 +442,7 @@ class _MyGroupDialog extends ConsumerWidget {
           value: groups,
           onRetry: () => ref.invalidate(groupsProvider(courseId)),
           describeError: ErrorCodeMapper.describe,
-          loading: const SizedBox(height: 80, child: Center(child: CircularProgressIndicator())),
+          loading: const SizedBox(height: 80, child: Center(child: USpinner())),
           isEmpty: (v) => v.groups.isEmpty,
           empty: Text(l10n.myGroupNone, key: const ValueKey('my-group-none')),
           data: (v) => SingleChildScrollView(
@@ -463,14 +451,15 @@ class _MyGroupDialog extends ConsumerWidget {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                for (final m in v.groups.first.members)
-                  ListTile(dense: true, leading: const Icon(Icons.person_outline), title: Text(_memberLabel(m))),
+                for (final m in v.groups.first.members) URow(dense: true, leading: const Icon(AppIcons.user), title: Text(_memberLabel(m))),
               ],
             ),
           ),
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(MaterialLocalizations.of(context).closeButtonLabel))],
+      actions: [
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(MaterialLocalizations.of(context).closeButtonLabel)),
+      ],
     );
   }
 }

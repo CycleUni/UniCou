@@ -63,6 +63,8 @@ export function acceptAnswer(input: {
   if (input.noGroup === true) return { ok: false, code: 'live.errNoGroup' };
   // 5: one answer unless revising is allowed
   if (input.alreadyAnswered && !input.config.allow_revise) return { ok: false, code: 'live.errAlreadyAnswered' };
+  // Once the key is shown to them (revealed), an answer can no longer change.
+  if (input.alreadyAnswered && input.config.revealed) return { ok: false, code: 'live.errAlreadyAnswered' };
 
   // 6: shape
   const item = input.config.items.find((i) => i.id === input.itemId);

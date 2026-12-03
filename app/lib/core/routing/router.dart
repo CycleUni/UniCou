@@ -17,20 +17,18 @@ import '../../features/attendance/attendance_tab.dart';
 import '../../features/attendance/gps_map_page.dart';
 import '../../features/attendance/my_attendance_page.dart';
 import '../../features/auth/account_page.dart';
-import '../../features/auth/activate_page.dart';
 import '../../features/auth/login_page.dart';
-import '../../features/auth/register_page.dart';
-import '../../features/auth/reset_password_page.dart';
 import '../../features/auth/splash_page.dart';
-import '../../features/auth/verify_email_page.dart';
 import '../../features/courses/archived_courses_page.dart';
 import '../../features/courses/course_hub_page.dart';
 import '../../features/courses/course_list_page.dart';
 import '../../features/courses/course_settings_page.dart';
+import '../../features/courses/course_setup_page.dart';
 import '../../features/courses/course_shell.dart';
 import '../../features/courses/join_course_page.dart';
 import '../../features/exam/exam_stats_page.dart';
 import '../../features/exports/exports_page.dart';
+import '../../features/friends/profile_page.dart';
 import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
 import '../../features/live/live_tab.dart';
@@ -46,7 +44,6 @@ import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
-import '../config/app_config.dart';
 import '../layout/breakpoints.dart';
 import 'app_shell.dart';
 import 'guards.dart';
@@ -57,10 +54,6 @@ final routerProvider = Provider<GoRouter>((ref) {
   // Root navigator: course pages sit above the top-level shell, full-screen pages (projector) above the
   // course shell.
   final rootNavigatorKey = GlobalKey<NavigatorState>();
-  // `#token=` from a mail link: the route's own fragment (native deep links), else the one the app was
-  // opened with (web — captured in main() before redirects through the splash drop it).
-  String? linkToken(GoRouterState state) => fragmentToken(state.uri.fragment) ?? fragmentToken(ref.read(launchFragmentProvider));
-
   final refresh = ValueNotifier<int>(0);
   ref.listen(authStateProvider, (_, _) => refresh.value++);
   ref.onDispose(refresh.dispose);
@@ -73,18 +66,14 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
-      GoRoute(path: Routes.register, builder: (_, _) => const RegisterPage()),
+      // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(
-        path: Routes.activate,
-        builder: (_, state) => ActivatePage(token: linkToken(state)),
-      ),
-      GoRoute(
-        path: Routes.resetPassword,
-        builder: (_, state) => ResetPasswordPage(token: linkToken(state)),
-      ),
-      GoRoute(
-        path: Routes.verifyEmail,
-        builder: (_, state) => VerifyEmailPage(token: linkToken(state)),
+        path: '/@:username',
+        builder: (_, state) => ProfilePage(
+          key: ValueKey('profile-${state.pathParameters['username']}'),
+          username: state.pathParameters['username']!,
+          pass: state.uri.queryParameters['pass'],
+        ),
       ),
       // Top level (SDD §16.5): 首頁 / 課程 / 課表 / 帳號, each branch keeping its own state.
       StatefulShellRoute.indexedStack(
@@ -107,6 +96,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                     path: ':cid',
                     redirect: (_, state) => state.uri.pathSegments.length == 2 ? '${state.uri.path}/${courseTabs.first.path}' : null,
                     routes: [
+                      // Right after creating a course (times and join code); full screen, no tabs.
+                      GoRoute(
+                        path: 'setup',
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (_, state) => CourseSetupPage(courseId: state.pathParameters['cid']!),
+                      ),
                       // Course pages open full screen above the top-level shell (their own navigation, back button);
                       // the course list stays underneath, so popping returns to it.
                       StatefulShellRoute.indexedStack(
@@ -119,27 +114,34 @@ final routerProvider = Provider<GoRouter>((ref) {
                                 GoRoute(
                                   path: t.path,
                                   builder: (context, state) => _coursePage(context, t, state.pathParameters['cid']!),
+                                  // Every page below a tab opens full screen above the course frame: one app bar, one back
+                                  // button (a page inside the frame showed the course bar and its own on phones).
                                   routes: [
                                     if (t.path == 'roster') ...[
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'import',
                                         builder: (_, state) => RosterImportPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'groups',
                                         builder: (_, state) => GroupsPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       // T-AUTH-02: course owner manages TAs.
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'tas',
                                         builder: (_, state) => TasPage(courseId: state.pathParameters['cid']!),
                                       ),
                                     ],
                                     if (t.path == 'activities') ...[
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'new',
                                         builder: (_, state) => ActivityEditorPage(courseId: state.pathParameters['cid']!),
                                       ),
+                                      // In the frame: the activity detail is a pane of the tab (no app bar of its own).
                                       GoRoute(
                                         path: ':aid',
                                         builder: (_, state) => ActivityRoutePage(
@@ -149,6 +151,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         routes: [
                                           // T-LIVE-11 review page (staff).
                                           GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
                                             path: 'review',
                                             builder: (_, state) => ActivityReviewPage(
                                               courseId: state.pathParameters['cid']!,
@@ -157,6 +160,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           ),
                                           // M5-F04 exams (staff): grading (T-EXAM-05) and statistics (T-EXAM-06).
                                           GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
                                             path: 'grading',
                                             builder: (_, state) => GradingPage(
                                               courseId: state.pathParameters['cid']!,
@@ -165,6 +169,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             ),
                                           ),
                                           GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
                                             path: 'exam-stats',
                                             builder: (_, state) => ExamStatsPage(
                                               courseId: state.pathParameters['cid']!,
@@ -175,6 +180,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                       ),
                                     ],
                                     if (t.path == 'live')
+                                      // In the frame: the live console is the tab itself, for one activity.
                                       GoRoute(
                                         path: ':aid',
                                         builder: (_, state) =>
@@ -203,20 +209,24 @@ final routerProvider = Provider<GoRouter>((ref) {
                                     if (t.path == 'stats') ...[
                                       // T-GRD-03 reuses the attendance summary (also reachable from the attendance tab).
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'attendance',
                                         builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'exports',
                                         builder: (_, state) => ExportsPage(courseId: state.pathParameters['cid']!),
                                       ),
                                     ],
                                     if (t.path == 'assignments') ...[
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'new',
                                         builder: (_, state) => AssignmentEditorPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: ':hid',
                                         builder: (_, state) => AssignmentRoutePage(
                                           courseId: state.pathParameters['cid']!,
@@ -224,6 +234,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ),
                                         routes: [
                                           GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
                                             path: 'edit',
                                             builder: (_, state) => AssignmentEditorPage(
                                               courseId: state.pathParameters['cid']!,
@@ -235,10 +246,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                     ],
                                     if (t.path == 'announcements') ...[
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'new',
                                         builder: (_, state) => AnnouncementEditorPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: ':nid',
                                         builder: (_, state) => AnnouncementRoutePage(
                                           courseId: state.pathParameters['cid']!,
@@ -246,6 +259,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ),
                                         routes: [
                                           GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
                                             path: 'edit',
                                             builder: (_, state) => AnnouncementEditorPage(
                                               courseId: state.pathParameters['cid']!,
@@ -257,18 +271,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                                     ],
                                     if (t.path == 'attendance') ...[
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'summary',
                                         builder: (_, state) => AttendanceSummaryPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'schedules',
                                         builder: (_, state) => AttendanceSchedulesPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: 'mine',
                                         builder: (_, state) => MyAttendancePage(courseId: state.pathParameters['cid']!),
                                       ),
                                       GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
                                         path: ':atid',
                                         builder: (_, state) => AttendanceRecordsPage(
                                           courseId: state.pathParameters['cid']!,
@@ -277,6 +295,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ),
                                         routes: [
                                           GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
                                             path: 'map',
                                             builder: (_, state) => GpsMapPage(
                                               courseId: state.pathParameters['cid']!,

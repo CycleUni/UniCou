@@ -3,6 +3,7 @@ import 'dart:typed_data';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/roster/csv_picker.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -73,8 +74,13 @@ void main() {
       },
     });
     await bootApp(tester, api, location: '/courses/c1/roster');
-    expect(find.text('未啟用'), findsOneWidget);
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('member-u1')), matching: find.byTooltip('退選')));
+    expect(find.text('邀請中'), findsOneWidget);
+    await tester.tap(
+      find.descendant(
+        of: find.byKey(const ValueKey('member-u1')),
+        matching: find.byWidgetPredicate((w) => w is UIconButton && w.tooltip == '退選'),
+      ),
+    );
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();
@@ -99,9 +105,9 @@ void main() {
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('member-email')), 'new@example.edu');
     await tester.enterText(find.byKey(const ValueKey('member-student-no')), 'B9');
-    await tester.tap(find.widgetWithText(FilledButton, '加入'));
+    await tester.tap(find.widgetWithText(UButton, '加入'));
     await tester.pumpAndSettle();
-    expect(find.text('已建立帳號並寄出啟用信'), findsOneWidget);
+    expect(find.text('已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'), findsOneWidget);
     expect(find.text('學生1'), findsOneWidget);
   });
 
@@ -111,7 +117,7 @@ void main() {
     await tester.tap(find.text('教師與助教'));
     await tester.pumpAndSettle();
     expect(find.text('王老師'), findsOneWidget);
-    expect(find.byTooltip('退選'), findsNothing);
+    expect(find.byWidgetPredicate((w) => w is UIconButton && w.tooltip == '退選'), findsNothing);
   });
 
   testWidgets('a failed first page shows the error with retry', (tester) async {

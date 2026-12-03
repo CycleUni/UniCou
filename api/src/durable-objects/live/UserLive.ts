@@ -1,0 +1,92 @@
+/**
+ * One per user: the Home page's live channel (SDD §22.10). Courses live in their own CourseLive; Home spans all
+ * of a user's courses, so CourseLive tells each member's UserLive when something on Home may have changed
+ * (an attendance sheet or activity opened or closed) and every open Home socket of that user gets a
+ * `home.changed` nudge. The nudge carries only the course id and kind — Home re-reads GET /me/home, which
+ * applies the usual visibility rules (show_on_home, hidden courses). With no socket open, a nudge costs nothing.
+ */
+import { DurableObject } from 'cloudflare:workers';
+import type { Env } from '../../env';
+import { POLICY } from '../../lib/policy';
+import { now as clockNow } from '../../lib/time';
+import { CLOSE, SUBPROTOCOL } from './protocol';
+
+interface Attachment {
+  uid: string;
+  expiresAt: number;
+}
+
+export interface HomeNudge {
+  course_id: string;
+  /** What changed: `attendance` or `activity`. */
+  kind: string;
+}
+
+/** DO name for a user. */
+export const userLiveName = (userId: string) => `user:${userId}`;
+
+export class UserLive extends DurableObject<Env> {
+  /** Upgrade forwarded by the Worker after the ticket check; the user id comes from the Worker, never the client. */
+  override fetch(request: Request): Response {
+    if (request.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response(null, { status: 426 });
+    const uid = request.headers.get('X-UniCou-User');
+    if (uid === null || uid === '') return new Response(null, { status: 400 });
+    const pair = new WebSocketPair();
+    const [client, server] = [pair[0], pair[1]];
+    this.ctx.acceptWebSocket(server);
+    const t = clockNow();
+    server.serializeAttachment({
+      uid,
+      expiresAt: t + POLICY.LIVE_CONN_MAX_AGE - Math.floor(Math.random() * POLICY.LIVE_CONN_AGE_JITTER),
+    } satisfies Attachment);
+    return new Response(null, { status: 101, webSocket: client, headers: { 'Sec-WebSocket-Protocol': SUBPROTOCOL } });
+  }
+
+  override webSocketMessage(ws: WebSocket, message: string | ArrayBuffer): void {
+    const t = clockNow();
+    if (this.expired(ws, t)) return;
+    if (typeof message !== 'string' || message.length > 2048) return;
+    let type: unknown;
+    try {
+      type = (JSON.parse(message) as { type?: unknown }).type;
+    } catch {
+      return;
+    }
+    // `hello` (every (re)connect): an empty snapshot — Home reloads itself after a reconnect.
+    if (type === 'hello') this.send(ws, 'snapshot', {}, t);
+    else if (type === 'ping') this.send(ws, 'pong', {}, t);
+  }
+
+  override webSocketClose(): void {
+    // Hibernation API: nothing to clean up.
+  }
+
+  /** Called by CourseLive; a no-op when the user has no Home open. */
+  notify(nudges: HomeNudge[]): void {
+    const t = clockNow();
+    for (const ws of this.ctx.getWebSockets()) {
+      if (this.expired(ws, t)) continue;
+      for (const n of nudges) this.send(ws, 'home.changed', n, t);
+    }
+  }
+
+  /** Connections are re-authorised periodically (a banned user's socket must not live forever). */
+  private expired(ws: WebSocket, t: number): boolean {
+    const att = ws.deserializeAttachment() as Attachment | null;
+    if (att !== null && t < att.expiresAt) return false;
+    try {
+      ws.close(CLOSE.EXPIRED, 'expired');
+    } catch {
+      // already closing
+    }
+    return true;
+  }
+
+  private send(ws: WebSocket, type: string, data: unknown, ts: number): void {
+    try {
+      ws.send(JSON.stringify({ v: 1, type, seq: 0, ts, data }));
+    } catch {
+      // socket already closing
+    }
+  }
+}

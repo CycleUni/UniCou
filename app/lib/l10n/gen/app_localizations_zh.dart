@@ -34,7 +34,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_admin_errNoSchool => '你的帳號尚未指派學校，沒有可管理的內容';
 
   @override
-  String get err_admin_errSchoolInUse => '這間學校還有成員，無法刪除';
+  String get err_admin_errSchoolInUse => '此學校仍有成員，無法刪除';
 
   @override
   String get err_admin_errSchoolNameTaken => '已有同名的學校';
@@ -85,10 +85,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errInvalidCredentials => '帳號或密碼錯誤';
 
   @override
-  String get err_auth_errInvalidToken => '連結無效或已過期';
+  String get err_auth_errRecentSignInRequired => '此操作需要先確認身分';
 
   @override
-  String get err_auth_errRecentSignInRequired => '為了安全，請重新登入後再操作';
+  String get err_auth_errPasskeyChallenge => '通行金鑰驗證已逾時，請再試一次';
+
+  @override
+  String get err_auth_errPasskeyInvalid => '通行金鑰驗證失敗';
+
+  @override
+  String get err_auth_errPasskeyLast => '管理員須至少保留一把通行金鑰';
+
+  @override
+  String get err_auth_errPasskeyLimit => '通行金鑰數量已達上限';
+
+  @override
+  String get err_auth_errSecondFactorRequired => '請先以通行金鑰完成驗證';
+
+  @override
+  String get err_auth_errSecondFactorEnrolRequired => '請先註冊通行金鑰';
 
   @override
   String get err_auth_errSessionExpired => '登入已逾時，請重新登入';
@@ -301,12 +316,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_auth_validation_invalidToken => '連結無效或已過期';
 
   @override
-  String get v_auth_validation_passwordTooLong => '密碼太長';
-
-  @override
-  String get v_auth_validation_passwordTooShort => '密碼太短';
-
-  @override
   String get v_auth_validation_turnstileRequired => '請完成人機驗證';
 
   @override
@@ -459,6 +468,111 @@ class AppLocalizationsZh extends AppLocalizations {
   String get loginAction => '登入';
 
   @override
+  String get deleteAccountTitle => '刪除帳號';
+
+  @override
+  String get deleteAccountHint => '永久刪除帳號與個人資料';
+
+  @override
+  String get deleteAccountMessage => '刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給教師，但顯示為「已刪除的使用者」。';
+
+  @override
+  String get deleteAccountWord => '刪除';
+
+  @override
+  String deleteAccountTypeToConfirm(String word) {
+    return '請輸入「$word」確認';
+  }
+
+  @override
+  String get err_auth_errDeleteOwnsCourses => '你仍是課程的主授教師，請先刪除課程或改由其他教師主授';
+
+  @override
+  String get signInBind => '綁定';
+
+  @override
+  String get signInUnbind => '解除綁定';
+
+  @override
+  String get signInBindSso => '綁定校園帳號';
+
+  @override
+  String get signInBindSsoHint => '輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。';
+
+  @override
+  String get signInSsoUnbindConfirm => '解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。';
+
+  @override
+  String get signInMethodsTitle => '登入方式';
+
+  @override
+  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
+
+  @override
+  String get signInNotLinked => '尚未綁定';
+
+  @override
+  String get signInGoogleUnavailable => '此版本未啟用 Google 登入';
+
+  @override
+  String get signInUnlinkConfirm => '解除後就不能再用這個方式登入。帳號至少需要保留一種登入方式。';
+
+  @override
+  String get signInSso => '校園 SSO';
+
+  @override
+  String get signInContinue => '繼續';
+
+  @override
+  String get mergeTitle => '合併帳號';
+
+  @override
+  String mergeMessage(String name, String email, int count) {
+    return '要把「$name」（$email）合併到目前的帳號嗎？它的 $count 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。';
+  }
+
+  @override
+  String get mergeConfirm => '合併';
+
+  @override
+  String mergeDone(int count) {
+    return '已合併，移入 $count 門課程';
+  }
+
+  @override
+  String get err_auth_errAppleNotConfigured => 'Apple 登入尚未開放';
+
+  @override
+  String get err_auth_errAppleTokenInvalid => 'Apple 登入驗證失敗，請再試一次';
+
+  @override
+  String get err_auth_errAppleAccountMismatch => '這個 Email 的帳號已連結另一個 Apple 帳號';
+
+  @override
+  String get err_auth_errIdentityTaken => '這個登入方式屬於你的另一個帳號';
+
+  @override
+  String get err_auth_errLastSignInMethod => '帳號至少需要保留一種登入方式';
+
+  @override
+  String get err_auth_errMergeSharedCourse => '兩個帳號在同一門課程中，無法合併，請先退出其中一個帳號的課程';
+
+  @override
+  String get err_auth_errMergeBusy => '另一個帳號的課程正在進行點名或作答，請結束後再合併';
+
+  @override
+  String get err_auth_errMergeProviderConflict => '兩個帳號各自連結了不同的同類登入方式，請先解除其中一個';
+
+  @override
+  String get err_auth_errMergeTokenInvalid => '合併確認已過期，請重新連結一次';
+
+  @override
+  String get ssoSignIn => '使用校園 SSO 登入';
+
+  @override
+  String get ssoFormTitle => '校園 SSO 登入';
+
+  @override
   String get sessionEnded => '已在其他裝置登出或工作階段失效，請重新登入';
 
   @override
@@ -471,87 +585,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fieldPassword => '密碼';
 
   @override
-  String get fieldNewPassword => '新密碼';
-
-  @override
-  String get fieldCurrentPassword => '目前密碼';
-
-  @override
-  String get fieldConfirmPassword => '再輸入一次新密碼';
-
-  @override
   String get fieldDisplayName => '姓名';
-
-  @override
-  String get goRegister => '還沒有帳號？註冊';
-
-  @override
-  String get goResendActivation => '收到啟用信但連結過期？重寄啟用信';
-
-  @override
-  String get goLogin => '回到登入';
-
-  @override
-  String get goCourses => '前往我的課程';
-
-  @override
-  String get registerTitle => '註冊';
-
-  @override
-  String get registerAction => '註冊';
-
-  @override
-  String get registerAsTeacher => '我是教師';
-
-  @override
-  String get registerAsTeacherHint => '直接以教師帳號開通，可建立課程，也能用加課碼加入其他課程';
-
-  @override
-  String get registerDoneTitle => '請驗證 Email';
-
-  @override
-  String get registerDone => '驗證信已寄出，請到信箱點擊連結完成驗證後登入。';
-
-  @override
-  String get registerDoneTeacher => '驗證信已寄出，請到信箱點擊連結完成驗證，之後即可以教師身分建立課程。';
-
-  @override
-  String passwordHint(int n) {
-    return '至少 $n 個字元';
-  }
-
-  @override
-  String get passwordMismatch => '兩次輸入的密碼不一致';
-
-  @override
-  String get verifyEmailTitle => '驗證 Email';
-
-  @override
-  String get verifyEmailDone => 'Email 已驗證完成。';
-
-  @override
-  String get linkMissingToken => '連結不完整，請從信件中重新開啟連結。';
-
-  @override
-  String get activateTitle => '啟用帳號';
-
-  @override
-  String get activateIntro => '第一次使用請設定密碼，設定後會自動登入。';
-
-  @override
-  String get activateAction => '設定密碼並登入';
-
-  @override
-  String get activateLinkExpired => '啟用連結無效或已過期，請重寄一封新的啟用信。';
-
-  @override
-  String get resendActivationTitle => '重寄啟用信';
-
-  @override
-  String get resendActivationAction => '重寄啟用信';
-
-  @override
-  String get resendActivationSent => '如果此 Email 有尚未啟用的帳號，新的啟用信已寄出。';
 
   @override
   String get accountTitle => '個人設定';
@@ -596,16 +630,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get becomeTeacherDone => '已轉為教師帳號';
 
   @override
-  String get emailNotVerified => 'Email 尚未驗證，請到信箱點擊驗證連結';
-
-  @override
-  String get changePasswordTitle => '變更密碼';
-
-  @override
-  String get changePasswordAction => '變更密碼';
-
-  @override
-  String get passwordChanged => '密碼已變更';
+  String get emailNotVerified => 'Email 尚未驗證';
 
   @override
   String get signInAgain => '重新登入';
@@ -683,10 +708,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseRoleStudent => '學生';
 
   @override
-  String get coursesEmptyTeacher => '還沒有課程，建立第一門課開始使用';
+  String get coursesEmptyTeacher => '尚無課程，請建立第一門課程';
 
   @override
-  String get coursesEmptyStudent => '還沒有加入課程，請輸入老師提供的加課碼';
+  String get coursesEmptyStudent => '尚未加入課程，請輸入教師提供的加課碼';
 
   @override
   String get coursesEmptyOther => '尚未加入任何課程';
@@ -695,7 +720,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseJoin => '加入課程';
 
   @override
-  String get courseJoinIntro => '請輸入老師提供的 6 碼加課碼。';
+  String get courseJoinIntro => '請輸入教師提供的 6 碼加課碼。';
 
   @override
   String get courseJoinCode => '加課碼';
@@ -722,10 +747,60 @@ class AppLocalizationsZh extends AppLocalizations {
   String get joinCodeDisable => '停用加課碼';
 
   @override
+  String get courseSetupTitle => '設定新課程';
+
+  @override
+  String get courseSetupSkip => '稍後設定';
+
+  @override
+  String get courseSetupIntro => '課程已建立。完成以下兩個步驟後，學生即可加入並在課表中看到本課程；之後皆可在「設定」修改。';
+
+  @override
+  String get courseSetupStepTimes => '選擇上課時間';
+
+  @override
+  String get courseSetupStepTimesHint => '設定每週上課的星期與節次';
+
+  @override
+  String get courseSetupPeriodsOptional => '學校節次時間不同時，可自訂本課程的節次表（選填）';
+
+  @override
+  String get courseSetupStepJoin => '開放學生加入';
+
+  @override
+  String get courseSetupStepJoinHint => '將加課碼提供給學生，或以全螢幕顯示';
+
+  @override
+  String get courseSetupDone => '完成，進入課程';
+
+  @override
+  String get joinCodePresent => '全螢幕顯示';
+
+  @override
+  String get joinCodeFullScreenHint => '打開 UniCou →「加入課程」，輸入加課碼';
+
+  @override
+  String get inviteStudents => '邀請學生';
+
+  @override
+  String get inviteByRoster => '手動新增或匯入名單';
+
+  @override
+  String get inviteByRosterHint => '用 Email 或學號新增，或上傳 CSV';
+
+  @override
+  String emptyCourseBanner(String code) {
+    return '本課程尚無學生。請學生在「加入課程」輸入加課碼 $code';
+  }
+
+  @override
+  String get emptyCourseBannerDisabled => '本課程尚無學生，加課碼也未啟用。請點「邀請學生」新增學生';
+
+  @override
   String get foldersTitle => '章節';
 
   @override
-  String get foldersEmpty => '還沒有章節，題目可以依章節分組';
+  String get foldersEmpty => '尚無章節。章節可用於將題目分組';
 
   @override
   String get folderAdd => '新增章節';
@@ -811,7 +886,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rosterNoMatch => '找不到符合的成員';
 
   @override
-  String get rosterEmpty => '名單是空的，可以匯入名單或單筆加入學生';
+  String get rosterEmpty => '名單中尚無學生，可匯入名單或單筆加入學生';
 
   @override
   String get rosterImport => '匯入名單';
@@ -826,7 +901,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立帳號並寄出啟用信';
+  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -840,7 +915,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get memberNotActivated => '未啟用';
+  String get memberNotActivated => '邀請中';
 
   @override
   String get importIntro => '請選擇 UTF-8 編碼的 CSV 檔，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。email 為必填。';
@@ -880,7 +955,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get importErrorsSkipped => '錯誤列不會匯入；可修正檔案後重新選擇。';
 
   @override
-  String get importStatusNew => '將建立新帳號並寄出啟用信';
+  String get importStatusNew => '尚無帳號，將建立邀請';
 
   @override
   String get importStatusExisting => '既有帳號，將加入課程';
@@ -902,8 +977,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String importActivationSent(int n) {
-    return '已寄出 $n 封啟用信';
+  String importPendingInvitations(int n) {
+    return '其中 $n 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
   }
 
   @override
@@ -920,9 +995,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get languageEn => 'English';
-
-  @override
-  String get resetPasswordTitle => '重設密碼';
 
   @override
   String get attOnTime => '準時';
@@ -979,7 +1051,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gpsConfirmed => '位置已確認';
 
   @override
-  String get gpsConfirmAction => '確認位置沒問題';
+  String get gpsConfirmAction => '確認位置';
 
   @override
   String get attLeaveType => '假別';
@@ -1038,7 +1110,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attSummary => '出缺席統計';
 
   @override
-  String get attNoSheets => '還沒有點名紀錄';
+  String get attNoSheets => '尚無點名紀錄';
 
   @override
   String attRecordCount(int n) {
@@ -1087,11 +1159,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attLiveTag => '點名中';
 
   @override
+  String get attTimeLeft => '距離點名結束';
+
+  @override
+  String get attCodeEnterHint => '輸入教師投影的 6 位數字';
+
+  @override
   String get attStampChar => '到';
 
   @override
   String attCheckedInAt(String time) {
-    return '簽到時間 $time（伺服器時間）';
+    return '簽到時間 $time';
   }
 
   @override
@@ -1333,7 +1411,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actAllFolders => '全部章節';
 
   @override
-  String get actEmpty => '還沒有題目';
+  String get actEmpty => '尚無題目';
 
   @override
   String get actStudentEmpty => '目前沒有可查看的題目';
@@ -1482,7 +1560,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveQuickKeyHintMulti => '可複選';
 
   @override
-  String get liveQuickKeySkip => '稍後再說';
+  String get liveQuickKeySkip => '稍後設定';
 
   @override
   String get liveQuickStart => '開始作答';
@@ -1525,7 +1603,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get liveNoResponses => '還沒有人作答';
+  String get liveNoResponses => '尚無人作答';
 
   @override
   String get liveAnonymousRespondent => '匿名';
@@ -1542,7 +1620,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveYourChoice => '你的選擇';
 
   @override
-  String get liveCheckInPrompt => '點名進行中，你還沒簽到';
+  String get liveCheckInPrompt => '點名進行中，你尚未簽到';
 
   @override
   String get liveGoCheckIn => '前往簽到';
@@ -1560,17 +1638,17 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveTextHint => '輸入你的回答';
 
   @override
-  String get liveCorrect => '答對了';
+  String get liveCorrect => '答對';
 
   @override
-  String get liveWrong => '答錯了';
+  String get liveWrong => '答錯';
 
   @override
   String get liveAnswered => '已作答';
 
   @override
   String liveAnsweredAt(String time) {
-    return '已作答 $time（伺服器時間）';
+    return '已作答 $time';
   }
 
   @override
@@ -1648,7 +1726,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwEdit => '編輯作業';
 
   @override
-  String get hwEmpty => '還沒有作業，按「新增作業」建立第一份';
+  String get hwEmpty => '尚無作業。請點「新增作業」建立';
 
   @override
   String get hwStudentEmpty => '目前沒有作業';
@@ -1723,7 +1801,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get hwNoStudents => '課程還沒有學生';
+  String get hwNoStudents => '課程尚無學生';
 
   @override
   String get hwNotSubmitted => '未繳交';
@@ -1766,13 +1844,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwSubmitRetry => '重新送出';
 
   @override
-  String get err_tas_errIsOwner => '課程擁有者不能再被加為助教';
+  String get err_tas_errIsOwner => '主授教師不能同時擔任助教';
 
   @override
   String get err_tas_errNotEligible => '這個帳號不能擔任助教（限助教或教師帳號）';
 
   @override
-  String get err_courses_errHistoryDisabled => '老師已關閉這門課的歷史紀錄';
+  String get err_courses_errHistoryDisabled => '教師已關閉本課程的歷史紀錄';
 
   @override
   String get err_group_errNameTaken => '已有同名的組別';
@@ -1841,10 +1919,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_group_validation_tooManyMembers => '人數超過上限';
 
   @override
-  String get v_roster_validation_emailDomainInvalid => '電子郵件網域格式不正確';
+  String get v_roster_validation_emailDomainInvalid => 'Email 網域格式不正確';
 
   @override
-  String get v_roster_validation_emailDomainRequired => '只有學號時請填寫電子郵件網域';
+  String get v_roster_validation_emailDomainRequired => '只有學號時請填寫 Email 網域';
 
   @override
   String get v_roster_validation_groupNameTooLong => '組名最多 30 個字';
@@ -1886,7 +1964,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_public_errNotAllowed => '這個題目無法開放公開作答';
 
   @override
-  String get v_activities_validation_duplicateLabel => '正確答案重複了';
+  String get v_activities_validation_duplicateLabel => '正確答案重複';
 
   @override
   String get v_activities_validation_itemsRequired => '題組至少要有一題';
@@ -1949,33 +2027,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_push_validation_tokenInvalid => '推播憑證無效';
 
   @override
-  String get goForgotPassword => '忘記密碼？';
-
-  @override
-  String get forgotPasswordTitle => '忘記密碼';
-
-  @override
-  String get forgotPasswordIntro => '輸入帳號的電子郵件，我們會寄送重設密碼的連結。';
-
-  @override
-  String get forgotPasswordAction => '寄送重設連結';
-
-  @override
-  String get forgotPasswordSent => '如果這個電子郵件有帳號，重設連結已經寄出，請到信箱查看。';
-
-  @override
-  String get resetPasswordIntro => '請設定新的密碼。重設後所有裝置都需要重新登入。';
-
-  @override
-  String get resetPasswordAction => '重設密碼';
-
-  @override
-  String get resetLinkExpired => '重設連結無效、已使用或已過期，請重新申請。';
-
-  @override
-  String get passwordResetNotice => '密碼已重設，請用新密碼登入。';
-
-  @override
   String get profileTitle => '個人資料';
 
   @override
@@ -2000,16 +2051,78 @@ class AppLocalizationsZh extends AppLocalizations {
   String get notifyActivityOpen => '題目開放作答';
 
   @override
-  String get tasManage => '管理助教';
+  String get tasManage => '管理教師與助教';
+
+  @override
+  String get staffTitle => '教師與助教';
+
+  @override
+  String get staffIntro => '教師可以管理課程的所有內容；只有主授教師能刪除課程或移除其他教師。助教可以協助點名、出題與管理名單。';
+
+  @override
+  String get staffAdd => '新增教師或助教';
+
+  @override
+  String get staffRemove => '移除';
+
+  @override
+  String get staffLevelPrimary => '主授教師';
+
+  @override
+  String get staffLevelTeacher => '教師';
+
+  @override
+  String get staffLevelTa => '助教';
+
+  @override
+  String get staffTeacherHint => '輸入既有教師帳號的 Email。已是本課程助教的人會升為教師。';
+
+  @override
+  String get staffTaHint => '沒有帳號的 Email 會建立助教邀請，對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入。';
+
+  @override
+  String get teacherAdded => '已加入教師';
+
+  @override
+  String get teacherAlreadyMember => '這位已經是本課程的教師';
+
+  @override
+  String get teacherRemove => '移除教師';
+
+  @override
+  String teacherRemoveConfirm(String name) {
+    return '確定將「$name」從教師移除？之後將無法管理這門課。';
+  }
+
+  @override
+  String get teacherRemoved => '已移除教師';
+
+  @override
+  String get teacherLeave => '離開課程';
+
+  @override
+  String get teacherLeaveConfirm => '離開後你將無法再管理這門課，需要主授教師重新加入。';
+
+  @override
+  String get err_teachers_errNoAccount => '找不到這個 Email 的帳號，請對方先登入並改為教師帳號';
+
+  @override
+  String get err_teachers_errNotTeacher => '這個帳號不是教師帳號';
+
+  @override
+  String get err_teachers_errPrimary => '主授教師無法被移除';
+
+  @override
+  String get err_courses_errPrimaryOnly => '只有主授教師可以這麼做';
 
   @override
   String get tasTitle => '助教';
 
   @override
-  String get tasIntro => '助教可以協助點名、出題與管理名單。沒有帳號的電子郵件會建立助教帳號並寄出啟用信。';
+  String get tasIntro => '助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。';
 
   @override
-  String get tasEmpty => '還沒有助教';
+  String get tasEmpty => '尚無助教';
 
   @override
   String get taInvite => '邀請助教';
@@ -2018,7 +2131,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教帳號並寄出啟用信';
+  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
 
   @override
   String get taAlreadyMember => '這位已經是本課程的助教';
@@ -2038,7 +2151,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attSchedules => '排程點名';
 
   @override
-  String get attSchedulesEmpty => '還沒有排程點名';
+  String get attSchedulesEmpty => '尚無排程點名';
 
   @override
   String get attSchedulesHint => '依每週固定時間自動開放點名，不需要在場操作。';
@@ -2154,7 +2267,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get gpsMapHint => '北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。';
 
   @override
-  String get gpsMapNoPins => '還沒有附定位的簽到';
+  String get gpsMapNoPins => '尚無附定位的簽到';
 
   @override
   String get gpsMapPurged => '定位資料已超過保留期限，已清除';
@@ -2182,7 +2295,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get myAttendance => '我的出缺席';
 
   @override
-  String get myAttendanceEmpty => '還沒有已結束的點名';
+  String get myAttendanceEmpty => '尚無已結束的點名';
 
   @override
   String myAttendanceRate(String rate) {
@@ -2199,7 +2312,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get myStats => '我的統計';
 
   @override
-  String get myStatsEmpty => '還沒有已結束的點名或活動';
+  String get myStatsEmpty => '尚無已結束的點名或活動';
 
   @override
   String myStatsAnsweredOf(int answered, int total) {
@@ -2241,7 +2354,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseDeleteHint => '刪除後學生與助教都無法再進入，進行中的點名與題目會被結束。';
 
   @override
-  String get courseDeleteOwnerOnly => '只有課程擁有者可以刪除課程';
+  String get courseDeleteOwnerOnly => '只有主授教師可以刪除課程';
 
   @override
   String courseDeleteConfirmTitle(String title) {
@@ -2349,7 +2462,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get groupsTitle => '分組';
 
   @override
-  String get groupsEmpty => '還沒有分組';
+  String get groupsEmpty => '尚無分組';
 
   @override
   String get groupAdd => '新增組別';
@@ -2416,7 +2529,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get myGroup => '我的組別';
 
   @override
-  String get myGroupNone => '你還沒有被分到組別';
+  String get myGroupNone => '你尚未分組';
 
   @override
   String get courseNoMeetings => '尚未設定上課時間';
@@ -2467,16 +2580,16 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get annEmpty => '還沒有公告';
+  String get annEmpty => '尚無公告';
 
   @override
-  String get annPickOne => '選一則公告查看內容';
+  String get annPickOne => '請選擇一則公告以查看內容';
 
   @override
-  String get hwPickOne => '選一份作業查看內容';
+  String get hwPickOne => '請選擇一份作業以查看內容';
 
   @override
-  String get attPickOne => '選一場點名查看紀錄';
+  String get attPickOne => '請選擇一場點名以查看紀錄';
 
   @override
   String get annFieldTitle => '標題';
@@ -2548,7 +2661,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actGroupMode => '分組作答';
 
   @override
-  String get actGroupModeHint => '每組一份答案，以播放當下的分組為準；組員都看得到組內答案';
+  String get actGroupModeHint => '每組一份答案，以播放當下的分組為準；組員皆可查看組內答案';
 
   @override
   String get actRequireImage => '需上傳圖片';
@@ -2717,7 +2830,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get drawResultTitle => '抽籤結果';
 
   @override
-  String get drawYou => '抽到你了！';
+  String get drawYou => '你已被抽中';
 
   @override
   String drawSeat(int n) {
@@ -2739,7 +2852,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_activities_validation_mediaNotUsable => '圖片無法使用，請重新上傳';
 
   @override
-  String get v_activities_validation_noGroups => '課程還沒有分組，無法分組作答';
+  String get v_activities_validation_noGroups => '課程尚未分組，無法分組作答';
 
   @override
   String get v_activities_validation_requireImage => '「需上傳圖片」設定不正確';
@@ -2769,7 +2882,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get peerModeIntra => '組內互評';
 
   @override
-  String get peerModeInterHint => '各組為正在報告的組別評分，老師可隨時切換報告組別。';
+  String get peerModeInterHint => '各組為正在報告的組別評分，教師可隨時切換報告組別。';
 
   @override
   String get peerModeIntraHint => '組員互相評分（不含自己）。';
@@ -2845,7 +2958,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get peerResults => '互評結果';
 
   @override
-  String get peerNoResults => '還沒有人評分';
+  String get peerNoResults => '尚無評分';
 
   @override
   String peerTotalOf(String total, int max) {
@@ -2918,7 +3031,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get peerWaitTargets => '等待老師開放報告組別';
+  String get peerWaitTargets => '等待教師開放報告組別';
 
   @override
   String get peerOwnGroupPresenting => '正在報告的是你的組別，不能為自己的組評分';
@@ -2930,7 +3043,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get peerAnonymousNotice => '匿名評分';
 
   @override
-  String get peerResultsTeacherOnly => '互評結果只有老師看得到';
+  String get peerResultsTeacherOnly => '互評結果僅教師可查看';
 
   @override
   String get err_peer_errNotPeer => '這不是同儕互評活動';
@@ -2996,7 +3109,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_peer_validation_mode => '請選擇互評方式';
 
   @override
-  String get v_peer_validation_noGroups => '課程還沒有分組，無法開始互評';
+  String get v_peer_validation_noGroups => '課程尚未分組，無法開始互評';
 
   @override
   String get v_peer_validation_noItems => '同儕互評不含題目';
@@ -3110,7 +3223,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String examSubmitMissing(int n) {
-    return '還有 $n 題未作答';
+    return '尚有 $n 題未作答';
   }
 
   @override
@@ -3388,10 +3501,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeLiveTitle => '現在進行中';
 
   @override
-  String get homeTodayTitle => '今天的課';
+  String get homeTodayTitle => '今日課程';
 
   @override
-  String get homeTodayEmpty => '今天沒有課';
+  String get homeTodayEmpty => '今天沒有課程';
 
   @override
   String get homeTodoTitle => '待辦';
@@ -3488,13 +3601,295 @@ class AppLocalizationsZh extends AppLocalizations {
   String get timetableTitle => '課表';
 
   @override
-  String get timetableEmptyStaff => '還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。';
+  String friendsViewing(String name) {
+    return '正在看 $name 的課表';
+  }
 
   @override
-  String get timetableEmptyStudent => '你的課程還沒有設定上課時間';
+  String get friendsBackToMine => '回到我的';
 
   @override
-  String get timetableDayEmpty => '這天沒有課';
+  String get friendsTitle => '好友';
+
+  @override
+  String get friendsMe => '我';
+
+  @override
+  String get friendsIntro => '分享個人連結或出示好友條碼，對方送出請求並經你接受後即成為好友。好友可依彼此的隱私設定查看課表。';
+
+  @override
+  String get friendsAdd => '加入好友';
+
+  @override
+  String get friendsIncoming => '收到的';
+
+  @override
+  String get friendsOutgoing => '已送出的';
+
+  @override
+  String get friendsWaiting => '等待對方接受';
+
+  @override
+  String get friendsAccept => '接受';
+
+  @override
+  String get friendsDecline => '拒絕';
+
+  @override
+  String get friendsList => '我的好友';
+
+  @override
+  String get friendsNone => '尚無好友';
+
+  @override
+  String get friendsRemove => '刪除好友';
+
+  @override
+  String friendsRemoveConfirm(String name) {
+    return '刪除後你們將看不到彼此的課表。確定刪除「$name」？';
+  }
+
+  @override
+  String friendsRequestSent(String name) {
+    return '已送出好友請求給 $name';
+  }
+
+  @override
+  String friendsNowFriends(String name) {
+    return '你和 $name 已成為好友';
+  }
+
+  @override
+  String get friendsTimetableEmpty => '此好友的課表目前沒有課程';
+
+  @override
+  String get friendsMyLink => '我的個人連結';
+
+  @override
+  String get friendsCopyLink => '複製連結';
+
+  @override
+  String get friendsMyPass => '我的好友條碼';
+
+  @override
+  String get friendsShowPass => '好友條碼';
+
+  @override
+  String get friendsScan => '掃描好友條碼';
+
+  @override
+  String get friendsScanHint => '將好友條碼對準方框';
+
+  @override
+  String get friendsScanNoCamera => '無法使用相機，請在系統設定中允許 UniCou 使用相機';
+
+  @override
+  String get friendsScanInvalid => '這不是 UniCou 的好友條碼或個人連結';
+
+  @override
+  String get friendsNeedUsername => '設定使用者名稱後即可分享個人連結';
+
+  @override
+  String get friendsSetUsername => '設定使用者名稱';
+
+  @override
+  String get friendsAddByUsername => '輸入對方的使用者名稱';
+
+  @override
+  String get friendsRequests => '好友請求';
+
+  @override
+  String get friendsNoRequests => '目前沒有好友請求';
+
+  @override
+  String get friendsTimetableHidden => '此好友的課表未公開';
+
+  @override
+  String friendsPassCountdown(int s) {
+    return '$s 秒後更新';
+  }
+
+  @override
+  String get friendsPassPaused => '好友條碼已暫停更新';
+
+  @override
+  String get friendsPassRegenerate => '重新產生';
+
+  @override
+  String get friendsPassHelp => '請對方以 UniCou 掃描，或以手機相機開啟';
+
+  @override
+  String get profileNotFound => '找不到此使用者';
+
+  @override
+  String get profileTimetableHidden => '此使用者的課表未公開';
+
+  @override
+  String get profileTimetableEmpty => '此使用者的課表目前沒有課程';
+
+  @override
+  String get profileOnlyInPerson => '此使用者僅接受當面掃碼加入';
+
+  @override
+  String get profileRequestSent => '已送出請求';
+
+  @override
+  String get profileFriends => '好友';
+
+  @override
+  String get profileLoginToAdd => '登入後加入好友';
+
+  @override
+  String get profileThisIsYou => '這是你的個人頁面';
+
+  @override
+  String get profileEditSettings => '編輯設定';
+
+  @override
+  String get privacyTitle => '隱私';
+
+  @override
+  String get privacyTimetable => '課表公開範圍';
+
+  @override
+  String get visibilityPrivate => '僅自己';
+
+  @override
+  String get visibilityFriends => '好友';
+
+  @override
+  String get visibilityPublic => '公開';
+
+  @override
+  String get visibilityHelpPrivate => '只有你看得到自己的課表';
+
+  @override
+  String get visibilityHelpFriends => '已接受的好友可以查看';
+
+  @override
+  String get visibilityHelpPublic => '任何取得連結的人都能查看，包括未登入的訪客';
+
+  @override
+  String get privacyRequestsOpen => '開放加入好友';
+
+  @override
+  String get privacyRequestsOpenOn => '任何取得你連結的人都可以送出好友請求';
+
+  @override
+  String get privacyRequestsOpenOff => '只能當面掃描你的好友條碼加入';
+
+  @override
+  String get usernameTitle => '使用者名稱';
+
+  @override
+  String get usernameHelper => '3–20 個字元，可使用英文小寫、數字、底線與句點';
+
+  @override
+  String get usernameSaved => '已更新使用者名稱';
+
+  @override
+  String get usernameLink => '個人連結';
+
+  @override
+  String get err_friends_errUserNotFound => '找不到此使用者';
+
+  @override
+  String get err_friends_errRequestsClosed => '此使用者僅接受當面掃碼加入';
+
+  @override
+  String get err_friends_errPassInvalid => '好友條碼無效';
+
+  @override
+  String get err_friends_errPassExpired => '好友條碼已過期，請對方重新出示';
+
+  @override
+  String get err_friends_errTimetableHidden => '此好友的課表未公開';
+
+  @override
+  String get err_users_errUsernameTaken => '此使用者名稱已有人使用';
+
+  @override
+  String get err_users_errUsernameReserved => '此使用者名稱無法使用';
+
+  @override
+  String get v_users_validation_usernameFormat => '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用';
+
+  @override
+  String get v_users_validation_timetableVisibility => '請選擇課表公開範圍';
+
+  @override
+  String get v_friends_validation_passFormat => '好友條碼格式不符';
+
+  @override
+  String get v_friends_validation_usernameOrPass => '請輸入使用者名稱或掃描好友條碼';
+
+  @override
+  String get err_friends_errSelf => '無法將自己加為好友';
+
+  @override
+  String get err_friends_errAlreadyFriends => '你們已是好友';
+
+  @override
+  String get err_friends_errTooMany => '好友與邀請已達上限';
+
+  @override
+  String get err_friends_errNotFriends => '你們尚未成為好友，無法查看課表';
+
+  @override
+  String get ttPersonalAdd => '自行新增課程';
+
+  @override
+  String get ttPersonalEdit => '編輯課程';
+
+  @override
+  String get ttPersonalTitle => '課程名稱';
+
+  @override
+  String get ttPersonalWeekday => '星期';
+
+  @override
+  String get ttPersonalFrom => '從';
+
+  @override
+  String get ttPersonalTo => '到';
+
+  @override
+  String get ttPersonalLocation => '教室（選填）';
+
+  @override
+  String get ttPersonalTeacher => '授課教師（選填）';
+
+  @override
+  String get ttPersonalDelete => '刪除';
+
+  @override
+  String ttPersonalDeleteConfirm(String title) {
+    return '從課表移除「$title」？';
+  }
+
+  @override
+  String get v_timetable_validation_titleRequired => '請輸入課程名稱';
+
+  @override
+  String get v_timetable_validation_titleTooLong => '課程名稱最多 100 字';
+
+  @override
+  String get v_timetable_validation_teacherTooLong => '教師名稱最多 50 字';
+
+  @override
+  String get v_timetable_validation_periodRange => '節次超出你的節次表';
+
+  @override
+  String get v_timetable_validation_tooMany => '自行新增的課程最多 40 筆';
+
+  @override
+  String get timetableEmptyStaff => '尚無上課時間。在課程的「設定」新增上課時間後，將顯示於此。';
+
+  @override
+  String get timetableEmptyStudent => '你的課程尚未設定上課時間';
+
+  @override
+  String get timetableDayEmpty => '當天沒有課程';
 
   @override
   String get timetableNow => '現在';
@@ -3556,10 +3951,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get timetableOpenCourse => '進入課程';
 
   @override
-  String get timetableInstructor => '老師';
+  String get timetableInstructor => '教師';
 
   @override
-  String get courseInstructor => '老師';
+  String get courseInstructor => '教師';
 
   @override
   String periodNth(String label) {
@@ -3598,7 +3993,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String periodEditorHint(int n) {
-    return '名稱可用數字或字母（例如 1–10、A–D），最多 $n 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（相連可以）。';
+    return '名稱可用數字或字母（例如 1–10、A–D），最多 $n 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（可相連）。';
   }
 
   @override
@@ -3670,7 +4065,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get coursePeriodsFitHint => '若不想這樣調整，請取消，先到「上課時間」修改後再儲存節次表。';
+  String get coursePeriodsFitHint => '若不採用此調整，請取消，並先至「上課時間」修改後再儲存節次表。';
 
   @override
   String get coursePeriodsFitSave => '調整並儲存';
@@ -3811,7 +4206,7 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String homeClassEndsIn(int n) {
-    return '還剩 $n 分鐘';
+    return '剩餘 $n 分鐘';
   }
 
   @override
@@ -3821,10 +4216,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get homeOpenTimetable => '查看課表';
 
   @override
-  String get homeAllClearTitle => '一切就緒';
+  String get homeAllClearTitle => '目前沒有待處理事項';
 
   @override
-  String get homeAllClearBody => '今天沒有課，也沒有待辦或新公告。好好休息吧！';
+  String get homeAllClearBody => '今天沒有課程、待辦事項或新公告。';
 
   @override
   String get homeRelJustNow => '剛剛';
@@ -3885,7 +4280,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseArchiveHint => '封存後課程會移到「封存的課程」並變成唯讀，紀錄仍可查看，隨時可以取消封存。';
 
   @override
-  String get courseArchiveOwnerOnly => '只有課程擁有者可以封存課程';
+  String get courseArchiveOwnerOnly => '只有主授教師可以封存課程';
 
   @override
   String courseArchiveConfirmTitle(String title) {
@@ -3904,7 +4299,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get courseLeaveConfirm => '退出後這門課會從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可以用加入碼重新加入。';
+  String get courseLeaveConfirm => '退出後本課程將從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可使用加課碼重新加入。';
 
   @override
   String get courseLeft => '已退出課程';
@@ -3966,13 +4361,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get googleSignIn => '使用 Google 帳號登入';
 
   @override
-  String get googleSignUp => '使用 Google 帳號註冊';
-
-  @override
   String get googleUnavailable => '無法載入 Google 登入，請改用 Email 與密碼。';
-
-  @override
-  String get noPasswordNotice => '這個帳號以 Google 登入，尚未設定密碼。需要密碼時，請登出後用「忘記密碼」設定。';
 
   @override
   String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 Email 與密碼';
@@ -3990,7 +4379,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errGoogleNoAccount => '找不到這個 Google 帳號 Email 對應的帳號';
 
   @override
-  String get err_auth_errNoPassword => '此帳號尚未設定密碼，請用「忘記密碼」設定';
+  String get err_auth_errNoPassword => '此帳號未設定密碼';
+
+  @override
+  String get reauthTitle => '確認身分';
+
+  @override
+  String get reauthIntro => '此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。';
+
+  @override
+  String get reauthWithGoogle => '使用 Google 驗證';
+
+  @override
+  String get reauthConfirm => '驗證';
+
+  @override
+  String get reauthNoMethod => '此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。';
+
+  @override
+  String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

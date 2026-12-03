@@ -70,8 +70,24 @@
       "status": 403
     },
     {
+      "code": "auth.errAppleAccountMismatch",
+      "status": 409
+    },
+    {
+      "code": "auth.errAppleNotConfigured",
+      "status": 503
+    },
+    {
+      "code": "auth.errAppleTokenInvalid",
+      "status": 401
+    },
+    {
       "code": "auth.errClientMismatch",
       "status": 400
+    },
+    {
+      "code": "auth.errDeleteOwnsCourses",
+      "status": 409
     },
     {
       "code": "auth.errDuplicateRefreshCookie",
@@ -98,11 +114,31 @@
       "status": 401
     },
     {
+      "code": "auth.errIdentityTaken",
+      "status": 409
+    },
+    {
       "code": "auth.errInvalidCredentials",
       "status": 401
     },
     {
-      "code": "auth.errInvalidToken",
+      "code": "auth.errLastSignInMethod",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeBusy",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeProviderConflict",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeSharedCourse",
+      "status": 409
+    },
+    {
+      "code": "auth.errMergeTokenInvalid",
       "status": 400
     },
     {
@@ -110,8 +146,36 @@
       "status": 409
     },
     {
+      "code": "auth.errPasskeyChallenge",
+      "status": 400
+    },
+    {
+      "code": "auth.errPasskeyInvalid",
+      "status": 401
+    },
+    {
+      "code": "auth.errPasskeyLast",
+      "status": 409
+    },
+    {
+      "code": "auth.errPasskeyLimit",
+      "status": 409
+    },
+    {
+      "code": "auth.errReauthWrongAccount",
+      "status": 403
+    },
+    {
       "code": "auth.errRecentSignInRequired",
       "status": 401
+    },
+    {
+      "code": "auth.errSecondFactorEnrolRequired",
+      "status": 403
+    },
+    {
+      "code": "auth.errSecondFactorRequired",
+      "status": 403
     },
     {
       "code": "auth.errSessionExpired",
@@ -198,6 +262,10 @@
       "status": 403
     },
     {
+      "code": "courses.errPrimaryOnly",
+      "status": 403
+    },
+    {
       "code": "courses.errRosterFull",
       "status": 409
     },
@@ -228,6 +296,42 @@
     {
       "code": "export.errNotReady",
       "status": 409
+    },
+    {
+      "code": "friends.errAlreadyFriends",
+      "status": 409
+    },
+    {
+      "code": "friends.errNotFriends",
+      "status": 403
+    },
+    {
+      "code": "friends.errPassExpired",
+      "status": 410
+    },
+    {
+      "code": "friends.errPassInvalid",
+      "status": 400
+    },
+    {
+      "code": "friends.errRequestsClosed",
+      "status": 403
+    },
+    {
+      "code": "friends.errSelf",
+      "status": 409
+    },
+    {
+      "code": "friends.errTimetableHidden",
+      "status": 403
+    },
+    {
+      "code": "friends.errTooMany",
+      "status": 409
+    },
+    {
+      "code": "friends.errUserNotFound",
+      "status": 404
     },
     {
       "code": "group.errNameTaken",
@@ -370,6 +474,18 @@
       "status": 409
     },
     {
+      "code": "teachers.errNoAccount",
+      "status": 404
+    },
+    {
+      "code": "teachers.errNotTeacher",
+      "status": 409
+    },
+    {
+      "code": "teachers.errPrimary",
+      "status": 409
+    },
+    {
       "code": "upload.errAlreadyUploaded",
       "status": 409
     },
@@ -392,6 +508,14 @@
     {
       "code": "upload.errTypeNotAllowed",
       "status": 415
+    },
+    {
+      "code": "users.errUsernameReserved",
+      "status": 409
+    },
+    {
+      "code": "users.errUsernameTaken",
+      "status": 409
     }
   ]
 }

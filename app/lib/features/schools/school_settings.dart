@@ -4,8 +4,10 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../courses/courses_repository.dart';
 import '../home/home_repository.dart';
 import 'schools_repository.dart';
@@ -35,7 +37,7 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
   Object? _error;
 
   Future<void> _pick() async {
-    final choice = await showDialog<_Choice>(
+    final choice = await showUDialog<_Choice>(
       context: context,
       builder: (_) => _SchoolPickerDialog(selectedId: widget.me.school?.id),
     );
@@ -44,6 +46,8 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
   }
 
   Future<void> _save(SchoolRef? school) async {
+    final toast = UToaster.of(context);
+    final saved = AppLocalizations.of(context).schoolSaved;
     setState(() {
       _busy = true;
       _error = null;
@@ -55,7 +59,7 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
         ..invalidate(coursesProvider)
         ..invalidate(archivedCoursesProvider)
         ..invalidate(homeProvider);
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).schoolSaved)));
+      if (mounted) toast.show(saved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -76,14 +80,12 @@ class _SchoolSettingsState extends ConsumerState<SchoolSettings> {
         children: [
           if (widget.showTitle) ...[Text(l10n.schoolTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 4)],
           Text(l10n.schoolNote, style: theme.textTheme.bodySmall),
-          ListTile(
+          URow(
             key: const ValueKey('school-tile'),
-            contentPadding: EdgeInsets.zero,
-            leading: const Icon(Icons.school_outlined),
+            padding: EdgeInsets.zero,
+            leading: const Icon(AppIcons.graduationCap),
             title: Text(widget.me.school?.name ?? l10n.schoolNone),
-            trailing: _busy
-                ? const SizedBox.square(dimension: 20, child: CircularProgressIndicator(strokeWidth: 2))
-                : const Icon(Icons.chevron_right),
+            trailing: _busy ? const USpinner(size: 20, strokeWidth: 2) : const Icon(AppIcons.chevronRight),
             enabled: !_busy,
             onTap: _pick,
           ),
@@ -116,19 +118,19 @@ class _SchoolPickerDialogState extends ConsumerState<_SchoolPickerDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final schools = ref.watch(schoolsProvider);
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.schoolPickerTitle),
       content: SizedBox(
         width: 360,
         child: schools.when(
-          loading: () => const SizedBox(height: 96, child: Center(child: CircularProgressIndicator())),
+          loading: () => const SizedBox(height: 96, child: Center(child: USpinner())),
           error: (e, _) => Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(ErrorCodeMapper.describe(context, e)),
               const SizedBox(height: 8),
-              TextButton(onPressed: () => ref.invalidate(schoolsProvider), child: Text(l10n.retry)),
+              UButton.quiet(onPressed: () => ref.invalidate(schoolsProvider), label: Text(l10n.retry)),
             ],
           ),
           data: (all) {
@@ -139,28 +141,29 @@ class _SchoolPickerDialogState extends ConsumerState<_SchoolPickerDialog> {
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
                 if (all.length > 8)
-                  TextField(
+                  UTextField(
                     key: const ValueKey('school-search'),
-                    decoration: InputDecoration(prefixIcon: const Icon(Icons.search), hintText: l10n.schoolSearch),
+                    prefixIcon: AppIcons.search,
+                    hint: l10n.schoolSearch,
                     onChanged: (v) => setState(() => _query = v),
                   ),
                 Flexible(
                   child: ListView(
                     shrinkWrap: true,
                     children: [
-                      ListTile(
+                      URow(
                         key: const ValueKey('school-option-none'),
                         title: Text(l10n.schoolPickerNone),
                         selected: widget.selectedId == null,
-                        trailing: widget.selectedId == null ? const Icon(Icons.check) : null,
+                        trailing: widget.selectedId == null ? const Icon(AppIcons.check) : null,
                         onTap: () => Navigator.of(context).pop(const _Choice(null)),
                       ),
                       for (final s in shown)
-                        ListTile(
+                        URow(
                           key: ValueKey('school-option-${s.id}'),
                           title: Text(s.name),
                           selected: s.id == widget.selectedId,
-                          trailing: s.id == widget.selectedId ? const Icon(Icons.check) : null,
+                          trailing: s.id == widget.selectedId ? const Icon(AppIcons.check) : null,
                           onTap: () => Navigator.of(context).pop(_Choice(s)),
                         ),
                       if (all.isEmpty) Padding(padding: const EdgeInsets.all(12), child: Text(l10n.schoolsEmpty)),
@@ -172,7 +175,7 @@ class _SchoolPickerDialogState extends ConsumerState<_SchoolPickerDialog> {
           },
         ),
       ),
-      actions: [TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel))],
+      actions: [UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel))],
     );
   }
 }

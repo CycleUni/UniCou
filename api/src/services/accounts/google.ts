@@ -36,18 +36,19 @@ interface Jwks {
   keys: (JsonWebKey & { kid?: string })[];
 }
 
-let keyCache: { at: number; maxAge: number; jwks: Jwks } | null = null;
+const keyCache = new Map<string, { at: number; maxAge: number; jwks: Jwks }>();
 
 /** Test hook: forget cached keys. */
 export function _resetGoogleKeyCache(): void {
-  keyCache = null;
+  keyCache.clear();
 }
 
-async function fetchJwks(): Promise<Jwks> {
-  if (keyCache && Date.now() - keyCache.at < keyCache.maxAge) return keyCache.jwks;
+async function fetchJwks(url: string): Promise<Jwks> {
+  const cached = keyCache.get(url);
+  if (cached && Date.now() - cached.at < cached.maxAge) return cached.jwks;
   let res: Response;
   try {
-    res = await fetchWithTimeout(CERTS_URL, {}, CERTS_TIMEOUT_MS);
+    res = await fetchWithTimeout(url, {}, CERTS_TIMEOUT_MS);
   } catch (e) {
     throw new GoogleUnavailable(String(e));
   }
@@ -60,7 +61,7 @@ async function fetchJwks(): Promise<Jwks> {
   }
   if (!Array.isArray(jwks.keys)) throw new GoogleUnavailable('certs: no keys');
   const maxAge = Number(/max-age=(\d+)/.exec(res.headers.get('Cache-Control') ?? '')?.[1] ?? 3600) * 1000;
-  keyCache = { at: Date.now(), maxAge, jwks };
+  keyCache.set(url, { at: Date.now(), maxAge, jwks });
   return jwks;
 }
 
@@ -82,6 +83,21 @@ function decodeJson(part: string): Record<string, unknown> {
 }
 
 export async function verifyGoogleIdToken(credential: string, clientId: string): Promise<GoogleClaims> {
+  return (await verifyRs256IdToken(credential, {
+    certsUrl: CERTS_URL,
+    issuers: ISSUERS,
+    audiences: [clientId],
+  })) as unknown as GoogleClaims;
+}
+
+/**
+ * An OpenID Connect ID token signed with RS256 by a provider's published keys (Google, Apple): signature, issuer,
+ * one of [audiences], expiry and subject. Throws GoogleTokenInvalid / GoogleUnavailable (also used for Apple).
+ */
+export async function verifyRs256IdToken(
+  credential: string,
+  opts: { certsUrl: string; issuers: ReadonlySet<string>; audiences: readonly string[] },
+): Promise<Record<string, unknown> & { sub: string }> {
   const parts = credential.split('.');
   if (parts.length !== 3) throw new GoogleTokenInvalid('not a JWT');
   const [h, p, s] = parts as [string, string, string];
@@ -97,7 +113,7 @@ export async function verifyGoogleIdToken(credential: string, clientId: string):
   }
   if (header.alg !== 'RS256' || typeof header.kid !== 'string') throw new GoogleTokenInvalid('bad header');
 
-  const jwks = await fetchJwks();
+  const jwks = await fetchJwks(opts.certsUrl);
   const jwk = jwks.keys.find((k) => k.kid === header.kid);
   if (!jwk) throw new GoogleTokenInvalid('unknown kid');
 
@@ -117,13 +133,14 @@ export async function verifyGoogleIdToken(credential: string, clientId: string):
   if (!ok) throw new GoogleTokenInvalid('bad signature');
 
   const now = Math.floor(Date.now() / 1000);
-  if (typeof payload.iss !== 'string' || !ISSUERS.has(payload.iss)) throw new GoogleTokenInvalid('bad issuer');
+  if (typeof payload.iss !== 'string' || !opts.issuers.has(payload.iss)) throw new GoogleTokenInvalid('bad issuer');
   const aud = payload.aud;
-  if (!(aud === clientId || (Array.isArray(aud) && aud.includes(clientId)))) throw new GoogleTokenInvalid('bad audience');
+  const audOk = opts.audiences.some((a) => a !== '' && (aud === a || (Array.isArray(aud) && aud.includes(a))));
+  if (!audOk) throw new GoogleTokenInvalid('bad audience');
   if (typeof payload.exp !== 'number' || payload.exp + LEEWAY_SECONDS < now) throw new GoogleTokenInvalid('expired');
   if (typeof payload.iat === 'number' && payload.iat - LEEWAY_SECONDS > now) throw new GoogleTokenInvalid('issued in the future');
   if (typeof payload.sub !== 'string' || !payload.sub) throw new GoogleTokenInvalid('no subject');
-  return payload as unknown as GoogleClaims;
+  return payload as Record<string, unknown> & { sub: string };
 }
 
 /** Google's `email_verified` may arrive as a boolean or as the string "true". */

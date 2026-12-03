@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'tokens.dart';
+import 'ui_metrics.dart';
 
 /// Fade + slight horizontal drift instead of the platform zoom / fade-upwards transitions.
 class AppPageTransitionsBuilder extends PageTransitionsBuilder {
@@ -127,7 +128,10 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     textTheme: text,
     primaryTextTheme: text,
     pageTransitionsTheme: appPageTransitions,
-    extensions: [c],
+    extensions: [
+      c,
+      UiMetrics(lineWidth: lineWidth, minTarget: minTarget ?? 48),
+    ],
     cardTheme: CardThemeData(
       color: p.card,
       surfaceTintColor: clear,
@@ -317,6 +321,9 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
     // The nav bar's top edge is drawn by AdaptiveScaffold (a lineStrong Divider above the bar): the
     // NavigationBar theme has no border property.
     navigationBarTheme: NavigationBarThemeData(
+      // Phones: Material's 80 dp bar plus the home-indicator inset read as a thick slab; 54 dp keeps the targets
+      // (each item spans the full height) and gives the page back about a third of the bar (iOS tab bars are 49 pt).
+      height: 54,
       backgroundColor: p.paper,
       surfaceTintColor: clear,
       shadowColor: clear,
@@ -325,12 +332,16 @@ ThemeData applyComponentThemes(ThemeData base, AppPalette p, AppColors c, TextTh
       indicatorShape: shape(0),
       labelBehavior: NavigationDestinationLabelBehavior.alwaysShow,
       labelTextStyle: WidgetStateProperty.resolveWith(
-        (s) => text.labelMedium!.copyWith(
+        (s) => text.labelSmall!.copyWith(
+          fontSize: 11,
+          height: 1.1,
           color: has(s, WidgetState.selected) ? p.accent : p.inkSoft,
           fontWeight: has(s, WidgetState.selected) ? FontWeight.w800 : FontWeight.w500,
         ),
       ),
-      iconTheme: WidgetStateProperty.resolveWith((s) => IconThemeData(color: has(s, WidgetState.selected) ? p.accent : p.inkSoft)),
+      iconTheme: WidgetStateProperty.resolveWith(
+        (s) => IconThemeData(size: 22, color: has(s, WidgetState.selected) ? p.accent : p.inkSoft),
+      ),
     ),
     navigationRailTheme: NavigationRailThemeData(
       backgroundColor: p.paper,

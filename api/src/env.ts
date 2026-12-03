@@ -1,6 +1,7 @@
 /** Bindings, vars and secrets of the API Worker (SDD §4.2, §4.3). */
 import type { JobLock } from './durable-objects/JobLock';
 import type { CourseLive } from './durable-objects/live/CourseLive';
+import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
 import type { CourseAccess } from './services/courses/membership';
@@ -15,11 +16,12 @@ export interface Env {
 
   // Durable Objects
   UNICOU_COURSE_LIVE: DurableObjectNamespace<CourseLive>;
+  /** One per user: the Home page's live channel. */
+  UNICOU_USER_LIVE: DurableObjectNamespace<UserLive>;
   UNICOU_RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   UNICOU_JOB_LOCK: DurableObjectNamespace<JobLock>;
 
   // Queues (producers)
-  UNICOU_EMAIL_QUEUE: Queue;
   UNICOU_PUSH_QUEUE: Queue;
   UNICOU_EXPORT_QUEUE: Queue;
 
@@ -48,21 +50,20 @@ export interface Env {
   SMOKE_ENABLED: string;
   TURNSTILE_SITE_KEY: string;
   FCM_PROJECT_ID: string;
-  EMAIL_PROVIDER: string;
-  EMAIL_FROM: string;
-  EMAIL_SANDBOX: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */
   MIN_APP_VERSION: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
   GOOGLE_CLIENT_ID?: string;
+  /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */
+  APPLE_CLIENT_IDS?: string;
+  /** '1' = every admin must register a passkey and pass it per session to use the admin API (SDD §22.16). */
+  ADMIN_PASSKEY_REQUIRED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
 
   // Secrets (absent until `wrangler secret put`)
   SECRET_KEY?: string;
   TURNSTILE_SECRET?: string;
-  EMAIL_API_KEY?: string;
-  EMAIL_API_SECRET?: string;
   FCM_SERVICE_ACCOUNT?: string;
   SENTRY_DSN?: string;
   /** API token with "Account Analytics: Read"; without it the admin console shows no active-user figures. */

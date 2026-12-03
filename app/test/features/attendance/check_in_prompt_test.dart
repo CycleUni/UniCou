@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -13,14 +14,14 @@ Future<void> openLive(WidgetTester tester, FakeApi api, [List<Object> attendance
 }
 
 /// The dot on the "attendance" course tab (AdaptiveDestination.dot).
-final attendanceDot = find.byWidgetPredicate((w) => w is Badge && '${w.key}'.contains('nav-dot-'));
+final attendanceDot = find.byWidgetPredicate((w) => w is UBadge && '${w.key}'.contains('nav-dot-'));
 
 void main() {
   testWidgets('open sheet not signed: Live shows the prompt and the attendance tab a dot; the button goes to check-in', (tester) async {
     final api = await studentApi();
     await openLive(tester, api, [liveSheet()]);
     expect(find.byKey(const ValueKey('check-in-prompt')), findsOneWidget);
-    expect(find.text('點名進行中，你還沒簽到'), findsOneWidget);
+    expect(find.text('點名進行中，你尚未簽到'), findsOneWidget);
     expect(attendanceDot, findsWidgets);
     await tester.tap(find.byKey(const ValueKey('go-check-in')));
     await tester.pumpAndSettle();

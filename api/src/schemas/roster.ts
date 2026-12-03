@@ -63,3 +63,6 @@ export const autoGroupBody = z.object({
 
 /** T-AUTH-02: invite a TA by e-mail (D-11). */
 export const addTaBody = z.object({ email, display_name: displayName.optional() });
+
+/** SDD §22.14: an existing teacher account, by e-mail. */
+export const addTeacherBody = z.object({ email });

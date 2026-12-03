@@ -5,10 +5,12 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { bumpVersion } from '../../lib/cache';
 import { now } from '../../lib/time';
+import { isReservedUsername } from '../../lib/username';
+import { isUniqueViolation } from '../roster/members';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { setUserSchool } from '../schools/schools';
-import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs } from './users';
+import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs, type TimetableVisibility } from './users';
 
 export interface ProfilePatch {
   display_name?: string | undefined;
@@ -16,27 +18,43 @@ export interface ProfilePatch {
   locale?: 'zh-TW' | 'en' | undefined;
   school_id?: string | null | undefined;
   notify_prefs?: Partial<NotifyPrefs> | undefined;
+  /** Already normalised and format-checked by the schema; null clears it. */
+  username?: string | null | undefined;
+  timetable_visibility?: TimetableVisibility | undefined;
+  friend_requests_open?: boolean | undefined;
 }
 
 export async function updateProfile(env: Env, userId: string, patch: ProfilePatch) {
   const user = await findUserById(env, userId);
   if (user === null) throw new AppError('common.errUnauthorized');
+  // Keeping one's own (even a now-reserved) name is not a change; a new name must not be reserved.
+  if (patch.username != null && patch.username !== user.username && isReservedUsername(patch.username))
+    throw new AppError('users.errUsernameReserved');
   // May refuse (400 fields.school_id) when the user's own courses would stop fitting the new school's period table.
   if (patch.school_id !== undefined) await setUserSchool(env, userId, patch.school_id, { touch: false });
   const prefs =
     patch.notify_prefs === undefined
       ? null
       : JSON.stringify({ ...parseNotifyPrefs(user.notify_prefs_json), ...stripUndefined(patch.notify_prefs) });
-  await createDb(env.UNICOU_DB)
-    .update(users)
-    .set({
-      displayName: sql`COALESCE(${patch.display_name ?? null}, ${users.displayName})`,
-      ...(patch.default_student_no !== undefined ? { defaultStudentNo: patch.default_student_no } : {}),
-      locale: sql`COALESCE(${patch.locale ?? null}, ${users.locale})`,
-      notifyPrefsJson: sql`COALESCE(${prefs}, ${users.notifyPrefsJson})`,
-      updatedAt: now(),
-    })
-    .where(and(eq(users.id, userId), isNull(users.deletedAt)));
+  try {
+    await createDb(env.UNICOU_DB)
+      .update(users)
+      .set({
+        displayName: sql`COALESCE(${patch.display_name ?? null}, ${users.displayName})`,
+        ...(patch.default_student_no !== undefined ? { defaultStudentNo: patch.default_student_no } : {}),
+        ...(patch.username !== undefined ? { username: patch.username } : {}),
+        ...(patch.timetable_visibility !== undefined ? { timetableVisibility: patch.timetable_visibility } : {}),
+        ...(patch.friend_requests_open !== undefined ? { friendRequestsOpen: patch.friend_requests_open } : {}),
+        locale: sql`COALESCE(${patch.locale ?? null}, ${users.locale})`,
+        notifyPrefsJson: sql`COALESCE(${prefs}, ${users.notifyPrefsJson})`,
+        updatedAt: now(),
+      })
+      .where(and(eq(users.id, userId), isNull(users.deletedAt)));
+  } catch (e) {
+    // ux_users_username: another account has it (names are stored lowercase, so this is case-insensitive).
+    if (patch.username != null && isUniqueViolation(e, 'users.username')) throw new AppError('users.errUsernameTaken');
+    throw e;
+  }
   // Course JSON carries the owner's display name (`owner_name`, cached): refresh the caches of courses they own.
   if (patch.display_name !== undefined && patch.display_name !== user.display_name) await refreshOwnedCourseCaches(env, userId);
   const fresh = await findUserById(env, userId);

@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 
 /// The four letters of a quick choice question (D-20).
 const quickLabels = ['A', 'B', 'C', 'D'];
@@ -15,7 +16,7 @@ Future<List<String>?> showQuickKeyPicker(
   required String confirmLabel,
   List<String> initial = const [],
   bool offerSkip = true,
-}) => showDialog<List<String>>(
+}) => showUDialog<List<String>>(
   context: context,
   builder: (_) => _QuickKeyDialog(multi: multi, confirmLabel: confirmLabel, initial: initial, offerSkip: offerSkip),
 );
@@ -51,7 +52,7 @@ class _QuickKeyDialogState extends State<_QuickKeyDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AlertDialog(
+    return UDialog(
       key: const ValueKey('quick-key-dialog'),
       title: Text(l10n.liveQuickKeyTitle),
       content: Column(
@@ -64,23 +65,23 @@ class _QuickKeyDialogState extends State<_QuickKeyDialog> {
             runSpacing: 8,
             children: [
               for (final l in quickLabels)
-                FilterChip(key: ValueKey('quick-key-$l'), label: Text(l), selected: _picked.contains(l), onSelected: (_) => _toggle(l)),
+                UChip(key: ValueKey('quick-key-$l'), label: l, selected: _picked.contains(l), onSelected: (_) => _toggle(l)),
             ],
           ),
         ],
       ),
       actions: [
-        TextButton(onPressed: () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         if (widget.offerSkip)
-          TextButton(
+          UButton.quiet(
             key: const ValueKey('quick-key-skip'),
             onPressed: () => Navigator.of(context).pop(const <String>[]),
-            child: Text(l10n.liveQuickKeySkip),
+            label: Text(l10n.liveQuickKeySkip),
           ),
-        FilledButton(
+        UButton(
           key: const ValueKey('quick-key-confirm'),
           onPressed: () => Navigator.of(context).pop(_result),
-          child: Text(widget.confirmLabel),
+          label: Text(widget.confirmLabel),
         ),
       ],
     );

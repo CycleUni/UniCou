@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
 import 'package:unicou_app/features/courses/meetings_editor.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -169,7 +170,7 @@ void main() {
     final full = [for (var i = 0; i < 14; i++) meetingJson('m$i', i % 7, i < 7 ? 0 : 2, i < 7 ? 1 : 3)];
     final api = await settingsApi(full);
     await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
-    expect(tester.widget<TextButton>(find.byKey(const ValueKey('meeting-add'))).onPressed, isNull);
+    expect(tester.widget<UButton>(find.byKey(const ValueKey('meeting-add'))).onPressed, isNull);
     expect(find.text('最多 14 個時段'), findsOneWidget);
   });
 

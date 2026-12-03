@@ -2,7 +2,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
 import { call, errCode } from '../helpers/app';
-import { bearer } from '../helpers/fixtures';
+import { bearer, createCourse } from '../helpers/fixtures';
 import { advance, checkIn, closeAndSettle, d1Records, d1Sheet, drainAlarms, liveCourse, openSheet, unitPhase } from '../helpers/live';
 
 describe('create / open / close (T-ATT-01, T-ATT-03)', () => {
@@ -83,6 +83,24 @@ describe('create / open / close (T-ATT-01, T-ATT-03)', () => {
     const st = await bearer(lc.students[0] ?? lc.teacher);
     expect((await call('GET', `/attendance/${hidden.id}`, { headers: st })).status).toBe(403);
     expect((await call('PATCH', `/attendance/${hidden.id}`, { body: { show_on_home: false }, headers: st })).status).toBe(403);
+  });
+
+  it("show_on_home: the teacher's last choice becomes the default in all their courses", async () => {
+    const lc = await liveCourse(1);
+    const h = lc.staffHeaders;
+    const me = async () =>
+      (await (await call('GET', '/me', { headers: h })).json<{ attendance_show_on_home: boolean }>()).attendance_show_on_home;
+    expect(await me()).toBe(true);
+    const first = await openSheet(lc, { show_on_home: false });
+    expect(await me()).toBe(false);
+    await closeAndSettle(lc, first.id);
+    // Another course of the same teacher, no explicit value: starts hidden.
+    const other = await createCourse(lc.teacher);
+    const res = await call('POST', `/courses/${other}/attendance`, { body: { mode: 'manual' }, headers: h });
+    expect((await res.json<{ show_on_home: boolean }>()).show_on_home).toBe(false);
+    // Toggling an existing sheet updates the default too.
+    await call('PATCH', `/attendance/${first.id}`, { body: { show_on_home: true }, headers: h });
+    expect(await me()).toBe(true);
   });
 
   it('close → closing → … → closed with record_count, and close is idempotent', async () => {

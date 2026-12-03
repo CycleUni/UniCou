@@ -44,8 +44,6 @@
     "auth.validation.invalidClient",
     "auth.validation.invalidLocale",
     "auth.validation.invalidToken",
-    "auth.validation.passwordTooLong",
-    "auth.validation.passwordTooShort",
     "auth.validation.turnstileRequired",
     "common.validation.custom",
     "common.validation.duplicateIds",
@@ -105,6 +103,8 @@
     "exports.validation.activityRequired",
     "folders.validation.nameRequired",
     "folders.validation.nameTooLong",
+    "friends.validation.passFormat",
+    "friends.validation.usernameOrPass",
     "group.validation.countRange",
     "group.validation.countTooLarge",
     "group.validation.nameRequired",
@@ -182,7 +182,14 @@
     "schools.validation.nameRequired",
     "schools.validation.nameTooLong",
     "schools.validation.unknown",
+    "timetable.validation.periodRange",
+    "timetable.validation.teacherTooLong",
+    "timetable.validation.titleRequired",
+    "timetable.validation.titleTooLong",
+    "timetable.validation.tooMany",
     "upload.validation.contentType",
-    "upload.validation.lengthMismatch"
+    "upload.validation.lengthMismatch",
+    "users.validation.timetableVisibility",
+    "users.validation.usernameFormat"
   ]
 }

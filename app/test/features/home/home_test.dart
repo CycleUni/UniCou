@@ -12,6 +12,7 @@ import 'package:unicou_app/features/home/home_page.dart';
 import 'package:unicou_app/features/home/home_repository.dart';
 import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
 import 'package:unicou_app/shared/paper/paper.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -96,7 +97,7 @@ void main() {
       await bootAt(tester, mondayMorning, () => busyHome(mondayMorning));
       expect(find.text('1 項進行中 · 今天 4 堂課 · 3 項待辦 · 2 則未讀公告'), findsOneWidget);
       expect(find.bySemanticsLabel(RegExp('^首頁')), findsWidgets);
-      expect(find.byType(AppBar), findsNothing);
+      expect(find.byType(UTopBar), findsNothing);
       handle.dispose();
     });
   });
@@ -106,7 +107,7 @@ void main() {
     final c = await bootApp(tester, api);
     expect(currentPath(c), '/home');
     expect(find.byKey(const ValueKey('home-all-clear')), findsOneWidget);
-    expect(find.text('一切就緒'), findsOneWidget);
+    expect(find.text('目前沒有待處理事項'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-summary')), findsNothing, reason: 'the card already says there are no classes');
     expect(find.text('現在進行中'), findsNothing);
     expect(find.byKey(const ValueKey('home-todo')), findsNothing);
@@ -123,8 +124,8 @@ void main() {
     expect(find.byKey(const ValueKey('home-live')), findsNothing);
     expect(find.byKey(const ValueKey('home-todo')), findsNothing);
     expect(find.byKey(const ValueKey('home-today-empty')), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('home-today-empty')), matching: find.text('今天沒有課')), findsOneWidget);
-    expect(find.textContaining('今天沒有課'), findsOneWidget, reason: 'said once, not again in the header');
+    expect(find.descendant(of: find.byKey(const ValueKey('home-today-empty')), matching: find.text('今天沒有課程')), findsOneWidget);
+    expect(find.textContaining('今天沒有課程'), findsOneWidget, reason: 'said once, not again in the header');
     expect(find.text('1 則未讀公告'), findsOneWidget);
     expect(find.byKey(const ValueKey('home-announcements')), findsOneWidget);
   });
@@ -228,7 +229,7 @@ void main() {
         find.descendant(of: find.byKey(const ValueKey('home-live-q1')), matching: find.byKey(const ValueKey('countdown'))),
       );
       expect(countdown.data, anyOf('01:30', '01:29'));
-      final progress = tester.widget<LinearProgressIndicator>(find.byKey(const ValueKey('home-live-progress-q1')));
+      final progress = tester.widget<UProgressBar>(find.byKey(const ValueKey('home-live-progress-q1')));
       expect(progress.value, closeTo(0.5, 0.05));
       // No timer: "open" instead of a countdown, and no bar.
       expect(find.descendant(of: find.byKey(const ValueKey('home-live-at2')), matching: find.text('開放中')), findsOneWidget);
@@ -299,9 +300,9 @@ void main() {
       expect(find.text('上課中'), findsOneWidget);
       expect(find.text('下一堂'), findsOneWidget);
       // 10:30 in 10:20–12:10: 10 of 110 minutes, 100 left.
-      final p = tester.widget<LinearProgressIndicator>(inRow('m2', find.byKey(const ValueKey('home-today-progress'))));
+      final p = tester.widget<UProgressBar>(inRow('m2', find.byKey(const ValueKey('home-today-progress'))));
       expect(p.value, closeTo(10 / 110, 0.001));
-      expect(inRow('m2', find.text('還剩 100 分鐘')), findsOneWidget);
+      expect(inRow('m2', find.text('剩餘 100 分鐘')), findsOneWidget);
       // The next class starts in 170 minutes: more than 2 h, so no "還有 N 分鐘".
       expect(find.byKey(const ValueKey('home-today-starts-in')), findsNothing);
       // Finished: a check, labelled for screen readers.
@@ -376,9 +377,9 @@ void main() {
       await tester.scrollUntilVisible(find.text('期中報告'), 200);
       expect(inRow('r1', find.text('線性代數 · 待查看繳交')), findsOneWidget);
       expect(inRow('r1', find.text('已繳 12/40')), findsOneWidget);
-      final bar = tester.widget<LinearProgressIndicator>(inRow('r1', find.byType(LinearProgressIndicator)));
+      final bar = tester.widget<UProgressBar>(inRow('r1', find.byType(UProgressBar)));
       expect(bar.value, closeTo(0.3, 0.001));
-      expect(inRow('h1', find.byType(LinearProgressIndicator)), findsNothing);
+      expect(inRow('h1', find.byType(UProgressBar)), findsNothing);
 
       await tester.ensureVisible(find.text('期中報告'));
       await tester.pump();
@@ -481,7 +482,7 @@ void main() {
     await bootApp(tester, api);
     await tester.tap(find.text('重試'));
     await tester.pumpAndSettle();
-    expect(find.text('一切就緒'), findsOneWidget);
+    expect(find.text('目前沒有待處理事項'), findsOneWidget);
   });
 
   testWidgets('a failed pull to refresh keeps the data and says so', (tester) async {

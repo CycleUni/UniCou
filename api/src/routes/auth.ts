@@ -6,87 +6,32 @@ import { POLICY } from '../lib/policy';
 import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
 import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
-import { clientIp, hitLimit, outcomeLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import {
-  activateBody,
-  changePasswordBody,
-  forgotPasswordBody,
-  googleSignInBody,
-  loginBody,
-  logoutBody,
-  refreshBody,
-  registerBody,
-  resendActivationBody,
-  resetPasswordBody,
-  verifyEmailBody,
-} from '../schemas/auth';
-import {
-  activate,
-  changePassword,
-  forgotPassword,
-  googleSignIn,
-  login,
-  logoutAll,
-  register,
-  resendActivation,
-  resetPassword,
-  verifyEmail,
-} from '../services/accounts/auth';
+import { appleSignInBody, googleSignInBody, loginBody, logoutBody, reauthBody, refreshBody } from '../schemas/auth';
+import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate } from '../services/accounts/auth';
 import { revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { findUserById, normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
 
 const byIp = (c: Parameters<typeof clientIp>[0]) => `ip:${clientIp(c)}`;
-/** Shared per-IP ceiling for the public token endpoints (see POLICY.AUTH_IP_LIMIT). */
+/** Per-IP ceiling for the public token endpoint (see POLICY.AUTH_IP_LIMIT). */
 const authIp = (name: string) => rateLimit(name, POLICY.AUTH_IP_LIMIT, byIp);
 
+/**
+ * E-mail is not sent (for now): no self-registration, e-mail verification, activation link or password reset. Accounts
+ * come from Google / Apple sign-in (which also claims a pending roster / TA invitation, see providerSignIn).
+ */
 export const authRoutes = new Hono<AppEnv>()
-  .post('/register', rateLimit('register', POLICY.REGISTER_LIMIT, byIp), validate('json', registerBody), async (c) => {
-    const body = c.req.valid('json');
-    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await register(c.env, { email: body.email, password: body.password, displayName: body.display_name, isTeacher: body.is_teacher });
-    return c.json({ status: 'pending_verification' }, 202);
-  })
-
-  .post('/verify-email', authIp('verify-email'), validate('json', verifyEmailBody), async (c) => {
-    await verifyEmail(c.env, c.req.valid('json').token);
-    return c.json({ status: 'verified' });
-  })
-
-  .post(
-    '/activate',
-    authIp('activate'),
-    outcomeLimit('activate-fail', POLICY.ACTIVATE_FAIL_LIMIT, { key: byIp }),
-    validate('json', activateBody),
-    async (c) => {
-      const body = c.req.valid('json');
-      assertClientAllowed(c, body.client);
-      const { session, user } = await activate(c.env, {
-        token: body.token,
-        password: body.password,
-        client: body.client,
-        deviceLabel: body.device_label,
-      });
-      return sessionResponse(c, session, user);
-    },
-  )
-
-  .post('/activation/resend', validate('json', resendActivationBody), async (c) => {
-    const body = c.req.valid('json');
-    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await resendActivation(c.env, body.email);
-    return c.json({ status: 'sent_if_applicable' }, 202);
-  })
-
   .post('/login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', loginBody), async (c) => {
     const body = c.req.valid('json');
-    await hitLimit(c.env, 'login-account', POLICY.LOGIN_ACCOUNT_LIMIT, normaliseEmail(body.email));
+    // Per (e-mail, IP): per e-mail alone, anyone could keep a known address from signing in.
+    await hitLimit(c.env, 'login-account', POLICY.LOGIN_ACCOUNT_LIMIT, `${normaliseEmail(body.email)}|${clientIp(c)}`);
     assertClientAllowed(c, body.client);
     await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
     const { session, user } = await login(
       c.env,
-      { email: body.email, password: body.password, client: body.client, deviceLabel: body.device_label },
+      { email: body.email, password: body.password, client: body.client, deviceLabel: body.device_label, ip: clientIp(c) },
       requestMeta(c),
     );
     return sessionResponse(c, session, user);
@@ -99,6 +44,24 @@ export const authRoutes = new Hono<AppEnv>()
     const { session, user, created } = await googleSignIn(
       c.env,
       { credential: body.credential, client: body.client, deviceLabel: body.device_label, createAccount: body.create_account },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user, created ? 201 : 200);
+  })
+
+  // Sign in with Apple (SDD §22.15), like Google: verified identity token → session; creates or links the account.
+  .post('/apple', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', appleSignInBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user, created } = await appleSignIn(
+      c.env,
+      {
+        credential: body.credential,
+        name: body.name,
+        client: body.client,
+        deviceLabel: body.device_label,
+        createAccount: body.create_account,
+      },
       requestMeta(c),
     );
     return sessionResponse(c, session, user, created ? 201 : 200);
@@ -147,27 +110,14 @@ export const authRoutes = new Hono<AppEnv>()
     return c.body(null, 204);
   })
 
-  .post('/password/change', requireAuth(), requireRecentSignIn(), validate('json', changePasswordBody), async (c) => {
+  // Step-up: prove again who you are; answers a new session (auth_time = now) that replaces the one in use.
+  .post('/reauth', requireAuth(), rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', reauthBody), async (c) => {
     const auth = getAuth(c);
-    const body = c.req.valid('json');
-    const { session, user } = await changePassword(
+    const { session, user } = await reauthenticate(
       c.env,
-      { userId: auth.userId, familyId: auth.family, current: body.current_password, next: body.new_password, authTime: auth.authTime },
+      { userId: auth.userId, familyId: auth.family },
+      c.req.valid('json'),
       requestMeta(c),
     );
     return sessionResponse(c, session, user);
-  })
-
-  // C-AUTH-04: always 202 — never reveals whether the e-mail has an account (SDD §7 #8).
-  .post('/password/forgot', validate('json', forgotPasswordBody), async (c) => {
-    const body = c.req.valid('json');
-    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
-    await forgotPassword(c.env, body.email);
-    return c.json({ status: 'sent_if_applicable' }, 202);
-  })
-
-  .post('/password/reset', authIp('password-reset'), validate('json', resetPasswordBody), async (c) => {
-    const body = c.req.valid('json');
-    await resetPassword(c.env, { token: body.token, password: body.password }, requestMeta(c));
-    return c.body(null, 204);
   });

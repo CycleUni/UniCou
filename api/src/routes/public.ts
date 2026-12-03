@@ -1,7 +1,7 @@
 /** /api/v1/public/* (public play): join by code and answer without signing in. */
 import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
-import { SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
+import { headerJson, SUBPROTOCOL, type Actor } from '../durable-objects/live/protocol';
 import { AppError } from '../lib/errors';
 import { JwtError, signJwt, verifyJwt } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
@@ -87,7 +87,7 @@ export const publicRoutes = new Hono<AppEnv>()
     const internal = new Request('https://course-live.internal/ws', {
       headers: {
         Upgrade: 'websocket',
-        'X-UniCou-Actor': JSON.stringify(actor),
+        'X-UniCou-Actor': headerJson(actor),
         'X-UniCou-Course': guest.courseId,
         'X-UniCou-Guest-Activity': aid,
       },

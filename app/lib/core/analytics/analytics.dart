@@ -1,8 +1,8 @@
 /// Product analytics, modelled on UniBooks' GoogleAnalyticsService + ClarityService: page views on every route
 /// change, a few named events (sign-in / sign-up / joining a course / checking in / answering), and the signed-in
 /// user's id and role. Web only, and only when the build has GA_MEASUREMENT_ID or CLARITY_PROJECT_ID; native builds
-/// and tests use [NoAnalytics]. Never sends tokens: paths lose their query and fragment (mail links carry
-/// `#token=`), and ids in paths are replaced by `:id`.
+/// and tests use [NoAnalytics]. Never sends tokens: paths lose their query and fragment, and ids in paths are
+/// replaced by `:id`.
 library;
 
 import 'package:dio/dio.dart';
@@ -65,8 +65,6 @@ AnalyticsEvent? eventFor(String method, String path, int status) {
   return switch (p) {
     '/auth/login' => (name: 'login', params: {'method': 'password'}),
     '/auth/google' => status == 201 ? (name: 'sign_up', params: {'method': 'google'}) : (name: 'login', params: {'method': 'google'}),
-    '/auth/register' => (name: 'sign_up', params: {'method': 'email'}),
-    '/auth/activate' => (name: 'activate_account', params: const {}),
     '/courses/join' => (name: 'join_course', params: const {}),
     _ when _checkIn.hasMatch(p) => (name: 'check_in', params: const {}),
     _ when _answer.hasMatch(p) => (name: 'submit_answer', params: const {}),

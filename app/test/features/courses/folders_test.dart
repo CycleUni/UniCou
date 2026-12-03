@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/ui_finders.dart';
 
 /// In-memory folders backend.
 class FolderStore {
@@ -94,7 +95,7 @@ void main() {
       {'id': 'f2', 'name': 'B', 'sort': 10},
     ]);
     await open(tester);
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('folder-f1')), matching: find.byTooltip('重新命名')));
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('folder-f1')), matching: byUTooltip('重新命名')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('folder-name')), 'A2');
     await tester.tap(find.byKey(const ValueKey('folder-save')));
@@ -102,7 +103,7 @@ void main() {
     expect(store.patches.last.$1, 'f1');
     expect(store.patches.last.$2, {'name': 'A2'});
 
-    await tester.tap(find.descendant(of: find.byKey(const ValueKey('folder-f1')), matching: find.byTooltip('下移')));
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('folder-f1')), matching: byUTooltip('下移')));
     await tester.pumpAndSettle();
     final order = [...store.folders]..sort((a, b) => (a['sort'] as int).compareTo(b['sort'] as int));
     expect(order.map((f) => f['name']), ['B', 'A2']);
@@ -111,12 +112,12 @@ void main() {
   testWidgets('delete asks first and keeps the list on cancel', (tester) async {
     store.folders.add({'id': 'f1', 'name': 'A', 'sort': 0});
     await open(tester);
-    await tester.tap(find.byTooltip('刪除'));
+    await tester.tap(byUTooltip('刪除'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('取消'));
     await tester.pumpAndSettle();
     expect(store.folders, hasLength(1));
-    await tester.tap(find.byTooltip('刪除'));
+    await tester.tap(byUTooltip('刪除'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('confirm-ok')));
     await tester.pumpAndSettle();

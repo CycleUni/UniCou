@@ -28,7 +28,6 @@ export const ERROR_CODES = {
   'auth.errAccountDisabled': 403,
   'auth.errClientMismatch': 400,
   'auth.errTurnstileFailed': 400,
-  'auth.errInvalidToken': 400,
   'auth.errDuplicateRefreshCookie': 400,
   /** Google sign-in: GOOGLE_CLIENT_ID unset (503), or Google's keys unreachable (thrown with status 503 too). */
   'auth.errGoogleNotConfigured': 503,
@@ -38,12 +37,46 @@ export const ERROR_CODES = {
   'auth.errGoogleEmailUnverified': 403,
   /** The address belongs to an account linked to a different Google account. */
   'auth.errGoogleAccountMismatch': 409,
+  'auth.errAppleNotConfigured': 503,
+  'auth.errAppleTokenInvalid': 401,
+  'auth.errAppleAccountMismatch': 409,
+  'auth.errDeleteOwnsCourses': 409,
+  'auth.errSecondFactorRequired': 403,
+  'auth.errSecondFactorEnrolRequired': 403,
+  'auth.errPasskeyChallenge': 400,
+  'auth.errPasskeyInvalid': 401,
+  'auth.errPasskeyLast': 409,
+  'auth.errPasskeyLimit': 409,
+  'auth.errIdentityTaken': 409,
+  'auth.errLastSignInMethod': 409,
+  'auth.errMergeSharedCourse': 409,
+  'auth.errMergeBusy': 409,
+  'auth.errMergeProviderConflict': 409,
+  'auth.errMergeTokenInvalid': 400,
   /** create_account: false (admin console) and no account has this address. */
   'auth.errGoogleNoAccount': 404,
-  /** Password change on an account without a password (created by Google sign-in): use "forgot password". */
+  /** Password change on an account without a password (created by Google / Apple sign-in). */
   'auth.errNoPassword': 409,
+  'auth.errReauthWrongAccount': 403,
 
   'courses.errJoinCodeInvalid': 404,
+  /** SDD §22.13: no active account has this username. */
+  'friends.errUserNotFound': 404,
+  'friends.errSelf': 409,
+  'friends.errAlreadyFriends': 409,
+  'friends.errTooMany': 409,
+  'friends.errNotFriends': 403,
+  /** The user does not take requests by username (friend_requests_open off); a friend pass still works. */
+  'friends.errRequestsClosed': 403,
+  /** Friend pass (QR) malformed, forged, or its holder is gone. */
+  'friends.errPassInvalid': 400,
+  /** Friend pass older than the current step ± 1 while its holder has friend_requests_open off. */
+  'friends.errPassExpired': 410,
+  /** The friend set their timetable to private. */
+  'friends.errTimetableHidden': 403,
+  /** PATCH /me username: taken by another account / on the reserved list. */
+  'users.errUsernameTaken': 409,
+  'users.errUsernameReserved': 409,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
   'public.errCodeInvalid': 404,
   'public.errNotAllowed': 409,
@@ -58,6 +91,10 @@ export const ERROR_CODES = {
   /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
   'tas.errNotEligible': 409,
   'tas.errIsOwner': 409,
+  'teachers.errNoAccount': 404,
+  'teachers.errNotTeacher': 409,
+  'teachers.errPrimary': 409,
+  'courses.errPrimaryOnly': 403,
 
   'roster.errNotStudentAccount': 409,
   'roster.errCannotRemoveStaff': 409,

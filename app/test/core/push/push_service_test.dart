@@ -157,8 +157,8 @@ void main() {
       push.foreground.add(announcementPush());
       await tester.pumpAndSettle();
       expect(find.text('微積分\n新公告：期中考延期'), findsOneWidget);
-      expect(find.widgetWithText(SnackBarAction, '查看'), findsOneWidget);
-      await tester.tap(find.widgetWithText(SnackBarAction, '查看'));
+      expect(find.text('查看'), findsOneWidget);
+      await tester.tap(find.text('查看'));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses/c1/announcements');
     });

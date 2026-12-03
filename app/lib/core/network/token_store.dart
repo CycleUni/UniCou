@@ -1,6 +1,6 @@
 import 'package:dio/dio.dart';
 
-/// How a client authenticates (SDD §6.2, §16.6). Sent as `client` on login and activation.
+/// How a client authenticates (SDD §6.2, §16.6). Sent as `client` on sign-in.
 enum ClientKind {
   web('web'),
   webBearer('web_bearer'),
@@ -10,7 +10,7 @@ enum ClientKind {
   final String wire;
 }
 
-/// What a login / activation / refresh response hands back.
+/// What a sign-in / refresh response hands back.
 class SessionTokens {
   const SessionTokens({this.accessToken, this.refreshToken, this.accessExpiresAt});
 

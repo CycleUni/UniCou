@@ -1,7 +1,8 @@
 /**
  * Teaching assistants (T-AUTH-02; SDD §6.6, D-11). Owner only (route guard).
- *  - Invite by e-mail. Unknown e-mail → a new account with global role `ta`, no password, and an
- *    activation link (D-13 flow, `activate` template). No `ta_` accounts are made (D-11).
+ *  - Invite by e-mail. Unknown e-mail → a pending invitation: a new unactivated account with global role `ta` and no
+ *    password; nothing is mailed. The TA claims it by signing in with Google / Apple under that address before it
+ *    expires (accounts/invitations.ts). No `ta_` accounts are made (D-11).
  *  - Existing accounts must be global `ta` or `teacher` (teachers may assist in others' courses);
  *    student and admin accounts are refused with tas.errNotEligible (a student account cannot hold a
  *    staff seat; admins have no course rights by design). The owner cannot invite themselves.
@@ -15,11 +16,11 @@ import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
+import { inviteExpiry, renewInvites } from '../accounts/invitations';
 import { normaliseEmail, findUserByEmail } from '../accounts/users';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
 import { liveStub } from '../live/liveClient';
-import { enqueueEmail } from '../notify/enqueue';
 import { membershipOf } from './members';
 
 interface TaRow {
@@ -83,7 +84,15 @@ export async function addTa(
     const t = now();
     await db
       .insert(users)
-      .values({ id, email, displayName: input.display_name ?? placeholderName(email), role: 'ta', createdAt: t, updatedAt: t })
+      .values({
+        id,
+        email,
+        displayName: input.display_name ?? placeholderName(email),
+        role: 'ta',
+        inviteExpiresAt: inviteExpiry(t),
+        createdAt: t,
+        updatedAt: t,
+      })
       .onConflictDoNothing();
     user = await findUserByEmail(env, email);
     created = user?.id === id;
@@ -124,8 +133,8 @@ export async function addTa(
     ]);
     await Promise.all([bumpVersion(env, userCoursesNs(user.id)), bumpVersion(env, courseNs(cid))]);
   }
-  // Pending accounts (new or never activated) get a fresh activation link on every invite.
-  if (user.activated_at === null && user.is_banned === 0) await enqueueEmail(env, 'activate', user.id);
+  // A pending invitation (new or never activated) runs INVITE_TTL from every invite; nothing is mailed.
+  if (user.activated_at === null) await renewInvites(env, [user.id]);
 
   const [row] = await selectTaRows(db)
     .where(and(eq(courseMembers.courseId, cid), eq(courseMembers.userId, user.id)))

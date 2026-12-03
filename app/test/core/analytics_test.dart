@@ -3,8 +3,8 @@ import 'package:unicou_app/core/analytics/analytics.dart';
 
 void main() {
   test('paths lose query, fragment and ids before they reach analytics', () {
-    expect(redactPath('/activate#token=secret'), '/activate');
-    expect(redactPath('/reset-password?token=abc'), '/reset-password');
+    expect(redactPath('/login#token=secret'), '/login');
+    expect(redactPath('/login?token=abc'), '/login');
     expect(redactPath('/courses/0190f0f0-0000-7000-8000-000000000001/live'), '/courses/:id/live');
     expect(redactPath('/join/AB12CD'), '/join/:code');
     expect(redactPath(''), '/');

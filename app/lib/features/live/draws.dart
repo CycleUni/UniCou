@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:math' as math;
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
@@ -7,10 +8,11 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
 import '../activities/activity_models.dart';
 
 int _int(Object? v, [int f = 0]) => v is num ? v.toInt() : f;
@@ -120,10 +122,17 @@ Future<void> showDrawDialog(
   String? activityId,
   List<ActivityOption> options = const [],
 }) async {
-  final result = await showDialog<DrawResult>(
-    context: context,
-    builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId, options: options),
-  );
+  if (_drawDialogOpen) return;
+  _drawDialogOpen = true;
+  final DrawResult? result;
+  try {
+    result = await showUDialog<DrawResult>(
+      context: context,
+      builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId, options: options),
+    );
+  } finally {
+    _drawDialogOpen = false;
+  }
   if (result == null || !context.mounted) return;
   // The pushed event may have beaten the response here and been revealed already.
   if (ref.read(seenDrawsProvider(courseId)).add(result.id)) await showDrawReveal(context, result);
@@ -180,7 +189,7 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return AlertDialog(
+    return UDialog(
       title: Text(l10n.drawTitle),
       content: SingleChildScrollView(
         child: Column(
@@ -189,36 +198,30 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
           children: [
             Text(l10n.drawScope, style: Theme.of(context).textTheme.labelLarge),
             const SizedBox(height: 8),
-            SegmentedButton<String>(
+            USegmented<String>(
               key: const ValueKey('draw-scope'),
-              showSelectedIcon: false,
+              expand: true,
               segments: [
-                ButtonSegment(value: 'all', label: Text(l10n.drawScopeAll)),
-                ButtonSegment(value: 'group', label: Text(l10n.drawScopeGroup)),
-                if (widget.activityId != null) ButtonSegment(value: 'answered', label: Text(l10n.drawScopeAnswered)),
-                if (widget.activityId != null && _pickable.isNotEmpty) ButtonSegment(value: 'option', label: Text(l10n.drawScopeOption)),
+                USegment(value: 'all', label: l10n.drawScopeAll),
+                USegment(value: 'group', label: l10n.drawScopeGroup),
+                if (widget.activityId != null) USegment(value: 'answered', label: l10n.drawScopeAnswered),
+                if (widget.activityId != null && _pickable.isNotEmpty) USegment(value: 'option', label: l10n.drawScopeOption),
               ],
-              selected: {_scope},
-              onSelectionChanged: _busy
+              selected: _scope,
+              onChanged: _busy
                   ? null
-                  : (s) => setState(() {
-                      _scope = s.first;
+                  : (v) => setState(() {
+                      _scope = v;
                       if (_scope == 'option') _optionId ??= _pickable.first.id;
                     }),
             ),
             if (_scope == 'option') ...[
               const SizedBox(height: 12),
-              DropdownButtonFormField<String>(
+              USelect<String>(
                 key: const ValueKey('draw-option'),
-                initialValue: _optionId,
-                decoration: InputDecoration(labelText: l10n.drawOptionLabel),
-                items: [
-                  for (final o in _pickable)
-                    DropdownMenuItem(
-                      value: o.id,
-                      child: Text(o.label, overflow: TextOverflow.ellipsis),
-                    ),
-                ],
+                value: _optionId,
+                label: l10n.drawOptionLabel,
+                options: [for (final o in _pickable) USelectOption(o.id!, o.label)],
                 onChanged: _busy ? null : (v) => setState(() => _optionId = v),
               ),
             ],
@@ -231,15 +234,15 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
                     key: const ValueKey('draw-count'),
                   ),
                 ),
-                IconButton(
+                UIconButton(
                   key: const ValueKey('draw-count-minus'),
                   onPressed: _busy || _count <= 1 ? null : () => setState(() => _count--),
-                  icon: const Icon(Icons.remove),
+                  icon: AppIcons.minus,
                 ),
-                IconButton(
+                UIconButton(
                   key: const ValueKey('draw-count-plus'),
                   onPressed: _busy || _count >= drawCountMax ? null : () => setState(() => _count++),
-                  icon: const Icon(Icons.add),
+                  icon: AppIcons.plus,
                 ),
               ],
             ),
@@ -248,7 +251,7 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
         ),
       ),
       actions: [
-        TextButton(onPressed: _busy ? null : () => Navigator.of(context).pop(), child: Text(l10n.cancel)),
+        UButton.quiet(onPressed: _busy ? null : () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
         SubmitButton(key: const ValueKey('draw-go'), label: l10n.drawGo, busy: _busy, onPressed: _draw),
       ],
     );
@@ -256,10 +259,31 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
 }
 
 /// The card-flip reveal: one face-down card per drawn student / group, turned over one after another.
-Future<void> showDrawReveal(BuildContext context, DrawResult result) => showDialog<void>(
-  context: context,
-  builder: (context) => DrawReveal(result: result),
-);
+///
+/// Only one reveal is ever on screen: a draw arriving while one is open replaces its cards (the newest
+/// result is the one that matters) instead of stacking a second dialog on top.
+Future<void> showDrawReveal(BuildContext context, DrawResult result) async {
+  _shownDraw.value = result;
+  if (_revealOpen) return;
+  _revealOpen = true;
+  try {
+    await showUDialog<void>(
+      context: context,
+      builder: (context) => ValueListenableBuilder<DrawResult?>(
+        valueListenable: _shownDraw,
+        builder: (context, r, _) => DrawReveal(key: ValueKey(r!.id), result: r),
+      ),
+    );
+  } finally {
+    _revealOpen = false;
+  }
+}
+
+final _shownDraw = ValueNotifier<DrawResult?>(null);
+var _revealOpen = false;
+
+/// The draw settings dialog is open (a double tap must not open a second one).
+var _drawDialogOpen = false;
 
 class DrawReveal extends StatefulWidget {
   const DrawReveal({super.key, required this.result});
@@ -272,8 +296,21 @@ class DrawReveal extends StatefulWidget {
 class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateMixin {
   static const _perCard = Duration(milliseconds: 600);
   late final int _cards = math.max(1, widget.result.groups.isNotEmpty ? widget.result.groups.length : widget.result.users.length);
-  late final AnimationController _flip = AnimationController(vsync: this, duration: _perCard * _cards + const Duration(milliseconds: 300))
-    ..forward();
+  late final AnimationController _flip = AnimationController(vsync: this, duration: _perCard * _cards + const Duration(milliseconds: 300));
+  var _started = false;
+
+  /// With the system's reduce-motion setting on, the cards are dealt face up instead of flipped.
+  @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    if (_started) return;
+    _started = true;
+    if (MediaQuery.disableAnimationsOf(context)) {
+      _flip.value = 1;
+    } else {
+      unawaited(_flip.forward());
+    }
+  }
 
   @override
   void dispose() {
@@ -300,7 +337,7 @@ class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateM
       else
         for (final u in r.users) (title: u.displayName, subtitle: u.seatNo == null ? null : l10n.drawSeat(u.seatNo!)),
     ];
-    return AlertDialog(
+    return UDialog(
       key: const ValueKey('draw-reveal'),
       title: Text(l10n.drawResultTitle),
       content: SizedBox(
@@ -337,7 +374,7 @@ class _DrawRevealState extends State<DrawReveal> with SingleTickerProviderStateM
         ),
       ),
       actions: [
-        TextButton(key: const ValueKey('draw-close'), onPressed: () => Navigator.of(context).pop(), child: Text(l10n.liveCloseDialog)),
+        UButton.quiet(key: const ValueKey('draw-close'), onPressed: () => Navigator.of(context).pop(), label: Text(l10n.liveCloseDialog)),
       ],
     );
   }
@@ -390,7 +427,7 @@ class _FlipCard extends StatelessWidget {
                 ],
               ),
             )
-          : Icon(Icons.help_outline, size: 48, color: scheme.onPrimary),
+          : Icon(AppIcons.circleQuestionMark, size: 48, color: scheme.onPrimary),
     );
     return Transform(
       alignment: Alignment.center,

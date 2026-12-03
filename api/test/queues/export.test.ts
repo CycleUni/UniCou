@@ -5,7 +5,7 @@ import { strFromU8, unzipSync } from 'fflate';
 import { describe, expect, it } from 'vitest';
 import worker from '../../src/index';
 import { processExport } from '../../src/services/exports/exports';
-import { call, fakeEmailQueue, testEnv } from '../helpers/app';
+import { call, fakeQueue, testEnv } from '../helpers/app';
 import { checkIn, closeAndSettle, liveCourse, openSheet } from '../helpers/live';
 
 async function deliver(body: unknown) {
@@ -27,7 +27,7 @@ describe('export consumer', () => {
     const s = await openSheet(lc);
     await checkIn(lc, lc.students[0] ?? lc.teacher, s.id);
     await closeAndSettle(lc, s.id);
-    const q = fakeEmailQueue(); // any recording queue works
+    const q = fakeQueue();
     const created = await (
       await call('POST', `/courses/${lc.cid}/exports`, {
         body: { kind: 'attendance', format: 'csv' },
@@ -59,7 +59,7 @@ describe('export consumer', () => {
       await call('POST', `/courses/${lc.cid}/exports`, {
         body: { kind: 'grade_summary', format: 'xlsx' },
         headers: lc.staffHeaders,
-        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue }),
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
       })
     ).json<{ id: string }>();
     await deliver({ type: 'export', job_id: created.id });

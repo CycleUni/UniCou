@@ -8,7 +8,7 @@ import '../push/push_service.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6).
-enum SessionNotice { ended, signedOut, passwordReset }
+enum SessionNotice { ended, signedOut }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -76,13 +76,10 @@ class SessionService {
   /// on first use (201) or signs into / links the one with that address.
   Future<void> googleSignIn({required String credential}) => _startSession('/auth/google', {'credential': credential});
 
-  /// `POST /auth/activate` (D-13): set the first password from an activation link, then signed in.
-  Future<void> activate({required String token, required String password}) =>
-      _startSession('/auth/activate', {'token': token, 'password': password});
-
-  /// `POST /auth/password/change`: the response is a fresh session (old access tokens die with token_version).
-  Future<void> changePassword({required String current, required String next}) =>
-      _startSession('/auth/password/change', {'current_password': current, 'new_password': next}, withClient: false);
+  /// `POST /auth/reauth`: prove this account again (`google` + [credential], or `sso` + [password]); the answer is a
+  /// new session with a fresh sign-in time that replaces this one. Errors are AppErrors for the dialog.
+  Future<void> reauthenticate({required String provider, String? credential, String? password}) =>
+      _startSession('/auth/reauth', {'provider': provider, 'credential': ?credential, 'password': ?password}, withClient: false);
 
   /// `PATCH /me` (S-AUTH-02, C-AUTH-05): only the given fields; the answer is the whole account.
   /// [schoolId]: a school id picks it, `null` clears it, omitted leaves it (the response carries the user's new effective periods).
@@ -92,6 +89,9 @@ class SessionService {
     String? locale,
     Map<String, bool>? notifyPrefs,
     Object? schoolId = _unset,
+    Object? username = _unset,
+    TimetableVisibility? timetableVisibility,
+    bool? friendRequestsOpen,
   }) async {
     try {
       final res = await _api.dio.patch<Map<String, dynamic>>(
@@ -102,6 +102,9 @@ class SessionService {
           'locale': ?locale,
           if (!identical(schoolId, _unset)) 'school_id': schoolId,
           'notify_prefs': ?notifyPrefs,
+          if (!identical(username, _unset)) 'username': username,
+          'timetable_visibility': ?timetableVisibility?.name,
+          'friend_requests_open': ?friendRequestsOpen,
         },
       );
       if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
@@ -137,8 +140,18 @@ class SessionService {
 
   /// `POST /auth/logout-all` — needs a recent sign-in (401 `auth.errRecentSignInRequired` otherwise).
   Future<void> logoutAll() async {
-    await _api.dio.post<void>('/auth/logout-all');
+    await apiCall(() => _api.dio.post<void>('/auth/logout-all'));
     await _unregisterPush();
+    await _store.clear();
+    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
+    _auth.set(const SignedOut());
+  }
+
+  /// `DELETE /me` (SDD §22.15): the account and its personal data go; then signed out here. Throws on refusal
+  /// (`auth.errDeleteOwnsCourses`, `auth.errRecentSignInRequired`) with nothing changed.
+  Future<void> deleteAccount() async {
+    await _unregisterPush();
+    await apiCall(() => _api.dio.delete<void>('/me'));
     await _store.clear();
     _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
     _auth.set(const SignedOut());

@@ -3,7 +3,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 import 'file_source.dart';
 import 'upload_controller.dart';
 import 'upload_policy.dart';
@@ -29,29 +31,28 @@ Future<PickedFile?> pickUploadFile(BuildContext context, WidgetRef ref, {bool im
   final pick = ref.read(filePickerFnProvider);
   if (!imagesOnly) return pick(PickSource.file);
   final l10n = AppLocalizations.of(context);
-  final source = await showModalBottomSheet<PickSource>(
+  final source = await showUSheet<PickSource>(
     context: context,
-    showDragHandle: true,
     builder: (context) => SafeArea(
       child: Column(
         mainAxisSize: MainAxisSize.min,
         children: [
-          ListTile(
+          URow(
             key: const ValueKey('pick-gallery'),
-            leading: const Icon(Icons.photo_library_outlined),
+            leading: const Icon(AppIcons.images),
             title: Text(l10n.uploadPickPhoto),
             onTap: () => Navigator.of(context).pop(PickSource.gallery),
           ),
           if (cameraAvailable)
-            ListTile(
+            URow(
               key: const ValueKey('pick-camera'),
-              leading: const Icon(Icons.photo_camera_outlined),
+              leading: const Icon(AppIcons.camera),
               title: Text(l10n.uploadTakePhoto),
               onTap: () => Navigator.of(context).pop(PickSource.camera),
             ),
-          ListTile(
+          URow(
             key: const ValueKey('pick-file'),
-            leading: const Icon(Icons.folder_open_outlined),
+            leading: const Icon(AppIcons.folderOpen),
             title: Text(l10n.uploadPickFile),
             onTap: () => Navigator.of(context).pop(PickSource.file),
           ),
@@ -86,16 +87,15 @@ class UploadTile extends StatelessWidget {
         if (f == null) return const SizedBox.shrink();
         final pct = ((c.progress ?? 0) * 100).round();
         final (IconData icon, Color? color, String status) = switch (c.phase) {
-          UploadPhase.preparing => (Icons.upload_file, null, l10n.uploadPreparing),
-          UploadPhase.uploading => (Icons.upload_file, null, l10n.uploadProgress(pct)),
-          UploadPhase.done => (Icons.check_circle, theme.colorScheme.primary, l10n.uploadDone),
-          UploadPhase.failed => (Icons.error_outline, theme.colorScheme.error, describeUploadError(context, c.error!)),
-          UploadPhase.cancelled => (Icons.cancel_outlined, theme.colorScheme.outline, l10n.uploadCancelled),
-          UploadPhase.idle => (Icons.insert_drive_file_outlined, null, ''),
+          UploadPhase.preparing => (AppIcons.fileUp, null, l10n.uploadPreparing),
+          UploadPhase.uploading => (AppIcons.fileUp, null, l10n.uploadProgress(pct)),
+          UploadPhase.done => (AppIcons.circleCheck, theme.colorScheme.primary, l10n.uploadDone),
+          UploadPhase.failed => (AppIcons.circleAlert, theme.colorScheme.error, describeUploadError(context, c.error!)),
+          UploadPhase.cancelled => (AppIcons.circleX, theme.colorScheme.outline, l10n.uploadCancelled),
+          UploadPhase.idle => (AppIcons.file, null, ''),
         };
-        return Card(
+        return UCard(
           key: const ValueKey('upload-tile'),
-          margin: EdgeInsets.zero,
           child: Padding(
             padding: const EdgeInsets.fromLTRB(12, 8, 4, 8),
             child: Column(
@@ -119,25 +119,20 @@ class UploadTile extends StatelessWidget {
                       ),
                     ),
                     if (c.busy)
-                      IconButton(
-                        key: const ValueKey('upload-cancel'),
-                        tooltip: l10n.uploadCancel,
-                        onPressed: c.cancel,
-                        icon: const Icon(Icons.close),
-                      ),
+                      UIconButton(key: const ValueKey('upload-cancel'), tooltip: l10n.uploadCancel, onPressed: c.cancel, icon: AppIcons.x),
                     if (c.canRetry)
-                      IconButton(
+                      UIconButton(
                         key: const ValueKey('upload-retry'),
                         tooltip: l10n.retry,
                         onPressed: onRetry ?? c.retry,
-                        icon: const Icon(Icons.refresh),
+                        icon: AppIcons.refreshCw,
                       ),
                     if (onRemove != null && !c.busy)
-                      IconButton(
+                      UIconButton(
                         key: const ValueKey('upload-remove'),
                         tooltip: l10n.uploadRemove,
                         onPressed: onRemove,
-                        icon: const Icon(Icons.delete_outline),
+                        icon: AppIcons.trash2,
                       ),
                   ],
                 ),
@@ -145,7 +140,7 @@ class UploadTile extends StatelessWidget {
                   const SizedBox(height: 8),
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: LinearProgressIndicator(key: const ValueKey('upload-progress'), value: c.progress),
+                    child: UProgressBar(key: const ValueKey('upload-progress'), value: c.progress),
                   ),
                 ],
               ],

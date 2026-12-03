@@ -1,0 +1,272 @@
+/**
+ * Sign-in methods and account merging (SDD §22.15).
+ *
+ * One account may hold one Google, one Apple and one school-SSO identity (the e-mail/password sign-in stands in
+ * for school SSO until it exists). Linking a method that already belongs to another account offers a merge: the
+ * caller has just proven they own that other account (a fresh provider token, or its password), so a short-lived
+ * merge token lets them move it into the current one. Merging moves the other account's courses (memberships and
+ * everything in them), friends, own timetable and sign-in methods, then retires it. It is refused when both
+ * accounts are in the same course, when one of the other account's courses has something live right now, or when
+ * both hold a different identity of the same provider.
+ */
+import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import {
+  activities,
+  announcementReads,
+  announcements,
+  assignmentSubmissions,
+  assignments,
+  attendanceRecords,
+  attendanceSchedules,
+  attendanceSessions,
+  courseMembers,
+  courses,
+  createDb,
+  deviceTokens,
+  exportJobs,
+  files,
+  friendships,
+  groupMembers,
+  peerReviews,
+  personalTimetableEntries,
+  refreshTokens,
+  responses,
+  rosterImports,
+  submissions,
+  userIdentities,
+  users,
+} from '../../db';
+import type { Env } from '../../env';
+import { bumpVersion } from '../../lib/cache';
+import { AppError } from '../../lib/errors';
+import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
+import { now } from '../../lib/time';
+import { audit, type RequestMeta } from '../admin/audit';
+import { courseNs, userCoursesNs } from '../courses/courses';
+import { bumpStatsRev } from '../roster/members';
+import { verifiedAppleClaims, verifiedGoogleClaims } from './auth';
+import { identityOf, identityOwner, type IdentityProvider } from './identities';
+import { dummyVerify, verifyPassword } from './passwords';
+import { findUserByEmail, findUserById, normaliseEmail } from './users';
+
+const MERGE_TTL_S = 600;
+
+/** GET /me/identities. */
+export async function signInMethods(env: Env, userId: string) {
+  const [rows, user] = await Promise.all([
+    createDb(env.UNICOU_DB)
+      .select({ provider: userIdentities.provider, email: userIdentities.email, created_at: userIdentities.createdAt })
+      .from(userIdentities)
+      .where(eq(userIdentities.userId, userId)),
+    findUserById(env, userId),
+  ]);
+  return { identities: rows, has_password: user?.password_hash !== null && user?.password_hash !== undefined };
+}
+
+type LinkResult = { status: 'linked' | 'already_linked' };
+
+/** What a merge would bring along, shown before the user confirms. */
+async function mergeOffer(env: Env, me: string, other: string) {
+  const u = await findUserById(env, other);
+  const [{ n } = { n: 0 }] = await createDb(env.UNICOU_DB)
+    .select({ n: sql<number>`COUNT(*)` })
+    .from(courseMembers)
+    .where(and(eq(courseMembers.userId, other), eq(courseMembers.status, 'active')));
+  const token = await signJwt(env.SECRET_KEY, 'merge', me, { other }, { ttlSeconds: MERGE_TTL_S });
+  return new AppError('auth.errIdentityTaken', {
+    extra: { merge_token: token, other: { display_name: u?.display_name ?? '', email: u?.email ?? '', course_count: n } },
+  });
+}
+
+async function linkIdentity(env: Env, me: string, provider: IdentityProvider, subject: string, email: string | null): Promise<LinkResult> {
+  const owner = await identityOwner(env, provider, subject);
+  if (owner === me) return { status: 'already_linked' };
+  if (owner !== null) throw await mergeOffer(env, me, owner);
+  const mine = await identityOf(env, me, provider);
+  if (mine !== null) throw new AppError('auth.errMergeProviderConflict');
+  await createDb(env.UNICOU_DB).insert(userIdentities).values({ provider, subject, userId: me, email, createdAt: now() });
+  return { status: 'linked' };
+}
+
+export async function linkGoogle(env: Env, me: string, credential: string): Promise<LinkResult> {
+  const c = await verifiedGoogleClaims(env, credential);
+  return linkIdentity(env, me, 'google', c.sub, c.email ? normaliseEmail(c.email) : null);
+}
+
+export async function linkApple(env: Env, me: string, credential: string): Promise<LinkResult> {
+  const c = await verifiedAppleClaims(env, credential);
+  return linkIdentity(env, me, 'apple', c.sub, c.email ? normaliseEmail(c.email) : null);
+}
+
+/**
+ * Bind the school account (stand-in: an e-mail/password account). One per account: already bound → refused;
+ * the same account → nothing to do; another one → a merge offer. Wrong credentials look the same whatever the reason.
+ */
+export async function linkPasswordAccount(env: Env, me: string, input: { email: string; password: string }): Promise<LinkResult> {
+  const user = await findUserByEmail(env, normaliseEmail(input.email));
+  const ok =
+    user !== null && user.activated_at !== null
+      ? await verifyPassword(input.password, user.password_hash, user.password_params)
+      : (await dummyVerify(input.password), false);
+  if (!ok || user === null) throw new AppError('auth.errInvalidCredentials');
+  if (user.id === me) return { status: 'already_linked' };
+  // One school account per account: unbind the current one first.
+  const self = await findUserById(env, me);
+  if (self?.password_hash !== null && self?.password_hash !== undefined) throw new AppError('auth.errMergeProviderConflict');
+  throw await mergeOffer(env, me, user.id);
+}
+
+/**
+ * DELETE /me/identities/{provider}: never the last way to sign in. `sso` is the school account, at most one per
+ * account; until school SSO exists it is the e-mail/password sign-in, so unbinding it removes the password.
+ */
+export async function unlinkIdentity(env: Env, me: string, provider: IdentityProvider): Promise<void> {
+  const { identities, has_password } = await signInMethods(env, me);
+  const db = createDb(env.UNICOU_DB);
+  if (provider === 'sso') {
+    if (!has_password) return;
+    if (identities.length === 0) throw new AppError('auth.errLastSignInMethod');
+    await db
+      .update(users)
+      .set({ passwordHash: null, passwordParams: null, tokenVersion: sql`${users.tokenVersion} + 1`, updatedAt: now() })
+      .where(eq(users.id, me));
+    // Sessions started with the password end; this one needs a fresh sign-in with a remaining method.
+    await db.delete(refreshTokens).where(eq(refreshTokens.userId, me));
+    return;
+  }
+  if (!identities.some((i) => i.provider === provider)) return;
+  if (!has_password && identities.length <= 1) throw new AppError('auth.errLastSignInMethod');
+  await db.delete(userIdentities).where(and(eq(userIdentities.userId, me), eq(userIdentities.provider, provider)));
+}
+
+/** POST /me/merge {merge_token}: move the other account into this one (see the file comment for the rules). */
+export async function mergeAccounts(env: Env, me: string, token: string, meta: RequestMeta): Promise<{ moved_courses: number }> {
+  let other: string;
+  try {
+    const claims = await verifyJwt<{ other?: string }>(env.SECRET_KEY, 'merge', token);
+    if (claims.sub !== me || typeof claims.other !== 'string') throw new AppError('auth.errMergeTokenInvalid');
+    other = claims.other;
+  } catch (e) {
+    if (e instanceof JwtError) throw new AppError('auth.errMergeTokenInvalid');
+    throw e;
+  }
+  const db = createDb(env.UNICOU_DB);
+  const src = await findUserById(env, other);
+  if (src === null || other === me) throw new AppError('auth.errMergeTokenInvalid');
+
+  const memberCourses = async (uid: string) =>
+    (await db.select({ c: courseMembers.courseId }).from(courseMembers).where(eq(courseMembers.userId, uid))).map((r) => r.c);
+  const [mineCourses, theirCourses] = await Promise.all([memberCourses(me), memberCourses(other)]);
+  if (theirCourses.some((c) => mineCourses.includes(c))) throw new AppError('auth.errMergeSharedCourse');
+  if (theirCourses.length > 0) {
+    const live = await db.batch([
+      db
+        .select({ id: activities.id })
+        .from(activities)
+        .where(and(inArray(activities.courseId, theirCourses), inArray(activities.status, ['open', 'closing', 'flushing', 'flush_failed'])))
+        .limit(1),
+      db
+        .select({ id: attendanceSessions.id })
+        .from(attendanceSessions)
+        .where(
+          and(
+            inArray(attendanceSessions.courseId, theirCourses),
+            inArray(attendanceSessions.status, ['open', 'closing', 'flushing', 'flush_failed']),
+          ),
+        )
+        .limit(1),
+    ]);
+    if (live.some((rows) => rows.length > 0)) throw new AppError('auth.errMergeBusy');
+  }
+  const [mineIds, theirIds] = await Promise.all([
+    db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, me)),
+    db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, other)),
+  ]);
+  if (theirIds.some((t) => mineIds.some((m) => m.p === t.p))) throw new AppError('auth.errMergeProviderConflict');
+
+  const t = now();
+  const uKey = (u: string) => `u:${u}`;
+  // Friend pairs: drop the pair between the two and any pair the target already has, re-key the rest (lo < hi).
+  const pairsOf = (uid: string) => or(eq(friendships.userLo, uid), eq(friendships.userHi, uid));
+  const theirPairs = await db.select().from(friendships).where(pairsOf(other));
+  const myFriends = new Set((await db.select().from(friendships).where(pairsOf(me))).map((r) => (r.userLo === me ? r.userHi : r.userLo)));
+  const moved = theirPairs
+    .map((r) => ({ ...r, friend: r.userLo === other ? r.userHi : r.userLo }))
+    .filter((r) => r.friend !== me && !myFriends.has(r.friend));
+
+  await db.batch([
+    db.update(userIdentities).set({ userId: me }).where(eq(userIdentities.userId, other)),
+    db.update(courseMembers).set({ userId: me }).where(eq(courseMembers.userId, other)),
+    db.update(courses).set({ ownerId: me }).where(eq(courses.ownerId, other)),
+    db.update(attendanceRecords).set({ userId: me }).where(eq(attendanceRecords.userId, other)),
+    db.update(submissions).set({ userId: me }).where(eq(submissions.userId, other)),
+    db
+      .update(submissions)
+      .set({ respondentKey: uKey(me) })
+      .where(eq(submissions.respondentKey, uKey(other))),
+    db.update(responses).set({ userId: me }).where(eq(responses.userId, other)),
+    db
+      .update(responses)
+      .set({ respondentKey: uKey(me) })
+      .where(eq(responses.respondentKey, uKey(other))),
+    db.update(assignmentSubmissions).set({ userId: me }).where(eq(assignmentSubmissions.userId, other)),
+    db.update(groupMembers).set({ userId: me }).where(eq(groupMembers.userId, other)),
+    db.update(announcementReads).set({ userId: me }).where(eq(announcementReads.userId, other)),
+    db.update(peerReviews).set({ reviewerId: me }).where(eq(peerReviews.reviewerId, other)),
+    db.update(peerReviews).set({ targetUserId: me }).where(eq(peerReviews.targetUserId, other)),
+    db.update(files).set({ ownerId: me }).where(eq(files.ownerId, other)),
+    db.update(activities).set({ createdBy: me }).where(eq(activities.createdBy, other)),
+    db.update(assignments).set({ createdBy: me }).where(eq(assignments.createdBy, other)),
+    db.update(attendanceSessions).set({ createdBy: me }).where(eq(attendanceSessions.createdBy, other)),
+    db.update(attendanceSchedules).set({ createdBy: me }).where(eq(attendanceSchedules.createdBy, other)),
+    db.update(announcements).set({ authorId: me }).where(eq(announcements.authorId, other)),
+    db.update(rosterImports).set({ createdBy: me }).where(eq(rosterImports.createdBy, other)),
+    db.update(exportJobs).set({ requestedBy: me }).where(eq(exportJobs.requestedBy, other)),
+    db.update(personalTimetableEntries).set({ userId: me }).where(eq(personalTimetableEntries.userId, other)),
+    db.delete(friendships).where(pairsOf(other)),
+    ...moved.map((r) => {
+      const [lo, hi] = me < r.friend ? [me, r.friend] : [r.friend, me];
+      return db
+        .insert(friendships)
+        .values({
+          userLo: lo,
+          userHi: hi,
+          requestedBy: r.requestedBy === other ? me : r.requestedBy,
+          status: r.status,
+          createdAt: r.createdAt,
+          acceptedAt: r.acceptedAt,
+        })
+        .onConflictDoNothing();
+    }),
+    db.delete(deviceTokens).where(eq(deviceTokens.userId, other)),
+    db.delete(refreshTokens).where(eq(refreshTokens.userId, other)),
+    // Retire the old account: its address is freed (a placeholder keeps the unique index), every session ends.
+    db
+      .update(users)
+      .set({
+        deletedAt: t,
+        email: `merged+${other}@invalid.unicou`,
+        passwordHash: null,
+        passwordParams: null,
+        username: null,
+        tokenVersion: sql`${users.tokenVersion} + 1`,
+        updatedAt: t,
+      })
+      .where(and(eq(users.id, other), isNull(users.deletedAt))),
+    ...theirCourses.map((cid) => bumpStatsRev(db, cid)),
+  ]);
+  await Promise.all([
+    bumpVersion(env, userCoursesNs(me)),
+    bumpVersion(env, userCoursesNs(other)),
+    ...theirCourses.map((cid) => bumpVersion(env, courseNs(cid))),
+  ]);
+  await audit(env, {
+    actorId: me,
+    action: 'account.merge',
+    targetType: 'user',
+    targetId: other,
+    details: { courses: theirCourses.length },
+    ...meta,
+  });
+  return { moved_courses: theirCourses.length };
+}

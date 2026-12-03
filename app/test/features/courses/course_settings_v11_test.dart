@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/course_fixtures.dart';
@@ -30,12 +31,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('visible-to-students')));
     await tester.pumpAndSettle();
     expect(bodies.single, {'rev': 3, 'visible_to_students': false});
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('visible-to-students'))).value, isFalse);
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('visible-to-students'))).value, isFalse);
 
     await tester.tap(find.byKey(const ValueKey('student-history')));
     await tester.pumpAndSettle();
     expect(bodies.last, {'rev': 3, 'student_history_enabled': false});
-    expect(tester.widget<SwitchListTile>(find.byKey(const ValueKey('student-history'))).value, isFalse);
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('student-history'))).value, isFalse);
   });
 
   testWidgets('a concurrent edit (409) on a switch shows the error and reloads the course', (tester) async {
@@ -73,11 +74,11 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('確定刪除「微積分」？'), findsOneWidget);
     final confirmButton = find.byKey(const ValueKey('delete-course-confirm'));
-    expect(tester.widget<FilledButton>(confirmButton).onPressed, isNull);
+    expect(tester.widget<UButton>(confirmButton).onPressed, isNull);
 
     await tester.enterText(find.byKey(const ValueKey('delete-course-name')), '微積');
     await tester.pump();
-    expect(tester.widget<FilledButton>(confirmButton).onPressed, isNull);
+    expect(tester.widget<UButton>(confirmButton).onPressed, isNull);
     await tester.enterText(find.byKey(const ValueKey('delete-course-name')), '微積分');
     await tester.pump();
     await tester.tap(confirmButton);
@@ -98,11 +99,13 @@ void main() {
     expect(api.calls('DELETE', '/courses/c1'), isEmpty);
   });
 
-  testWidgets('delete without a recent sign-in offers to sign in again', (tester) async {
+  testWidgets('delete without a recent sign-in asks to confirm identity, then deletes', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(),
-      'DELETE /courses/c1': (o) async => FakeResponse.error(401, 'auth.errRecentSignInRequired'),
-      'POST /auth/logout': (o) async => const FakeResponse(204),
+      'DELETE /courses/c1': (o) async =>
+          o.headers['Authorization'] == 'Bearer at2' ? const FakeResponse(204) : FakeResponse.error(401, 'auth.errRecentSignInRequired'),
+      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+      'POST /auth/reauth': (o) async => json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()}),
     });
     final c = await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
     await tester.tap(find.byKey(const ValueKey('delete-course')));
@@ -112,18 +115,19 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delete-course-confirm')));
     await tester.pumpAndSettle();
 
-    expect(find.text('為了安全，請重新登入後再操作'), findsOneWidget);
-    expect(currentPath(c), '/courses/c1/settings');
-    await tester.tap(find.byKey(const ValueKey('sign-in-again')));
+    expect(find.byKey(const ValueKey('reauth-dialog')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('reauth-password')), 'pw');
+    await tester.tap(find.byKey(const ValueKey('reauth-sso')));
     await tester.pumpAndSettle();
-    expect(currentPath(c), startsWith('/login'));
+    expect(api.calls('DELETE', '/courses/c1'), hasLength(2));
+    expect(currentPath(c), '/courses');
   });
 
   testWidgets('a TA cannot delete the course', (tester) async {
     final api = await signedInApi(courseRoutes(detail: courseDetail(role: 'ta')));
     await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
     expect(find.byKey(const ValueKey('delete-course')), findsNothing);
-    expect(find.text('只有課程擁有者可以刪除課程'), findsOneWidget);
+    expect(find.text('只有主授教師可以刪除課程'), findsOneWidget);
   });
 
   testWidgets('copy questions: staff courses only, pick, choose a chapter, POST in list order', (tester) async {
@@ -168,9 +172,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('copy-activities')));
     await tester.pumpAndSettle();
     expect(
-      tester
-          .widget<FilledButton>(find.descendant(of: find.byKey(const ValueKey('copy-submit')), matching: find.byType(FilledButton)))
-          .onPressed,
+      tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('copy-submit')), matching: find.byType(UButton))).onPressed,
       isNull,
     );
 

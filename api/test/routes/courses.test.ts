@@ -233,3 +233,16 @@ describe('owner_name (course JSON)', () => {
     expect(list.results.find((r) => r.id === cid)?.owner_name).toBe('Renamed Owner');
   });
 });
+
+describe('GET /courses/{cid} student_count', () => {
+  it('staff see the live number of active students; students do not', async () => {
+    const { t, course } = await teacherWithCourse();
+    const get = async (u: { id: string }) =>
+      (await call('GET', `/courses/${course.id}`, { headers: await bearer(u) })).json<Record<string, unknown>>();
+    expect((await get(t)).student_count).toBe(0);
+    const s = await createUser({ role: 'student' });
+    await addMember(course.id, s, 'student');
+    expect((await get(t)).student_count).toBe(1);
+    expect(await get(s)).not.toHaveProperty('student_count');
+  });
+});

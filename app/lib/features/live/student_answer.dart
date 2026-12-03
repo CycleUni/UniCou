@@ -7,12 +7,13 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -69,8 +70,8 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
         Expanded(
           child: current == null
               ? (live.synced
-                    ? EmptyView(key: const ValueKey('no-open-activity'), icon: Icons.quiz_outlined, message: l10n.liveNoneOpen)
-                    : const Center(child: CircularProgressIndicator()))
+                    ? EmptyView(key: const ValueKey('no-open-activity'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoneOpen)
+                    : const ULoading())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
@@ -441,25 +442,27 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             ),
           const SizedBox(height: 8),
           if (canEdit)
-            TextField(
+            UTextField(
               key: ValueKey(_k(index, 'answer-note')),
               controller: input.note,
               enabled: !_busy,
               maxLength: item.maxChars ?? 1000,
-              decoration: InputDecoration(labelText: l10n.liveImageNote, border: const OutlineInputBorder()),
+              label: l10n.liveImageNote,
+              boxed: true,
               onChanged: (_) => _changed(() {}),
             )
           else if (mine?.answer.note != null)
             Text(mine!.answer.note!, key: ValueKey(_k(index, 'my-note'))),
         ] else
-          TextField(
+          UTextField(
             key: ValueKey(_k(index, 'answer-text')),
             controller: input.text,
             enabled: canEdit && !_busy,
             minLines: 3,
             maxLines: 8,
             maxLength: item.maxChars ?? 1000,
-            decoration: InputDecoration(hintText: l10n.liveTextHint, border: const OutlineInputBorder()),
+            hint: l10n.liveTextHint,
+            boxed: true,
             onChanged: (_) => _changed(() {}),
           ),
         if (fieldError != null)
@@ -495,8 +498,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     if (_isExam) return ExamAnswerView(key: ValueKey('exam-$_aid'), courseId: widget.courseId, activityId: _aid);
     if (live == null && rest == null) {
       return _restFailed
-          ? EmptyView(key: const ValueKey('activity-ended'), icon: Icons.task_alt, message: l10n.liveEnded)
-          : const Center(child: CircularProgressIndicator());
+          ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
+          : const ULoading();
     }
     final allItems = live != null ? [for (final i in live.items) ActivityItem.fromJson(i)] : rest!.items;
     final isSet = live?.isSet ?? rest!.isSet;
@@ -518,7 +521,8 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
     final open = phase == 'open';
     final timeUp = endsAt != null && liveState.serverNow() > endsAt;
     final answered = _mine.isNotEmpty || (live?.mine.isNotEmpty ?? false) || (live?.submissionRev ?? 0) > 0;
-    final canEdit = open && !timeUp && !noGroup && (!answered || _editing);
+    // The key shows once answered (revealed): from then on the answer is final, as the server enforces.
+    final canEdit = open && !timeUp && !noGroup && (!answered || (_editing && !revealed));
     final online = ref.watch(onlineProvider).value ?? true;
     final statsMap = live?.stats;
     final stats = statsMap != null ? ActivityStats.fromJson(statsMap) : _restStats;
@@ -548,10 +552,9 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PaperTag(isSet ? l10n.actSetCount(items.length) : actTypeLabel(l10n, items.first.type)),
-                  if (anonymous)
-                    PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: Icons.visibility_off_outlined),
+                  if (anonymous) PaperTag(l10n.liveAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
                   if (group && myGroup != null)
-                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: Icons.groups_outlined),
+                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
                   if (open && endsAt != null)
                     Countdown(
                       key: ValueKey('cd-$endsAt'),
@@ -578,7 +581,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                 ),
               const SizedBox(height: 16),
               for (var i = 0; i < items.length; i++) ...[
-                if (i > 0) const Divider(height: 32),
+                if (i > 0) const RuleDivider(height: 32),
                 _itemView(
                   context,
                   index: i,
@@ -623,7 +626,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   onPressed: online && ready ? () => isSet ? _submitSet(items) : _submitOne(items.first) : null,
                 ),
                 if (_editing)
-                  TextButton(
+                  UButton.quiet(
                     key: const ValueKey('cancel-revise'),
                     onPressed: _busy
                         ? null
@@ -633,13 +636,13 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                               _input(m.itemId).fill(m.answer);
                             }
                           }),
-                    child: Text(l10n.cancel),
+                    label: Text(l10n.cancel),
                   ),
-              ] else if (answered && open && !timeUp && allowRevise && !noGroup)
-                OutlinedButton.icon(
+              ] else if (answered && open && !timeUp && allowRevise && !revealed && !noGroup)
+                UButton.secondary(
                   key: const ValueKey('revise-answer'),
                   onPressed: () => setState(() => _editing = true),
-                  icon: const Icon(Icons.edit),
+                  icon: AppIcons.pencil,
                   label: Text(l10n.liveRevise),
                 ),
             ],
@@ -684,20 +687,19 @@ class _OptionTile extends StatelessWidget {
           left: BorderSide(color: selected ? colors.accent : Colors.transparent, width: 3),
         ),
       ),
-      child: ListTile(
+      child: URow(
         onTap: onTap,
-        textColor: tone,
         leading: Icon(
-          multi
-              ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
-              : (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
+          multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
           color: selected ? colors.accent : null,
         ),
         title: option.mediaFileId == null
-            ? Text(caption)
+            ? Text(caption, style: TextStyle(color: tone))
             : Row(
                 children: [
-                  Flexible(child: Text(caption)),
+                  Flexible(
+                    child: Text(caption, style: TextStyle(color: tone)),
+                  ),
                   const SizedBox(width: 8),
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],
@@ -707,7 +709,7 @@ class _OptionTile extends StatelessWidget {
             ? Row(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  Icon(Icons.check_circle, color: colors.success),
+                  Icon(AppIcons.circleCheck, color: colors.success),
                   const SizedBox(width: 4),
                   Text(
                     AppLocalizations.of(context).liveCorrectAnswer,
@@ -728,8 +730,8 @@ class StudentActivityPage extends StatelessWidget {
   final String activityId;
 
   @override
-  Widget build(BuildContext context) => Scaffold(
-    appBar: AppBar(title: Text(AppLocalizations.of(context).tabActivities)),
+  Widget build(BuildContext context) => UPage(
+    title: Text(AppLocalizations.of(context).tabActivities),
     body: StudentActivityView(courseId: courseId, activityId: activityId),
   );
 }
@@ -745,25 +747,26 @@ class _CheckInPrompt extends StatelessWidget {
     final c = context.appColors;
     return Padding(
       padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      child: Card(
+      // A card framed in brick (UCard has no frame colour of its own).
+      child: DecoratedBox(
         key: const ValueKey('check-in-prompt'),
-        margin: EdgeInsets.zero,
-        shape: RoundedRectangleBorder(
+        decoration: BoxDecoration(
+          color: c.card,
           borderRadius: BorderRadius.circular(AppRadius.card),
-          side: BorderSide(color: c.brick, width: context.ruleWidth),
+          border: Border.all(color: c.brick, width: context.ruleWidth),
         ),
         child: Padding(
           padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
           child: Row(
             children: [
-              Icon(Icons.how_to_reg_outlined, color: c.brick),
+              Icon(AppIcons.userCheck, color: c.brick),
               const SizedBox(width: 12),
               Expanded(child: Text(l10n.liveCheckInPrompt)),
               const SizedBox(width: 8),
-              FilledButton(
+              UButton(
                 key: const ValueKey('go-check-in'),
                 onPressed: () => context.go('/courses/$courseId/attendance'),
-                child: Text(l10n.liveGoCheckIn),
+                label: Text(l10n.liveGoCheckIn),
               ),
             ],
           ),

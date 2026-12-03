@@ -4,6 +4,8 @@ import 'package:flutter_riverpod/misc.dart' show Override;
 import 'package:flutter_test/flutter_test.dart';
 import 'package:image_picker/image_picker.dart' show XFile;
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 import 'package:unicou_app/shared/uploads/file_source.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -84,7 +86,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('組員已替全組作答'), findsOneWidget);
     // the group's choice: the selected option shows the filled mark and the accent line
-    expect(find.descendant(of: find.byKey(const ValueKey('option-1')), matching: find.byIcon(Icons.radio_button_checked)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('option-1')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
@@ -127,8 +129,8 @@ void main() {
       extra: [pickPng],
     );
     expect(find.text('拍下你的作品'), findsOneWidget);
-    final submit = find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(FilledButton));
-    expect(tester.widget<FilledButton>(submit).onPressed, isNull);
+    final submit = find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton));
+    expect(tester.widget<UButton>(submit).onPressed, isNull);
 
     await tapKey(tester, 'answer-image-pick');
     await tapKey(tester, 'pick-gallery');
@@ -201,7 +203,7 @@ void main() {
     });
     expect(api.calls('POST', '/activities/q1/submission').single.headers['Idempotency-Key'], isA<String>());
     expect(api.calls('POST', '/activities/q1/responses'), isEmpty);
-    expect(find.text('已作答 10:00:05（伺服器時間）'), findsOneWidget);
+    expect(find.text('已作答 10:00:05'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 
@@ -285,7 +287,7 @@ void main() {
     expect(find.byKey(const ValueKey('answer-correct')), findsOneWidget);
     expect(find.byKey(const ValueKey('item1-answer-wrong')), findsOneWidget);
     // The key is marked on both items.
-    expect(find.byIcon(Icons.check_circle), findsNWidgets(2));
+    expect(find.byIcon(AppIcons.circleCheck), findsNWidgets(2));
     await tester.pumpWidget(const SizedBox());
   });
 

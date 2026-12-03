@@ -7,10 +7,12 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../activities/activities_repository.dart';
@@ -207,36 +209,36 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
           c.maxScore <= 1
               ? Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: ChoiceChip(
+                  child: UChip(
                     key: ValueKey('peer-slider-$i'),
-                    label: Text(l10n.peerScoreOf(1, 1)),
+                    label: l10n.peerScoreOf(1, 1),
                     selected: score == 1,
                     onSelected: canEdit ? (_) => set(1) : null,
                   ),
                 )
-              : Slider(
+              // An untouched slider has no score yet: the score text above says so (USlider has no dimmed tint).
+              : USlider(
                   key: ValueKey('peer-slider-$i'),
                   min: 1,
                   max: c.maxScore.toDouble(),
                   divisions: c.maxScore - 1,
                   value: (score ?? 1).toDouble(),
-                  label: score == null ? null : '$score',
-                  // An untouched slider is dimmed: no score yet.
-                  activeColor: score == null ? theme.colorScheme.outlineVariant : null,
+                  label: score == null ? l10n.peerNotScored : '$score',
                   onChanged: canEdit ? (v) => set(v.round()) : null,
                 ),
         if (c.ratingEnabled && description != null) Text(description, key: ValueKey('peer-desc-$i'), style: theme.textTheme.bodyMedium),
         if (c.commentEnabled)
           Padding(
             padding: const EdgeInsets.only(top: 8),
-            child: TextField(
+            child: UTextField(
               key: ValueKey('peer-comment-$i'),
               controller: form.comment(c.id ?? ''),
               enabled: canEdit,
               minLines: 1,
               maxLines: 4,
               maxLength: peerCommentMax,
-              decoration: InputDecoration(hintText: l10n.peerCommentHint, border: const OutlineInputBorder()),
+              hint: l10n.peerCommentHint,
+              boxed: true,
               onChanged: (_) => _changed(() {}),
             ),
           ),
@@ -260,8 +262,8 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
     final rest = _rest;
     if (live == null && rest == null) {
       return _restFailed
-          ? EmptyView(key: const ValueKey('activity-ended'), icon: Icons.task_alt, message: l10n.liveEnded)
-          : const Center(child: CircularProgressIndicator());
+          ? EmptyView(key: const ValueKey('activity-ended'), icon: AppIcons.circleCheckBig, message: l10n.liveEnded)
+          : const ULoading();
     }
     final me = switch (ref.watch(authStateProvider)) {
       SignedIn(:final userId) => userId,
@@ -353,10 +355,8 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                 crossAxisAlignment: WrapCrossAlignment.center,
                 children: [
                   PaperTag(peerModeLabel(l10n, mode), key: const ValueKey('peer-mode-chip')),
-                  if (myGroup != null)
-                    PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: Icons.groups_outlined),
-                  if (anonymous)
-                    PaperTag(l10n.peerAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: Icons.visibility_off_outlined),
+                  if (myGroup != null) PaperTag(l10n.liveMyGroup(myGroup.name), key: const ValueKey('my-group'), icon: AppIcons.users),
+                  if (anonymous) PaperTag(l10n.peerAnonymousNotice, key: const ValueKey('anonymous-notice'), icon: AppIcons.eyeOff),
                   if (open && endsAt != null)
                     Countdown(
                       key: ValueKey('cd-$endsAt'),
@@ -375,10 +375,10 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                   runSpacing: 8,
                   children: [
                     for (final t in targets)
-                      ChoiceChip(
+                      UChip(
                         key: ValueKey('peer-target-${t.key}'),
-                        avatar: rated.contains(t.key) ? const Icon(Icons.check_circle, size: 18) : null,
-                        label: Text(t.own ? l10n.peerOwnGroupLabel(t.label) : t.label),
+                        icon: rated.contains(t.key) ? AppIcons.circleCheck : null,
+                        label: t.own ? l10n.peerOwnGroupLabel(t.label) : t.label,
                         selected: t.key == _selected,
                         onSelected: t.own || _busy
                             ? null
@@ -397,7 +397,7 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                 Text(l10n.peerRating(target.label), key: const ValueKey('peer-rating-title'), style: theme.textTheme.titleLarge),
                 const SizedBox(height: 12),
                 for (var i = 0; i < criteria.length; i++) ...[
-                  if (i > 0) const Divider(height: 24),
+                  if (i > 0) const RuleDivider(height: 24),
                   _scoreInput(context, i, criteria[i], form, canEdit),
                 ],
                 const SizedBox(height: 12),
@@ -427,16 +427,16 @@ class _StudentPeerViewState extends ConsumerState<StudentPeerView> {
                       style: theme.textTheme.bodySmall,
                     ),
                   if (_editing.contains(target.key))
-                    TextButton(
+                    UButton.quiet(
                       key: const ValueKey('peer-cancel-revise'),
                       onPressed: _busy ? null : () => setState(() => _editing.remove(target.key)),
-                      child: Text(l10n.cancel),
+                      label: Text(l10n.cancel),
                     ),
                 ] else if (done && open && !timeUp && allowRevise)
-                  OutlinedButton.icon(
+                  UButton.secondary(
                     key: const ValueKey('peer-revise'),
                     onPressed: () => setState(() => _editing.add(target.key)),
-                    icon: const Icon(Icons.edit),
+                    icon: AppIcons.pencil,
                     label: Text(l10n.liveRevise),
                   ),
               ],

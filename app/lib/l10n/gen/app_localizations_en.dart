@@ -19,7 +19,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loading => 'Loading…';
 
   @override
-  String get empty => 'Nothing here yet';
+  String get empty => 'No data';
 
   @override
   String get errorGeneric => 'Something went wrong. Please try again later.';
@@ -79,16 +79,31 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errClientMismatch => 'Sign-in method mismatch. Please reload the page and try again.';
 
   @override
-  String get err_auth_errDuplicateRefreshCookie => 'Your sign-in state looks wrong. Please sign in again.';
+  String get err_auth_errDuplicateRefreshCookie => 'Your sign-in state is invalid. Please sign in again.';
 
   @override
   String get err_auth_errInvalidCredentials => 'Incorrect email or password';
 
   @override
-  String get err_auth_errInvalidToken => 'This link is invalid or has expired';
+  String get err_auth_errRecentSignInRequired => 'Confirm your identity to do this';
 
   @override
-  String get err_auth_errRecentSignInRequired => 'For your security, please sign in again before doing this';
+  String get err_auth_errPasskeyChallenge => 'The passkey request has expired. Try again';
+
+  @override
+  String get err_auth_errPasskeyInvalid => 'Passkey verification failed';
+
+  @override
+  String get err_auth_errPasskeyLast => 'Admins must keep at least one passkey';
+
+  @override
+  String get err_auth_errPasskeyLimit => 'You have reached the passkey limit';
+
+  @override
+  String get err_auth_errSecondFactorRequired => 'Verify with your passkey to continue';
+
+  @override
+  String get err_auth_errSecondFactorEnrolRequired => 'Register a passkey to continue';
 
   @override
   String get err_auth_errSessionExpired => 'Your session has expired. Please sign in again.';
@@ -109,7 +124,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_client_errUnknown => 'An unknown error occurred. Please try again later.';
 
   @override
-  String get err_common_errConflict => 'Someone else changed this. Please reload.';
+  String get err_common_errConflict => 'This data was changed by someone else. Please reload.';
 
   @override
   String get err_common_errForbidden => 'You don\'t have permission to do this';
@@ -205,7 +220,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_live_errTicketInvalid => 'Live connection check failed. Reconnecting…';
 
   @override
-  String get err_live_errTimeUp => 'Time\'s up';
+  String get err_live_errTimeUp => 'Not submitted within the time limit';
 
   @override
   String get err_roster_errCannotRemoveStaff => 'Teachers and TAs can\'t be removed here';
@@ -271,7 +286,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_activities_validation_singleOneCorrect => 'A single-choice question has exactly one correct answer';
 
   @override
-  String get v_activities_validation_textHasNoOptions => 'Open-ended questions can\'t have options';
+  String get v_activities_validation_textHasNoOptions => 'Open-answer questions can\'t have options';
 
   @override
   String get v_activities_validation_tooManyOptions => 'Too many options';
@@ -299,12 +314,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_auth_validation_invalidToken => 'This link is invalid or has expired';
-
-  @override
-  String get v_auth_validation_passwordTooLong => 'The password is too long';
-
-  @override
-  String get v_auth_validation_passwordTooShort => 'The password is too short';
 
   @override
   String get v_auth_validation_turnstileRequired => 'Please complete the bot check';
@@ -459,6 +468,116 @@ class AppLocalizationsEn extends AppLocalizations {
   String get loginAction => 'Sign in';
 
   @override
+  String get deleteAccountTitle => 'Delete account';
+
+  @override
+  String get deleteAccountHint => 'Permanently delete your account and personal data';
+
+  @override
+  String get deleteAccountMessage =>
+      'This cannot be undone: your email, name, sign-in methods, friends and own timetable are erased and every device signs out. Answers and attendance in courses stay for the teachers, shown as “Deleted user”.';
+
+  @override
+  String get deleteAccountWord => 'DELETE';
+
+  @override
+  String deleteAccountTypeToConfirm(String word) {
+    return 'Type “$word” to confirm';
+  }
+
+  @override
+  String get err_auth_errDeleteOwnsCourses =>
+      'You are still the primary teacher of a course; delete it or hand it to another teacher first';
+
+  @override
+  String get signInBind => 'Link';
+
+  @override
+  String get signInUnbind => 'Unlink';
+
+  @override
+  String get signInBindSso => 'Link school account';
+
+  @override
+  String get signInBindSsoHint =>
+      'Enter the school account\'s email and password. An account links one school account; if it is another account of yours, you can merge it in.';
+
+  @override
+  String get signInSsoUnbindConfirm =>
+      'You will no longer sign in with the school account and every device signs out; sign in again with Google or another method.';
+
+  @override
+  String get signInMethodsTitle => 'Sign-in methods';
+
+  @override
+  String get signInMethodsIntro =>
+      'One account per person. Link Google or school SSO and either one signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
+
+  @override
+  String get signInNotLinked => 'Not linked';
+
+  @override
+  String get signInGoogleUnavailable => 'Google sign-in is not enabled in this build';
+
+  @override
+  String get signInUnlinkConfirm => 'You will no longer sign in this way. An account keeps at least one sign-in method.';
+
+  @override
+  String get signInSso => 'School SSO';
+
+  @override
+  String get signInContinue => 'Continue';
+
+  @override
+  String get mergeTitle => 'Merge accounts';
+
+  @override
+  String mergeMessage(String name, String email, int count) {
+    return 'Merge “$name” ($email) into this account? Its $count courses, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone.';
+  }
+
+  @override
+  String get mergeConfirm => 'Merge';
+
+  @override
+  String mergeDone(int count) {
+    return 'Merged; $count courses moved';
+  }
+
+  @override
+  String get err_auth_errAppleNotConfigured => 'Sign in with Apple is not available yet';
+
+  @override
+  String get err_auth_errAppleTokenInvalid => 'Apple sign-in could not be verified; try again';
+
+  @override
+  String get err_auth_errAppleAccountMismatch => 'The account with this email is linked to another Apple ID';
+
+  @override
+  String get err_auth_errIdentityTaken => 'This sign-in method belongs to another account of yours';
+
+  @override
+  String get err_auth_errLastSignInMethod => 'An account keeps at least one sign-in method';
+
+  @override
+  String get err_auth_errMergeSharedCourse => 'Both accounts are in the same course and cannot be merged; leave it on one of them first';
+
+  @override
+  String get err_auth_errMergeBusy => 'A course of the other account has attendance or a question running; merge when it ends';
+
+  @override
+  String get err_auth_errMergeProviderConflict => 'Both accounts link a different method of the same kind; unlink one first';
+
+  @override
+  String get err_auth_errMergeTokenInvalid => 'The merge confirmation expired; link again';
+
+  @override
+  String get ssoSignIn => 'Sign in with school SSO';
+
+  @override
+  String get ssoFormTitle => 'School SSO sign-in';
+
+  @override
   String get sessionEnded => 'You were signed out on another device or your session ended. Please sign in again.';
 
   @override
@@ -471,88 +590,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fieldPassword => 'Password';
 
   @override
-  String get fieldNewPassword => 'New password';
-
-  @override
-  String get fieldCurrentPassword => 'Current password';
-
-  @override
-  String get fieldConfirmPassword => 'Repeat new password';
-
-  @override
   String get fieldDisplayName => 'Name';
-
-  @override
-  String get goRegister => 'No account yet? Sign up';
-
-  @override
-  String get goResendActivation => 'Activation link expired? Resend it';
-
-  @override
-  String get goLogin => 'Back to sign in';
-
-  @override
-  String get goCourses => 'Go to my courses';
-
-  @override
-  String get registerTitle => 'Sign up';
-
-  @override
-  String get registerAction => 'Sign up';
-
-  @override
-  String get registerAsTeacher => 'I\'m a teacher';
-
-  @override
-  String get registerAsTeacherHint =>
-      'Your account becomes a teacher account right away: create courses, and still join other courses with a code';
-
-  @override
-  String get registerDoneTitle => 'Verify your email';
-
-  @override
-  String get registerDone => 'We sent a verification email. Open the link in it, then sign in.';
-
-  @override
-  String get registerDoneTeacher => 'We sent a verification email. Open the link in it, then you can create courses as a teacher.';
-
-  @override
-  String passwordHint(int n) {
-    return 'At least $n characters';
-  }
-
-  @override
-  String get passwordMismatch => 'The passwords don\'t match';
-
-  @override
-  String get verifyEmailTitle => 'Verify email';
-
-  @override
-  String get verifyEmailDone => 'Your email is verified.';
-
-  @override
-  String get linkMissingToken => 'The link is incomplete. Please open it again from the email.';
-
-  @override
-  String get activateTitle => 'Activate account';
-
-  @override
-  String get activateIntro => 'Set a password for your first sign-in. You\'ll be signed in right after.';
-
-  @override
-  String get activateAction => 'Set password and sign in';
-
-  @override
-  String get activateLinkExpired => 'This activation link is invalid or has expired. Request a new one below.';
-
-  @override
-  String get resendActivationTitle => 'Resend activation email';
-
-  @override
-  String get resendActivationAction => 'Resend activation email';
-
-  @override
-  String get resendActivationSent => 'If this email has an account waiting for activation, a new activation email is on its way.';
 
   @override
   String get accountTitle => 'Account';
@@ -598,16 +636,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get becomeTeacherDone => 'Switched to a teacher account';
 
   @override
-  String get emailNotVerified => 'Email not verified yet. Open the link in the verification email.';
-
-  @override
-  String get changePasswordTitle => 'Change password';
-
-  @override
-  String get changePasswordAction => 'Change password';
-
-  @override
-  String get passwordChanged => 'Password changed';
+  String get emailNotVerified => 'Email not verified';
 
   @override
   String get signInAgain => 'Sign in again';
@@ -724,6 +753,57 @@ class AppLocalizationsEn extends AppLocalizations {
   String get joinCodeDisable => 'Disable join code';
 
   @override
+  String get courseSetupTitle => 'Set up your course';
+
+  @override
+  String get courseSetupSkip => 'Later';
+
+  @override
+  String get courseSetupIntro =>
+      'The course has been created. Complete the two steps below so students can join and see it in their timetable. Both can be changed later in Settings.';
+
+  @override
+  String get courseSetupStepTimes => 'Pick class times';
+
+  @override
+  String get courseSetupStepTimesHint => 'Weekdays and periods of each class';
+
+  @override
+  String get courseSetupPeriodsOptional => 'Different period times? Customise this course\'s table (optional)';
+
+  @override
+  String get courseSetupStepJoin => 'Let students join';
+
+  @override
+  String get courseSetupStepJoinHint => 'Share the join code, or show it full screen';
+
+  @override
+  String get courseSetupDone => 'Done, open the course';
+
+  @override
+  String get joinCodePresent => 'Show full screen';
+
+  @override
+  String get joinCodeFullScreenHint => 'Open UniCou → “Join course” and enter the code';
+
+  @override
+  String get inviteStudents => 'Invite students';
+
+  @override
+  String get inviteByRoster => 'Add or import students';
+
+  @override
+  String get inviteByRosterHint => 'By email or student ID, or upload a CSV';
+
+  @override
+  String emptyCourseBanner(String code) {
+    return 'No students yet. Students can join by entering join code $code under “Join course”';
+  }
+
+  @override
+  String get emptyCourseBannerDisabled => 'No students yet, and the join code is disabled. Tap “Invite students” to add students';
+
+  @override
   String get foldersTitle => 'Chapters';
 
   @override
@@ -828,7 +908,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get memberAdded => 'Added to the course';
 
   @override
-  String get memberAddedNewAccount => 'Account created and activation email sent';
+  String get memberAddedNewAccount =>
+      'Invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
 
   @override
   String get memberAlreadyIn => 'This student is already in the course';
@@ -842,7 +923,7 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get memberNotActivated => 'Not activated';
+  String get memberNotActivated => 'Invited';
 
   @override
   String get importIntro =>
@@ -883,7 +964,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importErrorsSkipped => 'Rows with errors are skipped. Fix the file and choose it again if needed.';
 
   @override
-  String get importStatusNew => 'A new account will be created and an activation email sent';
+  String get importStatusNew => 'No account yet; an invitation will be created';
 
   @override
   String get importStatusExisting => 'Existing account; will be added to the course';
@@ -905,8 +986,9 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String importActivationSent(int n) {
-    return '$n activation emails sent';
+  String importPendingInvitations(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n invitations created', one: '1 invitation created');
+    return '$_temp0 for people without an account. They join by signing in with Google or Apple using the same email. Invitations are valid for 14 days.';
   }
 
   @override
@@ -923,9 +1005,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get languageEn => 'English';
-
-  @override
-  String get resetPasswordTitle => 'Reset password';
 
   @override
   String get attOnTime => 'On time';
@@ -982,7 +1061,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gpsConfirmed => 'Location confirmed';
 
   @override
-  String get gpsConfirmAction => 'Location is fine';
+  String get gpsConfirmAction => 'Confirm location';
 
   @override
   String get attLeaveType => 'Leave type';
@@ -1090,11 +1169,17 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attLiveTag => 'Roll call';
 
   @override
+  String get attTimeLeft => 'until check-in closes';
+
+  @override
+  String get attCodeEnterHint => 'Enter the 6 digits your teacher shows';
+
+  @override
   String get attStampChar => 'IN';
 
   @override
   String attCheckedInAt(String time) {
-    return 'Checked in at $time (server time)';
+    return 'Checked in at $time';
   }
 
   @override
@@ -1437,11 +1522,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get actScheduleTitle => 'Schedule play';
 
   @override
-  String get actScheduleDuration => 'Open for (stops by itself)';
+  String get actScheduleDuration => 'Open for (closes automatically)';
 
   @override
   String actScheduledAt(String at) {
-    return 'Plays itself on $at';
+    return 'Plays automatically at $at';
   }
 
   @override
@@ -1574,7 +1659,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String liveAnsweredAt(String time) {
-    return 'Answered $time (server time)';
+    return 'Answered $time';
   }
 
   @override
@@ -1770,7 +1855,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwSubmitRetry => 'Submit again';
 
   @override
-  String get err_tas_errIsOwner => 'The course owner can\'t also be added as a TA';
+  String get err_tas_errIsOwner => 'The primary teacher can\'t also be added as a TA';
 
   @override
   String get err_tas_errNotEligible => 'This account can\'t be a TA (TA or teacher accounts only)';
@@ -1917,7 +2002,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_draw_errAnonymous => 'Can\'t draw from answers to an anonymous question';
 
   @override
-  String get err_draw_errEmptyPool => 'There\'s no one to draw from';
+  String get err_draw_errEmptyPool => 'There are no students to draw from';
 
   @override
   String get v_announce_validation_bodyTooLong => 'Announcements can be at most 10,000 characters';
@@ -1953,33 +2038,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_push_validation_tokenInvalid => 'Invalid push token';
 
   @override
-  String get goForgotPassword => 'Forgot your password?';
-
-  @override
-  String get forgotPasswordTitle => 'Forgot password';
-
-  @override
-  String get forgotPasswordIntro => 'Enter your account\'s email and we\'ll send you a link to reset your password.';
-
-  @override
-  String get forgotPasswordAction => 'Send reset link';
-
-  @override
-  String get forgotPasswordSent => 'If this email has an account, a reset link is on its way. Check your inbox.';
-
-  @override
-  String get resetPasswordIntro => 'Choose a new password. You\'ll need to sign in again on every device.';
-
-  @override
-  String get resetPasswordAction => 'Reset password';
-
-  @override
-  String get resetLinkExpired => 'This reset link is invalid, used or expired. Request a new one.';
-
-  @override
-  String get passwordResetNotice => 'Your password has been reset. Sign in with the new password.';
-
-  @override
   String get profileTitle => 'Profile';
 
   @override
@@ -2004,14 +2062,77 @@ class AppLocalizationsEn extends AppLocalizations {
   String get notifyActivityOpen => 'Questions open';
 
   @override
-  String get tasManage => 'Manage TAs';
+  String get tasManage => 'Manage teachers and TAs';
+
+  @override
+  String get staffTitle => 'Teachers and TAs';
+
+  @override
+  String get staffIntro =>
+      'Teachers manage everything in the course; only the primary teacher deletes the course or removes other teachers. TAs help with attendance, questions and the roster.';
+
+  @override
+  String get staffAdd => 'Add teacher or TA';
+
+  @override
+  String get staffRemove => 'Remove';
+
+  @override
+  String get staffLevelPrimary => 'Primary teacher';
+
+  @override
+  String get staffLevelTeacher => 'Teacher';
+
+  @override
+  String get staffLevelTa => 'TA';
+
+  @override
+  String get staffTeacherHint => 'Enter the email of an existing teacher account. A TA of this course becomes a teacher.';
+
+  @override
+  String get staffTaHint =>
+      'An email without an account gets a TA invitation; they join by signing in with Google or Apple using the same email.';
+
+  @override
+  String get teacherAdded => 'Teacher added';
+
+  @override
+  String get teacherAlreadyMember => 'Already a teacher of this course';
+
+  @override
+  String get teacherRemove => 'Remove teacher';
+
+  @override
+  String teacherRemoveConfirm(String name) {
+    return 'Remove “$name” as a teacher? They will no longer manage this course.';
+  }
+
+  @override
+  String get teacherRemoved => 'Teacher removed';
+
+  @override
+  String get teacherLeave => 'Leave course';
+
+  @override
+  String get teacherLeaveConfirm => 'You will no longer manage this course until the primary teacher adds you again.';
+
+  @override
+  String get err_teachers_errNoAccount => 'No account uses this email; ask them to sign in and switch to a teacher account first';
+
+  @override
+  String get err_teachers_errNotTeacher => 'This is not a teacher account';
+
+  @override
+  String get err_teachers_errPrimary => 'The primary teacher cannot be removed';
+
+  @override
+  String get err_courses_errPrimaryOnly => 'Only the primary teacher can do this';
 
   @override
   String get tasTitle => 'Teaching assistants';
 
   @override
-  String get tasIntro =>
-      'TAs can help with attendance, questions and the roster. An email without an account gets a new TA account and an activation email.';
+  String get tasIntro => 'TAs can help with attendance, questions and the roster. An email without an account gets a TA invitation.';
 
   @override
   String get tasEmpty => 'No TAs yet';
@@ -2023,7 +2144,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get taInvited => 'TA added';
 
   @override
-  String get taInvitedNewAccount => 'TA account created; activation email sent';
+  String get taInvitedNewAccount =>
+      'TA invitation created. They join by signing in with Google or Apple using the same email. The invitation is valid for 14 days.';
 
   @override
   String get taAlreadyMember => 'Already a TA in this course';
@@ -2046,7 +2168,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attSchedulesEmpty => 'No scheduled attendance yet';
 
   @override
-  String get attSchedulesHint => 'Attendance opens by itself at a fixed weekly time; nobody needs to start it.';
+  String get attSchedulesHint => 'Attendance opens automatically at a fixed weekly time; no manual start is needed.';
 
   @override
   String get attScheduleNew => 'New schedule';
@@ -2246,7 +2368,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get courseDeleteHint => 'Students and TAs lose access; running attendance and questions are ended.';
 
   @override
-  String get courseDeleteOwnerOnly => 'Only the course owner can delete the course';
+  String get courseDeleteOwnerOnly => 'Only the primary teacher can delete the course';
 
   @override
   String courseDeleteConfirmTitle(String title) {
@@ -2318,7 +2440,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get importPasteIntro =>
-      'Copy the columns “student number or email, name, group (optional)” from a spreadsheet and paste them, one student per line.';
+      'Copy the columns “student ID or email, name, group (optional)” from a spreadsheet and paste them, one student per line.';
 
   @override
   String get importPasteLabel => 'Roster';
@@ -2330,7 +2452,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get importEmailDomain => 'Email domain';
 
   @override
-  String get importEmailDomainHint => 'With student numbers only, emails become number@domain, e.g. school.edu.tw';
+  String get importEmailDomainHint => 'With student IDs only, emails become ID@domain, e.g. school.edu.tw';
 
   @override
   String get importGroupNote => 'Add a group (組別) column to put students into groups as they are imported.';
@@ -2623,7 +2745,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveGroupHint => 'Any member\'s answer counts for the whole group';
 
   @override
-  String get liveAnsweredByGroup => 'A group mate answered for your group';
+  String get liveAnsweredByGroup => 'A group member answered for your group';
 
   @override
   String get liveReview => 'Review';
@@ -2725,7 +2847,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get drawResultTitle => 'Draw result';
 
   @override
-  String get drawYou => 'It\'s you!';
+  String get drawYou => 'You have been drawn';
 
   @override
   String drawSeat(int n) {
@@ -2777,7 +2899,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get peerModeIntra => 'Within groups';
 
   @override
-  String get peerModeInterHint => 'Groups rate the presenting group(s); you switch them live.';
+  String get peerModeInterHint => 'Groups rate the presenting group(s); the teacher can switch the presenting group at any time.';
 
   @override
   String get peerModeIntraHint => 'Members rate their teammates (not themselves).';
@@ -2944,7 +3066,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_peer_errNotPeer => 'This is not a peer review';
 
   @override
-  String get err_peer_errNotTarget => 'You can\'t rate this one right now';
+  String get err_peer_errNotTarget => 'You can\'t rate this target right now';
 
   @override
   String get err_peer_errOwnGroup => 'You can\'t rate your own group';
@@ -2980,7 +3102,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_peer_validation_descriptionTooLong => 'Each description is at most 200 characters';
 
   @override
-  String get v_peer_validation_descriptionsTooMany => 'More descriptions than scores';
+  String get v_peer_validation_descriptionsTooMany => 'There are more descriptions than the maximum score';
 
   @override
   String get v_peer_validation_duplicateCriterion => 'Each criterion can be scored once';
@@ -3085,10 +3207,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMultiPerOption => 'Per option';
 
   @override
-  String get examMultiAllOrNothingHint => 'Full points only when every option is right.';
+  String get examMultiAllOrNothingHint => 'Full points only when every option is correct.';
 
   @override
-  String get examMultiPerOptionHint => 'Each option counts on its own; points by the share judged right, never negative.';
+  String get examMultiPerOptionHint =>
+      'Each option is judged separately; points are proportional to the options judged correctly, never negative.';
 
   @override
   String get examNamedNotice => 'Scored exams are always named and answered individually.';
@@ -3315,7 +3438,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get gradingNoAnswer => 'None chosen';
 
   @override
-  String get gradingNotSettled => 'Grading opens once the exam has ended and settled';
+  String get gradingNotSettled => 'Grading opens once the exam has ended and been finalized';
 
   @override
   String get gradingUnsavedTitle => 'Unsaved grades';
@@ -3496,7 +3619,291 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timetableTitle => 'Timetable';
 
   @override
-  String get timetableEmptyStaff => 'No meeting times yet. Add them in a course\'s Settings and they will show up here.';
+  String friendsViewing(String name) {
+    return 'Viewing $name\'s timetable';
+  }
+
+  @override
+  String get friendsBackToMine => 'Back to mine';
+
+  @override
+  String get friendsTitle => 'Friends';
+
+  @override
+  String get friendsMe => 'Me';
+
+  @override
+  String get friendsIntro =>
+      'Share your link or show your friend pass. Once a request is accepted, friends can see each other\'s timetable as their privacy settings allow.';
+
+  @override
+  String get friendsAdd => 'Add friend';
+
+  @override
+  String get friendsIncoming => 'Received';
+
+  @override
+  String get friendsOutgoing => 'Sent';
+
+  @override
+  String get friendsWaiting => 'Awaiting response';
+
+  @override
+  String get friendsAccept => 'Accept';
+
+  @override
+  String get friendsDecline => 'Decline';
+
+  @override
+  String get friendsList => 'My friends';
+
+  @override
+  String get friendsNone => 'No friends yet';
+
+  @override
+  String get friendsRemove => 'Remove friend';
+
+  @override
+  String friendsRemoveConfirm(String name) {
+    return 'You will no longer see each other\'s timetable. Remove “$name”?';
+  }
+
+  @override
+  String friendsRequestSent(String name) {
+    return 'Friend request sent to $name';
+  }
+
+  @override
+  String friendsNowFriends(String name) {
+    return 'You and $name are now friends';
+  }
+
+  @override
+  String get friendsTimetableEmpty => 'This friend\'s timetable is empty';
+
+  @override
+  String get friendsMyLink => 'My link';
+
+  @override
+  String get friendsCopyLink => 'Copy link';
+
+  @override
+  String get friendsMyPass => 'My friend pass';
+
+  @override
+  String get friendsShowPass => 'Friend pass';
+
+  @override
+  String get friendsScan => 'Scan a friend pass';
+
+  @override
+  String get friendsScanHint => 'Point the camera at a friend pass';
+
+  @override
+  String get friendsScanNoCamera => 'The camera is unavailable. Allow UniCou to use the camera in system settings.';
+
+  @override
+  String get friendsScanInvalid => 'This is not a UniCou friend pass or profile link';
+
+  @override
+  String get friendsNeedUsername => 'Set a username to share your link';
+
+  @override
+  String get friendsSetUsername => 'Set username';
+
+  @override
+  String get friendsAddByUsername => 'Enter a friend\'s username';
+
+  @override
+  String get friendsRequests => 'Friend requests';
+
+  @override
+  String get friendsNoRequests => 'No friend requests';
+
+  @override
+  String get friendsTimetableHidden => 'This friend\'s timetable is not shared';
+
+  @override
+  String friendsPassCountdown(int s) {
+    return 'Refreshes in $s s';
+  }
+
+  @override
+  String get friendsPassPaused => 'The friend pass has stopped refreshing';
+
+  @override
+  String get friendsPassRegenerate => 'Generate again';
+
+  @override
+  String get friendsPassHelp => 'Ask your friend to scan it in UniCou or with a phone camera';
+
+  @override
+  String get profileNotFound => 'User not found';
+
+  @override
+  String get profileTimetableHidden => 'This user\'s timetable is not public';
+
+  @override
+  String get profileTimetableEmpty => 'This user\'s timetable has no classes';
+
+  @override
+  String get profileOnlyInPerson => 'This user accepts friends only by scanning their pass in person';
+
+  @override
+  String get profileRequestSent => 'Request sent';
+
+  @override
+  String get profileFriends => 'Friends';
+
+  @override
+  String get profileLoginToAdd => 'Sign in to add friend';
+
+  @override
+  String get profileThisIsYou => 'This is your profile';
+
+  @override
+  String get profileEditSettings => 'Edit settings';
+
+  @override
+  String get privacyTitle => 'Privacy';
+
+  @override
+  String get privacyTimetable => 'Who can see my timetable';
+
+  @override
+  String get visibilityPrivate => 'Only me';
+
+  @override
+  String get visibilityFriends => 'Friends';
+
+  @override
+  String get visibilityPublic => 'Public';
+
+  @override
+  String get visibilityHelpPrivate => 'Only you can see your timetable';
+
+  @override
+  String get visibilityHelpFriends => 'Accepted friends can see it';
+
+  @override
+  String get visibilityHelpPublic => 'Anyone with your link can see it, including visitors who are not signed in';
+
+  @override
+  String get privacyRequestsOpen => 'Accept requests by link';
+
+  @override
+  String get privacyRequestsOpenOn => 'Anyone with your link can send you a friend request';
+
+  @override
+  String get privacyRequestsOpenOff => 'People can add you only by scanning your friend pass in person';
+
+  @override
+  String get usernameTitle => 'Username';
+
+  @override
+  String get usernameHelper => '3–20 characters: lowercase letters, digits, underscores and dots';
+
+  @override
+  String get usernameSaved => 'Username updated';
+
+  @override
+  String get usernameLink => 'Your link';
+
+  @override
+  String get err_friends_errUserNotFound => 'User not found';
+
+  @override
+  String get err_friends_errRequestsClosed => 'This user accepts friends only by scanning their pass in person';
+
+  @override
+  String get err_friends_errPassInvalid => 'This friend pass is not valid';
+
+  @override
+  String get err_friends_errPassExpired => 'This friend pass has expired. Ask your friend to show it again.';
+
+  @override
+  String get err_friends_errTimetableHidden => 'This friend\'s timetable is not shared';
+
+  @override
+  String get err_users_errUsernameTaken => 'This username is taken';
+
+  @override
+  String get err_users_errUsernameReserved => 'This username is not available';
+
+  @override
+  String get v_users_validation_usernameFormat =>
+      'Usernames are 3–20 lowercase letters, digits, underscores or dots, with no dot at the start or end and no two dots in a row';
+
+  @override
+  String get v_users_validation_timetableVisibility => 'Choose who can see your timetable';
+
+  @override
+  String get v_friends_validation_passFormat => 'The friend pass is not valid';
+
+  @override
+  String get v_friends_validation_usernameOrPass => 'Enter a username or scan a friend pass';
+
+  @override
+  String get err_friends_errSelf => 'You cannot add yourself';
+
+  @override
+  String get err_friends_errAlreadyFriends => 'You are already friends';
+
+  @override
+  String get err_friends_errTooMany => 'The limit for friends and requests has been reached';
+
+  @override
+  String get err_friends_errNotFriends => 'You are not friends and cannot view this timetable';
+
+  @override
+  String get ttPersonalAdd => 'Add a class';
+
+  @override
+  String get ttPersonalEdit => 'Edit class';
+
+  @override
+  String get ttPersonalTitle => 'Class name';
+
+  @override
+  String get ttPersonalWeekday => 'Day';
+
+  @override
+  String get ttPersonalFrom => 'From';
+
+  @override
+  String get ttPersonalTo => 'To';
+
+  @override
+  String get ttPersonalLocation => 'Room (optional)';
+
+  @override
+  String get ttPersonalTeacher => 'Teacher (optional)';
+
+  @override
+  String get ttPersonalDelete => 'Delete';
+
+  @override
+  String ttPersonalDeleteConfirm(String title) {
+    return 'Remove “$title” from your timetable?';
+  }
+
+  @override
+  String get v_timetable_validation_titleRequired => 'Enter a class name';
+
+  @override
+  String get v_timetable_validation_titleTooLong => 'Class names are at most 100 characters';
+
+  @override
+  String get v_timetable_validation_teacherTooLong => 'Teacher names are at most 50 characters';
+
+  @override
+  String get v_timetable_validation_periodRange => 'Outside your period table';
+
+  @override
+  String get v_timetable_validation_tooMany => 'At most 40 hand-added classes';
+
+  @override
+  String get timetableEmptyStaff => 'No meeting times yet. Add them in a course\'s Settings and they will appear here.';
 
   @override
   String get timetableEmptyStudent => 'Your courses have no meeting times yet';
@@ -3607,7 +4014,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String periodEditorHint(int n) {
-    return 'Labels can be numbers or letters (e.g. 1–10, A–D), at most $n characters. Times are Taipei time (UTC+8); periods go in order and may not overlap (touching is fine).';
+    return 'Labels can be numbers or letters (e.g. 1–10, A–D), at most $n characters. Times are Taipei time (UTC+8); periods go in order and may not overlap (adjacent periods are allowed).';
   }
 
   @override
@@ -3834,10 +4241,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get homeOpenTimetable => 'Open timetable';
 
   @override
-  String get homeAllClearTitle => 'All clear';
+  String get homeAllClearTitle => 'Nothing pending';
 
   @override
-  String get homeAllClearBody => 'No classes, to-dos or new announcements today. Enjoy the break!';
+  String get homeAllClearBody => 'No classes, to-dos or new announcements today.';
 
   @override
   String get homeRelJustNow => 'Just now';
@@ -3900,7 +4307,7 @@ class AppLocalizationsEn extends AppLocalizations {
       'An archived course moves to Archived courses and becomes read-only; records stay viewable and you can restore it any time.';
 
   @override
-  String get courseArchiveOwnerOnly => 'Only the course owner can archive the course';
+  String get courseArchiveOwnerOnly => 'Only the primary teacher can archive the course';
 
   @override
   String courseArchiveConfirmTitle(String title) {
@@ -3984,14 +4391,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get googleSignIn => 'Sign in with Google';
 
   @override
-  String get googleSignUp => 'Sign up with Google';
-
-  @override
   String get googleUnavailable => 'Google sign-in could not load. Use your email and password instead.';
-
-  @override
-  String get noPasswordNotice =>
-      'This account signs in with Google and has no password yet. To set one, sign out and use \"Forgot password\".';
 
   @override
   String get err_auth_errGoogleNotConfigured => 'Google sign-in is unavailable right now. Use your email and password instead';
@@ -4009,5 +4409,24 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errGoogleNoAccount => 'No account uses this Google email address';
 
   @override
-  String get err_auth_errNoPassword => 'This account has no password yet. Use \"Forgot password\" to set one';
+  String get err_auth_errNoPassword => 'This account has no password';
+
+  @override
+  String get reauthTitle => 'Confirm it’s you';
+
+  @override
+  String get reauthIntro => 'This action needs you to confirm your identity again. Once verified, it will continue.';
+
+  @override
+  String get reauthWithGoogle => 'Verify with Google';
+
+  @override
+  String get reauthConfirm => 'Verify';
+
+  @override
+  String get reauthNoMethod => 'None of this account’s sign-in methods can be used on this device. Sign out and sign in again.';
+
+  @override
+  String get err_auth_errReauthWrongAccount =>
+      'That is not the account you are signed in with; use a sign-in method linked to this account';
 }

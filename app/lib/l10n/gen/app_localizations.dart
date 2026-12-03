@@ -143,7 +143,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_admin_errSchoolInUse.
   ///
   /// In zh, this message translates to:
-  /// **'這間學校還有成員，無法刪除'**
+  /// **'此學校仍有成員，無法刪除'**
   String get err_admin_errSchoolInUse;
 
   /// No description provided for @err_admin_errSchoolNameTaken.
@@ -242,17 +242,47 @@ abstract class AppLocalizations {
   /// **'帳號或密碼錯誤'**
   String get err_auth_errInvalidCredentials;
 
-  /// No description provided for @err_auth_errInvalidToken.
-  ///
-  /// In zh, this message translates to:
-  /// **'連結無效或已過期'**
-  String get err_auth_errInvalidToken;
-
   /// No description provided for @err_auth_errRecentSignInRequired.
   ///
   /// In zh, this message translates to:
-  /// **'為了安全，請重新登入後再操作'**
+  /// **'此操作需要先確認身分'**
   String get err_auth_errRecentSignInRequired;
+
+  /// No description provided for @err_auth_errPasskeyChallenge.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行金鑰驗證已逾時，請再試一次'**
+  String get err_auth_errPasskeyChallenge;
+
+  /// No description provided for @err_auth_errPasskeyInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行金鑰驗證失敗'**
+  String get err_auth_errPasskeyInvalid;
+
+  /// No description provided for @err_auth_errPasskeyLast.
+  ///
+  /// In zh, this message translates to:
+  /// **'管理員須至少保留一把通行金鑰'**
+  String get err_auth_errPasskeyLast;
+
+  /// No description provided for @err_auth_errPasskeyLimit.
+  ///
+  /// In zh, this message translates to:
+  /// **'通行金鑰數量已達上限'**
+  String get err_auth_errPasskeyLimit;
+
+  /// No description provided for @err_auth_errSecondFactorRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先以通行金鑰完成驗證'**
+  String get err_auth_errSecondFactorRequired;
+
+  /// No description provided for @err_auth_errSecondFactorEnrolRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先註冊通行金鑰'**
+  String get err_auth_errSecondFactorEnrolRequired;
 
   /// No description provided for @err_auth_errSessionExpired.
   ///
@@ -674,18 +704,6 @@ abstract class AppLocalizations {
   /// **'連結無效或已過期'**
   String get v_auth_validation_invalidToken;
 
-  /// No description provided for @v_auth_validation_passwordTooLong.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼太長'**
-  String get v_auth_validation_passwordTooLong;
-
-  /// No description provided for @v_auth_validation_passwordTooShort.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼太短'**
-  String get v_auth_validation_passwordTooShort;
-
   /// No description provided for @v_auth_validation_turnstileRequired.
   ///
   /// In zh, this message translates to:
@@ -986,6 +1004,204 @@ abstract class AppLocalizations {
   /// **'登入'**
   String get loginAction;
 
+  /// No description provided for @deleteAccountTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除帳號'**
+  String get deleteAccountTitle;
+
+  /// No description provided for @deleteAccountHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'永久刪除帳號與個人資料'**
+  String get deleteAccountHint;
+
+  /// No description provided for @deleteAccountMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給教師，但顯示為「已刪除的使用者」。'**
+  String get deleteAccountMessage;
+
+  /// No description provided for @deleteAccountWord.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除'**
+  String get deleteAccountWord;
+
+  /// No description provided for @deleteAccountTypeToConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入「{word}」確認'**
+  String deleteAccountTypeToConfirm(String word);
+
+  /// No description provided for @err_auth_errDeleteOwnsCourses.
+  ///
+  /// In zh, this message translates to:
+  /// **'你仍是課程的主授教師，請先刪除課程或改由其他教師主授'**
+  String get err_auth_errDeleteOwnsCourses;
+
+  /// No description provided for @signInBind.
+  ///
+  /// In zh, this message translates to:
+  /// **'綁定'**
+  String get signInBind;
+
+  /// No description provided for @signInUnbind.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除綁定'**
+  String get signInUnbind;
+
+  /// No description provided for @signInBindSso.
+  ///
+  /// In zh, this message translates to:
+  /// **'綁定校園帳號'**
+  String get signInBindSso;
+
+  /// No description provided for @signInBindSsoHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。'**
+  String get signInBindSsoHint;
+
+  /// No description provided for @signInSsoUnbindConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。'**
+  String get signInSsoUnbindConfirm;
+
+  /// No description provided for @signInMethodsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入方式'**
+  String get signInMethodsTitle;
+
+  /// No description provided for @signInMethodsIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。'**
+  String get signInMethodsIntro;
+
+  /// No description provided for @signInNotLinked.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚未綁定'**
+  String get signInNotLinked;
+
+  /// No description provided for @signInGoogleUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'此版本未啟用 Google 登入'**
+  String get signInGoogleUnavailable;
+
+  /// No description provided for @signInUnlinkConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'解除後就不能再用這個方式登入。帳號至少需要保留一種登入方式。'**
+  String get signInUnlinkConfirm;
+
+  /// No description provided for @signInSso.
+  ///
+  /// In zh, this message translates to:
+  /// **'校園 SSO'**
+  String get signInSso;
+
+  /// No description provided for @signInContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'繼續'**
+  String get signInContinue;
+
+  /// No description provided for @mergeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併帳號'**
+  String get mergeTitle;
+
+  /// No description provided for @mergeMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'要把「{name}」（{email}）合併到目前的帳號嗎？它的 {count} 門課程、作答與點名紀錄、好友與自訂課表都會移到這裡，原帳號隨後停用，無法復原。'**
+  String mergeMessage(String name, String email, int count);
+
+  /// No description provided for @mergeConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併'**
+  String get mergeConfirm;
+
+  /// No description provided for @mergeDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已合併，移入 {count} 門課程'**
+  String mergeDone(int count);
+
+  /// No description provided for @err_auth_errAppleNotConfigured.
+  ///
+  /// In zh, this message translates to:
+  /// **'Apple 登入尚未開放'**
+  String get err_auth_errAppleNotConfigured;
+
+  /// No description provided for @err_auth_errAppleTokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'Apple 登入驗證失敗，請再試一次'**
+  String get err_auth_errAppleTokenInvalid;
+
+  /// No description provided for @err_auth_errAppleAccountMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個 Email 的帳號已連結另一個 Apple 帳號'**
+  String get err_auth_errAppleAccountMismatch;
+
+  /// No description provided for @err_auth_errIdentityTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個登入方式屬於你的另一個帳號'**
+  String get err_auth_errIdentityTaken;
+
+  /// No description provided for @err_auth_errLastSignInMethod.
+  ///
+  /// In zh, this message translates to:
+  /// **'帳號至少需要保留一種登入方式'**
+  String get err_auth_errLastSignInMethod;
+
+  /// No description provided for @err_auth_errMergeSharedCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號在同一門課程中，無法合併，請先退出其中一個帳號的課程'**
+  String get err_auth_errMergeSharedCourse;
+
+  /// No description provided for @err_auth_errMergeBusy.
+  ///
+  /// In zh, this message translates to:
+  /// **'另一個帳號的課程正在進行點名或作答，請結束後再合併'**
+  String get err_auth_errMergeBusy;
+
+  /// No description provided for @err_auth_errMergeProviderConflict.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個帳號各自連結了不同的同類登入方式，請先解除其中一個'**
+  String get err_auth_errMergeProviderConflict;
+
+  /// No description provided for @err_auth_errMergeTokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'合併確認已過期，請重新連結一次'**
+  String get err_auth_errMergeTokenInvalid;
+
+  /// No description provided for @ssoSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用校園 SSO 登入'**
+  String get ssoSignIn;
+
+  /// No description provided for @ssoFormTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'校園 SSO 登入'**
+  String get ssoFormTitle;
+
   /// No description provided for @sessionEnded.
   ///
   /// In zh, this message translates to:
@@ -1010,167 +1226,11 @@ abstract class AppLocalizations {
   /// **'密碼'**
   String get fieldPassword;
 
-  /// No description provided for @fieldNewPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'新密碼'**
-  String get fieldNewPassword;
-
-  /// No description provided for @fieldCurrentPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前密碼'**
-  String get fieldCurrentPassword;
-
-  /// No description provided for @fieldConfirmPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'再輸入一次新密碼'**
-  String get fieldConfirmPassword;
-
   /// No description provided for @fieldDisplayName.
   ///
   /// In zh, this message translates to:
   /// **'姓名'**
   String get fieldDisplayName;
-
-  /// No description provided for @goRegister.
-  ///
-  /// In zh, this message translates to:
-  /// **'還沒有帳號？註冊'**
-  String get goRegister;
-
-  /// No description provided for @goResendActivation.
-  ///
-  /// In zh, this message translates to:
-  /// **'收到啟用信但連結過期？重寄啟用信'**
-  String get goResendActivation;
-
-  /// No description provided for @goLogin.
-  ///
-  /// In zh, this message translates to:
-  /// **'回到登入'**
-  String get goLogin;
-
-  /// No description provided for @goCourses.
-  ///
-  /// In zh, this message translates to:
-  /// **'前往我的課程'**
-  String get goCourses;
-
-  /// No description provided for @registerTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'註冊'**
-  String get registerTitle;
-
-  /// No description provided for @registerAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'註冊'**
-  String get registerAction;
-
-  /// No description provided for @registerAsTeacher.
-  ///
-  /// In zh, this message translates to:
-  /// **'我是教師'**
-  String get registerAsTeacher;
-
-  /// No description provided for @registerAsTeacherHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'直接以教師帳號開通，可建立課程，也能用加課碼加入其他課程'**
-  String get registerAsTeacherHint;
-
-  /// No description provided for @registerDoneTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'請驗證 Email'**
-  String get registerDoneTitle;
-
-  /// No description provided for @registerDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'驗證信已寄出，請到信箱點擊連結完成驗證後登入。'**
-  String get registerDone;
-
-  /// No description provided for @registerDoneTeacher.
-  ///
-  /// In zh, this message translates to:
-  /// **'驗證信已寄出，請到信箱點擊連結完成驗證，之後即可以教師身分建立課程。'**
-  String get registerDoneTeacher;
-
-  /// No description provided for @passwordHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'至少 {n} 個字元'**
-  String passwordHint(int n);
-
-  /// No description provided for @passwordMismatch.
-  ///
-  /// In zh, this message translates to:
-  /// **'兩次輸入的密碼不一致'**
-  String get passwordMismatch;
-
-  /// No description provided for @verifyEmailTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'驗證 Email'**
-  String get verifyEmailTitle;
-
-  /// No description provided for @verifyEmailDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'Email 已驗證完成。'**
-  String get verifyEmailDone;
-
-  /// No description provided for @linkMissingToken.
-  ///
-  /// In zh, this message translates to:
-  /// **'連結不完整，請從信件中重新開啟連結。'**
-  String get linkMissingToken;
-
-  /// No description provided for @activateTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'啟用帳號'**
-  String get activateTitle;
-
-  /// No description provided for @activateIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'第一次使用請設定密碼，設定後會自動登入。'**
-  String get activateIntro;
-
-  /// No description provided for @activateAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'設定密碼並登入'**
-  String get activateAction;
-
-  /// No description provided for @activateLinkExpired.
-  ///
-  /// In zh, this message translates to:
-  /// **'啟用連結無效或已過期，請重寄一封新的啟用信。'**
-  String get activateLinkExpired;
-
-  /// No description provided for @resendActivationTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'重寄啟用信'**
-  String get resendActivationTitle;
-
-  /// No description provided for @resendActivationAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'重寄啟用信'**
-  String get resendActivationAction;
-
-  /// No description provided for @resendActivationSent.
-  ///
-  /// In zh, this message translates to:
-  /// **'如果此 Email 有尚未啟用的帳號，新的啟用信已寄出。'**
-  String get resendActivationSent;
 
   /// No description provided for @accountTitle.
   ///
@@ -1259,26 +1319,8 @@ abstract class AppLocalizations {
   /// No description provided for @emailNotVerified.
   ///
   /// In zh, this message translates to:
-  /// **'Email 尚未驗證，請到信箱點擊驗證連結'**
+  /// **'Email 尚未驗證'**
   String get emailNotVerified;
-
-  /// No description provided for @changePasswordTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'變更密碼'**
-  String get changePasswordTitle;
-
-  /// No description provided for @changePasswordAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'變更密碼'**
-  String get changePasswordAction;
-
-  /// No description provided for @passwordChanged.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼已變更'**
-  String get passwordChanged;
 
   /// No description provided for @signInAgain.
   ///
@@ -1433,13 +1475,13 @@ abstract class AppLocalizations {
   /// No description provided for @coursesEmptyTeacher.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有課程，建立第一門課開始使用'**
+  /// **'尚無課程，請建立第一門課程'**
   String get coursesEmptyTeacher;
 
   /// No description provided for @coursesEmptyStudent.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有加入課程，請輸入老師提供的加課碼'**
+  /// **'尚未加入課程，請輸入教師提供的加課碼'**
   String get coursesEmptyStudent;
 
   /// No description provided for @coursesEmptyOther.
@@ -1457,7 +1499,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseJoinIntro.
   ///
   /// In zh, this message translates to:
-  /// **'請輸入老師提供的 6 碼加課碼。'**
+  /// **'請輸入教師提供的 6 碼加課碼。'**
   String get courseJoinIntro;
 
   /// No description provided for @courseJoinCode.
@@ -1508,6 +1550,102 @@ abstract class AppLocalizations {
   /// **'停用加課碼'**
   String get joinCodeDisable;
 
+  /// No description provided for @courseSetupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定新課程'**
+  String get courseSetupTitle;
+
+  /// No description provided for @courseSetupSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍後設定'**
+  String get courseSetupSkip;
+
+  /// No description provided for @courseSetupIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程已建立。完成以下兩個步驟後，學生即可加入並在課表中看到本課程；之後皆可在「設定」修改。'**
+  String get courseSetupIntro;
+
+  /// No description provided for @courseSetupStepTimes.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇上課時間'**
+  String get courseSetupStepTimes;
+
+  /// No description provided for @courseSetupStepTimesHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定每週上課的星期與節次'**
+  String get courseSetupStepTimesHint;
+
+  /// No description provided for @courseSetupPeriodsOptional.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校節次時間不同時，可自訂本課程的節次表（選填）'**
+  String get courseSetupPeriodsOptional;
+
+  /// No description provided for @courseSetupStepJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放學生加入'**
+  String get courseSetupStepJoin;
+
+  /// No description provided for @courseSetupStepJoinHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'將加課碼提供給學生，或以全螢幕顯示'**
+  String get courseSetupStepJoinHint;
+
+  /// No description provided for @courseSetupDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'完成，進入課程'**
+  String get courseSetupDone;
+
+  /// No description provided for @joinCodePresent.
+  ///
+  /// In zh, this message translates to:
+  /// **'全螢幕顯示'**
+  String get joinCodePresent;
+
+  /// No description provided for @joinCodeFullScreenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'打開 UniCou →「加入課程」，輸入加課碼'**
+  String get joinCodeFullScreenHint;
+
+  /// No description provided for @inviteStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'邀請學生'**
+  String get inviteStudents;
+
+  /// No description provided for @inviteByRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'手動新增或匯入名單'**
+  String get inviteByRoster;
+
+  /// No description provided for @inviteByRosterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'用 Email 或學號新增，或上傳 CSV'**
+  String get inviteByRosterHint;
+
+  /// No description provided for @emptyCourseBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'本課程尚無學生。請學生在「加入課程」輸入加課碼 {code}'**
+  String emptyCourseBanner(String code);
+
+  /// No description provided for @emptyCourseBannerDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'本課程尚無學生，加課碼也未啟用。請點「邀請學生」新增學生'**
+  String get emptyCourseBannerDisabled;
+
   /// No description provided for @foldersTitle.
   ///
   /// In zh, this message translates to:
@@ -1517,7 +1655,7 @@ abstract class AppLocalizations {
   /// No description provided for @foldersEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有章節，題目可以依章節分組'**
+  /// **'尚無章節。章節可用於將題目分組'**
   String get foldersEmpty;
 
   /// No description provided for @folderAdd.
@@ -1685,7 +1823,7 @@ abstract class AppLocalizations {
   /// No description provided for @rosterEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'名單是空的，可以匯入名單或單筆加入學生'**
+  /// **'名單中尚無學生，可匯入名單或單筆加入學生'**
   String get rosterEmpty;
 
   /// No description provided for @rosterImport.
@@ -1715,7 +1853,7 @@ abstract class AppLocalizations {
   /// No description provided for @memberAddedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立帳號並寄出啟用信'**
+  /// **'已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
   String get memberAddedNewAccount;
 
   /// No description provided for @memberAlreadyIn.
@@ -1739,7 +1877,7 @@ abstract class AppLocalizations {
   /// No description provided for @memberNotActivated.
   ///
   /// In zh, this message translates to:
-  /// **'未啟用'**
+  /// **'邀請中'**
   String get memberNotActivated;
 
   /// No description provided for @importIntro.
@@ -1799,7 +1937,7 @@ abstract class AppLocalizations {
   /// No description provided for @importStatusNew.
   ///
   /// In zh, this message translates to:
-  /// **'將建立新帳號並寄出啟用信'**
+  /// **'尚無帳號，將建立邀請'**
   String get importStatusNew;
 
   /// No description provided for @importStatusExisting.
@@ -1832,11 +1970,11 @@ abstract class AppLocalizations {
   /// **'已加入 {n} 位學生，其中新建 {created} 個帳號'**
   String importDone(int n, int created);
 
-  /// No description provided for @importActivationSent.
+  /// No description provided for @importPendingInvitations.
   ///
   /// In zh, this message translates to:
-  /// **'已寄出 {n} 封啟用信'**
-  String importActivationSent(int n);
+  /// **'其中 {n} 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
+  String importPendingInvitations(int n);
 
   /// No description provided for @importBackToRoster.
   ///
@@ -1867,12 +2005,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'English'**
   String get languageEn;
-
-  /// No description provided for @resetPasswordTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'重設密碼'**
-  String get resetPasswordTitle;
 
   /// No description provided for @attOnTime.
   ///
@@ -1985,7 +2117,7 @@ abstract class AppLocalizations {
   /// No description provided for @gpsConfirmAction.
   ///
   /// In zh, this message translates to:
-  /// **'確認位置沒問題'**
+  /// **'確認位置'**
   String get gpsConfirmAction;
 
   /// No description provided for @attLeaveType.
@@ -2099,7 +2231,7 @@ abstract class AppLocalizations {
   /// No description provided for @attNoSheets.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有點名紀錄'**
+  /// **'尚無點名紀錄'**
   String get attNoSheets;
 
   /// No description provided for @attRecordCount.
@@ -2186,6 +2318,18 @@ abstract class AppLocalizations {
   /// **'點名中'**
   String get attLiveTag;
 
+  /// No description provided for @attTimeLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'距離點名結束'**
+  String get attTimeLeft;
+
+  /// No description provided for @attCodeEnterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入教師投影的 6 位數字'**
+  String get attCodeEnterHint;
+
   /// No description provided for @attStampChar.
   ///
   /// In zh, this message translates to:
@@ -2195,7 +2339,7 @@ abstract class AppLocalizations {
   /// No description provided for @attCheckedInAt.
   ///
   /// In zh, this message translates to:
-  /// **'簽到時間 {time}（伺服器時間）'**
+  /// **'簽到時間 {time}'**
   String attCheckedInAt(String time);
 
   /// No description provided for @attSubmittedTeacherWillCheck.
@@ -2645,7 +2789,7 @@ abstract class AppLocalizations {
   /// No description provided for @actEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有題目'**
+  /// **'尚無題目'**
   String get actEmpty;
 
   /// No description provided for @actStudentEmpty.
@@ -2927,7 +3071,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveQuickKeySkip.
   ///
   /// In zh, this message translates to:
-  /// **'稍後再說'**
+  /// **'稍後設定'**
   String get liveQuickKeySkip;
 
   /// No description provided for @liveQuickStart.
@@ -2993,7 +3137,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveNoResponses.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有人作答'**
+  /// **'尚無人作答'**
   String get liveNoResponses;
 
   /// No description provided for @liveAnonymousRespondent.
@@ -3023,7 +3167,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveCheckInPrompt.
   ///
   /// In zh, this message translates to:
-  /// **'點名進行中，你還沒簽到'**
+  /// **'點名進行中，你尚未簽到'**
   String get liveCheckInPrompt;
 
   /// No description provided for @liveGoCheckIn.
@@ -3059,13 +3203,13 @@ abstract class AppLocalizations {
   /// No description provided for @liveCorrect.
   ///
   /// In zh, this message translates to:
-  /// **'答對了'**
+  /// **'答對'**
   String get liveCorrect;
 
   /// No description provided for @liveWrong.
   ///
   /// In zh, this message translates to:
-  /// **'答錯了'**
+  /// **'答錯'**
   String get liveWrong;
 
   /// No description provided for @liveAnswered.
@@ -3077,7 +3221,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveAnsweredAt.
   ///
   /// In zh, this message translates to:
-  /// **'已作答 {time}（伺服器時間）'**
+  /// **'已作答 {time}'**
   String liveAnsweredAt(String time);
 
   /// No description provided for @liveOfflineNotice.
@@ -3215,7 +3359,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有作業，按「新增作業」建立第一份'**
+  /// **'尚無作業。請點「新增作業」建立'**
   String get hwEmpty;
 
   /// No description provided for @hwStudentEmpty.
@@ -3353,7 +3497,7 @@ abstract class AppLocalizations {
   /// No description provided for @hwNoStudents.
   ///
   /// In zh, this message translates to:
-  /// **'課程還沒有學生'**
+  /// **'課程尚無學生'**
   String get hwNoStudents;
 
   /// No description provided for @hwNotSubmitted.
@@ -3431,7 +3575,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_tas_errIsOwner.
   ///
   /// In zh, this message translates to:
-  /// **'課程擁有者不能再被加為助教'**
+  /// **'主授教師不能同時擔任助教'**
   String get err_tas_errIsOwner;
 
   /// No description provided for @err_tas_errNotEligible.
@@ -3443,7 +3587,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_courses_errHistoryDisabled.
   ///
   /// In zh, this message translates to:
-  /// **'老師已關閉這門課的歷史紀錄'**
+  /// **'教師已關閉本課程的歷史紀錄'**
   String get err_courses_errHistoryDisabled;
 
   /// No description provided for @err_group_errNameTaken.
@@ -3581,13 +3725,13 @@ abstract class AppLocalizations {
   /// No description provided for @v_roster_validation_emailDomainInvalid.
   ///
   /// In zh, this message translates to:
-  /// **'電子郵件網域格式不正確'**
+  /// **'Email 網域格式不正確'**
   String get v_roster_validation_emailDomainInvalid;
 
   /// No description provided for @v_roster_validation_emailDomainRequired.
   ///
   /// In zh, this message translates to:
-  /// **'只有學號時請填寫電子郵件網域'**
+  /// **'只有學號時請填寫 Email 網域'**
   String get v_roster_validation_emailDomainRequired;
 
   /// No description provided for @v_roster_validation_groupNameTooLong.
@@ -3671,7 +3815,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_duplicateLabel.
   ///
   /// In zh, this message translates to:
-  /// **'正確答案重複了'**
+  /// **'正確答案重複'**
   String get v_activities_validation_duplicateLabel;
 
   /// No description provided for @v_activities_validation_itemsRequired.
@@ -3794,60 +3938,6 @@ abstract class AppLocalizations {
   /// **'推播憑證無效'**
   String get v_push_validation_tokenInvalid;
 
-  /// No description provided for @goForgotPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'忘記密碼？'**
-  String get goForgotPassword;
-
-  /// No description provided for @forgotPasswordTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'忘記密碼'**
-  String get forgotPasswordTitle;
-
-  /// No description provided for @forgotPasswordIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'輸入帳號的電子郵件，我們會寄送重設密碼的連結。'**
-  String get forgotPasswordIntro;
-
-  /// No description provided for @forgotPasswordAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'寄送重設連結'**
-  String get forgotPasswordAction;
-
-  /// No description provided for @forgotPasswordSent.
-  ///
-  /// In zh, this message translates to:
-  /// **'如果這個電子郵件有帳號，重設連結已經寄出，請到信箱查看。'**
-  String get forgotPasswordSent;
-
-  /// No description provided for @resetPasswordIntro.
-  ///
-  /// In zh, this message translates to:
-  /// **'請設定新的密碼。重設後所有裝置都需要重新登入。'**
-  String get resetPasswordIntro;
-
-  /// No description provided for @resetPasswordAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'重設密碼'**
-  String get resetPasswordAction;
-
-  /// No description provided for @resetLinkExpired.
-  ///
-  /// In zh, this message translates to:
-  /// **'重設連結無效、已使用或已過期，請重新申請。'**
-  String get resetLinkExpired;
-
-  /// No description provided for @passwordResetNotice.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼已重設，請用新密碼登入。'**
-  String get passwordResetNotice;
-
   /// No description provided for @profileTitle.
   ///
   /// In zh, this message translates to:
@@ -3899,8 +3989,128 @@ abstract class AppLocalizations {
   /// No description provided for @tasManage.
   ///
   /// In zh, this message translates to:
-  /// **'管理助教'**
+  /// **'管理教師與助教'**
   String get tasManage;
+
+  /// No description provided for @staffTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師與助教'**
+  String get staffTitle;
+
+  /// No description provided for @staffIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師可以管理課程的所有內容；只有主授教師能刪除課程或移除其他教師。助教可以協助點名、出題與管理名單。'**
+  String get staffIntro;
+
+  /// No description provided for @staffAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增教師或助教'**
+  String get staffAdd;
+
+  /// No description provided for @staffRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除'**
+  String get staffRemove;
+
+  /// No description provided for @staffLevelPrimary.
+  ///
+  /// In zh, this message translates to:
+  /// **'主授教師'**
+  String get staffLevelPrimary;
+
+  /// No description provided for @staffLevelTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師'**
+  String get staffLevelTeacher;
+
+  /// No description provided for @staffLevelTa.
+  ///
+  /// In zh, this message translates to:
+  /// **'助教'**
+  String get staffLevelTa;
+
+  /// No description provided for @staffTeacherHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入既有教師帳號的 Email。已是本課程助教的人會升為教師。'**
+  String get staffTeacherHint;
+
+  /// No description provided for @staffTaHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有帳號的 Email 會建立助教邀請，對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入。'**
+  String get staffTaHint;
+
+  /// No description provided for @teacherAdded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已加入教師'**
+  String get teacherAdded;
+
+  /// No description provided for @teacherAlreadyMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位已經是本課程的教師'**
+  String get teacherAlreadyMember;
+
+  /// No description provided for @teacherRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除教師'**
+  String get teacherRemove;
+
+  /// No description provided for @teacherRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定將「{name}」從教師移除？之後將無法管理這門課。'**
+  String teacherRemoveConfirm(String name);
+
+  /// No description provided for @teacherRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已移除教師'**
+  String get teacherRemoved;
+
+  /// No description provided for @teacherLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開課程'**
+  String get teacherLeave;
+
+  /// No description provided for @teacherLeaveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開後你將無法再管理這門課，需要主授教師重新加入。'**
+  String get teacherLeaveConfirm;
+
+  /// No description provided for @err_teachers_errNoAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到這個 Email 的帳號，請對方先登入並改為教師帳號'**
+  String get err_teachers_errNoAccount;
+
+  /// No description provided for @err_teachers_errNotTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個帳號不是教師帳號'**
+  String get err_teachers_errNotTeacher;
+
+  /// No description provided for @err_teachers_errPrimary.
+  ///
+  /// In zh, this message translates to:
+  /// **'主授教師無法被移除'**
+  String get err_teachers_errPrimary;
+
+  /// No description provided for @err_courses_errPrimaryOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有主授教師可以這麼做'**
+  String get err_courses_errPrimaryOnly;
 
   /// No description provided for @tasTitle.
   ///
@@ -3911,13 +4121,13 @@ abstract class AppLocalizations {
   /// No description provided for @tasIntro.
   ///
   /// In zh, this message translates to:
-  /// **'助教可以協助點名、出題與管理名單。沒有帳號的電子郵件會建立助教帳號並寄出啟用信。'**
+  /// **'助教可以協助點名、出題與管理名單。沒有帳號的 Email 會建立助教邀請。'**
   String get tasIntro;
 
   /// No description provided for @tasEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有助教'**
+  /// **'尚無助教'**
   String get tasEmpty;
 
   /// No description provided for @taInvite.
@@ -3935,7 +4145,7 @@ abstract class AppLocalizations {
   /// No description provided for @taInvitedNewAccount.
   ///
   /// In zh, this message translates to:
-  /// **'已建立助教帳號並寄出啟用信'**
+  /// **'已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'**
   String get taInvitedNewAccount;
 
   /// No description provided for @taAlreadyMember.
@@ -3971,7 +4181,7 @@ abstract class AppLocalizations {
   /// No description provided for @attSchedulesEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有排程點名'**
+  /// **'尚無排程點名'**
   String get attSchedulesEmpty;
 
   /// No description provided for @attSchedulesHint.
@@ -4163,7 +4373,7 @@ abstract class AppLocalizations {
   /// No description provided for @gpsMapNoPins.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有附定位的簽到'**
+  /// **'尚無附定位的簽到'**
   String get gpsMapNoPins;
 
   /// No description provided for @gpsMapPurged.
@@ -4211,7 +4421,7 @@ abstract class AppLocalizations {
   /// No description provided for @myAttendanceEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有已結束的點名'**
+  /// **'尚無已結束的點名'**
   String get myAttendanceEmpty;
 
   /// No description provided for @myAttendanceRate.
@@ -4241,7 +4451,7 @@ abstract class AppLocalizations {
   /// No description provided for @myStatsEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有已結束的點名或活動'**
+  /// **'尚無已結束的點名或活動'**
   String get myStatsEmpty;
 
   /// No description provided for @myStatsAnsweredOf.
@@ -4313,7 +4523,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseDeleteOwnerOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有課程擁有者可以刪除課程'**
+  /// **'只有主授教師可以刪除課程'**
   String get courseDeleteOwnerOnly;
 
   /// No description provided for @courseDeleteConfirmTitle.
@@ -4505,7 +4715,7 @@ abstract class AppLocalizations {
   /// No description provided for @groupsEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有分組'**
+  /// **'尚無分組'**
   String get groupsEmpty;
 
   /// No description provided for @groupAdd.
@@ -4619,7 +4829,7 @@ abstract class AppLocalizations {
   /// No description provided for @myGroupNone.
   ///
   /// In zh, this message translates to:
-  /// **'你還沒有被分到組別'**
+  /// **'你尚未分組'**
   String get myGroupNone;
 
   /// No description provided for @courseNoMeetings.
@@ -4709,25 +4919,25 @@ abstract class AppLocalizations {
   /// No description provided for @annEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有公告'**
+  /// **'尚無公告'**
   String get annEmpty;
 
   /// No description provided for @annPickOne.
   ///
   /// In zh, this message translates to:
-  /// **'選一則公告查看內容'**
+  /// **'請選擇一則公告以查看內容'**
   String get annPickOne;
 
   /// No description provided for @hwPickOne.
   ///
   /// In zh, this message translates to:
-  /// **'選一份作業查看內容'**
+  /// **'請選擇一份作業以查看內容'**
   String get hwPickOne;
 
   /// No description provided for @attPickOne.
   ///
   /// In zh, this message translates to:
-  /// **'選一場點名查看紀錄'**
+  /// **'請選擇一場點名以查看紀錄'**
   String get attPickOne;
 
   /// No description provided for @annFieldTitle.
@@ -4859,7 +5069,7 @@ abstract class AppLocalizations {
   /// No description provided for @actGroupModeHint.
   ///
   /// In zh, this message translates to:
-  /// **'每組一份答案，以播放當下的分組為準；組員都看得到組內答案'**
+  /// **'每組一份答案，以播放當下的分組為準；組員皆可查看組內答案'**
   String get actGroupModeHint;
 
   /// No description provided for @actRequireImage.
@@ -5153,7 +5363,7 @@ abstract class AppLocalizations {
   /// No description provided for @drawYou.
   ///
   /// In zh, this message translates to:
-  /// **'抽到你了！'**
+  /// **'你已被抽中'**
   String get drawYou;
 
   /// No description provided for @drawSeat.
@@ -5189,7 +5399,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_activities_validation_noGroups.
   ///
   /// In zh, this message translates to:
-  /// **'課程還沒有分組，無法分組作答'**
+  /// **'課程尚未分組，無法分組作答'**
   String get v_activities_validation_noGroups;
 
   /// No description provided for @v_activities_validation_requireImage.
@@ -5249,7 +5459,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerModeInterHint.
   ///
   /// In zh, this message translates to:
-  /// **'各組為正在報告的組別評分，老師可隨時切換報告組別。'**
+  /// **'各組為正在報告的組別評分，教師可隨時切換報告組別。'**
   String get peerModeInterHint;
 
   /// No description provided for @peerModeIntraHint.
@@ -5393,7 +5603,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerNoResults.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有人評分'**
+  /// **'尚無評分'**
   String get peerNoResults;
 
   /// No description provided for @peerTotalOf.
@@ -5507,7 +5717,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerWaitTargets.
   ///
   /// In zh, this message translates to:
-  /// **'等待老師開放報告組別'**
+  /// **'等待教師開放報告組別'**
   String get peerWaitTargets;
 
   /// No description provided for @peerOwnGroupPresenting.
@@ -5531,7 +5741,7 @@ abstract class AppLocalizations {
   /// No description provided for @peerResultsTeacherOnly.
   ///
   /// In zh, this message translates to:
-  /// **'互評結果只有老師看得到'**
+  /// **'互評結果僅教師可查看'**
   String get peerResultsTeacherOnly;
 
   /// No description provided for @err_peer_errNotPeer.
@@ -5663,7 +5873,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_peer_validation_noGroups.
   ///
   /// In zh, this message translates to:
-  /// **'課程還沒有分組，無法開始互評'**
+  /// **'課程尚未分組，無法開始互評'**
   String get v_peer_validation_noGroups;
 
   /// No description provided for @v_peer_validation_noItems.
@@ -5873,7 +6083,7 @@ abstract class AppLocalizations {
   /// No description provided for @examSubmitMissing.
   ///
   /// In zh, this message translates to:
-  /// **'還有 {n} 題未作答'**
+  /// **'尚有 {n} 題未作答'**
   String examSubmitMissing(int n);
 
   /// No description provided for @examSubmitFinal.
@@ -6359,13 +6569,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeTodayTitle.
   ///
   /// In zh, this message translates to:
-  /// **'今天的課'**
+  /// **'今日課程'**
   String get homeTodayTitle;
 
   /// No description provided for @homeTodayEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'今天沒有課'**
+  /// **'今天沒有課程'**
   String get homeTodayEmpty;
 
   /// No description provided for @homeTodoTitle.
@@ -6524,22 +6734,562 @@ abstract class AppLocalizations {
   /// **'課表'**
   String get timetableTitle;
 
+  /// No description provided for @friendsViewing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在看 {name} 的課表'**
+  String friendsViewing(String name);
+
+  /// No description provided for @friendsBackToMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到我的'**
+  String get friendsBackToMine;
+
+  /// No description provided for @friendsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get friendsTitle;
+
+  /// No description provided for @friendsMe.
+  ///
+  /// In zh, this message translates to:
+  /// **'我'**
+  String get friendsMe;
+
+  /// No description provided for @friendsIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'分享個人連結或出示好友條碼，對方送出請求並經你接受後即成為好友。好友可依彼此的隱私設定查看課表。'**
+  String get friendsIntro;
+
+  /// No description provided for @friendsAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入好友'**
+  String get friendsAdd;
+
+  /// No description provided for @friendsIncoming.
+  ///
+  /// In zh, this message translates to:
+  /// **'收到的'**
+  String get friendsIncoming;
+
+  /// No description provided for @friendsOutgoing.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出的'**
+  String get friendsOutgoing;
+
+  /// No description provided for @friendsWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待對方接受'**
+  String get friendsWaiting;
+
+  /// No description provided for @friendsAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'接受'**
+  String get friendsAccept;
+
+  /// No description provided for @friendsDecline.
+  ///
+  /// In zh, this message translates to:
+  /// **'拒絕'**
+  String get friendsDecline;
+
+  /// No description provided for @friendsList.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的好友'**
+  String get friendsList;
+
+  /// No description provided for @friendsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無好友'**
+  String get friendsNone;
+
+  /// No description provided for @friendsRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除好友'**
+  String get friendsRemove;
+
+  /// No description provided for @friendsRemoveConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後你們將看不到彼此的課表。確定刪除「{name}」？'**
+  String friendsRemoveConfirm(String name);
+
+  /// No description provided for @friendsRequestSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出好友請求給 {name}'**
+  String friendsRequestSent(String name);
+
+  /// No description provided for @friendsNowFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'你和 {name} 已成為好友'**
+  String friendsNowFriends(String name);
+
+  /// No description provided for @friendsTimetableEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'此好友的課表目前沒有課程'**
+  String get friendsTimetableEmpty;
+
+  /// No description provided for @friendsMyLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的個人連結'**
+  String get friendsMyLink;
+
+  /// No description provided for @friendsCopyLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製連結'**
+  String get friendsCopyLink;
+
+  /// No description provided for @friendsMyPass.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的好友條碼'**
+  String get friendsMyPass;
+
+  /// No description provided for @friendsShowPass.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼'**
+  String get friendsShowPass;
+
+  /// No description provided for @friendsScan.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描好友條碼'**
+  String get friendsScan;
+
+  /// No description provided for @friendsScanHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'將好友條碼對準方框'**
+  String get friendsScanHint;
+
+  /// No description provided for @friendsScanNoCamera.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法使用相機，請在系統設定中允許 UniCou 使用相機'**
+  String get friendsScanNoCamera;
+
+  /// No description provided for @friendsScanInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是 UniCou 的好友條碼或個人連結'**
+  String get friendsScanInvalid;
+
+  /// No description provided for @friendsNeedUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定使用者名稱後即可分享個人連結'**
+  String get friendsNeedUsername;
+
+  /// No description provided for @friendsSetUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定使用者名稱'**
+  String get friendsSetUsername;
+
+  /// No description provided for @friendsAddByUsername.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入對方的使用者名稱'**
+  String get friendsAddByUsername;
+
+  /// No description provided for @friendsRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友請求'**
+  String get friendsRequests;
+
+  /// No description provided for @friendsNoRequests.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有好友請求'**
+  String get friendsNoRequests;
+
+  /// No description provided for @friendsTimetableHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'此好友的課表未公開'**
+  String get friendsTimetableHidden;
+
+  /// No description provided for @friendsPassCountdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'{s} 秒後更新'**
+  String friendsPassCountdown(int s);
+
+  /// No description provided for @friendsPassPaused.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼已暫停更新'**
+  String get friendsPassPaused;
+
+  /// No description provided for @friendsPassRegenerate.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新產生'**
+  String get friendsPassRegenerate;
+
+  /// No description provided for @friendsPassHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'請對方以 UniCou 掃描，或以手機相機開啟'**
+  String get friendsPassHelp;
+
+  /// No description provided for @profileNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到此使用者'**
+  String get profileNotFound;
+
+  /// No description provided for @profileTimetableHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者的課表未公開'**
+  String get profileTimetableHidden;
+
+  /// No description provided for @profileTimetableEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者的課表目前沒有課程'**
+  String get profileTimetableEmpty;
+
+  /// No description provided for @profileOnlyInPerson.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者僅接受當面掃碼加入'**
+  String get profileOnlyInPerson;
+
+  /// No description provided for @profileRequestSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出請求'**
+  String get profileRequestSent;
+
+  /// No description provided for @profileFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get profileFriends;
+
+  /// No description provided for @profileLoginToAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入後加入好友'**
+  String get profileLoginToAdd;
+
+  /// No description provided for @profileThisIsYou.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是你的個人頁面'**
+  String get profileThisIsYou;
+
+  /// No description provided for @profileEditSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯設定'**
+  String get profileEditSettings;
+
+  /// No description provided for @privacyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱私'**
+  String get privacyTitle;
+
+  /// No description provided for @privacyTimetable.
+  ///
+  /// In zh, this message translates to:
+  /// **'課表公開範圍'**
+  String get privacyTimetable;
+
+  /// No description provided for @visibilityPrivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'僅自己'**
+  String get visibilityPrivate;
+
+  /// No description provided for @visibilityFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友'**
+  String get visibilityFriends;
+
+  /// No description provided for @visibilityPublic.
+  ///
+  /// In zh, this message translates to:
+  /// **'公開'**
+  String get visibilityPublic;
+
+  /// No description provided for @visibilityHelpPrivate.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有你看得到自己的課表'**
+  String get visibilityHelpPrivate;
+
+  /// No description provided for @visibilityHelpFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'已接受的好友可以查看'**
+  String get visibilityHelpFriends;
+
+  /// No description provided for @visibilityHelpPublic.
+  ///
+  /// In zh, this message translates to:
+  /// **'任何取得連結的人都能查看，包括未登入的訪客'**
+  String get visibilityHelpPublic;
+
+  /// No description provided for @privacyRequestsOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放加入好友'**
+  String get privacyRequestsOpen;
+
+  /// No description provided for @privacyRequestsOpenOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'任何取得你連結的人都可以送出好友請求'**
+  String get privacyRequestsOpenOn;
+
+  /// No description provided for @privacyRequestsOpenOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能當面掃描你的好友條碼加入'**
+  String get privacyRequestsOpenOff;
+
+  /// No description provided for @usernameTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者名稱'**
+  String get usernameTitle;
+
+  /// No description provided for @usernameHelper.
+  ///
+  /// In zh, this message translates to:
+  /// **'3–20 個字元，可使用英文小寫、數字、底線與句點'**
+  String get usernameHelper;
+
+  /// No description provided for @usernameSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新使用者名稱'**
+  String get usernameSaved;
+
+  /// No description provided for @usernameLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'個人連結'**
+  String get usernameLink;
+
+  /// No description provided for @err_friends_errUserNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到此使用者'**
+  String get err_friends_errUserNotFound;
+
+  /// No description provided for @err_friends_errRequestsClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者僅接受當面掃碼加入'**
+  String get err_friends_errRequestsClosed;
+
+  /// No description provided for @err_friends_errPassInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼無效'**
+  String get err_friends_errPassInvalid;
+
+  /// No description provided for @err_friends_errPassExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼已過期，請對方重新出示'**
+  String get err_friends_errPassExpired;
+
+  /// No description provided for @err_friends_errTimetableHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'此好友的課表未公開'**
+  String get err_friends_errTimetableHidden;
+
+  /// No description provided for @err_users_errUsernameTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者名稱已有人使用'**
+  String get err_users_errUsernameTaken;
+
+  /// No description provided for @err_users_errUsernameReserved.
+  ///
+  /// In zh, this message translates to:
+  /// **'此使用者名稱無法使用'**
+  String get err_users_errUsernameReserved;
+
+  /// No description provided for @v_users_validation_usernameFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用'**
+  String get v_users_validation_usernameFormat;
+
+  /// No description provided for @v_users_validation_timetableVisibility.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇課表公開範圍'**
+  String get v_users_validation_timetableVisibility;
+
+  /// No description provided for @v_friends_validation_passFormat.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友條碼格式不符'**
+  String get v_friends_validation_passFormat;
+
+  /// No description provided for @v_friends_validation_usernameOrPass.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入使用者名稱或掃描好友條碼'**
+  String get v_friends_validation_usernameOrPass;
+
+  /// No description provided for @err_friends_errSelf.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法將自己加為好友'**
+  String get err_friends_errSelf;
+
+  /// No description provided for @err_friends_errAlreadyFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'你們已是好友'**
+  String get err_friends_errAlreadyFriends;
+
+  /// No description provided for @err_friends_errTooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'好友與邀請已達上限'**
+  String get err_friends_errTooMany;
+
+  /// No description provided for @err_friends_errNotFriends.
+  ///
+  /// In zh, this message translates to:
+  /// **'你們尚未成為好友，無法查看課表'**
+  String get err_friends_errNotFriends;
+
+  /// No description provided for @ttPersonalAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'自行新增課程'**
+  String get ttPersonalAdd;
+
+  /// No description provided for @ttPersonalEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯課程'**
+  String get ttPersonalEdit;
+
+  /// No description provided for @ttPersonalTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程名稱'**
+  String get ttPersonalTitle;
+
+  /// No description provided for @ttPersonalWeekday.
+  ///
+  /// In zh, this message translates to:
+  /// **'星期'**
+  String get ttPersonalWeekday;
+
+  /// No description provided for @ttPersonalFrom.
+  ///
+  /// In zh, this message translates to:
+  /// **'從'**
+  String get ttPersonalFrom;
+
+  /// No description provided for @ttPersonalTo.
+  ///
+  /// In zh, this message translates to:
+  /// **'到'**
+  String get ttPersonalTo;
+
+  /// No description provided for @ttPersonalLocation.
+  ///
+  /// In zh, this message translates to:
+  /// **'教室（選填）'**
+  String get ttPersonalLocation;
+
+  /// No description provided for @ttPersonalTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'授課教師（選填）'**
+  String get ttPersonalTeacher;
+
+  /// No description provided for @ttPersonalDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除'**
+  String get ttPersonalDelete;
+
+  /// No description provided for @ttPersonalDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'從課表移除「{title}」？'**
+  String ttPersonalDeleteConfirm(String title);
+
+  /// No description provided for @v_timetable_validation_titleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入課程名稱'**
+  String get v_timetable_validation_titleRequired;
+
+  /// No description provided for @v_timetable_validation_titleTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程名稱最多 100 字'**
+  String get v_timetable_validation_titleTooLong;
+
+  /// No description provided for @v_timetable_validation_teacherTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師名稱最多 50 字'**
+  String get v_timetable_validation_teacherTooLong;
+
+  /// No description provided for @v_timetable_validation_periodRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'節次超出你的節次表'**
+  String get v_timetable_validation_periodRange;
+
+  /// No description provided for @v_timetable_validation_tooMany.
+  ///
+  /// In zh, this message translates to:
+  /// **'自行新增的課程最多 40 筆'**
+  String get v_timetable_validation_tooMany;
+
   /// No description provided for @timetableEmptyStaff.
   ///
   /// In zh, this message translates to:
-  /// **'還沒有上課時間。到課程的「設定」新增上課時間後，就會顯示在這裡。'**
+  /// **'尚無上課時間。在課程的「設定」新增上課時間後，將顯示於此。'**
   String get timetableEmptyStaff;
 
   /// No description provided for @timetableEmptyStudent.
   ///
   /// In zh, this message translates to:
-  /// **'你的課程還沒有設定上課時間'**
+  /// **'你的課程尚未設定上課時間'**
   String get timetableEmptyStudent;
 
   /// No description provided for @timetableDayEmpty.
   ///
   /// In zh, this message translates to:
-  /// **'這天沒有課'**
+  /// **'當天沒有課程'**
   String get timetableDayEmpty;
 
   /// No description provided for @timetableNow.
@@ -6659,13 +7409,13 @@ abstract class AppLocalizations {
   /// No description provided for @timetableInstructor.
   ///
   /// In zh, this message translates to:
-  /// **'老師'**
+  /// **'教師'**
   String get timetableInstructor;
 
   /// No description provided for @courseInstructor.
   ///
   /// In zh, this message translates to:
-  /// **'老師'**
+  /// **'教師'**
   String get courseInstructor;
 
   /// No description provided for @periodNth.
@@ -6725,7 +7475,7 @@ abstract class AppLocalizations {
   /// No description provided for @periodEditorHint.
   ///
   /// In zh, this message translates to:
-  /// **'名稱可用數字或字母（例如 1–10、A–D），最多 {n} 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（相連可以）。'**
+  /// **'名稱可用數字或字母（例如 1–10、A–D），最多 {n} 字。時間以台北時間（UTC+8）為準，節次需依序排列且不可重疊（可相連）。'**
   String periodEditorHint(int n);
 
   /// No description provided for @periodLabel.
@@ -6851,7 +7601,7 @@ abstract class AppLocalizations {
   /// No description provided for @coursePeriodsFitHint.
   ///
   /// In zh, this message translates to:
-  /// **'若不想這樣調整，請取消，先到「上課時間」修改後再儲存節次表。'**
+  /// **'若不採用此調整，請取消，並先至「上課時間」修改後再儲存節次表。'**
   String get coursePeriodsFitHint;
 
   /// No description provided for @coursePeriodsFitSave.
@@ -7091,7 +7841,7 @@ abstract class AppLocalizations {
   /// No description provided for @homeClassEndsIn.
   ///
   /// In zh, this message translates to:
-  /// **'還剩 {n} 分鐘'**
+  /// **'剩餘 {n} 分鐘'**
   String homeClassEndsIn(int n);
 
   /// No description provided for @homeClassFinished.
@@ -7109,13 +7859,13 @@ abstract class AppLocalizations {
   /// No description provided for @homeAllClearTitle.
   ///
   /// In zh, this message translates to:
-  /// **'一切就緒'**
+  /// **'目前沒有待處理事項'**
   String get homeAllClearTitle;
 
   /// No description provided for @homeAllClearBody.
   ///
   /// In zh, this message translates to:
-  /// **'今天沒有課，也沒有待辦或新公告。好好休息吧！'**
+  /// **'今天沒有課程、待辦事項或新公告。'**
   String get homeAllClearBody;
 
   /// No description provided for @homeRelJustNow.
@@ -7217,7 +7967,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseArchiveOwnerOnly.
   ///
   /// In zh, this message translates to:
-  /// **'只有課程擁有者可以封存課程'**
+  /// **'只有主授教師可以封存課程'**
   String get courseArchiveOwnerOnly;
 
   /// No description provided for @courseArchiveConfirmTitle.
@@ -7247,7 +7997,7 @@ abstract class AppLocalizations {
   /// No description provided for @courseLeaveConfirm.
   ///
   /// In zh, this message translates to:
-  /// **'退出後這門課會從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可以用加入碼重新加入。'**
+  /// **'退出後本課程將從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可使用加課碼重新加入。'**
   String get courseLeaveConfirm;
 
   /// No description provided for @courseLeft.
@@ -7364,23 +8114,11 @@ abstract class AppLocalizations {
   /// **'使用 Google 帳號登入'**
   String get googleSignIn;
 
-  /// No description provided for @googleSignUp.
-  ///
-  /// In zh, this message translates to:
-  /// **'使用 Google 帳號註冊'**
-  String get googleSignUp;
-
   /// No description provided for @googleUnavailable.
   ///
   /// In zh, this message translates to:
   /// **'無法載入 Google 登入，請改用 Email 與密碼。'**
   String get googleUnavailable;
-
-  /// No description provided for @noPasswordNotice.
-  ///
-  /// In zh, this message translates to:
-  /// **'這個帳號以 Google 登入，尚未設定密碼。需要密碼時，請登出後用「忘記密碼」設定。'**
-  String get noPasswordNotice;
 
   /// No description provided for @err_auth_errGoogleNotConfigured.
   ///
@@ -7415,8 +8153,44 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errNoPassword.
   ///
   /// In zh, this message translates to:
-  /// **'此帳號尚未設定密碼，請用「忘記密碼」設定'**
+  /// **'此帳號未設定密碼'**
   String get err_auth_errNoPassword;
+
+  /// No description provided for @reauthTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認身分'**
+  String get reauthTitle;
+
+  /// No description provided for @reauthIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。'**
+  String get reauthIntro;
+
+  /// No description provided for @reauthWithGoogle.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 Google 驗證'**
+  String get reauthWithGoogle;
+
+  /// No description provided for @reauthConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'驗證'**
+  String get reauthConfirm;
+
+  /// No description provided for @reauthNoMethod.
+  ///
+  /// In zh, this message translates to:
+  /// **'此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。'**
+  String get reauthNoMethod;
+
+  /// No description provided for @err_auth_errReauthWrongAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
+  String get err_auth_errReauthWrongAccount;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

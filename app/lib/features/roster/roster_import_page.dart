@@ -3,9 +3,12 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import 'csv_picker.dart';
 import 'roster_repository.dart';
 
@@ -94,11 +97,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        leading: BackButton(onPressed: () => context.pop(_step == _Step.done)),
-        title: Text(l10n.rosterImport),
-      ),
+    return UPage(
+      leading: UBackButton(onPressed: () => context.pop(_step == _Step.done)),
+      title: Text(l10n.rosterImport),
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 960),
@@ -117,29 +118,27 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     children: [
       Align(
         alignment: Alignment.centerLeft,
-        child: SegmentedButton<_Source>(
+        child: USegmented<_Source>(
           key: const ValueKey('import-source'),
           segments: [
-            ButtonSegment(value: _Source.file, icon: const Icon(Icons.upload_file), label: Text(l10n.importModeFile)),
-            ButtonSegment(value: _Source.paste, icon: const Icon(Icons.content_paste), label: Text(l10n.importModePaste)),
+            USegment(value: _Source.file, icon: AppIcons.fileUp, label: l10n.importModeFile),
+            USegment(value: _Source.paste, icon: AppIcons.clipboardPaste, label: l10n.importModePaste),
           ],
-          selected: {_source},
-          onSelectionChanged: _busy ? null : (v) => setState(() => _source = v.first),
+          selected: _source,
+          onChanged: _busy ? null : (v) => setState(() => _source = v),
         ),
       ),
       const SizedBox(height: 16),
-      TextField(
+      UTextField(
         key: const ValueKey('email-domain'),
         controller: _domain,
         enabled: !_busy,
         keyboardType: TextInputType.url,
-        decoration: InputDecoration(
-          labelText: l10n.importEmailDomain,
-          prefixText: '@',
-          helperText: l10n.importEmailDomainHint,
-          helperMaxLines: 2,
-          errorText: ErrorCodeMapper.fieldError(l10n, _error, 'email_domain'),
-        ),
+        label: l10n.importEmailDomain,
+        prefixText: '@',
+        helper: l10n.importEmailDomainHint,
+        helperMaxLines: 2,
+        error: ErrorCodeMapper.fieldError(l10n, _error, 'email_domain'),
       ),
       const SizedBox(height: 16),
       if (_source == _Source.paste) ..._pasteInput(l10n) else ..._fileInput(l10n),
@@ -149,20 +148,17 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   List<Widget> _pasteInput(AppLocalizations l10n) => [
     Text(l10n.importPasteIntro),
     const SizedBox(height: 8),
-    TextField(
+    UTextField(
       key: const ValueKey('paste-roster'),
       controller: _paste,
       enabled: !_busy,
       minLines: 6,
       maxLines: 14,
       style: Theme.of(context).textTheme.bodyMedium?.copyWith(fontFamily: 'monospace'),
-      decoration: InputDecoration(
-        labelText: l10n.importPasteLabel,
-        hintText: 'B11200001\t王小明\t第 01 組',
-        alignLabelWithHint: true,
-        border: const OutlineInputBorder(),
-        errorText: ErrorCodeMapper.fieldError(l10n, _error, 'paste'),
-      ),
+      label: l10n.importPasteLabel,
+      hint: 'B11200001\t王小明\t第 01 組',
+      boxed: true,
+      error: ErrorCodeMapper.fieldError(l10n, _error, 'paste'),
       onChanged: (_) => setState(() {}),
     ),
     const SizedBox(height: 16),
@@ -181,13 +177,12 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   List<Widget> _fileInput(AppLocalizations l10n) => [
     Text(l10n.importIntro),
     const SizedBox(height: 8),
-    Card(
-      child: Padding(
-        padding: const EdgeInsets.all(12),
-        child: SelectableText(
-          'name,email,student_no\n王小明,s1@example.edu,B11200001',
-          style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
-        ),
+    UCard(
+      margin: const EdgeInsets.symmetric(vertical: 4),
+      padding: const EdgeInsets.all(12),
+      child: SelectableText(
+        'name,email,student_no\n王小明,s1@example.edu,B11200001',
+        style: Theme.of(context).textTheme.bodySmall?.copyWith(fontFamily: 'monospace'),
       ),
     ),
     Text(l10n.importGroupNote, style: Theme.of(context).textTheme.bodySmall),
@@ -196,13 +191,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     const SizedBox(height: 16),
     Align(
       child: _busy
-          ? Column(children: [const CircularProgressIndicator(), const SizedBox(height: 8), Text(l10n.importParsing)])
-          : FilledButton.icon(
-              key: const ValueKey('pick-csv'),
-              onPressed: _pick,
-              icon: const Icon(Icons.upload_file),
-              label: Text(l10n.importPick),
-            ),
+          ? Column(children: [const USpinner(), const SizedBox(height: 8), Text(l10n.importParsing)])
+          : UButton(key: const ValueKey('pick-csv'), onPressed: _pick, icon: AppIcons.fileUp, label: Text(l10n.importPick)),
     ),
   ];
 
@@ -225,11 +215,11 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                 spacing: 8,
                 runSpacing: 8,
                 children: [
-                  Chip(label: Text(l10n.importTotal(s['total'] ?? 0))),
-                  Chip(label: Text(l10n.importNew(s['new_accounts'] ?? 0))),
-                  Chip(label: Text(l10n.importExisting(s['existing_accounts'] ?? 0))),
-                  Chip(label: Text(l10n.importAlready(s['already_members'] ?? 0))),
-                  Chip(backgroundColor: errors > 0 ? scheme.errorContainer : null, label: Text(l10n.importErrors(errors))),
+                  PaperTag(l10n.importTotal(s['total'] ?? 0)),
+                  PaperTag(l10n.importNew(s['new_accounts'] ?? 0)),
+                  PaperTag(l10n.importExisting(s['existing_accounts'] ?? 0)),
+                  PaperTag(l10n.importAlready(s['already_members'] ?? 0)),
+                  PaperTag(l10n.importErrors(errors), variant: errors > 0 ? PaperTagVariant.brick : PaperTagVariant.normal),
                 ],
               ),
               if (errors > 0) ...[const SizedBox(height: 8), Text(l10n.importErrorsSkipped)],
@@ -243,9 +233,9 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                   runSpacing: 8,
                   children: [
                     for (final g in p.groups)
-                      Chip(
-                        avatar: g.exists ? null : const Icon(Icons.fiber_new_outlined, size: 18),
-                        label: Text([l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · ')),
+                      PaperTag(
+                        [l10n.importGroupChip(g.name, g.rows), if (!g.exists) l10n.importGroupNew].join(' · '),
+                        icon: g.exists ? null : AppIcons.sparkles,
                       ),
                   ],
                 ),
@@ -258,9 +248,8 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
             itemCount: p.rows.length,
             itemBuilder: (context, i) {
               final r = p.rows[i];
-              return ListTile(
+              final row = URow(
                 key: ValueKey('import-row-${r.line}'),
-                tileColor: r.isError ? scheme.errorContainer.withValues(alpha: 0.5) : null,
                 leading: Text('${r.line}'),
                 title: Text([if (r.name != null && r.name!.isNotEmpty) r.name!, r.email].join(' · ')),
                 subtitle: Text(
@@ -271,6 +260,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
                     ? null
                     : Text([if (r.studentNo != null) r.studentNo!, if (r.group != null) r.group!].join(' · ')),
               );
+              return r.isError ? ColoredBox(color: scheme.errorContainer.withValues(alpha: 0.5), child: row) : row;
             },
           ),
         ),
@@ -284,7 +274,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.end,
                 children: [
-                  TextButton(onPressed: _busy ? null : _restart, child: Text(l10n.importChooseAnother)),
+                  UButton.quiet(onPressed: _busy ? null : _restart, label: Text(l10n.importChooseAnother)),
                   const SizedBox(width: 8),
                   SubmitButton(
                     key: const ValueKey('commit-import'),
@@ -311,14 +301,15 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
   Widget _doneStep(AppLocalizations l10n, ImportResult r) => ListView(
     padding: const EdgeInsets.all(24),
     children: [
-      const Icon(Icons.check_circle_outline, size: 48),
+      const Icon(AppIcons.circleCheck, size: 48),
       const SizedBox(height: 12),
       Text(l10n.importDone(r.added, r.createdAccounts), key: const ValueKey('import-done'), textAlign: TextAlign.center),
-      if (r.activationEmails > 0) Text(l10n.importActivationSent(r.activationEmails), textAlign: TextAlign.center),
+      if (r.pendingInvitations > 0)
+        Text(l10n.importPendingInvitations(r.pendingInvitations), key: const ValueKey('import-invitations'), textAlign: TextAlign.center),
       if (r.grouped > 0) Text(l10n.importGrouped(r.grouped), key: const ValueKey('import-grouped'), textAlign: TextAlign.center),
       const SizedBox(height: 16),
       Align(
-        child: FilledButton(onPressed: () => context.pop(true), child: Text(l10n.importBackToRoster)),
+        child: UButton(onPressed: () => context.pop(true), label: Text(l10n.importBackToRoster)),
       ),
     ],
   );

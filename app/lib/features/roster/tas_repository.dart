@@ -30,7 +30,7 @@ class Ta {
   /// `ta` or `teacher` (teachers may assist in other courses).
   final String globalRole;
 
-  /// False until a newly created TA account uses its activation link.
+  /// False while the account is a pending invitation (claimed by a Google / Apple sign-in with this e-mail).
   final bool activated;
   final int addedAt;
 }
@@ -52,7 +52,7 @@ class TasRepository {
     return [for (final r in res.data!['results'] as List<dynamic>) Ta.fromJson(Map<String, dynamic>.from(r as Map))];
   });
 
-  /// 201 new seat / 200 already a TA. Unknown emails get a `ta` account and an activation mail.
+  /// 201 new seat / 200 already a TA. Unknown emails get a pending `ta` invitation (nothing is mailed).
   Future<AddTaResult> add(String cid, {required String email, String? displayName}) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/tas',
@@ -68,6 +68,58 @@ class TasRepository {
 
   Future<void> remove(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/tas/$uid'));
 }
+
+/// SDD §22.14: a teacher or TA with their level in the course.
+enum StaffLevel { primary, teacher, ta }
+
+StaffLevel staffLevelFromWire(String? s) => switch (s) {
+  'primary' => StaffLevel.primary,
+  'teacher' => StaffLevel.teacher,
+  _ => StaffLevel.ta,
+};
+
+/// `GET /courses/{cid}/staff` row.
+class StaffMember {
+  const StaffMember({required this.userId, required this.displayName, required this.email, required this.level});
+
+  factory StaffMember.fromJson(Map<String, dynamic> j) => StaffMember(
+    userId: j['user_id'] as String,
+    displayName: j['display_name'] as String? ?? '',
+    email: j['email'] as String? ?? '',
+    level: staffLevelFromWire(j['level'] as String?),
+  );
+
+  final String userId;
+  final String displayName;
+  final String email;
+  final StaffLevel level;
+}
+
+class StaffRepository {
+  StaffRepository(this._api);
+  final ApiClient _api;
+
+  Future<List<StaffMember>> list(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/staff');
+    return [for (final r in res.data!['results'] as List<dynamic>) StaffMember.fromJson(Map<String, dynamic>.from(r as Map))];
+  });
+
+  /// An existing teacher account; a TA of the course is promoted. Returns whether they already were a teacher.
+  Future<bool> addTeacher(String cid, String email) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/teachers', data: {'email': email});
+    return res.data!['already_member'] == true;
+  });
+
+  /// The primary teacher removes a co-teacher, or a co-teacher leaves (their own id).
+  Future<void> removeTeacher(String cid, String uid) => apiCall(() => _api.dio.delete<void>('/courses/$cid/teachers/$uid'));
+}
+
+final staffRepositoryProvider = Provider<StaffRepository>((ref) => StaffRepository(ref.watch(apiClientProvider)));
+
+final staffProvider = FutureProvider.autoDispose.family<List<StaffMember>, String>(
+  (ref, cid) => ref.watch(staffRepositoryProvider).list(cid),
+  retry: noRetry,
+);
 
 final tasRepositoryProvider = Provider<TasRepository>((ref) => TasRepository(ref.watch(apiClientProvider)));
 

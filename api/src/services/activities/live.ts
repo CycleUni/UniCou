@@ -455,11 +455,18 @@ async function respondentPool(env: Env, a: FullActivity): Promise<number> {
 export async function activityStats(
   env: Env,
   id: string,
-  viewer: { staff: boolean },
+  viewer: { staff: boolean; userId?: string },
 ): Promise<{ source: Source; phase: string; stats: ActivityStats | null }> {
   const a = await loadActivity(env, id);
   const r = a.row;
   if (!viewer.staff && r.revealed !== 1) throw new AppError('live.errNotRevealed');
+  // Revealed while still open: only students who have answered see the class's answers (CourseLive.keyLocked).
+  if (!viewer.staff && r.status === 'open') {
+    const mine = unwrap(
+      await liveStub(env, r.course_id).readActivity({ courseId: r.course_id, activityId: id, view: 'mine', userId: viewer.userId ?? '' }),
+    );
+    if (mine.gone || mine.view !== 'mine' || mine.answers.length === 0) throw new AppError('live.errNotRevealed');
+  }
   if (isLive(r.status)) {
     const live = unwrap(
       await liveStub(env, r.course_id).readActivity({ courseId: r.course_id, activityId: id, view: 'stats', includeUsers: viewer.staff }),

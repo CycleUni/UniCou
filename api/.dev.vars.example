@@ -7,15 +7,11 @@ SITE_ORIGIN=http://localhost:8787
 APP_ORIGINS=http://localhost:8080,http://localhost:4321
 SMOKE_ENABLED=1
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
-EMAIL_FROM=UniCou Dev <no-reply@localhost>
-EMAIL_SANDBOX=1
 # Google sign-in (public web client id); its authorized JavaScript origins need http://localhost:8787.
 GOOGLE_CLIENT_ID=
 
 # Secrets
 SECRET_KEY=change-me-to-a-random-string-of-at-least-32-chars
 TURNSTILE_SECRET=1x0000000000000000000000000000000AA
-EMAIL_API_KEY=
-EMAIL_API_SECRET=
 FCM_SERVICE_ACCOUNT=
 SENTRY_DSN=

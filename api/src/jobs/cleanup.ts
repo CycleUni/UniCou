@@ -1,4 +1,7 @@
-/** Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit. */
+/**
+ * Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit,
+ * and expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts).
+ */
 import { asc, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import { auditEvents, createDb, oneTimeTokens, queueDedupe, refreshTokens, rosterImports, type Database } from '../db';
@@ -6,6 +9,7 @@ import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { inList } from '../lib/sql';
 import { now } from '../lib/time';
+import { purgeExpiredInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
@@ -18,12 +22,14 @@ export interface CleanupReport {
   coordsPurged: number;
   /** Expired refresh tokens (each refresh rotates, so a live session leaves ~one row per access TTL). */
   refreshTokens: number;
-  /** Expired activation / verify-email / reset tokens. */
+  /** Expired one-time tokens (legacy activation / verify-email / reset links; no new ones are issued). */
   oneTimeTokens: number;
   /** Roster-import previews past expiry + ROSTER_IMPORT_RETENTION (student numbers and names). */
   rosterImports: number;
   /** Audit events older than AUDIT_RETENTION_DAYS. */
   auditEvents: number;
+  /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
+  invitesExpired: number;
   /** True when the batch limit was hit and rows remain for the next run. */
   backlog: boolean;
 }
@@ -71,6 +77,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const refresh = await purgeBefore(db, refreshTokens, lt(refreshTokens.expiresAt, t));
   const ott = await purgeBefore(db, oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
   const imports = await purgeBefore(db, rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
+  const invites = await purgeExpiredInvitations(env);
   const audit = await purgeBefore(db, auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000));
   return {
     queueDedupe: keys.length,
@@ -81,6 +88,14 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     oneTimeTokens: ott.n,
     rosterImports: imports.n,
     auditEvents: audit.n,
-    backlog: results.length > POLICY.CRON_BATCH_LIMIT || coords.backlog || refresh.more || ott.more || imports.more || audit.more,
+    invitesExpired: invites.deleted,
+    backlog:
+      results.length > POLICY.CRON_BATCH_LIMIT ||
+      coords.backlog ||
+      refresh.more ||
+      ott.more ||
+      imports.more ||
+      audit.more ||
+      invites.backlog,
   };
 }

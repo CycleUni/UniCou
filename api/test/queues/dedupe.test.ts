@@ -55,7 +55,8 @@ describe('cleanup job', () => {
 
 describe('queue dispatch', () => {
   it('maps queue names to families', () => {
-    expect(queueFamily('unicou-email')).toBe('email');
+    expect(queueFamily('unicou-export')).toBe('export');
+    expect(queueFamily('unicou-email')).toBeNull(); // e-mail was removed
     expect(queueFamily('unicou-push-staging')).toBe('push');
     expect(queueFamily('unicou-export-dlq')).toBeNull();
     expect(queueFamily('other')).toBeNull();

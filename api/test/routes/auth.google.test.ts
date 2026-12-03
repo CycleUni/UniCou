@@ -5,7 +5,7 @@ import { _resetGoogleKeyCache, verifyGoogleIdToken, GoogleTokenInvalid, GoogleUn
 import { googleDisplayName } from '../../src/services/accounts/auth';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { call, errCode, setCookies, testEnv } from '../helpers/app';
-import { bearer, createUser } from '../helpers/fixtures';
+import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { mockOutbound } from '../helpers/outbound';
 
 const CLIENT_ID = 'test-client.apps.googleusercontent.com';
@@ -135,7 +135,9 @@ describe('POST /auth/google', () => {
       display_name: '王小明',
     });
     expect(setCookies(res).has('__Host-uc_at')).toBe(true);
-    const row = await env.UNICOU_DB.prepare(`SELECT google_id, activated_at, email_verified_at, password_hash FROM users WHERE email = ?`)
+    const row = await env.UNICOU_DB.prepare(
+      `SELECT (SELECT subject FROM user_identities WHERE user_id = users.id AND provider = 'google') AS google_id, activated_at, email_verified_at, password_hash FROM users WHERE email = ?`,
+    )
       .bind(email.toLowerCase())
       .first<{ google_id: string; activated_at: number; email_verified_at: number; password_hash: string | null }>();
     expect(row).toMatchObject({ google_id: sub, password_hash: null });
@@ -181,7 +183,9 @@ describe('POST /auth/google', () => {
     serveCerts();
     const u = await createUser();
     const sub = `sub-${uniq()}`;
-    await env.UNICOU_DB.prepare(`UPDATE users SET google_id = ? WHERE id = ?`).bind(sub, u.id).run();
+    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+      .bind(sub, u.id)
+      .run();
     const res = await signIn(await idToken({ email: `new-${uniq()}@example.edu`, sub }));
     expect(res.status).toBe(200);
     expect((await res.json<{ user: { id: string } }>()).user.id).toBe(u.id);
@@ -201,10 +205,67 @@ describe('POST /auth/google', () => {
     expect(row?.password_hash).toBeNull();
   });
 
+  it('claims a roster invitation: same account (no duplicate), enrolment kept, identity linked, expiry cleared', async () => {
+    serveCerts();
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher, { joinCode: null });
+    const email = `invited-${uniq()}@example.edu`;
+    const add = await call('POST', `/courses/${cid}/members`, { body: { email }, headers: await bearer(teacher) });
+    const { user_id } = await add.json<{ user_id: string }>();
+    const sub = `sub-${uniq()}`;
+    const res = await signIn(await idToken({ email: email.toUpperCase(), sub }));
+    expect(res.status).toBe(200); // not 201: no new account
+    expect(await res.json()).toMatchObject({ user: { id: user_id } });
+    const row = await env.UNICOU_DB.prepare(
+      `SELECT activated_at, invite_expires_at, (SELECT COUNT(*) FROM users WHERE email = ?) AS n,
+              (SELECT user_id FROM user_identities WHERE provider = 'google' AND subject = ?) AS linked,
+              (SELECT status FROM course_members WHERE course_id = ? AND user_id = users.id) AS enrolment
+         FROM users WHERE id = ?`,
+    )
+      .bind(email, sub, cid, user_id)
+      .first();
+    expect(row).toMatchObject({ invite_expires_at: null, n: 1, linked: user_id, enrolment: 'active' });
+    expect(row?.activated_at).toBeGreaterThan(0);
+  });
+
+  it('an expired invitation is not claimed: it is deleted with its enrolment and a fresh account is made', async () => {
+    serveCerts();
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher, { joinCode: null });
+    const email = `expired-${uniq()}@example.edu`;
+    const { user_id } = await (
+      await call('POST', `/courses/${cid}/members`, { body: { email }, headers: await bearer(teacher) })
+    ).json<{ user_id: string }>();
+    await env.UNICOU_DB.prepare(`UPDATE users SET invite_expires_at = ? WHERE id = ?`)
+      .bind(Date.now() - 1000, user_id)
+      .run();
+    const res = await signIn(await idToken({ email, sub: `sub-${uniq()}` }));
+    expect(res.status).toBe(201);
+    const body = await res.json<{ user: { id: string } }>();
+    expect(body.user.id).not.toBe(user_id);
+    const gone = await env.UNICOU_DB.prepare(
+      `SELECT (SELECT COUNT(*) FROM users WHERE id = ?1) AS u, (SELECT COUNT(*) FROM course_members WHERE user_id = ?1) AS cm`,
+    )
+      .bind(user_id)
+      .first();
+    expect(gone).toEqual({ u: 0, cm: 0 });
+  });
+
+  it('an unverified Google address never claims an invitation', async () => {
+    serveCerts();
+    const u = await createUser({ activated: false, email: `pending-${uniq()}@example.edu` });
+    const res = await signIn(await idToken({ email: u.email, sub: `sub-${uniq()}`, email_verified: false }));
+    expect(await errCode(res)).toBe('auth.errGoogleEmailUnverified');
+    const row = await env.UNICOU_DB.prepare(`SELECT activated_at FROM users WHERE id = ?`).bind(u.id).first();
+    expect(row).toEqual({ activated_at: null });
+  });
+
   it('refuses an address whose account is linked to another Google account (409)', async () => {
     serveCerts();
     const u = await createUser();
-    await env.UNICOU_DB.prepare(`UPDATE users SET google_id = ? WHERE id = ?`).bind(`sub-${uniq()}`, u.id).run();
+    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+      .bind(`sub-${uniq()}`, u.id)
+      .run();
     const res = await signIn(await idToken({ email: u.email, sub: `other-${uniq()}` }));
     expect(res.status).toBe(409);
     expect(await errCode(res)).toBe('auth.errGoogleAccountMismatch');
@@ -233,10 +294,30 @@ describe('POST /auth/google', () => {
     expect(await errCode(res)).toBe('auth.errGoogleNotConfigured');
   });
 
-  it('a Google-only account cannot "change" a password it does not have (409 auth.errNoPassword)', async () => {
+  it('reauth: the Google identity of this account passes, another one is refused (403)', async () => {
+    serveCerts();
+    const first = await signIn(await idToken({ sub: 'reauth-sub-1', email: `r1-${uniq()}@example.edu` }), 'native');
+    const { access_token } = await first.json<{ access_token: string }>();
+    const auth = { Authorization: `Bearer ${access_token}` };
+    const reauth = async (sub: string) =>
+      call('POST', '/auth/reauth', {
+        body: { provider: 'google', credential: await idToken({ sub, email: `x-${uniq()}@example.edu` }) },
+        headers: auth,
+        env: genv(),
+        browser: false,
+      });
+    const other = await reauth('someone-else');
+    expect(other.status).toBe(403);
+    expect(await errCode(other)).toBe('auth.errReauthWrongAccount');
+    const ok = await reauth('reauth-sub-1');
+    expect(ok.status).toBe(200);
+    expect((await ok.json<{ access_token: string }>()).access_token).not.toBe(access_token);
+  });
+
+  it('reauth with a password on a Google-only account answers 409 auth.errNoPassword', async () => {
     const u = await createUser();
-    const res = await call('POST', '/auth/password/change', {
-      body: { current_password: 'whatever', new_password: 'a brand new password' },
+    const res = await call('POST', '/auth/reauth', {
+      body: { provider: 'sso', password: 'whatever' },
       headers: await bearer(u),
       browser: false,
     });

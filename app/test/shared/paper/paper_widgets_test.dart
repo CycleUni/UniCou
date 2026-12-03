@@ -4,6 +4,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/theme.dart';
 import 'package:unicou_app/core/theme/app_colors.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
 import 'package:unicou_app/core/theme/tokens.dart';
 import 'package:unicou_app/shared/paper/paper.dart';
 
@@ -55,8 +56,8 @@ void main() {
     });
 
     testWidgets('optional icon', (tester) async {
-      await tester.pumpWidget(host(const PaperTag('x', icon: Icons.check)));
-      expect(find.byIcon(Icons.check), findsOneWidget);
+      await tester.pumpWidget(host(const PaperTag('x', icon: AppIcons.check)));
+      expect(find.byIcon(AppIcons.check), findsOneWidget);
     });
   });
 

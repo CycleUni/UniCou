@@ -4,17 +4,23 @@ import '../errors/app_error.dart';
 import 'interceptors/auth.dart';
 import 'interceptors/error.dart';
 import 'interceptors/idempotency.dart';
+import 'interceptors/reauth.dart';
 import 'interceptors/refresh.dart';
 import 'token_store.dart';
 
 export '../errors/app_error.dart';
 
-/// The single HTTP client (SDD §16.6): Idempotency → Auth → Refresh → Error.
+/// The single HTTP client (SDD §16.6): Idempotency → Auth → Refresh → Reauth → Error.
 /// On Web, `withCredentials` makes the browser send the API host's cookies cross-origin (W phase).
 class ApiClient {
-  ApiClient({required String baseUrl, required this.store, HttpClientAdapter? adapter, void Function()? onSessionEnded})
-    : dio = Dio(_options(baseUrl)),
-      _raw = Dio(_options(baseUrl)) {
+  ApiClient({
+    required String baseUrl,
+    required this.store,
+    HttpClientAdapter? adapter,
+    void Function()? onSessionEnded,
+    Future<bool> Function()? onReauthRequired,
+  }) : dio = Dio(_options(baseUrl)),
+       _raw = Dio(_options(baseUrl)) {
     if (adapter != null) {
       dio.httpClientAdapter = adapter;
       _raw.httpClientAdapter = adapter;
@@ -24,6 +30,7 @@ class ApiClient {
       IdempotencyInterceptor(),
       AuthInterceptor(store),
       RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),
+      ReauthInterceptor(prompt: onReauthRequired ?? () async => false, retry: dio.fetch),
       ErrorInterceptor(),
     ]);
   }

@@ -9,11 +9,12 @@ import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
@@ -349,115 +350,115 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final input = _input(item.id!);
     final mine = _mine[item.id];
     final fieldError = _fieldError(l10n, item.id!);
-    return Card(
+    return UCard(
       key: ValueKey('exam-item-$index'),
       margin: const EdgeInsets.only(bottom: 12),
-      child: Padding(
-        padding: const EdgeInsets.all(16),
-        child: Column(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            Row(
-              children: [
-                Expanded(
-                  child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
-                ),
-                Text(
-                  showResult && mine?.score != null
-                      ? examScoreOf(l10n, mine!.score, item.points)
-                      : l10n.examPointsValue(formatScore(item.points)),
-                  key: ValueKey(_k(index, 'exam-item-score')),
-                  style: theme.textTheme.labelLarge?.copyWith(color: showResult ? theme.colorScheme.primary : null),
-                ),
-              ],
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Expanded(
+                child: Text([l10n.actItemNo(index + 1), actTypeLabel(l10n, item.type)].join(' · '), style: theme.textTheme.labelLarge),
+              ),
+              Text(
+                showResult && mine?.score != null
+                    ? examScoreOf(l10n, mine!.score, item.points)
+                    : l10n.examPointsValue(formatScore(item.points)),
+                key: ValueKey(_k(index, 'exam-item-score')),
+                style: theme.textTheme.labelLarge?.copyWith(color: showResult ? theme.colorScheme.primary : null),
+              ),
+            ],
+          ),
+          const SizedBox(height: 4),
+          Text(item.prompt, key: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
+          if (item.mediaFileId != null) ...[
+            const SizedBox(height: 8),
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: MediaImage(fileId: item.mediaFileId!),
             ),
-            const SizedBox(height: 4),
-            Text(item.prompt, key: ValueKey(_k(index, 'exam-prompt')), style: theme.textTheme.titleMedium),
-            if (item.mediaFileId != null) ...[
-              const SizedBox(height: 8),
+          ],
+          const SizedBox(height: 12),
+          if (item.isChoice)
+            for (var i = 0; i < item.options.length; i++)
+              _ExamOptionTile(
+                key: ValueKey(_k(index, 'exam-option-$i')),
+                caption: optionCaption(item.options[i].label, i),
+                option: item.options[i],
+                multi: item.type == 'multi',
+                selected: input.chosen.contains(item.options[i].id),
+                showCorrect: showResult,
+                onTap: canEdit && !_busy
+                    ? () => _changed(() {
+                        final id = item.options[i].id!;
+                        if (item.type == 'single') {
+                          input.chosen
+                            ..clear()
+                            ..add(id);
+                        } else if (!input.chosen.remove(id)) {
+                          input.chosen.add(id);
+                        }
+                      })
+                    : null,
+              )
+          else if (item.isImage) ...[
+            if (canEdit)
+              ImageUploadField(
+                key: ValueKey('exam-upload-${item.id}'),
+                courseId: widget.courseId,
+                purpose: UploadPurpose.answerImage,
+                fileId: input.fileId,
+                enabled: !_busy,
+                keyPrefix: _k(index, 'exam-image'),
+                label: l10n.liveUploadImage,
+                onChanged: (id) => _changed(() => input.fileId = id),
+              )
+            else if ((mine?.answer.fileId ?? input.fileId) != null)
               Align(
                 alignment: AlignmentDirectional.centerStart,
-                child: MediaImage(fileId: item.mediaFileId!),
+                child: MediaImage(fileId: mine?.answer.fileId ?? input.fileId!, url: mine?.answer.fileUrl),
               ),
-            ],
-            const SizedBox(height: 12),
-            if (item.isChoice)
-              for (var i = 0; i < item.options.length; i++)
-                _ExamOptionTile(
-                  key: ValueKey(_k(index, 'exam-option-$i')),
-                  caption: optionCaption(item.options[i].label, i),
-                  option: item.options[i],
-                  multi: item.type == 'multi',
-                  selected: input.chosen.contains(item.options[i].id),
-                  showCorrect: showResult,
-                  onTap: canEdit && !_busy
-                      ? () => _changed(() {
-                          final id = item.options[i].id!;
-                          if (item.type == 'single') {
-                            input.chosen
-                              ..clear()
-                              ..add(id);
-                          } else if (!input.chosen.remove(id)) {
-                            input.chosen.add(id);
-                          }
-                        })
-                      : null,
-                )
-            else if (item.isImage) ...[
-              if (canEdit)
-                ImageUploadField(
-                  key: ValueKey('exam-upload-${item.id}'),
-                  courseId: widget.courseId,
-                  purpose: UploadPurpose.answerImage,
-                  fileId: input.fileId,
-                  enabled: !_busy,
-                  keyPrefix: _k(index, 'exam-image'),
-                  label: l10n.liveUploadImage,
-                  onChanged: (id) => _changed(() => input.fileId = id),
-                )
-              else if ((mine?.answer.fileId ?? input.fileId) != null)
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: MediaImage(fileId: mine?.answer.fileId ?? input.fileId!, url: mine?.answer.fileUrl),
-                ),
-              const SizedBox(height: 8),
-              TextField(
-                key: ValueKey(_k(index, 'exam-note')),
-                controller: input.note,
-                enabled: canEdit && !_busy,
-                maxLength: item.maxChars ?? 1000,
-                decoration: InputDecoration(labelText: l10n.liveImageNote, border: const OutlineInputBorder()),
-                onChanged: (_) => _changed(() {}),
-              ),
-            ] else
-              TextField(
-                key: ValueKey(_k(index, 'exam-text')),
-                controller: input.text,
-                enabled: canEdit && !_busy,
-                minLines: 3,
-                maxLines: 10,
-                maxLength: item.maxChars ?? 1000,
-                decoration: InputDecoration(hintText: l10n.liveTextHint, border: const OutlineInputBorder()),
-                onChanged: (_) => _changed(() {}),
-              ),
-            if (fieldError != null)
-              Text(
-                fieldError,
-                key: ValueKey(_k(index, 'exam-field-error')),
-                style: TextStyle(color: theme.colorScheme.error),
-              ),
-            if (showResult && item.explanationFileId != null) ...[
-              const Divider(height: 24),
-              Text(l10n.examExplanation, style: theme.textTheme.labelLarge),
-              const SizedBox(height: 8),
-              ExplanationView(
-                key: ValueKey(_k(index, 'exam-explanation')),
-                fileId: item.explanationFileId!,
-                saveName: '${_exam?.title ?? 'exam'}-${index + 1}',
-              ),
-            ],
+            const SizedBox(height: 8),
+            UTextField(
+              key: ValueKey(_k(index, 'exam-note')),
+              controller: input.note,
+              enabled: canEdit && !_busy,
+              maxLength: item.maxChars ?? 1000,
+              label: l10n.liveImageNote,
+              boxed: true,
+              onChanged: (_) => _changed(() {}),
+            ),
+          ] else
+            UTextField(
+              key: ValueKey(_k(index, 'exam-text')),
+              controller: input.text,
+              enabled: canEdit && !_busy,
+              minLines: 3,
+              maxLines: 10,
+              maxLength: item.maxChars ?? 1000,
+              hint: l10n.liveTextHint,
+              boxed: true,
+              onChanged: (_) => _changed(() {}),
+            ),
+          if (fieldError != null)
+            Text(
+              fieldError,
+              key: ValueKey(_k(index, 'exam-field-error')),
+              style: TextStyle(color: theme.colorScheme.error),
+            ),
+          if (showResult && item.explanationFileId != null) ...[
+            const RuleDivider(height: 24),
+            Text(l10n.examExplanation, style: theme.textTheme.labelLarge),
+            const SizedBox(height: 8),
+            ExplanationView(
+              key: ValueKey(_k(index, 'exam-explanation')),
+              fileId: item.explanationFileId!,
+              saveName: '${_exam?.title ?? 'exam'}-${index + 1}',
+            ),
           ],
-        ),
+        ],
       ),
     );
   }
@@ -471,7 +472,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final a = _exam;
     if (a == null) {
       return _loadError == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const ULoading()
           : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: () => _load(initial: true));
     }
     final live = liveState.activities[_aid];
@@ -532,26 +533,27 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                   ),
                 ),
               if (showResult && sub?.totalScore != null)
-                Card(
+                UCard(
                   key: const ValueKey('exam-result'),
-                  color: theme.colorScheme.primaryContainer,
+                  color: context.appColors.accentSoft,
                   margin: const EdgeInsets.only(top: 12),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      children: [
-                        Text(l10n.examMyScore, style: theme.textTheme.labelLarge),
-                        Text(
-                          examScoreOf(l10n, sub!.totalScore, a.totalPoints),
-                          key: const ValueKey('exam-total-score'),
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                        Text(
-                          l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
-                          style: theme.textTheme.bodySmall,
-                        ),
-                      ],
-                    ),
+                  padding: const EdgeInsets.all(16),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(l10n.examMyScore, textAlign: TextAlign.center, style: theme.textTheme.labelLarge),
+                      Text(
+                        examScoreOf(l10n, sub!.totalScore, a.totalPoints),
+                        key: const ValueKey('exam-total-score'),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.headlineMedium,
+                      ),
+                      Text(
+                        l10n.examScoreBreakdown(formatScore(sub.autoScore ?? 0), formatScore(sub.manualScore ?? 0)),
+                        textAlign: TextAlign.center,
+                        style: theme.textTheme.bodySmall,
+                      ),
+                    ],
                   ),
                 ),
               const SizedBox(height: 16),
@@ -587,7 +589,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                   onPressed: online ? () => _submit() : null,
                 ),
                 if (_editing)
-                  TextButton(
+                  UButton.quiet(
                     key: const ValueKey('exam-cancel-revise'),
                     onPressed: _busy
                         ? null
@@ -605,16 +607,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                               }
                             });
                           },
-                    child: Text(l10n.cancel),
+                    label: Text(l10n.cancel),
                   ),
               ] else if (handedIn && open && !timeUp && allowRevise)
-                OutlinedButton.icon(
+                UButton.secondary(
                   key: const ValueKey('exam-revise'),
                   onPressed: () => setState(() {
                     _editing = true;
                     _autoTried = false;
                   }),
-                  icon: const Icon(Icons.edit),
+                  icon: AppIcons.pencil,
                   label: Text(l10n.liveRevise),
                 ),
             ],
@@ -646,18 +648,16 @@ class _ExamOptionTile extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final scheme = Theme.of(context).colorScheme;
+    final c = context.appColors;
     final correct = showCorrect && option.isCorrect == true;
-    return Card(
+    return UCard(
       margin: const EdgeInsets.symmetric(vertical: 4),
-      color: selected ? scheme.primaryContainer : null,
-      child: ListTile(
+      color: selected ? c.accentSoft : null,
+      child: URow(
         onTap: onTap,
         leading: Icon(
-          multi
-              ? (selected ? Icons.check_box : Icons.check_box_outline_blank)
-              : (selected ? Icons.radio_button_checked : Icons.radio_button_unchecked),
-          color: selected ? scheme.primary : null,
+          multi ? (selected ? AppIcons.squareCheck : AppIcons.square) : (selected ? AppIcons.circleDot : AppIcons.circle),
+          color: selected ? c.accent : null,
         ),
         title: option.mediaFileId == null
             ? Text(caption)
@@ -668,7 +668,7 @@ class _ExamOptionTile extends StatelessWidget {
                   MediaImage(fileId: option.mediaFileId!, height: 48),
                 ],
               ),
-        trailing: correct ? Icon(Icons.check_circle, color: context.appColors.success) : null,
+        trailing: correct ? Icon(AppIcons.circleCheck, color: c.success) : null,
       ),
     );
   }

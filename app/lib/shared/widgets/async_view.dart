@@ -1,8 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../ui/ui.dart';
 import 'empty_view.dart';
 import 'error_view.dart';
+import 'fill_scrollable.dart';
 
 /// The four UI states of every screen (SDD §16.10): loading, empty, error, data.
 class AsyncView<T> extends StatelessWidget {
@@ -31,9 +33,12 @@ class AsyncView<T> extends StatelessWidget {
   Widget build(BuildContext context) {
     // `when` keeps showing the previous data while a refresh is in flight (skipLoadingOnRefresh).
     return value.when(
-      data: (v) => (isEmpty?.call(v) ?? false) ? (empty ?? const EmptyView(message: '')) : data(v),
-      error: (e, _) => ErrorView(error: e, onRetry: onRetry, describe: describeError),
-      loading: () => loading ?? const Center(child: CircularProgressIndicator()),
+      // Empty and error fill the space scrollably, so a surrounding pull-to-refresh still works.
+      data: (v) => (isEmpty?.call(v) ?? false) ? FillScrollable(child: empty ?? const EmptyView(message: '')) : data(v),
+      error: (e, _) => FillScrollable(
+        child: ErrorView(error: e, onRetry: onRetry, describe: describeError),
+      ),
+      loading: () => loading ?? const ULoading(),
     );
   }
 }

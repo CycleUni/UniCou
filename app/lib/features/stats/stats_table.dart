@@ -2,7 +2,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import 'stats_controller.dart';
@@ -19,7 +21,7 @@ class StatsColumn<T> {
 /// Sort key for a nullable rate: rows without a denominator sort below 0%.
 num rateKey(double? r) => r ?? -1;
 
-/// DataTable sorted on the client over every loaded row; ties keep the server order (seat number).
+/// Table sorted on the client over every loaded row; ties keep the server order (seat number).
 class SortableStatsTable<T> extends StatefulWidget {
   const SortableStatsTable({super.key, required this.columns, required this.rows, this.rowKey});
   final List<StatsColumn<T>> columns;
@@ -54,29 +56,24 @@ class _SortableStatsTableState<T> extends State<SortableStatsTable<T>> {
       _column = i;
       _ascending = asc;
     });
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      child: DataTable(
-        sortColumnIndex: _column,
-        sortAscending: _ascending,
-        columnSpacing: compact ? 16 : 32,
-        horizontalMargin: compact ? 8 : 24,
-        columns: [for (final c in widget.columns) DataColumn(label: Text(c.label), numeric: c.numeric, onSort: sort)],
-        rows: [
-          for (final r in _sorted())
-            DataRow(
-              cells: [
-                for (var i = 0; i < widget.columns.length; i++)
-                  DataCell(
-                    // DataRow keys are not widgets: the first cell carries the row key (tests find rows by it).
-                    i == 0
-                        ? KeyedSubtree(key: widget.rowKey?.call(r), child: Text(widget.columns[i].cell(r)))
-                        : Text(widget.columns[i].cell(r)),
-                  ),
-              ],
-            ),
-        ],
-      ),
+    return UTable(
+      sortColumn: _column,
+      sortAscending: _ascending,
+      columnSpacing: compact ? 16 : 32,
+      horizontalMargin: compact ? 8 : 24,
+      columns: [for (final c in widget.columns) UColumn(label: c.label, numeric: c.numeric, onSort: sort)],
+      rows: [
+        for (final r in _sorted())
+          URowData(
+            cells: [
+              for (var i = 0; i < widget.columns.length; i++)
+                // Table rows are not widgets: the first cell carries the row key (tests find rows by it).
+                i == 0
+                    ? KeyedSubtree(key: widget.rowKey?.call(r), child: Text(widget.columns[i].cell(r)))
+                    : Text(widget.columns[i].cell(r)),
+            ],
+          ),
+      ],
     );
   }
 }
@@ -125,16 +122,16 @@ class StatsComputingView extends StatelessWidget {
         child: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(Icons.hourglass_top, size: 48, color: theme.colorScheme.primary),
+            Icon(AppIcons.hourglass, size: 48, color: theme.colorScheme.primary),
             const SizedBox(height: 12),
             Text(l10n.statsComputing, textAlign: TextAlign.center, style: theme.textTheme.bodyLarge),
             const SizedBox(height: 4),
             Text(l10n.statsComputingRetry(seconds), textAlign: TextAlign.center, style: theme.textTheme.bodySmall),
             const SizedBox(height: 16),
-            OutlinedButton.icon(
+            UButton.secondary(
               key: const ValueKey('stats-refresh'),
               onPressed: onRefresh,
-              icon: const Icon(Icons.refresh),
+              icon: AppIcons.refreshCw,
               label: Text(l10n.statsRefreshNow),
             ),
           ],
@@ -151,10 +148,10 @@ class StatsPageError extends StatelessWidget {
   final VoidCallback onRetry;
 
   @override
-  Widget build(BuildContext context) => ListTile(
+  Widget build(BuildContext context) => URow(
     key: const ValueKey('stats-page-error'),
-    leading: const Icon(Icons.error_outline),
+    leading: const Icon(AppIcons.circleAlert),
     title: Text(ErrorCodeMapper.describe(context, error)),
-    trailing: IconButton(icon: const Icon(Icons.refresh), onPressed: onRetry),
+    trailing: UIconButton(icon: AppIcons.refreshCw, tooltip: AppLocalizations.of(context).retry, onPressed: onRetry),
   );
 }

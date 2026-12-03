@@ -1,5 +1,6 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -30,6 +31,13 @@ Routes tasRoutes(
     'next_cursor': null,
   }),
   'GET /courses/c1/tas': (o) async => json({'results': tas}),
+  // The page lists every teacher and TA with its level (SDD §22.14).
+  'GET /courses/c1/staff': (o) async => json({
+    'results': [
+      {'user_id': 'owner', 'display_name': '王老師', 'email': 'owner@example.edu', 'level': 'primary'},
+      for (final t in tas) {'user_id': t['user_id'], 'display_name': t['display_name'], 'email': t['email'], 'level': t['level'] ?? 'ta'},
+    ],
+  }),
   ...?more,
 };
 
@@ -42,17 +50,26 @@ Future<void> openTas(WidgetTester tester) async {
 
 void main() {
   testWidgets('owner: staff section → manage TAs lists them with account state', (tester) async {
-    final api = await signedInApi(tasRoutes([ta('t1', '陳助教'), ta('t2', '李老師', role: 'teacher'), ta('t3', '新助教', activated: false)]));
+    final api = await signedInApi(
+      tasRoutes([
+        ta('t1', '陳助教'),
+        {...ta('t2', '李老師', role: 'teacher'), 'level': 'teacher'},
+      ]),
+    );
     await bootApp(tester, api, location: '/courses/c1/roster');
     expect(find.byKey(const ValueKey('manage-tas')), findsNothing);
     await openTas(tester);
-    expect(find.widgetWithText(AppBar, '助教'), findsOneWidget);
+    expect(find.widgetWithText(UTopBar, '教師與助教'), findsOneWidget);
     expect(find.text('陳助教'), findsOneWidget);
-    expect(find.text('t2@example.edu · 教師'), findsOneWidget);
-    expect(find.descendant(of: find.byKey(const ValueKey('ta-t3')), matching: find.text('未啟用')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('staff-level-owner')), matching: find.text('主授教師')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('staff-level-t2')), matching: find.text('教師')), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('staff-level-t1')), matching: find.text('助教')), findsOneWidget);
+    // The primary may remove the co-teacher and the TA, never themselves.
+    expect(find.byKey(const ValueKey('remove-ta-t2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('remove-ta-owner')), findsNothing);
   });
 
-  testWidgets('invite by email: new account → activation mail notice, list reloads', (tester) async {
+  testWidgets('invite by email: new account → invitation notice, list reloads', (tester) async {
     final tas = <Map<String, dynamic>>[];
     final api = await signedInApi(
       tasRoutes(
@@ -69,16 +86,15 @@ void main() {
     );
     await bootApp(tester, api, location: '/courses/c1/roster');
     await openTas(tester);
-    expect(find.byKey(const ValueKey('tas-empty')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('invite-ta')));
     await tester.pumpAndSettle();
     await tester.enterText(find.byKey(const ValueKey('ta-email')), 'new@example.edu');
     await tester.enterText(find.byKey(const ValueKey('ta-name')), '新助教');
     await tester.tap(find.byKey(const ValueKey('ta-save')));
     await tester.pumpAndSettle();
-    expect(find.text('已建立助教帳號並寄出啟用信'), findsOneWidget);
+    expect(find.text('已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'), findsOneWidget);
     expect(find.byKey(const ValueKey('ta-t9')), findsOneWidget);
-    expect(api.calls('GET', '/courses/c1/tas'), hasLength(2));
+    expect(api.calls('GET', '/courses/c1/staff'), hasLength(2));
   });
 
   testWidgets('invite: already a TA (200) says so', (tester) async {
@@ -126,7 +142,7 @@ void main() {
     await tester.enterText(find.byKey(const ValueKey('ta-email')), 'owner@example.edu');
     await tester.tap(find.byKey(const ValueKey('ta-save')));
     await tester.pumpAndSettle();
-    expect(find.text('課程擁有者不能再被加為助教'), findsOneWidget);
+    expect(find.text('主授教師不能同時擔任助教'), findsOneWidget);
     // The dialog stays open for another try.
     expect(find.byKey(const ValueKey('ta-email')), findsOneWidget);
   });
@@ -181,5 +197,49 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('王老師'), findsOneWidget);
     expect(find.byKey(const ValueKey('manage-tas')), findsNothing);
+  });
+
+  testWidgets('add a teacher: pick 教師, POST /teachers with the e-mail only', (tester) async {
+    Map<String, dynamic>? sent;
+    final api = await signedInApi(
+      tasRoutes(
+        [],
+        more: {
+          'POST /courses/c1/teachers': (o) async {
+            sent = bodyOf(o);
+            return json({
+              'teacher': {'user_id': 'x', 'display_name': '張老師', 'email': 'x@example.edu', 'level': 'teacher'},
+              'already_member': false,
+            }, 201);
+          },
+        },
+      ),
+    );
+    await bootApp(tester, api, location: '/courses/c1/roster');
+    await openTas(tester);
+    await tester.tap(find.byKey(const ValueKey('invite-ta')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('教師').last);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('ta-name')), findsNothing);
+    await tester.enterText(find.byKey(const ValueKey('ta-email')), 'x@example.edu');
+    await tester.tap(find.byKey(const ValueKey('ta-save')));
+    await tester.pumpAndSettle();
+    expect(sent, {'email': 'x@example.edu'});
+    expect(find.text('已加入教師'), findsOneWidget);
+  });
+
+  testWidgets('a co-teacher can leave but not remove another teacher, and cannot delete the course', (tester) async {
+    final api = await signedInApi({
+      ...tasRoutes([
+        {...ta('u1', '我'), 'level': 'teacher'},
+        {...ta('t2', '李老師'), 'level': 'teacher'},
+      ]),
+      'GET /courses/c1': (o) async => json({...courseDetail(), 'is_primary': false}),
+    }, me: meJson(id: 'u1'));
+    await bootApp(tester, api, location: '/courses/c1/roster');
+    await openTas(tester);
+    expect(find.byKey(const ValueKey('remove-ta-t2')), findsNothing);
+    expect(find.byKey(const ValueKey('remove-ta-u1')), findsOneWidget);
   });
 }

@@ -40,3 +40,10 @@ export type RpcResult<T> = { ok: true; value: T } | { ok: false; code: string; e
 export const ok = <T>(value: T): RpcResult<T> => ({ ok: true, value });
 export const fail = <T = never>(code: string, extra?: Record<string, unknown>): RpcResult<T> =>
   extra ? { ok: false, code, extra } : { ok: false, code };
+
+/**
+ * JSON for an internal header: non-ASCII (a display name such as 王老師) as \uXXXX escapes, so the header stays
+ * ASCII as the Fetch spec requires; JSON.parse on the other side restores it unchanged.
+ */
+export const headerJson = (v: unknown): string =>
+  JSON.stringify(v).replace(/[\u007f-\uffff]/g, (ch) => `\\u${ch.charCodeAt(0).toString(16).padStart(4, '0')}`);

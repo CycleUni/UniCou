@@ -14,12 +14,19 @@ const short = [
 Future<void> pickTime(WidgetTester tester, Key button, String hour, String minute) async {
   await tester.tap(find.byKey(button));
   await tester.pumpAndSettle();
-  await tester.tap(find.byIcon(Icons.keyboard_outlined));
+  await tester.tap(find.byKey(const ValueKey('time-hour')));
   await tester.pumpAndSettle();
-  final fields = find.descendant(of: find.byType(Dialog), matching: find.byType(TextField));
-  await tester.enterText(fields.at(0), hour);
-  await tester.enterText(fields.at(1), minute);
-  await tester.tap(find.text('確定'));
+  await tester.ensureVisible(find.text(hour).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(hour).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('time-minute')));
+  await tester.pumpAndSettle();
+  await tester.ensureVisible(find.text(minute).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.text(minute).last);
+  await tester.pumpAndSettle();
+  await tester.tap(find.byKey(const ValueKey('time-ok')));
   await tester.pumpAndSettle();
 }
 
@@ -56,7 +63,13 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('period-add')));
     await tester.pumpAndSettle();
     // The next letter, starting 10 minutes after the last period, as long as it.
-    expect(tester.widget<TextField>(find.byKey(const ValueKey('period-label-2'))).controller!.text, 'C');
+    expect(
+      tester
+          .widget<TextField>(find.descendant(of: find.byKey(const ValueKey('period-label-2')), matching: find.byType(TextField)))
+          .controller!
+          .text,
+      'C',
+    );
     expect(find.descendant(of: find.byKey(const ValueKey('period-start-2')), matching: find.text('11:20')), findsOneWidget);
     expect(find.descendant(of: find.byKey(const ValueKey('period-end-2')), matching: find.text('12:50')), findsOneWidget);
     await tester.enterText(find.byKey(const ValueKey('period-label-2')), '午休');

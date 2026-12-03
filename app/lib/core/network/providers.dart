@@ -1,6 +1,7 @@
 import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../features/auth/reauth_dialog.dart';
 import '../analytics/analytics.dart';
 import '../config/env.dart';
 import 'api_base.dart';
@@ -38,6 +39,7 @@ final apiClientProvider = Provider<ApiClient>((ref) {
     baseUrl: apiBaseUrl(Env.apiBase, Uri.base),
     store: ref.watch(tokenStoreProvider),
     onSessionEnded: () => ref.read(sessionEndedProvider.notifier).signal(),
+    onReauthRequired: () => ref.read(reauthPromptProvider)(),
   );
   // Sign-in / sign-up / join / check-in / answer events for web analytics (a no-op without GA or Clarity).
   client.dio.interceptors.add(AnalyticsInterceptor(ref.read(analyticsProvider)));

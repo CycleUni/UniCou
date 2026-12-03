@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/roster/csv_picker.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -31,14 +32,14 @@ void main() {
         sent = bodyOf(o);
         return json(groupedPreview(), 201);
       },
-      'POST /roster-imports/imp2/commit': (o) async => json({'created_accounts': 3, 'added': 3, 'activation_emails': 3, 'grouped': 2}),
+      'POST /roster-imports/imp2/commit': (o) async => json({'created_accounts': 3, 'added': 3, 'pending_invitations': 3, 'grouped': 2}),
     });
     await bootApp(tester, api, location: '/courses/c1/roster/import', size: const Size(1280, 900));
     await tester.tap(find.text('貼上名單'));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pick-csv')), findsNothing);
-    final preview = find.descendant(of: find.byKey(const ValueKey('preview-paste')), matching: find.byType(FilledButton));
-    expect(tester.widget<FilledButton>(preview).onPressed, isNull);
+    final preview = find.descendant(of: find.byKey(const ValueKey('preview-paste')), matching: find.byType(UButton));
+    expect(tester.widget<UButton>(preview).onPressed, isNull);
 
     await tester.enterText(find.byKey(const ValueKey('email-domain')), 'school.edu.tw');
     await tester.enterText(find.byKey(const ValueKey('paste-roster')), pasted);
@@ -75,7 +76,9 @@ void main() {
     await tester.pump();
     await tester.tap(find.byKey(const ValueKey('preview-paste')));
     await tester.pumpAndSettle();
-    final field = tester.widget<TextField>(find.byKey(const ValueKey('email-domain')));
+    final field = tester.widget<TextField>(
+      find.descendant(of: find.byKey(const ValueKey('email-domain')), matching: find.byType(TextField)),
+    );
     expect(field.decoration!.errorText, isNotNull);
     expect(find.byKey(const ValueKey('paste-roster')), findsOneWidget);
   });

@@ -87,7 +87,6 @@ describe('indexes from SDD §8.3 exist', () => {
       ['ix_cm_course_seat', false, false],
       ['ux_cm_course_seat', true, true],
       ['ux_cm_course_student_no', true, true],
-      ['ux_cm_owner', true, true],
     ],
     folders: [
       ['ix_folders_course', false, false],
@@ -134,7 +133,7 @@ describe('constraints', () => {
     await course('c7', 'owner1', 'ABC234');
   });
 
-  it('exactly one owner per course; seats and student numbers unique among active members', async () => {
+  it('several teachers per course (SDD §22.14); seats and student numbers unique among active members', async () => {
     await user('o');
     await user('o2');
     await user('s1');
@@ -142,7 +141,7 @@ describe('constraints', () => {
     await user('s3');
     await course('cm', 'o');
     await member('cm', 'o', 'owner');
-    await expect(member('cm', 'o2', 'owner')).rejects.toThrow(/UNIQUE/);
+    await member('cm', 'o2', 'owner'); // a co-teacher
     await member('cm', 's1', 'student', { seat: 1, studentNo: 'B11' });
     await expect(member('cm', 's2', 'student', { seat: 1 })).rejects.toThrow(/UNIQUE/);
     await expect(member('cm', 's2', 'student', { studentNo: 'B11' })).rejects.toThrow(/UNIQUE/);

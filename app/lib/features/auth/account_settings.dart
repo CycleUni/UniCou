@@ -1,12 +1,18 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/ui/ui.dart';
+import '../friends/friends_repository.dart';
+import '../friends/site_base.dart';
 
 /// S-AUTH-02: display name and (students) the default student number, saved with `PATCH /me`.
 class ProfileSettings extends ConsumerStatefulWidget {
@@ -42,7 +48,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
     final nameChanged = name != me.displayName;
     final noChanged = _showStudentNo && no != (me.defaultStudentNo ?? '');
     if (!nameChanged && !noChanged) {
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).profileSaved)));
+      showToast(context, AppLocalizations.of(context).profileSaved);
       return;
     }
     setState(() {
@@ -56,7 +62,7 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
       } else {
         await session.updateMe(displayName: name);
       }
-      if (mounted) ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(AppLocalizations.of(context).profileSaved)));
+      if (mounted) showToast(context, AppLocalizations.of(context).profileSaved);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -73,27 +79,23 @@ class _ProfileSettingsState extends ConsumerState<ProfileSettings> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (widget.showTitle) ...[Text(l10n.profileTitle, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
-          TextField(
+          UTextField(
             key: const ValueKey('profile-name'),
             controller: _name,
             enabled: !_busy,
             autofillHints: const [AutofillHints.name],
-            decoration: InputDecoration(
-              labelText: l10n.fieldDisplayName,
-              errorText: ErrorCodeMapper.fieldError(l10n, _error, 'display_name'),
-            ),
+            label: l10n.fieldDisplayName,
+            error: ErrorCodeMapper.fieldError(l10n, _error, 'display_name'),
           ),
           if (_showStudentNo) ...[
             const SizedBox(height: 8),
-            TextField(
+            UTextField(
               key: const ValueKey('profile-student-no'),
               controller: _studentNo,
               enabled: !_busy,
-              decoration: InputDecoration(
-                labelText: l10n.fieldDefaultStudentNo,
-                helperText: l10n.defaultStudentNoHint,
-                errorText: ErrorCodeMapper.fieldError(l10n, _error, 'default_student_no'),
-              ),
+              label: l10n.fieldDefaultStudentNo,
+              helper: l10n.defaultStudentNoHint,
+              error: ErrorCodeMapper.fieldError(l10n, _error, 'default_student_no'),
             ),
           ],
           const SizedBox(height: 8),
@@ -134,7 +136,7 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
     } on Object catch (e) {
       if (!mounted) return;
       setState(() => _pending = null);
-      ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(ErrorCodeMapper.describe(context, e))));
+      showToast(context, ErrorCodeMapper.describe(context, e));
     }
   }
 
@@ -155,12 +157,220 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
             child: Text(l10n.notifyTitle, style: Theme.of(context).textTheme.titleMedium),
           ),
         for (final key in NotifyPrefs.keys)
-          SwitchListTile(
+          USwitchRow(
             key: ValueKey('notify-$key'),
             title: Text(label(key)),
             value: prefs[key],
             onChanged: _pending == null ? (v) => _toggle(key, v) : null,
           ),
+      ],
+    );
+  }
+}
+
+/// `@username` (SDD §22.13): the name in the share link `<site>/@username`. Checked here with the server's rules;
+/// taken and reserved names come back from `PATCH /me`. Empty clears it.
+class UsernameSettings extends ConsumerStatefulWidget {
+  const UsernameSettings({super.key, required this.me, this.showTitle = true});
+  final SignedIn me;
+  final bool showTitle;
+
+  @override
+  ConsumerState<UsernameSettings> createState() => _UsernameSettingsState();
+}
+
+class _UsernameSettingsState extends ConsumerState<UsernameSettings> {
+  late final _name = TextEditingController(text: widget.me.username ?? '');
+  bool _busy = false;
+  Object? _error;
+  bool _checked = false;
+
+  @override
+  void dispose() {
+    _name.dispose();
+    super.dispose();
+  }
+
+  String get _value => normaliseUsername(_name.text);
+
+  Future<void> _save() async {
+    final l10n = AppLocalizations.of(context);
+    final value = _value;
+    setState(() => _checked = true);
+    if (value.isNotEmpty && !isValidUsername(value)) return;
+    if (value == (widget.me.username ?? '')) {
+      showToast(context, l10n.usernameSaved);
+      return;
+    }
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      await ref.read(sessionProvider).updateMe(username: value.isEmpty ? null : value);
+      _name.text = value;
+      if (mounted) showToast(context, l10n.usernameSaved);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String? _fieldError(AppLocalizations l10n) {
+    final e = _error;
+    if (e is AppError && (e.code == 'users.errUsernameTaken' || e.code == 'users.errUsernameReserved')) {
+      return ErrorCodeMapper.message(l10n, e.code);
+    }
+    final server = ErrorCodeMapper.fieldError(l10n, e, 'username');
+    if (server != null) return server;
+    final v = _value;
+    return _checked && v.isNotEmpty && !isValidUsername(v) ? ErrorCodeMapper.field(l10n, 'users.validation.usernameFormat') : null;
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final current = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.username : null));
+    final fieldError = _fieldError(l10n);
+    final link = current == null ? null : profileLink(ref.watch(siteBaseProvider), current).toString();
+    return Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showTitle) ...[Text(l10n.usernameTitle, style: Theme.of(context).textTheme.titleMedium), const SizedBox(height: 8)],
+          UTextField(
+            key: const ValueKey('username-field'),
+            controller: _name,
+            enabled: !_busy,
+            autocorrect: false,
+            enableSuggestions: false,
+            maxLength: usernameMax + 1,
+            showCounter: false,
+            prefixText: '@',
+            label: l10n.usernameTitle,
+            helper: l10n.usernameHelper,
+            error: fieldError,
+            onChanged: (_) => setState(() {
+              _error = null;
+            }),
+            onSubmitted: (_) => _save(),
+          ),
+          if (fieldError == null) ErrorBanner(error: _error),
+          if (link != null)
+            URow(
+              key: const ValueKey('username-link'),
+              padding: EdgeInsets.zero,
+              leading: const Icon(AppIcons.link),
+              title: Text(l10n.usernameLink),
+              subtitle: Text(link),
+              trailing: UIconButton(
+                tooltip: l10n.friendsCopyLink,
+                icon: AppIcons.copy,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: link));
+                  showToast(context, l10n.copied);
+                },
+              ),
+            ),
+          const SizedBox(height: 8),
+          Align(
+            alignment: Alignment.centerRight,
+            child: SubmitButton(key: const ValueKey('username-save'), label: l10n.save, busy: _busy, onPressed: _save),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// 隱私 (SDD §22.13): who sees my week, and whether my link takes friend requests. Saved at once, undone on failure.
+class PrivacySettings extends ConsumerStatefulWidget {
+  const PrivacySettings({super.key, required this.me, this.showTitle = true});
+  final SignedIn me;
+  final bool showTitle;
+
+  @override
+  ConsumerState<PrivacySettings> createState() => _PrivacySettingsState();
+}
+
+class _PrivacySettingsState extends ConsumerState<PrivacySettings> {
+  TimetableVisibility? _visibility;
+  bool? _open;
+
+  Future<void> _save({TimetableVisibility? visibility, bool? open}) async {
+    setState(() {
+      _visibility = visibility ?? _visibility;
+      _open = open ?? _open;
+    });
+    try {
+      await ref.read(sessionProvider).updateMe(timetableVisibility: visibility, friendRequestsOpen: open);
+    } on Object catch (e) {
+      if (mounted) showToast(context, ErrorCodeMapper.describe(context, e));
+    } finally {
+      if (mounted) {
+        setState(() {
+          _visibility = null;
+          _open = null;
+        });
+      }
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    final visibility = _visibility ?? widget.me.timetableVisibility;
+    final open = _open ?? widget.me.friendRequestsOpen;
+    final saving = _visibility != null || _open != null;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (widget.showTitle)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
+            child: Text(l10n.privacyTitle, style: theme.textTheme.titleMedium),
+          ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
+          child: Text(l10n.privacyTimetable, style: theme.textTheme.titleSmall),
+        ),
+        Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16),
+          child: USegmented<TimetableVisibility>(
+            key: const ValueKey('privacy-visibility'),
+            expand: true,
+            segments: [
+              USegment(key: const ValueKey('privacy-private'), value: TimetableVisibility.private, label: l10n.visibilityPrivate),
+              USegment(key: const ValueKey('privacy-friends'), value: TimetableVisibility.friends, label: l10n.visibilityFriends),
+              USegment(key: const ValueKey('privacy-public'), value: TimetableVisibility.public, label: l10n.visibilityPublic),
+            ],
+            selected: visibility,
+            onChanged: saving ? null : (v) => v == visibility ? null : _save(visibility: v),
+          ),
+        ),
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 6, 16, 8),
+          child: Text(
+            switch (visibility) {
+              TimetableVisibility.private => l10n.visibilityHelpPrivate,
+              TimetableVisibility.friends => l10n.visibilityHelpFriends,
+              TimetableVisibility.public => l10n.visibilityHelpPublic,
+            },
+            key: const ValueKey('privacy-visibility-help'),
+            style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+          ),
+        ),
+        USwitchRow(
+          key: const ValueKey('privacy-requests-open'),
+          title: Text(l10n.privacyRequestsOpen),
+          subtitle: Text(open ? l10n.privacyRequestsOpenOn : l10n.privacyRequestsOpenOff),
+          value: open,
+          onChanged: saving ? null : (v) => _save(open: v),
+        ),
       ],
     );
   }

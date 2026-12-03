@@ -65,6 +65,7 @@ class HomeToday {
     this.fromLabel = '',
     this.toLabel = '',
     this.location,
+    this.personal = false,
   });
 
   factory HomeToday.fromJson(Map<String, dynamic> j) => HomeToday(
@@ -78,11 +79,15 @@ class HomeToday {
     fromLabel: j['from_label'] as String? ?? '',
     toLabel: j['to_label'] as String? ?? '',
     location: j['location'] as String?,
+    personal: j['kind'] == 'personal',
   );
 
   final String courseId;
   final String courseTitle;
   final String meetingId;
+
+  /// A class the user added to their own timetable (no course to open; [courseTitle] is its name).
+  final bool personal;
 
   /// The course's own times (Asia/Taipei `HH:MM`).
   final String startTime;

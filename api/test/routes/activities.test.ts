@@ -93,10 +93,14 @@ describe('visibility (S-LIVE-01, T-CRS-08)', () => {
     ).json<{ items: { options: Record<string, unknown>[] }[] }>();
     expect(view.items[0]?.options.every((o) => !('is_correct' in o))).toBe(true);
     await call('PATCH', `/activities/${played.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders });
-    const after = await (
-      await call('GET', `/activities/${played.id}`, { headers: sh })
-    ).json<{ items: { options: { is_correct?: boolean }[] }[] }>();
-    expect(after.items[0]?.options.some((o) => o.is_correct === true)).toBe(true);
+    // Revealed while open: still hidden from a student who has not answered.
+    const read = async () =>
+      (await (await call('GET', `/activities/${played.id}`, { headers: sh })).json<{ items: { options: { is_correct?: boolean }[] }[] }>())
+        .items[0]?.options ?? [];
+    expect((await read()).every((o) => !('is_correct' in o))).toBe(true);
+    expect((await call('GET', `/activities/${played.id}/stats`, { headers: sh })).status).toBe(403);
+    await call('POST', `/activities/${played.id}/close`, { headers: lc.staffHeaders });
+    expect((await read()).some((o) => o.is_correct === true)).toBe(true);
   });
 
   it('closed activities are hidden from students when history is off', async () => {

@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/l10n/locale.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 
 String languageLabel(AppLocalizations l10n, LanguagePref p) => switch (p) {
   LanguagePref.system => l10n.languageSystem,
@@ -18,15 +20,14 @@ class LanguageMenuButton extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final current = ref.watch(languageProvider);
-    return PopupMenuButton<LanguagePref>(
+    return UMenuButton<LanguagePref>(
       key: const ValueKey('language-menu'),
       tooltip: l10n.languageTitle,
-      icon: const Icon(Icons.language),
-      initialValue: current,
+      icon: AppIcons.globe,
       onSelected: (p) => ref.read(languageProvider.notifier).set(p),
-      itemBuilder: (_) => [
+      items: [
         for (final p in LanguagePref.values)
-          CheckedPopupMenuItem(key: ValueKey('language-${p.name}'), value: p, checked: p == current, child: Text(languageLabel(l10n, p))),
+          UMenuItem(key: ValueKey('language-${p.name}'), value: p, selected: p == current, label: languageLabel(l10n, p)),
       ],
     );
   }

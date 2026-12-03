@@ -3,10 +3,13 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/duration_field.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
+import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../courses/courses_repository.dart';
 import '../exam/exam_editor_fields.dart';
@@ -215,21 +218,21 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   /// Someone else saved first (rev moved): reload theirs, or put mine on top of the new rev.
   Future<void> _resolveConflict(ActivityDraft draft) async {
     final l10n = AppLocalizations.of(context);
-    final choice = await showDialog<String>(
+    final choice = await showUDialog<String>(
       context: context,
-      builder: (context) => AlertDialog(
+      builder: (context) => UDialog(
         title: Text(l10n.actConflictTitle),
         content: Text(l10n.actConflictMessage),
         actions: [
-          TextButton(
+          UButton.quiet(
             key: const ValueKey('conflict-reload'),
             onPressed: () => Navigator.of(context).pop('reload'),
-            child: Text(l10n.reload),
+            label: Text(l10n.reload),
           ),
-          FilledButton(
+          UButton(
             key: const ValueKey('conflict-overwrite'),
             onPressed: () => Navigator.of(context).pop('overwrite'),
-            child: Text(l10n.actConflictOverwrite),
+            label: Text(l10n.actConflictOverwrite),
           ),
         ],
       ),
@@ -286,25 +289,23 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
       key: item.key,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        SegmentedButton<String>(
+        USegmented<String>(
           key: ValueKey(_k(index, 'act-type')),
-          showSelectedIcon: false,
-          segments: [for (final t in _itemTypes) ButtonSegment(value: t, icon: Icon(actTypeIcon(t)), label: Text(actTypeLabel(l10n, t)))],
-          selected: {item.type},
-          onSelectionChanged: editable ? (s) => _setType(item, s.first) : null,
+          expand: true,
+          segments: [for (final t in _itemTypes) USegment(value: t, icon: actTypeIcon(t), label: actTypeLabel(l10n, t))],
+          selected: item.type,
+          onChanged: editable ? (t) => _setType(item, t) : null,
         ),
         const SizedBox(height: 16),
-        TextField(
+        UTextField(
           key: ValueKey(_k(index, 'act-prompt')),
           controller: item.prompt,
           enabled: editable,
           minLines: 2,
           maxLines: 8,
-          decoration: InputDecoration(
-            labelText: l10n.actPrompt,
-            border: const OutlineInputBorder(),
-            errorText: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.prompt'),
-          ),
+          boxed: true,
+          label: l10n.actPrompt,
+          error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.prompt'),
         ),
         const SizedBox(height: 8),
         ImageUploadField(
@@ -320,9 +321,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
         if (ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.media_file_id') case final e?)
           Text(e, style: TextStyle(color: theme.colorScheme.error)),
         if (item.type == 'text')
-          SwitchListTile(
+          USwitchRow(
             key: ValueKey(_k(index, 'act-require-image')),
-            contentPadding: EdgeInsets.zero,
+            padding: EdgeInsets.zero,
             title: Text(l10n.actRequireImage),
             subtitle: Text(l10n.actRequireImageHint),
             value: item.requireImage,
@@ -342,23 +343,22 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(
                 children: [
-                  IconButton(
+                  UIconButton(
                     key: ValueKey(_k(index, 'opt-correct-$i')),
                     tooltip: l10n.actMarkCorrect,
-                    isSelected: item.options[i].correct,
+                    selected: item.options[i].correct,
                     onPressed: editable ? () => _toggleCorrect(item, i) : null,
-                    icon: Icon(item.type == 'single' ? Icons.radio_button_unchecked : Icons.check_box_outline_blank),
-                    selectedIcon: Icon(
-                      item.type == 'single' ? Icons.radio_button_checked : Icons.check_box,
-                      color: theme.colorScheme.primary,
-                    ),
+                    icon: item.options[i].correct
+                        ? (item.type == 'single' ? AppIcons.circleDot : AppIcons.squareCheck)
+                        : (item.type == 'single' ? AppIcons.circle : AppIcons.square),
                   ),
                   Expanded(
-                    child: TextField(
+                    child: UTextField(
                       key: ValueKey(_k(index, 'opt-$i')),
                       controller: item.options[i].text,
                       enabled: editable,
-                      decoration: InputDecoration(labelText: l10n.actOption(optionLetter(i)), isDense: true),
+                      label: l10n.actOption(optionLetter(i)),
+                      dense: true,
                     ),
                   ),
                   ImageUploadField(
@@ -372,11 +372,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     label: l10n.actOptionImage,
                     onChanged: (id) => setState(() => item.options[i].mediaFileId = id),
                   ),
-                  IconButton(
+                  UIconButton(
                     key: ValueKey(_k(index, 'opt-del-$i')),
                     tooltip: l10n.delete,
                     onPressed: editable && item.options.length > 2 ? () => setState(() => item.options.removeAt(i).text.dispose()) : null,
-                    icon: const Icon(Icons.close),
+                    icon: AppIcons.x,
                   ),
                 ],
               ),
@@ -389,10 +389,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
             ),
           Align(
             alignment: AlignmentDirectional.centerStart,
-            child: TextButton.icon(
+            child: UButton.quiet(
               key: ValueKey(_k(index, 'opt-add')),
               onPressed: editable ? () => setState(() => item.options.add(_OptionEdit('', false))) : null,
-              icon: const Icon(Icons.add),
+              icon: AppIcons.plus,
               label: Text(l10n.actAddOption),
             ),
           ),
@@ -414,16 +414,17 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   }
 
   /// Kind of a new activity: question / set / peer review (M5-F05).
-  Widget _kindPicker(AppLocalizations l10n, bool editable) => SegmentedButton<String>(
+  Widget _kindPicker(AppLocalizations l10n, bool editable) => USegmented<String>(
     key: const ValueKey('act-kind'),
+    expand: true,
     segments: [
-      ButtonSegment(value: 'question', icon: const Icon(Icons.quiz_outlined), label: Text(l10n.actKindQuestion)),
-      ButtonSegment(value: 'set', icon: const Icon(Icons.library_books_outlined), label: Text(l10n.actKindSet)),
-      ButtonSegment(value: 'exam', icon: const Icon(Icons.assignment_outlined), label: Text(l10n.examKind)),
-      ButtonSegment(value: 'peer', icon: Icon(actTypeIcon('peer')), label: Text(l10n.actKindPeer)),
+      USegment(value: 'question', icon: AppIcons.fileQuestionMark, label: l10n.actKindQuestion),
+      USegment(value: 'set', icon: AppIcons.library, label: l10n.actKindSet),
+      USegment(value: 'exam', icon: AppIcons.clipboardList, label: l10n.examKind),
+      USegment(value: 'peer', icon: actTypeIcon('peer'), label: l10n.actKindPeer),
     ],
-    selected: {_kind},
-    onSelectionChanged: editable ? (s) => setState(() => _kind = s.first) : null,
+    selected: _kind,
+    onChanged: editable ? (k) => setState(() => _kind = k) : null,
   );
 
   @override
@@ -468,7 +469,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                     style: TextStyle(color: theme.colorScheme.error),
                   ),
                 for (var i = 0; i < _items.length; i++)
-                  Card(
+                  UCard(
                     key: ValueKey('set-item-$i'),
                     margin: const EdgeInsets.only(bottom: 12),
                     child: Padding(
@@ -479,11 +480,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                           Row(
                             children: [
                               Expanded(child: Text(l10n.actItemNo(i + 1), style: theme.textTheme.titleSmall)),
-                              IconButton(
+                              UIconButton(
                                 key: ValueKey('item-del-$i'),
                                 tooltip: l10n.actRemoveItem,
                                 onPressed: editable && _items.length > 1 ? () => setState(() => _items.removeAt(i).dispose()) : null,
-                                icon: const Icon(Icons.delete_outline),
+                                icon: AppIcons.trash2,
                               ),
                             ],
                           ),
@@ -494,15 +495,15 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   ),
                 Align(
                   alignment: AlignmentDirectional.centerStart,
-                  child: OutlinedButton.icon(
+                  child: UButton.secondary(
                     key: const ValueKey('item-add'),
                     onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
-                    icon: const Icon(Icons.add),
+                    icon: AppIcons.plus,
                     label: Text(l10n.actAddItem),
                   ),
                 ),
               ],
-              const Divider(height: 32),
+              const RuleDivider(height: 32),
               if (_isExam) ...[
                 ExamSettingsFields(
                   settings: _exam,
@@ -510,29 +511,29 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   total: _items.fold(0, (s, i) => s + (parseScore(i.points.text).value ?? 0)),
                   onChanged: (v) => setState(() => _exam = v),
                 ),
-                const Divider(height: 32),
+                const RuleDivider(height: 32),
               ],
               if (!_isExam) ...[
-                SwitchListTile(
+                USwitchRow(
                   key: const ValueKey('act-group'),
-                  contentPadding: EdgeInsets.zero,
+                  padding: EdgeInsets.zero,
                   title: Text(l10n.actGroupMode),
                   subtitle: Text(ErrorCodeMapper.fieldError(l10n, _error, 'answer_mode') ?? l10n.actGroupModeHint),
                   value: _answerMode == 'group',
                   onChanged: editable ? (v) => setState(() => _answerMode = v ? 'group' : 'individual') : null,
                 ),
-                SwitchListTile(
+                USwitchRow(
                   key: const ValueKey('act-anonymous'),
-                  contentPadding: EdgeInsets.zero,
+                  padding: EdgeInsets.zero,
                   title: Text(l10n.actAnonymous),
                   subtitle: Text(l10n.actAnonymousHint),
                   value: _anonymous,
                   onChanged: editable ? (v) => setState(() => _anonymous = v) : null,
                 ),
               ],
-              SwitchListTile(
+              USwitchRow(
                 key: const ValueKey('act-allow-revise'),
-                contentPadding: EdgeInsets.zero,
+                padding: EdgeInsets.zero,
                 title: Text(l10n.actAllowRevise),
                 value: _allowRevise,
                 onChanged: editable ? (v) => setState(() => _allowRevise = v) : null,
@@ -546,21 +547,20 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 onChanged: editable ? (v) => setState(() => _durationSec = v) : null,
               ),
               const SizedBox(height: 16),
-              TextField(
+              UTextField(
                 key: const ValueKey('act-title'),
                 controller: _title,
                 enabled: !_busy,
                 maxLength: 200,
-                decoration: InputDecoration(labelText: l10n.actTitle, helperText: l10n.actTitleHint),
+                label: l10n.actTitle,
+                helper: l10n.actTitleHint,
               ),
-              DropdownButtonFormField<String?>(
+              USelect<String?>(
                 key: const ValueKey('act-folder'),
-                initialValue: folders.any((f) => f.id == _folderId) ? _folderId : null,
-                decoration: InputDecoration(labelText: l10n.actFolder, errorText: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id')),
-                items: [
-                  DropdownMenuItem(value: null, child: Text(l10n.actFolderAuto)),
-                  for (final f in folders) DropdownMenuItem(value: f.id, child: Text(f.name)),
-                ],
+                value: folders.any((f) => f.id == _folderId) ? _folderId : null,
+                label: l10n.actFolder,
+                error: ErrorCodeMapper.fieldError(l10n, _error, 'folder_id'),
+                options: [USelectOption(null, l10n.actFolderAuto), for (final f in folders) USelectOption(f.id, f.name)],
                 onChanged: _busy ? null : (v) => setState(() => _folderId = v),
               ),
               const SizedBox(height: 8),
@@ -572,10 +572,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 runSpacing: 8,
                 children: [
                   if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
-                    OutlinedButton(
+                    UButton.secondary(
                       key: const ValueKey('act-save-draft'),
                       onPressed: _busy ? null : () => _save('draft'),
-                      child: Text(l10n.actSaveDraft),
+                      label: Text(l10n.actSaveDraft),
                     ),
                   SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
                 ],

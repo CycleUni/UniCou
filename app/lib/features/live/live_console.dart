@@ -9,11 +9,12 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -73,10 +74,11 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
                 for (final a in playing)
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
-                    child: ChoiceChip(
+                    child: UChip(
                       key: ValueKey('pick-${a.id}'),
-                      label: Text(a.title),
+                      label: a.title,
                       selected: a.id == id,
+                      showCheck: false,
                       onSelected: (_) => context.go('/courses/$courseId/live/${a.id}'),
                     ),
                   ),
@@ -85,7 +87,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
           ),
         Expanded(
           child: id == null
-              ? (live.synced ? _IdlePanel(courseId: courseId) : const Center(child: CircularProgressIndicator()))
+              ? (live.synced ? _IdlePanel(courseId: courseId) : const ULoading())
               : ActivityConsole(key: ValueKey('console-$id'), courseId: courseId, activityId: id, onDone: _done),
         ),
       ],
@@ -140,23 +142,20 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
   /// T-QST-07: pick the kind, one tap creates and opens it (fixed A–D options or a text answer).
   Future<void> _quick() async {
     final l10n = AppLocalizations.of(context);
-    final type = await showModalBottomSheet<String>(
+    final type = await showUSheet<String>(
       context: context,
-      showDragHandle: true,
-      builder: (context) => SafeArea(
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            ListTile(title: Text(l10n.liveQuickTitle), subtitle: Text(l10n.liveQuickHint)),
-            for (final t in const ['single', 'multi', 'text'])
-              ListTile(
-                key: ValueKey('quick-$t'),
-                leading: Icon(actTypeIcon(t)),
-                title: Text(t == 'text' ? actTypeLabel(l10n, t) : l10n.liveQuickChoice(actTypeLabel(l10n, t))),
-                onTap: () => Navigator.of(context).pop(t),
-              ),
-          ],
-        ),
+      builder: (context) => Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          URow(title: Text(l10n.liveQuickTitle), subtitle: Text(l10n.liveQuickHint)),
+          for (final t in const ['single', 'multi', 'text'])
+            URow(
+              key: ValueKey('quick-$t'),
+              leading: Icon(actTypeIcon(t)),
+              title: Text(t == 'text' ? actTypeLabel(l10n, t) : l10n.liveQuickChoice(actTypeLabel(l10n, t))),
+              onTap: () => Navigator.of(context).pop(t),
+            ),
+        ],
       ),
     );
     if (type == null || !mounted) return;
@@ -203,11 +202,11 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
                 ),
               ),
               if (!archived)
-                IconButton(
+                UIconButton(
                   key: const ValueKey('draw-open'),
                   tooltip: l10n.drawTitle,
                   onPressed: () => showDrawDialog(context, ref, widget.courseId),
-                  icon: const Icon(Icons.casino_outlined),
+                  icon: AppIcons.dices,
                 ),
             ],
           ),
@@ -215,10 +214,10 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
         if (!archived)
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-            child: FilledButton.tonalIcon(
+            child: UButton.secondary(
               key: const ValueKey('quick-question'),
               onPressed: _busy == null ? _quick : null,
-              icon: const Icon(Icons.flash_on),
+              icon: AppIcons.zap,
               label: Text(l10n.liveQuickTitle),
             ),
           ),
@@ -245,17 +244,18 @@ class _IdlePanelState extends ConsumerState<_IdlePanel> {
           child: PagedListView<Activity>(
             controller: _ready,
             padding: EdgeInsets.zero,
-            empty: EmptyView(key: const ValueKey('no-ready'), icon: Icons.quiz_outlined, message: l10n.liveNoReady),
-            itemBuilder: (context, a) => ListTile(
+            empty: EmptyView(key: const ValueKey('no-ready'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoReady),
+            itemBuilder: (context, a) => URow(
               key: ValueKey('ready-${a.id}'),
               leading: Icon(actIcon(a)),
               title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
               subtitle: Text(actKindLabel(l10n, a)),
-              trailing: IconButton.filled(
+              trailing: UIconButton(
                 key: ValueKey('play-${a.id}'),
+                filled: true,
                 tooltip: l10n.actPlay,
                 onPressed: _busy == null ? () => _play(a) : null,
-                icon: const Icon(Icons.play_arrow),
+                icon: AppIcons.play,
               ),
             ),
           ),
@@ -432,7 +432,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final a = _activity;
     if (a == null) {
       return _loadError == null
-          ? const Center(child: CircularProgressIndicator())
+          ? const ULoading()
           : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
     }
     // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
@@ -461,29 +461,28 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       crossAxisAlignment: WrapCrossAlignment.center,
       children: [
         if (open) ...[
-          FilledButton.icon(
+          UButton.danger(
             key: const ValueKey('live-stop'),
-            style: FilledButton.styleFrom(backgroundColor: Theme.of(context).colorScheme.error),
             onPressed: _busy ? null : () => _act(() => _repo.close(_aid)),
-            icon: const Icon(Icons.stop),
+            icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
           // Extending only makes sense with a countdown: on an untimed question it would start one instead.
           if (timed) ...[
-            OutlinedButton(
+            UButton.secondary(
               key: const ValueKey('live-extend-30'),
               onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 30)),
-              child: Text(l10n.liveExtend(30)),
+              label: Text(l10n.liveExtend(30)),
             ),
-            OutlinedButton(
+            UButton.secondary(
               key: const ValueKey('live-extend-60'),
               onPressed: _busy ? null : () => _act(() => _repo.patchLive(_aid, extendSec: 60)),
-              child: Text(l10n.liveExtend(60)),
+              label: Text(l10n.liveExtend(60)),
             ),
           ],
         ],
         if (phase == 'closed' || phase == 'ready')
-          FilledButton.icon(
+          UButton(
             key: const ValueKey('live-reopen'),
             onPressed: _busy
                 ? null
@@ -491,38 +490,33 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                     final r = await _repo.open(_aid);
                     return {...r, 'status': r['phase']};
                   }),
-            icon: Icon(phase == 'ready' ? Icons.play_arrow : Icons.replay),
+            icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
         if (phase == 'closed') ...[
-          OutlinedButton.icon(
+          UButton.secondary(
             key: const ValueKey('live-review'),
             onPressed: () => context.push('/courses/${widget.courseId}/activities/$_aid/review'),
-            icon: const Icon(Icons.insights_outlined),
+            icon: AppIcons.trendingUp,
             label: Text(l10n.liveReview),
           ),
-          OutlinedButton.icon(
+          UButton.secondary(
             key: const ValueKey('live-export'),
             onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: _aid),
-            icon: const Icon(Icons.file_download_outlined),
+            icon: AppIcons.download,
             label: Text(l10n.liveExport),
           ),
-          OutlinedButton.icon(
+          UButton.secondary(
             key: const ValueKey('live-reset'),
             onPressed: _busy ? null : _reset,
-            icon: const Icon(Icons.restart_alt),
+            icon: AppIcons.rotateCcw,
             label: Text(l10n.liveReset),
           ),
         ],
         if (phase == 'closed' && widget.onDone != null)
-          TextButton.icon(
-            key: const ValueKey('console-done'),
-            onPressed: widget.onDone,
-            icon: const Icon(Icons.done),
-            label: Text(l10n.liveDone),
-          ),
+          UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
-        OutlinedButton.icon(
+        UButton.secondary(
           key: const ValueKey('live-draw'),
           onPressed: () => showDrawDialog(
             context,
@@ -536,13 +530,13 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                       if (i.isChoice) ...i.options,
                   ],
           ),
-          icon: const Icon(Icons.casino_outlined),
+          icon: AppIcons.dices,
           label: Text(l10n.drawTitle),
         ),
-        OutlinedButton.icon(
+        UButton.secondary(
           key: const ValueKey('live-projector'),
           onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/projector'),
-          icon: const Icon(Icons.present_to_all),
+          icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
       ],
@@ -551,9 +545,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     final toggles = <Widget>[
       // Exams: revealing also publishes scores and explanations (S-EXAM-02).
       if (anyChoice || a.isExam)
-        FilterChip(
+        UChip(
           key: const ValueKey('live-reveal'),
-          label: Text(l10n.liveReveal),
+          label: l10n.liveReveal,
           selected: a.revealed,
           onSelected: _busy || settling
               ? null
@@ -564,23 +558,23 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       // A quick question's key can be set or changed at any time (the answers are re-marked).
       if (quickChoice && a.revealed)
-        TextButton.icon(
+        UButton.quiet(
           key: const ValueKey('live-change-key'),
           onPressed: _busy || settling ? null : () => _setKey(reveal: false),
-          icon: const Icon(Icons.edit_outlined),
+          icon: AppIcons.pencil,
           label: Text(l10n.liveChangeKey),
         ),
       if (open)
-        FilterChip(
+        UChip(
           key: const ValueKey('live-allow-revise'),
-          label: Text(l10n.actAllowRevise),
+          label: l10n.actAllowRevise,
           selected: a.allowRevise,
           onSelected: _busy ? null : (v) => _act(() => _repo.patchLive(_aid, allowRevise: v)),
         ),
       if (!a.anonymous)
-        FilterChip(
+        UChip(
           key: const ValueKey('live-show-names'),
-          label: Text(l10n.liveShowNames),
+          label: l10n.liveShowNames,
           selected: a.showNames,
           onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, showNames: v)),
         ),
@@ -655,7 +649,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           top,
-          const Divider(height: 1),
+          const RuleDivider(height: 1),
           Expanded(
             child: Row(
               key: const ValueKey('console-two-columns'),
@@ -665,7 +659,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   flex: 3,
                   child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
                 ),
-                const VerticalDivider(width: 1),
+                const RuleDivider(vertical: true),
                 Expanded(flex: 2, child: answers),
               ],
             ),
@@ -678,7 +672,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           top,
-          const Divider(height: 1),
+          const RuleDivider(height: 1),
           Expanded(
             child: Row(
               crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -686,7 +680,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 Expanded(
                   child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
                 ),
-                const VerticalDivider(width: 1),
+                const RuleDivider(vertical: true),
                 Expanded(child: answers),
               ],
             ),
@@ -699,7 +693,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       children: [
         top,
         Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
-        const Divider(height: 32),
+        const RuleDivider(height: 32),
         answersInline,
       ],
     );
@@ -798,9 +792,9 @@ class _QuestionPanel extends StatelessWidget {
         // listed here only when they carry pictures (which the chart does not show).
         if (it.options.any((o) => o.mediaFileId != null))
           for (var i = 0; i < it.options.length; i++)
-            ListTile(
+            URow(
               dense: true,
-              contentPadding: EdgeInsets.zero,
+              padding: EdgeInsets.zero,
               leading: SizedBox(width: 28, child: Text(optionLetter(i), style: Theme.of(context).textTheme.titleMedium)),
               title: it.options[i].mediaFileId == null
                   ? Text(it.options[i].label)
@@ -811,7 +805,7 @@ class _QuestionPanel extends StatelessWidget {
                         MediaImage(fileId: it.options[i].mediaFileId!, height: 40),
                       ],
                     ),
-              trailing: showKey && it.options[i].isCorrect == true ? Icon(Icons.check, color: context.appColors.success) : null,
+              trailing: showKey && it.options[i].isCorrect == true ? Icon(AppIcons.check, color: context.appColors.success) : null,
             ),
       ],
     );
@@ -880,13 +874,14 @@ class _ResponsesPanel extends StatelessWidget {
         : (r.displayName ?? '–');
     final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item);
     final prefix = items.length > 1 && index >= 0 ? '${l10n.actItemNo(index + 1)}：' : '';
-    return ListTile(
+    return URow(
       key: ValueKey('resp-${r.id}'),
       dense: true,
+      threeLine: r.answer.isImage,
       leading: switch (r.isCorrect) {
-        true => Icon(Icons.check_circle, color: context.appColors.success),
-        false => Icon(Icons.cancel, color: Theme.of(context).colorScheme.error),
-        null => Icon(r.answer.isImage ? Icons.image_outlined : Icons.chat_bubble_outline),
+        true => Icon(AppIcons.circleCheck, color: context.appColors.success),
+        false => Icon(AppIcons.circleX, color: context.appColors.danger),
+        null => Icon(r.answer.isImage ? AppIcons.image : AppIcons.messageCircle),
       },
       title: Text(who),
       subtitle: r.answer.isImage

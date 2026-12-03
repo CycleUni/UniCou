@@ -5,11 +5,11 @@ import { describe, expect, it } from 'vitest';
 import worker from '../../src/index';
 import { POLICY } from '../../src/lib/policy';
 import { contentDisposition, exportFileName } from '../../src/services/exports/exports';
-import { call, errCode, fakeEmailQueue, testEnv } from '../helpers/app';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { answer, createQuestion, drainAlarms, liveCourse, opt, playQuestion } from '../helpers/live';
 
-const quiet = () => testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue });
+const quiet = () => testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue });
 
 async function runJob(id: string) {
   const batch = createMessageBatch('unicou-export', [
@@ -80,7 +80,7 @@ describe('export routes', () => {
 
   it('is limited to EXPORT_LIMIT per hour per user', async () => {
     const lc = await liveCourse(0);
-    const e = testEnv({ UNICOU_EXPORT_QUEUE: fakeEmailQueue().queue, RATE_LIMIT_IN_TEST: '1' });
+    const e = testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue, RATE_LIMIT_IN_TEST: '1' });
     for (let i = 0; i < POLICY.EXPORT_LIMIT.limit; i++)
       expect(
         (await call('POST', `/courses/${lc.cid}/exports`, { body: { kind: 'attendance' }, headers: lc.staffHeaders, env: e })).status,

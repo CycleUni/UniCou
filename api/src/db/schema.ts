@@ -41,13 +41,31 @@ export const users = sqliteTable(
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
-    /** The linked Google account's `sub` (migration 0003, Google sign-in); NULL = not linked. */
+    /** Superseded by user_identities (migration 0008); kept only for rollback, never read or written. */
     googleId: text('google_id'),
+    /** Default of attendance "show on students' Home" (migration 0004): the teacher's last choice, in every course. */
+    attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
+    /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0010). */
+    inviteExpiresAt: integer('invite_expires_at'),
+    /** Public handle (SDD §22.13, migration 0011), stored lowercase; NULL = not chosen. Replaces the friend code. */
+    username: text('username'),
+    /** Who sees the week timetable (migration 0011). */
+    timetableVisibility: text('timetable_visibility', { enum: ['private', 'friends', 'public'] })
+      .notNull()
+      .default('friends'),
+    /** Whether requests by username are accepted (migration 0011); a friend pass works either way. */
+    friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
   },
   (t) => [
     index('ix_users_role').on(t.role, t.createdAt),
     index('ix_users_school').on(t.schoolId),
+    uniqueIndex('ux_users_username')
+      .on(t.username)
+      .where(sql`${t.username} IS NOT NULL`),
+    index('ix_users_invite_expiry')
+      .on(t.inviteExpiresAt)
+      .where(sql`${t.inviteExpiresAt} IS NOT NULL`),
     uniqueIndex('ux_users_google_id')
       .on(t.googleId)
       .where(sql`${t.googleId} IS NOT NULL`),
@@ -213,6 +231,98 @@ export const courseMeetings = sqliteTable(
   },
   (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.periodFrom)],
 );
+
+/** Personal timetable entries (migration 0005): a user's own classes, as period ranges of their effective table. */
+export const personalTimetableEntries = sqliteTable(
+  'personal_timetable_entries',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    title: text('title').notNull(),
+    weekday: integer('weekday').notNull(),
+    periodFrom: integer('period_from').notNull(),
+    periodTo: integer('period_to').notNull(),
+    location: text('location'),
+    teacher: text('teacher'),
+    sort: integer('sort').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_pte_user').on(t.userId, t.weekday, t.periodFrom)],
+);
+
+/** Friend pairs (migration 0006): one row per pair, lower user id first. */
+export const friendships = sqliteTable(
+  'friendships',
+  {
+    userLo: text('user_lo')
+      .notNull()
+      .references(() => users.id),
+    userHi: text('user_hi')
+      .notNull()
+      .references(() => users.id),
+    requestedBy: text('requested_by')
+      .notNull()
+      .references(() => users.id),
+    status: text('status', { enum: ['pending', 'accepted'] }).notNull(),
+    createdAt: integer('created_at').notNull(),
+    acceptedAt: integer('accepted_at'),
+  },
+  (t) => [primaryKey({ columns: [t.userLo, t.userHi] }), index('ix_friendships_hi').on(t.userHi)],
+);
+
+/** Sign-in methods (migration 0008): at most one identity per provider per account. */
+export const userIdentities = sqliteTable(
+  'user_identities',
+  {
+    provider: text('provider', { enum: ['google', 'apple', 'sso'] }).notNull(),
+    subject: text('subject').notNull(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    email: text('email'),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
+);
+
+/** Passkeys (migration 0009, SDD §22.16): WebAuthn credentials used as a second factor. */
+export const userPasskeys = sqliteTable(
+  'user_passkeys',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    publicKey: text('public_key').notNull(),
+    counter: integer('counter').notNull().default(0),
+    transports: text('transports'),
+    name: text('name').notNull(),
+    createdAt: integer('created_at').notNull(),
+    lastUsedAt: integer('last_used_at'),
+  },
+  (t) => [index('ix_passkeys_user').on(t.userId)],
+);
+
+export const webauthnChallenges = sqliteTable('webauthn_challenges', {
+  id: text('id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id),
+  kind: text('kind', { enum: ['register', 'verify'] }).notNull(),
+  challenge: text('challenge').notNull(),
+  expiresAt: integer('expires_at').notNull(),
+});
+
+/** Which sign-in session (refresh family) passed the passkey step, and when. */
+export const sessionSecondFactors = sqliteTable('session_second_factors', {
+  familyId: text('family_id').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id),
+  verifiedAt: integer('verified_at').notNull(),
+});
 
 /** A school (migration 0001): its own class-period table, else the platform default (platform_settings) → built-in. */
 export const schools = sqliteTable(

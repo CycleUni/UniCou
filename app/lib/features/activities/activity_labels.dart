@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import 'activity_models.dart';
 
@@ -25,13 +26,13 @@ String actKindLabel(AppLocalizations l, Activity a) => [
 ].join(' · ');
 
 IconData actTypeIcon(String? t) => switch (t) {
-  'multi' => Icons.check_box_outlined,
-  'text' => Icons.short_text,
-  'image' => Icons.image_outlined,
-  'set' => Icons.library_books_outlined,
-  'peer' => Icons.reviews_outlined,
-  'exam' => Icons.assignment_outlined,
-  _ => Icons.radio_button_checked,
+  'multi' => AppIcons.squareCheck,
+  'text' => AppIcons.textAlignStart,
+  'image' => AppIcons.image,
+  'set' => AppIcons.library,
+  'peer' => AppIcons.messageSquareText,
+  'exam' => AppIcons.clipboardList,
+  _ => AppIcons.circleDot,
 };
 
 String actStatusLabel(AppLocalizations l, String s) => switch (s) {

@@ -34,7 +34,7 @@ void main() {
         contentType = o.contentType;
         return json(preview(), 201);
       },
-      'POST /roster-imports/imp1/commit': (o) async => json({'created_accounts': 1, 'added': 2, 'activation_emails': 1}),
+      'POST /roster-imports/imp1/commit': (o) async => json({'created_accounts': 1, 'added': 2, 'pending_invitations': 1}),
     });
     final c = await bootApp(
       tester,
@@ -58,7 +58,7 @@ void main() {
     await tester.tap(find.text('確認匯入 2 位'));
     await tester.pumpAndSettle();
     expect(find.text('已加入 2 位學生，其中新建 1 個帳號'), findsOneWidget);
-    expect(find.text('已寄出 1 封啟用信'), findsOneWidget);
+    expect(find.text('其中 1 位尚無帳號，已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。'), findsOneWidget);
     await tester.tap(find.text('回到名單'));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses/c1/roster');

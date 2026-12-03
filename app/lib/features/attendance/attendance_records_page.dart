@@ -2,8 +2,10 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import 'attendance_repository.dart';
 import 'records_list.dart';
@@ -55,26 +57,19 @@ class _AttendanceRecordsPageState extends ConsumerState<AttendanceRecordsPage> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
-    return Scaffold(
-      appBar: AppBar(
-        automaticallyImplyLeading: !widget.embedded,
-        title: Text(l10n.attRecords),
-        actions: [
-          if (widget.mode == 'gps')
-            IconButton(
-              key: const ValueKey('gps-map'),
-              tooltip: l10n.gpsMap,
-              icon: const Icon(Icons.map_outlined),
-              onPressed: () => context.push('/courses/${widget.courseId}/attendance/${widget.attendanceId}/map'),
-            ),
-          IconButton(
-            key: const ValueKey('delete-sheet'),
-            tooltip: l10n.attDelete,
-            icon: const Icon(Icons.delete_outline),
-            onPressed: _delete,
+    return UPage(
+      automaticallyImplyLeading: !widget.embedded,
+      title: Text(l10n.attRecords),
+      actions: [
+        if (widget.mode == 'gps')
+          UIconButton(
+            key: const ValueKey('gps-map'),
+            tooltip: l10n.gpsMap,
+            icon: AppIcons.map,
+            onPressed: () => context.push('/courses/${widget.courseId}/attendance/${widget.attendanceId}/map'),
           ),
-        ],
-      ),
+        UIconButton(key: const ValueKey('delete-sheet'), tooltip: l10n.attDelete, icon: AppIcons.trash2, onPressed: _delete),
+      ],
       body: Column(
         children: [
           if (_error != null)

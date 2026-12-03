@@ -3,9 +3,11 @@ import 'dart:math' as math;
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/layout/breakpoints.dart';
-import '../../core/theme/app_colors.dart';
+import '../../core/theme/app_icons.dart';
+import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 
 /// Space between home sections.
 const homeSectionGap = 24.0;
@@ -115,11 +117,7 @@ class HomeAllClear extends StatelessWidget {
             child: Text(l10n.homeAllClearBody, style: theme.textTheme.bodyLarge?.copyWith(color: c.inkSoft)),
           ),
           const SizedBox(height: 20),
-          OutlinedButton.icon(
-            onPressed: onOpenTimetable,
-            icon: const Icon(Icons.calendar_view_week_outlined),
-            label: Text(l10n.homeOpenTimetable),
-          ),
+          UButton.secondary(onPressed: onOpenTimetable, icon: AppIcons.calendarDays, label: Text(l10n.homeOpenTimetable)),
         ],
       ),
     );
@@ -190,6 +188,42 @@ class HomeSkeleton extends StatelessWidget {
           ],
         ],
       ),
+    );
+  }
+}
+
+/// A tappable cover on Home (a live item, the class in progress): card ground in a rounded
+/// [AppRadius.cover] frame, the frame turning accent while hovered, focused or pressed. [frame] fixes the
+/// frame's colour (the class in progress keeps its brick frame).
+class HomeCoverCard extends StatelessWidget {
+  const HomeCoverCard({super.key, required this.onTap, required this.child, this.frame, this.frameWidth});
+  final VoidCallback onTap;
+  final Widget child;
+  final Color? frame;
+  final double? frameWidth;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    final radius = BorderRadius.circular(AppRadius.cover);
+    return UTappable(
+      onTap: onTap,
+      builder: (context, s) {
+        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
+        return DecoratedBox(
+          position: DecorationPosition.foreground,
+          decoration: ShapeDecoration(
+            shape: RoundedRectangleBorder(
+              borderRadius: radius,
+              side: BorderSide(color: frame ?? (active ? c.accent : c.lineStrong), width: frameWidth ?? context.ruleWidth),
+            ),
+          ),
+          child: ClipRRect(
+            borderRadius: radius,
+            child: ColoredBox(color: c.card, child: child),
+          ),
+        );
+      },
     );
   }
 }

@@ -1,5 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/core/theme/app_icons.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -28,8 +30,8 @@ Future<void> open(WidgetTester tester, FakeApi api, [List<Object> activities = c
   await connectLive(tester, api, activities: activities);
 }
 
-FilledButton submitButton(WidgetTester tester) =>
-    tester.widget<FilledButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(FilledButton)));
+UButton submitButton(WidgetTester tester) =>
+    tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('submit-answer')), matching: find.byType(UButton)));
 
 void main() {
   testWidgets('nothing live: says so; a pushed question appears (S-LIVE-01)', (tester) async {
@@ -65,7 +67,7 @@ void main() {
       },
     });
     expect(api.calls('POST', '/activities/q1/responses').single.headers['Idempotency-Key'], isA<String>());
-    expect(find.text('已作答 10:00:05（伺服器時間）'), findsOneWidget);
+    expect(find.text('已作答 10:00:05'), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     expect(find.byKey(const ValueKey('revise-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
@@ -181,7 +183,7 @@ void main() {
     expect(find.byKey(const ValueKey('anonymous-notice')), findsOneWidget);
     expect(find.byKey(const ValueKey('answered')), findsOneWidget);
     // my choice is highlighted: the selected option shows the filled mark and the accent line
-    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(Icons.radio_button_checked)), findsOneWidget);
+    expect(find.descendant(of: find.byKey(const ValueKey('option-0')), matching: find.byIcon(AppIcons.circleDot)), findsOneWidget);
     expect(find.byKey(const ValueKey('submit-answer')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });

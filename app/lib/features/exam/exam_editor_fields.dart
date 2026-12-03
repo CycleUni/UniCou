@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
 import '../activities/activity_models.dart';
 import 'exam_models.dart';
 import 'explanation_field.dart';
@@ -48,17 +49,15 @@ class ExamItemFields extends StatelessWidget {
             alignment: AlignmentDirectional.centerStart,
             child: SizedBox(
               width: 200,
-              child: TextField(
+              child: UTextField(
                 key: ValueKey('${keyPrefix}exam-points'),
                 controller: points,
                 enabled: enabled,
                 keyboardType: const TextInputType.numberWithOptions(decimal: true),
-                decoration: InputDecoration(
-                  labelText: l10n.examPoints,
-                  suffixText: l10n.examPointsUnit,
-                  isDense: true,
-                  errorText: local != null ? ErrorCodeMapper.field(l10n, local) : pointsError,
-                ),
+                label: l10n.examPoints,
+                suffixText: l10n.examPointsUnit,
+                dense: true,
+                error: local != null ? ErrorCodeMapper.field(l10n, local) : pointsError,
                 onChanged: (_) => onPointsChanged(),
               ),
             ),
@@ -96,16 +95,16 @@ class ExamSettingsFields extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(l10n.examTotalPoints(formatScore(total)), key: const ValueKey('exam-total'), style: theme.textTheme.titleMedium),
-        SwitchListTile(
+        USwitchRow(
           key: const ValueKey('exam-shuffle-items'),
-          contentPadding: EdgeInsets.zero,
+          padding: EdgeInsets.zero,
           title: Text(l10n.examShuffleItems),
           value: settings.shuffleItems,
           onChanged: enabled ? (v) => onChanged(settings.copyWith(shuffleItems: v)) : null,
         ),
-        SwitchListTile(
+        USwitchRow(
           key: const ValueKey('exam-shuffle-options'),
-          contentPadding: EdgeInsets.zero,
+          padding: EdgeInsets.zero,
           title: Text(l10n.examShuffleOptions),
           value: settings.shuffleOptions,
           onChanged: enabled ? (v) => onChanged(settings.copyWith(shuffleOptions: v)) : null,
@@ -113,14 +112,14 @@ class ExamSettingsFields extends StatelessWidget {
         const SizedBox(height: 8),
         Text(l10n.examMultiScoring, style: theme.textTheme.labelLarge),
         const SizedBox(height: 4),
-        SegmentedButton<String>(
+        USegmented<String>(
           key: const ValueKey('exam-multi-scoring'),
-          showSelectedIcon: false,
+          expand: true,
           segments: [
-            for (final r in const ['all_or_nothing', 'per_option']) ButtonSegment(value: r, label: Text(examMultiScoringLabel(l10n, r))),
+            for (final r in const ['all_or_nothing', 'per_option']) USegment(value: r, label: examMultiScoringLabel(l10n, r)),
           ],
-          selected: {settings.multiScoring},
-          onSelectionChanged: enabled ? (s) => onChanged(settings.copyWith(multiScoring: s.first)) : null,
+          selected: settings.multiScoring,
+          onChanged: enabled ? (v) => onChanged(settings.copyWith(multiScoring: v)) : null,
         ),
         Padding(
           padding: const EdgeInsets.only(top: 4),
