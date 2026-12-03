@@ -405,6 +405,40 @@ describe('POST /auth/rebind', () => {
     expect((await signIn(await idToken({ email: u.email, sub: newSub }), 'native')).status).toBe(200);
   });
 
+  it('web: the switch signs in with the session cookies, no tokens in the body', async () => {
+    const { u, oldSub, newSub, token } = await conflict();
+    const res = await rebind({
+      client: 'web',
+      rebind_token: token,
+      proof: { provider: 'google', credential: await idToken({ email: u.email, sub: oldSub }) },
+    });
+    expect(res.status).toBe(200);
+    const cookies = setCookies(res);
+    expect(cookies.get('__Host-uc_at')).toMatch(/HttpOnly/i);
+    expect(cookies.get('__Secure-uc_rt')).toMatch(/Path=\/api\/v1\/auth\//);
+    const body = await res.json<Record<string, unknown>>();
+    expect(body).not.toHaveProperty('access_token');
+    expect(body).not.toHaveProperty('refresh_token');
+    expect(body.user).toMatchObject({ id: u.id });
+    expect(await subjects(u.id)).toEqual([newSub]);
+  });
+
+  it('web: refused from an origin that is not the app', async () => {
+    const { u, oldSub, token } = await conflict();
+    const res = await call('POST', '/auth/rebind', {
+      body: {
+        client: 'web',
+        rebind_token: token,
+        proof: { provider: 'google', credential: await idToken({ email: u.email, sub: oldSub }) },
+      },
+      headers: { Origin: 'https://evil.example', 'Sec-Fetch-Site': 'cross-site' },
+      env: genv(),
+    });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(setCookies(res).has('__Host-uc_at')).toBe(false);
+    expect(await subjects(u.id)).toEqual([oldSub]);
+  });
+
   it('accepts the account password as proof and lists it among the methods', async () => {
     const { u, newSub, token, methods } = await conflict({ password: 'correct horse battery' });
     expect(methods.sort()).toEqual(['google', 'sso']);
