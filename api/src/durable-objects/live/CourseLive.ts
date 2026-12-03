@@ -42,6 +42,7 @@ import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
+import { publicQuestion, QaStore, type QaPatch, type QaQuestion, type QaView } from './units/qa';
 import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
   acceptPeerReview,
@@ -358,6 +359,8 @@ export interface Snapshot {
   activities: SnapshotActivity[];
   /** Class feedback (SDD §22.18): shares and trend for staff, the own choice for students. */
   feedback: FeedbackStats | FeedbackMine;
+  /** Anonymous Q&A wall (SDD §22.19): never the authors; students get their own `mine` / `voted` flags. */
+  qa: QaView;
 }
 
 interface PublicItem {
@@ -422,6 +425,7 @@ export class CourseLive extends DurableObject<Env> {
   private readonly store: Store;
   private readonly peer: PeerStore;
   private readonly feedback: FeedbackStore;
+  private readonly qa: QaStore;
   private chain: Promise<unknown> = Promise.resolve();
 
   /** Home nudge kinds waiting to be sent (see nudgeHome). */
@@ -433,6 +437,7 @@ export class CourseLive extends DurableObject<Env> {
     this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage.sql); // SDD §22.18
+    this.qa = new QaStore(ctx.storage.sql); // SDD §22.19
     ensureExamColumns(ctx.storage.sql); // M5-B06
     // Heartbeats never wake the object (SDD §10.8).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -552,6 +557,7 @@ export class CourseLive extends DurableObject<Env> {
       return false;
     if (audience === 'all') return true;
     if (audience === 'staff') return att.staff;
+    if (audience === 'students') return !att.staff;
     if (audience === 'projector') return att.staff && att.view === 'projector';
     return audience === `user:${att.uid}`;
   }
@@ -1542,6 +1548,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     if (closed.length > 0) this.push('session.ended', { class_session_id: input.classSessionId }, 'all');
     this.closeFeedback(); // feedback belongs to the class (SDD §22.18)
+    this.clearQa(); // so does the Q&A wall (SDD §22.19)
     await this.evaluate();
     return ok({ closed });
   }
@@ -1598,7 +1605,8 @@ export class CourseLive extends DurableObject<Env> {
         };
       });
     const feedback = staff ? this.feedback.stats() : this.feedback.view(actor.userId, clockNow());
-    return ok({ server_now: clockNow(), attendance, activities, feedback });
+    const qa = this.qa.view(actor.userId, staff);
+    return ok({ server_now: clockNow(), attendance, activities, feedback, qa });
   }
 
   // ── state machine ────────────────────────────────────
@@ -1668,6 +1676,7 @@ export class CourseLive extends DurableObject<Env> {
       }
       this.pushDueStats(t);
       this.evaluateFeedback(t);
+      this.evaluateQa(t);
       await this.pushCodes(t);
       await this.processOutbox(t);
       this.expireSockets(t);
@@ -2040,6 +2049,11 @@ export class CourseLive extends DurableObject<Env> {
       const expiry = this.feedback.nextExpiry();
       if (expiry !== null) candidates.push(expiry);
     }
+    const qa = this.qa.state();
+    if (qa !== null) {
+      candidates.push(qa.touched_at + POLICY.LIVE_IDLE_CLOSE);
+      if (qa.due_at !== null) candidates.push(qa.due_at);
+    }
     const socks = this.sockets();
     for (const { att } of socks) candidates.push(att.expiresAt);
     if (codeUnits && socks.some(({ att }) => att.view === 'projector')) candidates.push((codeStep(t) + 1) * POLICY.ATT_CODE_STEP);
@@ -2318,6 +2332,127 @@ export class CourseLive extends DurableObject<Env> {
     if (expired || (s.due_at !== null && s.due_at <= t)) this.pushFeedbackUpdate(t);
   }
 
+  // ── anonymous Q&A wall (T-QA-01..03, S-QA-01..02; D-05, D-19; SDD §22.19) ──
+  /** Teacher switch. Off stops new questions and votes but keeps the list; on carries an existing list on. */
+  async setQa(input: { courseId: string; actor: Actor; open: boolean }): Promise<RpcResult<QaView>> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    const was = this.qa.isOpen();
+    if (input.open || this.qa.state() !== null) this.qa.setOpen(input.open, clockNow());
+    if (was !== input.open) this.pushQaState();
+    await this.scheduleAlarm();
+    return ok(this.qa.view(input.actor.userId, true));
+  }
+
+  /** Deletes every question and vote (and switches the wall off). */
+  async clearQaWall(input: { courseId: string }): Promise<RpcResult<QaView>> {
+    this.bindCourse(input.courseId);
+    this.clearQa();
+    await this.scheduleAlarm();
+    return ok(this.qa.view('', true));
+  }
+
+  /** A student's question. Limits: wall open, per-student cooldown and cap, wall cap (the text is checked by zod). */
+  async askQa(input: { courseId: string; actor: Actor; text: string }): Promise<RpcResult<QaQuestion>> {
+    this.bindCourse(input.courseId);
+    const uid = input.actor.userId;
+    if (isStaffRole(input.actor.courseRole)) return fail('common.errForbidden');
+    if (!this.qa.isOpen()) return fail('qa.errClosed');
+    const t = clockNow();
+    const last = this.qa.lastAskedAt(uid);
+    if (last !== null && t < last + POLICY.LIVE_QA_ASK_COOLDOWN)
+      return fail('qa.errTooFast', { wait: Math.ceil((last + POLICY.LIVE_QA_ASK_COOLDOWN - t) / 1000) });
+    if (this.qa.countMine(uid) >= POLICY.LIVE_QA_MAX_PER_USER || this.qa.count() >= POLICY.LIVE_QA_MAX_QUESTIONS) return fail('qa.errFull');
+    const row = this.ctx.storage.transactionSync(() => {
+      this.qa.touch(t);
+      return this.qa.add(uuidv7(), uid, input.text, t);
+    });
+    this.push('qa.question', publicQuestion(row, false), 'all');
+    this.push('qa.mine', { id: row.id, mine: true }, `user:${uid}`);
+    await this.scheduleAlarm();
+    return ok(this.qa.viewOne(row, uid, false));
+  }
+
+  /** A student withdraws their own question. */
+  withdrawQa(input: { courseId: string; actor: Actor; questionId: string }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    const r = this.qa.question(input.questionId);
+    if (r === null || r.user_id !== input.actor.userId) return fail('qa.errNotFound');
+    this.qa.remove(r.id);
+    this.push('qa.removed', { id: r.id }, 'all');
+    return ok(null);
+  }
+
+  /**
+   * Upvote (`up`) or take it back; idempotent per student and question. Counts reach everyone throttled to
+   * one `qa.votes` per LIVE_STATS_THROTTLE_MS; the voter's other devices get `qa.voted` at once.
+   */
+  async voteQa(input: { courseId: string; actor: Actor; questionId: string; up: boolean }): Promise<RpcResult<QaQuestion>> {
+    this.bindCourse(input.courseId);
+    const uid = input.actor.userId;
+    if (isStaffRole(input.actor.courseRole)) return fail('common.errForbidden');
+    if (!this.qa.isOpen()) return fail('qa.errClosed');
+    const r = this.qa.question(input.questionId);
+    if (r === null || r.hidden === 1) return fail('qa.errNotFound');
+    if (r.user_id === uid) return fail('qa.errOwnQuestion');
+    const t = clockNow();
+    const changed = this.ctx.storage.transactionSync(() => {
+      const c = this.qa.vote(r.id, uid, input.up);
+      this.qa.touch(t);
+      if (c) this.qa.markDue(t + POLICY.LIVE_STATS_THROTTLE_MS);
+      return c;
+    });
+    if (changed) this.push('qa.voted', { id: r.id, voted: input.up }, `user:${uid}`);
+    await this.scheduleAlarm();
+    const now = this.qa.question(r.id);
+    return now === null ? fail('qa.errNotFound') : ok(this.qa.viewOne(now, uid, false));
+  }
+
+  /** Staff: answered / pinned / hidden. Hiding removes the question for students; unhiding brings it back. */
+  async moderateQa(input: { courseId: string; actor: Actor; questionId: string; patch: QaPatch }): Promise<RpcResult<QaQuestion>> {
+    this.bindCourse(input.courseId);
+    const before = this.qa.question(input.questionId);
+    if (before === null) return fail('qa.errNotFound');
+    const t = clockNow();
+    const r = this.ctx.storage.transactionSync(() => {
+      this.qa.touch(t);
+      return this.qa.patch(before.id, input.patch);
+    });
+    if (r === null) return fail('qa.errNotFound');
+    this.push('qa.question', publicQuestion(r, true), 'staff');
+    if (r.hidden === 1) {
+      if (before.hidden === 0) this.push('qa.removed', { id: r.id }, 'students');
+    } else this.push('qa.question', publicQuestion(r, false), 'students');
+    await this.scheduleAlarm();
+    return ok(publicQuestion(r, true));
+  }
+
+  private clearQa(): void {
+    if (this.qa.state() === null && this.qa.count() === 0) return;
+    this.qa.clear();
+    this.push('qa.state', { open: false, opened_at: null, cleared: true }, 'all');
+  }
+
+  /** On / off to everyone (`cleared`: the list is gone too). */
+  private pushQaState(): void {
+    const s = this.qa.state();
+    this.push('qa.state', { open: s?.open === true, opened_at: s?.open === true ? s.opened_at : null, cleared: false }, 'all');
+  }
+
+  /** Alarm work: idle clear and the throttled vote counts. */
+  private evaluateQa(t: number): void {
+    const s = this.qa.state();
+    if (s === null) return;
+    if (t >= s.touched_at + POLICY.LIVE_IDLE_CLOSE) {
+      this.clearQa();
+      return;
+    }
+    if (s.due_at !== null && s.due_at <= t) {
+      const votes = this.qa.takeDirty();
+      if (votes.length > 0) this.push('qa.votes', { votes }, 'all');
+    }
+  }
+
   // ── roster / admin ───────────────────────────────────
   rosterChanged(input: { courseId: string }): RpcResult<null> {
     this.bindCourse(input.courseId);
@@ -2416,6 +2551,7 @@ export class CourseLive extends DurableObject<Env> {
       closed.push(u.unit_id);
     }
     this.closeFeedback();
+    this.clearQa();
     this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
     await this.evaluate();
     let kicked = 0;
