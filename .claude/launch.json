@@ -4,7 +4,22 @@
     {
       "name": "unicou",
       "runtimeExecutable": "npm",
-      "runtimeArgs": ["--prefix", "api", "start"],
+      "runtimeArgs": [
+        "--prefix",
+        "api",
+        "start"
+      ],
+      "port": 8787
+    },
+    {
+      "name": "api-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "api",
+        "run",
+        "dev"
+      ],
       "port": 8787
     }
   ]

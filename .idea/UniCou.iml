@@ -2,7 +2,14 @@
 <module type="JAVA_MODULE" version="4">
   <component name="NewModuleRootManager" inherit-compiler-output="true">
     <exclude-output />
-    <content url="file://$MODULE_DIR$" />
+    <content url="file://$MODULE_DIR$">
+      <excludeFolder url="file://$MODULE_DIR$/app/.dart_tool" />
+      <excludeFolder url="file://$MODULE_DIR$/app/.pub" />
+      <excludeFolder url="file://$MODULE_DIR$/app/build" />
+      <excludeFolder url="file://$MODULE_DIR$/app/build/ios/SourcePackages/firebase_core-5.2.0/.dart_tool" />
+      <excludeFolder url="file://$MODULE_DIR$/app/build/ios/SourcePackages/firebase_core-5.2.0/.pub" />
+      <excludeFolder url="file://$MODULE_DIR$/app/build/ios/SourcePackages/firebase_core-5.2.0/build" />
+    </content>
     <orderEntry type="inheritedJdk" />
     <orderEntry type="sourceFolder" forTests="false" />
   </component>
