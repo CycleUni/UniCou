@@ -294,10 +294,30 @@ describe('POST /auth/google', () => {
     expect(await errCode(res)).toBe('auth.errGoogleNotConfigured');
   });
 
-  it('a Google-only account cannot "change" a password it does not have (409 auth.errNoPassword)', async () => {
+  it('reauth: the Google identity of this account passes, another one is refused (403)', async () => {
+    serveCerts();
+    const first = await signIn(await idToken({ sub: 'reauth-sub-1', email: `r1-${uniq()}@example.edu` }), 'native');
+    const { access_token } = await first.json<{ access_token: string }>();
+    const auth = { Authorization: `Bearer ${access_token}` };
+    const reauth = async (sub: string) =>
+      call('POST', '/auth/reauth', {
+        body: { provider: 'google', credential: await idToken({ sub, email: `x-${uniq()}@example.edu` }) },
+        headers: auth,
+        env: genv(),
+        browser: false,
+      });
+    const other = await reauth('someone-else');
+    expect(other.status).toBe(403);
+    expect(await errCode(other)).toBe('auth.errReauthWrongAccount');
+    const ok = await reauth('reauth-sub-1');
+    expect(ok.status).toBe(200);
+    expect((await ok.json<{ access_token: string }>()).access_token).not.toBe(access_token);
+  });
+
+  it('reauth with a password on a Google-only account answers 409 auth.errNoPassword', async () => {
     const u = await createUser();
-    const res = await call('POST', '/auth/password/change', {
-      body: { current_password: 'whatever', new_password: 'a brand new password' },
+    const res = await call('POST', '/auth/reauth', {
+      body: { provider: 'sso', password: 'whatever' },
       headers: await bearer(u),
       browser: false,
     });

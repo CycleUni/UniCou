@@ -106,12 +106,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
-  {
-    method: 'POST',
-    path: '/api/v1/auth/password/change',
-    expect: authed,
-    body: () => ({ current_password: PW, new_password: 'another matrix pw' }),
-  },
+  { method: 'POST', path: '/api/v1/auth/reauth', expect: authed, body: () => ({ provider: 'sso', password: PW }) },
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },

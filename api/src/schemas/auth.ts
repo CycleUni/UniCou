@@ -1,6 +1,6 @@
 import { schoolIdOrNull } from './schools';
 import { z } from 'zod';
-import { clientKind, deviceLabel, displayName, email, password, studentNo, turnstileToken, username } from './common';
+import { clientKind, deviceLabel, displayName, email, studentNo, turnstileToken, username } from './common';
 
 export const loginBody = z.object({
   email,
@@ -26,7 +26,14 @@ export const refreshBody = z.object({ refresh_token: z.string().min(1).max(4096)
 
 export const logoutBody = z.object({ refresh_token: z.string().min(1).max(4096).optional() });
 
-export const changePasswordBody = z.object({ current_password: z.string().min(1).max(256), new_password: password });
+const idToken = z.string().min(20, 'auth.validation.invalidToken').max(8192, 'auth.validation.invalidToken');
+
+/** POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password). */
+export const reauthBody = z.discriminatedUnion('provider', [
+  z.object({ provider: z.literal('google'), credential: idToken }),
+  z.object({ provider: z.literal('apple'), credential: idToken }),
+  z.object({ provider: z.literal('sso'), password: z.string().min(1).max(256) }),
+]);
 
 /** PATCH /me (S-AUTH-02, C-AUTH-05). */
 export const updateMeBody = z

@@ -41,9 +41,6 @@ export const POLICY = {
   INVITE_TTL: 14 * DAY,
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
-  PASSWORD_MIN_LEN: 8,
-  /** Upper bound keeps PBKDF2 input bounded (建議). */
-  PASSWORD_MAX_LEN: 128,
   TURNSTILE_TIMEOUT: 5 * SECOND,
 
   // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
@@ -66,8 +63,8 @@ export const POLICY = {
   /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
-  /** SDD §9.2 /auth/password/change: DO fail:5/15分 (per user). */
-  PASSWORD_CHANGE_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
+  /** /auth/reauth: DO fail:5/15分 (per user). */
+  REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
   ANSWER_SUBMIT_LIMIT: { limit: 30, windowMs: MINUTE },
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
@@ -229,7 +226,6 @@ export type PolicyKey = keyof typeof POLICY;
 
 /** Policy values the client needs for display/validation; served by GET /api/v1/config. */
 export const PUBLIC_POLICY = {
-  PASSWORD_MIN_LEN: POLICY.PASSWORD_MIN_LEN,
   TEXT_ANSWER_MAX_CHARS: POLICY.TEXT_ANSWER_MAX_CHARS,
   PROMPT_MAX_CHARS: POLICY.PROMPT_MAX_CHARS,
   OPTIONS_MAX: POLICY.OPTIONS_MAX,

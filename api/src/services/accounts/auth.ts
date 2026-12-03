@@ -1,5 +1,5 @@
 /**
- * Account flows (SDD §6, §9.2 AUTH): login, Google / Apple sign-in, password change.
+ * Account flows (SDD §6, §9.2 AUTH): login, Google / Apple sign-in, re-authentication.
  * E-mail is not sent for now, so there is no self-registration, e-mail verification, activation link or password
  * reset: accounts come from Google / Apple sign-in, which also claims a pending roster / TA invitation.
  * Anti-enumeration (SDD §7 #8): unknown, unactivated (pending invitation) and wrong-password logins look identical.
@@ -18,9 +18,8 @@ import { appleClientIds, appleEmailVerified, verifyAppleIdToken, type AppleClaim
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner } from './identities';
 import { deleteExpiredInvitation } from './invitations';
-import { assertPasswordNotSimilar } from './passwordRules';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
-import { familyClientKind, issueSession, revokeAllForUser, type ClientKind, type IssuedSession } from './sessions';
+import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
 
 export interface SessionResult {
@@ -278,36 +277,54 @@ export async function providerSignIn(
   return { session, user: fresh, created };
 }
 
-// ── password change (C-AUTH-02) ─────────────────────────
-export async function changePassword(
+// ── re-authentication (step-up before a sensitive action) ──
+export type ReauthInput = { provider: 'google' | 'apple'; credential: string } | { provider: 'sso'; password: string };
+
+/**
+ * POST /auth/reauth: prove again, with any of this account's sign-in methods, that it is its owner. The session in
+ * use is replaced by a new one whose auth_time is now, so actions behind requireRecentSignIn work for a while.
+ * A Google / Apple identity of another account (or of none) is refused; it is never linked or merged here.
+ */
+export async function reauthenticate(
   env: Env,
-  input: { userId: string; familyId: string; current: string; next: string; authTime: number },
+  auth: { userId: string; familyId: string },
+  input: ReauthInput,
   meta: RequestMeta,
 ): Promise<SessionResult> {
-  const guard = outcomeGuard(env, 'password-change-fail', POLICY.PASSWORD_CHANGE_FAIL_LIMIT, input.userId);
+  const guard = outcomeGuard(env, 'reauth-fail', POLICY.REAUTH_FAIL_LIMIT, auth.userId);
   await guard.check();
-  const user = await findUserById(env, input.userId);
+  const user = await findUserById(env, auth.userId);
   if (user === null) throw new AppError('common.errUnauthorized');
-  // A Google-only account has no password to change; "forgot password" sets one through the mailbox.
-  if (user.password_hash === null) throw new AppError('auth.errNoPassword');
-  if (!(await verifyPassword(input.current, user.password_hash, user.password_params))) {
-    await guard.fail();
-    throw new AppError('auth.errInvalidCredentials');
+  assertUsable(user);
+  if (input.provider === 'sso') {
+    if (user.password_hash === null) throw new AppError('auth.errNoPassword');
+    if (!(await verifyPassword(input.password, user.password_hash, user.password_params))) {
+      await guard.fail();
+      throw new AppError('auth.errInvalidCredentials');
+    }
+  } else {
+    const claims =
+      input.provider === 'google' ? await verifiedGoogleClaims(env, input.credential) : await verifiedAppleClaims(env, input.credential);
+    if ((await identityOwner(env, input.provider, claims.sub)) !== auth.userId) {
+      await guard.fail();
+      throw new AppError('auth.errReauthWrongAccount');
+    }
   }
-  assertPasswordNotSimilar(input.next, { email: user.email, displayName: user.display_name }, 'new_password');
-  const kind = (await familyClientKind(env, input.familyId)) ?? 'native';
-  const { hash, params } = await hashPassword(input.next);
+  const kind = (await familyClientKind(env, auth.familyId)) ?? 'native';
   const db = createDb(env.UNICOU_DB);
+  const session = await issueSession(env, user.id, user.token_version, kind);
   await db.batch([
-    db.update(users).set({ passwordHash: hash, passwordParams: params, updatedAt: now() }).where(eq(users.id, user.id)),
-    ...revokeAllForUser(db, user.id),
-    auditInsert(db, { actorId: user.id, action: 'auth.password_change', targetType: 'user', targetId: user.id, ...meta }),
+    revokeFamilyUpdate(db, auth.familyId),
+    auditInsert(db, {
+      actorId: user.id,
+      action: 'auth.reauth',
+      targetType: 'refresh_family',
+      targetId: session.familyId,
+      details: { provider: input.provider },
+      ...meta,
+    }),
   ]);
-  const fresh = await findUserById(env, user.id);
-  if (fresh === null) throw new AppError('common.errUnauthorized');
-  // Old sessions are gone; keep this device signed in with a new family on the same channel.
-  const session = await issueSession(env, fresh.id, fresh.token_version, kind, { authTime: input.authTime });
-  return { session, user: fresh };
+  return { session, user };
 }
 
 export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Promise<void> {

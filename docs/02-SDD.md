@@ -972,7 +972,7 @@ erDiagram
 | POST | `/auth/refresh` | refresh token | DO:600/min per IP（校園 NAT） | 60 秒寬限 | C-AUTH-01 |
 | POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
 | POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
-| POST | `/auth/password/change` | auth＋近期登入 | DO fail:5/15分 | — | C-AUTH-02 |
+| POST | `/auth/reauth` | auth | DO fail:5/15分 | — | 重新驗證身分（Google／Apple／校園 SSO 密碼），換發 auth_time 為現在的新工作階段 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
 | POST | `/me/become-teacher` | auth（僅 student；teacher 冪等） | 30/min | 天然冪等 | 學生帳號在設定中自行轉為教師（A-07） |

@@ -57,6 +57,7 @@ export const ERROR_CODES = {
   'auth.errGoogleNoAccount': 404,
   /** Password change on an account without a password (created by Google / Apple sign-in). */
   'auth.errNoPassword': 409,
+  'auth.errReauthWrongAccount': 403,
 
   'courses.errJoinCodeInvalid': 404,
   /** SDD §22.13: no active account has this username. */

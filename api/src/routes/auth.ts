@@ -8,8 +8,8 @@ import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
 import { clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { appleSignInBody, changePasswordBody, googleSignInBody, loginBody, logoutBody, refreshBody } from '../schemas/auth';
-import { appleSignIn, changePassword, googleSignIn, login, logoutAll } from '../services/accounts/auth';
+import { appleSignInBody, googleSignInBody, loginBody, logoutBody, reauthBody, refreshBody } from '../schemas/auth';
+import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate } from '../services/accounts/auth';
 import { revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { findUserById, normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
@@ -110,12 +110,13 @@ export const authRoutes = new Hono<AppEnv>()
     return c.body(null, 204);
   })
 
-  .post('/password/change', requireAuth(), requireRecentSignIn(), validate('json', changePasswordBody), async (c) => {
+  // Step-up: prove again who you are; answers a new session (auth_time = now) that replaces the one in use.
+  .post('/reauth', requireAuth(), rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', reauthBody), async (c) => {
     const auth = getAuth(c);
-    const body = c.req.valid('json');
-    const { session, user } = await changePassword(
+    const { session, user } = await reauthenticate(
       c.env,
-      { userId: auth.userId, familyId: auth.family, current: body.current_password, next: body.new_password, authTime: auth.authTime },
+      { userId: auth.userId, familyId: auth.family },
+      c.req.valid('json'),
       requestMeta(c),
     );
     return sessionResponse(c, session, user);

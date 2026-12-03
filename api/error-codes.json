@@ -162,6 +162,10 @@
       "status": 409
     },
     {
+      "code": "auth.errReauthWrongAccount",
+      "status": 403
+    },
+    {
       "code": "auth.errRecentSignInRequired",
       "status": 401
     },

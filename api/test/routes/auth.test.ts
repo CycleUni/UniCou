@@ -159,25 +159,27 @@ describe('logout / logout-all / password change', () => {
     expect((await call('POST', '/auth/refresh', { body: { refresh_token: s.refresh_token }, browser: false })).status).toBe(401);
   });
 
-  it('password change verifies the current password, revokes old sessions and keeps this device signed in', async () => {
+  it('reauth with the school password replaces the session with a recent one; a wrong password changes nothing', async () => {
     const s = await nativeSession();
     const auth = { Authorization: `Bearer ${s.access_token}` };
-    const wrong = await call('POST', '/auth/password/change', {
-      body: { current_password: 'nope', new_password: 'another long pass' },
-      headers: auth,
-      browser: false,
-    });
+    const wrong = await call('POST', '/auth/reauth', { body: { provider: 'sso', password: 'nope' }, headers: auth, browser: false });
     expect(await errCode(wrong)).toBe('auth.errInvalidCredentials');
+    expect((await call('GET', '/me', { headers: auth, browser: false })).status).toBe(200);
 
-    const ok = await call('POST', '/auth/password/change', {
-      body: { current_password: PW, new_password: 'another long pass' },
-      headers: auth,
-      browser: false,
-    });
+    const ok = await call('POST', '/auth/reauth', { body: { provider: 'sso', password: PW }, headers: auth, browser: false });
     expect(ok.status).toBe(200);
-    const fresh = await ok.json<{ access_token: string }>();
-    expect((await call('GET', '/me', { headers: auth, browser: false })).status).toBe(401);
-    expect((await call('GET', '/me', { headers: { Authorization: `Bearer ${fresh.access_token}` }, browser: false })).status).toBe(200);
+    const fresh = await ok.json<{ access_token: string; refresh_token: string }>();
+    // The old family is gone (its refresh token stops working); the new tokens pass requireRecentSignIn.
+    expect(await errCode(await call('POST', '/auth/refresh', { body: { refresh_token: s.refresh_token }, browser: false }))).toBe(
+      'auth.errSessionRevoked',
+    );
+    const recent = { Authorization: `Bearer ${fresh.access_token}` };
+    expect((await call('POST', '/auth/logout-all', { headers: recent, browser: false })).status).toBe(204);
+  });
+
+  it('reauth answers 401 without a session', async () => {
+    const res = await call('POST', '/auth/reauth', { body: { provider: 'sso', password: PW }, browser: false });
+    expect(res.status).toBe(401);
   });
 });
 
