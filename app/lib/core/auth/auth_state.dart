@@ -118,8 +118,9 @@ class SignedIn extends AuthState {
   /// Whether anyone with my link may send a friend request (a friend pass works either way).
   final bool friendRequestsOpen;
 
-  /// The current Terms of Service / Privacy Policy version, and whether this account accepted it. Until it has,
-  /// the API refuses everything but the consent flow (`auth.errTermsRequired`) and the router shows [Routes.consent].
+  /// The current Terms of Service / Privacy Policy version, and whether this account accepted it. Signing in is the
+  /// acceptance (the login page says so): the session records it right after, and a session that finds it missing
+  /// (the documents changed since) signs out so the next sign-in accepts the new version.
   final String termsVersion;
   final bool termsAccepted;
 

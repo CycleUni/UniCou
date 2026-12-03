@@ -8390,18 +8390,6 @@ abstract class AppLocalizations {
   /// **'服務條款'**
   String get termsOfService;
 
-  /// No description provided for @consentTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'服務條款與隱私權政策'**
-  String get consentTitle;
-
-  /// No description provided for @consentAgree.
-  ///
-  /// In zh, this message translates to:
-  /// **'同意並繼續'**
-  String get consentAgree;
-
   /// No description provided for @err_auth_errTermsRequired.
   ///
   /// In zh, this message translates to:
@@ -8413,6 +8401,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'條款已更新，請重新閱讀後再同意'**
   String get err_auth_errTermsOutdated;
+
+  /// No description provided for @termsUpdatedNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'服務條款或隱私權政策已更新，重新登入即表示您同意新版本'**
+  String get termsUpdatedNotice;
+
+  /// No description provided for @legalNoticePrefix.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入即表示您同意'**
+  String get legalNoticePrefix;
+
+  /// No description provided for @legalNoticeAnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'與'**
+  String get legalNoticeAnd;
+
+  /// No description provided for @legalNoticeSuffix.
+  ///
+  /// In zh, this message translates to:
+  /// **'。'**
+  String get legalNoticeSuffix;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

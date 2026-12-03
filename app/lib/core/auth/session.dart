@@ -9,7 +9,7 @@ import '../push/push_service.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6).
-enum SessionNotice { ended, signedOut }
+enum SessionNotice { ended, signedOut, termsUpdated }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -59,7 +59,13 @@ class SessionService {
         if (_store.clientKind == ClientKind.web && _store.accessExpiresAt == null) {
           await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
         }
-        _auth.set(SignedIn.fromJson(res.data!));
+        final me = SignedIn.fromJson(res.data!);
+        // The documents changed since this account last signed in: signing in again is how it accepts them.
+        if (!me.termsAccepted) {
+          await _termsChanged();
+          return;
+        }
+        _auth.set(me);
         return;
       } on DioException catch (e) {
         final err = ApiClient.errorOf(e);
@@ -134,36 +140,44 @@ class SessionService {
     }
   }
 
-  /// `POST /me/terms` with the version this account was shown. Throws AppErrors; on `auth.errTermsOutdated` (the
-  /// documents changed meanwhile) the account is re-read first, so the next try sends the new version.
-  Future<void> acceptTerms() async {
-    final me = _ref.read(authStateProvider);
-    if (me is! SignedIn) return;
-    try {
-      final res = await _api.dio.post<Map<String, dynamic>>('/me/terms', data: {'version': me.termsVersion});
-      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
-    } on DioException catch (e) {
-      final err = ApiClient.errorOf(e);
-      if (err.code == 'auth.errTermsOutdated') await _reloadMe();
-      throw err;
+  /// `POST /me/terms` for a sign-in that has not accepted the current version yet: the login page says signing in
+  /// is agreeing. `version` is the one the account carries; on `auth.errTermsOutdated` (bumped in between) the
+  /// account is re-read and the new version sent once. Throws AppErrors.
+  Future<SignedIn> _acceptTerms(SignedIn me) async {
+    for (var attempt = 0; ; attempt++) {
+      try {
+        final res = await _api.dio.post<Map<String, dynamic>>('/me/terms', data: {'version': me.termsVersion});
+        return SignedIn.fromJson(res.data!);
+      } on DioException catch (e) {
+        final err = ApiClient.errorOf(e);
+        if (err.code != 'auth.errTermsOutdated' || attempt > 0) throw err;
+        try {
+          me = SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+        } on DioException {
+          throw err;
+        }
+        if (me.termsAccepted) return me;
+      }
     }
   }
 
-  Future<void> _reloadMe() async {
-    try {
-      final res = await _api.dio.get<Map<String, dynamic>>('/me');
-      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
-    } on DioException {
-      // The caller reports the original error.
-    }
-  }
-
-  /// The API refused a call until the (new) terms are accepted: back to the consent page, with the new version.
+  /// The API refused a call until the (new) terms are accepted: they changed mid-session.
   Future<void> _termsRequired() async {
-    final me = _ref.read(authStateProvider);
-    if (me is! SignedIn || !me.termsAccepted) return;
-    _auth.set(me.copyWith(termsAccepted: false));
-    await _reloadMe();
+    if (_ref.read(authStateProvider) is! SignedIn) return;
+    await _termsChanged();
+  }
+
+  /// Back to the login page, which says the documents changed; signing in again accepts them.
+  Future<void> _termsChanged() async {
+    await _unregisterPush();
+    try {
+      await _api.dio.post<void>('/auth/logout', data: const <String, Object?>{});
+    } on DioException {
+      // Best effort, as in [logout].
+    }
+    await _store.clear();
+    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.termsUpdated);
+    _auth.set(const SignedOut());
   }
 
   Future<void> logout() async {
@@ -212,8 +226,18 @@ class SessionService {
       final res = await _api.dio.post<Map<String, dynamic>>(path, data: {...body, if (withClient) 'client': _store.clientKind.wire});
       final data = res.data!;
       await _store.save(SessionTokens.fromJson(data));
+      var me = SignedIn.fromJson(Map<String, dynamic>.from(data['user'] as Map));
+      if (!me.termsAccepted) {
+        try {
+          me = await _acceptTerms(me);
+        } on Object {
+          // Not accepted, so not signed in: the form shows the error and the next try starts over.
+          await _store.clear();
+          rethrow;
+        }
+      }
       _ref.read(sessionNoticeProvider.notifier).clear();
-      _auth.set(SignedIn.fromJson(Map<String, dynamic>.from(data['user'] as Map)));
+      _auth.set(me);
     } on DioException catch (e) {
       throw ApiClient.errorOf(e);
     }

@@ -4450,6 +4450,7 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v_feedback_validation_choice => '回饋選項不正確';
 
+  @override
   String get gradeTab => '平時成績';
 
   @override
@@ -4499,22 +4500,29 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String get v_grades_validation_creditRange => '計分比例須為 0～100';
 
+  @override
   String get privacyPolicy => '隱私權政策';
 
   @override
   String get termsOfService => '服務條款';
 
   @override
-  String get consentTitle => '服務條款與隱私權政策';
-
-  @override
-  String get consentAgree => '同意並繼續';
-
-  @override
   String get err_auth_errTermsRequired => '請先同意最新的服務條款與隱私權政策';
 
   @override
   String get err_auth_errTermsOutdated => '條款已更新，請重新閱讀後再同意';
+
+  @override
+  String get termsUpdatedNotice => '服務條款或隱私權政策已更新，重新登入即表示您同意新版本';
+
+  @override
+  String get legalNoticePrefix => '登入即表示您同意';
+
+  @override
+  String get legalNoticeAnd => '與';
+
+  @override
+  String get legalNoticeSuffix => '。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

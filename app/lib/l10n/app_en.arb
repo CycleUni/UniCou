@@ -1401,8 +1401,10 @@
   "v_grades_validation_creditRange": "Credit must be from 0 to 100",
   "privacyPolicy": "Privacy Policy",
   "termsOfService": "Terms of Service",
-  "consentTitle": "Terms and Privacy",
-  "consentAgree": "Agree and continue",
   "err_auth_errTermsRequired": "Please accept the latest Terms of Service and Privacy Policy first",
-  "err_auth_errTermsOutdated": "The terms have been updated; please review them again"
+  "err_auth_errTermsOutdated": "The terms have been updated; please review them again",
+  "termsUpdatedNotice": "Our Terms of Service or Privacy Policy changed. Signing in again means you agree to the new version.",
+  "legalNoticePrefix": "By signing in, you agree to the ",
+  "legalNoticeAnd": " and the ",
+  "legalNoticeSuffix": "."
 }
