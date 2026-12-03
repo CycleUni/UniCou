@@ -2607,3 +2607,33 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績。
 - **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
 
+
+### 22.20 校務系統串接：學校帳號登入與選課同步（C-AUTH-07）
+
+讓學校採購後不必逐門課建課、逐一加學生：師生用學校帳號登入，課程與修課名單依學校的選課資料自動建立與更新。
+
+**學校帳號登入（OAuth 2.0／OpenID Connect）**（migration 0015：`school_sso`、`sso_flows`、`sso_handoffs`；`user_identities.provider` 新增 `school`）
+
+- **設定**：每校一組，平台管理員在管理後台「校務系統串接」填寫（需最近登入），學校管理員唯讀。欄位：授權／Token／Userinfo 端點、JWKS、Issuer、Client ID／Secret（AES-GCM 密封存放，金鑰由 `SECRET_KEY` 以 HKDF 導出）、scope、學校 Email 網域、欄位對應（`sub`、`email`、`name`、學號、身分欄位與代表教師的值）。`POST /admin/sso/discover {url}` 讀 `.well-known/openid-configuration` 帶入端點。所有網址必須是 https。回呼網址固定為 `<站台>/api/v1/auth/sso/callback`，須登記在學校的登入系統。
+- **流程**：授權碼＋PKCE（S256），`state`、`nonce` 每次隨機，`sso_flows` 只存雜湊、10 分鐘、只能用一次（`UPDATE … WHERE consumed_at IS NULL … RETURNING`）。有 `id_token` 時以 JWKS 驗 RS256、`iss`、`aud`、`nonce`；只支援 OAuth 2.0 的學校改由 Userinfo 取得身分。
+  - Web：`GET /auth/sso/{schoolId}/start?return_to=` 設 `__Host-uc_sso`（HttpOnly、Secure、Lax、600 秒）綁定瀏覽器，防登入 CSRF；回呼設定工作階段 cookie 後轉回 `return_to`（只接受站內路徑），失敗轉到 `/login?sso_error=<code>`。只在 cookie 模式且 App 與 API 同源時提供。
+  - App（iOS／Android）：以系統的驗證瀏覽器（ASWebAuthenticationSession／Custom Tabs，`flutter_web_auth_2`）開啟 `start?client=native&code_challenge=`，回呼轉到 `com.cycleuni.unicou:/sso?code=`（失敗為 `?sso_error=`），App 以 `POST /auth/sso/exchange {code, code_verifier}` 換取工作階段；交接碼 2 分鐘、只能用一次，且綁定 App 的 PKCE challenge。
+- **帳號對應**：先以 `(school, sub)` 找已連結的帳號；否則只在 Email 網域屬於學校設定的網域時以 Email 對應既有帳號並連結（管理員帳號一律不以 Email 連結，回 `auth.errSchoolEmailTaken`）；都沒有則建立帳號。登入時寫入學校與學號，身分欄位符合教師值時把學生帳號升為教師（不降級）。
+- **錯誤**：`auth.errSchoolSsoUnavailable`（未啟用）、`auth.errSchoolSsoFailed`、`auth.errSchoolSsoNoEmail`、`auth.errSchoolAccountMismatch`、`auth.errSchoolEmailTaken`、`auth.errSchoolHandoffInvalid`。
+- `GET /auth/sso/schools` 列出已啟用的學校（`id`、`name`、`button_label`），登入頁每校一個按鈕。
+
+**選課同步**（`courses.school_id`、`courses.external_key`，唯一索引 `(school_id, external_key)`；`school_roster_sources`、`school_roster_syncs`）
+
+- **資料列**：`{course_code, course_title, role: teacher|ta|student, email, name?, student_no?}`，一列一人一門課。課程以 `external_key = "<學期>|<課號>"` 對應：第一次出現時建立（第一位教師為主授教師，其餘教師為共同教師，助教加入為助教），之後沿用。沒有教師的課程不建立（`schools.validation.rosterNoTeacher`）。名單中尚無帳號的人建立待啟用帳號，之後以學校帳號、Google 或 Apple 登入時認領。
+- **退選**：同步只移出 `joined_via = 'import'` 且不在這次名單上的學生；以加課碼或由老師手動加入的學生、教師與助教不會被移除。
+- **上傳**：`POST /admin/schools/{id}/roster-sync {term, rows}`（學校管理員限自己的學校）。每批最多 20 門課、2000 列，且一門課的列必須在同一批（管理後台在瀏覽器解析 CSV，UTF-8 或 Big5，依課程切批送出）。逐列問題（Email、學號重複、身分衝突等）回在 `results[].errors`，不中斷整批。
+- **學校 API**：`PUT /admin/schools/{id}/roster-source {enabled, url, token?, term}`（權杖密封存放；學期或網址變更時重新開始），`POST …/roster-source/run` 立即執行。每小時的排程對每校每天同步一次，每次最多 20 秒，未完成時記下游標，下一個整點續跑。學校需提供的介面：
+
+  ```
+  GET {url}?term={學期}[&cursor={next_cursor}]
+  Authorization: Bearer {token}
+  → 200 { "rows": [ {course_code, course_title, role, email, name?, student_no?} ], "next_cursor": "…" | null }
+  ```
+
+  同一門課的所有列必須在同一頁（同步會移出該課名單中沒有的學生）。失敗（非 2xx、逾時 15 秒、格式不符）記為 `admin.errRosterSourceFailed`，下一個整點從同一游標重試。
+- **紀錄**：每批寫入 `school_roster_syncs`（來源 upload／api、學期、摘要：課程數、新建、加入、移出、問題數），`GET /admin/schools/{id}/roster-syncs` 供管理後台顯示；設定變更與上傳同步寫稽核 `school.sso_update`、`school.sso_delete`、`school.roster_source_update`、`school.roster_sync`。刪除學校時一併清除這些設定，課程保留但不再受學校管理。
