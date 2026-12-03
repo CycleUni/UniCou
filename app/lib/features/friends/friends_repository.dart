@@ -1,5 +1,6 @@
 import 'dart:async';
 
+import 'package:flutter/widgets.dart' show AppLifecycleListener;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/auth/auth_state.dart';
@@ -174,8 +175,11 @@ class FriendsRepository {
 
 final friendsRepositoryProvider = Provider((ref) => FriendsRepository(ref.watch(apiClientProvider)));
 
+/// Reloaded when the app comes back to the foreground, so the request badge on 課表 picks up new requests.
 final friendsProvider = FutureProvider<FriendsState>((ref) {
   ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  final lifecycle = AppLifecycleListener(onResume: ref.invalidateSelf);
+  ref.onDispose(lifecycle.dispose);
   return ref.watch(friendsRepositoryProvider).list();
 }, retry: noRetry);
 
