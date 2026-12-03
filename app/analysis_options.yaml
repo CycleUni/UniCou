@@ -14,11 +14,8 @@ analyzer:
     missing_required_param: error
     missing_return: error
     unawaited_futures: error
-    invalid_annotation_target: ignore # freezed + json_serializable field annotations
   exclude:
     - build/**
-    - '**/*.g.dart'
-    - '**/*.freezed.dart'
     - lib/l10n/gen/**
     - android/**
     - ios/**

@@ -57,7 +57,6 @@ jobs:
           flutter-version: ${{ env.FLUTTER_VERSION }}
           cache: true
       - run: flutter pub get
-      - run: dart run build_runner build --delete-conflicting-outputs
       - run: dart format --set-exit-if-changed lib test tool
       - run: flutter analyze
       - run: flutter test --exclude-tags golden
@@ -114,7 +113,7 @@ jobs:
             api/package-lock.json
             admin/package-lock.json
       - run: npm --prefix api ci && npm --prefix admin ci
-      - run: flutter pub get && dart run build_runner build --delete-conflicting-outputs
+      - run: flutter pub get
         working-directory: app
       - run: npm run build:site
         working-directory: api
