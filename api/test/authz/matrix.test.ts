@@ -363,6 +363,30 @@ export const ROUTES: Row[] = [
     }),
   },
   { method: 'GET', path: '/api/v1/courses/:cid/grades', expect: staff },
+  // learning alerts 學習預警 (SDD §22.20). :aid is not an alert here (404 for staff): handling is in test/routes/alerts.test.ts.
+  { method: 'GET', path: '/api/v1/courses/:cid/alert-settings', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/alert-settings',
+    expect: staff,
+    body: () => ({
+      rev: 0,
+      enabled: true,
+      consecutive_absence: { enabled: true, count: 2 },
+      absence_rate: { enabled: true, percent: 20, min_sheets: 3 },
+      answer_rate: { enabled: true, recent: 5, percent: 50 },
+      grade: { enabled: false, below: 60 },
+      overdue_homework: { enabled: true, count: 1 },
+    }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/alerts', expect: staff },
+  { method: 'PATCH', path: '/api/v1/courses/:cid/alerts/:aid', expect: { ...staff, ta: 404, owner: 404 }, body: () => ({ rev: 0 }) },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/alerts/:aid/care',
+    expect: { ...staff, ta: 404, owner: 404 },
+    body: () => ({ message: 'hi' }),
+  },
   // Hidden by default (grades.errHidden): the visible case is in test/routes/grades.test.ts.
   { method: 'GET', path: '/api/v1/courses/:cid/me/grade', expect: { ...courseStudentOnly, cstudent: 403 } },
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
@@ -404,6 +428,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/admin/stats/timeseries', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/engagement', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/retention', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/stats/alerts', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/stats/alerts/export', expect: adminOnly },
   {
     method: 'PATCH',
     path: '/api/v1/admin/users/:uid',
@@ -721,6 +747,8 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/stats/timeseries': filtered,
   'GET /api/v1/admin/stats/engagement': filtered,
   'GET /api/v1/admin/stats/retention': filtered,
+  'GET /api/v1/admin/stats/alerts': filtered,
+  'GET /api/v1/admin/stats/alerts/export': filtered,
   'GET /api/v1/admin/users': filtered,
   'PATCH /api/v1/admin/users/:uid': ownSchoolOnly,
   'GET /api/v1/admin/courses': filtered,

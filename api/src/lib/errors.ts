@@ -157,6 +157,11 @@ export const ERROR_CODES = {
   /** The course has not turned on students' view of their weighted grade (T-GRD-08, SDD §22.19). */
   'grades.errHidden': 403,
 
+  /** Learning alerts (SDD §22.20): one care message per alert episode. */
+  'alerts.errCareAlreadySent': 409,
+  /** The student left the course or has no device to receive the care message: reach out another way. */
+  'alerts.errNoDevice': 409,
+
   'upload.errTypeNotAllowed': 415,
   'upload.errContentMismatch': 415,
   'upload.errAlreadyUploaded': 409,

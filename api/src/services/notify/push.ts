@@ -19,6 +19,14 @@ import { parseNotifyPrefs } from '../accounts/users';
 export const PUSH_EVENTS = ['announcement', 'activity'] as const;
 export type PushEvent = (typeof PUSH_EVENTS)[number];
 
+/**
+ * Direct (no fanout) events, enqueued as `deliver` messages by their producer (SDD §22.20):
+ *  - `alert`: the daily learning-alert run tells a course's staff how many students newly need attention (`count`);
+ *  - `care`: a teacher's care message to one student. The body is the teacher's own words, never the word 預警.
+ */
+export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care'] as const;
+export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
+
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
 export const ONLINE_EXCLUDED: Record<PushEvent, boolean> = { announcement: false, activity: true };
 
@@ -39,13 +47,15 @@ export const deliverMessage = z.object({
   v: z.literal(1),
   kind: z.literal('deliver'),
   dedupe_key: z.string().min(1).max(300),
-  event: z.enum(PUSH_EVENTS),
+  event: z.enum(DELIVER_EVENTS),
   user_id: z.string().min(1),
   course_id: z.string().min(1),
   ref_id: z.string().min(1),
   locale: z.enum(['zh-TW', 'en']),
   course_title: z.string(),
   ref_title: z.string(),
+  /** `alert` only: students newly alerted in the course. */
+  count: z.number().int().min(0).optional(),
 });
 export type DeliverMessage = z.infer<typeof deliverMessage>;
 
@@ -66,26 +76,62 @@ export function pushAllowed(prefsJson: string | null | undefined, event: PushEve
 }
 
 /** Deep-link route inside the App (go_router paths, SDD §16.4). */
-export function pushRoute(event: PushEvent, courseId: string): string {
-  return event === 'announcement' ? `/courses/${courseId}/announcements` : `/courses/${courseId}/live`;
+export function pushRoute(event: DeliverEvent, courseId: string): string {
+  switch (event) {
+    case 'announcement':
+      return `/courses/${courseId}/announcements`;
+    case 'activity':
+      return `/courses/${courseId}/live`;
+    case 'alert':
+      return `/courses/${courseId}/alerts`;
+    case 'care':
+      return `/courses/${courseId}`;
+  }
 }
 
-const PREFIX: Record<PushEvent, Record<'zh-TW' | 'en', string>> = {
+const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   announcement: { 'zh-TW': '新公告：', en: 'New announcement: ' },
   activity: { 'zh-TW': '題目開放作答：', en: 'Question open: ' },
+  alert: { 'zh-TW': '學習預警：', en: 'Learning alerts: ' },
+  care: { 'zh-TW': '老師的關心：', en: 'A note from your teacher: ' },
 };
+
+function bodyText(m: DeliverMessage): string {
+  if (m.event !== 'alert') return `${PREFIX[m.event][m.locale]}${m.ref_title}`;
+  const n = m.count ?? 0;
+  return m.locale === 'en'
+    ? `${PREFIX.alert.en}${n} student${n === 1 ? '' : 's'} may need support`
+    : `${PREFIX.alert['zh-TW']}${n} 位學生需要關懷`;
+}
 
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Notification text + data payload. Course name and title only (SDD §14.2). */
 export function pushContent(m: DeliverMessage) {
-  const idKey = m.event === 'announcement' ? 'announcement_id' : 'activity_id';
+  const idKey = { announcement: 'announcement_id', activity: 'activity_id', alert: 'course_ref', care: 'care_id' }[m.event];
   return {
     title: clip(m.course_title, 80),
-    body: clip(`${PREFIX[m.event][m.locale]}${m.ref_title}`, 150),
+    body: clip(bodyText(m), 150),
     data: { v: '1', type: m.event, course_id: m.course_id, [idKey]: m.ref_id, route: pushRoute(m.event, m.course_id) },
     collapseKey: `${m.event}:${m.ref_id}`,
   };
+}
+
+/** Best-effort direct deliveries (`alert`, `care`); skipped when push is not configured. Returns whether it enqueued. */
+export async function enqueueDeliveries(env: Env, messages: readonly Omit<DeliverMessage, 'v' | 'kind'>[]): Promise<boolean> {
+  if (!env.FCM_SERVICE_ACCOUNT || messages.length === 0) return false;
+  try {
+    for (let i = 0; i < messages.length; i += 100)
+      await env.UNICOU_PUSH_QUEUE.sendBatch(
+        messages
+          .slice(i, i + 100)
+          .map((m) => ({ body: { v: 1, kind: 'deliver', ...m } satisfies DeliverMessage, contentType: 'json' as const })),
+      );
+    return true;
+  } catch (e) {
+    log('warn', { msg: 'push.enqueue_failed', event: messages[0]?.event, err: e instanceof Error ? e.name : 'unknown' });
+    return false;
+  }
 }
 
 /** Best-effort trigger (D-18). Skipped entirely when push is not configured (no service account). */
