@@ -6,6 +6,7 @@
  */
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { createDb, userIdentities, users } from '../../db';
+import { JwtError, signJwt, verifyJwt } from '../../lib/jwt';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
@@ -16,7 +17,7 @@ import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
 import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
-import { identityOf, identityOwner } from './identities';
+import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
@@ -252,7 +253,12 @@ export async function providerSignIn(
   }
 
   const current = await identityOf(env, user.id, provider);
-  if (current !== null && current !== subject) throw new AppError(mismatch);
+  if (current !== null && current !== subject) {
+    // The address's account holds another identity of this provider: offer to replace it (POST /auth/rebind), which
+    // needs one of the account's current sign-in methods — the address alone may be a recycled mailbox.
+    assertUsable(user);
+    throw await rebindOffer(env, user, { provider, subject, email, current }, mismatch);
+  }
 
   if (user.activated_at === null && user.is_banned === 0 && user.is_active === 1) {
     // Claim a pending row: the verified address proves the mailbox; a password set by whoever registered it does not.
@@ -301,9 +307,139 @@ export async function providerSignIn(
   return { session, user: fresh, created };
 }
 
+// ── rebinding a provider identity after a sign-in conflict (POST /auth/rebind) ──
+const REBIND_TTL_S = 600;
+
+interface RebindClaims {
+  prv?: unknown;
+  subj?: unknown;
+  em?: unknown;
+  cur?: unknown;
+}
+
+/**
+ * The 409 for a sign-in whose verified address belongs to an account linked to a different identity of the same
+ * provider: a short-lived rebind token (the new identity, and the one it would replace) plus the account's sign-in
+ * methods, so the client can ask the user to prove the account with one of them.
+ */
+async function rebindOffer(
+  env: Env,
+  user: UserRow,
+  identity: { provider: 'google' | 'apple'; subject: string; email: string; current: string },
+  code: 'auth.errGoogleAccountMismatch' | 'auth.errAppleAccountMismatch',
+): Promise<AppError> {
+  const linked = await listIdentities(env, user.id);
+  const methods = [...linked.map((i) => i.provider), ...(user.password_hash !== null ? ['sso' as const] : [])];
+  const token = await signJwt(
+    env.SECRET_KEY,
+    'rebind',
+    user.id,
+    { prv: identity.provider, subj: identity.subject, em: identity.email, cur: identity.current },
+    { ttlSeconds: REBIND_TTL_S },
+  );
+  return new AppError(code, { extra: { rebind_token: token, email: user.email, methods } });
+}
+
+/**
+ * POST /auth/rebind: after the conflict above, the user proved the account with one of its current sign-in methods
+ * ([proof], as for re-authentication): the provider identity it held is replaced by the one from the rebind token,
+ * and a session starts. Refused when the token is invalid or stale (the account's identity changed since), when the
+ * new identity was linked elsewhere in the meantime, or when the proof is not this account's.
+ */
+export async function rebindIdentity(
+  env: Env,
+  input: { token: string; proof: ReauthInput; client: ClientKind; deviceLabel?: string | undefined },
+  meta: RequestMeta,
+): Promise<SessionResult> {
+  let claims: RebindClaims & { sub: string };
+  try {
+    claims = await verifyJwt<RebindClaims>(env.SECRET_KEY, 'rebind', input.token);
+  } catch (e) {
+    if (e instanceof JwtError) throw new AppError('auth.errRebindTokenInvalid');
+    throw e;
+  }
+  const { prv: provider, subj: subject, em: email, cur: current } = claims;
+  if (
+    (provider !== 'google' && provider !== 'apple') ||
+    typeof subject !== 'string' ||
+    typeof email !== 'string' ||
+    typeof current !== 'string'
+  ) {
+    throw new AppError('auth.errRebindTokenInvalid');
+  }
+  const mismatch = provider === 'google' ? 'auth.errGoogleAccountMismatch' : 'auth.errAppleAccountMismatch';
+  const guard = outcomeGuard(env, 'reauth-fail', POLICY.REAUTH_FAIL_LIMIT, claims.sub);
+  await guard.check();
+  const user = await findUserById(env, claims.sub);
+  if (user === null) throw new AppError('auth.errRebindTokenInvalid');
+  assertUsable(user);
+  if ((await identityOf(env, user.id, provider)) !== current) throw new AppError('auth.errRebindTokenInvalid');
+  if ((await identityOwner(env, provider, subject)) !== null) throw new AppError(mismatch);
+  await proveAccountOwner(env, user, input.proof, guard);
+
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  try {
+    await db.batch([
+      db
+        .delete(userIdentities)
+        .where(and(eq(userIdentities.userId, user.id), eq(userIdentities.provider, provider), eq(userIdentities.subject, current))),
+      db.insert(userIdentities).values({ provider, subject, userId: user.id, email, createdAt: t }),
+      auditInsert(db, {
+        actorId: user.id,
+        action: 'auth.rebind_identity',
+        targetType: 'user',
+        targetId: user.id,
+        details: { provider, proof: input.proof.provider },
+        ...meta,
+      }),
+    ]);
+  } catch (e) {
+    // Linked elsewhere, or this account's identity changed, between the checks and the write.
+    if (isUniqueViolation(e)) throw new AppError(mismatch);
+    throw e;
+  }
+  const fresh = await findUserById(env, user.id);
+  if (fresh === null) throw new AppError('auth.errRebindTokenInvalid');
+  assertUsable(fresh);
+  const session = await issueSession(env, fresh.id, fresh.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
+  await audit(env, {
+    actorId: fresh.id,
+    action: 'auth.login',
+    targetType: 'refresh_family',
+    targetId: session.familyId,
+    details: { client: input.client, method: provider },
+    ...meta,
+  });
+  return { session, user: fresh };
+}
+
 // ── re-authentication (step-up before a sensitive action) ──
 export type ReauthInput =
   { provider: 'google' | 'apple'; credential: string; nonce?: string | undefined } | { provider: 'sso'; password: string };
+
+/**
+ * [proof] is one of [user]'s own sign-in methods: its password (`sso`), or a fresh Google / Apple token of an
+ * identity linked to it. A failure counts against [guard].
+ */
+async function proveAccountOwner(env: Env, user: UserRow, proof: ReauthInput, guard: { fail: () => Promise<void> }): Promise<void> {
+  if (proof.provider === 'sso') {
+    if (user.password_hash === null) throw new AppError('auth.errNoPassword');
+    if (!(await verifyPassword(proof.password, user.password_hash, user.password_params))) {
+      await guard.fail();
+      throw new AppError('auth.errInvalidCredentials');
+    }
+    return;
+  }
+  const claims =
+    proof.provider === 'google'
+      ? await verifiedGoogleClaims(env, proof.credential, proof.nonce)
+      : await verifiedAppleClaims(env, proof.credential, proof.nonce);
+  if ((await identityOwner(env, proof.provider, claims.sub)) !== user.id) {
+    await guard.fail();
+    throw new AppError('auth.errReauthWrongAccount');
+  }
+}
 
 /**
  * POST /auth/reauth: prove again, with any of this account's sign-in methods, that it is its owner. The session in
@@ -321,22 +457,7 @@ export async function reauthenticate(
   const user = await findUserById(env, auth.userId);
   if (user === null) throw new AppError('common.errUnauthorized');
   assertUsable(user);
-  if (input.provider === 'sso') {
-    if (user.password_hash === null) throw new AppError('auth.errNoPassword');
-    if (!(await verifyPassword(input.password, user.password_hash, user.password_params))) {
-      await guard.fail();
-      throw new AppError('auth.errInvalidCredentials');
-    }
-  } else {
-    const claims =
-      input.provider === 'google'
-        ? await verifiedGoogleClaims(env, input.credential, input.nonce)
-        : await verifiedAppleClaims(env, input.credential, input.nonce);
-    if ((await identityOwner(env, input.provider, claims.sub)) !== auth.userId) {
-      await guard.fail();
-      throw new AppError('auth.errReauthWrongAccount');
-    }
-  }
+  await proveAccountOwner(env, user, input, guard);
   const kind = (await familyClientKind(env, auth.familyId)) ?? 'native';
   const db = createDb(env.UNICOU_DB);
   const session = await issueSession(env, user.id, user.token_version, kind);

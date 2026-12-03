@@ -44,6 +44,8 @@ export const ERROR_CODES = {
   'auth.errAppleNotConfigured': 503,
   'auth.errAppleTokenInvalid': 401,
   'auth.errAppleAccountMismatch': 409,
+  /** POST /auth/rebind: the rebind token is invalid, expired or no longer matches the account. */
+  'auth.errRebindTokenInvalid': 400,
   'auth.errDeleteOwnsCourses': 409,
   'auth.errSecondFactorRequired': 403,
   'auth.errSecondFactorEnrolRequired': 403,

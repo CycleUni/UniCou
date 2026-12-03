@@ -2645,5 +2645,12 @@
   "termsUpdatedNotice": "服務條款或隱私權政策已更新，重新登入即表示您同意新版本",
   "legalNoticePrefix": "登入即表示您同意",
   "legalNoticeAnd": "與",
-  "legalNoticeSuffix": "。"
+  "legalNoticeSuffix": "。",
+  "rebindTitle": "更換綁定？",
+  "rebindGoogleBody": "這個 Email 的帳號已綁定另一個 Google 帳號。要改成綁定你剛才使用的 Google 帳號嗎？",
+  "rebindAppleBody": "這個 Email 的帳號已綁定另一個 Apple 帳號。要改成綁定你剛才使用的 Apple 帳號嗎？",
+  "rebindVerifyIntro": "為確認你是這個帳號的擁有者，請先用它目前的登入方式驗證一次。驗證完成後即會更換綁定並登入。",
+  "rebindNoMethod": "此裝置無法使用這個帳號目前的登入方式驗證，因此無法更換綁定。",
+  "rebindContinue": "更換綁定",
+  "err_auth_errRebindTokenInvalid": "更換綁定的確認已過期，請重新登入一次"
 }

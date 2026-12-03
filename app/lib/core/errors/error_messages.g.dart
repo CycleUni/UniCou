@@ -46,6 +46,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_auth_errPasskeyLast' => l.err_auth_errPasskeyLast,
   'err_auth_errPasskeyLimit' => l.err_auth_errPasskeyLimit,
   'err_auth_errReauthWrongAccount' => l.err_auth_errReauthWrongAccount,
+  'err_auth_errRebindTokenInvalid' => l.err_auth_errRebindTokenInvalid,
   'err_auth_errRecentSignInRequired' => l.err_auth_errRecentSignInRequired,
   'err_auth_errSecondFactorEnrolRequired' => l.err_auth_errSecondFactorEnrolRequired,
   'err_auth_errSecondFactorRequired' => l.err_auth_errSecondFactorRequired,

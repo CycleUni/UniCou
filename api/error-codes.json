@@ -166,6 +166,10 @@
       "status": 403
     },
     {
+      "code": "auth.errRebindTokenInvalid",
+      "status": 400
+    },
+    {
       "code": "auth.errRecentSignInRequired",
       "status": 401
     },

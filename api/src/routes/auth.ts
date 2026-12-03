@@ -9,8 +9,8 @@ import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
 import { bindingLimit, clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { appleSignInBody, googleSignInBody, loginBody, logoutBody, reauthBody, refreshBody } from '../schemas/auth';
-import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate } from '../services/accounts/auth';
+import { appleSignInBody, googleSignInBody, loginBody, logoutBody, reauthBody, rebindBody, refreshBody } from '../schemas/auth';
+import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate, rebindIdentity } from '../services/accounts/auth';
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { findUserById, normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
@@ -88,6 +88,19 @@ export const authRoutes = new Hono<AppEnv>()
       requestMeta(c),
     );
     return sessionResponse(c, session, user, created ? 201 : 200);
+  })
+
+  // A Google / Apple sign-in hit an account linked to another identity of that provider (409 with rebind_token): the
+  // user proves the account with one of its current methods, the identity is replaced, and a session starts.
+  .post('/rebind', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', rebindBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user } = await rebindIdentity(
+      c.env,
+      { token: body.rebind_token, proof: body.proof, client: body.client, deviceLabel: body.device_label },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user);
   })
 
   .post('/refresh', validate('json', refreshBody, { optional: true }), async (c) => {

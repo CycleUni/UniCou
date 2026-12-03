@@ -7,7 +7,7 @@ import { derivedHmacKey, fromBase64Url, hmacSign, requireSecret, timingSafeEqual
 import { uuidv7 } from './ids';
 import { nowSeconds } from './time';
 
-export const TOKEN_TYPES = ['access', 'refresh', 'ws', 'upload', 'download', 'merge'] as const;
+export const TOKEN_TYPES = ['access', 'refresh', 'ws', 'upload', 'download', 'merge', 'rebind'] as const;
 export type TokenType = (typeof TOKEN_TYPES)[number];
 
 export const jwtInfo = (type: TokenType): string => `unicou/v1/jwt/${type}`;

@@ -1406,5 +1406,12 @@
   "termsUpdatedNotice": "Our Terms of Service or Privacy Policy changed. Signing in again means you agree to the new version.",
   "legalNoticePrefix": "By signing in, you agree to the ",
   "legalNoticeAnd": " and the ",
-  "legalNoticeSuffix": "."
+  "legalNoticeSuffix": ".",
+  "rebindTitle": "Switch the linked account?",
+  "rebindGoogleBody": "The account with this email is linked to a different Google account. Link the Google account you just used instead?",
+  "rebindAppleBody": "The account with this email is linked to a different Apple ID. Link the Apple ID you just used instead?",
+  "rebindVerifyIntro": "To confirm the account is yours, verify with one of its current sign-in methods. The link is then switched and you are signed in.",
+  "rebindNoMethod": "None of this account’s current sign-in methods can be used on this device, so the link cannot be switched here.",
+  "rebindContinue": "Switch",
+  "err_auth_errRebindTokenInvalid": "The switch confirmation expired; sign in again"
 }

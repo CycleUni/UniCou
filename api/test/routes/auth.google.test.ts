@@ -270,6 +270,10 @@ describe('POST /auth/google', () => {
     const res = await signIn(await idToken({ email: u.email, sub: `other-${uniq()}` }));
     expect(res.status).toBe(409);
     expect(await errCode(res)).toBe('auth.errGoogleAccountMismatch');
+    const extra = (await res.json<{ error: { rebind_token?: string; email?: string; methods?: string[] } }>()).error;
+    expect(extra.rebind_token).toEqual(expect.any(String));
+    expect(extra.email).toBe(u.email);
+    expect(extra.methods).toEqual(['google']);
   });
 
   it('refuses unverified Google addresses, banned accounts and bad tokens', async () => {
@@ -355,5 +359,99 @@ describe('googleDisplayName', () => {
     expect(googleDisplayName({ ...base, given_name: 'Ada', family_name: 'L' }, 'a@x.edu')).toBe('Ada L');
     expect(googleDisplayName(base, 'ada.l@x.edu')).toBe('ada.l');
     expect(Array.from(googleDisplayName({ ...base, name: '字'.repeat(80) }, 'a@x.edu'))).toHaveLength(50);
+  });
+});
+
+describe('POST /auth/rebind', () => {
+  /** An account linked to Google [oldSub] (and a password when [password]), and the 409 a new Google identity gets. */
+  async function conflict(opts: { password?: string } = {}) {
+    serveCerts();
+    const oldSub = `old-${uniq()}`;
+    const newSub = `new-${uniq()}`;
+    const u = await createUser();
+    if (opts.password) {
+      const { hash, params } = await hashPassword(opts.password);
+      await env.UNICOU_DB.prepare(`UPDATE users SET password_hash = ?, password_params = ? WHERE id = ?`).bind(hash, params, u.id).run();
+    }
+    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+      .bind(oldSub, u.id)
+      .run();
+    const res = await signIn(await idToken({ email: u.email, sub: newSub }));
+    expect(res.status).toBe(409);
+    const { rebind_token, methods } = (await res.json<{ error: { rebind_token: string; methods: string[] } }>()).error;
+    return { u, oldSub, newSub, token: rebind_token, methods };
+  }
+  const rebind = (body: Record<string, unknown>, e = genv()) =>
+    call('POST', '/auth/rebind', { body: { client: 'native', ...body }, env: e });
+  const subjects = async (userId: string) =>
+    (
+      await env.UNICOU_DB.prepare(`SELECT subject FROM user_identities WHERE user_id = ? AND provider = 'google'`).bind(userId).all<{
+        subject: string;
+      }>()
+    ).results.map((r) => r.subject);
+
+  it('replaces the Google identity once the old Google account proves the account, and signs in', async () => {
+    const { u, oldSub, newSub, token } = await conflict();
+    const res = await rebind({
+      rebind_token: token,
+      proof: { provider: 'google', credential: await idToken({ email: u.email, sub: oldSub }) },
+    });
+    expect(res.status).toBe(200);
+    const body = await res.json<{ access_token: string; user: { id: string } }>();
+    expect(body.user.id).toBe(u.id);
+    expect(body.access_token).toEqual(expect.any(String));
+    expect(await subjects(u.id)).toEqual([newSub]);
+    // The new Google account now signs in directly.
+    expect((await signIn(await idToken({ email: u.email, sub: newSub }), 'native')).status).toBe(200);
+  });
+
+  it('accepts the account password as proof and lists it among the methods', async () => {
+    const { u, newSub, token, methods } = await conflict({ password: 'correct horse battery' });
+    expect(methods.sort()).toEqual(['google', 'sso']);
+    const res = await rebind({ rebind_token: token, proof: { provider: 'sso', password: 'correct horse battery' } });
+    expect(res.status).toBe(200);
+    expect(await subjects(u.id)).toEqual([newSub]);
+  });
+
+  it('refuses a proof that is not the account: the new Google account itself, another account, a wrong password', async () => {
+    const { u, oldSub, newSub, token } = await conflict({ password: 'right password' });
+    const self = await rebind({
+      rebind_token: token,
+      proof: { provider: 'google', credential: await idToken({ email: u.email, sub: newSub }) },
+    });
+    expect(self.status).toBe(403);
+    expect(await errCode(self)).toBe('auth.errReauthWrongAccount');
+    const wrong = await rebind({ rebind_token: token, proof: { provider: 'sso', password: 'nope nope' } });
+    expect(await errCode(wrong)).toBe('auth.errInvalidCredentials');
+    expect(await subjects(u.id)).toEqual([oldSub]);
+  });
+
+  it('refuses a forged or stale token', async () => {
+    const { u, oldSub, token } = await conflict();
+    const proof = { provider: 'google', credential: await idToken({ email: u.email, sub: oldSub }) };
+    const forged = await rebind({ rebind_token: `${token.slice(0, -4)}AAAA`, proof });
+    expect(forged.status).toBe(400);
+    expect(await errCode(forged)).toBe('auth.errRebindTokenInvalid');
+    // The account's Google identity changed since the offer: the token no longer applies.
+    await env.UNICOU_DB.prepare(`UPDATE user_identities SET subject = ? WHERE user_id = ? AND provider = 'google'`)
+      .bind(`changed-${uniq()}`, u.id)
+      .run();
+    const stale = await rebind({ rebind_token: token, proof });
+    expect(await errCode(stale)).toBe('auth.errRebindTokenInvalid');
+  });
+
+  it('refuses when the new Google identity was linked elsewhere in the meantime', async () => {
+    const { u, oldSub, newSub, token } = await conflict();
+    const other = await createUser();
+    await env.UNICOU_DB.prepare(`INSERT INTO user_identities (provider, subject, user_id, created_at) VALUES ('google', ?, ?, 0)`)
+      .bind(newSub, other.id)
+      .run();
+    const res = await rebind({
+      rebind_token: token,
+      proof: { provider: 'google', credential: await idToken({ email: u.email, sub: oldSub }) },
+    });
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('auth.errGoogleAccountMismatch');
+    expect(await subjects(u.id)).toEqual([oldSub]);
   });
 });

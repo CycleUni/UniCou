@@ -8425,6 +8425,48 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'。'**
   String get legalNoticeSuffix;
+
+  /// No description provided for @rebindTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'更換綁定？'**
+  String get rebindTitle;
+
+  /// No description provided for @rebindGoogleBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個 Email 的帳號已綁定另一個 Google 帳號。要改成綁定你剛才使用的 Google 帳號嗎？'**
+  String get rebindGoogleBody;
+
+  /// No description provided for @rebindAppleBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個 Email 的帳號已綁定另一個 Apple 帳號。要改成綁定你剛才使用的 Apple 帳號嗎？'**
+  String get rebindAppleBody;
+
+  /// No description provided for @rebindVerifyIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'為確認你是這個帳號的擁有者，請先用它目前的登入方式驗證一次。驗證完成後即會更換綁定並登入。'**
+  String get rebindVerifyIntro;
+
+  /// No description provided for @rebindNoMethod.
+  ///
+  /// In zh, this message translates to:
+  /// **'此裝置無法使用這個帳號目前的登入方式驗證，因此無法更換綁定。'**
+  String get rebindNoMethod;
+
+  /// No description provided for @rebindContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'更換綁定'**
+  String get rebindContinue;
+
+  /// No description provided for @err_auth_errRebindTokenInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'更換綁定的確認已過期，請重新登入一次'**
+  String get err_auth_errRebindTokenInvalid;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -96,6 +96,15 @@ class SessionService {
     'password': ?password,
   }, withClient: false);
 
+  /// `POST /auth/rebind`: after a Google / Apple sign-in hit an account linked to another identity of that provider
+  /// (409 with `rebind_token`), prove the account with one of its current methods (`google` / `apple` + [credential],
+  /// or `sso` + [password]); the identity is switched and a session starts. Errors are AppErrors for the dialog.
+  Future<void> rebind({required String token, required String provider, IdCredential? credential, String? password}) =>
+      _startSession('/auth/rebind', {
+        'rebind_token': token,
+        'proof': {'provider': provider, ...?credential?.toBody(withName: false), 'password': ?password},
+      });
+
   /// `PATCH /me` (S-AUTH-02, C-AUTH-05): only the given fields; the answer is the whole account.
   /// [schoolId]: a school id picks it, `null` clears it, omitted leaves it (the response carries the user's new effective periods).
   Future<void> updateMe({

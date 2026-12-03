@@ -37,6 +37,17 @@ export const reauthBody = z.discriminatedUnion('provider', [
   z.object({ provider: z.literal('sso'), password: z.string().min(1).max(256) }),
 ]);
 
+/**
+ * POST /auth/rebind: replace the account's Google / Apple identity after a sign-in conflict, proving the account with
+ * one of its current sign-in methods (same shapes as /auth/reauth).
+ */
+export const rebindBody = z.object({
+  rebind_token: z.string().min(20).max(4096),
+  proof: reauthBody,
+  client: clientKind,
+  device_label: deviceLabel,
+});
+
 /** POST /me/terms: the POLICY.TERMS_VERSION the client showed. */
 export const acceptTermsBody = z.object({ version: z.string().min(1).max(32) });
 

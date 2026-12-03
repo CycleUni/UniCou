@@ -104,6 +104,7 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/login', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/google', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/rebind', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },

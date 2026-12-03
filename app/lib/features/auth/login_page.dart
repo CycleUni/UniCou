@@ -15,6 +15,7 @@ import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
+import 'rebind_dialog.dart';
 
 /// C-AUTH-01: every sign-in is third-party — Apple, Google and school SSO (SDD §22.15). Apple sits above Google
 /// at the same size (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). School SSO is the e-mail /
@@ -75,7 +76,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     try {
       await ref.read(sessionProvider).googleSignIn(credential: credential);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      await _failed(e);
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -95,10 +96,22 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
       final credential = await getCredential(config, lang);
       if (credential != null) await ref.read(sessionProvider).appleSignIn(credential: credential);
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      await _failed(e);
     } finally {
       if (mounted) setState(() => _busy = _appleBusy = false);
     }
+  }
+
+  /// A failed Apple / Google sign-in. When the address's account is linked to another identity of that provider, the
+  /// API offers to switch it: ask, and have the user prove the account (RebindDialog). Declining shows nothing.
+  Future<void> _failed(Object e) async {
+    if (!mounted) return;
+    final offer = RebindOffer.from(e);
+    if (offer == null) {
+      setState(() => _error = e);
+      return;
+    }
+    await showRebindDialog(context, offer);
   }
 
   @override

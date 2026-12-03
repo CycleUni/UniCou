@@ -4523,6 +4523,27 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get legalNoticeSuffix => '。';
+
+  @override
+  String get rebindTitle => '更換綁定？';
+
+  @override
+  String get rebindGoogleBody => '這個 Email 的帳號已綁定另一個 Google 帳號。要改成綁定你剛才使用的 Google 帳號嗎？';
+
+  @override
+  String get rebindAppleBody => '這個 Email 的帳號已綁定另一個 Apple 帳號。要改成綁定你剛才使用的 Apple 帳號嗎？';
+
+  @override
+  String get rebindVerifyIntro => '為確認你是這個帳號的擁有者，請先用它目前的登入方式驗證一次。驗證完成後即會更換綁定並登入。';
+
+  @override
+  String get rebindNoMethod => '此裝置無法使用這個帳號目前的登入方式驗證，因此無法更換綁定。';
+
+  @override
+  String get rebindContinue => '更換綁定';
+
+  @override
+  String get err_auth_errRebindTokenInvalid => '更換綁定的確認已過期，請重新登入一次';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

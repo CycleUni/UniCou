@@ -4554,4 +4554,28 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get legalNoticeSuffix => '.';
+
+  @override
+  String get rebindTitle => 'Switch the linked account?';
+
+  @override
+  String get rebindGoogleBody =>
+      'The account with this email is linked to a different Google account. Link the Google account you just used instead?';
+
+  @override
+  String get rebindAppleBody => 'The account with this email is linked to a different Apple ID. Link the Apple ID you just used instead?';
+
+  @override
+  String get rebindVerifyIntro =>
+      'To confirm the account is yours, verify with one of its current sign-in methods. The link is then switched and you are signed in.';
+
+  @override
+  String get rebindNoMethod =>
+      'None of this account’s current sign-in methods can be used on this device, so the link cannot be switched here.';
+
+  @override
+  String get rebindContinue => 'Switch';
+
+  @override
+  String get err_auth_errRebindTokenInvalid => 'The switch confirmation expired; sign in again';
 }

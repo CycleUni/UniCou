@@ -192,6 +192,68 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('此 Email 的帳號已連結另一個 Google 帳號'), findsOneWidget);
     });
+
+    const offer = {
+      'rebind_token': 'rebind-token-123456789',
+      'email': 's@example.edu',
+      'methods': ['google', 'sso'],
+    };
+
+    testWidgets('a conflict offers to switch the link; the account password proves it and signs in', (tester) async {
+      final api = FakeApi({
+        'POST /auth/google': (o) async => FakeResponse.error(409, 'auth.errGoogleAccountMismatch', extra: offer),
+        'POST /auth/rebind': (o) async {
+          expect(bodyOf(o), containsPair('rebind_token', 'rebind-token-123456789'));
+          expect(bodyOf(o), containsPair('proof', {'provider': 'sso', 'password': 'pw-123'}));
+          expect(bodyOf(o), contains('client'));
+          return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()});
+        },
+        'GET /courses': (o) async => json({'results': <Object>[]}),
+      });
+      final c = await bootApp(tester, api, location: '/me', config: withGoogle);
+      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rebind-dialog')), findsOneWidget);
+      expect(find.text('s@example.edu'), findsOneWidget);
+      // Asked first: nothing to verify with until the user chooses to switch.
+      expect(find.byKey(const ValueKey('rebind-password')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('rebind-confirm')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('rebind-password')), 'pw-123');
+      await tester.tap(find.byKey(const ValueKey('rebind-sso')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rebind-dialog')), findsNothing);
+      expect(currentPath(c), '/me');
+    });
+
+    testWidgets('declining the switch changes nothing and stays on the login page', (tester) async {
+      final api = FakeApi({'POST /auth/google': (o) async => FakeResponse.error(409, 'auth.errGoogleAccountMismatch', extra: offer)});
+      final c = await bootApp(tester, api, location: '/login', config: withGoogle);
+      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('rebind-cancel')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rebind-dialog')), findsNothing);
+      expect(api.calls('POST', '/auth/rebind'), isEmpty);
+      expect(currentPath(c), startsWith('/login'));
+    });
+
+    testWidgets('a wrong proof keeps the dialog open with the error', (tester) async {
+      final api = FakeApi({
+        'POST /auth/google': (o) async => FakeResponse.error(409, 'auth.errGoogleAccountMismatch', extra: offer),
+        'POST /auth/rebind': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials'),
+      });
+      await bootApp(tester, api, location: '/login', config: withGoogle);
+      await tester.tap(find.byKey(const ValueKey('fake-google')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('rebind-confirm')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('rebind-password')), 'wrong');
+      await tester.tap(find.byKey(const ValueKey('rebind-sso')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('rebind-dialog')), findsOneWidget);
+      expect(api.calls('POST', '/auth/rebind'), hasLength(1));
+    });
   });
 
   group('Sign in with Apple', () {
