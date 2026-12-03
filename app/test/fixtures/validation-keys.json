@@ -101,6 +101,8 @@
     "exam.validation.scoreRange",
     "exam.validation.tooManyGrades",
     "exports.validation.activityRequired",
+    "feedback.validation.choice",
+    "feedback.validation.open",
     "folders.validation.nameRequired",
     "folders.validation.nameTooLong",
     "friends.validation.passFormat",

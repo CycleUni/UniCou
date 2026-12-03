@@ -4409,6 +4409,46 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
+
+  @override
+  String get feedbackTitle => '課堂回饋';
+
+  @override
+  String get feedbackOk => '聽懂了';
+
+  @override
+  String get feedbackLost => '聽不懂';
+
+  @override
+  String get feedbackFast => '太快';
+
+  @override
+  String get feedbackSlow => '太慢';
+
+  @override
+  String get feedbackReset => '重新統計';
+
+  @override
+  String get feedbackTurnOff => '關閉回饋';
+
+  @override
+  String feedbackResponders(int n) {
+    return '$n 人';
+  }
+
+  @override
+  String feedbackShare(int n, int pct) {
+    return '$n 人 · $pct%';
+  }
+
+  @override
+  String get err_feedback_errClosed => '老師已關閉課堂回饋';
+
+  @override
+  String get v_feedback_validation_open => '開關設定不正確';
+
+  @override
+  String get v_feedback_validation_choice => '回饋選項不正確';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

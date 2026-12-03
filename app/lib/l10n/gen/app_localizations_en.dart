@@ -4440,4 +4440,44 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get err_auth_errReauthWrongAccount =>
       'That is not the account you are signed in with; use a sign-in method linked to this account';
+
+  @override
+  String get feedbackTitle => 'Class feedback';
+
+  @override
+  String get feedbackOk => 'Got it';
+
+  @override
+  String get feedbackLost => 'Lost';
+
+  @override
+  String get feedbackFast => 'Too fast';
+
+  @override
+  String get feedbackSlow => 'Too slow';
+
+  @override
+  String get feedbackReset => 'Start over';
+
+  @override
+  String get feedbackTurnOff => 'Turn off feedback';
+
+  @override
+  String feedbackResponders(int n) {
+    return '$n responded';
+  }
+
+  @override
+  String feedbackShare(int n, int pct) {
+    return '$n · $pct%';
+  }
+
+  @override
+  String get err_feedback_errClosed => 'Class feedback is off';
+
+  @override
+  String get v_feedback_validation_open => 'Invalid switch value';
+
+  @override
+  String get v_feedback_validation_choice => 'Unknown feedback choice';
 }

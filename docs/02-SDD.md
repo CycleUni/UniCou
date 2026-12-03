@@ -2264,7 +2264,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | D-08 | 學期總成績加權 | P2 | 不計算，只輸出原始統計 | 15 |
 | D-04 | 搶答 | P2 | 不納入，v2 候選 | 8.3 v2 預留 |
 | D-07 | 作答監控閾值 | P2 | 離開 > 5 秒記可疑，只記錄，v2 | WS `monitor.event` 預留 |
-| D-17 | 回饋貼圖 | P2 | 四種，v2 | 8.3 v2 預留 |
+| D-17 | 回饋貼圖 | P2 | **已決定**：聽懂了／聽不懂／太快／太慢，v1.1 | 22.17 |
 
 ### 20.2 架構待決策（A-xx）
 
@@ -2553,3 +2553,23 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - `POST /courses/{cid}/attendance-schedules` 可帶 `auto_open`（預設 false）；`PATCH /attendance-schedules/{sid} {auto_open}` 隨時切換（封存課程 409），只有值真的改變時稽核 `attendance.schedule.update`。排程 JSON 含 `auto_open`。
 - 遷移：既有、未刪除的排程設為 `auto_open=1`，原本已排好的自動點名照常進行；只有之後新建的預設關閉。
 - App：建立排程對話框「到點自動開放」開關（預設關）；排程卡片上可直接切換，關閉時不顯示「下次開放」。
+
+### 22.18 即時課堂回饋（T-FBK-03、S-FBK-02，D-17）
+
+學生在課堂中隨時一鍵送出「聽懂了／聽不懂／太快／太慢」（`ok`／`lost`／`fast`／`slow`），老師在即時控制台與投影模式看即時比例與趨勢。對應 `docs/research/2026-12-gap-and-ux-review.md` 的 P1。
+
+- **選項（D-17 已決定）**：採缺口檢視建議的四種。兩種講課節奏（太快、太慢）加上理解程度（聽懂了、聽不懂），老師看到就能調整；舊版的「很有趣」不影響教學決策，「我有問題」屬於提問，留給 T-FBK-02 的文字回饋與提問牆。
+- **匿名**：一律匿名，沒有記名選項。DO 只為了「每人算一次」保存 `user_id`，從不送出；staff 只收到各選項人數、回饋人數與趨勢。
+- **最新為準與失效**：每位學生只有一個目前選擇，再次送出直接覆蓋（快速連點只留最後一次）；送 `null` 撤回；`LIVE_FEEDBACK_TTL`（10 分鐘）後自動失效，比例反映的是「現在」的狀態。前端再點一次已選的選項即撤回。
+- **限流**：學生送出 `live-feedback` 每人 30/min（平台 Rate Limiting），開關與重新統計 30/min；DO 端推給 staff 的 `feedback.update` 與作答統計相同，最多每 `LIVE_STATS_THROTTLE_MS`（500 ms）一次，大班同時點擊也只產生少量事件。
+- **API**（皆經 `requireActiveCourse`，封存課程 409 `courses.errArchived`）：
+  - `PUT /courses/{cid}/live-feedback {open}`（教職員）：開啟時開始新一輪（`round + 1`，清空回饋與趨勢）；已開啟再開啟不影響；關閉時刪除回饋與趨勢。回 staff 檢視。
+  - `POST /courses/{cid}/live-feedback/reset`（教職員）：重新統計，清空所有人的選擇、`round + 1`，趨勢保留（看得出何時重新統計）。未開啟 409 `feedback.errClosed`。
+  - `PUT /courses/{cid}/live-feedback/mine {choice: ok|lost|fast|slow|null}`（僅學生，天然冪等）：未開啟 409 `feedback.errClosed`。回 `{open, opened_at, round, mine: {choice, expires_at} | null}`。
+  - 目前狀態隨 snapshot（`GET /courses/{cid}/live` 與 WS）的 `feedback` 欄位提供：staff 為 `{open, opened_at, round, counts, responders, trend: [{at, counts}]}`，學生為上列的個人檢視。
+- **事件**：`feedback.state {open, opened_at, round}`（all；學生遇到新 round 或關閉就清掉自己的選擇）、`feedback.update {round, counts, responders, point}`（staff，`point` 是當分鐘的趨勢點，完整趨勢在 snapshot）、`feedback.mine {round, mine}`（`user:<id>`，同步學生的其他裝置）。
+- **趨勢**：DO 以分鐘為單位記錄「該分鐘最後一次變動後的人數」（`LIVE_FEEDBACK_TREND_BUCKET_MS`），最多保留 `LIVE_FEEDBACK_TREND_MAX`（120 點，2 小時）；沒有變動的分鐘由前端沿用上一分鐘。
+- **結束**：教師關閉、結束本堂課（`POST /class-sessions/current/end`，沒有播放過題目也會關閉）、課程封存或刪除（`teardown`）、或 `LIVE_IDLE_CLOSE`（12 小時）內沒有任何回饋或教師操作時由 DO alarm 關閉。
+- **儲存（遵守 10.3「開放期間只存 DO」，評估後不轉存）**：資料只在 CourseLive DO 的 `live_feedback`、`live_feedback_trend`、`live_feedback_state` 三張表（`units/feedback.ts`），寫入在 `transactionSync` 內完成後才回應，驅逐或重啟不遺失；開放期間與結束後都**不寫 D1**，沒有 migration。不轉存的理由：(1) 資料是匿名、10 分鐘即失效的即時脈動，沒有成績、統計頁或匯出會用到；(2) 轉存後要嘛保存身分（違背匿名），要嘛只剩無法回溯的總數；(3) 不轉存就不需要 seal／flush／驗證狀態機，也不會增加 D1 負載。之後若要做「課後回顧本堂課哪一段聽不懂」，再以 `class_session_id` 為鍵、只轉存分鐘趨勢（不含身分）到新表，沿用 10.3.4 的 chunk upsert。
+- **前端**：學生「即時」分頁底部在開啟時出現四個按鈕（觸覺回饋、選中時以該選項顏色標示、失效後自動取消標示）；老師即時控制台頂端一列「課堂回饋」：關閉時只有開關，開啟後顯示比例條與人數，可展開看各選項人數與百分比、每分鐘堆疊趨勢，選單有「重新統計」「關閉回饋」，另有投影按鈕開 `/courses/{cid}/live/feedback`（大字、不顯示任何姓名）。
+- **測試**：`api/test/do/feedback.test.ts`（最新為準、撤回、匿名、不寫 D1、驅逐後保留、事件受眾與節流、重新統計、過期、趨勢、隨課堂／閒置／封存關閉、角色），授權矩陣三列；前端 `test/core/realtime/feedback_state_test.dart`、`test/features/live/class_feedback_test.dart`。
