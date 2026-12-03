@@ -146,6 +146,8 @@ export const ERROR_CODES = {
 
   'export.errNotReady': 409,
   'export.errExpired': 410,
+  /** The course has not turned on students' view of their weighted grade (T-GRD-08, SDD §22.17). */
+  'grades.errHidden': 403,
 
   'upload.errTypeNotAllowed': 415,
   'upload.errContentMismatch': 415,

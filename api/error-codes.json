@@ -334,6 +334,10 @@
       "status": 404
     },
     {
+      "code": "grades.errHidden",
+      "status": 403
+    },
+    {
       "code": "group.errNameTaken",
       "status": 409
     },

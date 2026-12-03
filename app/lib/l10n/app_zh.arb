@@ -2581,5 +2581,22 @@
   "reauthWithGoogle": "使用 Google 驗證",
   "reauthConfirm": "驗證",
   "reauthNoMethod": "此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。",
-  "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式"
+  "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
+  "gradeTab": "平時成績",
+  "gradeSettings": "權重設定",
+  "gradeCompAttendance": "出席",
+  "gradeCompExam": "考卷",
+  "gradeCompHomework": "作業",
+  "gradeCompPeer": "互評",
+  "gradeWeightTotal": "合計 {n}%",
+  "@gradeWeightTotal": {"placeholders": {"n": {"type": "int"}}},
+  "gradeLeaveExcluded": "不列入",
+  "gradeVisibleToStudents": "學生可查看",
+  "gradeEmpty": "尚無可計分的資料",
+  "gradeSchemeSaved": "已儲存權重",
+  "exportKindWeightedGrades": "平時成績",
+  "err_grades_errHidden": "老師尚未開放查看平時成績",
+  "v_grades_validation_weightRange": "權重須為 0～100 的整數",
+  "v_grades_validation_weightsTotal": "權重合計須為 100%",
+  "v_grades_validation_creditRange": "計分比例須為 0～100"
 }

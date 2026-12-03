@@ -340,6 +340,22 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/summary', expect: staff },
+  // weighted grade 平時成績 (T-GRD-08, SDD §22.17)
+  { method: 'GET', path: '/api/v1/courses/:cid/grade-scheme', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/grade-scheme',
+    expect: staff,
+    body: () => ({
+      rev: 0,
+      weights: { attendance: 50, answer_rate: 50, correct_rate: 0, exam: 0, homework: 0, peer: 0 },
+      attendance: { late_credit: 50, leave_credit: null },
+      visible_to_students: true,
+    }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/grades', expect: staff },
+  // Hidden by default (grades.errHidden): the visible case is in test/routes/grades.test.ts.
+  { method: 'GET', path: '/api/v1/courses/:cid/me/grade', expect: { ...courseStudentOnly, cstudent: 403 } },
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
   { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },

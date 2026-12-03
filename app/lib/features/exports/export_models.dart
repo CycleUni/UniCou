@@ -28,7 +28,7 @@ class ExportJob {
 
   final String id;
 
-  /// `attendance` | `grade_summary` | `activity_result`.
+  /// `attendance` | `grade_summary` | `weighted_grades` | `activity_result` | `exam_scores`.
   final String kind;
 
   /// `csv` | `xlsx`.
@@ -68,5 +68,5 @@ class ExportJob {
 }
 
 /// Kinds a course-level export can request here (activity_result is started from the activity, T-LIVE-12).
-const exportKinds = ['grade_summary', 'attendance'];
+const exportKinds = ['grade_summary', 'weighted_grades', 'attendance'];
 const exportFormats = ['csv', 'xlsx'];

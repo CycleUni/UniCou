@@ -1,0 +1,284 @@
+/** Weighted course grade 平時成績 (T-GRD-08, SDD §22.17): scheme, staff table, student view, export. */
+import { env } from 'cloudflare:workers';
+import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
+import { describe, expect, it } from 'vitest';
+import worker from '../../src/index';
+import { DEFAULT_GRADE_CONFIG, type GradeComponent } from '../../src/schemas/grades';
+import { attendanceFraction, combine } from '../../src/services/grades/grades';
+import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
+import { bearer, createUser } from '../helpers/fixtures';
+import { liveCourse, type LiveCourse } from '../helpers/live';
+
+const db = env.UNICOU_DB;
+const T = 1_790_000_000_000;
+const run = (q: string, ...args: unknown[]) =>
+  db
+    .prepare(q)
+    .bind(...args)
+    .run();
+
+async function sheet(lc: LiveCourse, statuses: (string | null)[]) {
+  const id = crypto.randomUUID();
+  await run(
+    `INSERT INTO attendance_sessions (id, course_id, title, mode, status, on_time_min, late_min, status_changed_at, flushed_at, created_by, created_at)
+     VALUES (?, ?, 'S', 'quick', 'closed', 5, 10, ?, ?, ?, ?)`,
+    id,
+    lc.cid,
+    T,
+    T,
+    lc.teacher.id,
+    T,
+  );
+  for (const [i, st] of statuses.entries())
+    if (st !== null)
+      await run(
+        `INSERT INTO attendance_records (attendance_id, user_id, status, updated_at) VALUES (?, ?, ?, ?)`,
+        id,
+        lc.students[i]?.id,
+        st,
+        T,
+      );
+}
+
+async function exam(lc: LiveCourse, full: number, scores: (number | null)[], status = 'closed') {
+  const id = crypto.randomUUID();
+  await run(
+    `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, flushed_at, created_by, created_at, updated_at)
+     VALUES (?, ?, 'exam', 'E', ?, ?, ?, ?, ?, ?)`,
+    id,
+    lc.cid,
+    status,
+    T,
+    status === 'closed' ? T : null,
+    lc.teacher.id,
+    T,
+    T,
+  );
+  await run(`INSERT INTO activity_items (id, activity_id, type, points) VALUES (?, ?, 'text', ?)`, crypto.randomUUID(), id, full);
+  for (const [i, sc] of scores.entries()) {
+    const u = lc.students[i]?.id ?? '';
+    if (sc !== null)
+      await run(
+        `INSERT INTO submissions (id, activity_id, run_no, respondent_key, user_id, status, total_score) VALUES (?, ?, 1, ?, ?, 'graded', ?)`,
+        crypto.randomUUID(),
+        id,
+        `u:${u}`,
+        u,
+        sc,
+      );
+  }
+}
+
+async function homework(lc: LiveCourse, submitted: boolean[]) {
+  const id = crypto.randomUUID();
+  await run(
+    `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
+    id,
+    lc.cid,
+    lc.teacher.id,
+    T,
+    T,
+  );
+  for (const [i, done] of submitted.entries()) {
+    if (!done) continue;
+    const u = lc.students[i]?.id ?? '';
+    const fid = crypto.randomUUID();
+    await run(
+      `INSERT INTO files (id, owner_id, course_id, purpose, r2_key, content_type, size_bytes, status, created_at, committed_at)
+       VALUES (?, ?, ?, 'assignment_submission', ?, 'application/pdf', 1, 'committed', ?, ?)`,
+      fid,
+      u,
+      lc.cid,
+      `k/${fid}`,
+      T,
+      T,
+    );
+    await run(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at) VALUES (?, ?, ?, ?)`, id, u, fid, T);
+  }
+}
+
+/** Intra-mode peer review: `scores[i]` is what student i received (out of 10), null = not rated. */
+async function peer(lc: LiveCourse, scores: (number | null)[]) {
+  const id = crypto.randomUUID();
+  const crit = crypto.randomUUID();
+  await run(
+    `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, flushed_at, created_by, created_at, updated_at)
+     VALUES (?, ?, 'peer', 'P', 'closed', ?, ?, ?, ?, ?)`,
+    id,
+    lc.cid,
+    T,
+    T,
+    lc.teacher.id,
+    T,
+    T,
+  );
+  await run(`INSERT INTO peer_criteria (id, activity_id, name, max_score) VALUES (?, ?, 'C', 10)`, crit, id);
+  for (const [i, sc] of scores.entries())
+    if (sc !== null)
+      await run(
+        `INSERT INTO peer_reviews (id, activity_id, run_no, reviewer_id, target_user_id, criterion_id, score, submitted_at)
+         VALUES (?, ?, 1, ?, ?, ?, ?, ?)`,
+        crypto.randomUUID(),
+        id,
+        lc.teacher.id,
+        lc.students[i]?.id,
+        crit,
+        sc,
+        T,
+      );
+}
+
+interface Body {
+  rev: number;
+  weights: Record<GradeComponent, number>;
+  attendance: { late_credit: number; leave_credit: number | null };
+  visible_to_students: boolean;
+}
+const scheme = (over: Partial<Body> = {}): Body => ({
+  rev: 0,
+  weights: { attendance: 20, answer_rate: 0, correct_rate: 0, exam: 40, homework: 20, peer: 20 },
+  attendance: { late_credit: 50, leave_credit: null },
+  visible_to_students: false,
+  ...over,
+});
+
+interface GradesBody {
+  components: { key: GradeComponent; weight: number; available: boolean }[];
+  results: { user_id: string; scores: Record<GradeComponent, number | null>; total: number | null }[];
+  next_cursor: string | null;
+}
+
+describe('pure scoring', () => {
+  it('credits late / leave per the rules; excused leave leaves the denominator', () => {
+    const c = { on_time: 2, late: 1, absent: 1, leave: 1 };
+    expect(attendanceFraction(c, { late_credit: 50, leave_credit: null })).toBe(0.625); // 2.5 / 4
+    expect(attendanceFraction(c, { late_credit: 100, leave_credit: 0 })).toBe(0.6); // 3 / 5
+    expect(attendanceFraction(c, { late_credit: 0, leave_credit: 100 })).toBe(0.6);
+    expect(attendanceFraction({ on_time: 0, late: 0, absent: 0, leave: 2 }, { late_credit: 0, leave_credit: null })).toBeNull();
+  });
+
+  it('rescales over available components; missing student values count as 0', () => {
+    const cfg = { ...DEFAULT_GRADE_CONFIG, weights: { attendance: 50, answer_rate: 25, correct_rate: 0, exam: 25, homework: 0, peer: 0 } };
+    const scores = { attendance: 0.8, answer_rate: null, correct_rate: 1, exam: 0.6, homework: 1, peer: 1 };
+    expect(combine(cfg, new Set(['attendance', 'answer_rate', 'exam']), scores)).toBe(55); // (40 + 0 + 15) / 100
+    expect(combine(cfg, new Set(['attendance']), scores)).toBe(80);
+    expect(combine(cfg, new Set(), scores)).toBeNull();
+  });
+});
+
+describe('grade routes', () => {
+  it('default scheme, validation, optimistic lock and archived courses', async () => {
+    const lc = await liveCourse(1);
+    const got = await (await call('GET', `/courses/${lc.cid}/grade-scheme`, { headers: lc.staffHeaders })).json<Body>();
+    expect(got).toMatchObject({ ...DEFAULT_GRADE_CONFIG, visible_to_students: false, rev: 0 });
+
+    const bad = await call('PUT', `/courses/${lc.cid}/grade-scheme`, {
+      body: scheme({ weights: { ...scheme().weights, exam: 10 } }),
+      headers: lc.staffHeaders,
+    });
+    expect(bad.status).toBe(400);
+    expect(JSON.stringify(await bad.json())).toContain('grades.validation.weightsTotal');
+
+    const put = await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme(), headers: lc.staffHeaders });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ rev: 1, attendance: { late_credit: 50, leave_credit: null } });
+    const stale = await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme(), headers: lc.staffHeaders });
+    expect(await errCode(stale)).toBe('common.errConflict');
+    expect((await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme({ rev: 1 }), headers: lc.staffHeaders })).status).toBe(200);
+
+    await call('POST', `/courses/${lc.cid}/archive`, { headers: lc.staffHeaders });
+    const archived = await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme({ rev: 2 }), headers: lc.staffHeaders });
+    expect(await errCode(archived)).toBe('courses.errArchived');
+  });
+
+  it('combines attendance, exams, homework and peer reviews per the scheme', async () => {
+    const lc = await liveCourse(3);
+    // Student 0: on time, late, leave → (1 + 0.5) / 2 with leave excused. Student 2 joined late: one record only.
+    await sheet(lc, ['on_time', 'late', null]);
+    await sheet(lc, ['late', 'absent', 'on_time']);
+    await sheet(lc, ['leave', 'absent', null]);
+    await exam(lc, 10, [8, 5, null]); // student 2 never handed in
+    await exam(lc, 20, [20, 10, 10]);
+    await exam(lc, 10, [0, 0, 0], 'ready'); // not closed: ignored
+    await homework(lc, [true, false, true]);
+    await homework(lc, [true, false, false]);
+    await peer(lc, [9, 6, null]);
+    await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme(), headers: lc.staffHeaders });
+
+    const res = await call('GET', `/courses/${lc.cid}/grades`, { headers: lc.staffHeaders });
+    expect(res.status).toBe(200);
+    expect(res.headers.get('Cache-Control')).toBe('private, no-store');
+    const body = await res.json<GradesBody>();
+    expect(body.components).toEqual([
+      { key: 'attendance', weight: 20, available: true },
+      { key: 'exam', weight: 40, available: true },
+      { key: 'homework', weight: 20, available: true },
+      { key: 'peer', weight: 20, available: true },
+    ]);
+    const [a, b, c] = body.results;
+    expect(a?.scores).toMatchObject({ attendance: 0.75, exam: 0.9, homework: 1, peer: 0.9 });
+    expect(a?.total).toBe(89); // 20·.75 + 40·.9 + 20·1 + 20·.9
+    expect(b?.scores).toMatchObject({ attendance: 0.1667, exam: 0.5, homework: 0, peer: 0.6 });
+    expect(c?.scores).toMatchObject({ attendance: 1, exam: 0.25, homework: 0.5, peer: null });
+    expect(c?.total).toBe(40); // 20 + 10 + 10 + 0
+  });
+
+  it('drops components without data and pages by seat', async () => {
+    const lc = await liveCourse(2);
+    await sheet(lc, ['on_time', 'absent']);
+    const page = await (await call('GET', `/courses/${lc.cid}/grades?limit=1`, { headers: lc.staffHeaders })).json<GradesBody>();
+    // Default scheme: attendance 40, answer_rate 30, exam 30 — only attendance has data.
+    expect(page.components.map((x) => [x.key, x.available])).toEqual([
+      ['attendance', true],
+      ['answer_rate', false],
+      ['exam', false],
+    ]);
+    expect(page.results.map((r) => r.total)).toEqual([100]);
+    const next = await (
+      await call('GET', `/courses/${lc.cid}/grades?limit=1&cursor=${page.next_cursor}`, { headers: lc.staffHeaders })
+    ).json<GradesBody>();
+    expect(next.results.map((r) => [r.user_id, r.total])).toEqual([[lc.students[1]?.id, 0]]);
+  });
+
+  it('students see only their own grade, and only once the course shows it', async () => {
+    const lc = await liveCourse(2);
+    await sheet(lc, ['on_time', 'absent']);
+    const [s0] = lc.students;
+    if (!s0) throw new Error('no student');
+    const me = async () => call('GET', `/courses/${lc.cid}/me/grade`, { headers: await bearer(s0) });
+    expect(await errCode(await me())).toBe('grades.errHidden');
+    await call('PUT', `/courses/${lc.cid}/grade-scheme`, { body: scheme({ visible_to_students: true }), headers: lc.staffHeaders });
+    const res = await me();
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ total: 100, scores: { attendance: 1 } });
+    // Staff have no "own" grade; outsiders do not see the course.
+    expect((await call('GET', `/courses/${lc.cid}/me/grade`, { headers: lc.staffHeaders })).status).toBe(403);
+    expect((await call('GET', `/courses/${lc.cid}/me/grade`, { headers: await bearer(await createUser()) })).status).toBe(404);
+  });
+
+  it('exports weighted_grades as CSV with percentages', async () => {
+    const lc = await liveCourse(2);
+    await sheet(lc, ['on_time', 'late']);
+    await call('PUT', `/courses/${lc.cid}/grade-scheme`, {
+      body: scheme({ weights: { attendance: 60, answer_rate: 0, correct_rate: 0, exam: 40, homework: 0, peer: 0 } }),
+      headers: lc.staffHeaders,
+    });
+    const created = await (
+      await call('POST', `/courses/${lc.cid}/exports`, {
+        body: { kind: 'weighted_grades' },
+        headers: lc.staffHeaders,
+        env: testEnv({ UNICOU_EXPORT_QUEUE: fakeQueue().queue }),
+      })
+    ).json<{ id: string }>();
+    const batch = createMessageBatch('unicou-export', [
+      { id: crypto.randomUUID(), timestamp: new Date(), attempts: 1, body: { type: 'export', job_id: created.id } },
+    ]);
+    await worker.queue(batch, env, createExecutionContext());
+    const dl = await call('GET', `/exports/${created.id}/download`, { headers: lc.staffHeaders });
+    expect(dl.status).toBe(200);
+    const text = await dl.text();
+    expect(text).toContain('座號,學號,姓名,出席（60%）,考卷（40%，未納入）,平時成績');
+    expect(text).toMatch(/,100,,100\r\n/);
+    expect(text).toMatch(/,50,,50\r\n/);
+  });
+});

@@ -8191,6 +8191,102 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
   String get err_auth_errReauthWrongAccount;
+
+  /// No description provided for @gradeTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績'**
+  String get gradeTab;
+
+  /// No description provided for @gradeSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'權重設定'**
+  String get gradeSettings;
+
+  /// No description provided for @gradeCompAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'出席'**
+  String get gradeCompAttendance;
+
+  /// No description provided for @gradeCompExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷'**
+  String get gradeCompExam;
+
+  /// No description provided for @gradeCompHomework.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get gradeCompHomework;
+
+  /// No description provided for @gradeCompPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評'**
+  String get gradeCompPeer;
+
+  /// No description provided for @gradeWeightTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'合計 {n}%'**
+  String gradeWeightTotal(int n);
+
+  /// No description provided for @gradeLeaveExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'不列入'**
+  String get gradeLeaveExcluded;
+
+  /// No description provided for @gradeVisibleToStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可查看'**
+  String get gradeVisibleToStudents;
+
+  /// No description provided for @gradeEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無可計分的資料'**
+  String get gradeEmpty;
+
+  /// No description provided for @gradeSchemeSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存權重'**
+  String get gradeSchemeSaved;
+
+  /// No description provided for @exportKindWeightedGrades.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績'**
+  String get exportKindWeightedGrades;
+
+  /// No description provided for @err_grades_errHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師尚未開放查看平時成績'**
+  String get err_grades_errHidden;
+
+  /// No description provided for @v_grades_validation_weightRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'權重須為 0～100 的整數'**
+  String get v_grades_validation_weightRange;
+
+  /// No description provided for @v_grades_validation_weightsTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'權重合計須為 100%'**
+  String get v_grades_validation_weightsTotal;
+
+  /// No description provided for @v_grades_validation_creditRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'計分比例須為 0～100'**
+  String get v_grades_validation_creditRange;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
