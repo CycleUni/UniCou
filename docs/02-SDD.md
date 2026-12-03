@@ -3,7 +3,7 @@
 > 版本：v0.3（草案）｜日期：2026-11-23
 > v0.3 變更：M0～M5 實作完成；新增 §22「實作對照」，記錄實作時與本文件不同的設計、新增的端點與事件，以及尚待處理的事項。內文其他章節以 v0.2 為準，兩者不一致時以 §22 與程式碼為準。
 > v0.2 變更：套用已確認決策（A-02、A-03、A-05、A-06、A-07、A-08、D-02、D-03、D-05、D-09、D-10、D-12、D-14、D-16）；API 與 App 拆成兩個 Worker、API 一律在 `/api`；作答與簽到開放期間只存 DO、結束後轉存 D1；統計改用 CDN Cache API；寄信改外部交易信 API。
-> 依據：`docs/01-feature-list.md`（功能 ID 與待決策 D-01～D-21）、`docs/research/zuvio-features-raw.md`、`docs/research/unibooks-backend-inheritance.md`、UniBooks `server/` 原始碼（唯讀）。
+> 依據：`docs/01-feature-list.md`（功能 ID 與待決策 D-01～D-22）、`docs/research/zuvio-features-raw.md`、`docs/research/unibooks-backend-inheritance.md`、UniBooks `server/` 原始碼（唯讀）。
 > **功能 ID 與 D-xx 編號以 `01-feature-list.md` 為準**；本文件只引用，不重新定義功能。本文件新增的架構待決策以 `A-xx` 編號。
 > 標記「技術需求」者為非產品功能的工程需要（例如 Idempotency），不列入功能清單。
 
@@ -2607,3 +2607,31 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績。
 - **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
 
+### 22.20 匿名提問牆（T-INT-05、T-INT-06、S-INT-03、S-INT-04，D-22）
+
+學生在課堂中隨時匿名提問，其他學生按讚，依讚數或時間排序；老師標記已回答、置頂、隱藏，可開關、清空，並可投影。對應 `docs/research/2026-12-gap-and-ux-review.md` 的 P1（Slido／Mentimeter 的核心功能）。仿照 §22.18 的課堂回饋，做成 CourseLive DO 的一個單元（`api/src/durable-objects/live/units/qa.ts`）。
+
+- **匿名（D-22，比照 D-05）**：DO 保存提問者與按讚者的 `user_id`，只用來做每人冷卻、題數上限、「每人每題一讚」與「不能讚自己」，以及日後的濫用處理；任何 API 回應、WS 事件、快照或匯出都不帶 `user_id`。學生只知道哪些是自己的提問（`mine`）、哪些按過讚（`voted`）；staff 什麼身分都看不到。
+- **限制**：字數 1～`LIVE_QA_MAX_CHARS`（200，以字元計，前後空白去除，zod `qa.validation.text`／`textTooLong`）；同一學生兩次提問間隔 `LIVE_QA_ASK_COOLDOWN`（10 秒，429 `qa.errTooFast`，`extra.wait` 秒數；被隱藏的提問也算）；每位學生未被隱藏的提問最多 `LIVE_QA_MAX_PER_USER`（10）則、整面牆最多 `LIVE_QA_MAX_QUESTIONS`（300）則（409 `qa.errFull`）。平台 Rate Limiting：提問與撤回 10/min、按讚 60/min、教師操作 30/min。
+- **API**（寫入皆經 `requireActiveCourse`，封存課程 409 `courses.errArchived`）：
+  - `PUT /courses/{cid}/live-qa {open}`（教職員）：開啟；關閉只停止新提問與按讚，清單保留，重新開啟接續原清單。回 staff 檢視 `{open, opened_at, questions}`。
+  - `POST /courses/{cid}/live-qa/clear`（教職員）：刪除所有提問與讚並關閉。
+  - `POST /courses/{cid}/live-qa/questions {text}`（僅學生，201）：未開啟 409 `qa.errClosed`。回該題的學生檢視。
+  - `DELETE /courses/{cid}/live-qa/questions/{qid}`（僅學生，只能撤回自己的，204；否則 404 `qa.errNotFound`）。
+  - `PUT /courses/{cid}/live-qa/questions/{qid}/vote {up}`（僅學生，天然冪等）：未開啟 409 `qa.errClosed`；自己的提問 409 `qa.errOwnQuestion`；不存在或已隱藏 404 `qa.errNotFound`。
+  - `PATCH /courses/{cid}/live-qa/questions/{qid} {answered?, pinned?, hidden?}`（教職員，至少一個欄位，`qa.validation.flag`）。
+  - 目前狀態隨 snapshot 的 `qa` 欄位提供：`{open, opened_at, questions: [{id, text, created_at, votes, answered, pinned, hidden?(staff), mine?, voted?(學生)}]}`，排序為置頂、讚數多、較早者在前；學生看不到被隱藏的提問。
+- **事件**：`qa.state {open, opened_at, cleared}`（all；`cleared` 時前端清空清單）、`qa.question {…}`（新提問或狀態變更；學生版送 all／新的 `students` 受眾，staff 版含 `hidden` 送 staff）、`qa.removed {id}`（撤回送 all，被隱藏只送 `students`）、`qa.votes {votes: [{id, votes}]}`（all，與作答統計相同最多每 `LIVE_STATS_THROTTLE_MS` 一次，由 DO alarm 合併送出）、`qa.mine {id}`、`qa.voted {id, voted}`（`user:<id>`，同步本人其他裝置）。`Audience` 為此新增 `students`（非 staff 的連線）。
+- **結束與保存**：只存在 DO 的 `live_qa_question`、`live_qa_vote`、`live_qa_state` 三張表，**不寫 D1、沒有 migration**；清空、結束本堂課（`POST /class-sessions/current/end`，沒有播放題目也會清空）、課程封存或刪除（`teardown`）、或 `LIVE_IDLE_CLOSE`（12 小時）內沒有任何提問、按讚或教師操作時由 alarm 整面刪除。理由同 §22.18：匿名、課堂即時、沒有成績或匯出用途；若之後要做「課後提問整理」，只轉存文字與讚數（不含身分）。
+- **前端**（`app/lib/features/live/qa_wall.dart`）：學生「即時」分頁底部在提問牆開啟（或仍有提問）時出現「提問牆 · N 則提問」列，點開 `/courses/{cid}/live/qa`：熱門／最新排序、讚數按鈕（自己的提問改為撤回）、底部輸入框與匿名說明，關閉時顯示提示並隱藏輸入框。老師即時控制台在課堂回饋下方一列「提問牆」：開關、題數、「查看」與投影按鈕；同一頁面對 staff 顯示每題的「標記已回答／置頂／隱藏」選單，右上選單可停止提問與清空（需確認）。投影 `/courses/{cid}/live/qa-projector`：大字依讚數列出，不顯示被隱藏的提問與任何身分。
+- **測試**：`api/test/do/qa.test.ts`（匿名、每人一讚、排序、字數與冷卻與上限、撤回、隱藏、事件受眾與節流、不寫 D1、隨課堂／閒置／封存清空、角色），授權矩陣六列；前端 `test/core/realtime/qa_state_test.dart`、`test/features/live/qa_wall_test.dart`。
+
+### 22.21 問答題文字雲（T-LIVE-17）
+
+問答題（`text`，不含圖片作答）的答案即時聚合成文字雲，對應缺口檢視 P2。全在前端計算（`app/lib/features/live/word_cloud.dart`），後端沒有新增任何東西，沿用現有的 `GET /activities/{aid}/responses`（控制台 `console`、投影 `projector` 檢視，後者在 `show_names=0` 時本來就不帶姓名）。
+
+- **斷詞**：Flutter 沒有 `Intl.Segmenter`，採不需字典的做法：(1) 去頭尾標點後不含空白、不超過 8 字的簡短答案整句當一個詞（「用一個詞形容…」類題目最常見）；(2) 其餘答案中的連續漢字切成重疊雙字詞（bigram），含「的、了、是、我、很…」等虛詞的組合略過；(3) 拉丁字母與數字取整個單字、轉小寫，略過常見英文停用詞與單一字母。每則答案中同一詞只算一次，避免單人重複灌字。
+- **呈現**：取最常出現的前 40 個（控制台 30 個），字級依次數在最小與最大字級間線性縮放，最常出現的排在中間、粗體；顏色依詞固定，畫面更新時不跳色。
+- **位置**：控制台在問答題的「N 則回答」下方直接顯示；投影模式在答案上方有「答案卡片／文字雲」切換，預設卡片（不改變既有行為）。答案更新的時機與答案卡片相同（作答數變化時重新讀取）。
+- **限制**：雙字詞會產生少量跨詞組合（例如「得機」），以次數排序後通常不會進入前段；需要更好斷詞時再評估把 `Intl.Segmenter`（Web）或伺服器端斷詞加進來。
+- **測試**：`test/features/live/word_cloud_test.dart`（斷詞、計數與排序、字級、控制台顯示與投影切換）。
