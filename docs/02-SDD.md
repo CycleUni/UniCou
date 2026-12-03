@@ -183,6 +183,7 @@ flowchart LR
 | Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
 | Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe` |
 | Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
+| Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.20）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
 | Routes | — | W 階段：`workers_dev: true`、無 routes；D 階段：`routes: [{pattern: "<domain>/api/*", zone_name}]` | 見 4.4 |
 
@@ -1927,13 +1928,14 @@ sequenceDiagram
 - 觸發（D-18，已決定）：新公告（T-FBK-01）、題目開放（T-LIVE-01）。**點名不推播**（手動開放、建立即開放、排程自動開放皆不推）；學生在首頁（點名單 `show_on_home`）或課程內看到點名。題目開放時，**已在線（WS 連線中）的使用者不推**，由 DO 提供在線名單排除。
 - consumer 以 Service Account 簽 JWT 換取 OAuth token（快取於 KV 50 分鐘），每則 FCM 請求一個 device token；`UNREGISTERED` / `INVALID_ARGUMENT` 時刪除該 token。
 - 推播內容不含答案、成績；只含課程名稱與標題，App 開啟後再以 API 取資料。
+- 直接投遞（不經 fanout）的事件（22.20）：`alert`（每日學習預警，給課程教師與助教，只帶新預警人數，深連結 `/courses/{cid}/stats/alerts`）與 `care`（教師的關懷訊息，給單一學生，內容是教師自己寫的文字，不提「預警」）。由 producer 直接送 `deliver` 訊息（`enqueueDeliveries`），不受 `notify_prefs_json` 開關影響。
 - 使用者可於 `notify_prefs_json` 關閉各類推播（S-AUTH-02）。
 - Web 不做推播（A-15）。
 
 ### 14.3 去重與重試
 
 - 所有 consumer：`max_batch_size` 25、`max_retries` 5、DLQ；處理前查 `queue_dedupe`，處理成功後記錄。
-- dedupe key 範例：`push:announce:<nid>:<uid>`、`mail:activate:<uid>:<token_id>`。
+- dedupe key 範例：`push:announce:<nid>:<uid>`、`push:alert:<cid>:<台北日期>:<uid>`、`push:care:<alert_id>:<episode>:<uid>`、`mail:activate:<uid>:<token_id>`。
 
 ---
 
@@ -2607,3 +2609,31 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績。
 - **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
 
+### 22.20 學習預警（T-GRD-09、C-GRD-01）
+
+台灣各大學的高教深耕計畫要求「學習預警與輔導」機制與成果數據；點名、作答、作業與平時成績的資料都已在 D1，這裡補上規則、排程、通知與報表。學生端完全不顯示預警（避免標籤化），教師可選擇傳一則關懷訊息。
+
+- **資料**（migration 0015）：
+  - `alert_settings` 每門課一列（`config_json`、`rev` 樂觀鎖）；沒有列時用預設規則，全部開啟。`courses.department`（自由文字，最多 60 字）是學校統計的歸屬系所，由教師在預警設定中填寫。
+  - `learning_alerts`：每個（課程、學生、規則）**一列**（唯一索引），欄位 `value`／`threshold`（觸發時的數值與門檻）、`status`（`open`｜`cared`｜`resolved`）、`note`、`triggered_at`、`checked_at`、`cleared_at`、`handled_by`／`handled_at`、`care_sent_at`、`episode`、`rev`。
+- **規則**（`schemas/alerts.ts`，皆可個別關閉，`enabled: false` 關閉整門課；只計 `closed` 且未刪除的單位，匿名活動不歸屬個人）：
+  - `consecutive_absence.count`（2～20，預設 2）：學生最近 N 張有紀錄的點名單都是「未到」（請假不算）。`value` 為連續缺席次數。
+  - `absence_rate.percent`／`min_sheets`（預設 20%／3）：未到 ÷ 有紀錄的點名單 > 門檻，且已有至少 `min_sheets` 張。
+  - `answer_rate.recent`／`percent`（預設 5 題／50%）：課程最近 N 個已結束、非匿名、非互評的題目中作答的比例 < 門檻（組別作答依 D-14 快照算給組員）；題目不足 N 題時不判斷，在最早那題結束後才加入的學生暫不判斷。
+  - `grade.below`（預設 60）：平時成績（22.19）< 門檻；沒有任何可計分項目（`total` 為 null）時不判斷。
+  - `overdue_homework.count`（預設 1）：已發布或已截止、截止時間已過、在學生加入後才截止、沒有繳交的作業份數 ≥ 門檻。
+- **排程**（`jobs/learningAlerts.ts`，cron `0 23 * * *`＝台北 07:00，`runAlone`）：對未刪除、未封存、有在學學生且未關閉預警的課程，每次 4 門並行呼叫 `evaluateCourse()`；單一課程失敗只記錄、不中斷。對每門課：
+  - 條件成立且沒有列 → 新增（`open`，episode 1），計入「新預警」；
+  - 條件成立且列已標 `cleared_at` → 重新開啟為新一輪（`status: open`、清除處理欄位與 `care_sent_at`、`episode + 1`、保留備註），計入「新預警」；
+  - 條件成立且列仍有效 → 只更新 `value`／`threshold`／`checked_at`，**不再提醒**；
+  - 列仍有效但條件不再成立（含學生退選、規則關閉） → 設 `cleared_at`（App 顯示「已改善」）。
+  - 有新預警時，對該課程有裝置的教師與助教各送一則 `alert` 推播（14.2），同一天同一人去重。
+- **API**（staff；學生 403）：
+  - `GET|PUT /courses/{cid}/alert-settings`：規則、`department`（`null` 或空字串清除）、`rev`；寫 audit `alert.settings`；封存課程不可改。
+  - `GET /courses/{cid}/alerts?status=&include_cleared=1`：`{results, counts: {open, cared, resolved}}`，`open` 在前、新的在前，最多 1000 筆；預設不含已改善的列，`counts` 只計仍有效的列。列含學生姓名、學號、座號與 `handled_by_name`。
+  - `PATCH /courses/{cid}/alerts/{aid}`：`{rev, status?, note?}`（備註最多 1000 字），狀態改變時記錄 `handled_by`／`handled_at`（改回 `open` 則清除）；寫 audit `alert.update`。
+  - `POST /courses/{cid}/alerts/{aid}/care`：`{message}`（1～200 字），每一輪預警限一則（409 `alerts.errCareAlreadySent`）；學生已退選或沒有可推播的裝置 → 409 `alerts.errNoDevice`；推播未設定 → 503 `common.errUnavailable`。先以 `care_sent_at IS NULL` 條件更新佔位再送出，送出失敗時還原。`open` 的預警自動改為 `cared`。訊息只推播、不存 D1；audit `alert.care` 只記長度。
+  - `GET /admin/stats/alerts?days=&school_id=`（A、SA；`days` 1～400，預設 180）：期間內觸發的預警依課程與系所彙總：修課人數、預警學生數、預警次數、各規則次數、已關懷、已處理、處理率（(已關懷＋已處理) ÷ 預警次數）。SA 只看得到授課教師屬於自己學校的課程（同 `statsScope`）。
+  - `GET /admin/stats/alerts/export?format=csv|xlsx`：同上，每門課一列（學校、系所、課程、學期、授課教師、修課人數、預警學生數、預警次數、各規則、已關懷、已處理、處理率%），同步回傳檔案（CSV 含 BOM；文字格防公式注入）。
+- **App**：「管理」頁（手機）與「統計」分頁（寬螢幕）進入「學習預警」（`/courses/{cid}/stats/alerts`）：依狀態篩選（含各狀態數量）、可顯示已改善的列；點一筆可改狀態、寫備註、傳關懷訊息（預設一段問候，可改寫）；「預警設定」對話框調整各規則、門檻與系所，超出範圍時不能儲存。
+- **管理後台**：`/admin/alerts/`「學習預警」頁：總計卡片、依系所表、依課程表，匯出 CSV／Excel；平台管理員可選學校。
