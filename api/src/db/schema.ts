@@ -41,8 +41,6 @@ export const users = sqliteTable(
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
-    /** Superseded by user_identities; never read or written. */
-    googleId: text('google_id'),
     /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
     /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0001). */
@@ -66,9 +64,6 @@ export const users = sqliteTable(
     index('ix_users_invite_expiry')
       .on(t.inviteExpiresAt)
       .where(sql`${t.inviteExpiresAt} IS NOT NULL`),
-    uniqueIndex('ux_users_google_id')
-      .on(t.googleId)
-      .where(sql`${t.googleId} IS NOT NULL`),
   ],
 );
 

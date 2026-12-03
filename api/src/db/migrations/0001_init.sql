@@ -29,7 +29,6 @@ CREATE TABLE users (
   periods_json TEXT,
   admin_scope TEXT NOT NULL DEFAULT 'platform' CHECK (admin_scope IN ('platform', 'school')),
   school_id TEXT REFERENCES schools (id) ON DELETE RESTRICT,
-  google_id TEXT CHECK (google_id IS NULL OR length(google_id) BETWEEN 1 AND 255),
   attendance_show_on_home INTEGER NOT NULL DEFAULT 1 CHECK (attendance_show_on_home IN (0, 1)),
   invite_expires_at INTEGER,
   username TEXT CHECK (username IS NULL OR (length(username) BETWEEN 3 AND 20 AND username = lower(username))),
@@ -688,7 +687,6 @@ CREATE TABLE school_roster_syncs (
 CREATE UNIQUE INDEX ux_users_email ON users (email) WHERE deleted_at IS NULL;
 CREATE INDEX ix_users_role ON users (role, created_at);
 CREATE INDEX ix_users_school ON users (school_id);
-CREATE UNIQUE INDEX ux_users_google_id ON users (google_id) WHERE google_id IS NOT NULL;
 CREATE INDEX ix_users_invite_expiry ON users (invite_expires_at) WHERE invite_expires_at IS NOT NULL;
 CREATE UNIQUE INDEX ux_users_username ON users (username) WHERE username IS NOT NULL;
 CREATE INDEX ix_rt_family ON refresh_tokens (family_id);
