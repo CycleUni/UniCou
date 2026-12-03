@@ -376,7 +376,7 @@
   "attCheckIn": "Check in",
   "attLiveTag": "Roll call",
   "attTimeLeft": "until check-in closes",
-  "attCodeEnterHint": "Enter the 6 digits your teacher shows",
+  "attCodeEnterHint": "Enter the {n} digits your teacher shows",
   "attStampChar": "IN",
   "attCheckedInAt": "Checked in at {time}",
   "attSubmittedTeacherWillCheck": "Submitted — your teacher will confirm your location",

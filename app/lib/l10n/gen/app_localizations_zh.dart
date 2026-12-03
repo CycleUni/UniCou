@@ -1162,7 +1162,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attTimeLeft => '距離點名結束';
 
   @override
-  String get attCodeEnterHint => '輸入教師投影的 6 位數字';
+  String attCodeEnterHint(int n) {
+    return '輸入教師投影的 $n 位數字';
+  }
 
   @override
   String get attStampChar => '到';

@@ -15,6 +15,9 @@ class Routes {
   static String course(String cid) => '/courses/$cid';
   static String courseSetup(String cid) => '/courses/$cid/setup';
   static String courseTab(String cid, String tab) => '/courses/$cid/$tab';
+
+  /// The student's check-in screen; [sheet] = opened for that sheet by one tap (it checks in if no code is needed).
+  static String checkIn(String cid, {String? sheet}) => '/courses/$cid/attendance/check-in${sheet == null ? '' : '?sheet=$sheet'}';
   static const me = '/me';
 
   /// Public profile behind a share link, `<site>/@username` (SDD §22.13); [pass] is a friend pass from a QR.

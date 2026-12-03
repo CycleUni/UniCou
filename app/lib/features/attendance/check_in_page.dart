@@ -8,6 +8,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:uuid/uuid.dart';
 
+import '../../core/config/app_config.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/device_id.dart';
@@ -40,10 +41,16 @@ final onlineProvider = StreamProvider<bool>((ref) async* {
 /// Retry delays for network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
 const checkInRetryDelays = [Duration(seconds: 1), Duration(seconds: 2), Duration(seconds: 4)];
 
+/// A wrong or expired code: the digits are useless now (the code rotates), so the field empties for the next try.
+const _codeInvalid = 'attendance.errCodeInvalid';
+
 /// S-ATT-01/02: the open sheet, location (GPS mode), the code (when required), and the result.
 class CheckInPage extends ConsumerWidget {
-  const CheckInPage({super.key, required this.courseId});
+  const CheckInPage({super.key, required this.courseId, this.autoSheetId});
   final String courseId;
+
+  /// Opened from a one-tap entry for this sheet: a sheet that needs no code checks in straight away.
+  final String? autoSheetId;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -83,7 +90,13 @@ class CheckInPage extends ConsumerWidget {
                                 ),
                               )
                             : const ULoading())
-                      : _CheckInCard(key: ValueKey('checkin-${sheet.id}'), courseId: courseId, sheet: sheet, offsetMs: live.offsetMs),
+                      : _CheckInCard(
+                          key: ValueKey('checkin-${sheet.id}'),
+                          courseId: courseId,
+                          sheet: sheet,
+                          offsetMs: live.offsetMs,
+                          autoSubmit: autoSheetId == sheet.id,
+                        ),
                 ),
                 if (sheet != null)
                   Padding(
@@ -99,11 +112,30 @@ class CheckInPage extends ConsumerWidget {
   }
 }
 
+/// The check-in page as its own screen, for one-tap entry from Home (above the course shell).
+class CheckInRoutePage extends StatelessWidget {
+  const CheckInRoutePage({super.key, required this.courseId, this.autoSheetId});
+  final String courseId;
+  final String? autoSheetId;
+
+  @override
+  Widget build(BuildContext context) {
+    final card = context.appColors.card;
+    return UPage(
+      topBar: UTopBar(backgroundColor: card),
+      documentTitle: AppLocalizations.of(context).attCheckIn,
+      backgroundColor: card,
+      body: CheckInPage(courseId: courseId, autoSheetId: autoSheetId),
+    );
+  }
+}
+
 class _CheckInCard extends ConsumerStatefulWidget {
-  const _CheckInCard({super.key, required this.courseId, required this.sheet, required this.offsetMs});
+  const _CheckInCard({super.key, required this.courseId, required this.sheet, required this.offsetMs, this.autoSubmit = false});
   final String courseId;
   final LiveAttendance sheet;
   final int offsetMs;
+  final bool autoSubmit;
 
   @override
   ConsumerState<_CheckInCard> createState() => _CheckInCardState();
@@ -111,6 +143,7 @@ class _CheckInCard extends ConsumerStatefulWidget {
 
 class _CheckInCardState extends ConsumerState<_CheckInCard> {
   final _code = TextEditingController();
+  final _codeFocus = FocusNode();
   CheckInResult? _result;
   Object? _error;
   LocationProblem? _locationProblem;
@@ -123,15 +156,42 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
   GeoPoint? _position;
 
   @override
+  void initState() {
+    super.initState();
+    final s = widget.sheet;
+    // One tap from Home: nothing to type, so that tap was the check-in.
+    if (widget.autoSubmit && !s.codeRequired && s.isOpen && !(s.mine?.checkedIn ?? false)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted && (ref.read(onlineProvider).value ?? true)) _submit();
+      });
+    }
+  }
+
+  @override
   void dispose() {
     _code.dispose();
+    _codeFocus.dispose();
     super.dispose();
+  }
+
+  int get _digits => ref.read(appConfigProvider).attCodeDigits;
+
+  /// A full code sends itself; a shorter one clears the last wrong-code message once typing starts again.
+  void _onCodeChanged() {
+    final full = _code.text.length == _digits;
+    setState(() {
+      if (!full && _error is AppError && (_error! as AppError).code == _codeInvalid) _error = null;
+    });
+    if (full && !_busy && (ref.read(onlineProvider).value ?? true)) _submit();
   }
 
   bool get _pastDeadline => DateTime.now().millisecondsSinceEpoch + widget.offsetMs > widget.sheet.closesAt;
 
   Future<void> _submit() async {
+    if (_busy) return;
     final s = widget.sheet;
+    // The code as it stood when sent; retries resend it even if the field changes meanwhile.
+    final code = s.codeRequired ? _code.text.trim() : null;
     setState(() {
       _busy = true;
       _error = null;
@@ -151,13 +211,7 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
       final deviceId = ref.read(deviceIdProvider);
       for (var attempt = 0; ; attempt++) {
         try {
-          final r = await repo.checkIn(
-            s.id,
-            idempotencyKey: key,
-            deviceId: deviceId,
-            position: _position,
-            code: s.codeRequired ? _code.text.trim() : null,
-          );
+          final r = await repo.checkIn(s.id, idempotencyKey: key, deviceId: deviceId, position: _position, code: code);
           if (!mounted) return;
           setState(() {
             _result = r;
@@ -180,6 +234,12 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
     } on Object catch (e) {
       if (mounted) {
         setState(() => _error = e is AppError && e.isUnavailable && _pastDeadline ? const AppError(code: 'live.errTimeUp') : e);
+        // Wrong or expired: empty the cells and keep the keyboard up for the next code. Anything else keeps
+        // the digits so the button can send them again.
+        if (e is AppError && e.code == _codeInvalid) {
+          _code.clear();
+          _codeFocus.requestFocus();
+        }
       }
     } finally {
       if (mounted) setState(() => _busy = false);
@@ -197,7 +257,8 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
         ? s.mine
         : MyCheckIn(status: _result!.status, checkedInAt: _result!.checkedInAt, gpsFlag: _result!.gpsFlag);
     final done = mine?.checkedIn ?? false;
-    final codeOk = !s.codeRequired || RegExp(r'^\d{6}$').hasMatch(_code.text);
+    final digits = ref.watch(appConfigProvider).attCodeDigits;
+    final codeOk = !s.codeRequired || RegExp('^\\d{$digits}\$').hasMatch(_code.text);
     final open = s.isOpen;
     final fieldError = ErrorCodeMapper.fieldError(l10n, _error, 'code');
     final courseTitle = ref.watch(courseProvider(widget.courseId)).value?.title;
@@ -254,11 +315,12 @@ class _CheckInCardState extends ConsumerState<_CheckInCard> {
                 _StatusPanel(sheet: s, offsetMs: widget.offsetMs),
                 const SizedBox(height: 20),
                 if (s.codeRequired) ...[
-                  Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
-                  const SizedBox(height: 2),
-                  Text(l10n.attCodeEnterHint, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+                  // The field carries the label for screen readers.
+                  ExcludeSemantics(
+                    child: Text(l10n.attCode, style: theme.textTheme.titleSmall?.copyWith(fontWeight: FontWeight.w700)),
+                  ),
                   const SizedBox(height: 4),
-                  _CodeBoxes(controller: _code, enabled: !_busy, onChanged: () => setState(() {})),
+                  _CodeBoxes(controller: _code, focusNode: _codeFocus, length: digits, locked: _busy, onChanged: _onCodeChanged),
                   if (fieldError != null)
                     Padding(
                       padding: const EdgeInsets.only(top: 8),
@@ -352,18 +414,35 @@ class _StatusPanel extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
+          // Side by side; under each other when large text leaves no room.
+          Wrap(
+            alignment: WrapAlignment.spaceBetween,
+            crossAxisAlignment: WrapCrossAlignment.center,
+            spacing: 12,
+            runSpacing: 8,
             children: [
               _LiveTag(endsAt: sheet.closesAt, offsetMs: offsetMs),
-              const Spacer(),
-              Icon(AppIcons.clock, size: 16, color: c.muted),
-              const SizedBox(width: 4),
-              Text(l10n.attOnTimeUntil(clockTime(sheet.onTimeUntil)), style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft)),
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(AppIcons.clock, size: 16, color: c.muted),
+                  const SizedBox(width: 4),
+                  Flexible(
+                    child: Text(
+                      l10n.attOnTimeUntil(clockTime(sheet.onTimeUntil)),
+                      style: theme.textTheme.bodySmall?.copyWith(color: c.inkSoft),
+                    ),
+                  ),
+                ],
+              ),
             ],
           ),
           const SizedBox(height: 12),
           Center(
-            child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.serifStyle(52, c.ink, height: 1.1)),
+            child: FittedBox(
+              fit: BoxFit.scaleDown,
+              child: Countdown(endsAt: sheet.closesAt, offsetMs: offsetMs, style: AppTypography.serifStyle(52, c.ink, height: 1.1)),
+            ),
           ),
           Center(
             child: Text(l10n.attTimeLeft, style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
@@ -409,38 +488,62 @@ class _LiveTag extends StatelessWidget {
   }
 }
 
-/// Six underlined digit cells (serif numerals, 2px underline: accent on the cell being typed, ink on the
-/// rest) over an invisible text field that does the real input.
+/// One underlined digit cell per code digit (serif numerals, 2px underline: accent on the cell being typed,
+/// ink on the rest) over an invisible text field that does the real input. It takes focus on arrival so the
+/// number pad is up at once. Cells grow with the text size and shrink a digit to fit, never clip it.
 class _CodeBoxes extends StatelessWidget {
-  const _CodeBoxes({required this.controller, required this.enabled, required this.onChanged});
+  const _CodeBoxes({
+    required this.controller,
+    required this.focusNode,
+    required this.length,
+    required this.locked,
+    required this.onChanged,
+  });
   final TextEditingController controller;
-  final bool enabled;
+  final FocusNode focusNode;
+  final int length;
+
+  /// While a code is being sent: the field keeps focus (and the keyboard) but ignores edits.
+  final bool locked;
   final VoidCallback onChanged;
 
   @override
   Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
     final c = context.appColors;
     final text = controller.text;
     final style = AppTypography.serifStyle(40, c.ink, height: 1.2);
     return Stack(
       children: [
-        Row(
-          children: [
-            for (var i = 0; i < 6; i++) ...[
-              if (i > 0) const SizedBox(width: 10),
-              Expanded(
-                child: SizedBox(
-                  height: 64,
-                  child: DecoratedBox(
-                    decoration: BoxDecoration(
-                      border: Border(bottom: BorderSide(color: i == text.length ? c.accent : c.ink, width: 2)),
+        // What was typed is the field's value; the cells only draw it.
+        ExcludeSemantics(
+          child: Row(
+            children: [
+              for (var i = 0; i < length; i++) ...[
+                if (i > 0) const SizedBox(width: 10),
+                Expanded(
+                  child: ConstrainedBox(
+                    key: ValueKey('code-cell-$i'),
+                    constraints: const BoxConstraints(minHeight: 64),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        border: Border(bottom: BorderSide(color: i == text.length ? c.accent : c.ink, width: 2)),
+                      ),
+                      child: Padding(
+                        padding: const EdgeInsets.symmetric(vertical: 4),
+                        child: Center(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(i < text.length ? text[i] : ' ', style: style),
+                          ),
+                        ),
+                      ),
                     ),
-                    child: Center(child: Text(i < text.length ? text[i] : '', style: style)),
                   ),
                 ),
-              ),
+              ],
             ],
-          ],
+          ),
         ),
         // The real input lies over the cells, unpainted (no text, cursor or underline of its own): taps and
         // the keyboard reach it, screen readers still find it, and the cells above show what was typed.
@@ -448,15 +551,25 @@ class _CodeBoxes extends StatelessWidget {
           child: Opacity(
             opacity: 0,
             alwaysIncludeSemantics: true,
-            child: UTextField(
-              key: const ValueKey('attend-code'),
-              controller: controller,
-              enabled: enabled,
-              dense: true,
-              showCounter: false,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly, LengthLimitingTextInputFormatter(6)],
-              onChanged: (_) => onChanged(),
+            child: Semantics(
+              label: l10n.attCode,
+              hint: l10n.attCodeEnterHint(length),
+              child: UTextField(
+                key: const ValueKey('attend-code'),
+                controller: controller,
+                focusNode: focusNode,
+                autofocus: true,
+                dense: true,
+                showCounter: false,
+                keyboardType: TextInputType.number,
+                textInputAction: TextInputAction.done,
+                inputFormatters: [
+                  FilteringTextInputFormatter.digitsOnly,
+                  LengthLimitingTextInputFormatter(length),
+                  if (locked) TextInputFormatter.withFunction((old, _) => old),
+                ],
+                onChanged: (_) => onChanged(),
+              ),
             ),
           ),
         ),
