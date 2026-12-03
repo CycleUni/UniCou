@@ -8,6 +8,8 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/router.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/apple/apple_sign_in.dart';
+import '../../shared/auth/id_credential.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/ui/ui.dart';
@@ -27,8 +29,8 @@ final reauthPromptProvider = Provider<ReauthPrompt>(
   },
 );
 
-/// 「確認身分」: Google (when linked and offered on this device) or the school SSO password. Neither → sign out and
-/// back in is the only way.
+/// 「確認身分」: Apple or Google (when linked and offered on this device) or the school SSO password. None → sign out
+/// and back in is the only way.
 class ReauthDialog extends ConsumerStatefulWidget {
   const ReauthDialog({super.key});
 
@@ -62,8 +64,20 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     }
   }
 
-  Future<void> _google(String credential) =>
+  Future<void> _google(IdCredential credential) =>
       _run(() => ref.read(sessionProvider).reauthenticate(provider: 'google', credential: credential));
+
+  Future<void> _apple() async {
+    final getCredential = ref.read(appleCredentialProvider);
+    final config = ref.read(appConfigProvider);
+    final lang = Localizations.localeOf(context).languageCode;
+    try {
+      final credential = await getCredential(config, lang);
+      if (credential != null) await _run(() => ref.read(sessionProvider).reauthenticate(provider: 'apple', credential: credential));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
 
   Future<void> _googleInline() async {
     final getCredential = ref.read(googleCredentialProvider);
@@ -93,9 +107,11 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
     final methods = ref.watch(signInMethodsProvider);
     final me = ref.watch(authStateProvider);
     final email = me is SignedIn ? me.email : '';
-    final googleReady = googleSignInAvailable(ref.watch(appConfigProvider).googleClientId);
+    final config = ref.watch(appConfigProvider);
+    final googleReady = googleSignInAvailable(config.googleClientId);
     final m = methods.value;
     final google = googleReady && (m?.providers.contains('google') ?? false);
+    final apple = appleSignInAvailable(config) && (m?.providers.contains('apple') ?? false);
     final sso = m?.hasPassword ?? false;
     return UDialog(
       key: const ValueKey('reauth-dialog'),
@@ -113,9 +129,17 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
               const Center(child: USpinner())
             else if (methods.hasError)
               ErrorBanner(error: methods.error)
-            else if (!google && !sso)
+            else if (!apple && !google && !sso)
               Text(key: const ValueKey('reauth-none'), l10n.reauthNoMethod, style: theme.textTheme.bodySmall)
             else ...[
+              if (apple)
+                AppleSignInButton(
+                  key: const ValueKey('reauth-apple'),
+                  label: l10n.appleContinue,
+                  width: double.infinity,
+                  onPressed: _busy ? null : _apple,
+                ),
+              if (apple && (google || sso)) const SizedBox(height: 12),
               if (google)
                 googleCredentialInline
                     ? UButton.secondary(
@@ -159,7 +183,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
       ),
       // 取消 and the password's 驗證 share the action row (Google verifies from its own button above).
       actions: [
-        if (!methods.isLoading && !google && !sso)
+        if (!methods.isLoading && !apple && !google && !sso)
           UButton.quiet(key: const ValueKey('reauth-sign-out'), onPressed: _signOut, label: Text(l10n.signInAgain)),
         UButton.quiet(
           key: const ValueKey('reauth-cancel'),

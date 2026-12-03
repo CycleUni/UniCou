@@ -3,6 +3,7 @@
 // ('self' also covers the same-host ws:/wss: live socket, CSP Level 3). Third parties are allowed only for what the
 // build turns on (read from build/dart-defines.json, written by tool/defines.dart):
 //   GOOGLE_CLIENT_ID    Google Identity Services (sign-in button)
+//   APPLE_SERVICES_ID   Sign in with Apple JS (its popup is a window, not a frame; the script may frame appleid.apple.com)
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
 //
@@ -14,6 +15,7 @@ import 'dart:io';
 List<String> cspFor(Map<String, Object?> defines) {
   bool on(String k) => (defines[k] as String? ?? '').isNotEmpty;
   final google = on('GOOGLE_CLIENT_ID');
+  final apple = on('APPLE_SERVICES_ID');
   final ga = on('GA_MEASUREMENT_ID');
   final clarity = on('CLARITY_PROJECT_ID');
   String join(List<String> parts) => parts.join(' ');
@@ -24,10 +26,15 @@ List<String> cspFor(Map<String, Object?> defines) {
       // Always: the google_sign_in plugin's web part loads this script as soon as it is registered, whether or not
       // Google sign-in is configured; blocking it showed a CSP / cross-origin error on every page load.
       'https://accounts.google.com/gsi/client',
+      if (apple) 'https://appleid.cdn-apple.com',
       if (ga) 'https://www.googletagmanager.com',
       if (clarity) 'https://www.clarity.ms https://*.clarity.ms',
     ]),
-    join(['frame-src https://challenges.cloudflare.com', if (google) 'https://accounts.google.com/gsi/']),
+    join([
+      'frame-src https://challenges.cloudflare.com',
+      if (google) 'https://accounts.google.com/gsi/',
+      if (apple) 'https://appleid.apple.com',
+    ]),
     join([
       "img-src 'self' blob: data:",
       if (ga) 'https://*.google-analytics.com https://*.googletagmanager.com',

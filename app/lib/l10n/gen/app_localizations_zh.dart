@@ -506,7 +506,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signInMethodsTitle => '登入方式';
 
   @override
-  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
+  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
 
   @override
   String get signInNotLinked => '尚未綁定';
@@ -4356,6 +4356,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get orDivider => '或';
+
+  @override
+  String get appleSignIn => '透過 Apple 登入';
+
+  @override
+  String get appleContinue => '透過 Apple 繼續';
 
   @override
   String get googleSignIn => '使用 Google 帳號登入';

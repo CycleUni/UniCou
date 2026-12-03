@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/auth/id_credential.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
@@ -72,14 +73,21 @@ class SessionService {
   Future<void> login({required String email, required String password, required String turnstileToken}) =>
       _startSession('/auth/login', {'email': email, 'password': password, 'turnstile_token': turnstileToken});
 
-  /// `POST /auth/google`: a Google ID token (GIS on the web, google_sign_in on iOS / Android). Creates the account
-  /// on first use (201) or signs into / links the one with that address.
-  Future<void> googleSignIn({required String credential}) => _startSession('/auth/google', {'credential': credential});
+  /// `POST /auth/google`: a Google ID token (GIS on the web, google_sign_in on iOS / Android) and its nonce. Creates
+  /// the account on first use (201) or signs into / links the one with that address.
+  Future<void> googleSignIn({required IdCredential credential}) => _startSession('/auth/google', credential.toBody(withName: false));
 
-  /// `POST /auth/reauth`: prove this account again (`google` + [credential], or `sso` + [password]); the answer is a
-  /// new session with a fresh sign-in time that replaces this one. Errors are AppErrors for the dialog.
-  Future<void> reauthenticate({required String provider, String? credential, String? password}) =>
-      _startSession('/auth/reauth', {'provider': provider, 'credential': ?credential, 'password': ?password}, withClient: false);
+  /// `POST /auth/apple` (SDD §22.15): an Apple identity token, its nonce and, on the first authorisation, the name.
+  /// Like Google: creates the account on first use or signs into / links the one with that address.
+  Future<void> appleSignIn({required IdCredential credential}) => _startSession('/auth/apple', credential.toBody());
+
+  /// `POST /auth/reauth`: prove this account again (`google` / `apple` + [credential], or `sso` + [password]); the
+  /// answer is a new session with a fresh sign-in time that replaces this one. Errors are AppErrors for the dialog.
+  Future<void> reauthenticate({required String provider, IdCredential? credential, String? password}) => _startSession('/auth/reauth', {
+    'provider': provider,
+    ...?credential?.toBody(withName: false),
+    'password': ?password,
+  }, withClient: false);
 
   /// `PATCH /me` (S-AUTH-02, C-AUTH-05): only the given fields; the answer is the whole account.
   /// [schoolId]: a school id picks it, `null` clears it, omitted leaves it (the response carries the user's new effective periods).

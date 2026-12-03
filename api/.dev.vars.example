@@ -9,6 +9,10 @@ SMOKE_ENABLED=1
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
 # Google sign-in (public web client id); its authorized JavaScript origins need http://localhost:8787.
 GOOGLE_CLIENT_ID=
+# Sign in with Apple (public ids): the iOS bundle id, and the web Services ID. Apple refuses localhost Return URLs,
+# so the web Apple button only works on a real https origin.
+APPLE_CLIENT_IDS=
+APPLE_SERVICES_ID=
 
 # Secrets
 SECRET_KEY=change-me-to-a-random-string-of-at-least-32-chars

@@ -25,6 +25,10 @@ class Env {
   /// Info.plist). Empty = no Google button on iOS.
   static const String googleIosClientId = String.fromEnvironment('GOOGLE_IOS_CLIENT_ID');
 
+  /// Sign in with Apple on the web: the Services ID (Apple JS client id). Empty = no Apple button on the web, and
+  /// the Web build's CSP does not allow Apple JS (tool/gen_headers.dart).
+  static const String appleServicesId = String.fromEnvironment('APPLE_SERVICES_ID');
+
   /// Web analytics (like UniBooks): Google Analytics 4 measurement id and Microsoft Clarity project id. Empty = off.
   static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
   static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');

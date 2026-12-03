@@ -88,13 +88,13 @@ async function linkIdentity(env: Env, me: string, provider: IdentityProvider, su
   return { status: 'linked' };
 }
 
-export async function linkGoogle(env: Env, me: string, credential: string): Promise<LinkResult> {
-  const c = await verifiedGoogleClaims(env, credential);
+export async function linkGoogle(env: Env, me: string, credential: string, nonce?: string): Promise<LinkResult> {
+  const c = await verifiedGoogleClaims(env, credential, nonce);
   return linkIdentity(env, me, 'google', c.sub, c.email ? normaliseEmail(c.email) : null);
 }
 
-export async function linkApple(env: Env, me: string, credential: string): Promise<LinkResult> {
-  const c = await verifiedAppleClaims(env, credential);
+export async function linkApple(env: Env, me: string, credential: string, nonce?: string): Promise<LinkResult> {
+  const c = await verifiedAppleClaims(env, credential, nonce);
   return linkIdentity(env, me, 'apple', c.sub, c.email ? normaliseEmail(c.email) : null);
 }
 

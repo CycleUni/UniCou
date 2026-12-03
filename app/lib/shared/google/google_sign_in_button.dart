@@ -5,14 +5,15 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../auth/id_credential.dart';
 import '../paper/rule_divider.dart';
 import 'google_native.dart' if (dart.library.js_interop) 'google_web.dart';
 
-/// Builds the platform's Google button. [onCredential] gets a Google ID token; [onError] a failure that is not the
-/// user closing the account chooser.
+/// Builds the platform's Google button. [onCredential] gets a Google ID token (with its nonce); [onError] a failure
+/// that is not the user closing the account chooser.
 typedef GoogleButtonBuilder = Widget Function(
   String clientId, {
-  required ValueChanged<String> onCredential,
+  required ValueChanged<IdCredential> onCredential,
   required ValueChanged<Object> onError,
 });
 
@@ -22,7 +23,7 @@ final googleButtonBuilderProvider = Provider<GoogleButtonBuilder>((ref) => platf
 
 /// Opens Google's account chooser and returns an ID token (null when the user closes it). Native only: on the web
 /// sign-in starts from the Google button ([googleCredentialInline] is false there). Tests override this.
-typedef GoogleCredentialGetter = Future<String?> Function(String clientId);
+typedef GoogleCredentialGetter = Future<IdCredential?> Function(String clientId);
 
 final googleCredentialProvider = Provider<GoogleCredentialGetter>((ref) => platformGoogleCredential);
 
@@ -46,7 +47,7 @@ class GoogleSignInSection extends ConsumerWidget {
   /// The 「或」 rule above the button (off when Google is the first option on the page).
   final bool divider;
 
-  final ValueChanged<String> onCredential;
+  final ValueChanged<IdCredential> onCredential;
   final ValueChanged<Object> onError;
 
   /// While the API call runs: the button is covered and ignores taps.

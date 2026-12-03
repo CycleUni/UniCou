@@ -11,6 +11,7 @@ void main() {
     // The google_sign_in plugin's web part loads gsi/client on registration, configured or not.
     expect(c.replaceAll('https://accounts.google.com/gsi/client', ''), isNot(contains('google')));
     expect(c, isNot(contains('clarity')));
+    expect(c, isNot(contains('apple')));
     expect(c, contains("connect-src 'self'"));
   });
 
@@ -19,6 +20,12 @@ void main() {
     expect(c, contains('https://accounts.google.com/gsi/client'));
     expect(c, contains('frame-src https://challenges.cloudflare.com https://accounts.google.com/gsi/'));
     expect(c, isNot(contains('googletagmanager')));
+  });
+
+  test('APPLE_SERVICES_ID allows Sign in with Apple JS', () {
+    final c = csp(const {'APPLE_SERVICES_ID': 'com.cycleuni.unicou.web'});
+    expect(c, contains('https://appleid.cdn-apple.com'));
+    expect(c, contains('frame-src https://challenges.cloudflare.com https://appleid.apple.com'));
   });
 
   test('GA and Clarity ids allow their tags and collectors', () {

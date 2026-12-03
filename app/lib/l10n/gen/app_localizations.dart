@@ -1079,7 +1079,7 @@ abstract class AppLocalizations {
   /// No description provided for @signInMethodsIntro.
   ///
   /// In zh, this message translates to:
-  /// **'同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。'**
+  /// **'同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。'**
   String get signInMethodsIntro;
 
   /// No description provided for @signInNotLinked.
@@ -8107,6 +8107,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'或'**
   String get orDivider;
+
+  /// No description provided for @appleSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 Apple 登入'**
+  String get appleSignIn;
+
+  /// No description provided for @appleContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 Apple 繼續'**
+  String get appleContinue;
 
   /// No description provided for @googleSignIn.
   ///

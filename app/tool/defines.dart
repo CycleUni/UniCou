@@ -76,6 +76,7 @@ Map<String, String> defines({
     'TURNSTILE_SITE_KEY': vars['TURNSTILE_SITE_KEY'] ?? '',
     'GOOGLE_CLIENT_ID': vars['GOOGLE_CLIENT_ID'] ?? '',
     'GOOGLE_IOS_CLIENT_ID': vars['GOOGLE_IOS_CLIENT_ID'] ?? '',
+    'APPLE_SERVICES_ID': vars['APPLE_SERVICES_ID'] ?? '',
     'GA_MEASUREMENT_ID': vars['GA_MEASUREMENT_ID'] ?? '',
     'CLARITY_PROJECT_ID': vars['CLARITY_PROJECT_ID'] ?? '',
   };

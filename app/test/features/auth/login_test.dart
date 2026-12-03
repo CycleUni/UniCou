@@ -193,4 +193,59 @@ void main() {
       expect(find.text('此 Email 的帳號已連結另一個 Google 帳號'), findsOneWidget);
     });
   });
+
+  group('Sign in with Apple', () {
+    const withApple = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', appleEnabled: true);
+
+    testWidgets('iOS: the Apple button (Google\'s width) signs in through POST /auth/apple with nonce and name', (tester) async {
+      final api = FakeApi({
+        'POST /auth/apple': (o) async {
+          expect(bodyOf(o), containsPair('credential', 'apple-id-token'));
+          expect(bodyOf(o), containsPair('nonce', 'apple-raw-nonce'));
+          expect(bodyOf(o), containsPair('name', '王小明'));
+          expect(bodyOf(o), contains('client'));
+          return json({'access_token': 'at', 'refresh_token': 'rt', 'user': meJson()}, 201);
+        },
+        'GET /courses': (o) async => json({'results': <Object>[]}),
+      });
+      final c = await bootApp(tester, api, location: '/me', config: withApple);
+      expect(currentPath(c), startsWith('/login'));
+      final apple = find.byKey(const ValueKey('apple-button'));
+      expect(find.text('透過 Apple 登入'), findsOneWidget);
+      expect(tester.getSize(apple), const Size(320, 44));
+      await tester.tap(apple);
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/me');
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iOS: closing Apple\'s sheet sends nothing and shows no error', (tester) async {
+      final api = FakeApi({})..appleCredential = null;
+      await bootApp(tester, api, location: '/login', config: withApple);
+      await tester.tap(find.byKey(const ValueKey('apple-button')));
+      await tester.pumpAndSettle();
+      expect(api.calls('POST', '/auth/apple'), isEmpty);
+      // Apple alone still keeps the school SSO form one tap away.
+      expect(find.byKey(const ValueKey('sso-open')), findsOneWidget);
+      expect(find.byKey(const ValueKey('login-email')), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('iOS: a refused Apple sign-in shows the translated error', (tester) async {
+      final api = FakeApi({'POST /auth/apple': (o) async => FakeResponse.error(401, 'auth.errAppleTokenInvalid')});
+      await bootApp(tester, api, location: '/login', config: withApple);
+      await tester.tap(find.byKey(const ValueKey('apple-button')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Android: no Apple button even when the server has Apple', (tester) async {
+      await bootApp(tester, FakeApi({}), location: '/login', config: withApple);
+      expect(find.byKey(const ValueKey('apple-button')), findsNothing);
+      expect(find.byKey(const ValueKey('login-email')), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+
+    testWidgets('iOS without Apple configured on the server: no Apple button', (tester) async {
+      await bootApp(tester, FakeApi({}), location: '/login');
+      expect(find.byKey(const ValueKey('apple-button')), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+  });
 }
