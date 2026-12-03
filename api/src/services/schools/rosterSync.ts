@@ -1,0 +1,325 @@
+/**
+ * Course-roster sync from the school (SDD §22.20): the term's enrolments, from a file the school admin uploads or the
+ * school's own API, become school-managed courses (one per term + course code) with their teachers, TAs and students.
+ *
+ * Each call takes whole courses (every row of a course in the same batch) and, per course:
+ *  - creates the course on first sight, its primary teacher the first teacher row (title and term from the school);
+ *  - makes sure every teacher and TA is staff (a pending invitation when the person has no account yet — the school
+ *    sign-in or Google claims it later);
+ *  - adds students through the ordinary roster import (same validation, student numbers, pending invitations);
+ *  - removes students who came from an import and are no longer listed (dropped the course). Students who joined
+ *    by code or were added by hand, and staff, are never removed by a sync.
+ * Problems are per row or per course and do not stop the batch; they come back in the summary.
+ */
+import { and, eq, isNull, sql } from 'drizzle-orm';
+import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, users } from '../../db';
+import type { Env } from '../../env';
+import { AppError } from '../../lib/errors';
+import { inList, notInList } from '../../lib/sql';
+import { uuidv7 } from '../../lib/ids';
+import { now } from '../../lib/time';
+import { auditInsert, type RequestMeta } from '../admin/audit';
+import { inviteExpiry, renewInvites } from '../accounts/invitations';
+import { findUserByEmail, normaliseEmail } from '../accounts/users';
+import { createCourse } from '../courses/courses';
+import { bumpStatsRev, isUniqueViolation } from '../roster/members';
+import { commitImport, invalidateCourse, previewImport } from '../roster/roster';
+import { addTa } from '../roster/tas';
+import { addTeacher } from '../roster/teachers';
+
+export const SYNC_MAX_COURSES = 20;
+export const SYNC_MAX_ROWS = 2000;
+
+export type SyncRole = 'teacher' | 'ta' | 'student';
+
+export interface SyncRow {
+  course_code: string;
+  course_title: string;
+  role: SyncRole;
+  email: string;
+  name?: string | undefined;
+  student_no?: string | undefined;
+}
+
+export interface CourseOutcome {
+  course_code: string;
+  course_id: string | null;
+  created: boolean;
+  added: number;
+  removed: number;
+  /** Row-level problems: e-mail + error key (validation key or error code). */
+  errors: { email: string; error: string }[];
+}
+
+export interface SyncSummary {
+  courses: number;
+  courses_created: number;
+  added: number;
+  removed: number;
+  errors: number;
+  results: CourseOutcome[];
+}
+
+/** An error key for the summary: a validation key as is, an AppError's code, anything else internal. */
+const errorKey = (e: unknown): string => (typeof e === 'string' ? e : e instanceof AppError ? e.code : 'common.errInternal');
+
+/** RFC 4180 cell without the export-side formula guard: this CSV is only read back by our own parser. */
+const cell = (v: string) => `"${v.replace(/"/g, '""')}"`;
+
+/** A staff account for [email]: the existing one (a student promoted to teacher), or a pending invitation. */
+async function ensureStaffAccount(env: Env, email: string, name: string, role: 'teacher' | 'ta') {
+  const db = createDb(env.UNICOU_DB);
+  let user = await findUserByEmail(env, email);
+  if (user === null) {
+    const t = now();
+    await db
+      .insert(users)
+      .values({ id: uuidv7(), email, displayName: name, role, inviteExpiresAt: inviteExpiry(t), createdAt: t, updatedAt: t })
+      .onConflictDoNothing();
+    user = await findUserByEmail(env, email);
+  } else if (role === 'teacher' && (user.role === 'student' || user.role === 'ta')) {
+    // The school says this person teaches: the same self-service step as "become a teacher".
+    await db.update(users).set({ role: 'teacher', updatedAt: now() }).where(eq(users.id, user.id));
+    user = await findUserByEmail(env, email);
+  }
+  if (user === null) throw new AppError('common.errInternal');
+  if (user.activated_at === null) await renewInvites(env, [user.id]);
+  return user;
+}
+
+async function findManagedCourse(env: Env, schoolId: string, key: string): Promise<string | null> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select({ id: courses.id })
+    .from(courses)
+    .where(and(eq(courses.schoolId, schoolId), eq(courses.externalKey, key), isNull(courses.deletedAt)))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+async function syncCourse(
+  env: Env,
+  actorId: string,
+  schoolId: string,
+  term: string,
+  code: string,
+  rows: SyncRow[],
+  meta: RequestMeta,
+): Promise<CourseOutcome> {
+  const out: CourseOutcome = { course_code: code, course_id: null, created: false, added: 0, removed: 0, errors: [] };
+  const fail = (email: string, e: unknown) => out.errors.push({ email, error: errorKey(e) });
+  const teachers = rows.filter((r) => r.role === 'teacher');
+  const key = `${term}|${code}`;
+
+  let cid = await findManagedCourse(env, schoolId, key);
+  if (cid === null) {
+    const first = teachers[0];
+    if (first === undefined) {
+      out.errors.push({ email: '', error: 'schools.validation.rosterNoTeacher' });
+      return out;
+    }
+    const owner = await ensureStaffAccount(env, first.email, first.name ?? first.email, 'teacher');
+    const title = rows[0]?.course_title ?? code;
+    try {
+      cid = (await createCourse(env, owner.id, { title, semester: term }, meta, { schoolId, externalKey: key, actorId })).id;
+      out.created = true;
+    } catch (e) {
+      // Another batch created it a moment ago.
+      if (!isUniqueViolation(e, 'external_key')) throw e;
+      cid = await findManagedCourse(env, schoolId, key);
+      if (cid === null) throw e;
+    }
+  }
+  out.course_id = cid;
+
+  for (const r of rows.filter((x) => x.role !== 'student')) {
+    try {
+      const user = await ensureStaffAccount(env, r.email, r.name ?? r.email, r.role === 'teacher' ? 'teacher' : 'ta');
+      if (r.role === 'teacher') await addTeacher(env, cid, actorId, user.email, meta);
+      else await addTa(env, cid, actorId, { email: r.email, display_name: r.name }, meta);
+    } catch (e) {
+      if (!(e instanceof AppError && e.code === 'tas.errIsOwner')) fail(r.email, e);
+    }
+  }
+
+  const students = rows.filter((r) => r.role === 'student');
+  if (students.length > 0) {
+    const csv = ['name,email,student_no', ...students.map((s) => [s.name ?? '', s.email, s.student_no ?? ''].map(cell).join(','))].join(
+      '\n',
+    );
+    try {
+      const preview = await previewImport(env, cid, actorId, csv);
+      for (const r of preview.rows) if (r.status === 'error') fail(r.email, r.error);
+      if (preview.summary.new_accounts + preview.summary.existing_accounts > 0) {
+        out.added = (await commitImport(env, preview.import_id, actorId, meta)).added;
+      }
+    } catch (e) {
+      fail('', e);
+    }
+  }
+  out.removed = await removeDropped(
+    env,
+    cid,
+    actorId,
+    students.map((s) => s.email),
+    meta,
+  );
+  return out;
+}
+
+/** Students who came from an import and are not in [listed] any more: removed (with their groups), in one batch. */
+async function removeDropped(env: Env, cid: string, actorId: string, listed: string[], meta: RequestMeta): Promise<number> {
+  const db = createDb(env.UNICOU_DB);
+  const dropped = await db
+    .select({ id: courseMembers.userId })
+    .from(courseMembers)
+    .innerJoin(users, eq(users.id, courseMembers.userId))
+    .where(
+      and(
+        eq(courseMembers.courseId, cid),
+        eq(courseMembers.courseRole, 'student'),
+        eq(courseMembers.joinedVia, 'import'),
+        eq(courseMembers.status, 'active'),
+        notInList(users.email, listed),
+      ),
+    );
+  const ids = dropped.map((d) => d.id);
+  if (ids.length === 0) return 0;
+  const t = now();
+  await db.batch([
+    db
+      .update(courseMembers)
+      .set({ status: 'removed', removedAt: t })
+      .where(and(eq(courseMembers.courseId, cid), inList(courseMembers.userId, ids), eq(courseMembers.status, 'active'))),
+    db.delete(groupMembers).where(and(eq(groupMembers.courseId, cid), inList(groupMembers.userId, ids))),
+    bumpStatsRev(db, cid),
+    auditInsert(db, {
+      actorId,
+      courseId: cid,
+      action: 'roster.sync_remove',
+      targetType: 'course',
+      targetId: cid,
+      details: { removed: ids.length },
+      ...meta,
+    }),
+  ]);
+  await invalidateCourse(env, cid, ids);
+  return ids.length;
+}
+
+/**
+ * Sync one batch of whole courses for [term]. [actorId] is the school admin who uploaded, or null for the API job
+ * (then the school's audit trail shows the system). Records the run.
+ */
+export async function syncRoster(
+  env: Env,
+  input: { schoolId: string; term: string; rows: SyncRow[]; source: 'upload' | 'api'; actorId: string | null },
+  meta: RequestMeta,
+): Promise<SyncSummary> {
+  const byCourse = groupByCourse(input.rows.map((r) => ({ ...r, email: normaliseEmail(r.email) })));
+  if (byCourse.size > SYNC_MAX_COURSES || input.rows.length > SYNC_MAX_ROWS) {
+    throw new AppError('admin.errRosterInvalid', { extra: { max_courses: SYNC_MAX_COURSES, max_rows: SYNC_MAX_ROWS } });
+  }
+  // Writes need an actor: the uploader, or the school's first platform admin is not ours to pick, so the course
+  // owner stands in for API runs (audit rows still say source=api).
+  const results: CourseOutcome[] = [];
+  for (const [code, rows] of byCourse) {
+    const actor = input.actorId ?? (await systemActor(env, rows));
+    try {
+      results.push(await syncCourse(env, actor, input.schoolId, input.term, code, rows, meta));
+    } catch (e) {
+      results.push({
+        course_code: code,
+        course_id: null,
+        created: false,
+        added: 0,
+        removed: 0,
+        errors: [{ email: '', error: errorKey(e) }],
+      });
+    }
+  }
+  const summary: SyncSummary = {
+    courses: results.length,
+    courses_created: results.filter((r) => r.created).length,
+    added: results.reduce((n, r) => n + r.added, 0),
+    removed: results.reduce((n, r) => n + r.removed, 0),
+    errors: results.reduce((n, r) => n + r.errors.length, 0),
+    results,
+  };
+  const db = createDb(env.UNICOU_DB);
+  const id = uuidv7();
+  await db.batch([
+    db.insert(schoolRosterSyncs).values({
+      id,
+      schoolId: input.schoolId,
+      source: input.source,
+      term: input.term,
+      status: 'done',
+      summaryJson: JSON.stringify({ ...summary, results: summary.results.filter((r) => r.errors.length > 0).slice(0, 50) }),
+      createdBy: input.actorId,
+      createdAt: now(),
+    }),
+    auditInsert(db, {
+      actorId: input.actorId,
+      action: 'school.roster_sync',
+      targetType: 'school',
+      targetId: input.schoolId,
+      details: { source: input.source, term: input.term, courses: summary.courses, added: summary.added, removed: summary.removed },
+      ...meta,
+    }),
+  ]);
+  return summary;
+}
+
+/** For API runs: the course's first teacher acts (they own what the sync creates). */
+async function systemActor(env: Env, rows: SyncRow[]): Promise<string> {
+  const teacher = rows.find((r) => r.role === 'teacher');
+  if (teacher === undefined) throw new AppError('admin.errRosterInvalid');
+  return (await ensureStaffAccount(env, teacher.email, teacher.name ?? teacher.email, 'teacher')).id;
+}
+
+function groupByCourse(rows: readonly SyncRow[]): Map<string, SyncRow[]> {
+  const byCourse = new Map<string, SyncRow[]>();
+  for (const r of rows) {
+    const list = byCourse.get(r.course_code);
+    if (list === undefined) byCourse.set(r.course_code, [r]);
+    else list.push(r);
+  }
+  return byCourse;
+}
+
+/** Split rows into batches of whole courses within SYNC_MAX_COURSES / SYNC_MAX_ROWS (a course never spans two). */
+export function chunkByCourse(rows: readonly SyncRow[]): SyncRow[][] {
+  const byCourse = groupByCourse(rows);
+  const out: SyncRow[][] = [];
+  let cur: SyncRow[] = [];
+  let courses = 0;
+  for (const course of byCourse.values()) {
+    if (cur.length > 0 && (courses >= SYNC_MAX_COURSES || cur.length + course.length > SYNC_MAX_ROWS)) {
+      out.push(cur);
+      cur = [];
+      courses = 0;
+    }
+    cur.push(...course);
+    courses++;
+  }
+  if (cur.length > 0) out.push(cur);
+  return out;
+}
+
+export async function listRosterSyncs(env: Env, schoolId: string) {
+  const rows = await createDb(env.UNICOU_DB)
+    .select()
+    .from(schoolRosterSyncs)
+    .where(eq(schoolRosterSyncs.schoolId, schoolId))
+    .orderBy(sql`${schoolRosterSyncs.createdAt} DESC`)
+    .limit(30);
+  return rows.map((r) => ({
+    id: r.id,
+    source: r.source,
+    term: r.term,
+    status: r.status,
+    summary: JSON.parse(r.summaryJson) as unknown,
+    created_by: r.createdBy,
+    created_at: r.createdAt,
+  }));
+}

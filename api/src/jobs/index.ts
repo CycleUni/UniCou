@@ -9,6 +9,7 @@ import { consistencyCheck } from './consistency';
 import { liveSweeper } from './liveSweeper';
 import { scheduledActivityPlay } from './scheduledActivities';
 import { scheduledAttendanceOpen } from './scheduledAttendance';
+import { rosterSourceJob } from '../services/schools/rosterSource';
 
 export interface Job {
   name: string;
@@ -21,7 +22,11 @@ export const CRON_JOBS: Record<string, Job[]> = {
     { name: 'scheduled-attendance', run: scheduledAttendanceOpen },
     { name: 'scheduled-activities', run: scheduledActivityPlay },
   ],
-  '17 * * * *': [{ name: 'cleanup', run: cleanup }],
+  '17 * * * *': [
+    { name: 'cleanup', run: cleanup },
+    // School enrolment APIs (SDD §22.20): daily per school, resuming a paged sync every hour until it is done.
+    { name: 'roster-sources', run: rosterSourceJob },
+  ],
   // Daily at 03:00 Taipei.
   '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
 };

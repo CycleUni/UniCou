@@ -75,3 +75,39 @@ export const ssoExchangeBody = z.object({
   code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, 'common.validation.invalid_value'),
   device_label: deviceLabel,
 });
+
+// ── roster sync (SDD §22.20) ────────────────────────────
+export const term = z
+  .string()
+  .trim()
+  .regex(/^[\w-]{1,20}$/, 'schools.validation.termInvalid');
+
+export const syncRow = z.object({
+  course_code: z.string().trim().min(1).max(60),
+  course_title: z.string().trim().min(1).max(100),
+  role: z.enum(['teacher', 'ta', 'student']),
+  email: z.email('roster.validation.invalidEmail').max(254),
+  name: z.string().trim().max(50).optional(),
+  student_no: z.string().trim().max(20).optional(),
+});
+
+/** POST /admin/schools/{id}/roster-sync: one batch of whole courses (the console splits the file). */
+export const rosterSyncBody = z.object({
+  term,
+  rows: z.array(syncRow).min(1, 'schools.validation.rosterEmpty').max(2000),
+});
+
+/** PUT /admin/schools/{id}/roster-source: the school's enrolment API. */
+export const putRosterSourceBody = z.object({
+  enabled: z.boolean(),
+  url: z.url({ protocol: /^https$/, error: 'schools.validation.httpsRequired' }).max(500),
+  /** Omitted = keep; null = none. */
+  token: z.string().min(1).max(2000).nullable().optional(),
+  term,
+});
+
+/** What the school's API answers: GET {url}?term=…&cursor=… with `Authorization: Bearer <token>`. */
+export const rosterSourcePage = z.object({
+  rows: z.array(syncRow).max(20000),
+  next_cursor: z.string().max(500).nullable().optional(),
+});

@@ -412,6 +412,8 @@ export const schoolRosterSources = sqliteTable('school_roster_sources', {
   url: text('url').notNull(),
   tokenSealed: text('token_sealed'),
   term: text('term').notNull(),
+  /** A sync in progress: the next page to fetch (NULL = start over at the next run). */
+  cursor: text('cursor'),
   lastRunAt: integer('last_run_at'),
   updatedAt: integer('updated_at').notNull(),
   updatedBy: text('updated_by'),

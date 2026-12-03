@@ -242,6 +242,8 @@ export async function createCourse(
   ownerId: string,
   input: { title: string; semester?: string | undefined; description?: string | undefined },
   meta: RequestMeta,
+  /** A school-managed course made by the roster sync (SDD §22.20): its key, and who ran the sync. */
+  managed?: { schoolId: string; externalKey: string; actorId: string },
 ) {
   const db = createDb(env.UNICOU_DB);
   const id = uuidv7();
@@ -257,11 +259,21 @@ export async function createCourse(
           semester: input.semester ?? null,
           description: input.description ?? null,
           joinCode: code,
+          schoolId: managed?.schoolId ?? null,
+          externalKey: managed?.externalKey ?? null,
           createdAt: t,
           updatedAt: t,
         }),
         db.insert(courseMembers).values({ courseId: id, userId: ownerId, courseRole: 'owner', joinedVia: 'owner', createdAt: t }),
-        auditInsert(db, { actorId: ownerId, courseId: id, action: 'course.create', targetType: 'course', targetId: id, ...meta }),
+        auditInsert(db, {
+          actorId: managed?.actorId ?? ownerId,
+          courseId: id,
+          action: 'course.create',
+          targetType: 'course',
+          targetId: id,
+          ...(managed !== undefined ? { details: { source: 'roster_sync' } } : {}),
+          ...meta,
+        }),
       ]);
       break;
     } catch (e) {

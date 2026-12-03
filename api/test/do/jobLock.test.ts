@@ -75,7 +75,10 @@ describe('cron dispatch', () => {
     const ctx = createExecutionContext();
     worker.scheduled(createScheduledController({ cron: '17 * * * *', scheduledTime: Date.now() }), env, ctx);
     await waitOnExecutionContext(ctx);
-    expect(await runCron('17 * * * *', env)).toEqual([{ name: 'cleanup', ran: true }]);
+    expect(await runCron('17 * * * *', env)).toEqual([
+      { name: 'cleanup', ran: true },
+      { name: 'roster-sources', ran: true },
+    ]);
   });
 
   it('ignores unknown crons', async () => {

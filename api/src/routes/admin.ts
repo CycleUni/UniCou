@@ -22,7 +22,14 @@ import {
 import { params } from '../schemas/common';
 import { AppError } from '../lib/errors';
 import { putPeriodsBody } from '../schemas/periods';
-import { createSchoolBody, discoverSsoBody, putSchoolSsoBody, updateSchoolBody } from '../schemas/schools';
+import {
+  createSchoolBody,
+  discoverSsoBody,
+  putRosterSourceBody,
+  putSchoolSsoBody,
+  rosterSyncBody,
+  updateSchoolBody,
+} from '../schemas/schools';
 import { getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
 import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
@@ -31,6 +38,8 @@ import { listAudit, listUsers, updateUser } from '../services/admin/users';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
+import { getRosterSource, putRosterSource, rosterSourceJson, runRosterSource } from '../services/schools/rosterSource';
+import { listRosterSyncs, syncRoster } from '../services/schools/rosterSync';
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 
@@ -221,6 +230,65 @@ export const adminRoutes = new Hono<AppEnv>()
     platformRateLimit('admin-settings', '30/min'),
     validate('json', discoverSsoBody),
     async (c) => c.json(await discoverSso(c.req.valid('json').url)),
+  )
+  // Course-roster sync (SDD §22.20): a school's own admins (and platform admins) run it for that school.
+  .post(
+    '/schools/:schoolId/roster-sync',
+    validate('param', params.schoolId),
+    platformRateLimit('admin-roster-sync', '60/min'),
+    validate('json', rosterSyncBody, { limit: 'rosterImport' }),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      assertSchoolAccess(getAuth(c), schoolId);
+      const body = c.req.valid('json');
+      return c.json(
+        await syncRoster(
+          c.env,
+          { schoolId, term: body.term, rows: body.rows, source: 'upload', actorId: getAuth(c).userId },
+          requestMeta(c),
+        ),
+      );
+    },
+  )
+  .get('/schools/:schoolId/roster-syncs', validate('param', params.schoolId), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { schoolId } = c.req.valid('param');
+    assertSchoolAccess(getAuth(c), schoolId);
+    return c.json({ results: await listRosterSyncs(c.env, schoolId) });
+  })
+  .get('/schools/:schoolId/roster-source', validate('param', params.schoolId), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { schoolId } = c.req.valid('param');
+    assertSchoolAccess(getAuth(c), schoolId);
+    const row = await getRosterSource(c.env, schoolId);
+    if (row === null) throw new AppError('common.errNotFound');
+    return c.json(rosterSourceJson(row));
+  })
+  .put(
+    '/schools/:schoolId/roster-source',
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', putRosterSourceBody),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      assertSchoolAccess(getAuth(c), schoolId);
+      return c.json(rosterSourceJson(await putRosterSource(c.env, getAuth(c).userId, schoolId, c.req.valid('json'), requestMeta(c))));
+    },
+  )
+  // Run the school's API sync now (part of it when large; the hourly job finishes the rest).
+  .post(
+    '/schools/:schoolId/roster-source/run',
+    validate('param', params.schoolId),
+    platformRateLimit('admin-roster-sync', '60/min'),
+    noBody(),
+    async (c) => {
+      const { schoolId } = c.req.valid('param');
+      assertSchoolAccess(getAuth(c), schoolId);
+      const row = await getRosterSource(c.env, schoolId);
+      if (row === null) throw new AppError('common.errNotFound');
+      return c.json(await runRosterSource(c.env, row));
+    },
   )
   // One school's class-period table; DELETE falls back to the platform default.
   .get('/schools/:schoolId/periods', validate('param', params.schoolId), async (c) => {

@@ -79,6 +79,8 @@ CREATE TABLE school_roster_sources (
   url           TEXT NOT NULL,
   token_sealed  TEXT,
   term          TEXT NOT NULL CHECK (length(term) BETWEEN 1 AND 20),
+  -- A sync in progress: the next page to fetch (NULL = start over at the next run).
+  cursor        TEXT,
   last_run_at   INTEGER,
   updated_at    INTEGER NOT NULL,
   updated_by    TEXT

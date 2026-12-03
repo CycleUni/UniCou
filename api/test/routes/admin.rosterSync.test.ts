@@ -1,0 +1,216 @@
+/** SDD §22.20: course-roster sync from the school (uploaded file, or the school's enrolment API). */
+import { env } from 'cloudflare:workers';
+import { afterEach, describe, expect, it } from 'vitest';
+import { rosterSourceJob } from '../../src/services/schools/rosterSource';
+import { chunkByCourse, SYNC_MAX_COURSES, type SyncRow } from '../../src/services/schools/rosterSync';
+import { call, errCode } from '../helpers/app';
+import { bearer, createSchool, createUser } from '../helpers/fixtures';
+import { mockOutbound } from '../helpers/outbound';
+
+let restore: (() => void) | null = null;
+afterEach(() => {
+  restore?.();
+  restore = null;
+});
+
+const TERM = '1151';
+const row = (code: string, role: SyncRow['role'], email: string, extra: Partial<SyncRow> = {}): SyncRow => ({
+  course_code: code,
+  course_title: `課程 ${code}`,
+  role,
+  email,
+  ...extra,
+});
+
+async function schoolAdmin() {
+  const schoolId = await createSchool();
+  const admin = await createUser({ role: 'admin', adminScope: 'school', schoolId });
+  return { schoolId, h: await bearer(admin) };
+}
+
+interface Summary {
+  courses: number;
+  courses_created: number;
+  added: number;
+  removed: number;
+  errors: number;
+  results: { course_code: string; course_id: string | null; errors: { email: string; error: string }[] }[];
+}
+
+async function sync(schoolId: string, h: Record<string, string>, rows: SyncRow[]): Promise<Summary> {
+  const res = await call('POST', `/admin/schools/${schoolId}/roster-sync`, { headers: h, body: { term: TERM, rows } });
+  expect(res.status, await res.clone().text()).toBe(200);
+  return res.json<Summary>();
+}
+
+const members = (cid: string) =>
+  env.UNICOU_DB.prepare(
+    `SELECT u.email, m.course_role, m.status, m.student_no FROM course_members m JOIN users u ON u.id = m.user_id WHERE m.course_id = ? ORDER BY u.email`,
+  )
+    .bind(cid)
+    .all<{ email: string; course_role: string; status: string; student_no: string | null }>()
+    .then((r) => r.results);
+
+describe('roster sync', () => {
+  it('creates the course with its teachers, TA and students; pending invitations for new people', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const existing = await createUser({ email: 'old.student@example.edu' });
+    const s = await sync(schoolId, h, [
+      row('CS101', 'teacher', 'lee@example.edu', { name: '李老師' }),
+      row('CS101', 'teacher', 'wang@example.edu', { name: '王老師' }),
+      row('CS101', 'ta', 'ta1@example.edu'),
+      row('CS101', 'student', 's1@example.edu', { name: '甲', student_no: 'B001' }),
+      row('CS101', 'student', existing.email, { student_no: 'B002' }),
+    ]);
+    expect(s).toMatchObject({ courses: 1, courses_created: 1, added: 2, removed: 0, errors: 0 });
+    const cid = s.results[0]?.course_id ?? '';
+
+    const course = await env.UNICOU_DB.prepare(`SELECT title, semester, school_id, external_key, owner_id FROM courses WHERE id = ?`)
+      .bind(cid)
+      .first<Record<string, string>>();
+    expect(course).toMatchObject({ title: '課程 CS101', semester: TERM, school_id: schoolId, external_key: `${TERM}|CS101` });
+    expect(await members(cid)).toEqual([
+      { email: 'lee@example.edu', course_role: 'owner', status: 'active', student_no: null },
+      { email: 'old.student@example.edu', course_role: 'student', status: 'active', student_no: 'B002' },
+      { email: 's1@example.edu', course_role: 'student', status: 'active', student_no: 'B001' },
+      { email: 'ta1@example.edu', course_role: 'ta', status: 'active', student_no: null },
+      { email: 'wang@example.edu', course_role: 'owner', status: 'active', student_no: null },
+    ]);
+    const lee = await env.UNICOU_DB.prepare(
+      `SELECT id, role, activated_at, invite_expires_at FROM users WHERE email = 'lee@example.edu'`,
+    ).first<{
+      id: string;
+      role: string;
+      activated_at: number | null;
+      invite_expires_at: number | null;
+    }>();
+    expect(lee).toMatchObject({ role: 'teacher', activated_at: null });
+    expect(lee?.invite_expires_at).not.toBeNull();
+    expect(course?.owner_id).toBe(lee?.id);
+  });
+
+  it('a second run adds the newly enrolled, removes the dropped, and leaves join-code students alone', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const first = await sync(schoolId, h, [
+      row('MA201', 'teacher', 't@example.edu'),
+      row('MA201', 'student', 'a@example.edu'),
+      row('MA201', 'student', 'b@example.edu'),
+    ]);
+    const cid = first.results[0]?.course_id ?? '';
+    // Someone who joined by code (not from the school's list).
+    const walkIn = await createUser({ email: 'walkin@example.edu' });
+    await env.UNICOU_DB.prepare(
+      `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, status, created_at) VALUES (?, ?, 'student', 99, 'join_code', 'active', 0)`,
+    )
+      .bind(cid, walkIn.id)
+      .run();
+
+    const second = await sync(schoolId, h, [
+      row('MA201', 'teacher', 't@example.edu'),
+      row('MA201', 'student', 'a@example.edu'),
+      row('MA201', 'student', 'c@example.edu'),
+    ]);
+    expect(second).toMatchObject({ courses_created: 0, added: 1, removed: 1 });
+    expect(second.results[0]?.course_id).toBe(cid);
+    const status = Object.fromEntries((await members(cid)).map((m) => [m.email, m.status]));
+    expect(status).toMatchObject({
+      'a@example.edu': 'active',
+      'b@example.edu': 'removed',
+      'c@example.edu': 'active',
+      'walkin@example.edu': 'active',
+    });
+  });
+
+  it('reports row problems without stopping the batch', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const s = await sync(schoolId, h, [
+      row('NOTEACH', 'student', 'x@example.edu'),
+      row('OK1', 'teacher', 'ok1@example.edu'),
+      row('OK1', 'student', 'dup1@example.edu', { student_no: 'S1' }),
+      row('OK1', 'student', 'dup2@example.edu', { student_no: 'S1' }),
+    ]);
+    const byCode = Object.fromEntries(s.results.map((r) => [r.course_code, r]));
+    expect(byCode.NOTEACH?.errors).toEqual([{ email: '', error: 'schools.validation.rosterNoTeacher' }]);
+    expect(byCode.OK1?.errors).toEqual([{ email: 'dup2@example.edu', error: 'roster.validation.duplicateStudentNo' }]);
+    expect(s.added).toBe(1);
+
+    const history = await (
+      await call('GET', `/admin/schools/${schoolId}/roster-syncs`, { headers: h })
+    ).json<{ results: { source: string }[] }>();
+    expect(history.results[0]?.source).toBe('upload');
+  });
+
+  it('is confined to the admin’s own school, and caps a batch', async () => {
+    const { h } = await schoolAdmin();
+    const otherSchool = await createSchool();
+    const res = await call('POST', `/admin/schools/${otherSchool}/roster-sync`, {
+      headers: h,
+      body: { term: TERM, rows: [row('X', 'teacher', 'x@example.edu')] },
+    });
+    expect(res.status).toBe(403);
+
+    const { schoolId, h: own } = await schoolAdmin();
+    const many = Array.from({ length: SYNC_MAX_COURSES + 1 }, (_, i) => row(`C${i}`, 'teacher', `t${i}@example.edu`));
+    const tooMany = await call('POST', `/admin/schools/${schoolId}/roster-sync`, { headers: own, body: { term: TERM, rows: many } });
+    expect(await errCode(tooMany)).toBe('admin.errRosterInvalid');
+  });
+
+  it('chunkByCourse keeps each course whole within the batch limits', () => {
+    const rows = Array.from({ length: SYNC_MAX_COURSES * 2 + 3 }, (_, i) => row(`K${i}`, 'teacher', `k${i}@example.edu`));
+    const chunks = chunkByCourse(rows);
+    expect(chunks.map((c) => c.length)).toEqual([SYNC_MAX_COURSES, SYNC_MAX_COURSES, 3]);
+  });
+
+  it('the school API: pages until next_cursor is null, then not again until a day later', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const URL_ = 'https://registrar.example.edu/unicou/enrolments';
+    const put = await call('PUT', `/admin/schools/${schoolId}/roster-source`, {
+      headers: h,
+      body: { enabled: true, url: URL_, token: 'school-token', term: TERM },
+    });
+    expect(put.status).toBe(200);
+    expect(await put.json()).toMatchObject({ has_token: true, in_progress: false });
+
+    const pages: Record<string, unknown> = {
+      '': { rows: [row('API1', 'teacher', 'api.t@example.edu'), row('API1', 'student', 'api.s1@example.edu')], next_cursor: 'p2' },
+      p2: { rows: [row('API2', 'teacher', 'api.t@example.edu'), row('API2', 'student', 'api.s2@example.edu')], next_cursor: null },
+    };
+    const m = mockOutbound({
+      [URL_]: (req) => {
+        const u = new URL(req.url);
+        expect(u.searchParams.get('term')).toBe(TERM);
+        expect((req.init?.headers as Record<string, string>).Authorization).toBe('Bearer school-token');
+        return Response.json(pages[u.searchParams.get('cursor') ?? '']);
+      },
+    });
+    restore = m.restore;
+
+    await rosterSourceJob(env);
+    expect(m.calls.length).toBe(2);
+    const n = await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM courses WHERE school_id = ?`).bind(schoolId).first<{ n: number }>();
+    expect(n?.n).toBe(2);
+    const src = await (
+      await call('GET', `/admin/schools/${schoolId}/roster-source`, { headers: h })
+    ).json<{ in_progress: boolean; last_run_at: number }>();
+    expect(src.in_progress).toBe(false);
+    expect(src.last_run_at).toBeGreaterThan(0);
+
+    await rosterSourceJob(env);
+    expect(m.calls.length).toBe(2); // done for today
+  });
+
+  it('a failing school API is recorded and retried', async () => {
+    const { schoolId, h } = await schoolAdmin();
+    const URL_ = 'https://registrar.example.edu/broken';
+    await call('PUT', `/admin/schools/${schoolId}/roster-source`, { headers: h, body: { enabled: true, url: URL_, term: TERM } });
+    const m = mockOutbound({ [URL_]: () => new Response('nope', { status: 500 }) });
+    restore = m.restore;
+    expect(await rosterSourceJob(env)).toMatchObject({ failed: 1 });
+    const history = await (
+      await call('GET', `/admin/schools/${schoolId}/roster-syncs`, { headers: h })
+    ).json<{
+      results: { status: string; summary: { error: string } }[];
+    }>();
+    expect(history.results[0]).toMatchObject({ status: 'failed', summary: { error: 'admin.errRosterSourceFailed' } });
+  });
+});
