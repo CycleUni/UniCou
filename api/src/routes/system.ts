@@ -9,7 +9,7 @@ import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
 import { edgeCached } from '../lib/edgeCache';
 import { AppError, ERROR_CODES } from '../lib/errors';
-import { PUBLIC_POLICY } from '../lib/policy';
+import { POLICY, PUBLIC_POLICY } from '../lib/policy';
 import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
@@ -50,6 +50,10 @@ export function configDocument(env: Env) {
     signup_enabled: false,
     min_app_version: env.MIN_APP_VERSION,
     web_auth_mode: env.WEB_AUTH_MODE,
+    /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
+    privacy_url: env.PRIVACY_URL?.trim() ?? '',
+    terms_url: env.TERMS_URL?.trim() ?? '',
+    terms_version: POLICY.TERMS_VERSION,
     policy: PUBLIC_POLICY,
   };
 }

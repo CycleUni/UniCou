@@ -10,7 +10,7 @@ import 'token_store.dart';
 
 export '../errors/app_error.dart';
 
-/// The single HTTP client (SDD §16.6): Idempotency → Auth → Refresh → Reauth → Error.
+/// The single HTTP client (SDD §16.6): Idempotency → Auth → Refresh → Reauth → Error → terms-required hook.
 /// On Web, `withCredentials` makes the browser send the API host's cookies cross-origin (W phase).
 class ApiClient {
   ApiClient({
@@ -19,6 +19,7 @@ class ApiClient {
     HttpClientAdapter? adapter,
     void Function()? onSessionEnded,
     Future<bool> Function()? onReauthRequired,
+    void Function()? onTermsRequired,
   }) : dio = Dio(_options(baseUrl)),
        _raw = Dio(_options(baseUrl)) {
     if (adapter != null) {
@@ -32,6 +33,13 @@ class ApiClient {
       RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),
       ReauthInterceptor(prompt: onReauthRequired ?? () async => false, retry: dio.fetch),
       ErrorInterceptor(),
+      // The terms changed mid-session: every call answers this until they are accepted again.
+      InterceptorsWrapper(
+        onError: (e, handler) {
+          if (errorOf(e).code == 'auth.errTermsRequired') onTermsRequired?.call();
+          handler.next(e);
+        },
+      ),
     ]);
   }
 

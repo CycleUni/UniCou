@@ -25,6 +25,7 @@ final sessionProvider = Provider<SessionService>((ref) {
   // A failed refresh mid-session: clear and go to login with a notice. Ignored while bootstrapping or
   // signed out — a missing session at start-up is not news.
   ref.listen(sessionEndedProvider, (_, _) => service._sessionEnded());
+  ref.listen(termsRequiredProvider, (_, _) => service._termsRequired());
   return service;
 });
 
@@ -123,6 +124,38 @@ class SessionService {
     } on DioException catch (e) {
       throw ApiClient.errorOf(e);
     }
+  }
+
+  /// `POST /me/terms` with the version this account was shown. Throws AppErrors; on `auth.errTermsOutdated` (the
+  /// documents changed meanwhile) the account is re-read first, so the next try sends the new version.
+  Future<void> acceptTerms() async {
+    final me = _ref.read(authStateProvider);
+    if (me is! SignedIn) return;
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>('/me/terms', data: {'version': me.termsVersion});
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException catch (e) {
+      final err = ApiClient.errorOf(e);
+      if (err.code == 'auth.errTermsOutdated') await _reloadMe();
+      throw err;
+    }
+  }
+
+  Future<void> _reloadMe() async {
+    try {
+      final res = await _api.dio.get<Map<String, dynamic>>('/me');
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException {
+      // The caller reports the original error.
+    }
+  }
+
+  /// The API refused a call until the (new) terms are accepted: back to the consent page, with the new version.
+  Future<void> _termsRequired() async {
+    final me = _ref.read(authStateProvider);
+    if (me is! SignedIn || !me.termsAccepted) return;
+    _auth.set(me.copyWith(termsAccepted: false));
+    await _reloadMe();
   }
 
   Future<void> logout() async {

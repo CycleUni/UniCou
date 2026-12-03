@@ -3,6 +3,7 @@ import { env } from 'cloudflare:workers';
 import type { GlobalRole } from '../../src/services/accounts/users';
 import { uuidv7 } from '../../src/lib/ids';
 import { signJwt } from '../../src/lib/jwt';
+import { POLICY } from '../../src/lib/policy';
 import { nowSeconds } from '../../src/lib/time';
 
 const T = () => Date.now();
@@ -24,6 +25,8 @@ export async function createUser(
     passwordHash?: string | null;
     adminScope?: 'platform' | 'school';
     schoolId?: string | null;
+    /** Accepted the current POLICY.TERMS_VERSION (default true; false = must accept before using the API). */
+    termsAccepted?: boolean;
   } = {},
 ): Promise<TestUser> {
   const id = uuidv7();
@@ -50,7 +53,15 @@ export async function createUser(
       T(),
     )
     .run();
+  if (opts.termsAccepted !== false) await acceptTermsFor({ id });
   return { id, email, role };
+}
+
+/** Records consent to the current POLICY.TERMS_VERSION, as POST /me/terms does. */
+export async function acceptTermsFor(user: { id: string }, version: string = POLICY.TERMS_VERSION): Promise<void> {
+  await env.UNICOU_DB.prepare(`INSERT OR IGNORE INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`)
+    .bind(user.id, version, T())
+    .run();
 }
 
 /** A school row; `periods` = its own class-period table (omit to inherit the platform default). */

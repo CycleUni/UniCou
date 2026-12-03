@@ -5,11 +5,12 @@ import { AppError } from '../lib/errors';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
-import { updateMeBody } from '../schemas/auth';
+import { acceptTermsBody, updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
 import { putPersonalTimetableBody } from '../schemas/timetable';
 import { deleteAccount } from '../services/accounts/deletion';
 import { becomeTeacher, updateProfile } from '../services/accounts/profile';
+import { acceptTerms } from '../services/accounts/terms';
 import { findUserById, loadMe } from '../services/accounts/users';
 import { homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
@@ -18,12 +19,29 @@ import { clearWebSession } from '../lib/session';
 import { requestMeta } from './helpers';
 
 export const meRoutes = new Hono<AppEnv>()
-  .get('/', requireAuth(), async (c) => {
+  // Answers before the terms are accepted too: `terms.accepted_at` tells the app to ask.
+  .get('/', requireAuth({ pendingTerms: true }), async (c) => {
     const user = await findUserById(c.env, getAuth(c).userId);
     if (user === null) throw new AppError('common.errUnauthorized');
     c.header('Cache-Control', 'private, no-store');
     return c.json(await loadMe(c.env, user));
   })
+
+  // Accept the current Terms of Service and Privacy Policy (migration 0012); answers the account like GET /me.
+  .post(
+    '/terms',
+    requireAuth({ pendingTerms: true }),
+    platformRateLimit('me-update', '30/min'),
+    validate('json', acceptTermsBody),
+    async (c) => {
+      const userId = getAuth(c).userId;
+      await acceptTerms(c.env, userId, c.req.valid('json').version, requestMeta(c));
+      const user = await findUserById(c.env, userId);
+      if (user === null) throw new AppError('common.errUnauthorized');
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await loadMe(c.env, user));
+    },
+  )
 
   // Home page summary (SDD §22.10). Fans out to CourseLive for `done`, hence a per-user limit on top of R.
   .get('/home', requireAuth(), platformRateLimit('me-home', '120/min'), async (c) => {
@@ -60,11 +78,18 @@ export const meRoutes = new Hono<AppEnv>()
   })
 
   // Account self-deletion (SDD §22.15): recent sign-in, then the personal data goes and every session ends.
-  .delete('/', requireAuth(), requireRecentSignIn(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
-    await deleteAccount(c.env, getAuth(c).userId, requestMeta(c));
-    clearWebSession(c);
-    return c.body(null, 204);
-  })
+  .delete(
+    '/',
+    requireAuth({ pendingTerms: true }),
+    requireRecentSignIn(),
+    platformRateLimit('me-update', '30/min'),
+    noBody(),
+    async (c) => {
+      await deleteAccount(c.env, getAuth(c).userId, requestMeta(c));
+      clearWebSession(c);
+      return c.body(null, 204);
+    },
+  )
 
   .patch('/', requireAuth(), platformRateLimit('me-update', '30/min'), validate('json', updateMeBody), async (c) => {
     c.header('Cache-Control', 'private, no-store');

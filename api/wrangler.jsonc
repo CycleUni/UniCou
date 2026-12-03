@@ -61,6 +61,11 @@
     // Admin statistics read active users back from Analytics Engine with this account id (not a secret) and the
     // CF_ANALYTICS_TOKEN secret ("Account Analytics: Read"). Either missing: the console shows no active-user figures.
     "CF_ACCOUNT_ID": "",
+    // Public URLs of the Privacy Policy and the Terms of Service (published separately; store review needs them).
+    // Served by GET /config: the App links them on the sign-in, consent and account pages. Empty = no link. Bump
+    // TERMS_VERSION in src/lib/policy.ts when either document changes materially (everyone accepts again).
+    "PRIVACY_URL": "",
+    "TERMS_URL": "",
   },
   "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],

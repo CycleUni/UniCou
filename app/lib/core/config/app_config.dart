@@ -24,6 +24,9 @@ class AppConfig {
     this.courseMeetingsMax = 14,
     this.periodsMax = 20,
     this.periodLabelMax = 8,
+    this.privacyUrl = '',
+    this.termsUrl = '',
+    this.termsVersion = '',
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -49,6 +52,9 @@ class AppConfig {
       courseMeetingsMax: policyInt('COURSE_MEETINGS_MAX', 14),
       periodsMax: policyInt('PERIODS_MAX', 20),
       periodLabelMax: policyInt('PERIOD_LABEL_MAX', 8),
+      privacyUrl: j['privacy_url'] is String ? j['privacy_url'] as String : '',
+      termsUrl: j['terms_url'] is String ? j['terms_url'] as String : '',
+      termsVersion: j['terms_version'] is String ? j['terms_version'] as String : '',
     );
   }
 
@@ -85,6 +91,13 @@ class AppConfig {
   /// Class-period tables (SDD §22.10): periods per table and label length.
   final int periodsMax;
   final int periodLabelMax;
+
+  /// Privacy Policy and Terms of Service, published separately (`PRIVACY_URL` / `TERMS_URL` vars); empty = no link.
+  final String privacyUrl;
+  final String termsUrl;
+
+  /// The terms version users must accept (`POLICY.TERMS_VERSION`); the account (`GET /me`) carries it too.
+  final String termsVersion;
 }
 
 /// Overridden in main() with the fetched config.

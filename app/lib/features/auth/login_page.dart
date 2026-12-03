@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
+import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
@@ -164,6 +165,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 12),
           SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         ],
+        const SizedBox(height: 24),
+        const LegalLinks(),
       ],
     );
   }

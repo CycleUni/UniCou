@@ -1367,5 +1367,11 @@
   "reauthWithGoogle": "Verify with Google",
   "reauthConfirm": "Verify",
   "reauthNoMethod": "None of this account’s sign-in methods can be used on this device. Sign out and sign in again.",
-  "err_auth_errReauthWrongAccount": "That is not the account you are signed in with; use a sign-in method linked to this account"
+  "err_auth_errReauthWrongAccount": "That is not the account you are signed in with; use a sign-in method linked to this account",
+  "privacyPolicy": "Privacy Policy",
+  "termsOfService": "Terms of Service",
+  "consentTitle": "Terms and Privacy",
+  "consentAgree": "Agree and continue",
+  "err_auth_errTermsRequired": "Please accept the latest Terms of Service and Privacy Policy first",
+  "err_auth_errTermsOutdated": "The terms have been updated; please review them again"
 }

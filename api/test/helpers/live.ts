@@ -1,4 +1,5 @@
 /** Helpers for CourseLive / attendance tests: a course with students, a controllable clock, alarm driving. */
+import { POLICY } from '../../src/lib/policy';
 import { env } from 'cloudflare:workers';
 import { runDurableObjectAlarm, runInDurableObject } from 'cloudflare:test';
 import { afterEach, beforeEach } from 'vitest';
@@ -153,6 +154,9 @@ export async function bulkStudents(cid: string, n: number): Promise<{ id: string
       `INSERT INTO users (id, email, display_name, role, activated_at, created_at, updated_at)
        SELECT json_extract(value, '$.id'), json_extract(value, '$.email'), 'Bulk', 'student', ?2, ?2, ?2 FROM json_each(?1)`,
     ).bind(payload, t),
+    env.UNICOU_DB.prepare(
+      `INSERT INTO user_consents (user_id, version, accepted_at) SELECT json_extract(value, '$.id'), ?2, ?3 FROM json_each(?1)`,
+    ).bind(payload, POLICY.TERMS_VERSION, t),
     env.UNICOU_DB.prepare(
       `INSERT INTO course_members (course_id, user_id, course_role, seat_no, joined_via, created_at)
        SELECT ?2, json_extract(value, '$.id'), 'student', json_extract(value, '$.seat'), 'import', ?3 FROM json_each(?1)`,

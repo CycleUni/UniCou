@@ -60,6 +60,9 @@ export interface Env {
   ADMIN_PASSKEY_REQUIRED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
+  /** Public URLs of the Privacy Policy and the Terms of Service (published separately; GET /config). Empty = not linked. */
+  PRIVACY_URL?: string;
+  TERMS_URL?: string;
 
   // Secrets (absent until `wrangler secret put`)
   SECRET_KEY?: string;

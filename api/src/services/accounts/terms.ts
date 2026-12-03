@@ -1,6 +1,6 @@
 /**
- * Consent to the Terms of Service and Privacy Policy (migration 0012). The documents are static pages
- * (app/web/terms, app/web/privacy) carrying POLICY.TERMS_VERSION; accepting records that version and the time.
+ * Consent to the Terms of Service and Privacy Policy (migration 0012). The documents are published separately
+ * (vars PRIVACY_URL / TERMS_URL) and carry POLICY.TERMS_VERSION; accepting records that version and the time.
  */
 import { createDb, userConsents } from '../../db';
 import type { Env } from '../../env';
@@ -18,5 +18,14 @@ export async function acceptTerms(env: Env, userId: string, version: string, met
   const db = createDb(env.UNICOU_DB);
   const insert = await db.insert(userConsents).values({ userId, version, acceptedAt: now() }).onConflictDoNothing();
   if (insert.meta.changes === 0) return;
-  await db.batch([auditInsert(db, { actorId: userId, action: 'account.terms_accept', targetType: 'user', targetId: userId, details: { version }, ...meta })]);
+  await db.batch([
+    auditInsert(db, {
+      actorId: userId,
+      action: 'account.terms_accept',
+      targetType: 'user',
+      targetId: userId,
+      details: { version },
+      ...meta,
+    }),
+  ]);
 }

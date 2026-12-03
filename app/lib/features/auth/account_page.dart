@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
+import '../../core/config/app_config.dart';
 import '../../core/l10n/locale.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
@@ -11,6 +12,7 @@ import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
+import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -145,6 +147,14 @@ class _AccountMenu extends ConsumerWidget {
             ),
         ],
         const RuleDivider(height: 16),
+        for (final d in LegalDocument.values)
+          if (d.url(ref.watch(appConfigProvider)).isNotEmpty)
+            URow(
+              key: ValueKey('account-legal-${d.name}'),
+              leading: const Icon(AppIcons.fileText),
+              title: Text(d.label(l10n)),
+              onTap: () => ref.read(openLegalDocumentProvider)(context, d.url(ref.read(appConfigProvider)), d.label(l10n)),
+            ),
         URow(
           key: const ValueKey('logout'),
           leading: const Icon(AppIcons.logOut),

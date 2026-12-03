@@ -8191,6 +8191,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
   String get err_auth_errReauthWrongAccount;
+
+  /// No description provided for @privacyPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱私權政策'**
+  String get privacyPolicy;
+
+  /// No description provided for @termsOfService.
+  ///
+  /// In zh, this message translates to:
+  /// **'服務條款'**
+  String get termsOfService;
+
+  /// No description provided for @consentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'服務條款與隱私權政策'**
+  String get consentTitle;
+
+  /// No description provided for @consentAgree.
+  ///
+  /// In zh, this message translates to:
+  /// **'同意並繼續'**
+  String get consentAgree;
+
+  /// No description provided for @err_auth_errTermsRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先同意最新的服務條款與隱私權政策'**
+  String get err_auth_errTermsRequired;
+
+  /// No description provided for @err_auth_errTermsOutdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'條款已更新，請重新閱讀後再同意'**
+  String get err_auth_errTermsOutdated;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

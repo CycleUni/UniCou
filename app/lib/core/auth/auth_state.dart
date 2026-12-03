@@ -54,6 +54,8 @@ class SignedIn extends AuthState {
     this.username,
     this.timetableVisibility = TimetableVisibility.friends,
     this.friendRequestsOpen = true,
+    this.termsVersion = '',
+    this.termsAccepted = true,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -74,6 +76,9 @@ class SignedIn extends AuthState {
     username: j['username'] as String?,
     timetableVisibility: TimetableVisibility.fromWire(j['timetable_visibility'] as String?),
     friendRequestsOpen: j['friend_requests_open'] as bool? ?? true,
+    termsVersion: j['terms'] is Map ? (j['terms'] as Map)['version'] as String? ?? '' : '',
+    // A server without `terms` asks for nothing.
+    termsAccepted: j['terms'] is! Map || (j['terms'] as Map)['accepted_at'] != null,
   );
 
   final String userId;
@@ -113,7 +118,12 @@ class SignedIn extends AuthState {
   /// Whether anyone with my link may send a friend request (a friend pass works either way).
   final bool friendRequestsOpen;
 
-  SignedIn copyWith({PeriodTable? periods, bool? attendanceShowOnHome}) => SignedIn(
+  /// The current Terms of Service / Privacy Policy version, and whether this account accepted it. Until it has,
+  /// the API refuses everything but the consent flow (`auth.errTermsRequired`) and the router shows [Routes.consent].
+  final String termsVersion;
+  final bool termsAccepted;
+
+  SignedIn copyWith({PeriodTable? periods, bool? attendanceShowOnHome, bool? termsAccepted}) => SignedIn(
     userId: userId,
     role: role,
     displayName: displayName,
@@ -130,6 +140,8 @@ class SignedIn extends AuthState {
     username: username,
     timetableVisibility: timetableVisibility,
     friendRequestsOpen: friendRequestsOpen,
+    termsVersion: termsVersion,
+    termsAccepted: termsAccepted ?? this.termsAccepted,
   );
 
   /// After `PUT|DELETE /me/periods`.

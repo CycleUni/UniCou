@@ -94,30 +94,49 @@ export const authRoutes = new Hono<AppEnv>()
     return sessionResponse(c, session, user);
   })
 
-  .post('/logout', requireAuth(), platformRateLimit('logout', '30/min'), validate('json', logoutBody, { optional: true }), async (c) => {
-    const auth = getAuth(c);
-    await revokeFamily(c.env, auth.family);
-    const token = c.req.valid('json').refresh_token;
-    if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId);
-    if (auth.via === 'cookie') clearWebSession(c);
-    return c.body(null, 204);
-  })
+  .post(
+    '/logout',
+    requireAuth({ pendingTerms: true }),
+    platformRateLimit('logout', '30/min'),
+    validate('json', logoutBody, { optional: true }),
+    async (c) => {
+      const auth = getAuth(c);
+      await revokeFamily(c.env, auth.family);
+      const token = c.req.valid('json').refresh_token;
+      if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId);
+      if (auth.via === 'cookie') clearWebSession(c);
+      return c.body(null, 204);
+    },
+  )
 
-  .post('/logout-all', requireAuth(), requireRecentSignIn(), platformRateLimit('logout-all', '10/min'), noBody(), async (c) => {
-    const auth = getAuth(c);
-    await logoutAll(c.env, auth.userId, requestMeta(c));
-    if (auth.via === 'cookie') clearWebSession(c);
-    return c.body(null, 204);
-  })
+  .post(
+    '/logout-all',
+    requireAuth({ pendingTerms: true }),
+    requireRecentSignIn(),
+    platformRateLimit('logout-all', '10/min'),
+    noBody(),
+    async (c) => {
+      const auth = getAuth(c);
+      await logoutAll(c.env, auth.userId, requestMeta(c));
+      if (auth.via === 'cookie') clearWebSession(c);
+      return c.body(null, 204);
+    },
+  )
 
   // Step-up: prove again who you are; answers a new session (auth_time = now) that replaces the one in use.
-  .post('/reauth', requireAuth(), rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', reauthBody), async (c) => {
-    const auth = getAuth(c);
-    const { session, user } = await reauthenticate(
-      c.env,
-      { userId: auth.userId, familyId: auth.family },
-      c.req.valid('json'),
-      requestMeta(c),
-    );
-    return sessionResponse(c, session, user);
-  });
+  .post(
+    '/reauth',
+    requireAuth({ pendingTerms: true }),
+    rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp),
+    validate('json', reauthBody),
+    async (c) => {
+      const auth = getAuth(c);
+      const { session, user } = await reauthenticate(
+        c.env,
+        { userId: auth.userId, familyId: auth.family },
+        c.req.valid('json'),
+        requestMeta(c),
+      );
+      return sessionResponse(c, session, user);
+    },
+  );
