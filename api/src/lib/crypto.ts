@@ -49,28 +49,78 @@ export function requireSecret(secret: string | undefined): string {
   return secret;
 }
 
-const hmacCache = new Map<string, Promise<CryptoKey>>();
+type DerivedAlgorithm = { name: 'HMAC'; hash: 'SHA-256'; length: 256 } | { name: 'AES-GCM'; length: 256 };
 
-/** HMAC-SHA256 key derived via HKDF(SECRET_KEY, salt="unicou", info). Memoised per isolate. */
-export function derivedHmacKey(secret: string, info: string): Promise<CryptoKey> {
-  const cacheKey = `${info}\u0000${secret}`;
-  let key = hmacCache.get(cacheKey);
+const keyCache = new Map<string, Promise<CryptoKey>>();
+
+/** A key derived via HKDF(SECRET_KEY, salt="unicou", info) for [algorithm]. Memoised per isolate. */
+function derivedKey(
+  secret: string,
+  info: string,
+  algorithm: DerivedAlgorithm,
+  usages: ('sign' | 'verify' | 'encrypt' | 'decrypt')[],
+): Promise<CryptoKey> {
+  const cacheKey = `${algorithm.name}\u0000${info}\u0000${secret}`;
+  let key = keyCache.get(cacheKey);
   if (!key) {
     key = (async () => {
       const ikm = await crypto.subtle.importKey('raw', enc.encode(secret), 'HKDF', false, ['deriveKey']);
       return crypto.subtle.deriveKey(
         { name: 'HKDF', hash: 'SHA-256', salt: enc.encode('unicou'), info: enc.encode(info) },
         ikm,
-        { name: 'HMAC', hash: 'SHA-256', length: 256 },
+        algorithm,
         false,
-        ['sign', 'verify'],
+        usages,
       );
     })();
-    hmacCache.set(cacheKey, key);
+    keyCache.set(cacheKey, key);
   }
   return key;
 }
 
+/** HMAC-SHA256 key derived via HKDF(SECRET_KEY, salt="unicou", info). Memoised per isolate. */
+export function derivedHmacKey(secret: string, info: string): Promise<CryptoKey> {
+  return derivedKey(secret, info, { name: 'HMAC', hash: 'SHA-256', length: 256 }, ['sign', 'verify']);
+}
+
 export async function hmacSign(key: CryptoKey, data: string): Promise<Uint8Array> {
   return new Uint8Array(await crypto.subtle.sign('HMAC', key, enc.encode(data)));
+}
+
+const AES: DerivedAlgorithm = { name: 'AES-GCM', length: 256 };
+
+/**
+ * Seal a third-party secret (a school's OAuth client secret, an enrolment API token) for storage in D1: AES-256-GCM
+ * under a key derived from SECRET_KEY with [info], "v1.<iv>.<ciphertext>" in base64url. Rotating SECRET_KEY makes
+ * sealed values unreadable: re-enter them.
+ */
+export async function sealSecret(secret: string, info: string, plaintext: string): Promise<string> {
+  const iv = randomBytes(12);
+  const ct = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    await derivedKey(secret, info, AES, ['encrypt', 'decrypt']),
+    enc.encode(plaintext),
+  );
+  return `v1.${toBase64Url(iv)}.${toBase64Url(ct)}`;
+}
+
+/** The plaintext of [sealSecret], or null when it was sealed under another key or [info], or is malformed. */
+export async function openSecret(secret: string, info: string, sealed: string): Promise<string | null> {
+  const [v, iv, ct] = sealed.split('.');
+  if (v !== 'v1' || iv === undefined || ct === undefined) return null;
+  try {
+    const pt = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv: fromBase64Url(iv) as Uint8Array<ArrayBuffer> },
+      await derivedKey(secret, info, AES, ['encrypt', 'decrypt']),
+      fromBase64Url(ct),
+    );
+    return new TextDecoder().decode(pt);
+  } catch {
+    return null;
+  }
+}
+
+/** base64url(SHA-256(input)): the PKCE S256 code challenge of a verifier. */
+export async function sha256B64Url(input: string): Promise<string> {
+  return toBase64Url(await crypto.subtle.digest('SHA-256', enc.encode(input)));
 }

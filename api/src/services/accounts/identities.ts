@@ -3,7 +3,7 @@ import { and, eq } from 'drizzle-orm';
 import { createDb, userIdentities } from '../../db';
 import type { Env } from '../../env';
 
-export type IdentityProvider = 'google' | 'apple' | 'sso';
+export type IdentityProvider = 'google' | 'apple' | 'sso' | 'school';
 
 /** The account this identity signs into, or null. */
 export async function identityOwner(env: Env, provider: IdentityProvider, subject: string): Promise<string | null> {

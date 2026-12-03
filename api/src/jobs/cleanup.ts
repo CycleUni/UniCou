@@ -4,7 +4,17 @@
  */
 import { asc, inArray, lt, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
-import { auditEvents, createDb, oneTimeTokens, queueDedupe, refreshTokens, rosterImports, type Database } from '../db';
+import {
+  auditEvents,
+  createDb,
+  oneTimeTokens,
+  queueDedupe,
+  refreshTokens,
+  rosterImports,
+  ssoFlows,
+  ssoHandoffs,
+  type Database,
+} from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { inList } from '../lib/sql';
@@ -24,6 +34,8 @@ export interface CleanupReport {
   refreshTokens: number;
   /** Expired one-time tokens (legacy activation / verify-email / reset links; no new ones are issued). */
   oneTimeTokens: number;
+  /** Expired school sign-in flows and native hand-off codes (SDD §22.20). */
+  ssoFlows: number;
   /** Roster-import previews past expiry + ROSTER_IMPORT_RETENTION (student numbers and names). */
   rosterImports: number;
   /** Audit events older than AUDIT_RETENTION_DAYS. */
@@ -76,6 +88,9 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   // A rotated or revoked row is still needed for replay detection until the token itself expires.
   const refresh = await purgeBefore(db, refreshTokens, lt(refreshTokens.expiresAt, t));
   const ott = await purgeBefore(db, oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
+  // School sign-ins in flight live ≤ 10 minutes, used or not (services/accounts/schoolSso.ts).
+  const flows = await purgeBefore(db, ssoFlows, lt(ssoFlows.expiresAt, t));
+  const handoffs = await purgeBefore(db, ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purgeBefore(db, rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
   const invites = await purgeExpiredInvitations(env);
   const audit = await purgeBefore(db, auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000));
@@ -86,6 +101,7 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     coordsPurged: coords.sheets,
     refreshTokens: refresh.n,
     oneTimeTokens: ott.n,
+    ssoFlows: flows.n + handoffs.n,
     rosterImports: imports.n,
     auditEvents: audit.n,
     invitesExpired: invites.deleted,
@@ -94,6 +110,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       coords.backlog ||
       refresh.more ||
       ott.more ||
+      flows.more ||
+      handoffs.more ||
       imports.more ||
       audit.more ||
       invites.backlog,

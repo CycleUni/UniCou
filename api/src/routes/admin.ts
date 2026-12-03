@@ -22,7 +22,7 @@ import {
 import { params } from '../schemas/common';
 import { AppError } from '../lib/errors';
 import { putPeriodsBody } from '../schemas/periods';
-import { createSchoolBody, updateSchoolBody } from '../schemas/schools';
+import { createSchoolBody, discoverSsoBody, putSchoolSsoBody, updateSchoolBody } from '../schemas/schools';
 import { getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
 import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
@@ -30,6 +30,7 @@ import { engagement, retention, type StatsScope, timeseries } from '../services/
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
+import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 
@@ -182,6 +183,44 @@ export const adminRoutes = new Hono<AppEnv>()
       await deleteSchool(c.env, getAuth(c).userId, c.req.valid('param').schoolId, requestMeta(c));
       return c.body(null, 204);
     },
+  )
+  // School sign-in (SDD §22.20): platform admins set it up; a school admin may read their own school's.
+  .get('/schools/:schoolId/sso', validate('param', params.schoolId), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const { schoolId } = c.req.valid('param');
+    assertSchoolAccess(getAuth(c), schoolId);
+    const cfg = await getSchoolSso(c.env, schoolId);
+    if (cfg === null) throw new AppError('common.errNotFound');
+    return c.json(ssoJson(cfg));
+  })
+  .put(
+    '/schools/:schoolId/sso',
+    requirePlatformAdmin(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', putSchoolSsoBody),
+    async (c) =>
+      c.json(ssoJson(await putSchoolSso(c.env, getAuth(c).userId, c.req.valid('param').schoolId, c.req.valid('json'), requestMeta(c)))),
+  )
+  .delete(
+    '/schools/:schoolId/sso',
+    requirePlatformAdmin(),
+    validate('param', params.schoolId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-settings', '30/min'),
+    noBody(),
+    async (c) => {
+      await deleteSchoolSso(c.env, getAuth(c).userId, c.req.valid('param').schoolId, requestMeta(c));
+      return c.body(null, 204);
+    },
+  )
+  .post(
+    '/sso/discover',
+    requirePlatformAdmin(),
+    platformRateLimit('admin-settings', '30/min'),
+    validate('json', discoverSsoBody),
+    async (c) => c.json(await discoverSso(c.req.valid('json').url)),
   )
   // One school's class-period table; DELETE falls back to the platform default.
   .get('/schools/:schoolId/periods', validate('param', params.schoolId), async (c) => {

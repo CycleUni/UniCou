@@ -127,6 +127,9 @@ export const courses = sqliteTable('courses', {
   /** Course archive (SDD §22.11, migration 0001); NULL = active. */
   archivedAt: integer('archived_at'),
   rev: integer('rev').notNull().default(0),
+  /** School-managed course (SDD §22.20, migration 0015): created by the roster sync, keyed "<term>|<course code>". */
+  schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
+  externalKey: text('external_key'),
   ...timestamps,
 });
 
@@ -272,11 +275,12 @@ export const friendships = sqliteTable(
   (t) => [primaryKey({ columns: [t.userLo, t.userHi] }), index('ix_friendships_hi').on(t.userHi)],
 );
 
-/** Sign-in methods (migration 0008): at most one identity per provider per account. */
+/** Sign-in methods (migrations 0008, 0015): at most one identity per provider per account. */
 export const userIdentities = sqliteTable(
   'user_identities',
   {
-    provider: text('provider', { enum: ['google', 'apple', 'sso'] }).notNull(),
+    /** 'sso' = the e-mail/password stand-in; 'school' = a school's identity provider, subject "<school_id>:<sub>". */
+    provider: text('provider', { enum: ['google', 'apple', 'sso', 'school'] }).notNull(),
     subject: text('subject').notNull(),
     userId: text('user_id')
       .notNull()
@@ -350,6 +354,82 @@ export const schools = sqliteTable(
   },
   (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
 );
+
+/** A school's OAuth 2.0 / OpenID Connect provider (SDD §22.20, migration 0015). */
+export const schoolSso = sqliteTable('school_sso', {
+  schoolId: text('school_id')
+    .primaryKey()
+    .references(() => schools.id),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  buttonLabel: text('button_label'),
+  issuer: text('issuer'),
+  authorizationEndpoint: text('authorization_endpoint').notNull(),
+  tokenEndpoint: text('token_endpoint').notNull(),
+  userinfoEndpoint: text('userinfo_endpoint'),
+  jwksUri: text('jwks_uri'),
+  clientId: text('client_id').notNull(),
+  clientSecretSealed: text('client_secret_sealed'),
+  scopes: text('scopes').notNull().default('openid email profile'),
+  claimsJson: text('claims_json').notNull().default('{}'),
+  emailDomainsJson: text('email_domains_json').notNull().default('[]'),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBy: text('updated_by'),
+});
+
+/** A school sign-in in flight (migration 0015): consumed once by the callback. */
+export const ssoFlows = sqliteTable('sso_flows', {
+  stateHash: text('state_hash').primaryKey(),
+  schoolId: text('school_id').notNull(),
+  nonce: text('nonce').notNull(),
+  codeVerifier: text('code_verifier').notNull(),
+  client: text('client', { enum: ['web', 'native'] }).notNull(),
+  bindingHash: text('binding_hash').notNull(),
+  returnTo: text('return_to'),
+  expiresAt: integer('expires_at').notNull(),
+  consumedAt: integer('consumed_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** Native school sign-in hand-off code (migration 0015). */
+export const ssoHandoffs = sqliteTable('sso_handoffs', {
+  codeHash: text('code_hash').primaryKey(),
+  userId: text('user_id')
+    .notNull()
+    .references(() => users.id),
+  bindingHash: text('binding_hash').notNull(),
+  created: integer('created', { mode: 'boolean' }).notNull().default(false),
+  expiresAt: integer('expires_at').notNull(),
+  consumedAt: integer('consumed_at'),
+  createdAt: integer('created_at').notNull(),
+});
+
+/** A school's enrolment API, polled by the roster-sync job (migration 0015). */
+export const schoolRosterSources = sqliteTable('school_roster_sources', {
+  schoolId: text('school_id')
+    .primaryKey()
+    .references(() => schools.id),
+  enabled: integer('enabled', { mode: 'boolean' }).notNull().default(false),
+  url: text('url').notNull(),
+  tokenSealed: text('token_sealed'),
+  term: text('term').notNull(),
+  lastRunAt: integer('last_run_at'),
+  updatedAt: integer('updated_at').notNull(),
+  updatedBy: text('updated_by'),
+});
+
+/** One roster sync run (migration 0015). */
+export const schoolRosterSyncs = sqliteTable('school_roster_syncs', {
+  id: text('id').primaryKey(),
+  schoolId: text('school_id')
+    .notNull()
+    .references(() => schools.id),
+  source: text('source', { enum: ['upload', 'api'] }).notNull(),
+  term: text('term').notNull(),
+  status: text('status', { enum: ['done', 'failed'] }).notNull(),
+  summaryJson: text('summary_json').notNull(),
+  createdBy: text('created_by'),
+  createdAt: integer('created_at').notNull(),
+});
 
 /** Deployment-wide settings set by platform admins (migration 0001); key `school.periods` = school period table. */
 export const platformSettings = sqliteTable('platform_settings', {

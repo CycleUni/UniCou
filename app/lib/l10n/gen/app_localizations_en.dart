@@ -4578,4 +4578,32 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errRebindTokenInvalid => 'The switch confirmation expired; sign in again';
+
+  @override
+  String get err_auth_errSchoolAccountMismatch =>
+      'The account with this email is linked to another account at this school. Contact your school admin';
+
+  @override
+  String get err_auth_errSchoolEmailTaken => 'This email already has a UniCou account. Sign in the way you usually do';
+
+  @override
+  String get err_auth_errSchoolSsoUnavailable => 'This school does not offer school sign-in yet';
+
+  @override
+  String get err_auth_errSchoolSsoFailed => 'School sign-in did not finish. Please try again';
+
+  @override
+  String get err_auth_errSchoolSsoNoEmail => 'Your school did not share your email, so you can\'t sign in. Contact your school admin';
+
+  @override
+  String get err_auth_errSchoolHandoffInvalid => 'Sign-in timed out. Sign in with your school account again';
+
+  @override
+  String get err_admin_errSsoDiscoveryFailed => 'Could not read the OpenID settings at this URL';
+
+  @override
+  String get err_admin_errRosterInvalid => 'The enrolment file is not valid';
+
+  @override
+  String get err_admin_errRosterSourceFailed => 'Could not reach the school\'s enrolment service';
 }

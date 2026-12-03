@@ -1,5 +1,5 @@
 import { z } from 'zod';
-import { uuid } from './common';
+import { deviceLabel, uuid } from './common';
 
 /** School name: unique case-insensitively (ux_schools_name). */
 export const schoolName = z.string().trim().min(1, 'schools.validation.nameRequired').max(60, 'schools.validation.nameTooLong');
@@ -9,3 +9,69 @@ export const updateSchoolBody = z.object({ name: schoolName });
 
 /** `null` clears the user's school. */
 export const schoolIdOrNull = uuid.nullable();
+
+// ── school sign-in (SDD §22.20) ─────────────────────────
+const httpsUrl = z.url({ protocol: /^https$/, error: 'schools.validation.httpsRequired' }).max(500);
+const claimName = z
+  .string()
+  .trim()
+  .regex(/^[A-Za-z0-9_:.-]{1,80}$/, 'common.validation.invalid_value');
+const domain = z
+  .string()
+  .trim()
+  .toLowerCase()
+  .regex(/^(?=.{1,253}$)([a-z0-9-]{1,63}\.)+[a-z]{2,63}$/, 'schools.validation.domainInvalid');
+
+/** PUT /admin/schools/{id}/sso (platform admins). */
+export const putSchoolSsoBody = z.object({
+  enabled: z.boolean(),
+  button_label: z.string().trim().min(1).max(40).nullable().optional(),
+  issuer: z.string().trim().min(1).max(500).nullable().optional(),
+  authorization_endpoint: httpsUrl,
+  token_endpoint: httpsUrl,
+  userinfo_endpoint: httpsUrl.nullable().optional(),
+  jwks_uri: httpsUrl.nullable().optional(),
+  client_id: z.string().trim().min(1).max(255),
+  client_secret: z.string().min(1).max(1000).nullable().optional(),
+  scopes: z
+    .string()
+    .trim()
+    .regex(/^[\x21\x23-\x5b\x5d-\x7e]+( [\x21\x23-\x5b\x5d-\x7e]+)*$/, 'common.validation.invalid_value')
+    .max(300)
+    .optional(),
+  claims: z
+    .object({
+      subject: claimName.optional(),
+      email: claimName.optional(),
+      name: claimName.optional(),
+      student_no: claimName.optional(),
+      role: claimName.optional(),
+      teacher_values: z.array(z.string().trim().min(1).max(60)).max(20).optional(),
+    })
+    .optional(),
+  email_domains: z.array(domain).max(20).optional(),
+});
+
+/** POST /admin/sso/discover: read a provider's OpenID discovery document. */
+export const discoverSsoBody = z.object({ url: httpsUrl });
+
+/** GET /auth/sso/{schoolId}/start. */
+export const ssoStartQuery = z.object({
+  client: z.enum(['web', 'native']).default('web'),
+  return_to: z.string().max(500).optional(),
+  code_challenge: z.string().max(100).optional(),
+});
+
+/** GET /auth/sso/callback: whatever the school's provider sends back. */
+export const ssoCallbackQuery = z.object({
+  state: z.string().max(200).optional(),
+  code: z.string().max(4096).optional(),
+  error: z.string().max(200).optional(),
+});
+
+/** POST /auth/sso/exchange (native). */
+export const ssoExchangeBody = z.object({
+  code: z.string().min(20).max(200),
+  code_verifier: z.string().regex(/^[A-Za-z0-9._~-]{43,128}$/, 'common.validation.invalid_value'),
+  device_label: deviceLabel,
+});

@@ -207,18 +207,38 @@ export async function appleSignIn(
  */
 export async function providerSignIn(
   env: Env,
-  profile: { provider: 'google' | 'apple'; subject: string; email: string; displayName: string },
+  profile: SignInProfile,
   input: { client: ClientKind; deviceLabel?: string | undefined; createAccount?: boolean },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
+  const { user, created } = await resolveProviderAccount(env, profile, input.createAccount);
+  return startProviderSession(
+    env,
+    user,
+    { provider: profile.provider, created, client: input.client, deviceLabel: input.deviceLabel },
+    meta,
+  );
+}
+
+/** The account a verified provider identity signs into (see providerSignIn), creating or claiming it as needed. */
+export async function resolveProviderAccount(
+  env: Env,
+  profile: SignInProfile,
+  createAccount: boolean | undefined,
+): Promise<{ user: UserRow; created: boolean }> {
+  const input = { createAccount };
   const { provider, subject, email } = profile;
   const db = createDb(env.UNICOU_DB);
   const t = now();
   let created = false;
-  const mismatch = provider === 'google' ? 'auth.errGoogleAccountMismatch' : 'auth.errAppleAccountMismatch';
+  const mismatch = MISMATCH[provider];
 
   const linkedId = await identityOwner(env, provider, subject);
   let user = linkedId !== null ? await findUserById(env, linkedId) : await findUserByEmail(env, email);
+  if (linkedId === null && user !== null && (profile.linkByEmail === false || (provider === 'school' && user.role === 'admin'))) {
+    // The provider is not authoritative for this address (or it is an admin account): never sign into it by e-mail.
+    throw new AppError('auth.errSchoolEmailTaken');
+  }
   if (user !== null && user.activated_at === null && user.invite_expires_at !== null && user.invite_expires_at < t) {
     // An expired invitation is not claimed: it goes (with its enrolments), and this is a sign-in for a new address.
     if ((await deleteExpiredInvitation(env, user.id, 'sign_in')) === 'deleted') user = null;
@@ -235,7 +255,9 @@ export async function providerSignIn(
           passwordHash: null,
           passwordParams: null,
           displayName: profile.displayName,
-          role: 'student',
+          role: profile.school?.teacher === true ? 'teacher' : 'student',
+          schoolId: profile.school?.schoolId ?? null,
+          defaultStudentNo: profile.school?.studentNo ?? null,
           emailVerifiedAt: t,
           activatedAt: t,
           createdAt: t,
@@ -255,9 +277,11 @@ export async function providerSignIn(
   const current = await identityOf(env, user.id, provider);
   if (current !== null && current !== subject) {
     // The address's account holds another identity of this provider: offer to replace it (POST /auth/rebind), which
-    // needs one of the account's current sign-in methods — the address alone may be a recycled mailbox.
+    // needs one of the account's current sign-in methods — the address alone may be a recycled mailbox. A school
+    // account is the school's to change, so there is no offer.
     assertUsable(user);
-    throw await rebindOffer(env, user, { provider, subject, email, current }, mismatch);
+    if (provider === 'school') throw new AppError(mismatch);
+    throw await rebindOffer(env, user, { provider, subject, email, current }, MISMATCH[provider]);
   }
 
   if (user.activated_at === null && user.is_banned === 0 && user.is_active === 1) {
@@ -291,20 +315,71 @@ export async function providerSignIn(
       throw e;
     }
   }
+  if (!created && profile.school !== undefined) await applySchoolProfile(env, user, profile.school);
   const fresh = await findUserById(env, user.id);
   if (fresh === null) throw new AppError(mismatch);
   assertUsable(fresh);
+  return { user: fresh, created };
+}
 
-  const session = await issueSession(env, fresh.id, fresh.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
+/** A session for an account a provider identity resolved to (resolveProviderAccount), audited as a sign-in. */
+export async function startProviderSession(
+  env: Env,
+  user: UserRow,
+  how: { provider: SignInProfile['provider']; created: boolean; client: ClientKind; deviceLabel?: string | undefined },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  assertUsable(user);
+  const session = await issueSession(env, user.id, user.token_version, how.client, { deviceLabel: how.deviceLabel ?? null });
   await audit(env, {
-    actorId: fresh.id,
-    action: created ? `auth.register_${provider}` : 'auth.login',
+    actorId: user.id,
+    action: how.created ? `auth.register_${how.provider}` : 'auth.login',
     targetType: 'refresh_family',
     targetId: session.familyId,
-    details: { client: input.client, method: provider },
+    details: { client: how.client, method: how.provider },
     ...meta,
   });
-  return { session, user: fresh, created };
+  return { session, user, created: how.created };
+}
+
+/** A verified identity from a sign-in provider (providerSignIn). */
+export interface SignInProfile {
+  provider: 'google' | 'apple' | 'school';
+  subject: string;
+  email: string;
+  displayName: string;
+  /** false: the provider is not authoritative for this address, so it never signs into an existing account by it. */
+  linkByEmail?: boolean;
+  /** School sign-in (SDD §22.20): what the school's provider says about the person. */
+  school?: SchoolProfile;
+}
+
+export interface SchoolProfile {
+  schoolId: string;
+  teacher: boolean;
+  studentNo: string | null;
+}
+
+const MISMATCH = {
+  google: 'auth.errGoogleAccountMismatch',
+  apple: 'auth.errAppleAccountMismatch',
+  school: 'auth.errSchoolAccountMismatch',
+} as const;
+
+/**
+ * An existing account signing in with its school: fill in what it lacks (school, student number) and promote a
+ * student the school calls staff to teacher. Never demotes, and never touches an admin.
+ */
+async function applySchoolProfile(env: Env, user: UserRow, school: SchoolProfile): Promise<void> {
+  const set: Partial<typeof users.$inferInsert> = {};
+  if (user.school_id === null) set.schoolId = school.schoolId;
+  if (user.default_student_no === null && school.studentNo !== null) set.defaultStudentNo = school.studentNo;
+  if (school.teacher && user.role === 'student') set.role = 'teacher';
+  if (Object.keys(set).length === 0) return;
+  await createDb(env.UNICOU_DB)
+    .update(users)
+    .set({ ...set, updatedAt: now() })
+    .where(eq(users.id, user.id));
 }
 
 // ── rebinding a provider identity after a sign-in conflict (POST /auth/rebind) ──

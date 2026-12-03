@@ -10,6 +10,14 @@
       "status": 403
     },
     {
+      "code": "admin.errRosterInvalid",
+      "status": 400
+    },
+    {
+      "code": "admin.errRosterSourceFailed",
+      "status": 502
+    },
+    {
       "code": "admin.errSchoolInUse",
       "status": 409
     },
@@ -20,6 +28,10 @@
     {
       "code": "admin.errSelfModify",
       "status": 409
+    },
+    {
+      "code": "admin.errSsoDiscoveryFailed",
+      "status": 422
     },
     {
       "code": "announce.errFileInvalid",
@@ -172,6 +184,30 @@
     {
       "code": "auth.errRecentSignInRequired",
       "status": 401
+    },
+    {
+      "code": "auth.errSchoolAccountMismatch",
+      "status": 409
+    },
+    {
+      "code": "auth.errSchoolEmailTaken",
+      "status": 409
+    },
+    {
+      "code": "auth.errSchoolHandoffInvalid",
+      "status": 401
+    },
+    {
+      "code": "auth.errSchoolSsoFailed",
+      "status": 401
+    },
+    {
+      "code": "auth.errSchoolSsoNoEmail",
+      "status": 422
+    },
+    {
+      "code": "auth.errSchoolSsoUnavailable",
+      "status": 404
     },
     {
       "code": "auth.errSecondFactorEnrolRequired",

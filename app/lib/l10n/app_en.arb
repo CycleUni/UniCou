@@ -1413,5 +1413,14 @@
   "rebindVerifyIntro": "To confirm the account is yours, verify with one of its current sign-in methods. The link is then switched and you are signed in.",
   "rebindNoMethod": "None of this account’s current sign-in methods can be used on this device, so the link cannot be switched here.",
   "rebindContinue": "Switch",
-  "err_auth_errRebindTokenInvalid": "The switch confirmation expired; sign in again"
+  "err_auth_errRebindTokenInvalid": "The switch confirmation expired; sign in again",
+  "err_auth_errSchoolAccountMismatch": "The account with this email is linked to another account at this school. Contact your school admin",
+  "err_auth_errSchoolEmailTaken": "This email already has a UniCou account. Sign in the way you usually do",
+  "err_auth_errSchoolSsoUnavailable": "This school does not offer school sign-in yet",
+  "err_auth_errSchoolSsoFailed": "School sign-in did not finish. Please try again",
+  "err_auth_errSchoolSsoNoEmail": "Your school did not share your email, so you can't sign in. Contact your school admin",
+  "err_auth_errSchoolHandoffInvalid": "Sign-in timed out. Sign in with your school account again",
+  "err_admin_errSsoDiscoveryFailed": "Could not read the OpenID settings at this URL",
+  "err_admin_errRosterInvalid": "The enrolment file is not valid",
+  "err_admin_errRosterSourceFailed": "Could not reach the school's enrolment service"
 }

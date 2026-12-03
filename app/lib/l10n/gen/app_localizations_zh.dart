@@ -4544,6 +4544,33 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errRebindTokenInvalid => '更換綁定的確認已過期，請重新登入一次';
+
+  @override
+  String get err_auth_errSchoolAccountMismatch => '此 Email 的帳號已連結同校的另一個校務帳號，請聯絡學校管理員';
+
+  @override
+  String get err_auth_errSchoolEmailTaken => '此 Email 已有 UniCou 帳號，請先用原本的方式登入';
+
+  @override
+  String get err_auth_errSchoolSsoUnavailable => '這所學校目前沒有開放校務帳號登入';
+
+  @override
+  String get err_auth_errSchoolSsoFailed => '校務帳號登入沒有完成，請再試一次';
+
+  @override
+  String get err_auth_errSchoolSsoNoEmail => '學校沒有提供你的 Email，無法登入，請聯絡學校管理員';
+
+  @override
+  String get err_auth_errSchoolHandoffInvalid => '登入已逾時，請重新用校務帳號登入';
+
+  @override
+  String get err_admin_errSsoDiscoveryFailed => '讀不到這個網址的 OpenID 設定';
+
+  @override
+  String get err_admin_errRosterInvalid => '選課檔格式有誤';
+
+  @override
+  String get err_admin_errRosterSourceFailed => '連不上學校的選課資料服務';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

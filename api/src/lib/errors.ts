@@ -64,6 +64,18 @@ export const ERROR_CODES = {
   /** Password change on an account without a password (created by Google / Apple sign-in). */
   'auth.errNoPassword': 409,
   'auth.errReauthWrongAccount': 403,
+  /** School sign-in (SDD §22.20): the account with this address is linked to another account at the same school. */
+  'auth.errSchoolAccountMismatch': 409,
+  /** School sign-in: the address belongs to an account the school's provider may not claim (not its domain, or an admin). */
+  'auth.errSchoolEmailTaken': 409,
+  /** School sign-in is not set up (or is off) for this school. */
+  'auth.errSchoolSsoUnavailable': 404,
+  /** The school's provider refused, the flow expired or was replayed, or its answer did not verify. */
+  'auth.errSchoolSsoFailed': 401,
+  /** The school's provider did not say who signed in (no subject or e-mail in its answer). */
+  'auth.errSchoolSsoNoEmail': 422,
+  /** The native app's one-time sign-in code is unknown, used, expired, or not for this verifier. */
+  'auth.errSchoolHandoffInvalid': 401,
 
   'courses.errJoinCodeInvalid': 404,
   /** SDD §22.13: no active account has this username. */
@@ -119,6 +131,12 @@ export const ERROR_CODES = {
   /** A school that still has members cannot be deleted. */
   'admin.errSchoolInUse': 409,
   'admin.errSchoolNameTaken': 409,
+  /** The school's OpenID discovery document could not be fetched or is not one. */
+  'admin.errSsoDiscoveryFailed': 422,
+  /** Roster file: a row is missing a required column, or the file has no rows (details in extra.rows). */
+  'admin.errRosterInvalid': 400,
+  /** The school's enrolment API could not be reached or answered something other than the expected JSON. */
+  'admin.errRosterSourceFailed': 502,
 
   'attendance.errClosed': 409,
   'attendance.errAnotherOpen': 409,

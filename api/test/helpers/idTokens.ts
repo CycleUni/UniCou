@@ -18,10 +18,16 @@ async function keyPair(): Promise<CryptoKeyPair> {
 export const GOOGLE_CERTS = 'https://www.googleapis.com/oauth2/v3/certs';
 export const APPLE_CERTS = 'https://appleid.apple.com/auth/keys';
 
+/** The JWKS document holding the public half of the key [signIdToken] signs with. */
+export async function testJwks(): Promise<{ keys: JsonWebKey[] }> {
+  const jwk = (await crypto.subtle.exportKey('jwk', (await keyPair()).publicKey)) as JsonWebKey;
+  return { keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' } as JsonWebKey] };
+}
+
 /** Serves the test key at both providers' certs URLs; returns the restore function. */
 export async function serveProviderKeys(): Promise<() => void> {
-  const jwk = (await crypto.subtle.exportKey('jwk', (await keyPair()).publicKey)) as JsonWebKey;
-  const body = () => Response.json({ keys: [{ ...jwk, kid: KID, alg: 'RS256', use: 'sig' }] });
+  const jwks = await testJwks();
+  const body = () => Response.json(jwks);
   const m = mockOutbound({ [GOOGLE_CERTS]: body, [APPLE_CERTS]: body });
   return () => {
     m.restore();

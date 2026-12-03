@@ -33,6 +33,7 @@ import { userRoutes } from './routes/users';
 import { identityRoutes } from './routes/identities';
 import { passkeyRoutes } from './routes/passkeys';
 import { authRoutes } from './routes/auth';
+import { schoolSsoRoutes } from './routes/schoolSso';
 import { courseRoutes, folderRoutes } from './routes/courses';
 import { publicRoutes } from './routes/public';
 import { historyRoutes } from './routes/history';
@@ -58,6 +59,7 @@ export function createApp(): Hono<AppEnv> {
   const api = new Hono<AppEnv>();
   api.route('/', systemRoutes);
   api.route('/auth', authRoutes);
+  api.route('/auth/sso', schoolSsoRoutes);
   api.route('/me', meRoutes);
   api.route('/me/push-tokens', pushTokenRoutes);
   api.route('/me/live', userLiveRoutes);

@@ -8467,6 +8467,60 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'更換綁定的確認已過期，請重新登入一次'**
   String get err_auth_errRebindTokenInvalid;
+
+  /// No description provided for @err_auth_errSchoolAccountMismatch.
+  ///
+  /// In zh, this message translates to:
+  /// **'此 Email 的帳號已連結同校的另一個校務帳號，請聯絡學校管理員'**
+  String get err_auth_errSchoolAccountMismatch;
+
+  /// No description provided for @err_auth_errSchoolEmailTaken.
+  ///
+  /// In zh, this message translates to:
+  /// **'此 Email 已有 UniCou 帳號，請先用原本的方式登入'**
+  String get err_auth_errSchoolEmailTaken;
+
+  /// No description provided for @err_auth_errSchoolSsoUnavailable.
+  ///
+  /// In zh, this message translates to:
+  /// **'這所學校目前沒有開放校務帳號登入'**
+  String get err_auth_errSchoolSsoUnavailable;
+
+  /// No description provided for @err_auth_errSchoolSsoFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'校務帳號登入沒有完成，請再試一次'**
+  String get err_auth_errSchoolSsoFailed;
+
+  /// No description provided for @err_auth_errSchoolSsoNoEmail.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校沒有提供你的 Email，無法登入，請聯絡學校管理員'**
+  String get err_auth_errSchoolSsoNoEmail;
+
+  /// No description provided for @err_auth_errSchoolHandoffInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'登入已逾時，請重新用校務帳號登入'**
+  String get err_auth_errSchoolHandoffInvalid;
+
+  /// No description provided for @err_admin_errSsoDiscoveryFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'讀不到這個網址的 OpenID 設定'**
+  String get err_admin_errSsoDiscoveryFailed;
+
+  /// No description provided for @err_admin_errRosterInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'選課檔格式有誤'**
+  String get err_admin_errRosterInvalid;
+
+  /// No description provided for @err_admin_errRosterSourceFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'連不上學校的選課資料服務'**
+  String get err_admin_errRosterSourceFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

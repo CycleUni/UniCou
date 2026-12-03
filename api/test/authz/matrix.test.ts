@@ -75,6 +75,12 @@ const authed = { ...all('allow'), anon: 401 } as const;
 const member = { anon: 401, user: 404, cstudent: 'allow', ta: 'allow', owner: 'allow', otherOwner: 404, admin: 404 } as const;
 const staff = { ...member, cstudent: 403 } as const;
 const adminOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 403, otherOwner: 403, admin: 'allow' } as const;
+const SSO_SETTINGS = {
+  enabled: false,
+  authorization_endpoint: 'https://idp.example.edu/authorize',
+  token_endpoint: 'https://idp.example.edu/token',
+  client_id: 'matrix',
+};
 const teacherOnly = { anon: 401, user: 403, cstudent: 403, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
 const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, owner: 403, otherOwner: 404, admin: 404 } as const;
 const ownerOnly = { ...staff, ta: 403 } as const;
@@ -106,6 +112,10 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/auth/apple', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/rebind', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/refresh', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/auth/sso/schools', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/auth/sso/callback', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/auth/sso/exchange', expect: 'pub' },
+  { method: 'GET', path: '/api/v1/auth/sso/:schoolId/start', expect: 'pub' },
   { method: 'POST', path: '/api/v1/auth/logout', expect: authed },
   { method: 'POST', path: '/api/v1/auth/logout-all', expect: authed },
   { method: 'POST', path: '/api/v1/auth/reauth', expect: authed, body: () => ({ provider: 'sso', password: PW }) },
@@ -422,6 +432,17 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/admin/schools', expect: adminOnly, body: () => ({ name: `Matrix ${uuidv7()}` }) },
   { method: 'PATCH', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly, body: () => ({ name: `Renamed ${uuidv7()}` }) },
   { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly },
+  // No sign-in is set up for the fixture school: the admin's read is 404 (configured: test/routes/auth.schoolSso.test.ts).
+  { method: 'GET', path: '/api/v1/admin/schools/:schoolId/sso', expect: { ...adminOnly, admin: 404 } },
+  { method: 'PUT', path: '/api/v1/admin/schools/:schoolId/sso', expect: adminOnly, body: () => SSO_SETTINGS },
+  { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId/sso', expect: adminOnly },
+  // A valid body needs a reachable provider; an http URL proves the request got past authorisation.
+  {
+    method: 'POST',
+    path: '/api/v1/admin/sso/discover',
+    expect: { ...adminOnly, admin: 400 },
+    body: () => ({ url: 'http://idp.example.edu' }),
+  },
   { method: 'GET', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
   { method: 'PUT', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly, body: () => ({ periods: PERIODS }) },
   { method: 'DELETE', path: '/api/v1/admin/schools/:schoolId/periods', expect: adminOnly },
@@ -731,6 +752,10 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'POST /api/v1/admin/schools': platformOnly,
   'PATCH /api/v1/admin/schools/:schoolId': platformOnly,
   'DELETE /api/v1/admin/schools/:schoolId': platformOnly,
+  'GET /api/v1/admin/schools/:schoolId/sso': { same: 404, other: 403, none: 403 },
+  'PUT /api/v1/admin/schools/:schoolId/sso': platformOnly,
+  'DELETE /api/v1/admin/schools/:schoolId/sso': platformOnly,
+  'POST /api/v1/admin/sso/discover': platformOnly,
   'GET /api/v1/admin/schools/:schoolId/periods': ownSchoolId,
   'PUT /api/v1/admin/schools/:schoolId/periods': ownSchoolId,
   'DELETE /api/v1/admin/schools/:schoolId/periods': ownSchoolId,
