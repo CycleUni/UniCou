@@ -166,8 +166,10 @@ flowchart LR
 | Durable Objects | `UNICOU_JOB_LOCK` | class `JobLock` | cron 互斥（`runAlone`，含 live sweeper）、匯入名單 mutex |
 | Queues（producer） | `UNICOU_PUSH_QUEUE` | `unicou-push`（DLQ `unicou-push-dlq`） | FCM 推播（v1.1） |
 | Queues（producer） | `UNICOU_EXPORT_QUEUE` | `unicou-export`（DLQ `unicou-export-dlq`） | CSV／xlsx 產生、作業打包（v2） |
-| Rate Limiting | `UNICOU_API_READ_LIMIT` | namespace 2001 | 全域讀取，per IP |
-| Rate Limiting | `UNICOU_API_WRITE_LIMIT` | namespace 2002 | 全域寫入，per IP |
+| Rate Limiting | `UNICOU_API_READ_LIMIT` | namespace 2001 | 全域讀取，未登入（或 token 無法歸屬）per IP |
+| Rate Limiting | `UNICOU_API_WRITE_LIMIT` | namespace 2002 | 全域寫入，未登入（或 token 無法歸屬）per IP |
+| Rate Limiting | `UNICOU_API_USER_READ_LIMIT` | namespace 2008 | 全域讀取，已登入 per user |
+| Rate Limiting | `UNICOU_API_USER_WRITE_LIMIT` | namespace 2009 | 全域寫入，已登入 per user |
 | Rate Limiting | `UNICOU_CACHE_BYPASS_LIMIT` | namespace 2003 | `?v=` 繞快取 |
 | Rate Limiting | `UNICOU_LIMIT_10_PER_MIN` | namespace 2004 | 路由層共用 |
 | Rate Limiting | `UNICOU_LIMIT_30_PER_MIN` | namespace 2005 | 路由層共用 |
@@ -339,6 +341,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 - 不產生、不儲存每請求編號（`X-Request-Id`／`request_id`）：錯誤監測交給外部服務（Sentry），暫不做使用者自行回報的機制。`observe` 最前，確保限流與錯誤回應也被記錄與量測。
 - `cors` 在 `apiThrottle` 之前：預檢 `OPTIONS` 不帶 cookie、不碰 D1，直接由 cors 回應（白名單外或白名單為空 → 404，不帶任何 `Access-Control-*`）。
 - `apiThrottle` 在 `sameOriginGuard` 之前（承襲 UniBooks 順序），被擋的請求不碰 D1。
+- `apiThrottle` 的計數對象（7 #11）：請求帶的 access token（同 auth 的取法：有 `Authorization: Bearer` 用它，否則 `__Host-uc_at`）只驗 HMAC 簽章與 `token_type`（不查 D1、不看停權與 `token_version`），通過就以 `u:<sub>` 計；過期但簽章正確、且過期未滿 `REFRESH_TTL` 者也算（08:10 多數用戶端是帶著過期 token 開 App 的）。無 token、格式錯、簽章不符、型別不符一律退回 `ip:<CF-Connecting-IP>`，因此偽造 token 無法換到別的桶。驗出的 user id **不**寫入 context，授權只信 `auth`。
 - 路由只掛在 `/api/*`；其他路徑一律 404（W 階段的 workers.dev 主機也只服務 `/api/*`）。
 
 ---
@@ -507,7 +510,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 | 8 | 防帳號列舉 | 帳號不存在也做 dummy hash | 同；未啟用帳號與錯誤密碼同回應；註冊、重寄啟用信不揭露存在與否 | 承襲 |
 | 9 | 單次連結 token | 只存 SHA-256、條件式 UPDATE 消耗 | 用於啟用連結（D-13）、重設密碼（C-AUTH-04）、email 驗證 | 承襲 |
 | 10 | 時間窗 HMAC | member-token，30 秒、HKDF `unibooks/member-token` | 改為動態點名碼：HKDF `unicou/v1/attend-code`，訊息 `<attendanceId>:<step>`，截斷成 6 位數字，接受目前與前一個時間窗 | 改寫 |
-| 11 | apiThrottle（第 1 層） | 讀 1500／寫 300 每 60 秒 per IP | 校園 NAT 下 300 人同一 IP 會在 1 分鐘內打爆 300 寫入，額度改為讀 3000／寫 1500 per IP；真正的防線在第 2、3 層 per-user | 改寫 |
+| 11 | apiThrottle（第 1 層） | 讀 1500／寫 300 每 60 秒 per IP | 校園出口 IP 只有少數幾個（致理約 4 個），per IP 會讓全校擠同一桶。改為：帶有效簽章 access token 的請求 per user（讀 1200／寫 300 每 60 秒）；未登入或 token 無法歸屬者 per IP（讀 15000／寫 15000 每 60 秒，依 12.5 的估算）。只驗 JWT 簽章、不查 D1（5.3）；第 2、3 層 per-user／per-route 不變 | 改寫 |
 | 12 | platformRateLimit（第 2 層） | `scope:userId`（無則 IP），綁定 LIMIT_N_PER_MIN | 同；作答、簽到、上傳、加課碼各自 scope | 承襲 |
 | 13 | rateLimit DO / outcomeLimit（第 3 層） | 固定窗；只計失敗 | 同；登入失敗、加課碼錯誤、動態點名碼錯誤用 outcomeLimit | 承襲 |
 | 14 | sameOriginGuard | Sec-Fetch-Site + Origin；WS upgrade 再檢 | Origin 比對「允許 origin」＝Worker 自身 origin（取自請求，非 https 一律拒絕）∪ `APP_ORIGINS`；`same-site` 只在 Origin ∈ `APP_ORIGINS` 時放行；`cross-site` 只在 bearer 後備模式且以 Bearer 認證時放行；WS upgrade 用同一份白名單（6.2、6.8） | 改寫 |
@@ -968,11 +971,11 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| POST | `/auth/login` | pub＋Turnstile | DO:1200/min per IP（校園 NAT 上限）；DO:10/min per email；DO fail:5/15分 per email | — | C-AUTH-01 |
-| POST | `/auth/refresh` | refresh token | DO:600/min per IP（校園 NAT） | 60 秒寬限 | C-AUTH-01 |
+| POST | `/auth/login` | pub＋Turnstile | DO:6000/min per IP（`LOGIN_IP_LIMIT`，校園 NAT 上限；`/auth/google`、`/auth/apple` 共用）；DO:10/min per email；DO fail:5/15分 per email | — | C-AUTH-01 |
+| POST | `/auth/refresh` | refresh token | 簽章正確（含已過期）的 token：30/min per refresh family（binding，查 D1 前判斷）；無法歸屬的 token（偽造、格式錯、舊 `SECRET_KEY`）：DO:6000/min per IP（`AUTH_IP_LIMIT`） | 60 秒寬限 | C-AUTH-01 |
 | POST | `/auth/logout` | auth | 30/min | — | C-AUTH-01 |
 | POST | `/auth/logout-all` | auth＋近期登入 | 10/min | — | C-AUTH-01 |
-| POST | `/auth/reauth` | auth | DO fail:5/15分 | — | 重新驗證身分（Google／Apple／校園 SSO 密碼），換發 auth_time 為現在的新工作階段 |
+| POST | `/auth/reauth` | auth | 10/min per user；DO fail:5/15分 | — | 重新驗證身分（Google／Apple／校園 SSO 密碼），換發 auth_time 為現在的新工作階段 |
 | GET | `/me` | auth | R | — | C-AUTH-03 |
 | PATCH | `/me` | auth | 30/min | — | S-AUTH-02、C-AUTH-05 |
 | POST | `/me/become-teacher` | auth（僅 student；teacher 冪等） | 30/min | 天然冪等 | 學生帳號在設定中自行轉為教師（A-07） |
@@ -1513,7 +1516,7 @@ connect → 送 hello{last_seq}
 | 推送 | stats 每 500 ms 一次，只推 staff：每秒 4 則 | 極低 |
 | 公布正解後推送 | 一次 302 則 | 可忽略 |
 | 活動開放推送 | `activity.opened` 302 則（約 1～2 KB/則） | < 1 MB，數百 ms 內送完 |
-| 全域限流 | 300 人同一 NAT IP，30～150 rps 寫入 | 第 1 層寫入 1500/60s per IP **仍可能不足**：尖峰需另以 Cloudflare WAF 規則豁免 `/api/v1/activities/*/responses`、`/api/v1/attendance/*/check-in` 的 IP 層限制，改以 per-user 第 2 層控管（見風險 R-01） |
+| 全域限流 | 300 人同一 NAT IP，30～150 rps 寫入 | 作答、簽到都帶 access token，第 1 層以 per user 計（寫 300/60s per user），不受共用 IP 影響；第 2 層 `ANSWER_SUBMIT_LIMIT`／`CHECKIN_LIMIT` 亦為 per user。注意：Cloudflare WAF 的路徑豁免只作用在 Edge 的 WAF 速率規則，**對 Worker 內的 `apiThrottle` 無效**，所以 per IP 問題必須在 Worker 內解決（見風險 R-01） |
 
 **結束時的轉存尖峰**
 
@@ -1744,10 +1747,13 @@ stateDiagram-v2
 | `CORS_MAX_AGE` | 600 秒（預檢快取） | 建議 |
 | `WEB_AUTH_MODE` | `cookie`；`bearer` 只在 same-site 驗證失敗時用於 W 階段 | 建議（A-20） |
 | **限流** | | |
-| `API_READ_LIMIT` | 3,000 / 60 秒 per IP | 建議（UniBooks 為 1,500，因校園 NAT 調高） |
-| `API_WRITE_LIMIT` | 1,500 / 60 秒 per IP | 建議（UniBooks 為 300） |
-| `CACHE_BYPASS_LIMIT` | 20 / 60 秒 | UniBooks |
-| `LOGIN_IP_LIMIT` | 10 / 分 per IP | 建議 |
+| `API_USER_READ_LIMIT` | 1,200 / 60 秒 per user（已登入） | 建議（單一用戶端最壞一分鐘：首頁約 20 個 GET＋輪詢 12 次＋教師儀表板） |
+| `API_USER_WRITE_LIMIT` | 300 / 60 秒 per user（已登入） | 建議（各寫入路由另有第 2、3 層 per-user 限制） |
+| `API_READ_LIMIT` | 15,000 / 60 秒 per IP（未登入或 token 無法歸屬） | 建議：假設全校約 13,000 人於 08:10 同時上線、出口 IP 約 4 個 → 每 IP 約 3,250 人，NAT 分配不均 ×1.5 ≈ 5,000 人；每人尖峰一分鐘約 2 讀＋2 寫匿名請求（`/config`、refresh、登入、一次重試）→ 10,000，再留 50% 餘裕 |
+| `API_WRITE_LIMIT` | 15,000 / 60 秒 per IP（同上） | 建議（同上） |
+| `CACHE_BYPASS_LIMIT` | 20 / 60 秒 per user（已登入）或 per IP | UniBooks |
+| `LOGIN_IP_LIMIT` | 6,000 / 分 per IP（`/auth/login`、`/auth/google`、`/auth/apple`） | 建議：開學第一天早上全校首次登入，每 IP 約 5,000 人（同上）；真正的 per-identity 防線是 `LOGIN_ACCOUNT_LIMIT`、`LOGIN_FAIL_LIMIT`、Turnstile 與 Google／Apple 簽章 |
+| `AUTH_IP_LIMIT` | 6,000 / 分 per IP，只計無法歸屬的 refresh token | 建議：簽章正確者改以 refresh family 計（30/min）；此值與 `LOGIN_IP_LIMIT` 同級，避免輪替 `SECRET_KEY` 時全校變成 429 而不是 401 |
 | `LOGIN_FAIL_LIMIT` | 失敗 5 次 / 15 分 per email | 建議 |
 | `REGISTER_LIMIT` | 5 / 小時 per IP | 建議 |
 | `MAIL_SEND_LIMIT` | 3 / 小時 per email（啟用、重設） | 建議 |
@@ -2291,7 +2297,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 | 編號 | 風險 | 可能性／影響 | 緩解 |
 |---|---|---|---|
-| R-01 | 校園 NAT：數百名學生共用一個出口 IP，per-IP 限流與 WAF 規則誤擋 | 高／高 | 第 1 層額度調高；`/responses`、`/check-in` 在 WAF 層以路徑豁免 IP 限制、改以 per-user 控管；壓測時模擬單一 IP |
+| R-01 | 校園 NAT：全校共用少數出口 IP（致理約 4 個），per-IP 限流與 WAF 規則誤擋 | 高／高 | 第 1 層已登入請求以 JWT 簽章驗出的 user id 計（5.3、7 #11），refresh 以 refresh family 計；剩下的未登入 per-IP 額度依全校同時上線估算（12.5）。WAF 路徑豁免只作用在 Edge 的 WAF 速率規則，對 Worker 內限流無效，仍需保留給 Edge 規則；壓測時模擬單一 IP |
 | R-02 | DO 單執行緒成為熱點（大班、同時考卷＋快問） | 中／高 | 規模估算留 3 倍以上餘裕；`ROSTER_MAX=500`；壓測驗證；必要時把考卷移到獨立 DO（`exam:<aid>`） |
 | R-03 | 活動結束後 D1 長時間無法完成轉存（D1 故障或配額），結果停在結算中 | 低／中 | 結算完成前讀取由 DO 回答；退避重試永不停止；`flush_failed` 告警；`closed` 只由驗證語句寫入；DO 副本在 `closed` 前絕不清除；sweeper 每分鐘補推；批改與匯出在結算完成前回 409 並在 UI 顯示「結算中」 |
 | R-04 | D1 單庫容量（10 GB）與寫入吞吐；下課整點多門課同時結算造成寫入尖峰 | 中／中 | 作答 JSON 精簡；轉存分 chunk、每回合讓出、封存後隨機抖動（10.9）；DO 端資料 `closed` 後 24 小時清除；audit 保留 365 天；壓測量測其他課程查詢 p95；必要時依學期拆庫；容量監看與轉移到 Hyperdrive + Postgres 的準備見 `docs/database.md` |

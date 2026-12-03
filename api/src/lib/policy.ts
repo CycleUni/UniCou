@@ -48,18 +48,38 @@ export const POLICY = {
   CORS_MAX_AGE_SECONDS: 600,
 
   // ── 限流 ───────────────────────────────────────────────
-  API_READ_LIMIT: { limit: 3000, windowMs: 60 * SECOND },
-  API_WRITE_LIMIT: { limit: 1500, windowMs: 60 * SECOND },
+  /**
+   * 第 1 層 (apiThrottle). Sizing (致理, 115-2; head count assumed, egress IPs measured): ~13,000 students, all
+   * online at the 08:10 roll call, behind ~4 campus egress IPs → ~3,250 per IP, ×1.5 for uneven NAT spread ≈ 5,000
+   * people on one IP. Re-check against the real head count (SDD §12.5, runbook §3).
+   *  - API_USER_*: requests with a genuine access token, per user. One client's worst minute: home fan-out
+   *    (~20 GETs) + live polling (LIVE_POLL_FALLBACK, 12/min) + staff dashboards; writes are bounded again by the
+   *    per-route 第 2/3 層 (ANSWER_SUBMIT_LIMIT 30/min, CHECKIN_LIMIT 10/min …).
+   *  - API_*: everything else, per IP — /config, /health, login, refresh, public play, and stray tokens. About
+   *    2 reads + 2 writes per person in the peak minute (config, refresh, sign-in, one retry) × 5,000 = 10,000,
+   *    +50% headroom. Still an abuse ceiling: one IP at 250 rps.
+   */
+  API_USER_READ_LIMIT: { limit: 1200, windowMs: 60 * SECOND },
+  API_USER_WRITE_LIMIT: { limit: 300, windowMs: 60 * SECOND },
+  API_READ_LIMIT: { limit: 15_000, windowMs: 60 * SECOND },
+  API_WRITE_LIMIT: { limit: 15_000, windowMs: 60 * SECOND },
   CACHE_BYPASS_LIMIT: { limit: 20, windowMs: 60 * SECOND },
   /**
-   * Unauthenticated endpoints see only the client IP, and a campus NAT puts a whole classroom behind one. So the
-   * per-IP numbers are an abuse ceiling sized for a lecture hall (~300 students logging in together); the real
-   * per-identity guards are LOGIN_ACCOUNT_LIMIT and LOGIN_FAIL_LIMIT (per e-mail).
+   * Sign-in endpoints see only the client IP, and a campus egresses through ~4. Sized for the first morning of
+   * term, when every student signs in fresh: ~5,000 per IP (see API_READ_LIMIT) within a minute or so. The real
+   * per-identity guards are LOGIN_ACCOUNT_LIMIT / LOGIN_FAIL_LIMIT (per e-mail), Turnstile, and Google / Apple's
+   * signed ID tokens.
    */
-  LOGIN_IP_LIMIT: { limit: 1200, windowMs: MINUTE },
+  LOGIN_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
-  /** refresh: per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
-  AUTH_IP_LIMIT: { limit: 600, windowMs: MINUTE },
+  /**
+   * /auth/refresh with a token whose signature checks out is limited per refresh family (30/min binding, see
+   * routes/auth.ts) — one device refreshes once per ACCESS_TTL, plus replays and parallel tabs. This per-IP
+   * ceiling only covers tokens we cannot attribute (forged, malformed, signed with a rotated SECRET_KEY); those
+   * are refused before any D1 read, so it is sized like LOGIN_IP_LIMIT so a SECRET_KEY rotation turns into 401s
+   * (→ sign in again), not a campus-wide 429 storm.
+   */
+  AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },

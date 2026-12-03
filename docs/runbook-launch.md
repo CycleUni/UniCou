@@ -25,8 +25,9 @@ npx wrangler secret put SECRET_KEY
 
 ## 3. WAF 與限流（SDD §10.9、R-01）
 
-- [ ] Cloudflare WAF 規則：`/api/v1/activities/*/responses`、`/api/v1/attendance/*/check-in` 豁免 IP 層的速率規則（校園 NAT 下 300 人共用一個 IP），改由 per-user 的第 2 層控管
-- [ ] `apiThrottle` 額度（讀 3000／寫 1500 每 60 秒 per IP）與 `test/security/launch.test.ts` 一致
+- [ ] 若有啟用 Cloudflare WAF 的 IP 速率規則：`/api/v1/activities/*/responses`、`/api/v1/attendance/*/check-in`（以及 `/api/v1/auth/*`）要豁免，否則全校共用少數出口 IP 會被 Edge 擋下。**注意：WAF 豁免只管 Edge 的 WAF 規則，對 Worker 內的 `apiThrottle`／`rateLimit` 沒有作用**；Worker 內的 per-IP 問題已改為程式內處理（見下一項）
+- [ ] `apiThrottle` 額度與 `wrangler.jsonc`、`test/security/launch.test.ts` 一致：已登入（access token 簽章正確）per user 讀 1200／寫 300；未登入 per IP 讀 15000／寫 15000（每 60 秒）
+- [ ] 依實際學生數與出口 IP 數重新核對估算（SDD 12.5 `API_READ_LIMIT`、`LOGIN_IP_LIMIT`）：目前假設約 13,000 人、4 個出口 IP、分配不均 ×1.5；開學第一週觀察 `common.errThrottled` 的 429 數量與來源（user／IP）
 
 ## 4. 備份與回滾演練
 

@@ -2,21 +2,37 @@
 import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
+import { JwtError, verifyJwtSignature } from '../lib/jwt';
 import { POLICY } from '../lib/policy';
 import { clearWebSession, COOKIE_REFRESH, cookieValues } from '../lib/session';
 import { verifyTurnstile } from '../lib/turnstile';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
-import { clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { bindingLimit, clientIp, hitLimit, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { appleSignInBody, googleSignInBody, loginBody, logoutBody, reauthBody, refreshBody } from '../schemas/auth';
 import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate } from '../services/accounts/auth';
-import { revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
+import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
 import { findUserById, normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
 
-const byIp = (c: Parameters<typeof clientIp>[0]) => `ip:${clientIp(c)}`;
-/** Per-IP ceiling for the public token endpoint (see POLICY.AUTH_IP_LIMIT). */
-const authIp = (name: string) => rateLimit(name, POLICY.AUTH_IP_LIMIT, byIp);
+type Ctx = Parameters<typeof clientIp>[0];
+const byIp = (c: Ctx) => `ip:${clientIp(c)}`;
+
+/**
+ * /auth/refresh limit, decided before any D1 read. A token whose signature checks out (expired or not) is counted
+ * per refresh family: a campus shares ~4 egress IPs, and every student refreshes at 08:10. Anything else (forged,
+ * malformed, old SECRET_KEY) cannot be attributed and falls back to the per-IP ceiling POLICY.AUTH_IP_LIMIT.
+ */
+async function refreshThrottle(c: Ctx, token: string): Promise<void> {
+  let fam: unknown;
+  try {
+    fam = (await verifyJwtSignature<RefreshExtra>(c.env.SECRET_KEY, 'refresh', token)).fam;
+  } catch (e) {
+    if (!(e instanceof JwtError)) throw e;
+  }
+  if (typeof fam === 'string' && fam !== '') return bindingLimit(c.env, '30/min', `refresh:fam:${fam}`);
+  return hitLimit(c.env, 'refresh', POLICY.AUTH_IP_LIMIT, byIp(c));
+}
 
 /**
  * E-mail is not sent (for now): no self-registration, e-mail verification, activation link or password reset. Accounts
@@ -67,7 +83,7 @@ export const authRoutes = new Hono<AppEnv>()
     return sessionResponse(c, session, user, created ? 201 : 200);
   })
 
-  .post('/refresh', authIp('refresh'), validate('json', refreshBody, { optional: true }), async (c) => {
+  .post('/refresh', validate('json', refreshBody, { optional: true }), async (c) => {
     const bodyToken = c.req.valid('json').refresh_token;
     const cookies = cookieValues(c.req.header('Cookie'), COOKIE_REFRESH);
     if (bodyToken === undefined && cookies.length > 1) {
@@ -77,6 +93,7 @@ export const authRoutes = new Hono<AppEnv>()
     }
     const token = bodyToken ?? cookies[0];
     if (token === undefined || token === '') throw new AppError('auth.errSessionRevoked');
+    await refreshThrottle(c, token);
     let session;
     try {
       session = await rotateRefresh(c.env, {
@@ -111,7 +128,7 @@ export const authRoutes = new Hono<AppEnv>()
   })
 
   // Step-up: prove again who you are; answers a new session (auth_time = now) that replaces the one in use.
-  .post('/reauth', requireAuth(), rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', reauthBody), async (c) => {
+  .post('/reauth', requireAuth(), platformRateLimit('reauth', '10/min'), validate('json', reauthBody), async (c) => {
     const auth = getAuth(c);
     const { session, user } = await reauthenticate(
       c.env,

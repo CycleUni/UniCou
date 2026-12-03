@@ -85,3 +85,16 @@ export async function verifyJwt<E extends object = object>(
   if (claims.exp <= at) throw new JwtError('expired');
   return claims;
 }
+
+/**
+ * Signature, header and type checks only, expiry ignored. For rate-limit keys (apiThrottle, /auth/refresh): an
+ * expired token still proves which user / family minted it, it just must not authorise anything. Never use this to
+ * authenticate a request.
+ */
+export function verifyJwtSignature<E extends object = object>(
+  secret: string | undefined,
+  type: TokenType,
+  token: string,
+): Promise<Claims<E>> {
+  return verifyJwt<E>(secret, type, token, Number.NEGATIVE_INFINITY);
+}
