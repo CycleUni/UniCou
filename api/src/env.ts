@@ -28,6 +28,8 @@ export interface Env {
   // Rate Limiting bindings
   UNICOU_API_READ_LIMIT: RateLimit;
   UNICOU_API_WRITE_LIMIT: RateLimit;
+  UNICOU_API_USER_READ_LIMIT: RateLimit;
+  UNICOU_API_USER_WRITE_LIMIT: RateLimit;
   UNICOU_CACHE_BYPASS_LIMIT: RateLimit;
   UNICOU_LIMIT_10_PER_MIN: RateLimit;
   UNICOU_LIMIT_30_PER_MIN: RateLimit;

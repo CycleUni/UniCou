@@ -121,6 +121,8 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
     const byName = Object.fromEntries(cfg.ratelimits.map((r) => [r.name, r.simple]));
     expect(byName.UNICOU_API_READ_LIMIT).toEqual({ limit: POLICY.API_READ_LIMIT.limit, period: 60 });
     expect(byName.UNICOU_API_WRITE_LIMIT).toEqual({ limit: POLICY.API_WRITE_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_API_USER_READ_LIMIT).toEqual({ limit: POLICY.API_USER_READ_LIMIT.limit, period: 60 });
+    expect(byName.UNICOU_API_USER_WRITE_LIMIT).toEqual({ limit: POLICY.API_USER_WRITE_LIMIT.limit, period: 60 });
     expect(byName.UNICOU_CACHE_BYPASS_LIMIT).toEqual({ limit: POLICY.CACHE_BYPASS_LIMIT.limit, period: 60 });
   });
 });

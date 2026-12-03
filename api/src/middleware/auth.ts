@@ -47,6 +47,15 @@ function extractToken(c: Context<AppEnv>): { token: string; via: AuthContext['vi
   return { token: values[0], via: 'cookie' };
 }
 
+/** The access token the request presents (same precedence as authentication), unjudged; null when none or malformed. */
+export function presentedAccessToken(c: Context<AppEnv>): string | null {
+  try {
+    return extractToken(c)?.token ?? null;
+  } catch {
+    return null;
+  }
+}
+
 async function authenticate(c: Context<AppEnv>): Promise<AuthContext | null> {
   const found = extractToken(c);
   if (found === null) return null;
