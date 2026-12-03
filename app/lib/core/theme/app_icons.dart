@@ -142,4 +142,11 @@ abstract final class AppIcons {
   // Brand marks for the sign-in buttons (Lucide has no brand logos).
   static const IconData google = Icons.g_mobiledata;
   static const IconData apple = Icons.apple;
+  // Q&A wall and word cloud (SDD §22.21, §22.22).
+  static const IconData thumbsUp = LucideIcons.thumbsUp;
+  static const IconData pin = LucideIcons.pin;
+  static const IconData pinOff = LucideIcons.pinOff;
+  static const IconData cloud = LucideIcons.cloud;
+  static const IconData messageCircleQuestion = LucideIcons.messageCircleQuestionMark;
+  static const IconData eraser = LucideIcons.eraser;
 }

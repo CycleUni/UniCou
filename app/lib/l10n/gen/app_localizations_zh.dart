@@ -4576,6 +4576,121 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_admin_errRosterSourceFailed => '連不上學校的選課資料服務';
+
+  @override
+  String get qaTitle => '提問牆';
+
+  @override
+  String qaQuestions(int n) {
+    return '$n 則提問';
+  }
+
+  @override
+  String get qaView => '查看';
+
+  @override
+  String get qaTurnOff => '停止提問';
+
+  @override
+  String get qaClear => '清空提問牆';
+
+  @override
+  String get qaClearConfirm => '所有提問與讚數都會刪除，無法復原。';
+
+  @override
+  String get qaSortTop => '熱門';
+
+  @override
+  String get qaSortNewest => '最新';
+
+  @override
+  String get qaAskHint => '想問什麼？';
+
+  @override
+  String get qaAnonymousNote => '匿名提問：老師和同學都不會知道是誰問的';
+
+  @override
+  String get qaSend => '送出';
+
+  @override
+  String get qaEmpty => '還沒有人提問';
+
+  @override
+  String get qaClosedNote => '提問牆已關閉，暫時不能提問或按讚';
+
+  @override
+  String get qaAnswered => '已回答';
+
+  @override
+  String get qaPinned => '置頂';
+
+  @override
+  String get qaHidden => '已隱藏';
+
+  @override
+  String get qaMarkAnswered => '標記已回答';
+
+  @override
+  String get qaUnmarkAnswered => '取消已回答';
+
+  @override
+  String get qaPin => '置頂';
+
+  @override
+  String get qaUnpin => '取消置頂';
+
+  @override
+  String get qaHide => '隱藏';
+
+  @override
+  String get qaUnhide => '取消隱藏';
+
+  @override
+  String get qaWithdraw => '撤回提問';
+
+  @override
+  String get qaMine => '我的提問';
+
+  @override
+  String qaUpvote(int n) {
+    return '按讚（$n）';
+  }
+
+  @override
+  String get wordCloud => '文字雲';
+
+  @override
+  String get wordCloudCards => '答案卡片';
+
+  @override
+  String get err_qa_errClosed => '老師已關閉提問牆';
+
+  @override
+  String get err_qa_errFull => '提問數已達上限';
+
+  @override
+  String get err_qa_errTooFast => '提問太頻繁，請稍候再試';
+
+  @override
+  String get err_qa_errOwnQuestion => '不能對自己的提問按讚';
+
+  @override
+  String get err_qa_errNotFound => '這則提問已不存在';
+
+  @override
+  String get v_qa_validation_open => '開關設定不正確';
+
+  @override
+  String get v_qa_validation_text => '請輸入提問內容';
+
+  @override
+  String get v_qa_validation_textTooLong => '提問最多 200 字';
+
+  @override
+  String get v_qa_validation_up => '按讚設定不正確';
+
+  @override
+  String get v_qa_validation_flag => '請選擇要變更的狀態';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

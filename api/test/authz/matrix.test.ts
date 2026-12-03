@@ -16,7 +16,7 @@ import { createActivity } from '../../src/services/activities/activities';
 import { openActivity } from '../../src/services/activities/live';
 import { setPeerTargets } from '../../src/services/peer/peer';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
-import { liveStub } from '../../src/services/live/liveClient';
+import { liveStub, unwrap } from '../../src/services/live/liveClient';
 import { call, testEnv } from '../helpers/app';
 import { accessToken } from '../helpers/fixtures';
 
@@ -48,7 +48,7 @@ interface Fixture {
     | 'rid'
     | 'schoolId',
     string
-  > & { peerAid?: string; peerGroup?: string; peerCriterion?: string };
+  > & { peerAid?: string; peerGroup?: string; peerCriterion?: string; qid?: string };
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
   joinCode: string;
   adminTargetUpdatedAt: number;
@@ -67,6 +67,8 @@ interface Row {
   activity?: 'open' | 'ready' | 'peer';
   /** :fid means an uploaded file (not a folder) on upload routes. */
   file?: boolean;
+  /** :qid is the course student's own Q&A question (default: another student's). */
+  qa?: 'own';
   headers?: () => Record<string, string>;
 }
 
@@ -283,6 +285,13 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
+  // anonymous Q&A wall (SDD §22.21)
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-qa', expect: staff, body: () => ({ open: true }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-qa/clear', expect: staff },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-qa/questions', expect: courseStudentOnly, body: () => ({ text: 'Why?' }) },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/live-qa/questions/:qid', expect: courseStudentOnly, qa: 'own' },
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-qa/questions/:qid/vote', expect: courseStudentOnly, body: () => ({ up: true }) },
+  { method: 'PATCH', path: '/api/v1/courses/:cid/live-qa/questions/:qid', expect: staff, body: () => ({ answered: true }) },
   { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
   { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
@@ -565,6 +574,8 @@ async function fixture(): Promise<Fixture> {
   await openActivity(env, live.id, {});
   // Class feedback is on, so a student's vote passes (SDD §22.18).
   await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
+  // The Q&A wall is on with another student's question (SDD §22.21): a vote on it passes.
+  await liveStub(env, cid).setQa({ courseId: cid, actor: { userId: users.owner.id, courseRole: 'owner', displayName: '' }, open: true });
   const fileRow = (owner: string, purpose: string) => {
     const id = uuidv7();
     return [
@@ -684,6 +695,16 @@ async function peerFixture(f: Fixture): Promise<{ peerAid: string; peerGroup: st
   return { peerAid: a.id, peerGroup, peerCriterion: (a as { peer?: { criteria: { id: string }[] } }).peer?.criteria[0]?.id ?? '' };
 }
 
+/** A Q&A question by `userId` (only for rows with :qid: a question starts the author's cooldown). */
+async function qaQuestion(f: Fixture, userId: string): Promise<string> {
+  const r = await liveStub(env, f.ids.cid).askQa({
+    courseId: f.ids.cid,
+    actor: { userId, courseRole: 'student', displayName: '' },
+    text: 'Q',
+  });
+  return unwrap(r).id;
+}
+
 function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
@@ -698,6 +719,7 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':schoolId', f.ids.schoolId)
     .replace(':nid', f.ids.nid)
     .replace(':rid', f.ids.rid)
+    .replace(':qid', f.ids.qid ?? '')
     .replace(':token', `matrix-device-token-${uuidv7()}`)
     .replace(':iid', f.ids.iid)
     .replace(':atid', row.sheet === 'scheduled' ? f.ids.scheduledSheet : f.ids.openSheet)
@@ -723,6 +745,7 @@ describe('permission matrix', () => {
     async (_name, persona, expected, row) => {
       const f = await fixture();
       if (row.activity === 'peer') Object.assign(f.ids, await peerFixture(f));
+      if (row.path.includes(':qid')) f.ids.qid = await qaQuestion(f, row.qa === 'own' ? f.users.cstudent.id : f.ids.targetStudent);
       const headers: Record<string, string> = {
         ...(row.headers?.() ?? {}),
         ...(persona === 'anon' ? {} : { Authorization: `Bearer ${await accessToken(f.users[persona])}` }),

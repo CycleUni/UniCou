@@ -22,7 +22,7 @@ export interface Actor {
 
 export const isStaffRole = (r: CourseRole) => r === 'owner' || r === 'ta';
 
-export type Audience = 'all' | 'staff' | 'projector' | `user:${string}`;
+export type Audience = 'all' | 'staff' | 'students' | 'projector' | `user:${string}`;
 
 export interface Envelope {
   v: 1;

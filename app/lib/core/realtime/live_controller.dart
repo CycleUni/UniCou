@@ -121,6 +121,14 @@ class LiveController extends Notifier<LiveState> {
     );
   }
 
+  /// The Q&A wall from a switch / clear response (SDD §22.21), folded in at once.
+  void recordQa(LiveQa qa) => state = state.copyWith(qa: qa);
+
+  /// A question from the viewer's own action (ask, vote, moderate): its own flags win over a push.
+  void recordQaQuestion(QaQuestion q) => state = state.copyWith(qa: state.qa.withQuestions({...state.qa.questions, q.id: q}));
+
+  void recordQaRemoved(String id) => state = state.copyWith(qa: state.qa.without(id));
+
   void _apply(LiveEnvelope e) => state = reduceLive(state, e).copyWith(offsetMs: _socket.clockOffsetMs);
 
   void _syncStatus() {

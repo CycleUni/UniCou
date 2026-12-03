@@ -8527,6 +8527,228 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'連不上學校的選課資料服務'**
   String get err_admin_errRosterSourceFailed;
+
+  /// No description provided for @qaTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問牆'**
+  String get qaTitle;
+
+  /// No description provided for @qaQuestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 則提問'**
+  String qaQuestions(int n);
+
+  /// No description provided for @qaView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看'**
+  String get qaView;
+
+  /// No description provided for @qaTurnOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'停止提問'**
+  String get qaTurnOff;
+
+  /// No description provided for @qaClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'清空提問牆'**
+  String get qaClear;
+
+  /// No description provided for @qaClearConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有提問與讚數都會刪除，無法復原。'**
+  String get qaClearConfirm;
+
+  /// No description provided for @qaSortTop.
+  ///
+  /// In zh, this message translates to:
+  /// **'熱門'**
+  String get qaSortTop;
+
+  /// No description provided for @qaSortNewest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新'**
+  String get qaSortNewest;
+
+  /// No description provided for @qaAskHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'想問什麼？'**
+  String get qaAskHint;
+
+  /// No description provided for @qaAnonymousNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名提問：老師和同學都不會知道是誰問的'**
+  String get qaAnonymousNote;
+
+  /// No description provided for @qaSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出'**
+  String get qaSend;
+
+  /// No description provided for @qaEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有人提問'**
+  String get qaEmpty;
+
+  /// No description provided for @qaClosedNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問牆已關閉，暫時不能提問或按讚'**
+  String get qaClosedNote;
+
+  /// No description provided for @qaAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已回答'**
+  String get qaAnswered;
+
+  /// No description provided for @qaPinned.
+  ///
+  /// In zh, this message translates to:
+  /// **'置頂'**
+  String get qaPinned;
+
+  /// No description provided for @qaHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'已隱藏'**
+  String get qaHidden;
+
+  /// No description provided for @qaMarkAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'標記已回答'**
+  String get qaMarkAnswered;
+
+  /// No description provided for @qaUnmarkAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消已回答'**
+  String get qaUnmarkAnswered;
+
+  /// No description provided for @qaPin.
+  ///
+  /// In zh, this message translates to:
+  /// **'置頂'**
+  String get qaPin;
+
+  /// No description provided for @qaUnpin.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消置頂'**
+  String get qaUnpin;
+
+  /// No description provided for @qaHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱藏'**
+  String get qaHide;
+
+  /// No description provided for @qaUnhide.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消隱藏'**
+  String get qaUnhide;
+
+  /// No description provided for @qaWithdraw.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤回提問'**
+  String get qaWithdraw;
+
+  /// No description provided for @qaMine.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的提問'**
+  String get qaMine;
+
+  /// No description provided for @qaUpvote.
+  ///
+  /// In zh, this message translates to:
+  /// **'按讚（{n}）'**
+  String qaUpvote(int n);
+
+  /// No description provided for @wordCloud.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字雲'**
+  String get wordCloud;
+
+  /// No description provided for @wordCloudCards.
+  ///
+  /// In zh, this message translates to:
+  /// **'答案卡片'**
+  String get wordCloudCards;
+
+  /// No description provided for @err_qa_errClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師已關閉提問牆'**
+  String get err_qa_errClosed;
+
+  /// No description provided for @err_qa_errFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問數已達上限'**
+  String get err_qa_errFull;
+
+  /// No description provided for @err_qa_errTooFast.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問太頻繁，請稍候再試'**
+  String get err_qa_errTooFast;
+
+  /// No description provided for @err_qa_errOwnQuestion.
+  ///
+  /// In zh, this message translates to:
+  /// **'不能對自己的提問按讚'**
+  String get err_qa_errOwnQuestion;
+
+  /// No description provided for @err_qa_errNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'這則提問已不存在'**
+  String get err_qa_errNotFound;
+
+  /// No description provided for @v_qa_validation_open.
+  ///
+  /// In zh, this message translates to:
+  /// **'開關設定不正確'**
+  String get v_qa_validation_open;
+
+  /// No description provided for @v_qa_validation_text.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入提問內容'**
+  String get v_qa_validation_text;
+
+  /// No description provided for @v_qa_validation_textTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'提問最多 200 字'**
+  String get v_qa_validation_textTooLong;
+
+  /// No description provided for @v_qa_validation_up.
+  ///
+  /// In zh, this message translates to:
+  /// **'按讚設定不正確'**
+  String get v_qa_validation_up;
+
+  /// No description provided for @v_qa_validation_flag.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇要變更的狀態'**
+  String get v_qa_validation_flag;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
