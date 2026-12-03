@@ -21,6 +21,22 @@
         "dev"
       ],
       "port": 8787
+    },
+    {
+      "name": "unicou-about",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "../UniCou-About",
+        "run",
+        "docs:dev",
+        "--",
+        "--port",
+        "5173",
+        "--strictPort"
+      ],
+      "port": 5173,
+      "url": "http://localhost:5173"
     }
   ]
 }
