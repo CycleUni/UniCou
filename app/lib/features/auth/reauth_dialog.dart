@@ -150,22 +150,14 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
                   label: l10n.fieldPassword,
                   error: ErrorCodeMapper.fieldError(l10n, _error, 'password'),
                 ),
-                const SizedBox(height: 8),
-                Align(
-                  alignment: Alignment.centerRight,
-                  child: UButton(
-                    key: const ValueKey('reauth-sso'),
-                    busy: _busy,
-                    onPressed: _busy ? null : _sso,
-                    label: Text(l10n.reauthConfirm),
-                  ),
-                ),
               ],
             ],
+            const SizedBox(height: 8),
             ErrorBanner(error: _error),
           ],
         ),
       ),
+      // 取消 and the password's 驗證 share the action row (Google verifies from its own button above).
       actions: [
         if (!methods.isLoading && !google && !sso)
           UButton.quiet(key: const ValueKey('reauth-sign-out'), onPressed: _signOut, label: Text(l10n.signInAgain)),
@@ -174,6 +166,7 @@ class _ReauthDialogState extends ConsumerState<ReauthDialog> {
           onPressed: _busy ? null : () => Navigator.of(context).pop(false),
           label: Text(l10n.cancel),
         ),
+        if (sso) UButton(key: const ValueKey('reauth-sso'), busy: _busy, onPressed: _busy ? null : _sso, label: Text(l10n.reauthConfirm)),
       ],
     );
   }
