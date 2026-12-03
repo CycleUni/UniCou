@@ -2,8 +2,6 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/auth/session.dart';
-import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
@@ -337,7 +335,6 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
     final theme = Theme.of(context);
     // SDD §22.14: co-teachers manage everything else; deleting stays with the primary teacher.
     final owner = widget.course.role == CourseRole.owner && widget.course.isPrimary;
-    final needsSignIn = _error is AppError && (_error! as AppError).code == 'auth.errRecentSignInRequired';
     return UCard(
       key: const ValueKey('delete-course-card'),
       padding: const EdgeInsets.all(16),
@@ -357,12 +354,6 @@ class _DeleteCourseCardState extends ConsumerState<DeleteCourseCard> {
             ),
           ],
           ErrorBanner(error: _error),
-          if (needsSignIn)
-            UButton.quiet(
-              key: const ValueKey('sign-in-again'),
-              onPressed: () => ref.read(sessionProvider).logout(),
-              label: Text(l10n.signInAgain),
-            ),
         ],
       ),
     );

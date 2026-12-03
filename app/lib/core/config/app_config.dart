@@ -10,7 +10,6 @@ class AppConfig {
     required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
     this.minAppVersion,
-    this.passwordMinLength = 8,
     this.joinCodeLength = 6,
     this.rosterMax = 300,
     this.attOnTimeMinDefault = 3,
@@ -36,7 +35,6 @@ class AppConfig {
       webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
       minAppVersion: j['min_app_version'] as String?,
-      passwordMinLength: policyInt('PASSWORD_MIN_LEN', 8),
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
       rosterMax: policyInt('ROSTER_MAX', 300),
       attOnTimeMinDefault: policyInt('ATT_ON_TIME_MIN_DEFAULT', 3),
@@ -65,7 +63,6 @@ class AppConfig {
   /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
   final String webAuthMode;
   final String? minAppVersion;
-  final int passwordMinLength;
   final int joinCodeLength;
   final int rosterMax;
 

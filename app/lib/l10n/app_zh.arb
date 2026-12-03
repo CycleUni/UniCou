@@ -28,7 +28,7 @@
   "err_auth_errClientMismatch": "登入方式不符，請重新整理頁面後再試",
   "err_auth_errDuplicateRefreshCookie": "登入狀態異常，請重新登入",
   "err_auth_errInvalidCredentials": "帳號或密碼錯誤",
-  "err_auth_errRecentSignInRequired": "為了安全，請重新登入後再操作",
+  "err_auth_errRecentSignInRequired": "此操作需要先確認身分",
   "err_auth_errPasskeyChallenge": "通行金鑰驗證已逾時，請再試一次",
   "err_auth_errPasskeyInvalid": "通行金鑰驗證失敗",
   "err_auth_errPasskeyLast": "管理員須至少保留一把通行金鑰",
@@ -105,8 +105,6 @@
   "v_auth_validation_displayNameTooLong": "姓名最多 50 個字",
   "v_auth_validation_invalidClient": "用戶端類型不正確",
   "v_auth_validation_invalidToken": "連結無效或已過期",
-  "v_auth_validation_passwordTooLong": "密碼太長",
-  "v_auth_validation_passwordTooShort": "密碼太短",
   "v_auth_validation_turnstileRequired": "請完成人機驗證",
   "v_common_validation_emailTooLong": "Email 太長",
   "v_common_validation_idempotencyKeyFormat": "請求識別碼格式不正確",
@@ -164,9 +162,6 @@
   "deleteAccountTypeToConfirm": "請輸入「{word}」確認",
   "@deleteAccountTypeToConfirm": {"placeholders": {"word": {"type": "String"}}},
   "err_auth_errDeleteOwnsCourses": "你仍是課程的主授教師，請先刪除課程或改由其他教師主授",
-  "v_auth_validation_passwordTooCommon": "此密碼過於常見，請改用較不易猜測的密碼",
-  "v_auth_validation_passwordNumeric": "密碼不能全是數字",
-  "v_auth_validation_passwordTooSimilar": "密碼與你的 Email 或姓名過於相似",
   "signInBind": "綁定",
   "signInUnbind": "解除綁定",
   "signInBindSso": "綁定校園帳號",
@@ -200,10 +195,7 @@
   "signedOutNotice": "已登出",
   "fieldEmail": "Email",
   "fieldPassword": "密碼",
-  "fieldNewPassword": "新密碼",
-  "fieldCurrentPassword": "目前密碼",
   "fieldDisplayName": "姓名",
-  "passwordHint": "至少 {n} 個字元",
   "accountTitle": "個人設定",
   "accountGroupAccount": "我的",
   "accountGroupClasses": "上課",
@@ -219,20 +211,10 @@
   "becomeTeacherAction": "轉換",
   "becomeTeacherDone": "已轉為教師帳號",
   "emailNotVerified": "Email 尚未驗證",
-  "changePasswordTitle": "變更密碼",
-  "changePasswordAction": "變更密碼",
-  "passwordChanged": "密碼已變更",
   "signInAgain": "重新登入",
   "logout": "登出",
   "logoutAll": "登出所有裝置",
   "@retryInSeconds": {
-    "placeholders": {
-      "n": {
-        "type": "int"
-      }
-    }
-  },
-  "@passwordHint": {
     "placeholders": {
       "n": {
         "type": "int"
@@ -2588,11 +2570,16 @@
   "orDivider": "或",
   "googleSignIn": "使用 Google 帳號登入",
   "googleUnavailable": "無法載入 Google 登入，請改用 Email 與密碼。",
-  "noPasswordNotice": "這個帳號以 Google 或 Apple 登入，未設定密碼。",
   "err_auth_errGoogleNotConfigured": "Google 登入目前無法使用，請改用 Email 與密碼",
   "err_auth_errGoogleTokenInvalid": "Google 登入驗證失敗，請再試一次",
   "err_auth_errGoogleEmailUnverified": "這個 Google 帳號的 Email 尚未驗證",
   "err_auth_errGoogleAccountMismatch": "此 Email 的帳號已連結另一個 Google 帳號",
   "err_auth_errGoogleNoAccount": "找不到這個 Google 帳號 Email 對應的帳號",
-  "err_auth_errNoPassword": "此帳號未設定密碼"
+  "err_auth_errNoPassword": "此帳號未設定密碼",
+  "reauthTitle": "確認身分",
+  "reauthIntro": "此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。",
+  "reauthWithGoogle": "使用 Google 驗證",
+  "reauthConfirm": "驗證",
+  "reauthNoMethod": "此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。",
+  "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式"
 }

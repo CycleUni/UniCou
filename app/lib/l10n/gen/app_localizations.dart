@@ -245,7 +245,7 @@ abstract class AppLocalizations {
   /// No description provided for @err_auth_errRecentSignInRequired.
   ///
   /// In zh, this message translates to:
-  /// **'為了安全，請重新登入後再操作'**
+  /// **'此操作需要先確認身分'**
   String get err_auth_errRecentSignInRequired;
 
   /// No description provided for @err_auth_errPasskeyChallenge.
@@ -704,18 +704,6 @@ abstract class AppLocalizations {
   /// **'連結無效或已過期'**
   String get v_auth_validation_invalidToken;
 
-  /// No description provided for @v_auth_validation_passwordTooLong.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼太長'**
-  String get v_auth_validation_passwordTooLong;
-
-  /// No description provided for @v_auth_validation_passwordTooShort.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼太短'**
-  String get v_auth_validation_passwordTooShort;
-
   /// No description provided for @v_auth_validation_turnstileRequired.
   ///
   /// In zh, this message translates to:
@@ -1052,24 +1040,6 @@ abstract class AppLocalizations {
   /// **'你仍是課程的主授教師，請先刪除課程或改由其他教師主授'**
   String get err_auth_errDeleteOwnsCourses;
 
-  /// No description provided for @v_auth_validation_passwordTooCommon.
-  ///
-  /// In zh, this message translates to:
-  /// **'此密碼過於常見，請改用較不易猜測的密碼'**
-  String get v_auth_validation_passwordTooCommon;
-
-  /// No description provided for @v_auth_validation_passwordNumeric.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼不能全是數字'**
-  String get v_auth_validation_passwordNumeric;
-
-  /// No description provided for @v_auth_validation_passwordTooSimilar.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼與你的 Email 或姓名過於相似'**
-  String get v_auth_validation_passwordTooSimilar;
-
   /// No description provided for @signInBind.
   ///
   /// In zh, this message translates to:
@@ -1256,29 +1226,11 @@ abstract class AppLocalizations {
   /// **'密碼'**
   String get fieldPassword;
 
-  /// No description provided for @fieldNewPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'新密碼'**
-  String get fieldNewPassword;
-
-  /// No description provided for @fieldCurrentPassword.
-  ///
-  /// In zh, this message translates to:
-  /// **'目前密碼'**
-  String get fieldCurrentPassword;
-
   /// No description provided for @fieldDisplayName.
   ///
   /// In zh, this message translates to:
   /// **'姓名'**
   String get fieldDisplayName;
-
-  /// No description provided for @passwordHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'至少 {n} 個字元'**
-  String passwordHint(int n);
 
   /// No description provided for @accountTitle.
   ///
@@ -1369,24 +1321,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Email 尚未驗證'**
   String get emailNotVerified;
-
-  /// No description provided for @changePasswordTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'變更密碼'**
-  String get changePasswordTitle;
-
-  /// No description provided for @changePasswordAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'變更密碼'**
-  String get changePasswordAction;
-
-  /// No description provided for @passwordChanged.
-  ///
-  /// In zh, this message translates to:
-  /// **'密碼已變更'**
-  String get passwordChanged;
 
   /// No description provided for @signInAgain.
   ///
@@ -8186,12 +8120,6 @@ abstract class AppLocalizations {
   /// **'無法載入 Google 登入，請改用 Email 與密碼。'**
   String get googleUnavailable;
 
-  /// No description provided for @noPasswordNotice.
-  ///
-  /// In zh, this message translates to:
-  /// **'這個帳號以 Google 或 Apple 登入，未設定密碼。'**
-  String get noPasswordNotice;
-
   /// No description provided for @err_auth_errGoogleNotConfigured.
   ///
   /// In zh, this message translates to:
@@ -8227,6 +8155,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此帳號未設定密碼'**
   String get err_auth_errNoPassword;
+
+  /// No description provided for @reauthTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'確認身分'**
+  String get reauthTitle;
+
+  /// No description provided for @reauthIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。'**
+  String get reauthIntro;
+
+  /// No description provided for @reauthWithGoogle.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 Google 驗證'**
+  String get reauthWithGoogle;
+
+  /// No description provided for @reauthConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'驗證'**
+  String get reauthConfirm;
+
+  /// No description provided for @reauthNoMethod.
+  ///
+  /// In zh, this message translates to:
+  /// **'此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。'**
+  String get reauthNoMethod;
+
+  /// No description provided for @err_auth_errReauthWrongAccount.
+  ///
+  /// In zh, this message translates to:
+  /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
+  String get err_auth_errReauthWrongAccount;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

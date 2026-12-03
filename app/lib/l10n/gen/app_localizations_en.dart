@@ -85,7 +85,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errInvalidCredentials => 'Incorrect email or password';
 
   @override
-  String get err_auth_errRecentSignInRequired => 'For your security, please sign in again before doing this';
+  String get err_auth_errRecentSignInRequired => 'Confirm your identity to do this';
 
   @override
   String get err_auth_errPasskeyChallenge => 'The passkey request has expired. Try again';
@@ -316,12 +316,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_auth_validation_invalidToken => 'This link is invalid or has expired';
 
   @override
-  String get v_auth_validation_passwordTooLong => 'The password is too long';
-
-  @override
-  String get v_auth_validation_passwordTooShort => 'The password is too short';
-
-  @override
   String get v_auth_validation_turnstileRequired => 'Please complete the bot check';
 
   @override
@@ -496,15 +490,6 @@ class AppLocalizationsEn extends AppLocalizations {
       'You are still the primary teacher of a course; delete it or hand it to another teacher first';
 
   @override
-  String get v_auth_validation_passwordTooCommon => 'This password is too common; choose one that is harder to guess';
-
-  @override
-  String get v_auth_validation_passwordNumeric => 'A password cannot be only digits';
-
-  @override
-  String get v_auth_validation_passwordTooSimilar => 'The password is too similar to your email or name';
-
-  @override
   String get signInBind => 'Link';
 
   @override
@@ -605,18 +590,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get fieldPassword => 'Password';
 
   @override
-  String get fieldNewPassword => 'New password';
-
-  @override
-  String get fieldCurrentPassword => 'Current password';
-
-  @override
   String get fieldDisplayName => 'Name';
-
-  @override
-  String passwordHint(int n) {
-    return 'At least $n characters';
-  }
 
   @override
   String get accountTitle => 'Account';
@@ -663,15 +637,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get emailNotVerified => 'Email not verified';
-
-  @override
-  String get changePasswordTitle => 'Change password';
-
-  @override
-  String get changePasswordAction => 'Change password';
-
-  @override
-  String get passwordChanged => 'Password changed';
 
   @override
   String get signInAgain => 'Sign in again';
@@ -4429,9 +4394,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get googleUnavailable => 'Google sign-in could not load. Use your email and password instead.';
 
   @override
-  String get noPasswordNotice => 'This account signs in with Google or Apple and has no password.';
-
-  @override
   String get err_auth_errGoogleNotConfigured => 'Google sign-in is unavailable right now. Use your email and password instead';
 
   @override
@@ -4448,4 +4410,23 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errNoPassword => 'This account has no password';
+
+  @override
+  String get reauthTitle => 'Confirm it’s you';
+
+  @override
+  String get reauthIntro => 'This action needs you to confirm your identity again. Once verified, it will continue.';
+
+  @override
+  String get reauthWithGoogle => 'Verify with Google';
+
+  @override
+  String get reauthConfirm => 'Verify';
+
+  @override
+  String get reauthNoMethod => 'None of this account’s sign-in methods can be used on this device. Sign out and sign in again.';
+
+  @override
+  String get err_auth_errReauthWrongAccount =>
+      'That is not the account you are signed in with; use a sign-in method linked to this account';
 }

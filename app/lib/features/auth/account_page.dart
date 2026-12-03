@@ -4,9 +4,6 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
-import '../../core/config/app_config.dart';
-import '../../core/errors/app_error.dart';
-import '../../core/errors/error_code_mapper.dart';
 import '../../core/l10n/locale.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/layout/list_detail.dart';
@@ -14,7 +11,6 @@ import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
-import '../../shared/forms/form_card.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -187,7 +183,6 @@ class _SectionBody extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
     final Widget body = switch (section) {
       AccountSection.profile => Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -202,15 +197,6 @@ class _SectionBody extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           const SignInMethodsSection(),
-          const RuleDivider(height: 16),
-          if (me.hasPassword)
-            const _ChangePassword()
-          else
-            Padding(
-              key: const ValueKey('no-password'),
-              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
-              child: Text(l10n.noPasswordNotice),
-            ),
           const RuleDivider(height: 16),
           _LogoutAll(),
           const RuleDivider(height: 16),
@@ -422,89 +408,6 @@ class _DeleteAccountState extends ConsumerState<_DeleteAccount> {
           child: ErrorBanner(error: _error),
         ),
       ],
-    );
-  }
-}
-
-class _ChangePassword extends ConsumerStatefulWidget {
-  const _ChangePassword();
-
-  @override
-  ConsumerState<_ChangePassword> createState() => _ChangePasswordState();
-}
-
-class _ChangePasswordState extends ConsumerState<_ChangePassword> {
-  final _current = TextEditingController();
-  final _next = TextEditingController();
-  bool _busy = false;
-  Object? _error;
-
-  @override
-  void dispose() {
-    _current.dispose();
-    _next.dispose();
-    super.dispose();
-  }
-
-  Future<void> _submit() async {
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(sessionProvider).changePassword(current: _current.text, next: _next.text);
-      _current.clear();
-      _next.clear();
-      if (mounted) showToast(context, AppLocalizations.of(context).passwordChanged);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final minLen = ref.watch(appConfigProvider).passwordMinLength;
-    final needsSignIn = _error is AppError && (_error! as AppError).code == 'auth.errRecentSignInRequired';
-    return Padding(
-      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          Text(l10n.changePasswordTitle, style: Theme.of(context).textTheme.titleMedium),
-          const SizedBox(height: 8),
-          UTextField(
-            key: const ValueKey('current-password'),
-            controller: _current,
-            enabled: !_busy,
-            obscureText: true,
-            autofillHints: const [AutofillHints.password],
-            label: l10n.fieldCurrentPassword,
-            error: ErrorCodeMapper.fieldError(l10n, _error, 'current_password'),
-          ),
-          const SizedBox(height: 8),
-          UTextField(
-            key: const ValueKey('new-password'),
-            controller: _next,
-            enabled: !_busy,
-            obscureText: true,
-            autofillHints: const [AutofillHints.newPassword],
-            label: l10n.fieldNewPassword,
-            helper: l10n.passwordHint(minLen),
-            error: ErrorCodeMapper.fieldError(l10n, _error, 'new_password'),
-          ),
-          const SizedBox(height: 8),
-          ErrorBanner(error: _error),
-          if (needsSignIn) UButton.quiet(onPressed: () => ref.read(sessionProvider).logout(), label: Text(l10n.signInAgain)),
-          const SizedBox(height: 8),
-          Align(
-            alignment: Alignment.centerRight,
-            child: SubmitButton(label: l10n.changePasswordAction, busy: _busy, onPressed: _submit),
-          ),
-        ],
-      ),
     );
   }
 }

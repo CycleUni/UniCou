@@ -85,7 +85,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errInvalidCredentials => '帳號或密碼錯誤';
 
   @override
-  String get err_auth_errRecentSignInRequired => '為了安全，請重新登入後再操作';
+  String get err_auth_errRecentSignInRequired => '此操作需要先確認身分';
 
   @override
   String get err_auth_errPasskeyChallenge => '通行金鑰驗證已逾時，請再試一次';
@@ -316,12 +316,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_auth_validation_invalidToken => '連結無效或已過期';
 
   @override
-  String get v_auth_validation_passwordTooLong => '密碼太長';
-
-  @override
-  String get v_auth_validation_passwordTooShort => '密碼太短';
-
-  @override
   String get v_auth_validation_turnstileRequired => '請完成人機驗證';
 
   @override
@@ -494,15 +488,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errDeleteOwnsCourses => '你仍是課程的主授教師，請先刪除課程或改由其他教師主授';
 
   @override
-  String get v_auth_validation_passwordTooCommon => '此密碼過於常見，請改用較不易猜測的密碼';
-
-  @override
-  String get v_auth_validation_passwordNumeric => '密碼不能全是數字';
-
-  @override
-  String get v_auth_validation_passwordTooSimilar => '密碼與你的 Email 或姓名過於相似';
-
-  @override
   String get signInBind => '綁定';
 
   @override
@@ -600,18 +585,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get fieldPassword => '密碼';
 
   @override
-  String get fieldNewPassword => '新密碼';
-
-  @override
-  String get fieldCurrentPassword => '目前密碼';
-
-  @override
   String get fieldDisplayName => '姓名';
-
-  @override
-  String passwordHint(int n) {
-    return '至少 $n 個字元';
-  }
 
   @override
   String get accountTitle => '個人設定';
@@ -657,15 +631,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get emailNotVerified => 'Email 尚未驗證';
-
-  @override
-  String get changePasswordTitle => '變更密碼';
-
-  @override
-  String get changePasswordAction => '變更密碼';
-
-  @override
-  String get passwordChanged => '密碼已變更';
 
   @override
   String get signInAgain => '重新登入';
@@ -4399,9 +4364,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get googleUnavailable => '無法載入 Google 登入，請改用 Email 與密碼。';
 
   @override
-  String get noPasswordNotice => '這個帳號以 Google 或 Apple 登入，未設定密碼。';
-
-  @override
   String get err_auth_errGoogleNotConfigured => 'Google 登入目前無法使用，請改用 Email 與密碼';
 
   @override
@@ -4418,6 +4380,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errNoPassword => '此帳號未設定密碼';
+
+  @override
+  String get reauthTitle => '確認身分';
+
+  @override
+  String get reauthIntro => '此操作需要再次確認身分。驗證完成後，將繼續剛才的操作。';
+
+  @override
+  String get reauthWithGoogle => '使用 Google 驗證';
+
+  @override
+  String get reauthConfirm => '驗證';
+
+  @override
+  String get reauthNoMethod => '此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。';
+
+  @override
+  String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

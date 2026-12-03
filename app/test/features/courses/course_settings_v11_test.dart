@@ -99,11 +99,13 @@ void main() {
     expect(api.calls('DELETE', '/courses/c1'), isEmpty);
   });
 
-  testWidgets('delete without a recent sign-in offers to sign in again', (tester) async {
+  testWidgets('delete without a recent sign-in asks to confirm identity, then deletes', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(),
-      'DELETE /courses/c1': (o) async => FakeResponse.error(401, 'auth.errRecentSignInRequired'),
-      'POST /auth/logout': (o) async => const FakeResponse(204),
+      'DELETE /courses/c1': (o) async =>
+          o.headers['Authorization'] == 'Bearer at2' ? const FakeResponse(204) : FakeResponse.error(401, 'auth.errRecentSignInRequired'),
+      'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+      'POST /auth/reauth': (o) async => json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()}),
     });
     final c = await bootApp(tester, api, location: '/courses/c1/settings', size: tall);
     await tester.tap(find.byKey(const ValueKey('delete-course')));
@@ -113,11 +115,12 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('delete-course-confirm')));
     await tester.pumpAndSettle();
 
-    expect(find.text('為了安全，請重新登入後再操作'), findsOneWidget);
-    expect(currentPath(c), '/courses/c1/settings');
-    await tester.tap(find.byKey(const ValueKey('sign-in-again')));
+    expect(find.byKey(const ValueKey('reauth-dialog')), findsOneWidget);
+    await tester.enterText(find.byKey(const ValueKey('reauth-password')), 'pw');
+    await tester.tap(find.byKey(const ValueKey('reauth-sso')));
     await tester.pumpAndSettle();
-    expect(currentPath(c), startsWith('/login'));
+    expect(api.calls('DELETE', '/courses/c1'), hasLength(2));
+    expect(currentPath(c), '/courses');
   });
 
   testWidgets('a TA cannot delete the course', (tester) async {
