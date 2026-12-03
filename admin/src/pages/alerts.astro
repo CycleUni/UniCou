@@ -1,0 +1,156 @@
+---
+import Layout from '../layouts/Layout.astro';
+---
+
+<Layout title="學習預警">
+  <p class="muted">對應高教深耕「學習預警與輔導」：各系所、各課程在期間內觸發的預警、涉及學生，以及老師標記為已關懷 / 已處理的比例。只計入本校課程（依授課教師所屬學校）。</p>
+  <form id="filters" class="filters">
+    <label class="f">期間
+      <select name="days">
+        <option value="30">近 30 天</option>
+        <option value="90">近 90 天</option>
+        <option value="180" selected>近 180 天</option>
+        <option value="365">近一年</option>
+      </select>
+    </label>
+    <label class="f" id="school-field" hidden>學校
+      <select name="school_id" id="school">
+        <option value="">全平台</option>
+      </select>
+    </label>
+    <button class="btn" type="button" id="export-csv">匯出 CSV</button>
+    <button class="btn" type="button" id="export-xlsx">匯出 Excel</button>
+  </form>
+
+  <div class="grid" id="totals"></div>
+
+  <h2 class="section">依系所</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>系所</th><th>課程數</th><th>修課人數</th><th>預警學生</th><th>預警次數</th><th>已關懷</th><th>已處理</th><th>處理率</th></tr></thead>
+      <tbody id="departments"></tbody>
+    </table>
+    <div id="departments-empty" class="empty" hidden>期間內沒有預警</div>
+  </div>
+
+  <h2 class="section">依課程</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>課程</th><th>系所</th><th>授課教師</th><th>修課人數</th><th>預警學生</th><th>連續缺席</th><th>缺席率過高</th><th>作答率過低</th><th>平時成績偏低</th><th>作業逾期未繳</th><th>處理率</th></tr></thead>
+      <tbody id="courses"></tbody>
+    </table>
+    <div id="courses-empty" class="empty" hidden>期間內沒有預警</div>
+  </div>
+  <p class="muted">系所由授課教師在 App 的「學習預警 → 預警設定」填寫；未填寫的課程列在「未填系所」。學生端不會顯示預警。</p>
+  <p class="muted" id="stamp"></p>
+</Layout>
+
+<script>
+  import { api, apiDownload, cachedGet, qs, type AdminSchool } from '../lib/api';
+  import { numLocale, t } from '../lib/i18n';
+  import { bootstrap, isPlatform } from '../lib/shell';
+  import { $, clear, errText, fmtTime, guarded, h, toast } from '../lib/ui';
+
+  type Rule = 'consecutive_absence' | 'absence_rate' | 'answer_rate' | 'grade' | 'overdue_homework';
+  const RULES: Rule[] = ['consecutive_absence', 'absence_rate', 'answer_rate', 'grade', 'overdue_homework'];
+  interface Stat {
+    students: number;
+    alerted_students: number;
+    alerts: number;
+    by_rule: Record<Rule, number>;
+    cared: number;
+    resolved: number;
+    handled_rate: number | null;
+  }
+  interface CourseStat extends Stat {
+    course_id: string;
+    title: string;
+    semester: string | null;
+    department: string | null;
+    owner_name: string;
+  }
+  interface DeptStat extends Stat {
+    department: string | null;
+    courses: number;
+  }
+  interface AlertStats {
+    totals: { courses: number; alerted_students: number; alerts: number; cared: number; resolved: number; handled_rate: number | null };
+    departments: DeptStat[];
+    courses: CourseStat[];
+  }
+
+  const fmt = (n: number) => n.toLocaleString(numLocale);
+  const pct = (r: number | null) => (r === null ? '—' : `${(r * 100).toFixed(1)}%`);
+  const dept = (d: string | null) => d ?? t('未填系所');
+  const card = (label: string, value: string, sub = '') =>
+    h('div', { class: 'card stat' }, h('div', { class: 'n' }, value), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
+
+  const me = await bootstrap();
+  const form = $<HTMLFormElement>('#filters');
+  if (isPlatform(me)) {
+    $('#school-field').hidden = false;
+    const schools = await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []);
+    for (const s of schools) $('#school').append(h('option', { value: s.id }, s.name));
+  }
+  const params = () => {
+    const f = new FormData(form);
+    return { days: Number(f.get('days')), school_id: String(f.get('school_id') ?? '') };
+  };
+
+  async function load() {
+    const s = await api<AlertStats>('GET', `/admin/stats/alerts${qs(params())}`);
+    const totals = $('#totals');
+    clear(totals);
+    totals.append(
+      card(t('預警學生'), fmt(s.totals.alerted_students), t('{n} 門課程', { n: fmt(s.totals.courses) })),
+      card(t('預警次數'), fmt(s.totals.alerts)),
+      card(t('已關懷'), fmt(s.totals.cared)),
+      card(t('已處理'), fmt(s.totals.resolved)),
+      card(t('處理率'), pct(s.totals.handled_rate), t('已關懷或已處理 ÷ 預警次數')),
+    );
+    const depts = $('#departments');
+    clear(depts);
+    for (const d of s.departments)
+      depts.append(
+        h(
+          'tr',
+          {},
+          h('td', {}, dept(d.department)),
+          h('td', {}, fmt(d.courses)),
+          h('td', {}, fmt(d.students)),
+          h('td', {}, fmt(d.alerted_students)),
+          h('td', {}, fmt(d.alerts)),
+          h('td', {}, fmt(d.cared)),
+          h('td', {}, fmt(d.resolved)),
+          h('td', {}, pct(d.handled_rate)),
+        ),
+      );
+    $('#departments-empty').hidden = s.departments.length > 0;
+    const courses = $('#courses');
+    clear(courses);
+    for (const c of s.courses)
+      courses.append(
+        h(
+          'tr',
+          {},
+          h('td', {}, c.semester ? `${c.title}（${c.semester}）` : c.title),
+          h('td', {}, dept(c.department)),
+          h('td', {}, c.owner_name),
+          h('td', {}, fmt(c.students)),
+          h('td', {}, fmt(c.alerted_students)),
+          ...RULES.map((r) => h('td', {}, fmt(c.by_rule[r]))),
+          h('td', {}, pct(c.handled_rate)),
+        ),
+      );
+    $('#courses-empty').hidden = s.courses.length > 0;
+    $('#stamp').textContent = t('統計時間：{time}', { time: fmtTime(Date.now()) });
+  }
+
+  const exportAs = (format: 'csv' | 'xlsx') => async () => {
+    await apiDownload(`/admin/stats/alerts/export${qs({ ...params(), format })}`, `learning-alerts.${format}`);
+  };
+  $<HTMLButtonElement>('#export-csv').addEventListener('click', (e) => void guarded(e.currentTarget as HTMLButtonElement, exportAs('csv')));
+  $<HTMLButtonElement>('#export-xlsx').addEventListener('click', (e) => void guarded(e.currentTarget as HTMLButtonElement, exportAs('xlsx')));
+  form.addEventListener('change', () => void load().catch((e: unknown) => toast(errText(e), 'error')));
+  void load().catch((e: unknown) => toast(errText(e), 'error'));
+</script>

@@ -310,6 +310,33 @@ export const EN = {
   '有課程的上課時段超出新的節次表範圍。': 'Some courses meet outside the new period table.',
   '發生錯誤（{code}）': 'Something went wrong ({code})',
   '（{n} 門課程）': ' ({n} courses)',
+
+  // learning alerts
+  '學習預警': 'Learning alerts',
+  "對應高教深耕「學習預警與輔導」：各系所、各課程在期間內觸發的預警、涉及學生，以及老師標記為已關懷 / 已處理的比例。只計入本校課程（依授課教師所屬學校）。": "For the Higher Education Sprout \"learning alerts and support\" indicators: alerts raised per department and course in the period, the students involved, and how many the teachers marked as contacted or resolved. Only this school's courses count (by the teacher's school).",
+  '近 180 天': 'Last 180 days',
+  '匯出 CSV': 'Export CSV',
+  '匯出 Excel': 'Export Excel',
+  '依系所': 'By department',
+  '依課程': 'By course',
+  '系所': 'Department',
+  '課程數': 'Courses',
+  '修課人數': 'Students',
+  '預警學生': 'Students flagged',
+  '預警次數': 'Alerts',
+  '已關懷': 'Contacted',
+  '已處理': 'Resolved',
+  '處理率': 'Follow-up rate',
+  '連續缺席': 'Consecutive absences',
+  '缺席率過高': 'High absence rate',
+  '作答率過低': 'Low answer rate',
+  '平時成績偏低': 'Low course grade',
+  '作業逾期未繳': 'Overdue homework',
+  '期間內沒有預警': 'No alerts in this period',
+  '未填系所': 'No department',
+  '系所由授課教師在 App 的「學習預警 → 預警設定」填寫；未填寫的課程列在「未填系所」。學生端不會顯示預警。': 'Teachers set the department in the App under Learning alerts → Alert settings; courses without one are listed under \"No department\". Students never see alerts.',
+  '{n} 門課程': '{n} courses',
+  '已關懷或已處理 ÷ 預警次數': 'Contacted or resolved ÷ alerts',
 } as const satisfies Record<string, string>;
 
 export type Msg = keyof typeof EN;
