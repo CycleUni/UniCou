@@ -30,8 +30,10 @@ import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
+import 'qa_wall.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
+import 'word_cloud.dart';
 
 /// Staff "live" tab: the console of the activity being played ([activityId], else the first live one),
 /// or — when nothing is playing — the questions ready to play and "end class".
@@ -66,6 +68,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
       children: [
         LiveBanner(state: live),
         FeedbackStrip(courseId: courseId),
+        QaStrip(courseId: courseId),
         if (activityId == null && playing.length > 1)
           SizedBox(
             height: 56,
@@ -613,6 +616,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 _ChartPanel(
                   key: ValueKey('chart-$i'),
                   item: items[i],
+                  texts: [
+                    for (final r in _responses)
+                      if (r.itemId == items[i].id) ?r.answer.text,
+                  ],
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
                   showCorrect: true,
@@ -815,8 +822,11 @@ class _QuestionPanel extends StatelessWidget {
 }
 
 class _ChartPanel extends StatelessWidget {
-  const _ChartPanel({super.key, required this.item, required this.stats, required this.showCorrect, this.index});
+  const _ChartPanel({super.key, required this.item, required this.stats, required this.showCorrect, this.index, this.texts = const []});
   final ActivityItem? item;
+
+  /// Text answers loaded for this item (open questions: the word cloud, T-LIVE-17).
+  final List<String> texts;
   final ItemStats? stats;
   final bool showCorrect;
 
@@ -834,7 +844,16 @@ class _ChartPanel extends StatelessWidget {
         l10n.liveTextAnswers(s?.answeredCount ?? 0),
         key: ValueKey(index == null || index == 0 ? 'text-count' : 'text-count-$index'),
       );
-      return count;
+      final terms = it.isImage ? const <CloudTerm>[] : WordCloudTerms.count(texts, max: 30);
+      if (terms.isEmpty) return count;
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          count,
+          const SizedBox(height: 12),
+          WordCloud(terms: terms, maxSize: 32),
+        ],
+      );
     }
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,

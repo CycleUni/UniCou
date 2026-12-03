@@ -151,15 +151,15 @@ export const ERROR_CODES = {
   'draw.errAnonymous': 409,
   /** SDD §22.18: class feedback is switched off (a student's tap, or a reset). */
   'feedback.errClosed': 409,
-  /** SDD §22.19: the Q&A wall is switched off (a question or a vote). */
+  /** SDD §22.20: the Q&A wall is switched off (a question or a vote). */
   'qa.errClosed': 409,
-  /** SDD §22.19: the wall holds LIVE_QA_MAX_QUESTIONS, or the student has LIVE_QA_MAX_PER_USER visible questions. */
+  /** SDD §22.20: the wall holds LIVE_QA_MAX_QUESTIONS, or the student has LIVE_QA_MAX_PER_USER visible questions. */
   'qa.errFull': 409,
-  /** SDD §22.19: within LIVE_QA_ASK_COOLDOWN of the student's previous question. */
+  /** SDD §22.20: within LIVE_QA_ASK_COOLDOWN of the student's previous question. */
   'qa.errTooFast': 429,
-  /** SDD §22.19: a student upvoting their own question. */
+  /** SDD §22.20: a student upvoting their own question. */
   'qa.errOwnQuestion': 409,
-  /** SDD §22.19: no such question on the wall (deleted, hidden from students, or the wall was cleared). */
+  /** SDD §22.20: no such question on the wall (deleted, hidden from students, or the wall was cleared). */
   'qa.errNotFound': 404,
 
   'export.errNotReady': 409,

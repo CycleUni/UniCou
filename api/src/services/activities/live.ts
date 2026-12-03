@@ -335,7 +335,7 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
     .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
     .limit(1);
   if (cur === undefined) {
-    // No question played this class, but class feedback and the Q&A wall still end with it (SDD §22.18, §22.19).
+    // No question played this class, but class feedback and the Q&A wall still end with it (SDD §22.18, §22.20).
     unwrap(await liveStub(env, courseId).setFeedback({ courseId, open: false }));
     unwrap(await liveStub(env, courseId).clearQaWall({ courseId }));
     return { class_session_id: null, closed: [] }; // already ended → 200

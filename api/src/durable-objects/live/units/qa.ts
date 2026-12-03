@@ -1,5 +1,5 @@
 /**
- * Anonymous Q&A wall (T-QA-01..03, S-QA-01..02; D-05, D-19; SDD §22.19). While the teacher has the wall on,
+ * Anonymous Q&A wall (T-INT-05/06, S-INT-03/04; D-05, D-22; SDD §22.20). While the teacher has the wall on,
  * students post short questions and upvote others' (once each); everyone sees the list sorted by votes or time.
  * Staff mark questions answered, pin them, or hide abusive ones; hidden questions disappear for students.
  *
@@ -9,7 +9,7 @@
  *
  * Storage is this object only. Nothing is written to D1: the wall belongs to the class. Switching it off stops
  * new questions and votes but keeps the list on screen; clearing it, the class ending, the course closing or
- * LIVE_IDLE_CLOSE without any activity deletes everything (SDD §22.19).
+ * LIVE_IDLE_CLOSE without any activity deletes everything (SDD §22.20).
  */
 import { POLICY } from '../../../lib/policy';
 

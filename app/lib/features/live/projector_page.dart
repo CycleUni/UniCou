@@ -12,6 +12,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import 'word_cloud.dart';
 
 /// T-LIVE-09 projector: large type, high contrast, the question, countdown, answered count and either
 /// the vote chart (choice) or the answer wall (T-LIVE-10, text). Names stay hidden unless the teacher
@@ -31,6 +32,9 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   List<ResponseEntry> _wall = const [];
   bool _loadingWall = false;
   bool _wallDirty = false;
+
+  /// Open text answers as a word cloud (T-LIVE-17) instead of cards.
+  bool _cloud = false;
   LiveController? _live;
 
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
@@ -211,8 +215,40 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                     answered: itemStats?.answeredCount ?? 0,
                                     showCorrect: liveAct?.revealed ?? a!.revealed,
                                   )
-                                else
-                                  _AnswerWall(entries: _wall),
+                                else ...[
+                                  if (!item.isImage)
+                                    Padding(
+                                      padding: const EdgeInsets.only(bottom: 16),
+                                      child: Row(
+                                        children: [
+                                          UChip(
+                                            key: const ValueKey('wall-mode-cards'),
+                                            label: l10n.wordCloudCards,
+                                            selected: !_cloud,
+                                            showCheck: false,
+                                            onSelected: (_) => setState(() => _cloud = false),
+                                          ),
+                                          const SizedBox(width: 8),
+                                          UChip(
+                                            key: const ValueKey('wall-mode-cloud'),
+                                            label: l10n.wordCloud,
+                                            selected: _cloud,
+                                            showCheck: false,
+                                            onSelected: (_) => setState(() => _cloud = true),
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  if (_cloud && !item.isImage)
+                                    WordCloud(
+                                      terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
+                                      minSize: 22,
+                                      maxSize: 72,
+                                      emptyText: l10n.liveNoResponses,
+                                    )
+                                  else
+                                    _AnswerWall(entries: _wall),
+                                ],
                               ],
                             ),
                     ),

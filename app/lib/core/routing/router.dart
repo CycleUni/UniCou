@@ -35,6 +35,7 @@ import '../../features/home/home_page.dart';
 import '../../features/live/class_feedback.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
+import '../../features/live/qa_wall.dart';
 import '../../features/live/review_page.dart';
 import '../../features/peer/peer_projector_page.dart';
 import '../../features/roster/groups_page.dart';
@@ -187,6 +188,17 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         path: 'feedback',
                                         parentNavigatorKey: rootNavigatorKey,
                                         builder: (_, state) => FeedbackProjectorPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // The anonymous Q&A wall (SDD §22.20): students and staff; the projector for staff.
+                                      GoRoute(
+                                        path: 'qa',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => QaWallPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      GoRoute(
+                                        path: 'qa-projector',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => QaProjectorPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       // In the frame: the live console is the tab itself, for one activity.
                                       GoRoute(

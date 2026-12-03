@@ -359,7 +359,7 @@ export interface Snapshot {
   activities: SnapshotActivity[];
   /** Class feedback (SDD §22.18): shares and trend for staff, the own choice for students. */
   feedback: FeedbackStats | FeedbackMine;
-  /** Anonymous Q&A wall (SDD §22.19): never the authors; students get their own `mine` / `voted` flags. */
+  /** Anonymous Q&A wall (SDD §22.20): never the authors; students get their own `mine` / `voted` flags. */
   qa: QaView;
 }
 
@@ -437,7 +437,7 @@ export class CourseLive extends DurableObject<Env> {
     this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
     this.feedback = new FeedbackStore(ctx.storage.sql); // SDD §22.18
-    this.qa = new QaStore(ctx.storage.sql); // SDD §22.19
+    this.qa = new QaStore(ctx.storage.sql); // SDD §22.20
     ensureExamColumns(ctx.storage.sql); // M5-B06
     // Heartbeats never wake the object (SDD §10.8).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -1548,7 +1548,7 @@ export class CourseLive extends DurableObject<Env> {
     }
     if (closed.length > 0) this.push('session.ended', { class_session_id: input.classSessionId }, 'all');
     this.closeFeedback(); // feedback belongs to the class (SDD §22.18)
-    this.clearQa(); // so does the Q&A wall (SDD §22.19)
+    this.clearQa(); // so does the Q&A wall (SDD §22.20)
     await this.evaluate();
     return ok({ closed });
   }
@@ -2332,7 +2332,7 @@ export class CourseLive extends DurableObject<Env> {
     if (expired || (s.due_at !== null && s.due_at <= t)) this.pushFeedbackUpdate(t);
   }
 
-  // ── anonymous Q&A wall (T-QA-01..03, S-QA-01..02; D-05, D-19; SDD §22.19) ──
+  // ── anonymous Q&A wall (T-INT-05/06, S-INT-03/04; D-05, D-22; SDD §22.20) ──
   /** Teacher switch. Off stops new questions and votes but keeps the list; on carries an existing list on. */
   async setQa(input: { courseId: string; actor: Actor; open: boolean }): Promise<RpcResult<QaView>> {
     this.bindCourse(input.courseId);

@@ -1,4 +1,4 @@
-/** Anonymous Q&A wall (SDD §22.19; T-QA-01..03, S-QA-01..02). Messages are i18n keys (SDD §7 #16). */
+/** Anonymous Q&A wall (SDD §22.20; T-INT-05/06, S-INT-03/04). Messages are i18n keys (SDD §7 #16). */
 import { z } from 'zod';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';

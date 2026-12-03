@@ -4578,4 +4578,119 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errRebindTokenInvalid => 'The switch confirmation expired; sign in again';
+
+  @override
+  String get qaTitle => 'Q&A';
+
+  @override
+  String qaQuestions(int n) {
+    return '$n questions';
+  }
+
+  @override
+  String get qaView => 'View';
+
+  @override
+  String get qaTurnOff => 'Stop questions';
+
+  @override
+  String get qaClear => 'Clear the wall';
+
+  @override
+  String get qaClearConfirm => 'Every question and upvote will be deleted. This cannot be undone.';
+
+  @override
+  String get qaSortTop => 'Top';
+
+  @override
+  String get qaSortNewest => 'Newest';
+
+  @override
+  String get qaAskHint => 'What would you like to ask?';
+
+  @override
+  String get qaAnonymousNote => 'Anonymous: neither the teacher nor classmates see who asked';
+
+  @override
+  String get qaSend => 'Send';
+
+  @override
+  String get qaEmpty => 'No questions yet';
+
+  @override
+  String get qaClosedNote => 'The Q&A wall is closed: no new questions or upvotes for now';
+
+  @override
+  String get qaAnswered => 'Answered';
+
+  @override
+  String get qaPinned => 'Pinned';
+
+  @override
+  String get qaHidden => 'Hidden';
+
+  @override
+  String get qaMarkAnswered => 'Mark answered';
+
+  @override
+  String get qaUnmarkAnswered => 'Mark unanswered';
+
+  @override
+  String get qaPin => 'Pin';
+
+  @override
+  String get qaUnpin => 'Unpin';
+
+  @override
+  String get qaHide => 'Hide';
+
+  @override
+  String get qaUnhide => 'Unhide';
+
+  @override
+  String get qaWithdraw => 'Withdraw question';
+
+  @override
+  String get qaMine => 'Yours';
+
+  @override
+  String qaUpvote(int n) {
+    return 'Upvote ($n)';
+  }
+
+  @override
+  String get wordCloud => 'Word cloud';
+
+  @override
+  String get wordCloudCards => 'Answer cards';
+
+  @override
+  String get err_qa_errClosed => 'The Q&A wall is closed';
+
+  @override
+  String get err_qa_errFull => 'The question limit has been reached';
+
+  @override
+  String get err_qa_errTooFast => 'You are asking too often. Please wait a moment';
+
+  @override
+  String get err_qa_errOwnQuestion => 'You cannot upvote your own question';
+
+  @override
+  String get err_qa_errNotFound => 'This question no longer exists';
+
+  @override
+  String get v_qa_validation_open => 'Invalid switch value';
+
+  @override
+  String get v_qa_validation_text => 'Enter a question';
+
+  @override
+  String get v_qa_validation_textTooLong => 'A question is at most 200 characters';
+
+  @override
+  String get v_qa_validation_up => 'Invalid upvote value';
+
+  @override
+  String get v_qa_validation_flag => 'Choose a status to change';
 }

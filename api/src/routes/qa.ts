@@ -1,5 +1,5 @@
 /**
- * /api/v1/courses/{cid}/live-qa (SDD §22.19; T-QA-01..03, S-QA-01..02, D-05, D-19). The wall lives in the
+ * /api/v1/courses/{cid}/live-qa (SDD §22.20; T-INT-05/06, S-INT-03/04, D-05, D-22). The wall lives in the
  * course's CourseLive DO; the Worker only authenticates, checks the course role and rate-limits. Nothing touches
  * D1 beyond the membership check. The current wall comes with the live snapshot (GET /courses/{cid}/live and WS).
  * Archived courses are read-only (requireActiveCourse on every write).

@@ -186,7 +186,7 @@ export const POLICY = {
   /** 趨勢的時間粒度與保留的點數（2 小時）。 */
   LIVE_FEEDBACK_TREND_BUCKET_MS: 1 * MINUTE,
   LIVE_FEEDBACK_TREND_MAX: 120,
-  /** 匿名提問牆（T-QA-01..03、S-QA-01..02，SDD §22.19）：每題字數上限、整面牆的題數上限、每位學生的題數上限、兩題之間的冷卻。 */
+  /** 匿名提問牆（T-INT-05..03、S-INT-03..02，SDD §22.20）：每題字數上限、整面牆的題數上限、每位學生的題數上限、兩題之間的冷卻。 */
   LIVE_QA_MAX_CHARS: 200,
   LIVE_QA_MAX_QUESTIONS: 300,
   LIVE_QA_MAX_PER_USER: 10,

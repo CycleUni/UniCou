@@ -1,4 +1,4 @@
-/** Anonymous Q&A wall (SDD §22.19; T-QA-01..03, S-QA-01..02, D-05, D-19): DO-only, anonymous, limits, moderation, push. */
+/** Anonymous Q&A wall (SDD §22.20; T-INT-05/06, S-INT-03/04, D-05, D-22): DO-only, anonymous, limits, moderation, push. */
 import { env } from 'cloudflare:workers';
 import { runInDurableObject } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';

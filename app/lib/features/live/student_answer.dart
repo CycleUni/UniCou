@@ -28,6 +28,7 @@ import '../attendance/live_banner.dart';
 import '../exam/exam_answer_view.dart';
 import '../peer/student_peer_view.dart';
 import 'class_feedback.dart';
+import 'qa_wall.dart';
 import 'vote_bars.dart';
 
 /// Retry delays for network / 5xx failures, same Idempotency-Key every time (SDD §16.8).
@@ -77,6 +78,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
+        StudentQaBar(courseId: widget.courseId),
         StudentFeedbackBar(courseId: widget.courseId),
       ],
     );

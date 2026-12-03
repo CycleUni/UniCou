@@ -275,7 +275,7 @@ export const ROUTES: Row[] = [
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
   { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
-  // anonymous Q&A wall (SDD §22.19)
+  // anonymous Q&A wall (SDD §22.20)
   { method: 'PUT', path: '/api/v1/courses/:cid/live-qa', expect: staff, body: () => ({ open: true }) },
   { method: 'POST', path: '/api/v1/courses/:cid/live-qa/clear', expect: staff },
   { method: 'POST', path: '/api/v1/courses/:cid/live-qa/questions', expect: courseStudentOnly, body: () => ({ text: 'Why?' }) },
@@ -534,7 +534,7 @@ async function fixture(): Promise<Fixture> {
   await openActivity(env, live.id, {});
   // Class feedback is on, so a student's vote passes (SDD §22.18).
   await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
-  // The Q&A wall is on with another student's question (SDD §22.19): a vote on it passes.
+  // The Q&A wall is on with another student's question (SDD §22.20): a vote on it passes.
   await liveStub(env, cid).setQa({ courseId: cid, actor: { userId: users.owner.id, courseRole: 'owner', displayName: '' }, open: true });
   const fileRow = (owner: string, purpose: string) => {
     const id = uuidv7();

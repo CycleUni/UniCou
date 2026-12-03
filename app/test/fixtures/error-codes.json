@@ -466,6 +466,26 @@
       "status": 409
     },
     {
+      "code": "qa.errClosed",
+      "status": 409
+    },
+    {
+      "code": "qa.errFull",
+      "status": 409
+    },
+    {
+      "code": "qa.errNotFound",
+      "status": 404
+    },
+    {
+      "code": "qa.errOwnQuestion",
+      "status": 409
+    },
+    {
+      "code": "qa.errTooFast",
+      "status": 429
+    },
+    {
       "code": "roster.errCannotRemoveStaff",
       "status": 409
     },
