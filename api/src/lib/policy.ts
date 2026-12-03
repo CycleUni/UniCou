@@ -42,6 +42,11 @@ export const POLICY = {
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
   TURNSTILE_TIMEOUT: 5 * SECOND,
+  /**
+   * Version of the Terms of Service and Privacy Policy (published separately; both carry this string). Bump
+   * it when either changes materially: every user is asked to accept again (403 auth.errTermsRequired until then).
+   */
+  TERMS_VERSION: '2026-12-03',
 
   // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
   APP_BASE_PATH: '/',

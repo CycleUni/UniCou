@@ -26,6 +26,10 @@ export const ERROR_CODES = {
   'auth.errSessionExpired': 401,
   'auth.errRecentSignInRequired': 401,
   'auth.errAccountDisabled': 403,
+  /** The current POLICY.TERMS_VERSION has not been accepted: only GET /me, POST /me/terms, DELETE /me and sign-out work. */
+  'auth.errTermsRequired': 403,
+  /** POST /me/terms named a version that is not the current one (the documents changed while they were open). */
+  'auth.errTermsOutdated': 409,
   'auth.errClientMismatch': 400,
   'auth.errTurnstileFailed': 400,
   'auth.errDuplicateRefreshCookie': 400,

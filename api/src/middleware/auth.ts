@@ -47,7 +47,15 @@ function extractToken(c: Context<AppEnv>): { token: string; via: AuthContext['vi
   return { token: values[0], via: 'cookie' };
 }
 
-async function authenticate(c: Context<AppEnv>): Promise<AuthContext | null> {
+export interface AuthOptions {
+  /**
+   * Let a user who has not accepted the current terms through (GET /me, POST /me/terms, DELETE /me, sign-out,
+   * re-auth): everything else answers 403 auth.errTermsRequired until they do.
+   */
+  pendingTerms?: boolean;
+}
+
+async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise<AuthContext | null> {
   const found = extractToken(c);
   if (found === null) return null;
   let claims;
@@ -62,6 +70,7 @@ async function authenticate(c: Context<AppEnv>): Promise<AuthContext | null> {
   if (user === null) throw new AppError('common.errUnauthorized');
   if (user.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
+  if (!user.termsAccepted && opts.pendingTerms !== true) throw new AppError('auth.errTermsRequired');
   const ctx: AuthContext = {
     userId: user.id,
     role: user.role,
@@ -84,8 +93,10 @@ export const optionalAuth = (): MiddlewareHandler<AppEnv> => async (c, next) => 
   await next();
 };
 
-export const requireAuth = (): MiddlewareHandler<AppEnv> => async (c, next) => {
-  if ((await authenticate(c)) === null) throw new AppError('common.errUnauthorized');
+export const requireAuth =
+  (opts: AuthOptions = {}): MiddlewareHandler<AppEnv> =>
+  async (c, next) => {
+    if ((await authenticate(c, opts)) === null) throw new AppError('common.errUnauthorized');
   await next();
 };
 
