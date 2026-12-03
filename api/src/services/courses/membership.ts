@@ -66,6 +66,17 @@ export async function loadCourseAccess(env: Env, courseId: string, userId: strin
   };
 }
 
+/**
+ * loadCourseAccess, except a student of a course hidden from students (T-CRS-06) gets null, as if not a member.
+ * Use this wherever a course is reached without requireCourseRole (file URLs, live tickets), so hiding a course
+ * also hides its files and questions.
+ */
+export async function loadVisibleCourseAccess(env: Env, courseId: string, userId: string): Promise<CourseAccess | null> {
+  const access = await loadCourseAccess(env, courseId, userId);
+  if (access?.role === 'student' && !access.visibleToStudents) return null;
+  return access;
+}
+
 export async function folderCourseId(env: Env, folderId: string): Promise<string | null> {
   const [row] = await createDb(env.UNICOU_DB)
     .select({ course_id: folders.courseId })

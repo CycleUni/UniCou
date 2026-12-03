@@ -8,7 +8,7 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { isUuid } from '../lib/ids';
-import { loadCourseAccess, type CourseAccess, type CourseRole } from '../services/courses/membership';
+import { loadVisibleCourseAccess, type CourseAccess, type CourseRole } from '../services/courses/membership';
 import { getAuth } from './auth';
 
 export const STAFF: CourseRole[] = ['owner', 'ta'];
@@ -24,9 +24,8 @@ export const requireCourseRole =
     const auth = getAuth(c);
     const courseId = await resolve(c);
     if (courseId === null || !isUuid(courseId)) throw new AppError('common.errNotFound');
-    const access = await loadCourseAccess(c.env, courseId, auth.userId);
+    const access = await loadVisibleCourseAccess(c.env, courseId, auth.userId);
     if (access === null) throw new AppError('common.errNotFound');
-    if (access.role === 'student' && !access.visibleToStudents) throw new AppError('common.errNotFound');
     if (!roles.includes(access.role)) throw new AppError('common.errForbidden');
     c.set('course', access);
     await next();

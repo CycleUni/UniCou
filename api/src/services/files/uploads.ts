@@ -16,7 +16,7 @@ import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
-import { loadCourseAccess, type CourseRole } from '../courses/membership';
+import { loadVisibleCourseAccess, type CourseRole } from '../courses/membership';
 
 export type Purpose =
   'item_media' | 'option_media' | 'answer_image' | 'announcement' | 'assignment_submission' | 'assignment_brief' | 'explanation';
@@ -93,7 +93,7 @@ export async function createUpload(
   input: { purpose: Purpose; course_id: string; content_type: string; size: number; name?: string | undefined },
 ) {
   const rule = PURPOSES[input.purpose];
-  const access = await loadCourseAccess(env, input.course_id, userId);
+  const access = await loadVisibleCourseAccess(env, input.course_id, userId);
   if (access === null) throw new AppError('common.errNotFound');
   if (!rule.roles.includes(access.role)) throw new AppError('common.errForbidden');
   const ct = input.content_type.toLowerCase();
@@ -235,7 +235,7 @@ interface DownloadExtra {
 export async function createDownloadUrl(env: Env, userId: string, fid: string) {
   const file = await getFile(env, fid);
   if (file === null || file.status !== 'committed' || file.course_id === null) throw new AppError('upload.errNotAvailable');
-  const access = await loadCourseAccess(env, file.course_id, userId);
+  const access = await loadVisibleCourseAccess(env, file.course_id, userId);
   if (access === null) throw new AppError('upload.errNotAvailable');
   const staff = access.role !== 'student';
   // Personal uploads (answers, homework) are visible to their owner and staff only.

@@ -17,7 +17,7 @@ import { platformRateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { params } from '../schemas/common';
 import { loadAuthUser } from '../services/accounts/users';
-import { loadCourseAccess } from '../services/courses/membership';
+import { loadVisibleCourseAccess } from '../services/courses/membership';
 import { liveStub, unwrap } from '../services/live/liveClient';
 import { findUserById } from '../services/accounts/users';
 import { userLiveName } from '../durable-objects/live/UserLive';
@@ -77,8 +77,8 @@ export const liveRoutes = new Hono<AppEnv>()
     if (claims.cid !== cid) throw new AppError('live.errTicketInvalid');
     const user = await loadAuthUser(c.env, claims.sub);
     if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
-    const access = await loadCourseAccess(c.env, cid, user.id);
-    if (access === null || (access.role === 'student' && !access.visibleToStudents)) throw new AppError('common.errForbidden');
+    const access = await loadVisibleCourseAccess(c.env, cid, user.id);
+    if (access === null) throw new AppError('common.errForbidden');
     const profile = await findUserById(c.env, user.id);
     const actor: Actor = { userId: user.id, courseRole: access.role, displayName: profile?.display_name ?? '' };
     const internal = new Request('https://course-live.internal/ws', {

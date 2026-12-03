@@ -159,4 +159,24 @@ describe('uploads', () => {
     expect(res.status).toBe(404);
     expect((await app.request(`${API}/api/v1/files/${t.file_id}?t=garbage`, {}, testEnv())).status).toBe(404);
   });
+
+  it('a course hidden from students hides its files from them too (T-CRS-06)', async () => {
+    const lc = await liveCourse(1);
+    const st = lc.students[0] ?? lc.teacher;
+    const t = await (
+      await ticket(await bearer(st), { purpose: 'answer_image', course_id: lc.cid, content_type: 'image/png', size: PNG.byteLength })
+    ).json<{ file_id: string; upload_token: string }>();
+    await put(t.file_id, t.upload_token, PNG, 'image/png');
+    await env.UNICOU_DB.prepare(`UPDATE courses SET visible_to_students = 0 WHERE id = ?`).bind(lc.cid).run();
+
+    expect((await call('POST', `/uploads/${t.file_id}/download-url`, { headers: await bearer(st) })).status).toBe(404);
+    const again = await ticket(await bearer(st), {
+      purpose: 'answer_image',
+      course_id: lc.cid,
+      content_type: 'image/png',
+      size: PNG.byteLength,
+    });
+    expect(again.status).toBe(404);
+    expect((await call('POST', `/uploads/${t.file_id}/download-url`, { headers: lc.staffHeaders })).status).toBe(200);
+  });
 });
