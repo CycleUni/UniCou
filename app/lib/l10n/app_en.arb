@@ -1356,6 +1356,8 @@
   "schoolsEmpty": "No schools available yet",
   "orDivider": "or",
   "appleSignIn": "Sign in with Apple",
+  "schoolAccountSignIn": "Sign in with {school}",
+  "@schoolAccountSignIn": {"placeholders": {"school": {"type": "String"}}},
   "appleContinue": "Continue with Apple",
   "googleSignIn": "Sign in with Google",
   "googleUnavailable": "Google sign-in could not load. Use your email and password instead.",

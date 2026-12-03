@@ -88,6 +88,11 @@ class SessionService {
   /// Like Google: creates the account on first use or signs into / links the one with that address.
   Future<void> appleSignIn({required IdCredential credential}) => _startSession('/auth/apple', credential.toBody());
 
+  /// `POST /auth/sso/exchange` (SDD §22.20): the one-time code the school sign-in handed back to the app, with this
+  /// run's PKCE verifier. Native only; on the web the callback itself sets the session cookies.
+  Future<void> schoolSignIn({required String code, required String verifier}) =>
+      _startSession('/auth/sso/exchange', {'code': code, 'code_verifier': verifier}, withClient: false);
+
   /// `POST /auth/reauth`: prove this account again (`google` / `apple` + [credential], or `sso` + [password]); the
   /// answer is a new session with a fresh sign-in time that replaces this one. Errors are AppErrors for the dialog.
   Future<void> reauthenticate({required String provider, IdCredential? credential, String? password}) => _startSession('/auth/reauth', {

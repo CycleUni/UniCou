@@ -8120,6 +8120,12 @@ abstract class AppLocalizations {
   /// **'透過 Apple 登入'**
   String get appleSignIn;
 
+  /// No description provided for @schoolAccountSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用{school}帳號登入'**
+  String schoolAccountSignIn(String school);
+
   /// No description provided for @appleContinue.
   ///
   /// In zh, this message translates to:

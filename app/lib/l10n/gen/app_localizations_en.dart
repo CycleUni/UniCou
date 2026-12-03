@@ -4396,6 +4396,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get appleSignIn => 'Sign in with Apple';
 
   @override
+  String schoolAccountSignIn(String school) {
+    return 'Sign in with $school';
+  }
+
+  @override
   String get appleContinue => 'Continue with Apple';
 
   @override

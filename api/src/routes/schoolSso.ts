@@ -5,7 +5,7 @@
  *   GET  /callback           ← the provider's redirect; web: session cookies + 302 into the App; native: 302 to the app
  *   POST /exchange           native: one-time hand-off code + the app's PKCE verifier → tokens
  * The callback is a navigation, so failures are redirects too: /login?sso_error=<code> (web) or the app's URI with
- * `error=<code>` (native, when the flow is known to be native).
+ * `sso_error=<code>` (native, when the flow is known to be native).
  */
 import { Hono, type Context } from 'hono';
 import { deleteCookie, getCookie, setCookie } from 'hono/cookie';

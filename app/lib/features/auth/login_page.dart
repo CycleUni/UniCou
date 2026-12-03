@@ -1,8 +1,11 @@
+import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/session.dart';
 import '../../core/config/app_config.dart';
+import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -13,12 +16,14 @@ import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
+import '../../shared/school_sso/school_sso.dart';
 import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
 import 'rebind_dialog.dart';
 
 /// C-AUTH-01: every sign-in is third-party — Apple, Google and school SSO (SDD §22.15). Apple sits above Google
-/// at the same size (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). School SSO is the e-mail /
+/// at the same size (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). Schools with their own
+/// sign-in (OAuth 2.0 / OpenID Connect, SDD §22.20) get a button each below them. School SSO is the e-mail /
 /// password form, signed in inline on this page (no redirect). Success needs no navigation: the router redirects on the new auth state (to `from`).
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -34,10 +39,21 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
 
   /// Sign in with Apple is the one running (its button shows the spinner).
   bool _appleBusy = false;
+
+  /// The school whose sign-in is running (its button shows the spinner).
+  String? _schoolBusy;
   Object? _error;
 
   /// The school SSO form, one tap away below Apple / Google; open from the start when neither is offered.
   bool _ssoOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    // Web: a school sign-in that failed comes back as /login?sso_error=<code> (a full page load).
+    final ssoError = kIsWeb ? Uri.base.queryParameters['sso_error'] : null;
+    if (ssoError != null) _error = AppError(code: ssoError);
+  }
 
   @override
   void dispose() {
@@ -102,6 +118,29 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     }
   }
 
+  /// The school's own sign-in (SDD §22.20): the web leaves for the school's page and comes back signed in; the
+  /// app runs it in the system's auth browser and exchanges the code it gets back.
+  Future<void> _school(SsoSchool school) async {
+    final from = GoRouterState.of(context).uri.queryParameters['from'];
+    setState(() {
+      _busy = true;
+      _schoolBusy = school.id;
+      _error = null;
+    });
+    try {
+      await signInWithSchool(ref, school.id, returnTo: from);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _schoolBusy = null;
+        });
+      }
+    }
+  }
+
   /// A failed Apple / Google sign-in. When the address's account is linked to another identity of that provider, the
   /// API offers to switch it: ask, and have the user prove the account (RebindDialog). Declining shows nothing.
   Future<void> _failed(Object e) async {
@@ -121,7 +160,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     final config = ref.watch(appConfigProvider);
     final google = googleSignInAvailable(config.googleClientId);
     final apple = appleSignInAvailable(config);
-    final thirdParty = google || apple;
+    final schools = ref.watch(ssoSchoolsProvider).value ?? const <SsoSchool>[];
+    final thirdParty = google || apple || schools.isNotEmpty;
     final ssoOpen = _ssoOpen || !thirdParty;
     return FormCard(
       title: l10n.loginTitle,
@@ -150,6 +190,17 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ),
         if (apple && google) const SizedBox(height: 12),
         if (google) GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e), divider: false),
+        for (final school in schools) ...[
+          if (apple || google || school != schools.first) const SizedBox(height: 12),
+          UButton.secondary(
+            key: ValueKey('school-sso-${school.id}'),
+            onPressed: _busy ? null : () => _school(school),
+            icon: AppIcons.graduationCap,
+            label: Text(school.buttonLabel ?? l10n.schoolAccountSignIn(school.name)),
+            busy: _schoolBusy == school.id,
+            expand: true,
+          ),
+        ],
         if (thirdParty && !ssoOpen) ...[
           ErrorBanner(error: _error),
           const SizedBox(height: 16),

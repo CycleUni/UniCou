@@ -4366,6 +4366,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get appleSignIn => '透過 Apple 登入';
 
   @override
+  String schoolAccountSignIn(String school) {
+    return '使用$school帳號登入';
+  }
+
+  @override
   String get appleContinue => '透過 Apple 繼續';
 
   @override

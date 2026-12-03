@@ -1,0 +1,38 @@
+import 'package:flutter/foundation.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/config/env.dart';
+import '../../core/network/api_base.dart';
+import '../../core/network/providers.dart';
+import '../../core/network/token_store.dart';
+
+export 'school_sso_native.dart' if (dart.library.js_interop) 'school_sso_web.dart' show signInWithSchool;
+
+/// A school whose own sign-in (OAuth 2.0 / OpenID Connect) is on: one button on the login page (SDD §22.20).
+class SsoSchool {
+  const SsoSchool({required this.id, required this.name, this.buttonLabel});
+
+  factory SsoSchool.fromJson(Map<String, dynamic> j) =>
+      SsoSchool(id: j['id'] as String, name: j['name'] as String, buttonLabel: j['button_label'] as String?);
+
+  final String id;
+  final String name;
+
+  /// The school's own wording for the button (e.g. 「校務系統帳號」); null = "Sign in with `name`".
+  final String? buttonLabel;
+}
+
+/// Whether this client can finish a school sign-in. The web flow ends in the API's cookies and a redirect to an
+/// App path on the same origin, so it needs the cookie mode and the App and API on one origin.
+bool schoolSsoSupported(ClientKind kind) => !kIsWeb || (kind == ClientKind.web && !isCrossOrigin(Env.apiBase, Uri.base));
+
+/// `GET /auth/sso/schools`. A failure just means no school buttons: the other ways to sign in still work.
+final ssoSchoolsProvider = FutureProvider<List<SsoSchool>>((ref) async {
+  if (!schoolSsoSupported(ref.watch(tokenStoreProvider).clientKind)) return const [];
+  try {
+    final res = await ref.watch(apiClientProvider).dio.get<Map<String, dynamic>>('/auth/sso/schools');
+    return [for (final s in (res.data?['results'] as List? ?? const [])) SsoSchool.fromJson(Map<String, dynamic>.from(s as Map))];
+  } on Object {
+    return const [];
+  }
+});

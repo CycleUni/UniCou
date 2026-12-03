@@ -2577,6 +2577,8 @@
   "schoolsEmpty": "目前沒有可選的學校",
   "orDivider": "或",
   "appleSignIn": "透過 Apple 登入",
+  "schoolAccountSignIn": "使用{school}帳號登入",
+  "@schoolAccountSignIn": {"placeholders": {"school": {"type": "String"}}},
   "appleContinue": "透過 Apple 繼續",
   "googleSignIn": "使用 Google 帳號登入",
   "googleUnavailable": "無法載入 Google 登入，請改用 Email 與密碼。",

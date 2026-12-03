@@ -92,6 +92,22 @@ void main() {
     expect(find.byKey(const ValueKey('go-forgot-password')), findsNothing);
   });
 
+  testWidgets('schools with their own sign-in get a button each; the e-mail form folds behind "or"', (tester) async {
+    final api = FakeApi({
+      'GET /auth/sso/schools': (o) async => json({
+        'results': [
+          {'id': 's1', 'name': '甲大學', 'button_label': '校務系統帳號'},
+          {'id': 's2', 'name': '乙大學', 'button_label': null},
+        ],
+      }),
+    });
+    await bootApp(tester, api, location: '/login');
+    expect(find.widgetWithText(UButton, '校務系統帳號'), findsOneWidget);
+    expect(find.widgetWithText(UButton, '使用乙大學帳號登入'), findsOneWidget);
+    expect(find.byKey(const ValueKey('sso-open')), findsOneWidget);
+    expect(find.byKey(const ValueKey('login-email')), findsNothing);
+  });
+
   testWidgets('session-ended notice is shown on the login page', (tester) async {
     final api = FakeApi({});
     final c = await bootApp(tester, api, location: '/login');
