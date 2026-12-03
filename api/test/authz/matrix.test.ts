@@ -16,6 +16,7 @@ import { createActivity } from '../../src/services/activities/activities';
 import { openActivity } from '../../src/services/activities/live';
 import { setPeerTargets } from '../../src/services/peer/peer';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
+import { liveStub } from '../../src/services/live/liveClient';
 import { call, testEnv } from '../helpers/app';
 import { accessToken } from '../helpers/fixtures';
 
@@ -264,6 +265,10 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
   // random draws (M5-B08)
   { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },
+  // class feedback (SDD §22.17)
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
   { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
   { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
@@ -491,6 +496,8 @@ async function fixture(): Promise<Fixture> {
   const ready = await createActivity(env, cid, users.owner.id, question, {});
   const live = await createActivity(env, cid, users.owner.id, question, {});
   await openActivity(env, live.id, {});
+  // Class feedback is on, so a student's vote passes (SDD §22.17).
+  await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
   const fileRow = (owner: string, purpose: string) => {
     const id = uuidv7();
     return [

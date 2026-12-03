@@ -41,6 +41,7 @@ import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } f
 import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
+import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
 import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
   acceptPeerReview,
@@ -350,6 +351,8 @@ export interface Snapshot {
   server_now: number;
   attendance: SnapshotAttendance[];
   activities: SnapshotActivity[];
+  /** Class feedback (SDD §22.17): shares and trend for staff, the own choice for students. */
+  feedback: FeedbackStats | FeedbackMine;
 }
 
 interface PublicItem {
@@ -413,6 +416,7 @@ function groupOf(c: ActivityConfig, userId: string): LiveGroup | null {
 export class CourseLive extends DurableObject<Env> {
   private readonly store: Store;
   private readonly peer: PeerStore;
+  private readonly feedback: FeedbackStore;
   private chain: Promise<unknown> = Promise.resolve();
 
   /** Home nudge kinds waiting to be sent (see nudgeHome). */
@@ -423,6 +427,7 @@ export class CourseLive extends DurableObject<Env> {
     this.store = new Store(ctx.storage.sql);
     this.store.init();
     this.peer = new PeerStore(ctx.storage.sql);
+    this.feedback = new FeedbackStore(ctx.storage.sql); // SDD §22.17
     ensureExamColumns(ctx.storage.sql); // M5-B06
     // Heartbeats never wake the object (SDD §10.8).
     ctx.setWebSocketAutoResponse(new WebSocketRequestResponsePair('ping', 'pong'));
@@ -1529,6 +1534,7 @@ export class CourseLive extends DurableObject<Env> {
       }
     }
     if (closed.length > 0) this.push('session.ended', { class_session_id: input.classSessionId }, 'all');
+    this.closeFeedback(); // feedback belongs to the class (SDD §22.17)
     await this.evaluate();
     return ok({ closed });
   }
@@ -1584,7 +1590,8 @@ export class CourseLive extends DurableObject<Env> {
           ...(isPeerConfig(c) ? { peer: this.peerSnapshot(u, c, actor.userId, staff) } : {}),
         };
       });
-    return ok({ server_now: clockNow(), attendance, activities });
+    const feedback = staff ? this.feedback.stats() : this.feedback.view(actor.userId, clockNow());
+    return ok({ server_now: clockNow(), attendance, activities, feedback });
   }
 
   // ── state machine ────────────────────────────────────
@@ -1653,6 +1660,7 @@ export class CourseLive extends DurableObject<Env> {
         if (u?.phase === 'closed' && u.purge_after !== null && t >= u.purge_after) this.store.deleteUnit(u.unit_id);
       }
       this.pushDueStats(t);
+      this.evaluateFeedback(t);
       await this.pushCodes(t);
       await this.processOutbox(t);
       this.expireSockets(t);
@@ -2018,6 +2026,13 @@ export class CourseLive extends DurableObject<Env> {
       if (due !== null && due !== '') candidates.push(Number(due));
     }
     for (const o of this.store.outbox()) candidates.push(o.next_at);
+    const fb = this.feedback.state();
+    if (fb !== null) {
+      candidates.push(fb.touched_at + POLICY.LIVE_IDLE_CLOSE);
+      if (fb.due_at !== null) candidates.push(fb.due_at);
+      const expiry = this.feedback.nextExpiry();
+      if (expiry !== null) candidates.push(expiry);
+    }
     const socks = this.sockets();
     for (const { att } of socks) candidates.push(att.expiresAt);
     if (codeUnits && socks.some(({ att }) => att.view === 'projector')) candidates.push((codeStep(t) + 1) * POLICY.ATT_CODE_STEP);
@@ -2213,6 +2228,89 @@ export class CourseLive extends DurableObject<Env> {
     return ok({ gone: false, result });
   }
 
+  // ── class feedback (T-FBK-03, S-FBK-02; SDD §22.17) ──
+  /**
+   * Teacher switch. Opening starts a new round with no votes and an empty trend; closing deletes the
+   * votes and trend (they are never flushed to D1). Idempotent: opening an open one keeps its votes.
+   */
+  async setFeedback(input: { courseId: string; open: boolean }): Promise<RpcResult<FeedbackStats>> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    const cur = this.feedback.state();
+    if (input.open && cur === null) {
+      this.feedback.open(clockNow());
+      this.pushFeedbackState();
+      await this.scheduleAlarm();
+    } else if (input.open && cur !== null) this.feedback.touch(clockNow());
+    else if (!input.open) this.closeFeedback();
+    return ok(this.feedback.stats());
+  }
+
+  /** New round: every student's choice is cleared; the trend keeps running. */
+  async resetFeedback(input: { courseId: string }): Promise<RpcResult<FeedbackStats>> {
+    this.bindCourse(input.courseId);
+    const t = clockNow();
+    if (this.feedback.reset(t) === null) return fail('feedback.errClosed');
+    this.pushFeedbackState();
+    this.pushFeedbackUpdate(t);
+    await this.scheduleAlarm();
+    return ok(this.feedback.stats());
+  }
+
+  /**
+   * A student's choice (`null` withdraws it). The latest one wins, so a burst of taps leaves only the last;
+   * the staff push is throttled to one per LIVE_STATS_THROTTLE_MS. Staff never learn who chose what.
+   */
+  async sendFeedback(input: { courseId: string; actor: Actor; choice: FeedbackChoice | null }): Promise<RpcResult<FeedbackMine>> {
+    this.bindCourse(input.courseId);
+    if (isStaffRole(input.actor.courseRole)) return fail('common.errForbidden');
+    if (this.feedback.state() === null) return fail('feedback.errClosed');
+    const t = clockNow();
+    this.ctx.storage.transactionSync(() => {
+      this.feedback.vote(input.actor.userId, input.choice, t);
+      this.feedback.touch(t);
+      this.feedback.markDue(t + POLICY.LIVE_STATS_THROTTLE_MS);
+    });
+    const view = this.feedback.view(input.actor.userId, t);
+    // The student's other devices.
+    this.push('feedback.mine', { round: view.round, mine: view.mine }, `user:${input.actor.userId}`);
+    await this.scheduleAlarm();
+    return ok(view);
+  }
+
+  private closeFeedback(): void {
+    if (this.feedback.state() === null) return;
+    this.feedback.close();
+    this.pushFeedbackState();
+  }
+
+  /** Open / closed / new round, to everyone (students clear their choice when the round changes). */
+  private pushFeedbackState(): void {
+    const s = this.feedback.stats();
+    this.push('feedback.state', { open: s.open, opened_at: s.opened_at, round: s.round }, 'all');
+  }
+
+  /** Current shares plus this minute's trend point (the full trend comes with the snapshot). */
+  private pushFeedbackUpdate(t: number): void {
+    this.feedback.clearDue();
+    const s = this.feedback.stats();
+    const minute = trendMinute(t);
+    const point = s.trend.find((p) => p.at === minute) ?? { at: minute, counts: s.counts };
+    this.push('feedback.update', { round: s.round, counts: s.counts, responders: s.responders, point }, 'staff');
+  }
+
+  /** Alarm work: expire old votes, idle close, and the throttled staff push. */
+  private evaluateFeedback(t: number): void {
+    const s = this.feedback.state();
+    if (s === null) return;
+    if (t >= s.touched_at + POLICY.LIVE_IDLE_CLOSE) {
+      this.closeFeedback();
+      return;
+    }
+    const expired = this.feedback.expire(t);
+    if (expired || (s.due_at !== null && s.due_at <= t)) this.pushFeedbackUpdate(t);
+  }
+
   // ── roster / admin ───────────────────────────────────
   rosterChanged(input: { courseId: string }): RpcResult<null> {
     this.bindCourse(input.courseId);
@@ -2310,6 +2408,7 @@ export class CourseLive extends DurableObject<Env> {
       this.beginClose(u, deleted ? 'course_deleted' : 'manual', t);
       closed.push(u.unit_id);
     }
+    this.closeFeedback();
     this.push(deleted ? 'course.deleted' : 'course.archived', { course_id: input.courseId }, 'all');
     await this.evaluate();
     let kicked = 0;

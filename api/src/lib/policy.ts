@@ -144,6 +144,11 @@ export const POLICY = {
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
   LIVE_PURGE_AFTER: 24 * HOUR,
   LIVE_STATS_THROTTLE_MS: 500,
+  /** 課堂回饋（T-FBK-03、S-FBK-02，SDD §22.17）：一票的有效時間，過了就不算進比例。 */
+  LIVE_FEEDBACK_TTL: 10 * MINUTE,
+  /** 趨勢的時間粒度與保留的點數（2 小時）。 */
+  LIVE_FEEDBACK_TREND_BUCKET_MS: 1 * MINUTE,
+  LIVE_FEEDBACK_TREND_MAX: 120,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */

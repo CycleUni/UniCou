@@ -298,6 +298,10 @@
       "status": 409
     },
     {
+      "code": "feedback.errClosed",
+      "status": 409
+    },
+    {
       "code": "friends.errAlreadyFriends",
       "status": 409
     },

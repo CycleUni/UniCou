@@ -334,7 +334,11 @@ export async function endCurrentClassSession(env: Env, courseId: string): Promis
     .from(classSessions)
     .where(and(eq(classSessions.courseId, courseId), isNull(classSessions.endedAt)))
     .limit(1);
-  if (cur === undefined) return { class_session_id: null, closed: [] }; // already ended → 200
+  if (cur === undefined) {
+    // No question played this class, but class feedback still ends with it (SDD §22.17).
+    unwrap(await liveStub(env, courseId).setFeedback({ courseId, open: false }));
+    return { class_session_id: null, closed: [] }; // already ended → 200
+  }
   await db
     .update(classSessions)
     .set({ endedAt: now() })

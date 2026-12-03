@@ -143,6 +143,8 @@ export const ERROR_CODES = {
   'draw.errEmptyPool': 409,
   /** scope=answered on an anonymous activity would reveal who answered (D-05). */
   'draw.errAnonymous': 409,
+  /** SDD §22.17: class feedback is switched off (a student's tap, or a reset). */
+  'feedback.errClosed': 409,
 
   'export.errNotReady': 409,
   'export.errExpired': 410,
