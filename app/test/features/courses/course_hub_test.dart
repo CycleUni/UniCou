@@ -38,12 +38,13 @@ void main() {
       expect(find.byKey(ValueKey(k)), findsOneWidget);
     }
     expect(find.byKey(const ValueKey('hub-roster')), findsNothing);
+    expect(find.byKey(const ValueKey('hub-alerts')), findsNothing); // students never see alerts
   });
 
-  testWidgets('staff phone: five slots ending in 管理, hub lists the four entries', (tester) async {
+  testWidgets('staff phone: five slots ending in 管理, hub lists the five entries', (tester) async {
     await boot(tester, 'owner', '/courses/c1/hub');
     expect(barLabels(tester), ['即時', '點名', '作業', '公告', '管理']);
-    for (final k in ['hub-activities', 'hub-roster', 'hub-stats', 'hub-settings']) {
+    for (final k in ['hub-activities', 'hub-roster', 'hub-stats', 'hub-alerts', 'hub-settings']) {
       expect(find.byKey(ValueKey(k)), findsOneWidget);
     }
   });
@@ -71,6 +72,7 @@ void main() {
         'hub-activities': '/courses/c1/activities',
         'hub-roster': '/courses/c1/roster',
         'hub-stats': '/courses/c1/stats',
+        'hub-alerts': '/courses/c1/stats/alerts',
         'hub-settings': '/courses/c1/settings',
       },
       'student': {

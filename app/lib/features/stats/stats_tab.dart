@@ -76,6 +76,12 @@ class _StatsTabState extends ConsumerState<StatsTab> {
                     icon: AppIcons.download,
                     label: Text(l10n.exportTitle),
                   ),
+                  UButton.secondary(
+                    key: const ValueKey('stats-alerts'),
+                    onPressed: () => context.push('/courses/$courseId/stats/alerts'),
+                    icon: AppIcons.bell,
+                    label: Text(l10n.alertsTitle),
+                  ),
                 ],
               ),
             ),

@@ -34,6 +34,14 @@
       "status": 422
     },
     {
+      "code": "alerts.errCareAlreadySent",
+      "status": 409
+    },
+    {
+      "code": "alerts.errNoDevice",
+      "status": 409
+    },
+    {
       "code": "announce.errFileInvalid",
       "status": 400
     },

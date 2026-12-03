@@ -67,7 +67,7 @@ describe('runAlone', () => {
 
 describe('cron dispatch', () => {
   it('declares a job list for every cron trigger in wrangler.jsonc', () => {
-    expect(Object.keys(CRON_JOBS).sort()).toEqual(['* * * * *', '0 19 * * *', '17 * * * *'].sort());
+    expect(Object.keys(CRON_JOBS).sort()).toEqual(['* * * * *', '0 19 * * *', '0 23 * * *', '17 * * * *'].sort());
     expect(CRON_JOBS['* * * * *']?.map((j) => j.name)).toEqual(['live-sweeper', 'scheduled-attendance', 'scheduled-activities']);
   });
 

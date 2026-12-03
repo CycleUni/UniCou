@@ -4691,6 +4691,178 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qa_validation_flag => '請選擇要變更的狀態';
+
+  @override
+  String get hubAlerts => '學習預警';
+
+  @override
+  String get alertsTitle => '學習預警';
+
+  @override
+  String get alertsSettings => '預警設定';
+
+  @override
+  String get alertStatusOpen => '待關懷';
+
+  @override
+  String get alertStatusCared => '已關懷';
+
+  @override
+  String get alertStatusResolved => '已處理';
+
+  @override
+  String get alertsFilterAll => '全部';
+
+  @override
+  String get alertsShowCleared => '顯示已改善';
+
+  @override
+  String get alertsCleared => '已改善';
+
+  @override
+  String get alertsEmpty => '目前沒有需要關懷的學生';
+
+  @override
+  String get alertsPrivacyNote => '預警只有老師與助教看得到，學生不會知道自己被預警。';
+
+  @override
+  String get alertsDisabled => '這門課已關閉學習預警。';
+
+  @override
+  String get alertRuleConsecutiveAbsence => '連續缺席';
+
+  @override
+  String get alertRuleAbsenceRate => '缺席率過高';
+
+  @override
+  String get alertRuleAnswerRate => '作答率過低';
+
+  @override
+  String get alertRuleGrade => '平時成績偏低';
+
+  @override
+  String get alertRuleOverdueHomework => '作業逾期未繳';
+
+  @override
+  String alertValueConsecutive(int n) {
+    return '連續缺席 $n 次';
+  }
+
+  @override
+  String alertValueAbsenceRate(String value, String threshold) {
+    return '缺席率 $value%（門檻 $threshold%）';
+  }
+
+  @override
+  String alertValueAnswerRate(String value, String threshold) {
+    return '最近作答率 $value%（門檻 $threshold%）';
+  }
+
+  @override
+  String alertValueGrade(String value, String threshold) {
+    return '平時成績 $value（門檻 $threshold）';
+  }
+
+  @override
+  String alertValueOverdue(int n) {
+    return '$n 份作業逾期未繳';
+  }
+
+  @override
+  String alertTriggeredOn(String date) {
+    return '$date 預警';
+  }
+
+  @override
+  String alertHandledBy(String name, String date) {
+    return '$name 於 $date 標記';
+  }
+
+  @override
+  String get alertHandle => '處理預警';
+
+  @override
+  String get alertNote => '備註';
+
+  @override
+  String get alertNoteHint => '例如：已於課後面談';
+
+  @override
+  String get alertSaved => '已更新預警';
+
+  @override
+  String get alertCareSend => '傳送關懷訊息';
+
+  @override
+  String get alertCareSent => '已傳送關懷訊息';
+
+  @override
+  String alertCareSentOn(String date) {
+    return '$date 已傳送關懷訊息';
+  }
+
+  @override
+  String get alertCareHint => '學生會收到一則推播，內容只有你寫的訊息，不會提到預警。';
+
+  @override
+  String get alertCareMessage => '訊息';
+
+  @override
+  String get alertCareDefault => '最近還好嗎？課程上如果有需要幫忙的地方，歡迎來找我聊聊。';
+
+  @override
+  String get alertCareSendAction => '傳送';
+
+  @override
+  String get alertSettingsEnabled => '啟用學習預警';
+
+  @override
+  String get alertSettingsDaily => '每天早上 7 點檢查，新的預警會推播通知老師與助教。';
+
+  @override
+  String get alertFieldConsecutiveCount => '連續缺席次數';
+
+  @override
+  String get alertFieldAbsencePercent => '缺席率高於';
+
+  @override
+  String get alertFieldMinSheets => '至少點名次數';
+
+  @override
+  String get alertFieldRecent => '最近題數';
+
+  @override
+  String get alertFieldAnswerPercent => '作答率低於';
+
+  @override
+  String get alertFieldGradeBelow => '平時成績低於';
+
+  @override
+  String get alertFieldOverdueCount => '逾期份數達';
+
+  @override
+  String get alertDepartment => '系所（學校統計用）';
+
+  @override
+  String get alertSettingsSaved => '已儲存預警設定';
+
+  @override
+  String get err_alerts_errCareAlreadySent => '這次預警已傳送過關懷訊息';
+
+  @override
+  String get err_alerts_errNoDevice => '學生目前無法接收推播，請改用其他方式聯繫';
+
+  @override
+  String get v_alerts_validation_thresholdRange => '門檻超出可設定的範圍';
+
+  @override
+  String get v_alerts_validation_departmentTooLong => '系所名稱最多 60 字';
+
+  @override
+  String get v_alerts_validation_noteTooLong => '備註最多 1000 字';
+
+  @override
+  String get v_alerts_validation_messageLength => '訊息須為 1～200 字';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

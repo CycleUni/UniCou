@@ -8749,6 +8749,318 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'請選擇要變更的狀態'**
   String get v_qa_validation_flag;
+
+  /// No description provided for @hubAlerts.
+  ///
+  /// In zh, this message translates to:
+  /// **'學習預警'**
+  String get hubAlerts;
+
+  /// No description provided for @alertsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'學習預警'**
+  String get alertsTitle;
+
+  /// No description provided for @alertsSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警設定'**
+  String get alertsSettings;
+
+  /// No description provided for @alertStatusOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'待關懷'**
+  String get alertStatusOpen;
+
+  /// No description provided for @alertStatusCared.
+  ///
+  /// In zh, this message translates to:
+  /// **'已關懷'**
+  String get alertStatusCared;
+
+  /// No description provided for @alertStatusResolved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已處理'**
+  String get alertStatusResolved;
+
+  /// No description provided for @alertsFilterAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get alertsFilterAll;
+
+  /// No description provided for @alertsShowCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示已改善'**
+  String get alertsShowCleared;
+
+  /// No description provided for @alertsCleared.
+  ///
+  /// In zh, this message translates to:
+  /// **'已改善'**
+  String get alertsCleared;
+
+  /// No description provided for @alertsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有需要關懷的學生'**
+  String get alertsEmpty;
+
+  /// No description provided for @alertsPrivacyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'預警只有老師與助教看得到，學生不會知道自己被預警。'**
+  String get alertsPrivacyNote;
+
+  /// No description provided for @alertsDisabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'這門課已關閉學習預警。'**
+  String get alertsDisabled;
+
+  /// No description provided for @alertRuleConsecutiveAbsence.
+  ///
+  /// In zh, this message translates to:
+  /// **'連續缺席'**
+  String get alertRuleConsecutiveAbsence;
+
+  /// No description provided for @alertRuleAbsenceRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺席率過高'**
+  String get alertRuleAbsenceRate;
+
+  /// No description provided for @alertRuleAnswerRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答率過低'**
+  String get alertRuleAnswerRate;
+
+  /// No description provided for @alertRuleGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績偏低'**
+  String get alertRuleGrade;
+
+  /// No description provided for @alertRuleOverdueHomework.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業逾期未繳'**
+  String get alertRuleOverdueHomework;
+
+  /// No description provided for @alertValueConsecutive.
+  ///
+  /// In zh, this message translates to:
+  /// **'連續缺席 {n} 次'**
+  String alertValueConsecutive(int n);
+
+  /// No description provided for @alertValueAbsenceRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺席率 {value}%（門檻 {threshold}%）'**
+  String alertValueAbsenceRate(String value, String threshold);
+
+  /// No description provided for @alertValueAnswerRate.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近作答率 {value}%（門檻 {threshold}%）'**
+  String alertValueAnswerRate(String value, String threshold);
+
+  /// No description provided for @alertValueGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績 {value}（門檻 {threshold}）'**
+  String alertValueGrade(String value, String threshold);
+
+  /// No description provided for @alertValueOverdue.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 份作業逾期未繳'**
+  String alertValueOverdue(int n);
+
+  /// No description provided for @alertTriggeredOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{date} 預警'**
+  String alertTriggeredOn(String date);
+
+  /// No description provided for @alertHandledBy.
+  ///
+  /// In zh, this message translates to:
+  /// **'{name} 於 {date} 標記'**
+  String alertHandledBy(String name, String date);
+
+  /// No description provided for @alertHandle.
+  ///
+  /// In zh, this message translates to:
+  /// **'處理預警'**
+  String get alertHandle;
+
+  /// No description provided for @alertNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'備註'**
+  String get alertNote;
+
+  /// No description provided for @alertNoteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：已於課後面談'**
+  String get alertNoteHint;
+
+  /// No description provided for @alertSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已更新預警'**
+  String get alertSaved;
+
+  /// No description provided for @alertCareSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'傳送關懷訊息'**
+  String get alertCareSend;
+
+  /// No description provided for @alertCareSent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已傳送關懷訊息'**
+  String get alertCareSent;
+
+  /// No description provided for @alertCareSentOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{date} 已傳送關懷訊息'**
+  String alertCareSentOn(String date);
+
+  /// No description provided for @alertCareHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生會收到一則推播，內容只有你寫的訊息，不會提到預警。'**
+  String get alertCareHint;
+
+  /// No description provided for @alertCareMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'訊息'**
+  String get alertCareMessage;
+
+  /// No description provided for @alertCareDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近還好嗎？課程上如果有需要幫忙的地方，歡迎來找我聊聊。'**
+  String get alertCareDefault;
+
+  /// No description provided for @alertCareSendAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'傳送'**
+  String get alertCareSendAction;
+
+  /// No description provided for @alertSettingsEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'啟用學習預警'**
+  String get alertSettingsEnabled;
+
+  /// No description provided for @alertSettingsDaily.
+  ///
+  /// In zh, this message translates to:
+  /// **'每天早上 7 點檢查，新的預警會推播通知老師與助教。'**
+  String get alertSettingsDaily;
+
+  /// No description provided for @alertFieldConsecutiveCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'連續缺席次數'**
+  String get alertFieldConsecutiveCount;
+
+  /// No description provided for @alertFieldAbsencePercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'缺席率高於'**
+  String get alertFieldAbsencePercent;
+
+  /// No description provided for @alertFieldMinSheets.
+  ///
+  /// In zh, this message translates to:
+  /// **'至少點名次數'**
+  String get alertFieldMinSheets;
+
+  /// No description provided for @alertFieldRecent.
+  ///
+  /// In zh, this message translates to:
+  /// **'最近題數'**
+  String get alertFieldRecent;
+
+  /// No description provided for @alertFieldAnswerPercent.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答率低於'**
+  String get alertFieldAnswerPercent;
+
+  /// No description provided for @alertFieldGradeBelow.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績低於'**
+  String get alertFieldGradeBelow;
+
+  /// No description provided for @alertFieldOverdueCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'逾期份數達'**
+  String get alertFieldOverdueCount;
+
+  /// No description provided for @alertDepartment.
+  ///
+  /// In zh, this message translates to:
+  /// **'系所（學校統計用）'**
+  String get alertDepartment;
+
+  /// No description provided for @alertSettingsSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存預警設定'**
+  String get alertSettingsSaved;
+
+  /// No description provided for @err_alerts_errCareAlreadySent.
+  ///
+  /// In zh, this message translates to:
+  /// **'這次預警已傳送過關懷訊息'**
+  String get err_alerts_errCareAlreadySent;
+
+  /// No description provided for @err_alerts_errNoDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生目前無法接收推播，請改用其他方式聯繫'**
+  String get err_alerts_errNoDevice;
+
+  /// No description provided for @v_alerts_validation_thresholdRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'門檻超出可設定的範圍'**
+  String get v_alerts_validation_thresholdRange;
+
+  /// No description provided for @v_alerts_validation_departmentTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'系所名稱最多 60 字'**
+  String get v_alerts_validation_departmentTooLong;
+
+  /// No description provided for @v_alerts_validation_noteTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'備註最多 1000 字'**
+  String get v_alerts_validation_noteTooLong;
+
+  /// No description provided for @v_alerts_validation_messageLength.
+  ///
+  /// In zh, this message translates to:
+  /// **'訊息須為 1～200 字'**
+  String get v_alerts_validation_messageLength;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

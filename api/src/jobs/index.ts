@@ -6,6 +6,7 @@ import type { Env } from '../env';
 import { runAlone } from '../lib/jobLock';
 import { cleanup } from './cleanup';
 import { consistencyCheck } from './consistency';
+import { learningAlerts } from './learningAlerts';
 import { liveSweeper } from './liveSweeper';
 import { scheduledActivityPlay } from './scheduledActivities';
 import { scheduledAttendanceOpen } from './scheduledAttendance';
@@ -29,6 +30,8 @@ export const CRON_JOBS: Record<string, Job[]> = {
   ],
   // Daily at 03:00 Taipei.
   '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
+  // Daily at 07:00 Taipei: learning alerts, so the staff's push arrives in the morning (SDD §22.23).
+  '0 23 * * *': [{ name: 'learning-alerts', run: learningAlerts }],
 };
 
 export async function runCron(cron: string, env: Env): Promise<{ name: string; ran: boolean }[]> {

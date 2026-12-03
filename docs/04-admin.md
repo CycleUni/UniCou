@@ -47,6 +47,7 @@
 |---|---|---|---|
 | `/login/` | 登入 | Email、密碼、Turnstile；或「使用 Google 帳號登入」（設定 `GOOGLE_CLIENT_ID` 才出現，只登入既有帳號）；成功後依角色導向 `/` | 公開 |
 | `/` | 總覽 | 使用者數（依角色）、課程數（使用中／封存）、近 7 日開課活動與點名數；SA 只算自己的學校 | A、SA |
+| `/alerts/` | 學習預警 | 依系所／課程彙總期間內的學習預警（預警學生、各規則次數、已關懷／已處理比例），匯出 CSV／Excel，對應高教深耕「學習預警與輔導」（SDD 22.23）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/stats/` | 統計 | 活躍使用者（DAU／MAU／7・30 日活躍／黏著度）、使用趨勢、教學參與、學期留存（見 §4.4）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色。SA 只列自己學校，不顯示學校篩選與學校欄 | A、SA |
 | `/courses/` | 課程 | 搜尋、學期、封存篩選、分頁；欄位：標題、學期、擁有者、成員數、活動數、建立時間、狀態。SA 只列自己學校 | A、SA |
@@ -102,6 +103,8 @@
 | GET | `/admin/stats/timeseries?days=&school_id=` | A、SA | 每日（`days=1` 為每小時）新帳號、新課程、開始的活動、作答、點名、簽到 |
 | GET | `/admin/stats/engagement?days=&school_id=` | A、SA | 期間內的課程使用率、參與學生、出席率、作答率與作答時間中位數、作業準時率 |
 | GET | `/admin/stats/retention?terms=&role=&school_id=` | A、SA | 學期留存（`role` = `student`｜`teacher`，`terms` 1–8） |
+| GET | `/admin/stats/alerts?days=&school_id=` | A、SA | 學習預警依系所／課程彙總（SDD 22.20），`days` 1–400，預設 180 |
+| GET | `/admin/stats/alerts/export?days=&school_id=&format=csv\|xlsx` | A、SA | 同上，每門課一列的檔案 |
 | GET | `/admin/users` | A、SA | 既有；新增 `admin_scope`、`school_id` 篩選，回應含 `admin_scope`、`school:{id,name}\|null`；SA 固定為自己的學校，帶他校 `school_id` 得 403 |
 | PATCH | `/admin/users/{uid}` | A、SA（受限）＋近期登入 | 既有；加目標與角色限制；`school_id` 只有 A 能改（SA 送出得 `admin.errForbiddenTarget`）；SA 對他校帳號得 404 |
 | GET | `/admin/courses?q=&archived=&cursor=` | A、SA | 課程列表（含擁有者、成員數）；SA 只列自己學校的課程 |

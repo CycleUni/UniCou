@@ -31,6 +31,10 @@ import {
   updateSchoolBody,
 } from '../schemas/schools';
 import { getAdminCourse, listAdminCourses, setAdminCourseArchived } from '../services/admin/courses';
+import { adminAlertsExportQuery, adminAlertsQuery } from '../schemas/alerts';
+import { alertStats, alertStatsRows } from '../services/alerts/alerts';
+import { toCsv } from '../lib/csv';
+import { XlsxWriter } from '../lib/xlsx';
 import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
 import { engagement, retention, type StatsScope, timeseries } from '../services/admin/platformStats';
@@ -101,6 +105,30 @@ export const adminRoutes = new Hono<AppEnv>()
     c.header('Cache-Control', 'private, no-store');
     const q = c.req.valid('query');
     return c.json(await retention(c.env, statsScope(getAuth(c), q.school_id), q.terms, q.role));
+  })
+  // Learning alerts per department and course (SDD §22.20; 高教深耕「學習預警與輔導」). A school admin sees their school only.
+  .get('/stats/alerts', platformRateLimit('admin-stats', '60/min'), validate('query', adminAlertsQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const q = c.req.valid('query');
+    return c.json(await alertStats(c.env, { days: q.days, schoolId: statsScope(getAuth(c), q.school_id).schoolId }));
+  })
+  .get('/stats/alerts/export', platformRateLimit('admin-stats', '60/min'), validate('query', adminAlertsExportQuery), async (c) => {
+    const q = c.req.valid('query');
+    const rows = alertStatsRows(await alertStats(c.env, { days: q.days, schoolId: statsScope(getAuth(c), q.school_id).schoolId }));
+    const name = `learning-alerts-${new Date().toISOString().slice(0, 10)}.${q.format}`;
+    const headers = { 'Content-Disposition': `attachment; filename="${name}"`, 'Cache-Control': 'private, no-store' };
+    if (q.format === 'csv') return c.body(toCsv(rows), 200, { ...headers, 'Content-Type': 'text/csv; charset=utf-8' });
+    const x = new XlsxWriter();
+    x.addRows(rows);
+    x.finish();
+    const parts = x.drain();
+    const bytes = new Uint8Array(parts.reduce((n, p) => n + p.length, 0));
+    let o = 0;
+    for (const p of parts) {
+      bytes.set(p, o);
+      o += p.length;
+    }
+    return c.body(bytes, 200, { ...headers, 'Content-Type': 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' });
   })
   .get('/users', validate('query', listUsersQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');

@@ -26,6 +26,7 @@ import { assignmentRoutes, courseAssignmentRoutes } from './routes/assignments';
 import { courseExportRoutes, exportRoutes } from './routes/exports';
 import { statsRoutes } from './routes/stats';
 import { gradeRoutes } from './routes/grades';
+import { alertRoutes } from './routes/alerts';
 import { fileRoutes, uploadRoutes } from './routes/uploads';
 import { attendanceRoutes, attendanceScheduleRoutes, courseAttendanceRoutes } from './routes/attendance';
 import { liveRoutes, userLiveRoutes } from './routes/live';
@@ -82,6 +83,7 @@ export function createApp(): Hono<AppEnv> {
   api.route('/activities', activityRoutes);
   api.route('/courses', statsRoutes);
   api.route('/courses', gradeRoutes);
+  api.route('/courses', alertRoutes);
   api.route('/courses', courseExportRoutes);
   api.route('/exports', exportRoutes);
   api.route('/uploads', uploadRoutes);

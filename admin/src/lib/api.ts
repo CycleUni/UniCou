@@ -151,6 +151,29 @@ export async function api<T = unknown>(method: string, path: string, body?: unkn
   throw err;
 }
 
+/**
+ * `GET path` as a file download (CSV / xlsx exports). The page's own `api()` calls already passed sign-in and the
+ * passkey; a failure here is thrown as an ApiError like any other call.
+ */
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  let res: Response;
+  try {
+    res = await fetch(`${API_BASE}${path}`, { credentials: 'include' });
+  } catch {
+    throw new ApiError(0, 'common.errUnavailable');
+  }
+  if (!res.ok) throw await toError(res);
+  const name = /filename="([^"]+)"/.exec(res.headers.get('Content-Disposition') ?? '')?.[1] ?? fallbackName;
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = name;
+  document.body.append(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
 export const qs = (params: Record<string, string | number | boolean | undefined>): string => {
   const u = new URLSearchParams();
   for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') u.set(k, String(v));

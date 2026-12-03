@@ -126,6 +126,8 @@ export const courses = sqliteTable('courses', {
   periodsJson: text('periods_json'),
   /** Course archive (SDD §22.11, migration 0001); NULL = active. */
   archivedAt: integer('archived_at'),
+  /** Department the course is reported under in the school's learning-alert statistics (migration 0015). */
+  department: text('department'),
   rev: integer('rev').notNull().default(0),
   /** School-managed course (SDD §22.20, migration 0015): created by the roster sync, keyed "<term>|<course code>". */
   schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
@@ -860,6 +862,55 @@ export const gradeSchemes = sqliteTable('grade_schemes', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+// ── 學習預警（0015, T-ALT-01）────────────────────────────
+/** Per-course alert rules (SDD §22.23); config_json is validated by schemas/alerts.ts. No row = defaults. */
+export const alertSettings = sqliteTable('alert_settings', {
+  courseId: text('course_id')
+    .primaryKey()
+    .references(() => courses.id),
+  configJson: text('config_json').notNull(),
+  rev: integer('rev').notNull().default(0),
+  updatedBy: text('updated_by'),
+  updatedAt: integer('updated_at').notNull(),
+});
+
+export const ALERT_RULES = ['consecutive_absence', 'absence_rate', 'answer_rate', 'grade', 'overdue_homework'] as const;
+export const ALERT_STATUSES = ['open', 'cared', 'resolved'] as const;
+
+/** One row per (course, student, rule); re-opened as a new episode when a cleared condition fires again. */
+export const learningAlerts = sqliteTable(
+  'learning_alerts',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id')
+      .notNull()
+      .references(() => courses.id),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    rule: text('rule', { enum: ALERT_RULES }).notNull(),
+    value: real('value').notNull(),
+    threshold: real('threshold').notNull(),
+    status: text('status', { enum: ALERT_STATUSES }).notNull().default('open'),
+    note: text('note'),
+    triggeredAt: integer('triggered_at').notNull(),
+    checkedAt: integer('checked_at').notNull(),
+    clearedAt: integer('cleared_at'),
+    handledBy: text('handled_by'),
+    handledAt: integer('handled_at'),
+    careSentAt: integer('care_sent_at'),
+    episode: integer('episode').notNull().default(1),
+    rev: integer('rev').notNull().default(0),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_la_course_user_rule').on(t.courseId, t.userId, t.rule),
+    index('ix_la_course_status').on(t.courseId, t.status, t.triggeredAt),
+    index('ix_la_triggered').on(t.triggeredAt),
+  ],
+);
+
 // ── 公告與推播（M5-B10）──────────────────────────────────
 export const announcements = sqliteTable('announcements', {
   id: text('id').primaryKey(),
@@ -896,6 +947,8 @@ export const allTables = {
   guests,
   exportJobs,
   gradeSchemes,
+  alertSettings,
+  learningAlerts,
   files,
   attachments,
   assignments,

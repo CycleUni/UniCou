@@ -116,7 +116,7 @@
     // Active users (DAU / MAU) for the admin statistics, like UniBooks' unibooks_activity.
     { "binding": "UNICOU_ACTIVITY_EVENTS", "dataset": "unicou_activity" },
   ],
-  "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *"] },
+  "triggers": { "crons": ["* * * * *", "17 * * * *", "0 19 * * *", "0 23 * * *"] },
   "observability": { "enabled": true, "head_sampling_rate": 1 },
   "migrations": [
     { "tag": "v1", "new_sqlite_classes": ["CourseLive", "RateLimiter", "JobLock"] },
