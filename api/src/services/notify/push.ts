@@ -83,7 +83,7 @@ export function pushRoute(event: DeliverEvent, courseId: string): string {
     case 'activity':
       return `/courses/${courseId}/live`;
     case 'alert':
-      return `/courses/${courseId}/alerts`;
+      return `/courses/${courseId}/stats/alerts`;
     case 'care':
       return `/courses/${courseId}`;
   }

@@ -4578,4 +4578,176 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_auth_errRebindTokenInvalid => 'The switch confirmation expired; sign in again';
+
+  @override
+  String get hubAlerts => 'Learning alerts';
+
+  @override
+  String get alertsTitle => 'Learning alerts';
+
+  @override
+  String get alertsSettings => 'Alert settings';
+
+  @override
+  String get alertStatusOpen => 'To follow up';
+
+  @override
+  String get alertStatusCared => 'Contacted';
+
+  @override
+  String get alertStatusResolved => 'Resolved';
+
+  @override
+  String get alertsFilterAll => 'All';
+
+  @override
+  String get alertsShowCleared => 'Show improved';
+
+  @override
+  String get alertsCleared => 'Improved';
+
+  @override
+  String get alertsEmpty => 'No students need attention right now';
+
+  @override
+  String get alertsPrivacyNote => 'Only teachers and TAs see alerts; students never learn they were flagged.';
+
+  @override
+  String get alertsDisabled => 'Learning alerts are off for this course.';
+
+  @override
+  String get alertRuleConsecutiveAbsence => 'Consecutive absences';
+
+  @override
+  String get alertRuleAbsenceRate => 'High absence rate';
+
+  @override
+  String get alertRuleAnswerRate => 'Low answer rate';
+
+  @override
+  String get alertRuleGrade => 'Low course grade';
+
+  @override
+  String get alertRuleOverdueHomework => 'Overdue homework';
+
+  @override
+  String alertValueConsecutive(int n) {
+    return 'Absent $n times in a row';
+  }
+
+  @override
+  String alertValueAbsenceRate(String value, String threshold) {
+    return 'Absence rate $value% (threshold $threshold%)';
+  }
+
+  @override
+  String alertValueAnswerRate(String value, String threshold) {
+    return 'Recent answer rate $value% (threshold $threshold%)';
+  }
+
+  @override
+  String alertValueGrade(String value, String threshold) {
+    return 'Course grade $value (threshold $threshold)';
+  }
+
+  @override
+  String alertValueOverdue(int n) {
+    return '$n overdue assignments';
+  }
+
+  @override
+  String alertTriggeredOn(String date) {
+    return 'Flagged $date';
+  }
+
+  @override
+  String alertHandledBy(String name, String date) {
+    return 'Marked by $name on $date';
+  }
+
+  @override
+  String get alertHandle => 'Follow up';
+
+  @override
+  String get alertNote => 'Note';
+
+  @override
+  String get alertNoteHint => 'e.g. talked after class';
+
+  @override
+  String get alertSaved => 'Alert updated';
+
+  @override
+  String get alertCareSend => 'Send a care message';
+
+  @override
+  String get alertCareSent => 'Care message sent';
+
+  @override
+  String alertCareSentOn(String date) {
+    return 'Care message sent $date';
+  }
+
+  @override
+  String get alertCareHint => 'The student gets a push notification with only your words; it never mentions an alert.';
+
+  @override
+  String get alertCareMessage => 'Message';
+
+  @override
+  String get alertCareDefault => 'How are you doing? If anything in the course is getting in the way, come and talk to me.';
+
+  @override
+  String get alertCareSendAction => 'Send';
+
+  @override
+  String get alertSettingsEnabled => 'Enable learning alerts';
+
+  @override
+  String get alertSettingsDaily => 'Checked every morning at 7; new alerts are pushed to the teacher and TAs.';
+
+  @override
+  String get alertFieldConsecutiveCount => 'Absences in a row';
+
+  @override
+  String get alertFieldAbsencePercent => 'Absence rate above';
+
+  @override
+  String get alertFieldMinSheets => 'After at least (roll calls)';
+
+  @override
+  String get alertFieldRecent => 'Last questions';
+
+  @override
+  String get alertFieldAnswerPercent => 'Answer rate below';
+
+  @override
+  String get alertFieldGradeBelow => 'Course grade below';
+
+  @override
+  String get alertFieldOverdueCount => 'Overdue assignments';
+
+  @override
+  String get alertDepartment => 'Department (for school statistics)';
+
+  @override
+  String get alertSettingsSaved => 'Alert settings saved';
+
+  @override
+  String get err_alerts_errCareAlreadySent => 'A care message was already sent for this alert';
+
+  @override
+  String get err_alerts_errNoDevice => 'The student cannot receive notifications right now; please reach out another way';
+
+  @override
+  String get v_alerts_validation_thresholdRange => 'A threshold is out of range';
+
+  @override
+  String get v_alerts_validation_departmentTooLong => 'Department names are at most 60 characters';
+
+  @override
+  String get v_alerts_validation_noteTooLong => 'Notes are at most 1000 characters';
+
+  @override
+  String get v_alerts_validation_messageLength => 'Messages must be 1 to 200 characters';
 }

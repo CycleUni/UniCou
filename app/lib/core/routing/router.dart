@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
+import '../../features/alerts/alerts_page.dart';
 import '../../features/announcements/announcement_detail.dart';
 import '../../features/announcements/announcement_editor_page.dart';
 import '../../features/announcements/announcements_tab.dart';
@@ -226,6 +227,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'exports',
                                         builder: (_, state) => ExportsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // Learning alerts (SDD §22.20), staff only; the daily alert push opens it.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'alerts',
+                                        builder: (_, state) => AlertsPage(courseId: state.pathParameters['cid']!),
                                       ),
                                     ],
                                     if (t.path == 'assignments') ...[
