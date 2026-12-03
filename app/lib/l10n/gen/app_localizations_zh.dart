@@ -4449,6 +4449,55 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_feedback_validation_choice => '回饋選項不正確';
+
+  String get gradeTab => '平時成績';
+
+  @override
+  String get gradeSettings => '權重設定';
+
+  @override
+  String get gradeCompAttendance => '出席';
+
+  @override
+  String get gradeCompExam => '考卷';
+
+  @override
+  String get gradeCompHomework => '作業';
+
+  @override
+  String get gradeCompPeer => '互評';
+
+  @override
+  String gradeWeightTotal(int n) {
+    return '合計 $n%';
+  }
+
+  @override
+  String get gradeLeaveExcluded => '不列入';
+
+  @override
+  String get gradeVisibleToStudents => '學生可查看';
+
+  @override
+  String get gradeEmpty => '尚無可計分的資料';
+
+  @override
+  String get gradeSchemeSaved => '已儲存權重';
+
+  @override
+  String get exportKindWeightedGrades => '平時成績';
+
+  @override
+  String get err_grades_errHidden => '老師尚未開放查看平時成績';
+
+  @override
+  String get v_grades_validation_weightRange => '權重須為 0～100 的整數';
+
+  @override
+  String get v_grades_validation_weightsTotal => '權重合計須為 100%';
+
+  @override
+  String get v_grades_validation_creditRange => '計分比例須為 0～100';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -4480,4 +4480,53 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_feedback_validation_choice => 'Unknown feedback choice';
+
+  String get gradeTab => 'Course grade';
+
+  @override
+  String get gradeSettings => 'Weights';
+
+  @override
+  String get gradeCompAttendance => 'Attendance';
+
+  @override
+  String get gradeCompExam => 'Exams';
+
+  @override
+  String get gradeCompHomework => 'Homework';
+
+  @override
+  String get gradeCompPeer => 'Peer review';
+
+  @override
+  String gradeWeightTotal(int n) {
+    return 'Total $n%';
+  }
+
+  @override
+  String get gradeLeaveExcluded => 'Not counted';
+
+  @override
+  String get gradeVisibleToStudents => 'Visible to students';
+
+  @override
+  String get gradeEmpty => 'Nothing to grade yet';
+
+  @override
+  String get gradeSchemeSaved => 'Weights saved';
+
+  @override
+  String get exportKindWeightedGrades => 'Course grade';
+
+  @override
+  String get err_grades_errHidden => 'The teacher has not shared course grades yet';
+
+  @override
+  String get v_grades_validation_weightRange => 'Weights must be whole numbers from 0 to 100';
+
+  @override
+  String get v_grades_validation_weightsTotal => 'Weights must add up to 100%';
+
+  @override
+  String get v_grades_validation_creditRange => 'Credit must be from 0 to 100';
 }

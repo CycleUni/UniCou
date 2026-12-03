@@ -663,7 +663,16 @@ export const exportJobs = sqliteTable('export_jobs', {
   courseId: text('course_id').notNull(),
   requestedBy: text('requested_by').notNull(),
   kind: text('kind', {
-    enum: ['grade_summary', 'attendance', 'activity_result', 'exam_scores', 'peer_result', 'roster_groups', 'homework_zip'],
+    enum: [
+      'grade_summary',
+      'attendance',
+      'activity_result',
+      'exam_scores',
+      'weighted_grades',
+      'peer_result',
+      'roster_groups',
+      'homework_zip',
+    ],
   }).notNull(),
   format: text('format', { enum: ['csv', 'xlsx', 'zip'] }).notNull(),
   paramsJson: text('params_json').notNull().default('{}'),
@@ -743,6 +752,19 @@ export const assignmentSubmissions = sqliteTable(
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
 
+// ── 平時成績（0012, T-GRD-08）────────────────────────────
+/** One weighted-grade scheme per course (SDD §22.19); config_json is validated by schemas/grades.ts. */
+export const gradeSchemes = sqliteTable('grade_schemes', {
+  courseId: text('course_id')
+    .primaryKey()
+    .references(() => courses.id),
+  configJson: text('config_json').notNull(),
+  visibleToStudents: integer('visible_to_students', { mode: 'boolean' }).notNull().default(false),
+  rev: integer('rev').notNull().default(0),
+  updatedBy: text('updated_by'),
+  updatedAt: integer('updated_at').notNull(),
+});
+
 // ── 公告與推播（M5-B10）──────────────────────────────────
 export const announcements = sqliteTable('announcements', {
   id: text('id').primaryKey(),
@@ -778,6 +800,7 @@ export const deviceTokens = sqliteTable('device_tokens', {
 export const allTables = {
   guests,
   exportJobs,
+  gradeSchemes,
   files,
   attachments,
   assignments,

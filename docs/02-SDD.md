@@ -906,7 +906,9 @@ erDiagram
 
 #### 匯出、通知、稽核
 
-**export_jobs**：`id PK`、`course_id`、`requested_by`、`kind`（`grade_summary`/`attendance`/`activity_result`/`exam_scores`/`peer_result`/`roster_groups`/`homework_zip`）、`format CHECK IN ('csv','xlsx','zip')`、`params_json`、`status CHECK IN ('queued','running','done','failed','expired')`、`r2_key NULL`、`row_count`、`error_code NULL`、`created_at`、`finished_at`、`expires_at`。索引：`ix_exp_course (course_id, created_at DESC)`。
+**export_jobs**：`id PK`、`course_id`、`requested_by`、`kind`（`grade_summary`/`attendance`/`activity_result`/`exam_scores`/`weighted_grades`/`peer_result`/`roster_groups`/`homework_zip`；`weighted_grades` 由 migration 0013 重建表加入）、`format CHECK IN ('csv','xlsx','zip')`、`params_json`、`status CHECK IN ('queued','running','done','failed','expired')`、`r2_key NULL`、`row_count`、`error_code NULL`、`created_at`、`finished_at`、`expires_at`。索引：`ix_exp_course (course_id, created_at DESC)`。
+
+**grade_schemes**（0013，T-GRD-08）：`course_id PK`、`config_json`（權重與出席計分規則，API 驗證）、`visible_to_students CHECK IN (0,1) DEFAULT 0`、`rev`、`updated_by`、`updated_at`。課程沒有這列時使用預設方案。
 
 **device_tokens**（v1.1 C-FBK-01）：`token PK`、`user_id`、`platform CHECK IN ('ios','android')`、`app_version`、`updated_at`。索引：`ix_dt_user (user_id)`。FCM 回 `UNREGISTERED` 時刪除。
 
@@ -1108,6 +1110,10 @@ erDiagram
 | GET | `/courses/{cid}/stats/folders` | S | R；Edge 快取（staff 鍵） | — | T-GRD-02 |
 | GET | `/courses/{cid}/stats/summary?cursor=` | S | R；Edge 快取（staff 鍵） | — | T-GRD-04 |
 | GET | `/courses/{cid}/me/stats` | M（需 student_history_enabled） | R；Edge 快取（student＋user id 鍵） | — | S-GRD-01 |
+| GET | `/courses/{cid}/grade-scheme` | S | R | — | T-GRD-08（22.17） |
+| PUT | `/courses/{cid}/grade-scheme` | S（`rev` 樂觀鎖；封存課程 409） | 60/min | — | T-GRD-08 |
+| GET | `/courses/{cid}/grades?cursor=` | S | R；不快取 | — | T-GRD-08 |
+| GET | `/courses/{cid}/me/grade` | M（學生；需 `grade_schemes.visible_to_students`） | R；不快取 | — | S-GRD-02 |
 | POST | `/courses/{cid}/exports` | S（kind, format, params） | DO:20/時 per user | `Idempotency-Key` 選填 | T-ATT-07、T-GRD-05、T-GRD-06、T-LIVE-12、T-PEER-05、T-ROS-11、T-HW-02 |
 | GET | `/courses/{cid}/exports?cursor=` | S | R | — | T-GRD-07（下載紀錄） |
 | GET | `/exports/{eid}/download` | S（requested_by 或同課程 staff） | 30/min | — | T-GRD-05 |
@@ -1936,6 +1942,7 @@ sequenceDiagram
 |---|---|---|---|
 | `attendance` | 每生一列，歷次點名狀態與準時／遲到／未到／請假次數 | CSV（MVP）、xlsx（v1.1） | T-ATT-07 |
 | `grade_summary` | 每生一列：出席率、作答率、答對率（D-08：不算加權總成績） | CSV、xlsx | T-GRD-04、T-GRD-05、T-GRD-06 |
+| `weighted_grades` | 每生一列：各計分項目得分率（%）與平時成績；沒有資料的項目在欄名註明「未納入」（22.17） | CSV、xlsx | T-GRD-08 |
 | `activity_result` | 單題所有學生回答（匿名題不含身分） | CSV、xlsx | T-LIVE-12 |
 | `exam_scores` | 每生總分與各題得分 | CSV、xlsx | T-EXAM-06 |
 | `peer_result` | 互評平均、排名、評論（可隱藏評分者） | xlsx | T-PEER-05（v2） |
@@ -2261,7 +2268,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | D-20 | 快問快答與題型邊界 | P1 | 快問快答 v1.1；不計分問卷＝題組問答 | `activities.kind` |
 | D-06 | 多選計分 | P1 | 全對才給分；v1.1 可選獨立計分，不倒扣 | `settings_json.multi_scoring` |
 | D-01 | 互評分數上限 | P1 | 1～30，預設 10 | `peer_criteria` CHECK |
-| D-08 | 學期總成績加權 | P2 | 不計算，只輸出原始統計 | 15 |
+| D-08 | 學期總成績加權 | P2 | 已決定（2026-12-03）：成績總表不變，另提供平時成績（22.17） | 15、22.17 |
 | D-04 | 搶答 | P2 | 不納入，v2 候選 | 8.3 v2 預留 |
 | D-07 | 作答監控閾值 | P2 | 離開 > 5 秒記可疑，只記錄，v2 | WS `monitor.event` 預留 |
 | D-17 | 回饋貼圖 | P2 | **已決定**：聽懂了／聽不懂／太快／太慢，v1.1 | 22.17 |
@@ -2407,6 +2414,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 匯出單筆查詢 | 沒有 `GET /exports/{eid}`，App 輪詢清單 |
 | 單一作業查詢 | 沒有 `GET /assignments/{hid}`，App 從清單取 |
 | 投影模式 | 題組與考卷只投影第一題 |
+| 作業分數 | 作業沒有評分欄位，平時成績的「作業」只能用繳交率；之後若加作業評分，改用得分率（22.17） |
+| 平時成績大型課程 | `/grades` 一律同步計算，未走 22.3 的 202 背景計算（成績會因批改、作業、互評改變而不遞增 `stats_rev`，無法共用統計快取鍵） |
 | 測試雜訊 | 後端測試輸出有一則來自既有測試的 `CourseLive course mismatch` 未捕捉例外，不影響結果 |
 | 推播實機驗證 | 需 Firebase 專案、`google-services.json`、`GoogleService-Info.plist`、APNs 金鑰與後端 `FCM_SERVICE_ACCOUNT` |
 | staging 項目 | M0-B12、M1-B03 smoke、M3-B07 k6、M4-B09 D 階段切換 |
@@ -2573,3 +2582,25 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **儲存（遵守 10.3「開放期間只存 DO」，評估後不轉存）**：資料只在 CourseLive DO 的 `live_feedback`、`live_feedback_trend`、`live_feedback_state` 三張表（`units/feedback.ts`），寫入在 `transactionSync` 內完成後才回應，驅逐或重啟不遺失；開放期間與結束後都**不寫 D1**，沒有 migration。不轉存的理由：(1) 資料是匿名、10 分鐘即失效的即時脈動，沒有成績、統計頁或匯出會用到；(2) 轉存後要嘛保存身分（違背匿名），要嘛只剩無法回溯的總數；(3) 不轉存就不需要 seal／flush／驗證狀態機，也不會增加 D1 負載。之後若要做「課後回顧本堂課哪一段聽不懂」，再以 `class_session_id` 為鍵、只轉存分鐘趨勢（不含身分）到新表，沿用 10.3.4 的 chunk upsert。
 - **前端**：學生「即時」分頁底部在開啟時出現四個按鈕（觸覺回饋、選中時以該選項顏色標示、失效後自動取消標示）；老師即時控制台頂端一列「課堂回饋」：關閉時只有開關，開啟後顯示比例條與人數，可展開看各選項人數與百分比、每分鐘堆疊趨勢，選單有「重新統計」「關閉回饋」，另有投影按鈕開 `/courses/{cid}/live/feedback`（大字、不顯示任何姓名）。
 - **測試**：`api/test/do/feedback.test.ts`（最新為準、撤回、匿名、不寫 D1、驅逐後保留、事件受眾與節流、重新統計、過期、趨勢、隨課堂／閒置／封存關閉、角色），授權矩陣三列；前端 `test/core/realtime/feedback_state_test.dart`、`test/features/live/class_feedback_test.dart`。
+
+### 22.19 平時成績加權（T-GRD-08、S-GRD-02，D-08 修訂）
+
+依缺口檢視（`docs/research/2026-12-gap-and-ux-review.md`）P1 新增。成績總表（T-GRD-04、`grade_summary`）不變，加權結果另開端點與匯出類型，避免既有報表的意義改變。
+
+- **資料**（migration 0013）：`grade_schemes` 每門課一列，只存設定，不存學生分數；每次讀取依 D1 即時計算（同 D-16）。沒有設定時使用預設方案（出席 40、作答率 30、考卷 30；遲到算出席、請假算缺席，與既有出席率一致），學生預設看不到。
+- **設定**（`PUT /courses/{cid}/grade-scheme`，staff，`rev` 樂觀鎖，`rev: 0` 為第一次建立）：
+  - `weights`：`attendance`、`answer_rate`、`correct_rate`、`exam`、`homework`、`peer`，各為 0～100 的整數，合計必須等於 100（`grades.validation.weightsTotal`）；權重 0 即不納入。
+  - `attendance.late_credit`：遲到算幾 %；`attendance.leave_credit`：請假算幾 %，`null` 表示請假不列入分母。準時固定 100%、未到 0%。
+  - `visible_to_students`：學生能否讀 `GET /me/grade`（否則 403 `grades.errHidden`）。與 `student_history_enabled` 各自獨立。
+  - 寫 audit `grade.scheme`；封存課程不可改（`courses.errArchived`）。
+- **各項得分率**（0～1，與其他統計相同只計 `closed` 且未刪除的單位，匿名活動不歸屬個人）：
+  - 出席：Σ 計分 ／ 有紀錄的點名單數。學生加入前的點名單沒有紀錄，不列入。
+  - 作答率、答對率：同 `/stats/students`。
+  - 考卷：各份已結束、非匿名、滿分大於 0 的考卷 `total_score ／ 滿分` 的平均（每份同權）；沒交卷以 0 計。
+  - 作業：已繳份數 ／ 已發布或已截止的作業數。作業目前沒有分數（22.9）。
+  - 互評：各份已結束互評中，該生收到的分數 ／ 項目滿分的平均（組間模式取所屬快照組別的分數，組內模式取個人分數；只計啟用評分的項目）。
+- **合併**：課程完全沒有資料的項目（尚無點名單、考卷、作業、互評或有正解的作答）標為 `available: false`，不列入，其餘權重等比放大；有資料而學生沒有值時以 0 計。平時成績 = Σ 權重 × 得分率 ／ Σ 可用權重 × 100，取兩位小數。
+- **回應**：`GET /grades` 回 `{scheme, components: [{key, weight, available}], results: [{user_id, display_name, student_no, seat_no, scores, total}], next_cursor}`，依座號分頁；`GET /me/grade` 回 `{components, scores, attendance, total}`。兩者都 `private, no-store`、不走 Edge 快取：考卷批改、作業與互評不遞增 `stats_rev`。
+- **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績。
+- **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
+

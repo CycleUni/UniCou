@@ -8,6 +8,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
+import '../grades/grades_view.dart';
 import 'my_stats_view.dart';
 import 'stats_controller.dart';
 import 'stats_models.dart';
@@ -15,7 +16,8 @@ import 'stats_repository.dart';
 import 'stats_table.dart';
 
 /// Course "stats" tab: for students their own statistics (S-GRD-01); for staff (T-GRD-01～04): grade summary, per-student and per-chapter answering, links
-/// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06).
+/// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06), and the weighted
+/// course grade (T-GRD-08).
 class StatsTab extends ConsumerStatefulWidget {
   const StatsTab({super.key, required this.courseId});
   final String courseId;
@@ -44,6 +46,7 @@ class _StatsTabState extends ConsumerState<StatsTab> {
       () => _SummaryView(courseId: courseId),
       () => _StudentsView(courseId: courseId),
       () => _FoldersView(courseId: courseId),
+      () => GradesView(courseId: courseId),
     ];
     // Tab pages sit in the shell's nested navigator: give tables and rows a paper ground of their own.
     return ColoredBox(
@@ -87,6 +90,7 @@ class _StatsTabState extends ConsumerState<StatsTab> {
                       USegment(key: const ValueKey('stats-tab-summary'), value: 0, label: l10n.statsTabSummary),
                       USegment(key: const ValueKey('stats-tab-students'), value: 1, label: l10n.statsTabStudents),
                       USegment(key: const ValueKey('stats-tab-folders'), value: 2, label: l10n.statsTabFolders),
+                      USegment(key: const ValueKey('stats-tab-grades'), value: 3, label: l10n.gradeTab),
                     ],
                     selected: _tab,
                     onChanged: _select,

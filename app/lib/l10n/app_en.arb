@@ -1382,5 +1382,21 @@
   "feedbackShare": "{n} · {pct}%",
   "err_feedback_errClosed": "Class feedback is off",
   "v_feedback_validation_open": "Invalid switch value",
-  "v_feedback_validation_choice": "Unknown feedback choice"
+  "v_feedback_validation_choice": "Unknown feedback choice",
+  "gradeTab": "Course grade",
+  "gradeSettings": "Weights",
+  "gradeCompAttendance": "Attendance",
+  "gradeCompExam": "Exams",
+  "gradeCompHomework": "Homework",
+  "gradeCompPeer": "Peer review",
+  "gradeWeightTotal": "Total {n}%",
+  "gradeLeaveExcluded": "Not counted",
+  "gradeVisibleToStudents": "Visible to students",
+  "gradeEmpty": "Nothing to grade yet",
+  "gradeSchemeSaved": "Weights saved",
+  "exportKindWeightedGrades": "Course grade",
+  "err_grades_errHidden": "The teacher has not shared course grades yet",
+  "v_grades_validation_weightRange": "Weights must be whole numbers from 0 to 100",
+  "v_grades_validation_weightsTotal": "Weights must add up to 100%",
+  "v_grades_validation_creditRange": "Credit must be from 0 to 100"
 }

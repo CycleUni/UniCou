@@ -1,0 +1,60 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+import '../stats/stats_models.dart';
+import '../stats/stats_repository.dart' show statsPageLimit;
+import 'grade_models.dart';
+
+/// Weighted course grade (T-GRD-08, SDD §22.19).
+class GradesRepository {
+  GradesRepository(this._api);
+  final ApiClient _api;
+
+  Future<GradeScheme> scheme(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/grade-scheme');
+    return GradeScheme.fromJson(res.data!);
+  });
+
+  /// 409 `common.errConflict` when someone else saved first.
+  Future<GradeScheme> saveScheme(String cid, GradeScheme s) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>('/courses/$cid/grade-scheme', data: s.toJson());
+    return GradeScheme.fromJson(res.data!);
+  });
+
+  /// One page of the staff table; [onComponents] receives the weighted components of the page.
+  Future<StatsFetch<GradeRow>> page(String cid, {String? cursor, void Function(List<GradeComponentInfo>)? onComponents}) =>
+      apiCall(() async {
+        final res = await _api.dio.get<Map<String, dynamic>>(
+          '/courses/$cid/grades',
+          queryParameters: {'limit': statsPageLimit, 'cursor': ?cursor},
+        );
+        final d = res.data ?? const <String, dynamic>{};
+        onComponents?.call(componentsOf(d));
+        return StatsReady<GradeRow>([
+          for (final r in d['results'] as List<dynamic>? ?? const []) GradeRow.fromJson(Map<String, dynamic>.from(r as Map)),
+        ], nextCursor: d['next_cursor'] as String?);
+      });
+
+  /// 403 `grades.errHidden` unless the course shows students their grade.
+  Future<MyGrade> mine(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/me/grade');
+    return MyGrade.fromJson(res.data!);
+  });
+}
+
+final gradesRepositoryProvider = Provider<GradesRepository>((ref) => GradesRepository(ref.watch(apiClientProvider)));
+
+final gradeSchemeProvider = FutureProvider.autoDispose.family<GradeScheme, String>(
+  (ref, cid) => ref.watch(gradesRepositoryProvider).scheme(cid),
+  retry: noRetry,
+);
+
+/// Null when the course does not show grades to students (or on any error: the card is simply absent).
+final myGradeProvider = FutureProvider.autoDispose.family<MyGrade?, String>((ref, cid) async {
+  try {
+    return await ref.watch(gradesRepositoryProvider).mine(cid);
+  } on Object {
+    return null;
+  }
+}, retry: noRetry);
