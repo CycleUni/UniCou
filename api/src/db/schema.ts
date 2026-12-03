@@ -752,7 +752,7 @@ export const assignmentSubmissions = sqliteTable(
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
 
-// ── 平時成績（0012, T-GRD-08）────────────────────────────
+// ── 平時成績（0013, T-GRD-08）────────────────────────────
 /** One weighted-grade scheme per course (SDD §22.19); config_json is validated by schemas/grades.ts. */
 export const gradeSchemes = sqliteTable('grade_schemes', {
   courseId: text('course_id')
