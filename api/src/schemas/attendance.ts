@@ -131,6 +131,8 @@ export const createScheduleBody = z
     center: center.optional(),
     /** Inherited by every expanded sheet (SDD §22.10). Omitted = the teacher's last choice. */
     show_on_home: z.boolean().optional(),
+    /** Opt-in (SDD §22.17): only then does the cron open the sheets on time; otherwise the teacher opens them. */
+    auto_open: z.boolean().default(false),
   })
   .refine(windowOk, { message: 'attendance.validation.windowRange', path: ['late_min'] })
   .refine((b) => b.mode !== 'gps' || b.center !== undefined, { message: 'attendance.validation.centerRequired', path: ['center'] })
@@ -139,3 +141,5 @@ export const createScheduleBody = z
     message: 'attendance.validation.dateRange',
     path: ['end_date'],
   });
+
+export const patchScheduleBody = z.object({ auto_open: z.boolean() });

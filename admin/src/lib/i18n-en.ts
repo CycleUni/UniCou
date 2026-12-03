@@ -259,6 +259,8 @@ export const EN = {
     'Some courses meet outside the new period table. Adjust those courses’ meeting times first.',
   'Email 或密碼錯誤。': 'Wrong email or password.',
   '此帳號已停用或停權。': 'This account is disabled or banned.',
+  '請先在 App 中同意最新的服務條款與隱私權政策。': 'Accept the latest Terms of Service and Privacy Policy in the app first.',
+  '條款已更新，請在 App 中重新同意。': 'The terms have been updated; accept them again in the app.',
   '人機驗證失敗，請重試。': 'The human check failed. Please retry.',
   '為了安全，請重新登入後再執行此操作。': 'For your security, sign in again before doing this.',
   '請用通行密鑰完成第二道驗證。': 'Confirm with your passkey to continue.',

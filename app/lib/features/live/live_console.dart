@@ -28,6 +28,7 @@ import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
 import '../peer/peer_console.dart';
 import 'activity_actions.dart';
+import 'class_feedback.dart';
 import 'draws.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
@@ -64,6 +65,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(state: live),
+        FeedbackStrip(courseId: courseId),
         if (activityId == null && playing.length > 1)
           SizedBox(
             height: 56,

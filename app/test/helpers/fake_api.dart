@@ -22,7 +22,10 @@ import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/attendance/attendance_repository.dart' show GeoPoint;
 import 'package:unicou_app/features/auth/reauth_dialog.dart';
+import 'package:unicou_app/shared/apple/apple_sign_in.dart';
+import 'package:unicou_app/shared/auth/id_credential.dart';
 import 'package:unicou_app/shared/google/google_sign_in_button.dart';
+import 'package:unicou_app/shared/legal/legal_links.dart';
 import 'package:unicou_app/shared/turnstile/turnstile.dart';
 
 import 'fake_adapter.dart';
@@ -70,6 +73,7 @@ class FakeApi {
       adapter: adapter,
       onSessionEnded: () => onSessionEnded?.call(),
       onReauthRequired: () => onReauthRequired?.call() ?? Future.value(false),
+      onTermsRequired: () => onTermsRequired?.call(),
     );
   }
 
@@ -79,6 +83,10 @@ class FakeApi {
   late final ApiClient client;
   void Function()? onSessionEnded;
   Future<bool> Function()? onReauthRequired;
+  void Function()? onTermsRequired;
+
+  /// Documents opened through the legal links (url, title).
+  final opened = <(String, String)>[];
 
   List<RequestOptions> get requests => adapter.requests;
   List<RequestOptions> calls(String method, String path) => [
@@ -92,6 +100,7 @@ class FakeApi {
     apiClientProvider.overrideWith((ref) {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
       onReauthRequired = () => ref.read(reauthPromptProvider)();
+      onTermsRequired = () => ref.read(termsRequiredProvider.notifier).signal();
       return client;
     }),
     appConfigProvider.overrideWithValue(config),
@@ -99,11 +108,12 @@ class FakeApi {
     googleButtonBuilderProvider.overrideWithValue(
       (clientId, {required onCredential, required onError}) => TextButton(
         key: const ValueKey('fake-google'),
-        onPressed: () => onCredential('google-id-token'),
+        onPressed: () => onCredential(const IdCredential('google-id-token', nonce: 'google-raw-nonce')),
         child: const Text('google-sign-in'),
       ),
     ),
-    googleCredentialProvider.overrideWithValue((clientId) async => 'google-id-token'),
+    googleCredentialProvider.overrideWithValue((clientId) async => const IdCredential('google-id-token', nonce: 'google-raw-nonce')),
+    appleCredentialProvider.overrideWithValue((config, lang) async => appleCredential),
     // Tests run with an en_US device locale; pin the UI to zh_TW unless a test switches it.
     initialLanguageProvider.overrideWithValue(language),
     languageStoreProvider.overrideWithValue(languageStore),
@@ -112,7 +122,11 @@ class FakeApi {
     locationServiceProvider.overrideWithValue(location),
     fileSaverProvider.overrideWithValue((name, bytes, mime) async => saved.add((name: name, bytes: bytes, mime: mime))),
     deviceIdProvider.overrideWithValue('device-1'),
+    openLegalDocumentProvider.overrideWithValue((context, url, title) => opened.add((url, title))),
   ];
+
+  /// What Sign in with Apple answers (null = the user closed Apple's sheet).
+  IdCredential? appleCredential = const IdCredential('apple-id-token', nonce: 'apple-raw-nonce', name: '王小明');
 
   /// Live sockets the app opened (open one and push frames from the test).
   final live = FakeConnector();

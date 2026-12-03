@@ -8,7 +8,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { uuidv7 } from '../../src/lib/ids';
-import { BUILTIN_PERIODS } from '../../src/lib/policy';
+import { BUILTIN_PERIODS, POLICY } from '../../src/lib/policy';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { previewImport } from '../../src/services/roster/roster';
 import { openAttendance } from '../../src/services/attendance/attendance';
@@ -16,6 +16,7 @@ import { createActivity } from '../../src/services/activities/activities';
 import { openActivity } from '../../src/services/activities/live';
 import { setPeerTargets } from '../../src/services/peer/peer';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
+import { liveStub } from '../../src/services/live/liveClient';
 import { call, testEnv } from '../helpers/app';
 import { accessToken } from '../helpers/fixtures';
 
@@ -110,6 +111,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
+  // terms consent (migration 0014)
+  { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
   // personal class-period table (SDD §22.10)
@@ -253,6 +256,7 @@ export const ROUTES: Row[] = [
       return { mode: 'quick', start_date: d, end_date: d, weekdays: [0, 1, 2, 3, 4, 5, 6], time_of_day: '09:00' };
     },
   },
+  { method: 'PATCH', path: '/api/v1/attendance-schedules/:sid', expect: staff, body: () => ({ auto_open: true }) },
   { method: 'DELETE', path: '/api/v1/attendance-schedules/:sid', expect: staff },
   // live (M2)
   { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
@@ -264,6 +268,10 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
   // random draws (M5-B08)
   { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },
+  // class feedback (SDD §22.18)
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
   { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
   { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
@@ -340,6 +348,22 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/summary', expect: staff },
+  // weighted grade 平時成績 (T-GRD-08, SDD §22.19)
+  { method: 'GET', path: '/api/v1/courses/:cid/grade-scheme', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/grade-scheme',
+    expect: staff,
+    body: () => ({
+      rev: 0,
+      weights: { attendance: 50, answer_rate: 50, correct_rate: 0, exam: 0, homework: 0, peer: 0 },
+      attendance: { late_credit: 50, leave_credit: null },
+      visible_to_students: true,
+    }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/grades', expect: staff },
+  // Hidden by default (grades.errHidden): the visible case is in test/routes/grades.test.ts.
+  { method: 'GET', path: '/api/v1/courses/:cid/me/grade', expect: { ...courseStudentOnly, cstudent: 403 } },
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
   { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
@@ -436,6 +460,13 @@ async function fixture(): Promise<Fixture> {
     ).bind(c, u.id, role, seat, t);
   await env.UNICOU_DB.batch([
     ...[...Object.values(users), target, adminTarget].map(insUser),
+    ...[...Object.values(users), target, adminTarget].map((u) =>
+      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(
+        u.id,
+        POLICY.TERMS_VERSION,
+        t,
+      ),
+    ),
     env.UNICOU_DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
       cid,
       users.owner.id,
@@ -491,6 +522,8 @@ async function fixture(): Promise<Fixture> {
   const ready = await createActivity(env, cid, users.owner.id, question, {});
   const live = await createActivity(env, cid, users.owner.id, question, {});
   await openActivity(env, live.id, {});
+  // Class feedback is on, so a student's vote passes (SDD §22.18).
+  await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
   const fileRow = (owner: string, purpose: string) => {
     const id = uuidv7();
     return [
@@ -731,6 +764,9 @@ async function schoolAdminFixture(f: Fixture): Promise<Record<SchoolAdmin, { id:
     insAdmin(admins.same, home),
     insAdmin(admins.other, away),
     insAdmin(admins.none, null),
+    ...Object.values(admins).map((id) =>
+      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(id, POLICY.TERMS_VERSION, t),
+    ),
   ]);
   f.ids.schoolId = home;
   return { same: { id: admins.same }, other: { id: admins.other }, none: { id: admins.none } };

@@ -59,7 +59,13 @@ export const authRoutes = new Hono<AppEnv>()
     assertClientAllowed(c, body.client);
     const { session, user, created } = await googleSignIn(
       c.env,
-      { credential: body.credential, client: body.client, deviceLabel: body.device_label, createAccount: body.create_account },
+      {
+        credential: body.credential,
+        nonce: body.nonce,
+        client: body.client,
+        deviceLabel: body.device_label,
+        createAccount: body.create_account,
+      },
       requestMeta(c),
     );
     return sessionResponse(c, session, user, created ? 201 : 200);
@@ -73,6 +79,7 @@ export const authRoutes = new Hono<AppEnv>()
       c.env,
       {
         credential: body.credential,
+        nonce: body.nonce,
         name: body.name,
         client: body.client,
         deviceLabel: body.device_label,
@@ -111,24 +118,37 @@ export const authRoutes = new Hono<AppEnv>()
     return sessionResponse(c, session, user);
   })
 
-  .post('/logout', requireAuth(), platformRateLimit('logout', '30/min'), validate('json', logoutBody, { optional: true }), async (c) => {
-    const auth = getAuth(c);
-    await revokeFamily(c.env, auth.family);
-    const token = c.req.valid('json').refresh_token;
-    if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId);
-    if (auth.via === 'cookie') clearWebSession(c);
-    return c.body(null, 204);
-  })
+  .post(
+    '/logout',
+    requireAuth({ pendingTerms: true }),
+    platformRateLimit('logout', '30/min'),
+    validate('json', logoutBody, { optional: true }),
+    async (c) => {
+      const auth = getAuth(c);
+      await revokeFamily(c.env, auth.family);
+      const token = c.req.valid('json').refresh_token;
+      if (token !== undefined) await revokeByRefreshToken(c.env, token, auth.userId);
+      if (auth.via === 'cookie') clearWebSession(c);
+      return c.body(null, 204);
+    },
+  )
 
-  .post('/logout-all', requireAuth(), requireRecentSignIn(), platformRateLimit('logout-all', '10/min'), noBody(), async (c) => {
-    const auth = getAuth(c);
-    await logoutAll(c.env, auth.userId, requestMeta(c));
-    if (auth.via === 'cookie') clearWebSession(c);
-    return c.body(null, 204);
-  })
+  .post(
+    '/logout-all',
+    requireAuth({ pendingTerms: true }),
+    requireRecentSignIn(),
+    platformRateLimit('logout-all', '10/min'),
+    noBody(),
+    async (c) => {
+      const auth = getAuth(c);
+      await logoutAll(c.env, auth.userId, requestMeta(c));
+      if (auth.via === 'cookie') clearWebSession(c);
+      return c.body(null, 204);
+    },
+  )
 
   // Step-up: prove again who you are; answers a new session (auth_time = now) that replaces the one in use.
-  .post('/reauth', requireAuth(), platformRateLimit('reauth', '10/min'), validate('json', reauthBody), async (c) => {
+  .post('/reauth', requireAuth({ pendingTerms: true }), platformRateLimit('reauth', '10/min'), validate('json', reauthBody), async (c) => {
     const auth = getAuth(c);
     const { session, user } = await reauthenticate(
       c.env,

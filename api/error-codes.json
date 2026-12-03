@@ -186,6 +186,14 @@
       "status": 401
     },
     {
+      "code": "auth.errTermsOutdated",
+      "status": 409
+    },
+    {
+      "code": "auth.errTermsRequired",
+      "status": 403
+    },
+    {
       "code": "auth.errTokenExpired",
       "status": 401
     },
@@ -298,6 +306,10 @@
       "status": 409
     },
     {
+      "code": "feedback.errClosed",
+      "status": 409
+    },
+    {
       "code": "friends.errAlreadyFriends",
       "status": 409
     },
@@ -332,6 +344,10 @@
     {
       "code": "friends.errUserNotFound",
       "status": 404
+    },
+    {
+      "code": "grades.errHidden",
+      "status": 403
     },
     {
       "code": "group.errNameTaken",

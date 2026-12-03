@@ -92,6 +92,7 @@ Map<String, dynamic> scheduleJson({
   int started = 2,
   int cancelled = 0,
   int? nextOpenAt,
+  bool autoOpen = true,
 }) => {
   'id': id,
   'course_id': 'c1',
@@ -108,6 +109,7 @@ Map<String, dynamic> scheduleJson({
   'center': mode == 'gps' ? {'lat': 25.0, 'lng': 121.5, 'accuracy_m': 10} : null,
   'sessions': {'scheduled': scheduled, 'started': started, 'cancelled': cancelled},
   'next_open_at': nextOpenAt,
+  'auto_open': autoOpen,
   'created_at': _now,
 };
 

@@ -16,8 +16,8 @@ UniCou 已經有：
 | 優先 | 功能 | 為什麼需要 | 參考 |
 | --- | --- | --- | --- |
 | P1 | **匿名提問牆**：學生隨時提問，可以按讚排序，老師可以標記已回答或隱藏 | 大班課最常用的互動。Slido、Mentimeter 的核心功能 | Slido Q&A |
-| P1 | **即時課堂回饋**：一鍵送出「聽不懂／太快／太慢／OK」，老師端顯示即時比例 | Zuvio 的「學生回饋四種意見」。成本低，老師最有感 | Zuvio TD 版 |
-| P1 | **平時成績彙整**：依權重合併點名、作答、作業、考卷，可匯出 | 目前只有分項統計，期末還得自己用 Excel 加總 | Zuvio 成績統計 |
+| P1 | **即時課堂回饋**：一鍵送出「聽不懂／太快／太慢／OK」，老師端顯示即時比例（已實作：聽懂了／聽不懂／太快／太慢，SDD §22.18） | Zuvio 的「學生回饋四種意見」。成本低，老師最有感 | Zuvio TD 版 |
+| 已完成 | **平時成績彙整**：依權重合併點名、作答、作業、考卷、互評，可匯出（SDD §22.19） | 目前只有分項統計，期末還得自己用 Excel 加總 | Zuvio 成績統計 |
 | P2 | **文字雲**：問答題的作答即時聚合成文字雲（投影模式） | 開放題的投影效果，比逐筆列出好讀 | Mentimeter、Slido |
 | P2 | **搶答與排行榜**：答對加分、依作答速度排名，課後公布 | 提高參與度。可以做成選用，避免變成競爭壓力 | Kahoot |
 | P2 | **學生請假申請**：學生附上理由與證明，老師核准後自動標成請假 | 目前請假只能由老師手動標記 | 各校請假系統 |
@@ -75,7 +75,7 @@ UniCou 已經有：
 | **Universal Links／App Links** | **沒有** | 啟用信、重設密碼、加課連結目前都在瀏覽器打開。建議設定 `apple-app-site-association` 與 `assetlinks.json` |
 | **分享面板** | **沒有** | 加課碼、好友碼建議用系統分享（share_plus），比複製貼上方便 |
 | **觸覺回饋** | **沒有** | 簽到成功、作答送出、抽中時加上 `HapticFeedback`，不需要新套件 |
-| Sign in with Apple | 後端已就緒，App 端尚未接上 | 需要 Apple 開發者帳號的 Services ID 與 entitlement，接上 `sign_in_with_apple` |
+| Sign in with Apple | 已接上：iOS 原生、Web（Apple JS），Android 不提供；登入、重新驗證、帳號綁定／解除都支援 | 待 Apple 開發者後台設定 App ID capability、Services ID，並填入 `APPLE_CLIENT_IDS`／`APPLE_SERVICES_ID` |
 | 本地通知、桌面小工具 | 沒有 | 上課提醒、今日課表小工具（P3） |
 | 生物辨識 | 沒有 | 不是必要。管理員改用 passkey（見下一節） |
 
@@ -98,5 +98,5 @@ UniCou 已經有：
 | --- | --- |
 | 已完成 | 管理員第二道驗證（passkey，SDD §22.16）。正式環境的 `ADMIN_PASSKEY_REQUIRED` 預設 0，管理員都註冊後改為 1 |
 | 中 | App 端請求迴圈保護：同一端點短時間大量重送時暫停，並遵守 `Retry-After` |
-| 低 | Apple／Google 登入驗證 nonce（接上原生 Apple 按鈕時一併做） |
+| 已完成 | Apple／Google 登入驗證 nonce（Apple 必填；Google 在 token 帶 nonce 時比對） |
 | 低 | 登出單一裝置後，該裝置的 access token 最多還有 15 分鐘有效（refresh family 撤銷未反映到 access token） |

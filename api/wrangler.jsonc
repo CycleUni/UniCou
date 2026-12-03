@@ -49,6 +49,12 @@
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
     // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.
     "GOOGLE_CLIENT_ID": "",
+    // Sign in with Apple (SDD §22.15; public identifiers, not secrets). APPLE_CLIENT_IDS: the iOS bundle id
+    // ("com.cycleuni.unicou") once the App ID has the Sign in with Apple capability. APPLE_SERVICES_ID: the web
+    // Services ID (Apple JS on the Web App; also an accepted audience); its Return URLs must list the site origin
+    // with a trailing slash. Both empty = Apple sign-in off. Fill in after the Apple Developer setup (see the PR).
+    "APPLE_CLIENT_IDS": "",
+    "APPLE_SERVICES_ID": "",
     // SDD §22.16: "1" = every admin must register a passkey and pass it once per sign-in (turn on after admins enrol).
     "ADMIN_PASSKEY_REQUIRED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.
@@ -61,6 +67,11 @@
     // Admin statistics read active users back from Analytics Engine with this account id (not a secret) and the
     // CF_ANALYTICS_TOKEN secret ("Account Analytics: Read"). Either missing: the console shows no active-user figures.
     "CF_ACCOUNT_ID": "",
+    // Public URLs of the Privacy Policy and the Terms of Service (published separately; store review needs them).
+    // Served by GET /config: the App links them on the sign-in, consent and account pages. Empty = no link. Bump
+    // TERMS_VERSION in src/lib/policy.ts when either document changes materially (everyone accepts again).
+    "PRIVACY_URL": "",
+    "TERMS_URL": "",
   },
   "d1_databases": [{ "binding": "UNICOU_DB", "database_name": "unicou", "migrations_dir": "src/db/migrations" }],
   "kv_namespaces": [{ "binding": "UNICOU_KV" }],

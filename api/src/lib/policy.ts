@@ -42,6 +42,11 @@ export const POLICY = {
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
   TURNSTILE_TIMEOUT: 5 * SECOND,
+  /**
+   * Version of the Terms of Service and Privacy Policy (published separately; both carry this string). Bump
+   * it when either changes materially: every user is asked to accept again (403 auth.errTermsRequired until then).
+   */
+  TERMS_VERSION: '2026-12-03',
 
   // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
   APP_BASE_PATH: '/',
@@ -150,6 +155,18 @@ export const POLICY = {
   ATT_CODE_STEP: 30 * SECOND,
   ATT_CODE_DIGITS: 6,
   ATT_SCHEDULE_MAX_SESSIONS: 120,
+  /**
+   * Scheduled open (cron, SDD §10.5): at most this many sheets per minute (08:10 is the campus-wide peak), opened
+   * this many at a time. Each open is a few D1 queries plus one CourseLive RPC, so a full batch takes seconds.
+   */
+  ATT_SCHEDULE_BATCH_LIMIT: 500,
+  ATT_SCHEDULE_OPEN_CONCURRENCY: 25,
+  /**
+   * A sheet the cron opens up to this long after its scheduled time keeps its full window from the real open
+   * (normal cron lag); opened later (waiting on another sheet, a backlog) its deadlines stay where the teacher put
+   * them, shifted by at most this much, so a late open never turns late arrivals into on-time ones.
+   */
+  ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
@@ -164,6 +181,11 @@ export const POLICY = {
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
   LIVE_PURGE_AFTER: 24 * HOUR,
   LIVE_STATS_THROTTLE_MS: 500,
+  /** 課堂回饋（T-FBK-03、S-FBK-02，SDD §22.18）：一票的有效時間，過了就不算進比例。 */
+  LIVE_FEEDBACK_TTL: 10 * MINUTE,
+  /** 趨勢的時間粒度與保留的點數（2 小時）。 */
+  LIVE_FEEDBACK_TREND_BUCKET_MS: 1 * MINUTE,
+  LIVE_FEEDBACK_TREND_MAX: 120,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */

@@ -53,6 +53,7 @@ abstract final class AppIcons {
   static const IconData fileText = LucideIcons.fileText;
   static const IconData fileUp = LucideIcons.fileUp;
   static const IconData folder = LucideIcons.folder;
+  static const IconData frown = LucideIcons.frown;
   static const IconData folderOpen = LucideIcons.folderOpen;
   static const IconData folderPlus = LucideIcons.folderPlus;
   static const IconData globe = LucideIcons.globe;
@@ -87,6 +88,7 @@ abstract final class AppIcons {
   static const IconData maximize = LucideIcons.maximize;
   static const IconData megaphone = LucideIcons.megaphone;
   static const IconData messageCircle = LucideIcons.messageCircle;
+  static const IconData messageCircleHeart = LucideIcons.messageCircleHeart;
   static const IconData messageSquareQuote = LucideIcons.messageSquareQuote;
   static const IconData messageSquareText = LucideIcons.messageSquareText;
   static const IconData minus = LucideIcons.minus;
@@ -97,6 +99,7 @@ abstract final class AppIcons {
   static const IconData play = LucideIcons.play;
   static const IconData plus = LucideIcons.plus;
   static const IconData presentation = LucideIcons.presentation;
+  static const IconData rabbit = LucideIcons.rabbit;
   static const IconData refreshCw = LucideIcons.refreshCw;
   static const IconData rotateCcw = LucideIcons.rotateCcw;
   static const IconData rows2 = LucideIcons.rows2;
@@ -105,6 +108,8 @@ abstract final class AppIcons {
   static const IconData send = LucideIcons.send;
   static const IconData settings = LucideIcons.settings;
   static const IconData shuffle = LucideIcons.shuffle;
+  static const IconData smile = LucideIcons.smile;
+  static const IconData snail = LucideIcons.snail;
   static const IconData sparkles = LucideIcons.sparkles;
   static const IconData square = LucideIcons.square;
   static const IconData squareCheck = LucideIcons.squareCheck;

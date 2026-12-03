@@ -884,7 +884,7 @@ erDiagram
 
 索引：`ix_ar_user (user_id, attendance_id)`（S-ATT-03）；`ix_ar_flag (attendance_id, gps_flag) WHERE gps_flag='out_of_range'`。
 
-**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
+**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`auto_open`（預設 0，見 22.17）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
 
 #### 檔案、公告、作業
 
@@ -906,7 +906,9 @@ erDiagram
 
 #### 匯出、通知、稽核
 
-**export_jobs**：`id PK`、`course_id`、`requested_by`、`kind`（`grade_summary`/`attendance`/`activity_result`/`exam_scores`/`peer_result`/`roster_groups`/`homework_zip`）、`format CHECK IN ('csv','xlsx','zip')`、`params_json`、`status CHECK IN ('queued','running','done','failed','expired')`、`r2_key NULL`、`row_count`、`error_code NULL`、`created_at`、`finished_at`、`expires_at`。索引：`ix_exp_course (course_id, created_at DESC)`。
+**export_jobs**：`id PK`、`course_id`、`requested_by`、`kind`（`grade_summary`/`attendance`/`activity_result`/`exam_scores`/`weighted_grades`/`peer_result`/`roster_groups`/`homework_zip`；`weighted_grades` 由 migration 0013 重建表加入）、`format CHECK IN ('csv','xlsx','zip')`、`params_json`、`status CHECK IN ('queued','running','done','failed','expired')`、`r2_key NULL`、`row_count`、`error_code NULL`、`created_at`、`finished_at`、`expires_at`。索引：`ix_exp_course (course_id, created_at DESC)`。
+
+**grade_schemes**（0013，T-GRD-08）：`course_id PK`、`config_json`（權重與出席計分規則，API 驗證）、`visible_to_students CHECK IN (0,1) DEFAULT 0`、`rev`、`updated_by`、`updated_at`。課程沒有這列時使用預設方案。
 
 **device_tokens**（v1.1 C-FBK-01）：`token PK`、`user_id`、`platform CHECK IN ('ios','android')`、`app_version`、`updated_at`。索引：`ix_dt_user (user_id)`。FCM 回 `UNREGISTERED` 時刪除。
 
@@ -1095,6 +1097,7 @@ erDiagram
 | GET | `/attendance/{atid}/code` | S | 30/min | — | 技術需求（A-04，動態點名碼投影） |
 | GET | `/courses/{cid}/attendance-schedules` | S | R | — | T-ATT-09 |
 | POST | `/courses/{cid}/attendance-schedules` | S（…, show_on_home?（預設 true，展開的點名單繼承）） | 10/min | — | T-ATT-09 |
+| PATCH | `/attendance-schedules/{sid}` | S（auto_open） | 10/min | — | T-ATT-09、22.17 |
 | DELETE | `/attendance-schedules/{sid}` | S | 10/min | — | T-ATT-09 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
@@ -1107,6 +1110,10 @@ erDiagram
 | GET | `/courses/{cid}/stats/folders` | S | R；Edge 快取（staff 鍵） | — | T-GRD-02 |
 | GET | `/courses/{cid}/stats/summary?cursor=` | S | R；Edge 快取（staff 鍵） | — | T-GRD-04 |
 | GET | `/courses/{cid}/me/stats` | M（需 student_history_enabled） | R；Edge 快取（student＋user id 鍵） | — | S-GRD-01 |
+| GET | `/courses/{cid}/grade-scheme` | S | R | — | T-GRD-08（22.17） |
+| PUT | `/courses/{cid}/grade-scheme` | S（`rev` 樂觀鎖；封存課程 409） | 60/min | — | T-GRD-08 |
+| GET | `/courses/{cid}/grades?cursor=` | S | R；不快取 | — | T-GRD-08 |
+| GET | `/courses/{cid}/me/grade` | M（學生；需 `grade_schemes.visible_to_students`） | R；不快取 | — | S-GRD-02 |
 | POST | `/courses/{cid}/exports` | S（kind, format, params） | DO:20/時 per user | `Idempotency-Key` 選填 | T-ATT-07、T-GRD-05、T-GRD-06、T-LIVE-12、T-PEER-05、T-ROS-11、T-HW-02 |
 | GET | `/courses/{cid}/exports?cursor=` | S | R | — | T-GRD-07（下載紀錄） |
 | GET | `/exports/{eid}/download` | S（requested_by 或同課程 staff） | 30/min | — | T-GRD-05 |
@@ -1438,7 +1445,7 @@ DO 只有一個 alarm。`alarms.ts` 維護一張「下一批到期事件」表�
 
 - 倒數結束：自動以 `timer` 觸發結束（T-LIVE-03，10.3.2）；閒置上限以 `hard_cap` 觸發。
 - 點名時窗：`on_time_until = opened_at + on_time_min`；`closes_at = on_time_until + late_min`（D-09）；到 `closes_at` 自動關閉（T-ATT-03）。
-- 排程點名（T-ATT-09）：DO 可能尚未存在，所以由 **cron 每分鐘**掃描 `ix_att_due`，以 JobLock 互斥，對到期點名單做條件式 UPDATE（`scheduled → open`）後呼叫 DO `openAttendance`。時窗以實際 `opened_at` 起算，因此 cron 的最多 60 秒延遲不會縮短學生的時窗。
+- 排程點名（T-ATT-09）：DO 可能尚未存在，所以由 **cron 每分鐘**掃描 `ix_att_due`，以 JobLock 互斥，只處理 `auto_open=1` 排程的到期點名單（選用，見 22.17），經 DO `openAttendance` 做條件式 UPDATE（`scheduled → open`）。同課程有進行中點名單、或有更早到期的點名單者在 SQL 就排除，不佔批次名額；每次最多 `ATT_SCHEDULE_BATCH_LIMIT` 張、`ATT_SCHEDULE_OPEN_CONCURRENCY` 張並行開啟。時窗自 `min(實際開放, scheduled_open_at + ATT_SCHEDULE_LAG_GRACE)` 起算：一般 cron 延遲不縮短時窗，等待後遲開則保留教師設定的截止時間（最多順延寬限）。
 
 ### 10.6 讀取路由
 
@@ -1797,6 +1804,9 @@ stateDiagram-v2
 | `ATT_CODE_STEP` | 30 秒，接受目前與前一窗 | UniBooks（member-token） |
 | `ATT_CODE_DIGITS` | 6 | 建議 |
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
+| `ATT_SCHEDULE_BATCH_LIMIT` | 排程點名 cron 每分鐘最多開 500 張 | 建議 |
+| `ATT_SCHEDULE_OPEN_CONCURRENCY` | 排程點名同時開啟 25 張 | 建議 |
+| `ATT_SCHEDULE_LAG_GRACE` | 排程點名遲開寬限 2 分鐘 | 建議 |
 | **即時互動（DO）** | | |
 | `LIVE_SUBMIT_GRACE_MS` | 1,500（倒數到期與 closing 封存前的收件寬限） | 建議 |
 | `LIVE_IDLE_CLOSE` | 12 小時（活動在最後一次作答或教師操作後多久自動結束，含不限時；10.3.2） | 建議 |
@@ -1932,6 +1942,7 @@ sequenceDiagram
 |---|---|---|---|
 | `attendance` | 每生一列，歷次點名狀態與準時／遲到／未到／請假次數 | CSV（MVP）、xlsx（v1.1） | T-ATT-07 |
 | `grade_summary` | 每生一列：出席率、作答率、答對率（D-08：不算加權總成績） | CSV、xlsx | T-GRD-04、T-GRD-05、T-GRD-06 |
+| `weighted_grades` | 每生一列：各計分項目得分率（%）與平時成績；沒有資料的項目在欄名註明「未納入」（22.17） | CSV、xlsx | T-GRD-08 |
 | `activity_result` | 單題所有學生回答（匿名題不含身分） | CSV、xlsx | T-LIVE-12 |
 | `exam_scores` | 每生總分與各題得分 | CSV、xlsx | T-EXAM-06 |
 | `peer_result` | 互評平均、排名、評論（可隱藏評分者） | xlsx | T-PEER-05（v2） |
@@ -2257,10 +2268,10 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | D-20 | 快問快答與題型邊界 | P1 | 快問快答 v1.1；不計分問卷＝題組問答 | `activities.kind` |
 | D-06 | 多選計分 | P1 | 全對才給分；v1.1 可選獨立計分，不倒扣 | `settings_json.multi_scoring` |
 | D-01 | 互評分數上限 | P1 | 1～30，預設 10 | `peer_criteria` CHECK |
-| D-08 | 學期總成績加權 | P2 | 不計算，只輸出原始統計 | 15 |
+| D-08 | 學期總成績加權 | P2 | 已決定（2026-12-03）：成績總表不變，另提供平時成績（22.17） | 15、22.17 |
 | D-04 | 搶答 | P2 | 不納入，v2 候選 | 8.3 v2 預留 |
 | D-07 | 作答監控閾值 | P2 | 離開 > 5 秒記可疑，只記錄，v2 | WS `monitor.event` 預留 |
-| D-17 | 回饋貼圖 | P2 | 四種，v2 | 8.3 v2 預留 |
+| D-17 | 回饋貼圖 | P2 | **已決定**：聽懂了／聽不懂／太快／太慢，v1.1 | 22.17 |
 
 ### 20.2 架構待決策（A-xx）
 
@@ -2358,7 +2369,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **複製題目**（T-CRS-07）上限 50 題，不複製附圖與詳解檔（檔案權限以課程為單位）。
 - **學生歷史**：`GET /courses/{cid}/me/attendance`、`GET /courses/{cid}/me/stats`；課程關閉歷史時回 403 `courses.errHistoryDisabled`。
 - **分組**：一位學生在一門課只屬一組；分組異動不遞增 `stats_rev`，只有重排座號會。自動分組會取代所有現有組別。
-- **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗都錯過時改為 `cancelled`；同課程有其他點名單進行中時延到下一分鐘。
+- **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗（加 `ATT_SCHEDULE_LAG_GRACE`）都錯過時改為 `cancelled`（`auto_open` 關閉的排程也適用）；同課程有其他點名單進行中時延到下一分鐘。
 - **GPS 核對**另開 `GET /attendance/{atid}/locations`（一次回傳全部座標，不分頁）；座標在課程最後一次點名 30 天後清除。
 
 ### 22.5 作答擴充（M5-B04、B05、B08）
@@ -2403,6 +2414,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 匯出單筆查詢 | 沒有 `GET /exports/{eid}`，App 輪詢清單 |
 | 單一作業查詢 | 沒有 `GET /assignments/{hid}`，App 從清單取 |
 | 投影模式 | 題組與考卷只投影第一題 |
+| 作業分數 | 作業沒有評分欄位，平時成績的「作業」只能用繳交率；之後若加作業評分，改用得分率（22.17） |
+| 平時成績大型課程 | `/grades` 一律同步計算，未走 22.3 的 202 背景計算（成績會因批改、作業、互評改變而不遞增 `stats_rev`，無法共用統計快取鍵） |
 | 測試雜訊 | 後端測試輸出有一則來自既有測試的 `CourseLive course mismatch` 未捕捉例外，不影響結果 |
 | 推播實機驗證 | 需 Firebase 專案、`google-services.json`、`GoogleService-Info.plist`、APNs 金鑰與後端 `FCM_SERVICE_ACCOUNT` |
 | staging 項目 | M0-B12、M1-B03 smoke、M3-B07 k6、M4-B09 D 階段切換 |
@@ -2526,10 +2539,12 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **註冊**：沒有 Email／密碼自行註冊（目前不寄信，`POST /auth/register` 已移除）。帳號由 Google／Apple 登入（之後校園 SSO）建立，或由教師邀請後以 Google／Apple 認領（6.7）。`GET /config` 的 `signup_enabled` 固定為 `false`（App 缺此欄位時預設為 true，故保留），另回 `apple_enabled`。
 - **帳密登入＝校園 SSO 的暫代**：App 把 Email／密碼登入標示為「使用校園 SSO 登入」（有 Google 時收合在按鈕後），後端行為不變；測試帳號、管理後台照常使用。
 - **登入方式**（migration 0008，`user_identities`，PK `(provider, subject)`、`UNIQUE(user_id, provider)`）：一個帳號最多一個 Google、一個 Apple、一個校園 SSO。原 `users.google_id` 已搬入此表，欄位保留僅供回滾、不再讀寫。
-- **Apple 登入**：`POST /auth/apple {credential, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端原生按鈕待 Apple 開發者設定後加入。
+- **Apple 登入**：`POST /auth/apple {credential, nonce, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS ∪ APPLE_SERVICES_ID`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端：iOS 用系統的 Sign in with Apple；Web 用 Apple JS（popup，Services ID 由 `/config` 的 `apple_services_id` 提供）；Android 不提供（需要伺服器轉址端點，Apple 帳號的使用者可改用 Web 版）。
+- **Nonce**：App 每次登入產生隨機 nonce（32 bytes，base64url），把 SHA-256（hex）交給 Apple／Google，原值隨 token 送到 API（`nonce` 欄位，`/auth/google`、`/auth/apple`、`/auth/reauth`、`/me/identities/*` 皆同）。API 比對 token 的 `nonce` claim 與原值的 SHA-256：Apple 一律必填；Google 只要 token 帶 nonce 就必須相符，沒帶 nonce 的 token（舊版 App）仍接受。google_sign_in 與 GIS 只在初始化時收 nonce，因此 Google 的 nonce 是每次啟動（Web：每次載入頁面）一個。
 - **連結與合併**（皆需 `requireRecentSignIn`）：`GET /me/identities`；`POST /me/identities/google|apple {credential}`；`POST /me/identities/sso {email, password}`（證明擁有另一個帳密帳號）；`DELETE /me/identities/{provider}`（不可移除最後一種登入方式，`auth.errLastSignInMethod`）。校園 SSO 每個帳號只能綁定一個：已綁定時 `POST /me/identities/sso` 回 `auth.errMergeProviderConflict`；目前以帳密暫代，`DELETE /me/identities/sso` 會清除密碼並讓所有工作階段失效。連結的登入方式若屬於另一個帳號 B，回 409 `auth.errIdentityTaken`，附 `merge_token`（10 分鐘、綁定目前帳號）與 B 的名稱、Email、課程數；使用者確認後 `POST /me/merge {merge_token}` 把 B 併入目前帳號：課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。拒絕條件：兩帳號同在一門課（`auth.errMergeSharedCourse`）、B 的課程有進行中的點名或作答（`auth.errMergeBusy`）、兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`）。
 
 - **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
+- **服務條款與隱私權政策同意**（migration 0014，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝不顯示連結），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
 - **密碼規則**（承襲 UniBooks）：常見密碼、全數字、與 Email／姓名過於相似皆拒絕（`auth.validation.passwordTooCommon|passwordNumeric|passwordTooSimilar`）。啟用與重設連結先讀取、通過檢查後才在同一個 batch 中作廢，密碼被拒或寫入失敗時連結仍可使用。
 
 ### 22.16 管理員第二道驗證（Passkey）
@@ -2541,3 +2556,52 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - `POST /me/second-factor/options|verify`：以自己的 passkey 回答挑戰，該工作階段 `SECOND_FACTOR_TTL`（12 小時）內視為通過。
 - `/admin/*` 掛 `requireSecondFactor()`：有 passkey 的管理員須在本工作階段通過（否則 403 `auth.errSecondFactorRequired`，後台會跳出 passkey 驗證並自動重試）；`ADMIN_PASSKEY_REQUIRED=1` 時，沒有 passkey 的管理員一律先註冊（403 `auth.errSecondFactorEnrolRequired`，後台導向帳號頁）。正式環境預設 `0`，管理員都註冊後再改為 `1`。
 - Relying party 取頁面來源（允許的 Origin 標頭，否則請求本身的 origin）。
+
+### 22.17 排程點名改為選用（自動開放預設關閉）
+
+- 每個排程有 `auto_open`（migration 0012，預設 0）。只有開啟時 cron 才會到點自動開放；關閉時展開的點名單維持 `scheduled`，教師可手動開始（`POST /attendance/{atid}/open`），整個時窗過後仍由 cron 改為 `cancelled`。
+- `POST /courses/{cid}/attendance-schedules` 可帶 `auto_open`（預設 false）；`PATCH /attendance-schedules/{sid} {auto_open}` 隨時切換（封存課程 409），只有值真的改變時稽核 `attendance.schedule.update`。排程 JSON 含 `auto_open`。
+- 遷移：既有、未刪除的排程設為 `auto_open=1`，原本已排好的自動點名照常進行；只有之後新建的預設關閉。
+- App：建立排程對話框「到點自動開放」開關（預設關）；排程卡片上可直接切換，關閉時不顯示「下次開放」。
+
+### 22.18 即時課堂回饋（T-FBK-03、S-FBK-02，D-17）
+
+學生在課堂中隨時一鍵送出「聽懂了／聽不懂／太快／太慢」（`ok`／`lost`／`fast`／`slow`），老師在即時控制台與投影模式看即時比例與趨勢。對應 `docs/research/2026-12-gap-and-ux-review.md` 的 P1。
+
+- **選項（D-17 已決定）**：採缺口檢視建議的四種。兩種講課節奏（太快、太慢）加上理解程度（聽懂了、聽不懂），老師看到就能調整；舊版的「很有趣」不影響教學決策，「我有問題」屬於提問，留給 T-FBK-02 的文字回饋與提問牆。
+- **匿名**：一律匿名，沒有記名選項。DO 只為了「每人算一次」保存 `user_id`，從不送出；staff 只收到各選項人數、回饋人數與趨勢。
+- **最新為準與失效**：每位學生只有一個目前選擇，再次送出直接覆蓋（快速連點只留最後一次）；送 `null` 撤回；`LIVE_FEEDBACK_TTL`（10 分鐘）後自動失效，比例反映的是「現在」的狀態。前端再點一次已選的選項即撤回。
+- **限流**：學生送出 `live-feedback` 每人 30/min（平台 Rate Limiting），開關與重新統計 30/min；DO 端推給 staff 的 `feedback.update` 與作答統計相同，最多每 `LIVE_STATS_THROTTLE_MS`（500 ms）一次，大班同時點擊也只產生少量事件。
+- **API**（皆經 `requireActiveCourse`，封存課程 409 `courses.errArchived`）：
+  - `PUT /courses/{cid}/live-feedback {open}`（教職員）：開啟時開始新一輪（`round + 1`，清空回饋與趨勢）；已開啟再開啟不影響；關閉時刪除回饋與趨勢。回 staff 檢視。
+  - `POST /courses/{cid}/live-feedback/reset`（教職員）：重新統計，清空所有人的選擇、`round + 1`，趨勢保留（看得出何時重新統計）。未開啟 409 `feedback.errClosed`。
+  - `PUT /courses/{cid}/live-feedback/mine {choice: ok|lost|fast|slow|null}`（僅學生，天然冪等）：未開啟 409 `feedback.errClosed`。回 `{open, opened_at, round, mine: {choice, expires_at} | null}`。
+  - 目前狀態隨 snapshot（`GET /courses/{cid}/live` 與 WS）的 `feedback` 欄位提供：staff 為 `{open, opened_at, round, counts, responders, trend: [{at, counts}]}`，學生為上列的個人檢視。
+- **事件**：`feedback.state {open, opened_at, round}`（all；學生遇到新 round 或關閉就清掉自己的選擇）、`feedback.update {round, counts, responders, point}`（staff，`point` 是當分鐘的趨勢點，完整趨勢在 snapshot）、`feedback.mine {round, mine}`（`user:<id>`，同步學生的其他裝置）。
+- **趨勢**：DO 以分鐘為單位記錄「該分鐘最後一次變動後的人數」（`LIVE_FEEDBACK_TREND_BUCKET_MS`），最多保留 `LIVE_FEEDBACK_TREND_MAX`（120 點，2 小時）；沒有變動的分鐘由前端沿用上一分鐘。
+- **結束**：教師關閉、結束本堂課（`POST /class-sessions/current/end`，沒有播放過題目也會關閉）、課程封存或刪除（`teardown`）、或 `LIVE_IDLE_CLOSE`（12 小時）內沒有任何回饋或教師操作時由 DO alarm 關閉。
+- **儲存（遵守 10.3「開放期間只存 DO」，評估後不轉存）**：資料只在 CourseLive DO 的 `live_feedback`、`live_feedback_trend`、`live_feedback_state` 三張表（`units/feedback.ts`），寫入在 `transactionSync` 內完成後才回應，驅逐或重啟不遺失；開放期間與結束後都**不寫 D1**，沒有 migration。不轉存的理由：(1) 資料是匿名、10 分鐘即失效的即時脈動，沒有成績、統計頁或匯出會用到；(2) 轉存後要嘛保存身分（違背匿名），要嘛只剩無法回溯的總數；(3) 不轉存就不需要 seal／flush／驗證狀態機，也不會增加 D1 負載。之後若要做「課後回顧本堂課哪一段聽不懂」，再以 `class_session_id` 為鍵、只轉存分鐘趨勢（不含身分）到新表，沿用 10.3.4 的 chunk upsert。
+- **前端**：學生「即時」分頁底部在開啟時出現四個按鈕（觸覺回饋、選中時以該選項顏色標示、失效後自動取消標示）；老師即時控制台頂端一列「課堂回饋」：關閉時只有開關，開啟後顯示比例條與人數，可展開看各選項人數與百分比、每分鐘堆疊趨勢，選單有「重新統計」「關閉回饋」，另有投影按鈕開 `/courses/{cid}/live/feedback`（大字、不顯示任何姓名）。
+- **測試**：`api/test/do/feedback.test.ts`（最新為準、撤回、匿名、不寫 D1、驅逐後保留、事件受眾與節流、重新統計、過期、趨勢、隨課堂／閒置／封存關閉、角色），授權矩陣三列；前端 `test/core/realtime/feedback_state_test.dart`、`test/features/live/class_feedback_test.dart`。
+
+### 22.19 平時成績加權（T-GRD-08、S-GRD-02，D-08 修訂）
+
+依缺口檢視（`docs/research/2026-12-gap-and-ux-review.md`）P1 新增。成績總表（T-GRD-04、`grade_summary`）不變，加權結果另開端點與匯出類型，避免既有報表的意義改變。
+
+- **資料**（migration 0013）：`grade_schemes` 每門課一列，只存設定，不存學生分數；每次讀取依 D1 即時計算（同 D-16）。沒有設定時使用預設方案（出席 40、作答率 30、考卷 30；遲到算出席、請假算缺席，與既有出席率一致），學生預設看不到。
+- **設定**（`PUT /courses/{cid}/grade-scheme`，staff，`rev` 樂觀鎖，`rev: 0` 為第一次建立）：
+  - `weights`：`attendance`、`answer_rate`、`correct_rate`、`exam`、`homework`、`peer`，各為 0～100 的整數，合計必須等於 100（`grades.validation.weightsTotal`）；權重 0 即不納入。
+  - `attendance.late_credit`：遲到算幾 %；`attendance.leave_credit`：請假算幾 %，`null` 表示請假不列入分母。準時固定 100%、未到 0%。
+  - `visible_to_students`：學生能否讀 `GET /me/grade`（否則 403 `grades.errHidden`）。與 `student_history_enabled` 各自獨立。
+  - 寫 audit `grade.scheme`；封存課程不可改（`courses.errArchived`）。
+- **各項得分率**（0～1，與其他統計相同只計 `closed` 且未刪除的單位，匿名活動不歸屬個人）：
+  - 出席：Σ 計分 ／ 有紀錄的點名單數。學生加入前的點名單沒有紀錄，不列入。
+  - 作答率、答對率：同 `/stats/students`。
+  - 考卷：各份已結束、非匿名、滿分大於 0 的考卷 `total_score ／ 滿分` 的平均（每份同權）；沒交卷以 0 計。
+  - 作業：已繳份數 ／ 已發布或已截止的作業數。作業目前沒有分數（22.9）。
+  - 互評：各份已結束互評中，該生收到的分數 ／ 項目滿分的平均（組間模式取所屬快照組別的分數，組內模式取個人分數；只計啟用評分的項目）。
+- **合併**：課程完全沒有資料的項目（尚無點名單、考卷、作業、互評或有正解的作答）標為 `available: false`，不列入，其餘權重等比放大；有資料而學生沒有值時以 0 計。平時成績 = Σ 權重 × 得分率 ／ Σ 可用權重 × 100，取兩位小數。
+- **回應**：`GET /grades` 回 `{scheme, components: [{key, weight, available}], results: [{user_id, display_name, student_no, seat_no, scores, total}], next_cursor}`，依座號分頁；`GET /me/grade` 回 `{components, scores, attendance, total}`。兩者都 `private, no-store`、不走 Edge 快取：考卷批改、作業與互評不遞增 `stats_rev`。
+- **匯出**：`kind: weighted_grades`，欄位為座號、學號、姓名、各權重大於 0 的項目（`出席（40%）`，沒有資料的註明「未納入」，數值為百分比）與平時成績。
+- **App**：教師在「統計」分頁的「平時成績」看總表（可排序；沒有資料的項目在表上方以刪除線標示、不出現欄位），「權重設定」對話框編輯權重（合計不是 100% 時不能儲存）、遲到／請假計分與「學生可查看」。學生端在自己的統計頁最上方顯示平時成績卡片，課程未開放時不顯示。
+

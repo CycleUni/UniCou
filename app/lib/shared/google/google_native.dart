@@ -4,12 +4,16 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../auth/id_credential.dart';
 import '../ui/ui.dart';
 
-Widget platformGoogleButton(String clientId, {required ValueChanged<String> onCredential, required ValueChanged<Object> onError}) =>
+Widget platformGoogleButton(String clientId, {required ValueChanged<IdCredential> onCredential, required ValueChanged<Object> onError}) =>
     _NativeGoogleButton(clientId: clientId, onCredential: onCredential, onError: onError);
 
 Future<void>? _initialized;
+
+/// google_sign_in takes the nonce once, at initialize, so it is one per app run; its raw value stays in memory.
+final _nonce = OidcNonce.generate();
 
 /// google_sign_in 7: `serverClientId` is the *web* client id, so the ID token's audience is the one the API checks
 /// (GOOGLE_CLIENT_ID); iOS also needs its own client id. Android needs an Android OAuth client for the app's
@@ -17,16 +21,17 @@ Future<void>? _initialized;
 Future<void> _init(String webClientId) => _initialized ??= GoogleSignIn.instance.initialize(
   clientId: defaultTargetPlatform == TargetPlatform.iOS ? Env.googleIosClientId : null,
   serverClientId: webClientId,
+  nonce: _nonce.hashed,
 );
 
 /// Opens Google's account chooser and returns the ID token, or null when the user closes it.
-Future<String?> platformGoogleCredential(String clientId) async {
+Future<IdCredential?> platformGoogleCredential(String clientId) async {
   await _init(clientId);
   try {
     final account = await GoogleSignIn.instance.authenticate();
     final token = account.authentication.idToken;
     if (token == null || token.isEmpty) throw StateError('Google returned no ID token');
-    return token;
+    return IdCredential(token, nonce: _nonce.raw);
   } on GoogleSignInException catch (e) {
     // Closing the account chooser is not an error.
     if (e.code == GoogleSignInExceptionCode.canceled || e.code == GoogleSignInExceptionCode.interrupted) return null;
@@ -37,7 +42,7 @@ Future<String?> platformGoogleCredential(String clientId) async {
 class _NativeGoogleButton extends StatefulWidget {
   const _NativeGoogleButton({required this.clientId, required this.onCredential, required this.onError});
   final String clientId;
-  final ValueChanged<String> onCredential;
+  final ValueChanged<IdCredential> onCredential;
   final ValueChanged<Object> onError;
 
   @override

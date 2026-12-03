@@ -18,6 +18,7 @@ import '../../features/attendance/check_in_page.dart';
 import '../../features/attendance/gps_map_page.dart';
 import '../../features/attendance/my_attendance_page.dart';
 import '../../features/auth/account_page.dart';
+import '../../features/auth/consent_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/auth/splash_page.dart';
 import '../../features/courses/archived_courses_page.dart';
@@ -32,6 +33,7 @@ import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
 import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
+import '../../features/live/class_feedback.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
 import '../../features/live/review_page.dart';
@@ -67,6 +69,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
+      GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(
         path: '/@:username',
@@ -180,7 +183,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ],
                                       ),
                                     ],
-                                    if (t.path == 'live')
+                                    if (t.path == 'live') ...[
+                                      // Class feedback on the projector (full screen; before `:aid`, which would match it).
+                                      GoRoute(
+                                        path: 'feedback',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => FeedbackProjectorPage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // In the frame: the live console is the tab itself, for one activity.
                                       GoRoute(
                                         path: ':aid',
@@ -207,6 +216,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           ),
                                         ],
                                       ),
+                                    ],
                                     if (t.path == 'stats') ...[
                                       // T-GRD-03 reuses the attendance summary (also reachable from the attendance tab).
                                       GoRoute(

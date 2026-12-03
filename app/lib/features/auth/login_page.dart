@@ -6,14 +6,18 @@ import '../../core/config/app_config.dart';
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/apple/apple_sign_in.dart';
+import '../../shared/auth/id_credential.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/google/google_sign_in_button.dart';
+import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/turnstile/turnstile.dart';
 import '../../shared/ui/ui.dart';
 
-/// C-AUTH-01: every sign-in is third-party — Google, Apple and school SSO (SDD §22.15). School SSO is the e-mail /
+/// C-AUTH-01: every sign-in is third-party — Apple, Google and school SSO (SDD §22.15). Apple sits above Google
+/// at the same size (App Store Review Guideline 4.8; Apple's HIG asks for equal prominence). School SSO is the e-mail /
 /// password form, signed in inline on this page (no redirect). Success needs no navigation: the router redirects on the new auth state (to `from`).
 class LoginPage extends ConsumerStatefulWidget {
   const LoginPage({super.key});
@@ -26,9 +30,12 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   final _email = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
+
+  /// Sign in with Apple is the one running (its button shows the spinner).
+  bool _appleBusy = false;
   Object? _error;
 
-  /// The school SSO form, one tap away below Google; open from the start when Google is not offered.
+  /// The school SSO form, one tap away below Apple / Google; open from the start when neither is offered.
   bool _ssoOpen = false;
 
   @override
@@ -60,7 +67,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   }
 
   /// Google sign-in (UniBooks' design): the ID token from the Google button goes to `POST /auth/google`.
-  Future<void> _google(String credential) async {
+  Future<void> _google(IdCredential credential) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -74,13 +81,35 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     }
   }
 
+  /// Sign in with Apple: the identity token (with its nonce, and the name on the first authorisation) goes to
+  /// `POST /auth/apple`. Closing Apple's sheet is not an error.
+  Future<void> _apple() async {
+    final getCredential = ref.read(appleCredentialProvider);
+    final config = ref.read(appConfigProvider);
+    final lang = Localizations.localeOf(context).languageCode;
+    setState(() {
+      _busy = _appleBusy = true;
+      _error = null;
+    });
+    try {
+      final credential = await getCredential(config, lang);
+      if (credential != null) await ref.read(sessionProvider).appleSignIn(credential: credential);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = _appleBusy = false);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final notice = ref.watch(sessionNoticeProvider);
     final config = ref.watch(appConfigProvider);
     final google = googleSignInAvailable(config.googleClientId);
-    final ssoOpen = _ssoOpen || !google;
+    final apple = appleSignInAvailable(config);
+    final thirdParty = google || apple;
+    final ssoOpen = _ssoOpen || !thirdParty;
     return FormCard(
       title: l10n.loginTitle,
       children: [
@@ -95,9 +124,19 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ),
           const SizedBox(height: 12),
         ],
-        // Google first when configured; without it the school SSO form is the only way and is open.
+        // Apple and Google first when configured; without them the school SSO form is the only way and is open.
+        if (apple)
+          Center(
+            child: AppleSignInButton(
+              key: const ValueKey('apple-button'),
+              label: l10n.appleSignIn,
+              busy: _appleBusy,
+              onPressed: _busy ? null : _apple,
+            ),
+          ),
+        if (apple && google) const SizedBox(height: 12),
         if (google) GoogleSignInSection(busy: _busy, onCredential: _google, onError: (e) => setState(() => _error = e), divider: false),
-        if (google && !ssoOpen) ...[
+        if (thirdParty && !ssoOpen) ...[
           ErrorBanner(error: _error),
           const SizedBox(height: 16),
           Row(
@@ -120,7 +159,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ),
         ],
         if (ssoOpen) ...[
-          if (google) const SizedBox(height: 16),
+          if (thirdParty) const SizedBox(height: 16),
           Row(
             children: [
               Icon(AppIcons.landmark, size: 20, color: Theme.of(context).colorScheme.primary),
@@ -164,6 +203,8 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           const SizedBox(height: 12),
           SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         ],
+        const SizedBox(height: 24),
+        const LegalLinks(),
       ],
     );
   }

@@ -1,0 +1,142 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../stats/stats_controller.dart';
+import '../stats/stats_models.dart';
+import '../stats/stats_table.dart';
+import 'grade_models.dart';
+import 'grade_scheme_dialog.dart';
+import 'grades_repository.dart';
+
+/// T-GRD-08 (staff): one row per student — each weighted component and the weighted total.
+/// A component the course has no data for yet is struck out above the table and left out of the total.
+class GradesView extends ConsumerStatefulWidget {
+  const GradesView({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<GradesView> createState() => _GradesViewState();
+}
+
+class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAliveClientMixin {
+  List<GradeComponentInfo> _components = const [];
+  late final _c = StatsController<GradeRow>(
+    (cursor) => ref
+        .read(gradesRepositoryProvider)
+        .page(widget.courseId, cursor: cursor, onComponents: cursor == null ? (c) => _components = c : null),
+    idOf: (r) => r.userId,
+  );
+
+  @override
+  void initState() {
+    super.initState();
+    _c.reload();
+  }
+
+  @override
+  bool get wantKeepAlive => true;
+
+  @override
+  void dispose() {
+    _c.dispose();
+    super.dispose();
+  }
+
+  Future<void> _editScheme() async {
+    final toast = UToaster.of(context);
+    try {
+      final scheme = await ref.read(gradeSchemeProvider(widget.courseId).future);
+      if (!mounted) return;
+      final saved = await showGradeSchemeDialog(context, courseId: widget.courseId, scheme: scheme);
+      if (saved == null || !mounted) return;
+      ref.invalidate(gradeSchemeProvider(widget.courseId));
+      await _c.reload();
+    } on Object catch (e) {
+      if (mounted) toast.show(ErrorCodeMapper.describe(context, e));
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    super.build(context);
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Padding(
+          padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+          child: Row(
+            children: [
+              Expanded(
+                child: ListenableBuilder(
+                  listenable: _c,
+                  builder: (context, _) => Wrap(
+                    spacing: 12,
+                    runSpacing: 4,
+                    children: [
+                      for (final k in _components)
+                        Text(
+                          '${gradeComponentLabel(l10n, k.key)} ${k.weight}%',
+                          key: ValueKey('grade-component-${k.key}'),
+                          style: theme.textTheme.labelLarge?.copyWith(
+                            decoration: k.available ? null : TextDecoration.lineThrough,
+                            color: k.available ? null : theme.colorScheme.outline,
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+              UButton.secondary(
+                key: const ValueKey('grade-settings'),
+                onPressed: _editScheme,
+                icon: AppIcons.settings,
+                label: Text(l10n.gradeSettings),
+              ),
+            ],
+          ),
+        ),
+        Expanded(
+          child: StatsStateView<GradeRow>(
+            controller: _c,
+            isEmpty: (c) => c.items.isEmpty || !_components.any((k) => k.available),
+            empty: EmptyView(key: const ValueKey('grades-empty'), icon: AppIcons.table, message: l10n.gradeEmpty),
+            data: (context, c) => ListView(
+              key: const ValueKey('grades'),
+              padding: const EdgeInsets.all(16),
+              children: [
+                SortableStatsTable<GradeRow>(
+                  key: const ValueKey('grades-table'),
+                  rowKey: (r) => ValueKey('grade-${r.userId}'),
+                  rows: c.items,
+                  columns: [
+                    StatsColumn<GradeRow>(l10n.statsSeat, (r) => r.seatNo ?? 1 << 30, (r) => r.seatNo?.toString() ?? '—'),
+                    StatsColumn<GradeRow>(l10n.statsStudent, (r) => r.label, (r) => r.label, numeric: false),
+                    for (final k in _components.where((k) => k.available))
+                      StatsColumn<GradeRow>(
+                        gradeComponentLabel(l10n, k.key),
+                        (r) => rateKey(r.scores[k.key]),
+                        (r) => formatRate(r.scores[k.key]),
+                      ),
+                    StatsColumn<GradeRow>(l10n.gradeTab, (r) => r.total ?? -1, (r) => formatScore(r.total)),
+                  ],
+                ),
+                if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Text(l10n.statsClosedOnly, style: theme.textTheme.bodySmall),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}

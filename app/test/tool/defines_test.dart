@@ -37,6 +37,7 @@ void main() {
       'TURNSTILE_SITE_KEY': 'prod-key',
       'GOOGLE_CLIENT_ID': '',
       'GOOGLE_IOS_CLIENT_ID': '',
+      'APPLE_SERVICES_ID': '',
       'GA_MEASUREMENT_ID': '',
       'CLARITY_PROJECT_ID': '',
     });
@@ -49,6 +50,7 @@ void main() {
         'GOOGLE_CLIENT_ID': 'web.apps.googleusercontent.com',
         'GA_MEASUREMENT_ID': 'G-ABC123',
         'CLARITY_PROJECT_ID': 'abc12',
+        'APPLE_SERVICES_ID': 'com.cycleuni.unicou.web',
       },
       production: true,
       web: true,
@@ -56,6 +58,7 @@ void main() {
     expect(out, containsPair('GOOGLE_CLIENT_ID', 'web.apps.googleusercontent.com'));
     expect(out, containsPair('GA_MEASUREMENT_ID', 'G-ABC123'));
     expect(out, containsPair('CLARITY_PROJECT_ID', 'abc12'));
+    expect(out, containsPair('APPLE_SERVICES_ID', 'com.cycleuni.unicou.web'));
   });
 
   test('local builds overlay .dev.vars', () {

@@ -107,9 +107,55 @@ void main() {
       'late_min': 10,
       'record_late': true,
       'show_on_home': true,
+      'auto_open': false, // opt-in: off unless the teacher turns it on
     });
     expect(find.text('已建立 18 張排程點名單'), findsOneWidget);
     expect(find.byKey(const ValueKey('schedule-sc1')), findsOneWidget);
+  });
+
+  testWidgets('create with "到點自動開放" turned on sends auto_open', (tester) async {
+    Map<String, dynamic>? body;
+    final api = await staffApi([], {
+      'POST /courses/c1/attendance-schedules': (o) async {
+        body = bodyOf(o);
+        return json({...scheduleJson(), 'created_sessions': <Object>[]}, 201);
+      },
+    });
+    await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
+    await tester.tap(find.byKey(const ValueKey('new-schedule')));
+    await tester.pumpAndSettle();
+    final autoOpen = find.byKey(const ValueKey('schedule-auto-open'));
+    await tester.ensureVisible(autoOpen);
+    await tester.pumpAndSettle();
+    expect(tester.widget<USwitchRow>(autoOpen).value, isFalse);
+    await tester.tap(autoOpen);
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-schedule')));
+    await tester.pumpAndSettle();
+    expect(body!['auto_open'], isTrue);
+  });
+
+  testWidgets('the card switch turns auto-open on; an off schedule shows no next open time', (tester) async {
+    final next = DateTime(2026, 12, 1, 8, 10).millisecondsSinceEpoch;
+    var list = [scheduleJson(nextOpenAt: next, autoOpen: false)];
+    Map<String, dynamic>? body;
+    final api = await staffApi([], {
+      'PATCH /attendance-schedules/sc1': (o) async {
+        body = bodyOf(o);
+        list = [scheduleJson(nextOpenAt: next)];
+        return json(list.single);
+      },
+    });
+    api.routes['GET /courses/c1/attendance-schedules'] = (o) async => json({'results': list});
+    await bootApp(tester, api, location: '/courses/c1/attendance/schedules', size: _wide);
+    final toggle = find.byKey(const ValueKey('auto-open-sc1'));
+    expect(tester.widget<USwitchRow>(toggle).value, isFalse);
+    expect(find.text('下次開放 ${dateTime(next)}'), findsNothing);
+    await tester.tap(toggle);
+    await tester.pumpAndSettle();
+    expect(body, {'auto_open': true});
+    expect(tester.widget<USwitchRow>(toggle).value, isTrue);
+    expect(find.text('下次開放 ${dateTime(next)}'), findsOneWidget);
   });
 
   testWidgets('every day for a semester is over the 120-sheet limit', (tester) async {

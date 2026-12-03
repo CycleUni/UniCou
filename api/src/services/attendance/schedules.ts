@@ -1,10 +1,11 @@
 /**
  * Scheduled attendance (T-ATT-09; SDD §8.3 attendance_schedules, §10.5, §11.2). Creating a schedule expands it
- * at once into `scheduled` attendance_sessions (≤ ATT_SCHEDULE_MAX_SESSIONS); the per-minute cron
- * (jobs/scheduledAttendance.ts) opens each one through the CourseLive DO exactly like a manual open. Deleting a
+ * at once into `scheduled` attendance_sessions (≤ ATT_SCHEDULE_MAX_SESSIONS). Auto-open is opt-in (SDD §22.17):
+ * only while the schedule's `auto_open` is on does the per-minute cron (jobs/scheduledAttendance.ts) open each sheet
+ * through the CourseLive DO exactly like a manual open; otherwise the sheets wait for the teacher to open them. Deleting a
  * schedule cancels only the sheets that have not started; opened or settled sheets keep their records.
  */
-import { and, desc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
+import { and, desc, eq, isNotNull, isNull, ne, sql } from 'drizzle-orm';
 import { attendanceSchedules, attendanceSessions, createDb } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -28,6 +29,7 @@ export interface ScheduleInput {
   radius_m?: number | undefined;
   center?: { lat: number; lng: number; accuracy_m: number } | undefined;
   show_on_home: boolean;
+  auto_open: boolean;
 }
 
 interface ScheduleRow {
@@ -47,6 +49,7 @@ interface ScheduleRow {
   center_lng: number | null;
   center_accuracy_m: number | null;
   show_on_home: number;
+  auto_open: number;
   created_by: string;
   created_at: number;
 }
@@ -79,6 +82,7 @@ function toScheduleRow(r: typeof attendanceSchedules.$inferSelect): ScheduleRow 
     center_lng: r.centerLng,
     center_accuracy_m: r.centerAccuracyM,
     show_on_home: r.showOnHome ? 1 : 0,
+    auto_open: r.autoOpen ? 1 : 0,
     created_by: r.createdBy,
     created_at: r.createdAt,
   };
@@ -101,6 +105,7 @@ function toScheduleJson(r: ScheduleRow, counts: ScheduleCounts) {
     center:
       r.center_lat !== null && r.center_lng !== null ? { lat: r.center_lat, lng: r.center_lng, accuracy_m: r.center_accuracy_m } : null,
     show_on_home: r.show_on_home === 1,
+    auto_open: r.auto_open === 1,
     sessions: { scheduled: counts.scheduled, started: counts.started, cancelled: counts.cancelled },
     next_open_at: counts.next_open_at,
     created_at: r.created_at,
@@ -220,6 +225,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       centerLng: center?.lng ?? null,
       centerAccuracyM: center?.accuracy_m ?? null,
       showOnHome: input.show_on_home,
+      autoOpen: input.auto_open,
       createdBy: actorId,
       createdAt: t,
     }),
@@ -240,7 +246,7 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
       action: 'attendance.schedule.create',
       targetType: 'attendance_schedule',
       targetId: id,
-      details: { sessions: sessions.length, mode: input.mode },
+      details: { sessions: sessions.length, mode: input.mode, auto_open: input.auto_open },
       ...meta,
     }),
   ]);
@@ -251,6 +257,32 @@ export async function createSchedule(env: Env, courseId: string, actorId: string
     ...toScheduleJson(row, { scheduled: sessions.length, started: 0, cancelled: 0, next_open_at: sessions[0]?.at ?? null }),
     created_sessions: sessions.map((s) => ({ id: s.id, title: s.title, scheduled_open_at: s.at })),
   };
+}
+
+/** PATCH /attendance-schedules/{sid} {auto_open}: turns automatic opening on or off for the sheets not yet opened. */
+export async function updateSchedule(env: Env, sid: string, actorId: string, input: { auto_open: boolean }, meta: RequestMeta) {
+  const courseId = await scheduleCourseId(env, sid);
+  if (courseId === null) throw new AppError('common.errNotFound');
+  const db = createDb(env.UNICOU_DB);
+  const t = attendanceSchedules;
+  const res = await db
+    .update(t)
+    .set({ autoOpen: input.auto_open })
+    .where(and(eq(t.id, sid), isNull(t.deletedAt), ne(t.autoOpen, input.auto_open)))
+    .run();
+  if (res.meta.changes === 1)
+    await auditInsert(db, {
+      actorId,
+      courseId,
+      action: 'attendance.schedule.update',
+      targetType: 'attendance_schedule',
+      targetId: sid,
+      details: { auto_open: input.auto_open },
+      ...meta,
+    });
+  const [row] = await db.select().from(t).where(eq(t.id, sid)).limit(1);
+  if (!row || row.deletedAt !== null) throw new AppError('common.errNotFound');
+  return toScheduleJson(toScheduleRow(row), (await countsFor(env, courseId)).get(sid) ?? NO_COUNTS);
 }
 
 /** Soft-deletes the schedule and cancels its not-yet-started sheets (conditional on `scheduled`, so a sheet the cron opens concurrently stays open). */

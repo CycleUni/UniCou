@@ -168,7 +168,7 @@
   "signInBindSsoHint": "輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。",
   "signInSsoUnbindConfirm": "解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。",
   "signInMethodsTitle": "登入方式",
-  "signInMethodsIntro": "同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。",
+  "signInMethodsIntro": "同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。",
   "signInNotLinked": "尚未綁定",
   "signInGoogleUnavailable": "此版本未啟用 Google 登入",
   "signInUnlinkConfirm": "解除後就不能再用這個方式登入。帳號至少需要保留一種登入方式。",
@@ -1017,7 +1017,8 @@
   "taRemoved": "已移除助教",
   "attSchedules": "排程點名",
   "attSchedulesEmpty": "尚無排程點名",
-  "attSchedulesHint": "依每週固定時間自動開放點名，不需要在場操作。",
+  "attSchedulesHint": "依每週固定時間建立點名單。",
+  "attScheduleAutoOpen": "到點自動開放",
   "attScheduleNew": "新增排程",
   "attScheduleCreate": "建立排程",
   "attScheduleStartDate": "開始日期",
@@ -2575,6 +2576,8 @@
   "schoolSearch": "搜尋學校",
   "schoolsEmpty": "目前沒有可選的學校",
   "orDivider": "或",
+  "appleSignIn": "透過 Apple 登入",
+  "appleContinue": "透過 Apple 繼續",
   "googleSignIn": "使用 Google 帳號登入",
   "googleUnavailable": "無法載入 Google 登入，請改用 Email 與密碼。",
   "err_auth_errGoogleNotConfigured": "Google 登入目前無法使用，請改用 Email 與密碼",
@@ -2588,5 +2591,57 @@
   "reauthWithGoogle": "使用 Google 驗證",
   "reauthConfirm": "驗證",
   "reauthNoMethod": "此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。",
-  "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式"
+  "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
+  "feedbackTitle": "課堂回饋",
+  "feedbackOk": "聽懂了",
+  "feedbackLost": "聽不懂",
+  "feedbackFast": "太快",
+  "feedbackSlow": "太慢",
+  "feedbackReset": "重新統計",
+  "feedbackTurnOff": "關閉回饋",
+  "feedbackResponders": "{n} 人",
+  "@feedbackResponders": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "feedbackShare": "{n} 人 · {pct}%",
+  "@feedbackShare": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "err_feedback_errClosed": "老師已關閉課堂回饋",
+  "v_feedback_validation_open": "開關設定不正確",
+  "v_feedback_validation_choice": "回饋選項不正確",
+  "gradeTab": "平時成績",
+  "gradeSettings": "權重設定",
+  "gradeCompAttendance": "出席",
+  "gradeCompExam": "考卷",
+  "gradeCompHomework": "作業",
+  "gradeCompPeer": "互評",
+  "gradeWeightTotal": "合計 {n}%",
+  "@gradeWeightTotal": {"placeholders": {"n": {"type": "int"}}},
+  "gradeLeaveExcluded": "不列入",
+  "gradeVisibleToStudents": "學生可查看",
+  "gradeEmpty": "尚無可計分的資料",
+  "gradeSchemeSaved": "已儲存權重",
+  "exportKindWeightedGrades": "平時成績",
+  "err_grades_errHidden": "老師尚未開放查看平時成績",
+  "v_grades_validation_weightRange": "權重須為 0～100 的整數",
+  "v_grades_validation_weightsTotal": "權重合計須為 100%",
+  "v_grades_validation_creditRange": "計分比例須為 0～100",
+  "privacyPolicy": "隱私權政策",
+  "termsOfService": "服務條款",
+  "consentTitle": "服務條款與隱私權政策",
+  "consentAgree": "同意並繼續",
+  "err_auth_errTermsRequired": "請先同意最新的服務條款與隱私權政策",
+  "err_auth_errTermsOutdated": "條款已更新，請重新閱讀後再同意"
 }
