@@ -1,4 +1,8 @@
-/** Admin course views (docs/04-admin.md §4.2). Metadata and counts only: no join codes, no student data. */
+/**
+ * Admin course views (docs/04-admin.md §4.2). Metadata and counts only: no join codes, no student data.
+ * `schoolId` confines a school admin to courses whose owner belongs to their school (null = every school); a course
+ * outside it is 404 like a missing one.
+ */
 import { and, desc, eq, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
 import { activities, assignments, attendanceSessions, courseMembers, courses, createDb, users, type Database } from '../../db';
 import type { Env } from '../../env';
@@ -59,8 +63,10 @@ const likeEscape = (s: string): string => s.replace(/[\\%_]/g, (m) => `\\${m}`);
 export async function listAdminCourses(
   env: Env,
   q: { q?: string | undefined; archived?: boolean | undefined; cursor?: Cursor | undefined; limit: number },
+  schoolId: string | null,
 ): Promise<Page<ReturnType<typeof toAdminCourse>>> {
   const where: (SQL | undefined)[] = [isNull(courses.deletedAt)];
+  if (schoolId !== null) where.push(eq(users.schoolId, schoolId));
   if (q.archived !== undefined) where.push(q.archived ? isNotNull(courses.archivedAt) : isNull(courses.archivedAt));
   if (q.q) {
     const pat = `%${likeEscape(q.q.toLowerCase())}%`;
@@ -79,10 +85,10 @@ export async function listAdminCourses(
   return toPage(results, q.limit, (r) => r.created_at, toAdminCourse);
 }
 
-export async function getAdminCourse(env: Env, cid: string) {
+export async function getAdminCourse(env: Env, cid: string, schoolId: string | null) {
   const db = createDb(env.UNICOU_DB);
   const [row] = await adminCourseQuery(db)
-    .where(and(eq(courses.id, cid), isNull(courses.deletedAt)))
+    .where(and(eq(courses.id, cid), isNull(courses.deletedAt), schoolId === null ? undefined : eq(users.schoolId, schoolId)))
     .limit(1);
   if (!row) throw new AppError('common.errNotFound');
   const count = sql<number>`COUNT(*)`;
@@ -105,8 +111,14 @@ export async function getAdminCourse(env: Env, cid: string) {
 }
 
 /** Idempotent like the owner endpoint. The owner-view JSON it returns is discarded (it carries the join code). */
-export async function setAdminCourseArchived(env: Env, cid: string, archived: boolean, actorId: string, meta: RequestMeta) {
-  await getAdminCourse(env, cid);
-  await setCourseArchived(env, cid, 'student', archived, actorId, meta);
-  return getAdminCourse(env, cid);
+export async function setAdminCourseArchived(
+  env: Env,
+  cid: string,
+  archived: boolean,
+  actor: { id: string; schoolId: string | null },
+  meta: RequestMeta,
+) {
+  await getAdminCourse(env, cid, actor.schoolId);
+  await setCourseArchived(env, cid, 'student', archived, actor.id, meta);
+  return getAdminCourse(env, cid, actor.schoolId);
 }

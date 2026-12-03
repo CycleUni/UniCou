@@ -87,7 +87,8 @@ export async function listUsers(
 
 export async function updateUser(
   env: Env,
-  actor: { id: string; scope: AdminScope },
+  /** `schoolId`: the school a school admin is confined to (null for platform admins, who reach every school). */
+  actor: { id: string; scope: AdminScope; schoolId: string | null },
   userId: string,
   input: {
     expected_updated_at: number;
@@ -102,7 +103,9 @@ export async function updateUser(
   const actorId = actor.id;
   if (userId === actorId) throw new AppError('admin.errSelfModify');
   const before = await findUserById(env, userId);
-  if (before === null) throw new AppError('common.errNotFound');
+  // A school admin sees nobody outside their school, so those accounts are 404 like missing ones (docs/04-admin.md §2).
+  const confined = actor.scope === 'school' ? (actor.schoolId ?? '') : null;
+  if (before === null || (confined !== null && before.school_id !== confined)) throw new AppError('common.errNotFound');
   // School admins manage ordinary accounts only: never other admins, never admin grants or scopes (docs/04-admin.md §2).
   if (actor.scope === 'school') {
     if (before.role === 'admin' || input.role === 'admin' || input.admin_scope !== undefined || input.school_id !== undefined)
@@ -128,7 +131,15 @@ export async function updateUser(
       isActive: input.is_active,
       updatedAt: t,
     })
-    .where(and(eq(users.id, userId), eq(users.updatedAt, input.expected_updated_at), isNull(users.deletedAt)));
+    .where(
+      and(
+        eq(users.id, userId),
+        eq(users.updatedAt, input.expected_updated_at),
+        isNull(users.deletedAt),
+        // Re-checked in the write: the account may have changed school since it was read.
+        confined === null ? undefined : eq(users.schoolId, confined),
+      ),
+    );
   // Role changes need no revocation: auth re-reads the role on every request. Bans and deactivation
   // additionally kill every session so refresh tokens die too.
   const losesAccess = input.is_banned === true || input.is_active === false;
