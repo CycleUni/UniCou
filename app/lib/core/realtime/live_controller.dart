@@ -103,6 +103,24 @@ class LiveController extends Notifier<LiveState> {
     );
   }
 
+  /// A feedback response (switch, reset or the student's own tap) folded in at once (SDD §22.17); the
+  /// pushed events say the same thing a moment later.
+  void recordFeedback(LiveFeedback f) {
+    final cur = state.feedback;
+    state = state.copyWith(
+      feedback: LiveFeedback(
+        open: f.open,
+        openedAt: f.openedAt,
+        round: f.round,
+        counts: f.counts.isEmpty && f.round == cur.round ? cur.counts : f.counts,
+        responders: f.counts.isEmpty && f.round == cur.round ? cur.responders : f.responders,
+        trend: f.trend.isEmpty && f.round == cur.round ? cur.trend : f.trend,
+        mine: f.mine,
+        mineExpiresAt: f.mineExpiresAt,
+      ),
+    );
+  }
+
   void _apply(LiveEnvelope e) => state = reduceLive(state, e).copyWith(offsetMs: _socket.clockOffsetMs);
 
   void _syncStatus() {

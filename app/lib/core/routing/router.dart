@@ -31,6 +31,7 @@ import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
 import '../../features/grading/grading_page.dart';
 import '../../features/home/home_page.dart';
+import '../../features/live/class_feedback.dart';
 import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
 import '../../features/live/review_page.dart';
@@ -179,7 +180,13 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ],
                                       ),
                                     ],
-                                    if (t.path == 'live')
+                                    if (t.path == 'live') ...[
+                                      // Class feedback on the projector (full screen; before `:aid`, which would match it).
+                                      GoRoute(
+                                        path: 'feedback',
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        builder: (_, state) => FeedbackProjectorPage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // In the frame: the live console is the tab itself, for one activity.
                                       GoRoute(
                                         path: ':aid',
@@ -206,6 +213,7 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           ),
                                         ],
                                       ),
+                                    ],
                                     if (t.path == 'stats') ...[
                                       // T-GRD-03 reuses the attendance summary (also reachable from the attendance tab).
                                       GoRoute(

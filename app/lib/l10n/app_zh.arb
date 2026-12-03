@@ -2581,5 +2581,34 @@
   "reauthWithGoogle": "使用 Google 驗證",
   "reauthConfirm": "驗證",
   "reauthNoMethod": "此裝置無法使用本帳號的登入方式驗證，請登出後重新登入。",
-  "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式"
+  "err_auth_errReauthWrongAccount": "此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式",
+  "feedbackTitle": "課堂回饋",
+  "feedbackOk": "聽懂了",
+  "feedbackLost": "聽不懂",
+  "feedbackFast": "太快",
+  "feedbackSlow": "太慢",
+  "feedbackReset": "重新統計",
+  "feedbackTurnOff": "關閉回饋",
+  "feedbackResponders": "{n} 人",
+  "@feedbackResponders": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "feedbackShare": "{n} 人 · {pct}%",
+  "@feedbackShare": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "pct": {
+        "type": "int"
+      }
+    }
+  },
+  "err_feedback_errClosed": "老師已關閉課堂回饋",
+  "v_feedback_validation_open": "開關設定不正確",
+  "v_feedback_validation_choice": "回饋選項不正確"
 }

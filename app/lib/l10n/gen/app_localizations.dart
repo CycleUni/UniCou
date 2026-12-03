@@ -8191,6 +8191,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
   String get err_auth_errReauthWrongAccount;
+
+  /// No description provided for @feedbackTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂回饋'**
+  String get feedbackTitle;
+
+  /// No description provided for @feedbackOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽懂了'**
+  String get feedbackOk;
+
+  /// No description provided for @feedbackLost.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽不懂'**
+  String get feedbackLost;
+
+  /// No description provided for @feedbackFast.
+  ///
+  /// In zh, this message translates to:
+  /// **'太快'**
+  String get feedbackFast;
+
+  /// No description provided for @feedbackSlow.
+  ///
+  /// In zh, this message translates to:
+  /// **'太慢'**
+  String get feedbackSlow;
+
+  /// No description provided for @feedbackReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新統計'**
+  String get feedbackReset;
+
+  /// No description provided for @feedbackTurnOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉回饋'**
+  String get feedbackTurnOff;
+
+  /// No description provided for @feedbackResponders.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人'**
+  String feedbackResponders(int n);
+
+  /// No description provided for @feedbackShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人 · {pct}%'**
+  String feedbackShare(int n, int pct);
+
+  /// No description provided for @err_feedback_errClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師已關閉課堂回饋'**
+  String get err_feedback_errClosed;
+
+  /// No description provided for @v_feedback_validation_open.
+  ///
+  /// In zh, this message translates to:
+  /// **'開關設定不正確'**
+  String get v_feedback_validation_open;
+
+  /// No description provided for @v_feedback_validation_choice.
+  ///
+  /// In zh, this message translates to:
+  /// **'回饋選項不正確'**
+  String get v_feedback_validation_choice;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -247,6 +247,80 @@ class LiveDraw {
   String get drawId => data['draw_id'] as String? ?? '';
 }
 
+/// Class feedback choices (D-17, SDD §22.17), in display order.
+const feedbackChoices = ['ok', 'lost', 'fast', 'slow'];
+
+/// One minute of the feedback trend: the shares after that minute's last change.
+class FeedbackPoint {
+  const FeedbackPoint({required this.at, required this.counts});
+  factory FeedbackPoint.fromJson(Map<String, dynamic> j) => FeedbackPoint(at: _int(j['at']), counts: _counts(j['counts']));
+  final int at;
+  final Map<String, int> counts;
+}
+
+/// Class feedback (T-FBK-03, S-FBK-02; SDD §22.17). Staff get [counts] / [trend]; a student gets [mine].
+class LiveFeedback {
+  const LiveFeedback({
+    this.open = false,
+    this.openedAt,
+    this.round = 0,
+    this.counts = const {},
+    this.responders = 0,
+    this.trend = const [],
+    this.mine,
+    this.mineExpiresAt,
+  });
+
+  factory LiveFeedback.fromJson(Map<String, dynamic> j) {
+    final mine = _map(j['mine']);
+    return LiveFeedback(
+      open: j['open'] == true,
+      openedAt: _intOrNull(j['opened_at']),
+      round: _int(j['round']),
+      counts: _counts(j['counts']),
+      responders: _int(j['responders']),
+      trend: [
+        for (final p in (j['trend'] as List<dynamic>? ?? const []))
+          if (p is Map) FeedbackPoint.fromJson(_map(p)),
+      ],
+      mine: mine['choice'] as String?,
+      mineExpiresAt: _intOrNull(mine['expires_at']),
+    );
+  }
+
+  final bool open;
+  final int? openedAt;
+  final int round;
+  final Map<String, int> counts;
+
+  /// Students with a current choice: the denominator of every share.
+  final int responders;
+  final List<FeedbackPoint> trend;
+
+  /// The student's own current choice (null: none, or it expired at [mineExpiresAt]).
+  final String? mine;
+  final int? mineExpiresAt;
+
+  int count(String choice) => counts[choice] ?? 0;
+
+  /// Whole-percent share of [choice] among [responders].
+  int share(String choice) => responders == 0 ? 0 : (count(choice) * 100 / responders).round();
+
+  /// [mine] unless it has expired by [serverNow].
+  String? mineAt(int serverNow) => mine != null && (mineExpiresAt == null || mineExpiresAt! > serverNow) ? mine : null;
+
+  LiveFeedback withMine(String? choice, int? expiresAt) => LiveFeedback(
+    open: open,
+    openedAt: openedAt,
+    round: round,
+    counts: counts,
+    responders: responders,
+    trend: trend,
+    mine: choice,
+    mineExpiresAt: choice == null ? null : expiresAt,
+  );
+}
+
 /// Everything live about one course, folded from envelopes by [reduceLive].
 class LiveState {
   const LiveState({
@@ -261,6 +335,7 @@ class LiveState {
     this.settledRevision = 0,
     this.rosterRevision = 0,
     this.lastDraw,
+    this.feedback = const LiveFeedback(),
   });
 
   final LiveStatus status;
@@ -284,6 +359,8 @@ class LiveState {
 
   /// Most recent draw pushed to this course.
   final LiveDraw? lastDraw;
+
+  final LiveFeedback feedback;
 
   int serverNow([DateTime? local]) => (local ?? DateTime.now()).millisecondsSinceEpoch + offsetMs;
 
@@ -314,6 +391,7 @@ class LiveState {
     int? settledRevision,
     int? rosterRevision,
     LiveDraw? lastDraw,
+    LiveFeedback? feedback,
   }) => LiveState(
     status: status ?? this.status,
     degraded: degraded ?? this.degraded,
@@ -326,6 +404,7 @@ class LiveState {
     settledRevision: settledRevision ?? this.settledRevision,
     rosterRevision: rosterRevision ?? this.rosterRevision,
     lastDraw: lastDraw ?? this.lastDraw,
+    feedback: feedback ?? this.feedback,
   );
 }
 
@@ -358,6 +437,7 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
           for (final a in (d['activities'] as List<dynamic>? ?? const []))
             if (a is Map) (a['activity_id'] as String): LiveActivity.fromJson(_map(a)),
         },
+        feedback: d['feedback'] is Map ? LiveFeedback.fromJson(_map(d['feedback'])) : const LiveFeedback(),
       );
     case 'attendance.opened' when attId != null:
       return s.copyWith(
@@ -476,6 +556,48 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return s.copyWith(
         lastDraw: LiveDraw(data: Map<String, dynamic>.of(d), serial: (s.lastDraw?.serial ?? 0) + 1),
       );
+    // Class feedback (SDD §22.17): switched on / off or a new round; a new round clears every choice.
+    case 'feedback.state':
+      final f = s.feedback;
+      final open = d['open'] == true;
+      final round = _int(d['round'], f.round);
+      final sameRound = open && f.open && round == f.round;
+      final reopened = open && !f.open;
+      return s.copyWith(
+        feedback: LiveFeedback(
+          open: open,
+          openedAt: _intOrNull(d['opened_at']),
+          round: round,
+          counts: sameRound ? f.counts : const {},
+          responders: sameRound ? f.responders : 0,
+          trend: open && !reopened ? f.trend : const [],
+          mine: sameRound ? f.mine : null,
+          mineExpiresAt: sameRound ? f.mineExpiresAt : null,
+        ),
+      );
+    case 'feedback.update':
+      final f = s.feedback;
+      final point = d['point'] is Map ? FeedbackPoint.fromJson(_map(d['point'])) : null;
+      final trend = [
+        for (final p in f.trend)
+          if (point == null || p.at != point.at) p,
+        ?point,
+      ]..sort((a, b) => a.at.compareTo(b.at));
+      return s.copyWith(
+        feedback: LiveFeedback(
+          open: f.open,
+          openedAt: f.openedAt,
+          round: _int(d['round'], f.round),
+          counts: _counts(d['counts']),
+          responders: _int(d['responders']),
+          trend: trend,
+        ),
+      );
+    case 'feedback.mine':
+      final f = s.feedback;
+      if (_int(d['round'], -1) != f.round) return s;
+      final mine = _map(d['mine']);
+      return s.copyWith(feedback: f.withMine(mine['choice'] as String?, _intOrNull(mine['expires_at'])));
     case 'roster.changed':
       return s.copyWith(rosterRevision: s.rosterRevision + 1);
     default:
