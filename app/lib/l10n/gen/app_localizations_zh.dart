@@ -2154,7 +2154,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attSchedulesEmpty => '尚無排程點名';
 
   @override
-  String get attSchedulesHint => '依每週固定時間自動開放點名，不需要在場操作。';
+  String get attSchedulesHint => '依每週固定時間建立點名單。';
+
+  @override
+  String get attScheduleAutoOpen => '到點自動開放';
 
   @override
   String get attScheduleNew => '新增排程';

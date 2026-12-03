@@ -53,6 +53,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
   late double _radius = _cfg.gpsRadiusDefault.toDouble();
   bool _recordLate = true;
   late bool _showOnHome = initialShowOnHome(ref);
+  bool _autoOpen = false;
   late DateTime _start = _today();
   // About one semester of weekly classes.
   late DateTime _end = DateTime(_start.year, _start.month, _start.day + 7 * 18 - 1);
@@ -136,6 +137,7 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
               radiusM: _mode == 'gps' ? _radius.round() : null,
               center: center,
               showOnHome: _showOnHome,
+              autoOpen: _autoOpen,
             ),
           );
       rememberShowOnHome(ref, _showOnHome);
@@ -253,6 +255,13 @@ class _CreateScheduleDialogState extends ConsumerState<_CreateScheduleDialog> {
                     ),
                   ),
                 ],
+              ),
+              USwitchRow(
+                key: const ValueKey('schedule-auto-open'),
+                padding: EdgeInsets.zero,
+                value: _autoOpen,
+                onChanged: _busy ? null : (v) => setState(() => _autoOpen = v),
+                title: Text(l10n.attScheduleAutoOpen),
               ),
               USwitchRow(
                 padding: EdgeInsets.zero,

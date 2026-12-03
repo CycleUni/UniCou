@@ -130,6 +130,18 @@ export const POLICY = {
   ATT_CODE_STEP: 30 * SECOND,
   ATT_CODE_DIGITS: 6,
   ATT_SCHEDULE_MAX_SESSIONS: 120,
+  /**
+   * Scheduled open (cron, SDD §10.5): at most this many sheets per minute (08:10 is the campus-wide peak), opened
+   * this many at a time. Each open is a few D1 queries plus one CourseLive RPC, so a full batch takes seconds.
+   */
+  ATT_SCHEDULE_BATCH_LIMIT: 500,
+  ATT_SCHEDULE_OPEN_CONCURRENCY: 25,
+  /**
+   * A sheet the cron opens up to this long after its scheduled time keeps its full window from the real open
+   * (normal cron lag); opened later (waiting on another sheet, a backlog) its deadlines stay where the teacher put
+   * them, shifted by at most this much, so a late open never turns late arrivals into on-time ones.
+   */
+  ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,

@@ -881,7 +881,7 @@ erDiagram
 
 索引：`ix_ar_user (user_id, attendance_id)`（S-ATT-03）；`ix_ar_flag (attendance_id, gps_flag) WHERE gps_flag='out_of_range'`。
 
-**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
+**attendance_schedules**（T-ATT-09）：`id PK`、`course_id`、`mode`、`start_date`、`end_date`、`weekdays INTEGER`（bitmask）、`time_of_day TEXT HH:MM`、`timezone`（預設 `Asia/Taipei`）、`on_time_min`、`late_min`、`record_late`、`radius_m`、`show_on_home`（預設 1，展開的點名單繼承）、`auto_open`（預設 0，見 22.17）、`created_by`、`created_at`、`deleted_at`。建立時一次展開成多筆 `scheduled` 的 attendance_sessions（上限見政策值）；刪除排程只取消 `status='scheduled'` 的列。
 
 #### 檔案、公告、作業
 
@@ -1092,6 +1092,7 @@ erDiagram
 | GET | `/attendance/{atid}/code` | S | 30/min | — | 技術需求（A-04，動態點名碼投影） |
 | GET | `/courses/{cid}/attendance-schedules` | S | R | — | T-ATT-09 |
 | POST | `/courses/{cid}/attendance-schedules` | S（…, show_on_home?（預設 true，展開的點名單繼承）） | 10/min | — | T-ATT-09 |
+| PATCH | `/attendance-schedules/{sid}` | S（auto_open） | 10/min | — | T-ATT-09、22.17 |
 | DELETE | `/attendance-schedules/{sid}` | S | 10/min | — | T-ATT-09 |
 | GET | `/courses/{cid}/attendance/summary` | S | R | — | T-ATT-06、T-GRD-03 |
 | GET | `/courses/{cid}/me/attendance` | M（需 student_history_enabled） | R | — | S-ATT-03 |
@@ -1435,7 +1436,7 @@ DO 只有一個 alarm。`alarms.ts` 維護一張「下一批到期事件」表�
 
 - 倒數結束：自動以 `timer` 觸發結束（T-LIVE-03，10.3.2）；閒置上限以 `hard_cap` 觸發。
 - 點名時窗：`on_time_until = opened_at + on_time_min`；`closes_at = on_time_until + late_min`（D-09）；到 `closes_at` 自動關閉（T-ATT-03）。
-- 排程點名（T-ATT-09）：DO 可能尚未存在，所以由 **cron 每分鐘**掃描 `ix_att_due`，以 JobLock 互斥，對到期點名單做條件式 UPDATE（`scheduled → open`）後呼叫 DO `openAttendance`。時窗以實際 `opened_at` 起算，因此 cron 的最多 60 秒延遲不會縮短學生的時窗。
+- 排程點名（T-ATT-09）：DO 可能尚未存在，所以由 **cron 每分鐘**掃描 `ix_att_due`，以 JobLock 互斥，只處理 `auto_open=1` 排程的到期點名單（選用，見 22.17），經 DO `openAttendance` 做條件式 UPDATE（`scheduled → open`）。同課程有進行中點名單、或有更早到期的點名單者在 SQL 就排除，不佔批次名額；每次最多 `ATT_SCHEDULE_BATCH_LIMIT` 張、`ATT_SCHEDULE_OPEN_CONCURRENCY` 張並行開啟。時窗自 `min(實際開放, scheduled_open_at + ATT_SCHEDULE_LAG_GRACE)` 起算：一般 cron 延遲不縮短時窗，等待後遲開則保留教師設定的截止時間（最多順延寬限）。
 
 ### 10.6 讀取路由
 
@@ -1791,6 +1792,9 @@ stateDiagram-v2
 | `ATT_CODE_STEP` | 30 秒，接受目前與前一窗 | UniBooks（member-token） |
 | `ATT_CODE_DIGITS` | 6 | 建議 |
 | `ATT_SCHEDULE_MAX_SESSIONS` | 一次排程最多展開 120 張 | 建議 |
+| `ATT_SCHEDULE_BATCH_LIMIT` | 排程點名 cron 每分鐘最多開 500 張 | 建議 |
+| `ATT_SCHEDULE_OPEN_CONCURRENCY` | 排程點名同時開啟 25 張 | 建議 |
+| `ATT_SCHEDULE_LAG_GRACE` | 排程點名遲開寬限 2 分鐘 | 建議 |
 | **即時互動（DO）** | | |
 | `LIVE_SUBMIT_GRACE_MS` | 1,500（倒數到期與 closing 封存前的收件寬限） | 建議 |
 | `LIVE_IDLE_CLOSE` | 12 小時（活動在最後一次作答或教師操作後多久自動結束，含不限時；10.3.2） | 建議 |
@@ -2352,7 +2356,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **複製題目**（T-CRS-07）上限 50 題，不複製附圖與詳解檔（檔案權限以課程為單位）。
 - **學生歷史**：`GET /courses/{cid}/me/attendance`、`GET /courses/{cid}/me/stats`；課程關閉歷史時回 403 `courses.errHistoryDisabled`。
 - **分組**：一位學生在一門課只屬一組；分組異動不遞增 `stats_rev`，只有重排座號會。自動分組會取代所有現有組別。
-- **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗都錯過時改為 `cancelled`；同課程有其他點名單進行中時延到下一分鐘。
+- **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗（加 `ATT_SCHEDULE_LAG_GRACE`）都錯過時改為 `cancelled`（`auto_open` 關閉的排程也適用）；同課程有其他點名單進行中時延到下一分鐘。
 - **GPS 核對**另開 `GET /attendance/{atid}/locations`（一次回傳全部座標，不分頁）；座標在課程最後一次點名 30 天後清除。
 
 ### 22.5 作答擴充（M5-B04、B05、B08）
@@ -2535,3 +2539,10 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - `POST /me/second-factor/options|verify`：以自己的 passkey 回答挑戰，該工作階段 `SECOND_FACTOR_TTL`（12 小時）內視為通過。
 - `/admin/*` 掛 `requireSecondFactor()`：有 passkey 的管理員須在本工作階段通過（否則 403 `auth.errSecondFactorRequired`，後台會跳出 passkey 驗證並自動重試）；`ADMIN_PASSKEY_REQUIRED=1` 時，沒有 passkey 的管理員一律先註冊（403 `auth.errSecondFactorEnrolRequired`，後台導向帳號頁）。正式環境預設 `0`，管理員都註冊後再改為 `1`。
 - Relying party 取頁面來源（允許的 Origin 標頭，否則請求本身的 origin）。
+
+### 22.17 排程點名改為選用（自動開放預設關閉）
+
+- 每個排程有 `auto_open`（migration 0012，預設 0）。只有開啟時 cron 才會到點自動開放；關閉時展開的點名單維持 `scheduled`，教師可手動開始（`POST /attendance/{atid}/open`），整個時窗過後仍由 cron 改為 `cancelled`。
+- `POST /courses/{cid}/attendance-schedules` 可帶 `auto_open`（預設 false）；`PATCH /attendance-schedules/{sid} {auto_open}` 隨時切換（封存課程 409），只有值真的改變時稽核 `attendance.schedule.update`。排程 JSON 含 `auto_open`。
+- 遷移：既有、未刪除的排程設為 `auto_open=1`，原本已排好的自動點名照常進行；只有之後新建的預設關閉。
+- App：建立排程對話框「到點自動開放」開關（預設關）；排程卡片上可直接切換，關閉時不顯示「下次開放」。

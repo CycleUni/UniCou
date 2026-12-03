@@ -137,6 +137,11 @@ export interface OpenAttendanceInput {
   center: { lat: number; lng: number; accuracy_m: number } | null;
   rosterCount: number;
   classSessionId: string | null;
+  /**
+   * Scheduled opens only (jobs/scheduledAttendance.ts): the window is measured from min(now, anchorAt) instead of
+   * now, so a sheet opened well after its scheduled time keeps the teacher's deadlines. Omitted = from now.
+   */
+  anchorAt?: number | undefined;
 }
 
 export interface CheckInInput {
@@ -594,8 +599,10 @@ export class CourseLive extends DurableObject<Env> {
     if (this.store.units().some((u) => u.kind === 'attendance' && LIVE_KINDS.includes(u.phase))) return fail('attendance.errAnotherOpen');
 
     const t = clockNow();
-    const onTimeUntil = t + input.onTimeMin * 60_000;
+    const start = input.anchorAt === undefined ? t : Math.min(t, input.anchorAt);
+    const onTimeUntil = start + input.onTimeMin * 60_000;
     const closesAt = Math.min(onTimeUntil + input.lateMin * 60_000, t + POLICY.ATT_WINDOW_MAX_MIN * 60_000);
+    if (closesAt <= t) return fail('attendance.errNotOpenable'); // a scheduled sheet whose whole window has passed
     const config: AttendanceConfig = {
       course_id: input.courseId,
       title: input.title,
