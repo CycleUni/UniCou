@@ -134,6 +134,11 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
 
 壓力測試（300 人同時作答、簽到、結算）在 `api/loadtest/`，上線前、還沒有真實使用者時對正式環境跑一次，步驟見 runbook。
 
+## 授權
+
+原始碼公開僅供檢視、學習與非商業的個人研究，採用 [PolyForm Strict License 1.0.0](LICENSE)。
+未經授權，不得散布、修改後發布、公開架設或商業使用。這是 source-available 授權，不是開源授權。
+
 ## 歷史
 
 本 repo 由 `UniCou-API`、`UniCou-App`、`UniCou-Admin` 合併而成，三者的完整 commit 歷史都保留在各自目錄下（`git log -- api/` 等）。
