@@ -1,0 +1,392 @@
+---
+import Layout from '../../layouts/Layout.astro';
+---
+
+<Layout title="校務系統串接">
+  <p class="muted">讓師生用學校帳號登入，並依學校的選課資料自動建立課程、帶入授課教師與修課學生。</p>
+  <div id="noschool" class="alert bad" hidden>你的帳號尚未指派學校，請聯絡平台管理員。</div>
+  <div id="page" hidden>
+    <div class="filters">
+      <label class="f" id="pick-row">學校<select id="target"></select></label>
+      <div id="own-school" class="muted" hidden></div>
+    </div>
+
+    <section class="card section">
+      <h2>校務帳號登入</h2>
+      <p class="muted">學校的單一登入（OAuth 2.0／OpenID Connect）。請把下面的回呼網址登記在學校的登入系統。</p>
+      <p><code id="callback"></code></p>
+      <p id="sso-readonly" class="muted" hidden>只有平台管理員可以修改登入設定。</p>
+      <form id="sso" class="stack" novalidate>
+        <div class="row">
+          <label class="f grow">OpenID 設定網址（選填）<input id="discovery" type="url" placeholder="https://…/.well-known/openid-configuration" /></label>
+          <button id="discover" class="btn" type="button">自動帶入</button>
+        </div>
+        <label class="f">登入按鈕文字<input name="button_label" maxlength="40" placeholder="校務系統帳號" /></label>
+        <label class="f">Issuer<input name="issuer" /></label>
+        <label class="f">授權端點<input name="authorization_endpoint" type="url" required /></label>
+        <label class="f">Token 端點<input name="token_endpoint" type="url" required /></label>
+        <label class="f">Userinfo 端點（選填）<input name="userinfo_endpoint" type="url" /></label>
+        <label class="f">JWKS 網址（選填）<input name="jwks_uri" type="url" /></label>
+        <label class="f">Client ID<input name="client_id" required /></label>
+        <label class="f">Client Secret<input name="client_secret" type="password" autocomplete="new-password" placeholder="留空＝不變更" /></label>
+        <label class="f">Scope<input name="scopes" placeholder="openid email profile" /></label>
+        <label class="f">學校 Email 網域（以逗號分隔）<input name="email_domains" placeholder="example.edu.tw, mail.example.edu.tw" /></label>
+        <details>
+          <summary>欄位對應</summary>
+          <div class="stack">
+            <label class="f">使用者代號欄位<input name="claim_subject" placeholder="sub" /></label>
+            <label class="f">Email 欄位<input name="claim_email" placeholder="email" /></label>
+            <label class="f">姓名欄位<input name="claim_name" placeholder="name" /></label>
+            <label class="f">學號欄位<input name="claim_student_no" /></label>
+            <label class="f">身分欄位<input name="claim_role" placeholder="eduPersonAffiliation" /></label>
+            <label class="f">代表教師的身分值（以逗號分隔）<input name="teacher_values" placeholder="faculty, staff" /></label>
+          </div>
+        </details>
+        <label class="row"><input name="enabled" type="checkbox" /> 啟用校務帳號登入</label>
+        <div class="row end">
+          <button id="sso-delete" class="btn danger" type="button">移除設定</button>
+          <button class="btn primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card section">
+      <h2>上傳選課資料</h2>
+      <p class="muted">從校務系統匯出選課名單（CSV，UTF-8 或 Big5），一列一人一門課。同一學期再次上傳會補上新加選的學生，並移出已退選的學生；用加課碼或老師手動加入的學生不受影響。</p>
+      <div class="row">
+        <label class="f">學期代碼<input id="term" maxlength="20" placeholder="1151" /></label>
+        <label class="f grow">選課檔<input id="file" type="file" accept=".csv,text/csv" /></label>
+        <button id="template" class="btn" type="button">下載範本</button>
+      </div>
+      <p id="parsed" class="muted"></p>
+      <div class="row end"><button id="upload" class="btn primary" type="button" disabled>開始同步</button></div>
+      <p id="progress" class="muted" aria-live="polite"></p>
+      <div class="table-wrap" id="problems-wrap" hidden>
+        <table>
+          <thead><tr><th>課號／列</th><th>Email</th><th>問題</th></tr></thead>
+          <tbody id="problems"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card section">
+      <h2>校務 API 自動同步</h2>
+      <p class="muted">若學校提供選課資料 API，UniCou 每天自動同步一次。介面規格見文件 SDD §22.20。</p>
+      <form id="source" class="stack" novalidate>
+        <label class="f">API 網址<input name="url" type="url" required placeholder="https://…" /></label>
+        <label class="f">存取權杖<input name="token" type="password" autocomplete="new-password" placeholder="留空＝不變更" /></label>
+        <label class="f">學期代碼<input name="term" maxlength="20" required placeholder="1151" /></label>
+        <label class="row"><input name="enabled" type="checkbox" /> 啟用每日同步</label>
+        <p id="source-state" class="muted"></p>
+        <div class="row end">
+          <button id="run" class="btn" type="button">立即同步</button>
+          <button class="btn primary" type="submit">儲存</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card section">
+      <h2>同步紀錄</h2>
+      <div class="table-wrap">
+        <table>
+          <thead><tr><th>時間</th><th>來源</th><th>學期</th><th>結果</th></tr></thead>
+          <tbody id="history"></tbody>
+        </table>
+        <div id="history-empty" class="empty" hidden>還沒有同步紀錄</div>
+      </div>
+    </section>
+  </div>
+</Layout>
+
+<style>
+  .section { margin-bottom: 16px; }
+  .section h2 { margin: 0 0 8px; font-size: 17px; }
+  .stack { display: grid; gap: 10px; }
+  .grow { flex: 1 1 260px; }
+  code { word-break: break-all; }
+</style>
+
+<script>
+  import { api, cachedGet, type AdminSchool } from '../../lib/api';
+  import { batches, parseEnrolments, readText, TEMPLATE, type SyncRow } from '../../lib/enrolments';
+  import { t, tr } from '../../lib/i18n';
+  import { bootstrap, isPlatform } from '../../lib/shell';
+  import { $, badge, clear, confirmDialog, errText, fmtTime, guarded, h, toast } from '../../lib/ui';
+  import { ApiError } from '../../lib/api';
+  import { messageFor } from '../../lib/errors';
+
+  interface SsoClaims { subject: string; email: string; name: string; student_no?: string; role?: string; teacher_values?: string[] }
+  interface Sso {
+    enabled: boolean; button_label: string | null; issuer: string | null; authorization_endpoint: string; token_endpoint: string;
+    userinfo_endpoint: string | null; jwks_uri: string | null; client_id: string; has_client_secret: boolean; scopes: string;
+    claims: SsoClaims; email_domains: string[];
+  }
+  interface Source { enabled: boolean; url: string; has_token: boolean; term: string; in_progress: boolean; last_run_at: number | null }
+  interface Outcome { course_code: string; errors: { email: string; error: string }[] }
+  interface Summary { courses: number; courses_created: number; added: number; removed: number; errors: number; results: Outcome[] }
+  interface SyncRun { source: 'upload' | 'api'; term: string; status: 'done' | 'failed'; summary: Partial<Summary> & { error?: string }; created_at: number }
+
+  const me = await bootstrap();
+  const platform = isPlatform(me);
+  let schools: AdminSchool[] = [];
+  try {
+    schools = (await cachedGet<{ results: AdminSchool[] }>('/admin/schools')).results;
+  } catch (e) {
+    toast(errText(e), 'error');
+  }
+
+  let school = '';
+  const ssoForm = $<HTMLFormElement>('#sso');
+  const sourceForm = $<HTMLFormElement>('#source');
+  const field = (form: HTMLFormElement, name: string) => form.elements.namedItem(name) as HTMLInputElement;
+  const val = (form: HTMLFormElement, name: string) => field(form, name).value.trim();
+  const opt = (form: HTMLFormElement, name: string) => val(form, name) || null;
+  const list = (s: string) => s.split(',').map((x) => x.trim()).filter(Boolean);
+  const notFound = (e: unknown) => e instanceof ApiError && e.status === 404;
+
+  $('#callback').textContent = `${location.origin}/api/v1/auth/sso/callback`;
+  if (!platform) {
+    $('#sso-readonly').hidden = false;
+    for (const el of ssoForm.querySelectorAll<HTMLInputElement | HTMLButtonElement>('input, button')) el.disabled = true;
+  }
+
+  // ── sign-in settings ──
+  function fillSso(s: Sso | null) {
+    ssoForm.reset();
+    if (s === null) return;
+    const set = (name: string, v: string | null | undefined) => (field(ssoForm, name).value = v ?? '');
+    set('button_label', s.button_label);
+    set('issuer', s.issuer);
+    set('authorization_endpoint', s.authorization_endpoint);
+    set('token_endpoint', s.token_endpoint);
+    set('userinfo_endpoint', s.userinfo_endpoint);
+    set('jwks_uri', s.jwks_uri);
+    set('client_id', s.client_id);
+    set('scopes', s.scopes);
+    set('email_domains', s.email_domains.join(', '));
+    set('claim_subject', s.claims.subject);
+    set('claim_email', s.claims.email);
+    set('claim_name', s.claims.name);
+    set('claim_student_no', s.claims.student_no);
+    set('claim_role', s.claims.role);
+    set('teacher_values', (s.claims.teacher_values ?? []).join(', '));
+    field(ssoForm, 'client_secret').placeholder = s.has_client_secret ? t('留空＝不變更') : '';
+    field(ssoForm, 'enabled').checked = s.enabled;
+  }
+
+  $('#discover').addEventListener('click', (e) =>
+    guarded(e.currentTarget as HTMLButtonElement, async () => {
+      const found = await api<Record<string, string | null>>('POST', '/admin/sso/discover', { url: $<HTMLInputElement>('#discovery').value.trim() });
+      for (const [k, v] of Object.entries(found)) if (v !== null) field(ssoForm, k).value = v;
+      toast(t('已帶入'));
+    }),
+  );
+
+  ssoForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void guarded(ssoForm.querySelector<HTMLButtonElement>('button[type=submit]'), async () => {
+      const secret = field(ssoForm, 'client_secret').value;
+      const claims: Partial<SsoClaims> = {};
+      for (const [k, name] of [['subject', 'claim_subject'], ['email', 'claim_email'], ['name', 'claim_name'], ['student_no', 'claim_student_no'], ['role', 'claim_role']] as const) {
+        const v = val(ssoForm, name);
+        if (v !== '') claims[k] = v;
+      }
+      const teachers = list(val(ssoForm, 'teacher_values'));
+      if (teachers.length > 0) claims.teacher_values = teachers;
+      fillSso(
+        await api<Sso>('PUT', `/admin/schools/${school}/sso`, {
+          enabled: field(ssoForm, 'enabled').checked,
+          button_label: opt(ssoForm, 'button_label'),
+          issuer: opt(ssoForm, 'issuer'),
+          authorization_endpoint: val(ssoForm, 'authorization_endpoint'),
+          token_endpoint: val(ssoForm, 'token_endpoint'),
+          userinfo_endpoint: opt(ssoForm, 'userinfo_endpoint'),
+          jwks_uri: opt(ssoForm, 'jwks_uri'),
+          client_id: val(ssoForm, 'client_id'),
+          ...(secret !== '' ? { client_secret: secret } : {}),
+          ...(val(ssoForm, 'scopes') !== '' ? { scopes: val(ssoForm, 'scopes') } : {}),
+          claims,
+          email_domains: list(val(ssoForm, 'email_domains')),
+        }),
+      );
+      toast(t('已儲存'));
+    });
+  });
+
+  $('#sso-delete').addEventListener('click', async (e) => {
+    if (!(await confirmDialog(t('移除這間學校的校務帳號登入設定？已連結的帳號仍可用其他方式登入。'), t('移除')))) return;
+    await guarded(e.currentTarget as HTMLButtonElement, async () => {
+      await api('DELETE', `/admin/schools/${school}/sso`);
+      fillSso(null);
+      toast(t('已移除'));
+    });
+  });
+
+  // ── file upload ──
+  let pending: SyncRow[] = [];
+  const uploadBtn = $<HTMLButtonElement>('#upload');
+  const problems = $('#problems');
+
+  function showProblems(items: { where: string; email: string; problem: string }[]) {
+    clear(problems);
+    $('#problems-wrap').hidden = items.length === 0;
+    for (const p of items.slice(0, 500)) problems.append(h('tr', {}, h('td', {}, p.where), h('td', {}, p.email), h('td', {}, p.problem)));
+  }
+
+  $('#template').addEventListener('click', () => {
+    const a = h('a', { href: URL.createObjectURL(new Blob([TEMPLATE], { type: 'text/csv' })), download: 'unicou-enrolments.csv' });
+    a.click();
+    URL.revokeObjectURL(a.href);
+  });
+
+  $<HTMLInputElement>('#file').addEventListener('change', async (e) => {
+    const file = (e.currentTarget as HTMLInputElement).files?.[0];
+    pending = [];
+    uploadBtn.disabled = true;
+    $('#progress').textContent = '';
+    if (file === undefined) return;
+    const parsed = parseEnrolments(await readText(file));
+    pending = parsed.rows;
+    $('#parsed').textContent = t('讀到 {courses} 門課、{rows} 列；{bad} 列有問題，不會送出。', {
+      courses: String(parsed.courses),
+      rows: String(parsed.rows.length),
+      bad: String(parsed.problems.length),
+    });
+    showProblems(parsed.problems.map((p) => ({ where: t('第 {line} 列', { line: String(p.line) }), email: '', problem: tr(p.problem) })));
+    uploadBtn.disabled = pending.length === 0;
+  });
+
+  uploadBtn.addEventListener('click', () =>
+    guarded(uploadBtn, async () => {
+      const term = $<HTMLInputElement>('#term').value.trim();
+      const all = batches(pending);
+      const total = { courses: 0, created: 0, added: 0, removed: 0 };
+      const issues: { where: string; email: string; problem: string }[] = [];
+      for (const [i, rows] of all.entries()) {
+        $('#progress').textContent = t('同步中… {done}／{total} 批', { done: String(i), total: String(all.length) });
+        const s = await api<Summary>('POST', `/admin/schools/${school}/roster-sync`, { term, rows });
+        total.courses += s.courses;
+        total.created += s.courses_created;
+        total.added += s.added;
+        total.removed += s.removed;
+        for (const r of s.results) for (const p of r.errors) issues.push({ where: r.course_code, email: p.email, problem: messageFor(p.error) });
+      }
+      $('#progress').textContent = t('完成：{courses} 門課（新建 {created}），加入 {added} 人、移出 {removed} 人。', {
+        courses: String(total.courses),
+        created: String(total.created),
+        added: String(total.added),
+        removed: String(total.removed),
+      });
+      showProblems(issues);
+      await loadHistory();
+    }),
+  );
+
+  // ── enrolment API ──
+  function fillSource(s: Source | null) {
+    sourceForm.reset();
+    $('#source-state').textContent = '';
+    if (s === null) return;
+    field(sourceForm, 'url').value = s.url;
+    field(sourceForm, 'term').value = s.term;
+    field(sourceForm, 'enabled').checked = s.enabled;
+    field(sourceForm, 'token').placeholder = s.has_token ? t('留空＝不變更') : '';
+    $('#source-state').textContent = s.in_progress
+      ? t('同步進行中，會在下一個整點繼續。')
+      : s.last_run_at !== null
+        ? t('上次完成：{when}', { when: fmtTime(s.last_run_at) })
+        : t('尚未同步');
+  }
+
+  sourceForm.addEventListener('submit', (e) => {
+    e.preventDefault();
+    void guarded(sourceForm.querySelector<HTMLButtonElement>('button[type=submit]'), async () => {
+      const token = field(sourceForm, 'token').value;
+      fillSource(
+        await api<Source>('PUT', `/admin/schools/${school}/roster-source`, {
+          enabled: field(sourceForm, 'enabled').checked,
+          url: val(sourceForm, 'url'),
+          term: val(sourceForm, 'term'),
+          ...(token !== '' ? { token } : {}),
+        }),
+      );
+      toast(t('已儲存'));
+    });
+  });
+
+  $('#run').addEventListener('click', (e) =>
+    guarded(e.currentTarget as HTMLButtonElement, async () => {
+      const r = await api<{ pages: number; done: boolean }>('POST', `/admin/schools/${school}/roster-source/run`);
+      toast(r.done ? t('同步完成') : t('已同步一部分，其餘會在下一個整點繼續。'));
+      await Promise.all([loadSource(), loadHistory()]);
+    }),
+  );
+
+  // ── history ──
+  async function loadHistory() {
+    const { results } = await api<{ results: SyncRun[] }>('GET', `/admin/schools/${school}/roster-syncs`);
+    const body = $('#history');
+    clear(body);
+    $('#history-empty').hidden = results.length > 0;
+    for (const r of results) {
+      const s = r.summary;
+      const result =
+        r.status === 'failed'
+          ? badge(messageFor(s.error ?? 'common.errInternal'), 'danger')
+          : t('{courses} 門課，加入 {added}、移出 {removed}，{errors} 個問題', {
+              courses: String(s.courses ?? 0),
+              added: String(s.added ?? 0),
+              removed: String(s.removed ?? 0),
+              errors: String(s.errors ?? 0),
+            });
+      body.append(h('tr', {}, h('td', {}, fmtTime(r.created_at)), h('td', {}, r.source === 'api' ? t('校務 API') : t('上傳')), h('td', {}, r.term), h('td', {}, result)));
+    }
+  }
+
+  async function loadSso() {
+    try {
+      fillSso(await api<Sso>('GET', `/admin/schools/${school}/sso`));
+    } catch (e) {
+      if (notFound(e)) fillSso(null);
+      else toast(errText(e), 'error');
+    }
+  }
+
+  async function loadSource() {
+    try {
+      fillSource(await api<Source>('GET', `/admin/schools/${school}/roster-source`));
+    } catch (e) {
+      if (notFound(e)) fillSource(null);
+      else toast(errText(e), 'error');
+    }
+  }
+
+  function load() {
+    void Promise.all([loadSso(), loadSource(), loadHistory().catch((e: unknown) => toast(errText(e), 'error'))]);
+  }
+
+  const select = $<HTMLSelectElement>('#target');
+  if (platform && schools.length > 0) {
+    for (const s of schools) select.append(h('option', { value: s.id }, s.name));
+    const wanted = new URLSearchParams(location.search).get('school');
+    school = wanted !== null && schools.some((s) => s.id === wanted) ? wanted : (schools[0]?.id ?? '');
+    select.value = school;
+    select.addEventListener('change', () => {
+      school = select.value;
+      history.replaceState(null, '', `?school=${encodeURIComponent(school)}`);
+      load();
+    });
+    $('#page').hidden = false;
+    load();
+  } else if (!platform && schools[0]) {
+    school = schools[0].id;
+    $('#pick-row').hidden = true;
+    const own = $('#own-school');
+    own.textContent = t('學校：{name}', { name: schools[0].name });
+    own.hidden = false;
+    $('#page').hidden = false;
+    load();
+  } else {
+    $('#noschool').hidden = false;
+  }
+</script>

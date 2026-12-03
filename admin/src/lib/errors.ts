@@ -59,6 +59,18 @@ const MESSAGES: Record<string, Msg> = {
   'periods.validation.tooMany': '節次太多（最多 20 節）。',
   'periods.validation.required': '至少需要一個節次。',
   'periods.errCourseConflict': '有課程的上課時段超出新的節次表範圍。',
+  // Problems a roster sync reports per row (SDD §22.20).
+  'roster.validation.invalidEmail': 'Email 格式不正確。',
+  'roster.validation.duplicateEmail': '同一門課裡 Email 重複。',
+  'roster.validation.duplicateStudentNo': '同一門課裡學號重複。',
+  'roster.validation.studentNoInvalid': '學號格式不正確（最多 20 字）。',
+  'roster.validation.nameTooLong': '姓名太長（最多 50 字）。',
+  'roster.validation.isStaff': '此人已是這門課的教師或助教。',
+  'roster.validation.notStudentAccount': '此 Email 是教師、助教或管理員帳號，不能加入為學生。',
+  'tas.errNotEligible': '此帳號不能擔任助教（學生帳號，或已是這門課的學生）。',
+  'teachers.errNotTeacher': '此帳號不是教師帳號。',
+  'teachers.errNoAccount': '找不到這個帳號。',
+  'courses.errRosterFull': '這門課的學生人數已達上限。',
 };
 
 export function messageFor(code: string): string {
