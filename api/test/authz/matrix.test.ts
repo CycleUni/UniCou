@@ -124,7 +124,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
-  // terms consent (migration 0014)
+  // terms consent (migration 0001)
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },

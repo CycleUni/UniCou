@@ -118,7 +118,7 @@ npm run deploy         # 之後：建置整站 → D1 migration → deploy
 
 ## Google 登入與分析（參照 UniBooks）
 
-- **Google 登入**：`POST /api/v1/auth/google` 收 Google ID token，後端用 Google 公開金鑰驗證簽章、issuer、audience（`GOOGLE_CLIENT_ID`）與期限（`api/src/services/accounts/google.ts`，與 UniBooks 相同做法）。只接受已驗證的 Google Email；已連結的帳號依 Google `sub` 登入，否則依 Email 找帳號並連結；從未啟用的帳號（教師邀請的待啟用帳號，14 天內有效）會被認領（連結、啟用並移除他人可能設的密碼）；沒有帳號就建立學生帳號（沒有密碼）。目前不寄任何 Email：沒有自行註冊、啟用連結與忘記密碼（SDD §6.7、§14.1）。一個帳號只連結一個 Google 帳號（`users.google_id`，migration 0003）。管理後台送 `create_account: false`，只登入既有帳號。Web App 與後台用 Google Identity Services 的按鈕，iOS／Android 用 `google_sign_in`。`GOOGLE_CLIENT_ID` 空著時按鈕不顯示、端點回 503。
+- **Google 登入**：`POST /api/v1/auth/google` 收 Google ID token，後端用 Google 公開金鑰驗證簽章、issuer、audience（`GOOGLE_CLIENT_ID`）與期限（`api/src/services/accounts/google.ts`，與 UniBooks 相同做法）。只接受已驗證的 Google Email；已連結的帳號依 Google `sub` 登入，否則依 Email 找帳號並連結；從未啟用的帳號（教師邀請的待啟用帳號，14 天內有效）會被認領（連結、啟用並移除他人可能設的密碼）；沒有帳號就建立學生帳號（沒有密碼）。目前不寄任何 Email：沒有自行註冊、啟用連結與忘記密碼（SDD §6.7、§14.1）。一個帳號只連結一個 Google 帳號（`user_identities`，SDD §22.15）。管理後台送 `create_account: false`，只登入既有帳號。Web App 與後台用 Google Identity Services 的按鈕，iOS／Android 用 `google_sign_in`。`GOOGLE_CLIENT_ID` 空著時按鈕不顯示、端點回 503。
 - **後台統計**：`/admin/` 的「統計」頁，見 [`docs/04-admin.md`](docs/04-admin.md) §4.4。活躍使用者寫進 Analytics Engine（`unicou_activity`），讀取需要 `CF_ACCOUNT_ID` 與 `CF_ANALYTICS_TOKEN`。
 - **網站分析**：Web App 設了 `GA_MEASUREMENT_ID` 或 `CLARITY_PROJECT_ID` 才載入 GA4／Clarity（`app/web/analytics.js`），並自動放寬 CSP；路徑先去掉 query、`#token=` 與 id 才送出。事件：`login`、`sign_up`、`join_course`、`check_in`、`submit_answer`、`submit_assignment`。原生 App 不送。
 

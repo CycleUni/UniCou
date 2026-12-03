@@ -1,8 +1,9 @@
 -- UniCou migration 0001 — baseline schema.
--- Nothing had been deployed to a remote D1 yet, so the earlier incremental migrations (0001–0021: attendance, activities,
--- exams, peer review, course meetings, class periods, course archive, admin scope, schools, …) were folded into this single
--- file. It is the final schema those migrations produced (dumped from sqlite_master of a database they had built), so the
--- Drizzle schema in src/db/schema.ts and test/db/*.test.ts check the same shape. New changes go in 0002_*.sql and later.
+-- Nothing has been deployed to a remote D1 yet, so every earlier migration (the first baseline plus 0002–0015: public play,
+-- Google / Apple / school sign-in, personal timetables, friends, co-teachers, passkeys, invitations, usernames, grade
+-- schemes, terms consent, school SSO and roster sync, learning alerts, …) is folded into this single file. It is the final
+-- schema those migrations produced (dumped from sqlite_master of a database they had built), so the Drizzle schema in
+-- src/db/schema.ts and test/db/*.test.ts check the same shape. New changes go in 0002_*.sql and later.
 --
 -- Tables first, then indexes. Foreign keys are declared inline; SQLite does not need referenced tables to exist yet.
 
@@ -27,7 +28,13 @@ CREATE TABLE users (
   deleted_at         INTEGER,
   periods_json TEXT,
   admin_scope TEXT NOT NULL DEFAULT 'platform' CHECK (admin_scope IN ('platform', 'school')),
-  school_id TEXT REFERENCES schools (id) ON DELETE RESTRICT
+  school_id TEXT REFERENCES schools (id) ON DELETE RESTRICT,
+  google_id TEXT CHECK (google_id IS NULL OR length(google_id) BETWEEN 1 AND 255),
+  attendance_show_on_home INTEGER NOT NULL DEFAULT 1 CHECK (attendance_show_on_home IN (0, 1)),
+  invite_expires_at INTEGER,
+  username TEXT CHECK (username IS NULL OR (length(username) BETWEEN 3 AND 20 AND username = lower(username))),
+  timetable_visibility TEXT NOT NULL DEFAULT 'friends' CHECK (timetable_visibility IN ('private', 'friends', 'public')),
+  friend_requests_open INTEGER NOT NULL DEFAULT 1 CHECK (friend_requests_open IN (0, 1))
 );
 
 CREATE TABLE refresh_tokens (
@@ -70,7 +77,10 @@ CREATE TABLE courses (
   updated_at              INTEGER NOT NULL,
   deleted_at              INTEGER,
   periods_json TEXT,
-  archived_at INTEGER
+  archived_at INTEGER,
+  department TEXT,
+  school_id TEXT REFERENCES schools(id),
+  external_key TEXT CHECK (external_key IS NULL OR length(external_key) BETWEEN 1 AND 120)
 );
 
 CREATE TABLE course_members (
@@ -154,7 +164,8 @@ CREATE TABLE attendance_schedules (
   center_lat REAL,
   center_lng REAL,
   center_accuracy_m REAL,
-  show_on_home INTEGER NOT NULL DEFAULT 1 CHECK (show_on_home IN (0, 1))
+  show_on_home INTEGER NOT NULL DEFAULT 1 CHECK (show_on_home IN (0, 1)),
+  auto_open INTEGER NOT NULL DEFAULT 0 CHECK (auto_open IN (0, 1))
 );
 
 CREATE TABLE attendance_sessions (
@@ -242,7 +253,7 @@ CREATE TABLE activities (
   created_by         TEXT NOT NULL REFERENCES users (id),
   created_at         INTEGER NOT NULL,
   updated_at         INTEGER NOT NULL,
-  deleted_at         INTEGER,
+  deleted_at         INTEGER, public_enabled INTEGER NOT NULL DEFAULT 0 CHECK (public_enabled IN (0, 1)), public_code TEXT CHECK (public_code IS NULL OR length(public_code) = 6),
   CHECK (status <> 'closed' OR flushed_at IS NOT NULL),
   CHECK (kind <> 'exam' OR anonymous = 0),
   CHECK (status NOT IN ('open', 'closing', 'flushing', 'flush_failed') OR hard_close_at IS NOT NULL)
@@ -322,7 +333,7 @@ CREATE TABLE export_jobs (
   id           TEXT PRIMARY KEY NOT NULL,
   course_id    TEXT NOT NULL REFERENCES courses (id),
   requested_by TEXT NOT NULL REFERENCES users (id),
-  kind         TEXT NOT NULL CHECK (kind IN ('grade_summary', 'attendance', 'activity_result', 'exam_scores', 'peer_result', 'roster_groups', 'homework_zip')),
+  kind         TEXT NOT NULL CHECK (kind IN ('grade_summary', 'attendance', 'activity_result', 'exam_scores', 'weighted_grades', 'peer_result', 'roster_groups', 'homework_zip')),
   format       TEXT NOT NULL CHECK (format IN ('csv', 'xlsx', 'zip')),
   params_json  TEXT NOT NULL DEFAULT '{}',
   status       TEXT NOT NULL DEFAULT 'queued' CHECK (status IN ('queued', 'running', 'done', 'failed', 'expired')),
@@ -473,7 +484,7 @@ CREATE TABLE platform_settings (
   updated_by TEXT
 );
 
-CREATE TABLE "course_meetings" (
+CREATE TABLE course_meetings (
   id          TEXT PRIMARY KEY NOT NULL,
   course_id   TEXT NOT NULL REFERENCES courses (id) ON DELETE CASCADE,
   weekday     INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
@@ -494,20 +505,205 @@ CREATE TABLE schools (
   updated_by   TEXT
 );
 
+CREATE TABLE guests (
+  id          TEXT PRIMARY KEY NOT NULL REFERENCES users (id),
+  activity_id TEXT NOT NULL REFERENCES activities (id),
+  token_hash  TEXT NOT NULL UNIQUE,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE personal_timetable_entries (
+  id          TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id),
+  title       TEXT NOT NULL CHECK (length(title) BETWEEN 1 AND 100),
+  weekday     INTEGER NOT NULL CHECK (weekday BETWEEN 0 AND 6),
+  period_from INTEGER NOT NULL CHECK (period_from >= 0),
+  period_to   INTEGER NOT NULL CHECK (period_to >= period_from),
+  location    TEXT CHECK (location IS NULL OR length(location) <= 50),
+  teacher     TEXT CHECK (teacher IS NULL OR length(teacher) <= 50),
+  sort        INTEGER NOT NULL DEFAULT 0,
+  created_at  INTEGER NOT NULL
+);
+
+CREATE TABLE friendships (
+  user_lo      TEXT NOT NULL REFERENCES users(id),
+  user_hi      TEXT NOT NULL REFERENCES users(id),
+  requested_by TEXT NOT NULL REFERENCES users(id),
+  status       TEXT NOT NULL CHECK (status IN ('pending', 'accepted')),
+  created_at   INTEGER NOT NULL,
+  accepted_at  INTEGER,
+  PRIMARY KEY (user_lo, user_hi),
+  CHECK (user_lo < user_hi),
+  CHECK (requested_by IN (user_lo, user_hi))
+);
+
+CREATE TABLE user_identities (
+  provider   TEXT NOT NULL CHECK (provider IN ('google', 'apple', 'sso', 'school')),
+  subject    TEXT NOT NULL CHECK (length(subject) BETWEEN 1 AND 255),
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  email      TEXT,
+  created_at INTEGER NOT NULL,
+  PRIMARY KEY (provider, subject)
+);
+
+CREATE TABLE user_passkeys (
+  id           TEXT PRIMARY KEY,               -- credential id (base64url)
+  user_id      TEXT NOT NULL REFERENCES users(id),
+  public_key   TEXT NOT NULL,                  -- COSE public key (base64url)
+  counter      INTEGER NOT NULL DEFAULT 0,
+  transports   TEXT,                           -- JSON array
+  name         TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 60),
+  created_at   INTEGER NOT NULL,
+  last_used_at INTEGER
+);
+
+CREATE TABLE webauthn_challenges (
+  id         TEXT PRIMARY KEY,
+  user_id    TEXT NOT NULL REFERENCES users(id),
+  kind       TEXT NOT NULL CHECK (kind IN ('register', 'verify')),
+  challenge  TEXT NOT NULL,
+  expires_at INTEGER NOT NULL
+);
+
+CREATE TABLE session_second_factors (
+  family_id   TEXT PRIMARY KEY,
+  user_id     TEXT NOT NULL REFERENCES users(id),
+  verified_at INTEGER NOT NULL
+);
+
+CREATE TABLE grade_schemes (
+  course_id           TEXT PRIMARY KEY NOT NULL REFERENCES courses (id),
+  config_json         TEXT NOT NULL,
+  visible_to_students INTEGER NOT NULL DEFAULT 0 CHECK (visible_to_students IN (0, 1)),
+  rev                 INTEGER NOT NULL DEFAULT 0,
+  updated_by          TEXT,
+  updated_at          INTEGER NOT NULL
+);
+
+CREATE TABLE user_consents (
+  user_id     TEXT NOT NULL REFERENCES users(id),
+  version     TEXT NOT NULL CHECK (length(version) BETWEEN 1 AND 32),
+  accepted_at INTEGER NOT NULL,
+  PRIMARY KEY (user_id, version)
+);
+
+CREATE TABLE alert_settings (
+  course_id   TEXT PRIMARY KEY NOT NULL REFERENCES courses (id),
+  config_json TEXT NOT NULL,
+  rev         INTEGER NOT NULL DEFAULT 0,
+  updated_by  TEXT,
+  updated_at  INTEGER NOT NULL
+);
+
+CREATE TABLE learning_alerts (
+  id            TEXT PRIMARY KEY NOT NULL,
+  course_id     TEXT NOT NULL REFERENCES courses (id),
+  user_id       TEXT NOT NULL REFERENCES users (id),
+  rule          TEXT NOT NULL CHECK (rule IN ('consecutive_absence', 'absence_rate', 'answer_rate', 'grade', 'overdue_homework')),
+  -- The measured value when it last fired (count, percent or score), for display and reports.
+  value         REAL NOT NULL,
+  threshold     REAL NOT NULL,
+  status        TEXT NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'cared', 'resolved')),
+  note          TEXT,
+  triggered_at  INTEGER NOT NULL,
+  -- Last daily run that still saw the condition; cleared_at = the first run that no longer did.
+  checked_at    INTEGER NOT NULL,
+  cleared_at    INTEGER,
+  handled_by    TEXT,
+  handled_at    INTEGER,
+  care_sent_at  INTEGER,
+  -- Episodes so far (1 on insert, +1 per re-open): keys the push dedupe and the care-message limit.
+  episode       INTEGER NOT NULL DEFAULT 1,
+  rev           INTEGER NOT NULL DEFAULT 0,
+  created_at    INTEGER NOT NULL,
+  updated_at    INTEGER NOT NULL
+);
+
+CREATE TABLE school_sso (
+  school_id              TEXT PRIMARY KEY NOT NULL REFERENCES schools(id),
+  enabled                INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+  button_label           TEXT CHECK (button_label IS NULL OR length(button_label) BETWEEN 1 AND 40),
+  issuer                 TEXT,
+  authorization_endpoint TEXT NOT NULL,
+  token_endpoint         TEXT NOT NULL,
+  userinfo_endpoint      TEXT,
+  jwks_uri               TEXT,
+  client_id              TEXT NOT NULL,
+  client_secret_sealed   TEXT,
+  scopes                 TEXT NOT NULL DEFAULT 'openid email profile',
+  claims_json            TEXT NOT NULL DEFAULT '{}',
+  email_domains_json     TEXT NOT NULL DEFAULT '[]',
+  updated_at             INTEGER NOT NULL,
+  updated_by             TEXT
+);
+
+CREATE TABLE sso_flows (
+  state_hash     TEXT PRIMARY KEY NOT NULL,
+  school_id      TEXT NOT NULL,
+  nonce          TEXT NOT NULL,
+  code_verifier  TEXT NOT NULL,
+  client         TEXT NOT NULL CHECK (client IN ('web', 'native')),
+  binding_hash   TEXT NOT NULL,
+  return_to      TEXT,
+  expires_at     INTEGER NOT NULL,
+  consumed_at    INTEGER,
+  created_at     INTEGER NOT NULL
+);
+
+CREATE TABLE sso_handoffs (
+  code_hash      TEXT PRIMARY KEY NOT NULL,
+  user_id        TEXT NOT NULL REFERENCES users(id),
+  binding_hash   TEXT NOT NULL,
+  created        INTEGER NOT NULL DEFAULT 0 CHECK (created IN (0, 1)),
+  expires_at     INTEGER NOT NULL,
+  consumed_at    INTEGER,
+  created_at     INTEGER NOT NULL
+);
+
+CREATE TABLE school_roster_sources (
+  school_id     TEXT PRIMARY KEY NOT NULL REFERENCES schools(id),
+  enabled       INTEGER NOT NULL DEFAULT 0 CHECK (enabled IN (0, 1)),
+  url           TEXT NOT NULL,
+  token_sealed  TEXT,
+  term          TEXT NOT NULL CHECK (length(term) BETWEEN 1 AND 20),
+  -- A sync in progress: the next page to fetch (NULL = start over at the next run).
+  cursor        TEXT,
+  last_run_at   INTEGER,
+  updated_at    INTEGER NOT NULL,
+  updated_by    TEXT
+);
+
+CREATE TABLE school_roster_syncs (
+  id            TEXT PRIMARY KEY NOT NULL,
+  school_id     TEXT NOT NULL REFERENCES schools(id),
+  source        TEXT NOT NULL CHECK (source IN ('upload', 'api')),
+  term          TEXT NOT NULL,
+  status        TEXT NOT NULL CHECK (status IN ('done', 'failed')),
+  summary_json  TEXT NOT NULL,
+  created_by    TEXT,
+  created_at    INTEGER NOT NULL
+);
+
 -- ── indexes ──
 CREATE UNIQUE INDEX ux_users_email ON users (email) WHERE deleted_at IS NULL;
 CREATE INDEX ix_users_role ON users (role, created_at);
+CREATE INDEX ix_users_school ON users (school_id);
+CREATE UNIQUE INDEX ux_users_google_id ON users (google_id) WHERE google_id IS NOT NULL;
+CREATE INDEX ix_users_invite_expiry ON users (invite_expires_at) WHERE invite_expires_at IS NOT NULL;
+CREATE UNIQUE INDEX ux_users_username ON users (username) WHERE username IS NOT NULL;
 CREATE INDEX ix_rt_family ON refresh_tokens (family_id);
 CREATE INDEX ix_rt_user ON refresh_tokens (user_id, revoked_at);
 CREATE INDEX ix_rt_expiry ON refresh_tokens (expires_at);
 CREATE INDEX ix_ott_user_purpose ON one_time_tokens (user_id, purpose, consumed_at);
 CREATE UNIQUE INDEX ux_courses_join_code ON courses (join_code) WHERE join_code IS NOT NULL AND deleted_at IS NULL;
 CREATE INDEX ix_courses_owner ON courses (owner_id, created_at DESC);
+CREATE INDEX ix_courses_deleted ON courses (deleted_at) WHERE deleted_at IS NOT NULL;
+CREATE UNIQUE INDEX ux_courses_school_key ON courses (school_id, external_key) WHERE external_key IS NOT NULL;
 CREATE INDEX ix_cm_user ON course_members (user_id, status);
 CREATE INDEX ix_cm_course_seat ON course_members (course_id, status, seat_no);
 CREATE UNIQUE INDEX ux_cm_course_seat ON course_members (course_id, seat_no) WHERE status = 'active' AND seat_no IS NOT NULL;
 CREATE UNIQUE INDEX ux_cm_course_student_no ON course_members (course_id, student_no) WHERE status = 'active' AND student_no IS NOT NULL;
-CREATE UNIQUE INDEX ux_cm_owner ON course_members (course_id) WHERE course_role = 'owner';
+CREATE INDEX ix_cm_course_role ON course_members (course_id, course_role, status);
 CREATE INDEX ix_ri_course ON roster_imports (course_id, created_at DESC);
 CREATE INDEX ix_ri_expiry ON roster_imports (status, expires_at);
 CREATE INDEX ix_folders_course ON folders (course_id, sort);
@@ -524,6 +720,8 @@ CREATE INDEX ix_att_due ON attendance_sessions (scheduled_open_at) WHERE status 
 CREATE UNIQUE INDEX ux_att_open ON attendance_sessions (course_id) WHERE status IN ('open', 'closing', 'flushing', 'flush_failed');
 CREATE INDEX ix_att_unsettled ON attendance_sessions (status_changed_at) WHERE status IN ('closing', 'flushing', 'flush_failed');
 CREATE INDEX ix_att_open_due ON attendance_sessions (closes_at) WHERE status = 'open';
+CREATE INDEX ix_att_coords_pending ON attendance_sessions (course_id) WHERE status = 'closed' AND coords_purged_at IS NULL;
+CREATE INDEX ix_att_schedule ON attendance_sessions (schedule_id, status) WHERE schedule_id IS NOT NULL;
 CREATE INDEX ix_ar_user ON attendance_records (user_id, attendance_id);
 CREATE INDEX ix_ar_flag ON attendance_records (attendance_id, gps_flag) WHERE gps_flag = 'out_of_range';
 CREATE INDEX ix_act_course_folder ON activities (course_id, folder_id, created_at DESC) WHERE deleted_at IS NULL;
@@ -532,37 +730,43 @@ CREATE INDEX ix_act_unsettled ON activities (status_changed_at) WHERE status IN 
 CREATE INDEX ix_act_hard_cap ON activities (hard_close_at) WHERE status = 'open';
 CREATE INDEX ix_act_ends ON activities (ends_at) WHERE status = 'open' AND ends_at IS NOT NULL;
 CREATE INDEX ix_act_scheduled ON activities (scheduled_open_at) WHERE status = 'scheduled';
+CREATE UNIQUE INDEX ux_act_quick_idem ON activities (created_by, json_extract(settings_json, '$.idem_key')) WHERE kind = 'quick' AND json_extract(settings_json, '$.idem_key') IS NOT NULL;
+CREATE UNIQUE INDEX ux_act_public_code ON activities (public_code) WHERE public_code IS NOT NULL;
 CREATE INDEX ix_items_activity ON activity_items (activity_id, sort);
 CREATE INDEX ix_opts_item ON item_options (item_id, sort);
+CREATE INDEX ix_ags_group ON activity_group_snapshots (activity_id, run_no, group_id);
 CREATE UNIQUE INDEX ux_sub ON submissions (activity_id, run_no, respondent_key);
 CREATE INDEX ix_sub_user ON submissions (user_id, submitted_at);
 CREATE UNIQUE INDEX ux_resp ON responses (item_id, run_no, respondent_key);
 CREATE INDEX ix_resp_activity ON responses (activity_id, run_no, item_id);
 CREATE INDEX ix_resp_user ON responses (user_id, submitted_at);
+CREATE INDEX ix_resp_sub ON responses (submission_id);
 CREATE INDEX ix_exp_course ON export_jobs (course_id, created_at DESC);
 CREATE INDEX ix_exp_expiry ON export_jobs (expires_at) WHERE status = 'done';
 CREATE INDEX ix_files_pending ON files (status, created_at) WHERE status = 'pending';
 CREATE INDEX ix_files_orphaned ON files (status) WHERE status = 'orphaned';
 CREATE INDEX ix_files_owner ON files (owner_id, created_at);
 CREATE INDEX ix_hw_course ON assignments (course_id, due_at);
-CREATE INDEX ix_cm_course_role ON course_members (course_id, course_role, status);
-CREATE INDEX ix_courses_deleted ON courses (deleted_at) WHERE deleted_at IS NOT NULL;
 CREATE UNIQUE INDEX ux_groups_name ON groups (course_id, name) WHERE deleted_at IS NULL;
 CREATE INDEX ix_groups_course ON groups (course_id, sort) WHERE deleted_at IS NULL;
 CREATE UNIQUE INDEX ux_gm_course_user ON group_members (course_id, user_id);
-CREATE INDEX ix_att_coords_pending ON attendance_sessions (course_id) WHERE status = 'closed' AND coords_purged_at IS NULL;
-CREATE INDEX ix_att_schedule ON attendance_sessions (schedule_id, status) WHERE schedule_id IS NOT NULL;
 CREATE INDEX ix_ann_course ON announcements (course_id, published_at DESC) WHERE deleted_at IS NULL;
 CREATE INDEX ix_ann_reads_user ON announcement_reads (user_id);
 CREATE INDEX ix_dt_user ON device_tokens (user_id);
-CREATE UNIQUE INDEX ux_act_quick_idem ON activities (created_by, json_extract(settings_json, '$.idem_key'))
-  WHERE kind = 'quick' AND json_extract(settings_json, '$.idem_key') IS NOT NULL;
-CREATE INDEX ix_ags_group ON activity_group_snapshots (activity_id, run_no, group_id);
-CREATE INDEX ix_resp_sub ON responses (submission_id);
 CREATE INDEX ix_pc_activity ON peer_criteria (activity_id, sort);
 CREATE UNIQUE INDEX ux_pt_open ON peer_targets (activity_id, group_id) WHERE closed_at IS NULL;
 CREATE UNIQUE INDEX ux_pr ON peer_reviews (activity_id, run_no, reviewer_id, COALESCE(target_group_id, target_user_id), criterion_id);
 CREATE INDEX ix_pr_activity ON peer_reviews (activity_id, run_no, submitted_at);
 CREATE INDEX ix_cmt_course ON course_meetings (course_id, weekday, period_from);
 CREATE UNIQUE INDEX ux_schools_name ON schools (lower(name));
-CREATE INDEX ix_users_school ON users (school_id);
+CREATE INDEX ix_guests_activity ON guests (activity_id);
+CREATE INDEX ix_pte_user ON personal_timetable_entries (user_id, weekday, period_from);
+CREATE INDEX ix_friendships_hi ON friendships (user_hi);
+CREATE UNIQUE INDEX ux_identities_user_provider ON user_identities (user_id, provider);
+CREATE INDEX ix_passkeys_user ON user_passkeys (user_id);
+CREATE UNIQUE INDEX ux_la_course_user_rule ON learning_alerts (course_id, user_id, rule);
+CREATE INDEX ix_la_course_status ON learning_alerts (course_id, status, triggered_at DESC);
+CREATE INDEX ix_la_triggered ON learning_alerts (triggered_at);
+CREATE INDEX ix_sso_flows_expiry ON sso_flows (expires_at);
+CREATE INDEX ix_sso_handoffs_expiry ON sso_handoffs (expires_at);
+CREATE INDEX ix_roster_syncs_school ON school_roster_syncs (school_id, created_at);

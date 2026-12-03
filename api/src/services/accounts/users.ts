@@ -21,7 +21,7 @@ export interface AuthUser {
   isActive: boolean;
   isBanned: boolean;
   tokenVersion: number;
-  /** Whether the current POLICY.TERMS_VERSION has been accepted (migration 0014). */
+  /** Whether the current POLICY.TERMS_VERSION has been accepted (migration 0001). */
   termsAccepted: boolean;
 }
 
@@ -70,7 +70,7 @@ export interface UserRow {
   token_version: number;
   email_verified_at: number | null;
   activated_at: number | null;
-  /** Pending invitation (never activated): expires at this time (migration 0010); NULL otherwise. */
+  /** Pending invitation (never activated): expires at this time (migration 0001); NULL otherwise. */
   invite_expires_at: number | null;
   locale: 'zh-TW' | 'en';
   notify_prefs_json: string | null;
@@ -78,11 +78,11 @@ export interface UserRow {
   school_id: string | null;
   google_id: string | null;
   attendance_show_on_home: boolean;
-  /** SDD §22.13 (migration 0011). */
+  /** SDD §22.13 (migration 0001). */
   username: string | null;
   timetable_visibility: TimetableVisibility;
   friend_requests_open: boolean;
-  /** When the current POLICY.TERMS_VERSION was accepted (migration 0014); NULL = not yet. */
+  /** When the current POLICY.TERMS_VERSION was accepted (migration 0001); NULL = not yet. */
   terms_accepted_at: number | null;
   created_at: number;
   updated_at: number;
@@ -190,7 +190,7 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
     has_password: u.password_hash !== null,
     google_linked: u.google_id !== null,
     notify_prefs: parseNotifyPrefs(u.notify_prefs_json),
-    /** Default of the attendance "show on students' Home" switch: the user's last choice (migration 0004). */
+    /** Default of the attendance "show on students' Home" switch: the user's last choice (migration 0001). */
     attendance_show_on_home: u.attendance_show_on_home,
     school: u.school_id === null ? null : { id: u.school_id, name: schoolName ?? '' },
     periods: resolvePeriods(parsePeriods(u.periods_json), 'user', schoolTable),

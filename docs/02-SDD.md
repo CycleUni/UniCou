@@ -453,7 +453,7 @@ onError(errorHandler)   // 錯誤回應同樣經 cors 加上 Access-Control-* �
 
 > 2026-12 更新：**目前完全不寄 Email**（14.1）。原本的啟用連結、自行註冊與驗證信、忘記／重設密碼端點都已移除。
 
-- 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0010）＝現在＋`POLICY.INVITE_TTL`（**14 天**）；再次邀請同一個待啟用帳號會延長期限。
+- 教師匯入、單筆加入學生或邀請 TA 時，若 email 不存在：仍預先建立 `users`（`password_hash = NULL`、`activated_at = NULL`）與選課／TA 資料列，但**不寄信**。這個待啟用帳號就是一份「邀請」：`users.invite_expires_at`（migration 0001）＝現在＋`POLICY.INVITE_TTL`（**14 天**）；再次邀請同一個待啟用帳號會延長期限。
 - 受邀者以 **Google 或 Apple 登入**，且供應商回報的 Email 已驗證（Google `email_verified=true`）並與待啟用帳號相同 → 認領該帳號：連結登入方式、設定 `activated_at`、清除 `invite_expires_at`，登入的就是這個帳號（不會另建一個）。已過期的邀請不認領：先比照清理工作刪除，再當作新 Email 處理。
 - 過期邀請由每小時的清理工作（cron `17 * * * *`，`jobs/cleanup.ts` → `services/accounts/invitations.ts`）刪除：仍未啟用且 `invite_expires_at < now` 的帳號，連同其選課、分組、點名紀錄等以該使用者為鍵的資料一併刪除（同一批次、每句都再檢查仍為過期待啟用，已啟用帳號永不刪除），寫 `audit_events`（`account.invite_expired`）。
 - 待啟用帳號沒有密碼也無法取得密碼，只能用 Google／Apple 登入；`POST /auth/login` 對它回與「密碼錯誤」相同的 `auth.errInvalidCredentials`（防帳號列舉）。
@@ -703,7 +703,7 @@ erDiagram
 | activated_at | INTEGER | NULL |
 | locale | TEXT | `zh-TW` / `en`（C-AUTH-05） |
 | notify_prefs_json | TEXT | 推播偏好（S-AUTH-02，v1.1） |
-| periods_json | TEXT | NULL；個人節次表（JSON `[{label, start_time, end_time}]`，migration 0017，22.10）。只用於使用者自己的課表顯示與複製到課程的範本，不改變任何課程的時間 |
+| periods_json | TEXT | NULL；個人節次表（JSON `[{label, start_time, end_time}]`，migration 0001，22.10）。只用於使用者自己的課表顯示與複製到課程的範本，不改變任何課程的時間 |
 | created_at, updated_at, deleted_at | INTEGER | |
 
 索引：`ux_users_email (email) WHERE deleted_at IS NULL`；`ix_users_role (role, created_at)`（admin 列表）。
@@ -730,8 +730,8 @@ erDiagram
 | visible_to_students | INTEGER | 預設 1（T-CRS-06） |
 | student_history_enabled | INTEGER | 預設 1（T-CRS-08，D-19） |
 | settings_json | TEXT | 其他非索引設定（例如投影預設不顯示姓名 D-21） |
-| periods_json | TEXT | NULL＝沿用學校預設→內建；課程自己的節次表（JSON `[{label, start_time, end_time}]`，migration 0017，22.10） |
-| archived_at | INTEGER | NULL＝使用中；非 NULL＝封存時間（migration 0019，22.11）。封存課程不出現在預設的「我的課程」、首頁與課表，且為唯讀 |
+| periods_json | TEXT | NULL＝沿用學校預設→內建；課程自己的節次表（JSON `[{label, start_time, end_time}]`，migration 0001，22.10） |
+| archived_at | INTEGER | NULL＝使用中；非 NULL＝封存時間（migration 0001，22.11）。封存課程不出現在預設的「我的課程」、首頁與課表，且為唯讀 |
 | stats_rev | INTEGER | 預設 0；統計快取版本（D-16，12.2）。影響成績統計的寫入（活動 `closed`、批改、點名結算與覆寫、名單異動、活動刪除／重設）以 `UPDATE courses SET stats_rev = stats_rev + 1` 遞增，與該寫入放在同一個 `db.batch` |
 | rev | INTEGER | 樂觀並發（與 `stats_rev` 無關，`stats_rev` 遞增不檢查 `rev`） |
 | created_at, updated_at, deleted_at | INTEGER | 刪除＝軟刪除（T-CRS-05） |
@@ -753,9 +753,9 @@ erDiagram
 索引：`ix_cm_user (user_id, status)`（我的課程）；`ix_cm_course_seat (course_id, status, seat_no)`（名單依編號）；`ux_cm_course_seat (course_id, seat_no) WHERE status='active' AND seat_no IS NOT NULL`；`ux_cm_course_student_no (course_id, student_no) WHERE status='active' AND student_no IS NOT NULL`。
 約束：每課程恰一個 owner：`ux_cm_owner (course_id) WHERE course_role='owner'`。
 
-**course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`period_from`、`period_to`（`INTEGER CHECK BETWEEN 0 AND 19`，`CHECK (period_to >= period_from)`；課程「有效節次表」的 0 起算索引，含頭含尾）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, period_from)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天節次範圍不可重疊（相鄰可以），由 zod 檢查；索引不可超出課程有效節次表，由 service 檢查。**不存時間**：`start_time`／`end_time` 一律由節次表推導（migration 0017 移除舊欄位，舊資料換算見 22.10）。
+**course_meetings**（課表，v0.3 之後新增，見 22.10）：`id PK`、`course_id`（FK courses，`ON DELETE CASCADE`）、`weekday INTEGER CHECK (weekday BETWEEN 0 AND 6)`（0＝週日）、`period_from`、`period_to`（`INTEGER CHECK BETWEEN 0 AND 19`，`CHECK (period_to >= period_from)`；課程「有效節次表」的 0 起算索引，含頭含尾）、`location ≤ 50 NULL`、`sort`、`created_at`。索引：`ix_cmt_course (course_id, weekday, period_from)`。每課程最多 `COURSE_MEETINGS_MAX`（14）筆；同一天節次範圍不可重疊（相鄰可以），由 zod 檢查；索引不可超出課程有效節次表，由 service 檢查。**不存時間**：`start_time`／`end_time` 一律由節次表推導（migration 0001 移除舊欄位，舊資料換算見 22.10）。
 
-**platform_settings**（migration 0017）：`key TEXT PK`、`value_json TEXT NOT NULL`、`updated_at`、`updated_by`（users.id，NULL 可）。目前只有 `school.periods`＝平台預設節次表（平台管理員設定，22.10）；各校自己的表在 `schools.periods_json`（migration 0021，docs/04-admin.md §4.3）。
+**platform_settings**（migration 0001）：`key TEXT PK`、`value_json TEXT NOT NULL`、`updated_at`、`updated_by`（users.id，NULL 可）。目前只有 `school.periods`＝平台預設節次表（平台管理員設定，22.10）；各校自己的表在 `schools.periods_json`（migration 0001，docs/04-admin.md §4.3）。
 
 **roster_imports**（T-ROS-02/05 預覽暫存）：`id PK`、`course_id`、`created_by`、`rows_json`（解析後列，≤ 政策值上限）、`summary_json`（新建／既有／錯誤筆數）、`status CHECK IN ('preview','committed','expired')`、`expires_at`、`created_at`。
 
@@ -864,7 +864,7 @@ erDiagram
 | opened_at, closes_at, closed_at | 伺服器時間；`closes_at = opened_at + (on_time+late) 分`（上限 `ATT_WINDOW_MAX`，同時是點名單的硬上限） |
 | close_reason, status_changed_at, flushed_at, record_count | 同 activities（10.3）；`record_count`＝DO 端 rev ≥ 1 的紀錄筆數 |
 | schedule_id NULL | |
-| show_on_home INTEGER | 預設 1；0＝開放中不列入學生的 `GET /me/home`（學生要點開課程才看得到），staff 首頁不受影響；任何狀態皆可切換；由排程展開的點名單繼承排程的值（migration 0018，22.10） |
+| show_on_home INTEGER | 預設 1；0＝開放中不列入學生的 `GET /me/home`（學生要點開課程才看得到），staff 首頁不受影響；任何狀態皆可切換；由排程展開的點名單繼承排程的值（migration 0001，22.10） |
 | created_by, created_at, deleted_at | |
 
 索引：`ix_att_course (course_id, created_at DESC)`；`ix_att_due (scheduled_open_at) WHERE status='scheduled'`；`ux_att_open (course_id) WHERE status IN ('open','closing','flushing','flush_failed')`（同時只開一張，結算完成前不能開下一張，A-10）；`ix_att_unsettled (status_changed_at) WHERE status IN ('closing','flushing','flush_failed')`（sweeper）。
@@ -907,7 +907,7 @@ erDiagram
 
 #### 匯出、通知、稽核
 
-**export_jobs**：`id PK`、`course_id`、`requested_by`、`kind`（`grade_summary`/`attendance`/`activity_result`/`exam_scores`/`weighted_grades`/`peer_result`/`roster_groups`/`homework_zip`；`weighted_grades` 由 migration 0013 重建表加入）、`format CHECK IN ('csv','xlsx','zip')`、`params_json`、`status CHECK IN ('queued','running','done','failed','expired')`、`r2_key NULL`、`row_count`、`error_code NULL`、`created_at`、`finished_at`、`expires_at`。索引：`ix_exp_course (course_id, created_at DESC)`。
+**export_jobs**：`id PK`、`course_id`、`requested_by`、`kind`（`grade_summary`/`attendance`/`activity_result`/`exam_scores`/`weighted_grades`/`peer_result`/`roster_groups`/`homework_zip`；`weighted_grades` 由 migration 0001 重建表加入）、`format CHECK IN ('csv','xlsx','zip')`、`params_json`、`status CHECK IN ('queued','running','done','failed','expired')`、`r2_key NULL`、`row_count`、`error_code NULL`、`created_at`、`finished_at`、`expires_at`。索引：`ix_exp_course (course_id, created_at DESC)`。
 
 **grade_schemes**（0013，T-GRD-08）：`course_id PK`、`config_json`（權重與出席計分規則，API 驗證）、`visible_to_students CHECK IN (0,1) DEFAULT 0`、`rev`、`updated_by`、`updated_at`。課程沒有這列時使用預設方案。
 
@@ -1781,7 +1781,7 @@ stateDiagram-v2
 | `ROSTER_MAX` | 500 名學生 / 課程 | 建議（規模估算 300 人＋餘裕） |
 | `COURSE_MEETINGS_MAX` | 14 個上課時段 / 課程（22.10） | 建議 |
 | `PERIODS_MAX` / `PERIOD_LABEL_MAX` | 每張節次表 1～20 節；節次名稱 ≤ 8 字（22.10，`/config` 公開） | 建議 |
-| `BUILTIN_PERIODS` | 內建 14 節（台灣大學常見節次，`Asia/Taipei`）：1 08:10–09:00、2 09:10–10:00、3 10:20–11:10、4 11:20–12:10、5 12:20–13:10、6 13:20–14:10、7 14:20–15:10、8 15:30–16:20、9 16:30–17:20、10 17:30–18:20、11 18:25–19:15、12 19:20–20:10、13 20:15–21:05、14 21:10–22:00（`policy.ts` 的獨立常數；migration 0017 的換算表與它相同） | 建議 |
+| `BUILTIN_PERIODS` | 內建 14 節（台灣大學常見節次，`Asia/Taipei`）：1 08:10–09:00、2 09:10–10:00、3 10:20–11:10、4 11:20–12:10、5 12:20–13:10、6 13:20–14:10、7 14:20–15:10、8 15:30–16:20、9 16:30–17:20、10 17:30–18:20、11 18:25–19:15、12 19:20–20:10、13 20:15–21:05、14 21:10–22:00（`policy.ts` 的獨立常數；migration 0001 的換算表與它相同） | 建議 |
 | `HOME_LIST_MAX` / `HOME_LIVE_MAX` | 首頁待辦、公告各 10 筆；進行中 20 筆（22.10） | 建議 |
 | `HOME_LIVE_COURSES_MAX` | 首頁 `done` 最多詢問 10 門課的 CourseLive DO（22.10） | 建議 |
 | `HOME_REVIEW_WINDOW` | 首頁 staff 待辦納入截止 7 天內的作業（22.10） | 建議 |
@@ -2425,7 +2425,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.10 首頁與課表（v0.3 之後新增）
 
-**課表：以節次表示（migration 0016 → 0017）**
+**課表：以節次表示**
 
 - 上課時段以**節次**輸入：`weekday`（0＝週日～6＝週六）＋`period_from`／`period_to`（0 起算、含頭含尾的節次索引，`from ≤ to`）＋`location`（選填，≤ 50 字，空字串存為 NULL）。時間不儲存，一律由課程的「有效節次表」推導，所以改節次表會讓所有用到它的時段一起移動。
 - **節次表**＝有序的 `[{label, start_time, end_time}]`：`label` 自由文字 ≤ `PERIOD_LABEL_MAX`（8）字且表內不重複（如 `1`…`10`、`A`…`D`、`午休`）；1～`PERIODS_MAX`（20）節；每節 `end_time > start_time`；嚴格遞增且不重疊（相接可以）；`Asia/Taipei` 牆上時間 `HH:MM`。
@@ -2447,7 +2447,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 節次表（欄位 `periods`、`periods.<i>`、`periods.<i>.<field>`）：`periods.validation.required`（缺少或空陣列）、`tooMany`、`labelRequired`、`labelTooLong`、`labelDuplicate`、`timeFormat`、`endBeforeStart`（欄位 `end_time`）、`overlap`（欄位 `periods.<i>`，與前一節重疊或順序倒置）。
   - 時段：`courses.validation.meetingPeriodRange`（索引不是 0～19 的整數，或超出課程有效表；欄位 `meetings.<i>.period_from|period_to`）、`meetingPeriodOrder`（`period_to < period_from`）、`meetingsOverlap`（同一天節次範圍重疊，欄位 `meetings.<i>`）、`meetingsTooMany`、`meetingWeekday`、`meetingLocationTooLong`、`periodsMeetingOutOfRange`（見上）。舊的 `meetingTimeFormat`、`meetingEndBeforeStart` 後端已不再使用（App 翻譯可保留）。
 - **失效**：時段或課程表變更 bump `course:<cid>` 與所有在籍成員的 `user-courses:<uid>`；學校表變更只 bump `school-periods` 版本，課程快取鍵含此版本（`detail3:<rev>`、`list3:<rev>`），所有沿用學校表的課程自動讀到新時間（12.1）；個人表不進任何快取。
-- **migration 0017**：新增 `platform_settings`、`courses.periods_json`、`users.periods_json`；以重建表的方式把 `course_meetings` 換成節次欄位。舊資料依內建表換算：`period_from`＝第一個「結束時間晚於 `start_time`」的節次（即包含開始時間的那一節，落在下課時間則取下一節；晚於全部節次取最後一節）；`period_to`＝最後一個「結束時間不晚於 `end_time`」的節次，且不小於 `period_from`。例：10:00–12:00 → 第 3 節（3–3）；13:00–15:00 → 第 5–6 節；09:05–09:30 → 第 2 節。換算後同一天可能出現重疊範圍（例如兩段短時段落在同一節），只在下次寫入時由驗證擋下。
+- **資料**：新增 `platform_settings`、`courses.periods_json`、`users.periods_json`；以重建表的方式把 `course_meetings` 換成節次欄位。舊資料依內建表換算：`period_from`＝第一個「結束時間晚於 `start_time`」的節次（即包含開始時間的那一節，落在下課時間則取下一節；晚於全部節次取最後一節）；`period_to`＝最後一個「結束時間不晚於 `end_time`」的節次，且不小於 `period_from`。例：10:00–12:00 → 第 3 節（3–3）；13:00–15:00 → 第 5–6 節；09:05–09:30 → 第 2 節。換算後同一天可能出現重疊範圍（例如兩段短時段落在同一節），只在下次寫入時由驗證擋下。
 - **不另開 `GET /me/timetable`**：`GET /courses` 已含每門課的節次表與時段，App 直接組出週課表。
 
 **首頁即時通知（UserLive）**：首頁跨越使用者的所有課程，因此每位使用者有一個 `UserLive` Durable Object（`UNICOU_USER_LIVE`，名稱 `user:{uid}`）。首頁開啟時以 `POST /me/live/ticket`（ticket 帶 `scope: home`、不帶課程，與課程 ticket 不可互用）連上 `GET /me/live/ws`。`CourseLive` 推送 `attendance.opened/closed`、`activity.opened/closed/reset` 時，合併 250 ms 內的事件，再對課程每位 active 成員的 `UserLive` 呼叫一次 `notify`（每批 50）；有開首頁的連線收到 `home.changed {course_id, kind}`，App 去抖動後重讀 `GET /me/home`（可見性規則仍由該端點負責），重新連線時也重讀一次。沒開首頁的使用者，`notify` 不做任何事。
@@ -2472,7 +2472,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 ```
 
 - 課程範圍就是 `listMyCourses`（在籍、未刪除、未封存 22.11、學生只看可見課程 T-CRS-06），與 `GET /courses` 同一份規則與 KV 快取；各清單的查詢放在各自的 service（`openSheets`、`openActivities`、`studentTodo`、`staffTodo`、`latestAcross`、`unreadAcross`，皆為 drizzle 查詢），一次 `db.batch` 取回（快取命中時整個請求只有 1 次 D1 往返）。
-- `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0018：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
+- `live` 只列 D1 `status='open'` 的點名單與活動（結算中的不列）。學生課程的點名單若 `show_on_home=0`（教師取消勾選「顯示在學生首頁」）則不列入，學生要點開課程（點名分頁、課程即時 snapshot 照常）才看得到；staff 課程一律列出（教師自己的提醒）。開關見 migration 0001：`attendance_sessions.show_on_home`、`attendance_schedules.show_on_home`（預設 1；排程展開的點名單繼承），`POST /courses/{cid}/attendance`、`POST /courses/{cid}/attendance-schedules` 可帶 `show_on_home`（預設 true），`PATCH /attendance/{atid} {show_on_home}` 任何狀態可切換（只帶此欄位時免 `rev`），點名單與排程 JSON 皆含 `show_on_home`；新增 `GET /attendance/{atid}`（S）供點名中面板讀取目前值。`done` 只對學生有意義（staff 一律 false）：只詢問有開放項目的學生課程的 CourseLive DO（新增唯讀 RPC `doneUnits`，不綁定課程、不寫入），最多 `HOME_LIVE_COURSES_MAX` 門；簽到（含被設為請假）、作答（分組為組的答案）、考卷已交卷、互評至少評過一個對象即為 done。DO 失敗時該課程的 `done` 為 false，不讓首頁失敗。
 - `today` 由「我的課程」裡的時段篩出今天（`Asia/Taipei`，固定 UTC+8）的星期，依開始時間排序，不另查 D1。
 - `todo`：一門課身為學生時是 `submit`（已發布、仍可繳交 ＝ 無期限或尚未截止、本人未繳），身為 staff 時是 `review`（非草稿、至少一份繳交、無期限或截止在 `HOME_REVIEW_WINDOW` 內；人數只計在籍學生）。作業沒有批改狀態，所以 `review` 以「有繳交」為準，不代表尚未看過。
 
@@ -2480,7 +2480,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 教師可把已結束的課程（例如上學期）封存：課程移出一般清單、改列在「已封存」清單，並成為唯讀。
 
-- **資料**：migration 0019 新增 `courses.archived_at INTEGER`（NULL＝使用中）。課程 JSON（`GET /courses` 每列、`GET /courses/{cid}`、`POST`／`PATCH /courses` 與封存端點的回應）一律帶 `archived_at`（number | null），所有成員角色都看得到。
+- **資料**：migration 0001 新增 `courses.archived_at INTEGER`（NULL＝使用中）。課程 JSON（`GET /courses` 每列、`GET /courses/{cid}`、`POST`／`PATCH /courses` 與封存端點的回應）一律帶 `archived_at`（number | null），所有成員角色都看得到。
 - **端點**（owner 限定，與刪除課程同一權限；TA、學生回 403 `common.errForbidden`，非成員 404）
   - `POST /courses/{cid}/archive`：設 `archived_at = now`、`rev + 1`、更新 `updated_at`，稽核 `course.archive`；同一 batch 把 `scheduled` 的點名單改為 `cancelled`（與刪除課程相同；尚未開放的單不影響統計，所以不遞增 `stats_rev`，進行中單元結算時照常遞增）。之後以 `teardownCourseLive(env, cid, 'archive')` 關閉所有進行中的點名與活動並以 4010 斷開 WebSocket（推送 `course.archived`）；與刪除不同的是 close reason 記為 `manual`（`close_reason` 的 CHECK 不變），且 DO 不寫 `torn_down_at`，取消封存後可再開放。teardown 失敗只記 log，live sweeper 會對「已刪除或已封存且仍有 open 單元」的課程重試。不停用加入碼、不刪任何資料。
   - `POST /courses/{cid}/unarchive`：`archived_at = NULL`、`rev + 1`，稽核 `course.unarchive`；**不恢復**已取消的排程點名單。
@@ -2510,10 +2510,10 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.13 自訂課表與好友課表
 
-- **自訂課表**（migration 0005，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。`GET /me/timetable`、`PUT /me/timetable {entries}`（整份取代，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表），只有本人可讀寫。
-- **使用者名稱**（migration 0011，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
-- **隱私設定**（migration 0011）：`timetable_visibility`＝`private`（只有自己）｜`friends`（自己與已接受的好友，預設）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
-- **好友**（migration 0006 的 `friendships`；0011 移除 `users.friend_code` 與其唯一索引，好友碼由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
+- **自訂課表**（migration 0001，`personal_timetable_entries`）：使用者自行新增已加入課程以外的課，直到未來有校園 SSO 或學校課程匯入。格式與課程上課時間相同（星期＋節次範圍），依使用者自己的節次表（個人 → 學校 → 內建）推得時間。`GET /me/timetable`、`PUT /me/timetable {entries}`（整份取代，最多 `PERSONAL_ENTRIES_MAX`＝40 筆，同一天不可重疊、不可超出節次表），只有本人可讀寫。
+- **使用者名稱**（migration 0001，`users.username`）：社群式帳號，以連結 `https://<site>/@username` 分享。規則：3–20 字元，只能用 a–z、0–9、`_`、`.`；不可以 `.` 開頭或結尾、不可連續 `..`；輸入時去除前後空白與一個開頭 `@` 並轉小寫後儲存（`ux_users_username` 部分唯一索引，實際上不分大小寫）。保留字（`src/lib/username.ts` 的 `RESERVED_USERNAMES`：admin、api、login、me、home、courses、timetable、settings、help、about、unicou、support、root、system 等 App 路由、職員與品牌名稱）不可使用。未設定前為 `null`，不回填。以 `PATCH /me {username}` 設定或更換（`null` 清除）：格式錯誤 400（`fields.username = users.validation.usernameFormat`）、已被使用 409 `users.errUsernameTaken`、保留字 409 `users.errUsernameReserved`（保留自己目前的名稱不算變更）。刪除帳號或被合併的帳號會釋出名稱。
+- **隱私設定**（migration 0001）：`timetable_visibility`＝`private`（只有自己）｜`friends`（自己與已接受的好友，預設）｜`public`（任何拿到連結的人，含未登入）；`friend_requests_open`（預設 true）：是否接受以使用者名稱送出的邀請（好友通行碼不受此限）。`GET /me`／`PATCH /me` 回傳 `username`、`timetable_visibility`、`friend_requests_open`，以 `PATCH /me` 修改。
+- **好友**（`friendships`；沒有好友碼，由使用者名稱與好友通行碼取代）：只能透過對方主動分享的東西找到人——使用者名稱連結或當面出示的好友通行碼；不提供以姓名或 Email 搜尋。每個邀請都是待確認，須由對方接受；對方已邀請自己時，送出邀請即直接成為好友。一對使用者只存一列（`user_lo < user_hi`，`requested_by` 記錄發起者），好友與邀請合計上限 `FRIENDS_MAX`＝200。
   - `GET /me/friends`：`{friends[], incoming[], outgoing[], incoming_count}`，每人 `{user_id, username, display_name, since}`，`friends` 另含 `timetable_visible`（對方設為 private 時為 false）；不再回傳 `code`。`incoming_count` 供徽章使用。
   - `POST /me/friends/requests {username}` 或 `{pass}`（恰好一個，每人 10/min），回 `{status: 'pending'|'accepted', user}`。以使用者名稱：查無（含已刪除、停權、停用、未認領的邀請帳號）404 `friends.errUserNotFound`；對方 `friend_requests_open` 為 false 時 403 `friends.errRequestsClosed`（但對方已邀請自己時仍會直接接受）。以通行碼：不受 `friend_requests_open` 限制，同樣只建立待確認邀請；格式錯誤、簽章不符或持有人已不可用 400 `friends.errPassInvalid`；持有人 `friend_requests_open` 為 true 時，簽章正確即接受（即使時間步已過）；為 false 時時間步須為目前 ±1，否則 410 `friends.errPassExpired`。自己 409 `friends.errSelf`；已是好友 409 `friends.errAlreadyFriends`；已邀請過則不變（回 `pending`）。舊的 `POST /me/friends/code/reset` 與 `{code}` 已移除。
   - `GET /me/friends/pass`（30/min）：`{token, step_seconds, expires_in_ms, username}`。好友通行碼（QR，移植自 UniBooks 會員通行碼，`src/lib/friendPass.ts`）：`<user id>.<時間步>.<HMAC-SHA256("<user id>:<時間步>") 前 16 bytes 的 hex>`，時間步 30 秒，金鑰為 HKDF(SECRET_KEY, info `unicou/friend-pass`)，與 JWT 及點名碼金鑰分開，常數時間比對，不儲存任何東西。驗證回傳原因（`malformed`／`bad_signature`／`expired` 附持有人），由呼叫端依持有人的設定判斷。
@@ -2524,7 +2524,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.14 共同教師與權限等級
 
-一門課可以有多位教師（`course_role = 'owner'`，migration 0007 移除「每門課一位 owner」的唯一索引）；`courses.owner_id` 是**主授教師**。權限由高到低：
+一門課可以有多位教師（`course_role = 'owner'`，沒有「每門課一位 owner」的唯一索引）；`courses.owner_id` 是**主授教師**。權限由高到低：
 
 | 等級 | 可以做的事 |
 | --- | --- |
@@ -2541,21 +2541,21 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **註冊**：沒有 Email／密碼自行註冊（目前不寄信，`POST /auth/register` 已移除）。帳號由 Google／Apple 登入（之後校園 SSO）建立，或由教師邀請後以 Google／Apple 認領（6.7）。`GET /config` 的 `signup_enabled` 固定為 `false`（App 缺此欄位時預設為 true，故保留），另回 `apple_enabled`。
 - **帳密登入＝校園 SSO 的暫代**：App 把 Email／密碼登入標示為「使用校園 SSO 登入」（有 Google 時收合在按鈕後），後端行為不變；測試帳號、管理後台照常使用。
-- **登入方式**（migration 0008，`user_identities`，PK `(provider, subject)`、`UNIQUE(user_id, provider)`）：一個帳號最多一個 Google、一個 Apple、一個校園 SSO。原 `users.google_id` 已搬入此表，欄位保留僅供回滾、不再讀寫。
+- **登入方式**（migration 0001，`user_identities`，PK `(provider, subject)`、`UNIQUE(user_id, provider)`）：一個帳號最多一個 Google、一個 Apple、一個校園 SSO。原 `users.google_id` 已搬入此表，欄位保留僅供回滾、不再讀寫。
 - **Apple 登入**：`POST /auth/apple {credential, nonce, name?, client, …}`，以 Apple 公鑰驗證 RS256 identity token（`iss=https://appleid.apple.com`、`aud ∈ APPLE_CLIENT_IDS ∪ APPLE_SERVICES_ID`）；規則與 Google 相同（已連結者登入；否則以已驗證 Email 對應帳號並連結；否則建立學生帳號）。App 端：iOS 用系統的 Sign in with Apple；Web 用 Apple JS（popup，Services ID 由 `/config` 的 `apple_services_id` 提供）；Android 不提供（需要伺服器轉址端點，Apple 帳號的使用者可改用 Web 版）。
 - **Nonce**：App 每次登入產生隨機 nonce（32 bytes，base64url），把 SHA-256（hex）交給 Apple／Google，原值隨 token 送到 API（`nonce` 欄位，`/auth/google`、`/auth/apple`、`/auth/reauth`、`/me/identities/*` 皆同）。API 比對 token 的 `nonce` claim 與原值的 SHA-256：Apple 一律必填；Google 只要 token 帶 nonce 就必須相符，沒帶 nonce 的 token（舊版 App）仍接受。google_sign_in 與 GIS 只在初始化時收 nonce，因此 Google 的 nonce 是每次啟動（Web：每次載入頁面）一個。
 - **登入時的綁定衝突**：Google／Apple 登入以帳號 ID（`sub`）比對；未綁定時才用已驗證的 Email 找帳號並自動綁上。若該 Email 的帳號已綁定同一家的另一個帳號，回 409 `auth.errGoogleAccountMismatch`／`auth.errAppleAccountMismatch`，附 `rebind_token`（10 分鐘，記下新舊 `sub`）、帳號 Email 與現有登入方式 `methods`。App 詢問是否更換綁定，使用者同意後須以帳號現有的登入方式（舊的 Google／Apple 或校園 SSO 密碼）驗證，`POST /auth/rebind` 才把舊的身分換成新的並登入；只憑 Email 不換綁，以防回收信箱接管帳號。權杖過期、或帳號的綁定已變動時回 `auth.errRebindTokenInvalid`。
 - **連結與合併**（皆需 `requireRecentSignIn`）：`GET /me/identities`；`POST /me/identities/google|apple {credential}`；`POST /me/identities/sso {email, password}`（證明擁有另一個帳密帳號）；`DELETE /me/identities/{provider}`（不可移除最後一種登入方式，`auth.errLastSignInMethod`）。校園 SSO 每個帳號只能綁定一個：已綁定時 `POST /me/identities/sso` 回 `auth.errMergeProviderConflict`；目前以帳密暫代，`DELETE /me/identities/sso` 會清除密碼並讓所有工作階段失效。連結的登入方式若屬於另一個帳號 B，回 409 `auth.errIdentityTaken`，附 `merge_token`（10 分鐘、綁定目前帳號）與 B 的名稱、Email、課程數；使用者確認後 `POST /me/merge {merge_token}` 把 B 併入目前帳號：課程成員與擁有者、點名、作答（含 `respondent_key`）、作業、分組、公告已讀、互評、檔案、建立者欄位、自訂課表、好友（去重）與登入方式移到 A，B 的 token 全數失效並以 `merged+<id>@invalid.unicou` 停用。拒絕條件：兩帳號同在一門課（`auth.errMergeSharedCourse`）、B 的課程有進行中的點名或作答（`auth.errMergeBusy`）、兩邊各有不同的同類登入方式（`auth.errMergeProviderConflict`）。
 
 - **刪除帳號**（App Store 5.1.1(v)）：`DELETE /me`（需最近登入）。仍是課程主授教師時回 409 `auth.errDeleteOwnsCourses`（附 `course_count`），須先刪除課程或交給其他教師。刪除會清除 Email、姓名、密碼、登入方式、好友、自訂課表、推播裝置、連結與所有工作階段；課程成員改為 removed，作答與出缺席紀錄保留給教師，顯示為「已刪除的使用者」。
-- **服務條款與隱私權政策同意**（migration 0014，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝不顯示連結），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
+- **服務條款與隱私權政策同意**（migration 0001，`user_consents`，PK `(user_id, version)`）：文件另行發布，網址為 vars `PRIVACY_URL`／`TERMS_URL`，由 `GET /config` 的 `privacy_url`／`terms_url` 提供（空字串＝不顯示連結），目前版本 `POLICY.TERMS_VERSION` 見 `terms_version`。`GET /me` 回 `terms: {version, accepted_at}`（`accepted_at` 為同意目前版本的時間，未同意為 null）。未同意目前版本時，除 `GET /me`、`POST /me/terms`、`DELETE /me`、`DELETE /me/push-tokens/{token}`、`POST /auth/logout|logout-all|reauth` 外一律 403 `auth.errTermsRequired`；`POST /me/terms {version}` 記錄版本與時間（重複同意保留第一次；版本不是目前版本回 409 `auth.errTermsOutdated`），寫入稽核 `account.terms_accept`。文件有實質變更時調高 `TERMS_VERSION`，所有人下次使用時重新同意。App 在首次登入或版本更新後顯示 `/consent`，登入頁與帳號頁連到兩份文件。刪除帳號後同意紀錄保留（使用者列匿名化，非刪除）。
 - **密碼規則**（承襲 UniBooks）：常見密碼、全數字、與 Email／姓名過於相似皆拒絕（`auth.validation.passwordTooCommon|passwordNumeric|passwordTooSimilar`）。啟用與重設連結先讀取、通過檢查後才在同一個 batch 中作廢，密碼被拒或寫入失敗時連結仍可使用。
 
 ### 22.16 管理員第二道驗證（Passkey）
 
 承襲 UniBooks 的 passkey（`@simplewebauthn/server` 與 `/browser`），用作管理後台的第二道驗證，綁定在「這次登入的工作階段」（refresh family）上，不改 token 格式。
 
-- 表（migration 0009）：`user_passkeys`（credential id、公鑰、counter、transports、名稱）；`webauthn_challenges`（單次使用，5 分鐘，讀取即刪除）；`session_second_factors`（family 通過的時間）。
+- 表（migration 0001）：`user_passkeys`（credential id、公鑰、counter、transports、名稱）；`webauthn_challenges`（單次使用，5 分鐘，讀取即刪除）；`session_second_factors`（family 通過的時間）。
 - `GET /me/passkeys`、`POST /me/passkeys/register/options|verify`（需最近登入，最多 10 把）、`DELETE /me/passkeys/{id}`（`ADMIN_PASSKEY_REQUIRED=1` 時管理員不能刪最後一把，`auth.errPasskeyLast`）。
 - `POST /me/second-factor/options|verify`：以自己的 passkey 回答挑戰，該工作階段 `SECOND_FACTOR_TTL`（12 小時）內視為通過。
 - `/admin/*` 掛 `requireSecondFactor()`：有 passkey 的管理員須在本工作階段通過（否則 403 `auth.errSecondFactorRequired`，後台會跳出 passkey 驗證並自動重試）；`ADMIN_PASSKEY_REQUIRED=1` 時，沒有 passkey 的管理員一律先註冊（403 `auth.errSecondFactorEnrolRequired`，後台導向帳號頁）。正式環境預設 `0`，管理員都註冊後再改為 `1`。
@@ -2563,7 +2563,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.17 排程點名改為選用（自動開放預設關閉）
 
-- 每個排程有 `auto_open`（migration 0012，預設 0）。只有開啟時 cron 才會到點自動開放；關閉時展開的點名單維持 `scheduled`，教師可手動開始（`POST /attendance/{atid}/open`），整個時窗過後仍由 cron 改為 `cancelled`。
+- 每個排程有 `auto_open`（migration 0001，預設 0）。只有開啟時 cron 才會到點自動開放；關閉時展開的點名單維持 `scheduled`，教師可手動開始（`POST /attendance/{atid}/open`），整個時窗過後仍由 cron 改為 `cancelled`。
 - `POST /courses/{cid}/attendance-schedules` 可帶 `auto_open`（預設 false）；`PATCH /attendance-schedules/{sid} {auto_open}` 隨時切換（封存課程 409），只有值真的改變時稽核 `attendance.schedule.update`。排程 JSON 含 `auto_open`。
 - 遷移：既有、未刪除的排程設為 `auto_open=1`，原本已排好的自動點名照常進行；只有之後新建的預設關閉。
 - App：建立排程對話框「到點自動開放」開關（預設關）；排程卡片上可直接切換，關閉時不顯示「下次開放」。
@@ -2592,7 +2592,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 依缺口檢視（`docs/research/2026-12-gap-and-ux-review.md`）P1 新增。成績總表（T-GRD-04、`grade_summary`）不變，加權結果另開端點與匯出類型，避免既有報表的意義改變。
 
-- **資料**（migration 0013）：`grade_schemes` 每門課一列，只存設定，不存學生分數；每次讀取依 D1 即時計算（同 D-16）。沒有設定時使用預設方案（出席 40、作答率 30、考卷 30；遲到算出席、請假算缺席，與既有出席率一致），學生預設看不到。
+- **資料**（migration 0001）：`grade_schemes` 每門課一列，只存設定，不存學生分數；每次讀取依 D1 即時計算（同 D-16）。沒有設定時使用預設方案（出席 40、作答率 30、考卷 30；遲到算出席、請假算缺席，與既有出席率一致），學生預設看不到。
 - **設定**（`PUT /courses/{cid}/grade-scheme`，staff，`rev` 樂觀鎖，`rev: 0` 為第一次建立）：
   - `weights`：`attendance`、`answer_rate`、`correct_rate`、`exam`、`homework`、`peer`，各為 0～100 的整數，合計必須等於 100（`grades.validation.weightsTotal`）；權重 0 即不納入。
   - `attendance.late_credit`：遲到算幾 %；`attendance.leave_credit`：請假算幾 %，`null` 表示請假不列入分母。準時固定 100%、未到 0%。
@@ -2614,7 +2614,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 讓學校採購後不必逐門課建課、逐一加學生：師生用學校帳號登入，課程與修課名單依學校的選課資料自動建立與更新。
 
-**學校帳號登入（OAuth 2.0／OpenID Connect）**（migration 0015：`school_sso`、`sso_flows`、`sso_handoffs`；`user_identities.provider` 新增 `school`）
+**學校帳號登入（OAuth 2.0／OpenID Connect）**（migration 0001：`school_sso`、`sso_flows`、`sso_handoffs`；`user_identities.provider` 新增 `school`）
 
 - **設定**：每校一組，平台管理員在管理後台「校務系統串接」填寫（需最近登入），學校管理員唯讀。欄位：授權／Token／Userinfo 端點、JWKS、Issuer、Client ID／Secret（AES-GCM 密封存放，金鑰由 `SECRET_KEY` 以 HKDF 導出）、scope、學校 Email 網域、欄位對應（`sub`、`email`、`name`、學號、身分欄位與代表教師的值）。`POST /admin/sso/discover {url}` 讀 `.well-known/openid-configuration` 帶入端點。所有網址必須是 https。回呼網址固定為 `<站台>/api/v1/auth/sso/callback`，須登記在學校的登入系統。
 - **流程**：授權碼＋PKCE（S256），`state`、`nonce` 每次隨機，`sso_flows` 只存雜湊、10 分鐘、只能用一次（`UPDATE … WHERE consumed_at IS NULL … RETURNING`）。有 `id_token` 時以 JWKS 驗 RS256、`iss`、`aud`、`nonce`；只支援 OAuth 2.0 的學校改由 Userinfo 取得身分。
@@ -2673,7 +2673,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 台灣各大學的高教深耕計畫要求「學習預警與輔導」機制與成果數據；點名、作答、作業與平時成績的資料都已在 D1，這裡補上規則、排程、通知與報表。學生端完全不顯示預警（避免標籤化），教師可選擇傳一則關懷訊息。
 
-- **資料**（migration 0015）：
+- **資料**（migration 0001）：
   - `alert_settings` 每門課一列（`config_json`、`rev` 樂觀鎖）；沒有列時用預設規則，全部開啟。`courses.department`（自由文字，最多 60 字）是學校統計的歸屬系所，由教師在預警設定中填寫。
   - `learning_alerts`：每個（課程、學生、規則）**一列**（唯一索引），欄位 `value`／`threshold`（觸發時的數值與門檻）、`status`（`open`｜`cared`｜`resolved`）、`note`、`triggered_at`、`checked_at`、`cleared_at`、`handled_by`／`handled_at`、`care_sent_at`、`episode`、`rev`。
 - **規則**（`schemas/alerts.ts`，皆可個別關閉，`enabled: false` 關閉整門課；只計 `closed` 且未刪除的單位，匿名活動不歸屬個人）：

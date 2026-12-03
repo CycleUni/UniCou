@@ -4,7 +4,7 @@
  *  - otherwise `__Host-uc_at` cookie; neither → anonymous.
  *  - Every authenticated request re-reads role / is_active / is_banned / token_version from D1, so bans,
  *    demotions and "log out everywhere" take effect immediately. D1 failure → 503 (never a spurious 401).
- *  - Until the current POLICY.TERMS_VERSION is accepted (migration 0014), 403 auth.errTermsRequired except on
+ *  - Until the current POLICY.TERMS_VERSION is accepted (migration 0001), 403 auth.errTermsRequired except on
  *    routes that pass `pendingTerms` (GET /me, POST /me/terms, DELETE /me, sign-out, re-auth).
  */
 import type { Context, MiddlewareHandler } from 'hono';

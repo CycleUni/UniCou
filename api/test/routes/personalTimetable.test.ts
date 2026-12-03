@@ -1,4 +1,4 @@
-/** Personal timetable entries (SDD §22.10, migration 0005). */
+/** Personal timetable entries (SDD §22.10, migration 0001). */
 import { describe, expect, it } from 'vitest';
 import { call, errCode } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';

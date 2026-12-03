@@ -27,7 +27,7 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(await loadMe(c.env, user));
   })
 
-  // Accept the current Terms of Service and Privacy Policy (migration 0014); answers the account like GET /me.
+  // Accept the current Terms of Service and Privacy Policy (migration 0001); answers the account like GET /me.
   .post(
     '/terms',
     requireAuth({ pendingTerms: true }),

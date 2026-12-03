@@ -1,5 +1,5 @@
 /**
- * Personal timetable entries (SDD §22.10, migration 0005): classes a user adds by hand next to the courses
+ * Personal timetable entries (SDD §22.10, migration 0001): classes a user adds by hand next to the courses
  * they joined. Period ranges of the user's own effective table (personal → school → built-in); times and
  * labels are derived on read, so changing that table moves the entries with it. Replaced as a whole.
  */

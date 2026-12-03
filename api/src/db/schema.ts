@@ -41,19 +41,19 @@ export const users = sqliteTable(
     periodsJson: text('periods_json'),
     /** Self-selected or admin-assigned school (migration 0001); NULL = none. A school admin manages this school. */
     schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
-    /** Superseded by user_identities (migration 0008); kept only for rollback, never read or written. */
+    /** Superseded by user_identities; never read or written. */
     googleId: text('google_id'),
-    /** Default of attendance "show on students' Home" (migration 0004): the teacher's last choice, in every course. */
+    /** Default of attendance "show on students' Home" (migration 0001): the teacher's last choice, in every course. */
     attendanceShowOnHome: integer('attendance_show_on_home', { mode: 'boolean' }).notNull().default(true),
-    /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0010). */
+    /** Pending (never activated) invited account: deleted by the cleanup job after this time (migration 0001). */
     inviteExpiresAt: integer('invite_expires_at'),
-    /** Public handle (SDD §22.13, migration 0011), stored lowercase; NULL = not chosen. Replaces the friend code. */
+    /** Public handle (SDD §22.13, migration 0001), stored lowercase; NULL = not chosen. Replaces the friend code. */
     username: text('username'),
-    /** Who sees the week timetable (migration 0011). */
+    /** Who sees the week timetable (migration 0001). */
     timetableVisibility: text('timetable_visibility', { enum: ['private', 'friends', 'public'] })
       .notNull()
       .default('friends'),
-    /** Whether requests by username are accepted (migration 0011); a friend pass works either way. */
+    /** Whether requests by username are accepted (migration 0001); a friend pass works either way. */
     friendRequestsOpen: integer('friend_requests_open', { mode: 'boolean' }).notNull().default(true),
     ...timestamps,
   },
@@ -126,10 +126,10 @@ export const courses = sqliteTable('courses', {
   periodsJson: text('periods_json'),
   /** Course archive (SDD §22.11, migration 0001); NULL = active. */
   archivedAt: integer('archived_at'),
-  /** Department the course is reported under in the school's learning-alert statistics (migration 0015). */
+  /** Department the course is reported under in the school's learning-alert statistics (migration 0001). */
   department: text('department'),
   rev: integer('rev').notNull().default(0),
-  /** School-managed course (SDD §22.20, migration 0015): created by the roster sync, keyed "<term>|<course code>". */
+  /** School-managed course (SDD §22.20, migration 0001): created by the roster sync, keyed "<term>|<course code>". */
   schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
   externalKey: text('external_key'),
   ...timestamps,
@@ -237,7 +237,7 @@ export const courseMeetings = sqliteTable(
   (t) => [index('ix_cmt_course').on(t.courseId, t.weekday, t.periodFrom)],
 );
 
-/** Personal timetable entries (migration 0005): a user's own classes, as period ranges of their effective table. */
+/** Personal timetable entries (migration 0001): a user's own classes, as period ranges of their effective table. */
 export const personalTimetableEntries = sqliteTable(
   'personal_timetable_entries',
   {
@@ -257,7 +257,7 @@ export const personalTimetableEntries = sqliteTable(
   (t) => [index('ix_pte_user').on(t.userId, t.weekday, t.periodFrom)],
 );
 
-/** Friend pairs (migration 0006): one row per pair, lower user id first. */
+/** Friend pairs (migration 0001): one row per pair, lower user id first. */
 export const friendships = sqliteTable(
   'friendships',
   {
@@ -277,7 +277,7 @@ export const friendships = sqliteTable(
   (t) => [primaryKey({ columns: [t.userLo, t.userHi] }), index('ix_friendships_hi').on(t.userHi)],
 );
 
-/** Sign-in methods (migrations 0008, 0015): at most one identity per provider per account. */
+/** Sign-in methods (migrations 0001, 0015): at most one identity per provider per account. */
 export const userIdentities = sqliteTable(
   'user_identities',
   {
@@ -293,7 +293,7 @@ export const userIdentities = sqliteTable(
   (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
 );
 
-/** Terms of Service / Privacy Policy consent (migration 0014): one row per accepted POLICY.TERMS_VERSION. */
+/** Terms of Service / Privacy Policy consent (migration 0001): one row per accepted POLICY.TERMS_VERSION. */
 export const userConsents = sqliteTable(
   'user_consents',
   {
@@ -306,7 +306,7 @@ export const userConsents = sqliteTable(
   (t) => [primaryKey({ columns: [t.userId, t.version] })],
 );
 
-/** Passkeys (migration 0009, SDD §22.16): WebAuthn credentials used as a second factor. */
+/** Passkeys (migration 0001, SDD §22.16): WebAuthn credentials used as a second factor. */
 export const userPasskeys = sqliteTable(
   'user_passkeys',
   {
@@ -357,7 +357,7 @@ export const schools = sqliteTable(
   (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
 );
 
-/** A school's OAuth 2.0 / OpenID Connect provider (SDD §22.20, migration 0015). */
+/** A school's OAuth 2.0 / OpenID Connect provider (SDD §22.20, migration 0001). */
 export const schoolSso = sqliteTable('school_sso', {
   schoolId: text('school_id')
     .primaryKey()
@@ -378,7 +378,7 @@ export const schoolSso = sqliteTable('school_sso', {
   updatedBy: text('updated_by'),
 });
 
-/** A school sign-in in flight (migration 0015): consumed once by the callback. */
+/** A school sign-in in flight (migration 0001): consumed once by the callback. */
 export const ssoFlows = sqliteTable('sso_flows', {
   stateHash: text('state_hash').primaryKey(),
   schoolId: text('school_id').notNull(),
@@ -392,7 +392,7 @@ export const ssoFlows = sqliteTable('sso_flows', {
   createdAt: integer('created_at').notNull(),
 });
 
-/** Native school sign-in hand-off code (migration 0015). */
+/** Native school sign-in hand-off code (migration 0001). */
 export const ssoHandoffs = sqliteTable('sso_handoffs', {
   codeHash: text('code_hash').primaryKey(),
   userId: text('user_id')
@@ -405,7 +405,7 @@ export const ssoHandoffs = sqliteTable('sso_handoffs', {
   createdAt: integer('created_at').notNull(),
 });
 
-/** A school's enrolment API, polled by the roster-sync job (migration 0015). */
+/** A school's enrolment API, polled by the roster-sync job (migration 0001). */
 export const schoolRosterSources = sqliteTable('school_roster_sources', {
   schoolId: text('school_id')
     .primaryKey()
@@ -421,7 +421,7 @@ export const schoolRosterSources = sqliteTable('school_roster_sources', {
   updatedBy: text('updated_by'),
 });
 
-/** One roster sync run (migration 0015). */
+/** One roster sync run (migration 0001). */
 export const schoolRosterSyncs = sqliteTable('school_roster_syncs', {
   id: text('id').primaryKey(),
   schoolId: text('school_id')

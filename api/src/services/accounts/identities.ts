@@ -1,4 +1,4 @@
-/** Sign-in methods of an account (SDD §22.15, migration 0008): at most one identity per provider. */
+/** Sign-in methods of an account (SDD §22.15, migration 0001): at most one identity per provider. */
 import { and, eq } from 'drizzle-orm';
 import { createDb, userIdentities } from '../../db';
 import type { Env } from '../../env';

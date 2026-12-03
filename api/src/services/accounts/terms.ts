@@ -1,5 +1,5 @@
 /**
- * Consent to the Terms of Service and Privacy Policy (migration 0014). The documents are published separately
+ * Consent to the Terms of Service and Privacy Policy (migration 0001). The documents are published separately
  * (vars PRIVACY_URL / TERMS_URL) and carry POLICY.TERMS_VERSION; accepting records that version and the time.
  */
 import { createDb, userConsents } from '../../db';

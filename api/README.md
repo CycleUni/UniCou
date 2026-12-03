@@ -57,7 +57,7 @@ node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／tea
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
 
-資料庫遷移目前只有一個基準檔 `src/db/migrations/0001_init.sql`：遠端 D1 還沒部署過，早期 0001～0021 的增量遷移已合併成它（等於當時全部遷移跑完後的最終結構）。之後的結構變更從 `0002_*.sql` 開始加。以前建過的本機 D1 不用重建（基準檔同名，已套用的不會再跑）。
+資料庫遷移目前只有一個基準檔 `src/db/migrations/0001_init.sql`：遠端 D1 還沒部署過，早期的增量遷移（第一次的 0001～0021，與之後的 0002～0015）都已合併成它（等於當時全部遷移跑完後的最終結構）。之後的結構變更從 `0002_*.sql` 開始加。以前建過的本機 D1 不用重建（基準檔同名，已套用的不會再跑）。
 
 整站在一個 port：`npm start`（先 `scripts/build-site.sh local` 再 `wrangler dev`，`http://localhost:8787` 的 `/`、`/admin/`、`/api/v1`）。前端熱重載開發時，App 以 `http://localhost:8080` 開啟（與本機 `APP_ORIGINS` 一致）；Turnstile 用測試 key，一定通過。
 

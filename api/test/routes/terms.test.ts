@@ -1,4 +1,4 @@
-/** Terms of Service / Privacy Policy consent (migration 0014): nothing but the consent flow works until accepted. */
+/** Terms of Service / Privacy Policy consent (migration 0001): nothing but the consent flow works until accepted. */
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { POLICY } from '../../src/lib/policy';
