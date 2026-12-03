@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/time/clock.dart';
+import 'package:unicou_app/features/attendance/check_in_page.dart';
 import 'package:unicou_app/features/courses/course_models.dart';
 import 'package:unicou_app/features/home/home_labels.dart';
 import 'package:unicou_app/features/home/home_models.dart';
@@ -216,7 +217,7 @@ void main() {
         ),
         me: meJson(role: 'student'),
       );
-      final c = await bootApp(tester, api);
+      await bootApp(tester, api);
       expect(find.text('第 3 週點名'), findsOneWidget);
       expect(find.text('微積分 · 點名'), findsNWidgets(2));
       expect(find.descendant(of: find.byKey(const ValueKey('home-live-done-at1')), matching: find.text('已簽到')), findsOneWidget);
@@ -237,7 +238,9 @@ void main() {
 
       await tester.tap(find.text('第 3 週點名'));
       await pumpFrames(tester);
-      expect(currentPath(c), '/courses/c1/attendance');
+      // Straight to that sheet's check-in, pushed above Home (not the course's attendance tab).
+      expect(find.byType(CheckInRoutePage), findsOneWidget);
+      expect(tester.widget<CheckInRoutePage>(find.byType(CheckInRoutePage)).autoSheetId, 'at1');
     });
 
     testWidgets('countdown semantics read the time left', (tester) async {
@@ -265,9 +268,10 @@ void main() {
       expect(currentPath(c), '/courses/c1/live/q1');
     });
 
-    test('live rows open the attendance tab, the console (staff) or the answering page (students)', () {
+    test('live rows open the check-in (students) or attendance console (staff), the live console or the answering page', () {
       HomeLive row(Map<String, dynamic> j) => HomeLive.fromJson(j);
-      expect(homeLiveRoute(row(live('at1', kind: 'attendance'))), '/courses/c1/attendance');
+      expect(homeLiveRoute(row(live('at1', kind: 'attendance'))), '/courses/c1/attendance/check-in?sheet=at1');
+      expect(homeLiveRoute(row(live('at1', kind: 'attendance', role: 'owner'))), '/courses/c1/attendance');
       expect(homeLiveRoute(row(live('q1', role: 'owner'))), '/courses/c1/live/q1');
       expect(homeLiveRoute(row(live('q1', role: 'ta', activityKind: 'peer'))), '/courses/c1/live/q1');
       expect(homeLiveRoute(row(live('q1'))), '/courses/c1/live');

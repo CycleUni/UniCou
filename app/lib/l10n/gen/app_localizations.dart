@@ -2327,8 +2327,8 @@ abstract class AppLocalizations {
   /// No description provided for @attCodeEnterHint.
   ///
   /// In zh, this message translates to:
-  /// **'輸入教師投影的 6 位數字'**
-  String get attCodeEnterHint;
+  /// **'輸入教師投影的 {n} 位數字'**
+  String attCodeEnterHint(int n);
 
   /// No description provided for @attStampChar.
   ///

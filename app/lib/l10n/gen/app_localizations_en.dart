@@ -1172,7 +1172,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attTimeLeft => 'until check-in closes';
 
   @override
-  String get attCodeEnterHint => 'Enter the 6 digits your teacher shows';
+  String attCodeEnterHint(int n) {
+    return 'Enter the $n digits your teacher shows';
+  }
 
   @override
   String get attStampChar => 'IN';

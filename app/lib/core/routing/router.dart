@@ -14,6 +14,7 @@ import '../../features/attendance/attendance_records_page.dart';
 import '../../features/attendance/attendance_schedules_page.dart';
 import '../../features/attendance/attendance_summary_page.dart';
 import '../../features/attendance/attendance_tab.dart';
+import '../../features/attendance/check_in_page.dart';
 import '../../features/attendance/gps_map_page.dart';
 import '../../features/attendance/my_attendance_page.dart';
 import '../../features/auth/account_page.dart';
@@ -270,6 +271,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                       ),
                                     ],
                                     if (t.path == 'attendance') ...[
+                                      // One-tap entry from Home (students): straight to the check-in, above the shell.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'check-in',
+                                        builder: (_, state) => CheckInRoutePage(
+                                          courseId: state.pathParameters['cid']!,
+                                          autoSheetId: state.uri.queryParameters['sheet'],
+                                        ),
+                                      ),
                                       GoRoute(
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'summary',

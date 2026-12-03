@@ -22,10 +22,13 @@ import 'home_models.dart';
 import 'home_repository.dart';
 import 'home_widgets.dart';
 
-/// Route a live row opens: attendance → the attendance tab; activity → the live tab (staff: that
-/// activity in the console; students: the answering page, which shows whatever is open).
+/// Route a live row opens: attendance → the console (staff) or straight to the check-in for that sheet
+/// (students); activity → the live tab (staff: that activity in the console; students: the answering page,
+/// which shows whatever is open).
 String homeLiveRoute(HomeLive item) {
-  if (item.isAttendance) return Routes.courseTab(item.courseId, 'attendance');
+  if (item.isAttendance) {
+    return item.role.isStaff ? Routes.courseTab(item.courseId, 'attendance') : Routes.checkIn(item.courseId, sheet: item.id);
+  }
   return item.role.isStaff ? '${Routes.courseTab(item.courseId, 'live')}/${item.id}' : Routes.courseTab(item.courseId, 'live');
 }
 
@@ -69,7 +72,8 @@ class _LiveCard extends StatelessWidget {
     final theme = Theme.of(context);
     final c = context.appColors;
     final done = !item.role.isStaff && item.done;
-    void open() => context.go(homeLiveRoute(item));
+    // The student check-in screen sits above Home, so back returns here.
+    void open() => !item.role.isStaff && item.isAttendance ? context.push(homeLiveRoute(item)) : context.go(homeLiveRoute(item));
     final Widget action;
     if (done) {
       action = Row(

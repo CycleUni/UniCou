@@ -18,6 +18,7 @@ class AppConfig {
     this.gpsRadiusDefault = 100,
     this.gpsRadiusMin = 50,
     this.gpsRadiusMax = 500,
+    this.attCodeDigits = 6,
     this.imageTypes = const ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
     this.imageMaxBytes = 10 * 1024 * 1024,
     this.homeworkMaxBytes = 100 * 1024 * 1024,
@@ -43,6 +44,7 @@ class AppConfig {
       gpsRadiusDefault: policyInt('ATT_GPS_RADIUS_M', 100),
       gpsRadiusMin: policyInt('ATT_GPS_RADIUS_MIN_M', 50),
       gpsRadiusMax: policyInt('ATT_GPS_RADIUS_MAX_M', 500),
+      attCodeDigits: policyInt('ATT_CODE_DIGITS', 6),
       imageTypes: policy['IMAGE_TYPES'] is List ? [for (final t in policy['IMAGE_TYPES'] as List) '$t'] : fallback.imageTypes,
       imageMaxBytes: policyInt('IMAGE_MAX_BYTES', 10 * 1024 * 1024),
       homeworkMaxBytes: policyInt('HOMEWORK_MAX_BYTES', 100 * 1024 * 1024),
@@ -73,6 +75,9 @@ class AppConfig {
   final int gpsRadiusDefault;
   final int gpsRadiusMin;
   final int gpsRadiusMax;
+
+  /// Digits of the rotating check-in code.
+  final int attCodeDigits;
 
   /// Upload limits (SDD §13.2, D-15).
   final List<String> imageTypes;

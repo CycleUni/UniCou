@@ -453,7 +453,7 @@
   "attCheckIn": "簽到",
   "attLiveTag": "點名中",
   "attTimeLeft": "距離點名結束",
-  "attCodeEnterHint": "輸入教師投影的 6 位數字",
+  "attCodeEnterHint": "輸入教師投影的 {n} 位數字",
   "attStampChar": "到",
   "attCheckedInAt": "簽到時間 {time}",
   "attSubmittedTeacherWillCheck": "已送出，教師將確認你的位置",
@@ -582,6 +582,13 @@
     }
   },
   "@attClosedSessions": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "@attCodeEnterHint": {
     "placeholders": {
       "n": {
         "type": "int"
