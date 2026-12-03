@@ -1,17 +1,29 @@
-/** Admin overview (docs/04-admin.md §4.3): aggregate counts only, never per-user or per-answer data. */
-import { and, eq, gte, isNull, notInArray, sql } from 'drizzle-orm';
+/**
+ * Admin overview (docs/04-admin.md §4.3): aggregate counts only, never per-user or per-answer data.
+ * `schoolId` narrows every count to one school (people by users.school_id, courses and their activity by the owner's
+ * school, as in platformStats); null counts the whole platform.
+ */
+import { and, type Column, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm';
 import { activities, attendanceSessions, courses, createDb, guests, users } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 
 const DAY = 86_400_000;
 
-export async function adminOverview(env: Env) {
+export async function adminOverview(env: Env, schoolId: string | null) {
   const since = now() - 7 * DAY;
   const db = createDb(env.UNICOU_DB);
   const count = sql<number>`COUNT(*)`;
   // Public-play guests are not accounts.
-  const realUser = and(isNull(users.deletedAt), notInArray(users.id, db.select({ id: guests.id }).from(guests)));
+  const realUser = and(
+    isNull(users.deletedAt),
+    notInArray(users.id, db.select({ id: guests.id }).from(guests)),
+    schoolId === null ? undefined : eq(users.schoolId, schoolId),
+  );
+  const ownedHere = (col: Column) =>
+    schoolId === null ? undefined : inArray(col, db.select({ id: users.id }).from(users).where(eq(users.schoolId, schoolId)));
+  const courseHere = (col: Column) =>
+    schoolId === null ? undefined : inArray(col, db.select({ id: courses.id }).from(courses).where(ownedHere(courses.ownerId)));
   const [roles, banned, courseRows, acts, att, newUsers] = await db.batch([
     db
       .select({ role: users.role, admin_scope: users.adminScope, n: count })
@@ -28,15 +40,15 @@ export async function adminOverview(env: Env) {
         archived: sql<number | null>`SUM(${courses.archivedAt} IS NOT NULL)`,
       })
       .from(courses)
-      .where(isNull(courses.deletedAt)),
+      .where(and(isNull(courses.deletedAt), ownedHere(courses.ownerId))),
     db
       .select({ n: count })
       .from(activities)
-      .where(and(isNull(activities.deletedAt), gte(activities.createdAt, since))),
+      .where(and(isNull(activities.deletedAt), gte(activities.createdAt, since), courseHere(activities.courseId))),
     db
       .select({ n: count })
       .from(attendanceSessions)
-      .where(and(isNull(attendanceSessions.deletedAt), gte(attendanceSessions.createdAt, since))),
+      .where(and(isNull(attendanceSessions.deletedAt), gte(attendanceSessions.createdAt, since), courseHere(attendanceSessions.courseId))),
     db
       .select({ n: count })
       .from(users)

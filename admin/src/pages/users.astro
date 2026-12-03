@@ -14,7 +14,7 @@ import Layout from '../layouts/Layout.astro';
         <option value="admin">管理員</option>
       </select>
     </label>
-    <label class="f">學校
+    <label class="f" id="school-field">學校
       <select name="school_id" id="school-filter">
         <option value="">全部</option>
       </select>
@@ -23,7 +23,7 @@ import Layout from '../layouts/Layout.astro';
   </form>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>姓名</th><th>Email</th><th>學校</th><th>狀態</th><th>建立時間</th><th></th></tr></thead>
+      <thead><tr><th>姓名</th><th>Email</th><th id="school-col">學校</th><th>狀態</th><th>建立時間</th><th></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="empty" class="empty" hidden>沒有符合的使用者</div>
@@ -33,14 +33,20 @@ import Layout from '../layouts/Layout.astro';
 
 <script>
   import { api, cachedGet, qs, type AdminSchool, type AdminUser, type Page } from '../lib/api';
-  import { bootstrap } from '../lib/shell';
+  import { bootstrap, isPlatform } from '../lib/shell';
   import { canManage, editDialog, userBadges } from '../lib/users';
   import { t } from '../lib/i18n';
   import { $, clear, fmtTime, h, pager } from '../lib/ui';
 
   const me = await bootstrap();
+  // School admins only ever see their own school: no school filter or column (the server confines them anyway).
+  const platform = isPlatform(me);
+  if (!platform) {
+    $('#school-field').remove();
+    $('#school-col').remove();
+  }
   // Platform admins can assign schools; the list also feeds the filter.
-  const schools: AdminSchool[] = await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []);
+  const schools: AdminSchool[] = platform ? await cachedGet<{ results: AdminSchool[] }>('/admin/schools').then((r) => r.results, () => []) : [];
   for (const s of schools) $('#school-filter').append(h('option', { value: s.id }, s.name));
   const form = $<HTMLFormElement>('#filters');
   const rows = $('#rows');
@@ -58,7 +64,7 @@ import Layout from '../layouts/Layout.astro';
             {},
             h('td', {}, u.display_name),
             h('td', {}, u.email),
-            h('td', {}, u.school?.name ?? '—'),
+            platform ? h('td', {}, u.school?.name ?? '—') : null,
             h('td', {}, ...userBadges(u)),
             h('td', {}, fmtTime(u.created_at)),
             h('td', { class: 'actions' }, canManage(me, u) ? h('button', { class: 'btn small', onclick: () => editDialog(me, u, schools, () => void list.reload()) }, t('編輯')) : null),

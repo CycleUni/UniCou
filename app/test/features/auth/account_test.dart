@@ -65,19 +65,23 @@ void main() {
 
   group('confirming identity again (auth.errRecentSignInRequired)', () {
     /// `POST /auth/logout-all` refuses until a reauth went through, then succeeds with the new token.
-    Future<FakeApi> staleApi({required bool google, required bool sso, Future<FakeResponse> Function(RequestOptions o)? reauth}) =>
-        signedInApi({
-          'GET /me/identities': (o) async => json({
-            'identities': [
-              if (google) {'provider': 'google', 'email': 'me@gmail.com'},
-            ],
-            'has_password': sso,
-          }),
-          'POST /auth/logout-all': (o) async => o.headers['Authorization'] == 'Bearer at2'
-              ? const FakeResponse(204)
-              : FakeResponse.error(401, 'auth.errRecentSignInRequired'),
-          'POST /auth/reauth': reauth ?? (o) async => json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()}),
-        });
+    Future<FakeApi> staleApi({
+      required bool google,
+      required bool sso,
+      bool apple = false,
+      Future<FakeResponse> Function(RequestOptions o)? reauth,
+    }) => signedInApi({
+      'GET /me/identities': (o) async => json({
+        'identities': [
+          if (google) {'provider': 'google', 'email': 'me@gmail.com'},
+          if (apple) {'provider': 'apple', 'email': 'me@privaterelay.appleid.com'},
+        ],
+        'has_password': sso,
+      }),
+      'POST /auth/logout-all': (o) async =>
+          o.headers['Authorization'] == 'Bearer at2' ? const FakeResponse(204) : FakeResponse.error(401, 'auth.errRecentSignInRequired'),
+      'POST /auth/reauth': reauth ?? (o) async => json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()}),
+    });
 
     Future<ProviderContainer> tapLogoutAll(WidgetTester tester, FakeApi api, {AppConfig config = testConfig}) async {
       final c = await bootApp(tester, api, location: '/me/security', config: config);
@@ -109,12 +113,45 @@ void main() {
       expect(c.read(authStateProvider), isA<SignedOut>());
     });
 
+    testWidgets('Apple (iOS): 透過 Apple 繼續 sends the identity token with its nonce, no name', (tester) async {
+      final api = await staleApi(
+        google: false,
+        sso: false,
+        apple: true,
+        reauth: (o) async {
+          expect(bodyOf(o), {'provider': 'apple', 'credential': 'apple-id-token', 'nonce': 'apple-raw-nonce'});
+          return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
+        },
+      );
+      final c = await tapLogoutAll(
+        tester,
+        api,
+        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true),
+      );
+      expect(find.byKey(const ValueKey('reauth-none')), findsNothing);
+      expect(find.text('透過 Apple 繼續'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('reauth-apple')));
+      await tester.pumpAndSettle();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Apple linked but not offered on this device (Android): no Apple button', (tester) async {
+      final api = await staleApi(google: false, sso: false, apple: true);
+      await tapLogoutAll(
+        tester,
+        api,
+        config: const AppConfig(turnstileSiteKey: 'k', webAuthMode: 'cookie', appleEnabled: true),
+      );
+      expect(find.byKey(const ValueKey('reauth-apple')), findsNothing);
+      expect(find.byKey(const ValueKey('reauth-none')), findsOneWidget);
+    });
+
     testWidgets('Google: one tap with the linked Google account', (tester) async {
       final api = await staleApi(
         google: true,
         sso: false,
         reauth: (o) async {
-          expect(bodyOf(o), {'provider': 'google', 'credential': 'google-id-token'});
+          expect(bodyOf(o), {'provider': 'google', 'credential': 'google-id-token', 'nonce': 'google-raw-nonce'});
           return json({'access_token': 'at2', 'refresh_token': 'rt2', 'user': meJson()});
         },
       );

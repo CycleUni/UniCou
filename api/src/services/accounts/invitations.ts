@@ -25,6 +25,7 @@ import {
   responses,
   sessionSecondFactors,
   submissions,
+  userConsents,
   userIdentities,
   userPasskeys,
   users,
@@ -95,6 +96,7 @@ export async function deleteExpiredInvitation(env: Env, userId: string, reason: 
     db.delete(userPasskeys).where(and(eq(userPasskeys.userId, userId), guard)),
     db.delete(webauthnChallenges).where(and(eq(webauthnChallenges.userId, userId), guard)),
     db.delete(sessionSecondFactors).where(and(eq(sessionSecondFactors.userId, userId), guard)),
+    db.delete(userConsents).where(and(eq(userConsents.userId, userId), guard)),
     ...memberships.map((cid) => bumpStatsRev(db, cid)),
     db
       .delete(users)

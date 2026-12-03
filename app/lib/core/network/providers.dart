@@ -34,11 +34,21 @@ class SessionEnded extends Notifier<int> {
   void signal() => state++;
 }
 
+/// Fires when the API answers `auth.errTermsRequired` (the terms changed mid-session); the session asks again.
+final termsRequiredProvider = NotifierProvider<TermsRequired, int>(TermsRequired.new);
+
+class TermsRequired extends Notifier<int> {
+  @override
+  int build() => 0;
+  void signal() => state++;
+}
+
 final apiClientProvider = Provider<ApiClient>((ref) {
   final client = ApiClient(
     baseUrl: apiBaseUrl(Env.apiBase, Uri.base),
     store: ref.watch(tokenStoreProvider),
     onSessionEnded: () => ref.read(sessionEndedProvider.notifier).signal(),
+    onTermsRequired: () => ref.read(termsRequiredProvider.notifier).signal(),
     onReauthRequired: () => ref.read(reauthPromptProvider)(),
   );
   // Sign-in / sign-up / join / check-in / answer events for web analytics (a no-op without GA or Clarity).

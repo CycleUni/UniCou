@@ -25,7 +25,14 @@ export const pushTokenRoutes = new Hono<AppEnv>()
     validate('json', registerBody),
     async (c) => c.json(await registerDeviceToken(c.env, getAuth(c).userId, c.req.valid('param').token, c.req.valid('json'))),
   )
-  .delete('/:token', requireAuth(), validate('param', tokenParam), platformRateLimit('push-tokens', '10/min'), noBody(), async (c) => {
-    await unregisterDeviceToken(c.env, getAuth(c).userId, c.req.valid('param').token);
-    return c.body(null, 204);
-  });
+  .delete(
+    '/:token',
+    requireAuth({ pendingTerms: true }),
+    validate('param', tokenParam),
+    platformRateLimit('push-tokens', '10/min'),
+    noBody(),
+    async (c) => {
+      await unregisterDeviceToken(c.env, getAuth(c).userId, c.req.valid('param').token);
+      return c.body(null, 204);
+    },
+  );

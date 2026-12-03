@@ -6,6 +6,7 @@ import 'routes.dart';
 ///  - signed out on a private page → `/login?from=<page>` (no `from` after an explicit sign-out);
 ///  - cold start on a public page → that page;
 ///  - signed in on an auth page or the splash → `from` or /home;
+///  - signed in without accepting the current terms → [Routes.consent] (keeping `from`); accepted → never there;
 ///  - `/@username` profile links are open to both: no redirect either way, and a cold start lands there;
 ///  - global `ta` / admin accounts never see student-only pages (students and teachers do) (back to /courses, where the join page lives).
 String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
@@ -26,9 +27,16 @@ String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
       if (Routes.public.contains(fromPath) || Routes.isOpen(fromPath)) return from;
       // After an explicit sign-out the next person should not land on the previous user's page.
       return forgetTarget ? Routes.login : '${Routes.login}?from=${Uri.encodeComponent(from)}';
-    case SignedIn(:final role):
+    case SignedIn(:final role, :final termsAccepted):
+      if (!termsAccepted) {
+        if (path == Routes.consent) return null;
+        final from = isPublic || path == Routes.splash ? location.queryParameters['from'] : location.toString();
+        return from != null && _isLocalPath(from) && !Routes.public.contains(Uri.parse(from).path)
+            ? '${Routes.consent}?from=${Uri.encodeComponent(from)}'
+            : Routes.consent;
+      }
       if (isOpen) return null;
-      if (isPublic || path == Routes.splash) {
+      if (isPublic || path == Routes.splash || path == Routes.consent) {
         final from = location.queryParameters['from'];
         return from != null && _isLocalPath(from) && !Routes.public.contains(Uri.parse(from).path) ? from : Routes.home;
       }

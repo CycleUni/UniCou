@@ -20,16 +20,20 @@ import { AppError } from '../../lib/errors';
 import { attendanceRows } from '../attendance/summary';
 import { inList } from '../../lib/sql';
 import { summaryStats } from '../stats/stats';
+import { decodeCursor } from '../../lib/cursor';
+import { gradePage } from '../grades/grades';
+import type { GradeComponent } from '../../schemas/grades';
 
-export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores';
-/** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06). */
-export const MVP_KINDS: readonly ExportKind[] = ['attendance', 'grade_summary', 'activity_result', 'exam_scores'];
+export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
+/** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
+export const MVP_KINDS: readonly ExportKind[] = ['attendance', 'grade_summary', 'activity_result', 'exam_scores', 'weighted_grades'];
 
 export const KIND_LABEL: Record<ExportKind, string> = {
   attendance: '點名',
   grade_summary: '成績總表',
   activity_result: '作答結果',
   exam_scores: '考卷成績',
+  weighted_grades: '平時成績',
 };
 
 const BATCH = 500;
@@ -84,6 +88,46 @@ async function* gradeSummary(env: Env, courseId: string): AsyncGenerator<unknown
     ]);
     if (page.next_cursor === null) break;
     const { decodeCursor } = await import('../../lib/cursor');
+    cursor = decodeCursor(page.next_cursor) ?? undefined;
+    if (cursor === undefined) break;
+  }
+}
+
+const COMPONENT_LABEL: Record<GradeComponent, string> = {
+  attendance: '出席',
+  answer_rate: '作答率',
+  correct_rate: '答對率',
+  exam: '考卷',
+  homework: '作業',
+  peer: '互評',
+};
+
+const pct = (f: number | null) => (f === null ? null : Math.round(f * 10_000) / 100);
+
+/**
+ * weighted_grades (T-GRD-08, SDD §22.19): one row per active student by seat — each weighted component as a
+ * percentage, then the weighted total. A component without data yet is marked 「未納入」 in its header.
+ */
+async function* weightedGrades(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
+  if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
+  let cursor;
+  let header = false;
+  for (;;) {
+    const page = await gradePage(env, courseId, { cursor, limit: 100 });
+    if (!header) {
+      header = true;
+      yield [
+        [
+          '座號',
+          '學號',
+          '姓名',
+          ...page.components.map((c) => `${COMPONENT_LABEL[c.key]}（${c.weight}%${c.available ? '' : '，未納入'}）`),
+          '平時成績',
+        ],
+      ];
+    }
+    yield page.results.map((r) => [r.seat_no, r.student_no, r.display_name, ...page.components.map((c) => pct(r.scores[c.key])), r.total]);
+    if (page.next_cursor === null) break;
     cursor = decodeCursor(page.next_cursor) ?? undefined;
     if (cursor === undefined) break;
   }
@@ -286,5 +330,7 @@ export function rowsFor(env: Env, courseId: string, kind: ExportKind, params: { 
       return activityResult(env, courseId, params.activity_id ?? '');
     case 'exam_scores':
       return examScores(env, courseId, params.activity_id ?? '');
+    case 'weighted_grades':
+      return weightedGrades(env, courseId);
   }
 }

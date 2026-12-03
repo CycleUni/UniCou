@@ -147,4 +147,74 @@ void main() {
     expect(find.byKey(const ValueKey('unbind-google')), findsOneWidget);
     expect(find.byKey(const ValueKey('bind-google')), findsNothing);
   });
+
+  group('Apple', () {
+    const withApple = AppConfig(turnstileSiteKey: 'test-key', webAuthMode: 'cookie', appleEnabled: true);
+
+    testWidgets('iOS: 綁定 posts the identity token and nonce (no name); once linked the row offers 解除綁定', (tester) async {
+      Map<String, dynamic>? body;
+      var linked = false;
+      final api = await signedInApi({
+        'GET /me/identities': (o) async => json({
+          'identities': [
+            if (linked) {'provider': 'apple', 'email': 'x@privaterelay.appleid.com'},
+          ],
+          'has_password': true,
+        }),
+        'POST /me/identities/apple': (o) async {
+          body = bodyOf(o);
+          linked = true;
+          return const FakeResponse(204);
+        },
+      });
+      await bootApp(tester, api, location: '/me/security', config: withApple);
+      expect(find.byKey(const ValueKey('method-apple')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('bind-apple')));
+      await tester.pumpAndSettle();
+      expect(body, {'credential': 'apple-id-token', 'nonce': 'apple-raw-nonce'});
+      expect(find.text('x@privaterelay.appleid.com'), findsOneWidget);
+      expect(find.byKey(const ValueKey('unbind-apple')), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('an Apple identity taken by another account offers the merge', (tester) async {
+      final api = await signedInApi({
+        'GET /me/identities': (o) async => json({'identities': <Object>[], 'has_password': true}),
+        'POST /me/identities/apple': (o) async => FakeResponse.error(
+          409,
+          'auth.errIdentityTaken',
+          extra: {
+            'merge_token': 'merge-token-apple-0123',
+            'other': {'display_name': '蘋果帳號', 'email': 'a@privaterelay.appleid.com', 'course_count': 1},
+          },
+        ),
+      });
+      await bootApp(tester, api, location: '/me/security', config: withApple);
+      await tester.tap(find.byKey(const ValueKey('bind-apple')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('蘋果帳號'), findsOneWidget);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.iOS));
+
+    testWidgets('Android: no row to link Apple, but a linked Apple identity can still be unbound', (tester) async {
+      var linked = true;
+      final api = await signedInApi({
+        'GET /me/identities': (o) async => json({
+          'identities': [
+            if (linked) {'provider': 'apple', 'email': 'x@privaterelay.appleid.com'},
+          ],
+          'has_password': true,
+        }),
+        'DELETE /me/identities/apple': (o) async {
+          linked = false;
+          return const FakeResponse(204);
+        },
+      });
+      await bootApp(tester, api, location: '/me/security', config: withApple);
+      await tester.tap(find.byKey(const ValueKey('unbind-apple')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(api.calls('DELETE', '/me/identities/apple'), hasLength(1));
+      expect(find.byKey(const ValueKey('method-apple')), findsNothing);
+    }, variant: TargetPlatformVariant.only(TargetPlatform.android));
+  });
 }

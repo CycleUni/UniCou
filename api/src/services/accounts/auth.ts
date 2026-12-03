@@ -14,9 +14,10 @@ import { now } from '../../lib/time';
 import { outcomeGuard } from '../../middleware/rateLimit';
 import { audit, auditInsert, type RequestMeta } from '../admin/audit';
 import { isUniqueViolation } from '../roster/members';
-import { appleClientIds, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
+import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaims } from './apple';
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner } from './identities';
+import { nonceBound } from './nonce';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -98,10 +99,16 @@ export function googleDisplayName(claims: GoogleClaims, email: string): string {
  */
 export async function googleSignIn(
   env: Env,
-  input: { credential: string; client: ClientKind; deviceLabel?: string | undefined; createAccount?: boolean },
+  input: {
+    credential: string;
+    nonce?: string | undefined;
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+    createAccount?: boolean;
+  },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
-  const claims = await verifiedGoogleClaims(env, input.credential);
+  const claims = await verifiedGoogleClaims(env, input.credential, input.nonce);
   const email = normaliseEmail(claims.email ?? '');
   return providerSignIn(
     env,
@@ -111,8 +118,11 @@ export async function googleSignIn(
   );
 }
 
-/** A Google ID token for our client id with a verified address, else the matching AppError. */
-export async function verifiedGoogleClaims(env: Env, credential: string): Promise<GoogleClaims> {
+/**
+ * A Google ID token for our client id with a verified address, bound to [nonce] when either has one (see nonce.ts),
+ * else the matching AppError.
+ */
+export async function verifiedGoogleClaims(env: Env, credential: string, nonce?: string): Promise<GoogleClaims> {
   const clientId = env.GOOGLE_CLIENT_ID?.trim();
   if (!clientId) {
     console.error(JSON.stringify({ level: 'error', msg: 'Google sign-in is not configured (GOOGLE_CLIENT_ID)' }));
@@ -126,6 +136,7 @@ export async function verifiedGoogleClaims(env: Env, credential: string): Promis
     if (e instanceof GoogleUnavailable) throw new AppError('auth.errGoogleNotConfigured', { status: 503, cause: e });
     throw e;
   }
+  if (!(await nonceBound(claims.nonce, nonce, false))) throw new AppError('auth.errGoogleTokenInvalid');
   // An unverified Google address must never sign into the account that owns it here.
   if (typeof claims.email !== 'string' || claims.email.trim() === '' || !googleEmailVerified(claims)) {
     throw new AppError('auth.errGoogleEmailUnverified');
@@ -133,17 +144,23 @@ export async function verifiedGoogleClaims(env: Env, credential: string): Promis
   return claims;
 }
 
-/** An Apple identity token for one of our client ids, else the matching AppError (SDD §22.15). */
-export async function verifiedAppleClaims(env: Env, credential: string): Promise<AppleClaims> {
-  const ids = appleClientIds(env.APPLE_CLIENT_IDS);
+/**
+ * An Apple identity token for one of our client ids, bound to [nonce] (always required, see nonce.ts), else the
+ * matching AppError (SDD §22.15).
+ */
+export async function verifiedAppleClaims(env: Env, credential: string, nonce: string | undefined): Promise<AppleClaims> {
+  const ids = appleAudiences(env);
   if (ids.length === 0) throw new AppError('auth.errAppleNotConfigured');
+  let claims: AppleClaims;
   try {
-    return await verifyAppleIdToken(credential, ids);
+    claims = await verifyAppleIdToken(credential, ids);
   } catch (e) {
     if (e instanceof GoogleTokenInvalid) throw new AppError('auth.errAppleTokenInvalid');
     if (e instanceof GoogleUnavailable) throw new AppError('auth.errAppleNotConfigured', { status: 503, cause: e });
     throw e;
   }
+  if (!(await nonceBound(claims.nonce, nonce, true))) throw new AppError('auth.errAppleTokenInvalid');
+  return claims;
 }
 
 /**
@@ -153,10 +170,17 @@ export async function verifiedAppleClaims(env: Env, credential: string): Promise
  */
 export async function appleSignIn(
   env: Env,
-  input: { credential: string; name?: string | undefined; client: ClientKind; deviceLabel?: string | undefined; createAccount?: boolean },
+  input: {
+    credential: string;
+    nonce?: string | undefined;
+    name?: string | undefined;
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+    createAccount?: boolean;
+  },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
-  const claims = await verifiedAppleClaims(env, input.credential);
+  const claims = await verifiedAppleClaims(env, input.credential, input.nonce);
   if (typeof claims.email !== 'string' || claims.email.trim() === '' || !appleEmailVerified(claims)) {
     throw new AppError('auth.errGoogleEmailUnverified');
   }
@@ -278,7 +302,8 @@ export async function providerSignIn(
 }
 
 // ── re-authentication (step-up before a sensitive action) ──
-export type ReauthInput = { provider: 'google' | 'apple'; credential: string } | { provider: 'sso'; password: string };
+export type ReauthInput =
+  { provider: 'google' | 'apple'; credential: string; nonce?: string | undefined } | { provider: 'sso'; password: string };
 
 /**
  * POST /auth/reauth: prove again, with any of this account's sign-in methods, that it is its owner. The session in
@@ -304,7 +329,9 @@ export async function reauthenticate(
     }
   } else {
     const claims =
-      input.provider === 'google' ? await verifiedGoogleClaims(env, input.credential) : await verifiedAppleClaims(env, input.credential);
+      input.provider === 'google'
+        ? await verifiedGoogleClaims(env, input.credential, input.nonce)
+        : await verifiedAppleClaims(env, input.credential, input.nonce);
     if ((await identityOwner(env, input.provider, claims.sub)) !== auth.userId) {
       await guard.fail();
       throw new AppError('auth.errReauthWrongAccount');

@@ -28,6 +28,8 @@ export interface Env {
   // Rate Limiting bindings
   UNICOU_API_READ_LIMIT: RateLimit;
   UNICOU_API_WRITE_LIMIT: RateLimit;
+  UNICOU_API_USER_READ_LIMIT: RateLimit;
+  UNICOU_API_USER_WRITE_LIMIT: RateLimit;
   UNICOU_CACHE_BYPASS_LIMIT: RateLimit;
   UNICOU_LIMIT_10_PER_MIN: RateLimit;
   UNICOU_LIMIT_30_PER_MIN: RateLimit;
@@ -56,10 +58,15 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;
   /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */
   APPLE_CLIENT_IDS?: string;
+  /** Sign in with Apple on the web: the Services ID (public; Apple JS client id, also an accepted audience). */
+  APPLE_SERVICES_ID?: string;
   /** '1' = every admin must register a passkey and pass it per session to use the admin API (SDD §22.16). */
   ADMIN_PASSKEY_REQUIRED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */
   CF_ACCOUNT_ID?: string;
+  /** Public URLs of the Privacy Policy and the Terms of Service (published separately; GET /config). Empty = not linked. */
+  PRIVACY_URL?: string;
+  TERMS_URL?: string;
 
   // Secrets (absent until `wrangler secret put`)
   SECRET_KEY?: string;

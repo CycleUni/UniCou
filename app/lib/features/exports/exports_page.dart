@@ -25,6 +25,7 @@ const exportRetentionDays = 7;
 
 String exportKindLabel(AppLocalizations l10n, String kind) => switch (kind) {
   'grade_summary' => l10n.exportKindGradeSummary,
+  'weighted_grades' => l10n.exportKindWeightedGrades,
   'attendance' => l10n.exportKindAttendance,
   'activity_result' => l10n.exportKindActivityResult,
   _ => kind,

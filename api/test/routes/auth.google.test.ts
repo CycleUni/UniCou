@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { _resetGoogleKeyCache, verifyGoogleIdToken, GoogleTokenInvalid, GoogleUnavailable } from '../../src/services/accounts/google';
+import { sha256Hex } from '../../src/lib/crypto';
 import { googleDisplayName } from '../../src/services/accounts/auth';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { call, errCode, setCookies, testEnv } from '../helpers/app';
@@ -323,6 +324,22 @@ describe('POST /auth/google', () => {
     });
     expect(res.status).toBe(409);
     expect(await errCode(res)).toBe('auth.errNoPassword');
+  });
+
+  it('nonce: a token minted with one needs its raw value', async () => {
+    serveCerts();
+    const raw = 'google-nonce-0123456789abcdefghijklmnop';
+    const hashed = await sha256Hex(raw);
+    const sub = `nonce-${uniq()}`;
+    const email = `n-${uniq()}@example.edu`;
+    const send = (credential: string, nonce?: string) =>
+      call('POST', '/auth/google', { body: { credential, client: 'native', ...(nonce ? { nonce } : {}) }, env: genv() });
+    expect(await errCode(await send(await idToken({ sub, email, nonce: hashed })))).toBe('auth.errGoogleTokenInvalid');
+    expect(await errCode(await send(await idToken({ sub, email, nonce: hashed }), `${raw}x`))).toBe('auth.errGoogleTokenInvalid');
+    expect((await send(await idToken({ sub, email, nonce: hashed }), raw)).status).toBe(201);
+    // App versions from before nonces (and a platform that drops it): a token without one still signs in.
+    expect((await send(await idToken({ sub, email }))).status).toBe(200);
+    expect((await send(await idToken({ sub, email }), raw)).status).toBe(200);
   });
 
   it('/config exposes the public client id', async () => {

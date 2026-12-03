@@ -1079,7 +1079,7 @@ abstract class AppLocalizations {
   /// No description provided for @signInMethodsIntro.
   ///
   /// In zh, this message translates to:
-  /// **'同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。'**
+  /// **'同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。'**
   String get signInMethodsIntro;
 
   /// No description provided for @signInNotLinked.
@@ -2327,8 +2327,8 @@ abstract class AppLocalizations {
   /// No description provided for @attCodeEnterHint.
   ///
   /// In zh, this message translates to:
-  /// **'輸入教師投影的 6 位數字'**
-  String get attCodeEnterHint;
+  /// **'輸入教師投影的 {n} 位數字'**
+  String attCodeEnterHint(int n);
 
   /// No description provided for @attStampChar.
   ///
@@ -4187,8 +4187,14 @@ abstract class AppLocalizations {
   /// No description provided for @attSchedulesHint.
   ///
   /// In zh, this message translates to:
-  /// **'依每週固定時間自動開放點名，不需要在場操作。'**
+  /// **'依每週固定時間建立點名單。'**
   String get attSchedulesHint;
+
+  /// No description provided for @attScheduleAutoOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'到點自動開放'**
+  String get attScheduleAutoOpen;
 
   /// No description provided for @attScheduleNew.
   ///
@@ -8108,6 +8114,18 @@ abstract class AppLocalizations {
   /// **'或'**
   String get orDivider;
 
+  /// No description provided for @appleSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 Apple 登入'**
+  String get appleSignIn;
+
+  /// No description provided for @appleContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'透過 Apple 繼續'**
+  String get appleContinue;
+
   /// No description provided for @googleSignIn.
   ///
   /// In zh, this message translates to:
@@ -8191,6 +8209,210 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式'**
   String get err_auth_errReauthWrongAccount;
+
+  /// No description provided for @feedbackTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂回饋'**
+  String get feedbackTitle;
+
+  /// No description provided for @feedbackOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽懂了'**
+  String get feedbackOk;
+
+  /// No description provided for @feedbackLost.
+  ///
+  /// In zh, this message translates to:
+  /// **'聽不懂'**
+  String get feedbackLost;
+
+  /// No description provided for @feedbackFast.
+  ///
+  /// In zh, this message translates to:
+  /// **'太快'**
+  String get feedbackFast;
+
+  /// No description provided for @feedbackSlow.
+  ///
+  /// In zh, this message translates to:
+  /// **'太慢'**
+  String get feedbackSlow;
+
+  /// No description provided for @feedbackReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新統計'**
+  String get feedbackReset;
+
+  /// No description provided for @feedbackTurnOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉回饋'**
+  String get feedbackTurnOff;
+
+  /// No description provided for @feedbackResponders.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人'**
+  String feedbackResponders(int n);
+
+  /// No description provided for @feedbackShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人 · {pct}%'**
+  String feedbackShare(int n, int pct);
+
+  /// No description provided for @err_feedback_errClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師已關閉課堂回饋'**
+  String get err_feedback_errClosed;
+
+  /// No description provided for @v_feedback_validation_open.
+  ///
+  /// In zh, this message translates to:
+  /// **'開關設定不正確'**
+  String get v_feedback_validation_open;
+
+  /// No description provided for @v_feedback_validation_choice.
+  ///
+  /// In zh, this message translates to:
+  /// **'回饋選項不正確'**
+  String get v_feedback_validation_choice;
+
+  /// No description provided for @gradeTab.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績'**
+  String get gradeTab;
+
+  /// No description provided for @gradeSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'權重設定'**
+  String get gradeSettings;
+
+  /// No description provided for @gradeCompAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'出席'**
+  String get gradeCompAttendance;
+
+  /// No description provided for @gradeCompExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷'**
+  String get gradeCompExam;
+
+  /// No description provided for @gradeCompHomework.
+  ///
+  /// In zh, this message translates to:
+  /// **'作業'**
+  String get gradeCompHomework;
+
+  /// No description provided for @gradeCompPeer.
+  ///
+  /// In zh, this message translates to:
+  /// **'互評'**
+  String get gradeCompPeer;
+
+  /// No description provided for @gradeWeightTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'合計 {n}%'**
+  String gradeWeightTotal(int n);
+
+  /// No description provided for @gradeLeaveExcluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'不列入'**
+  String get gradeLeaveExcluded;
+
+  /// No description provided for @gradeVisibleToStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可查看'**
+  String get gradeVisibleToStudents;
+
+  /// No description provided for @gradeEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無可計分的資料'**
+  String get gradeEmpty;
+
+  /// No description provided for @gradeSchemeSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存權重'**
+  String get gradeSchemeSaved;
+
+  /// No description provided for @exportKindWeightedGrades.
+  ///
+  /// In zh, this message translates to:
+  /// **'平時成績'**
+  String get exportKindWeightedGrades;
+
+  /// No description provided for @err_grades_errHidden.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師尚未開放查看平時成績'**
+  String get err_grades_errHidden;
+
+  /// No description provided for @v_grades_validation_weightRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'權重須為 0～100 的整數'**
+  String get v_grades_validation_weightRange;
+
+  /// No description provided for @v_grades_validation_weightsTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'權重合計須為 100%'**
+  String get v_grades_validation_weightsTotal;
+
+  /// No description provided for @v_grades_validation_creditRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'計分比例須為 0～100'**
+  String get v_grades_validation_creditRange;
+
+  /// No description provided for @privacyPolicy.
+  ///
+  /// In zh, this message translates to:
+  /// **'隱私權政策'**
+  String get privacyPolicy;
+
+  /// No description provided for @termsOfService.
+  ///
+  /// In zh, this message translates to:
+  /// **'服務條款'**
+  String get termsOfService;
+
+  /// No description provided for @consentTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'服務條款與隱私權政策'**
+  String get consentTitle;
+
+  /// No description provided for @consentAgree.
+  ///
+  /// In zh, this message translates to:
+  /// **'同意並繼續'**
+  String get consentAgree;
+
+  /// No description provided for @err_auth_errTermsRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先同意最新的服務條款與隱私權政策'**
+  String get err_auth_errTermsRequired;
+
+  /// No description provided for @err_auth_errTermsOutdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'條款已更新，請重新閱讀後再同意'**
+  String get err_auth_errTermsOutdated;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

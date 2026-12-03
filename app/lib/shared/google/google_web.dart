@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:web/web.dart' as web;
 
 import '../../l10n/gen/app_localizations.dart';
+import '../auth/id_credential.dart';
 
 const _scriptUrl = 'https://accounts.google.com/gsi/client';
 
@@ -38,20 +39,23 @@ JSObject? _gsi() {
 }
 
 /// GIS has one callback per page; the most recently built button owns it.
-ValueChanged<String>? _onCredential;
+ValueChanged<IdCredential>? _onCredential;
 String? _initializedFor;
 
+/// GIS takes the nonce at initialize, so it is one per page load; its raw value stays in memory.
+final _nonce = OidcNonce.generate();
+
 /// The web has no programmatic Google sign-in: Google Identity Services only starts from its own button.
-Future<String?> platformGoogleCredential(String clientId) =>
+Future<IdCredential?> platformGoogleCredential(String clientId) =>
     Future.error(UnsupportedError('Google sign-in on the web starts from the Google button'));
 
-Widget platformGoogleButton(String clientId, {required ValueChanged<String> onCredential, required ValueChanged<Object> onError}) =>
+Widget platformGoogleButton(String clientId, {required ValueChanged<IdCredential> onCredential, required ValueChanged<Object> onError}) =>
     _WebGoogleButton(clientId: clientId, onCredential: onCredential, onError: onError);
 
 class _WebGoogleButton extends StatefulWidget {
   const _WebGoogleButton({required this.clientId, required this.onCredential, required this.onError});
   final String clientId;
-  final ValueChanged<String> onCredential;
+  final ValueChanged<IdCredential> onCredential;
   final ValueChanged<Object> onError;
 
   @override
@@ -97,9 +101,10 @@ class _WebGoogleButtonState extends State<_WebGoogleButton> {
       final opts = JSObject()
         ..['client_id'] = widget.clientId.toJS
         ..['itp_support'] = true.toJS
+        ..['nonce'] = _nonce.hashed.toJS
         ..['callback'] = ((JSObject response) {
           final credential = response['credential'];
-          if (credential != null) _onCredential?.call((credential as JSString).toDart);
+          if (credential != null) _onCredential?.call(IdCredential((credential as JSString).toDart, nonce: _nonce.raw));
         }).toJS;
       gsi.callMethod('initialize'.toJS, opts);
     }

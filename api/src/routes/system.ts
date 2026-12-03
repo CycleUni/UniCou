@@ -9,9 +9,10 @@ import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
 import { edgeCached } from '../lib/edgeCache';
 import { AppError, ERROR_CODES } from '../lib/errors';
-import { PUBLIC_POLICY } from '../lib/policy';
+import { POLICY, PUBLIC_POLICY } from '../lib/policy';
 import { validate } from '../middleware/validate';
 import { uuid } from '../schemas/common';
+import { appleAudiences } from '../services/accounts/apple';
 import { readDefaultPeriods, readSchoolTable, schoolLevel, schoolPeriodsRev } from '../services/periods/periods';
 import { listPublicSchools } from '../services/schools/schools';
 import { pingD1 } from '../services/system/health';
@@ -44,12 +45,18 @@ export function configDocument(env: Env) {
     /** Google sign-in client id (public); "" = Google sign-in is off and clients hide the button. */
     google_client_id: env.GOOGLE_CLIENT_ID?.trim() ?? '',
     /** SDD §22.15: Sign in with Apple is configured (clients show the button). */
-    apple_enabled: (env.APPLE_CLIENT_IDS ?? '').trim() !== '',
+    apple_enabled: appleAudiences(env).length > 0,
+    /** Sign in with Apple on the web (Apple JS client id, public); "" = no Apple button on the web. */
+    apple_services_id: env.APPLE_SERVICES_ID?.trim() ?? '',
     /** Always false: e-mail is not sent, so there is no e-mail/password self-registration; accounts come from Google /
      *  Apple (and later school SSO). Kept because clients default a missing flag to true. */
     signup_enabled: false,
     min_app_version: env.MIN_APP_VERSION,
     web_auth_mode: env.WEB_AUTH_MODE,
+    /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
+    privacy_url: env.PRIVACY_URL?.trim() ?? '',
+    terms_url: env.TERMS_URL?.trim() ?? '',
+    terms_version: POLICY.TERMS_VERSION,
     policy: PUBLIC_POLICY,
   };
 }

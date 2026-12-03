@@ -34,3 +34,11 @@ export const username = z
   .max(64, 'users.validation.usernameFormat')
   .transform(normaliseUsername)
   .refine(isValidUsername, 'users.validation.usernameFormat');
+
+/** The raw OpenID Connect nonce a client sends with a Google / Apple ID token (services/accounts/nonce.ts); ours are
+ *  32 random bytes as base64url (43 chars). */
+export const rawNonce = z
+  .string()
+  .min(16, 'auth.validation.invalidToken')
+  .max(128, 'auth.validation.invalidToken')
+  .regex(/^[A-Za-z0-9._~-]+$/, 'auth.validation.invalidToken');

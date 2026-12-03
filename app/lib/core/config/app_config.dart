@@ -9,6 +9,8 @@ class AppConfig {
     required this.turnstileSiteKey,
     required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
+    this.appleEnabled = false,
+    this.appleServicesId = Env.appleServicesId,
     this.minAppVersion,
     this.joinCodeLength = 6,
     this.rosterMax = 300,
@@ -18,12 +20,16 @@ class AppConfig {
     this.gpsRadiusDefault = 100,
     this.gpsRadiusMin = 50,
     this.gpsRadiusMax = 500,
+    this.attCodeDigits = 6,
     this.imageTypes = const ['image/jpeg', 'image/png', 'image/webp', 'image/heic'],
     this.imageMaxBytes = 10 * 1024 * 1024,
     this.homeworkMaxBytes = 100 * 1024 * 1024,
     this.courseMeetingsMax = 14,
     this.periodsMax = 20,
     this.periodLabelMax = 8,
+    this.privacyUrl = '',
+    this.termsUrl = '',
+    this.termsVersion = '',
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -34,6 +40,8 @@ class AppConfig {
       turnstileSiteKey: siteKey is String && siteKey.isNotEmpty ? siteKey : Env.turnstileSiteKey,
       webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
+      appleEnabled: j['apple_enabled'] == true,
+      appleServicesId: j['apple_services_id'] is String ? j['apple_services_id'] as String : Env.appleServicesId,
       minAppVersion: j['min_app_version'] as String?,
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
       rosterMax: policyInt('ROSTER_MAX', 300),
@@ -43,12 +51,16 @@ class AppConfig {
       gpsRadiusDefault: policyInt('ATT_GPS_RADIUS_M', 100),
       gpsRadiusMin: policyInt('ATT_GPS_RADIUS_MIN_M', 50),
       gpsRadiusMax: policyInt('ATT_GPS_RADIUS_MAX_M', 500),
+      attCodeDigits: policyInt('ATT_CODE_DIGITS', 6),
       imageTypes: policy['IMAGE_TYPES'] is List ? [for (final t in policy['IMAGE_TYPES'] as List) '$t'] : fallback.imageTypes,
       imageMaxBytes: policyInt('IMAGE_MAX_BYTES', 10 * 1024 * 1024),
       homeworkMaxBytes: policyInt('HOMEWORK_MAX_BYTES', 100 * 1024 * 1024),
       courseMeetingsMax: policyInt('COURSE_MEETINGS_MAX', 14),
       periodsMax: policyInt('PERIODS_MAX', 20),
       periodLabelMax: policyInt('PERIOD_LABEL_MAX', 8),
+      privacyUrl: j['privacy_url'] is String ? j['privacy_url'] as String : '',
+      termsUrl: j['terms_url'] is String ? j['terms_url'] as String : '',
+      termsVersion: j['terms_version'] is String ? j['terms_version'] as String : '',
     );
   }
 
@@ -59,6 +71,12 @@ class AppConfig {
 
   /// Google sign-in web client id (`google_client_id` of /config); empty = Google sign-in is off.
   final String googleClientId;
+
+  /// Sign in with Apple is configured on the server (`apple_enabled` of /config).
+  final bool appleEnabled;
+
+  /// Sign in with Apple on the web: the Services ID (`apple_services_id` of /config); empty = no Apple button there.
+  final String appleServicesId;
 
   /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
   final String webAuthMode;
@@ -74,6 +92,9 @@ class AppConfig {
   final int gpsRadiusMin;
   final int gpsRadiusMax;
 
+  /// Digits of the rotating check-in code.
+  final int attCodeDigits;
+
   /// Upload limits (SDD §13.2, D-15).
   final List<String> imageTypes;
   final int imageMaxBytes;
@@ -85,6 +106,13 @@ class AppConfig {
   /// Class-period tables (SDD §22.10): periods per table and label length.
   final int periodsMax;
   final int periodLabelMax;
+
+  /// Privacy Policy and Terms of Service, published separately (`PRIVACY_URL` / `TERMS_URL` vars); empty = no link.
+  final String privacyUrl;
+  final String termsUrl;
+
+  /// The terms version users must accept (`POLICY.TERMS_VERSION`); the account (`GET /me`) carries it too.
+  final String termsVersion;
 }
 
 /// Overridden in main() with the fetched config.

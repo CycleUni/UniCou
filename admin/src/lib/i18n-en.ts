@@ -247,7 +247,7 @@ export const EN = {
   沒有紀錄: 'No entries',
 
   // errors (lib/errors.ts)
-  '校方帳號不能修改管理員帳號，也不能授予管理員身分。': 'School admins cannot change admin accounts or grant the admin role.',
+  '校方帳號只能存取自己學校的資料，且不能修改管理員帳號或授予管理員身分。': "School admins can only reach their own school's data, and cannot change admin accounts or grant the admin role.",
   '不能修改自己的帳號。': 'You cannot change your own account.',
   '你的帳號尚未指派學校，請聯絡平台管理員。': 'Your account has no school yet. Contact a platform admin.',
   '這間學校還有成員，請先把成員改到其他學校或移除學校。': 'This school still has members. Move them to another school first.',
@@ -259,6 +259,8 @@ export const EN = {
     'Some courses meet outside the new period table. Adjust those courses’ meeting times first.',
   'Email 或密碼錯誤。': 'Wrong email or password.',
   '此帳號已停用或停權。': 'This account is disabled or banned.',
+  '請先在 App 中同意最新的服務條款與隱私權政策。': 'Accept the latest Terms of Service and Privacy Policy in the app first.',
+  '條款已更新，請在 App 中重新同意。': 'The terms have been updated; accept them again in the app.',
   '人機驗證失敗，請重試。': 'The human check failed. Please retry.',
   '為了安全，請重新登入後再執行此操作。': 'For your security, sign in again before doing this.',
   '請用通行密鑰完成第二道驗證。': 'Confirm with your passkey to continue.',

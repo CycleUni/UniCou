@@ -62,4 +62,16 @@ void main() {
     // A bare `@` is not a profile.
     expect(go(const SignedOut(), '/@'), '/login?from=%2F%40');
   });
+
+  test('terms not accepted: every page goes to /consent (remembering the target); accepted: never there', () {
+    const pending = SignedIn(userId: 'p', role: GlobalRole.student, displayName: 'P', termsAccepted: false);
+    expect(go(pending, '/courses/c1'), '/consent?from=%2Fcourses%2Fc1');
+    expect(go(pending, '/login?from=%2Ftimetable'), '/consent?from=%2Ftimetable');
+    expect(go(pending, '/'), '/consent');
+    expect(go(pending, '/@ken'), '/consent?from=%2F%40ken');
+    expect(go(pending, '/consent?from=%2Fhome'), isNull);
+    expect(go(student, '/consent?from=%2Ftimetable'), '/timetable');
+    expect(go(student, '/consent'), '/home');
+    expect(go(const SignedOut(), '/consent'), '/login?from=%2Fconsent');
+  });
 }

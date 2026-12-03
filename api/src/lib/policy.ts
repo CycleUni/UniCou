@@ -42,24 +42,49 @@ export const POLICY = {
   PBKDF2_ITERATIONS: 100_000,
   SECRET_KEY_MIN_LEN: 32,
   TURNSTILE_TIMEOUT: 5 * SECOND,
+  /**
+   * Version of the Terms of Service and Privacy Policy (published separately; both carry this string). Bump
+   * it when either changes materially: every user is asked to accept again (403 auth.errTermsRequired until then).
+   */
+  TERMS_VERSION: '2026-12-03',
 
   // ── 部署與跨 origin（APP_ORIGINS / WEB_AUTH_MODE 是環境變數，見 env.ts）──
   APP_BASE_PATH: '/',
   CORS_MAX_AGE_SECONDS: 600,
 
   // ── 限流 ───────────────────────────────────────────────
-  API_READ_LIMIT: { limit: 3000, windowMs: 60 * SECOND },
-  API_WRITE_LIMIT: { limit: 1500, windowMs: 60 * SECOND },
+  /**
+   * 第 1 層 (apiThrottle). Sizing (致理, 115-2; head count assumed, egress IPs measured): ~13,000 students, all
+   * online at the 08:10 roll call, behind ~4 campus egress IPs → ~3,250 per IP, ×1.5 for uneven NAT spread ≈ 5,000
+   * people on one IP. Re-check against the real head count (SDD §12.5, runbook §3).
+   *  - API_USER_*: requests with a genuine access token, per user. One client's worst minute: home fan-out
+   *    (~20 GETs) + live polling (LIVE_POLL_FALLBACK, 12/min) + staff dashboards; writes are bounded again by the
+   *    per-route 第 2/3 層 (ANSWER_SUBMIT_LIMIT 30/min, CHECKIN_LIMIT 10/min …).
+   *  - API_*: everything else, per IP — /config, /health, login, refresh, public play, and stray tokens. About
+   *    2 reads + 2 writes per person in the peak minute (config, refresh, sign-in, one retry) × 5,000 = 10,000,
+   *    +50% headroom. Still an abuse ceiling: one IP at 250 rps.
+   */
+  API_USER_READ_LIMIT: { limit: 1200, windowMs: 60 * SECOND },
+  API_USER_WRITE_LIMIT: { limit: 300, windowMs: 60 * SECOND },
+  API_READ_LIMIT: { limit: 15_000, windowMs: 60 * SECOND },
+  API_WRITE_LIMIT: { limit: 15_000, windowMs: 60 * SECOND },
   CACHE_BYPASS_LIMIT: { limit: 20, windowMs: 60 * SECOND },
   /**
-   * Unauthenticated endpoints see only the client IP, and a campus NAT puts a whole classroom behind one. So the
-   * per-IP numbers are an abuse ceiling sized for a lecture hall (~300 students logging in together); the real
-   * per-identity guards are LOGIN_ACCOUNT_LIMIT and LOGIN_FAIL_LIMIT (per e-mail).
+   * Sign-in endpoints see only the client IP, and a campus egresses through ~4. Sized for the first morning of
+   * term, when every student signs in fresh: ~5,000 per IP (see API_READ_LIMIT) within a minute or so. The real
+   * per-identity guards are LOGIN_ACCOUNT_LIMIT / LOGIN_FAIL_LIMIT (per e-mail), Turnstile, and Google / Apple's
+   * signed ID tokens.
    */
-  LOGIN_IP_LIMIT: { limit: 1200, windowMs: MINUTE },
+  LOGIN_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   LOGIN_ACCOUNT_LIMIT: { limit: 10, windowMs: MINUTE },
-  /** refresh: per-IP ceiling, same reasoning as LOGIN_IP_LIMIT. */
-  AUTH_IP_LIMIT: { limit: 600, windowMs: MINUTE },
+  /**
+   * /auth/refresh with a token whose signature checks out is limited per refresh family (30/min binding, see
+   * routes/auth.ts) — one device refreshes once per ACCESS_TTL, plus replays and parallel tabs. This per-IP
+   * ceiling only covers tokens we cannot attribute (forged, malformed, signed with a rotated SECRET_KEY); those
+   * are refused before any D1 read, so it is sized like LOGIN_IP_LIMIT so a SECRET_KEY rotation turns into 401s
+   * (→ sign in again), not a campus-wide 429 storm.
+   */
+  AUTH_IP_LIMIT: { limit: 6000, windowMs: MINUTE },
   /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
@@ -130,6 +155,18 @@ export const POLICY = {
   ATT_CODE_STEP: 30 * SECOND,
   ATT_CODE_DIGITS: 6,
   ATT_SCHEDULE_MAX_SESSIONS: 120,
+  /**
+   * Scheduled open (cron, SDD §10.5): at most this many sheets per minute (08:10 is the campus-wide peak), opened
+   * this many at a time. Each open is a few D1 queries plus one CourseLive RPC, so a full batch takes seconds.
+   */
+  ATT_SCHEDULE_BATCH_LIMIT: 500,
+  ATT_SCHEDULE_OPEN_CONCURRENCY: 25,
+  /**
+   * A sheet the cron opens up to this long after its scheduled time keeps its full window from the real open
+   * (normal cron lag); opened later (waiting on another sheet, a backlog) its deadlines stay where the teacher put
+   * them, shifted by at most this much, so a late open never turns late arrivals into on-time ones.
+   */
+  ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
 
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
@@ -144,6 +181,11 @@ export const POLICY = {
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
   LIVE_PURGE_AFTER: 24 * HOUR,
   LIVE_STATS_THROTTLE_MS: 500,
+  /** 課堂回饋（T-FBK-03、S-FBK-02，SDD §22.18）：一票的有效時間，過了就不算進比例。 */
+  LIVE_FEEDBACK_TTL: 10 * MINUTE,
+  /** 趨勢的時間粒度與保留的點數（2 小時）。 */
+  LIVE_FEEDBACK_TREND_BUCKET_MS: 1 * MINUTE,
+  LIVE_FEEDBACK_TREND_MAX: 120,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */

@@ -1,6 +1,7 @@
 import 'package:dio/dio.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../shared/auth/id_credential.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../network/token_store.dart';
@@ -25,6 +26,7 @@ final sessionProvider = Provider<SessionService>((ref) {
   // A failed refresh mid-session: clear and go to login with a notice. Ignored while bootstrapping or
   // signed out — a missing session at start-up is not news.
   ref.listen(sessionEndedProvider, (_, _) => service._sessionEnded());
+  ref.listen(termsRequiredProvider, (_, _) => service._termsRequired());
   return service;
 });
 
@@ -72,14 +74,21 @@ class SessionService {
   Future<void> login({required String email, required String password, required String turnstileToken}) =>
       _startSession('/auth/login', {'email': email, 'password': password, 'turnstile_token': turnstileToken});
 
-  /// `POST /auth/google`: a Google ID token (GIS on the web, google_sign_in on iOS / Android). Creates the account
-  /// on first use (201) or signs into / links the one with that address.
-  Future<void> googleSignIn({required String credential}) => _startSession('/auth/google', {'credential': credential});
+  /// `POST /auth/google`: a Google ID token (GIS on the web, google_sign_in on iOS / Android) and its nonce. Creates
+  /// the account on first use (201) or signs into / links the one with that address.
+  Future<void> googleSignIn({required IdCredential credential}) => _startSession('/auth/google', credential.toBody(withName: false));
 
-  /// `POST /auth/reauth`: prove this account again (`google` + [credential], or `sso` + [password]); the answer is a
-  /// new session with a fresh sign-in time that replaces this one. Errors are AppErrors for the dialog.
-  Future<void> reauthenticate({required String provider, String? credential, String? password}) =>
-      _startSession('/auth/reauth', {'provider': provider, 'credential': ?credential, 'password': ?password}, withClient: false);
+  /// `POST /auth/apple` (SDD §22.15): an Apple identity token, its nonce and, on the first authorisation, the name.
+  /// Like Google: creates the account on first use or signs into / links the one with that address.
+  Future<void> appleSignIn({required IdCredential credential}) => _startSession('/auth/apple', credential.toBody());
+
+  /// `POST /auth/reauth`: prove this account again (`google` / `apple` + [credential], or `sso` + [password]); the
+  /// answer is a new session with a fresh sign-in time that replaces this one. Errors are AppErrors for the dialog.
+  Future<void> reauthenticate({required String provider, IdCredential? credential, String? password}) => _startSession('/auth/reauth', {
+    'provider': provider,
+    ...?credential?.toBody(withName: false),
+    'password': ?password,
+  }, withClient: false);
 
   /// `PATCH /me` (S-AUTH-02, C-AUTH-05): only the given fields; the answer is the whole account.
   /// [schoolId]: a school id picks it, `null` clears it, omitted leaves it (the response carries the user's new effective periods).
@@ -123,6 +132,38 @@ class SessionService {
     } on DioException catch (e) {
       throw ApiClient.errorOf(e);
     }
+  }
+
+  /// `POST /me/terms` with the version this account was shown. Throws AppErrors; on `auth.errTermsOutdated` (the
+  /// documents changed meanwhile) the account is re-read first, so the next try sends the new version.
+  Future<void> acceptTerms() async {
+    final me = _ref.read(authStateProvider);
+    if (me is! SignedIn) return;
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>('/me/terms', data: {'version': me.termsVersion});
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException catch (e) {
+      final err = ApiClient.errorOf(e);
+      if (err.code == 'auth.errTermsOutdated') await _reloadMe();
+      throw err;
+    }
+  }
+
+  Future<void> _reloadMe() async {
+    try {
+      final res = await _api.dio.get<Map<String, dynamic>>('/me');
+      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException {
+      // The caller reports the original error.
+    }
+  }
+
+  /// The API refused a call until the (new) terms are accepted: back to the consent page, with the new version.
+  Future<void> _termsRequired() async {
+    final me = _ref.read(authStateProvider);
+    if (me is! SignedIn || !me.termsAccepted) return;
+    _auth.set(me.copyWith(termsAccepted: false));
+    await _reloadMe();
   }
 
   Future<void> logout() async {

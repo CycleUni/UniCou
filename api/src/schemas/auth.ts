@@ -1,6 +1,6 @@
 import { schoolIdOrNull } from './schools';
 import { z } from 'zod';
-import { clientKind, deviceLabel, displayName, email, studentNo, turnstileToken, username } from './common';
+import { clientKind, deviceLabel, rawNonce, displayName, email, studentNo, turnstileToken, username } from './common';
 
 export const loginBody = z.object({
   email,
@@ -13,6 +13,8 @@ export const loginBody = z.object({
 /** POST /auth/google: a Google ID token from Google Identity Services (web) or google_sign_in (native). */
 export const googleSignInBody = z.object({
   credential: z.string().min(20, 'auth.validation.invalidToken').max(8192, 'auth.validation.invalidToken'),
+  /** The raw nonce whose SHA-256 the provider signed into the token (services/accounts/nonce.ts). */
+  nonce: rawNonce.optional(),
   client: clientKind,
   device_label: deviceLabel,
   /** false (admin console): sign in only an existing account; never create one. */
@@ -30,10 +32,13 @@ const idToken = z.string().min(20, 'auth.validation.invalidToken').max(8192, 'au
 
 /** POST /auth/reauth: one of the account's own sign-in methods again (school SSO = its password). */
 export const reauthBody = z.discriminatedUnion('provider', [
-  z.object({ provider: z.literal('google'), credential: idToken }),
-  z.object({ provider: z.literal('apple'), credential: idToken }),
+  z.object({ provider: z.literal('google'), credential: idToken, nonce: rawNonce.optional() }),
+  z.object({ provider: z.literal('apple'), credential: idToken, nonce: rawNonce.optional() }),
   z.object({ provider: z.literal('sso'), password: z.string().min(1).max(256) }),
 ]);
+
+/** POST /me/terms: the POLICY.TERMS_VERSION the client showed. */
+export const acceptTermsBody = z.object({ version: z.string().min(1).max(32) });
 
 /** PATCH /me (S-AUTH-02, C-AUTH-05). */
 export const updateMeBody = z

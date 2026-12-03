@@ -511,7 +511,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInMethodsIntro =>
-      'One account per person. Link Google or school SSO and either one signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
+      'One account per person. Link Google, Apple or school SSO and any of them signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
 
   @override
   String get signInNotLinked => 'Not linked';
@@ -1172,7 +1172,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attTimeLeft => 'until check-in closes';
 
   @override
-  String get attCodeEnterHint => 'Enter the 6 digits your teacher shows';
+  String attCodeEnterHint(int n) {
+    return 'Enter the $n digits your teacher shows';
+  }
 
   @override
   String get attStampChar => 'IN';
@@ -2168,7 +2170,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attSchedulesEmpty => 'No scheduled attendance yet';
 
   @override
-  String get attSchedulesHint => 'Attendance opens automatically at a fixed weekly time; no manual start is needed.';
+  String get attSchedulesHint => 'Creates attendance sheets at a fixed weekly time.';
+
+  @override
+  String get attScheduleAutoOpen => 'Open automatically';
 
   @override
   String get attScheduleNew => 'New schedule';
@@ -4388,6 +4393,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get orDivider => 'or';
 
   @override
+  String get appleSignIn => 'Sign in with Apple';
+
+  @override
+  String get appleContinue => 'Continue with Apple';
+
+  @override
   String get googleSignIn => 'Sign in with Google';
 
   @override
@@ -4429,4 +4440,110 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get err_auth_errReauthWrongAccount =>
       'That is not the account you are signed in with; use a sign-in method linked to this account';
+
+  @override
+  String get feedbackTitle => 'Class feedback';
+
+  @override
+  String get feedbackOk => 'Got it';
+
+  @override
+  String get feedbackLost => 'Lost';
+
+  @override
+  String get feedbackFast => 'Too fast';
+
+  @override
+  String get feedbackSlow => 'Too slow';
+
+  @override
+  String get feedbackReset => 'Start over';
+
+  @override
+  String get feedbackTurnOff => 'Turn off feedback';
+
+  @override
+  String feedbackResponders(int n) {
+    return '$n responded';
+  }
+
+  @override
+  String feedbackShare(int n, int pct) {
+    return '$n · $pct%';
+  }
+
+  @override
+  String get err_feedback_errClosed => 'Class feedback is off';
+
+  @override
+  String get v_feedback_validation_open => 'Invalid switch value';
+
+  @override
+  String get v_feedback_validation_choice => 'Unknown feedback choice';
+
+  String get gradeTab => 'Course grade';
+
+  @override
+  String get gradeSettings => 'Weights';
+
+  @override
+  String get gradeCompAttendance => 'Attendance';
+
+  @override
+  String get gradeCompExam => 'Exams';
+
+  @override
+  String get gradeCompHomework => 'Homework';
+
+  @override
+  String get gradeCompPeer => 'Peer review';
+
+  @override
+  String gradeWeightTotal(int n) {
+    return 'Total $n%';
+  }
+
+  @override
+  String get gradeLeaveExcluded => 'Not counted';
+
+  @override
+  String get gradeVisibleToStudents => 'Visible to students';
+
+  @override
+  String get gradeEmpty => 'Nothing to grade yet';
+
+  @override
+  String get gradeSchemeSaved => 'Weights saved';
+
+  @override
+  String get exportKindWeightedGrades => 'Course grade';
+
+  @override
+  String get err_grades_errHidden => 'The teacher has not shared course grades yet';
+
+  @override
+  String get v_grades_validation_weightRange => 'Weights must be whole numbers from 0 to 100';
+
+  @override
+  String get v_grades_validation_weightsTotal => 'Weights must add up to 100%';
+
+  @override
+  String get v_grades_validation_creditRange => 'Credit must be from 0 to 100';
+
+  String get privacyPolicy => 'Privacy Policy';
+
+  @override
+  String get termsOfService => 'Terms of Service';
+
+  @override
+  String get consentTitle => 'Terms and Privacy';
+
+  @override
+  String get consentAgree => 'Agree and continue';
+
+  @override
+  String get err_auth_errTermsRequired => 'Please accept the latest Terms of Service and Privacy Policy first';
+
+  @override
+  String get err_auth_errTermsOutdated => 'The terms have been updated; please review them again';
 }

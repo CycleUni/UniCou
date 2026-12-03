@@ -157,6 +157,7 @@ class ScheduleInput {
     this.radiusM,
     this.center,
     this.showOnHome = true,
+    this.autoOpen = false,
   });
 
   final String mode;
@@ -170,6 +171,7 @@ class ScheduleInput {
   final int? radiusM;
   final GeoPoint? center;
   final bool showOnHome;
+  final bool autoOpen;
 
   /// The time zone is left to the backend default (Asia/Taipei, the deployment's only zone).
   Map<String, Object?> toJson() => {
@@ -184,6 +186,7 @@ class ScheduleInput {
     'radius_m': ?radiusM,
     'center': ?center?.toJson(),
     'show_on_home': showOnHome,
+    'auto_open': autoOpen,
   };
 }
 
@@ -196,6 +199,12 @@ extension AttendanceExtras on AttendanceRepository {
 
   Future<AttendanceSchedule> createSchedule(String cid, ScheduleInput input) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/attendance-schedules', data: input.toJson());
+    return AttendanceSchedule.fromJson(res.data!);
+  });
+
+  /// Turns automatic opening on or off (SDD §22.17).
+  Future<AttendanceSchedule> setScheduleAutoOpen(String sid, {required bool autoOpen}) => apiCall(() async {
+    final res = await _api.dio.patch<Map<String, dynamic>>('/attendance-schedules/$sid', data: {'auto_open': autoOpen});
     return AttendanceSchedule.fromJson(res.data!);
   });
 

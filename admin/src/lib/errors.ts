@@ -2,7 +2,7 @@
 import { t, type Msg } from './i18n';
 
 const MESSAGES: Record<string, Msg> = {
-  'admin.errForbiddenTarget': '校方帳號不能修改管理員帳號，也不能授予管理員身分。',
+  'admin.errForbiddenTarget': '校方帳號只能存取自己學校的資料，且不能修改管理員帳號或授予管理員身分。',
   'admin.errSelfModify': '不能修改自己的帳號。',
   'admin.errNoSchool': '你的帳號尚未指派學校，請聯絡平台管理員。',
   'admin.errSchoolInUse': '這間學校還有成員，請先把成員改到其他學校或移除學校。',
@@ -13,6 +13,8 @@ const MESSAGES: Record<string, Msg> = {
   'courses.validation.periodsMeetingOutOfRange': '有課程的上課時段超出新的節次表範圍，請先調整那些課程的上課時間。',
   'auth.errInvalidCredentials': 'Email 或密碼錯誤。',
   'auth.errAccountDisabled': '此帳號已停用或停權。',
+  'auth.errTermsRequired': '請先在 App 中同意最新的服務條款與隱私權政策。',
+  'auth.errTermsOutdated': '條款已更新，請在 App 中重新同意。',
   'auth.errTurnstileFailed': '人機驗證失敗，請重試。',
   'auth.errRecentSignInRequired': '為了安全，請重新登入後再執行此操作。',
   'auth.errSecondFactorRequired': '請用通行密鑰完成第二道驗證。',

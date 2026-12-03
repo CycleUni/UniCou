@@ -26,6 +26,10 @@ export const ERROR_CODES = {
   'auth.errSessionExpired': 401,
   'auth.errRecentSignInRequired': 401,
   'auth.errAccountDisabled': 403,
+  /** The current POLICY.TERMS_VERSION has not been accepted: only GET /me, POST /me/terms, DELETE /me and sign-out work. */
+  'auth.errTermsRequired': 403,
+  /** POST /me/terms named a version that is not the current one (the documents changed while they were open). */
+  'auth.errTermsOutdated': 409,
   'auth.errClientMismatch': 400,
   'auth.errTurnstileFailed': 400,
   'auth.errDuplicateRefreshCookie': 400,
@@ -143,9 +147,13 @@ export const ERROR_CODES = {
   'draw.errEmptyPool': 409,
   /** scope=answered on an anonymous activity would reveal who answered (D-05). */
   'draw.errAnonymous': 409,
+  /** SDD §22.18: class feedback is switched off (a student's tap, or a reset). */
+  'feedback.errClosed': 409,
 
   'export.errNotReady': 409,
   'export.errExpired': 410,
+  /** The course has not turned on students' view of their weighted grade (T-GRD-08, SDD §22.19). */
+  'grades.errHidden': 403,
 
   'upload.errTypeNotAllowed': 415,
   'upload.errContentMismatch': 415,

@@ -1,6 +1,8 @@
 /**
  * Three-layer rate limiting (SDD §7 #11–13, 承襲 UniBooks):
- *  1. apiThrottle        — Rate Limiting binding per IP (UNICOU_API_READ_LIMIT / UNICOU_API_WRITE_LIMIT; `?v=` → UNICOU_CACHE_BYPASS_LIMIT).
+ *  1. apiThrottle        — Rate Limiting binding per user when the request carries a genuine access token
+ *                          (UNICOU_API_USER_READ_LIMIT / UNICOU_API_USER_WRITE_LIMIT), else per IP
+ *                          (UNICOU_API_READ_LIMIT / UNICOU_API_WRITE_LIMIT); `?v=` → UNICOU_CACHE_BYPASS_LIMIT.
  *  2. platformRateLimit  — Rate Limiting binding per `scope:user|ip` (LIMIT_N_PER_MIN).
  *  3. rateLimit / outcomeLimit — RateLimiter DO fixed windows; outcomeLimit counts only failures.
  * Keys use the user id when known, else CF-Connecting-IP (never X-Forwarded-For).
@@ -11,7 +13,10 @@ import type { Context, MiddlewareHandler } from 'hono';
 import type { RateLimiter, WindowState } from '../durable-objects/RateLimiter';
 import type { AppEnv, Env } from '../env';
 import { AppError } from '../lib/errors';
-import type { WindowLimit } from '../lib/policy';
+import { JwtError, verifyJwtSignature } from '../lib/jwt';
+import { POLICY, type WindowLimit } from '../lib/policy';
+import { nowSeconds } from '../lib/time';
+import { presentedAccessToken } from './auth';
 
 const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
 /** Rate Limiting bindings only support 10s/60s periods; ours are all 60s. */
@@ -36,14 +41,46 @@ export function subjectKey(c: Context<AppEnv>): string {
 }
 
 // ── 第 1 層 ────────────────────────────────────────────
+/**
+ * Who apiThrottle counts against, without touching D1 (it runs before authentication, SDD §5.3).
+ *
+ * A campus egresses through a handful of NAT IPs (致理: ~4), so keying signed-in traffic by IP puts thousands of
+ * students in one bucket at 08:10. Instead an access token whose HMAC checks out keys the request by its `sub`:
+ *  - forging one needs SECRET_KEY, so a made-up or tampered token falls back to the IP bucket (no bypass);
+ *  - expiry is ignored up to REFRESH_TTL: an expired token still proves who minted it, and at 08:10 most clients
+ *    open with one (ACCESS_TTL is 15 min) — those 401s belong to the user, not to the shared IP;
+ *  - bans, token_version and the rest are still enforced by authentication; this only picks a counter.
+ * The verified id is NOT put on the context: authorisation must only ever trust `authenticate`.
+ */
+export async function throttleSubject(c: Context<AppEnv>): Promise<{ kind: 'user' | 'ip'; key: string }> {
+  const token = presentedAccessToken(c);
+  if (token !== null) {
+    try {
+      const claims = await verifyJwtSignature(c.env.SECRET_KEY, 'access', token);
+      if (claims.exp > nowSeconds() - POLICY.REFRESH_TTL / 1000) return { kind: 'user', key: `u:${claims.sub}` };
+    } catch (e) {
+      if (!(e instanceof JwtError)) throw e; // e.g. SECRET_KEY missing → 503, fail closed
+    }
+  }
+  return { kind: 'ip', key: `ip:${clientIp(c)}` };
+}
+
 export const apiThrottle = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   if (limitsDisabled(c.env)) return next();
-  const ip = clientIp(c);
-  const binding = SAFE_METHODS.has(c.req.method) ? c.env.UNICOU_API_READ_LIMIT : c.env.UNICOU_API_WRITE_LIMIT;
-  const { success } = await binding.limit({ key: ip });
+  const subject = await throttleSubject(c);
+  const read = SAFE_METHODS.has(c.req.method);
+  const binding =
+    subject.kind === 'user'
+      ? read
+        ? c.env.UNICOU_API_USER_READ_LIMIT
+        : c.env.UNICOU_API_USER_WRITE_LIMIT
+      : read
+        ? c.env.UNICOU_API_READ_LIMIT
+        : c.env.UNICOU_API_WRITE_LIMIT;
+  const { success } = await binding.limit({ key: subject.key });
   if (!success) throw throttled(BINDING_PERIOD_SECONDS);
   if (c.req.query('v') !== undefined) {
-    const bypass = await c.env.UNICOU_CACHE_BYPASS_LIMIT.limit({ key: ip });
+    const bypass = await c.env.UNICOU_CACHE_BYPASS_LIMIT.limit({ key: subject.key });
     if (!bypass.success) throw throttled(BINDING_PERIOD_SECONDS);
   }
   await next();
@@ -59,13 +96,18 @@ const PER_MINUTE_BINDING = {
   '120/min': 'UNICOU_LIMIT_120_PER_MIN',
 } as const satisfies Record<PerMinute, keyof Env>;
 
+/** One hit on a per-minute Rate Limiting binding under an explicit key (for keys known only inside a handler). */
+export async function bindingLimit(env: Env, rate: PerMinute, key: string): Promise<void> {
+  if (limitsDisabled(env)) return;
+  const { success } = await env[PER_MINUTE_BINDING[rate]].limit({ key });
+  if (!success) throw throttled(BINDING_PERIOD_SECONDS);
+}
+
 /** Route-level limit, keyed `scope:u:<id>` or `scope:ip:<ip>`. Mount after auth so user ids are known. */
 export const platformRateLimit =
   (scope: string, rate: PerMinute): MiddlewareHandler<AppEnv> =>
   async (c, next) => {
-    if (limitsDisabled(c.env)) return next();
-    const { success } = await c.env[PER_MINUTE_BINDING[rate]].limit({ key: `${scope}:${subjectKey(c)}` });
-    if (!success) throw throttled(BINDING_PERIOD_SECONDS);
+    await bindingLimit(c.env, rate, `${scope}:${subjectKey(c)}`);
     await next();
   };
 

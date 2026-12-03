@@ -15,8 +15,12 @@ describe('POLICY (SDD §12.5)', () => {
   });
 
   it('rate limits match the SDD table', () => {
-    expect(POLICY.API_READ_LIMIT).toEqual({ limit: 3000, windowMs: 60 * SECOND });
-    expect(POLICY.API_WRITE_LIMIT).toEqual({ limit: 1500, windowMs: 60 * SECOND });
+    expect(POLICY.API_READ_LIMIT).toEqual({ limit: 15_000, windowMs: 60 * SECOND });
+    expect(POLICY.API_WRITE_LIMIT).toEqual({ limit: 15_000, windowMs: 60 * SECOND });
+    expect(POLICY.API_USER_READ_LIMIT).toEqual({ limit: 1200, windowMs: 60 * SECOND });
+    expect(POLICY.API_USER_WRITE_LIMIT).toEqual({ limit: 300, windowMs: 60 * SECOND });
+    expect(POLICY.LOGIN_IP_LIMIT).toEqual({ limit: 6000, windowMs: MINUTE });
+    expect(POLICY.AUTH_IP_LIMIT).toEqual({ limit: 6000, windowMs: MINUTE });
     expect(POLICY.LOGIN_FAIL_LIMIT).toEqual({ limit: 5, windowMs: 15 * MINUTE });
     expect(POLICY.WS_MSG_LIMIT).toEqual({ limit: 20, windowMs: 10 * SECOND });
   });

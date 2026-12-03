@@ -63,13 +63,24 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     }
   }
 
+  Future<void> _setAutoOpen(AttendanceSchedule s, bool on) async {
+    setState(() => _error = null);
+    try {
+      await ref.read(attendanceRepositoryProvider).setScheduleAutoOpen(s.id, autoOpen: on);
+      if (mounted) ref.invalidate(attendanceSchedulesProvider(widget.courseId));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final archived = ref.watch(courseArchivedProvider(widget.courseId));
     final schedules = ref.watch(attendanceSchedulesProvider(widget.courseId));
     return UPage(
       title: Text(l10n.attSchedules),
-      floatingAction: ref.watch(courseArchivedProvider(widget.courseId))
+      floatingAction: archived
           ? null
           : UFab(key: const ValueKey('new-schedule'), onPressed: _create, icon: AppIcons.plus, label: Text(l10n.attScheduleNew)),
       body: Column(
@@ -97,7 +108,11 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
                   key: const ValueKey('schedules'),
                   padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
                   itemCount: list.length,
-                  itemBuilder: (context, i) => _ScheduleCard(schedule: list[i], onDelete: () => _delete(list[i])),
+                  itemBuilder: (context, i) => _ScheduleCard(
+                    schedule: list[i],
+                    onDelete: () => _delete(list[i]),
+                    onAutoOpen: archived ? null : (v) => _setAutoOpen(list[i], v),
+                  ),
                 ),
               ),
             ),
@@ -109,9 +124,10 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
 }
 
 class _ScheduleCard extends StatelessWidget {
-  const _ScheduleCard({required this.schedule, required this.onDelete});
+  const _ScheduleCard({required this.schedule, required this.onDelete, required this.onAutoOpen});
   final AttendanceSchedule schedule;
   final VoidCallback onDelete;
+  final ValueChanged<bool>? onAutoOpen;
 
   @override
   Widget build(BuildContext context) {
@@ -146,11 +162,18 @@ class _ScheduleCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 4),
                 Text(l10n.attScheduleCounts(s.scheduled, s.started, s.cancelled), style: theme.textTheme.bodySmall),
-                if (s.nextOpenAt != null)
+                if (s.autoOpen && s.nextOpenAt != null)
                   Text(
                     l10n.attScheduleNext(dateTime(s.nextOpenAt!)),
                     style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
                   ),
+                USwitchRow(
+                  key: ValueKey('auto-open-${s.id}'),
+                  padding: EdgeInsets.zero,
+                  value: s.autoOpen,
+                  onChanged: onAutoOpen,
+                  title: Text(l10n.attScheduleAutoOpen),
+                ),
               ],
             ),
           ),

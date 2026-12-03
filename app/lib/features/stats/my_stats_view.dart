@@ -8,6 +8,9 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
 import '../attendance/attendance_labels.dart';
 import '../attendance/my_attendance_page.dart' show historyErrorView;
+import '../grades/grade_models.dart';
+import '../grades/grade_scheme_dialog.dart' show gradeComponentLabel;
+import '../grades/grades_repository.dart';
 import 'my_stats_repository.dart';
 import 'stats_models.dart' show formatRate;
 
@@ -21,25 +24,40 @@ class MyStatsView extends ConsumerWidget {
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
     final value = ref.watch(myStatsProvider(courseId));
+    // T-GRD-08: shown only when the course turned it on (otherwise the provider yields null).
+    final grade = ref.watch(myGradeProvider(courseId)).value;
     void retry() => ref.invalidate(myStatsProvider(courseId));
+    // Empty and error states still show the grade card above them.
+    Widget alone(Widget child) => grade == null
+        ? FillScrollable(child: child)
+        : ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              MyGradeCard(grade: grade),
+              const SizedBox(height: 32),
+              child,
+            ],
+          );
     return URefresh(
-      onRefresh: () => ref.refresh(myStatsProvider(courseId).future),
+      onRefresh: () {
+        ref.invalidate(myGradeProvider(courseId));
+        return ref.refresh(myStatsProvider(courseId).future);
+      },
       child: value.when(
         loading: () => const ULoading(),
-        error: (e, _) => FillScrollable(child: historyErrorView(context, e, retry)),
+        error: (e, _) => alone(historyErrorView(context, e, retry)),
         data: (s) => s.isEmpty
-            ? FillScrollable(
-                child: EmptyView(key: const ValueKey('my-stats-empty'), icon: AppIcons.chartColumn, message: l10n.myStatsEmpty),
-              )
-            : _Body(stats: s),
+            ? alone(EmptyView(key: const ValueKey('my-stats-empty'), icon: AppIcons.chartColumn, message: l10n.myStatsEmpty))
+            : _Body(stats: s, grade: grade),
       ),
     );
   }
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.stats});
+  const _Body({required this.stats, this.grade});
   final MyStats stats;
+  final MyGrade? grade;
 
   @override
   Widget build(BuildContext context) {
@@ -50,6 +68,7 @@ class _Body extends StatelessWidget {
       key: const ValueKey('my-stats'),
       padding: const EdgeInsets.all(16),
       children: [
+        if (grade != null) ...[MyGradeCard(grade: grade!), const SizedBox(height: 16)],
         Text(l10n.myStats, style: theme.textTheme.titleLarge),
         const SizedBox(height: 8),
         LayoutBuilder(
@@ -141,6 +160,41 @@ class _RateCard extends StatelessWidget {
             for (final t in detail) Text(t, style: theme.textTheme.bodySmall),
           ],
         ),
+      ),
+    );
+  }
+}
+
+/// T-GRD-08 (student): the weighted total and each weighted component.
+class MyGradeCard extends StatelessWidget {
+  const MyGradeCard({super.key, required this.grade});
+  final MyGrade grade;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return UCard(
+      key: const ValueKey('my-grade'),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(l10n.gradeTab, style: theme.textTheme.labelLarge),
+          Text(formatScore(grade.total), key: const ValueKey('my-grade-total'), style: theme.textTheme.headlineMedium),
+          const SizedBox(height: 8),
+          Wrap(
+            spacing: 16,
+            runSpacing: 4,
+            children: [
+              for (final c in grade.components.where((c) => c.available))
+                Text(
+                  '${gradeComponentLabel(l10n, c.key)} ${c.weight}%　${formatRate(grade.scores[c.key])}',
+                  style: theme.textTheme.bodySmall,
+                ),
+            ],
+          ),
+        ],
       ),
     );
   }

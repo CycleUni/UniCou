@@ -506,7 +506,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signInMethodsTitle => '登入方式';
 
   @override
-  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
+  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
 
   @override
   String get signInNotLinked => '尚未綁定';
@@ -1162,7 +1162,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attTimeLeft => '距離點名結束';
 
   @override
-  String get attCodeEnterHint => '輸入教師投影的 6 位數字';
+  String attCodeEnterHint(int n) {
+    return '輸入教師投影的 $n 位數字';
+  }
 
   @override
   String get attStampChar => '到';
@@ -2154,7 +2156,10 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attSchedulesEmpty => '尚無排程點名';
 
   @override
-  String get attSchedulesHint => '依每週固定時間自動開放點名，不需要在場操作。';
+  String get attSchedulesHint => '依每週固定時間建立點名單。';
+
+  @override
+  String get attScheduleAutoOpen => '到點自動開放';
 
   @override
   String get attScheduleNew => '新增排程';
@@ -4358,6 +4363,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get orDivider => '或';
 
   @override
+  String get appleSignIn => '透過 Apple 登入';
+
+  @override
+  String get appleContinue => '透過 Apple 繼續';
+
+  @override
   String get googleSignIn => '使用 Google 帳號登入';
 
   @override
@@ -4398,6 +4409,112 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_auth_errReauthWrongAccount => '此帳號不是目前登入的帳號，請使用本帳號綁定的登入方式';
+
+  @override
+  String get feedbackTitle => '課堂回饋';
+
+  @override
+  String get feedbackOk => '聽懂了';
+
+  @override
+  String get feedbackLost => '聽不懂';
+
+  @override
+  String get feedbackFast => '太快';
+
+  @override
+  String get feedbackSlow => '太慢';
+
+  @override
+  String get feedbackReset => '重新統計';
+
+  @override
+  String get feedbackTurnOff => '關閉回饋';
+
+  @override
+  String feedbackResponders(int n) {
+    return '$n 人';
+  }
+
+  @override
+  String feedbackShare(int n, int pct) {
+    return '$n 人 · $pct%';
+  }
+
+  @override
+  String get err_feedback_errClosed => '老師已關閉課堂回饋';
+
+  @override
+  String get v_feedback_validation_open => '開關設定不正確';
+
+  @override
+  String get v_feedback_validation_choice => '回饋選項不正確';
+
+  String get gradeTab => '平時成績';
+
+  @override
+  String get gradeSettings => '權重設定';
+
+  @override
+  String get gradeCompAttendance => '出席';
+
+  @override
+  String get gradeCompExam => '考卷';
+
+  @override
+  String get gradeCompHomework => '作業';
+
+  @override
+  String get gradeCompPeer => '互評';
+
+  @override
+  String gradeWeightTotal(int n) {
+    return '合計 $n%';
+  }
+
+  @override
+  String get gradeLeaveExcluded => '不列入';
+
+  @override
+  String get gradeVisibleToStudents => '學生可查看';
+
+  @override
+  String get gradeEmpty => '尚無可計分的資料';
+
+  @override
+  String get gradeSchemeSaved => '已儲存權重';
+
+  @override
+  String get exportKindWeightedGrades => '平時成績';
+
+  @override
+  String get err_grades_errHidden => '老師尚未開放查看平時成績';
+
+  @override
+  String get v_grades_validation_weightRange => '權重須為 0～100 的整數';
+
+  @override
+  String get v_grades_validation_weightsTotal => '權重合計須為 100%';
+
+  @override
+  String get v_grades_validation_creditRange => '計分比例須為 0～100';
+
+  String get privacyPolicy => '隱私權政策';
+
+  @override
+  String get termsOfService => '服務條款';
+
+  @override
+  String get consentTitle => '服務條款與隱私權政策';
+
+  @override
+  String get consentAgree => '同意並繼續';
+
+  @override
+  String get err_auth_errTermsRequired => '請先同意最新的服務條款與隱私權政策';
+
+  @override
+  String get err_auth_errTermsOutdated => '條款已更新，請重新閱讀後再同意';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

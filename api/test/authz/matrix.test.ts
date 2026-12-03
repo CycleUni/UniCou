@@ -8,7 +8,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { uuidv7 } from '../../src/lib/ids';
-import { BUILTIN_PERIODS } from '../../src/lib/policy';
+import { BUILTIN_PERIODS, POLICY } from '../../src/lib/policy';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { previewImport } from '../../src/services/roster/roster';
 import { openAttendance } from '../../src/services/attendance/attendance';
@@ -16,6 +16,7 @@ import { createActivity } from '../../src/services/activities/activities';
 import { openActivity } from '../../src/services/activities/live';
 import { setPeerTargets } from '../../src/services/peer/peer';
 import { attendCode, codeStep } from '../../src/lib/attendCode';
+import { liveStub } from '../../src/services/live/liveClient';
 import { call, testEnv } from '../helpers/app';
 import { accessToken } from '../helpers/fixtures';
 
@@ -110,6 +111,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
+  // terms consent (migration 0014)
+  { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
   // personal class-period table (SDD §22.10)
@@ -253,6 +256,7 @@ export const ROUTES: Row[] = [
       return { mode: 'quick', start_date: d, end_date: d, weekdays: [0, 1, 2, 3, 4, 5, 6], time_of_day: '09:00' };
     },
   },
+  { method: 'PATCH', path: '/api/v1/attendance-schedules/:sid', expect: staff, body: () => ({ auto_open: true }) },
   { method: 'DELETE', path: '/api/v1/attendance-schedules/:sid', expect: staff },
   // live (M2)
   { method: 'GET', path: '/api/v1/courses/:cid/live', expect: member },
@@ -264,6 +268,10 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
   // random draws (M5-B08)
   { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },
+  // class feedback (SDD §22.18)
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback', expect: staff, body: () => ({ open: true }) },
+  { method: 'POST', path: '/api/v1/courses/:cid/live-feedback/reset', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/live-feedback/mine', expect: courseStudentOnly, body: () => ({ choice: 'lost' }) },
   { method: 'GET', path: '/api/v1/activities/:aid', expect: member },
   { method: 'PUT', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready', body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'DELETE', path: '/api/v1/activities/:aid', expect: staff, activity: 'ready' },
@@ -340,6 +348,22 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/summary', expect: staff },
+  // weighted grade 平時成績 (T-GRD-08, SDD §22.19)
+  { method: 'GET', path: '/api/v1/courses/:cid/grade-scheme', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/courses/:cid/grade-scheme',
+    expect: staff,
+    body: () => ({
+      rev: 0,
+      weights: { attendance: 50, answer_rate: 50, correct_rate: 0, exam: 0, homework: 0, peer: 0 },
+      attendance: { late_credit: 50, leave_credit: null },
+      visible_to_students: true,
+    }),
+  },
+  { method: 'GET', path: '/api/v1/courses/:cid/grades', expect: staff },
+  // Hidden by default (grades.errHidden): the visible case is in test/routes/grades.test.ts.
+  { method: 'GET', path: '/api/v1/courses/:cid/me/grade', expect: { ...courseStudentOnly, cstudent: 403 } },
   { method: 'POST', path: '/api/v1/courses/:cid/exports', expect: staff, body: () => ({ kind: 'attendance' }) },
   { method: 'GET', path: '/api/v1/courses/:cid/exports', expect: staff },
   { method: 'GET', path: '/api/v1/exports/:eid/download', expect: staff },
@@ -387,12 +411,12 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
-  // admin overview / course views (docs/04-admin.md §4.2); the school-admin split is covered in test/routes/admin.test.ts
+  // admin overview / course views (docs/04-admin.md §4.2); school admins are covered by the 'school admin matrix' below
   { method: 'GET', path: '/api/v1/admin/overview', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/courses', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/courses/:cid', expect: adminOnly },
   { method: 'PATCH', path: '/api/v1/admin/courses/:cid', expect: adminOnly, body: () => ({ archived: false }) },
-  // schools and their class-period tables (docs/04-admin.md §4.3); the platform/school admin split is covered in test/routes/schools.test.ts
+  // schools and their class-period tables (docs/04-admin.md §4.3); school admins are covered by the 'school admin matrix' below
   { method: 'GET', path: '/api/v1/admin/schools', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/schools', expect: adminOnly, body: () => ({ name: `Matrix ${uuidv7()}` }) },
   { method: 'PATCH', path: '/api/v1/admin/schools/:schoolId', expect: adminOnly, body: () => ({ name: `Renamed ${uuidv7()}` }) },
@@ -436,6 +460,13 @@ async function fixture(): Promise<Fixture> {
     ).bind(c, u.id, role, seat, t);
   await env.UNICOU_DB.batch([
     ...[...Object.values(users), target, adminTarget].map(insUser),
+    ...[...Object.values(users), target, adminTarget].map((u) =>
+      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(
+        u.id,
+        POLICY.TERMS_VERSION,
+        t,
+      ),
+    ),
     env.UNICOU_DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
       cid,
       users.owner.id,
@@ -491,6 +522,8 @@ async function fixture(): Promise<Fixture> {
   const ready = await createActivity(env, cid, users.owner.id, question, {});
   const live = await createActivity(env, cid, users.owner.id, question, {});
   await openActivity(env, live.id, {});
+  // Class feedback is on, so a student's vote passes (SDD §22.18).
+  await liveStub(env, cid).setFeedback({ courseId: cid, open: true });
   const fileRow = (owner: string, purpose: string) => {
     const id = uuidv7();
     return [
@@ -667,6 +700,107 @@ describe('permission matrix', () => {
       }
     },
   );
+});
+
+/**
+ * School admins (docs/04-admin.md §2): every /admin/* row × a school admin of the fixture course's school (`same`),
+ * of another school (`other`) and one without a school (`none`). The course owner and the user-edit target belong to
+ * the `same` school; :schoolId points at it. Filtered reads are `allow` for `other` (they only see their own school;
+ * test/routes/admin.isolation.test.ts checks the contents). Rows missing here fail the coverage test.
+ */
+const SCHOOL_ADMINS = ['same', 'other', 'none'] as const;
+type SchoolAdmin = (typeof SCHOOL_ADMINS)[number];
+const filtered = { same: 'allow', other: 'allow', none: 403 } as const;
+const ownSchoolOnly = { same: 'allow', other: 404, none: 403 } as const;
+const ownSchoolId = { same: 'allow', other: 403, none: 403 } as const;
+const platformOnly = { same: 403, other: 403, none: 403 } as const;
+const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
+  'GET /api/v1/admin/overview': filtered,
+  'GET /api/v1/admin/stats/active-users': filtered,
+  'GET /api/v1/admin/stats/timeseries': filtered,
+  'GET /api/v1/admin/stats/engagement': filtered,
+  'GET /api/v1/admin/stats/retention': filtered,
+  'GET /api/v1/admin/users': filtered,
+  'PATCH /api/v1/admin/users/:uid': ownSchoolOnly,
+  'GET /api/v1/admin/courses': filtered,
+  'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
+  'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
+  'GET /api/v1/admin/audit': platformOnly,
+  'GET /api/v1/admin/schools': filtered,
+  'POST /api/v1/admin/schools': platformOnly,
+  'PATCH /api/v1/admin/schools/:schoolId': platformOnly,
+  'DELETE /api/v1/admin/schools/:schoolId': platformOnly,
+  'GET /api/v1/admin/schools/:schoolId/periods': ownSchoolId,
+  'PUT /api/v1/admin/schools/:schoolId/periods': ownSchoolId,
+  'DELETE /api/v1/admin/schools/:schoolId/periods': ownSchoolId,
+  'GET /api/v1/admin/settings/periods': platformOnly,
+  'PUT /api/v1/admin/settings/periods': platformOnly,
+  'DELETE /api/v1/admin/settings/periods': platformOnly,
+};
+
+/** Puts the course owner and the user-edit target into a fresh school and mints the three school admins. */
+async function schoolAdminFixture(f: Fixture): Promise<Record<SchoolAdmin, { id: string }>> {
+  const t = Date.now();
+  const home = uuidv7();
+  const away = uuidv7();
+  const admins = { same: uuidv7(), other: uuidv7(), none: uuidv7() };
+  const insAdmin = (id: string, school: string | null) =>
+    env.UNICOU_DB.prepare(
+      `INSERT INTO users (id, email, display_name, role, admin_scope, school_id, activated_at, email_verified_at, created_at, updated_at) VALUES (?, ?, 'SA', 'admin', 'school', ?, ?, ?, ?, ?)`,
+    ).bind(id, `${id}@x.edu`, school, t, t, t, t);
+  await env.UNICOU_DB.batch([
+    env.UNICOU_DB.prepare(`INSERT INTO schools (id, name, created_at, updated_at) VALUES (?, ?, ?, ?), (?, ?, ?, ?)`).bind(
+      home,
+      `Home ${home}`,
+      t,
+      t,
+      away,
+      `Away ${away}`,
+      t,
+      t,
+    ),
+    // school_id only: updated_at stays what the PATCH /admin/users row sends as expected_updated_at.
+    env.UNICOU_DB.prepare(`UPDATE users SET school_id = ? WHERE id IN (?, ?)`).bind(home, f.users.owner.id, f.ids.adminTarget),
+    insAdmin(admins.same, home),
+    insAdmin(admins.other, away),
+    insAdmin(admins.none, null),
+    ...Object.values(admins).map((id) =>
+      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(id, POLICY.TERMS_VERSION, t),
+    ),
+  ]);
+  f.ids.schoolId = home;
+  return { same: { id: admins.same }, other: { id: admins.other }, none: { id: admins.none } };
+}
+
+describe('school admin matrix', () => {
+  const adminRows = ROUTES.filter((r) => r.path.startsWith('/api/v1/admin/'));
+
+  it('every /admin route has school-admin expectations (and no stale ones)', () => {
+    const declared = adminRows.map((r) => `${r.method} ${r.path}`).sort();
+    expect(Object.keys(SCHOOL_ADMIN_EXPECT).sort()).toEqual(declared);
+  });
+
+  const cells = adminRows.flatMap((row) => SCHOOL_ADMINS.map((p) => [row, p] as const));
+  it.each(
+    cells.map(
+      ([row, p]) => [`${row.method} ${row.path}`, p, SCHOOL_ADMIN_EXPECT[`${row.method} ${row.path}`]?.[p] ?? 'allow', row] as const,
+    ),
+  )('%s as %s-school admin → %s', async (_name, persona, expected, row) => {
+    const f = await fixture();
+    const admins = await schoolAdminFixture(f);
+    const res = await call(row.method, resolvePath(row, f), {
+      headers: { ...(row.headers?.() ?? {}), Authorization: `Bearer ${await accessToken(admins[persona])}` },
+      browser: false,
+      env: testEnv(),
+      ...(row.body ? { body: await row.body(f) } : {}),
+    });
+    if (expected === 'allow') {
+      expect(res.status, await res.clone().text()).toBeGreaterThanOrEqual(200);
+      expect(res.status, await res.clone().text()).toBeLessThan(300);
+    } else {
+      expect(res.status, await res.clone().text()).toBe(expected);
+    }
+  });
 });
 
 /**
