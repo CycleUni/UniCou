@@ -58,6 +58,8 @@ export interface Env {
   GOOGLE_CLIENT_ID?: string;
   /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */
   APPLE_CLIENT_IDS?: string;
+  /** Sign in with Apple on the web: the Services ID (public; Apple JS client id, also an accepted audience). */
+  APPLE_SERVICES_ID?: string;
   /** '1' = every admin must register a passkey and pass it per session to use the admin API (SDD §22.16). */
   ADMIN_PASSKEY_REQUIRED?: string;
   /** Cloudflare account id (not a secret): reading active-user analytics back through the Analytics Engine SQL API. */

@@ -49,6 +49,12 @@
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
     // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.
     "GOOGLE_CLIENT_ID": "",
+    // Sign in with Apple (SDD §22.15; public identifiers, not secrets). APPLE_CLIENT_IDS: the iOS bundle id
+    // ("com.cycleuni.unicou") once the App ID has the Sign in with Apple capability. APPLE_SERVICES_ID: the web
+    // Services ID (Apple JS on the Web App; also an accepted audience); its Return URLs must list the site origin
+    // with a trailing slash. Both empty = Apple sign-in off. Fill in after the Apple Developer setup (see the PR).
+    "APPLE_CLIENT_IDS": "",
+    "APPLE_SERVICES_ID": "",
     // SDD §22.16: "1" = every admin must register a passkey and pass it once per sign-in (turn on after admins enrol).
     "ADMIN_PASSKEY_REQUIRED": "0",
     // iOS app only: the iOS OAuth client id for google_sign_in (app/tool/defines.dart); the Worker does not read it.

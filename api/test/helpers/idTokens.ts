@@ -1,4 +1,5 @@
 /** RS256 ID tokens for Google / Apple tests, signed by a key served at the provider's certs URL. */
+import { sha256Hex } from '../../src/lib/crypto';
 import { _resetGoogleKeyCache } from '../../src/services/accounts/google';
 import { mockOutbound } from './outbound';
 
@@ -46,5 +47,15 @@ export const GOOGLE_CLIENT = 'test-client.apps.googleusercontent.com';
 export const googleToken = (sub: string, email: string) =>
   signIdToken({ iss: 'https://accounts.google.com', aud: GOOGLE_CLIENT, sub, email, email_verified: true, name: '測試' });
 
-export const appleToken = (sub: string, email: string) =>
-  signIdToken({ iss: 'https://appleid.apple.com', aud: 'com.cycleuni.unicou', sub, email, email_verified: 'true' });
+/** The raw nonce Apple tokens from [appleToken] are bound to (send it as `nonce`). */
+export const APPLE_NONCE = 'test-nonce-0123456789abcdefghijklmnopqrstuv';
+
+export const appleToken = async (sub: string, email: string, opts: { nonce?: string | null; aud?: string } = {}) =>
+  signIdToken({
+    iss: 'https://appleid.apple.com',
+    aud: opts.aud ?? 'com.cycleuni.unicou',
+    sub,
+    email,
+    email_verified: 'true',
+    ...(opts.nonce === null ? {} : { nonce: await sha256Hex(opts.nonce ?? APPLE_NONCE) }),
+  });

@@ -511,7 +511,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get signInMethodsIntro =>
-      'One account per person. Link Google or school SSO and either one signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
+      'One account per person. Link Google, Apple or school SSO and any of them signs you in; if a method already belongs to another account of yours, you can merge that account into this one.';
 
   @override
   String get signInNotLinked => 'Not linked';
@@ -4388,6 +4388,12 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get orDivider => 'or';
+
+  @override
+  String get appleSignIn => 'Sign in with Apple';
+
+  @override
+  String get appleContinue => 'Continue with Apple';
 
   @override
   String get googleSignIn => 'Sign in with Google';

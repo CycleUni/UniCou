@@ -8,6 +8,8 @@ import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/apple/apple_sign_in.dart';
+import '../../shared/auth/id_credential.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/google/google_sign_in_button.dart';
 import '../../shared/ui/ui.dart';
@@ -44,8 +46,12 @@ class SignInMethodsRepository {
   });
 
   /// Throws `auth.errIdentityTaken` (with a merge offer) when the identity belongs to another account.
-  Future<void> linkGoogle(String credential) =>
-      apiCall(() => _api.dio.post<void>('/me/identities/google', data: {'credential': credential}));
+  Future<void> linkGoogle(IdCredential credential) =>
+      apiCall(() => _api.dio.post<void>('/me/identities/google', data: credential.toBody(withName: false)));
+
+  /// Like [linkGoogle], with an Apple identity token and its nonce.
+  Future<void> linkApple(IdCredential credential) =>
+      apiCall(() => _api.dio.post<void>('/me/identities/apple', data: credential.toBody(withName: false)));
 
   /// School SSO: prove another e-mail / password account (always a merge offer when it is not this one).
   Future<void> linkSso(String email, String password) =>
@@ -66,8 +72,8 @@ final signInMethodsProvider = FutureProvider.autoDispose<SignInMethods>(
   retry: noRetry,
 );
 
-/// Settings › security: the ways into this account (Google, school SSO; Apple only when already linked), linking and
-/// merging.
+/// Settings › security: the ways into this account (Google, Apple, school SSO), linking and merging. Apple shows
+/// where this device can sign in with it, or when it is already linked (to unbind it).
 /// One account per person: linking a method that already belongs to another account of theirs offers to merge
 /// that account into this one.
 class SignInMethodsSection extends ConsumerStatefulWidget {
@@ -159,6 +165,16 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
     });
   }
 
+  Future<void> _linkApple() async {
+    final getCredential = ref.read(appleCredentialProvider);
+    final config = ref.read(appConfigProvider);
+    final lang = Localizations.localeOf(context).languageCode;
+    await _run(() async {
+      final credential = await getCredential(config, lang);
+      if (credential != null) await _repo.linkApple(credential);
+    });
+  }
+
   Future<void> _unlink(String provider) async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.signInUnbind, message: l10n.signInUnlinkConfirm, destructive: true)) return;
@@ -176,6 +192,7 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
     final google = methods?.providers.contains('google') ?? false;
     final apple = methods?.providers.contains('apple') ?? false;
     final googleReady = googleSignInAvailable(googleId);
+    final appleReady = appleSignInAvailable(ref.watch(appConfigProvider));
     Widget row({required Key key, required IconData icon, required String title, required String subtitle, Widget? trailing}) =>
         URow(key: key, leading: Icon(icon), title: Text(title), subtitle: Text(subtitle), trailing: trailing);
     return Column(
@@ -234,18 +251,19 @@ class _SignInMethodsSectionState extends ConsumerState<SignInMethodsSection> {
               ? UButton.quiet(key: const ValueKey('unbind-sso'), onPressed: _busy ? null : _unbindSso, label: Text(l10n.signInUnbind))
               : UButton.quiet(key: const ValueKey('bind-sso'), onPressed: _busy ? null : _linkSso, label: Text(l10n.signInBind)),
         ),
-        // Apple cannot be linked from here: the row appears only for an account that already has an Apple identity.
-        if (apple)
+        if (apple || appleReady)
           row(
             key: const ValueKey('method-apple'),
             icon: AppIcons.apple,
             title: 'Apple',
-            subtitle: methods?.emails['apple'] ?? '',
-            trailing: UButton.quiet(
-              key: const ValueKey('unbind-apple'),
-              onPressed: _busy ? null : () => _unlink('apple'),
-              label: Text(l10n.signInUnbind),
-            ),
+            subtitle: apple ? (methods?.emails['apple'] ?? '') : l10n.signInNotLinked,
+            trailing: apple
+                ? UButton.quiet(
+                    key: const ValueKey('unbind-apple'),
+                    onPressed: _busy ? null : () => _unlink('apple'),
+                    label: Text(l10n.signInUnbind),
+                  )
+                : UButton.quiet(key: const ValueKey('bind-apple'), onPressed: _busy ? null : _linkApple, label: Text(l10n.signInBind)),
           ),
         Padding(
           padding: const EdgeInsets.symmetric(horizontal: 16),

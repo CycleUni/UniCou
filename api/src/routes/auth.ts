@@ -59,7 +59,13 @@ export const authRoutes = new Hono<AppEnv>()
     assertClientAllowed(c, body.client);
     const { session, user, created } = await googleSignIn(
       c.env,
-      { credential: body.credential, client: body.client, deviceLabel: body.device_label, createAccount: body.create_account },
+      {
+        credential: body.credential,
+        nonce: body.nonce,
+        client: body.client,
+        deviceLabel: body.device_label,
+        createAccount: body.create_account,
+      },
       requestMeta(c),
     );
     return sessionResponse(c, session, user, created ? 201 : 200);
@@ -73,6 +79,7 @@ export const authRoutes = new Hono<AppEnv>()
       c.env,
       {
         credential: body.credential,
+        nonce: body.nonce,
         name: body.name,
         client: body.client,
         deviceLabel: body.device_label,

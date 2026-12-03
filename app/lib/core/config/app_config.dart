@@ -9,6 +9,8 @@ class AppConfig {
     required this.turnstileSiteKey,
     required this.webAuthMode,
     this.googleClientId = Env.googleClientId,
+    this.appleEnabled = false,
+    this.appleServicesId = Env.appleServicesId,
     this.minAppVersion,
     this.joinCodeLength = 6,
     this.rosterMax = 300,
@@ -35,6 +37,8 @@ class AppConfig {
       turnstileSiteKey: siteKey is String && siteKey.isNotEmpty ? siteKey : Env.turnstileSiteKey,
       webAuthMode: j['web_auth_mode'] == 'bearer' ? 'bearer' : 'cookie',
       googleClientId: j['google_client_id'] is String ? j['google_client_id'] as String : Env.googleClientId,
+      appleEnabled: j['apple_enabled'] == true,
+      appleServicesId: j['apple_services_id'] is String ? j['apple_services_id'] as String : Env.appleServicesId,
       minAppVersion: j['min_app_version'] as String?,
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
       rosterMax: policyInt('ROSTER_MAX', 300),
@@ -61,6 +65,12 @@ class AppConfig {
 
   /// Google sign-in web client id (`google_client_id` of /config); empty = Google sign-in is off.
   final String googleClientId;
+
+  /// Sign in with Apple is configured on the server (`apple_enabled` of /config).
+  final bool appleEnabled;
+
+  /// Sign in with Apple on the web: the Services ID (`apple_services_id` of /config); empty = no Apple button there.
+  final String appleServicesId;
 
   /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
   final String webAuthMode;

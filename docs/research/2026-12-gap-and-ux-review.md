@@ -75,7 +75,7 @@ UniCou 已經有：
 | **Universal Links／App Links** | **沒有** | 啟用信、重設密碼、加課連結目前都在瀏覽器打開。建議設定 `apple-app-site-association` 與 `assetlinks.json` |
 | **分享面板** | **沒有** | 加課碼、好友碼建議用系統分享（share_plus），比複製貼上方便 |
 | **觸覺回饋** | **沒有** | 簽到成功、作答送出、抽中時加上 `HapticFeedback`，不需要新套件 |
-| Sign in with Apple | 後端已就緒，App 端尚未接上 | 需要 Apple 開發者帳號的 Services ID 與 entitlement，接上 `sign_in_with_apple` |
+| Sign in with Apple | 已接上：iOS 原生、Web（Apple JS），Android 不提供；登入、重新驗證、帳號綁定／解除都支援 | 待 Apple 開發者後台設定 App ID capability、Services ID，並填入 `APPLE_CLIENT_IDS`／`APPLE_SERVICES_ID` |
 | 本地通知、桌面小工具 | 沒有 | 上課提醒、今日課表小工具（P3） |
 | 生物辨識 | 沒有 | 不是必要。管理員改用 passkey（見下一節） |
 
@@ -98,5 +98,5 @@ UniCou 已經有：
 | --- | --- |
 | 已完成 | 管理員第二道驗證（passkey，SDD §22.16）。正式環境的 `ADMIN_PASSKEY_REQUIRED` 預設 0，管理員都註冊後改為 1 |
 | 中 | App 端請求迴圈保護：同一端點短時間大量重送時暫停，並遵守 `Retry-After` |
-| 低 | Apple／Google 登入驗證 nonce（接上原生 Apple 按鈕時一併做） |
+| 已完成 | Apple／Google 登入驗證 nonce（Apple 必填；Google 在 token 帶 nonce 時比對） |
 | 低 | 登出單一裝置後，該裝置的 access token 最多還有 15 分鐘有效（refresh family 撤銷未反映到 access token） |
