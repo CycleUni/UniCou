@@ -25,6 +25,7 @@ import 'package:unicou_app/features/auth/reauth_dialog.dart';
 import 'package:unicou_app/shared/apple/apple_sign_in.dart';
 import 'package:unicou_app/shared/auth/id_credential.dart';
 import 'package:unicou_app/shared/google/google_sign_in_button.dart';
+import 'package:unicou_app/shared/legal/legal_links.dart';
 import 'package:unicou_app/shared/turnstile/turnstile.dart';
 
 import 'fake_adapter.dart';
@@ -72,6 +73,7 @@ class FakeApi {
       adapter: adapter,
       onSessionEnded: () => onSessionEnded?.call(),
       onReauthRequired: () => onReauthRequired?.call() ?? Future.value(false),
+      onTermsRequired: () => onTermsRequired?.call(),
     );
   }
 
@@ -81,6 +83,10 @@ class FakeApi {
   late final ApiClient client;
   void Function()? onSessionEnded;
   Future<bool> Function()? onReauthRequired;
+  void Function()? onTermsRequired;
+
+  /// Documents opened through the legal links (url, title).
+  final opened = <(String, String)>[];
 
   List<RequestOptions> get requests => adapter.requests;
   List<RequestOptions> calls(String method, String path) => [
@@ -94,6 +100,7 @@ class FakeApi {
     apiClientProvider.overrideWith((ref) {
       onSessionEnded = () => ref.read(sessionEndedProvider.notifier).signal();
       onReauthRequired = () => ref.read(reauthPromptProvider)();
+      onTermsRequired = () => ref.read(termsRequiredProvider.notifier).signal();
       return client;
     }),
     appConfigProvider.overrideWithValue(config),
@@ -115,6 +122,7 @@ class FakeApi {
     locationServiceProvider.overrideWithValue(location),
     fileSaverProvider.overrideWithValue((name, bytes, mime) async => saved.add((name: name, bytes: bytes, mime: mime))),
     deviceIdProvider.overrideWithValue('device-1'),
+    openLegalDocumentProvider.overrideWithValue((context, url, title) => opened.add((url, title))),
   ];
 
   /// What Sign in with Apple answers (null = the user closed Apple's sheet).

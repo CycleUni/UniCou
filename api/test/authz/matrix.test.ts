@@ -8,7 +8,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { app } from '../../src/app';
 import { uuidv7 } from '../../src/lib/ids';
-import { BUILTIN_PERIODS } from '../../src/lib/policy';
+import { BUILTIN_PERIODS, POLICY } from '../../src/lib/policy';
 import { hashPassword } from '../../src/services/accounts/passwords';
 import { previewImport } from '../../src/services/roster/roster';
 import { openAttendance } from '../../src/services/attendance/attendance';
@@ -111,6 +111,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
+  // terms consent (migration 0014)
+  { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
   { method: 'GET', path: '/api/v1/me/home', expect: authed },
   // personal class-period table (SDD §22.10)
@@ -458,6 +460,13 @@ async function fixture(): Promise<Fixture> {
     ).bind(c, u.id, role, seat, t);
   await env.UNICOU_DB.batch([
     ...[...Object.values(users), target, adminTarget].map(insUser),
+    ...[...Object.values(users), target, adminTarget].map((u) =>
+      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(
+        u.id,
+        POLICY.TERMS_VERSION,
+        t,
+      ),
+    ),
     env.UNICOU_DB.prepare(`INSERT INTO courses (id, owner_id, title, join_code, created_at, updated_at) VALUES (?, ?, 'C', ?, ?, ?)`).bind(
       cid,
       users.owner.id,

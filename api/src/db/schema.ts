@@ -287,6 +287,19 @@ export const userIdentities = sqliteTable(
   (t) => [primaryKey({ columns: [t.provider, t.subject] }), uniqueIndex('ux_identities_user_provider').on(t.userId, t.provider)],
 );
 
+/** Terms of Service / Privacy Policy consent (migration 0014): one row per accepted POLICY.TERMS_VERSION. */
+export const userConsents = sqliteTable(
+  'user_consents',
+  {
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id),
+    version: text('version').notNull(),
+    acceptedAt: integer('accepted_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.version] })],
+);
+
 /** Passkeys (migration 0009, SDD §22.16): WebAuthn credentials used as a second factor. */
 export const userPasskeys = sqliteTable(
   'user_passkeys',
@@ -834,4 +847,5 @@ export const allTables = {
   announcements,
   announcementReads,
   deviceTokens,
+  userConsents,
 };

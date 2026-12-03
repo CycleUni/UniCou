@@ -37,6 +37,9 @@ export const reauthBody = z.discriminatedUnion('provider', [
   z.object({ provider: z.literal('sso'), password: z.string().min(1).max(256) }),
 ]);
 
+/** POST /me/terms: the POLICY.TERMS_VERSION the client showed. */
+export const acceptTermsBody = z.object({ version: z.string().min(1).max(32) });
+
 /** PATCH /me (S-AUTH-02, C-AUTH-05). */
 export const updateMeBody = z
   .object({

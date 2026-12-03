@@ -1398,5 +1398,11 @@
   "err_grades_errHidden": "The teacher has not shared course grades yet",
   "v_grades_validation_weightRange": "Weights must be whole numbers from 0 to 100",
   "v_grades_validation_weightsTotal": "Weights must add up to 100%",
-  "v_grades_validation_creditRange": "Credit must be from 0 to 100"
+  "v_grades_validation_creditRange": "Credit must be from 0 to 100",
+  "privacyPolicy": "Privacy Policy",
+  "termsOfService": "Terms of Service",
+  "consentTitle": "Terms and Privacy",
+  "consentAgree": "Agree and continue",
+  "err_auth_errTermsRequired": "Please accept the latest Terms of Service and Privacy Policy first",
+  "err_auth_errTermsOutdated": "The terms have been updated; please review them again"
 }

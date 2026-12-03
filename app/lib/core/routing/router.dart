@@ -18,6 +18,7 @@ import '../../features/attendance/check_in_page.dart';
 import '../../features/attendance/gps_map_page.dart';
 import '../../features/attendance/my_attendance_page.dart';
 import '../../features/auth/account_page.dart';
+import '../../features/auth/consent_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/auth/splash_page.dart';
 import '../../features/courses/archived_courses_page.dart';
@@ -68,6 +69,7 @@ final routerProvider = Provider<GoRouter>((ref) {
     routes: [
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
+      GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(
         path: '/@:username',

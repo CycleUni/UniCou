@@ -4529,4 +4529,21 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_grades_validation_creditRange => 'Credit must be from 0 to 100';
+
+  String get privacyPolicy => 'Privacy Policy';
+
+  @override
+  String get termsOfService => 'Terms of Service';
+
+  @override
+  String get consentTitle => 'Terms and Privacy';
+
+  @override
+  String get consentAgree => 'Agree and continue';
+
+  @override
+  String get err_auth_errTermsRequired => 'Please accept the latest Terms of Service and Privacy Policy first';
+
+  @override
+  String get err_auth_errTermsOutdated => 'The terms have been updated; please review them again';
 }

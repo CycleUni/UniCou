@@ -2637,5 +2637,11 @@
   "err_grades_errHidden": "老師尚未開放查看平時成績",
   "v_grades_validation_weightRange": "權重須為 0～100 的整數",
   "v_grades_validation_weightsTotal": "權重合計須為 100%",
-  "v_grades_validation_creditRange": "計分比例須為 0～100"
+  "v_grades_validation_creditRange": "計分比例須為 0～100",
+  "privacyPolicy": "隱私權政策",
+  "termsOfService": "服務條款",
+  "consentTitle": "服務條款與隱私權政策",
+  "consentAgree": "同意並繼續",
+  "err_auth_errTermsRequired": "請先同意最新的服務條款與隱私權政策",
+  "err_auth_errTermsOutdated": "條款已更新，請重新閱讀後再同意"
 }

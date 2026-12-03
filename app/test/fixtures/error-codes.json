@@ -186,6 +186,14 @@
       "status": 401
     },
     {
+      "code": "auth.errTermsOutdated",
+      "status": 409
+    },
+    {
+      "code": "auth.errTermsRequired",
+      "status": 403
+    },
+    {
       "code": "auth.errTokenExpired",
       "status": 401
     },
