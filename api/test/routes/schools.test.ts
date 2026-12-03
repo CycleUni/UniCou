@@ -119,7 +119,7 @@ describe('school admins', () => {
     }
 
     const none = await schoolAdmin(null);
-    expect((await (await call('GET', '/admin/schools', { headers: none.h })).json<{ results: unknown[] }>()).results).toEqual([]);
+    expect(await errCode(await call('GET', '/admin/schools', { headers: none.h }))).toBe('admin.errNoSchool');
     expect(await errCode(await call('GET', `/admin/schools/${mine}/periods`, { headers: none.h }))).toBe('admin.errNoSchool');
   });
 

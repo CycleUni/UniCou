@@ -247,7 +247,7 @@ export const EN = {
   沒有紀錄: 'No entries',
 
   // errors (lib/errors.ts)
-  '校方帳號不能修改管理員帳號，也不能授予管理員身分。': 'School admins cannot change admin accounts or grant the admin role.',
+  '校方帳號只能存取自己學校的資料，且不能修改管理員帳號或授予管理員身分。': "School admins can only reach their own school's data, and cannot change admin accounts or grant the admin role.",
   '不能修改自己的帳號。': 'You cannot change your own account.',
   '你的帳號尚未指派學校，請聯絡平台管理員。': 'Your account has no school yet. Contact a platform admin.',
   '這間學校還有成員，請先把成員改到其他學校或移除學校。': 'This school still has members. Move them to another school first.',

@@ -1,8 +1,10 @@
 /**
  * /api/v1/admin/* (SDD §9.2, docs/04-admin.md). Global admins only (platform + school scope); no course permissions implied.
- * Audit is platform-only; user edits by school admins are restricted in services/admin/users.ts.
+ * Audit is platform-only. A school admin is confined to their own school on every route (docs/04-admin.md §2): reads are
+ * filtered to it, single users / courses of another school are 404, and one without a school is refused outright
+ * (admin.errNoSchool). User edits by school admins are further restricted in services/admin/users.ts.
  */
-import { Hono } from 'hono';
+import { Hono, type MiddlewareHandler } from 'hono';
 import type { AppEnv } from '../env';
 import { type AuthContext, getAuth, requireAuth, requireGlobalRole, requirePlatformAdmin, requireRecentSignIn } from '../middleware/auth';
 import { platformRateLimit } from '../middleware/rateLimit';
@@ -31,6 +33,22 @@ import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../s
 import { requireSecondFactor } from '../middleware/secondFactor';
 import { requestMeta } from './helpers';
 
+/** A school admin without a school has no data to see: refuse every /admin/* request (403 admin.errNoSchool). */
+function requireAdminSchool(): MiddlewareHandler<AppEnv> {
+  return async (c, next) => {
+    const a = getAuth(c);
+    if (a.adminScope === 'school' && a.schoolId === null) throw new AppError('admin.errNoSchool');
+    await next();
+  };
+}
+
+/** The school an admin's reads and writes are confined to: null (every school) for platform admins. */
+function adminSchool(auth: AuthContext): string | null {
+  if (auth.adminScope === 'platform') return null;
+  if (auth.schoolId === null) throw new AppError('admin.errNoSchool');
+  return auth.schoolId;
+}
+
 /** Platform admins reach every school; a school admin only the one they belong to (403 admin.errNoSchool without one). */
 function assertSchoolAccess(auth: AuthContext, schoolId: string): void {
   if (auth.adminScope === 'platform') return;
@@ -48,10 +66,10 @@ function statsScope(auth: AuthContext, schoolId: string | undefined): StatsScope
 
 export const adminRoutes = new Hono<AppEnv>()
   // SDD §22.16: admins pass a passkey once per sign-in session (and must register one when ADMIN_PASSKEY_REQUIRED=1).
-  .use('*', requireAuth(), requireGlobalRole('admin'), requireSecondFactor())
+  .use('*', requireAuth(), requireGlobalRole('admin'), requireSecondFactor(), requireAdminSchool())
   .get('/overview', async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await adminOverview(c.env));
+    return c.json(await adminOverview(c.env, adminSchool(getAuth(c))));
   })
   // Statistics (docs/04-admin.md §4.4; modelled on UniBooks' admin stats). Aggregates only.
   .get('/stats/active-users', validate('query', activeUsersQuery), async (c) => {
@@ -76,7 +94,11 @@ export const adminRoutes = new Hono<AppEnv>()
   })
   .get('/users', validate('query', listUsersQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listUsers(c.env, c.req.valid('query')));
+    const q = c.req.valid('query');
+    const auth = getAuth(c);
+    // A school admin's list is always their own school; asking for another one is refused like the statistics.
+    if (q.school_id !== undefined) assertSchoolAccess(auth, q.school_id);
+    return c.json(await listUsers(c.env, { ...q, school_id: adminSchool(auth) ?? q.school_id }));
   })
   .patch(
     '/users/:uid',
@@ -88,7 +110,7 @@ export const adminRoutes = new Hono<AppEnv>()
       c.json(
         await updateUser(
           c.env,
-          { id: getAuth(c).userId, scope: getAuth(c).adminScope },
+          { id: getAuth(c).userId, scope: getAuth(c).adminScope, schoolId: adminSchool(getAuth(c)) },
           c.req.valid('param').uid,
           c.req.valid('json'),
           requestMeta(c),
@@ -97,11 +119,11 @@ export const adminRoutes = new Hono<AppEnv>()
   )
   .get('/courses', validate('query', listCoursesQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await listAdminCourses(c.env, c.req.valid('query')));
+    return c.json(await listAdminCourses(c.env, c.req.valid('query'), adminSchool(getAuth(c))));
   })
   .get('/courses/:cid', validate('param', params.cid), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await getAdminCourse(c.env, c.req.valid('param').cid));
+    return c.json(await getAdminCourse(c.env, c.req.valid('param').cid, adminSchool(getAuth(c))));
   })
   .patch(
     '/courses/:cid',
@@ -111,7 +133,13 @@ export const adminRoutes = new Hono<AppEnv>()
     validate('json', patchCourseBody),
     async (c) =>
       c.json(
-        await setAdminCourseArchived(c.env, c.req.valid('param').cid, c.req.valid('json').archived, getAuth(c).userId, requestMeta(c)),
+        await setAdminCourseArchived(
+          c.env,
+          c.req.valid('param').cid,
+          c.req.valid('json').archived,
+          { id: getAuth(c).userId, schoolId: adminSchool(getAuth(c)) },
+          requestMeta(c),
+        ),
       ),
   )
   .get('/audit', requirePlatformAdmin(), validate('query', auditQuery), async (c) => {
@@ -122,8 +150,8 @@ export const adminRoutes = new Hono<AppEnv>()
   .get('/schools', async (c) => {
     c.header('Cache-Control', 'private, no-store');
     const a = getAuth(c);
-    if (a.adminScope === 'platform') return c.json({ results: await listAdminSchools(c.env) });
-    return c.json({ results: a.schoolId === null ? [] : await listAdminSchools(c.env, a.schoolId) });
+    const own = adminSchool(a);
+    return c.json({ results: own === null ? await listAdminSchools(c.env) : await listAdminSchools(c.env, own) });
   })
   .post(
     '/schools',

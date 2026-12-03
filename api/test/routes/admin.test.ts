@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { nowSeconds } from '../../src/lib/time';
 import { issueSession } from '../../src/services/accounts/sessions';
 import { call, errCode } from '../helpers/app';
-import { bearer, createCourse, createUser } from '../helpers/fixtures';
+import { bearer, createCourse, createSchool, createUser } from '../helpers/fixtures';
 
 type AdminUser = { id: string; role: string; is_banned: boolean; updated_at: number };
 type Page<T> = { results: T[]; next_cursor: string | null };
@@ -102,8 +102,9 @@ describe('admin routes', () => {
 
   describe('school admins (docs/04-admin.md §2)', () => {
     async function schoolHeaders() {
-      const a = await createUser({ role: 'admin', adminScope: 'school' });
-      return { a, h: await bearer(a) };
+      const schoolId = await createSchool();
+      const a = await createUser({ role: 'admin', adminScope: 'school', schoolId });
+      return { a, h: await bearer(a), schoolId };
     }
 
     it('reach overview, users, courses and their schools but not the audit log or platform settings', async () => {
@@ -117,15 +118,15 @@ describe('admin routes', () => {
     });
 
     it('can ban ordinary accounts, but not touch admins or grant admin roles', async () => {
-      const { h } = await schoolHeaders();
-      const plain = await createUser();
+      const { h, schoolId } = await schoolHeaders();
+      const plain = await createUser({ schoolId });
       const ok = await call('PATCH', `/admin/users/${plain.id}`, {
         body: { expected_updated_at: await current(plain.id), is_banned: true },
         headers: h,
       });
       expect(ok.status).toBe(200);
-      const owner = await createUser({ role: 'admin' });
-      const peer = await createUser({ role: 'admin', adminScope: 'school' });
+      const owner = await createUser({ role: 'admin', schoolId });
+      const peer = await createUser({ role: 'admin', adminScope: 'school', schoolId });
       for (const target of [owner, peer]) {
         expect(
           await errCode(
@@ -136,8 +137,8 @@ describe('admin routes', () => {
           ),
         ).toBe('admin.errForbiddenTarget');
       }
-      const student = await createUser();
-      for (const body of [{ role: 'admin' }, { admin_scope: 'school' }]) {
+      const student = await createUser({ schoolId });
+      for (const body of [{ role: 'admin' }, { admin_scope: 'school' }, { school_id: null }]) {
         expect(
           await errCode(
             await call('PATCH', `/admin/users/${student.id}`, {

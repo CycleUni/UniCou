@@ -1,9 +1,10 @@
 # UniCou 管理後台設計（Admin）
 
-> 版本：v0.2（草案）｜日期：2026-11-25
+> 版本：v0.3（草案）｜日期：2026-12-03
 > 範圍：新增 `admin/`（Astro 靜態站）與 `api/` 後端的 admin 擴充。
 > 依據：SDD §6（認證）、§9.2（平台管理）、§22.10（節次表）、§22.11（封存課程）。
 > v0.2 加入多校：新增 `schools`，節次表分「平台預設」與「各校」兩層（§4.3）。
+> v0.3 school_admin 的使用者、課程、總覽一律限定自己的學校；沒有學校的 school_admin 不能使用後台（§2「學校隔離」）。
 > 本文件改變 SDD 的一個前提：SDD §1 原本「admin 只負責平台維運、不是學校行政後台」。
 > 現在新增「校方」管理者負責校務管理，`admin` 維持平台維運。校方以 `users.admin_scope = 'school'` 表示（見 §4.1）。
 
@@ -21,18 +22,20 @@
 | 功能 | admin | school_admin | 說明 |
 |---|---|---|---|
 | 登入後台 | ✓ | ✓ | 其他角色一律 403，登入頁顯示「無後台權限」並登出 |
-| 總覽統計 | ✓ | ✓ | 只有彙總數字，無個資 |
-| 使用者列表／搜尋 | ✓ | ✓ | school_admin 看不到 admin／school_admin 以外的差別；兩者都列出，但管理動作受限 |
-| 停權、停用（`is_banned`／`is_active`） | ✓ | ✓（僅 student／ta／teacher） | 不可對 `admin`、`school_admin` 動手 |
-| 修改角色 | ✓（含 `school_admin`、`admin`） | ✓（僅 student↔teacher） | 授予 `school_admin`／`admin` 只有 admin |
+| 總覽統計 | ✓（全平台） | ✓（僅自己的學校） | 只有彙總數字，無個資 |
+| 使用者列表／搜尋 | ✓ | ✓（僅自己學校的使用者） | 自己學校的 admin／school_admin 也會列出，但管理動作受限；帶他校 `school_id` 得 `admin.errForbiddenTarget` |
+| 停權、停用（`is_banned`／`is_active`） | ✓ | ✓（僅自己學校的 student／ta／teacher） | 不可對 `admin`、`school_admin` 動手；他校或未指定學校的帳號一律 404 |
+| 修改角色 | ✓（含 `school_admin`、`admin`） | ✓（僅自己學校的 student↔teacher） | 授予 `school_admin`／`admin` 只有 admin |
 | 修改自己 | ✗ | ✗ | 沿用 `admin.errSelfModify` |
-| 課程列表／詳情 | ✓ | ✓ | 唯讀資訊：擁有者、人數、活動數、封存狀態 |
-| 封存／取消封存課程 | ✓ | ✓ | 稽核 `course.archive`／`course.unarchive` |
+| 課程列表／詳情 | ✓ | ✓（僅自己學校的課程） | 唯讀資訊：擁有者、人數、活動數、封存狀態；課程依開課教師的學校歸校，他校課程 404 |
+| 封存／取消封存課程 | ✓ | ✓（僅自己學校的課程） | 稽核 `course.archive`／`course.unarchive` |
 | 學校管理（新增／改名／刪除） | ✓ | ✗ | 平台層級；有成員的學校不能刪 |
 | 學校節次表 | ✓（任一間學校） | ✓（僅自己的學校） | `/admin/schools/{id}/periods`；未綁學校的 school_admin 得 `admin.errNoSchool` |
 | 平台預設節次表 | ✓ | ✗ | `/admin/settings/periods`；學校沒設自己的表時沿用它 |
 | 指派使用者所屬學校 | ✓ | ✗ | 使用者也可自己在 App 選學校（`PATCH /me`） |
 | 稽核查詢 | ✓ | ✗ | 含 IP／裝置等維運資訊，只給平台管理者 |
+
+**學校隔離**：school_admin 在每個 `/admin/*` 路由都只限自己的學校——讀取強制過濾、單一使用者／課程在存取與寫入前檢查所屬學校（他校＝404，寫入的 SQL 也再比對一次學校）、帶他校的 `school_id`／`schoolId` 得 403 `admin.errForbiddenTarget`。沒有綁學校的 school_admin 在所有 `/admin/*` 一律 403 `admin.errNoSchool`。人依 `users.school_id` 歸校，課程依開課教師的學校歸校；沒有學校的人與其課程不屬於任何 school_admin。
 
 所有寫入需要「近期登入」（`requireRecentSignIn`），超時後前端導向重新登入。
 
@@ -43,10 +46,10 @@
 | 路徑 | 頁面 | 內容 | 角色 |
 |---|---|---|---|
 | `/login/` | 登入 | Email、密碼、Turnstile；或「使用 Google 帳號登入」（設定 `GOOGLE_CLIENT_ID` 才出現，只登入既有帳號）；成功後依角色導向 `/` | 公開 |
-| `/` | 總覽 | 使用者數（依角色）、課程數（使用中／封存）、近 7 日開課活動與點名數 | A、SA |
+| `/` | 總覽 | 使用者數（依角色）、課程數（使用中／封存）、近 7 日開課活動與點名數；SA 只算自己的學校 | A、SA |
 | `/stats/` | 統計 | 活躍使用者（DAU／MAU／7・30 日活躍／黏著度）、使用趨勢、教學參與、學期留存（見 §4.4）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
-| `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色 | A、SA |
-| `/courses/` | 課程 | 搜尋、學期、封存篩選、分頁；欄位：標題、學期、擁有者、成員數、活動數、建立時間、狀態 | A、SA |
+| `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色。SA 只列自己學校，不顯示學校篩選與學校欄 | A、SA |
+| `/courses/` | 課程 | 搜尋、學期、封存篩選、分頁；欄位：標題、學期、擁有者、成員數、活動數、建立時間、狀態。SA 只列自己學校 | A、SA |
 | `/courses/detail/?id=` | 課程詳情 | 基本資料、擁有者、成員數（student／ta）、活動／點名／作業數量、封存切換 | A、SA |
 | `/schools/` | 學校 | 學校清單（成員數、是否有自己的節次表）、新增／改名／刪除 | A |
 | `/settings/periods/` | 節次表 | 頂端選擇對象：A 可選「平台預設」或任一學校；SA 固定為自己的學校。編輯節次、還原（學校 → 改用平台預設；平台預設 → 內建） | A、SA |
@@ -78,7 +81,7 @@
 - 為什麼不是新的 `role` 值：改 CHECK 要重建 `users` 表，`DROP TABLE users` 的隱含 DELETE 會觸發子表的 `ON DELETE CASCADE`，有資料遺失風險。欄位新增則零風險，既有 admin 自動是 platform。
 - `/me` 回傳新增 `admin_scope`；前端以 `role==='admin'` 且 `admin_scope` 決定導覽。
 - `/admin/*` 以 `requireGlobalRole('admin')` 把關（兩種 scope 都進得來）；僅平台層的路由（稽核）再掛 `requirePlatformAdmin()`。
-- school_admin 不可：修改任何 `admin` 帳號（含同為校方者）、授予 `admin` 角色、設定 `admin_scope`；違者 403 `admin.errForbiddenTarget`。授予校方身分＝platform admin 對一般帳號送 `{role:'admin', admin_scope:'school'}`。
+- school_admin 不可：修改任何 `admin` 帳號（含同為校方者）、授予 `admin` 角色、設定 `admin_scope`；違者 403 `admin.errForbiddenTarget`。也碰不到他校的資料（§2「學校隔離」）：`/admin/*` 掛 `requireAdminSchool()` 擋掉沒有學校的 school_admin，各路由以 `adminSchool(auth)` 取得限定的學校（平台管理員為 `null`＝全部）傳給服務層。授予校方身分＝platform admin 對一般帳號送 `{role:'admin', admin_scope:'school'}`。
 
 ### 4.3 多校與節次表
 
@@ -89,24 +92,23 @@
 - **快取**：沿用單一 KV 版本 `school-periods`，任何學校層變更（任一校的表、平台預設、成員換校、刪校）都遞增，所有課程快取鍵一起換。
 - 公開的 `GET /periods` 不帶參數時仍只回平台預設（登入前沒有學校脈絡）；帶 `school_id` 則回該校的學校層表。
 - 稽核：`school.create`／`school.update`／`school.delete`、`school.periods`（`details.count` 或 `cleared`）；平台預設仍是 `settings.periods`。
-- 目前 school_admin 在「使用者」「課程」仍看得到全部學校（沿用 v0.1）；依學校切分可見範圍列在 §7。
 
 ### 4.2 端點
 
 | 方法 | 路徑 | 角色 | 說明 |
 |---|---|---|---|
-| GET | `/admin/overview` | A、SA | 彙總統計（見 4.3），`private, no-store` |
+| GET | `/admin/overview` | A、SA | 彙總統計（見 4.3），`private, no-store`；SA 只算自己的學校 |
 | GET | `/admin/stats/active-users?days=&school_id=` | A、SA | 活躍使用者（§4.4）；未設定 Analytics Engine 讀取時回 `{available:false}` |
 | GET | `/admin/stats/timeseries?days=&school_id=` | A、SA | 每日（`days=1` 為每小時）新帳號、新課程、開始的活動、作答、點名、簽到 |
 | GET | `/admin/stats/engagement?days=&school_id=` | A、SA | 期間內的課程使用率、參與學生、出席率、作答率與作答時間中位數、作業準時率 |
 | GET | `/admin/stats/retention?terms=&role=&school_id=` | A、SA | 學期留存（`role` = `student`｜`teacher`，`terms` 1–8） |
-| GET | `/admin/users` | A、SA | 既有；新增 `admin_scope`、`school_id` 篩選，回應含 `admin_scope`、`school:{id,name}\|null` |
-| PATCH | `/admin/users/{uid}` | A、SA（受限）＋近期登入 | 既有；加目標與角色限制；`school_id` 只有 A 能改（SA 送出得 `admin.errForbiddenTarget`） |
-| GET | `/admin/courses?q=&archived=&cursor=` | A、SA | 課程列表（含擁有者、成員數） |
-| GET | `/admin/courses/{cid}` | A、SA | 課程詳情與計數 |
-| PATCH | `/admin/courses/{cid}` | A、SA＋近期登入 | body `{archived: boolean}`；稽核 `course.archive`／`course.unarchive` |
+| GET | `/admin/users` | A、SA | 既有；新增 `admin_scope`、`school_id` 篩選，回應含 `admin_scope`、`school:{id,name}\|null`；SA 固定為自己的學校，帶他校 `school_id` 得 403 |
+| PATCH | `/admin/users/{uid}` | A、SA（受限）＋近期登入 | 既有；加目標與角色限制；`school_id` 只有 A 能改（SA 送出得 `admin.errForbiddenTarget`）；SA 對他校帳號得 404 |
+| GET | `/admin/courses?q=&archived=&cursor=` | A、SA | 課程列表（含擁有者、成員數）；SA 只列自己學校的課程 |
+| GET | `/admin/courses/{cid}` | A、SA | 課程詳情與計數；SA 對他校課程得 404 |
+| PATCH | `/admin/courses/{cid}` | A、SA＋近期登入 | body `{archived: boolean}`；稽核 `course.archive`／`course.unarchive`；SA 對他校課程得 404 |
 | GET | `/admin/audit` | A | 既有，改為僅 admin |
-| GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校 |
+| GET | `/admin/schools` | A、SA | A 回全部（含成員數）；SA 只回自己的學校（沒有學校得 `admin.errNoSchool`） |
 | POST／PATCH／DELETE | `/admin/schools`、`/admin/schools/{schoolId}` | A＋近期登入 | 建立（201）、改名、刪除（204；有成員 409 `admin.errSchoolInUse`；名稱重複 409 `admin.errSchoolNameTaken`） |
 | GET/PUT/DELETE | `/admin/schools/{schoolId}/periods` | A、SA（僅自己的學校） | 回 `{periods, source, own, updated_at, updated_by}`；`own=false` 表示沿用平台預設；DELETE＝改用平台預設 |
 | GET/PUT/DELETE | `/admin/settings/periods` | A | 平台預設節次表；改為僅平台管理員（原本兩種 scope 都可） |
@@ -125,7 +127,7 @@
 }
 ```
 
-全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。
+全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則。
 
 ### 4.4 統計（參照 UniBooks 的後台統計）
 
@@ -162,9 +164,9 @@
 
 ## 7. 之後再做（不在第一版）
 
-依學校切分 school_admin 的使用者／課程／統計可見範圍、學校綁定網域與 SSO 自動歸屬、App 端學校選擇器（後端 `GET /schools`＋`PATCH /me` 已備）、全站公告、系統狀態頁（佇列積壓、DLQ、Cron 最近執行）、匯出報表（CSV）、校方多單位（學院／系所）權限切分、帳號批次匯入。
+學校綁定網域與 SSO 自動歸屬、App 端學校選擇器（後端 `GET /schools`＋`PATCH /me` 已備）、全站公告、系統狀態頁（佇列積壓、DLQ、Cron 最近執行）、匯出報表（CSV）、校方多單位（學院／系所）權限切分、帳號批次匯入。
 
 ## 8. 驗收
 
-- 後端：`npm run check`（含 admin 權限矩陣、overview、courses 測試）。
+- 後端：`npm run check`（含 admin 權限矩陣——每條 `/admin/*` 路由另有同校／他校／無學校 school_admin 三種身分——以及 overview、courses、`admin.isolation` 測試）。
 - 前端：`npm run build` 與 `npm run check`（`astro check`）通過；以本機 API 實際登入走一遍：停用使用者、封存課程、改節次表。
