@@ -764,6 +764,9 @@ async function schoolAdminFixture(f: Fixture): Promise<Record<SchoolAdmin, { id:
     insAdmin(admins.same, home),
     insAdmin(admins.other, away),
     insAdmin(admins.none, null),
+    ...Object.values(admins).map((id) =>
+      env.UNICOU_DB.prepare(`INSERT INTO user_consents (user_id, version, accepted_at) VALUES (?, ?, ?)`).bind(id, POLICY.TERMS_VERSION, t),
+    ),
   ]);
   f.ids.schoolId = home;
   return { same: { id: admins.same }, other: { id: admins.other }, none: { id: admins.none } };

@@ -148,19 +148,13 @@ export const authRoutes = new Hono<AppEnv>()
   )
 
   // Step-up: prove again who you are; answers a new session (auth_time = now) that replaces the one in use.
-  .post(
-    '/reauth',
-    requireAuth({ pendingTerms: true }),
-    platformRateLimit('reauth', '10/min'),
-    validate('json', reauthBody),
-    async (c) => {
-      const auth = getAuth(c);
-      const { session, user } = await reauthenticate(
-        c.env,
-        { userId: auth.userId, familyId: auth.family },
-        c.req.valid('json'),
-        requestMeta(c),
-      );
-      return sessionResponse(c, session, user);
-    },
-  );
+  .post('/reauth', requireAuth({ pendingTerms: true }), platformRateLimit('reauth', '10/min'), validate('json', reauthBody), async (c) => {
+    const auth = getAuth(c);
+    const { session, user } = await reauthenticate(
+      c.env,
+      { userId: auth.userId, familyId: auth.family },
+      c.req.valid('json'),
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user);
+  });
