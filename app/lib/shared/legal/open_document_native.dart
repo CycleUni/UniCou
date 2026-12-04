@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../ui/ui.dart';
+import 'same_site_link.dart';
 
 /// iOS / Android: the document in a web view page above the current one (back returns).
 void openDocument(BuildContext context, String url, String title) => _push(context, url, title);
@@ -12,15 +13,6 @@ void _push(BuildContext context, String url, String title, {bool linked = false}
     builder: (_) => _DocumentPage(url: url, title: title, linked: linked),
   ),
 );
-
-/// Where a link followed from [page] opens: a page of the same site stays in the app, as a new page that keeps
-/// [page]'s query (the site's embed mode and theme); anything else (another site, mail) returns null and goes to
-/// the system browser or app.
-Uri? sameSiteLink(Uri page, Uri link) {
-  if (link.scheme != page.scheme || link.host != page.host || link.port != page.port) return null;
-  if (!page.hasQuery) return link;
-  return link.replace(queryParameters: {...page.queryParameters, ...link.queryParameters});
-}
 
 class _DocumentPage extends StatefulWidget {
   const _DocumentPage({required this.url, required this.title, this.linked = false});

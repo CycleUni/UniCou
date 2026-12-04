@@ -28,6 +28,11 @@ void main() {
     expect(c, contains('frame-src https://challenges.cloudflare.com https://appleid.apple.com'));
   });
 
+  test('the help centre (ABOUT_BASE) may be framed: the App shows its pages in an iframe', () {
+    expect(csp(const {'ABOUT_BASE': 'https://help.example/about'}), contains(' https://help.example;'));
+    expect(csp(const {}), contains('frame-src https://challenges.cloudflare.com http://localhost:5173;'));
+  });
+
   test('GA and Clarity ids allow their tags and collectors', () {
     final c = csp(const {'GA_MEASUREMENT_ID': 'G-ABC', 'CLARITY_PROJECT_ID': 'abc12'});
     expect(c, contains('https://www.googletagmanager.com'));

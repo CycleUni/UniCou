@@ -1,4 +1,3 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -76,13 +75,12 @@ class LegalNotice extends ConsumerWidget {
   }
 }
 
-/// A page of the help centre ([Env.aboutBase]), in the UI language: English pages live under `/en`. In the
-/// native web view it asks for the site's embed mode (no site navigation: the page's title bar and back button
-/// do that) in the app's current appearance; on the web it opens as its own site in a new tab.
-String helpCentreUrl(BuildContext context, String page) {
-  final url = '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/$page';
-  return kIsWeb ? url : '$url?embed&theme=${Theme.of(context).brightness.name}';
-}
+/// A page of the help centre ([Env.aboutBase]), in the UI language: English pages live under `/en`, in the site's
+/// embed mode (no site navigation: the app page's title bar and back button do that) and the app's current
+/// appearance. It opens in an app page: a web view on iOS / Android, an iframe on the web.
+String helpCentreUrl(BuildContext context, String page) =>
+    '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/$page'
+    '?embed&theme=${Theme.of(context).brightness.name}';
 
 /// The help centre's About page.
 String aboutUrl(BuildContext context) => helpCentreUrl(context, 'us');

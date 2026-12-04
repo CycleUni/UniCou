@@ -6,10 +6,13 @@
 //   APPLE_SERVICES_ID   Sign in with Apple JS (its popup is a window, not a frame; the script may frame appleid.apple.com)
 //   GA_MEASUREMENT_ID   Google Analytics 4 (gtag.js)
 //   CLARITY_PROJECT_ID  Microsoft Clarity
+// and always the help centre (ABOUT_BASE, else Env's default), whose pages the App shows in an iframe.
 //
 //   dart run tool/gen_headers.dart --out build/site/_headers [--defines build/dart-defines.json]
 import 'dart:convert';
 import 'dart:io';
+
+import 'package:unicou_app/core/config/env.dart';
 
 /// The CSP directives for a build with these dart-defines.
 List<String> cspFor(Map<String, Object?> defines) {
@@ -34,6 +37,7 @@ List<String> cspFor(Map<String, Object?> defines) {
       'frame-src https://challenges.cloudflare.com',
       if (google) 'https://accounts.google.com/gsi/',
       if (apple) 'https://appleid.apple.com',
+      Uri.parse(defines['ABOUT_BASE'] as String? ?? Env.aboutBase).origin,
     ]),
     join([
       "img-src 'self' blob: data:",

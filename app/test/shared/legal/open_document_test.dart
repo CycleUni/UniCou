@@ -1,5 +1,5 @@
 import 'package:flutter_test/flutter_test.dart';
-import 'package:unicou_app/shared/legal/open_document_native.dart';
+import 'package:unicou_app/shared/legal/same_site_link.dart';
 
 void main() {
   final page = Uri.parse('http://localhost:5173/about/us?embed&theme=dark');
