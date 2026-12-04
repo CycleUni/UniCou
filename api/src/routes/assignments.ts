@@ -119,7 +119,7 @@ export const assignmentRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', gradeParam),
     byAssignment(STAFF),
-    requireActiveCourse(),
+    // Grading stays allowed in an archived course (SDD §22.11, like exam grading).
     platformRateLimit('hw-grade', '120/min'),
     validate('json', gradeBody),
     async (c) => {

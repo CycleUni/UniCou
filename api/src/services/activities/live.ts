@@ -623,7 +623,8 @@ export async function myResponse(env: Env, id: string, userId: string) {
             .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), eq(responses.respondentKey, rk)));
     source = 'd1';
   }
-  const revealed = r.revealed === 1;
+  // Exams: no marks while the paper is still being written, even revealed (SDD §22.25, CourseLive.keyLocked).
+  const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
   // M5-B06 (S-EXAM-01/02): the paper's state; scores once revealed.
   const exam = r.kind === 'exam' ? await examMine(env, a, userId, rows, source) : null;
   return {

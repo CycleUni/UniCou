@@ -128,6 +128,28 @@ describe('assignment grading', () => {
     expect(cleared.max_score).toBeNull();
   });
 
+  it('an empty grade clears it; archived courses can still be graded; removed students cannot', async () => {
+    const lc = await liveCourse(2);
+    const hw = await create(lc, { max_score: 10 });
+    await submit(lc, hw.id, 0);
+    await submit(lc, hw.id, 1);
+    expect((await grade(lc, hw.id, 0, { score: 7, feedback: 'ok' })).status).toBe(200);
+    // neither a score nor feedback: back to not graded
+    const cleared = await grade(lc, hw.id, 0, { score: null, feedback: '  ' });
+    expect(await cleared.json()).toMatchObject({ score: null, feedback: '', graded_at: null });
+    await call('PATCH', `/assignments/${hw.id}`, { body: { rev: hw.rev, scores_released: true }, headers: lc.staffHeaders });
+    expect((await mine(lc, 0))[0]?.my_submission?.grade).toBeNull();
+
+    // SDD §22.11: grading stays allowed once the course is archived
+    expect((await call('POST', `/courses/${lc.cid}/archive`, { headers: lc.staffHeaders })).status).toBe(200);
+    expect((await grade(lc, hw.id, 0, { score: 6 })).status).toBe(200);
+    expect((await call('POST', `/courses/${lc.cid}/unarchive`, { headers: lc.staffHeaders })).status).toBe(200);
+
+    // a removed student is off the list and cannot be graded
+    expect((await call('DELETE', `/courses/${lc.cid}/members/${lc.students[1]?.id ?? ''}`, { headers: lc.staffHeaders })).status).toBe(204);
+    expect(await errCode(await grade(lc, hw.id, 1, { score: 5 }))).toBe('common.errNotFound');
+  });
+
   it('平時成績 uses the score rate of released scored assignments and the submission rate of the others', async () => {
     const lc = await liveCourse(2);
     await call('PUT', `/courses/${lc.cid}/grade-scheme`, {

@@ -1,5 +1,5 @@
 // Sets and exams on the projector and in the console: one item at a time, with previous / next, the item
-// numbers and ← → (SDD §22.9).
+// numbers and ← → (SDD §22.25).
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -170,6 +170,16 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('第一題'), findsOneWidget);
     expect(find.text('第三題'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+  testWidgets('projector: an open exam never shows the key to the room, even revealed', (tester) async {
+    final api = await _api(kind: 'exam');
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [_live(kind: 'exam', revealed: true)]);
+    await tester.tap(find.byKey(const ValueKey('live-projector')));
+    await tester.pumpAndSettle();
+    expect(find.text('第一題'), findsOneWidget);
+    expect(find.byKey(const ValueKey('correct-0')), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

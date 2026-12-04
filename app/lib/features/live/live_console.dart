@@ -296,7 +296,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   bool _loadingResponses = false;
   bool _responsesDirty = false;
 
-  /// Sets and exams: the item shown alone, `null` = every item (SDD §22.9).
+  /// Sets and exams: the item shown alone, `null` = every item (SDD §22.25).
   int? _itemIndex;
 
   String get _aid => widget.activityId;
@@ -608,7 +608,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ],
     );
     final items = a.isMultiItem ? a.items : [?item];
-    // Sets and exams: every item, or one picked with the item row / ← → (SDD §22.9).
+    // Sets and exams: every item, or one picked with the item row / ← → (SDD §22.25).
     final multi = a.isMultiItem && items.length > 1;
     final picked = multi && _itemIndex != null ? _itemIndex!.clamp(0, items.length - 1) : null;
     final shown = [
