@@ -203,6 +203,14 @@ export const ROUTES: Row[] = [
     expect: staff,
     body: (f) => ({ source_course_id: f.ids.cid, activity_ids: [f.ids.readyAid] }),
   },
+  // T-EXAM-08 (SDD §22.31): picking from the same course is refused (422) after authz.
+  { method: 'GET', path: '/api/v1/courses/:cid/question-sources', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/question-picks',
+    expect: { ...staff, ta: 400, owner: 400 },
+    body: (f) => ({ source_course_id: f.ids.cid, item_ids: [f.ids.itemId] }),
+  },
   { method: 'GET', path: '/api/v1/courses/:cid/me/attendance', expect: courseStudentOnly },
   { method: 'GET', path: '/api/v1/courses/:cid/me/stats', expect: courseStudentOnly },
   // TAs (M5-B01, T-AUTH-02)

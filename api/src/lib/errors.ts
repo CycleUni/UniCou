@@ -107,6 +107,8 @@ export const ERROR_CODES = {
   'courses.errHistoryDisabled': 403,
   /** SDD §22.11: the course is archived (read-only): no joining, live units, assignments, announcements or draws. */
   'courses.errArchived': 409,
+  /** Copying questions between courses of different schools (T-CRS-07, T-EXAM-08; SDD §22.31). */
+  'courses.errCrossSchool': 403,
 
   /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
   'tas.errNotEligible': 409,

@@ -10489,6 +10489,90 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'只有計分考卷的問答題可以設正解'**
   String get v_exam_validation_keyExamOnly;
+
+  /// No description provided for @pickTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'從其他課程加入題目'**
+  String get pickTitle;
+
+  /// No description provided for @pickSourceHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'只列出你是教師或助教、且屬於同一學校的課程（含已封存）'**
+  String get pickSourceHint;
+
+  /// No description provided for @pickSourceArchived.
+  ///
+  /// In zh, this message translates to:
+  /// **'已封存'**
+  String get pickSourceArchived;
+
+  /// No description provided for @pickNoSources.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有可挑題的課程：需要是同一學校、你擔任教師或助教的其他課程'**
+  String get pickNoSources;
+
+  /// No description provided for @pickAllFolders.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部章節'**
+  String get pickAllFolders;
+
+  /// No description provided for @pickSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋題目名稱或標籤'**
+  String get pickSearch;
+
+  /// No description provided for @pickItemCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 題'**
+  String pickItemCount(int n);
+
+  /// No description provided for @pickHasPictures.
+  ///
+  /// In zh, this message translates to:
+  /// **'含圖片（會複製到本課程）'**
+  String get pickHasPictures;
+
+  /// No description provided for @pickAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入 {n} 題'**
+  String pickAdd(int n);
+
+  /// No description provided for @err_courses_errCrossSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'只能從同一學校的課程複製題目'**
+  String get err_courses_errCrossSchool;
+
+  /// No description provided for @v_courses_validation_pickItemNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'有題目已不存在，請重新選擇'**
+  String get v_courses_validation_pickItemNotFound;
+
+  /// No description provided for @v_courses_validation_pickSameCourse.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇其他課程'**
+  String get v_courses_validation_pickSameCourse;
+
+  /// No description provided for @v_courses_validation_copyTooManyFiles.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次複製的圖片與詳解檔太多（最多 100 個），請分次加入'**
+  String get v_courses_validation_copyTooManyFiles;
+
+  /// No description provided for @v_courses_validation_copyFilesTooLarge.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入'**
+  String get v_courses_validation_copyFilesTooLarge;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

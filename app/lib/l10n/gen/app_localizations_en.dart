@@ -5704,4 +5704,50 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exam_validation_keyExamOnly => 'Only scored exams can have text answer keys';
+
+  @override
+  String get pickTitle => 'Add questions from another course';
+
+  @override
+  String get pickSourceHint => 'Only courses of the same school where you are a teacher or TA (archived ones included)';
+
+  @override
+  String get pickSourceArchived => 'Archived';
+
+  @override
+  String get pickNoSources => 'No course to pick from: you need another course of the same school where you teach or assist';
+
+  @override
+  String get pickAllFolders => 'All chapters';
+
+  @override
+  String get pickSearch => 'Search titles or tags';
+
+  @override
+  String pickItemCount(int n) {
+    return '$n items';
+  }
+
+  @override
+  String get pickHasPictures => 'Has pictures (copied into this course)';
+
+  @override
+  String pickAdd(int n) {
+    return 'Add $n';
+  }
+
+  @override
+  String get err_courses_errCrossSchool => 'Questions can only be copied between courses of the same school';
+
+  @override
+  String get v_courses_validation_pickItemNotFound => 'Some questions no longer exist; pick again';
+
+  @override
+  String get v_courses_validation_pickSameCourse => 'Pick another course';
+
+  @override
+  String get v_courses_validation_copyTooManyFiles => 'Too many pictures and explanation files at once (at most 100); add fewer';
+
+  @override
+  String get v_courses_validation_copyFilesTooLarge => 'Pictures and explanation files too large at once (at most 200 MB); add fewer';
 }

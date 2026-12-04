@@ -1752,5 +1752,19 @@
   "v_exam_validation_keyTooLong": "The answer key is too long",
   "v_exam_validation_keyTextOnly": "Only text-answer items can have an answer key",
   "v_exam_validation_keyTooManyAnswers": "At most 20 accepted answers",
-  "v_exam_validation_keyExamOnly": "Only scored exams can have text answer keys"
+  "v_exam_validation_keyExamOnly": "Only scored exams can have text answer keys",
+  "pickTitle": "Add questions from another course",
+  "pickSourceHint": "Only courses of the same school where you are a teacher or TA (archived ones included)",
+  "pickSourceArchived": "Archived",
+  "pickNoSources": "No course to pick from: you need another course of the same school where you teach or assist",
+  "pickAllFolders": "All chapters",
+  "pickSearch": "Search titles or tags",
+  "pickItemCount": "{n} items",
+  "pickHasPictures": "Has pictures (copied into this course)",
+  "pickAdd": "Add {n}",
+  "err_courses_errCrossSchool": "Questions can only be copied between courses of the same school",
+  "v_courses_validation_pickItemNotFound": "Some questions no longer exist; pick again",
+  "v_courses_validation_pickSameCourse": "Pick another course",
+  "v_courses_validation_copyTooManyFiles": "Too many pictures and explanation files at once (at most 100); add fewer",
+  "v_courses_validation_copyFilesTooLarge": "Pictures and explanation files too large at once (at most 200 MB); add fewer"
 }

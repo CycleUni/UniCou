@@ -1027,7 +1027,9 @@ erDiagram
 | GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
 | POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
 | PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
-| POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S） | 10/min | — | T-CRS-07、T-ROS-12 |
+| POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S、同一學校；目標未封存） | 10/min | — | T-CRS-07、T-ROS-12（附圖複製見 22.31） |
+| GET | `/courses/{cid}/question-sources` | S | R | — | T-EXAM-08（22.31） |
+| POST | `/courses/{cid}/question-picks` | S（兩邊課程皆為 S、同一學校；目標未封存，來源可封存） | 10/min | — | T-EXAM-08（22.31） |
 
 #### 名單、分組、助教（ROS、T-AUTH-02）
 
@@ -2385,7 +2387,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open}`（未設定為 true）；`username`、`timetable_visibility`、`friend_requests_open`（22.13）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
 - **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
 - **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
-- **複製題目**（T-CRS-07）上限 50 題，不複製附圖與詳解檔（檔案權限以課程為單位）。
+- **複製題目**（T-CRS-07）上限 100 題（`POLICY.COPY_ACTIVITIES_MAX`），只限同一學校的課程；附圖與詳解檔複製為目標課程的新檔案（檔案權限以課程為單位，22.31）。
 - **學生歷史**：`GET /courses/{cid}/me/attendance`、`GET /courses/{cid}/me/stats`；課程關閉歷史時回 403 `courses.errHistoryDisabled`。
 - **分組**：一位學生在一門課只屬一組；分組異動不遞增 `stats_rev`，只有重排座號會。自動分組會取代所有現有組別。
 - **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗（加 `ATT_SCHEDULE_LAG_GRACE`）都錯過時改為 `cancelled`（`auto_open` 關閉的排程也適用）；同課程有其他點名單進行中時延到下一分鐘。
@@ -2501,7 +2503,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 兩者皆冪等：狀態已符合時回 200 與目前課程，不寫稽核、不遞增 `rev`。回應形狀同 `GET /courses/{cid}`。
   - 失效：bump `course:<cid>` 與所有在籍成員的 `user-courses:<uid>`。
 - **清單**：`GET /courses` 新增 query `archived`＝`false`（預設）| `true`；預設只列使用中課程，`true` 只列封存課程（依 `archived_at` 新到舊）。其他值回 400（`courses.validation.archivedFlag`）。此端點沒有分頁，兩種清單皆一次回傳。快取鍵改為 `list4:<a|n>:<school rev>`。`GET /me/home`（今日課程、live、todo、公告、未讀數）與週課表（App 由 `GET /courses` 組出）都只用使用中課程，所以封存課程自動排除。
-- **唯讀**：新增錯誤碼 `courses.errArchived`（409）。集中在 middleware `requireActiveCourse()`（掛在 `requireCourseRole` 之後，`loadCourseAccess` 一併讀 `archived_at`），套用於：建立點名（`POST /courses/{cid}/attendance`）、開始點名（`POST /attendance/{atid}/open`）、建立點名排程、建立活動／快速提問、複製活動、開放活動（含題組、考卷、互評）、重設活動、建立作業、建立公告、抽籤，以及課程設定的寫入（`PATCH /courses/{cid}`、時段、節次表、重設加入碼、建立資料夾、`copy-activities` 的目標課程）。以加入碼加入（`POST /courses/join`）時，若課程已封存回 409 `courses.errArchived`（已是成員者仍回 200 `already_member`）。排程開放的 cron 遇到封存課程會把到期的點名單改為 `cancelled`（missed）而不開放。
+- **唯讀**：新增錯誤碼 `courses.errArchived`（409）。集中在 middleware `requireActiveCourse()`（掛在 `requireCourseRole` 之後，`loadCourseAccess` 一併讀 `archived_at`），套用於：建立點名（`POST /courses/{cid}/attendance`）、開始點名（`POST /attendance/{atid}/open`）、建立點名排程、建立活動／快速提問、複製活動、開放活動（含題組、考卷、互評）、重設活動、建立作業、建立公告、抽籤，以及課程設定的寫入（`PATCH /courses/{cid}`、時段、節次表、重設加入碼、建立資料夾、`copy-activities` 與 `question-picks` 的目標課程；來源課程可為封存，22.31）。以加入碼加入（`POST /courses/join`）時，若課程已封存回 409 `courses.errArchived`（已是成員者仍回 200 `already_member`）。排程開放的 cron 遇到封存課程會把到期的點名單改為 `cancelled`（missed）而不開放。
 - **仍允許**：所有讀取（歷史、統計、紀錄、匯出、名單）、批改與覆寫紀錄、刪除活動／點名單／課程、停用加入碼、封存與取消封存。推播：公告與活動推播只在建立／開放時發送，封存課程無法建立或開放，因此不會再發推播。
 
 ### 22.12 學生退出課程（v0.3 之後新增）
@@ -2911,4 +2913,15 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **App**：考卷編輯的問答題（未要求圖片）多「正解（選填）」多行欄位與規則說明；批改頁每筆有分數的問答作答標「自動」或「人工」，自動分不算未儲存；依題批改時顯示正解與「設定正解」，對話框說明會重算自動分、保留人工分，完成後顯示「已重算 N 筆，保留 M 筆人工分數」；開放中顯示 `exam.errKeyWhileOpen` 的訊息。測驗統計的有正解問答題另顯示答對數。學生在公布後看到「正解：…」與自己的得分。
 
 **測試（T-EXAM-07）**：API `api/test/routes/examTextKey.test.ts`（比對規則；只限考卷文字題、正規化、學生在公布前看不到、複製沿用；交卷自動計分、結算 `graded`、統計與批改清單與學生結果一致；人工覆寫、清除還原自動分；結束後改正解只重算自動分、`stats_rev`、`grade_rev`、樂觀鎖、開放中 409；移除正解回到待批改；重新開放同一輪；重設後可改且不動舊輪）、`api/test/authz/matrix.test.ts`。App `test/features/grading/grading_key_test.dart`（自動／人工標示、自動分不算未儲存、改正解與重算提示、開放中錯誤訊息、編輯頁送出正解、圖片作答題沒有正解欄）。
+
+**T-EXAM-08 從其他課程挑題組卷**
+
+- **來源課程**：`GET /courses/{cid}/question-sources`（目標課程的教職員）列出使用者以教師或助教（`course_members` 有效）身分所在、未刪除、與目標同一學校的其他課程，封存課程也列（排在最後，`archived: true`）。學校＝`COALESCE(courses.school_id, 擁有者 users.school_id)`；兩邊都沒有學校視為相同，一邊有一邊沒有視為不同。
+- **挑題**：編輯頁「從其他課程加入題目」→ 選課程 → 依章節（`GET /courses/{src}/folders`、`GET /courses/{src}/activities?folder=`）或關鍵字篩選 → 展開題目（`GET /activities/{aid}`）預覽各小題（題型、配分、選項與正解、問答正解、是否含圖）→ 勾選 → 加入。一次最多 `POLICY.QUESTION_PICK_MAX` 100 題，且不超過考卷剩餘題數；互評不列。
+- **`POST /courses/{cid}/question-picks`** `{source_course_id, item_ids}`：教職員、`requireActiveCourse`（目標封存回 409 `courses.errArchived`）、10/min。來源與目標相同回 400 `courses.validation.pickSameCourse`；不是來源課程的教職員回 404（不透露存在）；不同學校回 403 `courses.errCrossSchool`；有任何一題不存在或所屬活動已刪除回 400 `courses.validation.pickItemNotFound`。回傳 `{items, files_copied}`，依 `item_ids` 順序，每題為編輯器輸入格式（題型、題目、字數、要求圖片、開放其他、選項與正解、附圖、詳解檔、問答正解；配分只在來源為考卷時帶入，其他來源為 null 由教師填）並附 `source {course_id, activity_id, activity_title, item_id}`。稽核 `exam.questions_pick`。
+- **快照**：伺服器不改任何考卷；編輯器把題目加到考卷（若只有一題空白題則取代它），配分可逐題調整，儲存時沿用一般建立／更新（新 id）。之後來源題目被修改或刪除不影響考卷。
+- **檔案**（`services/courses/mediaCopy.ts`，`copy-activities` 共用）：題目附圖、選項附圖、詳解檔只取來源課程中 `committed` 的檔案，複製為目標課程的新 `files` 列（`course_id` 為目標、`owner_id` 為操作者、R2 key `c/<cid>/<purpose>/<id>`），先寫 `pending`、逐一複製 R2 物件，最後與稽核同一個 batch 改為 `committed`。上限每次 `COPY_MEDIA_FILES_MAX` 100 個（`courses.validation.copyTooManyFiles`）、合計 `COPY_MEDIA_BYTES_MAX` 200 MB（`copyFilesTooLarge`）。學生只能下載目標課程的副本，不能下載來源原檔。來源 R2 物件不存在時該檔不複製、題目欄位為 null，殘留的 `pending` 列由既有清理排程刪除。挑題後未儲存考卷時，副本成為沒有被引用的 `committed` 檔（與上傳後放棄編輯相同）。
+- **`copy-activities` 一併修正**：上限 50 → 100 題；改為複製附圖與詳解檔（同上）；限同一學校（`courses.errCrossSchool`）；標籤、單選「其他」、考卷設定（含作答監控、正解）照舊帶過去。
+
+**測試（T-EXAM-08）**：API `api/test/routes/questionPicks.test.ts`（來源清單：同學校、教職員、含封存；快照順序、附圖與詳解檔複製為目標課程檔、存成考卷、刪除來源後不受影響、學生只能下載副本、已刪除題目；權限：只在目標當助教 404、兩邊助教可、學生 403、同課程、跨校（含 copy-activities）、封存來源可、封存目標 409；copy-activities 複製附圖並帶標籤、監控、正解）、`api/test/authz/matrix.test.ts`。App `test/features/exam/question_picker_test.dart`（選課程含封存標示、章節篩選、預覽正解、勾選計數、送出內容、取代空白題、配分可改並隨考卷送出；沒有可用課程的提示）、`test/features/courses/course_settings_v11_test.dart`（複製題目改用 question-sources、上限 100、封存標示）。
 

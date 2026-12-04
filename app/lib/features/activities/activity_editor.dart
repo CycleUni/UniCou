@@ -14,6 +14,7 @@ import '../../shared/uploads/upload_policy.dart';
 import '../courses/courses_repository.dart';
 import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
+import '../exam/question_picker.dart';
 import '../peer/peer_editor.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
@@ -267,6 +268,22 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     } finally {
       if (mounted) setState(() => _busy = false);
     }
+  }
+
+  /// T-EXAM-08: add questions of another course (a snapshot; pictures copied into this course). An untouched
+  /// blank first item is replaced.
+  Future<void> _pickFromOtherCourse() async {
+    final blank = _items.length == 1 && _items.first.prompt.text.trim().isEmpty && _items.first.options.every((o) => o.text.text.isEmpty);
+    final room = maxSetItems - (blank ? 0 : _items.length);
+    final picked = await showUDialog<List<ActivityItem>>(
+      context: context,
+      builder: (_) => QuestionPickerDialog(courseId: widget.courseId, room: room),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() {
+      if (blank) _items.removeAt(0).dispose();
+      _items.addAll([for (final i in picked) _ItemEdit(i)]);
+    });
   }
 
   void _setType(_ItemEdit item, String t) => setState(() {
@@ -529,14 +546,24 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                       ),
                     ),
                   ),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: UButton.secondary(
-                    key: const ValueKey('item-add'),
-                    onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
-                    icon: AppIcons.plus,
-                    label: Text(l10n.actAddItem),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    UButton.secondary(
+                      key: const ValueKey('item-add'),
+                      onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
+                      icon: AppIcons.plus,
+                      label: Text(l10n.actAddItem),
+                    ),
+                    if (_isExam)
+                      UButton.secondary(
+                        key: const ValueKey('exam-pick-other'),
+                        onPressed: editable && _items.length < maxSetItems ? _pickFromOtherCourse : null,
+                        icon: pickFromOtherCourseIcon,
+                        label: Text(l10n.pickTitle),
+                      ),
+                  ],
                 ),
               ],
               const RuleDivider(height: 32),
