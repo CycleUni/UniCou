@@ -139,7 +139,7 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
                     StatsColumn<GradeRow>(l10n.gradeTab, (r) => r.total ?? -1, (r) => formatScore(r.total)),
                     for (final a in _assignments)
                       StatsColumn<GradeRow>(
-                        a.maxScore == null ? a.title : l10n.gradeHwColumn(a.title, l10n.hwFullMarksOf(exam.formatScore(a.maxScore))),
+                        _hwHeader(l10n, a),
                         (r) => _hwSortKey(r.homework[a.id]),
                         (r) => _hwCell(l10n, a, r.homework[a.id]),
                       ),
@@ -166,4 +166,11 @@ String _hwCell(AppLocalizations l10n, GradeHwColumn a, GradeHwCell? c) {
   if (c == null || !c.submitted) return l10n.hwNotSubmitted;
   if (a.maxScore == null) return l10n.hwSubmitted;
   return c.score == null ? l10n.hwNotGraded : exam.formatScore(c.score);
+}
+
+/// Column title: the full marks, and "not released" while students cannot see the scores (as in the export).
+String _hwHeader(AppLocalizations l10n, GradeHwColumn a) {
+  if (a.maxScore == null) return a.title;
+  final marks = l10n.hwFullMarksOf(exam.formatScore(a.maxScore));
+  return l10n.gradeHwColumn(a.title, a.scoresReleased ? marks : l10n.gradeHwUnreleased(marks));
 }

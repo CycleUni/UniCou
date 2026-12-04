@@ -26,6 +26,8 @@ export interface DrawInput {
   activityId: string | null;
   /** scope option (T-INT-03): the option whose pickers form the pool. */
   optionId?: string | null;
+  /** scope option, instead of optionId: the single-choice item whose "Other" answerers form the pool (T-QST-13). */
+  otherItemId?: string | null;
   count: number;
   /** Active students of the course (scope all / answered). */
   students: DrawUser[];
@@ -44,6 +46,8 @@ export interface DrawResult {
   scope: DrawScope;
   activity_id: string | null;
   option_id: string | null;
+  /** The item whose "Other" answerers were drawn from (scope option without option_id). */
+  other_item_id: string | null;
   requested: number;
   pool_size: number;
   drawn_at: number;
@@ -58,6 +62,16 @@ export function pickedOption(answerJson: string, optionId: string): boolean {
   try {
     const a = JSON.parse(answerJson) as { options?: unknown };
     return Array.isArray(a.options) && a.options.includes(optionId);
+  } catch {
+    return false;
+  }
+}
+
+/** True when a stored answer chose "Other" (`{options: [], other: "…"}`, T-QST-13). */
+export function pickedOther(answerJson: string): boolean {
+  try {
+    const a = JSON.parse(answerJson) as { other?: unknown };
+    return typeof a.other === 'string';
   } catch {
     return false;
   }
@@ -97,6 +111,7 @@ export function runDraw(input: DrawInput, answered: ReadonlySet<string> | null, 
     scope: input.scope,
     activity_id: input.activityId,
     option_id: input.optionId ?? null,
+    other_item_id: input.otherItemId ?? null,
     requested: input.count,
     drawn_at: t,
   };

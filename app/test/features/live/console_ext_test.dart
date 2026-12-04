@@ -378,6 +378,41 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('draw among those who answered "Other" (T-QST-13): sends the item, not an option', (tester) async {
+    Map<String, dynamic>? sent;
+    final other = {...itemJson(withKey: false), 'allow_other': true};
+    final api = await staffApi(
+      {
+        'POST /courses/c1/draws': (o) async {
+          sent = bodyOf(o);
+          return json(drawJson());
+        },
+      },
+      activity: {
+        ...activityJson(status: 'open'),
+        'items': [other],
+      },
+    );
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(items: [other]),
+      ],
+    );
+    await tapKey(tester, 'live-draw');
+    await tester.tap(find.text('選了某選項的人'));
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'draw-option');
+    await tester.tap(find.text('其他').last);
+    await tester.pumpAndSettle();
+    await tapKey(tester, 'draw-go');
+    expect(sent, {'scope': 'option', 'count': 1, 'activity_id': 'q1', 'other_item_id': 'i1'});
+    await tapKey(tester, 'draw-close');
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('draw: the pushed result arriving before the response is revealed once, and stays', (tester) async {
     late FakeApi api;
     api = await staffApi({

@@ -152,19 +152,22 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     requireActiveCourse(),
     platformRateLimit('question-import', '30/min'),
     validate('query', questionImportQuery),
+    // Idempotency-Key 選填: a resend of the same file and status returns the first result without importing again.
+    optionalIdempotencyKey(),
     questionFileBody,
-    async (c) =>
-      c.json(
-        await commitQuestionImport(
-          c.env,
-          getCourse(c).courseId,
-          getAuth(c).userId,
-          await readQuestionFile(c),
-          c.req.valid('query').status,
-          requestMeta(c),
-        ),
-        201,
-      ),
+    async (c) => {
+      const { result, replayed } = await commitQuestionImport(
+        c.env,
+        getCourse(c).courseId,
+        getAuth(c).userId,
+        await readQuestionFile(c),
+        c.req.valid('query').status,
+        requestMeta(c),
+        c.get('idemKey'),
+      );
+      if (replayed) c.header(REPLAYED_HEADER, 'true');
+      return c.json(result, replayed ? 200 : 201);
+    },
   )
   // T-QST-07: create + open in one tap (Idempotency-Key 選填).
   .post(

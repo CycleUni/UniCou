@@ -212,9 +212,12 @@ String answerSummary(Answer a, ActivityItem? item, {String Function(String text)
 /// T-QST-13: the free answers given with "Other", folded away until opened (console, projector, review).
 /// Texts only — never who wrote them, so anonymous questions stay anonymous (D-05).
 class OtherAnswers extends StatefulWidget {
-  const OtherAnswers({super.key, required this.texts, this.initiallyOpen = false, this.large = false});
+  const OtherAnswers({super.key, required this.texts, this.count, this.initiallyOpen = false, this.large = false});
 
   final List<String> texts;
+
+  /// The "Other" count from the statistics, shown in the title (the texts may still be loading); else the texts'.
+  final int? count;
   final bool initiallyOpen;
 
   /// Projector size.
@@ -243,7 +246,7 @@ class _OtherAnswersState extends State<OtherAnswers> {
             key: const ValueKey('other-answers-toggle'),
             onPressed: widget.texts.isEmpty ? null : () => setState(() => _open = !_open),
             icon: _open ? AppIcons.chevronUp : AppIcons.chevronDown,
-            label: Text(l10n.liveOtherAnswers(widget.texts.length)),
+            label: Text(l10n.liveOtherAnswers(widget.count ?? widget.texts.length)),
           ),
         ),
         if (_open)

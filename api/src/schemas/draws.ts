@@ -9,6 +9,8 @@ export const drawBody = z
     activity_id: uuid.optional(),
     /** scope `option` (T-INT-03): draw only among students who picked this option of the activity. */
     option_id: uuid.optional(),
+    /** scope `option`, instead of option_id: draw among students who answered "Other" on this single-choice item (T-QST-13). */
+    other_item_id: uuid.optional(),
     count: z
       .number('draw.validation.countRange')
       .int('draw.validation.countRange')
@@ -21,9 +23,12 @@ export const drawBody = z
       ctx.addIssue({ code: 'custom', path: ['activity_id'], message: 'draw.validation.activityRequired' });
     if (!needsActivity && b.activity_id !== undefined)
       ctx.addIssue({ code: 'custom', path: ['activity_id'], message: 'draw.validation.activityNotAllowed' });
-    if (b.scope === 'option' && b.option_id === undefined)
+    // scope option: exactly one of option_id / other_item_id.
+    if (b.scope === 'option' && (b.option_id === undefined) === (b.other_item_id === undefined))
       ctx.addIssue({ code: 'custom', path: ['option_id'], message: 'draw.validation.optionRequired' });
     if (b.scope !== 'option' && b.option_id !== undefined)
       ctx.addIssue({ code: 'custom', path: ['option_id'], message: 'draw.validation.optionNotAllowed' });
+    if (b.scope !== 'option' && b.other_item_id !== undefined)
+      ctx.addIssue({ code: 'custom', path: ['other_item_id'], message: 'draw.validation.optionNotAllowed' });
   });
 export type DrawBody = z.output<typeof drawBody>;
