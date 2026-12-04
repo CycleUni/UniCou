@@ -4863,6 +4863,131 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_alerts_validation_messageLength => '訊息須為 1～200 字';
+
+  @override
+  String get tabDiscussions => '討論';
+
+  @override
+  String get hubDiscussions => '討論區';
+
+  @override
+  String get discTopics => '公開討論';
+
+  @override
+  String get discMessagesStudent => '私訊老師';
+
+  @override
+  String get discMessagesStaff => '學生私訊';
+
+  @override
+  String get discNew => '新增主題';
+
+  @override
+  String get discEdit => '編輯主題';
+
+  @override
+  String get discDelete => '刪除主題';
+
+  @override
+  String get discDeleteConfirm => '刪除後全班都看不到這個主題和所有留言。確定刪除嗎？';
+
+  @override
+  String get discDeleted => '已刪除主題';
+
+  @override
+  String get discEmpty => '尚無討論主題';
+
+  @override
+  String discReplyCount(Object n) {
+    return '$n 則回覆';
+  }
+
+  @override
+  String get discClosed => '已關閉留言';
+
+  @override
+  String get discCloseReplies => '關閉留言';
+
+  @override
+  String get discOpenReplies => '開放留言';
+
+  @override
+  String get discFieldTitle => '標題';
+
+  @override
+  String get discFieldBody => '說明（選填）';
+
+  @override
+  String get discCreate => '建立';
+
+  @override
+  String get discReplyHint => '我要留言…';
+
+  @override
+  String get discSend => '送出';
+
+  @override
+  String get discNoReplies => '還沒有人留言';
+
+  @override
+  String get discDeleteReply => '刪除留言';
+
+  @override
+  String get discDeleteReplyConfirm => '確定刪除這則留言嗎？';
+
+  @override
+  String get discClosedHint => '這個主題已關閉留言';
+
+  @override
+  String get discTeacher => '老師';
+
+  @override
+  String get discRepliesHeading => '留言';
+
+  @override
+  String get msgOpenSwitch => '開放學生私訊';
+
+  @override
+  String get msgOpenHint => '開啟後學生可以傳訊息給老師與助教，只有你們看得到';
+
+  @override
+  String get msgClosedTitle => '私訊功能關閉中';
+
+  @override
+  String get msgClosedBody => '老師開啟後才能傳訊息';
+
+  @override
+  String get msgEmptyStudent => '有問題可以直接問老師，只有老師和助教看得到';
+
+  @override
+  String get msgEmptyStaff => '還沒有學生傳訊息';
+
+  @override
+  String get msgAwaiting => '待回覆';
+
+  @override
+  String get msgHint => '輸入訊息…';
+
+  @override
+  String get err_discuss_errClosed => '這個主題已關閉留言';
+
+  @override
+  String get err_discuss_errMessagesClosed => '老師尚未開放私訊';
+
+  @override
+  String get v_discuss_validation_titleRequired => '請輸入標題';
+
+  @override
+  String get v_discuss_validation_titleTooLong => '標題最多 100 個字';
+
+  @override
+  String get v_discuss_validation_bodyTooLong => '說明最多 5000 個字';
+
+  @override
+  String get v_discuss_validation_replyRequired => '請輸入內容';
+
+  @override
+  String get v_discuss_validation_replyTooLong => '最多 2000 個字';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

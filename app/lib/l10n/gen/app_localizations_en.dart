@@ -4898,4 +4898,129 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_alerts_validation_messageLength => 'Messages must be 1 to 200 characters';
+
+  @override
+  String get tabDiscussions => 'Discussion';
+
+  @override
+  String get hubDiscussions => 'Discussion';
+
+  @override
+  String get discTopics => 'Discussions';
+
+  @override
+  String get discMessagesStudent => 'Message teacher';
+
+  @override
+  String get discMessagesStaff => 'Student messages';
+
+  @override
+  String get discNew => 'New topic';
+
+  @override
+  String get discEdit => 'Edit topic';
+
+  @override
+  String get discDelete => 'Delete topic';
+
+  @override
+  String get discDeleteConfirm => 'The whole class will lose this topic and every reply. Delete it?';
+
+  @override
+  String get discDeleted => 'Topic deleted';
+
+  @override
+  String get discEmpty => 'No discussion topics yet';
+
+  @override
+  String discReplyCount(Object n) {
+    return '$n replies';
+  }
+
+  @override
+  String get discClosed => 'Replies closed';
+
+  @override
+  String get discCloseReplies => 'Close replies';
+
+  @override
+  String get discOpenReplies => 'Open replies';
+
+  @override
+  String get discFieldTitle => 'Title';
+
+  @override
+  String get discFieldBody => 'Description (optional)';
+
+  @override
+  String get discCreate => 'Create';
+
+  @override
+  String get discReplyHint => 'Write a reply…';
+
+  @override
+  String get discSend => 'Send';
+
+  @override
+  String get discNoReplies => 'No replies yet';
+
+  @override
+  String get discDeleteReply => 'Delete reply';
+
+  @override
+  String get discDeleteReplyConfirm => 'Delete this reply?';
+
+  @override
+  String get discClosedHint => 'Replies to this topic are closed';
+
+  @override
+  String get discTeacher => 'Teacher';
+
+  @override
+  String get discRepliesHeading => 'Replies';
+
+  @override
+  String get msgOpenSwitch => 'Let students message you';
+
+  @override
+  String get msgOpenHint => 'Students can then write to the teacher and TAs; only you see the messages';
+
+  @override
+  String get msgClosedTitle => 'Messages are off';
+
+  @override
+  String get msgClosedBody => 'You can write once your teacher turns messages on';
+
+  @override
+  String get msgEmptyStudent => 'Ask your teacher directly; only the teacher and TAs see this';
+
+  @override
+  String get msgEmptyStaff => 'No messages from students yet';
+
+  @override
+  String get msgAwaiting => 'Awaiting reply';
+
+  @override
+  String get msgHint => 'Write a message…';
+
+  @override
+  String get err_discuss_errClosed => 'Replies to this topic are closed';
+
+  @override
+  String get err_discuss_errMessagesClosed => 'Your teacher has not turned messages on';
+
+  @override
+  String get v_discuss_validation_titleRequired => 'Enter a title';
+
+  @override
+  String get v_discuss_validation_titleTooLong => 'Titles are at most 100 characters';
+
+  @override
+  String get v_discuss_validation_bodyTooLong => 'Descriptions are at most 5000 characters';
+
+  @override
+  String get v_discuss_validation_replyRequired => 'Enter some text';
+
+  @override
+  String get v_discuss_validation_replyTooLong => 'At most 2000 characters';
 }

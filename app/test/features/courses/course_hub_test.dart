@@ -96,10 +96,10 @@ void main() {
     await boot(tester, 'owner', '/courses/c1/live', size: const Size(800, 900), settle: false);
     expect(find.byType(UContents), findsNothing);
     final rail = tester.widget<URail>(find.byType(URail));
-    expect(rail.destinations.length, 8);
+    expect(rail.destinations.length, 9);
     await tester.pumpWidget(const SizedBox());
     await boot(tester, 'student', '/courses/c1/live', size: const Size(1280, 900), settle: false);
-    expect(tester.widgetList(find.byType(SidebarItem)).length, 6);
+    expect(tester.widgetList(find.byType(SidebarItem)).length, 7);
     expect(find.text('紀錄'), findsNothing);
   });
 }

@@ -1,0 +1,227 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart' hide Page;
+
+import '../../core/auth/auth_state.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paging/paged.dart';
+import '../../shared/ui/ui.dart';
+import '../../shared/widgets/async_view.dart';
+import '../../shared/widgets/empty_view.dart';
+import '../attendance/attendance_labels.dart' show dateTime;
+import '../courses/course_models.dart';
+import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
+import 'discussion_models.dart';
+import 'discussions_repository.dart';
+import 'message_thread.dart';
+import 'topic_form_dialog.dart';
+
+enum _Section { topics, messages }
+
+/// Course "discussion" tab (T-FBK-04, S-FBK-03; SDD §22.24): 公開討論 (topics staff open, the class replies) and
+/// 私訊老師 (a student's own thread with the teacher) — for staff 學生私訊, every student's thread and the switch
+/// that lets students write.
+class DiscussionsTab extends ConsumerStatefulWidget {
+  const DiscussionsTab({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<DiscussionsTab> createState() => _DiscussionsTabState();
+}
+
+class _DiscussionsTabState extends ConsumerState<DiscussionsTab> {
+  var _section = _Section.topics;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final staff = ref.watch(courseProvider(widget.courseId)).value?.role.isStaff ?? false;
+    final me = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    return ColoredBox(
+      color: context.appColors.paper,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+            child: USegmented<_Section>(
+              key: const ValueKey('disc-sections'),
+              expand: true,
+              segments: [
+                USegment(
+                  value: _Section.topics,
+                  label: l10n.discTopics,
+                  icon: AppIcons.messageSquareText,
+                  key: const ValueKey('disc-tab-topics'),
+                ),
+                USegment(
+                  value: _Section.messages,
+                  label: staff ? l10n.discMessagesStaff : l10n.discMessagesStudent,
+                  icon: AppIcons.messageCircle,
+                  key: const ValueKey('disc-tab-messages'),
+                ),
+              ],
+              selected: _section,
+              onChanged: (s) => setState(() => _section = s),
+            ),
+          ),
+          Expanded(
+            child: switch (_section) {
+              _Section.topics => _TopicList(courseId: widget.courseId),
+              _Section.messages when staff => _ThreadList(courseId: widget.courseId),
+              _Section.messages => me == null ? const ULoading() : MessageThreadView(courseId: widget.courseId, studentId: me),
+            },
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _TopicList extends ConsumerStatefulWidget {
+  const _TopicList({required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<_TopicList> createState() => _TopicListState();
+}
+
+class _TopicListState extends ConsumerState<_TopicList> {
+  late final PagedController<DiscussionTopic> _paged = PagedController(
+    (cursor) => ref.read(discussionsRepositoryProvider).list(widget.courseId, cursor: cursor),
+  )..loadMore();
+
+  @override
+  void dispose() {
+    _paged.dispose();
+    super.dispose();
+  }
+
+  Future<void> _new() async {
+    if (await showTopicForm(context, courseId: widget.courseId) != null && mounted) await _paged.reload();
+  }
+
+  Future<void> _open(DiscussionTopic t) async {
+    await context.push<void>('/courses/${widget.courseId}/discussions/${t.id}');
+    // Replies, edits and deletes happened on the topic page.
+    if (mounted) await _paged.reload();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final staff = ref.watch(courseProvider(widget.courseId)).value?.role.isStaff ?? false;
+    final archived = ref.watch(courseArchivedProvider(widget.courseId));
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (staff && !archived)
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 4, 16, 8),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton(key: const ValueKey('disc-new'), onPressed: _new, icon: AppIcons.plus, label: Text(l10n.discNew)),
+            ),
+          ),
+        Expanded(
+          child: URefresh(
+            onRefresh: _paged.reload,
+            child: PagedListView<DiscussionTopic>(
+              controller: _paged,
+              empty: EmptyView(key: const ValueKey('disc-empty'), icon: AppIcons.messageSquareText, message: l10n.discEmpty),
+              itemBuilder: (context, t) => URow(
+                key: ValueKey('disc-${t.id}'),
+                ruled: true,
+                leading: const Icon(AppIcons.messageSquareText),
+                title: Text(t.title, maxLines: 2, overflow: TextOverflow.ellipsis),
+                subtitle: Text(
+                  [
+                    if (t.authorName != null && t.authorName!.isNotEmpty) t.authorName!,
+                    dateTime(t.createdAt),
+                    l10n.discReplyCount(t.replyCount),
+                    if (!t.repliesOpen) l10n.discClosed,
+                  ].join(' · '),
+                ),
+                trailing: const Icon(AppIcons.chevronRight),
+                onTap: () => _open(t),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// Staff: the switch that lets students write, then every student's thread (awaiting a reply marked).
+class _ThreadList extends ConsumerWidget {
+  const _ThreadList({required this.courseId});
+  final String courseId;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final l10n = AppLocalizations.of(context);
+    final archived = ref.watch(courseArchivedProvider(courseId));
+
+    Future<void> setOpen(bool open) async {
+      final toast = UToaster.of(context);
+      try {
+        await ref.read(discussionsRepositoryProvider).setMessagesOpen(courseId, open: open);
+        ref.invalidate(messageThreadsProvider(courseId));
+      } on Object catch (e) {
+        if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
+      }
+    }
+
+    Future<void> open(ThreadSummary t) async {
+      await context.push<void>('/courses/$courseId/discussions/messages/${t.student.id}');
+      if (context.mounted) ref.invalidate(messageThreadsProvider(courseId));
+    }
+
+    return AsyncView<ThreadList>(
+      value: ref.watch(messageThreadsProvider(courseId)),
+      onRetry: () => ref.invalidate(messageThreadsProvider(courseId)),
+      describeError: ErrorCodeMapper.describe,
+      data: (list) => URefresh(
+        onRefresh: () => ref.refresh(messageThreadsProvider(courseId).future),
+        child: ListView(
+          key: const ValueKey('msg-threads'),
+          padding: const EdgeInsets.only(bottom: 24),
+          children: [
+            USwitchRow(
+              key: const ValueKey('msg-open'),
+              title: Text(l10n.msgOpenSwitch),
+              subtitle: Text(l10n.msgOpenHint),
+              value: list.open,
+              onChanged: archived ? null : setOpen,
+            ),
+            const SizedBox(height: 8),
+            if (list.threads.isEmpty) EmptyView(icon: AppIcons.messageCircle, message: l10n.msgEmptyStaff),
+            for (final t in list.threads)
+              URow(
+                key: ValueKey('msg-thread-${t.student.id}'),
+                ruled: true,
+                leading: t.awaitingReply
+                    ? UBadge(dot: true, child: const Icon(AppIcons.messageCircle))
+                    : const Icon(AppIcons.messageCircle),
+                title: Text(
+                  [t.student.displayName ?? '', t.student.studentNo ?? ''].where((s) => s.isNotEmpty).join(' · '),
+                  style: t.awaitingReply ? const TextStyle(fontWeight: FontWeight.bold) : null,
+                ),
+                subtitle: Text(
+                  [if (t.awaitingReply) l10n.msgAwaiting, t.lastBody].join(' · '),
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: t.awaitingReply ? TextStyle(color: context.appColors.accent) : null,
+                ),
+                trailing: Text(dateTime(t.lastAt), style: Theme.of(context).textTheme.bodySmall),
+                onTap: () => open(t),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}

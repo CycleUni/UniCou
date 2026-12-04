@@ -42,6 +42,7 @@ final courseTabs = [
   CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
   CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
   CourseTab('announcements', AppIcons.megaphone, (l) => l.tabAnnouncements),
+  CourseTab('discussions', AppIcons.messageSquareText, (l) => l.tabDiscussions),
   CourseTab('roster', AppIcons.users, (l) => l.tabRoster, staffOnly: true),
   // Students see their own statistics here (S-GRD-01).
   CourseTab('stats', AppIcons.chartColumn, (l) => l.tabStats),

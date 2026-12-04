@@ -1,0 +1,118 @@
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
+
+/// The text box pinned under a topic's replies or a message thread: grows to four lines, sends on the button or
+/// the keyboard's send key. [onSend] gets the trimmed text and returns true when it went through (the box clears).
+class DiscussionComposer extends StatefulWidget {
+  const DiscussionComposer({super.key, required this.hint, required this.maxLength, required this.onSend, this.fieldKey, this.sendKey});
+
+  final String hint;
+  final int maxLength;
+  final Future<bool> Function(String text) onSend;
+  final Key? fieldKey;
+  final Key? sendKey;
+
+  @override
+  State<DiscussionComposer> createState() => _DiscussionComposerState();
+}
+
+class _DiscussionComposerState extends State<DiscussionComposer> {
+  final _text = TextEditingController();
+  bool _sending = false;
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  Future<void> _send() async {
+    final text = _text.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    final ok = await widget.onSend(text);
+    if (!mounted) return;
+    setState(() => _sending = false);
+    if (ok) _text.clear();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: c.card,
+        border: Border(
+          top: BorderSide(color: c.line, width: context.ui.lineWidth),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(16, 8, 8, 8),
+          child: Row(
+            crossAxisAlignment: CrossAxisAlignment.end,
+            children: [
+              Expanded(
+                child: UTextField(
+                  key: widget.fieldKey,
+                  controller: _text,
+                  hint: widget.hint,
+                  maxLength: widget.maxLength,
+                  showCounter: false,
+                  maxLines: 4,
+                  minLines: 1,
+                  textInputAction: TextInputAction.send,
+                  onSubmitted: (_) => _send(),
+                ),
+              ),
+              const SizedBox(width: 4),
+              UIconButton(
+                key: widget.sendKey,
+                tooltip: AppLocalizations.of(context).discSend,
+                icon: AppIcons.send,
+                onPressed: _sending ? null : _send,
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+/// A one-line notice in place of the composer (replies closed, messages off).
+class DiscussionNotice extends StatelessWidget {
+  const DiscussionNotice(this.message, {super.key});
+  final String message;
+
+  @override
+  Widget build(BuildContext context) {
+    final c = context.appColors;
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        border: Border(
+          top: BorderSide(color: c.line, width: context.ui.lineWidth),
+        ),
+      ),
+      child: SafeArea(
+        top: false,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 14),
+          child: Row(
+            children: [
+              Icon(AppIcons.lock, size: 16, color: c.muted),
+              const SizedBox(width: 8),
+              Expanded(
+                child: Text(message, style: Theme.of(context).textTheme.bodySmall?.copyWith(color: c.muted)),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -9061,6 +9061,252 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'訊息須為 1～200 字'**
   String get v_alerts_validation_messageLength;
+
+  /// No description provided for @tabDiscussions.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論'**
+  String get tabDiscussions;
+
+  /// No description provided for @hubDiscussions.
+  ///
+  /// In zh, this message translates to:
+  /// **'討論區'**
+  String get hubDiscussions;
+
+  /// No description provided for @discTopics.
+  ///
+  /// In zh, this message translates to:
+  /// **'公開討論'**
+  String get discTopics;
+
+  /// No description provided for @discMessagesStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'私訊老師'**
+  String get discMessagesStudent;
+
+  /// No description provided for @discMessagesStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生私訊'**
+  String get discMessagesStaff;
+
+  /// No description provided for @discNew.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增主題'**
+  String get discNew;
+
+  /// No description provided for @discEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯主題'**
+  String get discEdit;
+
+  /// No description provided for @discDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除主題'**
+  String get discDelete;
+
+  /// No description provided for @discDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除後全班都看不到這個主題和所有留言。確定刪除嗎？'**
+  String get discDeleteConfirm;
+
+  /// No description provided for @discDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除主題'**
+  String get discDeleted;
+
+  /// No description provided for @discEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'尚無討論主題'**
+  String get discEmpty;
+
+  /// No description provided for @discReplyCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 則回覆'**
+  String discReplyCount(Object n);
+
+  /// No description provided for @discClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'已關閉留言'**
+  String get discClosed;
+
+  /// No description provided for @discCloseReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉留言'**
+  String get discCloseReplies;
+
+  /// No description provided for @discOpenReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放留言'**
+  String get discOpenReplies;
+
+  /// No description provided for @discFieldTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'標題'**
+  String get discFieldTitle;
+
+  /// No description provided for @discFieldBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明（選填）'**
+  String get discFieldBody;
+
+  /// No description provided for @discCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立'**
+  String get discCreate;
+
+  /// No description provided for @discReplyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'我要留言…'**
+  String get discReplyHint;
+
+  /// No description provided for @discSend.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出'**
+  String get discSend;
+
+  /// No description provided for @discNoReplies.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有人留言'**
+  String get discNoReplies;
+
+  /// No description provided for @discDeleteReply.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除留言'**
+  String get discDeleteReply;
+
+  /// No description provided for @discDeleteReplyConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'確定刪除這則留言嗎？'**
+  String get discDeleteReplyConfirm;
+
+  /// No description provided for @discClosedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個主題已關閉留言'**
+  String get discClosedHint;
+
+  /// No description provided for @discTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師'**
+  String get discTeacher;
+
+  /// No description provided for @discRepliesHeading.
+  ///
+  /// In zh, this message translates to:
+  /// **'留言'**
+  String get discRepliesHeading;
+
+  /// No description provided for @msgOpenSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放學生私訊'**
+  String get msgOpenSwitch;
+
+  /// No description provided for @msgOpenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟後學生可以傳訊息給老師與助教，只有你們看得到'**
+  String get msgOpenHint;
+
+  /// No description provided for @msgClosedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'私訊功能關閉中'**
+  String get msgClosedTitle;
+
+  /// No description provided for @msgClosedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師開啟後才能傳訊息'**
+  String get msgClosedBody;
+
+  /// No description provided for @msgEmptyStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'有問題可以直接問老師，只有老師和助教看得到'**
+  String get msgEmptyStudent;
+
+  /// No description provided for @msgEmptyStaff.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有學生傳訊息'**
+  String get msgEmptyStaff;
+
+  /// No description provided for @msgAwaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'待回覆'**
+  String get msgAwaiting;
+
+  /// No description provided for @msgHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'輸入訊息…'**
+  String get msgHint;
+
+  /// No description provided for @err_discuss_errClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個主題已關閉留言'**
+  String get err_discuss_errClosed;
+
+  /// No description provided for @err_discuss_errMessagesClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師尚未開放私訊'**
+  String get err_discuss_errMessagesClosed;
+
+  /// No description provided for @v_discuss_validation_titleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入標題'**
+  String get v_discuss_validation_titleRequired;
+
+  /// No description provided for @v_discuss_validation_titleTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'標題最多 100 個字'**
+  String get v_discuss_validation_titleTooLong;
+
+  /// No description provided for @v_discuss_validation_bodyTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'說明最多 5000 個字'**
+  String get v_discuss_validation_bodyTooLong;
+
+  /// No description provided for @v_discuss_validation_replyRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入內容'**
+  String get v_discuss_validation_replyRequired;
+
+  /// No description provided for @v_discuss_validation_replyTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 2000 個字'**
+  String get v_discuss_validation_replyTooLong;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

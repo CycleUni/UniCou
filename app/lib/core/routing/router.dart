@@ -28,6 +28,9 @@ import '../../features/courses/course_settings_page.dart';
 import '../../features/courses/course_setup_page.dart';
 import '../../features/courses/course_shell.dart';
 import '../../features/courses/join_course_page.dart';
+import '../../features/discussions/discussion_topic_page.dart';
+import '../../features/discussions/discussions_tab.dart';
+import '../../features/discussions/message_thread.dart';
 import '../../features/exam/exam_stats_page.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
@@ -297,6 +300,24 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ],
                                       ),
                                     ],
+                                    if (t.path == 'discussions') ...[
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'messages/:uid',
+                                        builder: (_, state) => MessageThreadPage(
+                                          courseId: state.pathParameters['cid']!,
+                                          studentId: state.pathParameters['uid']!,
+                                        ),
+                                      ),
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: ':did',
+                                        builder: (_, state) => DiscussionTopicPage(
+                                          courseId: state.pathParameters['cid']!,
+                                          topicId: state.pathParameters['did']!,
+                                        ),
+                                      ),
+                                    ],
                                     if (t.path == 'attendance') ...[
                                       // One-tap entry from Home (students): straight to the check-in, above the shell.
                                       GoRoute(
@@ -402,6 +423,7 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'activities' => ActivitiesTab(courseId: cid),
   'stats' => StatsTab(courseId: cid),
   'announcements' => AnnouncementsTab(courseId: cid),
+  'discussions' => DiscussionsTab(courseId: cid),
   'hub' => CourseHubPage(courseId: cid),
   _ => PlaceholderPage(tab.label(AppLocalizations.of(context))),
 };
