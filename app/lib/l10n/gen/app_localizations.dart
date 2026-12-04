@@ -8384,6 +8384,12 @@ abstract class AppLocalizations {
   /// **'計分比例須為 0～100'**
   String get v_grades_validation_creditRange;
 
+  /// No description provided for @aboutUniCou.
+  ///
+  /// In zh, this message translates to:
+  /// **'關於 UniCou'**
+  String get aboutUniCou;
+
   /// No description provided for @privacyPolicy.
   ///
   /// In zh, this message translates to:

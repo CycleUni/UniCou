@@ -33,6 +33,10 @@ class Env {
   static const String gaMeasurementId = String.fromEnvironment('GA_MEASUREMENT_ID');
   static const String clarityProjectId = String.fromEnvironment('CLARITY_PROJECT_ID');
 
+  /// The help centre (UniCou-About, VitePress, served under `/about`): its About page is opened in the app.
+  /// Defaults to that site's local preview (`npm run docs:dev`); a release build passes the deployed origin.
+  static const String aboutBase = String.fromEnvironment('ABOUT_BASE', defaultValue: 'http://localhost:5173/about');
+
   /// Path prefix every API call lives under, in every phase.
   static const String apiPrefix = '/api/v1';
 }

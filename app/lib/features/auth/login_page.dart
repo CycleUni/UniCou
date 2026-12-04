@@ -278,6 +278,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
         ],
         const SizedBox(height: 20),
         const LegalNotice(),
+        const AboutLink(),
       ],
     );
   }

@@ -2,7 +2,9 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/config/app_config.dart';
+import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../ui/ui.dart';
 import 'open_document_native.dart' if (dart.library.js_interop) 'open_document_web.dart' as platform;
 
 /// The two documents users accept (published separately, URLs from `GET /config`).
@@ -72,4 +74,26 @@ class LegalNotice extends ConsumerWidget {
       textAlign: TextAlign.center,
     );
   }
+}
+
+/// The help centre's About page ([Env.aboutBase]), in the UI language: English pages live under `/en`.
+String aboutUrl(BuildContext context) => '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/us';
+
+/// Opens the About page the same way as the documents above.
+void openAbout(BuildContext context, WidgetRef ref) =>
+    ref.read(openLegalDocumentProvider)(context, aboutUrl(context), AppLocalizations.of(context).aboutUniCou);
+
+/// "About UniCou" under the sign-in form: always there, unlike the documents, which need a URL from `/config`.
+class AboutLink extends ConsumerWidget {
+  const AboutLink({super.key});
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) => Center(
+    child: UButton.quiet(
+      key: const ValueKey('about-link'),
+      compact: true,
+      label: Text(AppLocalizations.of(context).aboutUniCou),
+      onPressed: () => openAbout(context, ref),
+    ),
+  );
 }

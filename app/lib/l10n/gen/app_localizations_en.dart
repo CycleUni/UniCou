@@ -4537,6 +4537,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_grades_validation_creditRange => 'Credit must be from 0 to 100';
 
   @override
+  String get aboutUniCou => 'About UniCou';
+
+  @override
   String get privacyPolicy => 'Privacy Policy';
 
   @override

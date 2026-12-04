@@ -4506,6 +4506,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_grades_validation_creditRange => '計分比例須為 0～100';
 
   @override
+  String get aboutUniCou => '關於 UniCou';
+
+  @override
   String get privacyPolicy => '隱私權政策';
 
   @override

@@ -147,6 +147,12 @@ class _AccountMenu extends ConsumerWidget {
             ),
         ],
         const RuleDivider(height: 16),
+        URow(
+          key: const ValueKey('account-about'),
+          leading: const Icon(AppIcons.info),
+          title: Text(l10n.aboutUniCou),
+          onTap: () => openAbout(context, ref),
+        ),
         for (final d in LegalDocument.values)
           if (d.url(ref.watch(appConfigProvider)).isNotEmpty)
             URow(

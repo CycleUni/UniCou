@@ -2640,6 +2640,7 @@
   "v_grades_validation_weightRange": "權重須為 0～100 的整數",
   "v_grades_validation_weightsTotal": "權重合計須為 100%",
   "v_grades_validation_creditRange": "計分比例須為 0～100",
+  "aboutUniCou": "關於 UniCou",
   "privacyPolicy": "隱私權政策",
   "termsOfService": "服務條款",
   "err_auth_errTermsRequired": "請先同意最新的服務條款與隱私權政策",

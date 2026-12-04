@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
+import 'package:unicou_app/core/config/env.dart';
+import 'package:unicou_app/core/l10n/locale.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
@@ -31,9 +33,12 @@ void main() {
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
   });
 
-  testWidgets('no notice without URLs', (tester) async {
-    await bootApp(tester, FakeApi({}), location: '/login');
+  testWidgets('no notice without URLs, but About is always there', (tester) async {
+    final api = FakeApi({});
+    await bootApp(tester, api, location: '/login');
     expect(find.byKey(const ValueKey('legal-notice')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('about-link')));
+    expect(api.opened, [('${Env.aboutBase}/us', '關於 UniCou')]);
   });
 
   testWidgets('signing in accepts the current version, then goes on', (tester) async {
@@ -125,6 +130,15 @@ void main() {
     await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(row);
     expect(api.opened, [('https://legal.example/privacy', '隱私權政策')]);
+  });
+
+  testWidgets('the account menu opens About, in the UI language', (tester) async {
+    final api = (await signedInApi({}, me: _me(acceptedAt: 1)))..language = LanguagePref.en;
+    await bootApp(tester, api, location: '/me');
+    final row = find.byKey(const ValueKey('account-about'));
+    await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
+    await tester.tap(row);
+    expect(api.opened, [('${Env.aboutBase}/en/us', 'About UniCou')]);
   });
 
   test('a server without `terms` asks for nothing', () {
