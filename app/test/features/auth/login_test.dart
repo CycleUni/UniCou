@@ -116,6 +116,21 @@ void main() {
     expect(find.text('已在其他裝置登出或工作階段失效，請重新登入'), findsOneWidget);
   });
 
+  testWidgets('one message at a time: a failed sign-in replaces the signed-out notice in the same slot', (tester) async {
+    final api = FakeApi({'POST /auth/login': (o) async => FakeResponse.error(401, 'auth.errInvalidCredentials')});
+    final c = await bootApp(tester, api, location: '/login');
+    c.read(sessionNoticeProvider.notifier).show(SessionNotice.signedOut);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('session-notice')), findsOneWidget);
+    final slot = tester.getTopLeft(find.byKey(const ValueKey('session-notice')));
+    await fillLogin(tester);
+    await tester.tap(find.widgetWithText(UButton, '登入'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('session-notice')), findsNothing);
+    expect(find.byKey(const ValueKey('error-banner')), findsOneWidget);
+    expect(tester.getTopLeft(find.byKey(const ValueKey('error-banner'))), slot);
+  });
+
   group('the challenge has no token yet (UniBooks: submit waits for it)', () {
     late List<ValueChanged<String?>> challenges;
     TurnstileBuilder byHand() {

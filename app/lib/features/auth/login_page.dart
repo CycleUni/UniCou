@@ -67,7 +67,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     if (token == null) return;
     setState(() {
       _busy = true;
-      _error = null;
+      _beginAttempt();
     });
     try {
       await ref.read(sessionProvider).login(email: _email.text.trim(), password: _password.text, turnstileToken: token);
@@ -87,7 +87,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
   Future<void> _google(IdCredential credential) async {
     setState(() {
       _busy = true;
-      _error = null;
+      _beginAttempt();
     });
     try {
       await ref.read(sessionProvider).googleSignIn(credential: credential);
@@ -106,7 +106,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     final lang = Localizations.localeOf(context).languageCode;
     setState(() {
       _busy = _appleBusy = true;
-      _error = null;
+      _beginAttempt();
     });
     try {
       final credential = await getCredential(config, lang);
@@ -125,7 +125,7 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     setState(() {
       _busy = true;
       _schoolBusy = school.id;
-      _error = null;
+      _beginAttempt();
     });
     try {
       await signInWithSchool(ref, school.id, returnTo: from);
@@ -139,6 +139,13 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
         });
       }
     }
+  }
+
+  /// A new sign-in attempt: the last error and the session notice are both out of date, so the page shows one
+  /// message, the latest.
+  void _beginAttempt() {
+    _error = null;
+    ref.read(sessionNoticeProvider.notifier).clear();
   }
 
   /// A failed Apple / Google sign-in. When the address's account is linked to another identity of that provider, the
@@ -166,7 +173,11 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
     return FormCard(
       title: l10n.loginTitle,
       children: [
-        if (notice != null) ...[
+        // One message slot above the buttons: the latest of a sign-in error and the session notice.
+        if (_error != null) ...[
+          ErrorBanner(error: _error),
+          const SizedBox(height: 12),
+        ] else if (notice != null) ...[
           UCard(
             key: const ValueKey('session-notice'),
             padding: const EdgeInsets.all(12),
@@ -202,7 +213,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ),
         ],
         if (thirdParty && !ssoOpen) ...[
-          ErrorBanner(error: _error),
           const SizedBox(height: 16),
           Row(
             children: [
@@ -263,8 +273,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
           ),
           const SizedBox(height: 16),
           turnstileField(),
-          const SizedBox(height: 12),
-          ErrorBanner(error: _error),
           const SizedBox(height: 12),
           SubmitButton(label: l10n.loginAction, busy: _busy || awaitingChallenge, onPressed: challengeAvailable ? _submit : null),
         ],
