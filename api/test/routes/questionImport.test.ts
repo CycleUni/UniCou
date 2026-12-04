@@ -1,5 +1,5 @@
 /**
- * Question import (T-QST-14, SDD §22.25): template, csv (with BOM) and xlsx parsing, per-row validation in
+ * Question import (T-QST-14, SDD §22.27): template, csv (with BOM) and xlsx parsing, per-row validation in
  * the preview, all-or-nothing commit with chapters and tags, file-level limits.
  */
 import { describe, expect, it } from 'vitest';

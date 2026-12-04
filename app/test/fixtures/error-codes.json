@@ -418,7 +418,15 @@
       "status": 400
     },
     {
+      "code": "hw.errNoMaxScore",
+      "status": 409
+    },
+    {
       "code": "hw.errNotPublished",
+      "status": 409
+    },
+    {
+      "code": "hw.errNotSubmitted",
       "status": 409
     },
     {

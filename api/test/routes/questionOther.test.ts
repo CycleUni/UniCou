@@ -1,5 +1,5 @@
 /**
- * Single choice with "Other" + free answer (T-QST-13, SDD §22.25): definition checks, answering, live and
+ * Single choice with "Other" + free answer (T-QST-13, SDD §22.27): definition checks, answering, live and
  * settled stats (`other_count`), the texts in the answer list (anonymous without names, D-05), the export
  * cell, and exams where "Other" never scores.
  */

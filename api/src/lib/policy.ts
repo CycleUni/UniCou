@@ -133,12 +133,12 @@ export const POLICY = {
   OPTIONS_MAX: 20,
   QUICK_OPTIONS: ['A', 'B', 'C', 'D'],
   ITEMS_PER_ACTIVITY_MAX: 100,
-  /** T-QST-13 (SDD §22.25): the free answer of a single-choice "Other", in characters. */
+  /** T-QST-13 (SDD §22.27): the free answer of a single-choice "Other", in characters. */
   OTHER_TEXT_MAX_CHARS: 200,
-  /** Question tags (SDD §22.25): per question / characters per tag. */
+  /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,
-  /** T-QST-14 (SDD §22.25): questions per imported file / size of the uploaded csv or xlsx. */
+  /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
   QUESTION_IMPORT_MAX_ROWS: 200,
   QUESTION_IMPORT_BODY_MAX: 1 * MB,
   ANNOUNCEMENT_TITLE_MAX: 100,

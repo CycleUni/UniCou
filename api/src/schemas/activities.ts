@@ -61,7 +61,7 @@ export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image' | 'allo
   allow_other?: boolean | undefined;
 };
 
-/** Question tags (SDD §22.25): trimmed, unique, 1…TAG_MAX_CHARS characters each, at most TAGS_MAX. */
+/** Question tags (SDD §22.27): trimmed, unique, 1…TAG_MAX_CHARS characters each, at most TAGS_MAX. */
 export const tagsInput = z
   .array(z.string().trim().min(1, 'activities.validation.tagRequired').max(POLICY.TAG_MAX_CHARS, 'activities.validation.tagTooLong'))
   .max(POLICY.TAGS_MAX, 'activities.validation.tooManyTags')
@@ -305,7 +305,7 @@ export const bulkGradesBody = z
       ctx.addIssue({ code: 'custom', path: ['grades'], message: 'exam.validation.duplicateResponse' });
   });
 
-// ── T-QST-14: question import (SDD §22.25) ──────────────
+// ── T-QST-14: question import (SDD §22.27) ──────────────
 /** JSON form of the import body (the raw csv / xlsx file is accepted too). */
 export const questionImportBody = z.object({ csv: z.string().min(1, 'qimport.validation.fileEmpty') }).strict();
 export const questionImportQuery = z.object({ status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready') });

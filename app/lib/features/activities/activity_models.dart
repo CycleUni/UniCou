@@ -194,7 +194,7 @@ class Activity {
     );
   }
 
-  /// Free tags (staff only; set by the question import, SDD §22.25).
+  /// Free tags (staff only; set by the question import, SDD §22.27).
   final List<String> tags;
 
   final String id;
@@ -415,7 +415,8 @@ class ActivityStats {
     for (final i in items) {
       if (i.itemId == id) return i;
     }
-    return items.isEmpty ? null : items.first;
+    // A single question's only item; a set or exam never borrows another item's counts.
+    return items.length == 1 || id == null ? (items.isEmpty ? null : items.first) : null;
   }
 }
 

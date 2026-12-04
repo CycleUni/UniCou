@@ -1,5 +1,5 @@
 /**
- * Question import (T-QST-14, SDD §22.25): a csv (UTF-8, BOM optional) or xlsx file → one `question` per row.
+ * Question import (T-QST-14, SDD §22.27): a csv (UTF-8, BOM optional) or xlsx file → one `question` per row.
  * Parsed here, not in the app, so the preview and the commit run the very same checks (the commit re-reads
  * the file and refuses it whole if any row is invalid). Stateless: nothing is stored between the two calls.
  */

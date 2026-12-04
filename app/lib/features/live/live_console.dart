@@ -30,6 +30,7 @@ import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
+import 'item_nav.dart';
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
@@ -295,6 +296,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   bool _loadingResponses = false;
   bool _responsesDirty = false;
 
+  /// Sets and exams: the item shown alone, `null` = every item (SDD §22.9).
+  int? _itemIndex;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
 
@@ -540,7 +544,10 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
         UButton.secondary(
           key: const ValueKey('live-projector'),
-          onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/projector'),
+          // Sets and exams: the projector starts on the item shown here.
+          onPressed: () => context.push(
+            '/courses/${widget.courseId}/live/$_aid/projector${a.isMultiItem && _itemIndex != null ? '?item=$_itemIndex' : ''}',
+          ),
           icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
@@ -601,13 +608,30 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ],
     );
     final items = a.isMultiItem ? a.items : [?item];
+    // Sets and exams: every item, or one picked with the item row / ← → (SDD §22.9).
+    final multi = a.isMultiItem && items.length > 1;
+    final picked = multi && _itemIndex != null ? _itemIndex!.clamp(0, items.length - 1) : null;
+    final shown = [
+      for (var i = 0; i < items.length; i++)
+        if (picked == null || picked == i) i,
+    ];
     // Each question with its options and counts right below it (sets: one block per item).
     final questionAndChart = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < items.length; i++)
+        if (multi) ...[
+          ItemNavigator(
+            key: const ValueKey('console-item-nav'),
+            count: items.length,
+            index: picked,
+            allowAll: true,
+            onChanged: (i) => setState(() => _itemIndex = i),
+          ),
+          const SizedBox(height: 12),
+        ],
+        for (final i in shown)
           Padding(
-            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 32),
+            padding: EdgeInsets.only(bottom: i == shown.last ? 0 : 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -629,8 +653,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           ),
       ],
     );
-    final answers = _ResponsesPanel(items: items, responses: _responses, anonymous: _anonymous, group: a.isGroup);
-    final answersInline = _ResponsesPanel(items: items, responses: _responses, anonymous: _anonymous, group: a.isGroup, inline: true);
+    // One item picked: only its answers (still numbered by the item list).
+    final shownResponses = picked == null
+        ? _responses
+        : [
+            for (final r in _responses)
+              if (r.itemId == items[picked].id) r,
+          ];
+    final answers = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup);
+    final answersInline = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup, inline: true);
+    Widget withKeys(Widget child) =>
+        ItemKeys(enabled: multi, onStep: (d) => setState(() => _itemIndex = stepItem(picked, d, items.length)), child: child);
 
     final size = WindowSize.of(context);
     final top = Padding(
@@ -654,57 +687,63 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ),
     );
     if (size == WindowSize.large) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          top,
-          const RuleDivider(height: 1),
-          Expanded(
-            child: Row(
-              key: const ValueKey('console-two-columns'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                ),
-                const RuleDivider(vertical: true),
-                Expanded(flex: 2, child: answers),
-              ],
+      return withKeys(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            top,
+            const RuleDivider(height: 1),
+            Expanded(
+              child: Row(
+                key: const ValueKey('console-two-columns'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
+                  ),
+                  const RuleDivider(vertical: true),
+                  Expanded(flex: 2, child: answers),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
     if (size.showsTwoPanes) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          top,
-          const RuleDivider(height: 1),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                ),
-                const RuleDivider(vertical: true),
-                Expanded(child: answers),
-              ],
+      return withKeys(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            top,
+            const RuleDivider(height: 1),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
+                  ),
+                  const RuleDivider(vertical: true),
+                  Expanded(child: answers),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        top,
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
-        const RuleDivider(height: 32),
-        answersInline,
-      ],
+    return withKeys(
+      ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          top,
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
+          const RuleDivider(height: 32),
+          answersInline,
+        ],
+      ),
     );
   }
 }

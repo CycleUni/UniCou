@@ -187,6 +187,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_hw_errPastDue => '已超過繳交期限';
 
   @override
+  String get err_hw_errNoMaxScore => '這份作業沒有設定滿分，不能給分';
+
+  @override
+  String get err_hw_errNotSubmitted => '學生還沒繳交，不能評分';
+
+  @override
   String get err_live_errAlreadyAnswered => '已作答，這題不開放修改';
 
   @override
@@ -404,6 +410,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
+
+  @override
+  String get v_hw_validation_maxScoreRange => '滿分需大於 0，最多 1000';
+
+  @override
+  String get v_hw_validation_scoreRange => '分數需介於 0 與滿分之間';
+
+  @override
+  String get v_hw_validation_maxBelowScores => '已有分數高於這個滿分，請先調低那些分數';
 
   @override
   String get v_live_validation_invalidAnswer => '答案格式不正確';
@@ -1844,6 +1859,93 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get hwSubmitRetry => '重新送出';
+
+  @override
+  String get hwScored => '評分';
+
+  @override
+  String get hwScoredHint => '設定滿分後可逐份給分；不設定時，平時成績只看有沒有繳交';
+
+  @override
+  String get hwMaxScore => '滿分';
+
+  @override
+  String hwScoreOf(String score, String max) {
+    return '$score / $max 分';
+  }
+
+  @override
+  String hwFullMarksOf(String max) {
+    return '滿分 $max 分';
+  }
+
+  @override
+  String get hwNotGraded => '未評分';
+
+  @override
+  String hwGradedCount(int n, int total) {
+    return '已評分 $n / $total 份';
+  }
+
+  @override
+  String get hwGrade => '評分';
+
+  @override
+  String hwGradeTitle(String name) {
+    return '評分：$name';
+  }
+
+  @override
+  String get hwScore => '分數';
+
+  @override
+  String get hwFeedback => '評語';
+
+  @override
+  String get hwFeedbackHint => '給學生的評語（選填）';
+
+  @override
+  String get hwGiveFullMarks => '給滿分';
+
+  @override
+  String get hwGradeSaved => '已儲存評分';
+
+  @override
+  String get hwRelease => '公布成績';
+
+  @override
+  String get hwUnrelease => '取消公布';
+
+  @override
+  String get hwReleaseConfirm => '公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？';
+
+  @override
+  String get hwUnreleaseConfirm => '取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？';
+
+  @override
+  String get hwReleased => '成績已公布';
+
+  @override
+  String get hwNotReleased => '成績未公布，學生還看不到';
+
+  @override
+  String get hwResubmitted => '評分後學生又重新繳交';
+
+  @override
+  String get hwMyGrade => '成績';
+
+  @override
+  String get hwGradePending => '老師公布後，這裡會顯示你的分數與評語';
+
+  @override
+  String hwFeedbackLine(String text) {
+    return '評語：$text';
+  }
+
+  @override
+  String gradeHwColumn(String title, String marks) {
+    return '$title（$marks）';
+  }
 
   @override
   String get err_tas_errIsOwner => '主授教師不能同時擔任助教';
@@ -5202,6 +5304,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_status => '匯入狀態需為草稿或儲存';
+
+  @override
+  String liveItemOf(int n, int total) {
+    return '第 $n / $total 題';
+  }
+
+  @override
+  String get liveItemPrev => '上一題';
+
+  @override
+  String get liveItemNext => '下一題';
+
+  @override
+  String get liveItemAll => '全部';
+
+  @override
+  String liveItemAnswered(int n) {
+    return '本題 $n 份作答';
+  }
+
+  @override
+  String get liveItemKeysHint => '← → 切換題目';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

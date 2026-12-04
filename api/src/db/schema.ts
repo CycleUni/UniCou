@@ -612,7 +612,7 @@ export const activities = sqliteTable('activities', {
   /** Public play (0002): answer by code / QR without signing in; off by default. */
   publicEnabled: integer('public_enabled', { mode: 'boolean' }).notNull().default(false),
   publicCode: text('public_code'),
-  /** 0003: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
+  /** 0004: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
   tagsJson: text('tags_json'),
 });
 
@@ -642,7 +642,7 @@ export const activityItems = sqliteTable('activity_items', {
   requireImage: integer('require_image', { mode: 'boolean' }).notNull().default(false),
   maxChars: integer('max_chars').notNull().default(1000),
   explanationFileId: text('explanation_file_id'),
-  /** 0003 (T-QST-13): a single-choice item offers "Other" with a free answer. */
+  /** 0004 (T-QST-13): a single-choice item offers "Other" with a free answer. */
   allowOther: integer('allow_other', { mode: 'boolean' }).notNull().default(false),
 });
 
@@ -835,6 +835,9 @@ export const assignments = sqliteTable('assignments', {
     .default('draft'),
   rev: integer('rev').notNull().default(0),
   createdBy: text('created_by').notNull(),
+  /** 0003 (T-HW-03): optional full marks; null = submission only. */
+  maxScore: real('max_score'),
+  scoresReleased: integer('scores_released', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
 });
 
@@ -846,6 +849,11 @@ export const assignmentSubmissions = sqliteTable(
     fileId: text('file_id').notNull(),
     submittedAt: integer('submitted_at').notNull(),
     version: integer('version').notNull().default(1),
+    /** 0003 (T-HW-03): staff grade; kept when the student resubmits. */
+    score: real('score'),
+    feedback: text('feedback').notNull().default(''),
+    gradedBy: text('graded_by'),
+    gradedAt: integer('graded_at'),
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );

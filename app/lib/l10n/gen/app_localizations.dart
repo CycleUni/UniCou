@@ -446,6 +446,18 @@ abstract class AppLocalizations {
   /// **'已超過繳交期限'**
   String get err_hw_errPastDue;
 
+  /// No description provided for @err_hw_errNoMaxScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業沒有設定滿分，不能給分'**
+  String get err_hw_errNoMaxScore;
+
+  /// No description provided for @err_hw_errNotSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生還沒繳交，不能評分'**
+  String get err_hw_errNotSubmitted;
+
   /// No description provided for @err_live_errAlreadyAnswered.
   ///
   /// In zh, this message translates to:
@@ -883,6 +895,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'請輸入作業名稱'**
   String get v_hw_validation_titleRequired;
+
+  /// No description provided for @v_hw_validation_maxScoreRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'滿分需大於 0，最多 1000'**
+  String get v_hw_validation_maxScoreRange;
+
+  /// No description provided for @v_hw_validation_scoreRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數需介於 0 與滿分之間'**
+  String get v_hw_validation_scoreRange;
+
+  /// No description provided for @v_hw_validation_maxBelowScores.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有分數高於這個滿分，請先調低那些分數'**
+  String get v_hw_validation_maxBelowScores;
 
   /// No description provided for @v_live_validation_invalidAnswer.
   ///
@@ -3571,6 +3601,156 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重新送出'**
   String get hwSubmitRetry;
+
+  /// No description provided for @hwScored.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分'**
+  String get hwScored;
+
+  /// No description provided for @hwScoredHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定滿分後可逐份給分；不設定時，平時成績只看有沒有繳交'**
+  String get hwScoredHint;
+
+  /// No description provided for @hwMaxScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'滿分'**
+  String get hwMaxScore;
+
+  /// No description provided for @hwScoreOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'{score} / {max} 分'**
+  String hwScoreOf(String score, String max);
+
+  /// No description provided for @hwFullMarksOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'滿分 {max} 分'**
+  String hwFullMarksOf(String max);
+
+  /// No description provided for @hwNotGraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'未評分'**
+  String get hwNotGraded;
+
+  /// No description provided for @hwGradedCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'已評分 {n} / {total} 份'**
+  String hwGradedCount(int n, int total);
+
+  /// No description provided for @hwGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分'**
+  String get hwGrade;
+
+  /// No description provided for @hwGradeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分：{name}'**
+  String hwGradeTitle(String name);
+
+  /// No description provided for @hwScore.
+  ///
+  /// In zh, this message translates to:
+  /// **'分數'**
+  String get hwScore;
+
+  /// No description provided for @hwFeedback.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語'**
+  String get hwFeedback;
+
+  /// No description provided for @hwFeedbackHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'給學生的評語（選填）'**
+  String get hwFeedbackHint;
+
+  /// No description provided for @hwGiveFullMarks.
+  ///
+  /// In zh, this message translates to:
+  /// **'給滿分'**
+  String get hwGiveFullMarks;
+
+  /// No description provided for @hwGradeSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存評分'**
+  String get hwGradeSaved;
+
+  /// No description provided for @hwRelease.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布成績'**
+  String get hwRelease;
+
+  /// No description provided for @hwUnrelease.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消公布'**
+  String get hwUnrelease;
+
+  /// No description provided for @hwReleaseConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？'**
+  String get hwReleaseConfirm;
+
+  /// No description provided for @hwUnreleaseConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？'**
+  String get hwUnreleaseConfirm;
+
+  /// No description provided for @hwReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績已公布'**
+  String get hwReleased;
+
+  /// No description provided for @hwNotReleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績未公布，學生還看不到'**
+  String get hwNotReleased;
+
+  /// No description provided for @hwResubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分後學生又重新繳交'**
+  String get hwResubmitted;
+
+  /// No description provided for @hwMyGrade.
+  ///
+  /// In zh, this message translates to:
+  /// **'成績'**
+  String get hwMyGrade;
+
+  /// No description provided for @hwGradePending.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師公布後，這裡會顯示你的分數與評語'**
+  String get hwGradePending;
+
+  /// No description provided for @hwFeedbackLine.
+  ///
+  /// In zh, this message translates to:
+  /// **'評語：{text}'**
+  String hwFeedbackLine(String text);
+
+  /// No description provided for @gradeHwColumn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{title}（{marks}）'**
+  String gradeHwColumn(String title, String marks);
 
   /// No description provided for @err_tas_errIsOwner.
   ///
@@ -9691,6 +9871,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'匯入狀態需為草稿或儲存'**
   String get v_qimport_validation_status;
+
+  /// No description provided for @liveItemOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} / {total} 題'**
+  String liveItemOf(int n, int total);
+
+  /// No description provided for @liveItemPrev.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一題'**
+  String get liveItemPrev;
+
+  /// No description provided for @liveItemNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題'**
+  String get liveItemNext;
+
+  /// No description provided for @liveItemAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get liveItemAll;
+
+  /// No description provided for @liveItemAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'本題 {n} 份作答'**
+  String liveItemAnswered(int n);
+
+  /// No description provided for @liveItemKeysHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'← → 切換題目'**
+  String get liveItemKeysHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

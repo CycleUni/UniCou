@@ -69,7 +69,7 @@ export interface ActivityRow {
   updated_at: number;
   /** quick: idempotency key; exam: ExamSettings (M5-B06). */
   settings_json?: string | null;
-  /** 0003: JSON array of tags (SDD §22.25). */
+  /** 0004: JSON array of tags (SDD §22.27). */
   tags_json?: string | null;
 }
 

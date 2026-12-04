@@ -1,4 +1,4 @@
--- Single-choice "Other" with a free answer (T-QST-13) and question tags (T-QST-14 import, groundwork for T-QST-16; SDD §22.25).
+-- Single-choice "Other" with a free answer (T-QST-13) and question tags (T-QST-14 import, groundwork for T-QST-16; SDD §22.27).
 
 -- Single-choice items may offer an "Other" choice the student fills in (answer_json `{options: [], other}`).
 ALTER TABLE activity_items ADD COLUMN allow_other INTEGER NOT NULL DEFAULT 0 CHECK (allow_other IN (0, 1));

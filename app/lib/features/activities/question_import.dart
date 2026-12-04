@@ -7,7 +7,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 
-/// T-QST-14 question import (SDD §22.25): the file goes to the API as is; parsing and validation happen
+/// T-QST-14 question import (SDD §22.27): the file goes to the API as is; parsing and validation happen
 /// there, so the preview and the commit run the same checks.
 
 const xlsxMime = 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';

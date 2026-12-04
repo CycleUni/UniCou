@@ -1,5 +1,5 @@
 /**
- * Minimal xlsx reader on fflate (T-QST-14, SDD §22.25): the first worksheet as rows of cell text. Shared and
+ * Minimal xlsx reader on fflate (T-QST-14, SDD §22.27): the first worksheet as rows of cell text. Shared and
  * inline strings, numbers and booleans; no formulas (the cached value is used), dates stay serial numbers.
  * Every part is size-checked before inflating (zip-bomb guard). Throws XlsxReadError on anything unreadable.
  */

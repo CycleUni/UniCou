@@ -531,12 +531,16 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * Revealed while still open: a student sees the key (and the class's answers) only once they — or their
    * group — have answered, so revealing never hands it to someone who has yet to answer. Closed: everyone.
+   * Exams: locked for every student while open (a started paper is not a hand-in, and a handed-in paper
+   * must not show the other items' class results while classmates are still writing, SDD §22.9).
    */
   private keyLocked(activityId: unknown, uid: string): boolean {
     if (typeof activityId !== 'string') return false;
     const u = this.store.unit(activityId);
     if (u === null || u.kind !== 'activity' || u.phase !== 'open') return false;
-    const who = respondentOf(actCfg(u), uid);
+    const c = actCfg(u);
+    if (c.kind === 'exam') return true;
+    const who = respondentOf(c, uid);
     return who === null || this.store.submission(u.unit_id, u.run_no, who.key) === null;
   }
 
@@ -961,9 +965,9 @@ export class CourseLive extends DurableObject<Env> {
     return this.closeUnit(input.courseId, input.activityId, 'activity', input.reason);
   }
 
-  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers. */
+  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers (never for exams). */
   private sendKeyAfterAnswer(u: UnitRow, c: ActivityConfig, uids: readonly string[]): void {
-    if (!c.revealed || u.phase !== 'open') return;
+    if (!c.revealed || u.phase !== 'open' || c.kind === 'exam') return;
     const state = this.activityState(u);
     const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
     for (const uid of uids) {

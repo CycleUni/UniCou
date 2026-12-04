@@ -120,7 +120,7 @@ export const ERROR_CODES = {
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
 
-  /** T-QST-14 question import (SDD §22.25): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
+  /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
   'qimport.errUnreadable': 400,
   'qimport.errNoHeader': 400,
   'qimport.errEmpty': 400,
@@ -209,6 +209,10 @@ export const ERROR_CODES = {
   'hw.errPastDue': 403,
   'hw.errNotPublished': 409,
   'hw.errFileInvalid': 400,
+  /** A score needs the assignment's full marks (T-HW-03). */
+  'hw.errNoMaxScore': 409,
+  /** Only a submission can be graded (T-HW-03). */
+  'hw.errNotSubmitted': 409,
 
   'announce.errFileInvalid': 400,
   /** The topic is closed to replies (staff may still reply). */

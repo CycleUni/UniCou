@@ -187,6 +187,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_hw_errPastDue => 'The due date has passed';
 
   @override
+  String get err_hw_errNoMaxScore => 'This assignment has no full marks, so it cannot be scored';
+
+  @override
+  String get err_hw_errNotSubmitted => 'The student has not handed it in yet';
+
+  @override
   String get err_live_errAlreadyAnswered => 'You\'ve already answered; this question doesn\'t allow changes';
 
   @override
@@ -404,6 +410,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
+
+  @override
+  String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000';
+
+  @override
+  String get v_hw_validation_scoreRange => 'The score must be between 0 and the full marks';
+
+  @override
+  String get v_hw_validation_maxBelowScores => 'Some scores are above these full marks; lower them first';
 
   @override
   String get v_live_validation_invalidAnswer => 'Invalid answer format';
@@ -1855,6 +1870,95 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get hwSubmitRetry => 'Submit again';
+
+  @override
+  String get hwScored => 'Grading';
+
+  @override
+  String get hwScoredHint => 'Set full marks to score each submission; without them the course grade only counts whether it was handed in';
+
+  @override
+  String get hwMaxScore => 'Full marks';
+
+  @override
+  String hwScoreOf(String score, String max) {
+    return '$score / $max';
+  }
+
+  @override
+  String hwFullMarksOf(String max) {
+    return 'Out of $max';
+  }
+
+  @override
+  String get hwNotGraded => 'Not graded';
+
+  @override
+  String hwGradedCount(int n, int total) {
+    return '$n of $total graded';
+  }
+
+  @override
+  String get hwGrade => 'Grade';
+
+  @override
+  String hwGradeTitle(String name) {
+    return 'Grade: $name';
+  }
+
+  @override
+  String get hwScore => 'Score';
+
+  @override
+  String get hwFeedback => 'Feedback';
+
+  @override
+  String get hwFeedbackHint => 'Feedback for the student (optional)';
+
+  @override
+  String get hwGiveFullMarks => 'Full marks';
+
+  @override
+  String get hwGradeSaved => 'Grade saved';
+
+  @override
+  String get hwRelease => 'Release grades';
+
+  @override
+  String get hwUnrelease => 'Hide grades';
+
+  @override
+  String get hwReleaseConfirm =>
+      'Students will see their own score and feedback, and the scores will count in the course grade. Release them?';
+
+  @override
+  String get hwUnreleaseConfirm =>
+      'Students will no longer see their score and feedback, and this assignment will not count in the course grade for now. Hide them?';
+
+  @override
+  String get hwReleased => 'Grades released';
+
+  @override
+  String get hwNotReleased => 'Grades not released — students cannot see them yet';
+
+  @override
+  String get hwResubmitted => 'Handed in again after grading';
+
+  @override
+  String get hwMyGrade => 'Grade';
+
+  @override
+  String get hwGradePending => 'Your score and feedback will show here once your teacher releases them';
+
+  @override
+  String hwFeedbackLine(String text) {
+    return 'Feedback: $text';
+  }
+
+  @override
+  String gradeHwColumn(String title, String marks) {
+    return '$title ($marks)';
+  }
 
   @override
   String get err_tas_errIsOwner => 'The primary teacher can\'t also be added as a TA';
@@ -5239,4 +5343,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_status => 'Import as draft or ready';
+
+  @override
+  String liveItemOf(int n, int total) {
+    return 'Item $n of $total';
+  }
+
+  @override
+  String get liveItemPrev => 'Previous item';
+
+  @override
+  String get liveItemNext => 'Next item';
+
+  @override
+  String get liveItemAll => 'All';
+
+  @override
+  String liveItemAnswered(int n) {
+    return '$n answers to this item';
+  }
+
+  @override
+  String get liveItemKeysHint => '← → to switch items';
 }

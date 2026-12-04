@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2 作業; T-HW-01, S-HW-01). */
+/** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2 作業, §22.25 評分; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
@@ -12,6 +12,7 @@ import {
   assignmentCourseId,
   createAssignment,
   deleteAssignment,
+  gradeSubmission,
   listAssignments,
   listSubmissions,
   submitAssignment,
@@ -23,12 +24,20 @@ const title = z.string().trim().min(1, 'hw.validation.titleRequired').max(200);
 const body = z.string().max(10_000).default('');
 const dueAt = z.number().int().min(0).nullable().optional();
 const attachmentIds = z.array(uuid).max(5).optional();
+/** Full marks: optional, > 0 and ≤ 1000; null = submission only (T-HW-03). */
+const maxScore = z
+  .number('hw.validation.maxScoreRange')
+  .positive('hw.validation.maxScoreRange')
+  .max(1000, 'hw.validation.maxScoreRange')
+  .nullable()
+  .optional();
 const createBody = z.object({
   title,
   body,
   due_at: dueAt,
   status: z.enum(['draft', 'published']).default('draft'),
   attachment_ids: attachmentIds,
+  max_score: maxScore,
 });
 const updateBody = z
   .object({
@@ -38,9 +47,18 @@ const updateBody = z
     due_at: dueAt,
     status: z.enum(['draft', 'published', 'closed']).optional(),
     attachment_ids: attachmentIds,
+    max_score: maxScore,
+    scores_released: z.boolean().optional(),
   })
   .refine((b) => Object.keys(b).some((k) => k !== 'rev'), { message: 'common.validation.nothingToUpdate' });
 const hidParam = z.object({ hid: uuid });
+const gradeParam = z.object({ hid: uuid, uid: uuid });
+const gradeBody = z
+  .object({
+    score: z.number('hw.validation.scoreRange').min(0, 'hw.validation.scoreRange').max(1000, 'hw.validation.scoreRange').nullable(),
+    feedback: z.string().trim().max(2000).default(''),
+  })
+  .strict();
 const byAssignment = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => assignmentCourseId(c.env, c.req.param('hid') ?? ''));
 
@@ -95,4 +113,17 @@ export const assignmentRoutes = new Hono<AppEnv>()
   .get('/:hid/submissions', requireAuth(), validate('param', hidParam), byAssignment(STAFF), validate('query', pageQuery), async (c) => {
     c.header('Cache-Control', 'private, no-store');
     return c.json(await listSubmissions(c.env, c.req.valid('param').hid, c.req.valid('query')));
-  });
+  })
+  .put(
+    '/:hid/submissions/:uid/grade',
+    requireAuth(),
+    validate('param', gradeParam),
+    byAssignment(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('hw-grade', '120/min'),
+    validate('json', gradeBody),
+    async (c) => {
+      const { hid, uid } = c.req.valid('param');
+      return c.json(await gradeSubmission(c.env, hid, uid, getAuth(c).userId, c.req.valid('json'), requestMeta(c)));
+    },
+  );

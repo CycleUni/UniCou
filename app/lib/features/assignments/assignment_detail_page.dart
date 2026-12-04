@@ -16,6 +16,8 @@ import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../exam/exam_models.dart' show formatScore;
+import 'assignment_grade_dialog.dart';
 import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
@@ -42,7 +44,11 @@ class _Brief extends ConsumerWidget {
           ],
         ),
         const SizedBox(height: 4),
-        Text(hwDueLabel(l10n, a.dueAt), key: const ValueKey('hw-due'), style: theme.textTheme.bodyMedium),
+        Text(
+          [hwDueLabel(l10n, a.dueAt), if (a.maxScore != null) l10n.hwFullMarksOf(formatScore(a.maxScore))].join(' · '),
+          key: const ValueKey('hw-due'),
+          style: theme.textTheme.bodyMedium,
+        ),
         if (a.body.isNotEmpty) ...[
           const SizedBox(height: 12),
           Text(a.body, maxLines: maxBodyLines, overflow: maxBodyLines == null ? null : TextOverflow.ellipsis),
@@ -69,7 +75,8 @@ class _Brief extends ConsumerWidget {
 }
 
 /// T-HW-01 staff view: brief, publish / close / edit / delete, and who submitted what and when, with
-/// each file downloadable.
+/// each file downloadable. T-HW-03: each submission can be graded (score when the assignment has full
+/// marks, feedback always) and the scores released to students.
 class AssignmentStaffPage extends ConsumerStatefulWidget {
   const AssignmentStaffPage({super.key, required this.courseId, required this.assignment, this.embedded = false, this.onDeleted});
   final String courseId;
@@ -109,6 +116,24 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
       return;
     }
     await _act(() => ref.read(assignmentsRepositoryProvider).update(widget.assignment.id, rev: widget.assignment.rev ?? 0, status: status));
+  }
+
+  /// S-HW-02: students see their score and feedback only once released.
+  Future<void> _setReleased(bool released) async {
+    final l10n = AppLocalizations.of(context);
+    final label = released ? l10n.hwRelease : l10n.hwUnrelease;
+    if (!await confirm(context, title: label, message: released ? l10n.hwReleaseConfirm : l10n.hwUnreleaseConfirm, confirmLabel: label)) {
+      return;
+    }
+    await _act(
+      () => ref.read(assignmentsRepositoryProvider).update(widget.assignment.id, rev: widget.assignment.rev ?? 0, scoresReleased: released),
+    );
+  }
+
+  Future<void> _grade(SubmissionRow r) async {
+    final saved = await showHwGradeDialog(context, assignment: widget.assignment, row: r);
+    if (saved == null || !mounted) return;
+    _rows.replaceWhere((x) => x.userId == r.userId, saved);
   }
 
   Future<void> _delete() async {
@@ -187,14 +212,41 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                         icon: AppIcons.lock,
                         label: Text(l10n.hwClose),
                       ),
+                    if (stored != 'draft')
+                      a.scoresReleased
+                          ? UButton.secondary(
+                              key: const ValueKey('hw-unrelease'),
+                              onPressed: _busy ? null : () => _setReleased(false),
+                              icon: AppIcons.eyeOff,
+                              label: Text(l10n.hwUnrelease),
+                            )
+                          : UButton.secondary(
+                              key: const ValueKey('hw-release'),
+                              onPressed: _busy ? null : () => _setReleased(true),
+                              icon: AppIcons.eye,
+                              label: Text(l10n.hwRelease),
+                            ),
                   ],
                 ),
+                if (stored != 'draft') ...[
+                  const SizedBox(height: 4),
+                  Text(
+                    a.scoresReleased ? l10n.hwReleased : l10n.hwNotReleased,
+                    key: const ValueKey('hw-release-state'),
+                    style: Theme.of(context).textTheme.bodySmall,
+                  ),
+                ],
                 if (_error != null) ...[const SizedBox(height: 8), ErrorBanner(error: _error)],
                 const SizedBox(height: 8),
                 ListenableBuilder(
                   listenable: _rows,
                   builder: (context, _) => Text(
-                    _rows.done ? l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length) : '',
+                    _rows.done
+                        ? [
+                            l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
+                            l10n.hwGradedCount(_rows.items.where((r) => r.graded).length, _rows.items.where((r) => r.submitted).length),
+                          ].join(' · ')
+                        : '',
                     key: const ValueKey('hw-count'),
                     style: Theme.of(context).textTheme.titleSmall,
                   ),
@@ -208,7 +260,7 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
               controller: _rows,
               padding: EdgeInsets.zero,
               empty: EmptyView(key: const ValueKey('hw-no-students'), icon: AppIcons.users, message: l10n.hwNoStudents),
-              itemBuilder: (context, r) => _SubmissionTile(row: r),
+              itemBuilder: (context, r) => _SubmissionTile(row: r, assignment: a, onGrade: _busy ? null : () => _grade(r)),
             ),
           ),
         ],
@@ -218,8 +270,12 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
 }
 
 class _SubmissionTile extends ConsumerWidget {
-  const _SubmissionTile({required this.row});
+  const _SubmissionTile({required this.row, required this.assignment, this.onGrade});
   final SubmissionRow row;
+  final Assignment assignment;
+
+  /// Null while busy; only submitted rows can be graded.
+  final VoidCallback? onGrade;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -228,6 +284,16 @@ class _SubmissionTile extends ConsumerWidget {
     final r = row;
     final who = [if (r.seatNo != null) '${r.seatNo}', ?r.studentNo, r.displayName].join(' ');
     final fileId = r.fileId;
+    final max = assignment.maxScore;
+    final grade = !r.submitted
+        ? null
+        : !r.graded
+        ? l10n.hwNotGraded
+        : [
+            if (max != null) r.score == null ? l10n.hwNotGraded : l10n.hwScoreOf(formatScore(r.score), formatScore(max)),
+            if (r.feedback.isNotEmpty) l10n.hwFeedbackLine(r.feedback),
+            if (r.resubmittedAfterGrade) l10n.hwResubmitted,
+          ].join(' · ');
     return URow(
       key: ValueKey('sub-${r.userId}'),
       leading: Icon(
@@ -240,17 +306,27 @@ class _SubmissionTile extends ConsumerWidget {
             ? [
                 if (r.submittedAt != null) l10n.hwSubmittedAt(dateTime(r.submittedAt!), r.version ?? 1),
                 [?r.fileName, if (r.sizeBytes != null) formatBytes(r.sizeBytes!)].join(' · '),
+                ?grade,
               ].join('\n')
             : l10n.hwNotSubmitted,
+        maxLines: 4,
+        overflow: TextOverflow.ellipsis,
       ),
       threeLine: r.submitted,
+      onTap: r.submitted ? onGrade : null,
       trailing: fileId == null
           ? null
-          : UIconButton(
-              key: ValueKey('sub-download-${r.userId}'),
-              tooltip: l10n.uploadDownload,
-              onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
-              icon: AppIcons.download,
+          : Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                UIconButton(key: ValueKey('sub-grade-${r.userId}'), tooltip: l10n.hwGrade, onPressed: onGrade, icon: AppIcons.pencil),
+                UIconButton(
+                  key: ValueKey('sub-download-${r.userId}'),
+                  tooltip: l10n.uploadDownload,
+                  onPressed: () => downloadFile(context, ref, fileId: fileId, name: r.fileName ?? '${r.studentNo ?? r.userId}-$fileId'),
+                  icon: AppIcons.download,
+                ),
+              ],
             ),
     );
   }
@@ -398,6 +474,12 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                       ),
                     ),
                   ),
+                if (mine != null && (a.scored || mine.grade != null)) ...[
+                  const SizedBox(height: 16),
+                  Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
+                  const SizedBox(height: 8),
+                  _MyGrade(assignment: a, grade: mine.grade),
+                ],
                 const SizedBox(height: 16),
                 if (!open)
                   Container(
@@ -455,6 +537,45 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
               ],
             ),
           ),
+        ),
+      ),
+    );
+  }
+}
+
+/// S-HW-02: the released score and feedback, or a note that the teacher has not released them yet.
+class _MyGrade extends StatelessWidget {
+  const _MyGrade({required this.assignment, required this.grade});
+  final Assignment assignment;
+  final HwGrade? grade;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final g = grade;
+    if (g == null) return Text(l10n.hwGradePending, key: const ValueKey('hw-grade-pending'), style: theme.textTheme.bodyMedium);
+    final max = assignment.maxScore;
+    return UCard(
+      key: const ValueKey('hw-my-grade'),
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            if (max != null)
+              Text(
+                g.score == null ? l10n.hwNotGraded : l10n.hwScoreOf(formatScore(g.score), formatScore(max)),
+                key: const ValueKey('hw-my-score'),
+                style: theme.textTheme.headlineSmall,
+              ),
+            if (g.feedback.isNotEmpty) ...[
+              if (max != null) const SizedBox(height: 8),
+              Text(l10n.hwFeedback, style: theme.textTheme.labelLarge),
+              const SizedBox(height: 4),
+              SelectableText(g.feedback, key: const ValueKey('hw-my-feedback')),
+            ],
+          ],
         ),
       ),
     );
