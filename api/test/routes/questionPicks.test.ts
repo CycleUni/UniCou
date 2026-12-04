@@ -187,6 +187,9 @@ describe('question picks (T-EXAM-08)', () => {
     // An archived source is fine; an archived target is read-only.
     await env.UNICOU_DB.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(src).run();
     expect((await pick(headers)).status).toBe(200);
+    expect(
+      (await call('POST', `/courses/${dst}/copy-activities`, { headers, body: { source_course_id: src, activity_ids: [exam.id] } })).status,
+    ).toBe(201);
     await env.UNICOU_DB.prepare(`UPDATE courses SET archived_at = 1 WHERE id = ?`).bind(dst).run();
     expect(await errCode(await pick(headers))).toBe('courses.errArchived');
   });
