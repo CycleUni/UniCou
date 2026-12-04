@@ -185,9 +185,13 @@ class _Sheet extends StatelessWidget {
                 padding: const EdgeInsets.only(top: _TornPaper.depth + 10),
                 // The sheet sits at the bottom, far from the status bar: drop the top inset, or a SafeArea in the
                 // content would push it down by the status bar's height. The bottom inset is kept (home bar).
+                // Read the insets inside the SafeArea (a Builder), which has already taken the bottom one: reading
+                // them from this widget's context would hand the home-bar inset back and pad the bottom twice.
                 child: SafeArea(
                   top: false,
-                  child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
+                  child: Builder(
+                    builder: (inner) => MediaQuery.removePadding(context: inner, removeTop: true, child: child),
+                  ),
                 ),
               ),
             ),
