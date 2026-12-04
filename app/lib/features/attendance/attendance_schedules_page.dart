@@ -80,9 +80,10 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
     final schedules = ref.watch(attendanceSchedulesProvider(widget.courseId));
     return UPage(
       title: Text(l10n.attSchedules),
-      floatingAction: archived
-          ? null
-          : UFab(key: const ValueKey('new-schedule'), onPressed: _create, icon: AppIcons.plus, label: Text(l10n.attScheduleNew)),
+      actions: [
+        if (!archived)
+          UButton.quiet(key: const ValueKey('new-schedule'), onPressed: _create, icon: AppIcons.plus, label: Text(l10n.attScheduleNew)),
+      ],
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

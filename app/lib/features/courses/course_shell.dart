@@ -111,6 +111,8 @@ class CourseShell extends ConsumerWidget {
         if (isStudent && course.value != null) LeaveCourseMenu(course: course.value!),
       ],
       userMenu: const UserMenuButton(),
+      // Phones: the course's tabs are its contents, under the title; the bottom bar is not swapped out.
+      contentsOnCompact: true,
       selectedIndex: selected < 0 ? 0 : selected,
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
       onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex),

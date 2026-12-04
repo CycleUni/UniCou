@@ -26,13 +26,13 @@ Future<ProviderContainer> boot(
 
 String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.uri.path;
 
-List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UNavBar>(find.byType(UNavBar)).destinations) d.label];
+List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UContents>(find.byType(UContents)).destinations) d.label];
 
 void main() {
   testWidgets('student phone: five slots ending in 紀錄, hub lists the three entries', (tester) async {
     await boot(tester, 'student', '/courses/c1/hub');
     expect(barLabels(tester), ['即時', '點名', '作業', '公告', '紀錄']);
-    expect(tester.widget<UNavBar>(find.byType(UNavBar)).selectedIndex, 4);
+    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 4);
     expect(find.byType(CourseHubPage), findsOneWidget);
     for (final k in ['hub-activities', 'hub-stats', 'hub-attendance-mine']) {
       expect(find.byKey(ValueKey(k)), findsOneWidget);
@@ -52,8 +52,8 @@ void main() {
   for (final p in ['activities', 'stats', 'roster', 'settings']) {
     testWidgets('staff on $p: the hub slot is selected; tapping it returns to the hub', (tester) async {
       final c = await boot(tester, 'owner', '/courses/c1/$p');
-      final bar = find.byType(UNavBar);
-      expect(tester.widget<UNavBar>(bar).selectedIndex, 4);
+      final bar = find.byType(UContents);
+      expect(tester.widget<UContents>(bar).selectedIndex, 4);
       await tester.tap(find.descendant(of: bar, matching: find.text('管理')));
       await pumpFrames(tester);
       expect(path(c), '/courses/c1/hub');
@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('student on stats: hub slot selected', (tester) async {
     await boot(tester, 'student', '/courses/c1/stats');
-    expect(tester.widget<UNavBar>(find.byType(UNavBar)).selectedIndex, 4);
+    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 4);
   });
 
   testWidgets('hub entries navigate to the existing paths', (tester) async {
@@ -94,7 +94,7 @@ void main() {
 
   testWidgets('wide screens keep every tab and no hub', (tester) async {
     await boot(tester, 'owner', '/courses/c1/live', size: const Size(800, 900), settle: false);
-    expect(find.byType(UNavBar), findsNothing);
+    expect(find.byType(UContents), findsNothing);
     final rail = tester.widget<URail>(find.byType(URail));
     expect(rail.destinations.length, 8);
     await tester.pumpWidget(const SizedBox());

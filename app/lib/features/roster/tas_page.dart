@@ -78,14 +78,15 @@ class TasPage extends ConsumerWidget {
     return UPage(
       leading: UBackButton(key: const ValueKey('tas-back'), onPressed: () => context.pop()),
       title: Text(l10n.staffTitle),
-      floatingAction: iAmTeacher
-          ? UFab(
-              key: const ValueKey('invite-ta'),
-              onPressed: () => _invite(context, ref),
-              icon: AppIcons.userPlus,
-              label: Text(l10n.staffAdd),
-            )
-          : null,
+      actions: [
+        if (iAmTeacher)
+          UButton.quiet(
+            key: const ValueKey('invite-ta'),
+            onPressed: () => _invite(context, ref),
+            icon: AppIcons.userPlus,
+            label: Text(l10n.staffAdd),
+          ),
+      ],
       body: Center(
         child: ConstrainedBox(
           constraints: const BoxConstraints(maxWidth: 720),

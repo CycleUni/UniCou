@@ -137,23 +137,22 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
             icon: _dayView ? AppIcons.calendarDays : AppIcons.rows2,
             onPressed: () => setState(() => _dayView = !_dayView),
           ),
+        if (_friend == null)
+          compact
+              // Phone: icon only, so the title keeps its room.
+              ? UIconButton(
+                  key: const ValueKey('timetable-add-personal'),
+                  tooltip: l10n.ttPersonalAdd,
+                  onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
+                  icon: AppIcons.plus,
+                )
+              : UButton.quiet(
+                  key: const ValueKey('timetable-add-personal'),
+                  onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
+                  icon: AppIcons.plus,
+                  label: Text(l10n.ttPersonalAdd),
+                ),
       ],
-      floatingAction: _friend != null
-          ? null
-          : compact
-          // Phone: a square icon-only button, so the afternoon blocks under it stay visible.
-          ? UFab(
-              key: const ValueKey('timetable-add-personal'),
-              tooltip: l10n.ttPersonalAdd,
-              onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
-              icon: AppIcons.plus,
-            )
-          : UFab(
-              key: const ValueKey('timetable-add-personal'),
-              onPressed: () => showPersonalEntryEditor(context, weekday: _dayView ? (_day ?? backendWeekday(now)) : null),
-              icon: AppIcons.plus,
-              label: Text(l10n.ttPersonalAdd),
-            ),
       body: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [

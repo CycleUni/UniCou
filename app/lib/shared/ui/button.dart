@@ -238,60 +238,6 @@ class UIconButton extends StatelessWidget {
   }
 }
 
-/// The page's floating main action: a primary [UButton] with an icon, raised off the content by a 1px frame
-/// instead of a shadow.
-class UFab extends StatelessWidget {
-  const UFab({super.key, required this.icon, required this.onPressed, this.label, this.tooltip});
-
-  final IconData icon;
-  final VoidCallback? onPressed;
-
-  /// Null for the square icon-only form.
-  final Widget? label;
-  final String? tooltip;
-
-  @override
-  Widget build(BuildContext context) {
-    final c = context.appColors;
-    return UTappable(
-      onTap: onPressed,
-      tooltip: tooltip,
-      builder: (context, s) {
-        final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered);
-        final ground = s.contains(WidgetState.disabled) ? c.line : (active ? c.accentInk : c.accent);
-        final body = DecoratedBox(
-          decoration: BoxDecoration(
-            color: ground,
-            borderRadius: BorderRadius.circular(AppRadius.dialog),
-            border: Border.all(color: c.paper, width: 2),
-          ),
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(minWidth: 56, minHeight: 56),
-            child: Padding(
-              padding: EdgeInsets.symmetric(horizontal: label == null ? 0 : 18),
-              child: Row(
-                mainAxisSize: MainAxisSize.min,
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Icon(icon, color: c.onAccent),
-                  if (label != null) ...[
-                    const SizedBox(width: 10),
-                    DefaultTextStyle(
-                      style: Theme.of(context).textTheme.labelLarge!.copyWith(color: c.onAccent, fontSize: 15),
-                      child: label!,
-                    ),
-                  ],
-                ],
-              ),
-            ),
-          ),
-        );
-        return s.contains(WidgetState.focused) ? _FocusRing(radius: AppRadius.dialog, child: body) : body;
-      },
-    );
-  }
-}
-
 class _FocusRing extends StatelessWidget {
   const _FocusRing({required this.child, this.radius = AppRadius.button});
 

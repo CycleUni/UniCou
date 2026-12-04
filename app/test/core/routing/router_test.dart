@@ -64,7 +64,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byType(StatsTab), findsOneWidget);
     expect(c.read(routerProvider).routerDelegate.currentConfiguration.uri.path, '/courses/c1/stats');
-    expect(find.byType(UNavBar), findsOneWidget);
+    expect(find.byType(UContents), findsOneWidget);
     expect(GoRouter.of(tester.element(find.byType(StatsTab))), isNotNull);
   });
 
@@ -146,14 +146,17 @@ void topLevelShellTests() {
       expect(find.byType(DesktopSidebar), findsOneWidget);
     });
 
-    testWidgets('large: the user menu (account, language, sign out) sits in the page title row; phones have none', (tester) async {
+    testWidgets('large: the user menu (account, language, sign out) sits in the top row of the page head; phones have none', (tester) async {
       final api = await signedInApi(courseRoutes());
       await bootApp(tester, api, location: '/courses', size: const Size(1280, 900));
       expect(find.byKey(const ValueKey('desktop-top-bar')), findsOneWidget);
-      // Same row as the page's app bar title, not a strip above it.
-      final title = tester.getRect(find.descendant(of: find.byType(UTopBar), matching: find.text('我的課程')));
+      // In the page head's running-head row (with the page's actions), just above the big title.
+      final titleText = find.descendant(of: find.byType(UTopBar), matching: find.text('我的課程'));
+      final bar = tester.getRect(find.ancestor(of: titleText, matching: find.byType(UTopBar)));
+      final title = tester.getRect(titleText);
       final menu = tester.getRect(find.byKey(const ValueKey('user-menu')));
-      expect(menu.center.dy, closeTo(title.center.dy, 4));
+      expect(menu.center.dy, closeTo(bar.top + UTopBar.height / 2, 4));
+      expect(menu.bottom, lessThanOrEqualTo(title.top + 4));
       // The page's own actions end left of the menu.
       for (final action in find.descendant(of: find.byType(UTopBar), matching: find.byType(UIconButton)).evaluate()) {
         expect(tester.getRect(find.byWidget(action.widget)).right, lessThanOrEqualTo(menu.left));
@@ -217,9 +220,9 @@ void topLevelShellTests() {
       // Let the page transition finish: the shell is then covered (offstage).
       await pumpFrames(tester, 20);
       expect(find.byKey(const ValueKey('app-shell')), findsNothing);
-      // The course shell's own bottom bar (course tabs), not the top-level one.
-      expect(find.descendant(of: find.byType(UNavBar), matching: find.text('首頁')), findsNothing);
-      expect(find.descendant(of: find.byType(UNavBar), matching: find.text('即時')), findsOneWidget);
+      // The course's own contents strip (course tabs) under its title; no bottom bar inside a course.
+      expect(find.byType(UNavBar), findsNothing);
+      expect(find.descendant(of: find.byType(UContents), matching: find.text('即時')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('back-to-courses')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses');

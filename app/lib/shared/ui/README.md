@@ -10,7 +10,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 
 | Instead of | Use | Notes |
 | --- | --- | --- |
-| `Scaffold` + `AppBar` | `UPage(title:, actions:, leading:, body:, floatingAction:, bottomBar:)` | `topBar:` takes a whole `UTopBar` |
+| `Scaffold` + `AppBar` | `UPage(title:, actions:, leading:, body:, bottomBar:, headerBottom:)` | big serif title that folds into a slim running head on scroll; `largeTitle: false` for the slim head only; `topBar:` takes a whole `UTopBar` |
 | `AppBar` alone | `UTopBar(title:, actions:, leading:, automaticallyImplyLeading:)` | back button is automatic when the route can pop |
 | `BackButton` / `CloseButton` | `UBackButton` / `UCloseButton` | |
 | `FilledButton` | `UButton(onPressed:, label: Text(..), icon:, busy:, expand:)` | `label:` is a widget; `.icon` constructors → `icon:` |
@@ -18,7 +18,7 @@ Import everything with `import '…/shared/ui/ui.dart';` (it also re-exports `ap
 | `TextButton` | `UButton.quiet(...)` | `variant: UButtonVariant.dangerQuiet` for red text |
 | destructive `FilledButton` (error colour) | `UButton.danger(...)` | |
 | `IconButton` | `UIconButton(icon: AppIcons.x, tooltip:, onPressed:)` | `icon:` is the `IconData`, not an `Icon` |
-| `FloatingActionButton(.extended)` | `UFab(icon:, label: Text(..), onPressed:)` | |
+| `FloatingActionButton(.extended)` | a `UButton.quiet(icon:, label:)` in `UPage(actions:)` | no floating buttons: the main action sits in the head (or first in a course tab's toolbar) |
 | `TextField` / `InputDecoration` | `UTextField(label:, hint:, helper:, error:, prefixIcon:, suffixIcon:, suffixText:, boxed:, dense:, …)` | still a `TextField` underneath: `find.byType(TextField)` and `enterText` keep working |
 | `InputDecorator` with a decoration | `InputDecorator(decoration: uFieldDecoration(context, label: …))` | |
 | `DropdownButtonFormField` | `USelect<T>(value:, options: [USelectOption(v, 'label', short: '…')], onChanged:, label:)` | opens a menu; tests tap the field then `find.text('label').last` |

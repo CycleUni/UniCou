@@ -76,7 +76,8 @@ void main() {
       expect(find.descendant(of: find.byKey(const ValueKey('my-stats-answer')), matching: find.text('80.0%')), findsOneWidget);
       expect(find.text('已作答 16 / 20 題'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('my-stats-correct')), matching: find.text('75.0%')), findsOneWidget);
-      await tester.scrollUntilVisible(find.byKey(const ValueKey('my-folder-none')), 200);
+      // The page's vertical list, not the course contents strip under the title.
+      await tester.scrollUntilVisible(find.byKey(const ValueKey('my-folder-none')), 200, scrollable: find.byType(Scrollable).last);
       expect(find.text('第一章'), findsOneWidget);
       expect(find.text('未分類'), findsOneWidget);
       expect(api.calls('GET', '/courses/c1/stats/summary'), isEmpty);

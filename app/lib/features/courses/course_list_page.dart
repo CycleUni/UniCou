@@ -52,17 +52,18 @@ class CourseListPage extends ConsumerWidget {
     final courses = ref.watch(coursesProvider);
     // No courses yet: the empty state's button is the one way in, not a second copy in the FAB.
     final empty = courses.hasValue && courses.requireValue.isEmpty;
-    final Widget? fab = empty
+    // The page's main action: a text button at the end of the head (the empty state has its own).
+    final Widget? main = empty
         ? null
         : canCreate
-        ? UFab(
+        ? UButton.quiet(
             key: const ValueKey('create-course'),
             onPressed: () => _create(context, ref),
             icon: AppIcons.plus,
             label: Text(l10n.courseCreate),
           )
         : canJoin
-        ? UFab(
+        ? UButton.quiet(
             key: const ValueKey('join-course'),
             onPressed: () => context.go(Routes.joinCourse),
             icon: AppIcons.keyRound,
@@ -72,7 +73,7 @@ class CourseListPage extends ConsumerWidget {
     return UPage(
       title: Text(l10n.coursesTitle),
       actions: [
-        // Teachers get the create FAB; joining another course (as a student) lives here.
+        // Teachers get the create action; joining another course (as a student) lives here.
         if (canCreate && canJoin)
           UIconButton(
             key: const ValueKey('join-course-action'),
@@ -86,8 +87,8 @@ class CourseListPage extends ConsumerWidget {
           icon: AppIcons.archive,
           onPressed: () => context.go(Routes.archivedCourses),
         ),
+        ?main,
       ],
-      floatingAction: fab,
       body: URefresh(
         onRefresh: () => ref.refresh(coursesProvider.future),
         child: AsyncView(

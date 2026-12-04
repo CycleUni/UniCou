@@ -137,13 +137,13 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
               icon: AppIcons.userRoundX,
             ),
         ],
+        UButton.quiet(
+          key: const ValueKey('add-group'),
+          onPressed: _busy ? null : _add,
+          icon: AppIcons.userPlus,
+          label: Text(l10n.groupAdd),
+        ),
       ],
-      floatingAction: UFab(
-        key: const ValueKey('add-group'),
-        onPressed: _busy ? null : _add,
-        icon: AppIcons.userPlus,
-        label: Text(l10n.groupAdd),
-      ),
       body: AsyncView<GroupsView>(
         value: groups,
         onRetry: () => ref.invalidate(groupsProvider(widget.courseId)),

@@ -233,6 +233,8 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       ),
     );
     final actions = <Widget>[
+      // The tab's main action sits first in its toolbar (course tabs have no head of their own).
+      if (students) UButton(key: const ValueKey('add-member'), onPressed: _add, icon: AppIcons.userPlus, label: Text(l10n.memberAdd)),
       if (students)
         UButton.secondary(key: const ValueKey('import-roster'), onPressed: _import, icon: AppIcons.fileUp, label: Text(l10n.rosterImport)),
       if (students)
@@ -273,9 +275,6 @@ class _RosterPageState extends ConsumerState<RosterPage> {
     final wide = WindowSize.of(context).showsTwoPanes;
     final students = _role == 'student';
     return UPage(
-      floatingAction: students && !_reordering
-          ? UFab(key: const ValueKey('add-member'), onPressed: _add, icon: AppIcons.userPlus, label: Text(l10n.memberAdd))
-          : null,
       body: Column(
         children: [
           Padding(

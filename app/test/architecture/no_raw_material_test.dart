@@ -17,7 +17,7 @@ const _banned = {
   'OutlinedButton': 'UButton.secondary',
   'ElevatedButton': 'UButton.secondary',
   'IconButton': 'UIconButton',
-  'FloatingActionButton': 'UFab',
+  'FloatingActionButton': 'a text action in UPage(actions:)',
   'BackButton': 'UBackButton',
   'CloseButton': 'UCloseButton',
   'TextField': 'UTextField',
