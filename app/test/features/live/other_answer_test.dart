@@ -135,6 +135,16 @@ void main() {
     expect(find.byKey(const ValueKey('act-allow-other')), findsNothing);
   });
 
+  testWidgets('editor: no "Other" on an exam (a free answer cannot be scored), even for single choice', (tester) async {
+    final api = await signedInApi(activityRoutes());
+    await bootApp(tester, api, location: '/courses/c1/activities/new', size: const Size(900, 1800));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-allow-other')), findsOneWidget);
+    await tester.tap(find.text('考卷'));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('act-allow-other')), findsNothing);
+  });
+
   testWidgets('student: "Other" needs text, clears the options, and sends {other}', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi({
@@ -284,6 +294,128 @@ void main() {
     await settle(tester);
     expect(responseLoads, greaterThan(loads));
     expect(find.text('「其他」的回答（1）'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  /// Responses of item i1 in pages of one: "Other" texts `texts`, paged by cursor; [calls] records the item asked for.
+  Routes pagedOther(List<String> Function() texts, List<String?> calls) => {
+    'GET /activities/q1/responses': (o) async {
+      calls.add(o.queryParameters['item'] as String?);
+      final all = texts();
+      final at = int.tryParse(o.queryParameters['cursor'] as String? ?? '') ?? 0;
+      return json({
+        'source': 'live',
+        'phase': 'open',
+        'anonymous': true,
+        'results': [
+          if (at < all.length)
+            {
+              'response_id': 'r$at',
+              'item_id': 'i1',
+              'answer': {'options': <String>[], 'other': all[at]},
+              'is_correct': null,
+              'submitted_at': 1,
+              'rev': 1,
+            },
+        ],
+        'next_cursor': at + 1 < all.length ? '${at + 1}' : null,
+      });
+    },
+  };
+
+  Map<String, Object?> otherStats(int answered, int other) => {
+    'activity_id': 'q1',
+    'run_no': 1,
+    'answered_count': answered,
+    'roster_count': 30,
+    'items': [
+      {
+        'item_id': 'i1',
+        'type': 'single',
+        'answered_count': answered,
+        'option_counts': {'o1': answered - other, 'o2': 0},
+        'other_count': other,
+        'correct_count': null,
+      },
+    ],
+  };
+
+  testWidgets('console: the "Other" texts are read for that item, every page; the title counts from the statistics', (tester) async {
+    var texts = ['騎腳踏車', '走路', '搭校車'];
+    final calls = <String?>[];
+    final api = await signedInApi({
+      ...activityRoutes(
+        list: [activityRow()],
+        activity: {
+          ...activityJson(status: 'open', anonymous: true),
+          'items': [otherItem()],
+        },
+        anonymous: true,
+      ),
+      ...pagedOther(() => texts, calls),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: const Size(1280, 900), settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(anonymous: true, answered: 0, items: [otherItem()]),
+      ],
+    );
+    api.live.last.push('stats.update', seq: 2, data: otherStats(4, 3));
+    await settle(tester);
+    // The statistics say 3 even before (and whatever) the texts load.
+    expect(find.text('「其他」的回答（3）'), findsOneWidget);
+    expect(calls.where((c) => c == 'i1').length, greaterThanOrEqualTo(3)); // three pages of i1
+    await tester.tap(find.byKey(const ValueKey('other-answers-toggle')));
+    await settle(tester);
+    for (final t in texts) {
+      expect(find.text(t), findsOneWidget);
+    }
+    // One student switches away from "Other": same answer count, the texts follow.
+    texts = ['騎腳踏車', '走路'];
+    api.live.last.push('stats.update', seq: 3, data: otherStats(4, 2));
+    await settle(tester);
+    expect(find.text('「其他」的回答（2）'), findsOneWidget);
+    expect(find.text('搭校車'), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('projector: the "Other" texts of every page, and they follow a switch to or from "Other"', (tester) async {
+    var texts = ['騎腳踏車', '走路'];
+    final calls = <String?>[];
+    final api = await signedInApi({
+      ...activityRoutes(
+        activity: {
+          ...activityJson(status: 'open', anonymous: true),
+          'items': [otherItem()],
+        },
+        anonymous: true,
+      ),
+      ...pagedOther(() => texts, calls),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: const Size(1280, 900), settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(anonymous: true, answered: 0, items: [otherItem()]),
+      ],
+    );
+    await tester.tap(find.byKey(const ValueKey('live-projector')));
+    await tester.pumpAndSettle();
+    api.live.last.push('stats.update', seq: 2, data: otherStats(3, 2));
+    await settle(tester);
+    expect(find.text('「其他」的回答（2）'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('other-answers-toggle')));
+    await settle(tester);
+    expect(find.text('騎腳踏車'), findsOneWidget);
+    expect(find.text('走路'), findsOneWidget); // the second page
+    // A revision to "Other" (answer count unchanged): the new text shows.
+    texts = ['騎腳踏車', '走路', '搭校車'];
+    api.live.last.push('stats.update', seq: 3, data: otherStats(3, 3));
+    await settle(tester);
+    expect(find.text('搭校車'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

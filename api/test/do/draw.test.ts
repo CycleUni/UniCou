@@ -5,7 +5,7 @@ import type { DrawResult } from '../../src/durable-objects/live/units/draw';
 import { pickDistinct, randomBelow } from '../../src/durable-objects/live/units/draw';
 import { uuidv7 } from '../../src/lib/ids';
 import { call, errCode } from '../helpers/app';
-import { bearer } from '../helpers/fixtures';
+import { bearer, type TestUser } from '../helpers/fixtures';
 import {
   answer,
   connect,
@@ -236,6 +236,37 @@ describe('POST /courses/{cid}/draws', () => {
     expect(await errCode(none)).toBe('draw.errEmptyPool');
     const bogus = await draw(lc, { scope: 'option', activity_id: q.id, option_id: uuidv7(), count: 1 });
     expect(bogus.status).toBe(400);
+  });
+
+  it('scope=option can draw among the students who answered "Other" (T-QST-13), live and after settle', async () => {
+    const lc = await liveCourse(3);
+    const [s0, s1, s2] = lc.students as [TestUser, TestUser, TestUser];
+    const q = await createQuestion(lc, {}, { allow_other: true });
+    await playQuestion(lc, q);
+    const item = q.items[0]?.id ?? '';
+    const other = (s: TestUser, text: string) => answer(s, q, { other: text } as unknown as { text: string });
+    expect((await other(s0, 'mine')).status).toBe(200);
+    expect((await answer(s1, q, { options: [opt(q, 'A')] })).status).toBe(200);
+    expect((await other(s2, 'also mine')).status).toBe(200);
+
+    const live = await (await draw(lc, { scope: 'option', activity_id: q.id, other_item_id: item, count: 10 })).json<DrawResult>();
+    expect(live).toMatchObject({ scope: 'option', option_id: null, other_item_id: item, pool_size: 2 });
+    expect(live.users.map((u) => u.user_id).sort()).toEqual([s0.id, s2.id].sort());
+
+    expect((await call('POST', `/activities/${q.id}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+    await drainAlarms(lc.stub);
+    const d1 = await (await draw(lc, { scope: 'option', activity_id: q.id, other_item_id: item, count: 10 })).json<DrawResult>();
+    expect(d1.users.map((u) => u.user_id).sort()).toEqual([s0.id, s2.id].sort());
+
+    // Exactly one of option_id / other_item_id; the item must offer "Other".
+    expect((await draw(lc, { scope: 'option', activity_id: q.id, option_id: opt(q, 'A'), other_item_id: item, count: 1 })).status).toBe(
+      400,
+    );
+    const plain = await createQuestion(lc);
+    const unknown = await draw(lc, { scope: 'option', activity_id: plain.id, other_item_id: plain.items[0]?.id, count: 1 });
+    expect((await unknown.json<{ error: { fields?: Record<string, string> } }>()).error.fields).toEqual({
+      other_item_id: 'draw.validation.optionUnknown',
+    });
   });
 
   it('scope=option validates option_id', async () => {

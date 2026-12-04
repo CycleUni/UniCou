@@ -66,7 +66,8 @@ class _ItemEdit {
     prompt: prompt.text,
     maxChars: type == 'text' || type == 'image' ? maxChars : null,
     requireImage: type == 'text' && requireImage,
-    allowOther: type == 'single' && allowOther,
+    // SDD §22.27: exams never offer "Other" (one saved before the rule loses it on the next save).
+    allowOther: !exam && type == 'single' && allowOther,
     mediaFileId: mediaFileId,
     options: type == 'single' || type == 'multi'
         ? [for (final o in options) ActivityOption(label: o.text.text.trim(), isCorrect: o.correct, mediaFileId: o.mediaFileId)]
@@ -401,7 +402,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               label: Text(l10n.actAddOption),
             ),
           ),
-          if (item.type == 'single')
+          if (item.type == 'single' && !_isExam)
             USwitchRow(
               key: ValueKey(_k(index, 'act-allow-other')),
               padding: EdgeInsets.zero,
@@ -409,6 +410,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               subtitle: Text(l10n.actAllowOtherHint),
               value: item.allowOther,
               onChanged: editable ? (v) => setState(() => item.allowOther = v) : null,
+            )
+          // An exam item saved with "Other" before exams refused it: say why it goes off on saving.
+          else if (item.type == 'single' && item.allowOther)
+            USwitchRow(
+              key: ValueKey(_k(index, 'act-allow-other')),
+              padding: EdgeInsets.zero,
+              title: Text(l10n.actAllowOther),
+              subtitle: Text(l10n.actAllowOtherExam),
+              value: false,
+              onChanged: null,
             ),
         ],
         if (_isExam)

@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:uuid/uuid.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
@@ -38,6 +39,9 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   QuestionImportResult? _result;
   String _status = 'ready';
 
+  /// Idempotency-Key per status for the file picked (SDD §22.27): a new file starts afresh.
+  Map<String, String> _commitKeys = {};
+
   QuestionImportRepository get _repo => ref.read(questionImportRepositoryProvider);
 
   Future<void> _guard(Future<void> Function() action) async {
@@ -67,13 +71,15 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     final preview = await _repo.preview(widget.courseId, file);
     setState(() {
       _file = file;
+      _commitKeys = {};
       _preview = preview;
       _step = _Step.preview;
     });
   });
 
   Future<void> _commit() => _guard(() async {
-    final result = await _repo.commit(widget.courseId, _file!, status: _status);
+    final key = _commitKeys[_status] ??= const Uuid().v7();
+    final result = await _repo.commit(widget.courseId, _file!, status: _status, idempotencyKey: key);
     setState(() {
       _result = result;
       _step = _Step.done;
@@ -84,6 +90,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     _step = _Step.pick;
     _preview = null;
     _file = null;
+    _commitKeys = {};
     _error = null;
   });
 
@@ -114,6 +121,8 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
         Text(l10n.qimpIntro, key: const ValueKey('qimp-intro')),
         const SizedBox(height: 8),
         Text(l10n.qimpLimits(questionImportMaxRows), style: theme.textTheme.bodySmall),
+        const SizedBox(height: 4),
+        Text(l10n.qimpFormats, key: const ValueKey('qimp-formats'), style: theme.textTheme.bodySmall),
         const SizedBox(height: 16),
         Wrap(
           spacing: 8,

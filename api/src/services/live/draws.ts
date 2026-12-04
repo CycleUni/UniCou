@@ -26,7 +26,7 @@ import type { DrawBody } from '../../schemas/draws';
 import { isLive } from '../activities/activities';
 import { audit, type RequestMeta } from '../admin/audit';
 import { liveStub, unwrap } from './liveClient';
-import { jsonArrayHas } from '../../lib/sql';
+import { jsonArrayHas, jsonIsText } from '../../lib/sql';
 
 const seatOrder = [asc(sql`COALESCE(${courseMembers.seatNo}, 1000000000)`), asc(courseMembers.userId)];
 
@@ -80,12 +80,23 @@ async function activeGroups(env: Env, cid: string): Promise<DrawGroup[]> {
     .filter((x) => x.members.length > 0);
 }
 
-async function d1Respondents(env: Env, activityId: string, runNo: number, optionId: string | null): Promise<Set<string>> {
+async function d1Respondents(
+  env: Env,
+  activityId: string,
+  runNo: number,
+  optionId: string | null,
+  otherItemId: string | null,
+): Promise<Set<string>> {
   // A group answer counts for every member of the run's group snapshot (S-LIVE-08, D-14); individual answers for the answerer.
   const db = createDb(env.UNICOU_DB);
   const r = responses;
   const s = activityGroupSnapshots;
-  const pick = optionId === null ? undefined : jsonArrayHas(r.answerJson, 'options', optionId);
+  const pick =
+    optionId !== null
+      ? jsonArrayHas(r.answerJson, 'options', optionId)
+      : otherItemId !== null
+        ? and(eq(r.itemId, otherItemId), jsonIsText(r.answerJson, 'other'))
+        : undefined;
   const results = await db
     .select({ user_id: r.userId })
     .from(r)
@@ -98,6 +109,23 @@ async function d1Respondents(env: Env, activityId: string, runNo: number, option
         .where(and(eq(r.activityId, activityId), eq(r.runNo, runNo), isNotNull(r.groupId), pick)),
     );
   return new Set(results.map((x) => x.user_id));
+}
+
+/** T-QST-13: the item must be a single choice of the activity that offers "Other". */
+async function otherItemInActivity(env: Env, aid: string, itemId: string): Promise<boolean> {
+  const [hit] = await createDb(env.UNICOU_DB)
+    .select({ ok: sql`1` })
+    .from(activityItems)
+    .where(
+      and(
+        eq(activityItems.id, itemId),
+        eq(activityItems.activityId, aid),
+        eq(activityItems.type, 'single'),
+        eq(activityItems.allowOther, true),
+      ),
+    )
+    .limit(1);
+  return hit !== undefined;
 }
 
 /** T-INT-03: the option must belong to one of the activity's items. */
@@ -131,12 +159,14 @@ export async function createDraw(env: Env, cid: string, actorId: string, body: D
   const fromActivity = body.scope === 'answered' || body.scope === 'option';
   const activityId = fromActivity ? (body.activity_id ?? null) : null;
   const optionId = body.scope === 'option' ? (body.option_id ?? null) : null;
+  const otherItemId = body.scope === 'option' ? (body.other_item_id ?? null) : null;
   const base: Omit<DrawInput, 'students' | 'groups' | 'answeredLive'> = {
     courseId: cid,
     drawId: uuidv7(),
     scope: body.scope,
     activityId,
     optionId,
+    otherItemId,
     count: body.count,
   };
   const stub = liveStub(env, cid);
@@ -152,6 +182,8 @@ export async function createDraw(env: Env, cid: string, actorId: string, body: D
     if (a.anonymous) throw new AppError('draw.errAnonymous');
     if (optionId !== null && !(await optionInActivity(env, aid, optionId)))
       throw new AppError('common.errValidation', { extra: { fields: { option_id: 'draw.validation.optionUnknown' } } });
+    if (otherItemId !== null && !(await otherItemInActivity(env, aid, otherItemId)))
+      throw new AppError('common.errValidation', { extra: { fields: { other_item_id: 'draw.validation.optionUnknown' } } });
     const students = await activeStudents(env, cid);
     if (isLive(a.status)) {
       result = drawn(unwrap(await stub.draw({ ...base, students, groups: [], answeredLive: true })));
@@ -162,7 +194,7 @@ export async function createDraw(env: Env, cid: string, actorId: string, body: D
       const answered =
         a.status === 'draft' || a.status === 'ready' || a.status === 'scheduled'
           ? new Set<string>()
-          : await d1Respondents(env, aid, a.run_no, optionId);
+          : await d1Respondents(env, aid, a.run_no, optionId, otherItemId);
       const pool = students.filter((s) => answered.has(s.user_id));
       // An empty pool is reported by the DO with the same code; skip the round trip.
       if (pool.length === 0) throw new AppError('draw.errEmptyPool');
@@ -181,6 +213,7 @@ export async function createDraw(env: Env, cid: string, actorId: string, body: D
       scope: result.scope,
       activity_id: result.activity_id,
       option_id: result.option_id,
+      ...(result.other_item_id === null ? {} : { other_item_id: result.other_item_id }),
       requested: result.requested,
       pool_size: result.pool_size,
       ...(result.scope === 'group'

@@ -462,6 +462,19 @@ export function assertItemCount(kind: ActivityRow['kind'], items: readonly ItemI
     throw new AppError('common.errValidation', { extra: { fields: { items: 'activities.validation.questionNeedsOneItem' } } });
 }
 
+/**
+ * SDD §22.27: an exam never offers "Other" (a free answer cannot be scored and would always count as wrong).
+ * Checked on every write that sends items, whatever the status; items stored before this rule are left as is.
+ */
+export function assertNoExamOther(kind: ActivityRow['kind'], items: readonly Pick<ItemInput, 'allow_other'>[] | undefined): void {
+  if (kind !== 'exam' || items === undefined) return;
+  const fields: Record<string, string> = {};
+  items.forEach((it, i) => {
+    if (it.allow_other === true) fields[`items.${i}.allow_other`] = 'exam.validation.noOther';
+  });
+  if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
+}
+
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
   return p === '' ? '未命名題目' : p.slice(0, 50);
@@ -477,6 +490,7 @@ export async function createActivity(
   extra: { settingsJson?: string } = {},
 ) {
   assertItemCount(input.kind, input.items);
+  assertNoExamOther(input.kind, input.items);
   if (input.kind === 'peer' && input.peer === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
   if (input.status === 'ready') {
@@ -663,6 +677,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   if (r.kind === 'exam' && input.answer_mode === 'group')
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'exam.validation.individualOnly' } } });
   assertItemCount(r.kind, input.items);
+  assertNoExamOther(r.kind, input.items);
   // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
   // (those responses reference them) and it counts as played for D-05.
   const played = r.opened_at !== null || r.run_no > 1;

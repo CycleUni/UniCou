@@ -412,7 +412,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
 
   @override
-  String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000';
+  String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000, with at most two decimals';
 
   @override
   String get v_hw_validation_scoreRange => 'The score must be between 0 and the full marks';
@@ -1947,13 +1947,26 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwNotReleased => 'Grades not released — students cannot see them yet';
 
   @override
-  String get hwResubmitted => 'Handed in again after grading';
+  String get hwResubmitted => 'Handed in again after grading — needs regrading';
+
+  @override
+  String get hwUnscoreTitle => 'Turn off grading?';
+
+  @override
+  String get hwUnscoreMessage =>
+      'This assignment already has scores. Turning grading off hides them and leaves them out of the course grade; turn it back on to restore them.';
+
+  @override
+  String get hwUnscoreConfirm => 'Turn off grading';
 
   @override
   String get hwMyGrade => 'Grade';
 
   @override
   String get hwGradePending => 'Your score and feedback will show here once your teacher releases them';
+
+  @override
+  String get hwGradeForPrevious => 'This grade is for an earlier submission; your teacher has not regraded the new one yet';
 
   @override
   String hwFeedbackLine(String text) {
@@ -1963,6 +1976,11 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String gradeHwColumn(String title, String marks) {
     return '$title ($marks)';
+  }
+
+  @override
+  String gradeHwUnreleased(String marks) {
+    return '$marks, not released';
   }
 
   @override
@@ -2945,6 +2963,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get drawOptionLabel => 'Option';
 
   @override
+  String drawOtherOfItem(String item) {
+    return '$item: Other';
+  }
+
+  @override
   String drawCountPeople(int n) {
     return 'Draw $n';
   }
@@ -3595,6 +3618,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exam_validation_notAnonymous => 'Scored exams can\'t be anonymous';
+
+  @override
+  String get v_exam_validation_noOther => 'Exams can\'t offer \"Other\"';
 
   @override
   String get v_exam_validation_pointsRequired => 'Set the points';
@@ -5150,6 +5176,9 @@ class AppLocalizationsEn extends AppLocalizations {
       'Students may pick \"Other\" and write their own answer (up to 200 characters); \"Other\" is never correct';
 
   @override
+  String get actAllowOtherExam => 'Exams can\'t offer \"Other\" (a free answer can\'t be scored)';
+
+  @override
   String get liveOtherOption => 'Other';
 
   @override
@@ -5166,16 +5195,28 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
+  String get liveExamResultsLater => 'Results are shown after the exam ends';
+
+  @override
+  String examOtherEmpty(int n) {
+    return 'Question $n: \"Other\" is chosen but empty. Write your answer or pick an option before handing in';
+  }
+
+  @override
   String get qimpTitle => 'Import questions';
 
   @override
   String get qimpIntro =>
-      'One question per row. Columns: type (single, multi, text), prompt, option1, option2…, correct, allow_other (yes / no), chapter, tags (comma-separated). Give the correct answer as option numbers (1, 2…) or letters (A, B…); separate several with commas.';
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
 
   @override
   String qimpLimits(int max) {
     return 'Up to $max questions and 1 MB per file; save CSV files as UTF-8. Missing chapters are created.';
   }
+
+  @override
+  String get qimpFormats =>
+      'Excel turns entries like 1/2 or 3-4 into dates, 50% into 0.5 and fractions into decimals, and the import reads the converted value. The template\'s columns are already formatted as text; in your own file, format the columns as Text before typing, or use CSV.';
 
   @override
   String get qimpTemplateXlsx => 'Download Excel template';
@@ -5335,6 +5376,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_qimport_validation_correctInvalid => 'The correct answer must be an existing option number, letter or text';
+
+  @override
+  String get v_qimport_validation_correctAmbiguous =>
+      'The number in the correct answer is also the text of another option, so the position is unclear; use a letter (A, B…) or the option text instead';
 
   @override
   String get v_qimport_validation_singleOneCorrect => 'A single-choice question has at most one correct answer';

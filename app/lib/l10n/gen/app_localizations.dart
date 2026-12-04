@@ -899,7 +899,7 @@ abstract class AppLocalizations {
   /// No description provided for @v_hw_validation_maxScoreRange.
   ///
   /// In zh, this message translates to:
-  /// **'滿分需大於 0，最多 1000'**
+  /// **'滿分需大於 0、最多 1000，最多兩位小數'**
   String get v_hw_validation_maxScoreRange;
 
   /// No description provided for @v_hw_validation_scoreRange.
@@ -3731,8 +3731,26 @@ abstract class AppLocalizations {
   /// No description provided for @hwResubmitted.
   ///
   /// In zh, this message translates to:
-  /// **'評分後學生又重新繳交'**
+  /// **'評分後學生又重新繳交，待重新評分'**
   String get hwResubmitted;
+
+  /// No description provided for @hwUnscoreTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉評分？'**
+  String get hwUnscoreTitle;
+
+  /// No description provided for @hwUnscoreMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份作業已有分數。關閉評分後，分數會被隱藏、不再計入平時成績；之後重新開啟評分，原本的分數會恢復。'**
+  String get hwUnscoreMessage;
+
+  /// No description provided for @hwUnscoreConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉評分'**
+  String get hwUnscoreConfirm;
 
   /// No description provided for @hwMyGrade.
   ///
@@ -3746,6 +3764,12 @@ abstract class AppLocalizations {
   /// **'老師公布後，這裡會顯示你的分數與評語'**
   String get hwGradePending;
 
+  /// No description provided for @hwGradeForPrevious.
+  ///
+  /// In zh, this message translates to:
+  /// **'此成績對應前一版繳交，老師尚未依新版本重新評分'**
+  String get hwGradeForPrevious;
+
   /// No description provided for @hwFeedbackLine.
   ///
   /// In zh, this message translates to:
@@ -3757,6 +3781,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'{title}（{marks}）'**
   String gradeHwColumn(String title, String marks);
+
+  /// No description provided for @gradeHwUnreleased.
+  ///
+  /// In zh, this message translates to:
+  /// **'{marks}，未公布'**
+  String gradeHwUnreleased(String marks);
 
   /// No description provided for @err_tas_errIsOwner.
   ///
@@ -5528,6 +5558,12 @@ abstract class AppLocalizations {
   /// **'選項'**
   String get drawOptionLabel;
 
+  /// No description provided for @drawOtherOfItem.
+  ///
+  /// In zh, this message translates to:
+  /// **'{item}：其他'**
+  String drawOtherOfItem(String item);
+
   /// No description provided for @drawCountPeople.
   ///
   /// In zh, this message translates to:
@@ -6685,6 +6721,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'計分考卷不能匿名'**
   String get v_exam_validation_notAnonymous;
+
+  /// No description provided for @v_exam_validation_noOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷不能開放「其他」'**
+  String get v_exam_validation_noOther;
 
   /// No description provided for @v_exam_validation_pointsRequired.
   ///
@@ -9524,6 +9566,12 @@ abstract class AppLocalizations {
   /// **'學生可選「其他」自行填寫（200 字內），「其他」不算答對'**
   String get actAllowOtherHint;
 
+  /// No description provided for @actAllowOtherExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷不能開放「其他」（自由填寫無法計分）'**
+  String get actAllowOtherExam;
+
   /// No description provided for @liveOtherOption.
   ///
   /// In zh, this message translates to:
@@ -9548,6 +9596,18 @@ abstract class AppLocalizations {
   /// **'「其他」的回答（{n}）'**
   String liveOtherAnswers(int n);
 
+  /// No description provided for @liveExamResultsLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後顯示結果'**
+  String get liveExamResultsLater;
+
+  /// No description provided for @examOtherEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 題選了「其他」但沒有填寫內容，請填寫或改選選項後再交卷'**
+  String examOtherEmpty(int n);
+
   /// No description provided for @qimpTitle.
   ///
   /// In zh, this message translates to:
@@ -9557,7 +9617,7 @@ abstract class AppLocalizations {
   /// No description provided for @qimpIntro.
   ///
   /// In zh, this message translates to:
-  /// **'每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）或字母（A、B…），多選以逗號分隔。'**
+  /// **'每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。'**
   String get qimpIntro;
 
   /// No description provided for @qimpLimits.
@@ -9565,6 +9625,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 {max} 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。'**
   String qimpLimits(int max);
+
+  /// No description provided for @qimpFormats.
+  ///
+  /// In zh, this message translates to:
+  /// **'Excel 會把 1/2、3-4 這類內容自動變成日期，把 50% 變成 0.5、把分數變成小數，匯入時讀到的是轉換後的值。範本的欄位已設為文字格式；自己建立的檔案請先把欄位設為「文字」再輸入，或改用 CSV。'**
+  String get qimpFormats;
 
   /// No description provided for @qimpTemplateXlsx.
   ///
@@ -9847,6 +9913,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'正解需為存在的選項編號、字母或選項文字'**
   String get v_qimport_validation_correctInvalid;
+
+  /// No description provided for @v_qimport_validation_correctAmbiguous.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解的數字同時是另一個選項的文字，無法判斷是第幾個選項；請改用字母（A、B…）或直接填選項文字'**
+  String get v_qimport_validation_correctAmbiguous;
 
   /// No description provided for @v_qimport_validation_singleOneCorrect.
   ///

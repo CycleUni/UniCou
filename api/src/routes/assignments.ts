@@ -24,11 +24,14 @@ const title = z.string().trim().min(1, 'hw.validation.titleRequired').max(200);
 const body = z.string().max(10_000).default('');
 const dueAt = z.number().int().min(0).nullable().optional();
 const attachmentIds = z.array(uuid).max(5).optional();
-/** Full marks: optional, > 0 and ≤ 1000; null = submission only (T-HW-03). */
+/** At most two decimals (scores are kept to 2 decimals, so full marks never need more). */
+const twoDecimals = (v: number) => Math.abs(v * 100 - Math.round(v * 100)) < 1e-6;
+/** Full marks: optional, > 0 and ≤ 1000, at most 2 decimals; null = submission only (T-HW-03). */
 const maxScore = z
   .number('hw.validation.maxScoreRange')
   .positive('hw.validation.maxScoreRange')
   .max(1000, 'hw.validation.maxScoreRange')
+  .refine(twoDecimals, 'hw.validation.maxScoreRange')
   .nullable()
   .optional();
 const createBody = z.object({

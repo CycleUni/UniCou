@@ -181,7 +181,7 @@ flowchart LR
 | Version metadata | `UNICOU_VERSION_METADATA` | — | `/health` 與 Sentry release 的版本 |
 | Cache API | —（`caches.default`，非 binding） | — | 統計回應的版本鍵快取（12.2）、不可變檔案物件 |
 | Cron | — | `* * * * *` | 排程點名開放（T-ATT-09）、排程播放（T-LIVE-14，v2）、**live sweeper**（10.3.6） |
-| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe` |
+| Cron | — | `17 * * * *` | 清理：過期 refresh／一次性 token、過期名單預覽（過期後 1 天）、超過保存期的稽核（365 天）、匯出檔紀錄、上傳檔、GPS 座標、`queue_dedupe`、匯入題目的 Idempotency-Key（24 小時，`question_import_keys`） |
 | Cron | — | `0 19 * * *`（台北 03:00） | 每日一致性檢查（`closed` 活動的 D1 筆數抽查、D1 孤兒檔案） |
 | Cron | — | `0 23 * * *`（台北 07:00） | 學習預警（22.23）：逐課評估規則、寫入 `learning_alerts`、推播新預警數給教師與助教 |
 | Observability | — | `observability.enabled: true`（logs + traces） | Workers Logs |
@@ -916,6 +916,8 @@ erDiagram
 
 **calendar_feeds**（migration 0006，C-FBK-03，22.29）：`user_id PK`（每人最多一個訂閱；有這列＝訂閱開啟）、`token`（43 字 base64url、32 bytes 隨機，`CHECK length = 43`；保持可讀，讓本人能再次複製網址）、`include_assignments CHECK IN (0,1) DEFAULT 0`、`created_at`、`updated_at`、`last_fetched_at NULL`（行事曆最近讀取，最多每 10 分鐘寫一次）。索引：`ux_calendar_feeds_token (token)` UNIQUE。停用＝刪列；刪除帳號、帳號合併（被併入的帳號）與清除未啟用的邀請帳號時一併刪除。
 
+**question_import_keys**（migration 0008，T-QST-14，22.27）：匯入題目的 Idempotency-Key。`actor_id`、`idem_key`（PK 為兩者）、`course_id`、`body_hash`（課程、狀態與檔案位元組的 SHA-256）、`result_json`（當次回應 `{created, folders_created, status}`）、`created_at`。索引：`ix_question_import_keys_created (created_at)`。與題目在同一個 D1 batch 寫入（有這列＝已匯入）；保留 `IDEMPOTENCY_TTL`（24 小時）後由每小時清理刪除。沒有外鍵：只以鍵讀取、存活時間短，刪除帳號或課程不需處理。
+
 **audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
 
 **queue_dedupe**：`key PK`、`created_at`；cron 清除超過 7 天的列。
@@ -1084,7 +1086,7 @@ erDiagram
 | PUT | `/activities/{aid}/peer/targets` | S（body: group_ids） | 60/min | 天然冪等 | T-PEER-03 |
 | POST | `/activities/{aid}/peer-reviews` | M | 30/min | **必填** | S-PEER-01、S-PEER-02 |
 | GET | `/activities/{aid}/peer/results` | S | R | — | T-PEER-04 |
-| POST | `/courses/{cid}/draws` | S（body: scope=all/group/answered, activity_id?, count） | 30/min | — | T-INT-01、T-INT-02 |
+| POST | `/courses/{cid}/draws` | S（body: scope=all/group/answered/option, activity_id?, option_id? 或 other_item_id?, count） | 30/min | — | T-INT-01、T-INT-02、T-INT-03（`option`：選了該選項的人；`other_item_id`：該單選題答「其他」的人，22.27） |
 
 #### 即時連線（SYS）
 
@@ -2736,28 +2738,28 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 原本投影模式只顯示題組與考卷的第一題（22.9 的待處理項目），現在教師可在控制台與投影模式逐題切換。
 
 - **後端資料**：不需要新增事件。DO 的 `stats.update`（節流 `LIVE_STATS_THROTTLE_MS`，10.7）與 `GET /activities/{aid}/stats` 本來就帶每一題的 `items[]`（`option_counts`、`answered_count`、`correct_count`；記名題才有 `answered_user_ids`，匿名題沒有，D-05）。問答題的答案卡片與文字雲以 `GET /activities/{aid}/responses?item={item_id}&view=projector` 只讀目前這一題，`show_names=0` 時不帶姓名（D-21）。
-- **考卷作答中不給學生任何全班結果**：考卷在 `open` 時，即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，`GET /activities/{aid}/my-response` 也不帶 `is_correct`／`score`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結束後依公布狀態開放（S-EXAM-02）。題組與單題維持原規則（作答後才看得到）。教師控制台不受影響；投影畫面全班都看得到，所以考卷作答中即使已公布也不標示正解（各選項的作答分布仍顯示）。
+- **考卷作答中不給學生任何全班結果**：考卷在 `open` 時，即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，`GET /activities/{aid}/my-response` 也不帶 `is_correct`／`score`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結束後依公布狀態開放（S-EXAM-02）。題組與單題維持原規則（作答後才看得到）。教師控制台不受影響；投影畫面全班都看得到，所以考卷作答中（`open`）投影只顯示題目、全體作答數與「本題 n 份作答」，加一行「結束後顯示結果」：不顯示正解、各選項的作答分布、「其他」的文字，也不顯示問答題的答案卡片或文字雲。考卷結束（結算中或已結束）後才依原樣顯示。
 - **控制台**：題組與考卷上方有題號列（「全部」與 1…N）與上一題／下一題按鈕，鍵盤 ← → 也可切換；預設「全部」（逐題列出，與先前相同），選一題時只顯示該題的題目、統計圖、正解標示、作答名單與文字雲。投影按鈕帶 `?item=` 讓投影從同一題開始。
 - **投影模式**：一次一題，大字顯示「第 n / N 題」、上一題／下一題（大按鈕）與可橫向捲動的題號列，← → 切換；每題顯示自己的統計圖（公布後標示正解）、全體作答數與「本題 n 份作答」、問答題的答案卡片／文字雲切換，沿用單題的元件。
 - **前端**：`app/lib/features/live/item_nav.dart`（`ItemNavigator`、`ItemKeys`），`projector_page.dart`、`live_console.dart`；`ActivityStats.item()` 在多題時找不到該題就回 `null`，不再借用第一題的數字。
-- **測試**：`api/test/routes/exam.test.ts`（考卷作答中學生收不到統計與正解、教職員拿到每一題的統計）；`app/test/features/live/projector_items_test.dart`。
+- **測試**：`api/test/routes/exam.test.ts`（考卷作答中學生收不到統計與正解、教職員拿到每一題的統計）；`app/test/features/live/projector_items_test.dart`（含考卷作答中只顯示作答數、結束後才顯示結果）。
 
 ### 22.26 作業評分（T-HW-03、S-HW-02）
 
 原始資料的作業只有繳交，平時成績（22.19）的「作業」因此只能用繳交率。這裡讓作業可以選擇性設滿分、逐份給分與評語，平時成績改用得分率；不設滿分的作業維持只看繳交。
 
-- **資料**（migration 0003）：`assignments.max_score`（`REAL NULL`，`> 0` 且 `≤ 1000`；NULL＝不評分）、`assignments.scores_released`（0／1，預設 0）；`assignment_submissions.score`（`REAL NULL`，`≥ 0`）、`feedback`（預設空字串，最多 2000 字）、`graded_by`、`graded_at`。一份繳交一個評分；學生重傳時評分保留（`graded_at < submitted_at` 表示評分後又重傳，App 提示教師）。
-- **設定滿分**：`POST /courses/{cid}/assignments`、`PATCH /assignments/{hid}` 多收 `max_score`（數字或 `null`，超出範圍為 `hw.validation.maxScoreRange`）；`PATCH` 另收 `scores_released`。已有分數高於新滿分時回 400 `common.errValidation`（`fields.max_score: hw.validation.maxBelowScores`）；改為 `null` 時分數保留在 D1 但不再顯示或計分。
+- **資料**（migration 0003）：`assignments.max_score`（`REAL NULL`，`> 0` 且 `≤ 1000`，最多兩位小數；NULL＝不評分）、`assignments.scores_released`（0／1，預設 0）；`assignment_submissions.score`（`REAL NULL`，`≥ 0`）、`feedback`（預設空字串，最多 2000 字）、`graded_by`、`graded_at`。一份繳交一個評分；學生重傳時評分保留（`graded_at < submitted_at` 表示評分後又重傳，App 提示教師）。
+- **設定滿分**：`POST /courses/{cid}/assignments`、`PATCH /assignments/{hid}` 多收 `max_score`（數字或 `null`；超出範圍或超過兩位小數（例如 10.125）為 `hw.validation.maxScoreRange`，分數本來就取兩位小數，滿分不需要更細）；`PATCH` 另收 `scores_released`。已有分數高於新滿分時回 400 `common.errValidation`（`fields.max_score: hw.validation.maxBelowScores`）；改為 `null` 時分數保留在 D1 但不再顯示或計分，之後再設滿分即恢復；App 在已有分數時關掉「評分」開關會先跳確認對話框說明這點。
 - **評分**：`PUT /assignments/{hid}/submissions/{uid}/grade {score: number|null, feedback?}`（教職員，沿用 `byAssignment(STAFF)`；與考卷批改相同，封存課程仍可評分（22.11）；平台 Rate Limiting `hw-grade` 120/min）。
   - `score` 需作業有滿分（否則 409 `hw.errNoMaxScore`），範圍 0～滿分（否則 400，`fields.score: hw.validation.scoreRange`），伺服器取兩位小數；`score: null` 表示只寫評語或清除分數。沒有滿分的作業也能只寫評語。
   - 學生沒有繳交 → 409 `hw.errNotSubmitted`；已被移出課程的學生（不在繳交清單上）→ 404 `common.errNotFound`。`score: null` 且評語為空＝清除評分（`graded_by`／`graded_at` 回到 null，回應的 `graded_at` 為 null）。可重複呼叫修改，每次更新 `graded_by`／`graded_at`，寫 audit `assignment.grade`（`details` 只記 `user_id` 與分數，不記評語）。
   - 回 `{user_id, score, feedback, graded_at}`。
 - **公布**：比照計分考卷的 `revealed`（`exams.ts` 只在公布後回分數），作業成績也採「教師公布後才可見」，不是給分後立即可見——避免批改到一半學生就看到部分分數。教師在作業頁按「公布成績」（`PATCH {rev, scores_released: true}`），可取消公布。計分作業若還有已繳未評分的份數，確認對話框會提醒「公布後以 0 分計算」。
 - **回應**：作業 JSON 多 `max_score`、`scores_released`（教職員與學生都有）。`GET /assignments/{hid}/submissions` 的已繳列多 `score`、`feedback`、`graded_at`（未公布也看得到）。學生 `GET /courses/{cid}/assignments` 的 `my_submission.grade` 只在 `scores_released` 且該份已評分時為 `{score, feedback, graded_at}`（沒設滿分時 `score` 為 null），否則為 `null`。
-- **平時成績**（22.19 作業項目改寫）：計入的作業＝已發布或已截止、未刪除，且（沒有滿分，或有滿分且已公布）。每份的得分率：有滿分 `score ／ max_score`（未繳、已繳未評分以 0 計，截在 0～1）；沒有滿分 已繳 1、未繳 0。作業項目＝計入作業得分率的平均（每份同權）；沒有任何計入的作業時 `available: false`。未公布的計分作業暫不計入，因此教師端總表與學生端 `/me/grade` 的結果一致，也不會從平時成績回推未公布的分數。學習預警（22.23）的 `grade` 規則直接使用平時成績，因此跟著改用得分率；`overdue_homework` 只看繳交，不受影響。
-- **成績總表與匯出**：`GET /grades` 多 `assignments`（計入順序同匯出：依截止日，無期限排最後）與每列 `homework: {<hid>: {submitted, score}}`（含未公布的分數，供教師檢視）。`grade_summary` 與 `weighted_grades` 匯出在最後加每份作業一欄：欄名 `作業：<標題>（滿分 10）`，未公布者為 `（滿分 10，未公布）`，沒設滿分者為 `（繳交）`；值為分數、「未評分」或「未繳」，沒設滿分的作業為「已繳」／「未繳」。文字格沿用公式注入防護。
-- **App**：作業編輯頁新增「評分」開關與「滿分」欄位（預設 100，0 或超出範圍時不能儲存）。教師作業頁的簡介列顯示「滿分 N 分」，按鈕列多「公布成績／取消公布」（確認對話框）與目前狀態；繳交清單的計數為「已繳 x / y 人 · 已評分 a / b 份」，每列顯示分數（或「未評分」）、評語與「評分後學生又重新繳交」，點列或鉛筆按鈕開啟評分對話框（手機與寬螢幕相同：分數欄附「給滿分」、評語欄，本地先檢查範圍）。學生作業頁在「我的繳交」下方顯示「成績」：已公布時為分數與評語卡片，未公布時提示「老師公布後，這裡會顯示你的分數與評語」，已公布但自己這份尚未評分時顯示「未評分」。教師端「已評分」的計數：計分作業以有分數為準（只寫評語仍算未評分），不計分作業以有評語為準。「統計 › 平時成績」表格在平時成績欄後加每份作業一欄。
-- **測試**：`api/test/routes/assignmentGrading.test.ts`（評分、公布、驗證、平時成績與匯出），授權矩陣新增一列；App `test/features/assignments/assignments_test.dart`（編輯滿分、手機與寬螢幕評分、公布、學生端）與 `test/features/grades/grades_test.dart`（作業欄）。
+- **平時成績**（22.19 作業項目改寫）：計入的作業＝已發布或已截止、未刪除，且（有滿分且已公布，或沒有滿分且已結束）。沒有滿分的作業只看繳交，截止前學生還能交，若先以未繳 0 計會讓平時成績在期限內被壓低，所以要等截止日已過（或教師手動結束）才計入；**沒有截止日**的不計分作業可能永遠不會結束，維持原本的規則，發布即計入（未繳以 0 計）。有滿分的作業不看截止日，只看是否公布。每份的得分率：有滿分 `score ／ max_score`（未繳、已繳未評分以 0 計，截在 0～1）；沒有滿分 已繳 1、未繳 0。作業項目＝計入作業得分率的平均（每份同權）；沒有任何計入的作業時 `available: false`。未公布的計分作業暫不計入，因此教師端總表與學生端 `/me/grade` 的結果一致，也不會從平時成績回推未公布的分數。學習預警（22.23）的 `grade` 規則直接使用平時成績，因此跟著改用得分率；`overdue_homework` 只看繳交，不受影響。
+- **成績總表與匯出**：`GET /grades` 多 `assignments`（計入順序同匯出：依截止日，無期限排最後）與每列 `homework: {<hid>: {submitted, score}}`（含未公布的分數，供教師檢視）。`grade_summary` 與 `weighted_grades` 匯出在最後加每份作業一欄：欄名 `作業：<標題>（滿分 10）`，未公布者為 `（滿分 10，未公布）`，沒設滿分者為 `（繳交）`（App 的成績總表欄名同樣標「未公布」）；值為分數、「未評分」或「未繳」，沒設滿分的作業為「已繳」／「未繳」。文字格沿用公式注入防護。
+- **App**：作業編輯頁新增「評分」開關與「滿分」欄位（預設 100，0 或超出範圍時不能儲存）。教師作業頁的簡介列顯示「滿分 N 分」，按鈕列多「公布成績／取消公布」（確認對話框）與目前狀態；繳交清單的計數為「已繳 x / y 人 · 已評分 a / b 份」，每列顯示分數（或「未評分」）、評語與「評分後學生又重新繳交，待重新評分」（`graded_at < submitted_at`），點列或鉛筆按鈕開啟評分對話框（手機與寬螢幕相同：分數欄附「給滿分」、評語欄，本地先檢查範圍）。學生作業頁在「我的繳交」下方顯示「成績」：已公布時為分數與評語卡片，未公布時提示「老師公布後，這裡會顯示你的分數與評語」，已公布但自己這份尚未評分時顯示「未評分」；成績公布後學生又重新繳交（評分時間早於這份的繳交時間），成績卡下方註明「此成績對應前一版繳交，老師尚未依新版本重新評分」（重新上傳後本機也保留原成績並顯示此註記，直到老師重新評分）。作業編輯頁在已有分數時關掉「評分」開關，會先確認（分數被隱藏、不計入平時成績，重新開啟即恢復）。教師端「已評分」的計數：計分作業以有分數為準（只寫評語仍算未評分），不計分作業以有評語為準。「統計 › 平時成績」表格在平時成績欄後加每份作業一欄。
+- **測試**：`api/test/routes/assignmentGrading.test.ts`（評分、公布、驗證（含滿分兩位小數）、平時成績（不計分作業截止前不計入）與匯出），授權矩陣新增一列；App `test/features/assignments/assignments_test.dart`（編輯滿分、手機與寬螢幕評分、公布、學生端、關閉評分的確認、重新繳交後的標示）與 `test/features/grades/grades_test.dart`（作業欄、未公布標記）。
 
 ### 22.27 單選「其他」自由填寫與匯入題目（T-QST-13、T-QST-14）
 
@@ -2765,24 +2767,27 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **資料**（migration 0004，`0004_question_other_tags.sql`）：`activity_items.allow_other`（0/1，預設 0，只用在 `single`）、`activities.tags_json`（JSON 字串陣列，`NULL`＝沒有標籤，≤ 1000 字元）。課程複製與題目複製都帶過去。
 - **「其他」**：
-  - 出題：`items[].allow_other`（只有 `single` 可為 true，否則 `activities.validation.allowOtherType`）。題目回應的每個 item 都帶 `allow_other`（含 DO 快照與學生端）。
+  - 出題：`items[].allow_other`（只有 `single` 可為 true，否則 `activities.validation.allowOtherType`）。**考卷不能開放「其他」**：自由填寫無法自動計分，在考卷裡只會是 0 分的陷阱；建立或修改考卷時只要送出的 `items` 有 `allow_other: true`，不論狀態一律 400（`fields['items.N.allow_other']: exam.validation.noOther`）。規則之前已存的考卷資料不遷移、照常作答與計分（「其他」0 分），下次修改題目時才會被要求關掉。題目回應的每個 item 都帶 `allow_other`（含 DO 快照與學生端）。
   - 作答：`answer: {other: "<文字>"}`，前後空白去除後 1～`OTHER_TEXT_MAX_CHARS`（200，以字元計，比照提問牆的短文字上限，遠小於選項 500 字與問答 1000 字）；題目沒有開放時 400 `live.errInvalidAnswer`（`fields.answer: live.validation.otherNotAllowed`），空白或過長 `fields['answer.other']: live.validation.otherText`。存成 `answer_json = {"options": [], "other": "…"}`，所以所有只看 `options` 的程式（抽點、快問快答改答案後重新批改）自然把它當成「沒選任何選項」。
   - 正確與計分：「其他」一律不算對。題目有正解時 `is_correct = 0`（計入答對率分母），沒有正解時 `null`；考卷（`scoreAnswerJson`）有配分的單選題給 0 分。
   - 統計：`computeStats` 對開放「其他」的題目多回 `other_count`（DO 即時 `stats.update`、D1 結算後、檢討頁共用同一函式）；`option_counts` 不含它。「其他」的文字不放進統計，照舊由 `GET /activities/{aid}/responses` 取得（答案原樣 `{options: [], other}`）；匿名題不帶 `user_id`、姓名（D-05），投影檢視在 `show_names = 0` 時也不帶姓名。
   - 匯出：`activity_result` 的「回答」欄寫成 `其他：<文字>`。
-  - App：出題編輯器在單選題選項下方有「開放「其他」」開關；學生作答在選項最後多一列「其他」，選了才出現 200 字的輸入框（選其他選項時取消），空白不能送出；考卷作答同樣支援，本機草稿一併保存。公布正解後（含歷史紀錄），學生的長條圖標出自己選了「其他」，下方仍顯示自己寫的內容；考卷批改的逐生檢視顯示「其他：…」。控制台、投影與檢討頁的長條圖多一列「其他」（字母位置顯示「…」），下方「「其他」的回答（N）」預設收合，展開只列文字、不列姓名；控制台在任何題目的「其他」票數變動時（包括學生改答案、作答數不變）重新載入文字；檢討頁只在看最新一輪時載入文字（作答清單只有最新一輪），並逐頁載完。
+  - 抽點（T-INT-03 選項抽籤）：`POST /courses/{cid}/draws` 的 `scope: option` 除了 `option_id`，也可改送 `other_item_id`（二擇一，兩者都送或都沒送為 `draw.validation.optionRequired`），從該單選題答「其他」的學生中抽；題目須屬於這個活動、是單選且開放「其他」，否則 `fields.other_item_id: draw.validation.optionUnknown`。開放中讀 DO 的作答（`item_id` 相同且答案有 `other`），結算後讀 D1（`json_type(answer_json, '$.other') = 'text'`，`lib/sql.ts` 的 `jsonIsText`）。`draw.result` 多 `other_item_id`。App 的抽籤對話框在「選了某選項的人」的選單最後多一項「其他」（題組有多題開放時為「第 n 題：其他」）。
+  - App：出題編輯器在單選題選項下方有「開放「其他」」開關；學生作答在選項最後多一列「其他」，選了才出現 200 字的輸入框（選其他選項時取消），空白不能送出；考卷的出題編輯器不顯示這個開關（規則前存下、已開啟的題目顯示停用的開關與說明，儲存時關閉）。舊考卷作答同樣支援，本機草稿一併保存；交卷（含修改後再交）時若有題目選了「其他」卻沒寫內容，提示「第 n 題選了「其他」但沒有填寫內容」並不送出——否則這題不會送出，伺服器保留舊答案，畫面卻顯示已選「其他」（時間到的自動交卷不擋，這題維持原答案）。公布正解後（含歷史紀錄），學生的長條圖標出自己選了「其他」，下方仍顯示自己寫的內容；考卷批改的逐生檢視顯示「其他：…」。控制台、投影與檢討頁的長條圖多一列「其他」（字母位置顯示「…」），下方「「其他」的回答（N）」預設收合，展開只列文字、不列姓名；「其他」的文字對每個開放「其他」的題目各自以 `?item=` 逐頁載完（`app/lib/features/live/other_texts.dart`；作答清單一頁 100 筆且跨所有題目，只抓一頁會漏），標題的數字用統計的 `other_count`（文字還在載入時也正確）。控制台在任何題目的「其他」票數變動時（包括學生改答案、作答數不變）重新載入文字；投影只載目前這一題的文字，作答數或「其他」票數變動時重載，問答題的答案卡片也逐頁載完；檢討頁只在看最新一輪時載入文字（作答清單只有最新一輪），並逐頁載完。
 - **匯入題目**：
   - **解析放在 API**：沿用匯出 xlsx 已在用的 `fflate`（解壓縮）加上自寫的最小 SpreadsheetML 讀取（`lib/xlsxRead.ts`：第一個可見的工作表（隱藏的略過）、共用字串／rich text／inline 字串（含 `_x000D_` 跳脫）、數字、布林；公式取快取值；只有格式、沒有內容的儲存格不算一列（Excel 對框線或清除內容後的範圍會寫出這種格子）；垂直合併的儲存格（例如合併的章節欄）往下沿用左上角的值，橫向合併不展開；每個 XML 部分解壓前先看原始大小，單一部分超過 16 MB、或全部合計超過 32 MB 即拒絕，防壓縮炸彈），CSV 用既有的 `parseCsv`（RFC 4180、可有 BOM；新增 `keepBlank` 讓列號與試算表一致），且以嚴格 UTF-8 解碼：不是合法 UTF-8（例如 Excel 中文版預設的 Big5「CSV」）回 `qimport.errUnreadable`，不會匯入亂碼。理由：預覽與寫入跑同一套驗證、錯誤訊息與列號只有一個來源；前端不需要額外的 xlsx 套件（Web 版體積），測試也能直接在 vitest 涵蓋。
-  - **無狀態兩步**：`POST /courses/{cid}/question-imports/preview` 只回預覽、不寫任何東西；`POST /courses/{cid}/question-imports?status=draft|ready`（預設 `ready`）把同一個檔案再送一次，重新解析驗證，**任何一列有錯就整份拒絕**（422 `qimport.errInvalidRows`，`extra.errors: [{row, field, message}]`），否則在一個 D1 batch 內全部寫入（`INSERT … SELECT FROM json_each`，每 50 題一句，不受 100 參數上限影響），並寫 audit `activity.import`（題數、狀態、新增章節數）。不另存暫存檔或預覽表，因此沒有過期、清理或併發的問題；代價是檔案要上傳兩次（上限 1 MB，可接受）。兩者皆為教職員、`requireActiveCourse`、平台 Rate Limiting 30/min。
+  - **無狀態兩步**：`POST /courses/{cid}/question-imports/preview` 只回預覽、不寫任何東西；`POST /courses/{cid}/question-imports?status=draft|ready`（預設 `ready`）把同一個檔案再送一次，重新解析驗證，**任何一列有錯就整份拒絕**（422 `qimport.errInvalidRows`，`extra.errors: [{row, field, message}]`），否則在一個 D1 batch 內全部寫入（`INSERT … SELECT FROM json_each`，每 50 題一句，不受 100 參數上限影響），並寫 audit `activity.import`（題數、狀態、新增章節數）。不另存暫存檔或預覽表，因此沒有過期、清理或併發的問題；代價是檔案要上傳兩次（上限 1 MB，可接受）。
+  - **冪等**：寫入端點接受選填的 `Idempotency-Key`（UUID，做法同 `POST /courses/{cid}/quick`）。鍵與「課程＋狀態＋檔案位元組」的雜湊、回應一起存在 `question_import_keys`（8.3），與題目同一個 batch 寫入：同一個鍵重送同一份檔案與狀態，回 200 與第一次的結果（`Idempotent-Replayed: true`），不會重複建題；同一個鍵換了檔案或狀態為 422 `common.errIdempotencyMismatch`；兩個同鍵的請求同時到達時，後到者的 batch 因主鍵衝突整批回滾，改回第一次的結果。鍵保留 24 小時（`IDEMPOTENCY_TTL`）。逐列錯誤的請求不存鍵（沒有寫入）。App 對每份選定的檔案、每種狀態各產生一個鍵，回應遺失後再按一次匯入會帶同一個鍵。兩者皆為教職員、`requireActiveCourse`、平台 Rate Limiting 30/min。
   - **請求本體**：原始檔案（`text/csv`、xlsx 的 MIME、`application/vnd.ms-excel` 或 `application/octet-stream`；以 zip 檔頭 `PK\x03\x04` 判斷是否為 xlsx），或 JSON `{csv}`；上限 `QUESTION_IMPORT_BODY_MAX`（1 MB，超過 413）。其他 MIME 415。
-  - **範本**：`GET /courses/{cid}/question-imports/template?format=xlsx|csv&lang=zh|en`（教職員；預設 xlsx、中文欄名），標頭加四列示範（單選、多選、單選開放其他、問答）。
-  - **欄位**（第一個非空白列為標頭，不分大小寫、忽略空白與底線；中英欄名皆可）：`題型／type`（必要；`single`／`單選`、`multi`／`多選`／`複選`、`text`／`問答`）、`題目／prompt`（必要）、`選項1…選項N／option1…`（依編號排序，空白格略過）、`正解／答案／correct`、`開放其他／其他／allow_other`（是／否、yes／no、1／0、空白＝否）、`章節／chapter／folder`、`標籤／tags`。缺題型或題目欄 400 `qimport.errNoHeader`；沒有資料列 `qimport.errEmpty`；超過 `QUESTION_IMPORT_MAX_ROWS`（200）題 `qimport.errTooManyRows`（`extra.max`）；不是可讀的 xlsx／文字檔 `qimport.errUnreadable`。
-  - **正解**：以逗號、頓號或分號分隔；數字一律是選項位置（1 起算），單一英文字母是位置（A＝1），其他文字比對選項內容。單選最多一個正解，多選可多個，可留空（不計答對率）；問答題不可有選項或正解。
-  - **逐列驗證**（`qimport.validation.*`，每列可多個欄位錯誤）：`typeInvalid`、`promptRequired`、`promptTooLong`（5000）、`needTwoOptions`、`tooManyOptions`（20）、`optionTooLong`（500）、`textHasOptions`、`textHasCorrect`、`correctInvalid`、`singleOneCorrect`、`otherInvalid`、`otherSingleOnly`、`folderTooLong`（50）、`tooManyTags`（10）、`tagTooLong`（30）。預覽回 `{total, valid_count, error_count, new_folders, rows: [{row, type, prompt, options: [{label, is_correct}], allow_other, folder, tags, errors: [{field, message}]}]}`，`row` 是檔案中的列號（標頭為第 1 列）。
+  - **範本**：`GET /courses/{cid}/question-imports/template?format=xlsx|csv&lang=zh|en`（教職員；預設 xlsx、中文欄名），標頭加四列示範（單選、多選、單選開放其他、問答；多選的正解示範用字母 `A,B`，因為那一題的選項本身是數字）。xlsx 範本的每一欄（含預留的選項欄）都設為文字格式（`styles.xml` 的 `numFmtId=49`「@」，`<cols>` 整欄套用，`XlsxWriter({textColumns})`），教師之後在範本裡輸入的 `1,2`、`3/4`、`50%` 會保持原樣。
+  - **格式限制**：讀取的是儲存格的值，不是畫面上的樣子。自己建立的 xlsx 若沒有先把欄位設為文字，Excel 會把 `1/2`、`3-4` 等自動轉成日期（讀到的是日期序號，例如 `45658`）、把 `50%` 存成 `0.5`、把分數 `1/4` 存成 `0.25`，匯入的就是轉換後的值；CSV 由 Excel 另存時也已是轉換後的文字。App 的匯入說明提醒這一點：用範本、先把欄位設為「文字」，或直接編輯 CSV。
+  - **欄位**（第一個非空白列為標頭，不分大小寫、忽略空白與底線；中英欄名皆可）：`題型／type`（必要；`single`／`單選`、`multi`／`多選`／`複選`、`text`／`問答`）、`題目／prompt`（必要）、`選項1…選項N／option1…`，也接受 `選項A…選項T`、`Option A…`、`OptionA…`，以及單獨的 `A…T`（A＝1，至 T＝20；依編號排序，空白格略過）、`正解／答案／correct`、`開放其他／其他／allow_other`（是／否、yes／no、1／0、空白＝否）、`章節／chapter／folder`、`標籤／tags`。缺題型或題目欄 400 `qimport.errNoHeader`；沒有資料列 `qimport.errEmpty`；超過 `QUESTION_IMPORT_MAX_ROWS`（200）題 `qimport.errTooManyRows`（`extra.max`）；不是可讀的 xlsx／文字檔 `qimport.errUnreadable`。
+  - **正解**：以逗號、頓號或分號分隔；數字是選項位置（1 起算），單一英文字母是位置（A＝1），其他文字比對選項內容。數字同時是另一個選項的文字時（選項為 2、3、5，正解寫 2：是第 2 個選項「3」還是選項「2」？）無法判斷，該列回 `correctAmbiguous`，請改用字母或選項文字；數字所指的位置剛好就是同文字的選項（選項 1、2、3 寫 2）不算模稜兩可；數字超過選項數但等於某個選項的文字（選項 10、20、30 寫 20）視為選項文字。單選最多一個正解，多選可多個，可留空（不計答對率）；問答題不可有選項或正解。
+  - **逐列驗證**（`qimport.validation.*`，每列可多個欄位錯誤）：`typeInvalid`、`promptRequired`、`promptTooLong`（5000）、`needTwoOptions`、`tooManyOptions`（20）、`optionTooLong`（500）、`textHasOptions`、`textHasCorrect`、`correctInvalid`、`correctAmbiguous`、`singleOneCorrect`、`otherInvalid`、`otherSingleOnly`、`folderTooLong`（50）、`tooManyTags`（10）、`tagTooLong`（30）。預覽回 `{total, valid_count, error_count, new_folders, rows: [{row, type, prompt, options: [{label, is_correct}], allow_other, folder, tags, errors: [{field, message}]}]}`，`row` 是檔案中的列號（標頭為第 1 列）。
   - **寫入**：每列一個 `question`（一個 item，標題取題目前 50 字，記名、個人作答、不限時，與 API 新增題目的預設相同）；章節依名稱對到課程現有資料夾，沒有的依出現順序新增在最後；標籤存 `tags_json`。
   - **標籤 API**：`POST /courses/{cid}/activities` 與 `PUT /activities/{aid}` 接受 `tags`（每個 1～30 字、最多 10 個，去除前後空白與重複；`[]` 清除；任何狀態都可改，與標題、資料夾相同）；教職員的題目與題庫列表回傳 `tags`。標籤不可含換行等控制字元（`activities.validation.tagInvalid`；否則 JSON 跳脫後可能超過 `tags_json` 的 1000 字上限），上限以去除重複後計算；匯入時儲存格內的換行視為分隔。App 目前只顯示在匯入預覽，篩選留給 T-QST-16。
   - **App**：題庫列表右上的「匯入題目」圖示開啟 `/courses/{cid}/activities/import`：說明欄位與限制、下載 Excel／CSV 範本（依介面語言）、選擇 .xlsx／.csv → 預覽（總題數、可匯入、錯誤列數、將新增的章節；錯誤列排在最前，標出「第 N 列」與「欄位：原因」）；正解顯示為字母加選項文字（例如「A（玉山）」），方便看出數字被當成位置；有錯誤時匯入按鈕停用並提示修正檔案後重選；沒有錯誤時可選「已儲存（可直接播放）」或「草稿」再匯入，完成後回題庫並重新載入列表與章節（不論從哪個返回方式離開）。檔案以位元組（非串流）送出，存取權杖過期而重送時仍可重送同一份檔案。
-- **測試**：`api/test/routes/questionOther.test.ts`（定義檢查、作答與驗證、即時與結算的 `other_count`、匿名的作答清單、匯出欄位、考卷 0 分）、`api/test/routes/questionImport.test.ts`（範本可直接預覽、CSV BOM、xlsx 逐列錯誤與列號、整份拒絕、寫入與章節、檔案層級錯誤與上限、標籤 API）、`api/test/lib/xlsxRead.test.ts`，授權矩陣三列；前端 `test/features/live/other_answer_test.dart`、`test/features/activities/question_import_test.dart`。
+- **測試**：`api/test/routes/questionOther.test.ts`（定義檢查、作答與驗證、即時與結算的 `other_count`、匿名的作答清單、匯出欄位、考卷拒絕開放「其他」、規則前的考卷資料 0 分）、`api/test/routes/questionImport.test.ts`（範本可直接預覽且為文字格式、CSV BOM、xlsx 逐列錯誤與列號、選項欄的字母欄名、正解模稜兩可、整份拒絕、寫入與章節、Idempotency-Key 重送與不符、檔案層級錯誤與上限、標籤 API）、`api/test/lib/xlsxRead.test.ts`、`api/test/do/draw.test.ts`（答「其他」的人抽點，開放中與結算後），授權矩陣三列；前端 `test/features/live/other_answer_test.dart`（含考卷編輯器不顯示開關、控制台與投影逐題逐頁載入與改答案後更新）、`test/features/live/console_ext_test.dart`（抽「其他」）、`test/features/exam/exam_answer_test.dart`（「其他」空白不能交卷）、`test/features/activities/question_import_test.dart`（重送帶同一個 Idempotency-Key）。
 
 ### 22.28 考卷作答監控（T-EXAM-09、S-EXAM-03，D-07）
 

@@ -12,6 +12,7 @@ import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import 'assignment_labels.dart';
@@ -139,6 +140,51 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     setState(() => _due = DateTime(date.year, date.month, date.day, t.hour, t.minute));
   }
 
+  /// Turning grading off on an assignment that already has scores hides them (T-HW-03): confirm first. They stay
+  /// stored, so turning it back on brings them back.
+  Future<void> _setScored(bool on) async {
+    final a = widget.assignment;
+    if (on || a == null || a.maxScore == null) {
+      setState(() => _scored = on);
+      return;
+    }
+    setState(() => _busy = true);
+    var scored = false;
+    try {
+      scored = await _hasScores(a.id);
+    } on Object {
+      // Unknown: ask anyway rather than hide scores silently.
+      scored = true;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    if (scored) {
+      final l10n = AppLocalizations.of(context);
+      final ok = await confirm(
+        context,
+        title: l10n.hwUnscoreTitle,
+        message: l10n.hwUnscoreMessage,
+        confirmLabel: l10n.hwUnscoreConfirm,
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _scored = false);
+  }
+
+  Future<bool> _hasScores(String hid) async {
+    final repo = ref.read(assignmentsRepositoryProvider);
+    String? cursor;
+    for (var n = 0; n < 20; n++) {
+      final page = await repo.submissions(hid, cursor: cursor);
+      if (page.items.any((r) => r.score != null)) return true;
+      cursor = page.nextCursor;
+      if (cursor == null) return false;
+    }
+    return false;
+  }
+
   /// Null when valid (or not scored), else a validation key.
   String? get _maxScoreError {
     if (!_scored) return null;
@@ -257,7 +303,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                 title: Text(l10n.hwScored),
                 subtitle: Text(l10n.hwScoredHint),
                 value: _scored,
-                onChanged: _busy ? null : (v) => setState(() => _scored = v),
+                onChanged: _busy ? null : _setScored,
               ),
               if (_scored)
                 Align(

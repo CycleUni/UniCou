@@ -1024,6 +1024,21 @@ export const deviceTokens = sqliteTable('device_tokens', {
 });
 
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
+// ── 匯入題目的冪等鍵（0008）────────────────────────────
+/** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
+export const questionImportKeys = sqliteTable(
+  'question_import_keys',
+  {
+    actorId: text('actor_id').notNull(),
+    idemKey: text('idem_key').notNull(),
+    courseId: text('course_id').notNull(),
+    bodyHash: text('body_hash').notNull(),
+    resultJson: text('result_json').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_question_import_keys_created').on(t.createdAt)],
+);
+
 export const calendarFeeds = sqliteTable(
   'calendar_feeds',
   {

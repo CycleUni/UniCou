@@ -82,6 +82,9 @@ class _Input {
             ? text.text.trim().isNotEmpty
             : chosen.isNotEmpty || (item.allowOther && other && otherText.text.trim().isNotEmpty));
 
+  /// "Other" chosen without writing anything (not an answer: blocks handing in).
+  bool otherEmpty(ActivityItem item) => item.type == 'single' && item.allowOther && other && otherText.text.trim().isEmpty;
+
   void dispose() {
     text.dispose();
     note.dispose();
@@ -310,6 +313,12 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       for (final i in a.items)
         if (i.id != null) i,
     ];
+    // T-QST-13: "Other" picked but left empty would not be sent, so a revision would silently keep the old answer.
+    final emptyOther = items.indexWhere((i) => _input(i.id!).otherEmpty(i));
+    if (!auto && emptyOther >= 0) {
+      UToaster.of(context).show(AppLocalizations.of(context).examOtherEmpty(emptyOther + 1));
+      return;
+    }
     if (!auto && !await _confirm(items)) return;
     if (!mounted) return;
     final answers = <String, Answer>{

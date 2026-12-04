@@ -110,17 +110,25 @@ describe('"Other" on single choice (T-QST-13)', () => {
     expect(answerCell(JSON.stringify({ options: ['o1'] }), labels)).toBe('A');
   });
 
-  it('scores 0 in an exam', async () => {
+  it('is refused on exams (create and edit); one stored before the rule scores 0', async () => {
     const lc = await liveCourse(1);
     const s0 = lc.students[0] as TestUser;
-    const res = await call('POST', `/courses/${lc.cid}/activities`, {
-      body: {
-        kind: 'exam',
-        items: [{ type: 'single', prompt: 'p', points: 5, allow_other: true, options: [{ label: 'A', is_correct: true }, { label: 'B' }] }],
-      },
+    const item = { type: 'single', prompt: 'p', points: 5, options: [{ label: 'A', is_correct: true }, { label: 'B' }] };
+    const refused = await call('POST', `/courses/${lc.cid}/activities`, {
+      body: { kind: 'exam', status: 'draft', items: [{ ...item, allow_other: true }] },
       headers: lc.staffHeaders,
     });
-    const exam = await res.json<Question>();
+    expect(refused.status).toBe(400);
+    expect(await fields(refused)).toEqual({ 'items.0.allow_other': 'exam.validation.noOther' });
+    const res = await call('POST', `/courses/${lc.cid}/activities`, { body: { kind: 'exam', items: [item] }, headers: lc.staffHeaders });
+    const exam = await res.json<Question & { rev: number }>();
+    const edit = await call('PUT', `/activities/${exam.id}`, {
+      body: { rev: exam.rev, items: [{ ...item, allow_other: true }] },
+      headers: lc.staffHeaders,
+    });
+    expect(await fields(edit)).toEqual({ 'items.0.allow_other': 'exam.validation.noOther' });
+    // An exam saved with "Other" before the rule is left as it is and still plays.
+    await env.UNICOU_DB.prepare(`UPDATE activity_items SET allow_other = 1 WHERE activity_id = ?`).bind(exam.id).run();
     await playQuestion(lc, exam);
     const hand = await call('POST', `/activities/${exam.id}/submission`, {
       body: { answers: [{ item_id: exam.items[0]?.id, answer: { other: 'A, obviously' } }] },

@@ -8,7 +8,8 @@
  *   exam         mean over closed exams of total_score / full marks (no hand-in = 0)
  *   homework     mean over counted assignments (published or closed, not deleted) of the student's fraction:
  *                with full marks (T-HW-03) score / max_score, counted only once staff release the scores (not
- *                submitted or not graded = 0); without full marks submitted = 1, not submitted = 0
+ *                submitted or not graded = 0); without full marks submitted = 1, not submitted = 0, counted
+ *                once due (or closed by staff) — one without a due date as soon as it is published
  *   peer         mean over closed peer reviews of the received score / max_score (inter mode: the student's
  *                snapshot group's score; intra mode: their own)
  * A component the course has no data for yet (no closed sheet, no exam…) is dropped and the other weights are
@@ -244,7 +245,8 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
   const closedSheets = sheets[0]?.n ?? 0;
   const attBy = new Map(att.map((r) => [r.user_id, r]));
   const hw = homeworkTable(hwList, hwSubs);
-  const counted = hw.assignments.filter(countsInGrade);
+  const at = now();
+  const counted = hw.assignments.filter((a) => countsInGrade(a, at));
   const available = new Set<GradeComponent>();
   if (closedSheets > 0) available.add('attendance');
   if (keyed.length > 0) available.add('correct_rate');
@@ -267,6 +269,8 @@ export interface HomeworkColumn {
   id: string;
   title: string;
   due_at: number | null;
+  /** Stored status (published / closed); a published one past due_at is effectively closed. */
+  status: 'draft' | 'published' | 'closed';
   max_score: number | null;
   scores_released: boolean;
 }
@@ -284,6 +288,7 @@ function homeworkList(db: ReturnType<typeof createDb>, courseId: string) {
       id: assignments.id,
       title: assignments.title,
       due_at: assignments.dueAt,
+      status: assignments.status,
       max_score: assignments.maxScore,
       scores_released: assignments.scoresReleased,
     })
@@ -319,9 +324,15 @@ function homeworkTable(list: HomeworkColumn[], subs: { assignment_id: string; us
   };
 }
 
-/** A scored assignment counts only once its scores are released; an unscored one as soon as it is live. */
-export const countsInGrade = (a: Pick<HomeworkColumn, 'max_score' | 'scores_released'>): boolean =>
-  a.max_score === null || a.scores_released;
+/**
+ * A scored assignment counts only once its scores are released. An unscored one (submitted or not) only once
+ * it is over — past its due date or closed by staff — so students are not marked down while they can still
+ * hand in; one without a due date counts as soon as it is published (it may never close).
+ */
+export const countsInGrade = (a: Pick<HomeworkColumn, 'max_score' | 'scores_released' | 'status' | 'due_at'>, at: number): boolean => {
+  if (a.max_score !== null) return a.scores_released;
+  return a.status === 'closed' || a.due_at === null || a.due_at <= at;
+};
 
 /** Pure: one student's fraction of one assignment (0..1). */
 export function homeworkFraction(a: Pick<HomeworkColumn, 'max_score'>, cell: HomeworkCell): number {

@@ -412,7 +412,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
 
   @override
-  String get v_hw_validation_maxScoreRange => '滿分需大於 0，最多 1000';
+  String get v_hw_validation_maxScoreRange => '滿分需大於 0、最多 1000，最多兩位小數';
 
   @override
   String get v_hw_validation_scoreRange => '分數需介於 0 與滿分之間';
@@ -1934,13 +1934,25 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwNotReleased => '成績未公布，學生還看不到';
 
   @override
-  String get hwResubmitted => '評分後學生又重新繳交';
+  String get hwResubmitted => '評分後學生又重新繳交，待重新評分';
+
+  @override
+  String get hwUnscoreTitle => '關閉評分？';
+
+  @override
+  String get hwUnscoreMessage => '這份作業已有分數。關閉評分後，分數會被隱藏、不再計入平時成績；之後重新開啟評分，原本的分數會恢復。';
+
+  @override
+  String get hwUnscoreConfirm => '關閉評分';
 
   @override
   String get hwMyGrade => '成績';
 
   @override
   String get hwGradePending => '老師公布後，這裡會顯示你的分數與評語';
+
+  @override
+  String get hwGradeForPrevious => '此成績對應前一版繳交，老師尚未依新版本重新評分';
 
   @override
   String hwFeedbackLine(String text) {
@@ -1950,6 +1962,11 @@ class AppLocalizationsZh extends AppLocalizations {
   @override
   String gradeHwColumn(String title, String marks) {
     return '$title（$marks）';
+  }
+
+  @override
+  String gradeHwUnreleased(String marks) {
+    return '$marks，未公布';
   }
 
   @override
@@ -2926,6 +2943,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get drawOptionLabel => '選項';
 
   @override
+  String drawOtherOfItem(String item) {
+    return '$item：其他';
+  }
+
+  @override
   String drawCountPeople(int n) {
     return '抽 $n 人';
   }
@@ -3575,6 +3597,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_exam_validation_notAnonymous => '計分考卷不能匿名';
+
+  @override
+  String get v_exam_validation_noOther => '考卷不能開放「其他」';
 
   @override
   String get v_exam_validation_pointsRequired => '請設定配分';
@@ -5112,6 +5137,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get actAllowOtherHint => '學生可選「其他」自行填寫（200 字內），「其他」不算答對';
 
   @override
+  String get actAllowOtherExam => '考卷不能開放「其他」（自由填寫無法計分）';
+
+  @override
   String get liveOtherOption => '其他';
 
   @override
@@ -5128,15 +5156,27 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
+  String get liveExamResultsLater => '結束後顯示結果';
+
+  @override
+  String examOtherEmpty(int n) {
+    return '第 $n 題選了「其他」但沒有填寫內容，請填寫或改選選項後再交卷';
+  }
+
+  @override
   String get qimpTitle => '匯入題目';
 
   @override
-  String get qimpIntro => '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）或字母（A、B…），多選以逗號分隔。';
+  String get qimpIntro =>
+      '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。';
 
   @override
   String qimpLimits(int max) {
     return '最多 $max 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。';
   }
+
+  @override
+  String get qimpFormats => 'Excel 會把 1/2、3-4 這類內容自動變成日期，把 50% 變成 0.5、把分數變成小數，匯入時讀到的是轉換後的值。範本的欄位已設為文字格式；自己建立的檔案請先把欄位設為「文字」再輸入，或改用 CSV。';
 
   @override
   String get qimpTemplateXlsx => '下載 Excel 範本';
@@ -5296,6 +5336,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_qimport_validation_correctInvalid => '正解需為存在的選項編號、字母或選項文字';
+
+  @override
+  String get v_qimport_validation_correctAmbiguous => '正解的數字同時是另一個選項的文字，無法判斷是第幾個選項；請改用字母（A、B…）或直接填選項文字';
 
   @override
   String get v_qimport_validation_singleOneCorrect => '單選題只能有一個正解';

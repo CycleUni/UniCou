@@ -43,7 +43,7 @@ import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, t
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
 import { publicQuestion, QaStore, type QaPatch, type QaQuestion, type QaView } from './units/qa';
-import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
+import { DRAW_EVENT, personalizeDraw, pickedOption, pickedOther, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
   acceptPeerReview,
   hydratePeerReviews,
@@ -2270,11 +2270,13 @@ export class CourseLive extends DurableObject<Env> {
       const u = input.activityId === null ? null : this.store.unit(input.activityId);
       if (u === null || u.kind !== 'activity') return ok({ gone: true });
       const optionId = input.scope === 'option' ? (input.optionId ?? null) : null;
+      const otherItemId = input.scope === 'option' ? (input.otherItemId ?? null) : null;
       // A group answer counts for every snapshotted member of the group (S-LIVE-08, D-14).
       const groups = actCfg(u).groups ?? [];
       answered = new Set<string>();
       for (const a of this.store.answers(u.unit_id, u.run_no)) {
         if (optionId !== null && !pickedOption(a.answer_json, optionId)) continue;
+        if (otherItemId !== null && (a.item_id !== otherItemId || !pickedOther(a.answer_json))) continue;
         const members = a.group_id === null ? undefined : groups.find((g) => g.id === a.group_id)?.user_ids;
         for (const uid of members ?? [a.user_id]) answered.add(uid);
       }
