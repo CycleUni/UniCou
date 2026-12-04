@@ -1,5 +1,3 @@
-import 'dart:ui' show lerpDouble;
-
 import 'package:flutter/foundation.dart' show ValueListenable;
 import 'package:flutter/gestures.dart' show PointerDeviceKind;
 import 'package:material_ui/material_ui.dart';
@@ -87,12 +85,20 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     );
   }
 
-  /// The running head and, while [t] < 1, the big title folding under it.
+  /// The head at fold [t]. Open (t = 0) it is one line: back (if any), the big title, the actions. Folded
+  /// (t = 1) it is the slim running head: back, a small centred title, the actions. In between the big line
+  /// shrinks away under a running head that grows in; back and actions move across halfway, each fading.
   Widget _head(BuildContext context, Widget? lead, double t) {
     final c = context.appColors;
     final text = Theme.of(context).textTheme;
     // Projector mode (×1.6 text): the big title keeps to one line.
     final oneLine = MediaQuery.textScalerOf(context).scale(10) > 14;
+    // Desktop: room for the user menu laid over the end of the top line (see AdaptiveScaffold).
+    final menuPad = Theme.of(context).appBarTheme.actionsPadding?.horizontal ?? 0;
+    final up = t >= 0.5;
+    Widget fade(double opacity, Widget child) => Opacity(opacity: opacity.clamp(0.0, 1.0), child: child);
+    final leadBox = lead == null ? null : Padding(padding: const EdgeInsetsDirectional.only(start: 4), child: lead);
+    final actionBox = Row(mainAxisSize: MainAxisSize.min, children: actions);
     final small = t <= 0.01
         ? null
         : Opacity(
@@ -106,76 +112,63 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
               child: Semantics(header: t >= 0.99, child: title ?? const SizedBox.shrink()),
             ),
           );
-    // Nothing in the running head (no back, no actions, no desktop menu laid over it): while the big title
-    // is open the row is only a margin, and it opens up as the small title moves in.
-    final menuPad = Theme.of(context).appBarTheme.actionsPadding?.horizontal ?? 0;
-    // No back button (a top-level page): the actions sit on the big title's line while it is open, so the
-    // head is one line, and move up into the running head as the title folds (switching halfway, each fading).
-    final inline = lead == null && menuPad == 0 && actions.isNotEmpty;
-    final actionsUp = !inline || t >= 0.5;
-    final emptyRow = lead == null && menuPad == 0 && (actions.isEmpty || inline);
-    Widget actionRow(double opacity) => Opacity(
-      opacity: opacity.clamp(0.0, 1.0),
-      child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+    final running = IconTheme.merge(
+      data: IconThemeData(color: c.ink),
+      child: NavigationToolbar(
+        leading: up && leadBox != null ? (t >= 0.99 ? leadBox : fade(2 * t - 1, leadBox)) : null,
+        middle: small,
+        trailing: Row(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            if (up) t >= 0.99 ? actionBox : fade(2 * t - 1, actionBox),
+            SizedBox(width: 4 + menuPad),
+          ],
+        ),
+        middleSpacing: 8,
+      ),
     );
-    final row = SizedBox(
-      height: emptyRow ? lerpDouble(12, height, t)! : height,
-      child: IconTheme.merge(
-        data: IconThemeData(color: c.ink),
-        child: NavigationToolbar(
-          leading: lead == null ? null : Padding(padding: const EdgeInsetsDirectional.only(start: 4), child: lead),
-          middle: small,
-          trailing: Row(
-            mainAxisSize: MainAxisSize.min,
+    if (t >= 0.99) return SizedBox(height: height, child: running);
+    final big = ConstrainedBox(
+      constraints: const BoxConstraints(minHeight: height),
+      child: Padding(
+        padding: EdgeInsetsDirectional.fromSTEB(leadBox == null || up ? 20 : 0, 4, 4 + menuPad, 8),
+        child: IconTheme.merge(
+          data: IconThemeData(color: c.ink),
+          child: Row(
             children: [
-              if (actionsUp) inline ? actionRow(2 * t - 1) : Row(mainAxisSize: MainAxisSize.min, children: actions),
-              // Desktop: room for the user menu laid over the end of this row (see AdaptiveScaffold).
-              SizedBox(width: 4 + menuPad),
+              if (!up && leadBox != null) fade(1 - 2 * t, leadBox),
+              Expanded(
+                child: Opacity(
+                  opacity: (1 - t * 1.6).clamp(0.0, 1.0),
+                  child: Semantics(
+                    header: true,
+                    child: DefaultTextStyle(
+                      style: text.headlineSmall!.copyWith(color: c.ink),
+                      maxLines: oneLine ? 1 : 2,
+                      overflow: TextOverflow.ellipsis,
+                      child: title ?? const SizedBox.shrink(),
+                    ),
+                  ),
+                ),
+              ),
+              if (!up && actions.isNotEmpty) ...[const SizedBox(width: 8), fade(1 - 2 * t, actionBox)],
             ],
           ),
-          middleSpacing: 8,
         ),
       ),
     );
-    if (t >= 0.99) return row;
     return Column(
       mainAxisSize: MainAxisSize.min,
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        row,
         ClipRect(
-          child: Align(
-            alignment: Alignment.bottomLeft,
-            heightFactor: 1 - t,
-            child: Opacity(
-              opacity: (1 - t * 1.6).clamp(0.0, 1.0),
-              child: Padding(
-                padding: EdgeInsets.fromLTRB(20, 0, inline ? 8 : 20, inline ? 10 : 14),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: Semantics(
-                        header: true,
-                        child: DefaultTextStyle(
-                          style: text.headlineSmall!.copyWith(color: c.ink),
-                          maxLines: oneLine ? 1 : 2,
-                          overflow: TextOverflow.ellipsis,
-                          child: title ?? const SizedBox.shrink(),
-                        ),
-                      ),
-                    ),
-                    if (!actionsUp) ...[
-                      const SizedBox(width: 8),
-                      IconTheme.merge(
-                        data: IconThemeData(color: c.ink),
-                        child: actionRow(1 - 2 * t),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-            ),
+          child: SizedBox(
+            height: height * t,
+            child: OverflowBox(alignment: Alignment.topCenter, minHeight: height, maxHeight: height, child: running),
           ),
+        ),
+        ClipRect(
+          child: Align(alignment: Alignment.bottomLeft, heightFactor: 1 - t, child: big),
         ),
       ],
     );

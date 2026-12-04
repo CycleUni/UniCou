@@ -146,17 +146,20 @@ void topLevelShellTests() {
       expect(find.byType(DesktopSidebar), findsOneWidget);
     });
 
-    testWidgets('large: the user menu (account, language, sign out) sits in the top row of the page head; phones have none', (tester) async {
+    testWidgets('large: the user menu (account, language, sign out) sits at the end of the page head\'s line; phones have none', (
+      tester,
+    ) async {
       final api = await signedInApi(courseRoutes());
       await bootApp(tester, api, location: '/courses', size: const Size(1280, 900));
       expect(find.byKey(const ValueKey('desktop-top-bar')), findsOneWidget);
-      // In the page head's running-head row (with the page's actions), just above the big title.
+      // On the page head's one line, at the end, past the big title and the page's actions.
       final titleText = find.descendant(of: find.byType(UTopBar), matching: find.text('我的課程'));
       final bar = tester.getRect(find.ancestor(of: titleText, matching: find.byType(UTopBar)));
       final title = tester.getRect(titleText);
       final menu = tester.getRect(find.byKey(const ValueKey('user-menu')));
       expect(menu.center.dy, closeTo(bar.top + UTopBar.height / 2, 4));
-      expect(menu.bottom, lessThanOrEqualTo(title.top + 4));
+      expect(menu.center.dy, closeTo(title.center.dy, 12));
+      expect(menu.left, greaterThanOrEqualTo(title.right));
       // The page's own actions end left of the menu.
       for (final action in find.descendant(of: find.byType(UTopBar), matching: find.byType(UIconButton)).evaluate()) {
         expect(tester.getRect(find.byWidget(action.widget)).right, lessThanOrEqualTo(menu.left));
