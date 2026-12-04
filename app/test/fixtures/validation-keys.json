@@ -100,6 +100,7 @@
     "exam.validation.individualOnly",
     "exam.validation.itemNotInExam",
     "exam.validation.keyRequired",
+    "exam.validation.monitor",
     "exam.validation.multiScoring",
     "exam.validation.notAnonymous",
     "exam.validation.pointsRequired",

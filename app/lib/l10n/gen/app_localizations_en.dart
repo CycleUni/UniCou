@@ -3591,6 +3591,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_exam_validation_multiScoring => 'Invalid multiple-choice scoring rule';
 
   @override
+  String get v_exam_validation_monitor => 'Invalid proctoring setting';
+
+  @override
   String get v_exam_validation_notAnonymous => 'Scored exams can\'t be anonymous';
 
   @override
@@ -5381,7 +5384,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examMonitorNotice =>
-      'This exam records when you leave the paper (switching apps, tabs or windows) and whether it is opened on more than one device, for your teacher\'s reference. Nothing is handed in or deducted automatically.';
+      'This exam records when you leave the paper (switching apps, tabs or windows), whether it is opened on more than one device and your device type (platform and browser family only), for your teacher\'s reference. Nothing is handed in or deducted automatically.';
 
   @override
   String get examMonitorTitle => 'Exam monitoring';
@@ -5437,6 +5440,90 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examMonitorEmpty => 'No one has left the paper or opened it on another device';
 
   @override
+  String get examMonitorSetting => 'Proctoring (anti-cheating)';
+
+  @override
+  String get examMonitorSettingHint =>
+      'Off by default. When on, students see a notice before they start, and leaving the paper, opening it on more than one device and the device type (platform and browser family only) are recorded for reference only; nothing happens automatically.';
+
+  @override
+  String get examMonitorSettingLocked =>
+      'The exam has been opened, so proctoring cannot be changed; it can be changed after the exam is reset for a new round.';
+
+  @override
+  String get examMonitorGateTitle => 'This exam is proctored';
+
+  @override
+  String get examMonitorGateIntro => 'Once you start, your teacher will see:';
+
+  @override
+  String get examMonitorGateLeave => 'When and how often you leave the paper (switching apps, tabs or windows)';
+
+  @override
+  String get examMonitorGateDevices => 'Whether the paper is opened on more than one device';
+
+  @override
+  String get examMonitorGateDeviceType =>
+      'Your device type: platform and browser family only (such as “Web · Windows · Chrome” or “iOS App”), never the device model or full browser details';
+
+  @override
+  String get examMonitorGateNoAction => 'This is for your teacher\'s reference only. Nothing is handed in or deducted automatically.';
+
+  @override
+  String get examMonitorGateAccept => 'I understand, start';
+
+  @override
+  String get examMonitorNotEnabled => 'Proctoring is not on for this exam';
+
+  @override
+  String get examMonitorStatRoster => 'Students';
+
+  @override
+  String get examMonitorStatNotEntered => 'Not started';
+
+  @override
+  String get examMonitorStatEntered => 'Opened the paper';
+
+  @override
+  String get examMonitorStatSuspicious => 'Suspicious events';
+
+  @override
+  String get examMonitorStatSubmitted => 'Handed in';
+
+  @override
+  String get examMonitorStateNotEntered => 'Not started';
+
+  @override
+  String get examMonitorStateInProgress => 'Answering';
+
+  @override
+  String get examMonitorStateSubmitted => 'Handed in';
+
+  @override
+  String get examMonitorAwayMarker => 'Left the paper';
+
+  @override
+  String get examMonitorClassTitle => 'Class';
+
+  @override
+  String get examMonitorAlerts => 'Alerts';
+
+  @override
+  String get examMonitorOnlySuspicious => 'Suspicious only';
+
+  @override
+  String get examMonitorColState => 'Status';
+
+  @override
+  String get examMonitorColDevice => 'Device type';
+
+  @override
+  String get examMonitorRemoved => 'No longer in the course';
+
+  @override
+  String get examMonitorNoStudents => 'No students match';
+
+  @override
   String get examMonitorColLeaves => 'Leaves';
 
   @override
@@ -5475,6 +5562,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_exam_errMonitorClosed => 'The exam has ended; leaving the paper is no longer recorded';
+
+  @override
+  String get err_exam_errMonitorOff => 'Proctoring is not on for this exam; nothing is recorded';
 
   @override
   String get v_monitor_validation_events => 'Invalid exam monitoring record; update the app and try again';

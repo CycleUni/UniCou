@@ -6674,6 +6674,12 @@ abstract class AppLocalizations {
   /// **'多選計分規則不正確'**
   String get v_exam_validation_multiScoring;
 
+  /// No description provided for @v_exam_validation_monitor.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答監控設定不正確'**
+  String get v_exam_validation_monitor;
+
   /// No description provided for @v_exam_validation_notAnonymous.
   ///
   /// In zh, this message translates to:
@@ -9929,7 +9935,7 @@ abstract class AppLocalizations {
   /// No description provided for @examMonitorNotice.
   ///
   /// In zh, this message translates to:
-  /// **'本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間，以及是否在多台裝置開啟，供老師參考；不會因此自動交卷或扣分。'**
+  /// **'本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間、是否在多台裝置開啟，以及裝置類型（只記平台與瀏覽器種類），供老師參考；不會因此自動交卷或扣分。'**
   String get examMonitorNotice;
 
   /// No description provided for @examMonitorTitle.
@@ -10010,6 +10016,168 @@ abstract class AppLocalizations {
   /// **'目前沒有離開作答畫面或多裝置的紀錄'**
   String get examMonitorEmpty;
 
+  /// No description provided for @examMonitorSetting.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答監控（防作弊）'**
+  String get examMonitorSetting;
+
+  /// No description provided for @examMonitorSettingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟與裝置類型（只記平台與瀏覽器種類），只供參考、不自動處置。'**
+  String get examMonitorSettingHint;
+
+  /// No description provided for @examMonitorSettingLocked.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷已開放，作答監控設定不能變更；結束並重設為新一輪後可修改。'**
+  String get examMonitorSettingLocked;
+
+  /// No description provided for @examMonitorGateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'本考卷開啟作答監控'**
+  String get examMonitorGateTitle;
+
+  /// No description provided for @examMonitorGateIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始作答後，老師會看到以下紀錄：'**
+  String get examMonitorGateIntro;
+
+  /// No description provided for @examMonitorGateLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面（切換 App、分頁或視窗）的時間與次數'**
+  String get examMonitorGateLeave;
+
+  /// No description provided for @examMonitorGateDevices.
+  ///
+  /// In zh, this message translates to:
+  /// **'是否在多台裝置開啟同一份考卷'**
+  String get examMonitorGateDevices;
+
+  /// No description provided for @examMonitorGateDeviceType.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置類型：只記平台與瀏覽器種類（例如「Web · Windows · Chrome」「iOS App」），不記錄裝置型號或完整的瀏覽器資訊'**
+  String get examMonitorGateDeviceType;
+
+  /// No description provided for @examMonitorGateNoAction.
+  ///
+  /// In zh, this message translates to:
+  /// **'這些紀錄只供老師參考，不會因此自動交卷或扣分。'**
+  String get examMonitorGateNoAction;
+
+  /// No description provided for @examMonitorGateAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'我已了解，開始作答'**
+  String get examMonitorGateAccept;
+
+  /// No description provided for @examMonitorNotEnabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考卷沒有開啟作答監控'**
+  String get examMonitorNotEnabled;
+
+  /// No description provided for @examMonitorStatRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'應考人數'**
+  String get examMonitorStatRoster;
+
+  /// No description provided for @examMonitorStatNotEntered.
+  ///
+  /// In zh, this message translates to:
+  /// **'未進入試題'**
+  String get examMonitorStatNotEntered;
+
+  /// No description provided for @examMonitorStatEntered.
+  ///
+  /// In zh, this message translates to:
+  /// **'已檢視題目'**
+  String get examMonitorStatEntered;
+
+  /// No description provided for @examMonitorStatSuspicious.
+  ///
+  /// In zh, this message translates to:
+  /// **'可疑動態'**
+  String get examMonitorStatSuspicious;
+
+  /// No description provided for @examMonitorStatSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出'**
+  String get examMonitorStatSubmitted;
+
+  /// No description provided for @examMonitorStateNotEntered.
+  ///
+  /// In zh, this message translates to:
+  /// **'未進入'**
+  String get examMonitorStateNotEntered;
+
+  /// No description provided for @examMonitorStateInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答中'**
+  String get examMonitorStateInProgress;
+
+  /// No description provided for @examMonitorStateSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出'**
+  String get examMonitorStateSubmitted;
+
+  /// No description provided for @examMonitorAwayMarker.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面'**
+  String get examMonitorAwayMarker;
+
+  /// No description provided for @examMonitorClassTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'全班學生狀態'**
+  String get examMonitorClassTitle;
+
+  /// No description provided for @examMonitorAlerts.
+  ///
+  /// In zh, this message translates to:
+  /// **'即時警示動態'**
+  String get examMonitorAlerts;
+
+  /// No description provided for @examMonitorOnlySuspicious.
+  ///
+  /// In zh, this message translates to:
+  /// **'只看可疑'**
+  String get examMonitorOnlySuspicious;
+
+  /// No description provided for @examMonitorColState.
+  ///
+  /// In zh, this message translates to:
+  /// **'狀態'**
+  String get examMonitorColState;
+
+  /// No description provided for @examMonitorColDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置類型'**
+  String get examMonitorColDevice;
+
+  /// No description provided for @examMonitorRemoved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已不在課程中'**
+  String get examMonitorRemoved;
+
+  /// No description provided for @examMonitorNoStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有符合的學生'**
+  String get examMonitorNoStudents;
+
   /// No description provided for @examMonitorColLeaves.
   ///
   /// In zh, this message translates to:
@@ -10069,6 +10237,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'考卷已結束，不再記錄離開作答畫面'**
   String get err_exam_errMonitorClosed;
+
+  /// No description provided for @err_exam_errMonitorOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考卷沒有開啟作答監控，不會記錄'**
+  String get err_exam_errMonitorOff;
 
   /// No description provided for @v_monitor_validation_events.
   ///

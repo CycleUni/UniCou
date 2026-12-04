@@ -128,6 +128,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// S-EXAM-03: reports leaving the paper while it is being answered (one per run).
   ExamMonitorReporter? _monitor;
 
+  /// T-EXAM-11: `<user>:<run>` whose proctoring notice was accepted on this device (null: not yet).
+  String? _acked;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   ExamDraftStore get _store => ref.read(examDraftStoreProvider);
@@ -183,9 +186,11 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
         // The paper itself still shows; answers come with the next refresh.
       }
       final draft = initial ? await _store.load(_aid) : null;
+      final acked = a.exam?.monitor == true && await ref.read(examMonitorStoreProvider).acknowledged(_aid, _userId, a.runNo);
       if (!mounted) return;
       setState(() {
         _exam = a;
+        if (acked) _acked = '$_userId:${a.runNo}';
         _loadError = null;
         _submission = mine?.submission ?? a.mySubmission ?? _submission;
         if (mine != null) {
@@ -563,9 +568,12 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     ref.listen<AsyncValue<bool>>(onlineProvider, (prev, next) {
       if (next.value == true && prev?.value == false) _monitor?.onOnline();
     });
-    // S-EXAM-03: watch for leaving the paper only while it can be answered.
-    final monitoring = canEdit;
+    // T-EXAM-11 / S-EXAM-03: only an exam with proctoring on, only after the student accepted the notice,
+    // and only while the paper can be answered.
     final runNo = live?.runNo ?? a.runNo;
+    final monitorOn = a.exam?.monitor == true;
+    final gate = monitorOn && canEdit && _acked != '$_userId:$runNo';
+    final monitoring = monitorOn && canEdit && !gate;
     if (monitoring != (_monitor != null) || (monitoring && _monitor?.runNo != runNo)) {
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (mounted) _syncMonitor(monitoring, runNo);
@@ -606,7 +614,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ),
                 ],
               ),
-              if (open && (!handedIn || _editing))
+              if (monitorOn && open && (!handedIn || _editing) && !gate)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
                   child: Row(
@@ -659,72 +667,117 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ],
                   ),
                 ),
-              const SizedBox(height: 16),
-              for (var i = 0; i < items.length; i++) _item(context, i, items[i], canEdit: canEdit, showResult: showResult),
-              if (handedIn && !_editing)
-                Padding(
-                  padding: const EdgeInsets.symmetric(vertical: 8),
-                  child: Text(
-                    sub?.submittedAt != null ? l10n.examSubmittedAt(clockTime(sub!.submittedAt!)) : l10n.examStatusSubmitted,
-                    key: const ValueKey('exam-submitted'),
+              if (gate)
+                _monitorGate(context, runNo)
+              else ...[
+                const SizedBox(height: 16),
+                for (var i = 0; i < items.length; i++) _item(context, i, items[i], canEdit: canEdit, showResult: showResult),
+                if (handedIn && !_editing)
+                  Padding(
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    child: Text(
+                      sub?.submittedAt != null ? l10n.examSubmittedAt(clockTime(sub!.submittedAt!)) : l10n.examStatusSubmitted,
+                      key: const ValueKey('exam-submitted'),
+                      textAlign: TextAlign.center,
+                      style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
+                    ),
+                  ),
+                if (!open && !showResult)
+                  Text(
+                    handedIn
+                        ? l10n.examAwaitReveal
+                        : (phase == 'closed' || settlingStatuses.contains(phase) ? l10n.examNotHandedIn : actStatusLabel(l10n, phase)),
+                    key: const ValueKey('exam-closed'),
                     textAlign: TextAlign.center,
-                    style: theme.textTheme.titleMedium?.copyWith(color: theme.colorScheme.primary),
+                  )
+                else if (open && timeUp && !handedIn && !_busy)
+                  Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-time-up'), textAlign: TextAlign.center),
+                ErrorBanner(error: _error),
+                if (canEdit) ...[
+                  if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
+                  const SizedBox(height: 8),
+                  SubmitButton(
+                    key: const ValueKey('exam-submit'),
+                    label: _editing ? l10n.liveSubmitRevision : l10n.examSubmit,
+                    busy: _busy,
+                    onPressed: online ? () => _submit() : null,
                   ),
-                ),
-              if (!open && !showResult)
-                Text(
-                  handedIn
-                      ? l10n.examAwaitReveal
-                      : (phase == 'closed' || settlingStatuses.contains(phase) ? l10n.examNotHandedIn : actStatusLabel(l10n, phase)),
-                  key: const ValueKey('exam-closed'),
-                  textAlign: TextAlign.center,
-                )
-              else if (open && timeUp && !handedIn && !_busy)
-                Text(l10n.err_live_errTimeUp, key: const ValueKey('exam-time-up'), textAlign: TextAlign.center),
-              ErrorBanner(error: _error),
-              if (canEdit) ...[
-                if (!online) Text(l10n.liveOfflineNotice, key: const ValueKey('offline'), textAlign: TextAlign.center),
-                const SizedBox(height: 8),
-                SubmitButton(
-                  key: const ValueKey('exam-submit'),
-                  label: _editing ? l10n.liveSubmitRevision : l10n.examSubmit,
-                  busy: _busy,
-                  onPressed: online ? () => _submit() : null,
-                ),
-                if (_editing)
-                  UButton.quiet(
-                    key: const ValueKey('exam-cancel-revise'),
-                    onPressed: _busy
-                        ? null
-                        : () {
-                            unawaited(_store.clear(_aid));
-                            setState(() {
-                              _editing = false;
-                              _dirty = false;
-                              _restored = false;
-                              for (final i in _inputs.values) {
-                                i.clear();
-                              }
-                              for (final m in _mine.values) {
-                                _input(m.itemId).fill(m.answer);
-                              }
-                            });
-                          },
-                    label: Text(l10n.cancel),
+                  if (_editing)
+                    UButton.quiet(
+                      key: const ValueKey('exam-cancel-revise'),
+                      onPressed: _busy
+                          ? null
+                          : () {
+                              unawaited(_store.clear(_aid));
+                              setState(() {
+                                _editing = false;
+                                _dirty = false;
+                                _restored = false;
+                                for (final i in _inputs.values) {
+                                  i.clear();
+                                }
+                                for (final m in _mine.values) {
+                                  _input(m.itemId).fill(m.answer);
+                                }
+                              });
+                            },
+                      label: Text(l10n.cancel),
+                    ),
+                ] else if (handedIn && open && !timeUp && allowRevise)
+                  UButton.secondary(
+                    key: const ValueKey('exam-revise'),
+                    onPressed: () => setState(() {
+                      _editing = true;
+                      _autoTried = false;
+                    }),
+                    icon: AppIcons.pencil,
+                    label: Text(l10n.liveRevise),
                   ),
-              ] else if (handedIn && open && !timeUp && allowRevise)
-                UButton.secondary(
-                  key: const ValueKey('exam-revise'),
-                  onPressed: () => setState(() {
-                    _editing = true;
-                    _autoTried = false;
-                  }),
-                  icon: AppIcons.pencil,
-                  label: Text(l10n.liveRevise),
-                ),
+              ],
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  /// T-EXAM-11: before the paper shows, what proctoring records; accepting starts it (and the paper).
+  Widget _monitorGate(BuildContext context, int runNo) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return UCard(
+      key: const ValueKey('exam-monitor-gate'),
+      margin: const EdgeInsets.only(top: 16),
+      padding: const EdgeInsets.all(16),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(AppIcons.eye, size: 20, color: theme.colorScheme.primary),
+              const SizedBox(width: 8),
+              Expanded(child: Text(l10n.examMonitorGateTitle, style: theme.textTheme.titleMedium)),
+            ],
+          ),
+          const SizedBox(height: 8),
+          Text(l10n.examMonitorGateIntro),
+          const SizedBox(height: 8),
+          for (final line in [l10n.examMonitorGateLeave, l10n.examMonitorGateDevices, l10n.examMonitorGateDeviceType])
+            Padding(padding: const EdgeInsets.only(bottom: 4), child: Text('• $line')),
+          const SizedBox(height: 4),
+          Text(l10n.examMonitorGateNoAction, style: theme.textTheme.bodySmall),
+          const SizedBox(height: 12),
+          UButton(
+            key: const ValueKey('exam-monitor-accept'),
+            onPressed: () {
+              final who = '$_userId:$runNo';
+              setState(() => _acked = who);
+              unawaited(ref.read(examMonitorStoreProvider).acknowledge(_aid, _userId, runNo));
+            },
+            icon: AppIcons.chevronRight,
+            label: Text(l10n.examMonitorGateAccept),
+          ),
+        ],
       ),
     );
   }

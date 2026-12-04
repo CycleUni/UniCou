@@ -1,5 +1,6 @@
 import 'dart:convert';
 
+import 'package:fake_async/fake_async.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -8,12 +9,15 @@ import 'package:unicou_app/core/errors/app_error.dart';
 import 'package:unicou_app/core/realtime/live_socket.dart';
 import 'package:unicou_app/core/realtime/live_state.dart';
 import 'package:unicou_app/features/exam/exam_monitor.dart';
+import 'package:unicou_app/features/exam/monitor_device.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import 'exam_fixtures.dart';
 
 LiveEnvelope ev(String type, Map<String, dynamic> data) => LiveEnvelope(type: type, seq: 1, ts: 0, data: data);
+
+const monitoredExam = {'shuffle_items': false, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing', 'monitor': true};
 
 Map<String, Object?> eventJson(String id, {String kind = 'leave', String user = 's1', int duration = 3000, bool suspicious = false}) => {
   'id': id,
@@ -26,38 +30,68 @@ Map<String, Object?> eventJson(String id, {String kind = 'leave', String user = 
   'left_at': kind == 'leave' ? DateTime(2026, 12, 4, 10, 0, 0).millisecondsSinceEpoch : null,
   'returned_at': kind == 'leave' ? DateTime(2026, 12, 4, 10, 0, 0).millisecondsSinceEpoch + duration : null,
   'duration_ms': kind == 'leave' ? duration : null,
-  'suspicious': suspicious,
+  'suspicious': kind == 'multi_device' || suspicious,
   'device_count': kind == 'multi_device' ? 2 : null,
   'client': 'web',
 };
 
-Map<String, Object?> viewJson({String status = 'open', List<Map<String, Object?>>? events}) => {
+Map<String, Object?> viewJson({String status = 'open', bool enabled = true, List<Map<String, Object?>>? events, int? s3AwaySince}) => {
   'activity_id': 'q1',
   'run_no': 1,
   'status': status,
+  'enabled': enabled,
   'suspicious_after_ms': 5000,
+  'summary': {'roster': 3, 'not_entered': 1, 'entered': 2, 'submitted': 1, 'suspicious': 2, 'away_now': 0},
   'students': [
     {
       'user_id': 's1',
       'display_name': '學生甲',
       'seat_no': 1,
       'student_no': 'A001',
+      'state': 'submitted',
+      'away_since': null,
+      'devices': [
+        {'client': 'web', 'os': 'windows', 'browser': 'chrome'},
+        {'client': 'ios', 'os': 'ios', 'browser': null},
+      ],
       'leave_count': 2,
-      'suspicious_count': 1,
+      'suspicious_count': 2,
       'away_ms': 11000,
       'device_count': 2,
       'last_event_at': 1,
+      'removed': false,
     },
     {
       'user_id': 's2',
       'display_name': '學生乙',
       'seat_no': 2,
       'student_no': 'A002',
+      'state': 'in_progress',
+      'away_since': null,
+      'devices': [
+        {'client': 'android', 'os': 'android', 'browser': null},
+      ],
       'leave_count': 3,
       'suspicious_count': 0,
       'away_ms': 4000,
       'device_count': 1,
       'last_event_at': 1,
+      'removed': false,
+    },
+    {
+      'user_id': 's3',
+      'display_name': '學生丙',
+      'seat_no': 3,
+      'student_no': 'A003',
+      'state': s3AwaySince == null ? 'not_entered' : 'in_progress',
+      'away_since': s3AwaySince,
+      'devices': <Object>[],
+      'leave_count': 0,
+      'suspicious_count': 0,
+      'away_ms': 0,
+      'device_count': 0,
+      'last_event_at': null,
+      'removed': false,
     },
   ],
   'events':
@@ -70,9 +104,50 @@ Map<String, Object?> viewJson({String status = 'open', List<Map<String, Object?>
   'truncated': false,
 };
 
+Map<String, Object?> myResponse() => {
+  'source': 'live',
+  'phase': 'open',
+  'run_no': 1,
+  'answer_mode': 'individual',
+  'submission': submissionJson(),
+  'results': <Object>[],
+};
+
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() => SharedPreferences.setMockInitialValues({}));
+
+  group('device type (T-EXAM-12)', () {
+    const win = 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+    const edge = '$win Edg/131.0';
+    const mac = 'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.1 Safari/605.1.15';
+    const iphoneChrome =
+        'Mozilla/5.0 (iPhone; CPU iPhone OS 18_1 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) CriOS/131.0 Mobile/15E148 Safari/604.1';
+    const android =
+        'Mozilla/5.0 (Linux; Android 14; SM-S918B) AppleWebKit/537.36 (KHTML, like Gecko) SamsungBrowser/26.0 Chrome/122.0 Mobile Safari/537.36';
+    const firefox = 'Mozilla/5.0 (X11; Linux x86_64; rv:133.0) Gecko/20100101 Firefox/133.0';
+    const cros = 'Mozilla/5.0 (X11; CrOS x86_64 14541.0.0) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0 Safari/537.36';
+
+    test('families out of the user agent (Edge before Chrome before Safari; iPadOS reports as a Mac)', () {
+      expect((monitorOsOf(win), monitorBrowserOf(win)), ('windows', 'chrome'));
+      expect((monitorOsOf(edge), monitorBrowserOf(edge)), ('windows', 'edge'));
+      expect((monitorOsOf(mac), monitorBrowserOf(mac)), ('macos', 'safari'));
+      expect(monitorOsOf(mac, maxTouchPoints: 5), 'ios');
+      expect((monitorOsOf(iphoneChrome), monitorBrowserOf(iphoneChrome)), ('ios', 'chrome'));
+      expect((monitorOsOf(android), monitorBrowserOf(android)), ('android', 'samsung'));
+      expect((monitorOsOf(firefox), monitorBrowserOf(firefox)), ('linux', 'firefox'));
+      expect(monitorOsOf(cros), 'chromeos');
+      expect((monitorOsOf('curl/8'), monitorBrowserOf('curl/8')), ('other', 'other'));
+    });
+
+    test('labels', () {
+      expect(monitorDeviceLabel(client: 'web', os: 'windows', browser: 'chrome'), 'Web · Windows · Chrome');
+      expect(monitorDeviceLabel(client: 'web', os: 'other', browser: 'other'), 'Web');
+      expect(monitorDeviceLabel(client: 'ios', os: 'ios'), 'iOS App');
+      expect(monitorDeviceLabel(client: 'android'), 'Android App');
+      expect(monitorDeviceLabel(), '—');
+    });
+  });
 
   group('ExamMonitorReporter (S-EXAM-03)', () {
     late int now;
@@ -84,7 +159,7 @@ void main() {
       userId: 's1',
       runNo: 1,
       deviceId: 'dev-a',
-      client: 'web',
+      device: (client: 'web', os: 'windows', browser: 'chrome'),
       clock: () => now,
       listen: false,
       send: (body) async {
@@ -104,10 +179,12 @@ void main() {
       fail = null;
     });
 
-    test('open on start; away when leaving, one leave with both times when back', () async {
+    test('open on start with the device type; away when leaving, one leave with both times when back', () async {
       final m = reporter();
       await m.start();
-      expect(sent.single, containsPair('device_id', 'dev-a'));
+      expect(sent.single, allOf(containsPair('device_id', 'dev-a'), containsPair('client', 'web'), containsPair('os', 'windows')));
+      expect(sent.single, containsPair('browser', 'chrome'));
+      expect(sent.single.keys, isNot(contains('user_agent')));
       expect(kinds(), ['open']);
       now = 2000;
       m.onLifecycle(AppLifecycleState.hidden);
@@ -144,7 +221,55 @@ void main() {
       expect(kinds(), ['open', 'leave']);
       expect(m.pending, isEmpty);
       expect((await SharedPreferences.getInstance()).getString('uc_exam_monitor_q1'), isNull);
-      m.dispose();
+      m.cancel();
+    });
+
+    test('handed in while the network is down: the last leave is still retried a few times after stop', () {
+      fakeAsync((async) {
+        final m = reporter();
+        m.start();
+        async.flushMicrotasks();
+        now = 2000;
+        m.onLifecycle(AppLifecycleState.hidden);
+        async.flushMicrotasks();
+        fail = const AppError.network();
+        now = 9000;
+        m.dispose(); // hand-in: the open leave is closed and queued, the first send fails
+        async.flushMicrotasks();
+        expect(m.pending.map((e) => e['kind']), ['leave']);
+        fail = null;
+        async.elapse(const Duration(seconds: 3));
+        expect(m.pending, isEmpty);
+        expect(kinds().last, 'leave');
+      });
+    });
+
+    test('after stop the retries are bounded', () {
+      fakeAsync((async) {
+        var calls = 0;
+        final m = ExamMonitorReporter(
+          activityId: 'q1',
+          userId: 's1',
+          runNo: 1,
+          deviceId: 'dev-a',
+          device: (client: 'web', os: 'windows', browser: 'chrome'),
+          clock: () => now,
+          listen: false,
+          send: (body) async {
+            calls++;
+            throw const AppError.network();
+          },
+        );
+        m.start();
+        async.flushMicrotasks();
+        m.dispose();
+        async.elapse(const Duration(minutes: 5));
+        // start + its retry chain stopped by dispose, then examMonitorRetriesAfterStop more.
+        final before = calls;
+        async.elapse(const Duration(minutes: 5));
+        expect(calls, before);
+        expect(m.pending, isNotEmpty); // kept on the device for the next start
+      });
     });
 
     test('a killed App that left the paper finishes the leave on the next start', () async {
@@ -161,17 +286,19 @@ void main() {
       m.dispose();
     });
 
-    test('the exam closed (409): the backlog is dropped and nothing more is reported', () async {
-      fail = const AppError(code: 'exam.errMonitorClosed', status: 409);
-      final m = reporter();
-      await m.start();
-      expect(m.pending, isEmpty);
-      fail = null;
-      m.onLifecycle(AppLifecycleState.hidden);
-      await Future<void>.delayed(Duration.zero);
-      expect(sent, isEmpty);
-      m.dispose();
-    });
+    for (final code in ['exam.errMonitorClosed', 'exam.errMonitorOff']) {
+      test('$code (409): the backlog is dropped and nothing more is reported', () async {
+        fail = AppError(code: code, status: 409);
+        final m = reporter();
+        await m.start();
+        expect(m.pending, isEmpty);
+        fail = null;
+        m.onLifecycle(AppLifecycleState.hidden);
+        await Future<void>.delayed(Duration.zero);
+        expect(sent, isEmpty);
+        m.dispose();
+      });
+    }
   });
 
   test('live state: away signals and stored events (T-EXAM-09)', () {
@@ -185,21 +312,22 @@ void main() {
     expect(m.latest!.suspicious, isTrue);
   });
 
-  testWidgets('student paper: the recording notice and an open event with this device (S-EXAM-03)', (tester) async {
+  Future<List<Map<String, dynamic>>> bootStudent(WidgetTester tester, {required bool monitor}) async {
     final bodies = <Map<String, dynamic>>[];
     final now = DateTime.now().millisecondsSinceEpoch;
     final items = [examItem('i1', withKey: false)];
     final api = await signedInApi({
       ...activityRoutes(role: 'student'),
-      'GET /activities/q1': (o) async => json(examJson(student: true, items: items, endsAt: now + 600000, mySubmission: submissionJson())),
-      'GET /activities/q1/my-response': (o) async => json({
-        'source': 'live',
-        'phase': 'open',
-        'run_no': 1,
-        'answer_mode': 'individual',
-        'submission': submissionJson(),
-        'results': <Object>[],
-      }),
+      'GET /activities/q1': (o) async => json(
+        examJson(
+          student: true,
+          items: items,
+          endsAt: now + 600000,
+          mySubmission: submissionJson(),
+          exam: monitor ? monitoredExam : const {'shuffle_items': false, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing'},
+        ),
+      ),
+      'GET /activities/q1/my-response': (o) async => json(myResponse()),
       'POST /activities/q1/monitor-events': (o) async {
         bodies.add(bodyOf(o));
         return json({'stored': 1, 'suspicious_after_ms': 5000});
@@ -212,40 +340,66 @@ void main() {
       activities: [liveActivity(kind: 'exam', endsAt: now + 600000, items: items)],
     );
     await tester.pumpAndSettle();
+    return bodies;
+  }
+
+  testWidgets('proctored paper: the notice comes first; accepting shows the paper and starts reporting (T-EXAM-11)', (tester) async {
+    final bodies = await bootStudent(tester, monitor: true);
+    expect(find.byKey(const ValueKey('exam-monitor-gate')), findsOneWidget);
+    expect(find.textContaining('裝置類型：只記平台與瀏覽器種類'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-submit')), findsNothing); // the paper is not shown yet
+    expect(bodies, isEmpty); // nothing reported before accepting
+
+    await tester.tap(find.byKey(const ValueKey('exam-monitor-accept')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-monitor-gate')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-monitor-notice')), findsOneWidget);
-    expect(find.textContaining('本考卷會記錄你離開作答畫面'), findsOneWidget);
     expect(bodies, isNotEmpty);
     expect(bodies.first['device_id'], isA<String>());
+    expect(bodies.first.keys, containsAll(['client', 'os']));
     expect((bodies.first['events'] as List).single, containsPair('kind', 'open'));
+    // Remembered for this paper and run (a reload does not ask again).
+    expect((await SharedPreferences.getInstance()).getString('uc_exam_monitor_ack_q1'), 's1:1');
   });
 
-  testWidgets('teacher log: totals, feed, sortable students, live away and refresh on a new event (T-EXAM-09)', (tester) async {
+  testWidgets('proctoring off: no notice and nothing reported (T-EXAM-11)', (tester) async {
+    final bodies = await bootStudent(tester, monitor: false);
+    expect(find.byKey(const ValueKey('exam-monitor-gate')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-monitor-notice')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
+    expect(bodies, isEmpty);
+  });
+
+  testWidgets('dashboard: counts, class states and device types, away now in red, only suspicious, alerts (T-EXAM-12)', (tester) async {
     var reads = 0;
     final api = await signedInApi({
       ...activityRoutes(),
       'GET /activities/q1/monitor': (o) async {
         reads++;
-        return json(viewJson());
+        return json(viewJson(s3AwaySince: reads == 1 ? 1 : null));
       },
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1/monitor', settle: false, size: const Size(1280, 1600));
     await connectLive(tester, api);
     expect(find.text('作答監控'), findsWidgets);
     expect(find.textContaining('超過 5 秒記為可疑'), findsOneWidget);
-    expect(find.text('可疑 1 次'), findsOneWidget);
-    expect(find.text('多裝置 1 人'), findsOneWidget);
-    expect(find.textContaining('離開作答畫面 8 秒 · 裝置時間 10:00:00–10:00:08'), findsOneWidget);
-    expect(find.textContaining('在第 2 台裝置開啟考卷'), findsOneWidget);
-    expect(find.byKey(const ValueKey('exam-monitor-flag-e2')), findsOneWidget);
-    expect(find.byKey(const ValueKey('exam-monitor-flag-e1')), findsNothing);
+    String stat(String k) => tester.widget<Text>(find.byKey(ValueKey('exam-monitor-stat-$k-n'))).data!;
+    expect([stat('roster'), stat('not-entered'), stat('entered'), stat('suspicious'), stat('submitted')], ['3', '1', '2', '2', '1']);
 
-    // Live: someone leaves now.
+    // Class: state, device types, and s3 away (from the server's state when the page opened).
+    expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s1-state'))).data, '已送出');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s1-device'))).data, 'Web · Windows · Chrome、iOS App');
+    expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s2-device'))).data, 'Android App');
+    expect(find.byKey(const ValueKey('exam-monitor-student-s3-away-now')), findsOneWidget);
+    expect(find.text('離開作答畫面'), findsOneWidget);
+
+    // Live: s2 leaves now (red marker); the page re-reads.
     api.live.last.push('monitor.away', seq: 2, ts: 0, data: {'activity_id': 'q1', 'user_id': 's2', 'display_name': '學生乙', 'away': true});
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('exam-monitor-away-s2')), findsOneWidget);
-    expect(find.text('離開中 1 人'), findsOneWidget);
-    // Back: the stored event clears it and the log is read again.
-    final before = reads;
+    expect(find.byKey(const ValueKey('exam-monitor-student-s2-away-now')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-monitor-student-s3-away-now')), findsNothing); // s3 came back meanwhile
+    // Back: the stored event clears it.
     api.live.last.push(
       'monitor.event',
       seq: 3,
@@ -256,33 +410,76 @@ void main() {
       },
     );
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('exam-monitor-away-s2')), findsNothing);
-    expect(reads, before + 1);
+    expect(find.byKey(const ValueKey('exam-monitor-student-s2-away-now')), findsNothing);
 
-    // By student: most suspicious first, then by time away when sorted on that column.
-    await tester.tap(find.byKey(const ValueKey('exam-monitor-tab-students')));
-    await tester.pumpAndSettle();
+    // Sorting: most suspicious first; then by leaves (two taps → most first).
     double y(String uid) => tester.getTopLeft(find.byKey(ValueKey('exam-monitor-student-$uid-away'))).dy;
     expect(y('s1'), lessThan(y('s2')));
-    expect(tester.widget<Text>(find.byKey(const ValueKey('exam-monitor-student-s1-away'))).data, '11 秒');
     await tester.tap(find.text('離開次數'));
     await tester.pumpAndSettle();
     await tester.tap(find.text('離開次數'));
     await tester.pumpAndSettle();
     expect(y('s2'), lessThan(y('s1')));
+
+    // Only suspicious: s1 (2 suspicious, two devices) stays.
+    await tester.tap(find.byKey(const ValueKey('exam-monitor-only-suspicious')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-monitor-student-s1-state')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-monitor-student-s3-state')), findsNothing);
+
+    // Alerts: time and detail.
+    await tester.tap(find.byKey(const ValueKey('exam-monitor-tab-feed')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('離開作答畫面 8 秒 · 裝置時間 10:00:00–10:00:08'), findsOneWidget);
+    expect(find.textContaining('在第 2 台裝置開啟考卷'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-monitor-flag-e2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-monitor-flag-e3')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-monitor-flag-e1')), findsNothing);
   });
 
-  testWidgets('after the exam closed the log stays readable, from exam statistics too', (tester) async {
+  testWidgets('dashboard on a phone: one card per student', (tester) async {
+    final api = await signedInApi({...activityRoutes(), 'GET /activities/q1/monitor': (o) async => json(viewJson())});
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/monitor', settle: false, size: const Size(390, 1600));
+    await connectLive(tester, api);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-monitor-students')), findsNothing); // no table
+    expect(find.byKey(const ValueKey('exam-monitor-student-s1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-monitor-sort')), findsOneWidget);
+    expect(tester.takeException(), isNull);
+  });
+
+  testWidgets('proctoring off: the dashboard says so', (tester) async {
+    final api = await signedInApi({...activityRoutes(), 'GET /activities/q1/monitor': (o) async => json(viewJson(enabled: false))});
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/monitor', settle: false, size: const Size(1280, 1600));
+    await connectLive(tester, api);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-monitor-disabled')), findsOneWidget);
+  });
+
+  testWidgets('after the exam closed the log stays readable from exam statistics, only when proctoring was on', (tester) async {
     final api = await signedInApi({
       ...activityRoutes(),
-      'GET /activities/q1': (o) async => json(examJson(status: 'closed')),
+      'GET /activities/q1': (o) async => json(examJson(status: 'closed', exam: monitoredExam)),
       'GET /activities/q1/exam-stats': (o) async => json(examStatsJson()),
       'GET /activities/q1/monitor': (o) async => json(viewJson(status: 'closed', events: const [])),
     });
     await bootApp(tester, api, location: '/courses/c1/activities/q1/exam-stats', size: const Size(1280, 1600));
     await tester.tap(find.byKey(const ValueKey('exam-stats-monitor')));
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-monitor-panel')), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-monitor-tag-away')), findsNothing); // closed: nobody "away"
+    await tester.tap(find.byKey(const ValueKey('exam-monitor-tab-feed')));
+    await tester.pumpAndSettle();
     expect(find.text('目前沒有離開作答畫面或多裝置的紀錄'), findsOneWidget);
-    expect(find.text('離開中 0 人'), findsNothing); // closed: no live "away"
+  });
+
+  testWidgets('exam statistics of an exam without proctoring: no entry', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'GET /activities/q1': (o) async => json(examJson(status: 'closed')),
+      'GET /activities/q1/exam-stats': (o) async => json(examStatsJson()),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/exam-stats', size: const Size(1280, 1600));
+    expect(find.byKey(const ValueKey('exam-stats-monitor')), findsNothing);
   });
 }

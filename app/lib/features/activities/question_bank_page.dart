@@ -371,7 +371,8 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                       label: Text(l10n.liveExport),
                     ),
                 ],
-                if (a.isExam && a.status == 'closed') ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id),
+                if (a.isExam && a.status == 'closed')
+                  ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id, monitor: a.exam?.monitor ?? false),
                 // Copy and delete (and, on phones, export) in one "more" menu.
                 UMenuButton<VoidCallback>(
                   key: const ValueKey('act-more'),

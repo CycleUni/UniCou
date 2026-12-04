@@ -986,7 +986,7 @@ export const courseMessages = sqliteTable(
   (t) => [index('ix_cm_thread').on(t.courseId, t.studentId, t.createdAt)],
 );
 
-/** Exam proctoring log (T-EXAM-09, S-EXAM-03; D-07; SDD §22.28, migration 0005). */
+/** Exam proctoring log (T-EXAM-09, S-EXAM-03; D-07; SDD §22.28, migration 0005; os / browser 0007, §22.30). */
 export const examMonitorEvents = sqliteTable(
   'exam_monitor_events',
   {
@@ -1004,6 +1004,9 @@ export const examMonitorEvents = sqliteTable(
     deviceCount: integer('device_count'),
     suspicious: integer('suspicious').notNull().default(0),
     receivedAt: integer('received_at').notNull(),
+    /** 0007 (T-EXAM-12): device type as families only, never the user agent. */
+    os: text('os', { enum: ['windows', 'macos', 'linux', 'chromeos', 'ios', 'android', 'other'] }),
+    browser: text('browser', { enum: ['chrome', 'edge', 'firefox', 'safari', 'opera', 'samsung', 'other'] }),
   },
   (t) => [
     uniqueIndex('ux_eme_client').on(t.activityId, t.runNo, t.userId, t.clientId),

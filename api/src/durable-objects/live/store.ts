@@ -102,6 +102,13 @@ CREATE TABLE IF NOT EXISTS idem (
   PRIMARY KEY (user_id, key)
 );
 CREATE INDEX IF NOT EXISTS ix_idem_exp ON idem (expires_at);
+CREATE TABLE IF NOT EXISTS live_monitor_away (
+  activity_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  run_no INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (activity_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY,
   type TEXT NOT NULL,
@@ -265,6 +272,7 @@ export class Store {
     this.sql.exec(`DELETE FROM live_checkins WHERE attendance_id = ?`, id);
     this.sql.exec(`DELETE FROM live_answers WHERE activity_id = ?`, id);
     this.sql.exec(`DELETE FROM live_submissions WHERE activity_id = ?`, id);
+    this.sql.exec(`DELETE FROM live_monitor_away WHERE activity_id = ?`, id);
     deletePeerData(this.sql, id);
   }
 

@@ -24,7 +24,8 @@ import { decodeCursor } from '../../lib/cursor';
 import { gradePage, homeworkColumns, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
 import type { GradeComponent } from '../../schemas/grades';
 import { POLICY } from '../../lib/policy';
-import { monitorTotals, type MonitorTotals } from '../exams/monitor';
+import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } from '../exams/monitor';
+import { examSettingsOf } from '../../durable-objects/live/policies/exam';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -283,13 +284,14 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
 
 /**
  * exam_scores (SDD §15, T-EXAM-06): one row per active student by seat — status, hand-in time, auto / manual /
- * total score and every item's score (blank = unanswered or not yet graded), then the proctoring totals
- * (T-EXAM-09, SDD §22.28): times left, suspicious leaves, seconds away and devices.
+ * total score and every item's score (blank = unanswered or not yet graded), then — only when proctoring is on
+ * (T-EXAM-11) — the proctoring totals (T-EXAM-09, SDD §22.28 / §22.30): times left, suspicious leaves, seconds
+ * away, devices and device types.
  */
 async function* examScores(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
   const db = createDb(env.UNICOU_DB);
   const [act] = await db
-    .select({ run_no: activities.runNo })
+    .select({ run_no: activities.runNo, settings_json: activities.settingsJson })
     .from(activities)
     .where(
       and(eq(activities.id, activityId), eq(activities.courseId, courseId), eq(activities.kind, 'exam'), eq(activities.status, 'closed')),
@@ -302,7 +304,8 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
     .where(eq(activityItems.activityId, activityId))
     .orderBy(activityItems.sort, activityItems.id);
   const total = Math.round(items.reduce((s, i) => s + (i.points ?? 0), 0) * 100) / 100;
-  const monitor = await monitorTotals(env, activityId, act.run_no);
+  const monitored = examSettingsOf(act.settings_json).monitor;
+  const monitor = monitored ? await monitorTotals(env, activityId, act.run_no) : null;
   const STATUS: Record<string, string> = { in_progress: '作答中未交卷', submitted: '已交卷（待批改）', graded: '已批改' };
   yield [
     [
@@ -315,10 +318,15 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
       '人工批改',
       `總分（滿分 ${total}）`,
       ...items.map((i, k) => `第 ${k + 1} 題（${i.points ?? 0} 分）`),
-      '離開作答畫面次數',
-      `可疑離開次數（超過 ${POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000} 秒）`,
-      '累計離開秒數',
-      '作答裝置數',
+      ...(monitored
+        ? [
+            '離開作答畫面次數',
+            `可疑離開次數（超過 ${POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000} 秒）`,
+            '累計離開秒數',
+            '作答裝置數',
+            '裝置類型',
+          ]
+        : []),
     ],
   ];
   for (let offset = 0; ; offset += BATCH) {
@@ -379,16 +387,22 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
       r.manual_score,
       r.total_score,
       ...items.map((i) => (r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null))),
-      ...monitorCells(monitor.get(r.user_id)),
+      ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id))),
     ]);
     if (results.length < BATCH) break;
   }
 }
 
 /** Proctoring totals; a student with no event left nothing (0), devices unknown (blank). */
-function monitorCells(m: MonitorTotals | undefined): (number | null)[] {
-  if (m === undefined) return [0, 0, 0, null];
-  return [m.leave_count, m.suspicious_count, Math.round(m.away_ms / 1000), m.device_count === 0 ? null : m.device_count];
+function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefined): (number | string | null)[] {
+  if (m === undefined) return [0, 0, 0, null, null];
+  return [
+    m.leave_count,
+    m.suspicious_leave_count,
+    Math.round(m.away_ms / 1000),
+    m.device_count === 0 ? null : m.device_count,
+    m.devices.length === 0 ? null : [...new Set(m.devices.map(deviceLabel))].join('、'),
+  ];
 }
 
 export function rowsFor(env: Env, courseId: string, kind: ExportKind, params: { activity_id?: string }): AsyncGenerator<unknown[][]> {
