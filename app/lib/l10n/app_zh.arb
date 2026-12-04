@@ -2845,6 +2845,8 @@
   "actAllowOther": "開放「其他」",
   "actAllowOtherHint": "學生可選「其他」自行填寫（200 字內），「其他」不算答對",
   "liveOtherOption": "其他",
+  "liveOtherWithText": "其他：{text}",
+  "@liveOtherWithText": {"placeholders": {"text": {"type": "String"}}},
   "liveOtherHint": "寫下你的想法（200 字內）",
   "liveOtherAnswers": "「其他」的回答（{n}）",
   "@liveOtherAnswers": {"placeholders": {"n": {"type": "int"}}},

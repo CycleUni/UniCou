@@ -9518,6 +9518,12 @@ abstract class AppLocalizations {
   /// **'其他'**
   String get liveOtherOption;
 
+  /// No description provided for @liveOtherWithText.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他：{text}'**
+  String liveOtherWithText(String text);
+
   /// No description provided for @liveOtherHint.
   ///
   /// In zh, this message translates to:

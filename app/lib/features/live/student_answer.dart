@@ -428,7 +428,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           if (mine?.answer.other case final other?)
             Padding(
               padding: const EdgeInsets.only(top: 8),
-              child: Text('${l10n.liveOtherOption}：$other', key: ValueKey(_k(index, 'my-other'))),
+              child: Text(l10n.liveOtherWithText(other), key: ValueKey(_k(index, 'my-other'))),
             ),
         ] else if (item.isChoice) ...[
           for (var i = 0; i < item.options.length; i++)

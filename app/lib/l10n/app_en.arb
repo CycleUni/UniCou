@@ -1590,6 +1590,8 @@
   "actAllowOther": "Offer \"Other\"",
   "actAllowOtherHint": "Students may pick \"Other\" and write their own answer (up to 200 characters); \"Other\" is never correct",
   "liveOtherOption": "Other",
+  "liveOtherWithText": "Other: {text}",
+  "@liveOtherWithText": {"placeholders": {"text": {"type": "String"}}},
   "liveOtherHint": "Write your own answer (up to 200 characters)",
   "liveOtherAnswers": "\"Other\" answers ({n})",
   "qimpTitle": "Import questions",

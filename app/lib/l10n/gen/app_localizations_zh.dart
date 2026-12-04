@@ -5107,6 +5107,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveOtherOption => '其他';
 
   @override
+  String liveOtherWithText(String text) {
+    return '其他：$text';
+  }
+
+  @override
   String get liveOtherHint => '寫下你的想法（200 字內）';
 
   @override

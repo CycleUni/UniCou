@@ -950,7 +950,7 @@ class _ResponsesPanel extends StatelessWidget {
         : group
         ? [r.groupName ?? l10n.liveNoGroupName, if (r.displayName != null) r.displayName!].join(' · ')
         : (r.displayName ?? '–');
-    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item, otherLabel: l10n.liveOtherOption);
+    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item, otherText: l10n.liveOtherWithText);
     final prefix = items.length > 1 && index >= 0 ? '${l10n.actItemNo(index + 1)}：' : '';
     return URow(
       key: ValueKey('resp-${r.id}'),

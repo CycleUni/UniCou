@@ -5145,6 +5145,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveOtherOption => 'Other';
 
   @override
+  String liveOtherWithText(String text) {
+    return 'Other: $text';
+  }
+
+  @override
   String get liveOtherHint => 'Write your own answer (up to 200 characters)';
 
   @override
