@@ -21,8 +21,8 @@ class _DocumentPage extends StatefulWidget {
 
 class _DocumentPageState extends State<_DocumentPage> {
   late final WebViewController _controller = WebViewController()
-    // The published pages are plain documents.
-    ..setJavaScriptMode(JavaScriptMode.disabled)
+    // The documents are our own help centre (VitePress): its script sets embed mode and follows its links.
+    ..setJavaScriptMode(JavaScriptMode.unrestricted)
     ..loadRequest(Uri.parse(widget.url));
 
   @override

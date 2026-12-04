@@ -38,7 +38,7 @@ void main() {
     await bootApp(tester, api, location: '/login');
     expect(find.byKey(const ValueKey('legal-notice')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('about-link')));
-    expect(api.opened, [('${Env.aboutBase}/us', '關於 UniCou')]);
+    expect(api.opened, [('${Env.aboutBase}/us?embed', '關於 UniCou')]);
   });
 
   testWidgets('signing in accepts the current version, then goes on', (tester) async {
@@ -138,7 +138,7 @@ void main() {
     final row = find.byKey(const ValueKey('account-about'));
     await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
     await tester.tap(row);
-    expect(api.opened, [('${Env.aboutBase}/en/us', 'About UniCou')]);
+    expect(api.opened, [('${Env.aboutBase}/en/us?embed', 'About UniCou')]);
   });
 
   test('a server without `terms` asks for nothing', () {
