@@ -183,7 +183,12 @@ class _Sheet extends StatelessWidget {
               painter: _TornPaper(fill: c.raised, edge: c.lineStrong, width: w),
               child: Padding(
                 padding: const EdgeInsets.only(top: _TornPaper.depth + 10),
-                child: SafeArea(top: false, child: child),
+                // The sheet sits at the bottom, far from the status bar: drop the top inset, or a SafeArea in the
+                // content would push it down by the status bar's height. The bottom inset is kept (home bar).
+                child: SafeArea(
+                  top: false,
+                  child: MediaQuery.removePadding(context: context, removeTop: true, child: child),
+                ),
               ),
             ),
           ),
