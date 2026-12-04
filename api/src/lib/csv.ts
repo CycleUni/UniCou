@@ -1,6 +1,7 @@
 /** CSV parsing (RFC 4180): quoted fields, escaped quotes, CRLF/LF, UTF-8 BOM. Export helpers land in M2-B05. */
 
-export function parseCsv(text: string): string[][] {
+/** `keepBlank` keeps blank records (as []) so indexes stay record numbers − 1 (T-QST-14 row numbers). */
+export function parseCsv(text: string, opts: { keepBlank?: boolean } = {}): string[][] {
   const src = text.charCodeAt(0) === 0xfeff ? text.slice(1) : text;
   const rows: string[][] = [];
   let row: string[] = [];
@@ -34,7 +35,9 @@ export function parseCsv(text: string): string[][] {
     rows.push(row);
   }
   // Drop fully blank lines (e.g. trailing newline, empty rows left by spreadsheets).
-  return rows.filter((r) => r.some((f) => f.trim() !== ''));
+  const blank = (r: string[]) => !r.some((f) => f.trim() !== '');
+  if (opts.keepBlank === true) return rows.map((r) => (blank(r) ? [] : r));
+  return rows.filter((r) => !blank(r));
 }
 
 /** Cells starting with these characters are prefixed with `'` (SDD §7 #38, formula injection). */

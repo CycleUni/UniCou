@@ -105,6 +105,20 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
               ),
               if (!archived) ...[
                 const SizedBox(width: 12),
+                // T-QST-14: import questions from an .xlsx / .csv file.
+                UIconButton(
+                  key: const ValueKey('import-questions'),
+                  tooltip: l10n.qimpTitle,
+                  icon: AppIcons.fileUp,
+                  onPressed: () async {
+                    final imported = await context.push<bool>('/courses/${widget.courseId}/activities/import');
+                    if (imported == true && mounted) {
+                      ref.invalidate(foldersProvider(widget.courseId));
+                      await _list.reload();
+                    }
+                  },
+                ),
+                const SizedBox(width: 4),
                 UButton(key: const ValueKey('new-activity'), onPressed: () => _open(_newId), icon: AppIcons.plus, label: Text(l10n.actNew)),
               ],
             ],

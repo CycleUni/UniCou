@@ -40,11 +40,17 @@ class _Input {
   final TextEditingController note = TextEditingController();
   String? fileId;
 
+  /// T-QST-13: "Other" chosen on a single-choice item (never scores).
+  bool other = false;
+  final TextEditingController otherText = TextEditingController();
+
   void clear() {
     chosen.clear();
     text.clear();
     note.clear();
     fileId = null;
+    other = false;
+    otherText.clear();
   }
 
   void fill(Answer a) {
@@ -53,6 +59,8 @@ class _Input {
     text.text = a.text ?? '';
     note.text = a.note ?? '';
     fileId = a.fileId;
+    other = a.isOther;
+    otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
@@ -61,15 +69,20 @@ class _Input {
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
     }
     if (item.type == 'text') return Answer(text: text.text.trim());
+    if (item.type == 'single' && item.allowOther && other) return Answer(other: otherText.text.trim());
     return Answer(options: chosen.toList()..sort());
   }
 
-  bool touched(ActivityItem item) =>
-      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty);
+  bool touched(ActivityItem item) => item.isImage
+      ? fileId != null
+      : (item.type == 'text'
+            ? text.text.trim().isNotEmpty
+            : chosen.isNotEmpty || (item.allowOther && other && otherText.text.trim().isNotEmpty));
 
   void dispose() {
     text.dispose();
     note.dispose();
+    otherText.dispose();
   }
 }
 
@@ -381,7 +394,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ),
           ],
           const SizedBox(height: 12),
-          if (item.isChoice)
+          if (item.isChoice) ...[
             for (var i = 0; i < item.options.length; i++)
               _ExamOptionTile(
                 key: ValueKey(_k(index, 'exam-option-$i')),
@@ -394,6 +407,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ? () => _changed(() {
                         final id = item.options[i].id!;
                         if (item.type == 'single') {
+                          input.other = false;
                           input.chosen
                             ..clear()
                             ..add(id);
@@ -402,8 +416,40 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                         }
                       })
                     : null,
-              )
-          else if (item.isImage) ...[
+              ),
+            // T-QST-13: "Other" with a free answer (scores 0).
+            if (item.type == 'single' && item.allowOther) ...[
+              _ExamOptionTile(
+                key: ValueKey(_k(index, 'exam-option-other')),
+                caption: l10n.liveOtherOption,
+                option: ActivityOption(label: l10n.liveOtherOption),
+                multi: false,
+                selected: input.other,
+                showCorrect: false,
+                onTap: canEdit && !_busy
+                    ? () => _changed(() {
+                        input.chosen.clear();
+                        input.other = true;
+                      })
+                    : null,
+              ),
+              if (input.other)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: canEdit
+                      ? UTextField(
+                          key: ValueKey(_k(index, 'exam-answer-other')),
+                          controller: input.otherText,
+                          enabled: !_busy,
+                          maxLength: 200,
+                          hint: l10n.liveOtherHint,
+                          boxed: true,
+                          onChanged: (_) => _changed(() {}),
+                        )
+                      : Text(input.otherText.text, key: ValueKey(_k(index, 'exam-my-other'))),
+                ),
+            ],
+          ] else if (item.isImage) ...[
             if (canEdit)
               ImageUploadField(
                 key: ValueKey('exam-upload-${item.id}'),

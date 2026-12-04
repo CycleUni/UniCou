@@ -8,6 +8,7 @@ export const BODY_LIMITS = {
   json: POLICY.JSON_BODY_MAX,
   submission: POLICY.SUBMISSION_BODY_MAX,
   rosterImport: POLICY.ROSTER_IMPORT_BODY_MAX,
+  questionImport: POLICY.QUESTION_IMPORT_BODY_MAX,
 } as const;
 
 export type BodyLimitKind = keyof typeof BODY_LIMITS;

@@ -43,6 +43,7 @@ class ActivityItem {
     this.mediaFileId,
     this.points,
     this.explanationFileId,
+    this.allowOther = false,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -55,6 +56,7 @@ class ActivityItem {
     mediaFileId: j['media_file_id'] as String?,
     points: _doubleOrNull(j['points']),
     explanationFileId: j['explanation_file_id'] as String?,
+    allowOther: j['allow_other'] == true,
   );
 
   final String? id;
@@ -74,6 +76,9 @@ class ActivityItem {
   final double? points;
   final String? explanationFileId;
 
+  /// T-QST-13: a single-choice item also offers "Other" with a free answer (never counted correct).
+  final bool allowOther;
+
   /// Graded by hand in an exam (T-EXAM-05); choice items are scored automatically.
   bool get isManual => type == 'text' || type == 'image';
 
@@ -92,6 +97,7 @@ class ActivityItem {
     'media_file_id': ?mediaFileId,
     'points': ?points,
     'explanation_file_id': ?explanationFileId,
+    if (type == 'single' && allowOther) 'allow_other': true,
   };
 }
 
@@ -142,6 +148,7 @@ class Activity {
     this.totalPoints,
     this.orderSeed,
     this.mySubmission,
+    this.tags = const [],
   });
 
   factory Activity.fromJson(Map<String, dynamic> j) {
@@ -178,8 +185,17 @@ class Activity {
       totalPoints: _doubleOrNull(j['total_points']),
       orderSeed: _intOrNull(j['order_seed']),
       mySubmission: j['my_submission'] is Map ? MySubmission.fromJson(_map(j['my_submission'])) : null,
+      tags: j['tags'] is List
+          ? [
+              for (final t in j['tags'] as List<dynamic>)
+                if (t is String) t,
+            ]
+          : const [],
     );
   }
+
+  /// Free tags (staff only; set by the question import, SDD §22.27).
+  final List<String> tags;
 
   final String id;
   final String courseId;
@@ -289,6 +305,7 @@ class Activity {
     totalPoints: totalPoints,
     orderSeed: orderSeed,
     mySubmission: mySubmission,
+    tags: tags,
   );
 }
 
@@ -348,6 +365,7 @@ class ItemStats {
     this.type = 'single',
     this.answeredCount = 0,
     this.optionCounts = const {},
+    this.otherCount,
     this.correctCount,
     this.answeredUserIds,
     this.answeredGroupIds,
@@ -358,6 +376,7 @@ class ItemStats {
     type: j['type'] as String? ?? 'single',
     answeredCount: _int(j['answered_count']),
     optionCounts: {for (final e in _map(j['option_counts']).entries) e.key: _int(e.value)},
+    otherCount: _intOrNull(j['other_count']),
     correctCount: _intOrNull(j['correct_count']),
     answeredUserIds: j['answered_user_ids'] is List ? (j['answered_user_ids'] as List<dynamic>).cast<String>() : null,
     answeredGroupIds: j['answered_group_ids'] is List ? (j['answered_group_ids'] as List<dynamic>).cast<String>() : null,
@@ -367,6 +386,9 @@ class ItemStats {
   final String type;
   final int answeredCount;
   final Map<String, int> optionCounts;
+
+  /// T-QST-13: answers that chose "Other" (items that allow it only).
+  final int? otherCount;
   final int? correctCount;
 
   /// Staff only, named activities only (D-05).
@@ -398,9 +420,10 @@ class ActivityStats {
   }
 }
 
-/// `{options: [...]}`, `{text: "..."}` or an image `{file_id, note?}` (S-LIVE-07).
+/// `{options: [...]}`, `{text: "..."}`, an image `{file_id, note?}` (S-LIVE-07) or "Other" `{other}` (T-QST-13;
+/// read back as `{options: [], other}`).
 class Answer {
-  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl});
+  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl, this.other});
 
   factory Answer.fromJson(Object? v) {
     final j = _map(v);
@@ -410,6 +433,7 @@ class Answer {
       fileId: j['file_id'] as String?,
       note: j['note'] as String?,
       fileUrl: j['file_url'] as String?,
+      other: j['other'] as String?,
     );
   }
 
@@ -423,7 +447,12 @@ class Answer {
 
   bool get isImage => fileId != null;
 
+  /// T-QST-13: the free answer of a single-choice "Other".
+  final String? other;
+  bool get isOther => other != null;
+
   Map<String, Object> toJson() {
+    if (other != null) return {'other': other!};
     if (fileId != null) return {'file_id': fileId!, if (note != null && note!.isNotEmpty) 'note': note!};
     return text != null ? {'text': text!} : {'options': options};
   }

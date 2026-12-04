@@ -369,6 +369,8 @@ interface PublicItem {
   prompt: string;
   max_chars: number;
   require_image: boolean;
+  /** T-QST-13. */
+  allow_other: boolean;
   media_file_id: string | null;
   /** Exams only (M5-B06). */
   points?: number | null;
@@ -398,6 +400,7 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     prompt: i.prompt,
     max_chars: i.max_chars,
     require_image: i.type === 'image' || i.require_image === true,
+    allow_other: i.allow_other === true,
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
     options: i.options.map((o) => ({
@@ -1931,6 +1934,7 @@ export class CourseLive extends DurableObject<Env> {
           prompt: activityItems.prompt,
           max_chars: activityItems.maxChars,
           require_image: activityItems.requireImage,
+          allow_other: activityItems.allowOther,
           media_file_id: activityItems.mediaFileId,
           points: activityItems.points,
         })

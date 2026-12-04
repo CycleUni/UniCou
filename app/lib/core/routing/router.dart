@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
+import '../../features/activities/question_import_page.dart';
 import '../../features/alerts/alerts_page.dart';
 import '../../features/announcements/announcement_detail.dart';
 import '../../features/announcements/announcement_editor_page.dart';
@@ -149,6 +150,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'new',
                                         builder: (_, state) => ActivityEditorPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // T-QST-14 question import (before :aid so `import` is never read as an id).
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'import',
+                                        builder: (_, state) => QuestionImportPage(courseId: state.pathParameters['cid']!),
                                       ),
                                       // In the frame: the activity detail is a pane of the tab (no app bar of its own).
                                       GoRoute(

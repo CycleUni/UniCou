@@ -612,6 +612,8 @@ export const activities = sqliteTable('activities', {
   /** Public play (0002): answer by code / QR without signing in; off by default. */
   publicEnabled: integer('public_enabled', { mode: 'boolean' }).notNull().default(false),
   publicCode: text('public_code'),
+  /** 0004: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
+  tagsJson: text('tags_json'),
 });
 
 /** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
@@ -640,6 +642,8 @@ export const activityItems = sqliteTable('activity_items', {
   requireImage: integer('require_image', { mode: 'boolean' }).notNull().default(false),
   maxChars: integer('max_chars').notNull().default(1000),
   explanationFileId: text('explanation_file_id'),
+  /** 0004 (T-QST-13): a single-choice item offers "Other" with a free answer. */
+  allowOther: integer('allow_other', { mode: 'boolean' }).notNull().default(false),
 });
 
 export const itemOptions = sqliteTable('item_options', {

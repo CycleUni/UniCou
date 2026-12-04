@@ -245,6 +245,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
     type: i.type,
     prompt: i.prompt,
     max_chars: i.max_chars,
+    allow_other: i.allow_other === 1,
     options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
   }));
   // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).

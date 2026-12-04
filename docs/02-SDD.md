@@ -2744,3 +2744,28 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **成績總表與匯出**：`GET /grades` 多 `assignments`（計入順序同匯出：依截止日，無期限排最後）與每列 `homework: {<hid>: {submitted, score}}`（含未公布的分數，供教師檢視）。`grade_summary` 與 `weighted_grades` 匯出在最後加每份作業一欄：欄名 `作業：<標題>（滿分 10）`，未公布者為 `（滿分 10，未公布）`，沒設滿分者為 `（繳交）`；值為分數、「未評分」或「未繳」，沒設滿分的作業為「已繳」／「未繳」。文字格沿用公式注入防護。
 - **App**：作業編輯頁新增「評分」開關與「滿分」欄位（預設 100，0 或超出範圍時不能儲存）。教師作業頁的簡介列顯示「滿分 N 分」，按鈕列多「公布成績／取消公布」（確認對話框）與目前狀態；繳交清單的計數為「已繳 x / y 人 · 已評分 a / b 份」，每列顯示分數（或「未評分」）、評語與「評分後學生又重新繳交」，點列或鉛筆按鈕開啟評分對話框（手機與寬螢幕相同：分數欄附「給滿分」、評語欄，本地先檢查範圍）。學生作業頁在「我的繳交」下方顯示「成績」：已公布時為分數與評語卡片，未公布時提示「老師公布後，這裡會顯示你的分數與評語」。「統計 › 平時成績」表格在平時成績欄後加每份作業一欄。
 - **測試**：`api/test/routes/assignmentGrading.test.ts`（評分、公布、驗證、平時成績與匯出），授權矩陣新增一列；App `test/features/assignments/assignments_test.dart`（編輯滿分、手機與寬螢幕評分、公布、學生端）與 `test/features/grades/grades_test.dart`（作業欄）。
+
+### 22.27 單選「其他」自由填寫與匯入題目（T-QST-13、T-QST-14）
+
+兩項都在題庫：單選題可加一個「其他」讓學生寫自己的答案（問卷、調查最常用），以及從 Excel／CSV 一次建立多題。標籤欄（`activities.tags_json`）一併加入，先由匯入與 API 寫入，為之後的標籤篩選（T-QST-16）鋪路。
+
+- **資料**（migration 0004，`0004_question_other_tags.sql`）：`activity_items.allow_other`（0/1，預設 0，只用在 `single`）、`activities.tags_json`（JSON 字串陣列，`NULL`＝沒有標籤，≤ 1000 字元）。課程複製與題目複製都帶過去。
+- **「其他」**：
+  - 出題：`items[].allow_other`（只有 `single` 可為 true，否則 `activities.validation.allowOtherType`）。題目回應的每個 item 都帶 `allow_other`（含 DO 快照與學生端）。
+  - 作答：`answer: {other: "<文字>"}`，前後空白去除後 1～`OTHER_TEXT_MAX_CHARS`（200，以字元計，比照提問牆的短文字上限，遠小於選項 500 字與問答 1000 字）；題目沒有開放時 400 `live.errInvalidAnswer`（`fields.answer: live.validation.otherNotAllowed`），空白或過長 `fields['answer.other']: live.validation.otherText`。存成 `answer_json = {"options": [], "other": "…"}`，所以所有只看 `options` 的程式（抽點、快問快答改答案後重新批改）自然把它當成「沒選任何選項」。
+  - 正確與計分：「其他」一律不算對。題目有正解時 `is_correct = 0`（計入答對率分母），沒有正解時 `null`；考卷（`scoreAnswerJson`）有配分的單選題給 0 分。
+  - 統計：`computeStats` 對開放「其他」的題目多回 `other_count`（DO 即時 `stats.update`、D1 結算後、檢討頁共用同一函式）；`option_counts` 不含它。「其他」的文字不放進統計，照舊由 `GET /activities/{aid}/responses` 取得（答案原樣 `{options: [], other}`）；匿名題不帶 `user_id`、姓名（D-05），投影檢視在 `show_names = 0` 時也不帶姓名。
+  - 匯出：`activity_result` 的「回答」欄寫成 `其他：<文字>`。
+  - App：出題編輯器在單選題選項下方有「開放「其他」」開關；學生作答在選項最後多一列「其他」，選了才出現 200 字的輸入框（選其他選項時取消），空白不能送出；考卷作答同樣支援，本機草稿一併保存。控制台、投影與檢討頁的長條圖多一列「其他」（字母位置顯示「…」），下方「「其他」的回答（N）」預設收合，展開只列文字、不列姓名；檢討頁只在看最新一輪時載入文字（作答清單只有最新一輪）。
+- **匯入題目**：
+  - **解析放在 API**：沿用匯出 xlsx 已在用的 `fflate`（解壓縮）加上自寫的最小 SpreadsheetML 讀取（`lib/xlsxRead.ts`：第一個工作表、共用字串／rich text／inline 字串、數字、布林；公式取快取值；每個 XML 部分解壓前先看原始大小，超過 16 MB 拒絕，防壓縮炸彈），CSV 用既有的 `parseCsv`（RFC 4180、UTF-8、可有 BOM；新增 `keepBlank` 讓列號與試算表一致）。理由：預覽與寫入跑同一套驗證、錯誤訊息與列號只有一個來源；前端不需要額外的 xlsx 套件（Web 版體積），測試也能直接在 vitest 涵蓋。
+  - **無狀態兩步**：`POST /courses/{cid}/question-imports/preview` 只回預覽、不寫任何東西；`POST /courses/{cid}/question-imports?status=draft|ready`（預設 `ready`）把同一個檔案再送一次，重新解析驗證，**任何一列有錯就整份拒絕**（422 `qimport.errInvalidRows`，`extra.errors: [{row, field, message}]`），否則在一個 D1 batch 內全部寫入（`INSERT … SELECT FROM json_each`，每 50 題一句，不受 100 參數上限影響），並寫 audit `activity.import`（題數、狀態、新增章節數）。不另存暫存檔或預覽表，因此沒有過期、清理或併發的問題；代價是檔案要上傳兩次（上限 1 MB，可接受）。兩者皆為教職員、`requireActiveCourse`、平台 Rate Limiting 30/min。
+  - **請求本體**：原始檔案（`text/csv`、xlsx 的 MIME、`application/vnd.ms-excel` 或 `application/octet-stream`；以 zip 檔頭 `PK\x03\x04` 判斷是否為 xlsx），或 JSON `{csv}`；上限 `QUESTION_IMPORT_BODY_MAX`（1 MB，超過 413）。其他 MIME 415。
+  - **範本**：`GET /courses/{cid}/question-imports/template?format=xlsx|csv&lang=zh|en`（教職員；預設 xlsx、中文欄名），標頭加四列示範（單選、多選、單選開放其他、問答）。
+  - **欄位**（第一個非空白列為標頭，不分大小寫、忽略空白與底線；中英欄名皆可）：`題型／type`（必要；`single`／`單選`、`multi`／`多選`／`複選`、`text`／`問答`）、`題目／prompt`（必要）、`選項1…選項N／option1…`（依編號排序，空白格略過）、`正解／答案／correct`、`開放其他／其他／allow_other`（是／否、yes／no、1／0、空白＝否）、`章節／chapter／folder`、`標籤／tags`。缺題型或題目欄 400 `qimport.errNoHeader`；沒有資料列 `qimport.errEmpty`；超過 `QUESTION_IMPORT_MAX_ROWS`（200）題 `qimport.errTooManyRows`（`extra.max`）；不是可讀的 xlsx／文字檔 `qimport.errUnreadable`。
+  - **正解**：以逗號、頓號或分號分隔；數字一律是選項位置（1 起算），單一英文字母是位置（A＝1），其他文字比對選項內容。單選最多一個正解，多選可多個，可留空（不計答對率）；問答題不可有選項或正解。
+  - **逐列驗證**（`qimport.validation.*`，每列可多個欄位錯誤）：`typeInvalid`、`promptRequired`、`promptTooLong`（5000）、`needTwoOptions`、`tooManyOptions`（20）、`optionTooLong`（500）、`textHasOptions`、`textHasCorrect`、`correctInvalid`、`singleOneCorrect`、`otherInvalid`、`otherSingleOnly`、`folderTooLong`（50）、`tooManyTags`（10）、`tagTooLong`（30）。預覽回 `{total, valid_count, error_count, new_folders, rows: [{row, type, prompt, options: [{label, is_correct}], allow_other, folder, tags, errors: [{field, message}]}]}`，`row` 是檔案中的列號（標頭為第 1 列）。
+  - **寫入**：每列一個 `question`（一個 item，標題取題目前 50 字，記名、個人作答、不限時，與 API 新增題目的預設相同）；章節依名稱對到課程現有資料夾，沒有的依出現順序新增在最後；標籤存 `tags_json`。
+  - **標籤 API**：`POST /courses/{cid}/activities` 與 `PUT /activities/{aid}` 接受 `tags`（每個 1～30 字、最多 10 個，去除前後空白與重複；`[]` 清除；任何狀態都可改，與標題、資料夾相同）；教職員的題目與題庫列表回傳 `tags`。App 目前只顯示在匯入預覽，篩選留給 T-QST-16。
+  - **App**：題庫列表右上的「匯入題目」圖示開啟 `/courses/{cid}/activities/import`：說明欄位與限制、下載 Excel／CSV 範本（依介面語言）、選擇 .xlsx／.csv → 預覽（總題數、可匯入、錯誤列數、將新增的章節；錯誤列排在最前，標出「第 N 列」與「欄位：原因」）；有錯誤時匯入按鈕停用並提示修正檔案後重選；沒有錯誤時可選「已儲存（可直接播放）」或「草稿」再匯入，完成後回題庫並重新載入列表與章節。
+- **測試**：`api/test/routes/questionOther.test.ts`（定義檢查、作答與驗證、即時與結算的 `other_count`、匿名的作答清單、匯出欄位、考卷 0 分）、`api/test/routes/questionImport.test.ts`（範本可直接預覽、CSV BOM、xlsx 逐列錯誤與列號、整份拒絕、寫入與章節、檔案層級錯誤與上限、標籤 API）、`api/test/lib/xlsxRead.test.ts`，授權矩陣三列；前端 `test/features/live/other_answer_test.dart`、`test/features/activities/question_import_test.dart`。

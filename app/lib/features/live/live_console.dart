@@ -642,7 +642,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   item: items[i],
                   texts: [
                     for (final r in _responses)
-                      if (r.itemId == items[i].id) ?r.answer.text,
+                      if (r.itemId == items[i].id) ?(r.answer.text ?? r.answer.other),
                   ],
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
@@ -897,7 +897,15 @@ class _ChartPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        VoteBars(options: it.options, counts: s?.optionCounts ?? const {}, answered: s?.answeredCount ?? 0, showCorrect: showCorrect),
+        VoteBars(
+          options: it.options,
+          counts: s?.optionCounts ?? const {},
+          answered: s?.answeredCount ?? 0,
+          showCorrect: showCorrect,
+          otherCount: it.allowOther ? (s?.otherCount ?? 0) : null,
+        ),
+        // T-QST-13: the "Other" texts (no names, D-05), folded until opened.
+        if (it.allowOther && texts.isNotEmpty) ...[const SizedBox(height: 8), OtherAnswers(texts: texts)],
         if (s?.correctCount != null && s!.answeredCount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -932,7 +940,7 @@ class _ResponsesPanel extends StatelessWidget {
         : group
         ? [r.groupName ?? l10n.liveNoGroupName, if (r.displayName != null) r.displayName!].join(' · ')
         : (r.displayName ?? '–');
-    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item);
+    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item, otherLabel: l10n.liveOtherOption);
     final prefix = items.length > 1 && index >= 0 ? '${l10n.actItemNo(index + 1)}：' : '';
     return URow(
       key: ValueKey('resp-${r.id}'),
