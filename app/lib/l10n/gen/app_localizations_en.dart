@@ -5653,4 +5653,55 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_calendar_errFeedNotFound => 'This calendar link is invalid or turned off';
+
+  @override
+  String get gradingSourceAuto => 'Auto';
+
+  @override
+  String get gradingSourceManual => 'Manual';
+
+  @override
+  String get examKeyLabel => 'Answer key (optional)';
+
+  @override
+  String get examKeyHint =>
+      'One accepted answer per line; case-insensitive, leading and trailing spaces ignored, spaces inside must match exactly. Leave blank to grade by hand.';
+
+  @override
+  String get examKeyEdit => 'Set answer key';
+
+  @override
+  String get examKeyNone => 'No answer key: graded by hand';
+
+  @override
+  String examKeyShown(String answers) {
+    return 'Answer: $answers';
+  }
+
+  @override
+  String get examKeyRegradeNote => 'Saving rescores every automatically scored answer of this run; scores given by hand are kept.';
+
+  @override
+  String examKeySaved(int regraded, int kept) {
+    return 'Rescored $regraded; kept $kept graded by hand';
+  }
+
+  @override
+  String get err_exam_errKeyWhileOpen =>
+      'The answer key can\'t change while the exam is open; change it after it ends (scores are recomputed)';
+
+  @override
+  String get v_exam_validation_keyText => 'Invalid answer key';
+
+  @override
+  String get v_exam_validation_keyTooLong => 'The answer key is too long';
+
+  @override
+  String get v_exam_validation_keyTextOnly => 'Only text-answer items can have an answer key';
+
+  @override
+  String get v_exam_validation_keyTooManyAnswers => 'At most 20 accepted answers';
+
+  @override
+  String get v_exam_validation_keyExamOnly => 'Only scored exams can have text answer keys';
 }

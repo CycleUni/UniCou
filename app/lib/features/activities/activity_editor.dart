@@ -38,6 +38,7 @@ class _ItemEdit {
       maxChars = item?.maxChars,
       points = TextEditingController(text: item?.points == null ? '' : formatScore(item!.points)),
       explanationFileId = item?.explanationFileId,
+      correctText = TextEditingController(text: item?.textKeyAnswers.join('\n') ?? ''),
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
           : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
@@ -56,12 +57,16 @@ class _ItemEdit {
   final TextEditingController points;
   String? explanationFileId;
 
+  /// Exam text items (T-EXAM-07): accepted answers, one per line; blank = graded by hand.
+  final TextEditingController correctText;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
   ActivityItem toItem({bool exam = false}) => ActivityItem(
     points: exam ? parseScore(points.text).value : null,
     explanationFileId: exam ? explanationFileId : null,
+    correctText: exam && type == 'text' && !requireImage ? correctText.text : null,
     type: type,
     prompt: prompt.text,
     maxChars: type == 'text' || type == 'image' ? maxChars : null,
@@ -76,6 +81,7 @@ class _ItemEdit {
   void dispose() {
     prompt.dispose();
     points.dispose();
+    correctText.dispose();
     for (final o in options) {
       o.text.dispose();
     }
@@ -333,6 +339,22 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
             subtitle: Text(l10n.actRequireImageHint),
             value: item.requireImage,
             onChanged: editable ? (v) => setState(() => item.requireImage = v) : null,
+          ),
+        // T-EXAM-07: an exam text item may carry a key and is then scored automatically.
+        if (_isExam && item.type == 'text' && !item.requireImage)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: UTextField(
+              key: ValueKey(_k(index, 'exam-key')),
+              controller: item.correctText,
+              enabled: editable,
+              minLines: 1,
+              maxLines: 5,
+              boxed: true,
+              label: l10n.examKeyLabel,
+              helper: l10n.examKeyHint,
+              error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.correct_text'),
+            ),
           ),
         if (item.type == 'image')
           Padding(

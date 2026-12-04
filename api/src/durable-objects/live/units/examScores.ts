@@ -1,10 +1,11 @@
 /**
  * Exam submission scores (M5-B06; SDD §8.3 submissions, §11.1 交卷子狀態). One statement recomputes
  * auto / manual / total score and the submitted ↔ graded status from responses.score:
- *  - auto_score   = Σ score of single / multi items (computed by the DO at accept time, T-EXAM-03/04);
- *  - manual_score = Σ score of graded text / image items, NULL while none is graded (T-EXAM-05);
+ *  - auto_score   = Σ score set automatically (graded_at NULL): single / multi items (T-EXAM-03/04) and keyed
+ *                   text items (T-EXAM-07), all computed by the DO at accept time or by a key-change regrade;
+ *  - manual_score = Σ score given by hand (graded_at set, T-EXAM-05), NULL while none is;
  *  - total_score  = auto + manual;
- *  - status       = graded when no answered manual item is still ungraded, else submitted.
+ *  - status       = graded when no answered text / image item is still without a score, else submitted.
  * `in_progress` submissions (opened, never handed in) are left alone. Used by the flush verify batch (only
  * if the verify applied) and by grading (only while the activity is `closed`).
  */
@@ -16,14 +17,14 @@ const sum = (where: SQL) =>
   sql`(SELECT SUM(${responses.score}) FROM ${responses} JOIN ${activityItems} ON ${activityItems.id} = ${responses.itemId} WHERE ${responses.submissionId} = ${submissions.id} AND ${where})`;
 
 function setScores() {
-  const auto = sum(sql`${activityItems.type} IN ('single', 'multi')`);
-  const manual = sum(sql`${activityItems.type} IN ('text', 'image') AND ${responses.gradedAt} IS NOT NULL`);
+  const auto = sum(sql`${responses.gradedAt} IS NULL`);
+  const manual = sum(sql`${responses.gradedAt} IS NOT NULL`);
   return {
     autoScore: sql`ROUND(COALESCE(${auto}, 0), 2)`,
     manualScore: sql`ROUND(${manual}, 2)`,
     totalScore: sql`ROUND(COALESCE(${auto}, 0) + COALESCE(${manual}, 0), 2)`,
     status: sql`CASE WHEN EXISTS (SELECT 1 FROM ${responses} JOIN ${activityItems} ON ${activityItems.id} = ${responses.itemId}
-                                WHERE ${responses.submissionId} = ${submissions.id} AND ${activityItems.type} IN ('text', 'image') AND ${responses.gradedAt} IS NULL)
+                                WHERE ${responses.submissionId} = ${submissions.id} AND ${activityItems.type} IN ('text', 'image') AND ${responses.score} IS NULL)
                      THEN 'submitted' ELSE 'graded' END`,
   };
 }

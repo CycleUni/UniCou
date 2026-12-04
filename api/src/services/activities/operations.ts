@@ -246,6 +246,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
     prompt: i.prompt,
     max_chars: i.max_chars,
     allow_other: i.allow_other === 1,
+    correct_text: r.kind === 'exam' && i.type === 'text' && i.require_image !== 1 ? i.correct_text : null,
     options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1 })),
   }));
   // Group activities (T-QST-09): respondents are the run's snapshotted groups (D-14).
@@ -257,7 +258,7 @@ export async function reviewActivity(env: Env, id: string, q: { run_no?: number 
     answers,
     { includeUsers: false },
   );
-  const keyed = new Set(items.filter((i) => i.options.some((o) => o.is_correct)).map((i) => i.id));
+  const keyed = new Set(items.filter((i) => i.options.some((o) => o.is_correct) || i.correct_text !== null).map((i) => i.id));
 
   const perRespondent = new Map<string, { answered: number; correct: number }>();
   for (const ans of answers) {

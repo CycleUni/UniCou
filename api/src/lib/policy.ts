@@ -135,6 +135,9 @@ export const POLICY = {
   ITEMS_PER_ACTIVITY_MAX: 100,
   /** T-QST-13 (SDD §22.27): the free answer of a single-choice "Other", in characters. */
   OTHER_TEXT_MAX_CHARS: 200,
+  /** T-EXAM-07 (SDD §22.31): accepted answers of a keyed exam text item (one per line) / characters of the whole key. */
+  TEXT_KEY_ANSWERS_MAX: 20,
+  TEXT_KEY_MAX_CHARS: 2000,
   /** Question tags (SDD §22.27): per question / characters per tag. */
   TAGS_MAX: 10,
   TAG_MAX_CHARS: 30,
@@ -297,6 +300,8 @@ export const PUBLIC_POLICY = {
   PROMPT_MAX_CHARS: POLICY.PROMPT_MAX_CHARS,
   OPTIONS_MAX: POLICY.OPTIONS_MAX,
   OTHER_TEXT_MAX_CHARS: POLICY.OTHER_TEXT_MAX_CHARS,
+  TEXT_KEY_ANSWERS_MAX: POLICY.TEXT_KEY_ANSWERS_MAX,
+  TEXT_KEY_MAX_CHARS: POLICY.TEXT_KEY_MAX_CHARS,
   QUESTION_IMPORT_MAX_ROWS: POLICY.QUESTION_IMPORT_MAX_ROWS,
   QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,

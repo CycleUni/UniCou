@@ -38,8 +38,70 @@ export function examSettingsOf(settingsJson: string | null | undefined): ExamSet
   };
 }
 
-/** Items graded by hand (T-EXAM-05); single / multi are scored automatically (T-EXAM-03). */
+/**
+ * Items graded by hand (T-EXAM-05); single / multi are scored automatically (T-EXAM-03). A keyed text item
+ * (T-EXAM-07) is still of a manual type: it is scored automatically and the teacher may override by hand.
+ */
 export const isManualType = (type: string) => type === 'text' || type === 'image';
+
+/**
+ * T-EXAM-07 (SDD §22.31): the accepted answers of a text key, one per line. Each line is trimmed at both ends
+ * (answers are stored trimmed, SDD §10.4) and blank lines are dropped; `null` / no line = no key.
+ */
+export function textKeyAnswers(key: string | null | undefined): string[] {
+  if (key === null || key === undefined) return [];
+  return key
+    .split(/\r?\n/)
+    .map((l) => l.trim())
+    .filter((l) => l !== '');
+}
+
+/** The stored form of a text key: its accepted answers joined by '\n', or null when there is none. */
+export function normalizeTextKey(key: string | null | undefined): string | null {
+  const lines = textKeyAnswers(key);
+  return lines.length === 0 ? null : lines.join('\n');
+}
+
+/** Comparison form: Unicode NFC, then lower case. Nothing else is folded (no width folding, inner spaces kept). */
+const keyForm = (s: string) => s.trim().normalize('NFC').toLowerCase();
+
+/**
+ * T-EXAM-07 rule (feature list §10): a character-exact match ignoring letter case. Leading / trailing
+ * whitespace is ignored; whitespace inside must match exactly ("多空格算零分": 'a  b' ≠ 'a b').
+ * Returns null when the key is empty (not keyed).
+ */
+export function matchTextKey(key: string | null | undefined, answer: string): boolean | null {
+  const accepted = textKeyAnswers(key);
+  if (accepted.length === 0) return null;
+  const a = keyForm(answer);
+  return accepted.some((k) => keyForm(k) === a);
+}
+
+/** A text item scored by its key: type `text` with a text answer (not an image item) and a key set. */
+export function isKeyedText(item: {
+  type: string;
+  require_image?: boolean | number | null | undefined;
+  correct_text?: string | null | undefined;
+}) {
+  return item.type === 'text' && item.require_image !== true && item.require_image !== 1 && textKeyAnswers(item.correct_text).length > 0;
+}
+
+/** Automatic score of a keyed text answer JSON (`{text}`): full points or 0; null when the item is not keyed. */
+export function scoreTextAnswerJson(
+  item: {
+    type: string;
+    points?: number | null | undefined;
+    require_image?: boolean | number | null | undefined;
+    correct_text?: string | null | undefined;
+  },
+  answerJson: string,
+): { score: number | null; isCorrect: number | null } {
+  if (!isKeyedText(item)) return { score: null, isCorrect: null };
+  const a = JSON.parse(answerJson) as { text?: unknown };
+  const ok = typeof a.text === 'string' && matchTextKey(item.correct_text, a.text) === true;
+  const points = item.points ?? null;
+  return { score: points === null ? null : ok ? points : 0, isCorrect: ok ? 1 : 0 };
+}
 
 /** Round to SCORE_DECIMALS (2) places. */
 export function roundScore(x: number): number {
@@ -127,10 +189,18 @@ export function scoreChoice(
 
 /** Score of an accepted answer JSON (the DO stores it with the answer and flushes it to responses.score). */
 export function scoreAnswerJson(
-  item: { type: string; points?: number | null | undefined; options: readonly { id: string; is_correct: boolean }[] },
+  item: {
+    type: string;
+    points?: number | null | undefined;
+    require_image?: boolean | undefined;
+    correct_text?: string | null | undefined;
+    options: readonly { id: string; is_correct: boolean }[];
+  },
   answerJson: string,
   rule: MultiScoring,
 ): number | null {
+  // T-EXAM-07: a keyed text item is scored now, like a choice item.
+  if (isKeyedText(item)) return scoreTextAnswerJson(item, answerJson).score;
   const a = JSON.parse(answerJson) as { options?: string[]; other?: string };
   // T-QST-13: an "Other" answer never earns points.
   if (typeof a.other === 'string') return isManualType(item.type) || item.points === null || item.points === undefined ? null : 0;

@@ -10399,6 +10399,96 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'行事曆訂閱網址無效或已停用'**
   String get err_calendar_errFeedNotFound;
+
+  /// No description provided for @gradingSourceAuto.
+  ///
+  /// In zh, this message translates to:
+  /// **'自動'**
+  String get gradingSourceAuto;
+
+  /// No description provided for @gradingSourceManual.
+  ///
+  /// In zh, this message translates to:
+  /// **'人工'**
+  String get gradingSourceManual;
+
+  /// No description provided for @examKeyLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解（選填）'**
+  String get examKeyLabel;
+
+  /// No description provided for @examKeyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個可接受答案；不分大小寫、去除前後空白，中間空白須完全相同。留空則人工批改。'**
+  String get examKeyHint;
+
+  /// No description provided for @examKeyEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定正解'**
+  String get examKeyEdit;
+
+  /// No description provided for @examKeyNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'未設正解：人工批改'**
+  String get examKeyNone;
+
+  /// No description provided for @examKeyShown.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解：{answers}'**
+  String examKeyShown(String answers);
+
+  /// No description provided for @examKeyRegradeNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存後會重算本輪所有自動給分的答案；人工給過的分數不會被覆蓋。'**
+  String get examKeyRegradeNote;
+
+  /// No description provided for @examKeySaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已重算 {regraded} 筆，保留 {kept} 筆人工分數'**
+  String examKeySaved(int regraded, int kept);
+
+  /// No description provided for @err_exam_errKeyWhileOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷開放中不能修改正解，請在結束後修改（會自動重算）'**
+  String get err_exam_errKeyWhileOpen;
+
+  /// No description provided for @v_exam_validation_keyText.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解格式不正確'**
+  String get v_exam_validation_keyText;
+
+  /// No description provided for @v_exam_validation_keyTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解太長'**
+  String get v_exam_validation_keyTooLong;
+
+  /// No description provided for @v_exam_validation_keyTextOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有文字作答的問答題可以設正解'**
+  String get v_exam_validation_keyTextOnly;
+
+  /// No description provided for @v_exam_validation_keyTooManyAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'可接受答案最多 20 個'**
+  String get v_exam_validation_keyTooManyAnswers;
+
+  /// No description provided for @v_exam_validation_keyExamOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有計分考卷的問答題可以設正解'**
+  String get v_exam_validation_keyExamOnly;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

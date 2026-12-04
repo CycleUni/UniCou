@@ -253,6 +253,8 @@ export const ERROR_CODES = {
   'exam.errMonitorClosed': 409,
   /** Proctoring is off for this exam (T-EXAM-11, SDD §22.30): nothing is recorded; the client drops its queue. */
   'exam.errMonitorOff': 409,
+  /** T-EXAM-07 (SDD §22.31): a text key cannot change while the exam is open; change it once it has ended. */
+  'exam.errKeyWhileOpen': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

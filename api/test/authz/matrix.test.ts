@@ -375,6 +375,13 @@ export const ROUTES: Row[] = [
     body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  // T-EXAM-07 key change (SDD §22.31): a question is not an exam (409).
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/items/:iid/correct-text',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ correct_text: 'a', rev: 0 }),
+  },
   // exam proctoring (SDD §22.28): students report, staff read; a question is not an exam (409).
   {
     method: 'POST',

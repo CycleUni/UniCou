@@ -5608,6 +5608,55 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_calendar_errFeedNotFound => '行事曆訂閱網址無效或已停用';
+
+  @override
+  String get gradingSourceAuto => '自動';
+
+  @override
+  String get gradingSourceManual => '人工';
+
+  @override
+  String get examKeyLabel => '正解（選填）';
+
+  @override
+  String get examKeyHint => '一行一個可接受答案；不分大小寫、去除前後空白，中間空白須完全相同。留空則人工批改。';
+
+  @override
+  String get examKeyEdit => '設定正解';
+
+  @override
+  String get examKeyNone => '未設正解：人工批改';
+
+  @override
+  String examKeyShown(String answers) {
+    return '正解：$answers';
+  }
+
+  @override
+  String get examKeyRegradeNote => '儲存後會重算本輪所有自動給分的答案；人工給過的分數不會被覆蓋。';
+
+  @override
+  String examKeySaved(int regraded, int kept) {
+    return '已重算 $regraded 筆，保留 $kept 筆人工分數';
+  }
+
+  @override
+  String get err_exam_errKeyWhileOpen => '考卷開放中不能修改正解，請在結束後修改（會自動重算）';
+
+  @override
+  String get v_exam_validation_keyText => '正解格式不正確';
+
+  @override
+  String get v_exam_validation_keyTooLong => '正解太長';
+
+  @override
+  String get v_exam_validation_keyTextOnly => '只有文字作答的問答題可以設正解';
+
+  @override
+  String get v_exam_validation_keyTooManyAnswers => '可接受答案最多 20 個';
+
+  @override
+  String get v_exam_validation_keyExamOnly => '只有計分考卷的問答題可以設正解';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

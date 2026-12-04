@@ -3145,5 +3145,22 @@
   "calendarFeedDisable": "停用訂閱",
   "calendarFeedDisableConfirm": "網址會失效，行事曆不會再收到更新。之後可以再產生新的網址。",
   "calendarFeedOpenFailed": "找不到可以開啟的行事曆 App，請複製網址後在行事曆中手動訂閱",
-  "err_calendar_errFeedNotFound": "行事曆訂閱網址無效或已停用"
+  "err_calendar_errFeedNotFound": "行事曆訂閱網址無效或已停用",
+  "gradingSourceAuto": "自動",
+  "gradingSourceManual": "人工",
+  "examKeyLabel": "正解（選填）",
+  "examKeyHint": "一行一個可接受答案；不分大小寫、去除前後空白，中間空白須完全相同。留空則人工批改。",
+  "examKeyEdit": "設定正解",
+  "examKeyNone": "未設正解：人工批改",
+  "examKeyShown": "正解：{answers}",
+  "@examKeyShown": {"placeholders": {"answers": {"type": "String"}}},
+  "examKeyRegradeNote": "儲存後會重算本輪所有自動給分的答案；人工給過的分數不會被覆蓋。",
+  "examKeySaved": "已重算 {regraded} 筆，保留 {kept} 筆人工分數",
+  "@examKeySaved": {"placeholders": {"regraded": {"type": "int"}, "kept": {"type": "int"}}},
+  "err_exam_errKeyWhileOpen": "考卷開放中不能修改正解，請在結束後修改（會自動重算）",
+  "v_exam_validation_keyText": "正解格式不正確",
+  "v_exam_validation_keyTooLong": "正解太長",
+  "v_exam_validation_keyTextOnly": "只有文字作答的問答題可以設正解",
+  "v_exam_validation_keyTooManyAnswers": "可接受答案最多 20 個",
+  "v_exam_validation_keyExamOnly": "只有計分考卷的問答題可以設正解"
 }

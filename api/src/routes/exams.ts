@@ -12,11 +12,12 @@ import { requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
 import { AppError } from '../lib/errors';
-import { bulkGradesBody, gradeBody } from '../schemas/activities';
+import { bulkGradesBody, gradeBody, textKeyBody } from '../schemas/activities';
 import { uuid } from '../schemas/common';
 import { monitorEventsBody } from '../schemas/monitor';
 import { getActivityRow } from '../services/activities/activities';
 import { activityCourseId } from '../services/courses/membership';
+import { setTextKey } from '../services/exams/answerKey';
 import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
 import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
@@ -24,6 +25,7 @@ import { requestMeta } from './helpers';
 
 const aidParam = z.object({ aid: uuid });
 const ridParam = z.object({ rid: uuid });
+const itemParam = z.object({ aid: uuid, iid: uuid });
 const examStatsCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`exam-stats/${c.req.param('aid') ?? ''}`)(c, next);
 const byActivity = requireCourseRole(STAFF, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const asStudent = requireCourseRole(['student'], (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
@@ -44,6 +46,20 @@ export const examActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('grades-bulk', '30/min'),
     validate('json', bulkGradesBody),
     async (c) => c.json(await bulkGrade(c.env, c.req.valid('param').aid, c.req.valid('json'), getAuth(c).userId, requestMeta(c))),
+  )
+  // T-EXAM-07 (SDD §22.31): change a text item's key after play and rescore the current run's automatic scores.
+  // Like grading, allowed on an archived course (it corrects existing results).
+  .put(
+    '/:aid/items/:iid/correct-text',
+    requireAuth(),
+    validate('param', itemParam),
+    byActivity,
+    platformRateLimit('grade', '120/min'),
+    validate('json', textKeyBody),
+    async (c) => {
+      const p = c.req.valid('param');
+      return c.json(await setTextKey(c.env, p.aid, p.iid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+    },
   )
   // T-EXAM-06. Staff view shared per course and stats_rev; the activity id is part of the cache route id.
   .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
