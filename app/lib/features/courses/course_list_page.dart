@@ -50,42 +50,46 @@ class CourseListPage extends ConsumerWidget {
     final courses = ref.watch(coursesProvider);
     // No courses yet: the empty state's button is the one way in, not a second copy in the FAB.
     final empty = courses.hasValue && courses.requireValue.isEmpty;
-    // The page's main action: a text button at the end of the head (the empty state has its own).
-    final Widget? main = empty
+    // One "+" in the head; what it adds depends on what this account may do: a menu when it can both create
+    // and join, straight to the one it can otherwise. None while empty (the empty state has its own button).
+    final Widget? add = empty
         ? null
-        : canCreate
-        ? UButton.quiet(
-            key: const ValueKey('create-course'),
-            onPressed: () => _create(context, ref),
+        : canCreate && canJoin
+        ? UMenuButton<String>(
+            key: const ValueKey('course-add'),
             icon: AppIcons.plus,
-            label: Text(l10n.courseCreate),
+            tooltip: '${l10n.courseCreate} / ${l10n.courseJoin}',
+            items: [
+              UMenuItem(key: const ValueKey('create-course'), value: 'create', icon: AppIcons.plus, label: l10n.courseCreate),
+              UMenuItem(key: const ValueKey('join-course'), value: 'join', icon: AppIcons.keyRound, label: l10n.courseJoin),
+            ],
+            onSelected: (v) => v == 'create' ? _create(context, ref) : context.go(Routes.joinCourse),
+          )
+        : canCreate
+        ? UIconButton(
+            key: const ValueKey('create-course'),
+            tooltip: l10n.courseCreate,
+            icon: AppIcons.plus,
+            onPressed: () => _create(context, ref),
           )
         : canJoin
-        ? UButton.quiet(
+        ? UIconButton(
             key: const ValueKey('join-course'),
+            tooltip: l10n.courseJoin,
+            icon: AppIcons.plus,
             onPressed: () => context.go(Routes.joinCourse),
-            icon: AppIcons.keyRound,
-            label: Text(l10n.courseJoin),
           )
         : null;
     return UPage(
       title: Text(l10n.coursesTitle),
       actions: [
-        // Teachers get the create action; joining another course (as a student) lives here.
-        if (canCreate && canJoin)
-          UIconButton(
-            key: const ValueKey('join-course-action'),
-            tooltip: l10n.courseJoin,
-            icon: AppIcons.keyRound,
-            onPressed: () => context.go(Routes.joinCourse),
-          ),
         UIconButton(
           key: const ValueKey('go-archived'),
           tooltip: l10n.archivedCoursesTitle,
           icon: AppIcons.archive,
           onPressed: () => context.go(Routes.archivedCourses),
         ),
-        ?main,
+        ?add,
       ],
       body: URefresh(
         onRefresh: () => ref.refresh(coursesProvider.future),

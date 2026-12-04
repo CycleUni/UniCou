@@ -56,13 +56,16 @@ void main() {
     expect(currentPath(c), '/courses/join');
   });
 
-  testWidgets('student with courses: the join action in the head', (tester) async {
+  testWidgets('student with courses: the "+" in the head goes straight to join (no menu)', (tester) async {
     final student = await signedInApi(
       courseRoutes(list: [courseSummary('c1', '微積分')]),
       me: meJson(role: 'student'),
     );
-    await bootApp(tester, student, location: '/courses');
-    expect(find.byKey(const ValueKey('join-course')), findsOneWidget);
+    final c = await bootApp(tester, student, location: '/courses');
+    expect(find.byKey(const ValueKey('course-add')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('join-course')));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/courses/join');
   });
 
   testWidgets('empty teacher: no create action next to "create the first course"', (tester) async {
@@ -71,13 +74,26 @@ void main() {
     expect(find.byKey(const ValueKey('create-course')), findsNothing);
   });
 
-  testWidgets('teacher: create action plus a join action in the head', (tester) async {
+  testWidgets('teacher: one "+" in the head; it offers create and join', (tester) async {
     final teacher = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
     final c = await bootApp(tester, teacher, location: '/courses');
+    expect(find.byKey(const ValueKey('create-course')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('course-add')));
+    await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('create-course')), findsOneWidget);
-    await tester.tap(find.byKey(const ValueKey('join-course-action')));
+    await tester.tap(find.byKey(const ValueKey('join-course')));
     await tester.pumpAndSettle();
     expect(currentPath(c), '/courses/join');
+  });
+
+  testWidgets('teacher: the "+" menu creates a course', (tester) async {
+    final teacher = await signedInApi(courseRoutes(list: [courseSummary('c1', '微積分')]));
+    await bootApp(tester, teacher, location: '/courses');
+    await tester.tap(find.byKey(const ValueKey('course-add')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('create-course')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('course-title')), findsOneWidget);
   });
 
   testWidgets('empty global ta: no create or join action', (tester) async {
@@ -110,7 +126,9 @@ void main() {
     expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
   });
 
-  testWidgets('desktop: the same ruled list in a centred column, with role, semester and meetings; tapping opens the course', (tester) async {
+  testWidgets('desktop: the same ruled list in a centred column, with role, semester and meetings; tapping opens the course', (
+    tester,
+  ) async {
     final list = [
       {
         ...courseSummary('c1', '微積分'),
