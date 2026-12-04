@@ -200,6 +200,10 @@ export const ERROR_CODES = {
   'hw.errPastDue': 403,
   'hw.errNotPublished': 409,
   'hw.errFileInvalid': 400,
+  /** A score needs the assignment's full marks (T-HW-03). */
+  'hw.errNoMaxScore': 409,
+  /** Only a submission can be graded (T-HW-03). */
+  'hw.errNotSubmitted': 409,
 
   'announce.errFileInvalid': 400,
   /** The topic is closed to replies (staff may still reply). */

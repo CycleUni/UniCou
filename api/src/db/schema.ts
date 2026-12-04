@@ -831,6 +831,9 @@ export const assignments = sqliteTable('assignments', {
     .default('draft'),
   rev: integer('rev').notNull().default(0),
   createdBy: text('created_by').notNull(),
+  /** 0003 (T-HW-03): optional full marks; null = submission only. */
+  maxScore: real('max_score'),
+  scoresReleased: integer('scores_released', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
 });
 
@@ -842,6 +845,11 @@ export const assignmentSubmissions = sqliteTable(
     fileId: text('file_id').notNull(),
     submittedAt: integer('submitted_at').notNull(),
     version: integer('version').notNull().default(1),
+    /** 0003 (T-HW-03): staff grade; kept when the student resubmits. */
+    score: real('score'),
+    feedback: text('feedback').notNull().default(''),
+    gradedBy: text('graded_by'),
+    gradedAt: integer('graded_at'),
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
