@@ -181,8 +181,8 @@ class UChip extends StatelessWidget {
   }
 }
 
-/// An on/off switch drawn like the rest of the paper UI (6px corners, square knob) rather than either
-/// platform's pill: a 1px-framed track, ink-blue when on.
+/// An on/off switch: a capsule track with a round knob. Off is paper in a hairline frame with a grey knob; on
+/// fills ink-blue with a paper knob. The knob slides (and stretches a little while pressed).
 class USwitch extends StatelessWidget {
   const USwitch({super.key, required this.value, required this.onChanged, this.semanticLabel});
 
@@ -202,29 +202,38 @@ class USwitch extends StatelessWidget {
       semanticLabel: semanticLabel,
       builder: (context, s) {
         final off = s.contains(WidgetState.disabled);
-        final track = value ? (off ? c.line : c.accent) : c.card;
-        final knob = value ? c.onAccent : (off ? c.line : c.lineStrong);
+        final focused = s.contains(WidgetState.focused);
+        final pressed = s.contains(WidgetState.pressed);
+        final duration = animate ? const Duration(milliseconds: 160) : Duration.zero;
+        // A capsule: off is paper in a hairline frame with a grey knob; on fills ink-blue with a paper knob.
+        final track = value ? (off ? c.line : c.accent) : c.paper;
+        final knob = value ? c.paper : (off ? c.line : c.muted);
+        final frame = focused ? c.accent : (value ? track : c.lineStrong);
         return SizedBox(
-          width: 52,
+          width: 56,
           height: 48,
           child: Center(
             child: AnimatedContainer(
-              duration: animate ? const Duration(milliseconds: 140) : Duration.zero,
-              width: 44,
-              height: 26,
+              duration: duration,
+              curve: Curves.easeOutCubic,
+              width: 48,
+              height: 28,
               padding: const EdgeInsets.all(3),
               decoration: BoxDecoration(
                 color: track,
-                borderRadius: BorderRadius.circular(6),
-                border: Border.all(color: value ? track : (s.contains(WidgetState.focused) ? c.accent : c.lineStrong), width: lw),
+                borderRadius: BorderRadius.circular(14),
+                border: Border.all(color: frame, width: focused ? 2 : lw),
               ),
               child: AnimatedAlign(
-                duration: animate ? const Duration(milliseconds: 140) : Duration.zero,
+                duration: duration,
+                curve: Curves.easeOutCubic,
                 alignment: value ? AlignmentDirectional.centerEnd : AlignmentDirectional.centerStart,
-                child: Container(
-                  width: 18,
-                  height: 18,
-                  decoration: BoxDecoration(color: knob, shape: BoxShape.circle),
+                child: AnimatedContainer(
+                  duration: duration,
+                  // A pressed knob stretches a little, like a finger pushing it.
+                  width: pressed ? 26 : 20,
+                  height: 20,
+                  decoration: BoxDecoration(color: knob, borderRadius: BorderRadius.circular(10)),
                 ),
               ),
             ),
