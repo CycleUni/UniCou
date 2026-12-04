@@ -107,7 +107,7 @@ class _AttendanceSchedulesPageState extends ConsumerState<AttendanceSchedulesPag
                 empty: EmptyView(key: const ValueKey('schedules-empty'), icon: AppIcons.calendarSync, message: l10n.attSchedulesEmpty),
                 data: (list) => ListView.builder(
                   key: const ValueKey('schedules'),
-                  padding: const EdgeInsets.fromLTRB(16, 8, 16, 96),
+                  padding: const EdgeInsets.only(top: 8, bottom: 96),
                   itemCount: list.length,
                   itemBuilder: (context, i) => _ScheduleCard(
                     schedule: list[i],
@@ -139,52 +139,58 @@ class _ScheduleCard extends StatelessWidget {
       for (final d in weekdayOrder)
         if (s.weekdays.contains(d)) weekdayLabel(l10n, d),
     ].join('、');
-    return UCard(
+    // One line of the ruled page: hairline underneath, no card.
+    return DecoratedBox(
       key: ValueKey('schedule-${s.id}'),
-      // Card's default margin, kept so the list stays spaced the same.
-      margin: const EdgeInsets.all(4),
-      padding: const EdgeInsets.fromLTRB(16, 12, 8, 12),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text('${l10n.attScheduleWeekdays}$days ${s.timeOfDay}', style: theme.textTheme.titleMedium),
-                Text('${s.startDate} ～ ${s.endDate} · ${attModeLabel(l10n, s.mode)}'),
-                Text(
-                  [
-                    l10n.attScheduleWindow(s.onTimeMin, s.lateMin),
-                    if (s.mode == 'gps' && s.radiusM != null) l10n.attRadius(s.radiusM!),
-                  ].join(' · '),
-                  style: theme.textTheme.bodySmall,
-                ),
-                const SizedBox(height: 4),
-                Text(l10n.attScheduleCounts(s.scheduled, s.started, s.cancelled), style: theme.textTheme.bodySmall),
-                if (s.autoOpen && s.nextOpenAt != null)
+      decoration: BoxDecoration(
+        border: Border(
+          bottom: BorderSide(color: context.appColors.line, width: context.ruleWidth),
+        ),
+      ),
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(16, 14, 8, 14),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Padding(padding: const EdgeInsets.only(top: 2, right: 12), child: Icon(s.mode == 'gps' ? AppIcons.mapPin : AppIcons.zap)),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text('${l10n.attScheduleWeekdays}$days ${s.timeOfDay}', style: theme.textTheme.titleMedium),
+                  Text('${s.startDate} ～ ${s.endDate} · ${attModeLabel(l10n, s.mode)}'),
                   Text(
-                    l10n.attScheduleNext(dateTime(s.nextOpenAt!)),
-                    style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
+                    [
+                      l10n.attScheduleWindow(s.onTimeMin, s.lateMin),
+                      if (s.mode == 'gps' && s.radiusM != null) l10n.attRadius(s.radiusM!),
+                    ].join(' · '),
+                    style: theme.textTheme.bodySmall,
                   ),
-                USwitchRow(
-                  key: ValueKey('auto-open-${s.id}'),
-                  padding: EdgeInsets.zero,
-                  value: s.autoOpen,
-                  onChanged: onAutoOpen,
-                  title: Text(l10n.attScheduleAutoOpen),
-                ),
-              ],
+                  const SizedBox(height: 4),
+                  Text(l10n.attScheduleCounts(s.scheduled, s.started, s.cancelled), style: theme.textTheme.bodySmall),
+                  if (s.autoOpen && s.nextOpenAt != null)
+                    Text(
+                      l10n.attScheduleNext(dateTime(s.nextOpenAt!)),
+                      style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.primary),
+                    ),
+                  USwitchRow(
+                    key: ValueKey('auto-open-${s.id}'),
+                    padding: EdgeInsets.zero,
+                    value: s.autoOpen,
+                    onChanged: onAutoOpen,
+                    title: Text(l10n.attScheduleAutoOpen),
+                  ),
+                ],
+              ),
             ),
-          ),
-          UIconButton(
-            key: ValueKey('delete-schedule-${s.id}'),
-            tooltip: l10n.attScheduleDelete,
-            icon: AppIcons.trash2,
-            onPressed: onDelete,
-          ),
-        ],
+            UIconButton(
+              key: ValueKey('delete-schedule-${s.id}'),
+              tooltip: l10n.attScheduleDelete,
+              icon: AppIcons.trash2,
+              onPressed: onDelete,
+            ),
+          ],
+        ),
       ),
     );
   }

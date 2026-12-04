@@ -132,6 +132,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
       final m = seats[i];
       return URow(
         key: ValueKey('seat-${m.userId}'),
+        ruled: true,
         leading: SeatNo(m.seatNo),
         title: Text(m.displayName),
         subtitle: m.studentNo == null ? null : Text(m.studentNo!),
@@ -313,6 +314,7 @@ class _RosterPageState extends ConsumerState<RosterPage> {
                           ),
                     itemBuilder: (context, m) => URow(
                       key: ValueKey('member-${m.userId}'),
+                      ruled: true,
                       leading: SeatNo(m.seatNo),
                       title: Text(m.displayName),
                       subtitle: Text([if (m.studentNo != null) m.studentNo!, m.email].join(' · ')),

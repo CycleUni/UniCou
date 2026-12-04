@@ -24,7 +24,10 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
   ) {
     if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
     final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
-    final fade = CurvedAnimation(parent: animation, curve: const Interval(0, 0.6, curve: Curves.easeOut));
+    final fade = CurvedAnimation(
+      parent: animation,
+      curve: const Interval(0, 0.6, curve: Curves.easeOut),
+    );
     final under = CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
     return SlideTransition(
       position: under.drive(_under),

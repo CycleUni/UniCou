@@ -132,6 +132,7 @@ class RecordsListState extends ConsumerState<RecordsList> {
                 final r = rows[i];
                 final flag = gpsFlagLabel(l10n, r.gpsFlag);
                 final row = URow(
+                  ruled: true,
                   leading: SeatNo(r.seatNo),
                   title: Text(r.displayName),
                   subtitle: Text(

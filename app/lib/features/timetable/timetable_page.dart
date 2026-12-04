@@ -365,62 +365,45 @@ class _DayList extends StatelessWidget {
               final colors = courseColors(context, e.course.id);
               final current = day == today && e.meeting.startMinute <= nowMin && nowMin < e.meeting.endMinute;
               final location = e.meeting.location;
-              return Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
-                // A course block, not a stock card: tint ground, course-colour spine on the left; the class in
-                // progress gets a brick frame.
-                child: DecoratedBox(
-                  key: ValueKey('timetable-item-${e.key}'),
-                  position: DecorationPosition.foreground,
-                  decoration: ShapeDecoration(
-                    shape: RoundedRectangleBorder(
-                      borderRadius: BorderRadius.circular(_blockRadius),
-                      side: current ? BorderSide(color: context.appColors.brick, width: 1.5) : BorderSide.none,
+              final ink = context.appColors;
+              // One line of the ruled day: start over end time, a short course-colour mark in the margin, the
+              // course and room; the class in progress is marked in brick.
+              return URow(
+                key: ValueKey('timetable-item-${e.key}'),
+                ruled: true,
+                leading: Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(width: 4, height: 30, color: colors.accent),
+                    const SizedBox(width: 8),
+                    Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Text(
+                          e.meeting.startTime,
+                          key: ValueKey('timetable-item-start-${e.key}'),
+                          style: AppTypography.serifStyle(16, current ? ink.brick : ink.ink),
+                        ),
+                        Text(e.meeting.endTime, style: theme.textTheme.labelSmall?.copyWith(color: ink.muted)),
+                      ],
                     ),
-                  ),
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(_blockRadius),
-                    child: DecoratedBox(
-                      decoration: BoxDecoration(
-                        color: courseBlockColor(courseHue(e.course.id), theme.brightness, context.appColors.card),
-                        border: Border(
-                          left: BorderSide(color: colors.accent, width: _spineWidth),
-                        ),
-                      ),
-                      child: URow(
-                        // Clock times instead of period numbers: start over end, like the hour axis of the week view.
-                        leading: Column(
-                          mainAxisSize: MainAxisSize.min,
-                          mainAxisAlignment: MainAxisAlignment.center,
-                          crossAxisAlignment: CrossAxisAlignment.center,
-                          children: [
-                            Text(
-                              e.meeting.startTime,
-                              key: ValueKey('timetable-item-start-${e.key}'),
-                              style: AppTypography.serifStyle(17, colors.foreground),
-                            ),
-                            Text(
-                              e.meeting.endTime,
-                              style: theme.textTheme.labelSmall?.copyWith(color: colors.foreground.withValues(alpha: 0.7)),
-                            ),
-                          ],
-                        ),
-                        title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: colors.foreground)),
-                        subtitle: Text(
-                          [
-                            if (location != null && location.isNotEmpty) location,
-                            if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
-                          ].join(' · '),
-                          style: TextStyle(color: colors.foreground),
-                        ),
-                        trailing: current
-                            ? Text(AppLocalizations.of(context).homeInProgress, style: TextStyle(color: colors.foreground))
-                            : Icon(AppIcons.chevronRight, color: colors.foreground),
-                        onTap: () => openTimetableEntry(context, e),
-                      ),
-                    ),
-                  ),
+                  ],
                 ),
+                title: Text(e.course.title, style: theme.textTheme.titleMedium?.copyWith(color: ink.ink)),
+                subtitle: Text(
+                  [
+                    if (location != null && location.isNotEmpty) location,
+                    if ((e.course.ownerName ?? '').trim().isNotEmpty) e.course.ownerName!.trim(),
+                  ].join(' · '),
+                ),
+                trailing: current
+                    ? Text(
+                        AppLocalizations.of(context).homeInProgress,
+                        style: theme.textTheme.labelLarge?.copyWith(color: ink.brick, fontWeight: FontWeight.w700),
+                      )
+                    : Icon(AppIcons.chevronRight, size: 16, color: ink.muted),
+                onTap: () => openTimetableEntry(context, e),
               );
             },
           ),

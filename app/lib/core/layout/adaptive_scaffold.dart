@@ -374,9 +374,7 @@ class UContents extends StatelessWidget implements PreferredSizeWidget {
                       padding: const EdgeInsets.symmetric(horizontal: 10),
                       alignment: Alignment.center,
                       decoration: BoxDecoration(
-                        border: Border(
-                          bottom: BorderSide(color: on ? p.accent : Colors.transparent, width: 2),
-                        ),
+                        border: Border(bottom: BorderSide(color: on ? p.accent : Colors.transparent, width: 2)),
                       ),
                       child: destinations[i].labelWidget(
                         text.labelLarge!.copyWith(

@@ -56,7 +56,8 @@ class UCard extends StatelessWidget {
 }
 
 /// One line of a list (the ListTile of this app): optional [leading], a [title] over a [subtitle], optional
-/// [trailing]. Tappable rows tint to accent-soft on hover / press.
+/// [trailing]. Tappable rows tint to accent-soft on hover / press. [ruled] rows draw a hairline underneath, so a
+/// list of them reads as lines on a ruled page.
 class URow extends StatelessWidget {
   const URow({
     super.key,
@@ -71,6 +72,7 @@ class URow extends StatelessWidget {
     this.enabled = true,
     this.padding = const EdgeInsets.symmetric(horizontal: 16),
     this.threeLine = false,
+    this.ruled = false,
   });
 
   final Widget title;
@@ -87,15 +89,23 @@ class URow extends StatelessWidget {
   /// Let the subtitle run to more lines (otherwise two).
   final bool threeLine;
 
+  /// A hairline along the bottom edge.
+  final bool ruled;
+
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
     final text = Theme.of(context).textTheme;
+    final rule = ruled
+        ? Border(
+            bottom: BorderSide(color: c.line, width: context.ui.lineWidth),
+          )
+        : null;
     Widget content(Set<WidgetState> s) {
       final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
       final fg = enabled ? (selected ? c.accent : c.ink) : c.muted;
-      return ColoredBox(
-        color: selected || active ? c.accentSoft : Colors.transparent,
+      return DecoratedBox(
+        decoration: BoxDecoration(color: selected || active ? c.accentSoft : null, border: rule),
         child: ConstrainedBox(
           constraints: BoxConstraints(minHeight: dense ? 44 : (subtitle == null ? 52 : 64)),
           child: Padding(

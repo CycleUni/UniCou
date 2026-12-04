@@ -101,6 +101,7 @@ class TasPage extends ConsumerWidget {
                 for (final m in list)
                   URow(
                     key: ValueKey('ta-${m.userId}'),
+                    ruled: true,
                     leading: SizedBox(width: 40, child: Icon(m.level == StaffLevel.ta ? AppIcons.idCard : AppIcons.graduationCap)),
                     title: Text(m.displayName),
                     subtitle: Text(m.email),

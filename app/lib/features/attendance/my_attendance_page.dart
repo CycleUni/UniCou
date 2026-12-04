@@ -53,6 +53,7 @@ class MyAttendancePage extends ConsumerWidget {
                   padding: const EdgeInsets.symmetric(vertical: 8),
                   children: [
                     _Totals(data: d),
+                    const RuleDivider(strong: true),
                     for (final r in d.rows) _Row(row: r),
                   ],
                 ),
@@ -72,10 +73,10 @@ class _Totals extends StatelessWidget {
     final theme = Theme.of(context);
     final d = data;
     Widget count(String label, int n, Color color) => StatusCountTag(label: label, value: n, color: color);
-    return UCard(
+    // The head of the record: the rate and the counts on the page itself, a strong rule underneath.
+    return Padding(
       key: const ValueKey('my-attendance-totals'),
-      margin: const EdgeInsets.fromLTRB(16, 0, 16, 8),
-      padding: const EdgeInsets.all(16),
+      padding: const EdgeInsets.fromLTRB(16, 4, 16, 16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
@@ -111,6 +112,7 @@ class _Row extends StatelessWidget {
     final status = r.status;
     return URow(
       key: ValueKey('my-att-${r.attendanceId}'),
+      ruled: true,
       leading: Icon(r.mode == 'gps' ? AppIcons.mapPin : (r.mode == 'manual' ? AppIcons.notebookPen : AppIcons.zap)),
       title: Text(r.title.isEmpty ? attModeLabel(l10n, r.mode) : r.title),
       subtitle: Text(
