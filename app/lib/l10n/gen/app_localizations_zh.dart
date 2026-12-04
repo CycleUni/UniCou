@@ -5246,6 +5246,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_activities_validation_tagTooLong => '每個標籤最多 30 個字';
 
   @override
+  String get v_activities_validation_tagInvalid => '標籤不能包含換行或控制字元';
+
+  @override
   String get v_activities_validation_tooManyTags => '最多 10 個標籤';
 
   @override

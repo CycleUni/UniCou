@@ -5285,6 +5285,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_activities_validation_tagTooLong => 'At most 30 characters per tag';
 
   @override
+  String get v_activities_validation_tagInvalid => 'Tags cannot contain line breaks or control characters';
+
+  @override
   String get v_activities_validation_tooManyTags => 'At most 10 tags';
 
   @override

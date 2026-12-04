@@ -9752,6 +9752,12 @@ abstract class AppLocalizations {
   /// **'每個標籤最多 30 個字'**
   String get v_activities_validation_tagTooLong;
 
+  /// No description provided for @v_activities_validation_tagInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'標籤不能包含換行或控制字元'**
+  String get v_activities_validation_tagInvalid;
+
   /// No description provided for @v_activities_validation_tooManyTags.
   ///
   /// In zh, this message translates to:

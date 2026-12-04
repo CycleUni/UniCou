@@ -61,11 +61,22 @@ export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image' | 'allo
   allow_other?: boolean | undefined;
 };
 
-/** Question tags (SDD §22.27): trimmed, unique, 1…TAG_MAX_CHARS characters each, at most TAGS_MAX. */
+/**
+ * Question tags (SDD §22.27): trimmed, unique, 1…TAG_MAX_CHARS characters each without control characters (they
+ * would also overflow tags_json once JSON-escaped), at most TAGS_MAX once duplicates are dropped.
+ */
 export const tagsInput = z
-  .array(z.string().trim().min(1, 'activities.validation.tagRequired').max(POLICY.TAG_MAX_CHARS, 'activities.validation.tagTooLong'))
-  .max(POLICY.TAGS_MAX, 'activities.validation.tooManyTags')
-  .transform((tags) => [...new Set(tags)]);
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1, 'activities.validation.tagRequired')
+      .max(POLICY.TAG_MAX_CHARS, 'activities.validation.tagTooLong')
+      .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.tagInvalid'),
+  )
+  .max(POLICY.TAGS_MAX * 4, 'activities.validation.tooManyTags')
+  .transform((tags) => [...new Set(tags)])
+  .refine((tags) => tags.length <= POLICY.TAGS_MAX, 'activities.validation.tooManyTags');
 
 const definition = {
   title: z.string().trim().min(1).max(200).optional(),

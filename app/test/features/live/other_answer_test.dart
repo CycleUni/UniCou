@@ -3,6 +3,8 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/activities/activity_models.dart';
+import 'package:unicou_app/features/grading/grading_page.dart';
+import 'package:unicou_app/l10n/gen/app_localizations_zh.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/activity_fixtures.dart';
@@ -42,6 +44,66 @@ void main() {
       'other_count': 2,
     });
     expect(s.otherCount, 2);
+    // Exam grading (per student) reads it as "Other: …", not "no answer".
+    expect(answerSummaryOrEmpty(AppLocalizationsZh(), a, item), '其他：自己的想法');
+  });
+
+  testWidgets('student: after reveal the bars mark "Other" and still show my own words', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(
+        role: 'student',
+        activity: {
+          ...activityJson(status: 'open', withKey: false),
+          'items': [otherItem()],
+        },
+      ),
+      'GET /activities/q1/my-response': (o) async => json({
+        'source': 'live',
+        'phase': 'closing',
+        'run_no': 1,
+        'results': [
+          {
+            'response_id': 'r1',
+            'item_id': 'i1',
+            'answer': {'options': <String>[], 'other': '騎腳踏車'},
+            'rev': 1,
+            'submitted_at': 0,
+            'is_correct': null,
+          },
+        ],
+      }),
+      'GET /activities/q1/stats': (o) async => json({
+        'source': 'live',
+        'phase': 'closing',
+        'stats': {
+          'answered_count': 2,
+          'roster_count': 30,
+          'items': [
+            {
+              'item_id': 'i1',
+              'type': 'single',
+              'answered_count': 2,
+              'option_counts': {'o1': 1, 'o2': 0},
+              'other_count': 1,
+              'correct_count': null,
+            },
+          ],
+        },
+      }),
+    }, me: meJson(id: 's1', role: 'student'));
+    await bootApp(tester, api, location: '/courses/c1/live', settle: false);
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveActivity(phase: 'closing', revealed: true, items: [otherItem()]),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
+    expect(find.text('你的選擇'), findsOneWidget);
+    expect(find.text('其他：騎腳踏車'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
   });
 
   testWidgets('editor: the "Other" switch shows for single choice and is sent', (tester) async {
@@ -117,6 +179,8 @@ void main() {
   });
 
   testWidgets('console: an "Other" bar with its count; the texts fold open without names', (tester) async {
+    var responseLoads = 0;
+    var revised = false;
     final api = await signedInApi({
       ...activityRoutes(
         list: [activityRow()],
@@ -136,6 +200,26 @@ void main() {
           },
         ],
       ),
+      'GET /activities/q1/responses': (o) async {
+        responseLoads++;
+        return json({
+          'source': 'live',
+          'phase': 'open',
+          'anonymous': true,
+          'results': [
+            if (!revised)
+              {
+                'response_id': 'r1',
+                'item_id': 'i1',
+                'answer': {'options': <String>[], 'other': '騎腳踏車'},
+                'is_correct': null,
+                'submitted_at': 1,
+                'rev': 1,
+              },
+          ],
+          'next_cursor': null,
+        });
+      },
     });
     await bootApp(tester, api, location: '/courses/c1/live', size: const Size(1280, 900), settle: false);
     await connectLive(
@@ -173,6 +257,33 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('other-answers-toggle')));
     await settle(tester);
     expect(find.descendant(of: find.byKey(const ValueKey('other-answer-0')), matching: find.text('騎腳踏車')), findsOneWidget);
+
+    // A revision from "Other" to an option keeps the answer count; the texts still follow.
+    final loads = responseLoads;
+    revised = true;
+    api.live.last.push(
+      'stats.update',
+      seq: 3,
+      data: {
+        'activity_id': 'q1',
+        'run_no': 1,
+        'answered_count': 2,
+        'roster_count': 30,
+        'items': [
+          {
+            'item_id': 'i1',
+            'type': 'single',
+            'answered_count': 2,
+            'option_counts': {'o1': 2, 'o2': 0},
+            'other_count': 0,
+            'correct_count': null,
+          },
+        ],
+      },
+    );
+    await settle(tester);
+    expect(responseLoads, greaterThan(loads));
+    expect(find.text('「其他」的回答（1）'), findsNothing);
     await tester.pumpWidget(const SizedBox());
   });
 }

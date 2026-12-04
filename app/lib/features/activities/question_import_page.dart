@@ -159,9 +159,10 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   Widget _rowTile(AppLocalizations l10n, ImportedQuestion q) {
     final theme = Theme.of(context);
     final scheme = theme.colorScheme;
+    // The letter and the option text, so a key typed as numbers that were meant as option texts shows up here.
     final key = [
       for (var i = 0; i < q.options.length; i++)
-        if (q.options[i].isCorrect) optionLetter(i),
+        if (q.options[i].isCorrect) '${optionLetter(i)}（${q.options[i].label}）',
     ];
     final details = [
       if (q.type != null) actTypeLabel(l10n, q.type!),

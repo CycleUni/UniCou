@@ -2895,6 +2895,7 @@
   "v_activities_validation_allowOtherType": "只有單選題可以開放「其他」",
   "v_activities_validation_tagRequired": "標籤不能是空白",
   "v_activities_validation_tagTooLong": "每個標籤最多 30 個字",
+  "v_activities_validation_tagInvalid": "標籤不能包含換行或控制字元",
   "v_activities_validation_tooManyTags": "最多 10 個標籤",
   "v_live_validation_otherNotAllowed": "這題沒有開放「其他」",
   "v_live_validation_otherText": "請填寫「其他」的內容（200 字內）",

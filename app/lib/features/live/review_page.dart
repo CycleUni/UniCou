@@ -268,7 +268,7 @@ class _ReviewItem extends StatelessWidget {
   }
 }
 
-/// T-QST-13: the "Other" texts of a settled single choice (first 100; texts only, D-05).
+/// T-QST-13: the "Other" texts of a settled single choice (texts only, D-05).
 class _ReviewOtherTexts extends ConsumerStatefulWidget {
   const _ReviewOtherTexts({required this.activityId, required this.itemId});
   final String activityId;
@@ -289,9 +289,18 @@ class _ReviewOtherTextsState extends ConsumerState<_ReviewOtherTexts> {
 
   Future<void> _load() async {
     try {
-      final page = await ref.read(activitiesRepositoryProvider).responses(widget.activityId, item: widget.itemId);
+      // Every page of the item (a large class has more than one), so the list matches the "Other" count.
+      final repo = ref.read(activitiesRepositoryProvider);
+      final texts = <String>[];
+      String? cursor;
+      for (var n = 0; n < 20; n++) {
+        final page = await repo.responses(widget.activityId, item: widget.itemId, cursor: cursor);
+        texts.addAll([for (final r in page.items) ?r.answer.other]);
+        cursor = page.nextCursor;
+        if (cursor == null) break;
+      }
       if (!mounted) return;
-      setState(() => _texts = [for (final r in page.items) ?r.answer.other]);
+      setState(() => _texts = texts);
     } on Object {
       if (mounted) setState(() => _texts = const []);
     }

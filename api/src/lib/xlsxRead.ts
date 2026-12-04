@@ -1,7 +1,9 @@
 /**
  * Minimal xlsx reader on fflate (T-QST-14, SDD §22.27): the first worksheet as rows of cell text. Shared and
  * inline strings, numbers and booleans; no formulas (the cached value is used), dates stay serial numbers.
- * Every part is size-checked before inflating (zip-bomb guard). Throws XlsxReadError on anything unreadable.
+ * Every part, and all parts together, are size-checked before inflating (zip-bomb guard). Blank rows (cells
+ * with formatting only) read as []; a vertically merged cell repeats its value down the merged rows.
+ * Throws XlsxReadError on anything unreadable.
  */
 import { strFromU8, unzipSync } from 'fflate';
 
@@ -9,6 +11,8 @@ export class XlsxReadError extends Error {}
 
 /** Largest single inflated part (sheet XML, shared strings). */
 const PART_MAX = 16 * 1024 * 1024;
+/** All inflated parts together (the declared sizes; fflate never inflates past them). */
+const TOTAL_MAX = 32 * 1024 * 1024;
 /** Largest row number read; row numbers beyond it are dropped (the caller caps rows anyway). */
 const ROW_MAX = 10_000;
 const COL_MAX = 200;
@@ -28,11 +32,14 @@ function unescapeXml(s: string): string {
   });
 }
 
+/** OOXML string escapes (`_x000D_` for a carriage return, `_x005F_` for a literal `_`). */
+const unescapeOoxml = (s: string) => s.replace(/_x([0-9a-fA-F]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
+
 /** Text of every `<t>` run (rich text included, phonetic `<rPh>` runs excluded). */
 function runsText(xml: string): string {
   const plain = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
   let out = '';
-  for (const m of plain.matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)) out += unescapeXml(m[1] ?? '');
+  for (const m of plain.matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)) out += unescapeOoxml(unescapeXml(m[1] ?? ''));
   return out;
 }
 
@@ -54,8 +61,10 @@ function firstSheetPath(files: Record<string, Uint8Array>): string {
   const wb = files['xl/workbook.xml'];
   const rels = files['xl/_rels/workbook.xml.rels'];
   if (wb && rels) {
-    const sheet = /<sheet\b([^>]*)\/?>/.exec(strFromU8(wb));
-    const rid = sheet?.[1] ? attr(sheet[1], 'r:id') : undefined;
+    // The first sheet the teacher can see (a hidden first sheet, e.g. lookup lists, is skipped).
+    const sheets = [...strFromU8(wb).matchAll(/<sheet\b([^>]*?)\/?>/g)].map((m) => m[1] ?? '');
+    const sheet = sheets.find((a) => (attr(a, 'state') ?? 'visible') === 'visible') ?? sheets[0];
+    const rid = sheet !== undefined ? attr(sheet, 'r:id') : undefined;
     if (rid !== undefined) {
       for (const m of strFromU8(rels).matchAll(/<Relationship\b([^>]*)\/?>/g)) {
         if (attr(m[1] ?? '', 'Id') !== rid) continue;
@@ -76,6 +85,7 @@ function firstSheetPath(files: Record<string, Uint8Array>): string {
 export function readXlsxRows(bytes: Uint8Array): string[][] {
   if (!isZip(bytes)) throw new XlsxReadError('not a zip');
   let files: Record<string, Uint8Array>;
+  let total = 0;
   try {
     files = unzipSync(bytes, {
       filter: (f) => {
@@ -84,8 +94,10 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
           f.name === 'xl/_rels/workbook.xml.rels' ||
           f.name === 'xl/sharedStrings.xml' ||
           /^xl\/worksheets\/[^/]+\.xml$/.test(f.name);
-        if (wanted && f.originalSize > PART_MAX) throw new XlsxReadError('part too large');
-        return wanted;
+        if (!wanted) return false;
+        total += f.originalSize;
+        if (f.originalSize > PART_MAX || total > TOTAL_MAX) throw new XlsxReadError('part too large');
+        return true;
       },
     });
   } catch (e) {
@@ -94,7 +106,7 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
   }
   const shared: string[] = [];
   const ss = files['xl/sharedStrings.xml'];
-  if (ss) for (const m of strFromU8(ss).matchAll(/<si\b[^>]*>([\s\S]*?)<\/si>|<si\b[^>]*\/>/g)) shared.push(runsText(m[1] ?? ''));
+  if (ss) for (const m of strFromU8(ss).matchAll(/<si\b[^>]*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g)) shared.push(runsText(m[1] ?? ''));
 
   const sheet = files[firstSheetPath(files)];
   if (!sheet) throw new XlsxReadError('no worksheet');
@@ -127,5 +139,26 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
     while (rows.length < rowIdx) rows.push([]);
     rows[rowIdx] = cells;
   }
-  return rows;
+  // Formatting-only cells (Excel writes them for bordered or cleared ranges) do not make a row.
+  const out = rows.map((r) => (r.some((c) => c.trim() !== '') ? r : []));
+  fillVerticalMerges(xml, out);
+  return out;
+}
+
+/** "A2:A5" → the value of A2 repeated in A3…A5 (a merged chapter column); wider merges are left alone. */
+function fillVerticalMerges(xml: string, rows: string[][]): void {
+  for (const m of xml.matchAll(/<mergeCell\b[^>]*?\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)) {
+    if (m[1] !== m[3]) continue;
+    const col = colOf(m[1]);
+    const top = Number(m[2]) - 1;
+    const bottom = Math.min(Number(m[4]) - 1, rows.length - 1);
+    const value = col === null ? undefined : rows[top]?.[col];
+    if (col === null || value === undefined || value === '') continue;
+    for (let r = top + 1; r <= bottom; r++) {
+      const row = rows[r];
+      if (row === undefined || row.length === 0 || (row[col] ?? '') !== '') continue; // blank rows stay blank
+      while (row.length < col) row.push('');
+      row[col] = value;
+    }
+  }
 }

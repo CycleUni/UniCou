@@ -1629,6 +1629,7 @@
   "v_activities_validation_allowOtherType": "Only single-choice items can offer \"Other\"",
   "v_activities_validation_tagRequired": "A tag cannot be blank",
   "v_activities_validation_tagTooLong": "At most 30 characters per tag",
+  "v_activities_validation_tagInvalid": "Tags cannot contain line breaks or control characters",
   "v_activities_validation_tooManyTags": "At most 10 tags",
   "v_live_validation_otherNotAllowed": "This question does not offer \"Other\"",
   "v_live_validation_otherText": "Write your \"Other\" answer (up to 200 characters)",

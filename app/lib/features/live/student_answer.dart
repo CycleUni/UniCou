@@ -414,7 +414,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           ),
         ],
         const SizedBox(height: 12),
-        if (revealed && item.isChoice && itemStats != null)
+        if (revealed && item.isChoice && itemStats != null) ...[
           VoteBars(
             options: item.options,
             counts: itemStats.optionCounts,
@@ -423,8 +423,14 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
             mine: mineOptions,
             otherCount: item.allowOther ? (itemStats.otherCount ?? 0) : null,
             mineOther: mine?.answer.isOther ?? false,
-          )
-        else if (item.isChoice) ...[
+          ),
+          // T-QST-13: the student's own "Other" answer stays visible next to the class results (and in the history).
+          if (mine?.answer.other case final other?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text('${l10n.liveOtherOption}：$other', key: ValueKey(_k(index, 'my-other'))),
+            ),
+        ] else if (item.isChoice) ...[
           for (var i = 0; i < item.options.length; i++)
             _OptionTile(
               key: ValueKey(_k(index, 'option-$i')),
