@@ -30,6 +30,18 @@ void main() {
     expect(tester.getTopLeft(title).dx, bigLeft);
   });
 
+  testWidgets('a body barely taller than the screen does not leave the title half-folded', (tester) async {
+    // Just past the viewport (600 high, less the head): a few pixels of scroll, far less than twice the fold distance.
+    final short = ListView(children: [for (var i = 0; i < 14; i++) SizedBox(height: 40, child: Text('row $i'))]);
+    await tester.pumpWidget(_app(UPage(title: const Text('課表'), body: short)));
+    final title = find.descendant(of: find.byType(UTopBar), matching: find.text('課表'));
+    final open = tester.getSize(title).height;
+    await tester.drag(find.byType(ListView), const Offset(0, -200));
+    await tester.pumpAndSettle();
+    expect(title, findsOneWidget);
+    expect(tester.getSize(title).height, open);
+  });
+
   testWidgets('largeTitle: false and dialog-like pages keep the slim head', (tester) async {
     await tester.pumpWidget(_app(UPage(title: const Text('編輯'), largeTitle: false, body: _list())));
     expect(tester.getSize(find.byType(UTopBar)).height, UTopBar.height);

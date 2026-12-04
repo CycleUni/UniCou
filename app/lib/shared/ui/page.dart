@@ -257,7 +257,14 @@ class _UPageState extends State<UPage> {
     // The page's own vertical list (directly, or one level in, e.g. under a horizontal pager).
     if (n.depth > 1 || n.metrics.axis != Axis.vertical) return false;
     if (n is ScrollUpdateNotification || n is ScrollEndNotification) {
-      _collapse.value = ((n.metrics.pixels - n.metrics.minScrollExtent) / UPage.collapseDistance).clamp(0.0, 1.0);
+      final m = n.metrics;
+      // Fold only when the body can scroll well past the fold: a list barely taller than the screen would
+      // leave the title stuck half-folded. The room is measured as if the head were open (folding the head
+      // makes the viewport taller and the scroll range shorter).
+      final room = m.maxScrollExtent - m.minScrollExtent + _collapse.value * UPage.collapseDistance;
+      _collapse.value = room < UPage.collapseDistance * 2
+          ? 0
+          : ((m.pixels - m.minScrollExtent) / UPage.collapseDistance).clamp(0.0, 1.0);
     }
     return false;
   }

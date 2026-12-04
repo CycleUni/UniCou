@@ -264,8 +264,11 @@ class UNavBar extends StatelessWidget {
     final text = Theme.of(context).textTheme;
     final lw = context.ui.lineWidth;
     final rule = BorderSide(color: p.lineStrong, width: lw);
+    // The bar is a shade darker than the page; the selected tab is the page's own paper, so it reads as
+    // part of the page above it.
+    final ground = Color.alphaBlend(p.line.withValues(alpha: 0.35), p.paper);
     return ColoredBox(
-      color: p.paper,
+      color: ground,
       child: SafeArea(
         top: false,
         // Labels grow with the text size only so far (like the platform bars): the bar keeps its height.
@@ -289,7 +292,7 @@ class UNavBar extends StatelessWidget {
                         final color = on ? p.accent : p.inkSoft;
                         return DecoratedBox(
                           decoration: BoxDecoration(
-                            color: on ? p.card : null,
+                            color: on ? p.paper : null,
                             border: on
                                 ? Border(left: i == 0 ? BorderSide.none : rule, right: i == destinations.length - 1 ? BorderSide.none : rule)
                                 : Border(top: rule),
