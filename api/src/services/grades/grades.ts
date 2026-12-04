@@ -6,7 +6,9 @@
  *                left out of the denominator; sheets taken before the student joined (no record) are left out
  *   answer_rate  作答率 and correct_rate 答對率, as in stats.ts
  *   exam         mean over closed exams of total_score / full marks (no hand-in = 0)
- *   homework     submitted / published-or-closed assignments (assignments carry no score)
+ *   homework     mean over counted assignments (published or closed, not deleted) of the student's fraction:
+ *                with full marks (T-HW-03) score / max_score, counted only once staff release the scores (not
+ *                submitted or not graded = 0); without full marks submitted = 1, not submitted = 0
  *   peer         mean over closed peer reviews of the received score / max_score (inter mode: the student's
  *                snapshot group's score; intra mode: their own)
  * A component the course has no data for yet (no closed sheet, no exam…) is dropped and the other weights are
@@ -150,9 +152,8 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
   const closedOf = (kind: 'exam' | 'peer') =>
     and(eq(activities.courseId, courseId), eq(activities.kind, kind), eq(activities.status, 'closed'), isNull(activities.deletedAt));
   const ids = userIds.length === 0 ? [''] : [...userIds];
-  const hwLive = and(eq(assignments.courseId, courseId), inArray(assignments.status, ['published', 'closed']));
   const acts = attributedActs(db, courseId);
-  const [sheets, att, exams, hwCount, hw, keyed] = await db.batch([
+  const [sheets, att, exams, hwList, hwSubs, keyed] = await db.batch([
     db
       .select({ n: sql<number>`COUNT(*)` })
       .from(s)
@@ -175,16 +176,8 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
       .innerJoin(activityItems, eq(activityItems.activityId, activities.id))
       .where(and(closedOf('exam'), eq(activities.anonymous, false)))
       .groupBy(activities.id),
-    db
-      .select({ n: sql<number>`COUNT(*)` })
-      .from(assignments)
-      .where(hwLive),
-    db
-      .select({ user_id: assignmentSubmissions.userId, n: sql<number>`COUNT(*)`.as('n') })
-      .from(assignmentSubmissions)
-      .innerJoin(assignments, eq(assignments.id, assignmentSubmissions.assignmentId))
-      .where(and(hwLive, inList(assignmentSubmissions.userId, ids)))
-      .groupBy(assignmentSubmissions.userId),
+    homeworkList(db, courseId),
+    homeworkSubmissions(db, courseId, ids),
     // 答對率 needs at least one answer to a keyed item somewhere in the course.
     db
       .with(acts)
@@ -249,23 +242,99 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
   }
 
   const closedSheets = sheets[0]?.n ?? 0;
-  const assignmentsLive = hwCount[0]?.n ?? 0;
   const attBy = new Map(att.map((r) => [r.user_id, r]));
-  const hwBy = new Map(hw.map((r) => [r.user_id, r.n]));
+  const hw = homeworkTable(hwList, hwSubs);
+  const counted = hw.assignments.filter(countsInGrade);
   const available = new Set<GradeComponent>();
   if (closedSheets > 0) available.add('attendance');
   if (keyed.length > 0) available.add('correct_rate');
   if (graded.length > 0) available.add('exam');
-  if (assignmentsLive > 0) available.add('homework');
+  if (counted.length > 0) available.add('homework');
   if (peerRows.length > 0) available.add('peer');
 
   const of = (userId: string) => ({
     attendance: closedSheets === 0 ? null : attendanceFraction(attBy.get(userId) ?? { on_time: 0, late: 0, absent: 0, leave: 0 }, rules),
     exam: graded.length === 0 ? null : mean(graded.map((e) => clamp01((examScores.get(`${e.id}:u:${userId}`) ?? 0) / e.full))),
-    homework: assignmentsLive === 0 ? null : round((hwBy.get(userId) ?? 0) / assignmentsLive, 4),
+    homework: counted.length === 0 ? null : mean(counted.map((a) => homeworkFraction(a, hw.of(userId, a.id)))),
     peer: mean(peerByUser.get(userId) ?? []),
   });
-  return { available, of };
+  return { available, of, homework: hw };
+}
+
+// ── homework (T-HW-03, SDD §22.25) ──────────────────────
+
+export interface HomeworkColumn {
+  id: string;
+  title: string;
+  due_at: number | null;
+  max_score: number | null;
+  scores_released: boolean;
+}
+
+/** One student's submission of one assignment, as the grade needs it. */
+export interface HomeworkCell {
+  submitted: boolean;
+  score: number | null;
+}
+
+/** Published-or-closed, non-deleted assignments in due order (the export / table column order). */
+function homeworkList(db: ReturnType<typeof createDb>, courseId: string) {
+  return db
+    .select({
+      id: assignments.id,
+      title: assignments.title,
+      due_at: assignments.dueAt,
+      max_score: assignments.maxScore,
+      scores_released: assignments.scoresReleased,
+    })
+    .from(assignments)
+    .where(and(eq(assignments.courseId, courseId), inArray(assignments.status, ['published', 'closed']), isNull(assignments.deletedAt)))
+    .orderBy(sql`COALESCE(${assignments.dueAt}, 9e15)`, assignments.createdAt, assignments.id);
+}
+
+function homeworkSubmissions(db: ReturnType<typeof createDb>, courseId: string, ids: readonly string[]) {
+  const s = assignmentSubmissions;
+  return db
+    .select({ assignment_id: s.assignmentId, user_id: s.userId, score: s.score })
+    .from(s)
+    .innerJoin(assignments, eq(assignments.id, s.assignmentId))
+    .where(
+      and(
+        eq(assignments.courseId, courseId),
+        inArray(assignments.status, ['published', 'closed']),
+        isNull(assignments.deletedAt),
+        inList(s.userId, ids),
+      ),
+    );
+}
+
+function homeworkTable(list: HomeworkColumn[], subs: { assignment_id: string; user_id: string; score: number | null }[]) {
+  const by = new Map(subs.map((r) => [`${r.assignment_id}:${r.user_id}`, r.score]));
+  return {
+    assignments: list,
+    of: (userId: string, assignmentId: string): HomeworkCell => {
+      const key = `${assignmentId}:${userId}`;
+      return { submitted: by.has(key), score: by.get(key) ?? null };
+    },
+  };
+}
+
+/** A scored assignment counts only once its scores are released; an unscored one as soon as it is live. */
+export const countsInGrade = (a: Pick<HomeworkColumn, 'max_score' | 'scores_released'>): boolean =>
+  a.max_score === null || a.scores_released;
+
+/** Pure: one student's fraction of one assignment (0..1). */
+export function homeworkFraction(a: Pick<HomeworkColumn, 'max_score'>, cell: HomeworkCell): number {
+  if (a.max_score === null) return cell.submitted ? 1 : 0;
+  return clamp01((cell.score ?? 0) / a.max_score);
+}
+
+/** Per-assignment columns for `userIds` (score for scored assignments, submitted for the others). */
+export async function homeworkColumns(env: Env, courseId: string, userIds: readonly string[]) {
+  const db = createDb(env.UNICOU_DB);
+  const ids = userIds.length === 0 ? [''] : [...userIds];
+  const [list, subs] = await db.batch([homeworkList(db, courseId), homeworkSubmissions(db, courseId, ids)]);
+  return homeworkTable(list, subs);
 }
 
 export interface GradeRow {
@@ -274,6 +343,8 @@ export interface GradeRow {
   student_no: string | null;
   seat_no: number | null;
   scores: ComponentScores;
+  /** Per assignment id (the page's `assignments`): submitted, and the score given (even before release). */
+  homework: Record<string, HomeworkCell>;
   total: number | null;
 }
 
@@ -298,9 +369,11 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
   const available = new Set(other.available);
   // 作答率 exists as soon as one attributed item closed (total_items is the same course-wide count on every row).
   if ((page.results[0]?.total_items ?? 0) > 0) available.add('answer_rate');
+  const hw = other.homework;
   return {
     scheme,
     components: componentInfo(scheme, available),
+    assignments: hw.assignments,
     results: page.results.map((r): GradeRow => {
       const scores: ComponentScores = { ...other.of(r.user_id), answer_rate: r.answer_rate, correct_rate: r.correct_rate };
       return {
@@ -309,6 +382,7 @@ export async function gradePage(env: Env, courseId: string, q: { cursor?: Cursor
         student_no: r.student_no,
         seat_no: r.seat_no,
         scores,
+        homework: Object.fromEntries(hw.assignments.map((a) => [a.id, hw.of(r.user_id, a.id)])),
         total: combine(scheme, available, scores),
       };
     }),

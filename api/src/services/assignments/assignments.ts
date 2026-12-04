@@ -2,6 +2,11 @@
  * Assignments (T-HW-01, S-HW-01; SDD §11.3, D-15). A published assignment is effectively `closed` once
  * due_at passes (no cron needed); uploads after that are 403 hw.errPastDue. Resubmitting replaces the
  * previous file (version + 1); the replaced file becomes `orphaned` and the cleanup cron deletes it.
+ *
+ * Grading (T-HW-03, S-HW-02; SDD §22.25): an assignment may carry full marks (`max_score`, optional). Staff give
+ * each submission a score (0..max_score, 2 decimals; only when max_score is set) and/or written feedback, and may
+ * change it at any time; a resubmission keeps the grade. Students see their own score and feedback only once staff
+ * release the assignment's scores (`scores_released`, like an exam's `revealed`).
  */
 import { and, desc, eq, exists, gt, inArray, isNull, ne, notExists, or, sql } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
@@ -12,6 +17,7 @@ import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import { inList, jsonIndex, jsonRows, jsonValue, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
+import { validationError } from '../../middleware/validate';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 
 export interface AssignmentRow {
@@ -22,6 +28,8 @@ export interface AssignmentRow {
   due_at: number | null;
   status: 'draft' | 'published' | 'closed';
   rev: number;
+  max_score: number | null;
+  scores_released: boolean;
   created_by: string;
   created_at: number;
   updated_at: number;
@@ -36,6 +44,8 @@ const assignmentCols = {
   due_at: assignments.dueAt,
   status: assignments.status,
   rev: assignments.rev,
+  max_score: assignments.maxScore,
+  scores_released: assignments.scoresReleased,
   created_by: assignments.createdBy,
   created_at: assignments.createdAt,
   updated_at: assignments.updatedAt,
@@ -143,6 +153,8 @@ function toJson(
     body: a.body,
     due_at: a.due_at,
     status: effectiveStatus(a, at),
+    max_score: a.max_score,
+    scores_released: a.scores_released,
     attachments,
     created_at: a.created_at,
     ...(staff ? { rev: a.rev, stored_status: a.status, updated_at: a.updated_at } : {}),
@@ -212,6 +224,7 @@ export async function createAssignment(
     due_at?: number | null | undefined;
     status: 'draft' | 'published';
     attachment_ids?: string[] | undefined;
+    max_score?: number | null | undefined;
   },
   meta: RequestMeta,
 ) {
@@ -226,6 +239,7 @@ export async function createAssignment(
       body: input.body,
       dueAt: input.due_at ?? null,
       status: input.status,
+      maxScore: input.max_score ?? null,
       createdBy: actorId,
       createdAt: t,
       updatedAt: t,
@@ -247,11 +261,21 @@ export async function updateAssignment(
     due_at?: number | null | undefined;
     status?: 'draft' | 'published' | 'closed' | undefined;
     attachment_ids?: string[] | undefined;
+    max_score?: number | null | undefined;
+    scores_released?: boolean | undefined;
   },
 ) {
   const a = await mustGet(env, id);
   const t = now();
   const db = createDb(env.UNICOU_DB);
+  // Lowering full marks below a score already given would leave that score out of range.
+  if (typeof input.max_score === 'number') {
+    const [top] = await db
+      .select({ max: sql<number | null>`MAX(${assignmentSubmissions.score})` })
+      .from(assignmentSubmissions)
+      .where(eq(assignmentSubmissions.assignmentId, id));
+    if (top?.max != null && top.max > input.max_score) throw validationError({ max_score: 'hw.validation.maxBelowScores' });
+  }
   // Undefined fields are left out of SET (= keep); due_at: null clears it.
   const update = db
     .update(assignments)
@@ -260,6 +284,8 @@ export async function updateAssignment(
       body: input.body,
       dueAt: input.due_at,
       status: input.status,
+      maxScore: input.max_score,
+      scoresReleased: input.scores_released,
       rev: sql`${assignments.rev} + 1`,
       updatedAt: t,
     })
@@ -299,6 +325,9 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       version: s.version,
       file_name: files.originalName,
       size_bytes: files.sizeBytes,
+      score: s.score,
+      feedback: s.feedback,
+      graded_at: s.gradedAt,
     })
     .from(cm)
     .innerJoin(users, eq(users.id, cm.userId))
@@ -325,7 +354,16 @@ export async function listSubmissions(env: Env, id: string, q: { cursor?: Cursor
       seat_no: r.seat_no,
       submitted: r.file_id !== null,
       ...(r.file_id !== null
-        ? { file_id: r.file_id, file_name: r.file_name, size_bytes: r.size_bytes, submitted_at: r.submitted_at, version: r.version }
+        ? {
+            file_id: r.file_id,
+            file_name: r.file_name,
+            size_bytes: r.size_bytes,
+            submitted_at: r.submitted_at,
+            version: r.version,
+            score: r.score,
+            feedback: r.feedback,
+            graded_at: r.graded_at,
+          }
         : {}),
     }),
   );
@@ -346,6 +384,9 @@ export async function listAssignments(
       my_submitted_at: s.submittedAt,
       my_version: s.version,
       my_file_name: files.originalName,
+      my_score: s.score,
+      my_feedback: s.feedback,
+      my_graded_at: s.gradedAt,
     })
     .from(assignments)
     .leftJoin(s, and(eq(s.assignmentId, assignments.id), eq(s.userId, viewer.userId)))
@@ -371,7 +412,17 @@ export async function listAssignments(
             my_submission:
               r.my_file_id === null
                 ? null
-                : { file_id: r.my_file_id, file_name: r.my_file_name, submitted_at: r.my_submitted_at, version: r.my_version },
+                : {
+                    file_id: r.my_file_id,
+                    file_name: r.my_file_name,
+                    submitted_at: r.my_submitted_at,
+                    version: r.my_version,
+                    // S-HW-02: only once staff release the scores, and only if the submission was graded.
+                    grade:
+                      r.scores_released && r.my_graded_at !== null
+                        ? { score: r.max_score === null ? null : r.my_score, feedback: r.my_feedback, graded_at: r.my_graded_at }
+                        : null,
+                  },
           }),
     })),
     next_cursor: null,
@@ -433,4 +484,50 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
     }),
   ]);
   return { file_id: fileId, version: (prev?.version ?? 0) + 1, replaced: prev !== undefined };
+}
+
+/**
+ * T-HW-03: grade one student's submission (PUT semantics; staff may change it any time). `score` needs the
+ * assignment's full marks (409 hw.errNoMaxScore) and must be within 0..max_score; a student without a
+ * submission cannot be graded (409 hw.errNotSubmitted). Scores are kept to 2 decimals.
+ */
+export async function gradeSubmission(
+  env: Env,
+  id: string,
+  userId: string,
+  actorId: string,
+  input: { score: number | null; feedback: string },
+  meta: RequestMeta,
+) {
+  const a = await mustGet(env, id);
+  if (input.score !== null) {
+    if (a.max_score === null) throw new AppError('hw.errNoMaxScore');
+    if (input.score > a.max_score) throw validationError({ score: 'hw.validation.scoreRange' });
+  }
+  const score = input.score === null ? null : Math.round(input.score * 100) / 100;
+  const t = now();
+  const db = createDb(env.UNICOU_DB);
+  const s = assignmentSubmissions;
+  const [sub] = await db
+    .select({ version: s.version })
+    .from(s)
+    .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
+    .limit(1);
+  if (!sub) throw new AppError('hw.errNotSubmitted');
+  await db.batch([
+    db
+      .update(s)
+      .set({ score, feedback: input.feedback, gradedBy: actorId, gradedAt: t })
+      .where(and(eq(s.assignmentId, id), eq(s.userId, userId))),
+    auditInsert(db, {
+      actorId,
+      courseId: a.course_id,
+      action: 'assignment.grade',
+      targetType: 'assignment',
+      targetId: id,
+      details: { user_id: userId, score },
+      ...meta,
+    }),
+  ]);
+  return { user_id: userId, score, feedback: input.feedback, graded_at: t };
 }

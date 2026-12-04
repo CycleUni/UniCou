@@ -435,6 +435,13 @@ export const ROUTES: Row[] = [
     body: (f) => ({ file_id: f.ids.studentHwFile }),
   },
   { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/submissions/:uid/grade',
+    expect: staff,
+    uid: 'cstudent',
+    body: () => ({ score: null, feedback: 'Good' }),
+  },
   // announcements (M5-B10)
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/announcements', expect: staff, body: () => ({ title: 'News' }) },
@@ -657,6 +664,13 @@ async function fixture(): Promise<Fixture> {
     env.UNICOU_DB.prepare(
       `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
     ).bind(hid, cid, users.owner.id, t, t),
+    // cstudent has handed it in, so staff can grade it (T-HW-03).
+    env.UNICOU_DB.prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at) VALUES (?, ?, ?, ?)`).bind(
+      hid,
+      users.cstudent.id,
+      studentHwFile,
+      t,
+    ),
     env.UNICOU_DB.prepare(
       `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`,
     ).bind(nid, cid, users.owner.id, t, t),
