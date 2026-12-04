@@ -246,9 +246,9 @@ class SidebarItem extends StatelessWidget {
   }
 }
 
-/// Phone navigation: index tabs along the foot of the page. A ruled line runs along the top of the bar and
-/// breaks at the selected tab, whose sides are drawn instead, so that tab reads as part of the page above it
-/// (like a divider tab in a binder). Small icon over the label; the selected one in ink-blue, bold.
+/// Phone navigation: quiet as a page number. One ruled line along the top, the bar the page's own paper, no
+/// cells, fills or frames. Small icon over the label; the selected one in ink-blue, bold, with an ink dot
+/// under its label.
 class UNavBar extends StatelessWidget {
   const UNavBar({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
 
@@ -262,13 +262,13 @@ class UNavBar extends StatelessWidget {
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
-    final lw = context.ui.lineWidth;
-    final rule = BorderSide(color: p.lineStrong, width: lw);
-    // The bar is a shade darker than the page; the selected tab is the page's own paper, so it reads as
-    // part of the page above it.
-    final ground = Color.alphaBlend(p.line.withValues(alpha: 0.35), p.paper);
-    return ColoredBox(
-      color: ground,
+    return DecoratedBox(
+      decoration: BoxDecoration(
+        color: p.paper,
+        border: Border(
+          top: BorderSide(color: p.lineStrong, width: context.ui.lineWidth),
+        ),
+      ),
       child: SafeArea(
         top: false,
         // Labels grow with the text size only so far (like the platform bars): the bar keeps its height.
@@ -290,15 +290,9 @@ class UNavBar extends StatelessWidget {
                       builder: (context, st) {
                         final on = i == selectedIndex;
                         final color = on ? p.accent : p.inkSoft;
-                        return DecoratedBox(
-                          decoration: BoxDecoration(
-                            color: on ? p.paper : null,
-                            border: on
-                                ? Border(left: i == 0 ? BorderSide.none : rule, right: i == destinations.length - 1 ? BorderSide.none : rule)
-                                : Border(top: rule),
-                          ),
+                        return Center(
                           child: Column(
-                            mainAxisAlignment: MainAxisAlignment.center,
+                            mainAxisSize: MainAxisSize.min,
                             children: [
                               IconTheme(
                                 data: IconThemeData(color: color, size: 20),
@@ -314,6 +308,14 @@ class UNavBar extends StatelessWidget {
                                   color: color,
                                   fontWeight: on ? FontWeight.w700 : FontWeight.w500,
                                 ),
+                              ),
+                              const SizedBox(height: 3),
+                              // The ink dot under the selected label (kept as space on the others, so
+                              // nothing shifts when the selection moves).
+                              Container(
+                                width: 4,
+                                height: 4,
+                                decoration: BoxDecoration(color: on ? p.accent : Colors.transparent, shape: BoxShape.circle),
                               ),
                             ],
                           ),
