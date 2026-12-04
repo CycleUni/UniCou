@@ -23,6 +23,7 @@ import {
   courses,
   createDb,
   deviceTokens,
+  examMonitorEvents,
   exportJobs,
   files,
   friendships,
@@ -210,6 +211,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
       .set({ respondentKey: uKey(me) })
       .where(eq(responses.respondentKey, uKey(other))),
     db.update(assignmentSubmissions).set({ userId: me }).where(eq(assignmentSubmissions.userId, other)),
+    db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
     db.update(groupMembers).set({ userId: me }).where(eq(groupMembers.userId, other)),
     db.update(announcementReads).set({ userId: me }).where(eq(announcementReads.userId, other)),
     db.update(peerReviews).set({ reviewerId: me }).where(eq(peerReviews.reviewerId, other)),

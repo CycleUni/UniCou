@@ -66,6 +66,12 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
       actions: [
         UIconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: AppIcons.refreshCw),
         UIconButton(
+          key: const ValueKey('exam-stats-monitor'),
+          tooltip: l10n.examMonitorTitle,
+          onPressed: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/monitor'),
+          icon: AppIcons.eye,
+        ),
+        UIconButton(
           key: const ValueKey('exam-stats-export'),
           tooltip: l10n.examExportScores,
           onPressed: () => showExamScoresExport(context, ref, courseId: widget.courseId, activityId: widget.activityId),

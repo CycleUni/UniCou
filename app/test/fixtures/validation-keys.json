@@ -137,6 +137,7 @@
     "live.validation.imageRequired",
     "live.validation.invalidAnswer",
     "live.validation.upgradeRequired",
+    "monitor.validation.events",
     "peer.validation.commentDisabled",
     "peer.validation.commentEnabled",
     "peer.validation.commentTooLong",

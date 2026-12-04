@@ -5326,6 +5326,105 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveItemKeysHint => '← → 切換題目';
+
+  @override
+  String get examMonitorNotice => '本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間，以及是否在多台裝置開啟，供老師參考；不會因此自動交卷或扣分。';
+
+  @override
+  String get examMonitorTitle => '作答監控';
+
+  @override
+  String examMonitorRecordOnly(int seconds) {
+    return '離開作答畫面超過 $seconds 秒記為可疑。只記錄供老師參考，不會自動處置。';
+  }
+
+  @override
+  String examMonitorAwayNow(int n) {
+    return '離開中 $n 人';
+  }
+
+  @override
+  String examMonitorSuspiciousTotal(int n) {
+    return '可疑 $n 次';
+  }
+
+  @override
+  String examMonitorStudentsRecorded(int n) {
+    return '$n 人有紀錄';
+  }
+
+  @override
+  String examMonitorMultiDeviceStudents(int n) {
+    return '多裝置 $n 人';
+  }
+
+  @override
+  String examMonitorLeft(String duration) {
+    return '離開作答畫面 $duration';
+  }
+
+  @override
+  String examMonitorMultiDevice(int n) {
+    return '在第 $n 台裝置開啟考卷';
+  }
+
+  @override
+  String get examMonitorSuspicious => '可疑';
+
+  @override
+  String get examMonitorAwayLabel => '離開中';
+
+  @override
+  String get examMonitorFeed => '即時動態';
+
+  @override
+  String get examMonitorByStudent => '依學生';
+
+  @override
+  String get examMonitorEmpty => '目前沒有離開作答畫面或多裝置的紀錄';
+
+  @override
+  String get examMonitorColLeaves => '離開次數';
+
+  @override
+  String get examMonitorColSuspicious => '可疑次數';
+
+  @override
+  String get examMonitorColAway => '累計離開';
+
+  @override
+  String get examMonitorColDevices => '裝置數';
+
+  @override
+  String examMonitorDeviceTime(String time) {
+    return '裝置時間 $time';
+  }
+
+  @override
+  String examMonitorLatest(String text) {
+    return '最新：$text';
+  }
+
+  @override
+  String examMonitorTruncated(int n) {
+    return '只顯示最近 $n 則動態';
+  }
+
+  @override
+  String examMonitorSeconds(int n) {
+    return '$n 秒';
+  }
+
+  @override
+  String examMonitorMinutes(int m, int s) {
+    return '$m 分 $s 秒';
+  }
+
+  @override
+  String get err_exam_errMonitorClosed => '考卷已結束，不再記錄離開作答畫面';
+
+  @override
+  String get v_monitor_validation_events => '作答監控紀錄格式不正確，請更新 App 後再試';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

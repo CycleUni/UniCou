@@ -3,7 +3,7 @@
  * Creation, play and whole-paper hand-in reuse /courses/{cid}/activities, /activities/{aid}/open and
  * /activities/{aid}/submission. Mounted at /activities and /responses.
  */
-import { Hono, type MiddlewareHandler } from 'hono';
+import { Hono, type Context, type MiddlewareHandler } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
@@ -11,10 +11,14 @@ import { viewerEdgeCache } from '../middleware/cache';
 import { requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
 import { validate } from '../middleware/validate';
+import { AppError } from '../lib/errors';
 import { bulkGradesBody, gradeBody } from '../schemas/activities';
 import { uuid } from '../schemas/common';
+import { monitorEventsBody } from '../schemas/monitor';
+import { getActivityRow } from '../services/activities/activities';
 import { activityCourseId } from '../services/courses/membership';
 import { bulkGrade, gradeResponse, responseCourseId } from '../services/exams/grading';
+import { monitorView, recordMonitorEvents } from '../services/exams/monitor';
 import { examStats } from '../services/exams/stats';
 import { requestMeta } from './helpers';
 
@@ -22,6 +26,13 @@ const aidParam = z.object({ aid: uuid });
 const ridParam = z.object({ rid: uuid });
 const examStatsCache: MiddlewareHandler<AppEnv> = (c, next) => viewerEdgeCache(`exam-stats/${c.req.param('aid') ?? ''}`)(c, next);
 const byActivity = requireCourseRole(STAFF, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+const asStudent = requireCourseRole(['student'], (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
+
+async function activityRow(c: Context<AppEnv>) {
+  const r = await getActivityRow(c.env, c.req.param('aid') ?? '');
+  if (r === null) throw new AppError('common.errNotFound');
+  return r;
+}
 
 export const examActivityRoutes = new Hono<AppEnv>()
   // T-EXAM-05 一次批改全班某題.
@@ -37,7 +48,23 @@ export const examActivityRoutes = new Hono<AppEnv>()
   // T-EXAM-06. Staff view shared per course and stats_rev; the activity id is part of the cache route id.
   .get('/:aid/exam-stats', requireAuth(), validate('param', aidParam), byActivity, examStatsCache, async (c) =>
     c.json(await examStats(c.env, c.req.valid('param').aid)),
-  );
+  )
+  // T-EXAM-09 / S-EXAM-03 (SDD §22.28): the student's App reports leaving the paper and the devices that
+  // opened it, only while the exam is open. Batched (weak network) and idempotent per client event id.
+  .post(
+    '/:aid/monitor-events',
+    requireAuth(),
+    validate('param', aidParam),
+    asStudent,
+    platformRateLimit('exam-monitor', '30/min'),
+    validate('json', monitorEventsBody),
+    async (c) => c.json(await recordMonitorEvents(c.env, await activityRow(c), getAuth(c).userId, c.req.valid('json'))),
+  )
+  // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
+  .get('/:aid/monitor', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await monitorView(c.env, await activityRow(c)));
+  });
 
 export const responseRoutes = new Hono<AppEnv>().patch(
   '/:rid/grade',

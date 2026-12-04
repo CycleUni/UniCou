@@ -919,7 +919,9 @@ erDiagram
 
 #### v2 預留（只定義名稱，不在 v1.1 建表）
 
-`feedback_posts`、`feedback_replies`（T-FBK-02/03）、`discussion_topics`、`discussion_posts`（T-FBK-04）、`monitor_events`（T-EXAM-09）、`buzz_rounds`（T-INT-04，D-04）。
+`feedback_posts`、`feedback_replies`（T-FBK-02/03）、`discussion_topics`、`discussion_posts`（T-FBK-04）、`buzz_rounds`（T-INT-04，D-04）。（原預留的 `monitor_events` 已實作為 `exam_monitor_events`，見下方與 22.28。）
+
+**exam_monitor_events**（migration 0005，T-EXAM-09、S-EXAM-03，22.28）：`id PK`、`activity_id`、`run_no`、`user_id`、`kind CHECK IN ('device','leave','multi_device')`、`client_id`（用戶端事件 id，`1～80` 字）、`device_id NULL`、`client NULL`（`web`/`ios`/`android`/`other`）、`left_at`／`returned_at`（學生裝置時鐘，僅供參考）、`duration_ms`、`device_count`、`suspicious CHECK IN (0,1)`、`received_at`（伺服器時間，排序依據）。索引：`ux_eme_client (activity_id, run_no, user_id, client_id)` UNIQUE（去重）、`ix_eme_activity (activity_id, run_no, received_at)`。考卷結束後保留；帳號合併時改掛到保留的帳號。
 
 ### 8.4 CourseLive DO 內部儲存（SQLite storage API）
 
@@ -1068,6 +1070,8 @@ erDiagram
 | PATCH | `/responses/{rid}/grade` | S（score ≤ points；需 `rev`；只在 `closed`，否則 409 `live.errSettling`） | 120/min | 樂觀鎖 | T-EXAM-05 |
 | POST | `/activities/{aid}/grades:bulk` | S（一題全班；只在 `closed`） | 30/min | — | T-EXAM-05 |
 | GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
+| POST | `/activities/{aid}/monitor-events` | 課程學生（考卷 `open` 時；否則 409 `exam.errMonitorClosed`） | 30/min | — （以事件 id 去重） | S-EXAM-03（22.28） |
+| GET | `/activities/{aid}/monitor` | S（任何狀態，結束後仍可讀） | R；不快取 | — | T-EXAM-09（22.28） |
 | PUT | `/activities/{aid}/peer/targets` | S（body: group_ids） | 60/min | 天然冪等 | T-PEER-03 |
 | POST | `/activities/{aid}/peer-reviews` | M | 30/min | **必填** | S-PEER-01、S-PEER-02 |
 | GET | `/activities/{aid}/peer/results` | S | R | — | T-PEER-04 |
@@ -1215,7 +1219,6 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `hello` | `{last_seq, client: "web"\|"ios"\|"android", app_version, device_id}` | 連線後第一則；DO 依 last_seq 補送或回 snapshot |
 | `ping` | — | 由 `setWebSocketAutoResponse` 自動回 `pong`，不喚醒 DO |
 | `view` | `{mode: "console"\|"projector"\|"student"}` | staff 切換投影模式（決定推送內容粒度） |
-| `monitor.event` | `{activity_id, kind: "blur"\|"focus", at}` | v2（T-EXAM-09、S-EXAM-03） |
 
 > 作答與簽到**不走** WebSocket 上行，一律用 REST（帶 Idempotency-Key、走完整中介層與限流）。WebSocket 只負責推送，減少 DO 內需重做的驗證邏輯。
 
@@ -1237,6 +1240,8 @@ Sec-WebSocket-Protocol: unicou.v1, ticket.<ws-jwt>
 | `attendance.closed` | 全體 | attendance_id（停止簽到） | T-ATT-03 |
 | `attendance.settled` | staff | attendance_id、record_count（轉存驗證完成，可在 D1 覆寫與請假） | T-ATT-05 |
 | `attendance.code` | projector 模式的 staff | code、expires_in_ms（每 30 秒） | 技術需求（A-04） |
+| `monitor.event` | staff | activity_id、run_no、event（一筆已存的離開或多裝置事件，含學生姓名、座號、`duration_ms`、`suspicious`） | T-EXAM-09（22.28） |
+| `monitor.away` | staff | activity_id、user_id、display_name、away（學生剛離開作答畫面／已回來；只推播不存） | T-EXAM-09（22.28） |
 | `draw.result` | 全體（被抽中者有 `you: true`） | 抽中的 user/group 名單 | T-INT-01、T-INT-02、S-INT-01 |
 | `peer.targets` | 全體 | 目前可評組別 | T-PEER-03 |
 | `session.ended` | 全體 | class_session_id | 技術需求 |
@@ -1948,7 +1953,7 @@ sequenceDiagram
 | `grade_summary` | 每生一列：出席率、作答率、答對率（D-08：不算加權總成績） | CSV、xlsx | T-GRD-04、T-GRD-05、T-GRD-06 |
 | `weighted_grades` | 每生一列：各計分項目得分率（%）與平時成績；沒有資料的項目在欄名註明「未納入」（22.17） | CSV、xlsx | T-GRD-08 |
 | `activity_result` | 單題所有學生回答（匿名題不含身分） | CSV、xlsx | T-LIVE-12 |
-| `exam_scores` | 每生總分與各題得分 | CSV、xlsx | T-EXAM-06 |
+| `exam_scores` | 每生總分與各題得分，最後附作答監控四欄（離開次數、可疑離開次數、累計離開秒數、作答裝置數，22.28） | CSV、xlsx | T-EXAM-06、T-EXAM-09 |
 | `peer_result` | 互評平均、排名、評論（可隱藏評分者） | xlsx | T-PEER-05（v2） |
 | `roster_groups` | 分組名單 | CSV | T-ROS-11（v2） |
 | `homework_zip` | 全班作業打包 | zip | T-HW-02（v2） |
@@ -2274,7 +2279,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | D-01 | 互評分數上限 | P1 | 1～30，預設 10 | `peer_criteria` CHECK |
 | D-08 | 學期總成績加權 | P2 | 已決定（2026-12-03）：成績總表不變，另提供平時成績（22.17） | 15、22.17 |
 | D-04 | 搶答 | P2 | 不納入，v2 候選 | 8.3 v2 預留 |
-| D-07 | 作答監控閾值 | P2 | 離開 > 5 秒記可疑，只記錄，v2 | WS `monitor.event` 預留 |
+| D-07 | 作答監控閾值 | P2 | 已決定（2026-12-04）：離開 > 5 秒記可疑，只記錄不自動處置，作答頁明確告知 | 22.28 |
 | D-17 | 回饋貼圖 | P2 | **已決定**：聽懂了／聽不懂／太快／太慢，v1.1 | 22.17 |
 
 ### 20.2 架構待決策（A-xx）
@@ -2769,3 +2774,19 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - **標籤 API**：`POST /courses/{cid}/activities` 與 `PUT /activities/{aid}` 接受 `tags`（每個 1～30 字、最多 10 個，去除前後空白與重複；`[]` 清除；任何狀態都可改，與標題、資料夾相同）；教職員的題目與題庫列表回傳 `tags`。App 目前只顯示在匯入預覽，篩選留給 T-QST-16。
   - **App**：題庫列表右上的「匯入題目」圖示開啟 `/courses/{cid}/activities/import`：說明欄位與限制、下載 Excel／CSV 範本（依介面語言）、選擇 .xlsx／.csv → 預覽（總題數、可匯入、錯誤列數、將新增的章節；錯誤列排在最前，標出「第 N 列」與「欄位：原因」）；有錯誤時匯入按鈕停用並提示修正檔案後重選；沒有錯誤時可選「已儲存（可直接播放）」或「草稿」再匯入，完成後回題庫並重新載入列表與章節。
 - **測試**：`api/test/routes/questionOther.test.ts`（定義檢查、作答與驗證、即時與結算的 `other_count`、匿名的作答清單、匯出欄位、考卷 0 分）、`api/test/routes/questionImport.test.ts`（範本可直接預覽、CSV BOM、xlsx 逐列錯誤與列號、整份拒絕、寫入與章節、檔案層級錯誤與上限、標籤 API）、`api/test/lib/xlsxRead.test.ts`，授權矩陣三列；前端 `test/features/live/other_answer_test.dart`、`test/features/activities/question_import_test.dart`。
+
+### 22.28 考卷作答監控（T-EXAM-09、S-EXAM-03，D-07）
+
+考卷進行中，學生端偵測離開作答畫面與多裝置開啟並回報，教師在控制台即時看到，考卷結束後仍可查看。依 D-07：離開超過 5 秒（`POLICY.EXAM_MONITOR_SUSPICIOUS_MS`）記為可疑，**只記錄，不自動交卷、不扣分、不做任何處置**。
+
+- **資料**（migration 0005，`exam_monitor_events`，見 8.3）：存在 D1 而非 DO——監控紀錄量小、不屬於作答資料集、考卷結束後要能直接讀，因此不走 DO 的開放期間暫存與轉存；DO 只負責推播給 staff。每筆依 `run_no` 區分（重設後從新的一輪開始）。`kind`：`device`（某裝置開啟考卷，不顯示，只用來計數）、`leave`（一次離開與回來）、`multi_device`（第二台以上裝置開啟，帶當時的 `device_count`）。
+- **時間**：伺服器收到時間 `received_at` 為準（列表排序、推播時間）。`left_at`／`returned_at` 為學生裝置時鐘，只供參考；`duration_ms` 取兩者相減（同一時鐘，誤差抵消），上限為考卷已開放的時間與 24 小時，`> 5000` 為 `suspicious`。
+- **API**：
+  - `POST /activities/{aid}/monitor-events {device_id, client?, events}`（僅課程學生；staff 403）：`events` 1～50 則（`POLICY.EXAM_MONITOR_BATCH_MAX`），每則帶用戶端 `id`：`{kind: "open", at}`（本裝置開啟考卷）、`{kind: "away", at}`（剛離開，只推播 `monitor.away`，不存）、`{kind: "leave", left_at, returned_at}`。格式錯誤一律 `monitor.validation.events`。非考卷 409 `exam.errNotExam`；考卷不在 `open` 409 `exam.errMonitorClosed`（App 收到即丟棄暫存）。去重：`(activity_id, run_no, user_id, client_id)` 唯一索引，`INSERT … ON CONFLICT DO NOTHING`，重送同一批只存一次；同一裝置只記一次 `device`。限流：平台 Rate Limiting 30/min；每位學生每輪最多存 `EXAM_MONITOR_MAX_PER_USER`（500）則，超過的不存。回 `{stored, suspicious_after_ms}`。
+  - `GET /activities/{aid}/monitor`（教職員，任何狀態）：`{activity_id, run_no, status, suspicious_after_ms, students, events, truncated}`。`events` 為目前這輪的離開與多裝置事件，新到舊，最多 `EXAM_MONITOR_FEED_LIMIT`（300）則；`students` 為有紀錄的學生（姓名、學號、座號、`leave_count`、`suspicious_count`、`away_ms`、`device_count`、`last_event_at`），預設可疑次數多、累計離開久者在前。
+- **推播**（`CourseLive.monitorPush`，受眾 staff）：存下的事件送 `monitor.event`；`away` 與回來各送一則 `monitor.away {away}`，讓控制台顯示「離開中」，回來即消失（動態流保留時間紀錄）。推播失敗不影響已存的紀錄。
+- **匯出**：`exam_scores` 最後附四欄：離開作答畫面次數、可疑離開次數（超過 5 秒）、累計離開秒數、作答裝置數（沒有開啟紀錄為空白）。
+- **學生端**（`app/lib/features/exam/exam_monitor.dart` 的 `ExamMonitorReporter`，接在 `exam_answer_view.dart`）：只在考卷開放且可作答（未交卷或修改中、未逾時）時啟動，交卷、逾時、結束或離開頁面即停止。生命週期 `resumed` 以外（`inactive`＝視窗失焦或系統對話框、`hidden`＝分頁隱藏、`paused`＝背景）都算離開：離開時立即送一則 `away`（盡力而為、不重送），回來時把起訖時間排入佇列送出 `leave`。佇列與「離開起點」存在本機（`uc_exam_monitor_<aid>`，Web 為 `localStorage`），網路或 5xx／429 失敗時保留並依 2、5、15、30 秒退避重試，網路恢復立即補送；App 被關掉或分頁重新載入後再次開啟考卷時補完上次的離開。409／404 等不再重試並清空。啟動時送 `open`（帶 `device_id`），由伺服器判斷多裝置。作答頁標題下方固定顯示告知文字：本考卷會記錄離開作答畫面的時間與多裝置開啟，供老師參考，不會自動交卷或扣分（個資透明告知）。
+- **教師端**（`app/lib/features/exam/exam_monitor_page.dart`）：控制台的考卷列在作答中顯示「作答監控」摘要（離開中 N 人、可疑 N 次、最新一筆動態與「作答監控」按鈕）。`/courses/{cid}/activities/{aid}/monitor` 頁：規則說明（超過 5 秒記可疑、只記錄不處置）、總計標籤（離開中、可疑次數、有紀錄人數、多裝置人數）、離開中學生、「即時動態／依學生」切換；動態流每列為學生、離開多久或第幾台裝置、裝置時間（參考）、伺服器時間與「可疑」標記；依學生表可依座號、姓名、離開次數、可疑次數、累計離開、裝置數排序。`LiveState.monitor` 收到 `monitor.event` 時重新讀取紀錄。考卷結束後從測驗統計頁右上與結算後的教師按鈕列進入。
+- **限制**：偵測完全在用戶端，學生可以用修改過的用戶端略過；這是 D-07「只記錄供參考」的前提。行動裝置下拉通知列、來電等系統畫面也會短暫算成離開（通常不到 5 秒，不會列為可疑）。
+- **測試**：`api/test/routes/examMonitor.test.ts`（可疑門檻、去重、多裝置、推播、只在開放時收、長度上限、角色、結束後可讀、匯出欄位），授權矩陣兩列；App `test/features/exam/exam_monitor_test.dart`（回報器：離開與回來、弱網暫存與補送、被關掉後補完、409 停止；`LiveState` 監控事件；學生告知與 `open`；教師頁動態、排序、即時離開與結束後查看）。
