@@ -576,6 +576,8 @@ export async function listActivities(
             scheduled_open_at: r.scheduled_open_at,
             scheduled_close_at: r.scheduled_close_at,
             tags: tagsOf(r.tags_json),
+            // T-EXAM-11: the bank shows the proctoring log of a settled exam only when proctoring was on.
+            ...(r.kind === 'exam' ? { exam: examSettingsOf(r.settings_json) } : {}),
           }
         : {}),
     }),

@@ -725,14 +725,15 @@ class AnswerReceipt {
 
 // ── M5-F04 scored exams ─────────────────────────────────
 
-/// `exam` of an exam activity (T-EXAM-02 random order, T-EXAM-04 / D-06 multi-choice scoring).
+/// `exam` of an exam activity (T-EXAM-02 random order, T-EXAM-04 / D-06 multi-choice scoring, T-EXAM-11 proctoring).
 class ExamSettings {
-  const ExamSettings({this.shuffleItems = false, this.shuffleOptions = false, this.multiScoring = 'all_or_nothing'});
+  const ExamSettings({this.shuffleItems = false, this.shuffleOptions = false, this.multiScoring = 'all_or_nothing', this.monitor = false});
 
   factory ExamSettings.fromJson(Map<String, dynamic> j) => ExamSettings(
     shuffleItems: j['shuffle_items'] == true,
     shuffleOptions: j['shuffle_options'] == true,
     multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
+    monitor: j['monitor'] == true,
   );
 
   final bool shuffleItems;
@@ -741,13 +742,23 @@ class ExamSettings {
   /// `all_or_nothing` / `per_option`.
   final String multiScoring;
 
-  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring}) => ExamSettings(
+  /// T-EXAM-11 防作弊設定 (SDD §22.30): proctoring (作答監控) on. Off by default; fixed once the exam is played.
+  final bool monitor;
+
+  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring, bool? monitor}) => ExamSettings(
     shuffleItems: shuffleItems ?? this.shuffleItems,
     shuffleOptions: shuffleOptions ?? this.shuffleOptions,
     multiScoring: multiScoring ?? this.multiScoring,
+    monitor: monitor ?? this.monitor,
   );
 
-  Map<String, Object> toJson() => {'shuffle_items': shuffleItems, 'shuffle_options': shuffleOptions, 'multi_scoring': multiScoring};
+  /// The whole object: the API replaces the stored settings, so a missing key would turn it off.
+  Map<String, Object> toJson() => {
+    'shuffle_items': shuffleItems,
+    'shuffle_options': shuffleOptions,
+    'multi_scoring': multiScoring,
+    'monitor': monitor,
+  };
 }
 
 /// A student's paper (`my_submission` / my-response `submission`; SDD §11.1 submission sub-states).

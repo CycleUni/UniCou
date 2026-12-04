@@ -184,6 +184,17 @@ export interface OpenActivityInput {
   folderId: string | null;
 }
 
+/** T-EXAM-12 (SDD §22.30): papers and who is away right now, for the monitor dashboard. */
+export type ExamMonitorState =
+  | { gone: true }
+  | {
+      gone: false;
+      phase: string;
+      run_no: number;
+      papers: { user_id: string; status: string; started_at: number | null; submitted_at: number | null }[];
+      away: { user_id: string; at: number }[];
+    };
+
 export interface ActivityLiveState {
   activity_id: string;
   run_no: number;
@@ -1482,6 +1493,23 @@ export class CourseLive extends DurableObject<Env> {
     });
     this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
     this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
+    // T-EXAM-12: a handed-in paper is no longer "off the paper right now".
+    const wasAway = this.ctx.storage.sql
+      .exec(`DELETE FROM live_monitor_away WHERE activity_id = ? AND user_id = ? RETURNING user_id`, u.unit_id, input.actor.userId)
+      .toArray();
+    if (wasAway.length > 0)
+      this.push(
+        'monitor.away',
+        {
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          user_id: input.actor.userId,
+          display_name: input.actor.displayName,
+          away: false,
+          at: t,
+        },
+        'staff',
+      );
     await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
@@ -2469,14 +2497,71 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
-   * Exam proctoring (T-EXAM-09, SDD §22.28): the Worker stored the events in D1 and hands them here only to
-   * reach staff — `monitor.event` (a stored leave / multi-device event) and `monitor.away` (live only).
+   * Exam proctoring (T-EXAM-09, SDD §22.28 / §22.30): the Worker stored the events in D1 and hands them here
+   * only to reach staff — `monitor.event` (a stored leave / multi-device event) and `monitor.away` (off the
+   * paper right now). `away` also updates who is off the paper right now (live_monitor_away), so a monitor
+   * page opened later still shows them; it is only kept while the paper is open and not handed in, and a
+   * `monitor.away {away: true}` for a student that is not (any more) answering is dropped.
    */
-  monitorPush(input: { courseId: string; pushes: { type: string; data: unknown }[] }): RpcResult<null> {
+  monitorPush(input: {
+    courseId: string;
+    pushes: { type: string; data: unknown }[];
+    away?: { activityId: string; runNo: number; userId: string; away: boolean; at: number };
+  }): RpcResult<null> {
     this.bindCourse(input.courseId);
-    for (const p of input.pushes.slice(0, 100))
+    let dropAway = false;
+    const a = input.away;
+    if (a !== undefined) {
+      const u = this.store.unit(a.activityId);
+      const sub = u === null ? null : this.store.submission(u.unit_id, u.run_no, `u:${a.userId}`);
+      const answering = u !== null && u.phase === 'open' && u.run_no === a.runNo && (sub === null || sub.status === 'in_progress');
+      if (a.away && answering)
+        this.ctx.storage.sql.exec(
+          `INSERT OR REPLACE INTO live_monitor_away (activity_id, user_id, run_no, at) VALUES (?, ?, ?, ?)`,
+          a.activityId,
+          a.userId,
+          a.runNo,
+          a.at,
+        );
+      else this.ctx.storage.sql.exec(`DELETE FROM live_monitor_away WHERE activity_id = ? AND user_id = ?`, a.activityId, a.userId);
+      dropAway = a.away && !answering;
+    }
+    for (const p of input.pushes.slice(0, 100)) {
+      if (p.type === 'monitor.away' && dropAway) continue;
       if (p.type === 'monitor.event' || p.type === 'monitor.away') this.push(p.type, p.data, 'staff');
+    }
     return ok(null);
+  }
+
+  /**
+   * T-EXAM-12 作答監控 dashboard (SDD §22.30): every paper of the current run (not entered = no paper;
+   * in_progress = opened; anything else = handed in) and who is off the paper right now (only while open,
+   * never a student who handed in). `{gone: true}` = not live here (read D1 instead).
+   */
+  examMonitorState(input: { courseId: string; activityId: string }): RpcResult<ExamMonitorState> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const papers = this.ctx.storage.sql
+      .exec<{ user_id: string; status: string; started_at: number | null; submitted_at: number | null }>(
+        `SELECT user_id, status, started_at, submitted_at FROM live_submissions WHERE activity_id = ? AND run_no = ?`,
+        u.unit_id,
+        u.run_no,
+      )
+      .toArray();
+    const away =
+      u.phase !== 'open'
+        ? []
+        : this.ctx.storage.sql
+            .exec<{ user_id: string; at: number }>(
+              `SELECT a.user_id AS user_id, a.at AS at FROM live_monitor_away a
+               LEFT JOIN live_submissions s ON s.activity_id = a.activity_id AND s.run_no = a.run_no AND s.respondent_key = 'u:' || a.user_id
+               WHERE a.activity_id = ? AND a.run_no = ? AND (s.status IS NULL OR s.status = 'in_progress')`,
+              u.unit_id,
+              u.run_no,
+            )
+            .toArray();
+    return ok({ gone: false, phase: u.phase, run_no: u.run_no, papers, away });
   }
 
   /**

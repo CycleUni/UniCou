@@ -251,6 +251,8 @@ export const ERROR_CODES = {
   'exam.errStaleRun': 409,
   /** Proctoring events are taken only while the exam is open (T-EXAM-09, S-EXAM-03); the client drops its queue. */
   'exam.errMonitorClosed': 409,
+  /** Proctoring is off for this exam (T-EXAM-11, SDD §22.30): nothing is recorded; the client drops its queue. */
+  'exam.errMonitorOff': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

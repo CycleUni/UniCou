@@ -354,6 +354,10 @@
       "status": 409
     },
     {
+      "code": "exam.errMonitorOff",
+      "status": 409
+    },
+    {
       "code": "exam.errNotExam",
       "status": 409
     },

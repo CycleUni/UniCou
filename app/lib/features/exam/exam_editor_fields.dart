@@ -78,13 +78,23 @@ class ExamItemFields extends StatelessWidget {
   }
 }
 
-/// Exam settings (T-EXAM-02 / T-EXAM-04, D-06) and the running total of points.
+/// Exam settings (T-EXAM-02 / T-EXAM-04, D-06; T-EXAM-11 proctoring) and the running total of points.
 class ExamSettingsFields extends StatelessWidget {
-  const ExamSettingsFields({super.key, required this.settings, required this.onChanged, required this.enabled, required this.total});
+  const ExamSettingsFields({
+    super.key,
+    required this.settings,
+    required this.onChanged,
+    required this.enabled,
+    required this.total,
+    this.locked = false,
+  });
 
   final ExamSettings settings;
   final ValueChanged<ExamSettings> onChanged;
   final bool enabled;
+
+  /// Played (open, scheduled, closed): the settings are fixed until the exam is reset to a new run.
+  final bool locked;
   final double total;
 
   @override
@@ -131,6 +141,19 @@ class ExamSettingsFields extends StatelessWidget {
         Padding(
           padding: const EdgeInsets.only(top: 8),
           child: Text(l10n.examNamedNotice, key: const ValueKey('exam-named'), style: theme.textTheme.bodySmall),
+        ),
+        const SizedBox(height: 8),
+        // T-EXAM-11 防作弊設定 (SDD §22.30): off by default; fixed while the exam is played.
+        USwitchRow(
+          key: const ValueKey('exam-monitor-setting'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.examMonitorSetting),
+          subtitle: Text(
+            locked ? l10n.examMonitorSettingLocked : l10n.examMonitorSettingHint,
+            key: const ValueKey('exam-monitor-setting-hint'),
+          ),
+          value: settings.monitor,
+          onChanged: enabled ? (v) => onChanged(settings.copyWith(monitor: v)) : null,
         ),
       ],
     );

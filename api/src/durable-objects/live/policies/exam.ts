@@ -11,12 +11,15 @@ export interface ExamSettings {
   shuffle_options: boolean;
   /** D-06: default all-or-nothing; per_option scores every option independently, never negative. */
   multi_scoring: MultiScoring;
+  /** T-EXAM-11 防作弊設定: proctoring (T-EXAM-09 / S-EXAM-03) on for this exam. Off by default (SDD §22.30). */
+  monitor: boolean;
 }
 
 export const DEFAULT_EXAM_SETTINGS: ExamSettings = {
   shuffle_items: false,
   shuffle_options: false,
   multi_scoring: POLICY.MULTI_SCORING_DEFAULT,
+  monitor: false,
 };
 
 /** Exam settings out of activities.settings_json (unknown / missing keys → defaults). */
@@ -31,6 +34,7 @@ export function examSettingsOf(settingsJson: string | null | undefined): ExamSet
     shuffle_items: raw.shuffle_items === true,
     shuffle_options: raw.shuffle_options === true,
     multi_scoring: raw.multi_scoring === 'per_option' ? 'per_option' : 'all_or_nothing',
+    monitor: raw.monitor === true,
   };
 }
 

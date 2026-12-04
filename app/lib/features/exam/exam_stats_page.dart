@@ -65,12 +65,13 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
       title: Text(title == null ? l10n.examStatsTitle : '${l10n.examStatsTitle} · $title'),
       actions: [
         UIconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: AppIcons.refreshCw),
-        UIconButton(
-          key: const ValueKey('exam-stats-monitor'),
-          tooltip: l10n.examMonitorTitle,
-          onPressed: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/monitor'),
-          icon: AppIcons.eye,
-        ),
+        if (_activity?.exam?.monitor ?? false)
+          UIconButton(
+            key: const ValueKey('exam-stats-monitor'),
+            tooltip: l10n.examMonitorTitle,
+            onPressed: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/monitor'),
+            icon: AppIcons.eye,
+          ),
         UIconButton(
           key: const ValueKey('exam-stats-export'),
           tooltip: l10n.examExportScores,

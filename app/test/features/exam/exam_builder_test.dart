@@ -98,6 +98,9 @@ void main() {
     expect(find.text('總分 10'), findsOneWidget);
 
     await tapKey(tester, 'exam-shuffle-items');
+    // T-EXAM-11: proctoring is off until turned on.
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-setting'))).value, isFalse);
+    await tapKey(tester, 'exam-monitor-setting');
     await tester.ensureVisible(find.byKey(const ValueKey('exam-multi-scoring')));
     await tester.tap(find.text('各選項獨立計分'));
     await tester.pumpAndSettle();
@@ -106,7 +109,7 @@ void main() {
     expect(sent!['kind'], 'exam');
     expect(sent!['anonymous'], false);
     expect(sent!.containsKey('answer_mode'), isFalse);
-    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'per_option'});
+    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'per_option', 'monitor': true});
     expect(sent!['items'], [
       {
         'type': 'multi',
@@ -174,8 +177,24 @@ void main() {
     expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-shuffle-items'))).value, isTrue);
     expect(find.byKey(const ValueKey('explanation-remove')), findsOneWidget);
     await tapKey(tester, 'act-save');
-    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing'});
+    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing', 'monitor': false});
     expect((sent!['items'] as List<dynamic>).first, containsPair('explanation_file_id', 'e1'));
     expect((sent!['items'] as List<dynamic>).first, containsPair('points', 3.25));
+  });
+
+  testWidgets('proctoring is fixed once the exam was opened: the switch is disabled with the reason (T-EXAM-11)', (tester) async {
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(
+        examJson(
+          status: 'closed',
+          exam: const {'shuffle_items': false, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing', 'monitor': true},
+        ),
+      ),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 1800));
+    final sw = tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-setting')));
+    expect(sw.value, isTrue);
+    expect(sw.onChanged, isNull);
+    expect(find.textContaining('作答監控設定不能變更'), findsOneWidget);
   });
 }

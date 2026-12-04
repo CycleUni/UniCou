@@ -8,14 +8,14 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { processExport } from '../../src/services/exports/exports';
 import { call, errCode } from '../helpers/app';
-import { bearer, type TestUser } from '../helpers/fixtures';
+import { bearer, createCourse, type TestUser } from '../helpers/fixtures';
 import { advance, connect, drainAlarms, liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 
 const ITEMS = [{ type: 'single', prompt: 'Q', points: 1, options: [{ label: 'a', is_correct: true }, { label: 'b' }] }];
 
-async function openExam(lc: LiveCourse): Promise<{ id: string }> {
+async function openExam(lc: LiveCourse, monitor = true): Promise<{ id: string }> {
   const res = await call('POST', `/courses/${lc.cid}/activities`, {
-    body: { kind: 'exam', title: 'Quiz', items: ITEMS },
+    body: { kind: 'exam', title: 'Quiz', items: ITEMS, ...(monitor ? { exam: { monitor: true } } : {}) },
     headers: lc.staffHeaders,
   });
   expect(res.status).toBe(201);
@@ -101,7 +101,9 @@ describe('exam proctoring (T-EXAM-09, S-EXAM-03)', () => {
     expect(v.status).toBe('open');
     expect(v.events.map((e) => e.kind).sort()).toEqual(['leave', 'leave', 'leave', 'multi_device']);
     expect(v.events.find((e) => e.kind === 'multi_device')).toMatchObject({ user_id: s1.id, device_count: 2 });
-    expect(v.students[0]).toMatchObject({ user_id: s1.id, leave_count: 2, suspicious_count: 1, away_ms: 11_000, device_count: 2 });
+    // Suspicious events: the 8 s leave and the second device.
+    expect(v.events.find((e) => e.kind === 'multi_device')?.suspicious).toBe(true);
+    expect(v.students[0]).toMatchObject({ user_id: s1.id, leave_count: 2, suspicious_count: 2, away_ms: 11_000, device_count: 2 });
     expect(v.students[1]).toMatchObject({ user_id: s2.id, leave_count: 1, suspicious_count: 0, away_ms: 1000, device_count: 0 });
     // Newest first by the server's receive time.
     const times = v.events.map((e) => e.received_at);
@@ -168,5 +170,207 @@ describe('exam proctoring (T-EXAM-09, S-EXAM-03)', () => {
     await playQuestion(lc, q as unknown as Question);
     const r = await report(s1, q.id, { device_id: 'd', events: [{ id: 'o', kind: 'open', at: 1 }] });
     expect(await errCode(r)).toBe('exam.errNotExam');
+  });
+});
+
+interface Dashboard {
+  enabled: boolean;
+  status: string;
+  summary: { roster: number; not_entered: number; entered: number; submitted: number; suspicious: number; away_now: number };
+  students: {
+    user_id: string;
+    state: string;
+    away_since: number | null;
+    devices: { client: string | null; os: string | null; browser: string | null }[];
+    suspicious_count: number;
+    removed: boolean;
+  }[];
+}
+
+const dashboard = async (lc: LiveCourse, aid: string) =>
+  (await call('GET', `/activities/${aid}/monitor`, { headers: lc.staffHeaders })).json<Dashboard>();
+
+async function createExam(lc: LiveCourse, exam?: Record<string, unknown>, kind = 'exam') {
+  const res = await call('POST', `/courses/${lc.cid}/activities`, {
+    body: { kind, title: 'Quiz', items: ITEMS, ...(exam ? { exam } : {}) },
+    headers: lc.staffHeaders,
+  });
+  expect(res.status).toBe(201);
+  return res.json<{ id: string; rev: number; exam?: { monitor: boolean } }>();
+}
+
+async function examScoresCsv(lc: LiveCourse, aid: string): Promise<string> {
+  const job = await (
+    await call('POST', `/courses/${lc.cid}/exports`, {
+      body: { kind: 'exam_scores', params: { activity_id: aid } },
+      headers: lc.staffHeaders,
+    })
+  ).json<{ id: string }>();
+  expect(await processExport(env, job.id, 1)).toBe('done');
+  const done = await env.UNICOU_DB.prepare(`SELECT r2_key FROM export_jobs WHERE id = ?`).bind(job.id).first<{ r2_key: string }>();
+  return (await (await env.UNICOU_R2_EXPORTS.get(done?.r2_key ?? ''))?.text()) ?? '';
+}
+
+async function closeExam(lc: LiveCourse, aid: string) {
+  expect((await call('POST', `/activities/${aid}/close`, { headers: lc.staffHeaders })).status).toBe(200);
+  await drainAlarms(lc.stub);
+}
+
+describe('anti-cheat setting (T-EXAM-11) and dashboard (T-EXAM-12)', () => {
+  it('is off by default: no events taken (409 exam.errMonitorOff), the log says not enabled, the export has no monitor columns', async () => {
+    const lc = await liveCourse(1);
+    const [s1 = lc.teacher] = lc.students;
+    const q = await openExam(lc, false);
+    const full = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<{ exam: { monitor: boolean } }>();
+    expect(full.exam.monitor).toBe(false);
+    const r = await report(s1, q.id, { device_id: 'd', events: [{ id: 'o', kind: 'open', at: 1 }] });
+    expect(r.status).toBe(409);
+    expect(await errCode(r)).toBe('exam.errMonitorOff');
+    expect((await dashboard(lc, q.id)).enabled).toBe(false);
+
+    await closeExam(lc, q.id);
+    const csv = await examScoresCsv(lc, q.id);
+    expect(csv).not.toContain('離開作答畫面次數');
+    expect(csv).not.toContain('裝置類型');
+  });
+
+  it('locks once played (live.errNotEditable), editable again after a reset; duplicate and course copy keep it; only exams carry it', async () => {
+    const lc = await liveCourse(1);
+    const q = await createExam(lc, { monitor: true });
+    expect(q.exam?.monitor).toBe(true);
+    // Turn off and on again while ready.
+    let res = await call('PUT', `/activities/${q.id}`, { body: { rev: q.rev, exam: { monitor: false } }, headers: lc.staffHeaders });
+    expect(res.status).toBe(200);
+    let cur = await res.json<{ rev: number; exam: { monitor: boolean } }>();
+    expect(cur.exam.monitor).toBe(false);
+    res = await call('PUT', `/activities/${q.id}`, { body: { rev: cur.rev, exam: { monitor: true } }, headers: lc.staffHeaders });
+    cur = await res.json();
+    expect(cur.exam.monitor).toBe(true);
+
+    await playQuestion(lc, q as unknown as Question);
+    for (const monitor of [false, true]) {
+      const locked = await call('PUT', `/activities/${q.id}`, { body: { rev: cur.rev, exam: { monitor } }, headers: lc.staffHeaders });
+      expect(await errCode(locked)).toBe('live.errNotEditable');
+    }
+    await closeExam(lc, q.id);
+    const closed = await (await call('GET', `/activities/${q.id}`, { headers: lc.staffHeaders })).json<{ rev: number }>();
+    expect(
+      await errCode(
+        await call('PUT', `/activities/${q.id}`, { body: { rev: closed.rev, exam: { monitor: false } }, headers: lc.staffHeaders }),
+      ),
+    ).toBe('live.errNotEditable');
+    // A new run (reset → ready) may change it.
+    const reset = await (await call('POST', `/activities/${q.id}/reset`, { headers: lc.staffHeaders })).json<{ rev: number }>();
+    res = await call('PUT', `/activities/${q.id}`, { body: { rev: reset.rev, exam: { monitor: false } }, headers: lc.staffHeaders });
+    expect(res.status).toBe(200);
+    expect((await res.json<{ exam: { monitor: boolean } }>()).exam.monitor).toBe(false);
+
+    // Duplicate and course copy carry the setting.
+    const on = await createExam(lc, { monitor: true, shuffle_items: true });
+    const dup = await (
+      await call('POST', `/activities/${on.id}/duplicate`, { headers: lc.staffHeaders })
+    ).json<{ exam: { monitor: boolean } }>();
+    expect(dup.exam.monitor).toBe(true);
+    const other = await createCourse(lc.teacher, { title: 'Other' });
+    const copied = await call('POST', `/courses/${other}/copy-activities`, {
+      headers: lc.staffHeaders,
+      body: { source_course_id: lc.cid, activity_ids: [on.id] },
+    });
+    expect(copied.status).toBe(201);
+    const [c] = (await copied.json<{ results: { id: string }[] }>()).results;
+    const copy = await (
+      await call('GET', `/activities/${c?.id ?? ''}`, { headers: lc.staffHeaders })
+    ).json<{ exam: { monitor: boolean } }>();
+    expect(copy.exam.monitor).toBe(true);
+
+    // A set never carries exam settings.
+    const set = await createExam(lc, { monitor: true }, 'set');
+    expect(set.exam).toBeUndefined();
+  });
+
+  it('dashboard: roster rows with paper state, away now (kept server-side, cleared on return / hand-in), device types', async () => {
+    const lc = await liveCourse(3);
+    const [s1 = lc.teacher, s2 = lc.teacher, s3 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    let d = await dashboard(lc, q.id);
+    expect(d.enabled).toBe(true);
+    expect(d.summary).toMatchObject({ roster: 3, not_entered: 3, entered: 0, submitted: 0, suspicious: 0, away_now: 0 });
+    expect(d.students.every((s) => s.state === 'not_entered')).toBe(true);
+
+    // s1 and s2 open the paper (GET starts it); s1 on Windows Chrome, s2 in the iOS App.
+    const paper = await (
+      await call('GET', `/activities/${q.id}`, { headers: await bearer(s1) })
+    ).json<{ items: { id: string; options: { id: string }[] }[] }>();
+    await call('GET', `/activities/${q.id}`, { headers: await bearer(s2) });
+    await report(s1, q.id, { device_id: 'w', client: 'web', os: 'windows', browser: 'chrome', events: [{ id: 'o', kind: 'open', at: 1 }] });
+    await report(s2, q.id, { device_id: 'i', client: 'ios', os: 'ios', events: [{ id: 'o', kind: 'open', at: 1 }] });
+    // s1 and s2 leave the paper; a page opened now still shows them away.
+    await report(s1, q.id, { device_id: 'w', events: [{ id: 'a1', kind: 'away', at: 2 }] });
+    await report(s2, q.id, { device_id: 'i', events: [{ id: 'a2', kind: 'away', at: 2 }] });
+    d = await dashboard(lc, q.id);
+    const row = (u: TestUser) => d.students.find((s) => s.user_id === u.id);
+    expect(d.summary).toMatchObject({ roster: 3, not_entered: 1, entered: 2, away_now: 2 });
+    expect(row(s1)).toMatchObject({ state: 'in_progress', devices: [{ client: 'web', os: 'windows', browser: 'chrome' }] });
+    expect(row(s1)?.away_since).not.toBeNull();
+    expect(row(s3)).toMatchObject({ state: 'not_entered', away_since: null, devices: [] });
+
+    // s2 comes back (cleared); s1 hands in while away (cleared, submitted).
+    await report(s2, q.id, { device_id: 'i', events: [{ id: 'l2', kind: 'leave', left_at: 2, returned_at: 1002 }] });
+    const item = paper.items[0];
+    const handIn = await call('POST', `/activities/${q.id}/submission`, {
+      body: { answers: [{ item_id: item?.id, answer: { options: [item?.options[0]?.id] } }] },
+      headers: { ...(await bearer(s1)), 'Idempotency-Key': crypto.randomUUID() },
+    });
+    expect(handIn.status).toBe(200);
+    // A late "away" from a handed-in paper is not shown as away.
+    await report(s1, q.id, { device_id: 'w', events: [{ id: 'a3', kind: 'away', at: 3 }] });
+    d = await dashboard(lc, q.id);
+    expect(d.summary).toMatchObject({ entered: 2, submitted: 1, away_now: 0 });
+    expect(row(s1)).toMatchObject({ state: 'submitted', away_since: null });
+    expect(row(s2)).toMatchObject({ state: 'in_progress', away_since: null });
+
+    // After close: states from D1, nobody away.
+    await closeExam(lc, q.id);
+    d = await dashboard(lc, q.id);
+    expect(d.status).toBe('closed');
+    expect(row(s1)?.state).toBe('submitted');
+    expect(row(s2)?.state).toBe('in_progress');
+    expect(row(s3)?.state).toBe('not_entered');
+  });
+
+  it('two devices opening at the same time give exactly one multi-device event; a retried first device adds none', async () => {
+    const lc = await liveCourse(1);
+    const [s1 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    await Promise.all([
+      report(s1, q.id, { device_id: 'a', events: [{ id: 'oa', kind: 'open', at: 1 }] }),
+      report(s1, q.id, { device_id: 'b', events: [{ id: 'ob', kind: 'open', at: 1 }] }),
+    ]);
+    await report(s1, q.id, { device_id: 'a', events: [{ id: 'oa2', kind: 'open', at: 2 }] });
+    const v = await view(lc, q.id);
+    expect(v.events.filter((e) => e.kind === 'multi_device')).toHaveLength(1);
+    expect(v.students[0]).toMatchObject({ device_count: 2, suspicious_count: 1 });
+  });
+
+  it('export: suspicious leaves only in the leave column, device types listed', async () => {
+    const lc = await liveCourse(1);
+    const [s1 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    await report(s1, q.id, { device_id: 'a', client: 'web', os: 'macos', browser: 'safari', events: [{ id: 'o', kind: 'open', at: 1 }] });
+    await report(s1, q.id, { device_id: 'b', client: 'android', os: 'android', events: [{ id: 'o2', kind: 'open', at: 1 }] });
+    await report(s1, q.id, { device_id: 'a', events: [{ id: 'l', kind: 'leave', left_at: 0, returned_at: 9000 }] });
+    await closeExam(lc, q.id);
+    const csv = await examScoresCsv(lc, q.id);
+    expect(csv).toContain('裝置類型');
+    // 1 leave, 1 suspicious leave (the multi-device event is not a leave), 9 s, 2 devices, both types.
+    expect(csv).toMatch(/,1,1,9,2,"?Web · macOS · Safari、Android App"?/);
+  });
+
+  it('rejects an unknown device family', async () => {
+    const lc = await liveCourse(1);
+    const [s1 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    const r = await report(s1, q.id, { device_id: 'a', os: 'beos', events: [{ id: 'o', kind: 'open', at: 1 }] });
+    expect(r.status).toBe(400);
   });
 });

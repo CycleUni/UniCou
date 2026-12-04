@@ -522,6 +522,7 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                 ExamSettingsFields(
                   settings: _exam,
                   enabled: editable,
+                  locked: !_contentEditable,
                   total: _items.fold(0, (s, i) => s + (parseScore(i.points.text).value ?? 0)),
                   onChanged: (v) => setState(() => _exam = v),
                 ),

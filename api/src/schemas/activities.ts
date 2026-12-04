@@ -12,12 +12,14 @@ export const scoreValue = z
   .max(POLICY.EXAM_POINTS_MAX, 'exam.validation.scoreRange')
   .refine(hasScorePrecision, 'exam.validation.scorePrecision');
 
-/** M5-B06: exam settings (T-EXAM-02 random order, T-EXAM-04 multi-choice scoring, D-06). */
+/** M5-B06: exam settings (T-EXAM-02 random order, T-EXAM-04 multi-choice scoring, D-06; T-EXAM-11 proctoring). */
 export const examSettingsInput = z
   .object({
     shuffle_items: z.boolean().default(false),
     shuffle_options: z.boolean().default(false),
     multi_scoring: z.enum(['all_or_nothing', 'per_option'], 'exam.validation.multiScoring').default('all_or_nothing'),
+    /** T-EXAM-11 (SDD §22.30): proctoring on; off by default, frozen once the exam is played (draft / ready only). */
+    monitor: z.boolean('exam.validation.monitor').default(false),
   })
   .strict();
 export type ExamSettingsInput = z.output<typeof examSettingsInput>;

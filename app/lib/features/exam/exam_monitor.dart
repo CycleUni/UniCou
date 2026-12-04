@@ -1,7 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
 
-import 'package:flutter/foundation.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -9,23 +8,46 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
+import 'monitor_device.dart';
 
 export '../../core/realtime/live_state.dart' show MonitorEvent;
 
 int _int(Object? v) => v is num ? v.toInt() : 0;
 
-/// One student's proctoring totals (T-EXAM-09; SDD §22.28).
+/// One device type that opened a paper (T-EXAM-12): client plus OS / browser families.
+class MonitorDeviceInfo {
+  const MonitorDeviceInfo({this.client, this.os, this.browser});
+
+  factory MonitorDeviceInfo.fromJson(Map<String, dynamic> j) =>
+      MonitorDeviceInfo(client: j['client'] as String?, os: j['os'] as String?, browser: j['browser'] as String?);
+
+  final String? client;
+  final String? os;
+  final String? browser;
+
+  /// "Web · Windows · Chrome", "iOS App".
+  String get label => monitorDeviceLabel(client: client, os: os, browser: browser);
+}
+
+/// Where a student's paper is (SDD §22.30): `not_entered` (no paper), `in_progress`, `submitted`.
+enum PaperState { notEntered, inProgress, submitted }
+
+/// One student of the class on the proctoring dashboard (T-EXAM-09 / T-EXAM-12; SDD §22.28 / §22.30).
 class MonitorStudent {
   const MonitorStudent({
     required this.userId,
     required this.displayName,
     this.seatNo,
     this.studentNo,
+    this.state = PaperState.notEntered,
+    this.awaySince,
+    this.devices = const [],
     this.leaveCount = 0,
     this.suspiciousCount = 0,
     this.awayMs = 0,
     this.deviceCount = 0,
     this.lastEventAt,
+    this.removed = false,
   });
 
   factory MonitorStudent.fromJson(Map<String, dynamic> j) => MonitorStudent(
@@ -33,39 +55,96 @@ class MonitorStudent {
     displayName: j['display_name'] as String? ?? '',
     seatNo: (j['seat_no'] as num?)?.toInt(),
     studentNo: j['student_no'] as String?,
+    state: switch (j['state']) {
+      'in_progress' => PaperState.inProgress,
+      'submitted' => PaperState.submitted,
+      _ => PaperState.notEntered,
+    },
+    awaySince: (j['away_since'] as num?)?.toInt(),
+    devices: [
+      for (final d in (j['devices'] as List<dynamic>? ?? const []))
+        if (d is Map) MonitorDeviceInfo.fromJson(Map<String, dynamic>.from(d)),
+    ],
     leaveCount: _int(j['leave_count']),
     suspiciousCount: _int(j['suspicious_count']),
     awayMs: _int(j['away_ms']),
     deviceCount: _int(j['device_count']),
     lastEventAt: (j['last_event_at'] as num?)?.toInt(),
+    removed: j['removed'] == true,
   );
 
   final String userId;
   final String displayName;
   final int? seatNo;
   final String? studentNo;
+  final PaperState state;
+
+  /// Off the paper right now since (server time), as of the last read; null otherwise.
+  final int? awaySince;
+  final List<MonitorDeviceInfo> devices;
   final int leaveCount;
+
+  /// Suspicious events: leaves over the threshold and multi-device openings.
   final int suspiciousCount;
   final int awayMs;
   final int deviceCount;
   final int? lastEventAt;
 
+  /// No longer an active student of the course (still listed: has a paper or events in this run).
+  final bool removed;
+
   bool get multiDevice => deviceCount > 1;
+
+  /// Distinct device types, in the order they opened the paper.
+  String get deviceLabel => {for (final d in devices) d.label}.join('、');
 }
 
-/// `GET /activities/{aid}/monitor`: the current run's feed (newest first) and per-student totals.
+/// The dashboard counts (SDD §22.30).
+class MonitorSummary {
+  const MonitorSummary({this.roster = 0, this.notEntered = 0, this.entered = 0, this.submitted = 0, this.suspicious = 0});
+
+  factory MonitorSummary.fromJson(Map<String, dynamic> j) => MonitorSummary(
+    roster: _int(j['roster']),
+    notEntered: _int(j['not_entered']),
+    entered: _int(j['entered']),
+    submitted: _int(j['submitted']),
+    suspicious: _int(j['suspicious']),
+  );
+
+  /// 應考人數: active students of the course.
+  final int roster;
+
+  /// 未進入試題: no paper.
+  final int notEntered;
+
+  /// 已檢視題目: opened the paper (handed-in papers included).
+  final int entered;
+
+  /// 已送出.
+  final int submitted;
+
+  /// 可疑動態數.
+  final int suspicious;
+}
+
+/// `GET /activities/{aid}/monitor`: whether proctoring is on, the counts, the current run's feed (newest
+/// first) and one row per student.
 class MonitorView {
   const MonitorView({
     required this.status,
     required this.suspiciousAfterMs,
     required this.students,
     required this.events,
+    this.enabled = true,
+    this.summary = const MonitorSummary(),
     this.truncated = false,
   });
 
   factory MonitorView.fromJson(Map<String, dynamic> j) => MonitorView(
     status: j['status'] as String? ?? 'open',
+    enabled: j['enabled'] != false,
     suspiciousAfterMs: (j['suspicious_after_ms'] as num?)?.toInt() ?? 5000,
+    summary: j['summary'] is Map ? MonitorSummary.fromJson(Map<String, dynamic>.from(j['summary'] as Map)) : const MonitorSummary(),
     students: [
       for (final s in (j['students'] as List<dynamic>? ?? const []))
         if (s is Map) MonitorStudent.fromJson(Map<String, dynamic>.from(s)),
@@ -78,7 +157,11 @@ class MonitorView {
   );
 
   final String status;
+
+  /// T-EXAM-11: proctoring on for this exam.
+  final bool enabled;
   final int suspiciousAfterMs;
+  final MonitorSummary summary;
   final List<MonitorStudent> students;
   final List<MonitorEvent> events;
   final bool truncated;
@@ -136,15 +219,37 @@ class ExamMonitorStore {
       // Best effort: reporting goes on from memory.
     }
   }
+
+  static String ackKeyOf(String activityId) => 'uc_exam_monitor_ack_$activityId';
+
+  /// T-EXAM-11: the student accepted the proctoring notice for this paper (`<user id>:<run>`), kept over a reload.
+  Future<bool> acknowledged(String activityId, String userId, int runNo) async {
+    try {
+      return (await SharedPreferences.getInstance()).getString(ackKeyOf(activityId)) == '$userId:$runNo';
+    } on Object {
+      return false;
+    }
+  }
+
+  Future<void> acknowledge(String activityId, String userId, int runNo) async {
+    try {
+      await (await SharedPreferences.getInstance()).setString(ackKeyOf(activityId), '$userId:$runNo');
+    } on Object {
+      // Best effort: the notice shows again after a reload.
+    }
+  }
 }
 
 final examMonitorStoreProvider = Provider<ExamMonitorStore>((ref) => const ExamMonitorStore());
 
 /// Client name sent with the events (`web` / `ios` / `android`).
-String monitorClientName() => kIsWeb ? 'web' : (defaultTargetPlatform == TargetPlatform.iOS ? 'ios' : 'android');
+String monitorClientName() => monitorDeviceType().client;
 
 /// Retry delays while the server cannot be reached (weak network); the backlog is kept meanwhile.
 const examMonitorRetryDelays = [Duration(seconds: 2), Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30)];
+
+/// Retries of what is still queued once reporting stopped (handed in, page left).
+const examMonitorRetriesAfterStop = 3;
 
 /// S-EXAM-03 離開畫面偵測回報: while a paper is being answered, notices it leaving the screen — the App
 /// going to the background or another app in front (paused / hidden), a hidden browser tab, a blurred browser
@@ -165,10 +270,10 @@ class ExamMonitorReporter {
     required this.deviceId,
     required this.send,
     this.store = const ExamMonitorStore(),
-    String? client,
+    MonitorDeviceType? device,
     int Function()? clock,
     bool listen = true,
-  }) : client = client ?? monitorClientName(),
+  }) : device = device ?? monitorDeviceType(),
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
     if (listen) _lifecycle = AppLifecycleListener(onStateChange: onLifecycle);
   }
@@ -177,7 +282,9 @@ class ExamMonitorReporter {
   final String userId;
   final int runNo;
   final String deviceId;
-  final String client;
+
+  /// Client and OS / browser families (T-EXAM-12); never the user agent.
+  final MonitorDeviceType device;
   final ExamMonitorStore store;
 
   /// POST /activities/{aid}/monitor-events with this body; throws [AppError].
@@ -192,6 +299,9 @@ class ExamMonitorReporter {
   bool _sending = false;
   int _attempt = 0;
   Timer? _retry;
+
+  /// Retries left for what is still queued after [stop] (the last leave before a hand-in on a weak network).
+  int _afterStop = examMonitorRetriesAfterStop;
 
   static const _uuid = Uuid();
 
@@ -218,7 +328,11 @@ class ExamMonitorReporter {
     await flush();
   }
 
-  /// No more reporting (handed in, time up, the exam closed, page left). What is queued is still sent once.
+  /// Body fields every request carries: this device and its type.
+  Map<String, Object?> get _device => {'device_id': deviceId, 'client': device.client, 'os': device.os, 'browser': ?device.browser};
+
+  /// No more reporting (handed in, time up, the exam closed, page left). What is queued is still sent, with
+  /// a few retries ([examMonitorRetriesAfterStop]) while the exam is still open.
   void stop() {
     if (_stopped) return;
     _stopped = true;
@@ -232,10 +346,15 @@ class ExamMonitorReporter {
     unawaited(flush(force: true));
   }
 
-  void dispose() {
+  /// Stops; a pending retry of what is still queued keeps running (bounded) and then ends by itself.
+  void dispose() => stop();
+
+  /// Drops everything, retries included (tests, sign-out).
+  void cancel() {
     stop();
     _retry?.cancel();
     _retry = null;
+    _afterStop = 0;
   }
 
   /// `resumed` is the paper on screen; everything else (inactive = a blurred window too) is away.
@@ -254,8 +373,7 @@ class ExamMonitorReporter {
       // Live signal only: not queued, never retried.
       unawaited(
         send({
-          'device_id': deviceId,
-          'client': client,
+          ..._device,
           'events': [
             {'id': _uuid.v4(), 'kind': 'away', 'at': _leftAt},
           ],
@@ -288,7 +406,7 @@ class ExamMonitorReporter {
     try {
       while (_queue.isNotEmpty) {
         final batch = _queue.take(50).toList();
-        await send({'device_id': deviceId, 'client': client, 'events': batch});
+        await send({..._device, 'events': batch});
         _queue.removeRange(0, batch.length);
         _attempt = 0;
         await _persist();
@@ -303,20 +421,26 @@ class ExamMonitorReporter {
         _lifecycle?.dispose();
         _lifecycle = null;
         await _persist();
-      } else if (!_stopped) {
+      } else {
         _scheduleRetry();
       }
     } on Object {
-      if (!_stopped) _scheduleRetry();
+      _scheduleRetry();
     } finally {
       _sending = false;
     }
   }
 
   void _scheduleRetry() {
+    if (_stopped) {
+      // After a hand-in the paper is still open for a while: a few more tries, then the backlog stays stored.
+      if (_afterStop <= 0) return;
+      _afterStop--;
+    }
     final d = examMonitorRetryDelays[_attempt.clamp(0, examMonitorRetryDelays.length - 1)];
     _attempt++;
     _retry?.cancel();
-    _retry = Timer(d, () => unawaited(flush()));
+    final force = _stopped;
+    _retry = Timer(d, () => unawaited(flush(force: force)));
   }
 }

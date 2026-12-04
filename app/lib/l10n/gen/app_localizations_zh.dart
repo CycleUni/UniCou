@@ -3571,6 +3571,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_exam_validation_multiScoring => '多選計分規則不正確';
 
   @override
+  String get v_exam_validation_monitor => '作答監控設定不正確';
+
+  @override
   String get v_exam_validation_notAnonymous => '計分考卷不能匿名';
 
   @override
@@ -5341,7 +5344,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveItemKeysHint => '← → 切換題目';
 
   @override
-  String get examMonitorNotice => '本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間，以及是否在多台裝置開啟，供老師參考；不會因此自動交卷或扣分。';
+  String get examMonitorNotice => '本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間、是否在多台裝置開啟，以及裝置類型（只記平台與瀏覽器種類），供老師參考；不會因此自動交卷或扣分。';
 
   @override
   String get examMonitorTitle => '作答監控';
@@ -5397,6 +5400,87 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examMonitorEmpty => '目前沒有離開作答畫面或多裝置的紀錄';
 
   @override
+  String get examMonitorSetting => '作答監控（防作弊）';
+
+  @override
+  String get examMonitorSettingHint => '預設關閉。開啟後，學生作答前會先看到告知，並記錄離開作答畫面、多裝置開啟與裝置類型（只記平台與瀏覽器種類），只供參考、不自動處置。';
+
+  @override
+  String get examMonitorSettingLocked => '考卷已開放，作答監控設定不能變更；結束並重設為新一輪後可修改。';
+
+  @override
+  String get examMonitorGateTitle => '本考卷開啟作答監控';
+
+  @override
+  String get examMonitorGateIntro => '開始作答後，老師會看到以下紀錄：';
+
+  @override
+  String get examMonitorGateLeave => '離開作答畫面（切換 App、分頁或視窗）的時間與次數';
+
+  @override
+  String get examMonitorGateDevices => '是否在多台裝置開啟同一份考卷';
+
+  @override
+  String get examMonitorGateDeviceType => '裝置類型：只記平台與瀏覽器種類（例如「Web · Windows · Chrome」「iOS App」），不記錄裝置型號或完整的瀏覽器資訊';
+
+  @override
+  String get examMonitorGateNoAction => '這些紀錄只供老師參考，不會因此自動交卷或扣分。';
+
+  @override
+  String get examMonitorGateAccept => '我已了解，開始作答';
+
+  @override
+  String get examMonitorNotEnabled => '這份考卷沒有開啟作答監控';
+
+  @override
+  String get examMonitorStatRoster => '應考人數';
+
+  @override
+  String get examMonitorStatNotEntered => '未進入試題';
+
+  @override
+  String get examMonitorStatEntered => '已檢視題目';
+
+  @override
+  String get examMonitorStatSuspicious => '可疑動態';
+
+  @override
+  String get examMonitorStatSubmitted => '已送出';
+
+  @override
+  String get examMonitorStateNotEntered => '未進入';
+
+  @override
+  String get examMonitorStateInProgress => '作答中';
+
+  @override
+  String get examMonitorStateSubmitted => '已送出';
+
+  @override
+  String get examMonitorAwayMarker => '離開作答畫面';
+
+  @override
+  String get examMonitorClassTitle => '全班學生狀態';
+
+  @override
+  String get examMonitorAlerts => '即時警示動態';
+
+  @override
+  String get examMonitorOnlySuspicious => '只看可疑';
+
+  @override
+  String get examMonitorColState => '狀態';
+
+  @override
+  String get examMonitorColDevice => '裝置類型';
+
+  @override
+  String get examMonitorRemoved => '已不在課程中';
+
+  @override
+  String get examMonitorNoStudents => '沒有符合的學生';
+
+  @override
   String get examMonitorColLeaves => '離開次數';
 
   @override
@@ -5435,6 +5519,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_exam_errMonitorClosed => '考卷已結束，不再記錄離開作答畫面';
+
+  @override
+  String get err_exam_errMonitorOff => '這份考卷沒有開啟作答監控，不會記錄';
 
   @override
   String get v_monitor_validation_events => '作答監控紀錄格式不正確，請更新 App 後再試';

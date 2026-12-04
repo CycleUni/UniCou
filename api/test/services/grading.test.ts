@@ -92,7 +92,7 @@ describe('order (T-EXAM-02)', () => {
 
 describe('settings, precision, window', () => {
   it('settings default to all-or-nothing without shuffling', () => {
-    expect(examSettingsOf(null)).toEqual({ shuffle_items: false, shuffle_options: false, multi_scoring: 'all_or_nothing' });
+    expect(examSettingsOf(null)).toEqual({ shuffle_items: false, shuffle_options: false, multi_scoring: 'all_or_nothing', monitor: false });
     expect(examSettingsOf('{"idem_key":"x"}').multi_scoring).toBe('all_or_nothing');
     expect(examSettingsOf('{"multi_scoring":"per_option","shuffle_items":true}')).toMatchObject({
       multi_scoring: 'per_option',
