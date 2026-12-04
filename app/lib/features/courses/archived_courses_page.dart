@@ -10,7 +10,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
-import 'course_list_page.dart' show CourseCardGrid;
+import 'course_list_page.dart' show CourseRuledList;
 import 'courses_repository.dart';
 
 /// `/courses/archived`: the user's archived courses, newest archived first. They open read-only.
@@ -33,7 +33,7 @@ class ArchivedCoursesPage extends ConsumerWidget {
           describeError: ErrorCodeMapper.describe,
           isEmpty: (list) => list.isEmpty,
           empty: EmptyView(key: const ValueKey('archived-empty'), icon: AppIcons.archive, message: l10n.archivedCoursesEmpty),
-          data: (list) => CourseCardGrid(key: const ValueKey('archived-list'), courses: list, archived: true),
+          data: (list) => CourseRuledList(key: const ValueKey('archived-list'), courses: list, archived: true),
         ),
       ),
     );

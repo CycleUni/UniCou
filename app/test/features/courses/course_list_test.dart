@@ -103,14 +103,14 @@ void main() {
     expect(find.text('微積分'), findsOneWidget);
   });
 
-  testWidgets('cards on compact', (tester) async {
+  testWidgets('a ruled list on compact', (tester) async {
     final list = [courseSummary('c1', '微積分'), courseSummary('c2', '線性代數', role: 'ta')];
     final api = await signedInApi(courseRoutes(list: list));
     await bootApp(tester, api, location: '/courses');
     expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
   });
 
-  testWidgets('cards on desktop too: several per row with role, semester and meetings; tapping opens the course', (tester) async {
+  testWidgets('desktop: the same ruled list in a centred column, with role, semester and meetings; tapping opens the course', (tester) async {
     final list = [
       {
         ...courseSummary('c1', '微積分'),
@@ -126,7 +126,9 @@ void main() {
     expect(find.byKey(const ValueKey('course-cards')), findsOneWidget);
     final a = tester.getTopLeft(find.byKey(const ValueKey('course-card-c1')));
     final b = tester.getTopLeft(find.byKey(const ValueKey('course-card-c2')));
-    expect(a.dy, b.dy, reason: 'two cards side by side');
+    expect(a.dx, b.dx, reason: 'one course per line');
+    expect(b.dy, greaterThan(a.dy));
+    expect(tester.getSize(find.byKey(const ValueKey('course-card-c1'))).width, lessThanOrEqualTo(880));
     expect(find.text('助教'), findsOneWidget);
     expect(find.text('週二 第3–4節 · 週四 第2節'), findsOneWidget);
     expect(find.text('尚未設定上課時間'), findsOneWidget);

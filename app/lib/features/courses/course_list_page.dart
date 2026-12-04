@@ -8,8 +8,6 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
-import '../../core/theme/component_themes.dart';
-import '../../core/theme/tokens.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
@@ -30,7 +28,7 @@ String courseRoleLabel(AppLocalizations l10n, CourseRole r) => switch (r) {
   CourseRole.student => l10n.courseRoleStudent,
 };
 
-/// S-CRS-02 / T-CRS-01: my courses as a card grid on every size (more columns as the window widens).
+/// S-CRS-02 / T-CRS-01: my courses as a ruled list, one course per line.
 class CourseListPage extends ConsumerWidget {
   const CourseListPage({super.key});
 
@@ -107,7 +105,7 @@ class CourseListPage extends ConsumerWidget {
                 ? UButton(onPressed: () => context.go(Routes.joinCourse), label: Text(l10n.courseJoin))
                 : null,
           ),
-          data: (list) => CourseCardGrid(courses: list),
+          data: (list) => CourseRuledList(courses: list),
         ),
       ),
     );
@@ -120,52 +118,39 @@ String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
   return meetings.map((m) => '${l.weekdayFull(weekdayLabel(l, m.weekday))} ${meetingPeriods(l, m)}').join(' · ');
 }
 
-/// Responsive grid of [CourseCard]s: one column on phones, more as the window widens. Cards in one row
-/// share the tallest card's height, so the grid reads as clean rows rather than a ragged wall.
-class CourseCardGrid extends StatelessWidget {
-  const CourseCardGrid({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false});
+/// My courses as a ruled page: one course per line, hairlines between, in a centred column (about the width of
+/// a handout) on wide windows.
+class CourseRuledList extends StatelessWidget {
+  const CourseRuledList({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false});
   final List<CourseSummary> courses;
 
-  /// Archived list: greyed spines and the archive date instead of meeting times.
+  /// Archived list: greyed margin marks and the archive date instead of meeting times.
   final bool archived;
 
-  static const _gap = 12.0;
-  static const _maxCell = 360.0;
+  static const maxWidth = 880.0;
 
   @override
   Widget build(BuildContext context) {
     final compact = WindowSize.of(context) == WindowSize.compact;
-    final side = compact ? 16.0 : 24.0;
-    // A role tag on every card says nothing when they are all the same (a teacher's own courses).
+    // A role tag on every line says nothing when they are all the same (a teacher's own courses).
     final showRole = courses.map((c) => c.role).toSet().length > 1;
     return LayoutBuilder(
       builder: (context, box) {
-        final inner = box.maxWidth - 2 * side;
-        final cols = ((inner + _gap) / (_maxCell + _gap)).ceil().clamp(1, 12);
-        final rows = (courses.length / cols).ceil();
-        return ListView.separated(
+        final side = compact ? 0.0 : ((box.maxWidth - maxWidth) / 2).clamp(24.0, double.infinity);
+        return ListView.builder(
           physics: const AlwaysScrollableScrollPhysics(),
-          padding: EdgeInsets.fromLTRB(side, 16, side, 96),
-          itemCount: rows,
-          separatorBuilder: (_, _) => const SizedBox(height: _gap),
-          itemBuilder: (context, r) => IntrinsicHeight(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var k = 0; k < cols; k++) ...[
-                  if (k > 0) const SizedBox(width: _gap),
-                  Expanded(
-                    child: r * cols + k < courses.length
-                        ? CourseCard(
-                            key: ValueKey(archived ? 'archived-${courses[r * cols + k].id}' : 'course-card-${courses[r * cols + k].id}'),
-                            course: courses[r * cols + k],
-                            showRole: showRole,
-                          )
-                        : const SizedBox.shrink(),
-                  ),
-                ],
-              ],
-            ),
+          padding: EdgeInsets.fromLTRB(side, 8, side, 96),
+          itemCount: courses.length,
+          itemBuilder: (context, i) => Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              CourseRow(
+                key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
+                course: courses[i],
+                showRole: showRole,
+              ),
+              const RuleDivider(),
+            ],
           ),
         );
       },
@@ -173,12 +158,12 @@ class CourseCardGrid extends StatelessWidget {
   }
 }
 
-/// One course: a spine in the course's colour (same as its timetable blocks) and, left-aligned, the title,
-/// the semester (and instructor for students and TAs), then the meeting times at the foot. Tags only when
-/// they tell something apart: the role (when roles are mixed) and "hidden from students". Archived courses
+/// One course on the ruled page: a short mark in the course's colour (same as its timetable blocks) in the
+/// margin, then the title, the semester (and instructor for students and TAs) and the meeting times. Tags only
+/// when they tell something apart: the role (when roles are mixed) and "hidden from students". Archived courses
 /// go grey and show the archive date.
-class CourseCard extends StatelessWidget {
-  const CourseCard({super.key, required this.course, this.showRole = true});
+class CourseRow extends StatelessWidget {
+  const CourseRow({super.key, required this.course, this.showRole = true});
   final CourseSummary course;
   final bool showRole;
 
@@ -207,68 +192,68 @@ class CourseCard extends StatelessWidget {
       if (showRole) PaperTag(courseRoleLabel(l10n, c.role), variant: archived ? PaperTagVariant.muted : PaperTagVariant.normal),
       if (!c.visibleToStudents) PaperTag(l10n.courseHiddenFromStudents, icon: AppIcons.eyeOff, variant: PaperTagVariant.muted),
     ];
-    final radius = BorderRadius.circular(AppRadius.cover);
-    final shape = appCardShape(colors, interactive: !archived, lineWidth: context.ruleWidth, radius: AppRadius.cover);
     return UTappable(
       onTap: () => context.go(Routes.course(c.id)),
       builder: (context, s) {
         final active = s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) || s.contains(WidgetState.focused);
-        return DecoratedBox(
-          decoration: ShapeDecoration(
-            color: colors.card,
-            shape: active ? shape.copyWith(side: shape.side.copyWith(color: colors.accent)) : shape,
-          ),
-          child: ClipRRect(
-            borderRadius: radius,
+        return ColoredBox(
+          color: active ? colors.accentSoft : Colors.transparent,
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(16, 14, 16, 14),
             child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                CourseSpine(color: archived ? colors.lineStrong : courseHue(c.id).spineOf(theme.brightness), width: 6),
+                // The margin mark: as tall as the title's first line.
+                Padding(
+                  padding: const EdgeInsets.only(top: 3),
+                  child: CourseSpine(color: archived ? colors.lineStrong : courseHue(c.id).spineOf(theme.brightness), width: 4, height: 18),
+                ),
+                const SizedBox(width: 12),
                 Expanded(
-                  child: Padding(
-                    padding: const EdgeInsets.fromLTRB(14, 12, 14, 12),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        c.title,
+                        maxLines: 2,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTypography.serifStyle(18, archived ? colors.muted : colors.ink, height: 1.3),
+                      ),
+                      if (subtitle.isNotEmpty) ...[
+                        const SizedBox(height: 2),
                         Text(
-                          c.title,
-                          maxLines: 2,
+                          subtitle,
+                          maxLines: 1,
                           overflow: TextOverflow.ellipsis,
-                          style: AppTypography.serifStyle(18, archived ? colors.muted : colors.ink, height: 1.3),
-                        ),
-                        if (subtitle.isNotEmpty) ...[
-                          const SizedBox(height: 2),
-                          Text(
-                            subtitle,
-                            maxLines: 1,
-                            overflow: TextOverflow.ellipsis,
-                            style: theme.textTheme.bodySmall!.copyWith(color: archived ? colors.muted : colors.inkSoft),
-                          ),
-                        ],
-                        if (tags.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 6, runSpacing: 6, children: tags)],
-                        const Spacer(),
-                        const SizedBox(height: 12),
-                        Row(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Padding(
-                              padding: const EdgeInsets.only(top: 1),
-                              child: Icon(footIcon, size: 15, color: colors.muted),
-                            ),
-                            const SizedBox(width: 6),
-                            Expanded(
-                              child: Text(
-                                footText,
-                                maxLines: 2,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.bodySmall!.copyWith(color: footColor),
-                              ),
-                            ),
-                          ],
+                          style: theme.textTheme.bodySmall!.copyWith(color: archived ? colors.muted : colors.inkSoft),
                         ),
                       ],
-                    ),
+                      const SizedBox(height: 6),
+                      Row(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Padding(
+                            padding: const EdgeInsets.only(top: 1),
+                            child: Icon(footIcon, size: 14, color: colors.muted),
+                          ),
+                          const SizedBox(width: 6),
+                          Expanded(
+                            child: Text(
+                              footText,
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              style: theme.textTheme.bodySmall!.copyWith(color: footColor),
+                            ),
+                          ),
+                        ],
+                      ),
+                      if (tags.isNotEmpty) ...[const SizedBox(height: 8), Wrap(spacing: 6, runSpacing: 6, children: tags)],
+                    ],
                   ),
+                ),
+                Padding(
+                  padding: const EdgeInsets.only(top: 4, left: 8),
+                  child: Icon(AppIcons.chevronRight, size: 16, color: colors.muted),
                 ),
               ],
             ),
