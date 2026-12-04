@@ -12,15 +12,20 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import 'item_nav.dart';
 import 'word_cloud.dart';
 
 /// T-LIVE-09 projector: large type, high contrast, the question, countdown, answered count and either
 /// the vote chart (choice) or the answer wall (T-LIVE-10, text). Names stay hidden unless the teacher
 /// turned on "show names" (D-21) — the server leaves them out of the `projector` view otherwise.
+/// Sets and exams show one item at a time: previous / next, the item numbers and ← → (SDD §22.9).
 class ProjectorPage extends ConsumerStatefulWidget {
-  const ProjectorPage({super.key, required this.courseId, required this.activityId});
+  const ProjectorPage({super.key, required this.courseId, required this.activityId, this.initialItem = 0});
   final String courseId;
   final String activityId;
+
+  /// The item to start on (sets and exams).
+  final int initialItem;
 
   @override
   ConsumerState<ProjectorPage> createState() => _ProjectorPageState();
@@ -36,6 +41,40 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// Open text answers as a word cloud (T-LIVE-17) instead of cards.
   bool _cloud = false;
   LiveController? _live;
+
+  /// The item on screen (sets and exams; always 0 otherwise).
+  late int _index = widget.initialItem < 0 ? 0 : widget.initialItem;
+
+  /// The items in order: every item of a set or exam, else the one question.
+  List<ActivityItem> get _items {
+    final a = _activity;
+    if (a == null) return const [];
+    return a.isMultiItem ? a.items : [?a.item];
+  }
+
+  /// The item on screen, `_index` kept within the items.
+  ActivityItem? get _current {
+    final items = _items;
+    if (items.isEmpty) return null;
+    return items[_index.clamp(0, items.length - 1)];
+  }
+
+  /// The item whose answers the wall shows: sets and exams ask for one item, a question for all.
+  String? get _wallItem => (_activity?.isMultiItem ?? false) ? _current?.id : null;
+
+  bool get _currentIsOpenText => !(_current?.isChoice ?? true);
+
+  void _goTo(int? i) {
+    final n = _items.length;
+    if (i == null || n == 0) return;
+    final next = i.clamp(0, n - 1);
+    if (next == _index.clamp(0, n - 1)) return;
+    setState(() {
+      _index = next;
+      _wall = const [];
+    });
+    if (_currentIsOpenText) _loadWall();
+  }
 
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
 
@@ -67,7 +106,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         _activity = a;
         _stats = s;
       });
-      if (!(a.item?.isChoice ?? true)) await _loadWall();
+      if (_currentIsOpenText) await _loadWall();
     } on Object {
       // The projector keeps what it has; the next live change refreshes.
     }
@@ -82,8 +121,14 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     try {
       do {
         _wallDirty = false;
-        final page = await _repo.responses(widget.activityId, view: 'projector');
+        final item = _wallItem;
+        final page = await _repo.responses(widget.activityId, item: item, view: 'projector');
         if (!mounted) return;
+        // Stepped to another item meanwhile: drop this page, the loop loads the new item's.
+        if (item != _wallItem) {
+          _wallDirty = true;
+          continue;
+        }
         setState(() => _wall = page.items);
       } while (_wallDirty && mounted);
     } on Object {
@@ -110,7 +155,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         ),
       );
       if (next.showNames != prev?.showNames || prev?.answeredCount != next.answeredCount) {
-        if (!(a.item?.isChoice ?? true)) _loadWall();
+        if (_currentIsOpenText) _loadWall();
       }
       // A quick question's key may be set at reveal time (or changed later): fetch the options again.
       if ((next.revealed && !(prev?.revealed ?? false)) || (prev != null && !identical(next.items, prev.items))) _refresh();
@@ -126,7 +171,9 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final liveAct = live.activities[widget.activityId];
     final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
     final phase = liveAct?.phase ?? a?.status ?? 'open';
-    final item = a?.item;
+    final items = _items;
+    final multi = a != null && a.isMultiItem && items.length > 1;
+    final item = _current;
     final itemStats = stats?.item(item?.id);
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
     final answeredText = stats == null
@@ -138,126 +185,147 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final title = a?.title.trim() ?? '';
     final showTitle = item != null && title.isNotEmpty && title != item.prompt.trim();
     return ProjectorMode(
-      child: Builder(
-        builder: (context) {
-          final theme = Theme.of(context);
-          final c = context.appColors;
-          return UPage(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    // Top strip: close on the left, the time left (or the phase) on the right.
-                    Row(
-                      children: [
-                        UIconButton(
-                          key: const ValueKey('projector-close'),
-                          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                          icon: AppIcons.x,
-                          color: c.muted,
-                          onPressed: () => Navigator.of(context).maybePop(),
+      child: ItemKeys(
+        enabled: multi,
+        onStep: (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)),
+        child: Builder(
+          builder: (context) {
+            final theme = Theme.of(context);
+            final c = context.appColors;
+            return UPage(
+              backgroundColor: theme.scaffoldBackgroundColor,
+              body: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      // Top strip: close on the left, the time left (or the phase) on the right.
+                      Row(
+                        children: [
+                          UIconButton(
+                            key: const ValueKey('projector-close'),
+                            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+                            icon: AppIcons.x,
+                            color: c.muted,
+                            onPressed: () => Navigator.of(context).maybePop(),
+                          ),
+                          if (showTitle) ...[
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: Text(
+                                title,
+                                maxLines: 1,
+                                overflow: TextOverflow.ellipsis,
+                                style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                              ),
+                            ),
+                          ] else
+                            const Spacer(),
+                          if (phase == 'open' && endsAt != null)
+                            Countdown(
+                              key: ValueKey('cd-$endsAt'),
+                              endsAt: endsAt,
+                              offsetMs: live.offsetMs,
+                              style: theme.textTheme.headlineMedium?.copyWith(
+                                fontWeight: FontWeight.w700,
+                                fontFeatures: const [FontFeature.tabularFigures()],
+                              ),
+                            )
+                          else if (phase != 'open')
+                            Text(
+                              actStatusLabel(l10n, phase),
+                              key: const ValueKey('projector-phase'),
+                              style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
+                            ),
+                        ],
+                      ),
+                      if (multi) ...[
+                        const SizedBox(height: 8),
+                        ItemNavigator(
+                          key: const ValueKey('projector-item-nav'),
+                          count: items.length,
+                          index: _index.clamp(0, items.length - 1),
+                          onChanged: _goTo,
+                          large: true,
                         ),
-                        if (showTitle) ...[
-                          const SizedBox(width: 8),
-                          Expanded(
-                            child: Text(
-                              title,
-                              maxLines: 1,
-                              overflow: TextOverflow.ellipsis,
-                              style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                            ),
-                          ),
-                        ] else
-                          const Spacer(),
-                        if (phase == 'open' && endsAt != null)
-                          Countdown(
-                            key: ValueKey('cd-$endsAt'),
-                            endsAt: endsAt,
-                            offsetMs: live.offsetMs,
-                            style: theme.textTheme.headlineMedium?.copyWith(
-                              fontWeight: FontWeight.w700,
-                              fontFeatures: const [FontFeature.tabularFigures()],
-                            ),
-                          )
-                        else if (phase != 'open')
-                          Text(
-                            actStatusLabel(l10n, phase),
-                            key: const ValueKey('projector-phase'),
-                            style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
-                          ),
                       ],
-                    ),
-                    Expanded(
-                      child: item == null
-                          ? const ULoading()
-                          : ListView(
-                              padding: const EdgeInsets.only(top: 16),
-                              children: [
-                                Text(
-                                  item.prompt,
-                                  key: const ValueKey('projector-prompt'),
-                                  style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.35),
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  answeredText,
-                                  key: const ValueKey('projector-answered'),
-                                  style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                                ),
-                                const SizedBox(height: 32),
-                                if (item.isChoice)
-                                  _ProjectorBars(
-                                    options: item.options,
-                                    counts: itemStats?.optionCounts ?? const {},
-                                    answered: itemStats?.answeredCount ?? 0,
-                                    showCorrect: liveAct?.revealed ?? a!.revealed,
-                                  )
-                                else ...[
-                                  if (!item.isImage)
-                                    Padding(
-                                      padding: const EdgeInsets.only(bottom: 16),
-                                      child: Row(
-                                        children: [
-                                          UChip(
-                                            key: const ValueKey('wall-mode-cards'),
-                                            label: l10n.wordCloudCards,
-                                            selected: !_cloud,
-                                            showCheck: false,
-                                            onSelected: (_) => setState(() => _cloud = false),
-                                          ),
-                                          const SizedBox(width: 8),
-                                          UChip(
-                                            key: const ValueKey('wall-mode-cloud'),
-                                            label: l10n.wordCloud,
-                                            selected: _cloud,
-                                            showCheck: false,
-                                            onSelected: (_) => setState(() => _cloud = true),
-                                          ),
-                                        ],
-                                      ),
+                      Expanded(
+                        child: item == null
+                            ? const ULoading()
+                            : ListView(
+                                padding: const EdgeInsets.only(top: 16),
+                                children: [
+                                  Text(
+                                    item.prompt,
+                                    key: const ValueKey('projector-prompt'),
+                                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.35),
+                                  ),
+                                  const SizedBox(height: 12),
+                                  Text(
+                                    answeredText,
+                                    key: const ValueKey('projector-answered'),
+                                    style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                                  ),
+                                  if (multi)
+                                    Text(
+                                      l10n.liveItemAnswered(itemStats?.answeredCount ?? 0),
+                                      key: const ValueKey('projector-item-answered'),
+                                      style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
                                     ),
-                                  if (_cloud && !item.isImage)
-                                    WordCloud(
-                                      terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
-                                      minSize: 22,
-                                      maxSize: 72,
-                                      emptyText: l10n.liveNoResponses,
+                                  const SizedBox(height: 32),
+                                  if (item.isChoice)
+                                    _ProjectorBars(
+                                      key: ValueKey('projector-bars-${item.id}'),
+                                      options: item.options,
+                                      counts: itemStats?.optionCounts ?? const {},
+                                      answered: itemStats?.answeredCount ?? 0,
+                                      showCorrect: liveAct?.revealed ?? a!.revealed,
                                     )
-                                  else
-                                    _AnswerWall(entries: _wall),
+                                  else ...[
+                                    if (!item.isImage)
+                                      Padding(
+                                        padding: const EdgeInsets.only(bottom: 16),
+                                        child: Row(
+                                          children: [
+                                            UChip(
+                                              key: const ValueKey('wall-mode-cards'),
+                                              label: l10n.wordCloudCards,
+                                              selected: !_cloud,
+                                              showCheck: false,
+                                              onSelected: (_) => setState(() => _cloud = false),
+                                            ),
+                                            const SizedBox(width: 8),
+                                            UChip(
+                                              key: const ValueKey('wall-mode-cloud'),
+                                              label: l10n.wordCloud,
+                                              selected: _cloud,
+                                              showCheck: false,
+                                              onSelected: (_) => setState(() => _cloud = true),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                    if (_cloud && !item.isImage)
+                                      WordCloud(
+                                        terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
+                                        minSize: 22,
+                                        maxSize: 72,
+                                        emptyText: l10n.liveNoResponses,
+                                      )
+                                    else
+                                      _AnswerWall(entries: _wall),
+                                  ],
                                 ],
-                              ],
-                            ),
-                    ),
-                  ],
+                              ),
+                      ),
+                    ],
+                  ),
                 ),
               ),
-            ),
-          );
-        },
+            );
+          },
+        ),
       ),
     );
   }
@@ -267,7 +335,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
 /// than the letter, so quick questions read "A", not "A A"), a thick bar and "n 票 · p%". After the reveal
 /// the correct options turn green with a check and the others dim; correct is never shown by colour alone.
 class _ProjectorBars extends StatelessWidget {
-  const _ProjectorBars({required this.options, required this.counts, required this.answered, required this.showCorrect});
+  const _ProjectorBars({super.key, required this.options, required this.counts, required this.answered, required this.showCorrect});
 
   final List<ActivityOption> options;
   final Map<String, int> counts;

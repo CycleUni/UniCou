@@ -5029,4 +5029,26 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => 'At most 2000 characters';
+
+  @override
+  String liveItemOf(int n, int total) {
+    return 'Item $n of $total';
+  }
+
+  @override
+  String get liveItemPrev => 'Previous item';
+
+  @override
+  String get liveItemNext => 'Next item';
+
+  @override
+  String get liveItemAll => 'All';
+
+  @override
+  String liveItemAnswered(int n) {
+    return '$n answers to this item';
+  }
+
+  @override
+  String get liveItemKeysHint => '← → to switch items';
 }

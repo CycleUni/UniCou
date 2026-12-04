@@ -9319,6 +9319,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 2000 個字'**
   String get v_discuss_validation_replyTooLong;
+
+  /// No description provided for @liveItemOf.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} / {total} 題'**
+  String liveItemOf(int n, int total);
+
+  /// No description provided for @liveItemPrev.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一題'**
+  String get liveItemPrev;
+
+  /// No description provided for @liveItemNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題'**
+  String get liveItemNext;
+
+  /// No description provided for @liveItemAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部'**
+  String get liveItemAll;
+
+  /// No description provided for @liveItemAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'本題 {n} 份作答'**
+  String liveItemAnswered(int n);
+
+  /// No description provided for @liveItemKeysHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'← → 切換題目'**
+  String get liveItemKeysHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

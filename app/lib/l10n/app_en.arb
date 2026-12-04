@@ -1556,5 +1556,11 @@
   "v_discuss_validation_titleTooLong": "Titles are at most 100 characters",
   "v_discuss_validation_bodyTooLong": "Descriptions are at most 5000 characters",
   "v_discuss_validation_replyRequired": "Enter some text",
-  "v_discuss_validation_replyTooLong": "At most 2000 characters"
+  "v_discuss_validation_replyTooLong": "At most 2000 characters",
+  "liveItemOf": "Item {n} of {total}",
+  "liveItemPrev": "Previous item",
+  "liveItemNext": "Next item",
+  "liveItemAll": "All",
+  "liveItemAnswered": "{n} answers to this item",
+  "liveItemKeysHint": "← → to switch items"
 }

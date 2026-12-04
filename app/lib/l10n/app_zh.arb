@@ -2805,5 +2805,28 @@
   "v_discuss_validation_titleTooLong": "標題最多 100 個字",
   "v_discuss_validation_bodyTooLong": "說明最多 5000 個字",
   "v_discuss_validation_replyRequired": "請輸入內容",
-  "v_discuss_validation_replyTooLong": "最多 2000 個字"
+  "v_discuss_validation_replyTooLong": "最多 2000 個字",
+  "liveItemOf": "第 {n} / {total} 題",
+  "@liveItemOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "liveItemPrev": "上一題",
+  "liveItemNext": "下一題",
+  "liveItemAll": "全部",
+  "liveItemAnswered": "本題 {n} 份作答",
+  "@liveItemAnswered": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "liveItemKeysHint": "← → 切換題目"
 }
