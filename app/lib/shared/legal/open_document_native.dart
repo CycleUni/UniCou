@@ -3,6 +3,7 @@ import 'package:url_launcher/url_launcher.dart';
 import 'package:webview_flutter/webview_flutter.dart';
 
 import '../ui/ui.dart';
+import 'document_body.dart';
 import 'same_site_link.dart';
 
 /// iOS / Android: the document in a web view page above the current one (back returns).
@@ -29,6 +30,10 @@ class _DocumentPage extends StatefulWidget {
 class _DocumentPageState extends State<_DocumentPage> {
   String? _pageTitle;
 
+  /// The web view's load progress (0–100), until the page has finished.
+  int _progress = 0;
+  bool _loading = true;
+
   /// Navigations before the first page finishes are the load itself (redirects included); later ones are links.
   bool _loaded = false;
 
@@ -43,8 +48,12 @@ class _DocumentPageState extends State<_DocumentPage> {
           _follow(Uri.parse(request.url));
           return NavigationDecision.prevent;
         },
+        onProgress: (p) {
+          if (mounted) setState(() => _progress = p);
+        },
         onPageFinished: (_) async {
           _loaded = true;
+          if (mounted) setState(() => _loading = false);
           if (!widget.linked) return;
           // "Page | Site": the page's part.
           final title = (await _controller.getTitle())?.split(' | ').first.trim();
@@ -73,6 +82,10 @@ class _DocumentPageState extends State<_DocumentPage> {
   @override
   Widget build(BuildContext context) => UPage(
     title: Text(_pageTitle ?? widget.title),
-    body: WebViewWidget(controller: _controller),
+    body: DocumentBody(
+      loading: _loading,
+      progress: _progress > 0 ? _progress / 100 : null,
+      child: WebViewWidget(controller: _controller),
+    ),
   );
 }

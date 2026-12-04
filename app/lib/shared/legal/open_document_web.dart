@@ -5,6 +5,7 @@ import 'package:web/web.dart' as web;
 
 import '../../core/config/env.dart';
 import '../ui/ui.dart';
+import 'document_body.dart';
 import 'same_site_link.dart';
 
 /// Web: a help-centre page in an app page above the current one (an iframe, back returns), as on iOS / Android.
@@ -40,6 +41,9 @@ class _DocumentPage extends StatefulWidget {
 class _DocumentPageState extends State<_DocumentPage> {
   web.HTMLIFrameElement? _frame;
   String? _pageTitle;
+
+  /// Until the frame's load event: a frame does not report its progress.
+  bool _loading = true;
 
   /// In embed mode the help centre does not follow a link inside the frame: it posts `{type: 'uc-link', href}` to
   /// this page, which opens it like the native web view does (a new app page on the same site, else a new tab).
@@ -78,9 +82,8 @@ class _DocumentPageState extends State<_DocumentPage> {
   @override
   Widget build(BuildContext context) => UPage(
     title: Text(_pageTitle ?? widget.title),
-    body: ColoredBox(
-      // The app's ground while the page loads.
-      color: Theme.of(context).scaffoldBackgroundColor,
+    body: DocumentBody(
+      loading: _loading,
       child: HtmlElementView.fromTagName(
         tagName: 'iframe',
         onElementCreated: (el) {
@@ -91,6 +94,12 @@ class _DocumentPageState extends State<_DocumentPage> {
             ..border = '0'
             ..width = '100%'
             ..height = '100%';
+          frame.addEventListener(
+            'load',
+            ((web.Event _) {
+              if (mounted) setState(() => _loading = false);
+            }).toJS,
+          );
           _frame = frame;
         },
       ),
