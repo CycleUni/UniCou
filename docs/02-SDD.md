@@ -2416,7 +2416,6 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 分組資訊推送 | `activity.opened` 不含學生的組別，App 另外讀 my-response／活動 |
 | 匯出單筆查詢 | 沒有 `GET /exports/{eid}`，App 輪詢清單 |
 | 單一作業查詢 | 沒有 `GET /assignments/{hid}`，App 從清單取 |
-| 投影模式 | 題組與考卷只投影第一題 |
 | 作業分數 | 作業沒有評分欄位，平時成績的「作業」只能用繳交率；之後若加作業評分，改用得分率（22.17） |
 | 平時成績大型課程 | `/grades` 一律同步計算，未走 22.3 的 202 背景計算（成績會因批改、作業、互評改變而不遞增 `stats_rev`，無法共用統計快取鍵） |
 | 測試雜訊 | 後端測試輸出有一則來自既有測試的 `CourseLive course mismatch` 未捕捉例外，不影響結果 |
@@ -2717,3 +2716,14 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 寫入（建立主題、留言、私訊、開關）都經 `requireActiveCourse`；平台 Rate Limiting 各 30/min。不推播（D-18）。帳號合併與刪除沿用既有規則：課程紀錄保留在「已刪除的使用者」名下。
 - **App**：課程新增「討論」分頁（手機在「管理／我的」目錄內），上方切換「公開討論／私訊老師」（教職員為「學生私訊」）。主題頁列出留言，底部「我要留言」輸入框；教職員右上選單可編輯、關閉／開放留言、刪除。私訊：學生直接看到自己的對話與輸入框，未開放時顯示「私訊功能關閉中，老師開啟後才能傳訊息」；教職員先有「開放學生私訊」開關，再列出各學生的對話（待回覆者標記），點進去回覆。
 - **測試**：`api/test/routes/discussions.test.ts`，授權矩陣十一列。
+
+### 22.25 題組與考卷逐題投影（T-LIVE-09、T-QST-11、T-EXAM-01）
+
+原本投影模式只顯示題組與考卷的第一題（22.9 的待處理項目），現在教師可在控制台與投影模式逐題切換。
+
+- **後端資料**：不需要新增事件。DO 的 `stats.update`（節流 `LIVE_STATS_THROTTLE_MS`，10.7）與 `GET /activities/{aid}/stats` 本來就帶每一題的 `items[]`（`option_counts`、`answered_count`、`correct_count`；記名題才有 `answered_user_ids`，匿名題沒有，D-05）。問答題的答案卡片與文字雲以 `GET /activities/{aid}/responses?item={item_id}&view=projector` 只讀目前這一題，`show_names=0` 時不帶姓名（D-21）。
+- **考卷作答中不給學生任何全班結果**：考卷在 `open` 時，即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結束後依公布狀態開放（S-EXAM-02）。題組與單題維持原規則（作答後才看得到）。教師端（控制台、投影）不受影響。
+- **控制台**：題組與考卷上方有題號列（「全部」與 1…N）與上一題／下一題按鈕，鍵盤 ← → 也可切換；預設「全部」（逐題列出，與先前相同），選一題時只顯示該題的題目、統計圖、正解標示、作答名單與文字雲。投影按鈕帶 `?item=` 讓投影從同一題開始。
+- **投影模式**：一次一題，大字顯示「第 n / N 題」、上一題／下一題（大按鈕）與可橫向捲動的題號列，← → 切換；每題顯示自己的統計圖（公布後標示正解）、全體作答數與「本題 n 份作答」、問答題的答案卡片／文字雲切換，沿用單題的元件。
+- **前端**：`app/lib/features/live/item_nav.dart`（`ItemNavigator`、`ItemKeys`），`projector_page.dart`、`live_console.dart`；`ActivityStats.item()` 在多題時找不到該題就回 `null`，不再借用第一題的數字。
+- **測試**：`api/test/routes/exam.test.ts`（考卷作答中學生收不到統計與正解、教職員拿到每一題的統計）；`app/test/features/live/projector_items_test.dart`。

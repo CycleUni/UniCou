@@ -219,6 +219,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             builder: (_, state) => ProjectorPage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
+                                              // Sets and exams: the item the console was on (SDD §22.9).
+                                              initialItem: int.tryParse(state.uri.queryParameters['item'] ?? '') ?? 0,
                                             ),
                                           ),
                                           // M5-F05 peer review ranking for the projector (full screen).

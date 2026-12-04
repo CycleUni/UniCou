@@ -4994,6 +4994,28 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => '最多 2000 個字';
+
+  @override
+  String liveItemOf(int n, int total) {
+    return '第 $n / $total 題';
+  }
+
+  @override
+  String get liveItemPrev => '上一題';
+
+  @override
+  String get liveItemNext => '下一題';
+
+  @override
+  String get liveItemAll => '全部';
+
+  @override
+  String liveItemAnswered(int n) {
+    return '本題 $n 份作答';
+  }
+
+  @override
+  String get liveItemKeysHint => '← → 切換題目';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
