@@ -9068,12 +9068,6 @@ abstract class AppLocalizations {
   /// **'討論'**
   String get tabDiscussions;
 
-  /// No description provided for @hubDiscussions.
-  ///
-  /// In zh, this message translates to:
-  /// **'討論區'**
-  String get hubDiscussions;
-
   /// No description provided for @discTopics.
   ///
   /// In zh, this message translates to:

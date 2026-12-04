@@ -1515,7 +1515,6 @@
   "v_alerts_validation_noteTooLong": "Notes are at most 1000 characters",
   "v_alerts_validation_messageLength": "Messages must be 1 to 200 characters",
   "tabDiscussions": "Discussion",
-  "hubDiscussions": "Discussion",
   "discTopics": "Discussions",
   "discMessagesStudent": "Message teacher",
   "discMessagesStaff": "Student messages",

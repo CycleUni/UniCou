@@ -4903,9 +4903,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tabDiscussions => 'Discussion';
 
   @override
-  String get hubDiscussions => 'Discussion';
-
-  @override
   String get discTopics => 'Discussions';
 
   @override

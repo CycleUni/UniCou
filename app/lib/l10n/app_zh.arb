@@ -2764,7 +2764,6 @@
   "v_alerts_validation_noteTooLong": "備註最多 1000 字",
   "v_alerts_validation_messageLength": "訊息須為 1～200 字",
   "tabDiscussions": "討論",
-  "hubDiscussions": "討論區",
   "discTopics": "公開討論",
   "discMessagesStudent": "私訊老師",
   "discMessagesStaff": "學生私訊",

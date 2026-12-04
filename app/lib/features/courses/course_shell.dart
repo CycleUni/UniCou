@@ -52,7 +52,7 @@ final courseTabs = [
 ];
 
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
-const _phonePrimary = ['live', 'attendance', 'assignments', 'announcements'];
+const _phonePrimary = ['live', 'attendance', 'assignments', 'announcements', 'discussions'];
 
 /// Course frame: title from the course, tabs filtered by the course role. Until the role is known the
 /// staff tabs stay visible (most course pages are opened by their staff); a student never sees them
@@ -91,7 +91,7 @@ class CourseShell extends ConsumerWidget {
     final checkInDue = isStudent && ref.watch(liveProvider(courseId).select((s) => s.pendingCheckIn != null));
     final compact = WindowSize.of(context).isCompact;
     final hubIndex = courseTabs.indexWhere((t) => t.hubOnly);
-    // Phone: four primary tabs plus the role-named hub; wider: every tab (the hub stays hidden).
+    // Phone: five primary tabs plus the role-named hub; wider: every tab (the hub stays hidden).
     final visible = compact
         ? [for (final p in _phonePrimary) courseTabs.indexWhere((t) => t.path == p), hubIndex]
         : [

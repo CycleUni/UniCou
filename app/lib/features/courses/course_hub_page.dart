@@ -24,20 +24,18 @@ class HubEntry {
 final studentHubEntries = [
   HubEntry('activities', 'activities', (l) => l.hubActivityResults),
   HubEntry('stats', 'stats', (l) => l.hubMyStats),
-  HubEntry('discussions', 'discussions', (l) => l.hubDiscussions),
   HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance),
 ];
 final staffHubEntries = [
   HubEntry('activities', 'activities', (l) => l.hubQuestionBank),
   HubEntry('roster', 'roster', (l) => l.hubRoster),
-  HubEntry('discussions', 'discussions', (l) => l.hubDiscussions),
   HubEntry('stats', 'stats', (l) => l.hubStats),
   HubEntry('alerts', 'stats/alerts', (l) => l.hubAlerts),
   HubEntry('settings', 'settings', (l) => l.hubSettings),
 ];
 
 /// Branch paths shown through the hub (the fifth bottom slot is selected while one of them is open).
-const hubBranchPaths = {'hub', 'activities', 'stats', 'roster', 'settings', 'discussions'};
+const hubBranchPaths = {'hub', 'activities', 'stats', 'roster', 'settings'};
 
 /// Handout table of contents: name, dotted leader, chevron. No cards, no extra requests.
 class CourseHubPage extends ConsumerWidget {

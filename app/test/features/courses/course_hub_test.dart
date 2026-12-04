@@ -29,10 +29,10 @@ String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.curren
 List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UContents>(find.byType(UContents)).destinations) d.label];
 
 void main() {
-  testWidgets('student phone: five slots ending in 紀錄, hub lists the three entries', (tester) async {
+  testWidgets('student phone: six slots ending in 紀錄, hub lists the three entries', (tester) async {
     await boot(tester, 'student', '/courses/c1/hub');
-    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '紀錄']);
-    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 4);
+    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '討論', '紀錄']);
+    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 5);
     expect(find.byType(CourseHubPage), findsOneWidget);
     for (final k in ['hub-activities', 'hub-stats', 'hub-attendance-mine']) {
       expect(find.byKey(ValueKey(k)), findsOneWidget);
@@ -41,9 +41,9 @@ void main() {
     expect(find.byKey(const ValueKey('hub-alerts')), findsNothing); // students never see alerts
   });
 
-  testWidgets('staff phone: five slots ending in 管理, hub lists the five entries', (tester) async {
+  testWidgets('staff phone: six slots ending in 管理, hub lists the five entries', (tester) async {
     await boot(tester, 'owner', '/courses/c1/hub');
-    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '管理']);
+    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '討論', '管理']);
     for (final k in ['hub-activities', 'hub-roster', 'hub-stats', 'hub-alerts', 'hub-settings']) {
       expect(find.byKey(ValueKey(k)), findsOneWidget);
     }
@@ -53,7 +53,7 @@ void main() {
     testWidgets('staff on $p: the hub slot is selected; tapping it returns to the hub', (tester) async {
       final c = await boot(tester, 'owner', '/courses/c1/$p');
       final bar = find.byType(UContents);
-      expect(tester.widget<UContents>(bar).selectedIndex, 4);
+      expect(tester.widget<UContents>(bar).selectedIndex, 5);
       await tester.tap(find.descendant(of: bar, matching: find.text('管理')));
       await pumpFrames(tester);
       expect(path(c), '/courses/c1/hub');
@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('student on stats: hub slot selected', (tester) async {
     await boot(tester, 'student', '/courses/c1/stats');
-    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 4);
+    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 5);
   });
 
   testWidgets('hub entries navigate to the existing paths', (tester) async {

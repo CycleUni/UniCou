@@ -4868,9 +4868,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tabDiscussions => '討論';
 
   @override
-  String get hubDiscussions => '討論區';
-
-  @override
   String get discTopics => '公開討論';
 
   @override
