@@ -1920,6 +1920,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwReleaseConfirm => '公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？';
 
   @override
+  String hwReleaseUngraded(int n) {
+    return '還有 $n 份已繳交但未評分，公布後在平時成績以 0 分計算。';
+  }
+
+  @override
   String get hwUnreleaseConfirm => '取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？';
 
   @override

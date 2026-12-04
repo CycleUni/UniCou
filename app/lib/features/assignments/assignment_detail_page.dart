@@ -122,7 +122,13 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
   Future<void> _setReleased(bool released) async {
     final l10n = AppLocalizations.of(context);
     final label = released ? l10n.hwRelease : l10n.hwUnrelease;
-    if (!await confirm(context, title: label, message: released ? l10n.hwReleaseConfirm : l10n.hwUnreleaseConfirm, confirmLabel: label)) {
+    // Handed in but not scored yet counts as 0 once released (SDD §22.26): say so before releasing.
+    final max = widget.assignment.maxScore;
+    final ungraded = max == null || !_rows.done ? 0 : _rows.items.where((r) => r.submitted && !r.gradedFor(max)).length;
+    final message = released
+        ? [l10n.hwReleaseConfirm, if (ungraded > 0) l10n.hwReleaseUngraded(ungraded)].join('\n\n')
+        : l10n.hwUnreleaseConfirm;
+    if (!await confirm(context, title: label, message: message, confirmLabel: label)) {
       return;
     }
     await _act(
@@ -244,7 +250,10 @@ class _AssignmentStaffPageState extends ConsumerState<AssignmentStaffPage> {
                     _rows.done
                         ? [
                             l10n.hwSubmittedCount(_rows.items.where((r) => r.submitted).length, _rows.items.length),
-                            l10n.hwGradedCount(_rows.items.where((r) => r.graded).length, _rows.items.where((r) => r.submitted).length),
+                            l10n.hwGradedCount(
+                              _rows.items.where((r) => r.submitted && r.gradedFor(a.maxScore)).length,
+                              _rows.items.where((r) => r.submitted).length,
+                            ),
                           ].join(' · ')
                         : '',
                     key: const ValueKey('hw-count'),
@@ -554,7 +563,13 @@ class _MyGrade extends StatelessWidget {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
     final g = grade;
-    if (g == null) return Text(l10n.hwGradePending, key: const ValueKey('hw-grade-pending'), style: theme.textTheme.bodyMedium);
+    if (g == null) {
+      // Released but this submission is not graded yet: not "once released".
+      if (assignment.scoresReleased) {
+        return Text(l10n.hwNotGraded, key: const ValueKey('hw-grade-not-yet'), style: theme.textTheme.bodyMedium);
+      }
+      return Text(l10n.hwGradePending, key: const ValueKey('hw-grade-pending'), style: theme.textTheme.bodyMedium);
+    }
     final max = assignment.maxScore;
     return UCard(
       key: const ValueKey('hw-my-grade'),

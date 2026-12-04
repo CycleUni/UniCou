@@ -864,6 +864,8 @@
   "hwRelease": "公布成績",
   "hwUnrelease": "取消公布",
   "hwReleaseConfirm": "公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？",
+  "hwReleaseUngraded": "還有 {n} 份已繳交但未評分，公布後在平時成績以 0 分計算。",
+  "@hwReleaseUngraded": {"placeholders": {"n": {"type": "int"}}},
   "hwUnreleaseConfirm": "取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？",
   "hwReleased": "成績已公布",
   "hwNotReleased": "成績未公布，學生還看不到",

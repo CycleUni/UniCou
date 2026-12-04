@@ -2735,7 +2735,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 原本投影模式只顯示題組與考卷的第一題（22.9 的待處理項目），現在教師可在控制台與投影模式逐題切換。
 
 - **後端資料**：不需要新增事件。DO 的 `stats.update`（節流 `LIVE_STATS_THROTTLE_MS`，10.7）與 `GET /activities/{aid}/stats` 本來就帶每一題的 `items[]`（`option_counts`、`answered_count`、`correct_count`；記名題才有 `answered_user_ids`，匿名題沒有，D-05）。問答題的答案卡片與文字雲以 `GET /activities/{aid}/responses?item={item_id}&view=projector` 只讀目前這一題，`show_names=0` 時不帶姓名（D-21）。
-- **考卷作答中不給學生任何全班結果**：考卷在 `open` 時，即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結束後依公布狀態開放（S-EXAM-02）。題組與單題維持原規則（作答後才看得到）。教師端（控制台、投影）不受影響。
+- **考卷作答中不給學生任何全班結果**：考卷在 `open` 時，即使教師打開「公布正解」，學生也不會收到 `stats.update`、`activity.updated` 的正解，`GET /activities/{aid}/stats` 對學生回 403 `live.errNotRevealed`，`GET /activities/{aid}/my-response` 也不帶 `is_correct`／`score`，交卷後也一樣（`CourseLive.keyLocked` 對 `exam` 一律鎖定，`sendKeyAfterAnswer` 不送）。結束後依公布狀態開放（S-EXAM-02）。題組與單題維持原規則（作答後才看得到）。教師控制台不受影響；投影畫面全班都看得到，所以考卷作答中即使已公布也不標示正解（各選項的作答分布仍顯示）。
 - **控制台**：題組與考卷上方有題號列（「全部」與 1…N）與上一題／下一題按鈕，鍵盤 ← → 也可切換；預設「全部」（逐題列出，與先前相同），選一題時只顯示該題的題目、統計圖、正解標示、作答名單與文字雲。投影按鈕帶 `?item=` 讓投影從同一題開始。
 - **投影模式**：一次一題，大字顯示「第 n / N 題」、上一題／下一題（大按鈕）與可橫向捲動的題號列，← → 切換；每題顯示自己的統計圖（公布後標示正解）、全體作答數與「本題 n 份作答」、問答題的答案卡片／文字雲切換，沿用單題的元件。
 - **前端**：`app/lib/features/live/item_nav.dart`（`ItemNavigator`、`ItemKeys`），`projector_page.dart`、`live_console.dart`；`ActivityStats.item()` 在多題時找不到該題就回 `null`，不再借用第一題的數字。
@@ -2747,15 +2747,15 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - **資料**（migration 0003）：`assignments.max_score`（`REAL NULL`，`> 0` 且 `≤ 1000`；NULL＝不評分）、`assignments.scores_released`（0／1，預設 0）；`assignment_submissions.score`（`REAL NULL`，`≥ 0`）、`feedback`（預設空字串，最多 2000 字）、`graded_by`、`graded_at`。一份繳交一個評分；學生重傳時評分保留（`graded_at < submitted_at` 表示評分後又重傳，App 提示教師）。
 - **設定滿分**：`POST /courses/{cid}/assignments`、`PATCH /assignments/{hid}` 多收 `max_score`（數字或 `null`，超出範圍為 `hw.validation.maxScoreRange`）；`PATCH` 另收 `scores_released`。已有分數高於新滿分時回 400 `common.errValidation`（`fields.max_score: hw.validation.maxBelowScores`）；改為 `null` 時分數保留在 D1 但不再顯示或計分。
-- **評分**：`PUT /assignments/{hid}/submissions/{uid}/grade {score: number|null, feedback?}`（教職員，沿用 `byAssignment(STAFF)` 與 `requireActiveCourse`，封存課程不可改；平台 Rate Limiting `hw-grade` 120/min）。
+- **評分**：`PUT /assignments/{hid}/submissions/{uid}/grade {score: number|null, feedback?}`（教職員，沿用 `byAssignment(STAFF)`；與考卷批改相同，封存課程仍可評分（22.11）；平台 Rate Limiting `hw-grade` 120/min）。
   - `score` 需作業有滿分（否則 409 `hw.errNoMaxScore`），範圍 0～滿分（否則 400，`fields.score: hw.validation.scoreRange`），伺服器取兩位小數；`score: null` 表示只寫評語或清除分數。沒有滿分的作業也能只寫評語。
-  - 學生沒有繳交 → 409 `hw.errNotSubmitted`。可重複呼叫修改，每次更新 `graded_by`／`graded_at`，寫 audit `assignment.grade`（`details` 只記 `user_id` 與分數，不記評語）。
+  - 學生沒有繳交 → 409 `hw.errNotSubmitted`；已被移出課程的學生（不在繳交清單上）→ 404 `common.errNotFound`。`score: null` 且評語為空＝清除評分（`graded_by`／`graded_at` 回到 null，回應的 `graded_at` 為 null）。可重複呼叫修改，每次更新 `graded_by`／`graded_at`，寫 audit `assignment.grade`（`details` 只記 `user_id` 與分數，不記評語）。
   - 回 `{user_id, score, feedback, graded_at}`。
-- **公布**：比照計分考卷的 `revealed`（`exams.ts` 只在公布後回分數），作業成績也採「教師公布後才可見」，不是給分後立即可見——避免批改到一半學生就看到部分分數。教師在作業頁按「公布成績」（`PATCH {rev, scores_released: true}`），可取消公布。
+- **公布**：比照計分考卷的 `revealed`（`exams.ts` 只在公布後回分數），作業成績也採「教師公布後才可見」，不是給分後立即可見——避免批改到一半學生就看到部分分數。教師在作業頁按「公布成績」（`PATCH {rev, scores_released: true}`），可取消公布。計分作業若還有已繳未評分的份數，確認對話框會提醒「公布後以 0 分計算」。
 - **回應**：作業 JSON 多 `max_score`、`scores_released`（教職員與學生都有）。`GET /assignments/{hid}/submissions` 的已繳列多 `score`、`feedback`、`graded_at`（未公布也看得到）。學生 `GET /courses/{cid}/assignments` 的 `my_submission.grade` 只在 `scores_released` 且該份已評分時為 `{score, feedback, graded_at}`（沒設滿分時 `score` 為 null），否則為 `null`。
 - **平時成績**（22.19 作業項目改寫）：計入的作業＝已發布或已截止、未刪除，且（沒有滿分，或有滿分且已公布）。每份的得分率：有滿分 `score ／ max_score`（未繳、已繳未評分以 0 計，截在 0～1）；沒有滿分 已繳 1、未繳 0。作業項目＝計入作業得分率的平均（每份同權）；沒有任何計入的作業時 `available: false`。未公布的計分作業暫不計入，因此教師端總表與學生端 `/me/grade` 的結果一致，也不會從平時成績回推未公布的分數。學習預警（22.23）的 `grade` 規則直接使用平時成績，因此跟著改用得分率；`overdue_homework` 只看繳交，不受影響。
 - **成績總表與匯出**：`GET /grades` 多 `assignments`（計入順序同匯出：依截止日，無期限排最後）與每列 `homework: {<hid>: {submitted, score}}`（含未公布的分數，供教師檢視）。`grade_summary` 與 `weighted_grades` 匯出在最後加每份作業一欄：欄名 `作業：<標題>（滿分 10）`，未公布者為 `（滿分 10，未公布）`，沒設滿分者為 `（繳交）`；值為分數、「未評分」或「未繳」，沒設滿分的作業為「已繳」／「未繳」。文字格沿用公式注入防護。
-- **App**：作業編輯頁新增「評分」開關與「滿分」欄位（預設 100，0 或超出範圍時不能儲存）。教師作業頁的簡介列顯示「滿分 N 分」，按鈕列多「公布成績／取消公布」（確認對話框）與目前狀態；繳交清單的計數為「已繳 x / y 人 · 已評分 a / b 份」，每列顯示分數（或「未評分」）、評語與「評分後學生又重新繳交」，點列或鉛筆按鈕開啟評分對話框（手機與寬螢幕相同：分數欄附「給滿分」、評語欄，本地先檢查範圍）。學生作業頁在「我的繳交」下方顯示「成績」：已公布時為分數與評語卡片，未公布時提示「老師公布後，這裡會顯示你的分數與評語」。「統計 › 平時成績」表格在平時成績欄後加每份作業一欄。
+- **App**：作業編輯頁新增「評分」開關與「滿分」欄位（預設 100，0 或超出範圍時不能儲存）。教師作業頁的簡介列顯示「滿分 N 分」，按鈕列多「公布成績／取消公布」（確認對話框）與目前狀態；繳交清單的計數為「已繳 x / y 人 · 已評分 a / b 份」，每列顯示分數（或「未評分」）、評語與「評分後學生又重新繳交」，點列或鉛筆按鈕開啟評分對話框（手機與寬螢幕相同：分數欄附「給滿分」、評語欄，本地先檢查範圍）。學生作業頁在「我的繳交」下方顯示「成績」：已公布時為分數與評語卡片，未公布時提示「老師公布後，這裡會顯示你的分數與評語」，已公布但自己這份尚未評分時顯示「未評分」。教師端「已評分」的計數：計分作業以有分數為準（只寫評語仍算未評分），不計分作業以有評語為準。「統計 › 平時成績」表格在平時成績欄後加每份作業一欄。
 - **測試**：`api/test/routes/assignmentGrading.test.ts`（評分、公布、驗證、平時成績與匯出），授權矩陣新增一列；App `test/features/assignments/assignments_test.dart`（編輯滿分、手機與寬螢幕評分、公布、學生端）與 `test/features/grades/grades_test.dart`（作業欄）。
 
 ### 22.27 單選「其他」自由填寫與匯入題目（T-QST-13、T-QST-14）

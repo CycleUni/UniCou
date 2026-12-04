@@ -368,6 +368,34 @@ void main() {
       });
     }
 
+    testWidgets('an emptied grade is not graded again; releasing warns about ungraded submissions', (tester) async {
+      final api = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({
+            'results': [subJson('u1', 1, fileId: 'f9', score: 4, gradedAt: past)],
+            'next_cursor': null,
+          }),
+          'PUT /assignments/h1/submissions/u1/grade': (o) async =>
+              json({'user_id': 'u1', 'score': null, 'feedback': '', 'graded_at': null}),
+        },
+        list: [hwJson('h1', maxScore: 10)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.textContaining('已評分 1 / 1 份'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sub-grade-u1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('hw-grade-score')), '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('已評分 0 / 1 份'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未評分')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('hw-release')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('還有 1 份已繳交但未評分'), findsOneWidget);
+    });
+
     testWidgets('a server-side rejection shows on the score field', (tester) async {
       final api = await staffApi(
         {
@@ -406,6 +434,13 @@ void main() {
             },
           ),
           hwJson('h2', staff: false, maxScore: 10, mine: {'file_id': 'f6', 'submitted_at': past, 'version': 1, 'grade': null}),
+          hwJson(
+            'h3',
+            staff: false,
+            maxScore: 10,
+            released: true,
+            mine: {'file_id': 'f7', 'submitted_at': past, 'version': 1, 'grade': null},
+          ),
         ],
       );
       await bootApp(tester, api, location: '/courses/c1/assignments/h1');
@@ -416,6 +451,11 @@ void main() {
       await bootApp(tester, api, location: '/courses/c1/assignments/h2');
       expect(find.byKey(const ValueKey('hw-my-grade')), findsNothing);
       expect(find.text('老師公布後，這裡會顯示你的分數與評語'), findsOneWidget);
+
+      // Released, but this submission is not graded yet: no "once released" note.
+      await bootApp(tester, api, location: '/courses/c1/assignments/h3');
+      expect(find.byKey(const ValueKey('hw-grade-not-yet')), findsOneWidget);
+      expect(find.text('老師公布後，這裡會顯示你的分數與評語'), findsNothing);
     });
   });
 

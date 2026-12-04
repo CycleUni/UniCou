@@ -489,7 +489,8 @@ export async function submitAssignment(env: Env, id: string, userId: string, fil
 /**
  * T-HW-03: grade one student's submission (PUT semantics; staff may change it any time). `score` needs the
  * assignment's full marks (409 hw.errNoMaxScore) and must be within 0..max_score; a student without a
- * submission cannot be graded (409 hw.errNotSubmitted). Scores are kept to 2 decimals.
+ * submission cannot be graded (409 hw.errNotSubmitted), nor a removed one (404). Scores are kept to 2 decimals.
+ * Neither a score nor feedback clears the grade (graded_at null: 「未評分」 again).
  */
 export async function gradeSubmission(
   env: Env,
@@ -508,16 +509,23 @@ export async function gradeSubmission(
   const t = now();
   const db = createDb(env.UNICOU_DB);
   const s = assignmentSubmissions;
+  const cm = courseMembers;
   const [sub] = await db
-    .select({ version: s.version })
+    .select({ version: s.version, status: cm.status, role: cm.courseRole })
     .from(s)
+    .leftJoin(cm, and(eq(cm.courseId, a.course_id), eq(cm.userId, s.userId)))
     .where(and(eq(s.assignmentId, id), eq(s.userId, userId)))
     .limit(1);
   if (!sub) throw new AppError('hw.errNotSubmitted');
+  // A removed student is off the submissions list (listSubmissions): not gradable either.
+  if (sub.status !== 'active' || sub.role !== 'student') throw new AppError('common.errNotFound');
+  // Neither a score nor feedback: the submission goes back to not graded.
+  const cleared = score === null && input.feedback === '';
+  const gradedAt = cleared ? null : t;
   await db.batch([
     db
       .update(s)
-      .set({ score, feedback: input.feedback, gradedBy: actorId, gradedAt: t })
+      .set({ score, feedback: input.feedback, gradedBy: cleared ? null : actorId, gradedAt })
       .where(and(eq(s.assignmentId, id), eq(s.userId, userId))),
     auditInsert(db, {
       actorId,
@@ -529,5 +537,5 @@ export async function gradeSubmission(
       ...meta,
     }),
   ]);
-  return { user_id: userId, score, feedback: input.feedback, graded_at: t };
+  return { user_id: userId, score, feedback: input.feedback, graded_at: gradedAt };
 }

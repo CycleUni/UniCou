@@ -13,7 +13,7 @@ int stepItem(int? index, int delta, int count) {
   return (index + delta).clamp(0, count - 1);
 }
 
-/// ← / → step through a set's or an exam's items (SDD §22.9). Wraps the console or the projector; the
+/// ← / → step through a set's or an exam's items (SDD §22.25). Wraps the console or the projector; the
 /// focus node is autofocused so the keys work without clicking first.
 class ItemKeys extends StatelessWidget {
   const ItemKeys({super.key, required this.enabled, required this.onStep, required this.child});
@@ -34,7 +34,7 @@ class ItemKeys extends StatelessWidget {
   }
 }
 
-/// Previous / next and a row of item numbers for a set or an exam (SDD §22.9). [index] `null` = every item
+/// Previous / next and a row of item numbers for a set or an exam (SDD §22.25). [index] `null` = every item
 /// at once (only when [allowAll], the console). [large] is the projector's version: bigger targets and the
 /// "item n of N" label.
 class ItemNavigator extends StatelessWidget {

@@ -182,10 +182,15 @@ class SubmissionRow {
 
   bool get graded => gradedAt != null;
 
+  /// Graded as the staff list counts it: a scored assignment needs a score (feedback alone leaves it
+  /// 「未評分」, and it counts as 0 once released); an unscored one any grade.
+  bool gradedFor(double? maxScore) => maxScore != null ? score != null : graded;
+
   /// Handed in again after it was graded: the grade may need another look.
   bool get resubmittedAfterGrade => gradedAt != null && submittedAt != null && submittedAt! > gradedAt!;
 
-  SubmissionRow withGrade({required double? score, required String feedback, required int gradedAt}) => SubmissionRow(
+  /// [gradedAt] null: the grade was cleared (neither a score nor feedback).
+  SubmissionRow withGrade({required double? score, required String feedback, required int? gradedAt}) => SubmissionRow(
     userId: userId,
     displayName: displayName,
     studentNo: studentNo,

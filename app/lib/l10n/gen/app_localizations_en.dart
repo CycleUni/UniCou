@@ -1932,6 +1932,11 @@ class AppLocalizationsEn extends AppLocalizations {
       'Students will see their own score and feedback, and the scores will count in the course grade. Release them?';
 
   @override
+  String hwReleaseUngraded(int n) {
+    return '$n submissions are not graded yet; once released they count as 0 in the course grade.';
+  }
+
+  @override
   String get hwUnreleaseConfirm =>
       'Students will no longer see their score and feedback, and this assignment will not count in the course grade for now. Hide them?';
 

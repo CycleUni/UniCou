@@ -445,6 +445,12 @@ describe('live exam results (projector, SDD §22.9)', () => {
       const view = await (await call('GET', `/activities/${q.id}`, { headers: await bearer(s) })).json<Exam>();
       expect(view.items.every((i) => i.options.every((o) => !('is_correct' in o)))).toBe(true);
     }
+    // Nor marks on the handed-in paper while it is open.
+    const mineOpen = await (
+      await call('GET', `/activities/${q.id}/my-response`, { headers: await bearer(s1) })
+    ).json<{ results: Record<string, unknown>[] }>();
+    expect(mineOpen.results.length).toBeGreaterThan(0);
+    expect(mineOpen.results.every((r) => !('is_correct' in r) && !('score' in r))).toBe(true);
     const staffStats = await (
       await call('GET', `/activities/${q.id}/stats`, { headers: lc.staffHeaders })
     ).json<{

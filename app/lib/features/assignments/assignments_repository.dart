@@ -75,7 +75,8 @@ class AssignmentsRepository {
   });
 
   /// T-HW-03: score (needs full marks; null = none) and feedback for one student's submission; staff may change it.
-  Future<({double? score, String feedback, int gradedAt})> grade(
+  /// Neither a score nor feedback clears the grade (`graded_at` null).
+  Future<({double? score, String feedback, int? gradedAt})> grade(
     String hid,
     String uid, {
     required double? score,
@@ -86,11 +87,7 @@ class AssignmentsRepository {
       data: {'score': score, 'feedback': feedback.trim()},
     );
     final d = res.data!;
-    return (
-      score: (d['score'] as num?)?.toDouble(),
-      feedback: d['feedback'] as String? ?? '',
-      gradedAt: (d['graded_at'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
-    );
+    return (score: (d['score'] as num?)?.toDouble(), feedback: d['feedback'] as String? ?? '', gradedAt: (d['graded_at'] as num?)?.toInt());
   });
 }
 

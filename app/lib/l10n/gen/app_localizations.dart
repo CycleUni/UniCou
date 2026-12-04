@@ -3704,6 +3704,12 @@ abstract class AppLocalizations {
   /// **'公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？'**
   String get hwReleaseConfirm;
 
+  /// No description provided for @hwReleaseUngraded.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {n} 份已繳交但未評分，公布後在平時成績以 0 分計算。'**
+  String hwReleaseUngraded(int n);
+
   /// No description provided for @hwUnreleaseConfirm.
   ///
   /// In zh, this message translates to:

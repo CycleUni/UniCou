@@ -19,7 +19,7 @@ import 'word_cloud.dart';
 /// T-LIVE-09 projector: large type, high contrast, the question, countdown, answered count and either
 /// the vote chart (choice) or the answer wall (T-LIVE-10, text). Names stay hidden unless the teacher
 /// turned on "show names" (D-21) — the server leaves them out of the `projector` view otherwise.
-/// Sets and exams show one item at a time: previous / next, the item numbers and ← → (SDD §22.9).
+/// Sets and exams show one item at a time: previous / next, the item numbers and ← → (SDD §22.25).
 class ProjectorPage extends ConsumerStatefulWidget {
   const ProjectorPage({super.key, required this.courseId, required this.activityId, this.initialItem = 0});
   final String courseId;
@@ -180,6 +180,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final item = _current;
     final itemStats = stats?.item(item?.id);
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
+    final examOpen = (a?.isExam ?? false) && phase == 'open';
     final answeredText = stats == null
         ? l10n.liveAnsweredCount(itemStats?.answeredCount ?? 0)
         : (a?.isGroup ?? false)
@@ -290,7 +291,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                         if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0,
                                       },
                                       answered: itemStats?.answeredCount ?? 0,
-                                      showCorrect: liveAct?.revealed ?? a!.revealed,
+                                      // The room sees this screen: no key on an exam still being written (SDD §22.25).
+                                      showCorrect: !examOpen && (liveAct?.revealed ?? a!.revealed),
                                     ),
                                     // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
                                     if (item.allowOther)
