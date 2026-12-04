@@ -1,4 +1,4 @@
-/** T-HW-03 作業評分 / S-HW-02 查看作業成績 (SDD §22.25) and their effect on 平時成績 (T-GRD-08, §22.19). */
+/** T-HW-03 作業評分 / S-HW-02 查看作業成績 (SDD §22.26) and their effect on 平時成績 (T-GRD-08, §22.19). */
 import { env } from 'cloudflare:workers';
 import { createExecutionContext, createMessageBatch } from 'cloudflare:test';
 import { describe, expect, it } from 'vitest';

@@ -3,7 +3,7 @@
  * due_at passes (no cron needed); uploads after that are 403 hw.errPastDue. Resubmitting replaces the
  * previous file (version + 1); the replaced file becomes `orphaned` and the cleanup cron deletes it.
  *
- * Grading (T-HW-03, S-HW-02; SDD §22.25): an assignment may carry full marks (`max_score`, optional). Staff give
+ * Grading (T-HW-03, S-HW-02; SDD §22.26): an assignment may carry full marks (`max_score`, optional). Staff give
  * each submission a score (0..max_score, 2 decimals; only when max_score is set) and/or written feedback, and may
  * change it at any time; a resubmission keeps the grade. Students see their own score and feedback only once staff
  * release the assignment's scores (`scores_released`, like an exam's `revealed`).

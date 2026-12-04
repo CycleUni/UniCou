@@ -60,7 +60,7 @@ Map<String, double?> scoresOf(Object? v) {
   return {for (final k in gradeComponents) k: _num(m[k])};
 }
 
-/// A per-assignment column of the staff table (T-HW-03, SDD §22.25), in due order.
+/// A per-assignment column of the staff table (T-HW-03, SDD §22.26), in due order.
 class GradeHwColumn {
   const GradeHwColumn({required this.id, required this.title, this.maxScore, this.scoresReleased = false});
 

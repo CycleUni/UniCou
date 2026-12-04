@@ -1,4 +1,4 @@
-/** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2 作業, §22.25 評分; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
+/** /api/v1/courses/{cid}/assignments, /api/v1/assignments/* (SDD §9.2 作業, §22.26 評分; T-HW-01, T-HW-03, S-HW-01, S-HW-02). */
 import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv } from '../env';

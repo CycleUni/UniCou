@@ -1,4 +1,4 @@
--- Assignment grading (T-HW-03 作業評分, S-HW-02 查看作業成績; SDD §22.25).
+-- Assignment grading (T-HW-03 作業評分, S-HW-02 查看作業成績; SDD §22.26).
 
 -- Optional full marks; NULL keeps the assignment ungraded (平時成績 counts it as submitted / not submitted).
 ALTER TABLE assignments ADD COLUMN max_score REAL CHECK (max_score IS NULL OR (max_score > 0 AND max_score <= 1000));

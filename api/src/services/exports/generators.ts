@@ -66,7 +66,7 @@ async function* attendance(env: Env, courseId: string): AsyncGenerator<unknown[]
 }
 
 /**
- * Per-assignment columns (T-HW-03, SDD §22.25), in due order: a scored assignment gives the score (「未評分」
+ * Per-assignment columns (T-HW-03, SDD §22.26), in due order: a scored assignment gives the score (「未評分」
  * when submitted but not graded yet, 「未繳」 otherwise) and its header names the full marks — 「未公布」 while
  * students cannot see the scores; an unscored one gives 「已繳」／「未繳」.
  */

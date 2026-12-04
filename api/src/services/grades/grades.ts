@@ -261,7 +261,7 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
   return { available, of, homework: hw };
 }
 
-// ── homework (T-HW-03, SDD §22.25) ──────────────────────
+// ── homework (T-HW-03, SDD §22.26) ──────────────────────
 
 export interface HomeworkColumn {
   id: string;
