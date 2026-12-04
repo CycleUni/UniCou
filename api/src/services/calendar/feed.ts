@@ -1,0 +1,200 @@
+/**
+ * Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006 calendar_feeds).
+ *  - GET/POST/PATCH/DELETE /me/calendar-feed: the owner turns the feed on (POST also resets the link), changes
+ *    whether assignment due dates are included, or turns it off.
+ *  - GET /calendar/{token}.ics (no sign-in): the week of the owner's active courses (each course's own period
+ *    table) and hand-added classes, repeating weekly over the current term (Taiwanese semesters: August–January,
+ *    February–July, Asia/Taipei), plus — when chosen — due dates of the published assignments of those courses.
+ * The token is 32 random bytes and carries nothing else; deleted, banned or switched-off accounts get 404.
+ */
+import { and, asc, eq, gte, inArray, isNull, lt, ne } from 'drizzle-orm';
+import { assignments, calendarFeeds, createDb, users } from '../../db';
+import type { Env } from '../../env';
+import { randomToken } from '../../lib/crypto';
+import { AppError } from '../../lib/errors';
+import { DAY, MINUTE, now } from '../../lib/time';
+import { termIndex, termStart } from '../admin/statsTime';
+import { listMyCourses } from '../courses/courses';
+import { listPersonalEntries } from '../timetable/personal';
+import { buildCalendar, type CalendarEvent } from './ics';
+
+/** base64url of 32 bytes. */
+export const FEED_TOKEN = /^[A-Za-z0-9_-]{43}$/;
+/** Assignment due dates in one feed at most (newest terms are small; this only bounds a pathological account). */
+const MAX_ASSIGNMENTS = 500;
+/** last_fetched_at is written at most this often. */
+const FETCH_MARK_EVERY = 10 * MINUTE;
+
+export interface FeedJson {
+  enabled: boolean;
+  /** https URL of the feed; null when off. */
+  url: string | null;
+  include_assignments: boolean;
+  created_at: number | null;
+  last_fetched_at: number | null;
+}
+
+export function feedUrl(origin: string, token: string): string {
+  return `${origin}/api/v1/calendar/${token}.ics`;
+}
+
+type FeedRow = typeof calendarFeeds.$inferSelect;
+
+function toJson(row: FeedRow | undefined, origin: string): FeedJson {
+  if (row === undefined) return { enabled: false, url: null, include_assignments: false, created_at: null, last_fetched_at: null };
+  return {
+    enabled: true,
+    url: feedUrl(origin, row.token),
+    include_assignments: row.includeAssignments,
+    created_at: row.createdAt,
+    last_fetched_at: row.lastFetchedAt,
+  };
+}
+
+async function readFeed(env: Env, userId: string): Promise<FeedRow | undefined> {
+  const [row] = await createDb(env.UNICOU_DB).select().from(calendarFeeds).where(eq(calendarFeeds.userId, userId)).limit(1);
+  return row;
+}
+
+export async function getFeed(env: Env, userId: string, origin: string): Promise<FeedJson> {
+  return toJson(await readFeed(env, userId), origin);
+}
+
+/** POST: turns the feed on with a fresh token; when it is already on, the old link stops working (reset). */
+export async function createOrResetFeed(
+  env: Env,
+  userId: string,
+  origin: string,
+  input: { include_assignments?: boolean | undefined },
+): Promise<FeedJson> {
+  const t = now();
+  const token = randomToken(32);
+  const prev = await readFeed(env, userId);
+  const include = input.include_assignments ?? prev?.includeAssignments ?? false;
+  await createDb(env.UNICOU_DB)
+    .insert(calendarFeeds)
+    .values({ userId, token, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null })
+    .onConflictDoUpdate({
+      target: calendarFeeds.userId,
+      set: { token, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null },
+    });
+  return toJson({ userId, token, includeAssignments: include, createdAt: t, updatedAt: t, lastFetchedAt: null }, origin);
+}
+
+/** PATCH: options of a feed that is on; the link stays. */
+export async function updateFeed(env: Env, userId: string, origin: string, input: { include_assignments: boolean }): Promise<FeedJson> {
+  const [row] = await createDb(env.UNICOU_DB)
+    .update(calendarFeeds)
+    .set({ includeAssignments: input.include_assignments, updatedAt: now() })
+    .where(eq(calendarFeeds.userId, userId))
+    .returning();
+  if (row === undefined) throw new AppError('calendar.errFeedNotFound');
+  return toJson(row, origin);
+}
+
+/** DELETE: turns the feed off (idempotent); the link stops working. */
+export async function deleteFeed(env: Env, userId: string): Promise<void> {
+  await createDb(env.UNICOU_DB).delete(calendarFeeds).where(eq(calendarFeeds.userId, userId));
+}
+
+/** The current term [start, end) in Asia/Taipei: 1 August – 1 February, or 1 February – 1 August. */
+export function currentTerm(at: number): { index: number; start: number; end: number } {
+  const index = termIndex(at);
+  return { index, start: termStart(index), end: termStart(index + 1) };
+}
+
+const LABELS = {
+  'zh-TW': { name: 'UniCou 課表', due: '作業截止：' },
+  en: { name: 'UniCou timetable', due: 'Due: ' },
+} as const;
+
+function periodText(from: string, to: string): string {
+  if (from === '' && to === '') return '';
+  return from === to ? from : `${from}–${to}`;
+}
+
+/** The feed document of a token, or 404. Also marks when it was last read (throttled). */
+export async function renderFeed(env: Env, token: string): Promise<{ body: string; stamp: number }> {
+  if (!FEED_TOKEN.test(token)) throw new AppError('calendar.errFeedNotFound');
+  const db = createDb(env.UNICOU_DB);
+  const [row] = await db
+    .select({
+      userId: calendarFeeds.userId,
+      includeAssignments: calendarFeeds.includeAssignments,
+      lastFetchedAt: calendarFeeds.lastFetchedAt,
+      locale: users.locale,
+    })
+    .from(calendarFeeds)
+    .innerJoin(users, eq(users.id, calendarFeeds.userId))
+    .where(and(eq(calendarFeeds.token, token), isNull(users.deletedAt), eq(users.isActive, true), eq(users.isBanned, false)))
+    .limit(1);
+  if (row === undefined) throw new AppError('calendar.errFeedNotFound');
+  const t = now();
+  const labels = LABELS[row.locale === 'en' ? 'en' : 'zh-TW'];
+  const term = currentTerm(t);
+  const [courses, personal] = await Promise.all([listMyCourses(env, row.userId), listPersonalEntries(env, row.userId)]);
+  const events: CalendarEvent[] = [];
+  for (const c of courses) {
+    for (const m of c.meetings) {
+      events.push({
+        kind: 'weekly',
+        uid: `meeting-${m.id}-t${term.index}@unicou`,
+        summary: c.title,
+        weekday: m.weekday,
+        start_time: m.start_time,
+        end_time: m.end_time,
+        location: m.location,
+        description: [periodText(m.from_label, m.to_label), c.owner_name ?? ''].filter((s) => s !== '').join(' · '),
+      });
+    }
+  }
+  for (const e of personal.entries) {
+    events.push({
+      kind: 'weekly',
+      uid: `personal-${e.id}-t${term.index}@unicou`,
+      summary: e.title,
+      weekday: e.weekday,
+      start_time: e.start_time,
+      end_time: e.end_time,
+      location: e.location,
+      description: [periodText(e.from_label, e.to_label), e.teacher ?? ''].filter((s) => s !== '').join(' · '),
+    });
+  }
+  if (row.includeAssignments && courses.length > 0) {
+    const titles = new Map(courses.map((c) => [c.id, c.title]));
+    const due = await db
+      .select({ id: assignments.id, course_id: assignments.courseId, title: assignments.title, due_at: assignments.dueAt })
+      .from(assignments)
+      .where(
+        and(
+          inArray(assignments.courseId, [...titles.keys()]),
+          ne(assignments.status, 'draft'),
+          isNull(assignments.deletedAt),
+          gte(assignments.dueAt, term.start),
+          lt(assignments.dueAt, term.start + 366 * DAY),
+        ),
+      )
+      .orderBy(asc(assignments.dueAt), asc(assignments.id))
+      .limit(MAX_ASSIGNMENTS);
+    for (const a of due) {
+      if (a.due_at === null) continue;
+      events.push({
+        kind: 'instant',
+        uid: `assignment-${a.id}@unicou`,
+        summary: `${labels.due}${a.title}`,
+        at: a.due_at,
+        description: titles.get(a.course_id) ?? null,
+      });
+    }
+  }
+  if (row.lastFetchedAt === null || t - row.lastFetchedAt >= FETCH_MARK_EVERY) {
+    try {
+      await db.update(calendarFeeds).set({ lastFetchedAt: t }).where(eq(calendarFeeds.userId, row.userId));
+    } catch {
+      // Only a display hint.
+    }
+  }
+  // DTSTAMP: the hour, so the document (and its ETag) only changes when the timetable does.
+  const stamp = Math.floor(t / (60 * MINUTE)) * 60 * MINUTE;
+  return { body: buildCalendar({ name: labels.name, stamp, term, events }), stamp };
+}

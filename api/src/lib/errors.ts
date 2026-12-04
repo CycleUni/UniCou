@@ -92,6 +92,8 @@ export const ERROR_CODES = {
   'friends.errPassExpired': 410,
   /** The friend set their timetable to private. */
   'friends.errTimetableHidden': 403,
+  /** C-FBK-03 (SDD §22.29): the calendar link is unknown, was reset or turned off (also PATCH with no feed on). */
+  'calendar.errFeedNotFound': 404,
   /** PATCH /me username: taken by another account / on the reserved list. */
   'users.errUsernameTaken': 409,
   'users.errUsernameReserved': 409,

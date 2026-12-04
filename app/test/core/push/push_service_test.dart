@@ -96,6 +96,30 @@ void main() {
       expect(currentPath(c), startsWith('/login'));
     });
 
+    testWidgets('no token yet (iOS before APNs, offline): registered when the app comes back', (tester) async {
+      final registered = <Map<String, dynamic>>[];
+      final push = FakePushMessaging(token: null);
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, [])});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(registered, isEmpty);
+      expect(c.read(pushServiceProvider).registeredToken, isNull);
+
+      push.token = token1;
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(registered, [
+        {'token': token1, 'platform': 'ios'},
+      ]);
+      expect(push.permissionRequests, 1); // asked once, not on every resume
+
+      // Already registered: a later resume sends nothing.
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
+      tester.binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
+      await tester.pumpAndSettle();
+      expect(registered, hasLength(1));
+    });
+
     testWidgets('signed out: nothing is registered', (tester) async {
       final push = FakePushMessaging();
       final api = FakeApi({});

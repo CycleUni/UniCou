@@ -136,6 +136,12 @@ export const ROUTES: Row[] = [
   // push device tokens (M5-B10)
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
+  // personal calendar feed (C-FBK-03, SDD §22.29): behaviour in test/routes/calendarFeed.test.ts. PATCH needs a feed (404 without).
+  { method: 'GET', path: '/api/v1/me/calendar-feed', expect: authed },
+  { method: 'POST', path: '/api/v1/me/calendar-feed', expect: authed, body: () => ({}) },
+  { method: 'PATCH', path: '/api/v1/me/calendar-feed', expect: { ...all(404), anon: 401 }, body: () => ({ include_assignments: true }) },
+  { method: 'DELETE', path: '/api/v1/me/calendar-feed', expect: authed },
+  { method: 'GET', path: '/api/v1/calendar/:file', expect: 'pub' },
   { method: 'POST', path: '/api/v1/me/live/ticket', expect: authed },
   { method: 'GET', path: '/api/v1/me/timetable', expect: authed },
   { method: 'GET', path: '/api/v1/me/friends', expect: authed },

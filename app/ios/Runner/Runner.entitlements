@@ -4,6 +4,11 @@
 <dict>
 	<!-- Sign in with Apple (App Store Review Guideline 4.8). The App ID com.cycleuni.unicou needs the same capability
 	     in the Apple Developer portal, or signing fails. -->
+	<!-- Push (C-FBK-01, docs/runbook-push.md): APNs, which FCM delivers through. The App ID needs the Push
+	     Notifications capability, and the provisioning profile must include it, or signing fails. Xcode sets
+	     production when exporting for TestFlight / the App Store. -->
+	<key>aps-environment</key>
+	<string>development</string>
 	<key>com.apple.developer.applesignin</key>
 	<array>
 		<string>Default</string>

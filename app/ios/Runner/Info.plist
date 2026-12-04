@@ -53,6 +53,11 @@
 			</array>
 		</dict>
 	</dict>
+	<!-- Push (C-FBK-01): lets FCM wake the app for notification taps and token refreshes. -->
+	<key>UIBackgroundModes</key>
+	<array>
+		<string>remote-notification</string>
+	</array>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
 	<key>UILaunchStoryboardName</key>

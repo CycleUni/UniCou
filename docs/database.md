@@ -4,7 +4,7 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `api/src/db/schema.ts` | Drizzle schema（`drizzle-orm/sqlite-core`，36 張表） |
+| `api/src/db/schema.ts` | Drizzle schema（`drizzle-orm/sqlite-core`，56 張表；最新為 migration 0006 `calendar_feeds`） |
 | `api/src/db/migrations/` | D1 migration（SQLite SQL） |
 | `api/src/lib/sql.ts` | **唯一**知道 SQLite JSON 寫法的地方（`jsonRows`、`jsonCol`、`jsonField`…）與 `inList`；換資料庫時改寫這個檔案 |
 | `api/eslint.config.js` | 禁止在其他檔案的 SQL 直接寫 `json_each`／`json_extract` |

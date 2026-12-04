@@ -7,6 +7,7 @@ import 'core/l10n/locale_sync.dart';
 import 'core/push/push_service.dart';
 import 'core/routing/router.dart';
 import 'core/theme/app_theme.dart';
+import 'features/timetable/class_reminders.dart';
 import 'l10n/gen/app_localizations.dart';
 import 'shared/ui/ui.dart';
 
@@ -20,6 +21,8 @@ class UniCouApp extends ConsumerWidget {
     ref.watch(localeSyncProvider);
     // C-FBK-01: device token registration and notification deep links.
     ref.watch(pushServiceProvider);
+    // C-FBK-02: class reminders scheduled on the device, kept in step with the timetable.
+    ref.watch(classRemindersProvider);
     // Web analytics (GA4 / Clarity, like UniBooks): page views and the signed-in user.
     ref.watch(analyticsTrackingProvider);
     return MaterialApp.router(

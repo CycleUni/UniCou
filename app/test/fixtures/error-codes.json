@@ -250,6 +250,10 @@
       "status": 400
     },
     {
+      "code": "calendar.errFeedNotFound",
+      "status": 404
+    },
+    {
       "code": "common.errConflict",
       "status": 409
     },
