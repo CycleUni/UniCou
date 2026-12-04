@@ -62,6 +62,27 @@ void main() {
     expect(find.descendant(of: find.byType(UTopBar), matching: find.byKey(const ValueKey('add'))), findsOneWidget);
   });
 
+  testWidgets('a top-level page (no back) is one line: actions beside the big title, then up in the running head', (tester) async {
+    await tester.pumpWidget(
+      _app(
+        UPage(
+          title: const Text('課程'),
+          actions: [UButton.quiet(key: const ValueKey('add'), onPressed: () {}, label: const Text('新增'))],
+          body: _list(),
+        ),
+      ),
+    );
+    final title = find.descendant(of: find.byType(UTopBar), matching: find.text('課程'));
+    final add = find.byKey(const ValueKey('add'));
+    expect(tester.getCenter(add).dy, closeTo(tester.getCenter(title).dy, 12));
+    expect(tester.getSize(find.byType(UTopBar)).height, lessThan(UTopBar.height + 48));
+
+    await tester.drag(find.byType(ListView), const Offset(0, -300));
+    await tester.pumpAndSettle();
+    expect(add, findsOneWidget);
+    expect(tester.getSize(find.byType(UTopBar)).height, lessThanOrEqualTo(UTopBar.height + 1));
+  });
+
   testWidgets('pull to refresh: a short pull does nothing, a full pull reloads once', (tester) async {
     var n = 0;
     await tester.pumpWidget(

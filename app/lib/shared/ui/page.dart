@@ -109,7 +109,15 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
     // Nothing in the running head (no back, no actions, no desktop menu laid over it): while the big title
     // is open the row is only a margin, and it opens up as the small title moves in.
     final menuPad = Theme.of(context).appBarTheme.actionsPadding?.horizontal ?? 0;
-    final emptyRow = lead == null && actions.isEmpty && menuPad == 0;
+    // No back button (a top-level page): the actions sit on the big title's line while it is open, so the
+    // head is one line, and move up into the running head as the title folds (switching halfway, each fading).
+    final inline = lead == null && menuPad == 0 && actions.isNotEmpty;
+    final actionsUp = !inline || t >= 0.5;
+    final emptyRow = lead == null && menuPad == 0 && (actions.isEmpty || inline);
+    Widget actionRow(double opacity) => Opacity(
+      opacity: opacity.clamp(0.0, 1.0),
+      child: Row(mainAxisSize: MainAxisSize.min, children: actions),
+    );
     final row = SizedBox(
       height: emptyRow ? lerpDouble(12, height, t)! : height,
       child: IconTheme.merge(
@@ -120,7 +128,7 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
           trailing: Row(
             mainAxisSize: MainAxisSize.min,
             children: [
-              ...actions,
+              if (actionsUp) inline ? actionRow(2 * t - 1) : Row(mainAxisSize: MainAxisSize.min, children: actions),
               // Desktop: room for the user menu laid over the end of this row (see AdaptiveScaffold).
               SizedBox(width: 4 + menuPad),
             ],
@@ -142,15 +150,28 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
             child: Opacity(
               opacity: (1 - t * 1.6).clamp(0.0, 1.0),
               child: Padding(
-                padding: const EdgeInsets.fromLTRB(20, 0, 20, 14),
-                child: Semantics(
-                  header: true,
-                  child: DefaultTextStyle(
-                    style: text.headlineSmall!.copyWith(color: c.ink),
-                    maxLines: oneLine ? 1 : 2,
-                    overflow: TextOverflow.ellipsis,
-                    child: title ?? const SizedBox.shrink(),
-                  ),
+                padding: EdgeInsets.fromLTRB(20, 0, inline ? 8 : 20, inline ? 10 : 14),
+                child: Row(
+                  children: [
+                    Expanded(
+                      child: Semantics(
+                        header: true,
+                        child: DefaultTextStyle(
+                          style: text.headlineSmall!.copyWith(color: c.ink),
+                          maxLines: oneLine ? 1 : 2,
+                          overflow: TextOverflow.ellipsis,
+                          child: title ?? const SizedBox.shrink(),
+                        ),
+                      ),
+                    ),
+                    if (!actionsUp) ...[
+                      const SizedBox(width: 8),
+                      IconTheme.merge(
+                        data: IconThemeData(color: c.ink),
+                        child: actionRow(1 - 2 * t),
+                      ),
+                    ],
+                  ],
                 ),
               ),
             ),
