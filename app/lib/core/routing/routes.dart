@@ -6,6 +6,9 @@ class Routes {
   static const splash = '/';
   static const login = '/login';
 
+  /// Signed in, but the Terms of Service / Privacy Policy changed since this account accepted them.
+  static const consent = '/consent';
+
   /// Signed-in landing (top-level shell, first destination).
   static const home = '/home';
   static const timetable = '/timetable';

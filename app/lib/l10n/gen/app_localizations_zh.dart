@@ -474,7 +474,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get deleteAccountHint => '永久刪除帳號與個人資料';
 
   @override
-  String get deleteAccountMessage => '刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給教師，但顯示為「已刪除的使用者」。';
+  String get deleteAccountMessage =>
+      '刪除後無法復原：你的 Email、姓名、登入方式、好友與自訂課表都會清除，所有裝置會登出。課程中的作答與出缺席紀錄會保留給教師，但顯示為「已刪除的使用者」。';
 
   @override
   String get deleteAccountWord => '刪除';
@@ -497,16 +498,19 @@ class AppLocalizationsZh extends AppLocalizations {
   String get signInBindSso => '綁定校園帳號';
 
   @override
-  String get signInBindSsoHint => '輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。';
+  String get signInBindSsoHint =>
+      '輸入校園帳號的 Email 與密碼。每個帳號只能綁定一個校園帳號；若它是你的另一個帳號，可以合併進來。';
 
   @override
-  String get signInSsoUnbindConfirm => '解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。';
+  String get signInSsoUnbindConfirm =>
+      '解除後就不能再用校園帳號登入，所有裝置都會登出，請改用 Google 等其他方式重新登入。';
 
   @override
   String get signInMethodsTitle => '登入方式';
 
   @override
-  String get signInMethodsIntro => '同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
+  String get signInMethodsIntro =>
+      '同一個人只需要一個帳號。綁定 Google、Apple 或校園 SSO 後，任一方式都能登入；若該登入方式已屬於你的另一個帳號，可將該帳號合併至此。';
 
   @override
   String get signInNotLinked => '尚未綁定';
@@ -621,7 +625,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get becomeTeacherHint => '可建立與管理自己的課程，已加入的課程與加課功能都會保留';
 
   @override
-  String get becomeTeacherConfirm => '轉為教師帳號後即可建立課程，已加入的課程不受影響。此操作無法自行改回學生帳號，確定要轉換嗎？';
+  String get becomeTeacherConfirm =>
+      '轉為教師帳號後即可建立課程，已加入的課程不受影響。此操作無法自行改回學生帳號，確定要轉換嗎？';
 
   @override
   String get becomeTeacherAction => '轉換';
@@ -753,7 +758,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get courseSetupSkip => '稍後設定';
 
   @override
-  String get courseSetupIntro => '課程已建立。完成以下兩個步驟後，學生即可加入並在課表中看到本課程；之後皆可在「設定」修改。';
+  String get courseSetupIntro =>
+      '課程已建立。完成以下兩個步驟後，學生即可加入並在課表中看到本課程；之後皆可在「設定」修改。';
 
   @override
   String get courseSetupStepTimes => '選擇上課時間';
@@ -901,7 +907,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberAdded => '已加入課程';
 
   @override
-  String get memberAddedNewAccount => '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+  String get memberAddedNewAccount =>
+      '已建立邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
 
   @override
   String get memberAlreadyIn => '這位學生已在課程中';
@@ -918,7 +925,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get memberNotActivated => '邀請中';
 
   @override
-  String get importIntro => '請選擇 UTF-8 編碼的 CSV 檔，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。email 為必填。';
+  String get importIntro =>
+      '請選擇 UTF-8 編碼的 CSV 檔，第一列為欄位名稱：name（或 姓名）、email、student_no（或 學號）。email 為必填。';
 
   @override
   String get importPick => '選擇 CSV 檔';
@@ -2080,7 +2088,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get staffTeacherHint => '輸入既有教師帳號的 Email。已是本課程助教的人會升為教師。';
 
   @override
-  String get staffTaHint => '沒有帳號的 Email 會建立助教邀請，對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入。';
+  String get staffTaHint =>
+      '沒有帳號的 Email 會建立助教邀請，對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入。';
 
   @override
   String get teacherAdded => '已加入教師';
@@ -2133,7 +2142,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get taInvited => '已加入助教';
 
   @override
-  String get taInvitedNewAccount => '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
+  String get taInvitedNewAccount =>
+      '已建立助教邀請。對方以相同 Email 的 Google 或 Apple 帳號登入後即可加入，邀請 14 天內有效。';
 
   @override
   String get taAlreadyMember => '這位已經是本課程的助教';
@@ -3817,7 +3827,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_users_errUsernameReserved => '此使用者名稱無法使用';
 
   @override
-  String get v_users_validation_usernameFormat => '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用';
+  String get v_users_validation_usernameFormat =>
+      '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用';
 
   @override
   String get v_users_validation_timetableVisibility => '請選擇課表公開範圍';
@@ -4049,7 +4060,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get coursePeriodsResetConfirm => '本課程將改用學校預設節次表，上課時間會依預設的節次時間顯示。';
 
   @override
-  String get coursePeriodsResetRefused => '學校預設的節次比本課程的上課時間少。請先到「上課時間」調整，再改回學校預設。';
+  String get coursePeriodsResetRefused =>
+      '學校預設的節次比本課程的上課時間少。請先到「上課時間」調整，再改回學校預設。';
 
   @override
   String get coursePeriodsFitTitle => '有上課時間超出新的節次表';
@@ -4079,7 +4091,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get myPeriodsTitle => '我的節次表';
 
   @override
-  String get myPeriodsNote => '只會改變你自己課表的列（節次與時間），不會改變任何課程的上課時間；設定課程節次時也可以當作範本帶入。';
+  String get myPeriodsNote =>
+      '只會改變你自己課表的列（節次與時間），不會改變任何課程的上課時間；設定課程節次時也可以當作範本帶入。';
 
   @override
   String get myPeriodsCustomize => '自訂節次';
@@ -4135,7 +4148,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_courses_validation_meetingPeriodOrder => '結束節次不可早於開始節次';
 
   @override
-  String get v_courses_validation_periodsMeetingOutOfRange => '有上課時間超出新的節次表，請先調整上課時間';
+  String get v_courses_validation_periodsMeetingOutOfRange =>
+      '有上課時間超出新的節次表，請先調整上課時間';
 
   @override
   String get homeGreetingMorning => '早安';
@@ -4293,7 +4307,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get courseArchiveConfirm => '課程會移到「封存的課程」並變成唯讀：無法再點名、出題、新增作業或公告，學生也無法用加課碼加入。已有的紀錄仍可查看與匯出，隨時可以取消封存。';
+  String get courseArchiveConfirm =>
+      '課程會移到「封存的課程」並變成唯讀：無法再點名、出題、新增作業或公告，學生也無法用加課碼加入。已有的紀錄仍可查看與匯出，隨時可以取消封存。';
 
   @override
   String get courseLeave => '退出課程';
@@ -4304,7 +4319,8 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get courseLeaveConfirm => '退出後本課程將從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可使用加課碼重新加入。';
+  String get courseLeaveConfirm =>
+      '退出後本課程將從你的課程列表移除，作答與點名紀錄仍保留在課程中。之後可使用加課碼重新加入。';
 
   @override
   String get courseLeft => '已退出課程';
@@ -4518,7 +4534,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errTermsOutdated => '條款已更新，請重新閱讀後再同意';
 
   @override
-  String get termsUpdatedNotice => '服務條款或隱私權政策已更新，重新登入即表示您同意新版本';
+  String get consentTitle => '條款已更新';
+
+  @override
+  String get consentBody => '我們更新了服務條款與隱私權政策。請閱讀以下文件，同意後即可繼續使用。';
+
+  @override
+  String get consentAccept => '同意並繼續';
 
   @override
   String get legalNoticePrefix => '登入即表示您同意';
@@ -4533,13 +4555,16 @@ class AppLocalizationsZh extends AppLocalizations {
   String get rebindTitle => '更換綁定？';
 
   @override
-  String get rebindGoogleBody => '這個 Email 的帳號已綁定另一個 Google 帳號。要改成綁定你剛才使用的 Google 帳號嗎？';
+  String get rebindGoogleBody =>
+      '這個 Email 的帳號已綁定另一個 Google 帳號。要改成綁定你剛才使用的 Google 帳號嗎？';
 
   @override
-  String get rebindAppleBody => '這個 Email 的帳號已綁定另一個 Apple 帳號。要改成綁定你剛才使用的 Apple 帳號嗎？';
+  String get rebindAppleBody =>
+      '這個 Email 的帳號已綁定另一個 Apple 帳號。要改成綁定你剛才使用的 Apple 帳號嗎？';
 
   @override
-  String get rebindVerifyIntro => '為確認你是這個帳號的擁有者，請先用它目前的登入方式驗證一次。驗證完成後即會更換綁定並登入。';
+  String get rebindVerifyIntro =>
+      '為確認你是這個帳號的擁有者，請先用它目前的登入方式驗證一次。驗證完成後即會更換綁定並登入。';
 
   @override
   String get rebindNoMethod => '此裝置無法使用這個帳號目前的登入方式驗證，因此無法更換綁定。';
@@ -4551,7 +4576,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errRebindTokenInvalid => '更換綁定的確認已過期，請重新登入一次';
 
   @override
-  String get err_auth_errSchoolAccountMismatch => '此 Email 的帳號已連結同校的另一個校務帳號，請聯絡學校管理員';
+  String get err_auth_errSchoolAccountMismatch =>
+      '此 Email 的帳號已連結同校的另一個校務帳號，請聯絡學校管理員';
 
   @override
   String get err_auth_errSchoolEmailTaken => '此 Email 已有 UniCou 帳號，請先用原本的方式登入';

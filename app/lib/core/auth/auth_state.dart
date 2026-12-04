@@ -119,8 +119,8 @@ class SignedIn extends AuthState {
   final bool friendRequestsOpen;
 
   /// The current Terms of Service / Privacy Policy version, and whether this account accepted it. Signing in is the
-  /// acceptance (the login page says so): the session records it right after, and a session that finds it missing
-  /// (the documents changed since) signs out so the next sign-in accepts the new version.
+  /// acceptance (the login page says so): the session records it right after. A session that finds it missing (the
+  /// documents changed since) stays signed in and the router shows `/consent`, where the user accepts or signs out.
   final String termsVersion;
   final bool termsAccepted;
 
