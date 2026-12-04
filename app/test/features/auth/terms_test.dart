@@ -33,17 +33,13 @@ void main() {
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
   });
 
-  testWidgets('without URLs from the server the documents are the help centre pages, beside About', (tester) async {
+  testWidgets('without URLs from the server the documents are the help centre pages; About is not on the login page', (tester) async {
     final api = FakeApi({});
     await bootApp(tester, api, location: '/login');
     await tester.tap(find.byKey(const ValueKey('legal-terms')));
     await tester.tap(find.byKey(const ValueKey('legal-privacy')));
-    await tester.tap(find.byKey(const ValueKey('about-link')));
-    expect(api.opened, [
-      ('${Env.aboutBase}/terms?embed&theme=light', '服務條款'),
-      ('${Env.aboutBase}/privacy?embed&theme=light', '隱私權政策'),
-      ('${Env.aboutBase}/us?embed&theme=light', '關於 UniCou'),
-    ]);
+    expect(api.opened, [('${Env.aboutBase}/terms?embed&theme=light', '服務條款'), ('${Env.aboutBase}/privacy?embed&theme=light', '隱私權政策')]);
+    expect(find.text('關於 UniCou'), findsNothing);
   });
 
   testWidgets('signing in accepts the current version, then goes on', (tester) async {

@@ -5,7 +5,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/config/app_config.dart';
 import '../../core/config/env.dart';
 import '../../l10n/gen/app_localizations.dart';
-import '../ui/ui.dart';
 import 'open_document_native.dart' if (dart.library.js_interop) 'open_document_web.dart' as platform;
 
 /// The two documents users accept: the URLs from `GET /config` when the server sets them, else the help centre's
@@ -91,18 +90,3 @@ String aboutUrl(BuildContext context) => helpCentreUrl(context, 'us');
 /// Opens the About page the same way as the documents above.
 void openAbout(BuildContext context, WidgetRef ref) =>
     ref.read(openLegalDocumentProvider)(context, aboutUrl(context), AppLocalizations.of(context).aboutUniCou);
-
-/// "About UniCou" under the sign-in form.
-class AboutLink extends ConsumerWidget {
-  const AboutLink({super.key});
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) => Center(
-    child: UButton.quiet(
-      key: const ValueKey('about-link'),
-      compact: true,
-      label: Text(AppLocalizations.of(context).aboutUniCou),
-      onPressed: () => openAbout(context, ref),
-    ),
-  );
-}
