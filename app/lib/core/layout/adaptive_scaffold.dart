@@ -246,9 +246,9 @@ class SidebarItem extends StatelessWidget {
   }
 }
 
-/// Phone navigation: quiet as a page number. One ruled line along the top, the bar the page's own paper, no
-/// cells, fills or frames. Small icon over the label; the selected one in ink-blue, bold, with an ink dot
-/// under its label.
+/// Phone navigation: a capsule floating just above the home bar, raised paper in a hairline frame with a soft
+/// shadow. Small icon over the label; the selected one sits in an ink-blue-washed inner capsule, its icon and
+/// label in ink-blue and bold.
 class UNavBar extends StatelessWidget {
   const UNavBar({super.key, required this.destinations, required this.selectedIndex, required this.onSelected});
 
@@ -256,74 +256,86 @@ class UNavBar extends StatelessWidget {
   final int selectedIndex;
   final ValueChanged<int> onSelected;
 
-  static const height = 54.0;
+  /// Height of the capsule.
+  static const height = 60.0;
 
   @override
   Widget build(BuildContext context) {
     final p = context.appColors.palette;
     final text = Theme.of(context).textTheme;
-    return DecoratedBox(
-      decoration: BoxDecoration(
-        color: p.paper,
-        border: Border(
-          top: BorderSide(color: p.lineStrong, width: context.ui.lineWidth),
-        ),
-      ),
-      child: SafeArea(
-        top: false,
+    final lw = context.ui.lineWidth;
+    final animate = !MediaQuery.disableAnimationsOf(context);
+    // Sit close to the home bar rather than a full inset above it, as the system's floating bars do.
+    final bottom = (MediaQuery.paddingOf(context).bottom - 12).clamp(10.0, double.infinity);
+    return ColoredBox(
+      color: p.paper,
+      child: Padding(
+        padding: EdgeInsets.fromLTRB(16, 6, 16, bottom),
         // Labels grow with the text size only so far (like the platform bars): the bar keeps its height.
         child: MediaQuery.withClampedTextScaling(
           maxScaleFactor: 1.3,
-          child: SizedBox(
-            height: height,
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                for (var i = 0; i < destinations.length; i++)
-                  Expanded(
-                    child: UTappable(
-                      key: ValueKey('nav-${destinations[i].label}'),
-                      onTap: () => onSelected(i),
-                      selected: i == selectedIndex,
-                      semanticLabel: destinations[i].label,
-                      excludeChildSemantics: true,
-                      builder: (context, st) {
-                        final on = i == selectedIndex;
-                        final color = on ? p.accent : p.inkSoft;
-                        return Center(
-                          child: Column(
-                            mainAxisSize: MainAxisSize.min,
-                            children: [
-                              IconTheme(
-                                data: IconThemeData(color: color, size: 20),
-                                child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
+          child: DecoratedBox(
+            decoration: BoxDecoration(
+              color: p.raised,
+              borderRadius: BorderRadius.circular(height / 2),
+              border: Border.all(color: p.lineStrong, width: lw),
+              boxShadow: [BoxShadow(color: p.ink.withValues(alpha: 0.08), blurRadius: 16, offset: const Offset(0, 4))],
+            ),
+            child: SizedBox(
+              height: height,
+              child: Padding(
+                padding: const EdgeInsets.all(5),
+                child: Row(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    for (var i = 0; i < destinations.length; i++)
+                      Expanded(
+                        child: UTappable(
+                          key: ValueKey('nav-${destinations[i].label}'),
+                          onTap: () => onSelected(i),
+                          selected: i == selectedIndex,
+                          semanticLabel: destinations[i].label,
+                          excludeChildSemantics: true,
+                          builder: (context, st) {
+                            final on = i == selectedIndex;
+                            final pressed = st.contains(WidgetState.pressed);
+                            final color = on ? p.accent : p.inkSoft;
+                            return AnimatedContainer(
+                              duration: animate ? const Duration(milliseconds: 180) : Duration.zero,
+                              curve: Curves.easeOutCubic,
+                              decoration: BoxDecoration(
+                                color: on ? p.accentSoft : (pressed ? p.line.withValues(alpha: 0.4) : Colors.transparent),
+                                borderRadius: BorderRadius.circular((height - 10) / 2),
                               ),
-                              const SizedBox(height: 3),
-                              Text(
-                                destinations[i].label,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: text.labelSmall!.copyWith(
-                                  fontSize: 11,
-                                  color: color,
-                                  fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                              child: Center(
+                                child: Column(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    IconTheme(
+                                      data: IconThemeData(color: color, size: 20),
+                                      child: on ? destinations[i].selectedIconWidget : destinations[i].iconWidget,
+                                    ),
+                                    const SizedBox(height: 2),
+                                    Text(
+                                      destinations[i].label,
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: text.labelSmall!.copyWith(
+                                        fontSize: 11,
+                                        color: color,
+                                        fontWeight: on ? FontWeight.w700 : FontWeight.w500,
+                                      ),
+                                    ),
+                                  ],
                                 ),
                               ),
-                              const SizedBox(height: 3),
-                              // The ink dot under the selected label (kept as space on the others, so
-                              // nothing shifts when the selection moves).
-                              Container(
-                                width: 4,
-                                height: 4,
-                                decoration: BoxDecoration(color: on ? p.accent : Colors.transparent, shape: BoxShape.circle),
-                              ),
-                            ],
-                          ),
-                        );
-                      },
-                    ),
-                  ),
-              ],
+                            );
+                          },
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
