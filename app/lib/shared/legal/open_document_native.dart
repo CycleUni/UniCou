@@ -26,6 +26,13 @@ class _DocumentPageState extends State<_DocumentPage> {
     ..loadRequest(Uri.parse(widget.url));
 
   @override
+  void didChangeDependencies() {
+    super.didChangeDependencies();
+    // The app's ground while the page loads, not the web view's white.
+    _controller.setBackgroundColor(Theme.of(context).scaffoldBackgroundColor);
+  }
+
+  @override
   Widget build(BuildContext context) => UPage(
     title: Text(widget.title),
     body: WebViewWidget(controller: _controller),

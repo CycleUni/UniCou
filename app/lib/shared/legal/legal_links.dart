@@ -79,9 +79,11 @@ class LegalNotice extends ConsumerWidget {
 
 /// The help centre's About page ([Env.aboutBase]), in the UI language: English pages live under `/en`. In the
 /// native web view it asks for the site's embed mode (no site navigation: the page's title bar and back button
-/// do that); on the web it opens as its own site in a new tab.
-String aboutUrl(BuildContext context) =>
-    '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/us${kIsWeb ? '' : '?embed'}';
+/// do that) in the app's current appearance; on the web it opens as its own site in a new tab.
+String aboutUrl(BuildContext context) {
+  final page = '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/us';
+  return kIsWeb ? page : '$page?embed&theme=${Theme.of(context).brightness.name}';
+}
 
 /// Opens the About page the same way as the documents above.
 void openAbout(BuildContext context, WidgetRef ref) =>
