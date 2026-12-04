@@ -15,16 +15,16 @@ UniCou 已經有：
 
 | 優先 | 功能 | 為什麼需要 | 參考 |
 | --- | --- | --- | --- |
-| P1 | **匿名提問牆**：學生隨時提問，可以按讚排序，老師可以標記已回答或隱藏 | 大班課最常用的互動。Slido、Mentimeter 的核心功能 | Slido Q&A |
+| 已完成 | **匿名提問牆**：學生隨時提問，可以按讚排序，老師可以標記已回答或隱藏（SDD §22.21） | 大班課最常用的互動。Slido、Mentimeter 的核心功能 | Slido Q&A |
 | P1 | **即時課堂回饋**：一鍵送出「聽不懂／太快／太慢／OK」，老師端顯示即時比例（已實作：聽懂了／聽不懂／太快／太慢，SDD §22.18） | Zuvio 的「學生回饋四種意見」。成本低，老師最有感 | Zuvio TD 版 |
 | 已完成 | **平時成績彙整**：依權重合併點名、作答、作業、考卷、互評，可匯出（SDD §22.19） | 目前只有分項統計，期末還得自己用 Excel 加總 | Zuvio 成績統計 |
-| P2 | **文字雲**：問答題的作答即時聚合成文字雲（投影模式） | 開放題的投影效果，比逐筆列出好讀 | Mentimeter、Slido |
+| 已完成 | **文字雲**：問答題的作答即時聚合成文字雲（投影模式，SDD §22.22） | 開放題的投影效果，比逐筆列出好讀 | Mentimeter、Slido |
 | P2 | **搶答與排行榜**：答對加分、依作答速度排名，課後公布 | 提高參與度。可以做成選用，避免變成競爭壓力 | Kahoot |
 | P2 | **學生請假申請**：學生附上理由與證明，老師核准後自動標成請假 | 目前請假只能由老師手動標記 | 各校請假系統 |
 | P2 | **課程教材區**：放講義、投影片，依章節整理 | 學生不必再到其他平台找教材 | Google Classroom |
 | P2 | **課表匯出到行事曆（ICS 訂閱）**、上課前推播提醒 | 「課表」功能的延伸，學生使用頻率高 | — |
 | P3 | **簡報整合**：在 PowerPoint／Google 簡報內嵌入題目或一鍵播放 | 老師不必切換視窗 | ClassPoint、Zuvio PPT 套件 |
-| P3 | **學習預警**：連續缺席、連續答錯時提醒老師 | 資料已經有了，缺規則與通知 | — |
+| 已完成 | **學習預警**：連續缺席、連續答錯時提醒老師（SDD §22.23） | 資料已經有了，缺規則與通知 | — |
 
 另外，首頁的「今天的課」原本沒把自行新增的課算進去：課表看得到，首頁卻說「今天沒有課」。已修正，點一下會打開課表。
 
@@ -58,7 +58,7 @@ UniCou 已經有：
 | 國際化 | 已達成 | ARB 加上 gen-l10n；錯誤碼與驗證訊息由 `check_error_codes.dart` 檢查翻譯是否齊全 |
 | 響應式版面 | 已達成 | `WindowSize`、`ListDetail`、`AdaptiveScaffold`；手機、平板、桌面三種寬度都有 golden 測試 |
 | 測試 | 已達成 | 593 個 widget 測試、golden 測試，以及 3 個 integration_test 流程 |
-| 程式碼生成 | 不一致 | `pubspec.yaml` 列了 freezed、json_serializable、riverpod_generator，但沒有任何檔案使用。建議移除，或統一改用 |
+| 程式碼生成 | 已達成 | 未使用的 freezed、json_serializable、riverpod_generator 已從 `pubspec.yaml` 移除 |
 | 資料模型 | 可改進 | `fromJson` 全部手寫、沒有 `==`／`hashCode`，Riverpod 的 `select` 只能比對 identity。建議重要模型改用 freezed 或手寫 equality |
 | 效能 | 大致良好 | 列表使用 builder 與分頁。課表格線的 `CustomPainter` 有 `shouldRepaint`。建議在投影模式與題組作答頁用 DevTools 量一次重建次數 |
 | 套件版本 | 建議 | CI 已經有 npm audit；Flutter 端建議定期跑 `flutter pub outdated`，並在 CI 加 `dart pub audit`（等 Flutter 版本支援後） |
