@@ -26,28 +26,32 @@ class AssignmentsRepository {
         'due_at': d.dueAt,
         'status': publish ? 'published' : 'draft',
         'attachment_ids': d.attachmentIds,
+        'max_score': d.maxScore,
       },
     );
     return Assignment.fromJson(res.data!);
   });
 
   /// Optimistic update on `rev`; a stale one answers 409 `common.errConflict`.
-  Future<Assignment> update(String hid, {required int rev, AssignmentDraft? draft, String? status}) => apiCall(() async {
-    final res = await _api.dio.patch<Map<String, dynamic>>(
-      '/assignments/$hid',
-      data: {
-        'rev': rev,
-        if (draft != null) ...{
-          'title': draft.title.trim(),
-          'body': draft.body,
-          'due_at': draft.dueAt,
-          'attachment_ids': draft.attachmentIds,
-        },
-        'status': ?status,
-      },
-    );
-    return Assignment.fromJson(res.data!);
-  });
+  Future<Assignment> update(String hid, {required int rev, AssignmentDraft? draft, String? status, bool? scoresReleased}) =>
+      apiCall(() async {
+        final res = await _api.dio.patch<Map<String, dynamic>>(
+          '/assignments/$hid',
+          data: {
+            'rev': rev,
+            if (draft != null) ...{
+              'title': draft.title.trim(),
+              'body': draft.body,
+              'due_at': draft.dueAt,
+              'attachment_ids': draft.attachmentIds,
+              'max_score': draft.maxScore,
+            },
+            'status': ?status,
+            'scores_released': ?scoresReleased,
+          },
+        );
+        return Assignment.fromJson(res.data!);
+      });
 
   Future<void> delete(String hid) => apiCall(() => _api.dio.delete<void>('/assignments/$hid'));
 
@@ -68,6 +72,25 @@ class AssignmentsRepository {
       queryParameters: {'limit': 100, 'cursor': ?cursor},
     );
     return Page.fromJson(res.data!, SubmissionRow.fromJson);
+  });
+
+  /// T-HW-03: score (needs full marks; null = none) and feedback for one student's submission; staff may change it.
+  Future<({double? score, String feedback, int gradedAt})> grade(
+    String hid,
+    String uid, {
+    required double? score,
+    required String feedback,
+  }) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/assignments/$hid/submissions/$uid/grade',
+      data: {'score': score, 'feedback': feedback.trim()},
+    );
+    final d = res.data!;
+    return (
+      score: (d['score'] as num?)?.toDouble(),
+      feedback: d['feedback'] as String? ?? '',
+      gradedAt: (d['graded_at'] as num?)?.toInt() ?? DateTime.now().millisecondsSinceEpoch,
+    );
   });
 }
 

@@ -22,19 +22,22 @@ class GradesRepository {
     return GradeScheme.fromJson(res.data!);
   });
 
-  /// One page of the staff table; [onComponents] receives the weighted components of the page.
-  Future<StatsFetch<GradeRow>> page(String cid, {String? cursor, void Function(List<GradeComponentInfo>)? onComponents}) =>
-      apiCall(() async {
-        final res = await _api.dio.get<Map<String, dynamic>>(
-          '/courses/$cid/grades',
-          queryParameters: {'limit': statsPageLimit, 'cursor': ?cursor},
-        );
-        final d = res.data ?? const <String, dynamic>{};
-        onComponents?.call(componentsOf(d));
-        return StatsReady<GradeRow>([
-          for (final r in d['results'] as List<dynamic>? ?? const []) GradeRow.fromJson(Map<String, dynamic>.from(r as Map)),
-        ], nextCursor: d['next_cursor'] as String?);
-      });
+  /// One page of the staff table; [onComponents] receives the weighted components and the assignment columns.
+  Future<StatsFetch<GradeRow>> page(
+    String cid, {
+    String? cursor,
+    void Function(List<GradeComponentInfo>, List<GradeHwColumn>)? onComponents,
+  }) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>(
+      '/courses/$cid/grades',
+      queryParameters: {'limit': statsPageLimit, 'cursor': ?cursor},
+    );
+    final d = res.data ?? const <String, dynamic>{};
+    onComponents?.call(componentsOf(d), hwColumnsOf(d));
+    return StatsReady<GradeRow>([
+      for (final r in d['results'] as List<dynamic>? ?? const []) GradeRow.fromJson(Map<String, dynamic>.from(r as Map)),
+    ], nextCursor: d['next_cursor'] as String?);
+  });
 
   /// 403 `grades.errHidden` unless the course shows students their grade.
   Future<MyGrade> mine(String cid) => apiCall(() async {
