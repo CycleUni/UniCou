@@ -4994,6 +4994,214 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => '最多 2000 個字';
+
+  @override
+  String get actAllowOther => '開放「其他」';
+
+  @override
+  String get actAllowOtherHint => '學生可選「其他」自行填寫（200 字內），「其他」不算答對';
+
+  @override
+  String get liveOtherOption => '其他';
+
+  @override
+  String get liveOtherHint => '寫下你的想法（200 字內）';
+
+  @override
+  String liveOtherAnswers(int n) {
+    return '「其他」的回答（$n）';
+  }
+
+  @override
+  String get qimpTitle => '匯入題目';
+
+  @override
+  String get qimpIntro => '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）或字母（A、B…），多選以逗號分隔。';
+
+  @override
+  String qimpLimits(int max) {
+    return '最多 $max 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。';
+  }
+
+  @override
+  String get qimpTemplateXlsx => '下載 Excel 範本';
+
+  @override
+  String get qimpTemplateCsv => '下載 CSV 範本';
+
+  @override
+  String get qimpPick => '選擇檔案（.xlsx／.csv）';
+
+  @override
+  String get qimpParsing => '正在檢查檔案…';
+
+  @override
+  String qimpTotal(int n) {
+    return '共 $n 題';
+  }
+
+  @override
+  String qimpValid(int n) {
+    return '可匯入 $n 題';
+  }
+
+  @override
+  String qimpErrors(int n) {
+    return '$n 列有錯誤';
+  }
+
+  @override
+  String qimpNewFolders(String names) {
+    return '將新增章節：$names';
+  }
+
+  @override
+  String get qimpFixErrors => '請先在檔案中修正有錯誤的列，再重新選擇檔案；有錯誤時不會匯入任何題目。';
+
+  @override
+  String qimpRow(int n) {
+    return '第 $n 列';
+  }
+
+  @override
+  String qimpKey(String answers) {
+    return '正解：$answers';
+  }
+
+  @override
+  String get qimpSaveAs => '匯入為';
+
+  @override
+  String get qimpStatusReady => '已儲存（可直接播放）';
+
+  @override
+  String get qimpStatusDraft => '草稿';
+
+  @override
+  String qimpConfirm(int n) {
+    return '匯入 $n 題';
+  }
+
+  @override
+  String qimpDone(int n) {
+    return '已匯入 $n 題';
+  }
+
+  @override
+  String qimpDoneFolders(int n) {
+    return '新增了 $n 個章節';
+  }
+
+  @override
+  String get qimpBack => '回到題庫';
+
+  @override
+  String get qimpFieldType => '題型';
+
+  @override
+  String get qimpFieldPrompt => '題目';
+
+  @override
+  String get qimpFieldOptions => '選項';
+
+  @override
+  String get qimpFieldCorrect => '正解';
+
+  @override
+  String get qimpFieldOther => '開放其他';
+
+  @override
+  String get qimpFieldFolder => '章節';
+
+  @override
+  String get qimpFieldTags => '標籤';
+
+  @override
+  String get err_qimport_errUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
+
+  @override
+  String get err_qimport_errNoHeader => '第一列需要「題型」與「題目」欄位，請參考範本';
+
+  @override
+  String get err_qimport_errEmpty => '檔案裡沒有題目';
+
+  @override
+  String get err_qimport_errTooManyRows => '一次最多匯入 200 題，請分成多個檔案';
+
+  @override
+  String get err_qimport_errInvalidRows => '有些列有錯誤，沒有匯入任何題目';
+
+  @override
+  String get v_activities_validation_allowOther => '「開放其他」設定無效';
+
+  @override
+  String get v_activities_validation_allowOtherType => '只有單選題可以開放「其他」';
+
+  @override
+  String get v_activities_validation_tagRequired => '標籤不能是空白';
+
+  @override
+  String get v_activities_validation_tagTooLong => '每個標籤最多 30 個字';
+
+  @override
+  String get v_activities_validation_tooManyTags => '最多 10 個標籤';
+
+  @override
+  String get v_live_validation_otherNotAllowed => '這題沒有開放「其他」';
+
+  @override
+  String get v_live_validation_otherText => '請填寫「其他」的內容（200 字內）';
+
+  @override
+  String get v_qimport_validation_typeInvalid => '題型需為 single、multi 或 text（單選、多選、問答）';
+
+  @override
+  String get v_qimport_validation_promptRequired => '題目不能空白';
+
+  @override
+  String get v_qimport_validation_promptTooLong => '題目最多 5000 個字';
+
+  @override
+  String get v_qimport_validation_needTwoOptions => '選擇題至少要有 2 個選項';
+
+  @override
+  String get v_qimport_validation_tooManyOptions => '最多 20 個選項';
+
+  @override
+  String get v_qimport_validation_optionTooLong => '每個選項最多 500 個字';
+
+  @override
+  String get v_qimport_validation_textHasOptions => '問答題不能有選項';
+
+  @override
+  String get v_qimport_validation_textHasCorrect => '問答題不能填正解';
+
+  @override
+  String get v_qimport_validation_correctInvalid => '正解需為存在的選項編號、字母或選項文字';
+
+  @override
+  String get v_qimport_validation_singleOneCorrect => '單選題只能有一個正解';
+
+  @override
+  String get v_qimport_validation_otherInvalid => '「開放其他」請填 是 或 否';
+
+  @override
+  String get v_qimport_validation_otherSingleOnly => '只有單選題可以開放「其他」';
+
+  @override
+  String get v_qimport_validation_folderTooLong => '章節名稱最多 50 個字';
+
+  @override
+  String get v_qimport_validation_tooManyTags => '最多 10 個標籤';
+
+  @override
+  String get v_qimport_validation_tagTooLong => '每個標籤最多 30 個字';
+
+  @override
+  String get v_qimport_validation_fileEmpty => '請選擇檔案';
+
+  @override
+  String get v_qimport_validation_status => '匯入狀態需為草稿或儲存';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

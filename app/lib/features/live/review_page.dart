@@ -160,6 +160,8 @@ class _ReviewBody extends StatelessWidget {
                 index: a.isSet ? i : null,
                 item: a.items[i],
                 stats: r.stats?.item(a.items[i].id),
+                // T-QST-13: the answer list holds the current run only.
+                activityId: r.runNo == r.currentRunNo ? a.id : null,
               ),
             const RuleDivider(height: 32),
             if (r.students == null)
@@ -211,10 +213,13 @@ class _ReviewBody extends StatelessWidget {
 }
 
 class _ReviewItem extends StatelessWidget {
-  const _ReviewItem({super.key, required this.index, required this.item, required this.stats});
+  const _ReviewItem({super.key, required this.index, required this.item, required this.stats, this.activityId});
   final int? index;
   final ActivityItem item;
   final ItemStats? stats;
+
+  /// Set when the "Other" texts of this run can be loaded (T-QST-13).
+  final String? activityId;
 
   @override
   Widget build(BuildContext context) {
@@ -240,9 +245,17 @@ class _ReviewItem extends StatelessWidget {
             ),
           ],
           const SizedBox(height: 8),
-          if (item.isChoice)
-            VoteBars(options: item.options, counts: s?.optionCounts ?? const {}, answered: s?.answeredCount ?? 0, showCorrect: true)
-          else
+          if (item.isChoice) ...[
+            VoteBars(
+              options: item.options,
+              counts: s?.optionCounts ?? const {},
+              answered: s?.answeredCount ?? 0,
+              showCorrect: true,
+              otherCount: item.allowOther ? (s?.otherCount ?? 0) : null,
+            ),
+            if (item.allowOther && activityId != null && (s?.otherCount ?? 0) > 0)
+              _ReviewOtherTexts(activityId: activityId!, itemId: item.id ?? ''),
+          ] else
             Text(l10n.liveTextAnswers(s?.answeredCount ?? 0)),
           if (s?.correctCount != null && s!.answeredCount > 0)
             Padding(
@@ -251,6 +264,46 @@ class _ReviewItem extends StatelessWidget {
             ),
         ],
       ),
+    );
+  }
+}
+
+/// T-QST-13: the "Other" texts of a settled single choice (first 100; texts only, D-05).
+class _ReviewOtherTexts extends ConsumerStatefulWidget {
+  const _ReviewOtherTexts({required this.activityId, required this.itemId});
+  final String activityId;
+  final String itemId;
+
+  @override
+  ConsumerState<_ReviewOtherTexts> createState() => _ReviewOtherTextsState();
+}
+
+class _ReviewOtherTextsState extends ConsumerState<_ReviewOtherTexts> {
+  List<String>? _texts;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  Future<void> _load() async {
+    try {
+      final page = await ref.read(activitiesRepositoryProvider).responses(widget.activityId, item: widget.itemId);
+      if (!mounted) return;
+      setState(() => _texts = [for (final r in page.items) ?r.answer.other]);
+    } on Object {
+      if (mounted) setState(() => _texts = const []);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final texts = _texts;
+    if (texts == null || texts.isEmpty) return const SizedBox.shrink();
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: OtherAnswers(texts: texts),
     );
   }
 }

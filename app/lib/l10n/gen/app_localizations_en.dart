@@ -5029,4 +5029,214 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => 'At most 2000 characters';
+
+  @override
+  String get actAllowOther => 'Offer \"Other\"';
+
+  @override
+  String get actAllowOtherHint =>
+      'Students may pick \"Other\" and write their own answer (up to 200 characters); \"Other\" is never correct';
+
+  @override
+  String get liveOtherOption => 'Other';
+
+  @override
+  String get liveOtherHint => 'Write your own answer (up to 200 characters)';
+
+  @override
+  String liveOtherAnswers(int n) {
+    return '\"Other\" answers ($n)';
+  }
+
+  @override
+  String get qimpTitle => 'Import questions';
+
+  @override
+  String get qimpIntro =>
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2…, correct, allow_other (yes / no), chapter, tags (comma-separated). Give the correct answer as option numbers (1, 2…) or letters (A, B…); separate several with commas.';
+
+  @override
+  String qimpLimits(int max) {
+    return 'Up to $max questions and 1 MB per file; save CSV files as UTF-8. Missing chapters are created.';
+  }
+
+  @override
+  String get qimpTemplateXlsx => 'Download Excel template';
+
+  @override
+  String get qimpTemplateCsv => 'Download CSV template';
+
+  @override
+  String get qimpPick => 'Choose a file (.xlsx / .csv)';
+
+  @override
+  String get qimpParsing => 'Checking the file…';
+
+  @override
+  String qimpTotal(int n) {
+    return '$n questions';
+  }
+
+  @override
+  String qimpValid(int n) {
+    return '$n ready to import';
+  }
+
+  @override
+  String qimpErrors(int n) {
+    return '$n rows with errors';
+  }
+
+  @override
+  String qimpNewFolders(String names) {
+    return 'New chapters: $names';
+  }
+
+  @override
+  String get qimpFixErrors => 'Fix the rows with errors in the file and choose it again; nothing is imported while any row has an error.';
+
+  @override
+  String qimpRow(int n) {
+    return 'Row $n';
+  }
+
+  @override
+  String qimpKey(String answers) {
+    return 'Correct: $answers';
+  }
+
+  @override
+  String get qimpSaveAs => 'Import as';
+
+  @override
+  String get qimpStatusReady => 'Saved (ready to play)';
+
+  @override
+  String get qimpStatusDraft => 'Draft';
+
+  @override
+  String qimpConfirm(int n) {
+    return 'Import $n questions';
+  }
+
+  @override
+  String qimpDone(int n) {
+    return '$n questions imported';
+  }
+
+  @override
+  String qimpDoneFolders(int n) {
+    return '$n chapters created';
+  }
+
+  @override
+  String get qimpBack => 'Back to the question bank';
+
+  @override
+  String get qimpFieldType => 'Type';
+
+  @override
+  String get qimpFieldPrompt => 'Prompt';
+
+  @override
+  String get qimpFieldOptions => 'Options';
+
+  @override
+  String get qimpFieldCorrect => 'Correct answer';
+
+  @override
+  String get qimpFieldOther => 'Allow other';
+
+  @override
+  String get qimpFieldFolder => 'Chapter';
+
+  @override
+  String get qimpFieldTags => 'Tags';
+
+  @override
+  String get err_qimport_errUnreadable => 'This file cannot be read; use .xlsx or a UTF-8 .csv';
+
+  @override
+  String get err_qimport_errNoHeader => 'The first row needs the \"type\" and \"prompt\" columns; see the template';
+
+  @override
+  String get err_qimport_errEmpty => 'The file has no questions';
+
+  @override
+  String get err_qimport_errTooManyRows => 'At most 200 questions per import; split the file';
+
+  @override
+  String get err_qimport_errInvalidRows => 'Some rows have errors; nothing was imported';
+
+  @override
+  String get v_activities_validation_allowOther => 'Invalid \"Other\" setting';
+
+  @override
+  String get v_activities_validation_allowOtherType => 'Only single-choice items can offer \"Other\"';
+
+  @override
+  String get v_activities_validation_tagRequired => 'A tag cannot be blank';
+
+  @override
+  String get v_activities_validation_tagTooLong => 'At most 30 characters per tag';
+
+  @override
+  String get v_activities_validation_tooManyTags => 'At most 10 tags';
+
+  @override
+  String get v_live_validation_otherNotAllowed => 'This question does not offer \"Other\"';
+
+  @override
+  String get v_live_validation_otherText => 'Write your \"Other\" answer (up to 200 characters)';
+
+  @override
+  String get v_qimport_validation_typeInvalid => 'Type must be single, multi or text';
+
+  @override
+  String get v_qimport_validation_promptRequired => 'The prompt is empty';
+
+  @override
+  String get v_qimport_validation_promptTooLong => 'At most 5000 characters in the prompt';
+
+  @override
+  String get v_qimport_validation_needTwoOptions => 'A choice question needs at least 2 options';
+
+  @override
+  String get v_qimport_validation_tooManyOptions => 'At most 20 options';
+
+  @override
+  String get v_qimport_validation_optionTooLong => 'At most 500 characters per option';
+
+  @override
+  String get v_qimport_validation_textHasOptions => 'Text questions take no options';
+
+  @override
+  String get v_qimport_validation_textHasCorrect => 'Text questions take no correct answer';
+
+  @override
+  String get v_qimport_validation_correctInvalid => 'The correct answer must be an existing option number, letter or text';
+
+  @override
+  String get v_qimport_validation_singleOneCorrect => 'A single-choice question has at most one correct answer';
+
+  @override
+  String get v_qimport_validation_otherInvalid => 'Allow other must be yes or no';
+
+  @override
+  String get v_qimport_validation_otherSingleOnly => 'Only single-choice questions can offer \"Other\"';
+
+  @override
+  String get v_qimport_validation_folderTooLong => 'At most 50 characters in the chapter name';
+
+  @override
+  String get v_qimport_validation_tooManyTags => 'At most 10 tags';
+
+  @override
+  String get v_qimport_validation_tagTooLong => 'At most 30 characters per tag';
+
+  @override
+  String get v_qimport_validation_fileEmpty => 'Choose a file';
+
+  @override
+  String get v_qimport_validation_status => 'Import as draft or ready';
 }

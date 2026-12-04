@@ -12,6 +12,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import 'vote_bars.dart';
 import 'word_cloud.dart';
 
 /// T-LIVE-09 projector: large type, high contrast, the question, countdown, answered count and either
@@ -67,11 +68,14 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         _activity = a;
         _stats = s;
       });
-      if (!(a.item?.isChoice ?? true)) await _loadWall();
+      if (_needsWall(a)) await _loadWall();
     } on Object {
       // The projector keeps what it has; the next live change refreshes.
     }
   }
+
+  /// Answers are listed for open questions, and for the "Other" texts of a single choice (T-QST-13).
+  bool _needsWall(Activity a) => !(a.item?.isChoice ?? true) || (a.item?.allowOther ?? false);
 
   Future<void> _loadWall() async {
     if (_loadingWall) {
@@ -110,7 +114,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         ),
       );
       if (next.showNames != prev?.showNames || prev?.answeredCount != next.answeredCount) {
-        if (!(a.item?.isChoice ?? true)) _loadWall();
+        if (_needsWall(a)) _loadWall();
       }
       // A quick question's key may be set at reveal time (or changed later): fetch the options again.
       if ((next.revealed && !(prev?.revealed ?? false)) || (prev != null && !identical(next.items, prev.items))) _refresh();
@@ -208,14 +212,29 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                   style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
                                 ),
                                 const SizedBox(height: 32),
-                                if (item.isChoice)
+                                if (item.isChoice) ...[
                                   _ProjectorBars(
-                                    options: item.options,
-                                    counts: itemStats?.optionCounts ?? const {},
+                                    options: [
+                                      ...item.options,
+                                      if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
+                                    ],
+                                    counts: {
+                                      ...?itemStats?.optionCounts,
+                                      if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0,
+                                    },
                                     answered: itemStats?.answeredCount ?? 0,
                                     showCorrect: liveAct?.revealed ?? a!.revealed,
-                                  )
-                                else ...[
+                                  ),
+                                  // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
+                                  if (item.allowOther)
+                                    OtherAnswers(
+                                      large: true,
+                                      texts: [
+                                        for (final e in _wall)
+                                          if (e.itemId == item.id) ?e.answer.other,
+                                      ],
+                                    ),
+                                ] else ...[
                                   if (!item.isImage)
                                     Padding(
                                       padding: const EdgeInsets.only(bottom: 16),
@@ -298,8 +317,9 @@ class _ProjectorBars extends StatelessWidget {
     final pct = (share * 100).round();
     final correct = showCorrect && o.isCorrect == true;
     final dimmed = showCorrect && !correct;
-    final letter = optionLetter(i);
-    final label = optionText(o.label, i) ?? '';
+    final isOther = o.id == VoteBars.otherId;
+    final letter = isOther ? '…' : optionLetter(i);
+    final label = isOther ? o.label : (optionText(o.label, i) ?? '');
     final hasLabel = label.isNotEmpty;
     final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
     const gap = EdgeInsets.only(bottom: 20);

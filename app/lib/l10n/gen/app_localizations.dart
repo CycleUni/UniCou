@@ -9319,6 +9319,378 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 2000 個字'**
   String get v_discuss_validation_replyTooLong;
+
+  /// No description provided for @actAllowOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放「其他」'**
+  String get actAllowOther;
+
+  /// No description provided for @actAllowOtherHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可選「其他」自行填寫（200 字內），「其他」不算答對'**
+  String get actAllowOtherHint;
+
+  /// No description provided for @liveOtherOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get liveOtherOption;
+
+  /// No description provided for @liveOtherHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'寫下你的想法（200 字內）'**
+  String get liveOtherHint;
+
+  /// No description provided for @liveOtherAnswers.
+  ///
+  /// In zh, this message translates to:
+  /// **'「其他」的回答（{n}）'**
+  String liveOtherAnswers(int n);
+
+  /// No description provided for @qimpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入題目'**
+  String get qimpTitle;
+
+  /// No description provided for @qimpIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）或字母（A、B…），多選以逗號分隔。'**
+  String get qimpIntro;
+
+  /// No description provided for @qimpLimits.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 {max} 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。'**
+  String qimpLimits(int max);
+
+  /// No description provided for @qimpTemplateXlsx.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 Excel 範本'**
+  String get qimpTemplateXlsx;
+
+  /// No description provided for @qimpTemplateCsv.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 CSV 範本'**
+  String get qimpTemplateCsv;
+
+  /// No description provided for @qimpPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇檔案（.xlsx／.csv）'**
+  String get qimpPick;
+
+  /// No description provided for @qimpParsing.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在檢查檔案…'**
+  String get qimpParsing;
+
+  /// No description provided for @qimpTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'共 {n} 題'**
+  String qimpTotal(int n);
+
+  /// No description provided for @qimpValid.
+  ///
+  /// In zh, this message translates to:
+  /// **'可匯入 {n} 題'**
+  String qimpValid(int n);
+
+  /// No description provided for @qimpErrors.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 列有錯誤'**
+  String qimpErrors(int n);
+
+  /// No description provided for @qimpNewFolders.
+  ///
+  /// In zh, this message translates to:
+  /// **'將新增章節：{names}'**
+  String qimpNewFolders(String names);
+
+  /// No description provided for @qimpFixErrors.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先在檔案中修正有錯誤的列，再重新選擇檔案；有錯誤時不會匯入任何題目。'**
+  String get qimpFixErrors;
+
+  /// No description provided for @qimpRow.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {n} 列'**
+  String qimpRow(int n);
+
+  /// No description provided for @qimpKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解：{answers}'**
+  String qimpKey(String answers);
+
+  /// No description provided for @qimpSaveAs.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入為'**
+  String get qimpSaveAs;
+
+  /// No description provided for @qimpStatusReady.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存（可直接播放）'**
+  String get qimpStatusReady;
+
+  /// No description provided for @qimpStatusDraft.
+  ///
+  /// In zh, this message translates to:
+  /// **'草稿'**
+  String get qimpStatusDraft;
+
+  /// No description provided for @qimpConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入 {n} 題'**
+  String qimpConfirm(int n);
+
+  /// No description provided for @qimpDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已匯入 {n} 題'**
+  String qimpDone(int n);
+
+  /// No description provided for @qimpDoneFolders.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增了 {n} 個章節'**
+  String qimpDoneFolders(int n);
+
+  /// No description provided for @qimpBack.
+  ///
+  /// In zh, this message translates to:
+  /// **'回到題庫'**
+  String get qimpBack;
+
+  /// No description provided for @qimpFieldType.
+  ///
+  /// In zh, this message translates to:
+  /// **'題型'**
+  String get qimpFieldType;
+
+  /// No description provided for @qimpFieldPrompt.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目'**
+  String get qimpFieldPrompt;
+
+  /// No description provided for @qimpFieldOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項'**
+  String get qimpFieldOptions;
+
+  /// No description provided for @qimpFieldCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解'**
+  String get qimpFieldCorrect;
+
+  /// No description provided for @qimpFieldOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'開放其他'**
+  String get qimpFieldOther;
+
+  /// No description provided for @qimpFieldFolder.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節'**
+  String get qimpFieldFolder;
+
+  /// No description provided for @qimpFieldTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'標籤'**
+  String get qimpFieldTags;
+
+  /// No description provided for @err_qimport_errUnreadable.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv'**
+  String get err_qimport_errUnreadable;
+
+  /// No description provided for @err_qimport_errNoHeader.
+  ///
+  /// In zh, this message translates to:
+  /// **'第一列需要「題型」與「題目」欄位，請參考範本'**
+  String get err_qimport_errNoHeader;
+
+  /// No description provided for @err_qimport_errEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'檔案裡沒有題目'**
+  String get err_qimport_errEmpty;
+
+  /// No description provided for @err_qimport_errTooManyRows.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次最多匯入 200 題，請分成多個檔案'**
+  String get err_qimport_errTooManyRows;
+
+  /// No description provided for @err_qimport_errInvalidRows.
+  ///
+  /// In zh, this message translates to:
+  /// **'有些列有錯誤，沒有匯入任何題目'**
+  String get err_qimport_errInvalidRows;
+
+  /// No description provided for @v_activities_validation_allowOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'「開放其他」設定無效'**
+  String get v_activities_validation_allowOther;
+
+  /// No description provided for @v_activities_validation_allowOtherType.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有單選題可以開放「其他」'**
+  String get v_activities_validation_allowOtherType;
+
+  /// No description provided for @v_activities_validation_tagRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'標籤不能是空白'**
+  String get v_activities_validation_tagRequired;
+
+  /// No description provided for @v_activities_validation_tagTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個標籤最多 30 個字'**
+  String get v_activities_validation_tagTooLong;
+
+  /// No description provided for @v_activities_validation_tooManyTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 10 個標籤'**
+  String get v_activities_validation_tooManyTags;
+
+  /// No description provided for @v_live_validation_otherNotAllowed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題沒有開放「其他」'**
+  String get v_live_validation_otherNotAllowed;
+
+  /// No description provided for @v_live_validation_otherText.
+  ///
+  /// In zh, this message translates to:
+  /// **'請填寫「其他」的內容（200 字內）'**
+  String get v_live_validation_otherText;
+
+  /// No description provided for @v_qimport_validation_typeInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'題型需為 single、multi 或 text（單選、多選、問答）'**
+  String get v_qimport_validation_typeInvalid;
+
+  /// No description provided for @v_qimport_validation_promptRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目不能空白'**
+  String get v_qimport_validation_promptRequired;
+
+  /// No description provided for @v_qimport_validation_promptTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目最多 5000 個字'**
+  String get v_qimport_validation_promptTooLong;
+
+  /// No description provided for @v_qimport_validation_needTwoOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇題至少要有 2 個選項'**
+  String get v_qimport_validation_needTwoOptions;
+
+  /// No description provided for @v_qimport_validation_tooManyOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 20 個選項'**
+  String get v_qimport_validation_tooManyOptions;
+
+  /// No description provided for @v_qimport_validation_optionTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個選項最多 500 個字'**
+  String get v_qimport_validation_optionTooLong;
+
+  /// No description provided for @v_qimport_validation_textHasOptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'問答題不能有選項'**
+  String get v_qimport_validation_textHasOptions;
+
+  /// No description provided for @v_qimport_validation_textHasCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'問答題不能填正解'**
+  String get v_qimport_validation_textHasCorrect;
+
+  /// No description provided for @v_qimport_validation_correctInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'正解需為存在的選項編號、字母或選項文字'**
+  String get v_qimport_validation_correctInvalid;
+
+  /// No description provided for @v_qimport_validation_singleOneCorrect.
+  ///
+  /// In zh, this message translates to:
+  /// **'單選題只能有一個正解'**
+  String get v_qimport_validation_singleOneCorrect;
+
+  /// No description provided for @v_qimport_validation_otherInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'「開放其他」請填 是 或 否'**
+  String get v_qimport_validation_otherInvalid;
+
+  /// No description provided for @v_qimport_validation_otherSingleOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'只有單選題可以開放「其他」'**
+  String get v_qimport_validation_otherSingleOnly;
+
+  /// No description provided for @v_qimport_validation_folderTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'章節名稱最多 50 個字'**
+  String get v_qimport_validation_folderTooLong;
+
+  /// No description provided for @v_qimport_validation_tooManyTags.
+  ///
+  /// In zh, this message translates to:
+  /// **'最多 10 個標籤'**
+  String get v_qimport_validation_tooManyTags;
+
+  /// No description provided for @v_qimport_validation_tagTooLong.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個標籤最多 30 個字'**
+  String get v_qimport_validation_tagTooLong;
+
+  /// No description provided for @v_qimport_validation_fileEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇檔案'**
+  String get v_qimport_validation_fileEmpty;
+
+  /// No description provided for @v_qimport_validation_status.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入狀態需為草稿或儲存'**
+  String get v_qimport_validation_status;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
