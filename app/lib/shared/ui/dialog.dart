@@ -42,7 +42,7 @@ class _Surface extends StatelessWidget {
   Widget build(BuildContext context) => Material(type: MaterialType.transparency, child: child);
 }
 
-/// The UniCou dialog: raised paper, 12px corners, a 1px frame, serif title, actions at the bottom right.
+/// The UniCou dialog: raised paper, 12px corners, a 1px frame, serif title, actions stacked full width at the bottom (main action on top).
 class UDialog extends StatelessWidget {
   const UDialog({
     super.key,
@@ -107,15 +107,15 @@ class UDialog extends StatelessWidget {
                         ),
                       ),
                     ?body,
+                    // A note, not an alert: the actions stack full width, the main one (listed last) on top.
                     if (actions.isNotEmpty)
                       Padding(
-                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 16),
-                        child: OverflowBar(
-                          alignment: MainAxisAlignment.end,
-                          overflowAlignment: OverflowBarAlignment.end,
+                        padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
                           spacing: 8,
-                          overflowSpacing: 8,
-                          children: actions,
+                          children: actions.reversed.toList(),
                         ),
                       ),
                   ],

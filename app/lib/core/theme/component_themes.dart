@@ -1,14 +1,18 @@
+import 'package:cupertino_ui/cupertino_ui.dart' show CupertinoPageTransitionsBuilder;
 import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'tokens.dart';
 import 'ui_metrics.dart';
 
-/// Fade + slight horizontal drift instead of the platform zoom / fade-upwards transitions.
+/// "Paper slide": the new page slides in from the right like the next sheet laid on the pile, while the page
+/// under it drifts a little to the left (parallax). Replaces Material's zoom / fade-upwards transitions.
+/// iOS and macOS use the native Cupertino transition instead, which keeps the edge swipe-back gesture.
 class AppPageTransitionsBuilder extends PageTransitionsBuilder {
   const AppPageTransitionsBuilder();
 
-  static final _slide = Tween<Offset>(begin: const Offset(0.04, 0), end: Offset.zero);
+  static final _in = Tween<Offset>(begin: const Offset(0.18, 0), end: Offset.zero);
+  static final _under = Tween<Offset>(begin: Offset.zero, end: const Offset(-0.06, 0));
 
   @override
   Widget buildTransitions<T>(
@@ -18,10 +22,16 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
     Animation<double> secondaryAnimation,
     Widget child,
   ) {
-    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic);
-    return FadeTransition(
-      opacity: curved,
-      child: SlideTransition(position: curved.drive(_slide), child: child),
+    if (MediaQuery.maybeDisableAnimationsOf(context) ?? false) return child;
+    final curved = CurvedAnimation(parent: animation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    final fade = CurvedAnimation(parent: animation, curve: const Interval(0, 0.6, curve: Curves.easeOut));
+    final under = CurvedAnimation(parent: secondaryAnimation, curve: Curves.easeOutCubic, reverseCurve: Curves.easeInCubic);
+    return SlideTransition(
+      position: under.drive(_under),
+      child: FadeTransition(
+        opacity: fade,
+        child: SlideTransition(position: curved.drive(_in), child: child),
+      ),
     );
   }
 }
@@ -29,8 +39,8 @@ class AppPageTransitionsBuilder extends PageTransitionsBuilder {
 const appPageTransitions = PageTransitionsTheme(
   builders: {
     TargetPlatform.android: AppPageTransitionsBuilder(),
-    TargetPlatform.iOS: AppPageTransitionsBuilder(),
-    TargetPlatform.macOS: AppPageTransitionsBuilder(),
+    TargetPlatform.iOS: CupertinoPageTransitionsBuilder(),
+    TargetPlatform.macOS: CupertinoPageTransitionsBuilder(),
     TargetPlatform.windows: AppPageTransitionsBuilder(),
     TargetPlatform.linux: AppPageTransitionsBuilder(),
     TargetPlatform.fuchsia: AppPageTransitionsBuilder(),

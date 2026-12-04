@@ -1,4 +1,3 @@
-import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_colors.dart';
@@ -78,12 +77,9 @@ class _UTappableState extends State<UTappable> {
       child: GestureDetector(
         behavior: HitTestBehavior.opaque,
         excludeFromSemantics: true,
-        onTap: widget.onTap == null
-            ? null
-            : () {
-                HapticFeedback.selectionClick().ignore();
-                widget.onTap!();
-              },
+        // No haptic on every tap: the pressed fill is the feedback. Confirming actions (submit, check in)
+        // buzz on their own with HapticFeedback.lightImpact.
+        onTap: widget.onTap,
         onLongPress: widget.onLongPress,
         onTapDown: enabled ? (_) => _press(true) : null,
         onTapUp: enabled ? (_) => _press(false) : null,

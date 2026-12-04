@@ -7,8 +7,8 @@ import '../../core/theme/app_colors.dart';
 import '../../core/theme/tokens.dart';
 import 'tappable.dart';
 
-/// A short note at the bottom of the screen (the snack bar of this app): ink ground, paper text, one optional
-/// action. A new toast replaces the one showing. It stays [duration], or until the action is tapped.
+/// A short note at the top of the screen, like a line pencilled in the page's header margin: ink ground, paper
+/// text, one optional action. A new toast replaces the one showing. It stays [duration], or until the action is tapped.
 void showToast(
   BuildContext context,
   String message, {
@@ -114,12 +114,11 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
     final p = c.palette;
     final text = Theme.of(context).textTheme;
     final mq = MediaQuery.of(context);
-    // Clear of the phone navigation bar and the home indicator.
-    final bottom = mq.viewInsets.bottom > 0 ? mq.viewInsets.bottom + 12 : mq.padding.bottom + 72;
+    // Below the status bar / notch, over the page header: away from the thumb and the bottom navigation.
     return Positioned(
       left: 16,
       right: 16,
-      bottom: bottom,
+      top: mq.padding.top + 8,
       child: SafeArea(
         top: false,
         bottom: false,
@@ -127,7 +126,7 @@ class _UToastState extends State<UToast> with SingleTickerProviderStateMixin {
           child: FadeTransition(
             opacity: _in,
             child: SlideTransition(
-              position: Tween<Offset>(begin: const Offset(0, 0.3), end: Offset.zero).animate(_in),
+              position: Tween<Offset>(begin: const Offset(0, -0.3), end: Offset.zero).animate(_in),
               child: ConstrainedBox(
                 constraints: const BoxConstraints(maxWidth: 560),
                 child: Semantics(

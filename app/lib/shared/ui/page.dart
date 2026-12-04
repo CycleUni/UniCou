@@ -209,13 +209,13 @@ class ULoading extends StatelessWidget {
   );
 }
 
-/// Scrolling that feels the same on every platform: content stops at the edge (no iOS rubber band, no Android
-/// stretch or glow), and mouse / trackpad drags scroll on desktop and the web.
+/// Scrolling that feels the same on every platform: paper gives a little at the edge and settles back (the
+/// rubber band, not Android's stretch or glow), and mouse / trackpad drags scroll on desktop and the web.
 class UScrollBehavior extends ScrollBehavior {
   const UScrollBehavior();
 
   @override
-  ScrollPhysics getScrollPhysics(BuildContext context) => const ClampingScrollPhysics();
+  ScrollPhysics getScrollPhysics(BuildContext context) => const BouncingScrollPhysics();
 
   @override
   Widget buildOverscrollIndicator(BuildContext context, Widget child, ScrollableDetails details) => child;
