@@ -613,6 +613,7 @@ erDiagram
   peer_criteria ||--o{ peer_reviews : scored
   courses ||--o{ export_jobs : has
   users ||--o{ device_tokens : registers
+  users ||--o| calendar_feeds : subscribes
   users ||--o{ audit_events : acts
   courses ||--o{ roster_imports : stages
 
@@ -913,6 +914,8 @@ erDiagram
 
 **device_tokens**（v1.1 C-FBK-01）：`token PK`、`user_id`、`platform CHECK IN ('ios','android')`、`app_version`、`updated_at`。索引：`ix_dt_user (user_id)`。FCM 回 `UNREGISTERED` 時刪除。
 
+**calendar_feeds**（migration 0006，C-FBK-03，22.29）：`user_id PK`（每人最多一個訂閱；有這列＝訂閱開啟）、`token`（43 字 base64url、32 bytes 隨機，`CHECK length = 43`；保持可讀，讓本人能再次複製網址）、`include_assignments CHECK IN (0,1) DEFAULT 0`、`created_at`、`updated_at`、`last_fetched_at NULL`（行事曆最近讀取，最多每 10 分鐘寫一次）。索引：`ux_calendar_feeds_token (token)` UNIQUE。停用＝刪列；刪除帳號、帳號合併（被併入的帳號）與清除未啟用的邀請帳號時一併刪除。
+
 **audit_events**：`id PK`、`actor_id`、`course_id NULL`、`action`、`target_type`、`target_id`、`details_json`（不放密碼、token、座標）、`ip`、`ua ≤ 200`、`created_at`。索引：`ix_audit_course (course_id, created_at DESC)`、`ix_audit_actor (actor_id, created_at DESC)`。
 
 **queue_dedupe**：`key PK`、`created_at`；cron 清除超過 7 天的列。
@@ -997,6 +1000,11 @@ erDiagram
 | GET | `/users/@{username}` | pub（選擇性登入） | 60/min | — | 公開個人頁與可見的課表（22.13） |
 | PUT | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等（PUT） | C-FBK-01 |
 | DELETE | `/me/push-tokens/{token}` | auth | 10/min | 天然冪等 | C-FBK-01 |
+| GET | `/me/calendar-feed` | auth | R | — | 行事曆訂閱狀態與網址 `{enabled, url, include_assignments, created_at, last_fetched_at}`（C-FBK-03，22.29） |
+| POST | `/me/calendar-feed` | auth（body `{include_assignments?}`） | 10/min | 每次都換新 token | 開啟訂閱或重設網址（舊網址立即失效）（22.29） |
+| PATCH | `/me/calendar-feed` | auth（body `{include_assignments}`） | 10/min | 天然冪等 | 是否包含作業截止日；未開啟 404 `calendar.errFeedNotFound`（22.29） |
+| DELETE | `/me/calendar-feed` | auth | 10/min | 天然冪等 | 停用訂閱（22.29） |
+| GET | `/calendar/{token}.ics` | pub（token 即授權） | 每個 token 10/min、每 IP 120/min | — | `text/calendar` 課表與作業截止日；未知、已重設或停用 404 `calendar.errFeedNotFound`（22.29） |
 
 #### 課程（CRS）
 
@@ -2790,3 +2798,41 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **教師端**（`app/lib/features/exam/exam_monitor_page.dart`）：控制台的考卷列在作答中顯示「作答監控」摘要（離開中 N 人、可疑 N 次、最新一筆動態與「作答監控」按鈕）。`/courses/{cid}/activities/{aid}/monitor` 頁：規則說明（超過 5 秒記可疑、只記錄不處置）、總計標籤（離開中、可疑次數、有紀錄人數、多裝置人數）、離開中學生、「即時動態／依學生」切換；動態流每列為學生、離開多久或第幾台裝置、裝置時間（參考）、伺服器時間與「可疑」標記；依學生表可依座號、姓名、離開次數、可疑次數、累計離開、裝置數排序。`LiveState.monitor` 收到 `monitor.event` 時重新讀取紀錄。考卷結束後從測驗統計頁右上與結算後的教師按鈕列進入。
 - **限制**：偵測完全在用戶端，學生可以用修改過的用戶端略過；這是 D-07「只記錄供參考」的前提。行動裝置下拉通知列、來電等系統畫面也會短暫算成離開（通常不到 5 秒，不會列為可疑）。
 - **測試**：`api/test/routes/examMonitor.test.ts`（可疑門檻、去重、多裝置、推播、只在開放時收、長度上限、角色、結束後可讀、匯出欄位），授權矩陣兩列；App `test/features/exam/exam_monitor_test.dart`（回報器：離開與回來、弱網暫存與補送、被關掉後補完、409 停止；`LiveState` 監控事件；學生告知與 `open`；教師頁動態、排序、即時離開與結束後查看）。
+
+### 22.29 上課前提醒、行事曆訂閱與推播整備（C-FBK-02、C-FBK-03、C-FBK-01）
+
+缺口檢視 2026-12 P2：「課表匯出到行事曆（ICS 訂閱）」與「上課前推播提醒」。上課提醒不經伺服器推播，改由 App 在裝置上排程本地通知；行事曆訂閱由 API 產生 iCalendar。推播（C-FBK-01）的程式已完成，本節補上整條路徑的檢查與修正，實機驗證步驟見 `docs/runbook-push.md`。
+
+**上課前提醒（C-FBK-02）**
+
+- **設定**：帳號 › 通知（`/me/notifications`）的「上課前提醒」：開關與提前 5／10／15／30 分鐘。**預設關閉；開啟時預設 10 分鐘。** 設定只存在該裝置（`shared_preferences` `uc_class_reminders`，`{enabled, lead}`），不寫入帳號，換裝置要重新開。學生與教師都可用。開啟時先向系統要通知權限，被拒絕則維持關閉並提示到系統設定允許。
+- **排程**（`app/lib/features/timetable/class_reminders.dart`）：來源與週課表相同——`GET /courses` 的 meetings（各課程自己的節次表推算的時間）與 `GET /me/timetable` 自行新增的課（讀取失敗不影響課程的提醒）。每堂課一則**每週重複**的本地通知（`flutter_local_notifications` 的 `zonedSchedule` + `DateTimeComponents.dayOfWeekAndTime`，時區固定 Asia/Taipei，與課表時間相同，不受手機時區影響），App 不開也會每週響；提前時間跨過午夜時移到前一天。沒有開始時間的課略過；同一門課同一天同一時間只排一則。iOS 每個 App 最多 64 則待送本地通知，因此最多 60 則（`reminderMax`），id 固定在 7100～7159，重排時只取消這個範圍，不動推播或其他通知。
+- **重排時機**：`classReminderPlanProvider` 依「登入的使用者、提醒設定、語言、課程列表、自行新增的課」重算；結果不同才先取消舊的再全部重排。登出或換帳號時清空（計畫為空）；課表讀取失敗或載入中保留上一次的排程。點通知開啟該課程（`/courses/{cid}`），自行新增的課開啟 `/timetable`；只接受這兩種路由。
+- **平台**：iOS／Android（`PluginLocalNotifier`）。Android 使用不精確鬧鐘（`inexactAllowWhileIdle`，不需要 `SCHEDULE_EXACT_ALARM`），省電模式下可能晚幾分鐘；`RECEIVE_BOOT_COMPLETED` 與套件的 receiver 讓重開機後仍會響；需要 core library desugaring 與 compileSdk 37（套件要求）。iOS 在 `AppDelegate` 設定 `UNUserNotificationCenter` delegate，App 在前景時也顯示。**Web 不支援**：設定頁改顯示說明（請在 iOS／Android App 開啟）。
+- **限制**：不知道學期起訖、停課與假日，假日也會提醒（使用者可暫時關閉）；課表在其他裝置被修改時，要等這台 App 下次開啟並讀到新課表才會重排。
+
+**行事曆訂閱 ICS（C-FBK-03）**
+
+- **資料**：`calendar_feeds`（migration 0006，見 8.3）。token 為 32 bytes 隨機值（base64url 43 字），網址中只有 token，不含使用者 id、email 或其他個資。token 以明文保存（與行事曆服務的「私人網址」相同），讓本人隨時能再次複製；外流時重設即可。
+- **API**（端點見 9.2 帳號）：`GET /me/calendar-feed`；`POST` 開啟或重設（產生新 token，舊網址立即 404，`last_fetched_at` 歸零；`include_assignments` 未給時沿用原值、預設 false）；`PATCH {include_assignments}`；`DELETE` 停用（刪列）。網址為 `{API 所在 origin}/api/v1/calendar/{token}.ics`（Worker 同時服務 App 與 API，origin 取自請求）。
+- **訂閱內容**（`GET /calendar/{token}.ics`，`services/calendar/feed.ts`、`ics.ts`）：
+  - 課程：與週課表相同的課程集合（`listMyCourses`：有效成員、未刪除、未封存，學生只看得到對學生顯示的課程），每個 meeting 一個 `VEVENT`：`DTSTART;TZID=Asia/Taipei`（學期開始後第一個該星期幾）、`DTEND`、`RRULE:FREQ=WEEKLY;UNTIL=<學期結束前一秒 UTC>`、`SUMMARY` 課名、`LOCATION` 教室、`DESCRIPTION` 節次與授課教師；自行新增的課相同（`DESCRIPTION` 為節次與填寫的教師）。UID 為 `meeting-<id>-t<學期序號>@unicou`／`personal-<id>-t<學期序號>@unicou`，換學期時視為新活動。
+  - 學期：沒有學校行事曆資料，採台灣學期慣例（與統計的學期相同，`statsTime.termIndex`）：第一學期 8/1～隔年 2/1，第二學期 2/1～8/1，Asia/Taipei 午夜。
+  - 作業截止日（`include_assignments`）：上述課程中非草稿、未刪除、有截止時間且截止於本學期開始後一年內的作業，最多 500 筆；`SUMMARY` 為「作業截止：<標題>」（依帳號語言）、`DTSTART` 為截止時間（UTC）、不佔用時間（`TRANSP:TRANSPARENT`）的零長度事件，`DESCRIPTION` 為課名。
+  - 文件：`VERSION:2.0`、`METHOD:PUBLISH`、`X-WR-CALNAME`（「UniCou 課表」／“UniCou timetable”）、`X-WR-TIMEZONE:Asia/Taipei`、`REFRESH-INTERVAL`／`X-PUBLISHED-TTL` 6 小時、`VTIMEZONE Asia/Taipei`（+0800，無日光節約）；CRLF 換行、75 octets 折行（不切斷 UTF-8 字元）、TEXT 跳脫（RFC 5545）。`DTSTAMP` 取整點，內容不變時 ETag 不變。
+- **回應標頭**：`Content-Type: text/calendar; charset=utf-8`、`Content-Disposition: inline; filename="unicou.ics"`、`Cache-Control: private, max-age=900`、`ETag`（`If-None-Match` 相符回 304）、`X-Robots-Tag: noindex, nofollow`、`Referrer-Policy: no-referrer`。
+- **限流**：行事曆服務（Google 等）從共用 IP 抓取，因此主要限制在每個 token 10/min（金鑰為 token 的 SHA-256 前綴，不把 token 放進限流金鑰），另有每 IP 120/min 防灌；全域 `apiThrottle` 照常。未知 token、格式不符、帳號被刪除、停用或封鎖一律 404 `calendar.errFeedNotFound`。
+- **App**（帳號 › 上課 › 行事曆訂閱，`/me/calendar`，`app/lib/features/timetable/calendar_feed.dart`）：未開啟時說明與「產生訂閱網址」；開啟後顯示網址（可選取）、複製、「加入行事曆」（以 `webcal://` 開啟系統行事曆，打不開時提示複製網址手動訂閱）、「包含作業截止日」開關、最近讀取時間、重設網址與停用（皆需確認）；並提醒拿到網址的人都看得到課表。Web 同樣可用。
+
+**推播整備（C-FBK-01）**
+
+從 token 註冊到送出逐段檢查（API：`routes/pushTokens.ts`、`services/notify/*`、`queues/push.ts`；App：`core/push/*`），伺服器端（儲存、扇出、FCM v1 送出、401 重新取 access token、429／5xx 重試、`UNREGISTERED`／`SENDER_ID_MISMATCH`／指向 token 的 `INVALID_ARGUMENT` 刪除 token、去重）未發現錯誤。修正的是 App 與原生設定，這些問題會讓實機完全收不到推播：
+
+- Android 沒有套用 Google Services Gradle plugin，`Firebase.initializeApp()` 讀不到設定，推播一直是關閉狀態。改為 `settings.gradle.kts` 宣告 `com.google.gms.google-services`，`app/build.gradle.kts` 在 `android/app/google-services.json` 存在時才套用（沒有檔案照常建置、推播關閉）。
+- iOS 沒有 `aps-environment` entitlement 與 `UIBackgroundModes remote-notification`，拿不到 APNs token，也就沒有 FCM token。已加入（App ID 需開 Push Notifications capability，否則簽章失敗）。`GoogleService-Info.plist` 不進版控，新增建置步驟「Copy Firebase Config」在檔案存在時複製進 App bundle。
+- iOS 在 APNs token 到達前呼叫 `getToken()` 會失敗，而失敗後不會重試，第一次安裝的使用者可能永遠沒有註冊。改為先等 APNs token（最多 5 秒），且 App 回到前景時若尚未註冊（或之前註冊失敗、離線）會再試一次；同時發生的註冊請求依序執行，不會重複送出。
+- 設定檔（`google-services.json`、`GoogleService-Info.plist`、`lib/firebase_options.dart`）加入 `.gitignore`。
+
+伺服器需要的 secret 為 `FCM_SERVICE_ACCOUNT`（服務帳戶 JSON），`FCM_PROJECT_ID` 可留空（取服務帳戶的 `project_id`）。**實機驗證尚未執行**：需要 Firebase 專案、APNs 金鑰與實機，步驟與勾選清單見 `docs/runbook-push.md`。
+
+**測試**：`api/test/routes/calendarFeed.test.ts`（開啟、重設後舊網址 404、停用、內容與 RRULE／時區、快取標頭與 304、作業截止日只含非草稿、帳號封鎖後 404、401）、`api/test/services/calendarIcs.test.ts`（跳脫、折行、學期邊界、第一個上課日、整份文件）、授權矩陣 5 列；App `test/features/timetable/class_reminders_test.dart`（排程計畫、跨午夜、上限、預設值、`nextWeekly`、開啟後排程與改提前時間重排、登出清空、不動其他通知、點通知開頁、權限被拒、Web 說明）、`test/features/timetable/calendar_feed_test.dart`（開啟、複製、webcal、作業開關、重設、停用、開不了行事曆的提示、帳號選單）、`test/core/push/push_service_test.dart`（還沒有 token 時回到前景再註冊、只問一次權限）。

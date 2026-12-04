@@ -1020,6 +1020,20 @@ export const deviceTokens = sqliteTable('device_tokens', {
   updatedAt: integer('updated_at').notNull(),
 });
 
+/** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
+export const calendarFeeds = sqliteTable(
+  'calendar_feeds',
+  {
+    userId: text('user_id').primaryKey(),
+    token: text('token').notNull(),
+    includeAssignments: integer('include_assignments', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    lastFetchedAt: integer('last_fetched_at'),
+  },
+  (t) => [uniqueIndex('ux_calendar_feeds_token').on(t.token)],
+);
+
 export const allTables = {
   guests,
   exportJobs,
@@ -1063,5 +1077,6 @@ export const allTables = {
   courseMessages,
   examMonitorEvents,
   deviceTokens,
+  calendarFeeds,
   userConsents,
 };

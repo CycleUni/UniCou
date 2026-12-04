@@ -5465,4 +5465,89 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_monitor_validation_events => 'Invalid exam monitoring record; update the app and try again';
+
+  @override
+  String get reminderTitle => 'Class reminders';
+
+  @override
+  String get reminderSwitch => 'Remind me before class';
+
+  @override
+  String get reminderHelp => 'Notifies you before each class in your timetable (hand-added classes too), on this device only.';
+
+  @override
+  String reminderLead(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String reminderBody(int minutes, String time) {
+    return 'Class in $minutes min ($time)';
+  }
+
+  @override
+  String reminderBodyAt(int minutes, String time, String location) {
+    return 'Class in $minutes min ($time, $location)';
+  }
+
+  @override
+  String get reminderChannelName => 'Class reminders';
+
+  @override
+  String get reminderChannelDescription => 'Reminders before each class starts';
+
+  @override
+  String get reminderPermissionDenied => 'Notifications are not allowed; allow UniCou to send notifications in the system settings';
+
+  @override
+  String get reminderUnsupported =>
+      'Class reminders are scheduled by the phone app on the device; the web version does not support them. Turn them on in the UniCou app for iOS or Android.';
+
+  @override
+  String get calendarFeedTitle => 'Calendar subscription';
+
+  @override
+  String get calendarFeedHelp =>
+      'Get a personal subscription link. Subscribe to it in Google Calendar, Apple Calendar or Outlook and your timetable (hand-added classes too) appears as weekly events that keep up to date.';
+
+  @override
+  String get calendarFeedEnable => 'Create subscription link';
+
+  @override
+  String get calendarFeedUrl => 'Subscription link';
+
+  @override
+  String get calendarFeedCopy => 'Copy link';
+
+  @override
+  String get calendarFeedSubscribe => 'Add to calendar';
+
+  @override
+  String get calendarFeedPrivacy => 'Anyone with this link can see your timetable. Do not share it publicly; reset it if it leaks.';
+
+  @override
+  String calendarFeedLastFetched(String time) {
+    return 'Last read by a calendar: $time';
+  }
+
+  @override
+  String get calendarFeedAssignments => 'Include assignment due dates';
+
+  @override
+  String get calendarFeedReset => 'Reset link';
+
+  @override
+  String get calendarFeedResetConfirm => 'The old link stops working at once; calendars subscribed to it need the new link.';
+
+  @override
+  String get calendarFeedDisable => 'Turn off';
+
+  @override
+  String get calendarFeedDisableConfirm => 'The link stops working and calendars get no more updates. You can create a new link later.';
+
+  @override
+  String get calendarFeedOpenFailed => 'No calendar app could open it; copy the link and subscribe in your calendar by hand';
+
+  @override
+  String get err_calendar_errFeedNotFound => 'This calendar link is invalid or turned off';
 }

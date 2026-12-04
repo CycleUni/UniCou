@@ -3049,5 +3049,67 @@
     }
   },
   "err_exam_errMonitorClosed": "考卷已結束，不再記錄離開作答畫面",
-  "v_monitor_validation_events": "作答監控紀錄格式不正確，請更新 App 後再試"
+  "v_monitor_validation_events": "作答監控紀錄格式不正確，請更新 App 後再試",
+  "reminderTitle": "上課前提醒",
+  "reminderSwitch": "上課前提醒我",
+  "reminderHelp": "依課表在每堂課開始前通知（含自行新增的課），只設定在這台裝置。",
+  "reminderLead": "{minutes} 分鐘",
+  "@reminderLead": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBody": "{minutes} 分鐘後上課（{time}）",
+  "@reminderBody": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBodyAt": "{minutes} 分鐘後上課（{time}，{location}）",
+  "@reminderBodyAt": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      },
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderChannelName": "上課提醒",
+  "reminderChannelDescription": "每堂課開始前的提醒",
+  "reminderPermissionDenied": "沒有通知權限，請到系統設定允許 UniCou 傳送通知",
+  "reminderUnsupported": "上課提醒由手機 App 在裝置上排程，網頁版不支援。請在 iOS 或 Android 的 UniCou App 開啟。",
+  "calendarFeedTitle": "行事曆訂閱",
+  "calendarFeedHelp": "產生你個人的訂閱網址，在 Google 日曆、Apple 行事曆或 Outlook 訂閱後，課表（含自行新增的課）會以每週重複的活動出現，並自動更新。",
+  "calendarFeedEnable": "產生訂閱網址",
+  "calendarFeedUrl": "訂閱網址",
+  "calendarFeedCopy": "複製網址",
+  "calendarFeedSubscribe": "加入行事曆",
+  "calendarFeedPrivacy": "拿到這個網址的人都能看到你的課表，請不要公開分享；外流時請重設網址。",
+  "calendarFeedLastFetched": "行事曆最近讀取：{time}",
+  "@calendarFeedLastFetched": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarFeedAssignments": "包含作業截止日",
+  "calendarFeedReset": "重設網址",
+  "calendarFeedResetConfirm": "舊的網址會立刻失效，已訂閱的行事曆需要用新網址重新訂閱。",
+  "calendarFeedDisable": "停用訂閱",
+  "calendarFeedDisableConfirm": "網址會失效，行事曆不會再收到更新。之後可以再產生新的網址。",
+  "calendarFeedOpenFailed": "找不到可以開啟的行事曆 App，請複製網址後在行事曆中手動訂閱",
+  "err_calendar_errFeedNotFound": "行事曆訂閱網址無效或已停用"
 }

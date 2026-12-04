@@ -10,6 +10,8 @@ import 'core/config/env.dart';
 import 'core/l10n/locale.dart';
 import 'core/network/api_base.dart';
 import 'core/network/providers.dart';
+import 'core/notifications/local_notifier.dart';
+import 'core/notifications/plugin_local_notifier.dart';
 import 'core/platform/device_id.dart';
 import 'core/push/firebase_push_messaging.dart';
 import 'core/push/push_messaging.dart';
@@ -36,6 +38,8 @@ Future<void> main() async {
         deviceIdProvider.overrideWithValue(deviceId),
         // C-FBK-01: FCM on iOS / Android; it disables itself when Firebase is not configured. No push on Web.
         if (!kIsWeb) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
+        // C-FBK-02: class reminders as local notifications (iOS / Android). The web has none.
+        if (!kIsWeb) localNotifierProvider.overrideWithValue(PluginLocalNotifier()),
       ],
       child: const UniCouApp(),
     ),

@@ -23,6 +23,7 @@ import { adminRoutes } from './routes/admin';
 import { announcementRoutes, courseAnnouncementRoutes } from './routes/announcements';
 import { courseDiscussionRoutes, discussionRoutes } from './routes/discussions';
 import { pushTokenRoutes } from './routes/pushTokens';
+import { calendarFeedRoutes, meCalendarRoutes } from './routes/calendar';
 import { assignmentRoutes, courseAssignmentRoutes } from './routes/assignments';
 import { courseExportRoutes, exportRoutes } from './routes/exports';
 import { statsRoutes } from './routes/stats';
@@ -65,6 +66,8 @@ export function createApp(): Hono<AppEnv> {
   api.route('/auth/sso', schoolSsoRoutes);
   api.route('/me', meRoutes);
   api.route('/me/push-tokens', pushTokenRoutes);
+  api.route('/me/calendar-feed', meCalendarRoutes);
+  api.route('/calendar', calendarFeedRoutes);
   api.route('/me/live', userLiveRoutes);
   api.route('/me/friends', friendRoutes);
   api.route('/users', userRoutes);

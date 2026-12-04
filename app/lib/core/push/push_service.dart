@@ -52,6 +52,10 @@ class PushService {
   bool _ready = false;
   bool _disposed = false;
   bool _permissionAsked = false;
+  AppLifecycleListener? _lifecycle;
+
+  /// A registration in flight: a resume, an auth change and a refresh arriving together register once.
+  Future<void>? _syncing;
 
   /// The token registered with the backend, and for whom.
   String? _token;
@@ -74,6 +78,8 @@ class PushService {
     final ok = await _push.init();
     if (!ok || _disposed) return;
     _ready = true;
+    // A registration that failed (offline, no APNs token yet on iOS) is retried when the app comes back.
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_sync()));
     _subs
       ..add(_push.onTokenRefresh.listen(_onTokenRefresh))
       ..add(_push.onMessageOpenedApp.listen(open))
@@ -94,8 +100,15 @@ class PushService {
     unawaited(_sync());
   }
 
-  /// Registers the token for the signed-in user if it is not yet.
-  Future<void> _sync() async {
+  /// Registers the token for the signed-in user if it is not yet. Calls run one after another, never interleaved.
+  Future<void> _sync() {
+    final next = (_syncing ?? Future<void>.value()).then((_) => _syncNow());
+    // A failed run never blocks the next one.
+    _syncing = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  Future<void> _syncNow() async {
     final auth = _ref.read(authStateProvider);
     if (!_ready || _disposed || auth is! SignedIn) return;
     if (_tokenUser == auth.userId && _token != null) return;
@@ -186,6 +199,7 @@ class PushService {
 
   void dispose() {
     _disposed = true;
+    _lifecycle?.dispose();
     for (final s in _subs) {
       unawaited(s.cancel());
     }

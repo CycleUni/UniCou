@@ -67,6 +67,7 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_auth_errTermsRequired' => l.err_auth_errTermsRequired,
   'err_auth_errTokenExpired' => l.err_auth_errTokenExpired,
   'err_auth_errTurnstileFailed' => l.err_auth_errTurnstileFailed,
+  'err_calendar_errFeedNotFound' => l.err_calendar_errFeedNotFound,
   'err_client_errNetwork' => l.err_client_errNetwork,
   'err_client_errUnknown' => l.err_client_errUnknown,
   'err_common_errConflict' => l.err_common_errConflict,

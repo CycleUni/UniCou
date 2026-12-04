@@ -43,6 +43,13 @@ class FirebasePushMessaging implements PushMessaging {
   @override
   Future<String?> getToken() async {
     try {
+      // iOS hands out an FCM token only after APNs has given the device its token, which arrives a moment after
+      // permission is granted; asking earlier throws (`apns-token-not-set`). Wait briefly for it.
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        for (var i = 0; i < 5 && await _m.getAPNSToken() == null; i++) {
+          await Future<void>.delayed(const Duration(seconds: 1));
+        }
+      }
       // The backend sends through FCM HTTP v1 to registration tokens (SDD §14.2), not to FIDs.
       // ignore: deprecated_member_use
       return await _m.getToken();

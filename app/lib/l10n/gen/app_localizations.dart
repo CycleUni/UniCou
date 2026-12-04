@@ -10057,6 +10057,156 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'作答監控紀錄格式不正確，請更新 App 後再試'**
   String get v_monitor_validation_events;
+
+  /// No description provided for @reminderTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課前提醒'**
+  String get reminderTitle;
+
+  /// No description provided for @reminderSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課前提醒我'**
+  String get reminderSwitch;
+
+  /// No description provided for @reminderHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'依課表在每堂課開始前通知（含自行新增的課），只設定在這台裝置。'**
+  String get reminderHelp;
+
+  /// No description provided for @reminderLead.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘'**
+  String reminderLead(int minutes);
+
+  /// No description provided for @reminderBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘後上課（{time}）'**
+  String reminderBody(int minutes, String time);
+
+  /// No description provided for @reminderBodyAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{minutes} 分鐘後上課（{time}，{location}）'**
+  String reminderBodyAt(int minutes, String time, String location);
+
+  /// No description provided for @reminderChannelName.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課提醒'**
+  String get reminderChannelName;
+
+  /// No description provided for @reminderChannelDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'每堂課開始前的提醒'**
+  String get reminderChannelDescription;
+
+  /// No description provided for @reminderPermissionDenied.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有通知權限，請到系統設定允許 UniCou 傳送通知'**
+  String get reminderPermissionDenied;
+
+  /// No description provided for @reminderUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'上課提醒由手機 App 在裝置上排程，網頁版不支援。請在 iOS 或 Android 的 UniCou App 開啟。'**
+  String get reminderUnsupported;
+
+  /// No description provided for @calendarFeedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'行事曆訂閱'**
+  String get calendarFeedTitle;
+
+  /// No description provided for @calendarFeedHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'產生你個人的訂閱網址，在 Google 日曆、Apple 行事曆或 Outlook 訂閱後，課表（含自行新增的課）會以每週重複的活動出現，並自動更新。'**
+  String get calendarFeedHelp;
+
+  /// No description provided for @calendarFeedEnable.
+  ///
+  /// In zh, this message translates to:
+  /// **'產生訂閱網址'**
+  String get calendarFeedEnable;
+
+  /// No description provided for @calendarFeedUrl.
+  ///
+  /// In zh, this message translates to:
+  /// **'訂閱網址'**
+  String get calendarFeedUrl;
+
+  /// No description provided for @calendarFeedCopy.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製網址'**
+  String get calendarFeedCopy;
+
+  /// No description provided for @calendarFeedSubscribe.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入行事曆'**
+  String get calendarFeedSubscribe;
+
+  /// No description provided for @calendarFeedPrivacy.
+  ///
+  /// In zh, this message translates to:
+  /// **'拿到這個網址的人都能看到你的課表，請不要公開分享；外流時請重設網址。'**
+  String get calendarFeedPrivacy;
+
+  /// No description provided for @calendarFeedLastFetched.
+  ///
+  /// In zh, this message translates to:
+  /// **'行事曆最近讀取：{time}'**
+  String calendarFeedLastFetched(String time);
+
+  /// No description provided for @calendarFeedAssignments.
+  ///
+  /// In zh, this message translates to:
+  /// **'包含作業截止日'**
+  String get calendarFeedAssignments;
+
+  /// No description provided for @calendarFeedReset.
+  ///
+  /// In zh, this message translates to:
+  /// **'重設網址'**
+  String get calendarFeedReset;
+
+  /// No description provided for @calendarFeedResetConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'舊的網址會立刻失效，已訂閱的行事曆需要用新網址重新訂閱。'**
+  String get calendarFeedResetConfirm;
+
+  /// No description provided for @calendarFeedDisable.
+  ///
+  /// In zh, this message translates to:
+  /// **'停用訂閱'**
+  String get calendarFeedDisable;
+
+  /// No description provided for @calendarFeedDisableConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'網址會失效，行事曆不會再收到更新。之後可以再產生新的網址。'**
+  String get calendarFeedDisableConfirm;
+
+  /// No description provided for @calendarFeedOpenFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'找不到可以開啟的行事曆 App，請複製網址後在行事曆中手動訂閱'**
+  String get calendarFeedOpenFailed;
+
+  /// No description provided for @err_calendar_errFeedNotFound.
+  ///
+  /// In zh, this message translates to:
+  /// **'行事曆訂閱網址無效或已停用'**
+  String get err_calendar_errFeedNotFound;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

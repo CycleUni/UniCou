@@ -22,6 +22,7 @@ import {
   courseMembers,
   courses,
   createDb,
+  calendarFeeds,
   deviceTokens,
   examMonitorEvents,
   exportJobs,
@@ -241,6 +242,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
         .onConflictDoNothing();
     }),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, other)),
+    db.delete(calendarFeeds).where(eq(calendarFeeds.userId, other)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, other)),
     // Retire the old account: its address is freed (a placeholder keeps the unique index), every session ends.
     db
