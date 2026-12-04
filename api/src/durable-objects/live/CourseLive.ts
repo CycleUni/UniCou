@@ -2465,6 +2465,17 @@ export class CourseLive extends DurableObject<Env> {
   }
 
   /**
+   * Exam proctoring (T-EXAM-09, SDD §22.28): the Worker stored the events in D1 and hands them here only to
+   * reach staff — `monitor.event` (a stored leave / multi-device event) and `monitor.away` (live only).
+   */
+  monitorPush(input: { courseId: string; pushes: { type: string; data: unknown }[] }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    for (const p of input.pushes.slice(0, 100))
+      if (p.type === 'monitor.event' || p.type === 'monitor.away') this.push(p.type, p.data, 'staff');
+    return ok(null);
+  }
+
+  /**
    * C-FBK-01 / D-18: ids of users with an open WebSocket to this course right now. Read-only (no storage
    * writes, no course binding), so asking an idle course's DO is cheap. Used to skip push for live events.
    */

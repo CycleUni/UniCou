@@ -195,6 +195,14 @@ export const POLICY = {
   LIVE_QA_MAX_QUESTIONS: 300,
   LIVE_QA_MAX_PER_USER: 10,
   LIVE_QA_ASK_COOLDOWN: 10 * SECOND,
+  /** 作答監控（T-EXAM-09、S-EXAM-03，D-07，SDD §22.28）：離開作答畫面超過這個時間記為可疑；只記錄，不自動處置。 */
+  EXAM_MONITOR_SUSPICIOUS_MS: 5 * SECOND,
+  /** 一次回報最多幾則事件（弱網補送時分批）。 */
+  EXAM_MONITOR_BATCH_MAX: 50,
+  /** 每位學生每份考卷（每輪）最多存幾則事件，超過的只推播不存，避免灌爆紀錄。 */
+  EXAM_MONITOR_MAX_PER_USER: 500,
+  /** 教師端動態流最多回傳幾則（新到舊）。 */
+  EXAM_MONITOR_FEED_LIMIT: 300,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */

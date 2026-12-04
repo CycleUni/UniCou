@@ -9535,6 +9535,156 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'← → 切換題目'**
   String get liveItemKeysHint;
+
+  /// No description provided for @examMonitorNotice.
+  ///
+  /// In zh, this message translates to:
+  /// **'本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間，以及是否在多台裝置開啟，供老師參考；不會因此自動交卷或扣分。'**
+  String get examMonitorNotice;
+
+  /// No description provided for @examMonitorTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答監控'**
+  String get examMonitorTitle;
+
+  /// No description provided for @examMonitorRecordOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面超過 {seconds} 秒記為可疑。只記錄供老師參考，不會自動處置。'**
+  String examMonitorRecordOnly(int seconds);
+
+  /// No description provided for @examMonitorAwayNow.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開中 {n} 人'**
+  String examMonitorAwayNow(int n);
+
+  /// No description provided for @examMonitorSuspiciousTotal.
+  ///
+  /// In zh, this message translates to:
+  /// **'可疑 {n} 次'**
+  String examMonitorSuspiciousTotal(int n);
+
+  /// No description provided for @examMonitorStudentsRecorded.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 人有紀錄'**
+  String examMonitorStudentsRecorded(int n);
+
+  /// No description provided for @examMonitorMultiDeviceStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'多裝置 {n} 人'**
+  String examMonitorMultiDeviceStudents(int n);
+
+  /// No description provided for @examMonitorLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開作答畫面 {duration}'**
+  String examMonitorLeft(String duration);
+
+  /// No description provided for @examMonitorMultiDevice.
+  ///
+  /// In zh, this message translates to:
+  /// **'在第 {n} 台裝置開啟考卷'**
+  String examMonitorMultiDevice(int n);
+
+  /// No description provided for @examMonitorSuspicious.
+  ///
+  /// In zh, this message translates to:
+  /// **'可疑'**
+  String get examMonitorSuspicious;
+
+  /// No description provided for @examMonitorAwayLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開中'**
+  String get examMonitorAwayLabel;
+
+  /// No description provided for @examMonitorFeed.
+  ///
+  /// In zh, this message translates to:
+  /// **'即時動態'**
+  String get examMonitorFeed;
+
+  /// No description provided for @examMonitorByStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'依學生'**
+  String get examMonitorByStudent;
+
+  /// No description provided for @examMonitorEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有離開作答畫面或多裝置的紀錄'**
+  String get examMonitorEmpty;
+
+  /// No description provided for @examMonitorColLeaves.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開次數'**
+  String get examMonitorColLeaves;
+
+  /// No description provided for @examMonitorColSuspicious.
+  ///
+  /// In zh, this message translates to:
+  /// **'可疑次數'**
+  String get examMonitorColSuspicious;
+
+  /// No description provided for @examMonitorColAway.
+  ///
+  /// In zh, this message translates to:
+  /// **'累計離開'**
+  String get examMonitorColAway;
+
+  /// No description provided for @examMonitorColDevices.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置數'**
+  String get examMonitorColDevices;
+
+  /// No description provided for @examMonitorDeviceTime.
+  ///
+  /// In zh, this message translates to:
+  /// **'裝置時間 {time}'**
+  String examMonitorDeviceTime(String time);
+
+  /// No description provided for @examMonitorLatest.
+  ///
+  /// In zh, this message translates to:
+  /// **'最新：{text}'**
+  String examMonitorLatest(String text);
+
+  /// No description provided for @examMonitorTruncated.
+  ///
+  /// In zh, this message translates to:
+  /// **'只顯示最近 {n} 則動態'**
+  String examMonitorTruncated(int n);
+
+  /// No description provided for @examMonitorSeconds.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 秒'**
+  String examMonitorSeconds(int n);
+
+  /// No description provided for @examMonitorMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'{m} 分 {s} 秒'**
+  String examMonitorMinutes(int m, int s);
+
+  /// No description provided for @err_exam_errMonitorClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷已結束，不再記錄離開作答畫面'**
+  String get err_exam_errMonitorClosed;
+
+  /// No description provided for @v_monitor_validation_events.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答監控紀錄格式不正確，請更新 App 後再試'**
+  String get v_monitor_validation_events;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -346,6 +346,10 @@
       "status": 409
     },
     {
+      "code": "exam.errMonitorClosed",
+      "status": 409
+    },
+    {
       "code": "exam.errNotExam",
       "status": 409
     },

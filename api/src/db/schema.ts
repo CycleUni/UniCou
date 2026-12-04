@@ -982,6 +982,31 @@ export const courseMessages = sqliteTable(
   (t) => [index('ix_cm_thread').on(t.courseId, t.studentId, t.createdAt)],
 );
 
+/** Exam proctoring log (T-EXAM-09, S-EXAM-03; D-07; SDD §22.28, migration 0005). */
+export const examMonitorEvents = sqliteTable(
+  'exam_monitor_events',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    kind: text('kind', { enum: ['device', 'leave', 'multi_device'] }).notNull(),
+    clientId: text('client_id').notNull(),
+    deviceId: text('device_id'),
+    client: text('client', { enum: ['web', 'ios', 'android', 'other'] }),
+    leftAt: integer('left_at'),
+    returnedAt: integer('returned_at'),
+    durationMs: integer('duration_ms'),
+    deviceCount: integer('device_count'),
+    suspicious: integer('suspicious').notNull().default(0),
+    receivedAt: integer('received_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_eme_client').on(t.activityId, t.runNo, t.userId, t.clientId),
+    index('ix_eme_activity').on(t.activityId, t.runNo, t.receivedAt),
+  ],
+);
+
 export const deviceTokens = sqliteTable('device_tokens', {
   token: text('token').primaryKey(),
   userId: text('user_id').notNull(),
@@ -1032,6 +1057,7 @@ export const allTables = {
   discussionTopics,
   discussionReplies,
   courseMessages,
+  examMonitorEvents,
   deviceTokens,
   userConsents,
 };

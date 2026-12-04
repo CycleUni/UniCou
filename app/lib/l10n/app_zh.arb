@@ -2864,5 +2864,117 @@
       }
     }
   },
-  "liveItemKeysHint": "← → 切換題目"
+  "liveItemKeysHint": "← → 切換題目",
+  "examMonitorNotice": "本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間，以及是否在多台裝置開啟，供老師參考；不會因此自動交卷或扣分。",
+  "examMonitorTitle": "作答監控",
+  "examMonitorRecordOnly": "離開作答畫面超過 {seconds} 秒記為可疑。只記錄供老師參考，不會自動處置。",
+  "@examMonitorRecordOnly": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorAwayNow": "離開中 {n} 人",
+  "@examMonitorAwayNow": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorSuspiciousTotal": "可疑 {n} 次",
+  "@examMonitorSuspiciousTotal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorStudentsRecorded": "{n} 人有紀錄",
+  "@examMonitorStudentsRecorded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorMultiDeviceStudents": "多裝置 {n} 人",
+  "@examMonitorMultiDeviceStudents": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorLeft": "離開作答畫面 {duration}",
+  "@examMonitorLeft": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorMultiDevice": "在第 {n} 台裝置開啟考卷",
+  "@examMonitorMultiDevice": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorSuspicious": "可疑",
+  "examMonitorAwayLabel": "離開中",
+  "examMonitorFeed": "即時動態",
+  "examMonitorByStudent": "依學生",
+  "examMonitorEmpty": "目前沒有離開作答畫面或多裝置的紀錄",
+  "examMonitorColLeaves": "離開次數",
+  "examMonitorColSuspicious": "可疑次數",
+  "examMonitorColAway": "累計離開",
+  "examMonitorColDevices": "裝置數",
+  "examMonitorDeviceTime": "裝置時間 {time}",
+  "@examMonitorDeviceTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorLatest": "最新：{text}",
+  "@examMonitorLatest": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorTruncated": "只顯示最近 {n} 則動態",
+  "@examMonitorTruncated": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorSeconds": "{n} 秒",
+  "@examMonitorSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorMinutes": "{m} 分 {s} 秒",
+  "@examMonitorMinutes": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      },
+      "s": {
+        "type": "int"
+      }
+    }
+  },
+  "err_exam_errMonitorClosed": "考卷已結束，不再記錄離開作答畫面",
+  "v_monitor_validation_events": "作答監控紀錄格式不正確，請更新 App 後再試"
 }

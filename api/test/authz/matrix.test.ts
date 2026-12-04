@@ -360,6 +360,14 @@ export const ROUTES: Row[] = [
     body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  // exam proctoring (SDD §22.28): students report, staff read; a question is not an exam (409).
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/monitor-events',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: () => ({ device_id: 'matrix-device', events: [{ id: 'e1', kind: 'open', at: 1 }] }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/monitor', expect: { ...staff, ta: 409, owner: 409 } },
   {
     method: 'PATCH',
     path: '/api/v1/responses/:rid/grade',

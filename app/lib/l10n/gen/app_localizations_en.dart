@@ -5155,4 +5155,104 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveItemKeysHint => '← → to switch items';
+
+  @override
+  String get examMonitorNotice =>
+      'This exam records when you leave the paper (switching apps, tabs or windows) and whether it is opened on more than one device, for your teacher\'s reference. Nothing is handed in or deducted automatically.';
+
+  @override
+  String get examMonitorTitle => 'Exam monitoring';
+
+  @override
+  String examMonitorRecordOnly(int seconds) {
+    return 'Leaving the paper for more than $seconds s is marked suspicious. Recorded for the teacher\'s reference only; nothing happens automatically.';
+  }
+
+  @override
+  String examMonitorAwayNow(int n) {
+    return '$n away now';
+  }
+
+  @override
+  String examMonitorSuspiciousTotal(int n) {
+    return '$n suspicious';
+  }
+
+  @override
+  String examMonitorStudentsRecorded(int n) {
+    return '$n students recorded';
+  }
+
+  @override
+  String examMonitorMultiDeviceStudents(int n) {
+    return '$n on several devices';
+  }
+
+  @override
+  String examMonitorLeft(String duration) {
+    return 'Left the paper for $duration';
+  }
+
+  @override
+  String examMonitorMultiDevice(int n) {
+    return 'Opened the paper on device $n';
+  }
+
+  @override
+  String get examMonitorSuspicious => 'Suspicious';
+
+  @override
+  String get examMonitorAwayLabel => 'Away';
+
+  @override
+  String get examMonitorFeed => 'Activity';
+
+  @override
+  String get examMonitorByStudent => 'By student';
+
+  @override
+  String get examMonitorEmpty => 'No one has left the paper or opened it on another device';
+
+  @override
+  String get examMonitorColLeaves => 'Leaves';
+
+  @override
+  String get examMonitorColSuspicious => 'Suspicious';
+
+  @override
+  String get examMonitorColAway => 'Time away';
+
+  @override
+  String get examMonitorColDevices => 'Devices';
+
+  @override
+  String examMonitorDeviceTime(String time) {
+    return 'device time $time';
+  }
+
+  @override
+  String examMonitorLatest(String text) {
+    return 'Latest: $text';
+  }
+
+  @override
+  String examMonitorTruncated(int n) {
+    return 'Showing the latest $n events';
+  }
+
+  @override
+  String examMonitorSeconds(int n) {
+    return '$n s';
+  }
+
+  @override
+  String examMonitorMinutes(int m, int s) {
+    return '$m min $s s';
+  }
+
+  @override
+  String get err_exam_errMonitorClosed => 'The exam has ended; leaving the paper is no longer recorded';
+
+  @override
+  String get v_monitor_validation_events => 'Invalid exam monitoring record; update the app and try again';
 }

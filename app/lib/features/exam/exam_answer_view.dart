@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/platform/device_id.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -28,6 +29,8 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import 'exam_draft_store.dart';
 import 'exam_models.dart';
+import 'exam_monitor.dart';
+import 'exam_repository.dart';
 import 'explanation_field.dart';
 
 /// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
@@ -109,6 +112,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// One key per hand-in attempt, reused on every retry; a changed paper gets a new one.
   String? _key;
 
+  /// S-EXAM-03: reports leaving the paper while it is being answered (one per run).
+  ExamMonitorReporter? _monitor;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   ExamDraftStore get _store => ref.read(examDraftStoreProvider);
@@ -127,10 +133,31 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   @override
   void dispose() {
+    _monitor?.dispose();
     for (final i in _inputs.values) {
       i.dispose();
     }
     super.dispose();
+  }
+
+  /// Proctoring runs exactly while the paper can be answered ([want]); a new run gets a new reporter.
+  void _syncMonitor(bool want, int runNo) {
+    final cur = _monitor;
+    if (want && cur != null && cur.runNo == runNo) return;
+    if (!want && cur == null) return;
+    cur?.dispose();
+    _monitor = null;
+    if (!want) return;
+    final repo = ref.read(examRepositoryProvider);
+    final m = _monitor = ExamMonitorReporter(
+      activityId: _aid,
+      userId: _userId,
+      runNo: runNo,
+      deviceId: ref.read(deviceIdProvider),
+      store: ref.read(examMonitorStoreProvider),
+      send: (body) => repo.reportMonitor(_aid, body),
+    );
+    unawaited(m.start());
   }
 
   Future<void> _load({bool initial = false}) async {
@@ -487,6 +514,17 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final canEdit = open && !timeUp && (!handedIn || _editing);
     final showResult = revealed && phase == 'closed';
     final online = ref.watch(onlineProvider).value ?? true;
+    ref.listen<AsyncValue<bool>>(onlineProvider, (prev, next) {
+      if (next.value == true && prev?.value == false) _monitor?.onOnline();
+    });
+    // S-EXAM-03: watch for leaving the paper only while it can be answered.
+    final monitoring = canEdit;
+    final runNo = live?.runNo ?? a.runNo;
+    if (monitoring != (_monitor != null) || (monitoring && _monitor?.runNo != runNo)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncMonitor(monitoring, runNo);
+      });
+    }
     final items = [
       for (final i in a.items)
         if (i.id != null) i,
@@ -522,6 +560,25 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ),
                 ],
               ),
+              if (open && (!handedIn || _editing))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    key: const ValueKey('exam-monitor-notice'),
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(AppIcons.eye, size: 16, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          l10n.examMonitorNotice,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (_restored && canEdit)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
