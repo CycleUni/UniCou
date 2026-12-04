@@ -129,8 +129,9 @@ class UDialog extends StatelessWidget {
   }
 }
 
-/// Slides a sheet up from the bottom (choices, details on a phone). [builder] gives the sheet's content; the
-/// sheet adds the paper, the grabber and the safe-area padding.
+/// Slides a sheet up from the bottom (choices, details on a phone): a strip of paper torn off a pad, square,
+/// its top edge torn. [builder] gives the sheet's content; the sheet adds the paper and the safe-area padding.
+/// Swipe it down or tap outside to close it.
 Future<T?> showUSheet<T>({
   required BuildContext context,
   required WidgetBuilder builder,
@@ -166,6 +167,7 @@ class _Sheet extends StatelessWidget {
   Widget build(BuildContext context) {
     final c = context.appColors;
     final mq = MediaQuery.of(context);
+    final w = context.ui.lineWidth;
     return Align(
       alignment: Alignment.bottomCenter,
       child: Padding(
@@ -177,31 +179,11 @@ class _Sheet extends StatelessWidget {
             onVerticalDragEnd: (d) {
               if ((d.primaryVelocity ?? 0) > 400) Navigator.of(context).maybePop();
             },
-            child: DecoratedBox(
-              decoration: BoxDecoration(
-                color: c.raised,
-                borderRadius: const BorderRadius.vertical(top: Radius.circular(AppRadius.dialog)),
-                border: Border(
-                  top: BorderSide(color: c.lineStrong, width: context.ui.lineWidth),
-                ),
-              ),
-              child: SafeArea(
-                top: false,
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Center(
-                      child: Container(
-                        margin: const EdgeInsets.only(top: 8, bottom: 4),
-                        width: 36,
-                        height: 4,
-                        decoration: BoxDecoration(color: c.line, borderRadius: BorderRadius.circular(2)),
-                      ),
-                    ),
-                    Flexible(child: child),
-                  ],
-                ),
+            child: CustomPaint(
+              painter: _TornPaper(fill: c.raised, edge: c.lineStrong, width: w),
+              child: Padding(
+                padding: const EdgeInsets.only(top: _TornPaper.depth + 10),
+                child: SafeArea(top: false, child: child),
               ),
             ),
           ),
@@ -209,4 +191,49 @@ class _Sheet extends StatelessWidget {
       ),
     );
   }
+}
+
+/// The paper behind a sheet: filled, with a ragged top edge drawn in [edge] where it was torn off the pad.
+class _TornPaper extends CustomPainter {
+  _TornPaper({required this.fill, required this.edge, required this.width});
+
+  final Color fill;
+  final Color edge;
+  final double width;
+
+  /// How far the tears dip below the top.
+  static const depth = 5.0;
+  static const _step = 9.0;
+
+  /// A fixed, uneven pattern (no randomness: the same sheet always tears the same way, and goldens hold).
+  static const _dips = [0.55, 1.0, 0.3, 0.8, 0.45, 0.95, 0.2, 0.7, 0.5, 0.85, 0.35, 0.65];
+
+  Path _top(Size size) {
+    final p = Path()..moveTo(0, depth * 0.5);
+    var i = 0;
+    for (var x = _step; x < size.width + _step; x += _step, i++) {
+      p.lineTo(x.clamp(0, size.width), depth * _dips[i % _dips.length]);
+    }
+    return p;
+  }
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final outline = _top(size)
+      ..lineTo(size.width, size.height)
+      ..lineTo(0, size.height)
+      ..close();
+    canvas.drawPath(outline, Paint()..color = fill);
+    canvas.drawPath(
+      _top(size),
+      Paint()
+        ..color = edge
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = width
+        ..strokeJoin = StrokeJoin.round,
+    );
+  }
+
+  @override
+  bool shouldRepaint(_TornPaper old) => old.fill != fill || old.edge != edge || old.width != width;
 }

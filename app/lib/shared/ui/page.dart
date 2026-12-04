@@ -75,7 +75,10 @@ class UTopBar extends StatelessWidget implements PreferredSizeWidget {
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              if (collapse == null || !large) head(0) else ValueListenableBuilder<double>(valueListenable: collapse!, builder: (_, t, _) => head(t)),
+              if (collapse == null || !large)
+                head(0)
+              else
+                ValueListenableBuilder<double>(valueListenable: collapse!, builder: (_, t, _) => head(t)),
               ?bottom,
             ],
           ),
@@ -262,9 +265,7 @@ class _UPageState extends State<UPage> {
       // leave the title stuck half-folded. The room is measured as if the head were open (folding the head
       // makes the viewport taller and the scroll range shorter).
       final room = m.maxScrollExtent - m.minScrollExtent + _collapse.value * UPage.collapseDistance;
-      _collapse.value = room < UPage.collapseDistance * 2
-          ? 0
-          : ((m.pixels - m.minScrollExtent) / UPage.collapseDistance).clamp(0.0, 1.0);
+      _collapse.value = room < UPage.collapseDistance * 2 ? 0 : ((m.pixels - m.minScrollExtent) / UPage.collapseDistance).clamp(0.0, 1.0);
     }
     return false;
   }
@@ -311,18 +312,145 @@ class _UPageState extends State<UPage> {
   }
 }
 
-/// Pull down to refresh: the engine's gesture, drawn as an ink-blue arc on paper.
-class URefresh extends StatelessWidget {
+/// Pull down to refresh, drawn as ink rather than a spinner: as the page is pulled past its top a line grows out
+/// from the middle along the head's rule; once it reaches both edges, letting go reloads, and while that runs a
+/// short stroke travels along the line.
+class URefresh extends StatefulWidget {
   const URefresh({super.key, required this.onRefresh, required this.child});
 
   final Future<void> Function() onRefresh;
   final Widget child;
 
+  /// How far past the top the page must be pulled to reload.
+  static const trigger = 64.0;
+
+  @override
+  State<URefresh> createState() => _URefreshState();
+}
+
+class _URefreshState extends State<URefresh> with SingleTickerProviderStateMixin {
+  final _pull = ValueNotifier<double>(0);
+  late final _run = AnimationController(vsync: this, duration: const Duration(milliseconds: 900));
+  var _armed = false;
+  var _busy = false;
+
+  @override
+  void dispose() {
+    _pull.dispose();
+    _run.dispose();
+    super.dispose();
+  }
+
+  bool _onScroll(ScrollNotification n) {
+    if (n.depth != 0 || n.metrics.axis != Axis.vertical || _busy) return false;
+    final over = n.metrics.minScrollExtent - n.metrics.pixels;
+    final dragging = (n is ScrollUpdateNotification && n.dragDetails != null) || (n is OverscrollNotification && n.dragDetails != null);
+    if (dragging) {
+      // Bouncing pages report the pull as pixels above the top; clamping ones as overscroll.
+      final pulled = n is OverscrollNotification ? _pull.value * URefresh.trigger - n.overscroll : over;
+      _pull.value = (pulled / URefresh.trigger).clamp(0.0, 1.2);
+      _armed = _pull.value >= 1;
+    } else if (n is ScrollUpdateNotification || n is ScrollEndNotification) {
+      if (_armed) {
+        _start();
+      } else if (over <= 0 || n is ScrollEndNotification) {
+        _pull.value = over > 0 ? (over / URefresh.trigger).clamp(0.0, 1.0) : 0;
+      }
+    }
+    return false;
+  }
+
+  Future<void> _start() async {
+    _armed = false;
+    setState(() => _busy = true);
+    _pull.value = 1;
+    if (!MediaQuery.disableAnimationsOf(context)) _run.repeat();
+    try {
+      await widget.onRefresh();
+    } finally {
+      if (mounted) {
+        _run.stop();
+        _pull.value = 0;
+        setState(() => _busy = false);
+      }
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final c = context.appColors;
-    return RefreshIndicator(onRefresh: onRefresh, color: c.accent, backgroundColor: c.raised, elevation: 0, strokeWidth: 2.5, child: child);
+    final behavior = ScrollConfiguration.of(context);
+    return Stack(
+      children: [
+        NotificationListener<ScrollNotification>(
+          onNotification: _onScroll,
+          // Short pages must still be pullable.
+          child: ScrollConfiguration(
+            behavior: behavior.copyWith(physics: AlwaysScrollableScrollPhysics(parent: behavior.getScrollPhysics(context))),
+            child: widget.child,
+          ),
+        ),
+        Positioned(
+          top: 0,
+          left: 0,
+          right: 0,
+          child: IgnorePointer(
+            child: Semantics(
+              liveRegion: true,
+              label: _busy ? MaterialLocalizations.of(context).refreshIndicatorSemanticLabel : null,
+              child: SizedBox(
+                height: 2,
+                child: AnimatedBuilder(
+                  animation: Listenable.merge([_pull, _run]),
+                  builder: (context, _) => CustomPaint(
+                    painter: _InkLine(
+                      pull: _pull.value.clamp(0.0, 1.0),
+                      run: _busy && _run.isAnimating ? _run.value : null,
+                      color: c.accent,
+                      faint: c.line,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
   }
+}
+
+/// The refresh line: [pull] of it drawn out from the middle; while [run] is set, a short stroke sweeping across
+/// a faint full line.
+class _InkLine extends CustomPainter {
+  _InkLine({required this.pull, required this.run, required this.color, required this.faint});
+
+  final double pull;
+  final double? run;
+  final Color color;
+  final Color faint;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    if (pull <= 0) return;
+    final h = size.height;
+    if (run != null) {
+      canvas.drawRect(Offset.zero & size, Paint()..color = faint);
+      final seg = size.width * 0.3;
+      final x = (size.width + seg) * Curves.easeInOut.transform(run!) - seg;
+      canvas.drawRect(Rect.fromLTWH(x, 0, seg, h), Paint()..color = color);
+      return;
+    }
+    final half = size.width / 2 * pull;
+    // Faint while pulling, full ink once letting go would reload.
+    canvas.drawRect(
+      Rect.fromLTRB(size.width / 2 - half, 0, size.width / 2 + half, h),
+      Paint()..color = pull >= 1 ? color : color.withValues(alpha: 0.45),
+    );
+  }
+
+  @override
+  bool shouldRepaint(_InkLine old) => old.pull != pull || old.run != run || old.color != color || old.faint != faint;
 }
 
 /// Centered spinner for a page or panel that is loading.

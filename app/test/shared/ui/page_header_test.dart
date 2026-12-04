@@ -61,4 +61,25 @@ void main() {
     );
     expect(find.descendant(of: find.byType(UTopBar), matching: find.byKey(const ValueKey('add'))), findsOneWidget);
   });
+
+  testWidgets('pull to refresh: a short pull does nothing, a full pull reloads once', (tester) async {
+    var n = 0;
+    await tester.pumpWidget(
+      _app(
+        UPage(
+          title: const Text('課程'),
+          body: URefresh(
+            onRefresh: () async => n++,
+            child: ListView(children: const [SizedBox(height: 40, child: Text('only row'))]),
+          ),
+        ),
+      ),
+    );
+    await tester.drag(find.text('only row'), const Offset(0, 30));
+    await tester.pumpAndSettle();
+    expect(n, 0);
+    await tester.fling(find.text('only row'), const Offset(0, 400), 1000);
+    await tester.pumpAndSettle();
+    expect(n, 1);
+  });
 }
