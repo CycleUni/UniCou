@@ -205,8 +205,31 @@ describe('question import (T-QST-14)', () => {
     const tooMany = await pv(many);
     expect(await errCode(tooMany)).toBe('qimport.errTooManyRows');
     expect(await errCode(await pv('x', 'image/png'))).toBe('common.errUnsupportedMediaType');
+    // A Big5 csv (Excel's default "CSV" in zh-TW) is refused, not imported as garbled text: 題型,題目 in Big5.
+    expect(await errCode(await pv(new Uint8Array([0xc3, 0x44, 0xab, 0xac, 0x2c, 0xc3, 0x44, 0xa5, 0xd8, 0x0a, 0x74, 0x2c, 0x51])))).toBe(
+      'qimport.errUnreadable',
+    );
     const big = await pv('a'.repeat(POLICY.QUESTION_IMPORT_BODY_MAX + 1));
     expect(big.status).toBe(413);
+  });
+
+  it('ignores formatting-only rows in an xlsx and splits tags at line breaks', async () => {
+    const { cid, headers } = await setup();
+    // XlsxWriter writes '' cells, as Excel does for bordered but empty ranges.
+    const file = xlsx([
+      ['', '', ''],
+      ['題型', '題目', '標籤'],
+      ['text', 'Q1', 'a\nb'],
+      ['', '', ''],
+      ['text', 'Q2', ''],
+      ...Array.from({ length: POLICY.QUESTION_IMPORT_MAX_ROWS }, () => ['', '', '']),
+    ]);
+    const p = await (await raw(`/courses/${cid}/question-imports/preview`, file, 'application/octet-stream', headers)).json<Preview>();
+    expect(p).toMatchObject({ total: 2, valid_count: 2, error_count: 0 });
+    expect(p.rows.map((r) => [r.row, r.tags])).toEqual([
+      [3, ['a', 'b']],
+      [5, []],
+    ]);
   });
 
   it('accepts exactly the row limit', async () => {
@@ -232,5 +255,24 @@ describe('question import (T-QST-14)', () => {
     expect(q.tags).toEqual(['a', 'b']);
     const edited = await (await call('PUT', `/activities/${q.id}`, { body: { rev: q.rev, tags: [] }, headers })).json<{ tags: string[] }>();
     expect(edited.tags).toEqual([]);
+
+    // The limit counts distinct tags; control characters (which would overflow tags_json once escaped) are refused.
+    const eleven = [...Array.from({ length: POLICY.TAGS_MAX }, (_, i) => `t${i}`), 't0'];
+    const dup = await call('POST', `/courses/${cid}/activities`, {
+      body: { tags: eleven, items: [{ type: 'text', prompt: 'p' }] },
+      headers,
+    });
+    expect(dup.status).toBe(201);
+    const ctl = await call('POST', `/courses/${cid}/activities`, {
+      body: { tags: ['\u0000'.repeat(POLICY.TAG_MAX_CHARS)], items: [{ type: 'text', prompt: 'p' }] },
+      headers,
+    });
+    expect(ctl.status).toBe(400);
+    expect(JSON.stringify(await ctl.json())).toContain('activities.validation.tagInvalid');
+    const tooMany = await call('POST', `/courses/${cid}/activities`, {
+      body: { tags: Array.from({ length: POLICY.TAGS_MAX + 1 }, (_, i) => `t${i}`), items: [{ type: 'text', prompt: 'p' }] },
+      headers,
+    });
+    expect(JSON.stringify(await tooMany.json())).toContain('activities.validation.tooManyTags');
   });
 });

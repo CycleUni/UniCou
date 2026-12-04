@@ -5150,6 +5150,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get liveOtherOption => 'Other';
 
   @override
+  String liveOtherWithText(String text) {
+    return 'Other: $text';
+  }
+
+  @override
   String get liveOtherHint => 'Write your own answer (up to 200 characters)';
 
   @override
@@ -5288,6 +5293,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_activities_validation_tagTooLong => 'At most 30 characters per tag';
+
+  @override
+  String get v_activities_validation_tagInvalid => 'Tags cannot contain line breaks or control characters';
 
   @override
   String get v_activities_validation_tooManyTags => 'At most 10 tags';

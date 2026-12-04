@@ -9524,6 +9524,12 @@ abstract class AppLocalizations {
   /// **'其他'**
   String get liveOtherOption;
 
+  /// No description provided for @liveOtherWithText.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他：{text}'**
+  String liveOtherWithText(String text);
+
   /// No description provided for @liveOtherHint.
   ///
   /// In zh, this message translates to:
@@ -9757,6 +9763,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'每個標籤最多 30 個字'**
   String get v_activities_validation_tagTooLong;
+
+  /// No description provided for @v_activities_validation_tagInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'標籤不能包含換行或控制字元'**
+  String get v_activities_validation_tagInvalid;
 
   /// No description provided for @v_activities_validation_tooManyTags.
   ///

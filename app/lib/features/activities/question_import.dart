@@ -128,7 +128,8 @@ class QuestionImportRepository {
   QuestionImportRepository(this._api);
   final ApiClient _api;
 
-  Options _fileOptions(PickedSheet f) => Options(contentType: f.mime, headers: {Headers.contentLengthHeader: f.bytes.length});
+  /// The file goes as raw bytes (a Uint8List, not a stream): a request replayed after a token refresh sends it again.
+  Options _fileOptions(PickedSheet f) => Options(contentType: f.mime);
 
   /// The template (`format` csv / xlsx, `lang` zh / en).
   Future<Uint8List> template(String cid, {String format = 'xlsx', String lang = 'zh'}) => apiCall(() async {
@@ -143,7 +144,7 @@ class QuestionImportRepository {
   Future<QuestionImportPreview> preview(String cid, PickedSheet f) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/question-imports/preview',
-      data: Stream<List<int>>.value(f.bytes),
+      data: f.bytes,
       options: _fileOptions(f),
     );
     return QuestionImportPreview.fromJson(res.data!);
@@ -154,7 +155,7 @@ class QuestionImportRepository {
     final res = await _api.dio.post<Map<String, dynamic>>(
       '/courses/$cid/question-imports',
       queryParameters: {'status': status},
-      data: Stream<List<int>>.value(f.bytes),
+      data: f.bytes,
       options: _fileOptions(f),
     );
     final d = res.data!;

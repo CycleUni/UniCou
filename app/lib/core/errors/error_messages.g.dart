@@ -194,6 +194,7 @@ String? validationMessageFor(AppLocalizations l, String key) => switch (key) {
   'v_activities_validation_requireImage' => l.v_activities_validation_requireImage,
   'v_activities_validation_requireImageType' => l.v_activities_validation_requireImageType,
   'v_activities_validation_singleOneCorrect' => l.v_activities_validation_singleOneCorrect,
+  'v_activities_validation_tagInvalid' => l.v_activities_validation_tagInvalid,
   'v_activities_validation_tagRequired' => l.v_activities_validation_tagRequired,
   'v_activities_validation_tagTooLong' => l.v_activities_validation_tagTooLong,
   'v_activities_validation_textHasNoOptions' => l.v_activities_validation_textHasNoOptions,

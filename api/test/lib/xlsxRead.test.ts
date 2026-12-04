@@ -32,6 +32,73 @@ describe('readXlsxRows (T-QST-14)', () => {
     expect(readXlsxRows(excelLike())).toEqual([['題型', '題目'], [], ['single', '', 'A & B <ok>', '42', 'TRUE']]);
   });
 
+  /** A one-sheet workbook from raw sheet XML (and optional shared strings / workbook). */
+  const book = (sheet: string, extra: Record<string, string> = {}) =>
+    zipSync({ 'xl/worksheets/sheet1.xml': strToU8(`<worksheet><sheetData>${sheet}</sheetData></worksheet>`), ...mapU8(extra) });
+  const mapU8 = (o: Record<string, string>) => Object.fromEntries(Object.entries(o).map(([k, v]) => [k, strToU8(v)]));
+
+  it('reads rows of formatting-only cells as blank (before the header and after the data)', () => {
+    const rows = readXlsxRows(
+      book(
+        '<row r="1"><c r="A1" s="3"/><c r="B1" s="3"/></row>' +
+          '<row r="2"><c r="A2" t="inlineStr"><is><t>type</t></is></c><c r="B2" t="inlineStr"><is><t>prompt</t></is></c></row>' +
+          '<row r="3"><c r="A3" t="inlineStr"><is><t>text</t></is></c><c r="B3" t="inlineStr"><is><t>Q</t></is></c></row>' +
+          '<row r="4"><c r="A4" s="2"/><c r="B4" t="inlineStr"><is><t> </t></is></c></row>',
+      ),
+    );
+    expect(rows).toEqual([[], ['type', 'prompt'], ['text', 'Q'], []]);
+  });
+
+  it('keeps shared-string indexes after a self-closing <si/> and decodes _xHHHH_ escapes', () => {
+    const rows = readXlsxRows(
+      book('<row r="1"><c r="A1" t="s"><v>0</v></c><c r="B1" t="s"><v>1</v></c><c r="C1" t="s"><v>2</v></c></row>', {
+        'xl/sharedStrings.xml': '<sst><si/><si><t>b_x000D_</t></si><si><t>c</t></si></sst>',
+      }),
+    );
+    expect(rows).toEqual([['', 'b\r', 'c']]);
+  });
+
+  it('skips a hidden first sheet', () => {
+    const file = zipSync({
+      'xl/workbook.xml': strToU8(
+        '<workbook><sheets><sheet name="lists" state="hidden" sheetId="1" r:id="rId1"/><sheet name="q" sheetId="2" r:id="rId2"/></sheets></workbook>',
+      ),
+      'xl/_rels/workbook.xml.rels': strToU8(
+        '<Relationships><Relationship Id="rId1" Target="worksheets/sheet1.xml"/><Relationship Id="rId2" Target="worksheets/sheet2.xml"/></Relationships>',
+      ),
+      'xl/worksheets/sheet1.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1"><v>1</v></c></row></sheetData></worksheet>'),
+      'xl/worksheets/sheet2.xml': strToU8('<worksheet><sheetData><row r="1"><c r="A1"><v>2</v></c></row></sheetData></worksheet>'),
+    });
+    expect(readXlsxRows(file)).toEqual([['2']]);
+  });
+
+  it('repeats a vertically merged cell down its rows (a merged chapter), not into blank rows', () => {
+    const cell = (ref: string, v: string) => `<c r="${ref}" t="inlineStr"><is><t>${v}</t></is></c>`;
+    const file = zipSync({
+      'xl/worksheets/sheet1.xml': strToU8(
+        '<worksheet><sheetData>' +
+          `<row r="1">${cell('A1', 'q1')}${cell('B1', 'ch1')}</row>` +
+          `<row r="2">${cell('A2', 'q2')}<c r="B2" s="1"/></row>` +
+          `<row r="3"><c r="B3" s="1"/></row>` +
+          `<row r="4">${cell('A4', 'q4')}</row>` +
+          `<row r="5">${cell('A5', 'q5')}${cell('B5', 'wide')}</row>` +
+          '</sheetData><mergeCells count="2"><mergeCell ref="B1:B4"/><mergeCell ref="B5:C5"/></mergeCells></worksheet>',
+      ),
+    });
+    expect(readXlsxRows(file)).toEqual([['q1', 'ch1'], ['q2', 'ch1'], [], ['q4', 'ch1'], ['q5', 'wide']]);
+  });
+
+  it('refuses a workbook whose parts together would inflate past the cap (zip bomb)', () => {
+    const zeros = new Uint8Array(12 * 1024 * 1024);
+    const file = zipSync({
+      'xl/worksheets/sheet1.xml': zeros,
+      'xl/worksheets/sheet2.xml': zeros,
+      'xl/worksheets/sheet3.xml': zeros,
+    });
+    expect(file.length).toBeLessThan(1024 * 1024);
+    expect(() => readXlsxRows(file)).toThrow(XlsxReadError);
+  });
+
   it('refuses non-zip and broken zip input', () => {
     expect(() => readXlsxRows(strToU8('type,prompt'))).toThrow(XlsxReadError);
     expect(() => readXlsxRows(new Uint8Array([0x50, 0x4b, 0x03, 0x04, 9, 9, 9]))).toThrow(XlsxReadError);

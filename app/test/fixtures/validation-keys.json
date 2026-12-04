@@ -216,6 +216,7 @@
     "users.validation.usernameFormat",
     "activities.validation.allowOther",
     "activities.validation.allowOtherType",
+    "activities.validation.tagInvalid",
     "activities.validation.tagRequired",
     "activities.validation.tagTooLong",
     "activities.validation.tooManyTags",

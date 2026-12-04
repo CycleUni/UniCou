@@ -73,6 +73,8 @@ void main() {
       'GET /courses/c1/question-imports/template': (o) async => FakeResponse(200, null, const {}, 'xlsx-bytes'.codeUnits),
       'POST /courses/c1/question-imports/preview': (o) async {
         contentTypes.add(o.contentType);
+        // Raw bytes, not a one-shot stream: a request replayed after a token refresh can send them again.
+        expect(o.data, isA<Uint8List>());
         return json(previews[contentTypes.length - 1]);
       },
       'POST /courses/c1/question-imports': (o) async {
@@ -104,6 +106,8 @@ void main() {
     expect(find.byKey(const ValueKey('qimp-fix-errors')), findsOneWidget);
     expect(find.text('題型：題型需為 single、multi 或 text（單選、多選、問答）'), findsOneWidget);
     expect(find.text('第 3 列'), findsOneWidget);
+    // The key shows the option text next to its letter (a numeric key meant as option texts is visible here).
+    expect(find.textContaining('正解：A（玉山）'), findsWidgets);
     final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
     expect(commit.onPressed, isNull);
 

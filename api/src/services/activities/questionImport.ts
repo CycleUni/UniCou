@@ -64,7 +64,13 @@ export function readRows(bytes: Uint8Array): string[][] {
       throw e;
     }
   }
-  const text = new TextDecoder().decode(bytes);
+  let text: string;
+  try {
+    // Strict UTF-8: a Big5 csv (Excel's default "CSV" in zh-TW) would otherwise import as garbled text.
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    throw new AppError('qimport.errUnreadable');
+  }
   // A binary that is not an xlsx (xls, pdf, image…): NUL bytes never appear in a text csv.
   if (text.includes('\u0000')) throw new AppError('qimport.errUnreadable');
   return parseCsv(text, { keepBlank: true });
@@ -86,6 +92,8 @@ const TYPES: Record<string, ImportType> = {
 const YES = new Set(['是', 'y', 'yes', 'true', '1', 'v', '開放']);
 const NO = new Set(['', '否', 'n', 'no', 'false', '0']);
 const LIST_SEP = /[,，、;；]+/;
+/** Tags also split at line breaks and other control characters (never stored inside a tag). */
+const TAG_SEP = /[,，、;；\p{Cc}]+/u;
 
 /** A key token → option index: a number is a position (1…), a single letter A… a position, anything else an exact label. */
 function keyIndex(token: string, labels: readonly string[]): number | null {
@@ -106,7 +114,8 @@ function keyIndex(token: string, labels: readonly string[]): number | null {
  * `existingFolders` are the course's chapter names (to report which ones the commit would create).
  */
 export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<string>): ImportPreview {
-  const headerIdx = rows.findIndex((r) => r.length > 0);
+  const blank = (r: readonly string[]) => !r.some((c) => c.trim() !== '');
+  const headerIdx = rows.findIndex((r) => !blank(r));
   if (headerIdx < 0) throw new AppError('qimport.errEmpty');
   const header = rows[headerIdx] ?? [];
   const col: Partial<Record<Column, number>> = {};
@@ -125,7 +134,7 @@ export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<st
   if (col.type === undefined || col.prompt === undefined) throw new AppError('qimport.errNoHeader');
   optionCols.sort((a, b) => a.n - b.n || a.at - b.at);
 
-  const data = rows.map((r, i) => ({ row: i + 1, cells: r })).filter((r, i) => i > headerIdx && r.cells.length > 0);
+  const data = rows.map((r, i) => ({ row: i + 1, cells: r })).filter((r, i) => i > headerIdx && !blank(r.cells));
   if (data.length === 0) throw new AppError('qimport.errEmpty');
   if (data.length > POLICY.QUESTION_IMPORT_MAX_ROWS)
     throw new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
@@ -189,7 +198,7 @@ function parseRow(
   const tags = [
     ...new Set(
       cell('tags')
-        .split(LIST_SEP)
+        .split(TAG_SEP)
         .map((t) => t.trim())
         .filter((t) => t !== ''),
     ),
@@ -262,7 +271,7 @@ export async function commitQuestionImport(
     acts.push({
       id: aid,
       f: q.folder === null ? null : (folderIds.get(q.folder) ?? null),
-      title: q.prompt.slice(0, 50),
+      title: Array.from(q.prompt).slice(0, 50).join(''),
       tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
     });
     items.push({ id: iid, a: aid, type: q.type ?? 'text', prompt: q.prompt, other: q.allow_other ? 1 : 0 });

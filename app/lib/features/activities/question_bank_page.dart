@@ -111,8 +111,9 @@ class _QuestionBankPageState extends ConsumerState<QuestionBankPage> {
                   tooltip: l10n.qimpTitle,
                   icon: AppIcons.fileUp,
                   onPressed: () async {
-                    final imported = await context.push<bool>('/courses/${widget.courseId}/activities/import');
-                    if (imported == true && mounted) {
+                    await context.push<bool>('/courses/${widget.courseId}/activities/import');
+                    // Reload however the wizard was left (its back button, a system back or swipe after importing).
+                    if (mounted) {
                       ref.invalidate(foldersProvider(widget.courseId));
                       await _list.reload();
                     }

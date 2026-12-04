@@ -5112,6 +5112,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get liveOtherOption => '其他';
 
   @override
+  String liveOtherWithText(String text) {
+    return '其他：$text';
+  }
+
+  @override
   String get liveOtherHint => '寫下你的想法（200 字內）';
 
   @override
@@ -5249,6 +5254,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_activities_validation_tagTooLong => '每個標籤最多 30 個字';
+
+  @override
+  String get v_activities_validation_tagInvalid => '標籤不能包含換行或控制字元';
 
   @override
   String get v_activities_validation_tooManyTags => '最多 10 個標籤';

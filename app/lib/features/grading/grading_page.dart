@@ -550,6 +550,8 @@ class _GradingPageState extends ConsumerState<GradingPage> {
 /// Summary of a choice / text answer for the grading list.
 String answerSummaryOrEmpty(AppLocalizations l10n, Answer a, ActivityItem? item) {
   if (a.text != null) return a.text!;
+  // T-QST-13: "Other" with the student's own words (scores 0).
+  if (a.other != null) return l10n.liveOtherWithText(a.other!);
   if (item == null) return a.options.join(', ');
   final letters = <String>[
     for (var i = 0; i < item.options.length; i++)

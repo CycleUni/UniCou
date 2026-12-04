@@ -351,6 +351,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     }
   }
 
+  /// T-QST-13: a revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
+  static String _otherCounts(Map<String, dynamic>? stats) => [
+    for (final i in (stats?['items'] as List<dynamic>? ?? const []))
+      if (i is Map && i['other_count'] != null) '${i['item_id']}:${i['other_count']}',
+  ].join(',');
+
   void _onLive(LiveActivity? prev, LiveActivity? next) {
     final a = _activity;
     if (next == null) {
@@ -370,7 +376,11 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       );
     }
-    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null)) _loadResponses();
+    if (prev?.answeredCount != next.answeredCount ||
+        (prev?.stats == null) != (next.stats == null) ||
+        _otherCounts(prev?.stats) != _otherCounts(next.stats)) {
+      _loadResponses();
+    }
     if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
       // Replayed / reset: a new run starts empty.
       _refreshAll();
@@ -940,7 +950,7 @@ class _ResponsesPanel extends StatelessWidget {
         : group
         ? [r.groupName ?? l10n.liveNoGroupName, if (r.displayName != null) r.displayName!].join(' · ')
         : (r.displayName ?? '–');
-    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item, otherLabel: l10n.liveOtherOption);
+    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item, otherText: l10n.liveOtherWithText);
     final prefix = items.length > 1 && index >= 0 ? '${l10n.actItemNo(index + 1)}：' : '';
     return URow(
       key: ValueKey('resp-${r.id}'),
