@@ -2862,9 +2862,9 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 **儀表板（T-EXAM-12）**
 
 - **「已進入／已檢視」的訊號**：採考卷的作答紀錄（submission），不採監控的 `open` 事件。學生開啟考卷頁（`GET /activities/{aid}`）時伺服器即建立 `in_progress` 作答紀錄並記 `started_at`（伺服器時間，S-EXAM-01 既有行為），不依賴回報器在弱網下是否送達，也與監控開關無關。狀態分割：`not_entered`（沒有作答紀錄）、`in_progress`（有紀錄未交卷）、`submitted`（`submitted`／`graded`）。開放中從 DO 讀（新的 RPC `CourseLive.examMonitorState`：`live_submissions` 與 `live_monitor_away`），DO 已無此單位（結算後）改讀 D1 `submissions`；`draft`／`ready`／`scheduled` 視為全員未進入。注意：看到告知卡但尚未接受的學生已建立作答紀錄，計入「已檢視題目」。
-- **統計**（`summary`）：`roster` 應考人數（課程有效學生）、`not_entered` 未進入試題（有效學生中沒有作答紀錄者）、`entered` 已檢視題目（有作答紀錄，含已交卷）、`submitted` 已送出、`suspicious` 可疑動態數（全部學生的 `suspicious_count` 加總）、`away_now`。只在監控開啟時於 App 顯示。
+- **統計**（`summary`）：`roster` 應考人數（課程有效學生）、`not_entered` 未進入試題（有效學生中沒有作答紀錄者）、`entered` 已檢視題目（有作答紀錄，含已交卷）、`submitted` 已送出、`suspicious` 可疑動態數（列出的學生的 `suspicious_count` 加總）、`away_now`。四個作答狀態的計數只算課程有效學生（應考＝未進入＋已檢視），已不在課程中的學生仍列在下方但不計入；可疑與離開中計入所有列出的學生。只在監控開啟時於 App 顯示。
 - **學生列**（`students`）：課程有效學生全部列出，再加上本輪有作答紀錄或監控事件但已不在課程中的人（`removed: true`）。每列：`user_id`、姓名、座號、學號、`state`、`started_at`、`submitted_at`、`away_since`（目前離開中起點，伺服器時間；只在 `open` 且未交卷時）、`devices [{client, os, browser}]`、`leave_count`、`suspicious_count`（超過 5 秒的離開＋多裝置事件）、`away_ms`、`device_count`、`last_event_at`。
-- **目前離開中**：DO 的 `live_monitor_away`；`away` 寫入、`leave`（回到作答畫面）或交卷刪除，單位清除與重設時一併刪除。監控頁開啟後才離開的學生由 `monitor.away` 推播即時加上，回來由 `monitor.event`（存下的 `leave`）或 `monitor.away {away: false}` 移除；兩種推播都會讓頁面重新讀取。
+- **目前離開中**：DO 的 `live_monitor_away`；`away` 寫入、`leave`（回到作答畫面）或交卷刪除，單位清除與重設時一併刪除。寫入 DO 的推播失敗時（Worker 只記 log），讀取時若該生有比離開起點更晚存下的 `leave`，視為已回來。監控頁開啟後才離開的學生由 `monitor.away` 推播即時加上，回來由 `monitor.event`（存下的 `leave`）或 `monitor.away {away: false}` 移除；兩種推播都會讓頁面重新讀取。
 - **App**（`exam_monitor_page.dart`）：規則說明、五格統計、離開中學生；「全班學生狀態／即時警示動態」切換。全班：寬螢幕為表格（座號、學生、狀態〔下方紅字「離開作答畫面」，切回即消失；已不在課程中另註〕、裝置類型、離開次數、可疑次數、累計離開），各欄可點標題排序，預設可疑次數多者在前；手機（`WindowSize.compact`）為每生一張卡片，排序改用下拉選單；「只看可疑」篩選有可疑事件、多裝置或目前離開中的學生。警示動態沿用 22.28 的動態流（時間、明細、可疑標記），結束後仍可查看。
 - **匯出**：見 22.28（加「裝置類型」欄）。
 

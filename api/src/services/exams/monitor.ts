@@ -245,6 +245,7 @@ const totalsCols = {
   away_ms: sql<number>`coalesce(sum(CASE WHEN ${examMonitorEvents.kind} = 'leave' THEN ${examMonitorEvents.durationMs} END), 0)`,
   device_count: sql<number>`count(DISTINCT CASE WHEN ${examMonitorEvents.kind} = 'device' THEN ${examMonitorEvents.deviceId} END)`,
   last_event_at: sql<number | null>`max(CASE WHEN ${examMonitorEvents.kind} <> 'device' THEN ${examMonitorEvents.receivedAt} END)`,
+  last_leave_at: sql<number | null>`max(CASE WHEN ${examMonitorEvents.kind} = 'leave' THEN ${examMonitorEvents.receivedAt} END)`,
 };
 
 /** The device types that opened one run's papers, per student, in the order they first opened it. */
@@ -419,12 +420,15 @@ export async function monitorView(env: Env, r: ActivityRow) {
       const t = totalOf.get(ref.user_id);
       const p = paperOf.get(ref.user_id);
       const state: PaperState = p === undefined ? 'not_entered' : p.status === 'in_progress' ? 'in_progress' : 'submitted';
+      // A leave stored after the "away" (its push to the DO failed) means the student is back.
+      const since = live.away.get(ref.user_id) ?? null;
+      const back = since !== null && (t?.last_leave_at ?? null) !== null && (t?.last_leave_at ?? 0) > since;
       return {
         ...ref,
         state,
         started_at: p?.started_at ?? null,
         submitted_at: p?.submitted_at ?? null,
-        away_since: open && state !== 'submitted' ? (live.away.get(ref.user_id) ?? null) : null,
+        away_since: open && state !== 'submitted' && !back ? since : null,
         devices: devices.get(ref.user_id) ?? [],
         leave_count: t?.leave_count ?? 0,
         suspicious_count: t?.suspicious_count ?? 0,
@@ -434,6 +438,8 @@ export async function monitorView(env: Env, r: ActivityRow) {
       };
     })
     .sort((a, b) => b.suspicious_count - a.suspicious_count || b.away_ms - a.away_ms || (a.seat_no ?? 1e9) - (b.seat_no ?? 1e9));
+  // Paper counts are over the roster only (they add up: roster = not entered + entered); suspicious events and
+  // away-now count everyone listed.
   const active = students.filter((s) => !s.removed);
   return {
     activity_id: r.id,
@@ -444,8 +450,8 @@ export async function monitorView(env: Env, r: ActivityRow) {
     summary: {
       roster: active.length,
       not_entered: active.filter((s) => s.state === 'not_entered').length,
-      entered: students.filter((s) => s.state !== 'not_entered').length,
-      submitted: students.filter((s) => s.state === 'submitted').length,
+      entered: active.filter((s) => s.state !== 'not_entered').length,
+      submitted: active.filter((s) => s.state === 'submitted').length,
       suspicious: students.reduce((n, s) => n + s.suspicious_count, 0),
       away_now: students.filter((s) => s.away_since !== null).length,
     },

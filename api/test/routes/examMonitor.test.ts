@@ -338,6 +338,18 @@ describe('anti-cheat setting (T-EXAM-11) and dashboard (T-EXAM-12)', () => {
     expect(row(s3)?.state).toBe('not_entered');
   });
 
+  it('a student removed after opening the paper is still listed but the counts stay over the roster', async () => {
+    const lc = await liveCourse(2);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const q = await openExam(lc);
+    await call('GET', `/activities/${q.id}`, { headers: await bearer(s1) });
+    await call('GET', `/activities/${q.id}`, { headers: await bearer(s2) });
+    expect((await call('DELETE', `/courses/${lc.cid}/members/${s2.id}`, { headers: lc.staffHeaders })).status).toBe(204);
+    const d = await dashboard(lc, q.id);
+    expect(d.summary).toMatchObject({ roster: 1, not_entered: 0, entered: 1, submitted: 0 });
+    expect(d.students.find((s) => s.user_id === s2.id)).toMatchObject({ state: 'in_progress', removed: true });
+  });
+
   it('two devices opening at the same time give exactly one multi-device event; a retried first device adds none', async () => {
     const lc = await liveCourse(1);
     const [s1 = lc.teacher] = lc.students;
