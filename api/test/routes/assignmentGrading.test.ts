@@ -6,7 +6,7 @@ import worker from '../../src/index';
 import { countsInGrade, homeworkFraction } from '../../src/services/grades/grades';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
-import { clock, liveCourse, type LiveCourse, uploadFile } from '../helpers/live';
+import { advance, clock, liveCourse, type LiveCourse, uploadFile } from '../helpers/live';
 
 interface Hw {
   id: string;
@@ -49,9 +49,17 @@ describe('pure homework scoring', () => {
     expect(homeworkFraction({ max_score: 20 }, { submitted: false, score: null })).toBe(0);
     expect(homeworkFraction({ max_score: null }, { submitted: true, score: null })).toBe(1);
     expect(homeworkFraction({ max_score: null }, { submitted: false, score: null })).toBe(0);
-    expect(countsInGrade({ max_score: 10, scores_released: false })).toBe(false);
-    expect(countsInGrade({ max_score: 10, scores_released: true })).toBe(true);
-    expect(countsInGrade({ max_score: null, scores_released: false })).toBe(true);
+    const at = 1_000;
+    const live = { status: 'published', due_at: null } as const;
+    expect(countsInGrade({ ...live, max_score: 10, scores_released: false }, at)).toBe(false);
+    expect(countsInGrade({ ...live, max_score: 10, scores_released: true }, at)).toBe(true);
+    // Scored: release decides, before or after the due date.
+    expect(countsInGrade({ status: 'published', due_at: at + 1, max_score: 10, scores_released: true }, at)).toBe(true);
+    // Unscored: only once over (past due or closed); no due date = as soon as published.
+    expect(countsInGrade({ ...live, max_score: null, scores_released: false }, at)).toBe(true);
+    expect(countsInGrade({ status: 'published', due_at: at + 1, max_score: null, scores_released: false }, at)).toBe(false);
+    expect(countsInGrade({ status: 'published', due_at: at, max_score: null, scores_released: false }, at)).toBe(true);
+    expect(countsInGrade({ status: 'closed', due_at: at + 1, max_score: null, scores_released: false }, at)).toBe(true);
   });
 });
 
@@ -113,6 +121,16 @@ describe('assignment grading', () => {
     expect(
       await errCode(await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'x', max_score: 0 }, headers: lc.staffHeaders })),
     ).toBe('common.errValidation');
+    // full marks take at most two decimals
+    const fine = await call('POST', `/courses/${lc.cid}/assignments`, { body: { title: 'x', max_score: 12.5 }, headers: lc.staffHeaders });
+    expect(fine.status).toBe(201);
+    const precise = await call('POST', `/courses/${lc.cid}/assignments`, {
+      body: { title: 'x', max_score: 10.125 },
+      headers: lc.staffHeaders,
+    });
+    expect((await precise.json<{ error: { fields?: Record<string, string> } }>()).error.fields).toEqual({
+      max_score: 'hw.validation.maxScoreRange',
+    });
 
     // full marks cannot drop below a score already given; raising it or clearing it is fine
     expect((await grade(lc, scored.id, 0, { score: 9 })).status).toBe(200);
@@ -161,9 +179,9 @@ describe('assignment grading', () => {
       },
       headers: lc.staffHeaders,
     });
-    const a1 = await create(lc, { title: 'A1', max_score: 10, due_at: clock() + 1_000_000 });
-    const a2 = await create(lc, { title: 'A2', max_score: 20, due_at: clock() + 2_000_000 });
-    await create(lc, { title: 'A3', due_at: clock() + 3_000_000 });
+    const a1 = await create(lc, { title: 'A1', max_score: 10, due_at: clock() + 10_000 });
+    const a2 = await create(lc, { title: 'A2', max_score: 20, due_at: clock() + 20_000 });
+    await create(lc, { title: 'A3', due_at: clock() + 30_000 });
     const a3 = (await mine(lc, 0))[2] as Hw;
     await submit(lc, a1.id, 0);
     await submit(lc, a2.id, 0);
@@ -184,8 +202,12 @@ describe('assignment grading', () => {
         assignments: { id: string; title: string }[];
         results: Row[];
       }>();
-    // A2 is not released yet, so it is left out: s0 = (0.8 + 1) / 2, s1 = (0 + 1) / 2
+    // Before A3 (unscored) is due it does not count yet, A2 is not released: only A1.
     let g = await grades();
+    expect(g.results.map((r) => r.scores.homework)).toEqual([0.8, 0]);
+    advance(30_000);
+    // A3 is past due now; A2 is still not released, so it is left out: s0 = (0.8 + 1) / 2, s1 = (0 + 1) / 2
+    g = await grades();
     expect(g.assignments.map((a) => a.title)).toEqual(['A1', 'A2', 'A3']);
     expect(g.results.map((r) => r.scores.homework)).toEqual([0.9, 0.5]);
     expect(g.results[0]?.homework[a2.id]).toEqual({ submitted: true, score: 20 });

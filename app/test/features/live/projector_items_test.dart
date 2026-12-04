@@ -172,14 +172,30 @@ void main() {
     expect(find.text('第三題'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
-  testWidgets('projector: an open exam never shows the key to the room, even revealed', (tester) async {
+  testWidgets('projector: an open exam shows only how many answered — no key, chart or answers — until it ends', (tester) async {
     final api = await _api(kind: 'exam');
     await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
     await connectLive(tester, api, activities: [_live(kind: 'exam', revealed: true)]);
     await tester.tap(find.byKey(const ValueKey('live-projector')));
     await tester.pumpAndSettle();
     expect(find.text('第一題'), findsOneWidget);
+    expect(find.byKey(const ValueKey('projector-answered')), findsOneWidget);
+    expect(find.text('結束後顯示結果'), findsOneWidget);
     expect(find.byKey(const ValueKey('correct-0')), findsNothing);
+    expect(find.byKey(const ValueKey('projector-bars-a1')), findsNothing);
+    // An open question of the exam: no answer cards either.
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
+    await tester.pumpAndSettle();
+    expect(find.text('第三題'), findsOneWidget);
+    expect(find.text('光合作用'), findsNothing);
+    expect(find.byKey(const ValueKey('wall-mode-cards')), findsNothing);
+
+    // Over (closing): the results show.
+    api.live.last.push('activity.closed', seq: 3, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
+    await tester.pumpAndSettle();
+    expect(find.text('結束後顯示結果'), findsNothing);
+    expect(find.text('光合作用'), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
 }

@@ -13,6 +13,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import 'item_nav.dart';
+import 'other_texts.dart';
 import 'vote_bars.dart';
 import 'word_cloud.dart';
 
@@ -38,6 +39,12 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   List<ResponseEntry> _wall = const [];
   bool _loadingWall = false;
   bool _wallDirty = false;
+
+  /// T-QST-13: the "Other" texts of the item on screen ([_otherItem]), every page.
+  List<String> _other = const [];
+  String? _otherItem;
+  bool _loadingOther = false;
+  bool _otherDirty = false;
 
   /// Open text answers as a word cloud (T-LIVE-17) instead of cards.
   bool _cloud = false;
@@ -65,8 +72,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
 
   bool get _currentIsOpenText => !(_current?.isChoice ?? true);
 
-  /// Answers are listed for open questions, and for the "Other" texts of a single choice (T-QST-13).
-  bool get _currentNeedsWall => _currentIsOpenText || (_current?.allowOther ?? false);
+  /// Answers are listed for open questions.
+  bool get _currentNeedsWall => _currentIsOpenText;
+
+  /// A single choice offering "Other" lists the free answers (T-QST-13).
+  bool get _currentNeedsOther => _current?.allowOther ?? false;
 
   void _goTo(int? i) {
     final n = _items.length;
@@ -78,6 +88,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       _wall = const [];
     });
     if (_currentNeedsWall) _loadWall();
+    if (_currentNeedsOther) _loadOther();
   }
 
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
@@ -110,7 +121,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         _activity = a;
         _stats = s;
       });
-      if (_currentNeedsWall) await _loadWall();
+      await Future.wait([if (_currentNeedsWall) _loadWall(), if (_currentNeedsOther) _loadOther()]);
     } on Object {
       // The projector keeps what it has; the next live change refreshes.
     }
@@ -126,19 +137,51 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       do {
         _wallDirty = false;
         final item = _wallItem;
-        final page = await _repo.responses(widget.activityId, item: item, view: 'projector');
+        // Every page: a large class has more than one (100 answers each).
+        final entries = await loadItemResponses(_repo, widget.activityId, item, view: 'projector');
         if (!mounted) return;
-        // Stepped to another item meanwhile: drop this page, the loop loads the new item's.
+        // Stepped to another item meanwhile: drop these answers, the loop loads the new item's.
         if (item != _wallItem) {
           _wallDirty = true;
           continue;
         }
-        setState(() => _wall = page.items);
+        setState(() => _wall = entries);
       } while (_wallDirty && mounted);
     } on Object {
       // Keep the wall.
     } finally {
       _loadingWall = false;
+    }
+  }
+
+  /// Coalesced like [_loadWall]: the "Other" texts of the item on screen, every page, never names (D-05).
+  Future<void> _loadOther() async {
+    if (_loadingOther) {
+      _otherDirty = true;
+      return;
+    }
+    _loadingOther = true;
+    try {
+      do {
+        _otherDirty = false;
+        final item = _current;
+        final id = item?.id;
+        if (item == null || id == null || !item.allowOther) return;
+        final texts = await loadOtherTexts(_repo, widget.activityId, id, view: 'projector');
+        if (!mounted) return;
+        if (_current?.id != id) {
+          _otherDirty = true;
+          continue;
+        }
+        setState(() {
+          _other = texts;
+          _otherItem = id;
+        });
+      } while (_otherDirty && mounted);
+    } on Object {
+      // Keep the texts.
+    } finally {
+      _loadingOther = false;
     }
   }
 
@@ -160,6 +203,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       );
       if (next.showNames != prev?.showNames || prev?.answeredCount != next.answeredCount) {
         if (_currentNeedsWall) _loadWall();
+      }
+      // T-QST-13: a student switching to or from "Other" keeps the answer count but moves the "Other" count.
+      if (_currentNeedsOther && (prev?.answeredCount != next.answeredCount || otherCountsKey(prev?.stats) != otherCountsKey(next.stats))) {
+        _loadOther();
       }
       // A quick question's key may be set at reveal time (or changed later): fetch the options again.
       if ((next.revealed && !(prev?.revealed ?? false)) || (prev != null && !identical(next.items, prev.items))) _refresh();
@@ -279,7 +326,15 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                       style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
                                     ),
                                   const SizedBox(height: 32),
-                                  if (item.isChoice) ...[
+                                  // The room sees this screen: while an exam is being written it shows how many
+                                  // answered, never the distribution, the "Other" texts or the answers (SDD §22.25).
+                                  if (examOpen)
+                                    Text(
+                                      l10n.liveExamResultsLater,
+                                      key: const ValueKey('projector-exam-later'),
+                                      style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
+                                    )
+                                  else if (item.isChoice) ...[
                                     _ProjectorBars(
                                       key: ValueKey('projector-bars-${item.id}'),
                                       options: [
@@ -291,18 +346,15 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                         if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0,
                                       },
                                       answered: itemStats?.answeredCount ?? 0,
-                                      // The room sees this screen: no key on an exam still being written (SDD §22.25).
-                                      showCorrect: !examOpen && (liveAct?.revealed ?? a!.revealed),
+                                      showCorrect: liveAct?.revealed ?? a!.revealed,
                                     ),
                                     // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
                                     if (item.allowOther)
                                       OtherAnswers(
                                         key: ValueKey('projector-other-${item.id}'),
                                         large: true,
-                                        texts: [
-                                          for (final e in _wall)
-                                            if (e.itemId == item.id) ?e.answer.other,
-                                        ],
+                                        count: itemStats?.otherCount,
+                                        texts: _otherItem == item.id ? _other : const [],
                                       ),
                                   ] else ...[
                                     if (!item.isImage)

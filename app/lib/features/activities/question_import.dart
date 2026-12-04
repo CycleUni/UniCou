@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../core/network/api_client.dart';
+import '../../core/network/interceptors/idempotency.dart' as idem;
 import '../../core/network/providers.dart';
 
 /// T-QST-14 question import (SDD §22.27): the file goes to the API as is; parsing and validation happen
@@ -150,21 +151,24 @@ class QuestionImportRepository {
     return QuestionImportPreview.fromJson(res.data!);
   });
 
-  /// Writes every row (draft or ready); the API refuses the whole file if any row is invalid.
-  Future<QuestionImportResult> commit(String cid, PickedSheet f, {required String status}) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>(
-      '/courses/$cid/question-imports',
-      queryParameters: {'status': status},
-      data: f.bytes,
-      options: _fileOptions(f),
-    );
-    final d = res.data!;
-    return QuestionImportResult(
-      created: (d['created'] as num?)?.toInt() ?? 0,
-      foldersCreated: (d['folders_created'] as num?)?.toInt() ?? 0,
-      status: d['status'] as String? ?? status,
-    );
-  });
+  /// Writes every row (draft or ready); the API refuses the whole file if any row is invalid. [idempotencyKey]
+  /// is made once per file and status: a resend (a tap again after a lost response) returns the first result
+  /// instead of importing the questions twice.
+  Future<QuestionImportResult> commit(String cid, PickedSheet f, {required String status, required String idempotencyKey}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/question-imports',
+          queryParameters: {'status': status},
+          data: f.bytes,
+          options: Options(contentType: f.mime, extra: {idem.idempotencyKey: idempotencyKey}),
+        );
+        final d = res.data!;
+        return QuestionImportResult(
+          created: (d['created'] as num?)?.toInt() ?? 0,
+          foldersCreated: (d['folders_created'] as num?)?.toInt() ?? 0,
+          status: d['status'] as String? ?? status,
+        );
+      });
 }
 
 final questionImportRepositoryProvider = Provider<QuestionImportRepository>(

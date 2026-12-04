@@ -12,6 +12,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import 'activity_actions.dart';
+import 'other_texts.dart';
 import 'vote_bars.dart';
 
 /// T-LIVE-11 檢討頁 (`/courses/{cid}/activities/{aid}/review`): settled results of one run from D1 — who
@@ -290,15 +291,7 @@ class _ReviewOtherTextsState extends ConsumerState<_ReviewOtherTexts> {
   Future<void> _load() async {
     try {
       // Every page of the item (a large class has more than one), so the list matches the "Other" count.
-      final repo = ref.read(activitiesRepositoryProvider);
-      final texts = <String>[];
-      String? cursor;
-      for (var n = 0; n < 20; n++) {
-        final page = await repo.responses(widget.activityId, item: widget.itemId, cursor: cursor);
-        texts.addAll([for (final r in page.items) ?r.answer.other]);
-        cursor = page.nextCursor;
-        if (cursor == null) break;
-      }
+      final texts = await loadOtherTexts(ref.read(activitiesRepositoryProvider), widget.activityId, widget.itemId);
       if (!mounted) return;
       setState(() => _texts = texts);
     } on Object {

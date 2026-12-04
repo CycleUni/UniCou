@@ -61,6 +61,7 @@ void main() {
     ];
     final contentTypes = <String?>[];
     String? committedStatus;
+    final commitKeys = <String?>[];
     final api = await signedInApi({
       ...activityRoutes(list: [activityRow()]),
       'GET /courses/c1/activities': (o) async {
@@ -79,6 +80,9 @@ void main() {
       },
       'POST /courses/c1/question-imports': (o) async {
         committedStatus = o.queryParameters['status'] as String?;
+        commitKeys.add(o.headers['Idempotency-Key'] as String?);
+        // The first response is lost (the import may well have happened): the retry must carry the same key.
+        if (commitKeys.length == 1) return FakeResponse.error(500, 'common.errInternal');
         return json({'created': 1, 'folders_created': 1, 'status': committedStatus}, 201);
       },
     });
@@ -93,6 +97,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('import-questions')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('qimp-intro')), findsOneWidget);
+    expect(find.textContaining('欄位已設為文字格式'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('qimp-template-xlsx')));
     await tester.pumpAndSettle();
@@ -123,7 +128,12 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('匯入 1 題'));
     await tester.pumpAndSettle();
+    await tester.tap(find.text('匯入 1 題'));
+    await tester.pumpAndSettle();
     expect(committedStatus, 'draft');
+    expect(commitKeys, hasLength(2));
+    expect(commitKeys.first, matches(RegExp(r'^[0-9a-f-]{36}$')));
+    expect(commitKeys.last, commitKeys.first);
     expect(find.text('已匯入 1 題'), findsOneWidget);
 
     final before = listLoads;

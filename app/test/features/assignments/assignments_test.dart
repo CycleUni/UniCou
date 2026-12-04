@@ -310,7 +310,7 @@ void main() {
       await tester.pumpAndSettle();
       await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '0');
       await tester.pumpAndSettle();
-      expect(find.text('滿分需大於 0，最多 1000'), findsOneWidget);
+      expect(find.text('滿分需大於 0、最多 1000，最多兩位小數'), findsOneWidget);
       await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '20');
       await tester.pumpAndSettle();
       await tester.tap(find.byKey(const ValueKey('hw-save-publish')));
@@ -415,6 +415,101 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
       await tester.pumpAndSettle();
       expect(find.text('學生還沒繳交，不能評分'), findsOneWidget);
+    });
+
+    testWidgets('turning grading off asks first when scores exist (they come back when it is turned on again)', (tester) async {
+      final patches = <Map<String, dynamic>>[];
+      var scored = true;
+      final api = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({
+            'results': [subJson('u1', 1, fileId: 'f9', score: scored ? 7 : null, gradedAt: scored ? past : null)],
+            'next_cursor': null,
+          }),
+          'PATCH /assignments/h1': (o) async {
+            patches.add(bodyOf(o));
+            return json(hwJson('h1'));
+          },
+        },
+        list: [hwJson('h1', maxScore: 10, rev: 3)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
+      await tester.tap(find.byKey(const ValueKey('hw-scored')));
+      await tester.pumpAndSettle();
+      expect(find.text('關閉評分？'), findsOneWidget);
+      expect(find.textContaining('重新開啟評分，原本的分數會恢復'), findsOneWidget);
+      // Cancel: grading stays on.
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-max-score')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-scored')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hw-save')));
+      await tester.pumpAndSettle();
+      expect(patches.single, containsPair('max_score', null));
+
+      // No scores given yet: no question.
+      scored = false;
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
+      await tester.tap(find.byKey(const ValueKey('hw-scored')));
+      await tester.pumpAndSettle();
+      expect(find.text('關閉評分？'), findsNothing);
+      expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
+    });
+
+    testWidgets('a resubmission after grading needs regrading', (tester) async {
+      final staff = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({
+            // Handed in (past) after being graded (earlier still).
+            'results': [subJson('u1', 1, fileId: 'f9', score: 7, gradedAt: past - 1000)],
+            'next_cursor': null,
+          }),
+        },
+        list: [hwJson('h1', maxScore: 10)],
+      );
+      await bootApp(tester, staff, location: '/courses/c1/assignments/h1');
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('評分後學生又重新繳交，待重新評分')), findsOneWidget);
+    });
+
+    testWidgets('a grade given before the latest submission says it is for the earlier one', (tester) async {
+      final student = await studentApi(
+        {},
+        list: [
+          hwJson(
+            'h1',
+            staff: false,
+            maxScore: 10,
+            released: true,
+            mine: {
+              'file_id': 'f5',
+              'submitted_at': past,
+              'version': 2,
+              'grade': {'score': 7, 'feedback': '', 'graded_at': past - 1000},
+            },
+          ),
+          hwJson(
+            'h2',
+            staff: false,
+            maxScore: 10,
+            released: true,
+            mine: {
+              'file_id': 'f6',
+              'submitted_at': past,
+              'version': 1,
+              'grade': {'score': 8, 'feedback': '', 'graded_at': past + 1000},
+            },
+          ),
+        ],
+      );
+      await bootApp(tester, student, location: '/courses/c1/assignments/h1');
+      expect(find.text('7 / 10 分'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-grade-previous')), findsOneWidget);
+      await bootApp(tester, student, location: '/courses/c1/assignments/h2');
+      expect(find.byKey(const ValueKey('hw-grade-previous')), findsNothing);
     });
 
     testWidgets('student: score and feedback once released; a note before that', (tester) async {

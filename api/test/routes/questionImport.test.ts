@@ -10,6 +10,7 @@ import { API, call, errCode, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { app } from '../../src/app';
 import { createExecutionContext, waitOnExecutionContext } from 'cloudflare:test';
+import { strFromU8, unzipSync } from 'fflate';
 
 async function setup() {
   const teacher = await createUser({ role: 'teacher' });
@@ -64,7 +65,7 @@ interface Preview {
 const GOOD = [
   '題型,題目,選項1,選項2,選項3,正解,開放其他,章節,標籤',
   'single,台灣最高的山？,玉山,雪山,合歡山,1,否,第一章,"地理, 基礎"',
-  '多選,質數？,2,3,4,"1,2",,第一章,數學',
+  '多選,質數？,2,3,4,"A,B",,第一章,數學',
   'single,通勤方式？,公車,捷運,,,是,調查,',
   '問答,本週重點？,,,,,,,',
 ].join('\r\n');
@@ -90,7 +91,69 @@ describe('question import (T-QST-14)', () => {
       const p = await pv.json<Preview>();
       expect(p).toMatchObject({ total: 4, valid_count: 4, error_count: 0 });
       expect(p.rows.map((r) => r.type)).toEqual(['single', 'multi', 'single', 'text']);
+      if (format === 'xlsx') {
+        // Every column is formatted as text (style 1 = numFmt 49 "@"), so keys and options typed later stay text.
+        const parts = unzipSync(bytes);
+        expect(strFromU8(parts['xl/styles.xml'] ?? new Uint8Array())).toContain('<xf numFmtId="49"');
+        const sheet = strFromU8(parts['xl/worksheets/sheet1.xml'] ?? new Uint8Array());
+        expect(sheet).toMatch(/<cols><col min="1" max="\d+" width="\d+" style="1"/);
+        expect(sheet).toContain('<c s="1" t="inlineStr">');
+      }
     }
+  });
+
+  it('accepts option columns as 選項A…, Option A… or a bare A…; a number that is also another option is ambiguous', async () => {
+    const { cid, headers } = await setup();
+    const pv = async (csv: string) => (await raw(`/courses/${cid}/question-imports/preview`, csv, 'text/csv', headers)).json<Preview>();
+    for (const head of ['選項A,選項B,選項C', 'Option A,Option B,Option C', 'A,B,C', 'option_a,option_b,option_c']) {
+      const p = await pv(`題型,題目,${head},正解\nsingle,Q,x,y,z,C`);
+      expect(p.rows[0]?.errors).toEqual([]);
+      expect(p.rows[0]?.options).toEqual([
+        { label: 'x', is_correct: false },
+        { label: 'y', is_correct: false },
+        { label: 'z', is_correct: true },
+      ]);
+    }
+    const p = await pv(
+      [
+        '題型,題目,選項1,選項2,選項3,正解',
+        // "2" is position 2 (= 3) and also the text of option 1: refused.
+        'single,amb,2,3,5,2',
+        // Letters and option texts are unambiguous.
+        'single,letter,2,3,5,A',
+        'single,text,2,3,5,5',
+        // A number that is its own position, or past the last option but an option's text, is fine.
+        'single,same,1,2,3,2',
+        'single,past,10,20,30,20',
+      ].join('\n'),
+    );
+    expect(p.rows.map((r) => r.errors.map((e) => e.message))).toEqual([['qimport.validation.correctAmbiguous'], [], [], [], []]);
+    expect(p.rows.slice(1).map((r) => r.options.findIndex((o) => o.is_correct))).toEqual([0, 2, 1, 1]);
+  });
+
+  it('an Idempotency-Key makes a resent import return the first result without importing again', async () => {
+    const { cid, headers } = await setup();
+    const key = crypto.randomUUID();
+    const send = (status: string, k = key) =>
+      call('POST', `/courses/${cid}/question-imports?status=${status}`, {
+        body: { csv: GOOD },
+        headers: { ...headers, 'Idempotency-Key': k },
+      });
+    const first = await send('draft');
+    expect(first.status).toBe(201);
+    const again = await send('draft');
+    expect(again.status).toBe(200);
+    expect(again.headers.get('Idempotent-Replayed')).toBe('true');
+    expect(await again.json()).toEqual(await first.json());
+    const count = async () =>
+      (await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM activities WHERE course_id = ?`).bind(cid).first<{ n: number }>())?.n;
+    expect(await count()).toBe(4);
+    // The same key for another status (or file) is a different request.
+    expect(await errCode(await send('ready'))).toBe('common.errIdempotencyMismatch');
+    // A new key imports again; no key imports every time.
+    expect((await send('draft', crypto.randomUUID())).status).toBe(201);
+    expect(await count()).toBe(8);
+    expect(await errCode(await send('draft', 'not-a-uuid'))).toBe('common.errValidation');
   });
 
   it('previews a csv with BOM: types, keys, other, chapters, tags', async () => {

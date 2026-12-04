@@ -77,6 +77,11 @@ export function jsonArrayHas(column: SQLWrapper, path: string, value: unknown): 
   return sql`EXISTS (SELECT 1 FROM json_each(${jsonField(column, path)}) o WHERE o.value = ${value})`;
 }
 
+/** Whether `column.path` holds a JSON string (not missing, null, a number…): `json_type(col, '$.path') = 'text'`. */
+export function jsonIsText(column: SQLWrapper, path: string): SQL {
+  return sql`json_type(${column}, ${sql.raw(`'$.${checkPath(path)}'`)}) = 'text'`;
+}
+
 /** Value under a computed key of a bound JSON object: `json_extract(?, '$."' || key || '"')`. */
 export function jsonLookup(json: string, key: SQLWrapper): SQL {
   return sql`json_extract(${json}, '$."' || ${key} || '"')`;

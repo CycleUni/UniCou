@@ -380,7 +380,12 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
   void didUpdateWidget(AssignmentStudentPage old) {
     super.didUpdateWidget(old);
     final fresh = widget.assignment.mySubmission;
-    if (fresh != null && (_mine == null || fresh.version >= _mine!.version)) _mine = fresh;
+    // Another assignment shown in the same place: its own submission, whatever the version.
+    if (old.assignment.id != widget.assignment.id) {
+      _mine = fresh;
+    } else if (fresh != null && (_mine == null || fresh.version >= _mine!.version)) {
+      _mine = fresh;
+    }
   }
 
   @override
@@ -418,7 +423,8 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
       final mine = await ref.read(assignmentsRepositoryProvider).submit(widget.assignment.id, fileId);
       if (!mounted) return;
       setState(() {
-        _mine = mine;
+        // A released grade stays (it now belongs to the earlier submission, S-HW-02) until the teacher regrades.
+        _mine = MySubmission(fileId: mine.fileId, submittedAt: mine.submittedAt, version: mine.version, grade: _mine?.grade);
         _pendingFileId = null;
       });
       _upload.reset();
@@ -487,7 +493,7 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
                   const SizedBox(height: 16),
                   Text(l10n.hwMyGrade, style: theme.textTheme.titleMedium),
                   const SizedBox(height: 8),
-                  _MyGrade(assignment: a, grade: mine.grade),
+                  _MyGrade(assignment: a, grade: mine.grade, submittedAt: mine.submittedAt),
                 ],
                 const SizedBox(height: 16),
                 if (!open)
@@ -554,9 +560,12 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
 
 /// S-HW-02: the released score and feedback, or a note that the teacher has not released them yet.
 class _MyGrade extends StatelessWidget {
-  const _MyGrade({required this.assignment, required this.grade});
+  const _MyGrade({required this.assignment, required this.grade, this.submittedAt});
   final Assignment assignment;
   final HwGrade? grade;
+
+  /// When this (latest) submission was handed in: a grade given before it is for an earlier one.
+  final int? submittedAt;
 
   @override
   Widget build(BuildContext context) {
@@ -571,6 +580,7 @@ class _MyGrade extends StatelessWidget {
       return Text(l10n.hwGradePending, key: const ValueKey('hw-grade-pending'), style: theme.textTheme.bodyMedium);
     }
     final max = assignment.maxScore;
+    final previous = g.gradedAt != null && submittedAt != null && submittedAt! > g.gradedAt!;
     return UCard(
       key: const ValueKey('hw-my-grade'),
       child: Padding(
@@ -589,6 +599,14 @@ class _MyGrade extends StatelessWidget {
               Text(l10n.hwFeedback, style: theme.textTheme.labelLarge),
               const SizedBox(height: 4),
               SelectableText(g.feedback, key: const ValueKey('hw-my-feedback')),
+            ],
+            if (previous) ...[
+              const SizedBox(height: 8),
+              Text(
+                l10n.hwGradeForPrevious,
+                key: const ValueKey('hw-grade-previous'),
+                style: theme.textTheme.bodySmall?.copyWith(color: context.appColors.muted),
+              ),
             ],
           ],
         ),

@@ -31,6 +31,7 @@ import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
 import 'item_nav.dart';
+import 'other_texts.dart';
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
@@ -296,6 +297,11 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   bool _loadingResponses = false;
   bool _responsesDirty = false;
 
+  /// T-QST-13: the "Other" texts per single-choice item that offers it, every page of that item.
+  Map<String, List<String>> _otherTexts = const {};
+  bool _loadingOther = false;
+  bool _otherDirty = false;
+
   /// Sets and exams: the item shown alone, `null` = every item (SDD §22.25).
   int? _itemIndex;
 
@@ -321,7 +327,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _anonymous = _activity!.anonymous;
         _loadError = null;
       });
-      await _loadResponses();
+      await Future.wait([_loadResponses(), _loadOtherTexts()]);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
     }
@@ -351,11 +357,35 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     }
   }
 
-  /// T-QST-13: a revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
-  static String _otherCounts(Map<String, dynamic>? stats) => [
-    for (final i in (stats?['items'] as List<dynamic>? ?? const []))
-      if (i is Map && i['other_count'] != null) '${i['item_id']}:${i['other_count']}',
-  ].join(',');
+  /// T-QST-13: the "Other" texts of every item that offers it, item by item and page by page (the answer list
+  /// above is one page across all items). Coalesced like [_loadResponses].
+  Future<void> _loadOtherTexts() async {
+    if (_loadingOther) {
+      _otherDirty = true;
+      return;
+    }
+    _loadingOther = true;
+    try {
+      do {
+        _otherDirty = false;
+        final items = [
+          for (final i in _activity?.items ?? const <ActivityItem>[])
+            if (i.allowOther && i.id != null) i.id!,
+        ];
+        if (items.isEmpty) return;
+        final texts = <String, List<String>>{};
+        for (final id in items) {
+          texts[id] = await loadOtherTexts(_repo, _aid, id);
+        }
+        if (!mounted) return;
+        setState(() => _otherTexts = texts);
+      } while (_otherDirty && mounted);
+    } on Object {
+      // Keep the last texts; the next "Other" count change retries.
+    } finally {
+      _loadingOther = false;
+    }
+  }
 
   void _onLive(LiveActivity? prev, LiveActivity? next) {
     final a = _activity;
@@ -376,11 +406,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       );
     }
-    if (prev?.answeredCount != next.answeredCount ||
-        (prev?.stats == null) != (next.stats == null) ||
-        _otherCounts(prev?.stats) != _otherCounts(next.stats)) {
+    final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
+    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null) || otherMoved) {
       _loadResponses();
     }
+    // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
+    if (otherMoved || (prev?.stats == null) != (next.stats == null)) _loadOtherTexts();
     if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
       // Replayed / reset: a new run starts empty.
       _refreshAll();
@@ -440,6 +471,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       _activity = reset;
       _stats = null;
       _responses = const [];
+      _otherTexts = const {};
     });
   }
 
@@ -548,6 +580,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                     for (final i in a.items)
                       if (i.isChoice) ...i.options,
                   ],
+            otherItems: a.anonymous
+                ? const []
+                : [
+                    for (final i in a.items)
+                      if (i.allowOther) i,
+                  ],
           ),
           icon: AppIcons.dices,
           label: Text(l10n.drawTitle),
@@ -650,10 +688,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 _ChartPanel(
                   key: ValueKey('chart-$i'),
                   item: items[i],
-                  texts: [
-                    for (final r in _responses)
-                      if (r.itemId == items[i].id) ?(r.answer.text ?? r.answer.other),
-                  ],
+                  texts: items[i].allowOther
+                      ? _otherTexts[items[i].id] ?? const []
+                      : [
+                          for (final r in _responses)
+                            if (r.itemId == items[i].id) ?r.answer.text,
+                        ],
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
                   showCorrect: true,
@@ -915,7 +955,10 @@ class _ChartPanel extends StatelessWidget {
           otherCount: it.allowOther ? (s?.otherCount ?? 0) : null,
         ),
         // T-QST-13: the "Other" texts (no names, D-05), folded until opened.
-        if (it.allowOther && texts.isNotEmpty) ...[const SizedBox(height: 8), OtherAnswers(texts: texts)],
+        if (it.allowOther && ((s?.otherCount ?? 0) > 0 || texts.isNotEmpty)) ...[
+          const SizedBox(height: 8),
+          OtherAnswers(texts: texts, count: s?.otherCount),
+        ],
         if (s?.correctCount != null && s!.answeredCount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
