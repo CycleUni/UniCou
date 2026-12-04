@@ -8414,11 +8414,23 @@ abstract class AppLocalizations {
   /// **'條款已更新，請重新閱讀後再同意'**
   String get err_auth_errTermsOutdated;
 
-  /// No description provided for @termsUpdatedNotice.
+  /// No description provided for @consentTitle.
   ///
   /// In zh, this message translates to:
-  /// **'服務條款或隱私權政策已更新，重新登入即表示您同意新版本'**
-  String get termsUpdatedNotice;
+  /// **'條款已更新'**
+  String get consentTitle;
+
+  /// No description provided for @consentBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'我們更新了服務條款與隱私權政策。請閱讀以下文件，同意後即可繼續使用。'**
+  String get consentBody;
+
+  /// No description provided for @consentAccept.
+  ///
+  /// In zh, this message translates to:
+  /// **'同意並繼續'**
+  String get consentAccept;
 
   /// No description provided for @legalNoticePrefix.
   ///

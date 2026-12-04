@@ -9,7 +9,7 @@ import '../push/push_service.dart';
 import 'auth_state.dart';
 
 /// Why the user was sent back to the login screen; shown there once (SDD §16.6).
-enum SessionNotice { ended, signedOut, termsUpdated }
+enum SessionNotice { ended, signedOut }
 
 final sessionNoticeProvider = NotifierProvider<SessionNoticeController, SessionNotice?>(SessionNoticeController.new);
 
@@ -60,11 +60,7 @@ class SessionService {
           await _store.save(SessionTokens(accessExpiresAt: DateTime.now()));
         }
         final me = SignedIn.fromJson(res.data!);
-        // The documents changed since this account last signed in: signing in again is how it accepts them.
-        if (!me.termsAccepted) {
-          await _termsChanged();
-          return;
-        }
+        // The documents changed since this account last accepted them: still signed in, the router shows /consent.
         _auth.set(me);
         return;
       } on DioException catch (e) {
@@ -175,23 +171,42 @@ class SessionService {
     }
   }
 
-  /// The API refused a call until the (new) terms are accepted: they changed mid-session.
-  Future<void> _termsRequired() async {
-    if (_ref.read(authStateProvider) is! SignedIn) return;
-    await _termsChanged();
+  /// The consent page (`/consent`, SDD §16.6): the signed-in account accepts the version it was shown. On
+  /// `auth.errTermsOutdated` (bumped while the page was open) the account is re-read so the page shows the new
+  /// version, and the error is thrown for the user to review it again. Throws AppErrors.
+  Future<void> acceptTerms() async {
+    final me = _ref.read(authStateProvider);
+    if (me is! SignedIn) return;
+    try {
+      final res = await _api.dio.post<Map<String, dynamic>>('/me/terms', data: {'version': me.termsVersion});
+      _auth.set(SignedIn.fromJson(res.data!));
+    } on DioException catch (e) {
+      final err = ApiClient.errorOf(e);
+      if (err.code == 'auth.errTermsOutdated') {
+        try {
+          _auth.set(SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!));
+        } on DioException {
+          // The page keeps the old version; the next try answers 409 again and re-reads.
+        }
+      }
+      throw err;
+    }
   }
 
-  /// Back to the login page, which says the documents changed; signing in again accepts them.
-  Future<void> _termsChanged() async {
-    await _unregisterPush();
+  /// The API refused a call until the (new) terms are accepted: they changed mid-session. Stay signed in; the
+  /// account is re-read for the new version and the router moves to `/consent`.
+  Future<void> _termsRequired() async {
+    final current = _ref.read(authStateProvider);
+    if (current is! SignedIn || !current.termsAccepted) return;
+    SignedIn me;
     try {
-      await _api.dio.post<void>('/auth/logout', data: const <String, Object?>{});
+      me = SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
     } on DioException {
-      // Best effort, as in [logout].
+      me = current;
     }
-    await _store.clear();
-    _ref.read(sessionNoticeProvider.notifier).show(SessionNotice.termsUpdated);
-    _auth.set(const SignedOut());
+    if (_ref.read(authStateProvider) is! SignedIn) return;
+    // `GET /me` may still say accepted for a moment (replica lag); the 403 is what counts.
+    _auth.set(me.termsAccepted ? me.copyWith(termsAccepted: false) : me);
   }
 
   Future<void> logout() async {

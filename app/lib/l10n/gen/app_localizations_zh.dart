@@ -4521,7 +4521,13 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_auth_errTermsOutdated => '條款已更新，請重新閱讀後再同意';
 
   @override
-  String get termsUpdatedNotice => '服務條款或隱私權政策已更新，重新登入即表示您同意新版本';
+  String get consentTitle => '條款已更新';
+
+  @override
+  String get consentBody => '我們更新了服務條款與隱私權政策。請閱讀以下文件，同意後即可繼續使用。';
+
+  @override
+  String get consentAccept => '同意並繼續';
 
   @override
   String get legalNoticePrefix => '登入即表示您同意';

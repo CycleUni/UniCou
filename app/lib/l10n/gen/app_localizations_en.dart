@@ -4552,7 +4552,13 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_auth_errTermsOutdated => 'The terms have been updated; please review them again';
 
   @override
-  String get termsUpdatedNotice => 'Our Terms of Service or Privacy Policy changed. Signing in again means you agree to the new version.';
+  String get consentTitle => 'Our terms have changed';
+
+  @override
+  String get consentBody => 'We updated our Terms of Service and Privacy Policy. Please read them below; agree to keep using the app.';
+
+  @override
+  String get consentAccept => 'Agree and continue';
 
   @override
   String get legalNoticePrefix => 'By signing in, you agree to the ';

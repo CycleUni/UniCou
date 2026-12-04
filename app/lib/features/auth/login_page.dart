@@ -184,7 +184,6 @@ class _LoginPageState extends ConsumerState<LoginPage> with TurnstileGate<LoginP
             child: Text(switch (notice) {
               SessionNotice.ended => l10n.sessionEnded,
               SessionNotice.signedOut => l10n.signedOutNotice,
-              SessionNotice.termsUpdated => l10n.termsUpdatedNotice,
             }),
           ),
           const SizedBox(height: 12),

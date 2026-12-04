@@ -102,25 +102,91 @@ void main() {
     expect(api.store.accessToken, isNull);
   });
 
-  testWidgets('the documents changed since the last sign-in: back to login with a notice', (tester) async {
-    final api = await signedInApi({'POST /auth/logout': (o) async => FakeResponse(204, null)}, me: _me());
+  testWidgets('the documents changed since the last sign-in: the consent page, still signed in', (tester) async {
+    final api = await signedInApi({}, me: _me());
     final c = await bootApp(tester, api, location: '/courses', config: _legalConfig);
-    expect(currentPath(c), startsWith('/login'));
-    expect(find.text('服務條款或隱私權政策已更新，重新登入即表示您同意新版本'), findsOneWidget);
+    expect(currentPath(c), startsWith('/consent'));
+    expect(c.read(authStateProvider), isA<SignedIn>());
+    expect(api.store.accessToken, isNotNull);
+    expect(api.calls('POST', '/auth/logout'), isEmpty);
+    expect(find.text('同意並繼續'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('consent-terms')));
+    await tester.tap(find.byKey(const ValueKey('consent-privacy')));
+    expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
   });
 
-  testWidgets('terms required mid-session (they changed): back to login with a notice', (tester) async {
+  testWidgets('agreeing on the consent page sends the version and goes on', (tester) async {
+    final api = await signedInApi({
+      'POST /me/terms': (o) async {
+        expect(bodyOf(o), {'version': '2026-12-03'});
+        return json(_me(acceptedAt: 1));
+      },
+    }, me: _me());
+    final c = await bootApp(tester, api, location: '/', config: _legalConfig);
+    expect(currentPath(c), startsWith('/consent'));
+    await tester.tap(find.byKey(const ValueKey('consent-accept')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/me/terms'), hasLength(1));
+    expect(currentPath(c), '/home');
+    expect((c.read(authStateProvider) as SignedIn).termsAccepted, isTrue);
+  });
+
+  testWidgets('consent page: back to the page that was asked for once agreed', (tester) async {
+    final api = await signedInApi({'POST /me/terms': (o) async => json(_me(acceptedAt: 1))}, me: _me());
+    final c = await bootApp(tester, api, location: '/me', config: _legalConfig);
+    expect(currentPath(c), startsWith('/consent'));
+    await tester.tap(find.byKey(const ValueKey('consent-accept')));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/me');
+  });
+
+  testWidgets('consent page: version bumped while open — the new version is fetched and asked again', (tester) async {
+    final sent = <Object?>[];
+    final api = await signedInApi({
+      'POST /me/terms': (o) async {
+        sent.add(bodyOf(o)['version']);
+        return sent.length == 1 ? FakeResponse.error(409, 'auth.errTermsOutdated') : json(_me(acceptedAt: 1, version: '2027-01-01'));
+      },
+    }, me: _me());
+    final c = await bootApp(tester, api, location: '/', config: _legalConfig);
+    api.routes['GET /me'] = (o) async => json(_me(version: '2027-01-01'));
+    await tester.tap(find.byKey(const ValueKey('consent-accept')));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), startsWith('/consent'));
+    expect(find.text('條款已更新，請重新閱讀後再同意'), findsOneWidget);
+    expect((c.read(authStateProvider) as SignedIn).termsVersion, '2027-01-01');
+    await tester.tap(find.byKey(const ValueKey('consent-accept')));
+    await tester.pumpAndSettle();
+    expect(sent, ['2026-12-03', '2027-01-01']);
+    expect(currentPath(c), '/home');
+  });
+
+  testWidgets('signing out from the consent page goes to login', (tester) async {
+    final api = await signedInApi({'POST /auth/logout': (o) async => FakeResponse(204, null)}, me: _me());
+    final c = await bootApp(tester, api, location: '/home', config: _legalConfig);
+    expect(currentPath(c), startsWith('/consent'));
+    await tester.tap(find.byKey(const ValueKey('consent-logout')));
+    await tester.pumpAndSettle();
+    expect(c.read(authStateProvider), isA<SignedOut>());
+    expect(currentPath(c), '/login');
+    expect(api.calls('POST', '/auth/logout'), hasLength(1));
+    expect(api.calls('POST', '/me/terms'), isEmpty);
+  });
+
+  testWidgets('terms required mid-session (they changed): the consent page, still signed in', (tester) async {
     var accepted = true;
     final api = await signedInApi({
       'GET /courses': (o) async => accepted ? json({'results': <Object>[]}) : FakeResponse.error(403, 'auth.errTermsRequired'),
-      'POST /auth/logout': (o) async => FakeResponse(204, null),
     }, me: _me(acceptedAt: 1));
     final c = await bootApp(tester, api, location: '/home', config: _legalConfig);
     accepted = false;
+    api.routes['GET /me'] = (o) async => json(_me(version: '2027-01-01'));
     c.read(routerProvider).go('/courses');
     await tester.pumpAndSettle();
-    expect(currentPath(c), startsWith('/login'));
-    expect(find.text('服務條款或隱私權政策已更新，重新登入即表示您同意新版本'), findsOneWidget);
+    expect(currentPath(c), startsWith('/consent'));
+    expect(c.read(authStateProvider), isA<SignedIn>());
+    expect((c.read(authStateProvider) as SignedIn).termsVersion, '2027-01-01');
+    expect(api.calls('POST', '/auth/logout'), isEmpty);
   });
 
   testWidgets('the account menu links the documents', (tester) async {
