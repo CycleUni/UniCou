@@ -155,6 +155,14 @@ export async function assertActivityExportable(
     );
 }
 
+/** The answer column of activity_result: option labels, the text, an image marker, or 其他：<text> (T-QST-13). */
+export function answerCell(answerJson: string, labels: ReadonlyMap<string, string>): string {
+  const a = JSON.parse(answerJson) as { options?: string[]; text?: string; file_id?: string; note?: string; other?: string };
+  if (a.file_id !== undefined) return `[圖片]${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app
+  if (a.other !== undefined) return `其他：${a.other}`;
+  return a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、');
+}
+
 async function* activityResult(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
   const db = createDb(env.UNICOU_DB);
   const [act] = await db
@@ -208,11 +216,7 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
       .limit(BATCH)
       .offset(offset);
     yield results.map((r) => {
-      const a = JSON.parse(r.answer_json) as { options?: string[]; text?: string; file_id?: string; note?: string };
-      const answer =
-        a.file_id !== undefined
-          ? `[圖片]${a.note ? ` ${a.note}` : ''}` // image answer (T-QST-08): the file itself is viewed in the app
-          : (a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、'));
+      const answer = answerCell(r.answer_json, labels);
       const correct = r.is_correct === null ? '' : r.is_correct ? '正確' : '錯誤';
       const at = new Date(r.submitted_at + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
       return anonymous

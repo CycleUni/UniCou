@@ -120,6 +120,15 @@ export const ERROR_CODES = {
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
 
+  /** T-QST-14 question import (SDD §22.25): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
+  'qimport.errUnreadable': 400,
+  'qimport.errNoHeader': 400,
+  'qimport.errEmpty': 400,
+  /** More than QUESTION_IMPORT_MAX_ROWS questions (`extra.max`). */
+  'qimport.errTooManyRows': 400,
+  /** Commit of a file with invalid rows (`extra.errors`, as in the preview); nothing is written. */
+  'qimport.errInvalidRows': 422,
+
   'group.errNameTaken': 409,
   'group.errTooMany': 409,
 

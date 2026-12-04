@@ -538,6 +538,26 @@
       "status": 429
     },
     {
+      "code": "qimport.errEmpty",
+      "status": 400
+    },
+    {
+      "code": "qimport.errInvalidRows",
+      "status": 422
+    },
+    {
+      "code": "qimport.errNoHeader",
+      "status": 400
+    },
+    {
+      "code": "qimport.errTooManyRows",
+      "status": 400
+    },
+    {
+      "code": "qimport.errUnreadable",
+      "status": 400
+    },
+    {
       "code": "roster.errCannotRemoveStaff",
       "status": 409
     },

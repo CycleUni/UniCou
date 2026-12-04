@@ -97,7 +97,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
         sql`SELECT ${jsonCol('m', 'n')}, ${targetCid}, ${input.folder_id ?? null}, a.kind, a.title,
                    CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
                    0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
-                   1, a.settings_json, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL
+                   1, a.settings_json, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, a.tags_json
               FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
              ORDER BY m.key`,
       ),
@@ -106,7 +106,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
     stmts.push(
       db.insert(activityItems).select(
         sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, NULL, i.points, i.correct_text,
-                   i.require_image, i.max_chars, NULL
+                   i.require_image, i.max_chars, NULL, i.allow_other
               FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
       ),
     );

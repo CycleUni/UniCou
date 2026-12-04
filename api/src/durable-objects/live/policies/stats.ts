@@ -18,6 +18,8 @@ export interface ItemStats {
   type: string;
   answered_count: number;
   option_counts: Record<string, number>;
+  /** T-QST-13: answers that chose "Other" (only on items that allow it); the texts come with the answers. */
+  other_count?: number;
   correct_count: number | null;
   answered_user_ids?: string[];
   /** Group activities (named only): which groups answered. */
@@ -46,9 +48,11 @@ export function computeStats(
     items: config.items.map((item) => {
       const mine = answers.filter((a) => a.item_id === item.id);
       const counts: Record<string, number> = Object.fromEntries(item.options.map((o) => [o.id, 0]));
+      let other = 0;
       for (const a of mine) {
-        const parsed = JSON.parse(a.answer_json) as { options?: string[] };
+        const parsed = JSON.parse(a.answer_json) as { options?: string[]; other?: string };
         for (const id of parsed.options ?? []) if (id in counts) counts[id] = (counts[id] ?? 0) + 1;
+        if (typeof parsed.other === 'string') other++;
       }
       const hasKey = item.options.some((o) => o.is_correct);
       return {
@@ -56,6 +60,7 @@ export function computeStats(
         type: item.type,
         answered_count: mine.length,
         option_counts: counts,
+        ...(item.allow_other === true ? { other_count: other } : {}),
         correct_count: hasKey ? mine.filter((a) => a.is_correct === 1).length : null,
         ...(opts.includeUsers && !config.anonymous
           ? group

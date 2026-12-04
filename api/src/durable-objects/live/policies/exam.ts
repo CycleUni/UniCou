@@ -127,7 +127,9 @@ export function scoreAnswerJson(
   answerJson: string,
   rule: MultiScoring,
 ): number | null {
-  const a = JSON.parse(answerJson) as { options?: string[] };
+  const a = JSON.parse(answerJson) as { options?: string[]; other?: string };
+  // T-QST-13: an "Other" answer never earns points.
+  if (typeof a.other === 'string') return isManualType(item.type) || item.points === null || item.points === undefined ? null : 0;
   return Array.isArray(a.options) ? scoreChoice(item, a.options, rule) : null;
 }
 
