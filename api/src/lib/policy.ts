@@ -135,6 +135,10 @@ export const POLICY = {
   ITEMS_PER_ACTIVITY_MAX: 100,
   ANNOUNCEMENT_TITLE_MAX: 100,
   ANNOUNCEMENT_BODY_MAX: 10_000,
+  /** Discussion board (SDD §22.24): topic title / topic body / one reply or message to the teacher. */
+  DISCUSSION_TITLE_MAX: 100,
+  DISCUSSION_BODY_MAX: 5000,
+  DISCUSSION_REPLY_MAX: 2000,
   GROUPS_MAX: 100,
   GROUP_DEFAULT_NAME: '第 01 組',
   PAGE_LIMIT_DEFAULT: 20,

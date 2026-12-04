@@ -45,6 +45,8 @@ interface Fixture {
     | 'gid'
     | 'sid'
     | 'nid'
+    | 'did'
+    | 'replyId'
     | 'rid'
     | 'schoolId',
     string
@@ -441,6 +443,19 @@ export const ROUTES: Row[] = [
   { method: 'PATCH', path: '/api/v1/announcements/:nid', expect: staff, body: () => ({ rev: 0, title: 'News 2' }) },
   { method: 'DELETE', path: '/api/v1/announcements/:nid', expect: staff },
   { method: 'PUT', path: '/api/v1/announcements/:nid/read', expect: member },
+  // discussions and messages to the teacher (SDD §22.24)
+  { method: 'GET', path: '/api/v1/courses/:cid/discussions', expect: member },
+  { method: 'POST', path: '/api/v1/courses/:cid/discussions', expect: staff, body: () => ({ title: 'Topic' }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/messages', expect: staff },
+  { method: 'PUT', path: '/api/v1/courses/:cid/messages/open', expect: staff, body: () => ({ open: true }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/messages/:uid', expect: member, uid: 'cstudent' },
+  { method: 'POST', path: '/api/v1/courses/:cid/messages/:uid', expect: member, uid: 'cstudent', body: () => ({ body: 'Hi' }) },
+  { method: 'GET', path: '/api/v1/discussions/:did', expect: member },
+  { method: 'PATCH', path: '/api/v1/discussions/:did', expect: staff, body: () => ({ replies_open: false }) },
+  { method: 'DELETE', path: '/api/v1/discussions/:did', expect: staff },
+  { method: 'POST', path: '/api/v1/discussions/:did/replies', expect: member, body: () => ({ body: 'Reply' }) },
+  // The reply is the course student's own: they and staff may remove it.
+  { method: 'DELETE', path: '/api/v1/discussions/:did/replies/:replyId', expect: member },
   // admin
   { method: 'GET', path: '/api/v1/admin/users', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/stats/active-users', expect: adminOnly },
@@ -619,6 +634,8 @@ async function fixture(): Promise<Fixture> {
   const sid = uuidv7();
   const schoolId = uuidv7();
   const nid = uuidv7();
+  const did = uuidv7();
+  const replyId = uuidv7();
   const eKey = `exports/${cid}/${eid}.csv`;
   // A settled response of the ready question (grading target for /responses/:rid/grade).
   const rid = uuidv7();
@@ -643,6 +660,17 @@ async function fixture(): Promise<Fixture> {
     env.UNICOU_DB.prepare(
       `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`,
     ).bind(nid, cid, users.owner.id, t, t),
+    env.UNICOU_DB.prepare(
+      `INSERT INTO discussion_topics (id, course_id, title, author_id, created_at, updated_at) VALUES (?, ?, 'Topic', ?, ?, ?)`,
+    ).bind(did, cid, users.owner.id, t, t),
+    env.UNICOU_DB.prepare(`INSERT INTO discussion_replies (id, topic_id, author_id, body, created_at) VALUES (?, ?, ?, 'Mine', ?)`).bind(
+      replyId,
+      did,
+      users.cstudent.id,
+      t,
+    ),
+    // Messages to the teacher are open, so the course student's message passes.
+    env.UNICOU_DB.prepare(`UPDATE courses SET messages_open = 1 WHERE id = ?`).bind(cid),
     env.UNICOU_DB.prepare(
       `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, r2_key, file_name, created_at, expires_at) VALUES (?, ?, ?, 'attendance', 'csv', 'done', ?, 'x.csv', ?, ?)`,
     ).bind(eid, cid, users.owner.id, eKey, t, Date.now() + 86_400_000),
@@ -676,6 +704,8 @@ async function fixture(): Promise<Fixture> {
       gid,
       sid,
       nid,
+      did,
+      replyId,
       rid,
       schoolId,
     },
@@ -744,6 +774,8 @@ function resolvePath(row: Row, f: Fixture): string {
     .replace(':sid', f.ids.sid)
     .replace(':schoolId', f.ids.schoolId)
     .replace(':nid', f.ids.nid)
+    .replace(':replyId', f.ids.replyId)
+    .replace(':did', f.ids.did)
     .replace(':rid', f.ids.rid)
     .replace(':qid', f.ids.qid ?? '')
     .replace(':token', `matrix-device-token-${uuidv7()}`)

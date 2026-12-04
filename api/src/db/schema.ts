@@ -127,6 +127,8 @@ export const courses = sqliteTable('courses', {
   /** School-managed course (SDD §22.20, migration 0001): created by the roster sync, keyed "<term>|<course code>". */
   schoolId: text('school_id').references((): AnySQLiteColumn => schools.id),
   externalKey: text('external_key'),
+  /** Students may write to the course's staff (migration 0002, SDD §22.24). */
+  messagesOpen: integer('messages_open', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
 });
 
@@ -929,6 +931,49 @@ export const announcementReads = sqliteTable(
   (t) => [primaryKey({ columns: [t.announcementId, t.userId] })],
 );
 
+// ── 討論區與私訊老師（migration 0002, SDD §22.24）────────────
+export const discussionTopics = sqliteTable(
+  'discussion_topics',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id').notNull(),
+    title: text('title').notNull(),
+    body: text('body').notNull().default(''),
+    authorId: text('author_id').notNull(),
+    repliesOpen: integer('replies_open', { mode: 'boolean' }).notNull().default(true),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (t) => [index('ix_dt_course').on(t.courseId, t.createdAt)],
+);
+
+export const discussionReplies = sqliteTable(
+  'discussion_replies',
+  {
+    id: text('id').primaryKey(),
+    topicId: text('topic_id').notNull(),
+    authorId: text('author_id').notNull(),
+    body: text('body').notNull(),
+    createdAt: integer('created_at').notNull(),
+    deletedAt: integer('deleted_at'),
+  },
+  (t) => [index('ix_dr_topic').on(t.topicId, t.createdAt)],
+);
+
+export const courseMessages = sqliteTable(
+  'course_messages',
+  {
+    id: text('id').primaryKey(),
+    courseId: text('course_id').notNull(),
+    studentId: text('student_id').notNull(),
+    senderId: text('sender_id').notNull(),
+    body: text('body').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_cm_thread').on(t.courseId, t.studentId, t.createdAt)],
+);
+
 export const deviceTokens = sqliteTable('device_tokens', {
   token: text('token').primaryKey(),
   userId: text('user_id').notNull(),
@@ -976,6 +1021,9 @@ export const allTables = {
   attendanceRecords,
   announcements,
   announcementReads,
+  discussionTopics,
+  discussionReplies,
+  courseMessages,
   deviceTokens,
   userConsents,
 };

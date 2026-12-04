@@ -326,6 +326,14 @@
       "status": 409
     },
     {
+      "code": "discuss.errClosed",
+      "status": 409
+    },
+    {
+      "code": "discuss.errMessagesClosed",
+      "status": 409
+    },
+    {
       "code": "draw.errAnonymous",
       "status": 409
     },

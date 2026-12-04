@@ -21,6 +21,7 @@ import { peerRoutes } from './routes/peer';
 import { examActivityRoutes, responseRoutes } from './routes/exams';
 import { adminRoutes } from './routes/admin';
 import { announcementRoutes, courseAnnouncementRoutes } from './routes/announcements';
+import { courseDiscussionRoutes, discussionRoutes } from './routes/discussions';
 import { pushTokenRoutes } from './routes/pushTokens';
 import { assignmentRoutes, courseAssignmentRoutes } from './routes/assignments';
 import { courseExportRoutes, exportRoutes } from './routes/exports';
@@ -92,6 +93,8 @@ export function createApp(): Hono<AppEnv> {
   api.route('/assignments', assignmentRoutes);
   api.route('/courses', courseAnnouncementRoutes);
   api.route('/announcements', announcementRoutes);
+  api.route('/courses', courseDiscussionRoutes);
+  api.route('/discussions', discussionRoutes);
   api.route('/folders', folderRoutes);
   api.route('/courses', taRoutes);
   api.route('/courses', historyRoutes);

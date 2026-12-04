@@ -202,6 +202,10 @@ export const ERROR_CODES = {
   'hw.errFileInvalid': 400,
 
   'announce.errFileInvalid': 400,
+  /** The topic is closed to replies (staff may still reply). */
+  'discuss.errClosed': 409,
+  /** The teacher has not opened messages for the course: students cannot write. */
+  'discuss.errMessagesClosed': 409,
   'live.errTicketInvalid': 401,
 
   // M5-B05: quick questions, question sets, review, reset

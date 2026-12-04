@@ -2697,3 +2697,23 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `GET /admin/stats/alerts/export?format=csv|xlsx`：同上，每門課一列（學校、系所、課程、學期、授課教師、修課人數、預警學生數、預警次數、各規則、已關懷、已處理、處理率%），同步回傳檔案（CSV 含 BOM；文字格防公式注入）。
 - **App**：「管理」頁（手機）與「統計」分頁（寬螢幕）進入「學習預警」（`/courses/{cid}/stats/alerts`）：依狀態篩選（含各狀態數量）、可顯示已改善的列；點一筆可改狀態、寫備註、傳關懷訊息（預設一段問候，可改寫）；「預警設定」對話框調整各規則、門檻與系所，超出範圍時不能儲存。
 - **管理後台**：`/admin/alerts/`「學習預警」頁：總計卡片、依系所表、依課程表，匯出 CSV／Excel；平台管理員可選學校。
+
+### 22.24 課程討論區與私訊老師（T-FBK-04、S-FBK-03、T-FBK-02 一對一回覆）
+
+課後也留得住的文字交流，分兩塊：全班看得到的**公開討論**（老師開主題、學生留言，例如「一分鐘心得」），以及學生與老師一對一的**私訊老師**。與 §22.18 課堂回饋、§22.21 提問牆不同：存在 D1，不隨課堂結束清除，也不匿名。
+
+- **資料**（migration 0002）：`discussion_topics`（標題 1～100 字、說明最多 5000 字、`replies_open`、軟刪除）、`discussion_replies`（1～2000 字、軟刪除）、`course_messages`（每門課每位學生一串，`student_id` 為對話的學生、`sender_id` 為實際發送者，1～2000 字）、`courses.messages_open`（預設關閉）。上限在 `POLICY.DISCUSSION_*`。
+- **公開討論 API**：
+  - `GET /courses/{cid}/discussions`（成員，分頁，新到舊）：每個主題帶 `reply_count`、`last_reply_at`、`replies_open`、`edited`。
+  - `POST /courses/{cid}/discussions {title, body?}`（教職員，201）。
+  - `GET /discussions/{did}`（成員）：主題與所有留言（舊到新）。留言的 `author` 帶 `staff`；教職員另看得到學生的 `student_no`，同學之間只看得到姓名。`mine` 標出自己的留言。
+  - `PATCH /discussions/{did} {title?, body?, replies_open?}`（教職員）：只改 `replies_open` 不算編輯（`edited` 不變）。`DELETE /discussions/{did}`（教職員，204）。
+  - `POST /discussions/{did}/replies {body}`（成員，201）：主題關閉留言時學生得到 409 `discuss.errClosed`，教職員仍可留言。`DELETE /discussions/{did}/replies/{replyId}`：作者本人或教職員（同學 403）。
+- **私訊老師 API**：
+  - `PUT /courses/{cid}/messages/open {open}`（教職員）：開關學生私訊。關閉只擋學生傳新訊息，舊對話照常可讀，教職員隨時可回覆。
+  - `GET /courses/{cid}/messages`（教職員）：`{open, threads}`，每串帶學生（姓名、學號、座號）、最後一則、則數、`awaiting_reply`（最後一則是學生傳的），最新的在前。
+  - `GET /courses/{cid}/messages/{uid}`（教職員看任一學生；學生只能看自己，`uid` 為本人，否則 404）：`{open, student, messages}`，舊到新，每則帶 `from_student`、`mine`。
+  - `POST /courses/{cid}/messages/{uid} {body}`（201）：學生只能傳到自己那串，未開放時 409 `discuss.errMessagesClosed`；對象必須是這門課的學生（否則 404）。
+- 寫入（建立主題、留言、私訊、開關）都經 `requireActiveCourse`；平台 Rate Limiting 各 30/min。不推播（D-18）。帳號合併與刪除沿用既有規則：課程紀錄保留在「已刪除的使用者」名下。
+- **App**：課程新增「討論」分頁（手機在「管理／我的」目錄內），上方切換「公開討論／私訊老師」（教職員為「學生私訊」）。主題頁列出留言，底部「我要留言」輸入框；教職員右上選單可編輯、關閉／開放留言、刪除。私訊：學生直接看到自己的對話與輸入框，未開放時顯示「私訊功能關閉中，老師開啟後才能傳訊息」；教職員先有「開放學生私訊」開關，再列出各學生的對話（待回覆者標記），點進去回覆。
+- **測試**：`api/test/routes/discussions.test.ts`，授權矩陣十一列。

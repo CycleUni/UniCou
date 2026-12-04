@@ -1,0 +1,130 @@
+/** /api/v1/courses/{cid}/discussions, /api/v1/discussions/*, /api/v1/courses/{cid}/messages/* (SDD §22.24; T-FBK-04, S-FBK-03). */
+import { Hono } from 'hono';
+import { z } from 'zod';
+import type { AppEnv } from '../env';
+import { pageQuery } from '../lib/cursor';
+import { POLICY } from '../lib/policy';
+import { getAuth, requireAuth } from '../middleware/auth';
+import { getCourse, isStaff, MEMBER, requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
+import { platformRateLimit } from '../middleware/rateLimit';
+import { noBody, validate } from '../middleware/validate';
+import { params, uuid } from '../schemas/common';
+import {
+  addReply,
+  createTopic,
+  deleteReply,
+  deleteTopic,
+  getThread,
+  getTopic,
+  listThreads,
+  listTopics,
+  sendMessage,
+  setMessagesOpen,
+  topicCourseId,
+  updateTopic,
+} from '../services/discussions/discussions';
+import { requestMeta } from './helpers';
+
+const title = z
+  .string()
+  .trim()
+  .min(1, 'discuss.validation.titleRequired')
+  .max(POLICY.DISCUSSION_TITLE_MAX, 'discuss.validation.titleTooLong');
+const body = z.string().trim().max(POLICY.DISCUSSION_BODY_MAX, 'discuss.validation.bodyTooLong');
+const text = z.object({
+  body: z.string().trim().min(1, 'discuss.validation.replyRequired').max(POLICY.DISCUSSION_REPLY_MAX, 'discuss.validation.replyTooLong'),
+});
+const createBody = z.object({ title, body: body.default('') });
+const updateBody = z
+  .object({ title: title.optional(), body: body.optional(), replies_open: z.boolean().optional() })
+  .refine((b) => Object.keys(b).length > 0, { message: 'common.validation.nothingToUpdate' });
+const didParam = z.object({ did: uuid });
+const replyParam = z.object({ did: uuid, replyId: uuid });
+const byTopic = (roles: Parameters<typeof requireCourseRole>[0]) =>
+  requireCourseRole(roles, (c) => topicCourseId(c.env, c.req.param('did') ?? ''));
+const viewer = (c: Parameters<typeof getAuth>[0]) => ({ userId: getAuth(c).userId, staff: isStaff(getCourse(c).role) });
+
+export const courseDiscussionRoutes = new Hono<AppEnv>()
+  .get(
+    '/:cid/discussions',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(MEMBER),
+    validate('query', pageQuery),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await listTopics(c.env, getCourse(c).courseId, c.req.valid('query')));
+    },
+  )
+  .post(
+    '/:cid/discussions',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('discussions', '30/min'),
+    validate('json', createBody),
+    async (c) => c.json(await createTopic(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  // Messages to the teacher: staff see every thread; a student has one thread, their own (:uid = themself).
+  .get('/:cid/messages', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listThreads(c.env, getCourse(c).courseId));
+  })
+  .put(
+    '/:cid/messages/open',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    validate('json', z.object({ open: z.boolean() })),
+    async (c) => c.json(await setMessagesOpen(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json').open, requestMeta(c))),
+  )
+  .get('/:cid/messages/:uid', requireAuth(), validate('param', params.cidUid), requireCourseRole(MEMBER), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getThread(c.env, getCourse(c).courseId, c.req.valid('param').uid, viewer(c)));
+  })
+  .post(
+    '/:cid/messages/:uid',
+    requireAuth(),
+    validate('param', params.cidUid),
+    requireCourseRole(MEMBER),
+    requireActiveCourse(),
+    platformRateLimit('messages', '30/min'),
+    validate('json', text),
+    async (c) =>
+      c.json(await sendMessage(c.env, getCourse(c).courseId, c.req.valid('param').uid, viewer(c), c.req.valid('json').body), 201),
+  );
+
+export const discussionRoutes = new Hono<AppEnv>()
+  .get('/:did', requireAuth(), validate('param', didParam), byTopic(MEMBER), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await getTopic(c.env, c.req.valid('param').did, viewer(c)));
+  })
+  .patch(
+    '/:did',
+    requireAuth(),
+    validate('param', didParam),
+    byTopic(STAFF),
+    platformRateLimit('discussions', '30/min'),
+    validate('json', updateBody),
+    async (c) => c.json(await updateTopic(c.env, c.req.valid('param').did, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
+  )
+  .delete('/:did', requireAuth(), validate('param', didParam), byTopic(STAFF), noBody(), async (c) => {
+    await deleteTopic(c.env, c.req.valid('param').did, getAuth(c).userId, requestMeta(c));
+    return c.body(null, 204);
+  })
+  .post(
+    '/:did/replies',
+    requireAuth(),
+    validate('param', didParam),
+    byTopic(MEMBER),
+    requireActiveCourse(),
+    platformRateLimit('discussion-replies', '30/min'),
+    validate('json', text),
+    async (c) => c.json(await addReply(c.env, c.req.valid('param').did, viewer(c), c.req.valid('json').body), 201),
+  )
+  .delete('/:did/replies/:replyId', requireAuth(), validate('param', replyParam), byTopic(MEMBER), noBody(), async (c) => {
+    await deleteReply(c.env, c.req.valid('param').did, c.req.valid('param').replyId, viewer(c));
+    return c.body(null, 204);
+  });
