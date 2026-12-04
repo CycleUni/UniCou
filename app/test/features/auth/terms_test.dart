@@ -27,18 +27,23 @@ void main() {
   testWidgets('the login page says signing in is agreeing, and links both documents', (tester) async {
     final api = FakeApi({});
     await bootApp(tester, api, location: '/login', config: _legalConfig);
-    expect(find.textContaining('登入即表示您同意', findRichText: true), findsOneWidget);
+    expect(find.textContaining('點擊登入即表示你同意我們的', findRichText: true), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('legal-terms')));
     await tester.tap(find.byKey(const ValueKey('legal-privacy')));
     expect(api.opened, [('https://legal.example/terms', '服務條款'), ('https://legal.example/privacy', '隱私權政策')]);
   });
 
-  testWidgets('no notice without URLs, but About is always there', (tester) async {
+  testWidgets('without URLs from the server the documents are the help centre pages, beside About', (tester) async {
     final api = FakeApi({});
     await bootApp(tester, api, location: '/login');
-    expect(find.byKey(const ValueKey('legal-notice')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('legal-terms')));
+    await tester.tap(find.byKey(const ValueKey('legal-privacy')));
     await tester.tap(find.byKey(const ValueKey('about-link')));
-    expect(api.opened, [('${Env.aboutBase}/us?embed&theme=light', '關於 UniCou')]);
+    expect(api.opened, [
+      ('${Env.aboutBase}/terms?embed&theme=light', '服務條款'),
+      ('${Env.aboutBase}/privacy?embed&theme=light', '隱私權政策'),
+      ('${Env.aboutBase}/us?embed&theme=light', '關於 UniCou'),
+    ]);
   });
 
   testWidgets('signing in accepts the current version, then goes on', (tester) async {

@@ -4561,10 +4561,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String get consentAccept => 'Agree and continue';
 
   @override
-  String get legalNoticePrefix => 'By signing in, you agree to the ';
+  String get legalNoticePrefix => 'By signing in, you agree to our ';
 
   @override
-  String get legalNoticeAnd => ' and the ';
+  String get legalNoticeAnd => ' and ';
 
   @override
   String get legalNoticeSuffix => '.';

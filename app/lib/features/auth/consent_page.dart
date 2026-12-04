@@ -51,22 +51,18 @@ class _ConsentPageState extends ConsumerState<ConsentPage> {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
     final open = ref.watch(openLegalDocumentProvider);
-    final docs = [
-      for (final d in [LegalDocument.terms, LegalDocument.privacy])
-        if (d.url(config).isNotEmpty) d,
-    ];
     return FormCard(
       title: l10n.consentTitle,
       children: [
         Text(l10n.consentBody, key: const ValueKey('consent-body')),
         const SizedBox(height: 12),
-        for (final d in docs)
+        for (final d in [LegalDocument.terms, LegalDocument.privacy])
           URow(
             key: ValueKey('consent-${d.name}'),
             leading: const Icon(AppIcons.fileText),
             title: Text(d.label(l10n)),
             trailing: const Icon(AppIcons.chevronRight),
-            onTap: () => open(context, d.url(config), d.label(l10n)),
+            onTap: () => open(context, d.url(context, config), d.label(l10n)),
           ),
         const SizedBox(height: 16),
         if (_error != null) ...[ErrorBanner(error: _error), const SizedBox(height: 12)],

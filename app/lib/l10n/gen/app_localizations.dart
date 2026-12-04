@@ -8435,7 +8435,7 @@ abstract class AppLocalizations {
   /// No description provided for @legalNoticePrefix.
   ///
   /// In zh, this message translates to:
-  /// **'登入即表示您同意'**
+  /// **'點擊登入即表示你同意我們的'**
   String get legalNoticePrefix;
 
   /// No description provided for @legalNoticeAnd.

@@ -8,7 +8,8 @@ import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 import 'open_document_native.dart' if (dart.library.js_interop) 'open_document_web.dart' as platform;
 
-/// The two documents users accept (published separately, URLs from `GET /config`).
+/// The two documents users accept: the URLs from `GET /config` when the server sets them, else the help centre's
+/// pages of the same name.
 enum LegalDocument {
   privacy,
   terms;
@@ -18,18 +19,20 @@ enum LegalDocument {
     terms => l10n.termsOfService,
   };
 
-  String url(AppConfig config) => switch (this) {
-    privacy => config.privacyUrl,
-    terms => config.termsUrl,
-  };
+  String url(BuildContext context, AppConfig config) {
+    final configured = switch (this) {
+      privacy => config.privacyUrl,
+      terms => config.termsUrl,
+    };
+    return configured.isNotEmpty ? configured : helpCentreUrl(context, name);
+  }
 }
 
 /// Opens a document: a new browser tab on the web, an in-app web view on iOS / Android. Overridden in tests.
 final openLegalDocumentProvider = Provider<void Function(BuildContext context, String url, String title)>((ref) => platform.openDocument);
 
 /// The line under the sign-in buttons (UniBooks' login page): "signing in means you agree to the Terms of Service and
-/// the Privacy Policy", each name a link. Signing in is the acceptance (the session records it); documents without a
-/// URL are left out, and with neither there is no line.
+/// the Privacy Policy", each name a link. Signing in is the acceptance (the session records it).
 class LegalNotice extends ConsumerWidget {
   const LegalNotice({super.key});
 
@@ -38,11 +41,6 @@ class LegalNotice extends ConsumerWidget {
     final l10n = AppLocalizations.of(context);
     final config = ref.watch(appConfigProvider);
     final open = ref.watch(openLegalDocumentProvider);
-    final docs = [
-      for (final d in [LegalDocument.terms, LegalDocument.privacy])
-        if (d.url(config).isNotEmpty) d,
-    ];
-    if (docs.isEmpty) return const SizedBox.shrink();
     final theme = Theme.of(context);
     final style = theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant);
     final linkStyle = style?.copyWith(color: theme.colorScheme.primary, decoration: TextDecoration.underline);
@@ -54,7 +52,7 @@ class LegalNotice extends ConsumerWidget {
         child: GestureDetector(
           key: ValueKey('legal-${d.name}'),
           behavior: HitTestBehavior.opaque,
-          onTap: () => open(context, d.url(config), d.label(l10n)),
+          onTap: () => open(context, d.url(context, config), d.label(l10n)),
           child: MouseRegion(
             cursor: SystemMouseCursors.click,
             child: Text(d.label(l10n), style: linkStyle),
@@ -68,7 +66,9 @@ class LegalNotice extends ConsumerWidget {
         style: style,
         children: [
           TextSpan(text: l10n.legalNoticePrefix),
-          for (final (i, d) in docs.indexed) ...[if (i > 0) TextSpan(text: l10n.legalNoticeAnd), link(d)],
+          link(LegalDocument.terms),
+          TextSpan(text: l10n.legalNoticeAnd),
+          link(LegalDocument.privacy),
           TextSpan(text: l10n.legalNoticeSuffix),
         ],
       ),
@@ -77,19 +77,22 @@ class LegalNotice extends ConsumerWidget {
   }
 }
 
-/// The help centre's About page ([Env.aboutBase]), in the UI language: English pages live under `/en`. In the
+/// A page of the help centre ([Env.aboutBase]), in the UI language: English pages live under `/en`. In the
 /// native web view it asks for the site's embed mode (no site navigation: the page's title bar and back button
 /// do that) in the app's current appearance; on the web it opens as its own site in a new tab.
-String aboutUrl(BuildContext context) {
-  final page = '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/us';
-  return kIsWeb ? page : '$page?embed&theme=${Theme.of(context).brightness.name}';
+String helpCentreUrl(BuildContext context, String page) {
+  final url = '${Env.aboutBase}${Localizations.localeOf(context).languageCode == 'en' ? '/en' : ''}/$page';
+  return kIsWeb ? url : '$url?embed&theme=${Theme.of(context).brightness.name}';
 }
+
+/// The help centre's About page.
+String aboutUrl(BuildContext context) => helpCentreUrl(context, 'us');
 
 /// Opens the About page the same way as the documents above.
 void openAbout(BuildContext context, WidgetRef ref) =>
     ref.read(openLegalDocumentProvider)(context, aboutUrl(context), AppLocalizations.of(context).aboutUniCou);
 
-/// "About UniCou" under the sign-in form: always there, unlike the documents, which need a URL from `/config`.
+/// "About UniCou" under the sign-in form.
 class AboutLink extends ConsumerWidget {
   const AboutLink({super.key});
 

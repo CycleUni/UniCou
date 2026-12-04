@@ -2648,7 +2648,7 @@
   "consentTitle": "條款已更新",
   "consentBody": "我們更新了服務條款與隱私權政策。請閱讀以下文件，同意後即可繼續使用。",
   "consentAccept": "同意並繼續",
-  "legalNoticePrefix": "登入即表示您同意",
+  "legalNoticePrefix": "點擊登入即表示你同意我們的",
   "legalNoticeAnd": "與",
   "legalNoticeSuffix": "。",
   "rebindTitle": "更換綁定？",

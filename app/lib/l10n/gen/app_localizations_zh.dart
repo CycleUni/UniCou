@@ -4530,7 +4530,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get consentAccept => '同意並繼續';
 
   @override
-  String get legalNoticePrefix => '登入即表示您同意';
+  String get legalNoticePrefix => '點擊登入即表示你同意我們的';
 
   @override
   String get legalNoticeAnd => '與';

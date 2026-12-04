@@ -154,13 +154,12 @@ class _AccountMenu extends ConsumerWidget {
           onTap: () => openAbout(context, ref),
         ),
         for (final d in LegalDocument.values)
-          if (d.url(ref.watch(appConfigProvider)).isNotEmpty)
-            URow(
-              key: ValueKey('account-legal-${d.name}'),
-              leading: const Icon(AppIcons.fileText),
-              title: Text(d.label(l10n)),
-              onTap: () => ref.read(openLegalDocumentProvider)(context, d.url(ref.read(appConfigProvider)), d.label(l10n)),
-            ),
+          URow(
+            key: ValueKey('account-legal-${d.name}'),
+            leading: const Icon(AppIcons.fileText),
+            title: Text(d.label(l10n)),
+            onTap: () => ref.read(openLegalDocumentProvider)(context, d.url(context, ref.read(appConfigProvider)), d.label(l10n)),
+          ),
         URow(
           key: const ValueKey('logout'),
           leading: const Icon(AppIcons.logOut),
