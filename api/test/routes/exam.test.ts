@@ -9,6 +9,7 @@ import { processExport } from '../../src/services/exports/exports';
 import { call, errCode } from '../helpers/app';
 import { bearer, type TestUser } from '../helpers/fixtures';
 import {
+  connect,
   drainAlarms,
   evictDurableObject,
   liveCourse,
@@ -403,6 +404,62 @@ describe('grading (T-EXAM-05)', () => {
     expect(await responseOf(q.id, s2.id, itemId(q, 2))).toMatchObject({ score: null, graded_by: null, rev: 2 });
     expect(await subOf(q.id, s1.id)).toMatchObject({ status: 'graded', total_score: 3 });
     expect(await subOf(q.id, s2.id)).toMatchObject({ status: 'submitted', auto_score: 2.5, manual_score: null, total_score: 2.5 });
+  });
+});
+
+describe('live exam results (projector, SDD §22.9)', () => {
+  it("staff get every item's stats; students see no class results or key while the paper is open, even revealed", async () => {
+    const lc = await liveCourse(2);
+    const [s1 = lc.teacher, s2 = lc.teacher] = lc.students;
+    const q = await createExam(lc);
+    const staff = (await connect(lc, lc.teacher)).socket;
+    const w1 = (await connect(lc, s1)).socket;
+    if (!staff || !w1) throw new Error('sockets');
+    await playQuestion(lc, q as unknown as Question);
+    // s1 hands in; s2 has only started the paper.
+    await call('GET', `/activities/${q.id}`, { headers: await bearer(s2) });
+    await handIn(s1, q, [
+      { item_id: itemId(q, 0), answer: { options: [optId(q, 0, 'Taipei')] } },
+      { item_id: itemId(q, 1), answer: { options: [optId(q, 1, '2')] } },
+      { item_id: itemId(q, 2), answer: { text: 'Because.' } },
+    ]);
+    // Revealing while open (the toggle exists for every kind): still nothing for the students until closed.
+    expect((await call('PATCH', `/activities/${q.id}/live`, { body: { revealed: true }, headers: lc.staffHeaders })).status).toBe(200);
+    await drainAlarms(lc.stub, { max: 2 });
+
+    const upd = await staff.next('stats.update');
+    const items = upd.data.items as { item_id: string; answered_count: number; option_counts: Record<string, number> }[];
+    expect(items.map((i) => i.item_id)).toEqual(q.items.map((i) => i.id));
+    expect(items[0]?.option_counts[optId(q, 0, 'Taipei')]).toBe(1);
+    expect(items[1]?.option_counts[optId(q, 1, '2')]).toBe(1);
+    expect(items[2]?.answered_count).toBe(1);
+
+    await w1.next('activity.updated');
+    expect(w1.messages.filter((m) => m.type === 'stats.update')).toHaveLength(0);
+    for (const m of w1.messages.filter((x) => x.type === 'activity.opened' || x.type === 'activity.updated')) {
+      const its = (m.data.items ?? []) as { options: Record<string, unknown>[] }[];
+      expect(its.every((i) => i.options.every((o) => !('is_correct' in o)))).toBe(true);
+    }
+    for (const s of [s1, s2]) {
+      expect(await errCode(await call('GET', `/activities/${q.id}/stats`, { headers: await bearer(s) }))).toBe('live.errNotRevealed');
+      const view = await (await call('GET', `/activities/${q.id}`, { headers: await bearer(s) })).json<Exam>();
+      expect(view.items.every((i) => i.options.every((o) => !('is_correct' in o)))).toBe(true);
+    }
+    // Nor marks on the handed-in paper while it is open.
+    const mineOpen = await (
+      await call('GET', `/activities/${q.id}/my-response`, { headers: await bearer(s1) })
+    ).json<{ results: Record<string, unknown>[] }>();
+    expect(mineOpen.results.length).toBeGreaterThan(0);
+    expect(mineOpen.results.every((r) => !('is_correct' in r) && !('score' in r))).toBe(true);
+    const staffStats = await (
+      await call('GET', `/activities/${q.id}/stats`, { headers: lc.staffHeaders })
+    ).json<{
+      stats: { items: unknown[] };
+    }>();
+    expect(staffStats.stats.items).toHaveLength(3);
+    // Closed and revealed: the class's results are open to students.
+    await settle(lc, q);
+    expect((await call('GET', `/activities/${q.id}/stats`, { headers: await bearer(s1) })).status).toBe(200);
   });
 });
 

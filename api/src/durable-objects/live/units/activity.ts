@@ -45,6 +45,8 @@ export interface ActivityConfig {
     max_chars: number;
     /** T-QST-08 (implied by type `image`). */
     require_image?: boolean;
+    /** T-QST-13: single choice with "Other" + free answer (absent in configs stored before 0004). */
+    allow_other?: boolean;
     /** T-QST-10. */
     media_file_id?: string | null;
     /** M5-B06: exam points (decimals allowed); null/absent outside exams. */

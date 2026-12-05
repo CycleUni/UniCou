@@ -1,0 +1,124 @@
+# 推播通知上線與實機驗證（C-FBK-01）
+
+推播的程式已完成，並有自動測試（API：`api/test/queues/push.test.ts`、`api/test/routes/announcements.test.ts`；App：`app/test/core/push/push_service_test.dart`）。這份文件列出**需要 Firebase、Apple 帳號與實機**、無法自動驗證的部分。全部打勾後才算推播可上線。設計見 SDD §14.2、§14.3、§22.8、§22.29；觸發範圍見決策 D-18（新公告、題目開放才推播；點名不推播）。
+
+> 不要把任何金鑰或設定檔提交到 git。`google-services.json`、`GoogleService-Info.plist`、`lib/firebase_options.dart` 已列在 `app/.gitignore`；服務帳戶 JSON 只放在 Wrangler secret。
+
+上課前提醒（C-FBK-02）是 App 在裝置上排程的本地通知，**不需要** Firebase；但同樣要實機驗證，步驟在第 6 節。
+
+## 整條路徑
+
+```
+App 登入 → 要通知權限 → (iOS) 等 APNs token → FCM getToken()
+      → PUT /api/v1/me/push-tokens/{token} {platform}     ← token 輪替時：PUT 新的、DELETE 舊的
+      → D1 device_tokens（每人最多 10 個；同一 token 換帳號時轉給新帳號）
+老師發公告／開放題目 → UNICOU_PUSH_QUEUE fanout → 收件人（有效學生、有裝置、偏好允許、非作者；題目開放排除在線者）
+      → deliver（每人一則）→ FCM HTTP v1 messages:send（服務帳戶 → OAuth access token，KV 快取 50 分鐘）
+      → FCM 回 UNREGISTERED／SENDER_ID_MISMATCH／指向 token 的 INVALID_ARGUMENT → 刪除該 token
+      → 429／5xx／逾時 → 佇列重試（最多 5 次，之後進 unicou-push-dlq）
+登出／刪除帳號 → DELETE /api/v1/me/push-tokens/{token}（在 session 失效前）→ 本機 deleteToken()
+點通知 → data.route（/courses/{cid}/announcements 或 /courses/{cid}/live）→ App 開啟該頁
+```
+
+沒有設定 `FCM_SERVICE_ACCOUNT` 時 API 完全不入列推播；App 沒有 Firebase 設定檔時推播自動關閉，其餘功能照常。
+
+## 1. Firebase 專案
+
+- [ ] 在 [Firebase console](https://console.firebase.google.com/) 建立專案（或使用既有的 GCP 專案），記下 **Project ID**
+- [ ] 確認專案已啟用 **Firebase Cloud Messaging API (V1)**（專案設定 › Cloud Messaging）；舊版 Legacy API 不需要
+- [ ] 新增 **Android 應用程式**：套件名稱 `com.cycleuni.unicou`（`app/android/app/build.gradle.kts` 的 `applicationId`），下載 `google-services.json`
+- [ ] 新增 **iOS 應用程式**：Bundle ID 與 Xcode `Runner` target 的 `PRODUCT_BUNDLE_IDENTIFIER` 相同，下載 `GoogleService-Info.plist`
+- [ ] 專案設定 › 服務帳戶 › 產生新的私密金鑰，下載**服務帳戶 JSON**（給 API 用，只放 secret，用完刪除本機檔案）
+  - 服務帳戶需要 `Firebase Cloud Messaging API Admin`（或 `firebase.messaging` 範圍的等效角色）；Firebase 預設產生的 `firebase-adminsdk-…` 帳戶已具備
+
+## 2. Apple：APNs 金鑰（iOS 必要）
+
+FCM 透過 APNs 送到 iPhone，沒有 APNs 金鑰 iOS 一定收不到。
+
+- [ ] Apple Developer › Certificates, Identifiers & Profiles › Identifiers：App ID 勾選 **Push Notifications** capability（`ios/Runner/Runner.entitlements` 已有 `aps-environment`；App ID 沒開會簽章失敗）
+- [ ] Keys › 建立金鑰，勾選 **Apple Push Notifications service (APNs)**，下載 `.p8`（只能下載一次），記下 **Key ID** 與 **Team ID**
+- [ ] Firebase console › 專案設定 › Cloud Messaging › Apple 應用程式設定：上傳 `.p8`、填 Key ID、Team ID（一把金鑰同時適用開發與正式環境）
+- [ ] 重新產生（或讓 Xcode 自動管理）包含 Push Notifications 的 provisioning profile
+- [ ] `aps-environment` 在專案中是 `development`；Archive 後以 App Store／TestFlight 方式匯出時 Xcode 會換成 `production`，不用手改
+
+## 3. 放置 App 設定檔（不提交）
+
+- [ ] `google-services.json` → `app/android/app/google-services.json`
+  - `app/android/app/build.gradle.kts` 只在這個檔案存在時套用 `com.google.gms.google-services` plugin；沒有檔案也能建置（推播關閉）
+- [ ] `GoogleService-Info.plist` → `app/ios/Runner/GoogleService-Info.plist`
+  - 不需要在 Xcode 裡加入專案：`Runner` 的建置步驟「Copy Firebase Config」會在檔案存在時複製進 App bundle；建置記錄沒有出現 `GoogleService-Info.plist not found` 即表示已帶入
+- [ ] `git status` 確認兩個檔案沒有出現在待提交清單（已被 `.gitignore` 排除）
+- [ ] Android 建置環境安裝 **Android SDK Platform 37**（`flutter_local_notifications` 23 以 compileSdk 37 編譯；`compileSdk = maxOf(flutter.compileSdkVersion, 37)`）
+- [ ] CI／發版機器上以 secret 或安全儲存提供這兩個檔案，在建置前寫到上述位置
+
+## 4. API（Cloudflare Worker）
+
+```bash
+cd api
+npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 整份 JSON
+# 預備環境：npx wrangler secret put FCM_SERVICE_ACCOUNT --env staging < …
+```
+
+- [ ] secret **`FCM_SERVICE_ACCOUNT`**：服務帳戶 JSON 全文（需含 `client_email`、`private_key`，`project_id` 建議保留）
+- [ ] var **`FCM_PROJECT_ID`**（`api/wrangler.jsonc`）：可留空，留空時取服務帳戶 JSON 的 `project_id`；兩者不一致時以 `FCM_PROJECT_ID` 為準
+- [ ] `wrangler.jsonc` 的 `queues`：producer `UNICOU_PUSH_QUEUE` → `unicou-push`，consumer `unicou-push`（`max_batch_size 25`、`max_retries 5`、DLQ `unicou-push-dlq`）已存在，部署後在 Cloudflare dashboard › Queues 確認三者都已建立
+- [ ] 部署：`npm run deploy`
+- [ ] 刪除本機的服務帳戶 JSON 檔
+
+本機開發要測推播時，把 JSON 壓成一行放進 `api/.dev.vars` 的 `FCM_SERVICE_ACCOUNT=`（`.dev.vars` 不進版控）。
+
+## 5. 實機驗證清單
+
+用 `flutter run --release`（或 TestFlight／內部測試軌）安裝在**實體手機**：iOS 模擬器無法取得 APNs token；Android 模擬器需含 Google Play 服務。準備一個教師帳號與一個學生帳號、一門學生已加入且「對學生顯示」的課程。每支手機（iOS、Android 各一）都做一次：
+
+**註冊**
+
+- [ ] 1. 學生登入 App，系統跳出通知權限 → 允許
+- [ ] 2. D1 出現該學生的 token：`npx wrangler d1 execute UNICOU_DB --remote --command "SELECT user_id, platform, app_version, updated_at FROM device_tokens WHERE user_id = '<學生 id>'"`（不要把 token 本身貼到任何地方）
+- [ ] 3. iOS：第一次安裝、剛允許權限時若沒有出現，切到背景再回到 App，應在幾秒內出現（App 回到前景會重試註冊）
+
+**送達（App 在背景或已關閉）**
+
+- [ ] 4. 學生把 App 切到背景；教師發布一則新公告 → 學生手機在約 10 秒內收到「課程名稱／新公告：標題」
+- [ ] 5. 點通知 → App 開啟該課程的公告頁
+- [ ] 6. 完全關閉 App（滑掉）後再發一則公告 → 收到；點通知冷啟動 App，登入完成後停在公告頁
+- [ ] 7. 教師開放一題（學生**不在**該課程頁面）→ 收到「題目開放作答：…」，點擊進入即時作答頁
+- [ ] 8. 學生停在該課程即時頁時開放另一題 → **不會**收到推播（在線排除），頁面直接顯示題目
+
+**前景與偏好**
+
+- [ ] 9. App 在前景時發公告 → 不出現系統通知，App 內出現提示條，「開啟」可進入公告頁
+- [ ] 10. 帳號 › 通知 關閉「新公告」→ 再發公告 → 不會收到；重新開啟後恢復
+- [ ] 11. 教師開始點名 → 學生**不會**收到推播（D-18）
+
+**失效與登出**
+
+- [ ] 12. 學生登出 → `device_tokens` 中該 token 消失；再發公告 → 該手機不會收到
+- [ ] 13. 換另一個學生帳號在同一支手機登入 → token 轉到新帳號（舊帳號查不到這個 token）
+- [ ] 14. 解除安裝 App 後發公告 → Worker 記錄出現 `push.token_removed`（reason `UNREGISTERED`），D1 中該 token 被刪除（FCM 有時要數小時才回報失效，可隔天再查）
+- [ ] 15. `npx wrangler tail` 觀察：正常送出為 `push.sent`；沒有 `push.oauth_failed`、`push.rejected`、`push.not_configured`
+
+**錯誤設定（選做，確認不會誤刪 token）**
+
+- [ ] 16. 暫時把 `FCM_PROJECT_ID` 設成錯的專案 → 記錄為 `push.retry`／`push.rejected`，`device_tokens` **不會**被清空；改回正確值後恢復
+- [ ] 17. Cloudflare dashboard › Queues › `unicou-push-dlq` 沒有累積訊息（有的話依記錄的 `http_status` 排查）
+
+## 6. 上課前提醒（C-FBK-02，本地通知）實機驗證
+
+不需要 Firebase。學生帳號在某門課有一節「今天、約 20 分鐘後」開始的課（可用自行新增的課）。
+
+- [ ] 1. 帳號 › 通知 › 上課前提醒 打開 → 系統詢問通知權限 → 允許；提前時間選 10 分鐘
+- [ ] 2. 上課前 10 分鐘收到「課名／10 分鐘後上課（HH:MM，教室）」；App 在背景、已關閉都要收到
+- [ ] 3. 點通知 → 開啟該課程（自行新增的課開啟課表）
+- [ ] 4. 改成 15 分鐘 → 下一堂課改在 15 分鐘前提醒
+- [ ] 5. 刪除或修改該節課後回到 App → 舊時間不再提醒
+- [ ] 6. 登出 → 不再收到任何上課提醒
+- [ ] 7. Android：重新開機後（不開 App）下一堂課仍會提醒；省電模式下延遲幾分鐘屬正常（不精確鬧鐘）
+- [ ] 8. 手機時區改成其他國家 → 仍依台灣時間的課表提醒
+- [ ] 9. 權限被拒時開關維持關閉並提示到系統設定允許；Web 版設定頁只顯示「網頁版不支援」說明
+
+## 7. 上線後
+
+- [ ] 每週看一次 `unicou-push-dlq` 與 `push.rejected` 記錄
+- [ ] APNs `.p8` 金鑰不會過期，但撤銷 Apple 金鑰或更換 Team 時要重新上傳到 Firebase
+- [ ] 更換服務帳戶金鑰：產生新金鑰 → `wrangler secret put FCM_SERVICE_ACCOUNT` → 確認 `push.sent` → 在 GCP 停用舊金鑰（KV 中快取的 access token 最多 50 分鐘後失效）

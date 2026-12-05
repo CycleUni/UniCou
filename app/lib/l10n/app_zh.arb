@@ -62,6 +62,8 @@
   "err_hw_errFileInvalid": "檔案無效，請重新上傳",
   "err_hw_errNotPublished": "作業尚未發布",
   "err_hw_errPastDue": "已超過繳交期限",
+  "err_hw_errNoMaxScore": "這份作業沒有設定滿分，不能給分",
+  "err_hw_errNotSubmitted": "學生還沒繳交，不能評分",
   "err_live_errAlreadyAnswered": "已作答，這題不開放修改",
   "err_live_errBadMessage": "即時連線訊息格式錯誤",
   "err_live_errClosed": "題目已結束作答",
@@ -135,6 +137,9 @@
   "v_folders_validation_nameRequired": "請輸入章節名稱",
   "v_folders_validation_nameTooLong": "章節名稱最多 50 字",
   "v_hw_validation_titleRequired": "請輸入作業名稱",
+  "v_hw_validation_maxScoreRange": "滿分需大於 0、最多 1000，最多兩位小數",
+  "v_hw_validation_scoreRange": "分數需介於 0 與滿分之間",
+  "v_hw_validation_maxBelowScores": "已有分數高於這個滿分，請先調低那些分數",
   "v_live_validation_invalidAnswer": "答案格式不正確",
   "v_live_validation_upgradeRequired": "請更新 App 後再試",
   "v_roster_validation_csvEmpty": "檔案沒有資料列",
@@ -838,6 +843,45 @@
   "hwPastDue": "已超過繳交期限，無法再上傳",
   "hwSubmitDone": "已繳交作業",
   "hwSubmitRetry": "重新送出",
+  "hwScored": "評分",
+  "hwScoredHint": "設定滿分後可逐份給分；不設定時，平時成績只看有沒有繳交",
+  "hwMaxScore": "滿分",
+  "hwScoreOf": "{score} / {max} 分",
+  "@hwScoreOf": {"placeholders": {"score": {"type": "String"}, "max": {"type": "String"}}},
+  "hwFullMarksOf": "滿分 {max} 分",
+  "@hwFullMarksOf": {"placeholders": {"max": {"type": "String"}}},
+  "hwNotGraded": "未評分",
+  "hwGradedCount": "已評分 {n} / {total} 份",
+  "@hwGradedCount": {"placeholders": {"n": {"type": "int"}, "total": {"type": "int"}}},
+  "hwGrade": "評分",
+  "hwGradeTitle": "評分：{name}",
+  "@hwGradeTitle": {"placeholders": {"name": {"type": "String"}}},
+  "hwScore": "分數",
+  "hwFeedback": "評語",
+  "hwFeedbackHint": "給學生的評語（選填）",
+  "hwGiveFullMarks": "給滿分",
+  "hwGradeSaved": "已儲存評分",
+  "hwRelease": "公布成績",
+  "hwUnrelease": "取消公布",
+  "hwReleaseConfirm": "公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？",
+  "hwReleaseUngraded": "還有 {n} 份已繳交但未評分，公布後在平時成績以 0 分計算。",
+  "@hwReleaseUngraded": {"placeholders": {"n": {"type": "int"}}},
+  "hwUnreleaseConfirm": "取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？",
+  "hwReleased": "成績已公布",
+  "hwNotReleased": "成績未公布，學生還看不到",
+  "hwResubmitted": "評分後學生又重新繳交，待重新評分",
+  "hwUnscoreTitle": "關閉評分？",
+  "hwUnscoreMessage": "這份作業已有分數。關閉評分後，分數會被隱藏、不再計入平時成績；之後重新開啟評分，原本的分數會恢復。",
+  "hwUnscoreConfirm": "關閉評分",
+  "hwMyGrade": "成績",
+  "hwGradePending": "老師公布後，這裡會顯示你的分數與評語",
+  "hwGradeForPrevious": "此成績對應前一版繳交，老師尚未依新版本重新評分",
+  "hwFeedbackLine": "評語：{text}",
+  "@hwFeedbackLine": {"placeholders": {"text": {"type": "String"}}},
+  "gradeHwColumn": "{title}（{marks}）",
+  "@gradeHwColumn": {"placeholders": {"title": {"type": "String"}, "marks": {"type": "String"}}},
+  "gradeHwUnreleased": "{marks}，未公布",
+  "@gradeHwUnreleased": {"placeholders": {"marks": {"type": "String"}}},
   "@uploadProgress": {
     "placeholders": {
       "pct": {
@@ -1509,6 +1553,8 @@
   "drawScopeAnswered": "已作答者",
   "drawScopeOption": "選了某選項的人",
   "drawOptionLabel": "選項",
+  "drawOtherOfItem": "{item}：其他",
+  "@drawOtherOfItem": {"placeholders": {"item": {"type": "String"}}},
   "drawCountPeople": "抽 {n} 人",
   "@drawCountPeople": {
     "placeholders": {
@@ -1992,6 +2038,7 @@
   "v_exam_validation_keyRequired": "選擇題需設定正解才能自動計分",
   "v_exam_validation_multiScoring": "多選計分規則不正確",
   "v_exam_validation_notAnonymous": "計分考卷不能匿名",
+  "v_exam_validation_noOther": "考卷不能開放「其他」",
   "v_exam_validation_pointsRequired": "請設定配分",
   "v_exam_validation_responseNotInItem": "作答不屬於這一題",
   "v_exam_validation_scoreAbovePoints": "分數不能超過配分",
@@ -2805,5 +2852,284 @@
   "v_discuss_validation_titleTooLong": "標題最多 100 個字",
   "v_discuss_validation_bodyTooLong": "說明最多 5000 個字",
   "v_discuss_validation_replyRequired": "請輸入內容",
-  "v_discuss_validation_replyTooLong": "最多 2000 個字"
+  "v_discuss_validation_replyTooLong": "最多 2000 個字",
+  "actAllowOther": "開放「其他」",
+  "actAllowOtherHint": "學生可選「其他」自行填寫（200 字內），「其他」不算答對",
+  "actAllowOtherExam": "考卷不能開放「其他」（自由填寫無法計分）",
+  "liveOtherOption": "其他",
+  "liveOtherWithText": "其他：{text}",
+  "@liveOtherWithText": {"placeholders": {"text": {"type": "String"}}},
+  "liveOtherHint": "寫下你的想法（200 字內）",
+  "liveOtherAnswers": "「其他」的回答（{n}）",
+  "@liveOtherAnswers": {"placeholders": {"n": {"type": "int"}}},
+  "liveExamResultsLater": "結束後顯示結果",
+  "examOtherEmpty": "第 {n} 題選了「其他」但沒有填寫內容，請填寫或改選選項後再交卷",
+  "@examOtherEmpty": {"placeholders": {"n": {"type": "int"}}},
+  "qimpTitle": "匯入題目",
+  "qimpIntro": "每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。",
+  "qimpLimits": "最多 {max} 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。",
+  "@qimpLimits": {"placeholders": {"max": {"type": "int"}}},
+  "qimpFormats": "Excel 會把 1/2、3-4 這類內容自動變成日期，把 50% 變成 0.5、把分數變成小數，匯入時讀到的是轉換後的值。範本的欄位已設為文字格式；自己建立的檔案請先把欄位設為「文字」再輸入，或改用 CSV。",
+  "qimpTemplateXlsx": "下載 Excel 範本",
+  "qimpTemplateCsv": "下載 CSV 範本",
+  "qimpPick": "選擇檔案（.xlsx／.csv）",
+  "qimpParsing": "正在檢查檔案…",
+  "qimpTotal": "共 {n} 題",
+  "@qimpTotal": {"placeholders": {"n": {"type": "int"}}},
+  "qimpValid": "可匯入 {n} 題",
+  "@qimpValid": {"placeholders": {"n": {"type": "int"}}},
+  "qimpErrors": "{n} 列有錯誤",
+  "@qimpErrors": {"placeholders": {"n": {"type": "int"}}},
+  "qimpNewFolders": "將新增章節：{names}",
+  "@qimpNewFolders": {"placeholders": {"names": {"type": "String"}}},
+  "qimpFixErrors": "請先在檔案中修正有錯誤的列，再重新選擇檔案；有錯誤時不會匯入任何題目。",
+  "qimpRow": "第 {n} 列",
+  "@qimpRow": {"placeholders": {"n": {"type": "int"}}},
+  "qimpKey": "正解：{answers}",
+  "@qimpKey": {"placeholders": {"answers": {"type": "String"}}},
+  "qimpSaveAs": "匯入為",
+  "qimpStatusReady": "已儲存（可直接播放）",
+  "qimpStatusDraft": "草稿",
+  "qimpConfirm": "匯入 {n} 題",
+  "@qimpConfirm": {"placeholders": {"n": {"type": "int"}}},
+  "qimpDone": "已匯入 {n} 題",
+  "@qimpDone": {"placeholders": {"n": {"type": "int"}}},
+  "qimpDoneFolders": "新增了 {n} 個章節",
+  "@qimpDoneFolders": {"placeholders": {"n": {"type": "int"}}},
+  "qimpBack": "回到題庫",
+  "qimpFieldType": "題型",
+  "qimpFieldPrompt": "題目",
+  "qimpFieldOptions": "選項",
+  "qimpFieldCorrect": "正解",
+  "qimpFieldOther": "開放其他",
+  "qimpFieldFolder": "章節",
+  "qimpFieldTags": "標籤",
+  "err_qimport_errUnreadable": "無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv",
+  "err_qimport_errNoHeader": "第一列需要「題型」與「題目」欄位，請參考範本",
+  "err_qimport_errEmpty": "檔案裡沒有題目",
+  "err_qimport_errTooManyRows": "一次最多匯入 200 題，請分成多個檔案",
+  "err_qimport_errInvalidRows": "有些列有錯誤，沒有匯入任何題目",
+  "v_activities_validation_allowOther": "「開放其他」設定無效",
+  "v_activities_validation_allowOtherType": "只有單選題可以開放「其他」",
+  "v_activities_validation_tagRequired": "標籤不能是空白",
+  "v_activities_validation_tagTooLong": "每個標籤最多 30 個字",
+  "v_activities_validation_tagInvalid": "標籤不能包含換行或控制字元",
+  "v_activities_validation_tooManyTags": "最多 10 個標籤",
+  "v_live_validation_otherNotAllowed": "這題沒有開放「其他」",
+  "v_live_validation_otherText": "請填寫「其他」的內容（200 字內）",
+  "v_qimport_validation_typeInvalid": "題型需為 single、multi 或 text（單選、多選、問答）",
+  "v_qimport_validation_promptRequired": "題目不能空白",
+  "v_qimport_validation_promptTooLong": "題目最多 5000 個字",
+  "v_qimport_validation_needTwoOptions": "選擇題至少要有 2 個選項",
+  "v_qimport_validation_tooManyOptions": "最多 20 個選項",
+  "v_qimport_validation_optionTooLong": "每個選項最多 500 個字",
+  "v_qimport_validation_textHasOptions": "問答題不能有選項",
+  "v_qimport_validation_textHasCorrect": "問答題不能填正解",
+  "v_qimport_validation_correctInvalid": "正解需為存在的選項編號、字母或選項文字",
+  "v_qimport_validation_correctAmbiguous": "正解的數字同時是另一個選項的文字，無法判斷是第幾個選項；請改用字母（A、B…）或直接填選項文字",
+  "v_qimport_validation_singleOneCorrect": "單選題只能有一個正解",
+  "v_qimport_validation_otherInvalid": "「開放其他」請填 是 或 否",
+  "v_qimport_validation_otherSingleOnly": "只有單選題可以開放「其他」",
+  "v_qimport_validation_folderTooLong": "章節名稱最多 50 個字",
+  "v_qimport_validation_tooManyTags": "最多 10 個標籤",
+  "v_qimport_validation_tagTooLong": "每個標籤最多 30 個字",
+  "v_qimport_validation_fileEmpty": "請選擇檔案",
+  "v_qimport_validation_status": "匯入狀態需為草稿或儲存",
+  "liveItemOf": "第 {n} / {total} 題",
+  "@liveItemOf": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      },
+      "total": {
+        "type": "int"
+      }
+    }
+  },
+  "liveItemPrev": "上一題",
+  "liveItemNext": "下一題",
+  "liveItemAll": "全部",
+  "liveItemAnswered": "本題 {n} 份作答",
+  "@liveItemAnswered": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "liveItemKeysHint": "← → 切換題目",
+  "examMonitorNotice": "本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間，以及是否在多台裝置開啟，供老師參考；不會因此自動交卷或扣分。",
+  "examMonitorTitle": "作答監控",
+  "examMonitorRecordOnly": "離開作答畫面超過 {seconds} 秒記為可疑。只記錄供老師參考，不會自動處置。",
+  "@examMonitorRecordOnly": {
+    "placeholders": {
+      "seconds": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorAwayNow": "離開中 {n} 人",
+  "@examMonitorAwayNow": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorSuspiciousTotal": "可疑 {n} 次",
+  "@examMonitorSuspiciousTotal": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorStudentsRecorded": "{n} 人有紀錄",
+  "@examMonitorStudentsRecorded": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorMultiDeviceStudents": "多裝置 {n} 人",
+  "@examMonitorMultiDeviceStudents": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorLeft": "離開作答畫面 {duration}",
+  "@examMonitorLeft": {
+    "placeholders": {
+      "duration": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorMultiDevice": "在第 {n} 台裝置開啟考卷",
+  "@examMonitorMultiDevice": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorSuspicious": "可疑",
+  "examMonitorAwayLabel": "離開中",
+  "examMonitorFeed": "即時動態",
+  "examMonitorByStudent": "依學生",
+  "examMonitorEmpty": "目前沒有離開作答畫面或多裝置的紀錄",
+  "examMonitorColLeaves": "離開次數",
+  "examMonitorColSuspicious": "可疑次數",
+  "examMonitorColAway": "累計離開",
+  "examMonitorColDevices": "裝置數",
+  "examMonitorDeviceTime": "裝置時間 {time}",
+  "@examMonitorDeviceTime": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorLatest": "最新：{text}",
+  "@examMonitorLatest": {
+    "placeholders": {
+      "text": {
+        "type": "String"
+      }
+    }
+  },
+  "examMonitorTruncated": "只顯示最近 {n} 則動態",
+  "@examMonitorTruncated": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorSeconds": "{n} 秒",
+  "@examMonitorSeconds": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
+  "examMonitorMinutes": "{m} 分 {s} 秒",
+  "@examMonitorMinutes": {
+    "placeholders": {
+      "m": {
+        "type": "int"
+      },
+      "s": {
+        "type": "int"
+      }
+    }
+  },
+  "err_exam_errMonitorClosed": "考卷已結束，不再記錄離開作答畫面",
+  "v_monitor_validation_events": "作答監控紀錄格式不正確，請更新 App 後再試",
+  "reminderTitle": "上課前提醒",
+  "reminderSwitch": "上課前提醒我",
+  "reminderHelp": "依課表在每堂課開始前通知（含自行新增的課），只設定在這台裝置。",
+  "reminderLead": "{minutes} 分鐘",
+  "@reminderLead": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      }
+    }
+  },
+  "reminderBody": "{minutes} 分鐘後上課（{time}）",
+  "@reminderBody": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderBodyAt": "{minutes} 分鐘後上課（{time}，{location}）",
+  "@reminderBodyAt": {
+    "placeholders": {
+      "minutes": {
+        "type": "int"
+      },
+      "time": {
+        "type": "String"
+      },
+      "location": {
+        "type": "String"
+      }
+    }
+  },
+  "reminderChannelName": "上課提醒",
+  "reminderChannelDescription": "每堂課開始前的提醒",
+  "reminderPermissionDenied": "沒有通知權限，請到系統設定允許 UniCou 傳送通知",
+  "reminderUnsupported": "上課提醒由手機 App 在裝置上排程，網頁版不支援。請在 iOS 或 Android 的 UniCou App 開啟。",
+  "calendarFeedTitle": "行事曆訂閱",
+  "calendarFeedHelp": "產生你個人的訂閱網址，在 Google 日曆、Apple 行事曆或 Outlook 訂閱後，課表（含自行新增的課）會以每週重複的活動出現，並自動更新。",
+  "calendarFeedEnable": "產生訂閱網址",
+  "calendarFeedUrl": "訂閱網址",
+  "calendarFeedCopy": "複製網址",
+  "calendarFeedSubscribe": "加入行事曆",
+  "calendarFeedPrivacy": "拿到這個網址的人都能看到你的課表，請不要公開分享；外流時請重設網址。",
+  "calendarFeedLastFetched": "行事曆最近讀取：{time}",
+  "@calendarFeedLastFetched": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  },
+  "calendarFeedAssignments": "包含作業截止日",
+  "calendarFeedReset": "重設網址",
+  "calendarFeedResetConfirm": "舊的網址會立刻失效，已訂閱的行事曆需要用新網址重新訂閱。",
+  "calendarFeedDisable": "停用訂閱",
+  "calendarFeedDisableConfirm": "網址會失效，行事曆不會再收到更新。之後可以再產生新的網址。",
+  "calendarFeedOpenFailed": "找不到可以開啟的行事曆 App，請複製網址後在行事曆中手動訂閱",
+  "err_calendar_errFeedNotFound": "行事曆訂閱網址無效或已停用"
 }

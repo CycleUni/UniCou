@@ -187,6 +187,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_hw_errPastDue => '已超過繳交期限';
 
   @override
+  String get err_hw_errNoMaxScore => '這份作業沒有設定滿分，不能給分';
+
+  @override
+  String get err_hw_errNotSubmitted => '學生還沒繳交，不能評分';
+
+  @override
   String get err_live_errAlreadyAnswered => '已作答，這題不開放修改';
 
   @override
@@ -404,6 +410,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_hw_validation_titleRequired => '請輸入作業名稱';
+
+  @override
+  String get v_hw_validation_maxScoreRange => '滿分需大於 0、最多 1000，最多兩位小數';
+
+  @override
+  String get v_hw_validation_scoreRange => '分數需介於 0 與滿分之間';
+
+  @override
+  String get v_hw_validation_maxBelowScores => '已有分數高於這個滿分，請先調低那些分數';
 
   @override
   String get v_live_validation_invalidAnswer => '答案格式不正確';
@@ -1846,6 +1861,115 @@ class AppLocalizationsZh extends AppLocalizations {
   String get hwSubmitRetry => '重新送出';
 
   @override
+  String get hwScored => '評分';
+
+  @override
+  String get hwScoredHint => '設定滿分後可逐份給分；不設定時，平時成績只看有沒有繳交';
+
+  @override
+  String get hwMaxScore => '滿分';
+
+  @override
+  String hwScoreOf(String score, String max) {
+    return '$score / $max 分';
+  }
+
+  @override
+  String hwFullMarksOf(String max) {
+    return '滿分 $max 分';
+  }
+
+  @override
+  String get hwNotGraded => '未評分';
+
+  @override
+  String hwGradedCount(int n, int total) {
+    return '已評分 $n / $total 份';
+  }
+
+  @override
+  String get hwGrade => '評分';
+
+  @override
+  String hwGradeTitle(String name) {
+    return '評分：$name';
+  }
+
+  @override
+  String get hwScore => '分數';
+
+  @override
+  String get hwFeedback => '評語';
+
+  @override
+  String get hwFeedbackHint => '給學生的評語（選填）';
+
+  @override
+  String get hwGiveFullMarks => '給滿分';
+
+  @override
+  String get hwGradeSaved => '已儲存評分';
+
+  @override
+  String get hwRelease => '公布成績';
+
+  @override
+  String get hwUnrelease => '取消公布';
+
+  @override
+  String get hwReleaseConfirm => '公布後，學生可以看到自己的分數與評語，並計入平時成績。確定公布嗎？';
+
+  @override
+  String hwReleaseUngraded(int n) {
+    return '還有 $n 份已繳交但未評分，公布後在平時成績以 0 分計算。';
+  }
+
+  @override
+  String get hwUnreleaseConfirm => '取消公布後，學生看不到分數與評語，這份作業也暫不計入平時成績。確定取消嗎？';
+
+  @override
+  String get hwReleased => '成績已公布';
+
+  @override
+  String get hwNotReleased => '成績未公布，學生還看不到';
+
+  @override
+  String get hwResubmitted => '評分後學生又重新繳交，待重新評分';
+
+  @override
+  String get hwUnscoreTitle => '關閉評分？';
+
+  @override
+  String get hwUnscoreMessage => '這份作業已有分數。關閉評分後，分數會被隱藏、不再計入平時成績；之後重新開啟評分，原本的分數會恢復。';
+
+  @override
+  String get hwUnscoreConfirm => '關閉評分';
+
+  @override
+  String get hwMyGrade => '成績';
+
+  @override
+  String get hwGradePending => '老師公布後，這裡會顯示你的分數與評語';
+
+  @override
+  String get hwGradeForPrevious => '此成績對應前一版繳交，老師尚未依新版本重新評分';
+
+  @override
+  String hwFeedbackLine(String text) {
+    return '評語：$text';
+  }
+
+  @override
+  String gradeHwColumn(String title, String marks) {
+    return '$title（$marks）';
+  }
+
+  @override
+  String gradeHwUnreleased(String marks) {
+    return '$marks，未公布';
+  }
+
+  @override
   String get err_tas_errIsOwner => '主授教師不能同時擔任助教';
 
   @override
@@ -2819,6 +2943,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get drawOptionLabel => '選項';
 
   @override
+  String drawOtherOfItem(String item) {
+    return '$item：其他';
+  }
+
+  @override
   String drawCountPeople(int n) {
     return '抽 $n 人';
   }
@@ -3465,6 +3594,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_exam_validation_notAnonymous => '計分考卷不能匿名';
+
+  @override
+  String get v_exam_validation_noOther => '考卷不能開放「其他」';
 
   @override
   String get v_exam_validation_pointsRequired => '請設定配分';
@@ -4994,6 +5126,444 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => '最多 2000 個字';
+
+  @override
+  String get actAllowOther => '開放「其他」';
+
+  @override
+  String get actAllowOtherHint => '學生可選「其他」自行填寫（200 字內），「其他」不算答對';
+
+  @override
+  String get actAllowOtherExam => '考卷不能開放「其他」（自由填寫無法計分）';
+
+  @override
+  String get liveOtherOption => '其他';
+
+  @override
+  String liveOtherWithText(String text) {
+    return '其他：$text';
+  }
+
+  @override
+  String get liveOtherHint => '寫下你的想法（200 字內）';
+
+  @override
+  String liveOtherAnswers(int n) {
+    return '「其他」的回答（$n）';
+  }
+
+  @override
+  String get liveExamResultsLater => '結束後顯示結果';
+
+  @override
+  String examOtherEmpty(int n) {
+    return '第 $n 題選了「其他」但沒有填寫內容，請填寫或改選選項後再交卷';
+  }
+
+  @override
+  String get qimpTitle => '匯入題目';
+
+  @override
+  String get qimpIntro =>
+      '每一列一題。欄位：題型（single 單選、multi 多選、text 問答）、題目、選項1、選項2…（也可寫成選項A、選項B…、A、B… 或 Option A）、正解、開放其他（是／否）、章節、標籤（以逗號分隔）。正解填選項編號（1、2…）、字母（A、B…）或選項文字，多選以逗號分隔；選項本身是數字時請用字母，以免和編號混淆。';
+
+  @override
+  String qimpLimits(int max) {
+    return '最多 $max 題，檔案 1 MB 以內；CSV 請存成 UTF-8。章節不存在時會自動新增。';
+  }
+
+  @override
+  String get qimpFormats => 'Excel 會把 1/2、3-4 這類內容自動變成日期，把 50% 變成 0.5、把分數變成小數，匯入時讀到的是轉換後的值。範本的欄位已設為文字格式；自己建立的檔案請先把欄位設為「文字」再輸入，或改用 CSV。';
+
+  @override
+  String get qimpTemplateXlsx => '下載 Excel 範本';
+
+  @override
+  String get qimpTemplateCsv => '下載 CSV 範本';
+
+  @override
+  String get qimpPick => '選擇檔案（.xlsx／.csv）';
+
+  @override
+  String get qimpParsing => '正在檢查檔案…';
+
+  @override
+  String qimpTotal(int n) {
+    return '共 $n 題';
+  }
+
+  @override
+  String qimpValid(int n) {
+    return '可匯入 $n 題';
+  }
+
+  @override
+  String qimpErrors(int n) {
+    return '$n 列有錯誤';
+  }
+
+  @override
+  String qimpNewFolders(String names) {
+    return '將新增章節：$names';
+  }
+
+  @override
+  String get qimpFixErrors => '請先在檔案中修正有錯誤的列，再重新選擇檔案；有錯誤時不會匯入任何題目。';
+
+  @override
+  String qimpRow(int n) {
+    return '第 $n 列';
+  }
+
+  @override
+  String qimpKey(String answers) {
+    return '正解：$answers';
+  }
+
+  @override
+  String get qimpSaveAs => '匯入為';
+
+  @override
+  String get qimpStatusReady => '已儲存（可直接播放）';
+
+  @override
+  String get qimpStatusDraft => '草稿';
+
+  @override
+  String qimpConfirm(int n) {
+    return '匯入 $n 題';
+  }
+
+  @override
+  String qimpDone(int n) {
+    return '已匯入 $n 題';
+  }
+
+  @override
+  String qimpDoneFolders(int n) {
+    return '新增了 $n 個章節';
+  }
+
+  @override
+  String get qimpBack => '回到題庫';
+
+  @override
+  String get qimpFieldType => '題型';
+
+  @override
+  String get qimpFieldPrompt => '題目';
+
+  @override
+  String get qimpFieldOptions => '選項';
+
+  @override
+  String get qimpFieldCorrect => '正解';
+
+  @override
+  String get qimpFieldOther => '開放其他';
+
+  @override
+  String get qimpFieldFolder => '章節';
+
+  @override
+  String get qimpFieldTags => '標籤';
+
+  @override
+  String get err_qimport_errUnreadable => '無法讀取這個檔案，請使用 .xlsx 或 UTF-8 的 .csv';
+
+  @override
+  String get err_qimport_errNoHeader => '第一列需要「題型」與「題目」欄位，請參考範本';
+
+  @override
+  String get err_qimport_errEmpty => '檔案裡沒有題目';
+
+  @override
+  String get err_qimport_errTooManyRows => '一次最多匯入 200 題，請分成多個檔案';
+
+  @override
+  String get err_qimport_errInvalidRows => '有些列有錯誤，沒有匯入任何題目';
+
+  @override
+  String get v_activities_validation_allowOther => '「開放其他」設定無效';
+
+  @override
+  String get v_activities_validation_allowOtherType => '只有單選題可以開放「其他」';
+
+  @override
+  String get v_activities_validation_tagRequired => '標籤不能是空白';
+
+  @override
+  String get v_activities_validation_tagTooLong => '每個標籤最多 30 個字';
+
+  @override
+  String get v_activities_validation_tagInvalid => '標籤不能包含換行或控制字元';
+
+  @override
+  String get v_activities_validation_tooManyTags => '最多 10 個標籤';
+
+  @override
+  String get v_live_validation_otherNotAllowed => '這題沒有開放「其他」';
+
+  @override
+  String get v_live_validation_otherText => '請填寫「其他」的內容（200 字內）';
+
+  @override
+  String get v_qimport_validation_typeInvalid => '題型需為 single、multi 或 text（單選、多選、問答）';
+
+  @override
+  String get v_qimport_validation_promptRequired => '題目不能空白';
+
+  @override
+  String get v_qimport_validation_promptTooLong => '題目最多 5000 個字';
+
+  @override
+  String get v_qimport_validation_needTwoOptions => '選擇題至少要有 2 個選項';
+
+  @override
+  String get v_qimport_validation_tooManyOptions => '最多 20 個選項';
+
+  @override
+  String get v_qimport_validation_optionTooLong => '每個選項最多 500 個字';
+
+  @override
+  String get v_qimport_validation_textHasOptions => '問答題不能有選項';
+
+  @override
+  String get v_qimport_validation_textHasCorrect => '問答題不能填正解';
+
+  @override
+  String get v_qimport_validation_correctInvalid => '正解需為存在的選項編號、字母或選項文字';
+
+  @override
+  String get v_qimport_validation_correctAmbiguous => '正解的數字同時是另一個選項的文字，無法判斷是第幾個選項；請改用字母（A、B…）或直接填選項文字';
+
+  @override
+  String get v_qimport_validation_singleOneCorrect => '單選題只能有一個正解';
+
+  @override
+  String get v_qimport_validation_otherInvalid => '「開放其他」請填 是 或 否';
+
+  @override
+  String get v_qimport_validation_otherSingleOnly => '只有單選題可以開放「其他」';
+
+  @override
+  String get v_qimport_validation_folderTooLong => '章節名稱最多 50 個字';
+
+  @override
+  String get v_qimport_validation_tooManyTags => '最多 10 個標籤';
+
+  @override
+  String get v_qimport_validation_tagTooLong => '每個標籤最多 30 個字';
+
+  @override
+  String get v_qimport_validation_fileEmpty => '請選擇檔案';
+
+  @override
+  String get v_qimport_validation_status => '匯入狀態需為草稿或儲存';
+
+  @override
+  String liveItemOf(int n, int total) {
+    return '第 $n / $total 題';
+  }
+
+  @override
+  String get liveItemPrev => '上一題';
+
+  @override
+  String get liveItemNext => '下一題';
+
+  @override
+  String get liveItemAll => '全部';
+
+  @override
+  String liveItemAnswered(int n) {
+    return '本題 $n 份作答';
+  }
+
+  @override
+  String get liveItemKeysHint => '← → 切換題目';
+
+  @override
+  String get examMonitorNotice => '本考卷會記錄你離開作答畫面（切換 App、分頁或視窗）的時間，以及是否在多台裝置開啟，供老師參考；不會因此自動交卷或扣分。';
+
+  @override
+  String get examMonitorTitle => '作答監控';
+
+  @override
+  String examMonitorRecordOnly(int seconds) {
+    return '離開作答畫面超過 $seconds 秒記為可疑。只記錄供老師參考，不會自動處置。';
+  }
+
+  @override
+  String examMonitorAwayNow(int n) {
+    return '離開中 $n 人';
+  }
+
+  @override
+  String examMonitorSuspiciousTotal(int n) {
+    return '可疑 $n 次';
+  }
+
+  @override
+  String examMonitorStudentsRecorded(int n) {
+    return '$n 人有紀錄';
+  }
+
+  @override
+  String examMonitorMultiDeviceStudents(int n) {
+    return '多裝置 $n 人';
+  }
+
+  @override
+  String examMonitorLeft(String duration) {
+    return '離開作答畫面 $duration';
+  }
+
+  @override
+  String examMonitorMultiDevice(int n) {
+    return '在第 $n 台裝置開啟考卷';
+  }
+
+  @override
+  String get examMonitorSuspicious => '可疑';
+
+  @override
+  String get examMonitorAwayLabel => '離開中';
+
+  @override
+  String get examMonitorFeed => '即時動態';
+
+  @override
+  String get examMonitorByStudent => '依學生';
+
+  @override
+  String get examMonitorEmpty => '目前沒有離開作答畫面或多裝置的紀錄';
+
+  @override
+  String get examMonitorColLeaves => '離開次數';
+
+  @override
+  String get examMonitorColSuspicious => '可疑次數';
+
+  @override
+  String get examMonitorColAway => '累計離開';
+
+  @override
+  String get examMonitorColDevices => '裝置數';
+
+  @override
+  String examMonitorDeviceTime(String time) {
+    return '裝置時間 $time';
+  }
+
+  @override
+  String examMonitorLatest(String text) {
+    return '最新：$text';
+  }
+
+  @override
+  String examMonitorTruncated(int n) {
+    return '只顯示最近 $n 則動態';
+  }
+
+  @override
+  String examMonitorSeconds(int n) {
+    return '$n 秒';
+  }
+
+  @override
+  String examMonitorMinutes(int m, int s) {
+    return '$m 分 $s 秒';
+  }
+
+  @override
+  String get err_exam_errMonitorClosed => '考卷已結束，不再記錄離開作答畫面';
+
+  @override
+  String get v_monitor_validation_events => '作答監控紀錄格式不正確，請更新 App 後再試';
+
+  @override
+  String get reminderTitle => '上課前提醒';
+
+  @override
+  String get reminderSwitch => '上課前提醒我';
+
+  @override
+  String get reminderHelp => '依課表在每堂課開始前通知（含自行新增的課），只設定在這台裝置。';
+
+  @override
+  String reminderLead(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String reminderBody(int minutes, String time) {
+    return '$minutes 分鐘後上課（$time）';
+  }
+
+  @override
+  String reminderBodyAt(int minutes, String time, String location) {
+    return '$minutes 分鐘後上課（$time，$location）';
+  }
+
+  @override
+  String get reminderChannelName => '上課提醒';
+
+  @override
+  String get reminderChannelDescription => '每堂課開始前的提醒';
+
+  @override
+  String get reminderPermissionDenied => '沒有通知權限，請到系統設定允許 UniCou 傳送通知';
+
+  @override
+  String get reminderUnsupported => '上課提醒由手機 App 在裝置上排程，網頁版不支援。請在 iOS 或 Android 的 UniCou App 開啟。';
+
+  @override
+  String get calendarFeedTitle => '行事曆訂閱';
+
+  @override
+  String get calendarFeedHelp => '產生你個人的訂閱網址，在 Google 日曆、Apple 行事曆或 Outlook 訂閱後，課表（含自行新增的課）會以每週重複的活動出現，並自動更新。';
+
+  @override
+  String get calendarFeedEnable => '產生訂閱網址';
+
+  @override
+  String get calendarFeedUrl => '訂閱網址';
+
+  @override
+  String get calendarFeedCopy => '複製網址';
+
+  @override
+  String get calendarFeedSubscribe => '加入行事曆';
+
+  @override
+  String get calendarFeedPrivacy => '拿到這個網址的人都能看到你的課表，請不要公開分享；外流時請重設網址。';
+
+  @override
+  String calendarFeedLastFetched(String time) {
+    return '行事曆最近讀取：$time';
+  }
+
+  @override
+  String get calendarFeedAssignments => '包含作業截止日';
+
+  @override
+  String get calendarFeedReset => '重設網址';
+
+  @override
+  String get calendarFeedResetConfirm => '舊的網址會立刻失效，已訂閱的行事曆需要用新網址重新訂閱。';
+
+  @override
+  String get calendarFeedDisable => '停用訂閱';
+
+  @override
+  String get calendarFeedDisableConfirm => '網址會失效，行事曆不會再收到更新。之後可以再產生新的網址。';
+
+  @override
+  String get calendarFeedOpenFailed => '找不到可以開啟的行事曆 App，請複製網址後在行事曆中手動訂閱';
+
+  @override
+  String get err_calendar_errFeedNotFound => '行事曆訂閱網址無效或已停用';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

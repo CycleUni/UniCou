@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../live/activity_actions.dart';
+import 'exam_monitor_page.dart';
 import 'exam_repository.dart';
 
 /// `exam_scores` export of one exam (每生總分與各題得分): format, wait for the job, save the file.
@@ -21,7 +22,8 @@ Future<void> showExamScoresExport(BuildContext context, WidgetRef ref, {required
   );
 }
 
-/// Staff buttons of a settled exam: grading (T-EXAM-05), statistics (T-EXAM-06) and the score export.
+/// Staff buttons of a settled exam: grading (T-EXAM-05), statistics (T-EXAM-06), the proctoring log
+/// (T-EXAM-09) and the score export.
 List<Widget> examStaffActions(BuildContext context, WidgetRef ref, {required String courseId, required String activityId}) {
   final l10n = AppLocalizations.of(context);
   return [
@@ -38,6 +40,12 @@ List<Widget> examStaffActions(BuildContext context, WidgetRef ref, {required Str
       label: Text(l10n.examStatsTitle),
     ),
     UButton.secondary(
+      key: const ValueKey('exam-monitor'),
+      onPressed: () => context.push('/courses/$courseId/activities/$activityId/monitor'),
+      icon: AppIcons.eye,
+      label: Text(l10n.examMonitorTitle),
+    ),
+    UButton.secondary(
       key: const ValueKey('exam-export'),
       onPressed: () => showExamScoresExport(context, ref, courseId: courseId, activityId: activityId),
       icon: AppIcons.download,
@@ -46,7 +54,8 @@ List<Widget> examStaffActions(BuildContext context, WidgetRef ref, {required Str
   ];
 }
 
-/// Console line of a played exam: papers handed in (`exam.submitted`) and, once settled, the staff actions.
+/// Console line of a played exam: papers handed in (`exam.submitted`), the proctoring summary while it is
+/// being written (T-EXAM-09) and, once settled, the staff actions.
 class ExamConsoleBar extends ConsumerWidget {
   const ExamConsoleBar({
     super.key,
@@ -81,6 +90,7 @@ class ExamConsoleBar extends ConsumerWidget {
               style: Theme.of(context).textTheme.titleMedium,
             ),
           if (phase == 'closed') ...examStaffActions(context, ref, courseId: courseId, activityId: activityId),
+          if (phase == 'open') ExamMonitorSummary(courseId: courseId, activityId: activityId),
         ],
       ),
     );

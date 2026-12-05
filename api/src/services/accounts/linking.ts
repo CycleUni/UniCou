@@ -22,7 +22,9 @@ import {
   courseMembers,
   courses,
   createDb,
+  calendarFeeds,
   deviceTokens,
+  examMonitorEvents,
   exportJobs,
   files,
   friendships,
@@ -210,6 +212,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
       .set({ respondentKey: uKey(me) })
       .where(eq(responses.respondentKey, uKey(other))),
     db.update(assignmentSubmissions).set({ userId: me }).where(eq(assignmentSubmissions.userId, other)),
+    db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
     db.update(groupMembers).set({ userId: me }).where(eq(groupMembers.userId, other)),
     db.update(announcementReads).set({ userId: me }).where(eq(announcementReads.userId, other)),
     db.update(peerReviews).set({ reviewerId: me }).where(eq(peerReviews.reviewerId, other)),
@@ -239,6 +242,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
         .onConflictDoNothing();
     }),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, other)),
+    db.delete(calendarFeeds).where(eq(calendarFeeds.userId, other)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, other)),
     // Retire the old account: its address is freed (a placeholder keeps the unique index), every session ends.
     db

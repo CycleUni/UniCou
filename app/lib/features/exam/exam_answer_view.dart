@@ -7,6 +7,7 @@ import 'package:uuid/uuid.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/platform/device_id.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -28,6 +29,8 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import 'exam_draft_store.dart';
 import 'exam_models.dart';
+import 'exam_monitor.dart';
+import 'exam_repository.dart';
 import 'explanation_field.dart';
 
 /// Retry delays for network / 5xx failures of a hand-in, same Idempotency-Key every time (SDD §16.8).
@@ -40,11 +43,17 @@ class _Input {
   final TextEditingController note = TextEditingController();
   String? fileId;
 
+  /// T-QST-13: "Other" chosen on a single-choice item (never scores).
+  bool other = false;
+  final TextEditingController otherText = TextEditingController();
+
   void clear() {
     chosen.clear();
     text.clear();
     note.clear();
     fileId = null;
+    other = false;
+    otherText.clear();
   }
 
   void fill(Answer a) {
@@ -53,6 +62,8 @@ class _Input {
     text.text = a.text ?? '';
     note.text = a.note ?? '';
     fileId = a.fileId;
+    other = a.isOther;
+    otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
@@ -61,15 +72,23 @@ class _Input {
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
     }
     if (item.type == 'text') return Answer(text: text.text.trim());
+    if (item.type == 'single' && item.allowOther && other) return Answer(other: otherText.text.trim());
     return Answer(options: chosen.toList()..sort());
   }
 
-  bool touched(ActivityItem item) =>
-      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty);
+  bool touched(ActivityItem item) => item.isImage
+      ? fileId != null
+      : (item.type == 'text'
+            ? text.text.trim().isNotEmpty
+            : chosen.isNotEmpty || (item.allowOther && other && otherText.text.trim().isNotEmpty));
+
+  /// "Other" chosen without writing anything (not an answer: blocks handing in).
+  bool otherEmpty(ActivityItem item) => item.type == 'single' && item.allowOther && other && otherText.text.trim().isEmpty;
 
   void dispose() {
     text.dispose();
     note.dispose();
+    otherText.dispose();
   }
 }
 
@@ -109,6 +128,9 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
   /// One key per hand-in attempt, reused on every retry; a changed paper gets a new one.
   String? _key;
 
+  /// S-EXAM-03: reports leaving the paper while it is being answered (one per run).
+  ExamMonitorReporter? _monitor;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
   ExamDraftStore get _store => ref.read(examDraftStoreProvider);
@@ -127,10 +149,31 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
 
   @override
   void dispose() {
+    _monitor?.dispose();
     for (final i in _inputs.values) {
       i.dispose();
     }
     super.dispose();
+  }
+
+  /// Proctoring runs exactly while the paper can be answered ([want]); a new run gets a new reporter.
+  void _syncMonitor(bool want, int runNo) {
+    final cur = _monitor;
+    if (want && cur != null && cur.runNo == runNo) return;
+    if (!want && cur == null) return;
+    cur?.dispose();
+    _monitor = null;
+    if (!want) return;
+    final repo = ref.read(examRepositoryProvider);
+    final m = _monitor = ExamMonitorReporter(
+      activityId: _aid,
+      userId: _userId,
+      runNo: runNo,
+      deviceId: ref.read(deviceIdProvider),
+      store: ref.read(examMonitorStoreProvider),
+      send: (body) => repo.reportMonitor(_aid, body),
+    );
+    unawaited(m.start());
   }
 
   Future<void> _load({bool initial = false}) async {
@@ -265,6 +308,12 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
       for (final i in a.items)
         if (i.id != null) i,
     ];
+    // T-QST-13: "Other" picked but left empty would not be sent, so a revision would silently keep the old answer.
+    final emptyOther = items.indexWhere((i) => _input(i.id!).otherEmpty(i));
+    if (!auto && emptyOther >= 0) {
+      UToaster.of(context).show(AppLocalizations.of(context).examOtherEmpty(emptyOther + 1));
+      return;
+    }
     if (!auto && !await _confirm(items)) return;
     if (!mounted) return;
     final answers = <String, Answer>{
@@ -381,7 +430,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
             ),
           ],
           const SizedBox(height: 12),
-          if (item.isChoice)
+          if (item.isChoice) ...[
             for (var i = 0; i < item.options.length; i++)
               _ExamOptionTile(
                 key: ValueKey(_k(index, 'exam-option-$i')),
@@ -394,6 +443,7 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ? () => _changed(() {
                         final id = item.options[i].id!;
                         if (item.type == 'single') {
+                          input.other = false;
                           input.chosen
                             ..clear()
                             ..add(id);
@@ -402,8 +452,40 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                         }
                       })
                     : null,
-              )
-          else if (item.isImage) ...[
+              ),
+            // T-QST-13: "Other" with a free answer (scores 0).
+            if (item.type == 'single' && item.allowOther) ...[
+              _ExamOptionTile(
+                key: ValueKey(_k(index, 'exam-option-other')),
+                caption: l10n.liveOtherOption,
+                option: ActivityOption(label: l10n.liveOtherOption),
+                multi: false,
+                selected: input.other,
+                showCorrect: false,
+                onTap: canEdit && !_busy
+                    ? () => _changed(() {
+                        input.chosen.clear();
+                        input.other = true;
+                      })
+                    : null,
+              ),
+              if (input.other)
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: canEdit
+                      ? UTextField(
+                          key: ValueKey(_k(index, 'exam-answer-other')),
+                          controller: input.otherText,
+                          enabled: !_busy,
+                          maxLength: 200,
+                          hint: l10n.liveOtherHint,
+                          boxed: true,
+                          onChanged: (_) => _changed(() {}),
+                        )
+                      : Text(input.otherText.text, key: ValueKey(_k(index, 'exam-my-other'))),
+                ),
+            ],
+          ] else if (item.isImage) ...[
             if (canEdit)
               ImageUploadField(
                 key: ValueKey('exam-upload-${item.id}'),
@@ -487,6 +569,17 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
     final canEdit = open && !timeUp && (!handedIn || _editing);
     final showResult = revealed && phase == 'closed';
     final online = ref.watch(onlineProvider).value ?? true;
+    ref.listen<AsyncValue<bool>>(onlineProvider, (prev, next) {
+      if (next.value == true && prev?.value == false) _monitor?.onOnline();
+    });
+    // S-EXAM-03: watch for leaving the paper only while it can be answered.
+    final monitoring = canEdit;
+    final runNo = live?.runNo ?? a.runNo;
+    if (monitoring != (_monitor != null) || (monitoring && _monitor?.runNo != runNo)) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        if (mounted) _syncMonitor(monitoring, runNo);
+      });
+    }
     final items = [
       for (final i in a.items)
         if (i.id != null) i,
@@ -522,6 +615,25 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                     ),
                 ],
               ),
+              if (open && (!handedIn || _editing))
+                Padding(
+                  padding: const EdgeInsets.only(top: 8),
+                  child: Row(
+                    key: const ValueKey('exam-monitor-notice'),
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Icon(AppIcons.eye, size: 16, color: theme.colorScheme.onSurfaceVariant),
+                      const SizedBox(width: 6),
+                      Flexible(
+                        child: Text(
+                          l10n.examMonitorNotice,
+                          textAlign: TextAlign.center,
+                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
               if (_restored && canEdit)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),

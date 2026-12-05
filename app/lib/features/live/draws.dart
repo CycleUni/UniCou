@@ -86,16 +86,22 @@ class DrawsRepository {
   DrawsRepository(this._api);
   final ApiClient _api;
 
-  /// [scope] `all` / `group` / `answered` (with [activityId]) / `option` (with [activityId] and [optionId], T-INT-03);
-  /// [count] 1…10.
-  Future<DrawResult> draw(String cid, {required String scope, required int count, String? activityId, String? optionId}) =>
-      apiCall(() async {
-        final res = await _api.dio.post<Map<String, dynamic>>(
-          '/courses/$cid/draws',
-          data: {'scope': scope, 'count': count, 'activity_id': ?activityId, 'option_id': ?optionId},
-        );
-        return DrawResult.fromJson(res.data!);
-      });
+  /// [scope] `all` / `group` / `answered` (with [activityId]) / `option` (with [activityId] and [optionId], T-INT-03,
+  /// or [otherItemId]: those who answered "Other" on that item, T-QST-13); [count] 1…10.
+  Future<DrawResult> draw(
+    String cid, {
+    required String scope,
+    required int count,
+    String? activityId,
+    String? optionId,
+    String? otherItemId,
+  }) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>(
+      '/courses/$cid/draws',
+      data: {'scope': scope, 'count': count, 'activity_id': ?activityId, 'option_id': ?optionId, 'other_item_id': ?otherItemId},
+    );
+    return DrawResult.fromJson(res.data!);
+  });
 }
 
 final drawsRepositoryProvider = Provider<DrawsRepository>((ref) => DrawsRepository(ref.watch(apiClientProvider)));
@@ -114,13 +120,15 @@ const drawCountMax = 10;
 /// T-INT-01/02: choose who to draw from and how many, draw, then reveal.
 ///
 /// [options] are the choice options of the activity being played (with ids); non-empty enables the T-INT-03
-/// "draw among those who picked option X" scope.
+/// "draw among those who picked option X" scope. [otherItems] are its single-choice items offering "Other"
+/// (T-QST-13): "Other" is then one more choice to draw from.
 Future<void> showDrawDialog(
   BuildContext context,
   WidgetRef ref,
   String courseId, {
   String? activityId,
   List<ActivityOption> options = const [],
+  List<ActivityItem> otherItems = const [],
 }) async {
   if (_drawDialogOpen) return;
   _drawDialogOpen = true;
@@ -128,7 +136,7 @@ Future<void> showDrawDialog(
   try {
     result = await showUDialog<DrawResult>(
       context: context,
-      builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId, options: options),
+      builder: (context) => _DrawDialog(courseId: courseId, activityId: activityId, options: options, otherItems: otherItems),
     );
   } finally {
     _drawDialogOpen = false;
@@ -139,10 +147,11 @@ Future<void> showDrawDialog(
 }
 
 class _DrawDialog extends ConsumerStatefulWidget {
-  const _DrawDialog({required this.courseId, this.activityId, this.options = const []});
+  const _DrawDialog({required this.courseId, this.activityId, this.options = const [], this.otherItems = const []});
   final String courseId;
   final String? activityId;
   final List<ActivityOption> options;
+  final List<ActivityItem> otherItems;
 
   @override
   ConsumerState<_DrawDialog> createState() => _DrawDialogState();
@@ -155,11 +164,28 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
   bool _busy = false;
   Object? _error;
 
-  /// Options that exist on the server (have an id) and can therefore be drawn from.
-  List<ActivityOption> get _pickable => [
-    for (final o in widget.options)
-      if (o.id != null) o,
-  ];
+  /// The choice value standing for "Other" on an item (option ids are UUIDs, so this never collides).
+  static const _otherPrefix = 'other:';
+
+  /// Options that exist on the server (have an id) and can therefore be drawn from, then "Other" per item.
+  List<({String value, String label})> _pickable(AppLocalizations l10n) {
+    final others = [
+      for (final i in widget.otherItems)
+        if (i.id != null) i.id!,
+    ];
+    return [
+      for (final o in widget.options)
+        if (o.id != null) (value: o.id!, label: o.label),
+      for (var n = 0; n < others.length; n++)
+        (
+          value: '$_otherPrefix${others[n]}',
+          // Several items with "Other" (a set): name the item.
+          label: others.length > 1
+              ? l10n.drawOtherOfItem(l10n.actItemNo(widget.otherItems.indexWhere((i) => i.id == others[n]) + 1))
+              : l10n.liveOtherOption,
+        ),
+    ];
+  }
 
   Future<void> _draw() async {
     setState(() {
@@ -175,7 +201,10 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
             scope: _scope,
             count: _count,
             activityId: _scope == 'answered' || _scope == 'option' ? widget.activityId : null,
-            optionId: _scope == 'option' ? _optionId : null,
+            optionId: _scope == 'option' && !(_optionId?.startsWith(_otherPrefix) ?? false) ? _optionId : null,
+            otherItemId: _scope == 'option' && (_optionId?.startsWith(_otherPrefix) ?? false)
+                ? _optionId!.substring(_otherPrefix.length)
+                : null,
           );
       if (mounted) Navigator.of(context).pop(r);
     } on Object catch (e) {
@@ -189,6 +218,7 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
+    final pickable = _pickable(l10n);
     return UDialog(
       title: Text(l10n.drawTitle),
       content: SingleChildScrollView(
@@ -205,14 +235,14 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
                 USegment(value: 'all', label: l10n.drawScopeAll),
                 USegment(value: 'group', label: l10n.drawScopeGroup),
                 if (widget.activityId != null) USegment(value: 'answered', label: l10n.drawScopeAnswered),
-                if (widget.activityId != null && _pickable.isNotEmpty) USegment(value: 'option', label: l10n.drawScopeOption),
+                if (widget.activityId != null && pickable.isNotEmpty) USegment(value: 'option', label: l10n.drawScopeOption),
               ],
               selected: _scope,
               onChanged: _busy
                   ? null
                   : (v) => setState(() {
                       _scope = v;
-                      if (_scope == 'option') _optionId ??= _pickable.first.id;
+                      if (_scope == 'option') _optionId ??= pickable.first.value;
                     }),
             ),
             if (_scope == 'option') ...[
@@ -221,7 +251,7 @@ class _DrawDialogState extends ConsumerState<_DrawDialog> {
                 key: const ValueKey('draw-option'),
                 value: _optionId,
                 label: l10n.drawOptionLabel,
-                options: [for (final o in _pickable) USelectOption(o.id!, o.label)],
+                options: [for (final o in pickable) USelectOption(o.value, o.label)],
                 onChanged: _busy ? null : (v) => setState(() => _optionId = v),
               ),
             ],

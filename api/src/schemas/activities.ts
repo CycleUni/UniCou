@@ -47,12 +47,36 @@ export const itemInput = z
     points: scoreValue.nullable().optional(),
     /** M5-B06 (exam, S-EXAM-02): an `explanation` upload shown to students after reveal. */
     explanation_file_id: uuid.nullable().optional(),
+    /** T-QST-13: a single-choice item offers "Other" with a free answer (never counted correct). */
+    allow_other: z.boolean('activities.validation.allowOther').default(false),
   })
   .superRefine((it, ctx) => {
     if (it.require_image && !(IMAGE_ITEM_TYPES as readonly string[]).includes(it.type))
       ctx.addIssue({ code: 'custom', path: ['require_image'], message: 'activities.validation.requireImageType' });
+    if (it.allow_other && it.type !== 'single')
+      ctx.addIssue({ code: 'custom', path: ['allow_other'], message: 'activities.validation.allowOtherType' });
   });
-export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image'> & { require_image?: boolean | undefined };
+export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image' | 'allow_other'> & {
+  require_image?: boolean | undefined;
+  allow_other?: boolean | undefined;
+};
+
+/**
+ * Question tags (SDD §22.27): trimmed, unique, 1…TAG_MAX_CHARS characters each without control characters (they
+ * would also overflow tags_json once JSON-escaped), at most TAGS_MAX once duplicates are dropped.
+ */
+export const tagsInput = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1, 'activities.validation.tagRequired')
+      .max(POLICY.TAG_MAX_CHARS, 'activities.validation.tagTooLong')
+      .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.tagInvalid'),
+  )
+  .max(POLICY.TAGS_MAX * 4, 'activities.validation.tooManyTags')
+  .transform((tags) => [...new Set(tags)])
+  .refine((tags) => tags.length <= POLICY.TAGS_MAX, 'activities.validation.tooManyTags');
 
 const definition = {
   title: z.string().trim().min(1).max(200).optional(),
@@ -63,6 +87,7 @@ const definition = {
   anonymous: z.boolean().default(false),
   allow_revise: z.boolean().default(false),
   show_names: z.boolean().default(false),
+  tags: tagsInput.optional(),
   duration_sec: z
     .number()
     .int()
@@ -132,6 +157,7 @@ export const updateActivityBody = z.object({
   anonymous: z.boolean().optional(),
   allow_revise: z.boolean().optional(),
   show_names: z.boolean().optional(),
+  tags: tagsInput.optional(),
   duration_sec: definition.duration_sec,
   items: definition.items.optional(),
   /** Peer reviews only; replaces mode and criteria (draft / ready, never played). */
@@ -211,6 +237,8 @@ export const answerBody = z.object({
             .optional(),
         })
         .strict(),
+      // T-QST-13: the single-choice "Other" with its free answer (the item must allow it).
+      z.object({ other: z.string().max(POLICY.OTHER_TEXT_MAX_CHARS * 4) }).strict(),
     ],
     'live.validation.answerShape',
   ),
@@ -287,3 +315,12 @@ export const bulkGradesBody = z
     if (new Set(b.grades.map((g) => g.response_id)).size !== b.grades.length)
       ctx.addIssue({ code: 'custom', path: ['grades'], message: 'exam.validation.duplicateResponse' });
   });
+
+// ── T-QST-14: question import (SDD §22.27) ──────────────
+/** JSON form of the import body (the raw csv / xlsx file is accepted too). */
+export const questionImportBody = z.object({ csv: z.string().min(1, 'qimport.validation.fileEmpty') }).strict();
+export const questionImportQuery = z.object({ status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready') });
+export const questionTemplateQuery = z.object({
+  format: z.enum(['csv', 'xlsx']).default('xlsx'),
+  lang: z.enum(['zh', 'en']).default('zh'),
+});

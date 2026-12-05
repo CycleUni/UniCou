@@ -250,6 +250,10 @@
       "status": 400
     },
     {
+      "code": "calendar.errFeedNotFound",
+      "status": 404
+    },
+    {
       "code": "common.errConflict",
       "status": 409
     },
@@ -346,6 +350,10 @@
       "status": 409
     },
     {
+      "code": "exam.errMonitorClosed",
+      "status": 409
+    },
+    {
       "code": "exam.errNotExam",
       "status": 409
     },
@@ -418,7 +426,15 @@
       "status": 400
     },
     {
+      "code": "hw.errNoMaxScore",
+      "status": 409
+    },
+    {
       "code": "hw.errNotPublished",
+      "status": 409
+    },
+    {
+      "code": "hw.errNotSubmitted",
       "status": 409
     },
     {
@@ -536,6 +552,26 @@
     {
       "code": "qa.errTooFast",
       "status": 429
+    },
+    {
+      "code": "qimport.errEmpty",
+      "status": 400
+    },
+    {
+      "code": "qimport.errInvalidRows",
+      "status": 422
+    },
+    {
+      "code": "qimport.errNoHeader",
+      "status": 400
+    },
+    {
+      "code": "qimport.errTooManyRows",
+      "status": 400
+    },
+    {
+      "code": "qimport.errUnreadable",
+      "status": 400
     },
     {
       "code": "roster.errCannotRemoveStaff",

@@ -1,0 +1,76 @@
+/** iCalendar writer (C-FBK-03, SDD §22.29): escaping, folding, weekly RRULE in Asia/Taipei, instants in UTC. */
+import { describe, expect, it } from 'vitest';
+import { buildCalendar, escapeText, firstLocalDate, foldLine, utcStamp } from '../../src/services/calendar/ics';
+import { currentTerm } from '../../src/services/calendar/feed';
+
+// 2026-09-02 10:00 Asia/Taipei (a Wednesday), inside 115 學年度第 1 學期.
+const AT = Date.UTC(2026, 8, 2, 2, 0, 0);
+
+describe('ics', () => {
+  it('escapes text and folds long lines at 75 octets without splitting characters', () => {
+    expect(escapeText('a,b;c\\d\ne')).toBe('a\\,b\\;c\\\\d\\ne');
+    const long = `SUMMARY:${'微積分'.repeat(20)}`;
+    const folded = foldLine(long);
+    const parts = folded.split('\r\n');
+    expect(parts.length).toBeGreaterThan(1);
+    for (const [i, p] of parts.entries()) {
+      expect(new TextEncoder().encode(p).length).toBeLessThanOrEqual(75);
+      if (i > 0) expect(p.startsWith(' ')).toBe(true);
+    }
+    expect(parts.map((p, i) => (i === 0 ? p : p.slice(1))).join('')).toBe(long);
+    expect(foldLine('SHORT:x')).toBe('SHORT:x');
+  });
+
+  it('terms run August–February and February–August, Asia/Taipei', () => {
+    const t = currentTerm(AT);
+    expect(utcStamp(t.start)).toBe('20260731T160000Z'); // 2026-08-01 00:00 +08:00
+    expect(utcStamp(t.end)).toBe('20270131T160000Z'); // 2027-02-01 00:00 +08:00
+    // January still belongs to the first semester.
+    expect(currentTerm(Date.UTC(2027, 0, 20)).start).toBe(t.start);
+    expect(utcStamp(currentTerm(Date.UTC(2027, 2, 1)).start)).toBe('20270131T160000Z');
+  });
+
+  it('first local date of a weekday from the term start', () => {
+    const { start } = currentTerm(AT); // 2026-08-01 is a Saturday
+    expect(firstLocalDate(start, 6)).toBe('20260801');
+    expect(firstLocalDate(start, 0)).toBe('20260802');
+    expect(firstLocalDate(start, 1)).toBe('20260803');
+    expect(firstLocalDate(start, 5)).toBe('20260807');
+  });
+
+  it('builds a calendar with weekly classes and due dates', () => {
+    const term = currentTerm(AT);
+    const body = buildCalendar({
+      name: 'UniCou 課表',
+      stamp: AT,
+      term,
+      events: [
+        {
+          kind: 'weekly',
+          uid: 'meeting-1@unicou',
+          summary: '微積分, 甲',
+          weekday: 1,
+          start_time: '08:10',
+          end_time: '10:00',
+          location: 'E301',
+        },
+        { kind: 'weekly', uid: 'bad@unicou', summary: 'no times', weekday: 2, start_time: '', end_time: '' },
+        { kind: 'instant', uid: 'assignment-1@unicou', summary: '作業截止：HW1', at: Date.UTC(2026, 8, 10, 15, 59), description: '微積分' },
+      ],
+    });
+    expect(body.endsWith('\r\n')).toBe(true);
+    expect(body.split('\r\n').every((l) => !l.includes('\n'))).toBe(true);
+    expect(body).toContain('BEGIN:VCALENDAR\r\nVERSION:2.0\r\n');
+    expect(body).toContain('X-WR-TIMEZONE:Asia/Taipei');
+    expect(body).toContain('TZID:Asia/Taipei\r\nBEGIN:STANDARD');
+    expect(body).toContain('SUMMARY:微積分\\, 甲');
+    expect(body).toContain('DTSTART;TZID=Asia/Taipei:20260803T081000');
+    expect(body).toContain('DTEND;TZID=Asia/Taipei:20260803T100000');
+    expect(body).toContain('RRULE:FREQ=WEEKLY;UNTIL=20270131T155959Z');
+    expect(body).toContain('LOCATION:E301');
+    expect(body).toContain('DTSTART:20260910T155900Z');
+    expect(body).not.toContain('bad@unicou');
+    expect((body.match(/BEGIN:VEVENT/g) ?? []).length).toBe(2);
+    expect(body).toContain(`DTSTAMP:${utcStamp(AT)}`);
+  });
+});

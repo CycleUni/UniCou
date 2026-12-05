@@ -187,6 +187,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_hw_errPastDue => 'The due date has passed';
 
   @override
+  String get err_hw_errNoMaxScore => 'This assignment has no full marks, so it cannot be scored';
+
+  @override
+  String get err_hw_errNotSubmitted => 'The student has not handed it in yet';
+
+  @override
   String get err_live_errAlreadyAnswered => 'You\'ve already answered; this question doesn\'t allow changes';
 
   @override
@@ -404,6 +410,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_hw_validation_titleRequired => 'Enter an assignment title';
+
+  @override
+  String get v_hw_validation_maxScoreRange => 'Full marks must be above 0 and at most 1000, with at most two decimals';
+
+  @override
+  String get v_hw_validation_scoreRange => 'The score must be between 0 and the full marks';
+
+  @override
+  String get v_hw_validation_maxBelowScores => 'Some scores are above these full marks; lower them first';
 
   @override
   String get v_live_validation_invalidAnswer => 'Invalid answer format';
@@ -1857,6 +1872,118 @@ class AppLocalizationsEn extends AppLocalizations {
   String get hwSubmitRetry => 'Submit again';
 
   @override
+  String get hwScored => 'Grading';
+
+  @override
+  String get hwScoredHint => 'Set full marks to score each submission; without them the course grade only counts whether it was handed in';
+
+  @override
+  String get hwMaxScore => 'Full marks';
+
+  @override
+  String hwScoreOf(String score, String max) {
+    return '$score / $max';
+  }
+
+  @override
+  String hwFullMarksOf(String max) {
+    return 'Out of $max';
+  }
+
+  @override
+  String get hwNotGraded => 'Not graded';
+
+  @override
+  String hwGradedCount(int n, int total) {
+    return '$n of $total graded';
+  }
+
+  @override
+  String get hwGrade => 'Grade';
+
+  @override
+  String hwGradeTitle(String name) {
+    return 'Grade: $name';
+  }
+
+  @override
+  String get hwScore => 'Score';
+
+  @override
+  String get hwFeedback => 'Feedback';
+
+  @override
+  String get hwFeedbackHint => 'Feedback for the student (optional)';
+
+  @override
+  String get hwGiveFullMarks => 'Full marks';
+
+  @override
+  String get hwGradeSaved => 'Grade saved';
+
+  @override
+  String get hwRelease => 'Release grades';
+
+  @override
+  String get hwUnrelease => 'Hide grades';
+
+  @override
+  String get hwReleaseConfirm =>
+      'Students will see their own score and feedback, and the scores will count in the course grade. Release them?';
+
+  @override
+  String hwReleaseUngraded(int n) {
+    return '$n submissions are not graded yet; once released they count as 0 in the course grade.';
+  }
+
+  @override
+  String get hwUnreleaseConfirm =>
+      'Students will no longer see their score and feedback, and this assignment will not count in the course grade for now. Hide them?';
+
+  @override
+  String get hwReleased => 'Grades released';
+
+  @override
+  String get hwNotReleased => 'Grades not released — students cannot see them yet';
+
+  @override
+  String get hwResubmitted => 'Handed in again after grading — needs regrading';
+
+  @override
+  String get hwUnscoreTitle => 'Turn off grading?';
+
+  @override
+  String get hwUnscoreMessage =>
+      'This assignment already has scores. Turning grading off hides them and leaves them out of the course grade; turn it back on to restore them.';
+
+  @override
+  String get hwUnscoreConfirm => 'Turn off grading';
+
+  @override
+  String get hwMyGrade => 'Grade';
+
+  @override
+  String get hwGradePending => 'Your score and feedback will show here once your teacher releases them';
+
+  @override
+  String get hwGradeForPrevious => 'This grade is for an earlier submission; your teacher has not regraded the new one yet';
+
+  @override
+  String hwFeedbackLine(String text) {
+    return 'Feedback: $text';
+  }
+
+  @override
+  String gradeHwColumn(String title, String marks) {
+    return '$title ($marks)';
+  }
+
+  @override
+  String gradeHwUnreleased(String marks) {
+    return '$marks, not released';
+  }
+
+  @override
   String get err_tas_errIsOwner => 'The primary teacher can\'t also be added as a TA';
 
   @override
@@ -2836,6 +2963,11 @@ class AppLocalizationsEn extends AppLocalizations {
   String get drawOptionLabel => 'Option';
 
   @override
+  String drawOtherOfItem(String item) {
+    return '$item: Other';
+  }
+
+  @override
   String drawCountPeople(int n) {
     return 'Draw $n';
   }
@@ -3483,6 +3615,9 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_exam_validation_notAnonymous => 'Scored exams can\'t be anonymous';
+
+  @override
+  String get v_exam_validation_noOther => 'Exams can\'t offer \"Other\"';
 
   @override
   String get v_exam_validation_pointsRequired => 'Set the points';
@@ -5029,4 +5164,448 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => 'At most 2000 characters';
+
+  @override
+  String get actAllowOther => 'Offer \"Other\"';
+
+  @override
+  String get actAllowOtherHint =>
+      'Students may pick \"Other\" and write their own answer (up to 200 characters); \"Other\" is never correct';
+
+  @override
+  String get actAllowOtherExam => 'Exams can\'t offer \"Other\" (a free answer can\'t be scored)';
+
+  @override
+  String get liveOtherOption => 'Other';
+
+  @override
+  String liveOtherWithText(String text) {
+    return 'Other: $text';
+  }
+
+  @override
+  String get liveOtherHint => 'Write your own answer (up to 200 characters)';
+
+  @override
+  String liveOtherAnswers(int n) {
+    return '\"Other\" answers ($n)';
+  }
+
+  @override
+  String get liveExamResultsLater => 'Results are shown after the exam ends';
+
+  @override
+  String examOtherEmpty(int n) {
+    return 'Question $n: \"Other\" is chosen but empty. Write your answer or pick an option before handing in';
+  }
+
+  @override
+  String get qimpTitle => 'Import questions';
+
+  @override
+  String get qimpIntro =>
+      'One question per row. Columns: type (single, multi, text), prompt, option1, option2… (or Option A, Option B…, A, B…, 選項A…), correct, allow_other (yes / no), chapter, tags (comma-separated). Give the correct answer as option numbers (1, 2…), letters (A, B…) or the option text; separate several with commas. When the options themselves are numbers, use letters so they are not mistaken for positions.';
+
+  @override
+  String qimpLimits(int max) {
+    return 'Up to $max questions and 1 MB per file; save CSV files as UTF-8. Missing chapters are created.';
+  }
+
+  @override
+  String get qimpFormats =>
+      'Excel turns entries like 1/2 or 3-4 into dates, 50% into 0.5 and fractions into decimals, and the import reads the converted value. The template\'s columns are already formatted as text; in your own file, format the columns as Text before typing, or use CSV.';
+
+  @override
+  String get qimpTemplateXlsx => 'Download Excel template';
+
+  @override
+  String get qimpTemplateCsv => 'Download CSV template';
+
+  @override
+  String get qimpPick => 'Choose a file (.xlsx / .csv)';
+
+  @override
+  String get qimpParsing => 'Checking the file…';
+
+  @override
+  String qimpTotal(int n) {
+    return '$n questions';
+  }
+
+  @override
+  String qimpValid(int n) {
+    return '$n ready to import';
+  }
+
+  @override
+  String qimpErrors(int n) {
+    return '$n rows with errors';
+  }
+
+  @override
+  String qimpNewFolders(String names) {
+    return 'New chapters: $names';
+  }
+
+  @override
+  String get qimpFixErrors => 'Fix the rows with errors in the file and choose it again; nothing is imported while any row has an error.';
+
+  @override
+  String qimpRow(int n) {
+    return 'Row $n';
+  }
+
+  @override
+  String qimpKey(String answers) {
+    return 'Correct: $answers';
+  }
+
+  @override
+  String get qimpSaveAs => 'Import as';
+
+  @override
+  String get qimpStatusReady => 'Saved (ready to play)';
+
+  @override
+  String get qimpStatusDraft => 'Draft';
+
+  @override
+  String qimpConfirm(int n) {
+    return 'Import $n questions';
+  }
+
+  @override
+  String qimpDone(int n) {
+    return '$n questions imported';
+  }
+
+  @override
+  String qimpDoneFolders(int n) {
+    return '$n chapters created';
+  }
+
+  @override
+  String get qimpBack => 'Back to the question bank';
+
+  @override
+  String get qimpFieldType => 'Type';
+
+  @override
+  String get qimpFieldPrompt => 'Prompt';
+
+  @override
+  String get qimpFieldOptions => 'Options';
+
+  @override
+  String get qimpFieldCorrect => 'Correct answer';
+
+  @override
+  String get qimpFieldOther => 'Allow other';
+
+  @override
+  String get qimpFieldFolder => 'Chapter';
+
+  @override
+  String get qimpFieldTags => 'Tags';
+
+  @override
+  String get err_qimport_errUnreadable => 'This file cannot be read; use .xlsx or a UTF-8 .csv';
+
+  @override
+  String get err_qimport_errNoHeader => 'The first row needs the \"type\" and \"prompt\" columns; see the template';
+
+  @override
+  String get err_qimport_errEmpty => 'The file has no questions';
+
+  @override
+  String get err_qimport_errTooManyRows => 'At most 200 questions per import; split the file';
+
+  @override
+  String get err_qimport_errInvalidRows => 'Some rows have errors; nothing was imported';
+
+  @override
+  String get v_activities_validation_allowOther => 'Invalid \"Other\" setting';
+
+  @override
+  String get v_activities_validation_allowOtherType => 'Only single-choice items can offer \"Other\"';
+
+  @override
+  String get v_activities_validation_tagRequired => 'A tag cannot be blank';
+
+  @override
+  String get v_activities_validation_tagTooLong => 'At most 30 characters per tag';
+
+  @override
+  String get v_activities_validation_tagInvalid => 'Tags cannot contain line breaks or control characters';
+
+  @override
+  String get v_activities_validation_tooManyTags => 'At most 10 tags';
+
+  @override
+  String get v_live_validation_otherNotAllowed => 'This question does not offer \"Other\"';
+
+  @override
+  String get v_live_validation_otherText => 'Write your \"Other\" answer (up to 200 characters)';
+
+  @override
+  String get v_qimport_validation_typeInvalid => 'Type must be single, multi or text';
+
+  @override
+  String get v_qimport_validation_promptRequired => 'The prompt is empty';
+
+  @override
+  String get v_qimport_validation_promptTooLong => 'At most 5000 characters in the prompt';
+
+  @override
+  String get v_qimport_validation_needTwoOptions => 'A choice question needs at least 2 options';
+
+  @override
+  String get v_qimport_validation_tooManyOptions => 'At most 20 options';
+
+  @override
+  String get v_qimport_validation_optionTooLong => 'At most 500 characters per option';
+
+  @override
+  String get v_qimport_validation_textHasOptions => 'Text questions take no options';
+
+  @override
+  String get v_qimport_validation_textHasCorrect => 'Text questions take no correct answer';
+
+  @override
+  String get v_qimport_validation_correctInvalid => 'The correct answer must be an existing option number, letter or text';
+
+  @override
+  String get v_qimport_validation_correctAmbiguous =>
+      'The number in the correct answer is also the text of another option, so the position is unclear; use a letter (A, B…) or the option text instead';
+
+  @override
+  String get v_qimport_validation_singleOneCorrect => 'A single-choice question has at most one correct answer';
+
+  @override
+  String get v_qimport_validation_otherInvalid => 'Allow other must be yes or no';
+
+  @override
+  String get v_qimport_validation_otherSingleOnly => 'Only single-choice questions can offer \"Other\"';
+
+  @override
+  String get v_qimport_validation_folderTooLong => 'At most 50 characters in the chapter name';
+
+  @override
+  String get v_qimport_validation_tooManyTags => 'At most 10 tags';
+
+  @override
+  String get v_qimport_validation_tagTooLong => 'At most 30 characters per tag';
+
+  @override
+  String get v_qimport_validation_fileEmpty => 'Choose a file';
+
+  @override
+  String get v_qimport_validation_status => 'Import as draft or ready';
+
+  @override
+  String liveItemOf(int n, int total) {
+    return 'Item $n of $total';
+  }
+
+  @override
+  String get liveItemPrev => 'Previous item';
+
+  @override
+  String get liveItemNext => 'Next item';
+
+  @override
+  String get liveItemAll => 'All';
+
+  @override
+  String liveItemAnswered(int n) {
+    return '$n answers to this item';
+  }
+
+  @override
+  String get liveItemKeysHint => '← → to switch items';
+
+  @override
+  String get examMonitorNotice =>
+      'This exam records when you leave the paper (switching apps, tabs or windows) and whether it is opened on more than one device, for your teacher\'s reference. Nothing is handed in or deducted automatically.';
+
+  @override
+  String get examMonitorTitle => 'Exam monitoring';
+
+  @override
+  String examMonitorRecordOnly(int seconds) {
+    return 'Leaving the paper for more than $seconds s is marked suspicious. Recorded for the teacher\'s reference only; nothing happens automatically.';
+  }
+
+  @override
+  String examMonitorAwayNow(int n) {
+    return '$n away now';
+  }
+
+  @override
+  String examMonitorSuspiciousTotal(int n) {
+    return '$n suspicious';
+  }
+
+  @override
+  String examMonitorStudentsRecorded(int n) {
+    return '$n students recorded';
+  }
+
+  @override
+  String examMonitorMultiDeviceStudents(int n) {
+    return '$n on several devices';
+  }
+
+  @override
+  String examMonitorLeft(String duration) {
+    return 'Left the paper for $duration';
+  }
+
+  @override
+  String examMonitorMultiDevice(int n) {
+    return 'Opened the paper on device $n';
+  }
+
+  @override
+  String get examMonitorSuspicious => 'Suspicious';
+
+  @override
+  String get examMonitorAwayLabel => 'Away';
+
+  @override
+  String get examMonitorFeed => 'Activity';
+
+  @override
+  String get examMonitorByStudent => 'By student';
+
+  @override
+  String get examMonitorEmpty => 'No one has left the paper or opened it on another device';
+
+  @override
+  String get examMonitorColLeaves => 'Leaves';
+
+  @override
+  String get examMonitorColSuspicious => 'Suspicious';
+
+  @override
+  String get examMonitorColAway => 'Time away';
+
+  @override
+  String get examMonitorColDevices => 'Devices';
+
+  @override
+  String examMonitorDeviceTime(String time) {
+    return 'device time $time';
+  }
+
+  @override
+  String examMonitorLatest(String text) {
+    return 'Latest: $text';
+  }
+
+  @override
+  String examMonitorTruncated(int n) {
+    return 'Showing the latest $n events';
+  }
+
+  @override
+  String examMonitorSeconds(int n) {
+    return '$n s';
+  }
+
+  @override
+  String examMonitorMinutes(int m, int s) {
+    return '$m min $s s';
+  }
+
+  @override
+  String get err_exam_errMonitorClosed => 'The exam has ended; leaving the paper is no longer recorded';
+
+  @override
+  String get v_monitor_validation_events => 'Invalid exam monitoring record; update the app and try again';
+
+  @override
+  String get reminderTitle => 'Class reminders';
+
+  @override
+  String get reminderSwitch => 'Remind me before class';
+
+  @override
+  String get reminderHelp => 'Notifies you before each class in your timetable (hand-added classes too), on this device only.';
+
+  @override
+  String reminderLead(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String reminderBody(int minutes, String time) {
+    return 'Class in $minutes min ($time)';
+  }
+
+  @override
+  String reminderBodyAt(int minutes, String time, String location) {
+    return 'Class in $minutes min ($time, $location)';
+  }
+
+  @override
+  String get reminderChannelName => 'Class reminders';
+
+  @override
+  String get reminderChannelDescription => 'Reminders before each class starts';
+
+  @override
+  String get reminderPermissionDenied => 'Notifications are not allowed; allow UniCou to send notifications in the system settings';
+
+  @override
+  String get reminderUnsupported =>
+      'Class reminders are scheduled by the phone app on the device; the web version does not support them. Turn them on in the UniCou app for iOS or Android.';
+
+  @override
+  String get calendarFeedTitle => 'Calendar subscription';
+
+  @override
+  String get calendarFeedHelp =>
+      'Get a personal subscription link. Subscribe to it in Google Calendar, Apple Calendar or Outlook and your timetable (hand-added classes too) appears as weekly events that keep up to date.';
+
+  @override
+  String get calendarFeedEnable => 'Create subscription link';
+
+  @override
+  String get calendarFeedUrl => 'Subscription link';
+
+  @override
+  String get calendarFeedCopy => 'Copy link';
+
+  @override
+  String get calendarFeedSubscribe => 'Add to calendar';
+
+  @override
+  String get calendarFeedPrivacy => 'Anyone with this link can see your timetable. Do not share it publicly; reset it if it leaks.';
+
+  @override
+  String calendarFeedLastFetched(String time) {
+    return 'Last read by a calendar: $time';
+  }
+
+  @override
+  String get calendarFeedAssignments => 'Include assignment due dates';
+
+  @override
+  String get calendarFeedReset => 'Reset link';
+
+  @override
+  String get calendarFeedResetConfirm => 'The old link stops working at once; calendars subscribed to it need the new link.';
+
+  @override
+  String get calendarFeedDisable => 'Turn off';
+
+  @override
+  String get calendarFeedDisableConfirm => 'The link stops working and calendars get no more updates. You can create a new link later.';
+
+  @override
+  String get calendarFeedOpenFailed => 'No calendar app could open it; copy the link and subscribe in your calendar by hand';
+
+  @override
+  String get err_calendar_errFeedNotFound => 'This calendar link is invalid or turned off';
 }

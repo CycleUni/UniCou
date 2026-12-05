@@ -69,6 +69,8 @@ export interface ActivityRow {
   updated_at: number;
   /** quick: idempotency key; exam: ExamSettings (M5-B06). */
   settings_json?: string | null;
+  /** 0004: JSON array of tags (SDD §22.27). */
+  tags_json?: string | null;
 }
 
 export interface ItemRow {
@@ -83,6 +85,8 @@ export interface ItemRow {
   /** M5-B06 (exam). */
   points: number | null;
   explanation_file_id: string | null;
+  /** T-QST-13. */
+  allow_other: number;
 }
 
 export interface OptionRow {
@@ -139,6 +143,7 @@ export const activityRowCols = {
   deleted_at: activities.deletedAt,
   public_enabled: flag(activities.publicEnabled),
   public_code: activities.publicCode,
+  tags_json: activities.tagsJson,
 };
 
 const itemRowCols = {
@@ -152,6 +157,7 @@ const itemRowCols = {
   media_file_id: activityItems.mediaFileId,
   points: activityItems.points,
   explanation_file_id: activityItems.explanationFileId,
+  allow_other: flag(activityItems.allowOther),
 };
 
 const optionRowCols = {
@@ -202,6 +208,7 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     prompt: i.prompt,
     max_chars: i.max_chars,
     require_image: i.require_image === 1,
+    allow_other: i.allow_other === 1,
     media_file_id: i.media_file_id,
     points: i.points,
     explanation_file_id: i.explanation_file_id,
@@ -247,6 +254,7 @@ export function toActivityJson(
           scheduled_close_at: r.scheduled_close_at ?? null,
           public_enabled: r.public_enabled === 1,
           public_code: r.public_code ?? null,
+          tags: tagsOf(r.tags_json),
         }
       : {}),
     duration_sec: r.duration_sec,
@@ -261,6 +269,7 @@ export function toActivityJson(
       prompt: i.prompt,
       max_chars: i.max_chars,
       require_image: i.type === 'image' || i.require_image === 1,
+      allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
       ...(exam !== null
         ? // S-EXAM-02: the explanation file is visible to students only after reveal.
@@ -279,6 +288,21 @@ export function toActivityJson(
       : {}),
   };
 }
+
+/** Tags out of activities.tags_json (missing or malformed → []). */
+export function tagsOf(json: string | null | undefined): string[] {
+  if (!json) return [];
+  try {
+    const v = JSON.parse(json) as unknown;
+    return Array.isArray(v) ? v.filter((t): t is string => typeof t === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Tags for activities.tags_json: null when there are none. */
+export const tagsJsonOf = (tags: readonly string[] | undefined): string | null =>
+  tags === undefined || tags.length === 0 ? null : JSON.stringify(tags);
 
 /** Σ points of an exam (T-EXAM-01). */
 export function totalPoints(a: FullActivity): number {
@@ -351,7 +375,7 @@ async function assertMedia(env: Env, courseId: string, items: readonly ItemInput
  * A quick question (T-QST-07) may have no prompt: the teacher asks it out loud.
  */
 export function readinessErrors(
-  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options'> & { points?: number | null | undefined })[],
+  items: readonly (Pick<ItemInput, 'type' | 'prompt' | 'options' | 'allow_other'> & { points?: number | null | undefined })[],
   opts: { promptOptional?: boolean; exam?: boolean } = {},
 ): Record<string, string> | null {
   const fields: Record<string, string> = {};
@@ -369,6 +393,7 @@ export function readinessErrors(
     if (it.options.length < 2) fields[`items.${i}.options`] = 'activities.validation.needTwoOptions';
     if (it.type === 'single' && it.options.filter((o) => o.is_correct).length > 1)
       fields[`items.${i}.options`] = 'activities.validation.singleOneCorrect';
+    if (it.allow_other === true && it.type !== 'single') fields[`items.${i}.allow_other`] = 'activities.validation.allowOtherType';
   });
   return Object.keys(fields).length > 0 ? fields : null;
 }
@@ -389,6 +414,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
         mediaFileId: it.media_file_id ?? null,
         points: it.points ?? null,
         explanationFileId: it.explanation_file_id ?? null,
+        allowOther: it.type === 'single' && it.allow_other === true,
       }),
     );
     if (it.options.length > 0) {
@@ -436,6 +462,19 @@ export function assertItemCount(kind: ActivityRow['kind'], items: readonly ItemI
     throw new AppError('common.errValidation', { extra: { fields: { items: 'activities.validation.questionNeedsOneItem' } } });
 }
 
+/**
+ * SDD §22.27: an exam never offers "Other" (a free answer cannot be scored and would always count as wrong).
+ * Checked on every write that sends items, whatever the status; items stored before this rule are left as is.
+ */
+export function assertNoExamOther(kind: ActivityRow['kind'], items: readonly Pick<ItemInput, 'allow_other'>[] | undefined): void {
+  if (kind !== 'exam' || items === undefined) return;
+  const fields: Record<string, string> = {};
+  items.forEach((it, i) => {
+    if (it.allow_other === true) fields[`items.${i}.allow_other`] = 'exam.validation.noOther';
+  });
+  if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
+}
+
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
   return p === '' ? '未命名題目' : p.slice(0, 50);
@@ -451,6 +490,7 @@ export async function createActivity(
   extra: { settingsJson?: string } = {},
 ) {
   assertItemCount(input.kind, input.items);
+  assertNoExamOther(input.kind, input.items);
   if (input.kind === 'peer' && input.peer === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
   if (input.status === 'ready') {
@@ -475,6 +515,7 @@ export async function createActivity(
       allowRevise: input.allow_revise,
       showNames: input.show_names,
       durationSec: input.duration_sec ?? null,
+      tagsJson: tagsJsonOf(input.tags),
       statusChangedAt: t,
       createdBy: actorId,
       createdAt: t,
@@ -543,7 +584,13 @@ export async function listActivities(
       run_no: r.run_no,
       created_at: r.created_at,
       ...(view.staff
-        ? { response_count: r.response_count, rev: r.rev, scheduled_open_at: r.scheduled_open_at, scheduled_close_at: r.scheduled_close_at }
+        ? {
+            response_count: r.response_count,
+            rev: r.rev,
+            scheduled_open_at: r.scheduled_open_at,
+            scheduled_close_at: r.scheduled_close_at,
+            tags: tagsOf(r.tags_json),
+          }
         : {}),
     }),
   );
@@ -628,6 +675,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
   if (r.kind === 'exam' && input.answer_mode === 'group')
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'exam.validation.individualOnly' } } });
   assertItemCount(r.kind, input.items);
+  assertNoExamOther(r.kind, input.items);
   // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
   // (those responses reference them) and it counts as played for D-05.
   const played = r.opened_at !== null || r.run_no > 1;
@@ -661,6 +709,8 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
         allowRevise: input.allow_revise,
         showNames: input.show_names,
         ...(input.duration_sec !== undefined ? { durationSec: input.duration_sec ?? null } : {}),
+        // Tags are bank metadata: editable in any state, like the title and folder.
+        ...(input.tags !== undefined ? { tagsJson: tagsJsonOf(input.tags) } : {}),
         settingsJson: settingsJson ?? undefined,
         rev: sql`${activities.rev} + 1`,
         updatedAt: t,
@@ -714,6 +764,7 @@ export async function duplicateActivity(env: Env, id: string, actorId: string, m
       allow_revise: a.row.allow_revise === 1,
       show_names: a.row.show_names === 1,
       duration_sec: a.row.duration_sec,
+      tags: tagsOf(a.row.tags_json),
       items: itemsAsInput(a),
       ...(a.peer !== undefined ? { peer: peerAsInput(a.peer) } : {}),
     },

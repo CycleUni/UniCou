@@ -19,6 +19,8 @@ import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/language_menu.dart';
 import '../periods/personal_periods.dart';
 import '../schools/school_settings.dart';
+import '../timetable/calendar_feed.dart';
+import '../timetable/class_reminders.dart';
 import 'account_settings.dart';
 import 'sign_in_methods.dart';
 
@@ -38,6 +40,7 @@ enum AccountSection {
   school('school', AppIcons.graduationCap),
   periods('periods', AppIcons.clock),
   notifications('notifications', AppIcons.bell),
+  calendar('calendar', AppIcons.calendarSync),
   language('language', AppIcons.globe);
 
   const AccountSection(this.path, this.icon);
@@ -55,13 +58,14 @@ enum AccountSection {
     school => l10n.schoolTitle,
     periods => l10n.myPeriodsTitle,
     notifications => l10n.notifyTitle,
+    calendar => l10n.calendarFeedTitle,
     language => l10n.languageTitle,
   };
 }
 
 const _groups = <(String Function(AppLocalizations), List<AccountSection>)>[
   (_groupAccount, [AccountSection.profile, AccountSection.privacy, AccountSection.security]),
-  (_groupClasses, [AccountSection.school, AccountSection.periods, AccountSection.notifications]),
+  (_groupClasses, [AccountSection.school, AccountSection.periods, AccountSection.notifications, AccountSection.calendar]),
   (_groupPrefs, [AccountSection.language]),
 ];
 String _groupAccount(AppLocalizations l) => l.accountGroupAccount;
@@ -70,7 +74,7 @@ String _groupPrefs(AppLocalizations l) => l.accountGroupPrefs;
 
 /// `/me` (top-level 帳號) and `/me/<section>`, laid out like UniBooks' account dashboard: a profile card,
 /// then a menu in titled groups — 我的 (profile with the switch to a teacher account, sign-in & security), 上課 (school, class periods, push
-/// notifications), 偏好 (language) — ending with sign out. Wide windows show the menu beside
+/// notifications and class reminders, calendar subscription), 偏好 (language) — ending with sign out. Wide windows show the menu beside
 /// the open section (the first one by default); phones show the menu at `/me` and each section as a
 /// page of its own with a back button.
 class AccountPage extends ConsumerWidget {
@@ -221,7 +225,15 @@ class _SectionBody extends StatelessWidget {
       AccountSection.privacy => PrivacySettings(me: me, showTitle: showTitle),
       AccountSection.school => SchoolSettings(me: me, showTitle: showTitle),
       AccountSection.periods => PersonalPeriodsSection(me: me, showTitle: showTitle),
-      AccountSection.notifications => NotifySettings(me: me, showTitle: showTitle),
+      AccountSection.notifications => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NotifySettings(me: me, showTitle: showTitle),
+          const RuleDivider(height: 16),
+          const ClassReminderSettingsSection(),
+        ],
+      ),
+      AccountSection.calendar => CalendarFeedSettings(showTitle: showTitle),
       AccountSection.language => _LanguageChoices(showTitle: showTitle),
     };
     return Align(

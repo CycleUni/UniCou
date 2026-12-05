@@ -1,0 +1,458 @@
+/**
+ * Question import (T-QST-14, SDD §22.27): a csv (UTF-8, BOM optional) or xlsx file → one `question` per row.
+ * Parsed here, not in the app, so the preview and the commit run the very same checks (the commit re-reads
+ * the file and refuses it whole if any row is invalid). Stateless: nothing is stored between the two calls,
+ * except the optional Idempotency-Key of a committed import (question_import_keys, kept IDEMPOTENCY_TTL).
+ */
+import { and, eq, isNull, lt, sql } from 'drizzle-orm';
+import { activities, activityItems, createDb, folders, itemOptions, questionImportKeys } from '../../db';
+import type { Env } from '../../env';
+import { sha256Hex } from '../../lib/crypto';
+import { parseCsv, toCsv } from '../../lib/csv';
+import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { POLICY } from '../../lib/policy';
+import { jsonCol, jsonIndex, jsonRows } from '../../lib/sql';
+import { now } from '../../lib/time';
+import { XlsxWriter } from '../../lib/xlsx';
+import { XlsxReadError, isZip, readXlsxRows } from '../../lib/xlsxRead';
+import { auditInsert, type RequestMeta } from '../admin/audit';
+import { isUniqueViolation } from '../roster/members';
+
+export type ImportType = 'single' | 'multi' | 'text';
+
+export interface ImportedQuestion {
+  /** Row number in the file (1 = the first line / spreadsheet row 1). */
+  row: number;
+  type: ImportType | null;
+  prompt: string;
+  options: { label: string; is_correct: boolean }[];
+  allow_other: boolean;
+  folder: string | null;
+  tags: string[];
+  /** Field → i18n validation key; empty when the row is valid. */
+  errors: { field: string; message: string }[];
+}
+
+export interface ImportPreview {
+  total: number;
+  valid_count: number;
+  error_count: number;
+  /** Chapter names not yet in the course; created by the commit. */
+  new_folders: string[];
+  rows: ImportedQuestion[];
+}
+
+// ── reading ─────────────────────────────────────────────
+type Column = 'type' | 'prompt' | 'correct' | 'other' | 'folder' | 'tags';
+
+const ALIASES: Record<Column, readonly string[]> = {
+  type: ['題型', 'type'],
+  prompt: ['題目', 'prompt', 'question'],
+  correct: ['正解', '答案', 'correct', 'answer'],
+  other: ['開放其他', '其他', 'allowother', 'other'],
+  folder: ['章節', 'chapter', 'folder'],
+  tags: ['標籤', 'tags', 'tag'],
+};
+/** 選項1… / option1…, 選項A… / optionA… (A = 1, up to T = 20), or a bare A…T (after norm: no spaces, lower case). */
+const OPTION_HEADER = /^(?:(?:選項|option)(\d{1,2}|[a-t])|([a-t]))$/;
+const optionNo = (m: RegExpExecArray): number | null => {
+  const v = m[1] ?? m[2];
+  if (v === undefined) return null;
+  return /^\d+$/.test(v) ? Number(v) : v.charCodeAt(0) - 96;
+};
+const norm = (s: string) => s.replace(/[\s_]+/g, '').toLowerCase();
+
+/** The file's rows (index = row number − 1, blank rows []). xlsx is recognised by its zip signature. */
+export function readRows(bytes: Uint8Array): string[][] {
+  if (isZip(bytes)) {
+    try {
+      return readXlsxRows(bytes);
+    } catch (e) {
+      if (e instanceof XlsxReadError) throw new AppError('qimport.errUnreadable');
+      throw e;
+    }
+  }
+  let text: string;
+  try {
+    // Strict UTF-8: a Big5 csv (Excel's default "CSV" in zh-TW) would otherwise import as garbled text.
+    text = new TextDecoder('utf-8', { fatal: true, ignoreBOM: false }).decode(bytes);
+  } catch {
+    throw new AppError('qimport.errUnreadable');
+  }
+  // A binary that is not an xlsx (xls, pdf, image…): NUL bytes never appear in a text csv.
+  if (text.includes('\u0000')) throw new AppError('qimport.errUnreadable');
+  return parseCsv(text, { keepBlank: true });
+}
+
+const TYPES: Record<string, ImportType> = {
+  single: 'single',
+  單選: 'single',
+  單選題: 'single',
+  multi: 'multi',
+  multiple: 'multi',
+  多選: 'multi',
+  多選題: 'multi',
+  複選: 'multi',
+  text: 'text',
+  問答: 'text',
+  問答題: 'text',
+};
+const YES = new Set(['是', 'y', 'yes', 'true', '1', 'v', '開放']);
+const NO = new Set(['', '否', 'n', 'no', 'false', '0']);
+const LIST_SEP = /[,，、;；]+/;
+/** Tags also split at line breaks and other control characters (never stored inside a tag). */
+const TAG_SEP = /[,，、;；\p{Cc}]+/u;
+
+/**
+ * A key token → option index: a number is a position (1…), a single letter A… a position, anything else an
+ * exact label. A number that is a valid position but also the text of another option (options 2, 3, 5 with key
+ * "2") is `ambiguous`: the row must say A… or the option text instead. A number past the last option that is an
+ * option's text is that option.
+ */
+function keyIndex(token: string, labels: readonly string[]): number | 'ambiguous' | null {
+  if (/^\d+$/.test(token)) {
+    const n = Number(token) - 1;
+    const label = labels.indexOf(token);
+    if (n >= 0 && n < labels.length) return label >= 0 && label !== n ? 'ambiguous' : n;
+    return label >= 0 ? label : null;
+  }
+  if (/^[A-Za-z]$/.test(token)) {
+    const n = token.toUpperCase().charCodeAt(0) - 65;
+    return n < labels.length ? n : null;
+  }
+  const i = labels.indexOf(token);
+  return i < 0 ? null : i;
+}
+
+/**
+ * Header + per-row validation. Throws for file-level problems (no 題型 / 題目 columns, no rows, too many).
+ * `existingFolders` are the course's chapter names (to report which ones the commit would create).
+ */
+export function parseQuestions(rows: string[][], existingFolders: ReadonlySet<string>): ImportPreview {
+  const blank = (r: readonly string[]) => !r.some((c) => c.trim() !== '');
+  const headerIdx = rows.findIndex((r) => !blank(r));
+  if (headerIdx < 0) throw new AppError('qimport.errEmpty');
+  const header = rows[headerIdx] ?? [];
+  const col: Partial<Record<Column, number>> = {};
+  const optionCols: { n: number; at: number }[] = [];
+  header.forEach((h, at) => {
+    const k = norm(h);
+    if (k === '') return;
+    const opt = OPTION_HEADER.exec(k);
+    const n = opt === null ? null : optionNo(opt);
+    if (n !== null) {
+      optionCols.push({ n, at });
+      return;
+    }
+    for (const [name, aliases] of Object.entries(ALIASES) as [Column, readonly string[]][])
+      if (col[name] === undefined && aliases.includes(k)) col[name] = at;
+  });
+  if (col.type === undefined || col.prompt === undefined) throw new AppError('qimport.errNoHeader');
+  optionCols.sort((a, b) => a.n - b.n || a.at - b.at);
+
+  const data = rows.map((r, i) => ({ row: i + 1, cells: r })).filter((r, i) => i > headerIdx && !blank(r.cells));
+  if (data.length === 0) throw new AppError('qimport.errEmpty');
+  if (data.length > POLICY.QUESTION_IMPORT_MAX_ROWS)
+    throw new AppError('qimport.errTooManyRows', { extra: { max: POLICY.QUESTION_IMPORT_MAX_ROWS } });
+
+  const out = data.map(({ row, cells }) => parseRow(row, cells, col, optionCols));
+  const newFolders = [...new Set(out.flatMap((q) => (q.folder !== null && !existingFolders.has(q.folder) ? [q.folder] : [])))];
+  const errorCount = out.filter((q) => q.errors.length > 0).length;
+  return { total: out.length, valid_count: out.length - errorCount, error_count: errorCount, new_folders: newFolders, rows: out };
+}
+
+function parseRow(
+  row: number,
+  cells: readonly string[],
+  col: Partial<Record<Column, number>>,
+  optionCols: readonly { at: number }[],
+): ImportedQuestion {
+  const cell = (c: Column) => (col[c] === undefined ? '' : (cells[col[c]] ?? '').trim());
+  const errors: { field: string; message: string }[] = [];
+  const err = (field: string, message: string) => {
+    if (!errors.some((e) => e.field === field)) errors.push({ field, message });
+  };
+
+  const rawType = norm(cell('type'));
+  const type = TYPES[rawType] ?? null;
+  if (type === null) err('type', 'qimport.validation.typeInvalid');
+
+  const prompt = cell('prompt');
+  if (prompt === '') err('prompt', 'qimport.validation.promptRequired');
+  else if (prompt.length > POLICY.PROMPT_MAX_CHARS) err('prompt', 'qimport.validation.promptTooLong');
+
+  const labels = optionCols.map((o) => (cells[o.at] ?? '').trim()).filter((l) => l !== '');
+  if (labels.some((l) => l.length > 500)) err('options', 'qimport.validation.optionTooLong');
+  const choice = type === 'single' || type === 'multi';
+  if (type === 'text' && labels.length > 0) err('options', 'qimport.validation.textHasOptions');
+  if (choice && labels.length < 2) err('options', 'qimport.validation.needTwoOptions');
+  if (choice && labels.length > POLICY.OPTIONS_MAX) err('options', 'qimport.validation.tooManyOptions');
+
+  const tokens = cell('correct')
+    .split(LIST_SEP)
+    .map((t) => t.trim())
+    .filter((t) => t !== '');
+  const key = new Set<number>();
+  if (type === 'text' && tokens.length > 0) err('correct', 'qimport.validation.textHasCorrect');
+  if (choice)
+    for (const t of tokens) {
+      const i = keyIndex(t, labels);
+      if (i === null) err('correct', 'qimport.validation.correctInvalid');
+      else if (i === 'ambiguous') err('correct', 'qimport.validation.correctAmbiguous');
+      else key.add(i);
+    }
+  if (type === 'single' && key.size > 1) err('correct', 'qimport.validation.singleOneCorrect');
+
+  const rawOther = cell('other').toLowerCase();
+  let allowOther = false;
+  if (YES.has(rawOther)) allowOther = true;
+  else if (!NO.has(rawOther)) err('other', 'qimport.validation.otherInvalid');
+  if (allowOther && type !== null && type !== 'single') err('other', 'qimport.validation.otherSingleOnly');
+
+  const folder = cell('folder');
+  if (folder.length > 50) err('folder', 'qimport.validation.folderTooLong');
+
+  const tags = [
+    ...new Set(
+      cell('tags')
+        .split(TAG_SEP)
+        .map((t) => t.trim())
+        .filter((t) => t !== ''),
+    ),
+  ];
+  if (tags.length > POLICY.TAGS_MAX) err('tags', 'qimport.validation.tooManyTags');
+  if (tags.some((t) => t.length > POLICY.TAG_MAX_CHARS)) err('tags', 'qimport.validation.tagTooLong');
+
+  return {
+    row,
+    type,
+    prompt,
+    options: type === 'text' ? [] : labels.map((label, i) => ({ label, is_correct: key.has(i) })),
+    allow_other: allowOther && type === 'single',
+    folder: folder === '' ? null : folder,
+    tags,
+    errors,
+  };
+}
+
+// ── service ─────────────────────────────────────────────
+async function courseFolders(env: Env, courseId: string): Promise<Map<string, string>> {
+  const results = await createDb(env.UNICOU_DB)
+    .select({ id: folders.id, name: folders.name })
+    .from(folders)
+    .where(and(eq(folders.courseId, courseId), isNull(folders.deletedAt)));
+  const byName = new Map<string, string>();
+  for (const f of results) if (!byName.has(f.name)) byName.set(f.name, f.id);
+  return byName;
+}
+
+export async function previewQuestionImport(env: Env, courseId: string, bytes: Uint8Array): Promise<ImportPreview> {
+  const rows = readRows(bytes);
+  return parseQuestions(rows, new Set((await courseFolders(env, courseId)).keys()));
+}
+
+/** Rows per INSERT … SELECT FROM json_each (keeps each bound JSON well under D1's value size). */
+const CHUNK = 50;
+function chunks<T>(xs: readonly T[], n: number): T[][] {
+  const out: T[][] = [];
+  for (let i = 0; i < xs.length; i += n) out.push(xs.slice(i, i + n));
+  return out;
+}
+
+export interface ImportResult {
+  created: number;
+  folders_created: number;
+  status: 'draft' | 'ready';
+}
+
+/** Hash of what the import writes: the course, the status and the file bytes. */
+async function importHash(courseId: string, status: string, bytes: Uint8Array): Promise<string> {
+  const digest = new Uint8Array(await crypto.subtle.digest('SHA-256', bytes));
+  const file = [...digest].map((b) => b.toString(16).padStart(2, '0')).join('');
+  return sha256Hex(JSON.stringify({ courseId, status, file }));
+}
+
+/** A live (within IDEMPOTENCY_TTL) key of this actor: the stored result, or 422 when it was used for another import. */
+async function replayOf(env: Env, actorId: string, key: string, courseId: string, hash: string, t: number): Promise<ImportResult | null> {
+  const k = questionImportKeys;
+  const [hit] = await createDb(env.UNICOU_DB)
+    .select({ course_id: k.courseId, body_hash: k.bodyHash, result_json: k.resultJson, created_at: k.createdAt })
+    .from(k)
+    .where(and(eq(k.actorId, actorId), eq(k.idemKey, key)))
+    .limit(1);
+  if (hit === undefined || hit.created_at < t - POLICY.IDEMPOTENCY_TTL) return null;
+  if (hit.course_id !== courseId || hit.body_hash !== hash) throw new AppError('common.errIdempotencyMismatch');
+  return JSON.parse(hit.result_json) as ImportResult;
+}
+
+/**
+ * Writes every row as a `question` (draft or ready), creating missing chapters; all or nothing. With an
+ * Idempotency-Key the result is stored in the same batch: a resend returns it (`replayed`) without writing again.
+ */
+export async function commitQuestionImport(
+  env: Env,
+  courseId: string,
+  actorId: string,
+  bytes: Uint8Array,
+  status: 'draft' | 'ready',
+  meta: RequestMeta,
+  idemKey?: string,
+): Promise<{ result: ImportResult; replayed: boolean }> {
+  const t = now();
+  const hash = idemKey === undefined ? null : await importHash(courseId, status, bytes);
+  if (idemKey !== undefined && hash !== null) {
+    const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
+    if (hit !== null) return { result: hit, replayed: true };
+  }
+  const existing = await courseFolders(env, courseId);
+  const preview = parseQuestions(readRows(bytes), new Set(existing.keys()));
+  if (preview.error_count > 0)
+    throw new AppError('qimport.errInvalidRows', {
+      extra: { errors: preview.rows.flatMap((q) => q.errors.map((e) => ({ row: q.row, ...e }))) },
+    });
+  const folderIds = new Map(existing);
+  const newFolders = preview.new_folders.map((name) => ({ id: uuidv7(), name }));
+  for (const f of newFolders) folderIds.set(f.name, f.id);
+
+  const acts: { id: string; f: string | null; title: string; tags: string | null }[] = [];
+  const items: { id: string; a: string; type: string; prompt: string; other: number }[] = [];
+  const opts: { id: string; i: string; s: number; label: string; ok: number }[] = [];
+  for (const q of preview.rows) {
+    const aid = uuidv7();
+    const iid = uuidv7();
+    acts.push({
+      id: aid,
+      f: q.folder === null ? null : (folderIds.get(q.folder) ?? null),
+      title: Array.from(q.prompt).slice(0, 50).join(''),
+      tags: q.tags.length === 0 ? null : JSON.stringify(q.tags),
+    });
+    items.push({ id: iid, a: aid, type: q.type ?? 'text', prompt: q.prompt, other: q.allow_other ? 1 : 0 });
+    q.options.forEach((o, s) => opts.push({ id: uuidv7(), i: iid, s, label: o.label, ok: o.is_correct ? 1 : 0 }));
+  }
+
+  const db = createDb(env.UNICOU_DB);
+  const j = (p: string) => jsonCol('j', p);
+  const stmts = [
+    // folders: id, course_id, name, sort, auto_date, created_at, deleted_at — appended after the existing ones.
+    ...(newFolders.length > 0
+      ? [
+          db.insert(folders).select(
+            sql`SELECT ${j('id')}, ${courseId}, ${j('name')},
+                         (SELECT COALESCE(MAX(${folders.sort}), -1) + 1 FROM ${folders} WHERE ${folders.courseId} = ${courseId} AND ${folders.deletedAt} IS NULL) + ${jsonIndex()},
+                         NULL, ${t}, NULL
+                    FROM ${jsonRows(JSON.stringify(newFolders))}`,
+          ),
+        ]
+      : []),
+    // activities, in table order (see copy.ts): every play / schedule / public column starts empty.
+    ...chunks(acts, CHUNK).map((part) =>
+      db.insert(activities).select(
+        sql`SELECT ${j('id')}, ${courseId}, ${j('f')}, 'question', ${j('title')}, ${status}, 'individual', 0, 0,
+                     0, 0, NULL, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
+                     1, NULL, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, ${j('tags')}
+                FROM ${jsonRows(JSON.stringify(part))}`,
+      ),
+    ),
+    // activity_items: id, activity_id, sort, type, prompt, media_file_id, points, correct_text, require_image, max_chars, explanation_file_id, allow_other
+    ...chunks(items, CHUNK).map((part) =>
+      db.insert(activityItems).select(
+        sql`SELECT ${j('id')}, ${j('a')}, 0, ${j('type')}, ${j('prompt')}, NULL, NULL, NULL, 0, ${POLICY.TEXT_ANSWER_MAX_CHARS}, NULL, ${j('other')}
+                FROM ${jsonRows(JSON.stringify(part))}`,
+      ),
+    ),
+    // item_options: id, item_id, sort, label, media_file_id, is_correct
+    ...chunks(opts, CHUNK * 4).map((part) =>
+      db
+        .insert(itemOptions)
+        .select(sql`SELECT ${j('id')}, ${j('i')}, ${j('s')}, ${j('label')}, NULL, ${j('ok')} FROM ${jsonRows(JSON.stringify(part))}`),
+    ),
+    auditInsert(db, {
+      actorId,
+      courseId,
+      action: 'activity.import',
+      targetType: 'course',
+      targetId: courseId,
+      details: { count: acts.length, status, folders_created: newFolders.length },
+      ...meta,
+    }),
+  ];
+  const result: ImportResult = { created: acts.length, folders_created: newFolders.length, status };
+  const k = questionImportKeys;
+  const keyStmts =
+    idemKey === undefined || hash === null
+      ? []
+      : [
+          // An expired row of the same key would otherwise block the insert.
+          db.delete(k).where(and(eq(k.actorId, actorId), eq(k.idemKey, idemKey), lt(k.createdAt, t - POLICY.IDEMPOTENCY_TTL))),
+          db.insert(k).values({
+            actorId,
+            idemKey,
+            courseId,
+            bodyHash: hash,
+            resultJson: JSON.stringify(result),
+            createdAt: t,
+          }),
+        ];
+  try {
+    await db.batch([...keyStmts, ...stmts] as unknown as Parameters<typeof db.batch>[0]);
+  } catch (e) {
+    // A concurrent request with the same key committed first (the whole batch rolled back here).
+    if (idemKey !== undefined && hash !== null && isUniqueViolation(e, 'question_import_keys')) {
+      const hit = await replayOf(env, actorId, idemKey, courseId, hash, t);
+      if (hit !== null) return { result: hit, replayed: true };
+    }
+    throw e;
+  }
+  return { result, replayed: false };
+}
+
+// ── template ────────────────────────────────────────────
+const TEMPLATE = {
+  zh: [
+    ['題型', '題目', '選項1', '選項2', '選項3', '選項4', '選項5', '選項6', '正解', '開放其他', '章節', '標籤'],
+    ['single', '台灣最高的山是哪一座？', '玉山', '雪山', '合歡山', '', '', '', '1', '否', '第一章', '地理、基礎'],
+    ['multi', '下列哪些是質數？', '2', '3', '4', '9', '', '', 'A,B', '', '第一章', '數學'],
+    ['single', '你最常用的通勤方式是？', '公車', '捷運', '機車', '', '', '', '', '是', '課堂調查', ''],
+    ['text', '請用一句話說明本週學到的重點。', '', '', '', '', '', '', '', '', '第二章', '心得'],
+  ],
+  en: [
+    ['type', 'prompt', 'option1', 'option2', 'option3', 'option4', 'option5', 'option6', 'correct', 'allow_other', 'chapter', 'tags'],
+    [
+      'single',
+      'What is the tallest mountain in Taiwan?',
+      'Yushan',
+      'Xueshan',
+      'Hehuanshan',
+      '',
+      '',
+      '',
+      '1',
+      'no',
+      'Chapter 1',
+      'geography, basics',
+    ],
+    ['multi', 'Which of these are prime numbers?', '2', '3', '4', '9', '', '', 'A,B', '', 'Chapter 1', 'math'],
+    ['single', 'How do you usually get to class?', 'Bus', 'Metro', 'Scooter', '', '', '', '', 'yes', 'Class survey', ''],
+    ['text', "Sum up this week's key idea in one sentence.", '', '', '', '', '', '', '', '', 'Chapter 2', 'reflection'],
+  ],
+} as const;
+
+/** The downloadable template (header + example rows of every type). */
+export function questionTemplate(format: 'csv' | 'xlsx', lang: 'zh' | 'en'): { body: Uint8Array | string; type: string; name: string } {
+  const rows = TEMPLATE[lang];
+  const name = lang === 'zh' ? 'question-import-template' : 'question-import-template-en';
+  if (format === 'csv') return { body: toCsv(rows), type: 'text/csv; charset=utf-8', name: `${name}.csv` };
+  // Every column as text (plus spare option columns), so keys like 1,2 and options like 3/4 or 50% stay as typed.
+  const w = new XlsxWriter({ textColumns: rows[0].length + POLICY.OPTIONS_MAX });
+  w.addRows(rows);
+  w.finish();
+  const parts = w.drain();
+  const out = new Uint8Array(parts.reduce((n, p) => n + p.byteLength, 0));
+  let at = 0;
+  for (const p of parts) {
+    out.set(p, at);
+    at += p.byteLength;
+  }
+  return { body: out, type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet', name: `${name}.xlsx` };
+}

@@ -43,7 +43,7 @@ import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, t
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
 import { publicQuestion, QaStore, type QaPatch, type QaQuestion, type QaView } from './units/qa';
-import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
+import { DRAW_EVENT, personalizeDraw, pickedOption, pickedOther, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
   acceptPeerReview,
   hydratePeerReviews,
@@ -369,6 +369,8 @@ interface PublicItem {
   prompt: string;
   max_chars: number;
   require_image: boolean;
+  /** T-QST-13. */
+  allow_other: boolean;
   media_file_id: string | null;
   /** Exams only (M5-B06). */
   points?: number | null;
@@ -398,6 +400,7 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     prompt: i.prompt,
     max_chars: i.max_chars,
     require_image: i.type === 'image' || i.require_image === true,
+    allow_other: i.allow_other === true,
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
     options: i.options.map((o) => ({
@@ -528,12 +531,16 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * Revealed while still open: a student sees the key (and the class's answers) only once they — or their
    * group — have answered, so revealing never hands it to someone who has yet to answer. Closed: everyone.
+   * Exams: locked for every student while open (a started paper is not a hand-in, and a handed-in paper
+   * must not show the other items' class results while classmates are still writing, SDD §22.9).
    */
   private keyLocked(activityId: unknown, uid: string): boolean {
     if (typeof activityId !== 'string') return false;
     const u = this.store.unit(activityId);
     if (u === null || u.kind !== 'activity' || u.phase !== 'open') return false;
-    const who = respondentOf(actCfg(u), uid);
+    const c = actCfg(u);
+    if (c.kind === 'exam') return true;
+    const who = respondentOf(c, uid);
     return who === null || this.store.submission(u.unit_id, u.run_no, who.key) === null;
   }
 
@@ -958,9 +965,9 @@ export class CourseLive extends DurableObject<Env> {
     return this.closeUnit(input.courseId, input.activityId, 'activity', input.reason);
   }
 
-  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers. */
+  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers (never for exams). */
   private sendKeyAfterAnswer(u: UnitRow, c: ActivityConfig, uids: readonly string[]): void {
-    if (!c.revealed || u.phase !== 'open') return;
+    if (!c.revealed || u.phase !== 'open' || c.kind === 'exam') return;
     const state = this.activityState(u);
     const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
     for (const uid of uids) {
@@ -1927,6 +1934,7 @@ export class CourseLive extends DurableObject<Env> {
           prompt: activityItems.prompt,
           max_chars: activityItems.maxChars,
           require_image: activityItems.requireImage,
+          allow_other: activityItems.allowOther,
           media_file_id: activityItems.mediaFileId,
           points: activityItems.points,
         })
@@ -2234,11 +2242,13 @@ export class CourseLive extends DurableObject<Env> {
       const u = input.activityId === null ? null : this.store.unit(input.activityId);
       if (u === null || u.kind !== 'activity') return ok({ gone: true });
       const optionId = input.scope === 'option' ? (input.optionId ?? null) : null;
+      const otherItemId = input.scope === 'option' ? (input.otherItemId ?? null) : null;
       // A group answer counts for every snapshotted member of the group (S-LIVE-08, D-14).
       const groups = actCfg(u).groups ?? [];
       answered = new Set<string>();
       for (const a of this.store.answers(u.unit_id, u.run_no)) {
         if (optionId !== null && !pickedOption(a.answer_json, optionId)) continue;
+        if (otherItemId !== null && (a.item_id !== otherItemId || !pickedOther(a.answer_json))) continue;
         const members = a.group_id === null ? undefined : groups.find((g) => g.id === a.group_id)?.user_ids;
         for (const uid of members ?? [a.user_id]) answered.add(uid);
       }
@@ -2457,6 +2467,17 @@ export class CourseLive extends DurableObject<Env> {
   rosterChanged(input: { courseId: string }): RpcResult<null> {
     this.bindCourse(input.courseId);
     this.push('roster.changed', {}, 'staff');
+    return ok(null);
+  }
+
+  /**
+   * Exam proctoring (T-EXAM-09, SDD §22.28): the Worker stored the events in D1 and hands them here only to
+   * reach staff — `monitor.event` (a stored leave / multi-device event) and `monitor.away` (live only).
+   */
+  monitorPush(input: { courseId: string; pushes: { type: string; data: unknown }[] }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    for (const p of input.pushes.slice(0, 100))
+      if (p.type === 'monitor.event' || p.type === 'monitor.away') this.push(p.type, p.data, 'staff');
     return ok(null);
   }
 

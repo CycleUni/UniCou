@@ -21,8 +21,10 @@ import { attendanceRows } from '../attendance/summary';
 import { inList } from '../../lib/sql';
 import { summaryStats } from '../stats/stats';
 import { decodeCursor } from '../../lib/cursor';
-import { gradePage } from '../grades/grades';
+import { gradePage, homeworkColumns, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
 import type { GradeComponent } from '../../schemas/grades';
+import { POLICY } from '../../lib/policy';
+import { monitorTotals, type MonitorTotals } from '../exams/monitor';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -65,12 +67,54 @@ async function* attendance(env: Env, courseId: string): AsyncGenerator<unknown[]
   yield await attendanceRows(env, courseId);
 }
 
+/**
+ * Per-assignment columns (T-HW-03, SDD §22.26), in due order: a scored assignment gives the score (「未評分」
+ * when submitted but not graded yet, 「未繳」 otherwise) and its header names the full marks — 「未公布」 while
+ * students cannot see the scores; an unscored one gives 「已繳」／「未繳」.
+ */
+export function homeworkHeader(a: HomeworkColumn): string {
+  if (a.max_score === null) return `作業：${a.title}（繳交）`;
+  return `作業：${a.title}（滿分 ${a.max_score}${a.scores_released ? '' : '，未公布'}）`;
+}
+
+export function homeworkCell(a: HomeworkColumn, c: HomeworkCell | undefined): string | number {
+  if (!c?.submitted) return '未繳';
+  if (a.max_score === null) return '已繳';
+  return c.score ?? '未評分';
+}
+
 async function* gradeSummary(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
   if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
-  yield [['座號', '學號', '姓名', '準時', '遲到', '未到', '請假', '出席率', '作答數', '題數', '作答率', '答對數', '答對率']];
   let cursor;
+  let header = false;
   for (;;) {
     const page = await summaryStats(env, courseId, { cursor, limit: 100 });
+    const hw = await homeworkColumns(
+      env,
+      courseId,
+      page.results.map((r) => r.user_id),
+    );
+    if (!header) {
+      header = true;
+      yield [
+        [
+          '座號',
+          '學號',
+          '姓名',
+          '準時',
+          '遲到',
+          '未到',
+          '請假',
+          '出席率',
+          '作答數',
+          '題數',
+          '作答率',
+          '答對數',
+          '答對率',
+          ...hw.assignments.map(homeworkHeader),
+        ],
+      ];
+    }
     yield page.results.map((r) => [
       r.seat_no,
       r.student_no,
@@ -85,6 +129,7 @@ async function* gradeSummary(env: Env, courseId: string): AsyncGenerator<unknown
       r.answer_rate,
       r.correct,
       r.correct_rate,
+      ...hw.assignments.map((a) => homeworkCell(a, hw.of(r.user_id, a.id))),
     ]);
     if (page.next_cursor === null) break;
     const { decodeCursor } = await import('../../lib/cursor');
@@ -106,7 +151,8 @@ const pct = (f: number | null) => (f === null ? null : Math.round(f * 10_000) / 
 
 /**
  * weighted_grades (T-GRD-08, SDD §22.19): one row per active student by seat — each weighted component as a
- * percentage, then the weighted total. A component without data yet is marked 「未納入」 in its header.
+ * percentage, then the weighted total, then one column per assignment (homeworkCell). A component without data
+ * yet is marked 「未納入」 in its header.
  */
 async function* weightedGrades(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
   if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
@@ -123,10 +169,18 @@ async function* weightedGrades(env: Env, courseId: string): AsyncGenerator<unkno
           '姓名',
           ...page.components.map((c) => `${COMPONENT_LABEL[c.key]}（${c.weight}%${c.available ? '' : '，未納入'}）`),
           '平時成績',
+          ...page.assignments.map(homeworkHeader),
         ],
       ];
     }
-    yield page.results.map((r) => [r.seat_no, r.student_no, r.display_name, ...page.components.map((c) => pct(r.scores[c.key])), r.total]);
+    yield page.results.map((r) => [
+      r.seat_no,
+      r.student_no,
+      r.display_name,
+      ...page.components.map((c) => pct(r.scores[c.key])),
+      r.total,
+      ...page.assignments.map((a) => homeworkCell(a, r.homework[a.id])),
+    ]);
     if (page.next_cursor === null) break;
     cursor = decodeCursor(page.next_cursor) ?? undefined;
     if (cursor === undefined) break;
@@ -153,6 +207,14 @@ export async function assertActivityExportable(
     throw new AppError(
       (['open', 'closing', 'flushing', 'flush_failed'] as string[]).includes(a.status) ? 'live.errSettling' : 'export.errNotReady',
     );
+}
+
+/** The answer column of activity_result: option labels, the text, an image marker, or 其他：<text> (T-QST-13). */
+export function answerCell(answerJson: string, labels: ReadonlyMap<string, string>): string {
+  const a = JSON.parse(answerJson) as { options?: string[]; text?: string; file_id?: string; note?: string; other?: string };
+  if (a.file_id !== undefined) return `[圖片]${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app
+  if (a.other !== undefined) return `其他：${a.other}`;
+  return a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、');
 }
 
 async function* activityResult(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
@@ -208,11 +270,7 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
       .limit(BATCH)
       .offset(offset);
     yield results.map((r) => {
-      const a = JSON.parse(r.answer_json) as { options?: string[]; text?: string; file_id?: string; note?: string };
-      const answer =
-        a.file_id !== undefined
-          ? `[圖片]${a.note ? ` ${a.note}` : ''}` // image answer (T-QST-08): the file itself is viewed in the app
-          : (a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、'));
+      const answer = answerCell(r.answer_json, labels);
       const correct = r.is_correct === null ? '' : r.is_correct ? '正確' : '錯誤';
       const at = new Date(r.submitted_at + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
       return anonymous
@@ -225,7 +283,8 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
 
 /**
  * exam_scores (SDD §15, T-EXAM-06): one row per active student by seat — status, hand-in time, auto / manual /
- * total score and every item's score (blank = unanswered or not yet graded).
+ * total score and every item's score (blank = unanswered or not yet graded), then the proctoring totals
+ * (T-EXAM-09, SDD §22.28): times left, suspicious leaves, seconds away and devices.
  */
 async function* examScores(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
   const db = createDb(env.UNICOU_DB);
@@ -243,6 +302,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
     .where(eq(activityItems.activityId, activityId))
     .orderBy(activityItems.sort, activityItems.id);
   const total = Math.round(items.reduce((s, i) => s + (i.points ?? 0), 0) * 100) / 100;
+  const monitor = await monitorTotals(env, activityId, act.run_no);
   const STATUS: Record<string, string> = { in_progress: '作答中未交卷', submitted: '已交卷（待批改）', graded: '已批改' };
   yield [
     [
@@ -255,6 +315,10 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
       '人工批改',
       `總分（滿分 ${total}）`,
       ...items.map((i, k) => `第 ${k + 1} 題（${i.points ?? 0} 分）`),
+      '離開作答畫面次數',
+      `可疑離開次數（超過 ${POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000} 秒）`,
+      '累計離開秒數',
+      '作答裝置數',
     ],
   ];
   for (let offset = 0; ; offset += BATCH) {
@@ -315,9 +379,16 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
       r.manual_score,
       r.total_score,
       ...items.map((i) => (r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null))),
+      ...monitorCells(monitor.get(r.user_id)),
     ]);
     if (results.length < BATCH) break;
   }
+}
+
+/** Proctoring totals; a student with no event left nothing (0), devices unknown (blank). */
+function monitorCells(m: MonitorTotals | undefined): (number | null)[] {
+  if (m === undefined) return [0, 0, 0, null];
+  return [m.leave_count, m.suspicious_count, Math.round(m.away_ms / 1000), m.device_count === 0 ? null : m.device_count];
 }
 
 export function rowsFor(env: Env, courseId: string, kind: ExportKind, params: { activity_id?: string }): AsyncGenerator<unknown[][]> {

@@ -418,6 +418,69 @@ class LiveQa {
   LiveQa without(String id) => withQuestions({...questions}..remove(id));
 }
 
+/// One stored proctoring event (T-EXAM-09, S-EXAM-03; SDD §22.28): a leave (how long, suspicious when
+/// longer than the threshold, D-07) or a second device. [receivedAt] is the server's time (what counts);
+/// [leftAt] / [returnedAt] are the student's device clock, for reference only.
+class MonitorEvent {
+  const MonitorEvent({
+    required this.id,
+    required this.kind,
+    required this.userId,
+    required this.displayName,
+    required this.receivedAt,
+    this.seatNo,
+    this.studentNo,
+    this.leftAt,
+    this.returnedAt,
+    this.durationMs,
+    this.suspicious = false,
+    this.deviceCount,
+  });
+
+  factory MonitorEvent.fromJson(Map<String, dynamic> j) => MonitorEvent(
+    id: j['id'] as String? ?? '',
+    kind: j['kind'] as String? ?? 'leave',
+    userId: j['user_id'] as String? ?? '',
+    displayName: j['display_name'] as String? ?? '',
+    seatNo: _intOrNull(j['seat_no']),
+    studentNo: j['student_no'] as String?,
+    receivedAt: _int(j['received_at']),
+    leftAt: _intOrNull(j['left_at']),
+    returnedAt: _intOrNull(j['returned_at']),
+    durationMs: _intOrNull(j['duration_ms']),
+    suspicious: j['suspicious'] == true,
+    deviceCount: _intOrNull(j['device_count']),
+  );
+
+  final String id;
+
+  /// `leave` or `multi_device`.
+  final String kind;
+  final String userId;
+  final String displayName;
+  final int? seatNo;
+  final String? studentNo;
+  final int receivedAt;
+  final int? leftAt;
+  final int? returnedAt;
+  final int? durationMs;
+  final bool suspicious;
+  final int? deviceCount;
+
+  bool get isMultiDevice => kind == 'multi_device';
+}
+
+/// Live proctoring of one exam for staff (SDD §22.28): [rev] bumps with every stored event (panels re-read
+/// the log), [latest] is the newest pushed event, [away] the students whose paper is off screen right now
+/// (user id → name; live only, cleared when they come back).
+class LiveMonitor {
+  const LiveMonitor({this.rev = 0, this.latest, this.away = const {}});
+
+  final int rev;
+  final MonitorEvent? latest;
+  final Map<String, String> away;
+}
+
 /// Everything live about one course, folded from envelopes by [reduceLive].
 class LiveState {
   const LiveState({
@@ -434,6 +497,7 @@ class LiveState {
     this.lastDraw,
     this.feedback = const LiveFeedback(),
     this.qa = const LiveQa(),
+    this.monitor = const {},
   });
 
   final LiveStatus status;
@@ -460,6 +524,9 @@ class LiveState {
 
   final LiveFeedback feedback;
   final LiveQa qa;
+
+  /// Exam proctoring by activity id (staff only; SDD §22.28).
+  final Map<String, LiveMonitor> monitor;
 
   int serverNow([DateTime? local]) => (local ?? DateTime.now()).millisecondsSinceEpoch + offsetMs;
 
@@ -492,6 +559,7 @@ class LiveState {
     LiveDraw? lastDraw,
     LiveFeedback? feedback,
     LiveQa? qa,
+    Map<String, LiveMonitor>? monitor,
   }) => LiveState(
     status: status ?? this.status,
     degraded: degraded ?? this.degraded,
@@ -506,6 +574,7 @@ class LiveState {
     lastDraw: lastDraw ?? this.lastDraw,
     feedback: feedback ?? this.feedback,
     qa: qa ?? this.qa,
+    monitor: monitor ?? this.monitor,
   );
 }
 
@@ -726,6 +795,27 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return s.copyWith(qa: s.qa.withQuestions(next));
     case 'roster.changed':
       return s.copyWith(rosterRevision: s.rosterRevision + 1);
+    // Exam proctoring (SDD §22.28): a stored event, and the live "off the paper right now" signal.
+    case 'monitor.event' when actId != null && d['event'] is Map:
+      final m = s.monitor[actId] ?? const LiveMonitor();
+      final ev = MonitorEvent.fromJson(_map(d['event']));
+      final away = ev.kind == 'leave' ? ({...m.away}..remove(ev.userId)) : m.away;
+      return s.copyWith(
+        monitor: {
+          ...s.monitor,
+          actId: LiveMonitor(rev: m.rev + 1, latest: ev, away: away),
+        },
+      );
+    case 'monitor.away' when actId != null && d['user_id'] is String:
+      final m = s.monitor[actId] ?? const LiveMonitor();
+      final uid = d['user_id'] as String;
+      final away = d['away'] == true ? {...m.away, uid: d['display_name'] as String? ?? ''} : ({...m.away}..remove(uid));
+      return s.copyWith(
+        monitor: {
+          ...s.monitor,
+          actId: LiveMonitor(rev: m.rev, latest: m.latest, away: away),
+        },
+      );
     default:
       return s;
   }

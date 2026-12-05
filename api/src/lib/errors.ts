@@ -92,6 +92,8 @@ export const ERROR_CODES = {
   'friends.errPassExpired': 410,
   /** The friend set their timetable to private. */
   'friends.errTimetableHidden': 403,
+  /** C-FBK-03 (SDD §22.29): the calendar link is unknown, was reset or turned off (also PATCH with no feed on). */
+  'calendar.errFeedNotFound': 404,
   /** PATCH /me username: taken by another account / on the reserved list. */
   'users.errUsernameTaken': 409,
   'users.errUsernameReserved': 409,
@@ -119,6 +121,15 @@ export const ERROR_CODES = {
   'roster.errImportNotPending': 409,
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
+
+  /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
+  'qimport.errUnreadable': 400,
+  'qimport.errNoHeader': 400,
+  'qimport.errEmpty': 400,
+  /** More than QUESTION_IMPORT_MAX_ROWS questions (`extra.max`). */
+  'qimport.errTooManyRows': 400,
+  /** Commit of a file with invalid rows (`extra.errors`, as in the preview); nothing is written. */
+  'qimport.errInvalidRows': 422,
 
   'group.errNameTaken': 409,
   'group.errTooMany': 409,
@@ -200,6 +211,10 @@ export const ERROR_CODES = {
   'hw.errPastDue': 403,
   'hw.errNotPublished': 409,
   'hw.errFileInvalid': 400,
+  /** A score needs the assignment's full marks (T-HW-03). */
+  'hw.errNoMaxScore': 409,
+  /** Only a submission can be graded (T-HW-03). */
+  'hw.errNotSubmitted': 409,
 
   'announce.errFileInvalid': 400,
   /** The topic is closed to replies (staff may still reply). */
@@ -234,6 +249,8 @@ export const ERROR_CODES = {
   'exam.errAutoScored': 409,
   /** The response belongs to an earlier run (before a reset, T-LIVE-13); it can no longer be graded. */
   'exam.errStaleRun': 409,
+  /** Proctoring events are taken only while the exam is open (T-EXAM-09, S-EXAM-03); the client drops its queue. */
+  'exam.errMonitorClosed': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

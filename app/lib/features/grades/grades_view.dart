@@ -6,6 +6,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../exam/exam_models.dart' as exam show formatScore;
 import '../stats/stats_controller.dart';
 import '../stats/stats_models.dart';
 import '../stats/stats_table.dart';
@@ -15,6 +16,7 @@ import 'grades_repository.dart';
 
 /// T-GRD-08 (staff): one row per student — each weighted component and the weighted total.
 /// A component the course has no data for yet is struck out above the table and left out of the total.
+/// Then one column per assignment (T-HW-03): the score for scored ones, handed in or not for the others.
 class GradesView extends ConsumerStatefulWidget {
   const GradesView({super.key, required this.courseId});
   final String courseId;
@@ -25,10 +27,20 @@ class GradesView extends ConsumerStatefulWidget {
 
 class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAliveClientMixin {
   List<GradeComponentInfo> _components = const [];
+  List<GradeHwColumn> _assignments = const [];
   late final _c = StatsController<GradeRow>(
     (cursor) => ref
         .read(gradesRepositoryProvider)
-        .page(widget.courseId, cursor: cursor, onComponents: cursor == null ? (c) => _components = c : null),
+        .page(
+          widget.courseId,
+          cursor: cursor,
+          onComponents: cursor == null
+              ? (c, a) {
+                  _components = c;
+                  _assignments = a;
+                }
+              : null,
+        ),
     idOf: (r) => r.userId,
   );
 
@@ -125,6 +137,12 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
                         (r) => formatRate(r.scores[k.key]),
                       ),
                     StatsColumn<GradeRow>(l10n.gradeTab, (r) => r.total ?? -1, (r) => formatScore(r.total)),
+                    for (final a in _assignments)
+                      StatsColumn<GradeRow>(
+                        _hwHeader(l10n, a),
+                        (r) => _hwSortKey(r.homework[a.id]),
+                        (r) => _hwCell(l10n, a, r.homework[a.id]),
+                      ),
                   ],
                 ),
                 if (c.error != null) StatsPageError(error: c.error!, onRetry: c.retryNow),
@@ -139,4 +157,20 @@ class _GradesViewState extends ConsumerState<GradesView> with AutomaticKeepAlive
       ],
     );
   }
+}
+
+/// Not handed in sorts first, then handed in but not graded, then by score.
+double _hwSortKey(GradeHwCell? c) => c == null || !c.submitted ? -2 : (c.score ?? -1);
+
+String _hwCell(AppLocalizations l10n, GradeHwColumn a, GradeHwCell? c) {
+  if (c == null || !c.submitted) return l10n.hwNotSubmitted;
+  if (a.maxScore == null) return l10n.hwSubmitted;
+  return c.score == null ? l10n.hwNotGraded : exam.formatScore(c.score);
+}
+
+/// Column title: the full marks, and "not released" while students cannot see the scores (as in the export).
+String _hwHeader(AppLocalizations l10n, GradeHwColumn a) {
+  if (a.maxScore == null) return a.title;
+  final marks = l10n.hwFullMarksOf(exam.formatScore(a.maxScore));
+  return l10n.gradeHwColumn(a.title, a.scoresReleased ? marks : l10n.gradeHwUnreleased(marks));
 }

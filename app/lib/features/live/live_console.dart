@@ -30,6 +30,8 @@ import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
 import 'draws.dart';
+import 'item_nav.dart';
+import 'other_texts.dart';
 import 'qa_wall.dart';
 import 'quick_key_picker.dart';
 import 'vote_bars.dart';
@@ -295,6 +297,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
   bool _loadingResponses = false;
   bool _responsesDirty = false;
 
+  /// T-QST-13: the "Other" texts per single-choice item that offers it, every page of that item.
+  Map<String, List<String>> _otherTexts = const {};
+  bool _loadingOther = false;
+  bool _otherDirty = false;
+
+  /// Sets and exams: the item shown alone, `null` = every item (SDD §22.25).
+  int? _itemIndex;
+
   String get _aid => widget.activityId;
   ActivitiesRepository get _repo => ref.read(activitiesRepositoryProvider);
 
@@ -317,7 +327,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         _anonymous = _activity!.anonymous;
         _loadError = null;
       });
-      await _loadResponses();
+      await Future.wait([_loadResponses(), _loadOtherTexts()]);
     } on Object catch (e) {
       if (mounted) setState(() => _loadError = e);
     }
@@ -347,6 +357,36 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     }
   }
 
+  /// T-QST-13: the "Other" texts of every item that offers it, item by item and page by page (the answer list
+  /// above is one page across all items). Coalesced like [_loadResponses].
+  Future<void> _loadOtherTexts() async {
+    if (_loadingOther) {
+      _otherDirty = true;
+      return;
+    }
+    _loadingOther = true;
+    try {
+      do {
+        _otherDirty = false;
+        final items = [
+          for (final i in _activity?.items ?? const <ActivityItem>[])
+            if (i.allowOther && i.id != null) i.id!,
+        ];
+        if (items.isEmpty) return;
+        final texts = <String, List<String>>{};
+        for (final id in items) {
+          texts[id] = await loadOtherTexts(_repo, _aid, id);
+        }
+        if (!mounted) return;
+        setState(() => _otherTexts = texts);
+      } while (_otherDirty && mounted);
+    } on Object {
+      // Keep the last texts; the next "Other" count change retries.
+    } finally {
+      _loadingOther = false;
+    }
+  }
+
   void _onLive(LiveActivity? prev, LiveActivity? next) {
     final a = _activity;
     if (next == null) {
@@ -366,7 +406,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       );
     }
-    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null)) _loadResponses();
+    final otherMoved = otherCountsKey(prev?.stats) != otherCountsKey(next.stats);
+    if (prev?.answeredCount != next.answeredCount || (prev?.stats == null) != (next.stats == null) || otherMoved) {
+      _loadResponses();
+    }
+    // A revision to or from "Other" keeps the answer count; its "Other" count still moves (the texts follow).
+    if (otherMoved || (prev?.stats == null) != (next.stats == null)) _loadOtherTexts();
     if (prev?.runNo != next.runNo || (prev == null && a != null && !a.isLive)) {
       // Replayed / reset: a new run starts empty.
       _refreshAll();
@@ -426,6 +471,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       _activity = reset;
       _stats = null;
       _responses = const [];
+      _otherTexts = const {};
     });
   }
 
@@ -534,13 +580,22 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                     for (final i in a.items)
                       if (i.isChoice) ...i.options,
                   ],
+            otherItems: a.anonymous
+                ? const []
+                : [
+                    for (final i in a.items)
+                      if (i.allowOther) i,
+                  ],
           ),
           icon: AppIcons.dices,
           label: Text(l10n.drawTitle),
         ),
         UButton.secondary(
           key: const ValueKey('live-projector'),
-          onPressed: () => context.push('/courses/${widget.courseId}/live/$_aid/projector'),
+          // Sets and exams: the projector starts on the item shown here.
+          onPressed: () => context.push(
+            '/courses/${widget.courseId}/live/$_aid/projector${a.isMultiItem && _itemIndex != null ? '?item=$_itemIndex' : ''}',
+          ),
           icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
@@ -601,13 +656,30 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ],
     );
     final items = a.isMultiItem ? a.items : [?item];
+    // Sets and exams: every item, or one picked with the item row / ← → (SDD §22.25).
+    final multi = a.isMultiItem && items.length > 1;
+    final picked = multi && _itemIndex != null ? _itemIndex!.clamp(0, items.length - 1) : null;
+    final shown = [
+      for (var i = 0; i < items.length; i++)
+        if (picked == null || picked == i) i,
+    ];
     // Each question with its options and counts right below it (sets: one block per item).
     final questionAndChart = Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        for (var i = 0; i < items.length; i++)
+        if (multi) ...[
+          ItemNavigator(
+            key: const ValueKey('console-item-nav'),
+            count: items.length,
+            index: picked,
+            allowAll: true,
+            onChanged: (i) => setState(() => _itemIndex = i),
+          ),
+          const SizedBox(height: 12),
+        ],
+        for (final i in shown)
           Padding(
-            padding: EdgeInsets.only(bottom: i == items.length - 1 ? 0 : 32),
+            padding: EdgeInsets.only(bottom: i == shown.last ? 0 : 32),
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
@@ -616,10 +688,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                 _ChartPanel(
                   key: ValueKey('chart-$i'),
                   item: items[i],
-                  texts: [
-                    for (final r in _responses)
-                      if (r.itemId == items[i].id) ?r.answer.text,
-                  ],
+                  texts: items[i].allowOther
+                      ? _otherTexts[items[i].id] ?? const []
+                      : [
+                          for (final r in _responses)
+                            if (r.itemId == items[i].id) ?r.answer.text,
+                        ],
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
                   showCorrect: true,
@@ -629,8 +703,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           ),
       ],
     );
-    final answers = _ResponsesPanel(items: items, responses: _responses, anonymous: _anonymous, group: a.isGroup);
-    final answersInline = _ResponsesPanel(items: items, responses: _responses, anonymous: _anonymous, group: a.isGroup, inline: true);
+    // One item picked: only its answers (still numbered by the item list).
+    final shownResponses = picked == null
+        ? _responses
+        : [
+            for (final r in _responses)
+              if (r.itemId == items[picked].id) r,
+          ];
+    final answers = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup);
+    final answersInline = _ResponsesPanel(items: items, responses: shownResponses, anonymous: _anonymous, group: a.isGroup, inline: true);
+    Widget withKeys(Widget child) =>
+        ItemKeys(enabled: multi, onStep: (d) => setState(() => _itemIndex = stepItem(picked, d, items.length)), child: child);
 
     final size = WindowSize.of(context);
     final top = Padding(
@@ -654,57 +737,63 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
       ),
     );
     if (size == WindowSize.large) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          top,
-          const RuleDivider(height: 1),
-          Expanded(
-            child: Row(
-              key: const ValueKey('console-two-columns'),
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  flex: 3,
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                ),
-                const RuleDivider(vertical: true),
-                Expanded(flex: 2, child: answers),
-              ],
+      return withKeys(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            top,
+            const RuleDivider(height: 1),
+            Expanded(
+              child: Row(
+                key: const ValueKey('console-two-columns'),
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    flex: 3,
+                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
+                  ),
+                  const RuleDivider(vertical: true),
+                  Expanded(flex: 2, child: answers),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
     if (size.showsTwoPanes) {
-      return Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
-        children: [
-          top,
-          const RuleDivider(height: 1),
-          Expanded(
-            child: Row(
-              crossAxisAlignment: CrossAxisAlignment.stretch,
-              children: [
-                Expanded(
-                  child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
-                ),
-                const RuleDivider(vertical: true),
-                Expanded(child: answers),
-              ],
+      return withKeys(
+        Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            top,
+            const RuleDivider(height: 1),
+            Expanded(
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  Expanded(
+                    child: SingleChildScrollView(padding: const EdgeInsets.all(16), child: questionAndChart),
+                  ),
+                  const RuleDivider(vertical: true),
+                  Expanded(child: answers),
+                ],
+              ),
             ),
-          ),
-        ],
+          ],
+        ),
       );
     }
-    return ListView(
-      padding: const EdgeInsets.only(bottom: 24),
-      children: [
-        top,
-        Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
-        const RuleDivider(height: 32),
-        answersInline,
-      ],
+    return withKeys(
+      ListView(
+        padding: const EdgeInsets.only(bottom: 24),
+        children: [
+          top,
+          Padding(padding: const EdgeInsets.symmetric(horizontal: 16), child: questionAndChart),
+          const RuleDivider(height: 32),
+          answersInline,
+        ],
+      ),
     );
   }
 }
@@ -858,7 +947,18 @@ class _ChartPanel extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        VoteBars(options: it.options, counts: s?.optionCounts ?? const {}, answered: s?.answeredCount ?? 0, showCorrect: showCorrect),
+        VoteBars(
+          options: it.options,
+          counts: s?.optionCounts ?? const {},
+          answered: s?.answeredCount ?? 0,
+          showCorrect: showCorrect,
+          otherCount: it.allowOther ? (s?.otherCount ?? 0) : null,
+        ),
+        // T-QST-13: the "Other" texts (no names, D-05), folded until opened.
+        if (it.allowOther && ((s?.otherCount ?? 0) > 0 || texts.isNotEmpty)) ...[
+          const SizedBox(height: 8),
+          OtherAnswers(texts: texts, count: s?.otherCount),
+        ],
         if (s?.correctCount != null && s!.answeredCount > 0)
           Padding(
             padding: const EdgeInsets.only(top: 8),
@@ -893,7 +993,7 @@ class _ResponsesPanel extends StatelessWidget {
         : group
         ? [r.groupName ?? l10n.liveNoGroupName, if (r.displayName != null) r.displayName!].join(' · ')
         : (r.displayName ?? '–');
-    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item);
+    final summary = r.answer.isImage ? (r.answer.note ?? '') : answerSummary(r.answer, item, otherText: l10n.liveOtherWithText);
     final prefix = items.length > 1 && index >= 0 ? '${l10n.actItemNo(index + 1)}：' : '';
     return URow(
       key: ValueKey('resp-${r.id}'),

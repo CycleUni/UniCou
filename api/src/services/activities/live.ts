@@ -146,6 +146,7 @@ function configOf(
       prompt: i.prompt,
       max_chars: i.max_chars,
       require_image: i.type === 'image' || i.require_image === 1,
+      allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
       ...(r.kind === 'exam' ? { points: i.points } : {}),
       options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
@@ -467,6 +468,8 @@ export async function activityStats(
   if (!viewer.staff && r.revealed !== 1) throw new AppError('live.errNotRevealed');
   // Revealed while still open: only students who have answered see the class's answers (CourseLive.keyLocked).
   if (!viewer.staff && r.status === 'open') {
+    // Exams: nothing of the class's results while the paper is still being written (CourseLive.keyLocked).
+    if (r.kind === 'exam') throw new AppError('live.errNotRevealed');
     const mine = unwrap(
       await liveStub(env, r.course_id).readActivity({ courseId: r.course_id, activityId: id, view: 'mine', userId: viewer.userId ?? '' }),
     );
@@ -620,7 +623,8 @@ export async function myResponse(env: Env, id: string, userId: string) {
             .where(and(eq(responses.activityId, id), eq(responses.runNo, r.run_no), eq(responses.respondentKey, rk)));
     source = 'd1';
   }
-  const revealed = r.revealed === 1;
+  // Exams: no marks while the paper is still being written, even revealed (SDD §22.25, CourseLive.keyLocked).
+  const revealed = r.revealed === 1 && !(r.kind === 'exam' && r.status === 'open');
   // M5-B06 (S-EXAM-01/02): the paper's state; scores once revealed.
   const exam = r.kind === 'exam' ? await examMine(env, a, userId, rows, source) : null;
   return {

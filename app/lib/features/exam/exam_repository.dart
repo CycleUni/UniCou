@@ -6,6 +6,7 @@ import '../../core/network/interceptors/idempotency.dart' as idem;
 import '../../core/network/providers.dart';
 import '../exports/export_models.dart';
 import 'exam_models.dart';
+import 'exam_monitor.dart';
 
 /// Scored exam endpoints (SDD §9.2 EXAM): grading, statistics and the score export. Building, playing and
 /// handing in reuse the activity endpoints ([ActivitiesRepository]).
@@ -71,6 +72,17 @@ class ExamRepository {
       options: Options(extra: {idem.idempotencyKey: idempotencyKey}),
     );
     return ExportJob.fromJson(res.data!);
+  });
+
+  /// S-EXAM-03: proctoring events of the student's open paper (409 `exam.errMonitorClosed` once closed).
+  Future<void> reportMonitor(String aid, Map<String, Object?> body) => apiCall(() async {
+    await _api.dio.post<Map<String, dynamic>>('/activities/$aid/monitor-events', data: body);
+  });
+
+  /// T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
+  Future<MonitorView> monitor(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/monitor');
+    return MonitorView.fromJson(res.data!);
   });
 }
 

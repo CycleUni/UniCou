@@ -6,6 +6,7 @@
  */
 import { and, eq, isNull, or, sql } from 'drizzle-orm';
 import {
+  calendarFeeds,
   courseMembers,
   courses,
   createDb,
@@ -47,6 +48,7 @@ export async function deleteAccount(env: Env, userId: string, meta: RequestMeta)
     db.delete(friendships).where(or(eq(friendships.userLo, userId), eq(friendships.userHi, userId))),
     db.delete(personalTimetableEntries).where(eq(personalTimetableEntries.userId, userId)),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, userId)),
+    db.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId)),
     db.delete(oneTimeTokens).where(eq(oneTimeTokens.userId, userId)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, userId)),
     db

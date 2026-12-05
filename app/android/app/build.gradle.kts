@@ -6,10 +6,13 @@ plugins {
 
 android {
     namespace = "com.cycleuni.unicou"
-    compileSdk = flutter.compileSdkVersion
+    // flutter_local_notifications 23 (class reminders, C-FBK-02) compiles against API 37.
+    compileSdk = maxOf(flutter.compileSdkVersion, 37)
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
+        // Required by flutter_local_notifications for scheduled notifications on older Android versions.
+        isCoreLibraryDesugaringEnabled = true
         sourceCompatibility = JavaVersion.VERSION_17
         targetCompatibility = JavaVersion.VERSION_17
     }
@@ -45,4 +48,15 @@ kotlin {
 
 flutter {
     source = "../.."
+}
+
+dependencies {
+    coreLibraryDesugaring("com.android.tools:desugar_jdk_libs:2.1.4")
+}
+
+// Push (C-FBK-01, docs/runbook-push.md): the Google Services plugin turns android/app/google-services.json into the
+// resources Firebase.initializeApp() reads. The file is per deployment and never committed (.gitignore); without
+// it the app builds and runs with push switched off.
+if (file("google-services.json").exists()) {
+    apply(plugin = "com.google.gms.google-services")
 }

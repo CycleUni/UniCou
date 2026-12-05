@@ -136,6 +136,12 @@ export const ROUTES: Row[] = [
   // push device tokens (M5-B10)
   { method: 'PUT', path: '/api/v1/me/push-tokens/:token', expect: authed, body: () => ({ platform: 'android' }) },
   { method: 'DELETE', path: '/api/v1/me/push-tokens/:token', expect: authed },
+  // personal calendar feed (C-FBK-03, SDD §22.29): behaviour in test/routes/calendarFeed.test.ts. PATCH needs a feed (404 without).
+  { method: 'GET', path: '/api/v1/me/calendar-feed', expect: authed },
+  { method: 'POST', path: '/api/v1/me/calendar-feed', expect: authed, body: () => ({}) },
+  { method: 'PATCH', path: '/api/v1/me/calendar-feed', expect: { ...all(404), anon: 401 }, body: () => ({ include_assignments: true }) },
+  { method: 'DELETE', path: '/api/v1/me/calendar-feed', expect: authed },
+  { method: 'GET', path: '/api/v1/calendar/:file', expect: 'pub' },
   { method: 'POST', path: '/api/v1/me/live/ticket', expect: authed },
   { method: 'GET', path: '/api/v1/me/timetable', expect: authed },
   { method: 'GET', path: '/api/v1/me/friends', expect: authed },
@@ -280,6 +286,15 @@ export const ROUTES: Row[] = [
   // activities (M3)
   { method: 'GET', path: '/api/v1/courses/:cid/activities', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/activities', expect: staff, body: () => ({ items: [{ type: 'text', prompt: 'Why?' }] }) },
+  // question import (T-QST-14, SDD §22.27)
+  { method: 'GET', path: '/api/v1/courses/:cid/question-imports/template', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/question-imports/preview',
+    expect: staff,
+    body: () => ({ csv: '題型,題目,選項1,選項2\nsingle,Q,A,B' }),
+  },
+  { method: 'POST', path: '/api/v1/courses/:cid/question-imports', expect: staff, body: () => ({ csv: '題型,題目\ntext,Why?' }) },
   { method: 'POST', path: '/api/v1/courses/:cid/class-sessions/current/end', expect: staff },
   // random draws (M5-B08)
   { method: 'POST', path: '/api/v1/courses/:cid/draws', expect: staff, body: () => ({ scope: 'all', count: 1 }) },
@@ -360,6 +375,14 @@ export const ROUTES: Row[] = [
     body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  // exam proctoring (SDD §22.28): students report, staff read; a question is not an exam (409).
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/monitor-events',
+    expect: { ...courseStudentOnly, cstudent: 409 },
+    body: () => ({ device_id: 'matrix-device', events: [{ id: 'e1', kind: 'open', at: 1 }] }),
+  },
+  { method: 'GET', path: '/api/v1/activities/:aid/monitor', expect: { ...staff, ta: 409, owner: 409 } },
   {
     method: 'PATCH',
     path: '/api/v1/responses/:rid/grade',
@@ -435,6 +458,13 @@ export const ROUTES: Row[] = [
     body: (f) => ({ file_id: f.ids.studentHwFile }),
   },
   { method: 'GET', path: '/api/v1/assignments/:hid/submissions', expect: staff },
+  {
+    method: 'PUT',
+    path: '/api/v1/assignments/:hid/submissions/:uid/grade',
+    expect: staff,
+    uid: 'cstudent',
+    body: () => ({ score: null, feedback: 'Good' }),
+  },
   // announcements (M5-B10)
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/announcements', expect: staff, body: () => ({ title: 'News' }) },
@@ -657,6 +687,13 @@ async function fixture(): Promise<Fixture> {
     env.UNICOU_DB.prepare(
       `INSERT INTO assignments (id, course_id, title, status, created_by, created_at, updated_at) VALUES (?, ?, 'HW', 'published', ?, ?, ?)`,
     ).bind(hid, cid, users.owner.id, t, t),
+    // cstudent has handed it in, so staff can grade it (T-HW-03).
+    env.UNICOU_DB.prepare(`INSERT INTO assignment_submissions (assignment_id, user_id, file_id, submitted_at) VALUES (?, ?, ?, ?)`).bind(
+      hid,
+      users.cstudent.id,
+      studentHwFile,
+      t,
+    ),
     env.UNICOU_DB.prepare(
       `INSERT INTO announcements (id, course_id, title, author_id, published_at, updated_at) VALUES (?, ?, 'News', ?, ?, ?)`,
     ).bind(nid, cid, users.owner.id, t, t),
