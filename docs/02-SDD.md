@@ -2930,3 +2930,481 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 **測試（T-EXAM-08）**：API `api/test/routes/questionPicks.test.ts`（來源清單：同學校、教職員、含封存；快照順序、附圖與詳解檔複製為目標課程檔、存成考卷、刪除來源後不受影響、學生只能下載副本、已刪除題目；權限：只在目標當助教 404、兩邊助教可、學生 403、同課程、跨校（含 copy-activities）、封存來源可、封存目標 409；copy-activities 複製附圖並帶標籤、監控、正解）、`api/test/authz/matrix.test.ts`。App `test/features/exam/question_picker_test.dart`（選課程含封存標示、章節篩選、預覽正解、勾選計數、送出內容、取代空白題、配分可改並隨考卷送出；沒有可用課程的提示）、`test/features/courses/course_settings_v11_test.dart`（複製題目改用 question-sources、上限 100、封存標示）。
 
+
+### 22.32 每人抽題與個別延時／補考（設計，未實作；T-EXAM-13、T-EXAM-14〔待定〕，migration 0010〔待定〕）
+
+> **狀態：設計稿（第二版，已依審查意見讀程式驗證並修訂），待審。** 功能 ID 暫定 T-EXAM-13（每人抽題）、T-EXAM-14（個別延長時間與補考時段）；migration 暫定 `0010_exam_draw_windows.sql`。T-EXAM-07／08 與 migration 0009 由 22.31 使用，若編號再被佔用則順延（下文的「0010」「T-EXAM-13／14」都是「待定」）。本節自成一體：8.3、9.2、9.4、01-feature-list 的對應條目在實作時一併補上，此處不先改，避免與 22.31 衝突。
+
+**目標**
+
+- **A. 每人抽題**：考卷可定義「抽題組」，每位學生從一組題目中抽 N 題；伺服器抽、伺服器存，每人總分一致。
+- **B. 個別延長時間與補考時段**：教師可為個別學生加時（分鐘或倍率），或另開補考時段（起訖時間），用於身心障礙、請假補考等情況。
+
+#### 22.32.0 程式驗證結論（設計前提）
+
+**V1. 既有的「重新開放 → 結束轉存」**
+
+相關程式：`services/activities/live.ts` `openActivity`；`CourseLive.openActivity`；`units/activity.ts` 的 `activityOpenStmts`、`hydrateRows`、`submissionsStmt`、`responsesStmt`、`verifyStmts`；`units/examScores.ts`。
+
+- **`run_no` 不變**：`openActivity` 以 `runNo: r.run_no`、`reopen: r.status === 'closed'` 呼叫 DO。只有 `POST /reset` 會遞增 `run_no`。因此抽題、時段、監控資料都以同一個 `run_no` 延續，不會壞。
+- **載入全部作答**：DO 丟棄本機副本，`hydrateRows` 以 500 筆一頁，把該輪**所有人**的 `submissions` 與 `responses` 從 D1 載回 DO。載入的欄位包含 id、rev、`answer_json`、`is_correct`，**不含** `score`、`graded_by`、`graded_at`、`grade_rev`。
+- **結束時轉存全部作答**：DO 裡的所有列都會轉存（submissions → responses → verify）。
+  - upsert 帶 `setWhere excluded.rev > rev`：rev 沒變的列不會被寫入，所以 D1 的 `score`／`graded_by`／`graded_at`／`grade_rev`（人工分數）**不會被覆蓋**。
+  - rev 變大的列（學生修改了答案）改用 DO 算的 `score`，並清除 `graded_by`／`graded_at`，這是既有規則。
+  - verify 以 `examScores` 從 `responses.score` 重算該輪所有已交卷的總分與 `graded` 狀態。因為人工分數仍在，重算結果不變。
+  - verify 的完整性檢查比對 D1 的總筆數、rev 總和與 DO 的 `sealed_*`。**這個檢查要求 DO 持有全部的列**。
+- **T-EXAM-07（22.31）的前提**：自動、人工標記必須只寫在 D1，且不得遞增 `responses.rev`，才能沿用「rev 沒變就不寫」的保護。如果 22.31 在 DO 中改標記並遞增 rev，轉存會清掉人工分數。這點要與 22.31 對齊，並列入測試。
+- **會覆蓋 D1 的考卷時間欄位**：重新開放時，`activityOpenStmts` 把以下欄位寫成新值：
+  - `opened_at = now`
+  - `ends_at = now + duration_sec`：倒數會從頭再算一次。
+  - `closed_at = NULL`、`close_reason = NULL`
+  - `allow_revise`、`duration_sec`
+  - `stats_rev + 1`
+
+  結束時 verify 再寫入 `closed_at = effective_end_at`、`ends_at`，以及 `revealed`、`allow_revise`、`show_names`（取 DO 的設定）。原本班級時段的開始、結束時間因此遺失。
+- **會通知全班**：
+  - `openActivity` 每次都會 `enqueuePush({event: 'activity', run: run_no})`。去重鍵為 `push:activity:{aid}:{run}:{uid}`，`queue_dedupe` 保留 7 天（`QUEUE_DEDUPE_TTL`）。所以 7 天內第一次開放時沒推播到的人（例如當時在線而略過、後來才裝 App 的人）會收到推播，7 天後則全班再推播一次。
+  - DO 也一律對 `'all'` 廣播 `activity.opened`，內容含 `publicItems`（全部題目）。在線的學生會立即看到「開放中」。
+- **開放中修改設定會影響全員**：`patchLive` 在開放中設定正解（`correct`）會重新批改 DO 中所有答案。如果因此遞增 rev，轉存時會清除人工分數。
+- **結論**：補考**不能**直接沿用 `openActivity`，改為新的「限定重新開放」（22.32.3）：只載入、只轉存補考學生；不推播；不改寫班級時段欄位；`run_no` 不變；開放中禁止會改動其他學生資料的操作。
+
+**V2. `in_progress` 作答紀錄建立在哪裡**
+
+- 建立在 DO：學生的 `GET /activities/{aid}`（考卷）呼叫 `CourseLive.startExam`，在 `transactionSync` 中寫入 DO 的 `live_submissions`（`status: 'in_progress'`、`started_at`、`order_seed`）。
+- 開放期間 D1 沒有這一列，要到結算時 `submissionsStmt` 才寫入（`order_seed` 用 `COALESCE` 保留第一次的值）。DO 已無此單位時（`gone`），不會建立任何東西。
+- **因此抽題放在 DO**：在同一個 `transactionSync` 內寫入 `live_submissions.assigned_json`，並隨 submissions 轉存 D1。D1 的寫法（`COALESCE`，與 `order_seed` 相同，永不覆蓋）見 22.32.2。
+
+#### 22.32.1 名詞與核心判斷
+
+- **班級時段**：所有學生共用的作答期間，從開放到「班級結束」。班級結束是下列三者最早發生的：倒數到（`ends_at`）、排程關閉（`scheduled_close_at`）、教師按「結束」。
+  - 發生的時間記在新欄位 `activities.general_ended_at`。
+  - 沒有任何個人時段的考卷照舊：班級結束就是單位結束，`general_ended_at` 與 `closed_at` 相同。
+- **個人時段**（`exam_windows`，每位學生每輪一列，可同時帶「延長」與「補考」，見 22.32.3）：
+  - **延長**：在班級時段中作答時，截止時間 = 班級結束 + 額外時間。
+  - **補考**：絕對的起訖時間 `[makeup_starts_at, makeup_ends_at]`。
+- **openFor(X, t)**（對學生 X 而言考卷是否開放）＝ 單位在 DO 中為 `open`，且下列任一成立：
+  1. 班級時段進行中：`general_ended_at IS NULL` 且（`ends_at IS NULL` 或 `t ≤ ends_at + LIVE_SUBMIT_GRACE_MS`）。
+  2. X 有延長，且 `t ≤ my_ends_at + grace`；`my_ends_at = (general_ended_at ?? ends_at) + extra`。
+  3. X 有補考，且 `makeup_starts_at ≤ t ≤ makeup_ends_at + grace`。
+
+  另外，已交卷且不允許修改的學生不能再寫入（`live.errAlreadyAnswered`）。
+- **待結時段**：個人時段的結束時間仍在未來，涵蓋尚未開始的補考與進行中的延長、補考。只計課程中仍有效的學生；已退選或已移除的學生，其時段失效，不再阻擋任何事。
+- **唯一判斷點**：`policies/exam.ts` 的 `examWindow()` 改為接受 `personal` 參數，回傳 `null` 或錯誤碼。
+  - 使用處：`startExam` 的建立條件（目前是 `phase === 'open' && now ≤ ends_at`）、`submitExam`、監控收件、學生端顯示狀態、倒數。
+  - **每個請求都在當下以伺服器時間呼叫它**，不依賴關閉排程是否已執行。
+
+#### 22.32.2 A：每人抽題
+
+**資料**（migration 0010）
+
+- `activity_items.draw_group TEXT NULL`：題目所屬的抽題組代號，`NULL` 表示固定題。代號存在題目上，不在 `settings_json` 存題目 id，因為複製時題目會換新 id，代號字串則原樣保留。
+- `activities.settings_json.draw_groups`：`[{key, title?, pick}]`，放在考卷設定 `exam`。
+  - `key` 符合 `^[a-z0-9_-]{1,16}$`，最多 20 組（`EXAM_DRAW_GROUPS_MAX`）。
+  - `title` 最多 40 字，只給教師看。
+  - `pick` 介於 1 與該組題數之間。
+- **DO**：`live_submissions.assigned_json`（抽到的題目 id，依原 `sort`），與作答紀錄在同一個交易寫入（見 V2）。
+- **D1 `submissions.assigned_json TEXT NULL`**：結算時由 `submissionsStmt` 轉存。
+  - 衝突時用 `COALESCE(submissions.assigned_json, excluded.assigned_json)`，與 `order_seed` 相同，第一次寫入後永不覆蓋。
+  - `hydrateRows` 一併載回 DO。
+  - 這是**權威來源**。
+- **D1 `exam_item_assignments (activity_id, run_no, user_id, item_id, draw_group)`**：
+  - 主鍵 `(activity_id, run_no, user_id, item_id)`，索引 `(activity_id, run_no, item_id)`。
+  - 由 verify 批次在同一個交易中，從 `submissions.assigned_json` 以 `json_each` 展開寫入（`INSERT … SELECT … ON CONFLICT DO NOTHING`，只在 verify 生效時）。
+  - 只是供統計與批改查詢用的索引表，可隨時由 `submissions` 重建。
+  - 只存抽題組的題目，固定題不存。
+
+**編輯驗證**（`POST /courses/{cid}/activities`、`PUT /activities/{aid}`，只對 `kind = exam`）
+
+- 同一組題目的配分必須相同且不可為空（`exam.validation.drawPoints`）。
+  - 每人總分 = Σ 固定題配分 + Σ(`pick` × 該組配分)。API 與編輯頁都回傳 `total_points`。
+  - 每人題數 = 固定題數 + Σ `pick`（後面的統計用 `items_per_student`）。
+- 其他驗證：
+  - `pick` 超出範圍或組內沒有題目：`exam.validation.drawPick`。
+  - 題目指到不存在的組：`exam.validation.drawGroupUnknown`。
+  - 組代號重複或格式錯誤：`exam.validation.drawGroups`。
+- 同組題型不強制相同，混合題型時 App 提示可能有難度差異。`pick` 等於組內題數時允許，App 提示「等於全考」。
+- **鎖定**：與考卷設定（22.30）相同，只在 `draft`／`ready` 可改。以下變更在其他狀態一律 409 `live.errNotEditable`：
+  - `draw_groups`
+  - 題目的 `draw_group`
+  - 抽題組題目的 `points`
+  - 新增或刪除題目
+
+  重設為新一輪後可改。
+
+**抽題時機與演算法**
+
+- **時機**：在 `CourseLive.startExam` 建立 `in_progress` 作答紀錄的同一個 `transactionSync` 內抽題（V2）。已有紀錄就沿用，用戶端不抽。
+- **演算法**：
+  1. 各組依 `key` 排序。
+  2. 每組的種子為 `fnv1a("{aid}:{run_no}:{uid}:draw:{key}")`。
+  3. 組內題目依 `(sort, id)` 排序，以既有的 `shuffle()`（mulberry32 Fisher–Yates）打亂後取前 `pick` 題。
+  4. 抽題種子與 `order_seed` 分開，所以開關「題序隨機」不影響抽到哪些題。
+- **可重現**：同一組輸入一定抽出相同結果，DO 在寫入前重啟也一樣。**但以存下的結果為準**，程式改版不會改變已抽的題目。測試以固定輸入的快照驗證。
+- **分布**：每題被抽中的次數為獨立隨機，不做平均分配（Q2）。
+
+**與題序／選項隨機（T-EXAM-02）**：先決定抽到的集合（固定題＋抽中題，依原 `sort`），再套用 `examOrder(items, order_seed, settings)`。選項隨機照舊逐題進行；計分以選項 id 為準，與順序無關。
+
+**作答與防外洩**
+
+- 下列各處對學生只給抽到的題目（`publicItems` 依收件人過濾）：`GET /activities/{aid}`、WS `activity.state`／`activity.updated`、`my-response`、公布後的詳解與 review。
+- 抽題考卷的 `activity.opened` 改為**不附題目**（只帶 id 與標題），學生開卷時再以 GET 讀自己的題目。
+- 附圖、詳解檔的授權要多檢查「這題分配給該生」。
+- `submitExam` 收到未分配的題目時整份拒收，回 409 `exam.errItemNotAssigned`。
+- 教職員照舊看到全部題目，並看到抽題組標示。
+
+**草稿（`exam_draft_store`）**：鍵維持 `uc_exam_draft_{aid}`，內容加 `items`（已分配的題目 id）。還原時只取「作者與輪次相符」且「題目屬於伺服器目前回傳的分配」的答案，其他的丟棄。舊草稿沒有 `items` 時，也以伺服器的分配過濾。
+
+**重設與重新開放**：
+
+- 重設（`run_no + 1`）：用新的種子重抽。舊輪的分配以 `run_no` 保留。
+- 同一輪重新開放、限定重新開放：從 `submissions.assigned_json` 還原，不重抽。
+
+**統計與呈現**
+
+- **逐題統計（每題只算抽到該題的學生）**：
+  - **測驗統計**（`exam-stats`）：每題加 `drawn_count`（抽到的學生數）與 `assigned_submitted_count`（抽到且已交卷）。`correct_rate` 的分母改為 `assigned_submitted_count`。題目依抽題組分段。每人總分相同，平均與分布照舊。
+  - **控制台與逐題投影**（22.25）：每題顯示「本題 n 份作答／抽到 m 人」。題號列加小標「抽題」。考卷作答中與個人時段中，投影只顯示作答數。
+  - **批改頁**：
+    - 逐題：只列抽到的學生，進度條的分母為抽到且已交卷的人數。
+    - 逐生：只列該生的題目。
+    - `grades:bulk` 對未抽到的學生回 `exam.errItemNotAssigned`。
+    - `graded` 狀態只看該生的題目（`examScores` 本來就依該生的 responses 判斷，不需要改）。
+  - **匯出 `exam_scores`**：未抽到的題目填「—」，加一欄「抽到的題目」。`activity_result` 只列抽到的學生。
+- **每人題數為分母（作答率等），共用一個 helper**：
+  - 新的 `services/stats/applicable.ts`：`applicableItemCounts(db, courseId, filter)`，以 SQL 子查詢回傳每個（單位、學生）的「應作答題數」。
+    - 一般單位：題目數。
+    - 抽題考卷：`items_per_student`（固定題 + Σ `pick`）。**每位學生都相同，包括從未開卷、因此沒有分配的學生**，所以缺考仍照全部題數算未作答。
+    - 依章節彙總時，取每個單位的應作答題數加總。
+  - 「已作答」照舊以 responses 計數；答對率的分母（已作答 − 無正解）不變。
+  - 下列地方全部改用這個 helper，不再自己 `COUNT(activity_items)`：
+    1. **T-GRD-01 個人作答狀況**：`stats.ts` `studentStats`（`total_items`，依章節／題目）。
+    2. **T-GRD-02 課程（章節）作答狀況**：`stats.ts` `folderStats`。目前分母為 `items × roster`，改為 Σ 各單位的應作答題數 × 在學人數。
+    3. **T-GRD-04 成績彙整總表**：`stats.ts` `summaryStats`，以及匯出 `grade_summary`（`generators.ts` 的 `r.total_items`）。
+    4. **S-GRD-01 學生自己的統計**：`stats/me.ts` `myStats`（各章節 `total_items`）。
+    5. **平時成績的作答率、答對率項**（22.19）：`grades.ts`（經由 `studentStats`），以及匯出 `weighted_grades`。
+    6. **學習預警 `answer_rate`**（22.23）：`alerts.ts` `answerRateCandidates`。「最近 N 題」改為「最近 N 個應作答的題目單位」：依結束時間由新到舊累加各單位的應作答題數，直到達 N；抽題考卷以 `items_per_student` 計入。分子為該生在這些單位的作答數，因此每位學生的分母都是 N（或最後一個單位使總數略超過 N 時的實際數）。
+       - 取代第一版「排除抽題組題目」的做法。
+       - 判斷順序以單位為準，最後一個單位不拆開，只要求總數 ≥ N。
+    7. **逐題列表**（T-GRD-01 依題目）：抽題組的題目只對抽到的學生顯示；未抽到的學生顯示「—」，不算未作答。
+  - 新增匯出或統計時，都必須使用這個 helper（寫在 `applicable.ts` 的檔頭註解）。
+- **學生公布後**（S-EXAM-02）：只看得到自己抽到的題目、答案、得分與詳解。
+
+#### 22.32.3 B：個別延長時間與補考時段
+
+**資料**（migration 0010）
+
+- `exam_windows`（每生每輪一列，唯一鍵 `(activity_id, run_no, user_id)`）：
+  - `id PK`、`activity_id`、`run_no`、`user_id`。
+  - **延長**：`extra_sec INTEGER NULL`（1～10800），或 `multiplier_pct INTEGER NULL`（110～300，以 5 為級距）；兩者至多擇一。
+  - **補考**：`makeup_starts_at INTEGER NULL`、`makeup_ends_at INTEGER NULL`，兩者同時為空或同時有值。
+  - `CHECK`：延長或補考至少一項。
+  - `reason CHECK IN ('accommodation','leave','other')`；`note`（最多 200 字，只給教職員看，不匯出）。
+  - `created_by`、`created_at`、`updated_at`、`rev`。
+  - 索引 `(makeup_starts_at)`、`(makeup_ends_at)`，供排程與「待結時段」查詢使用。
+  - **為什麼一列容得下「倍率＋補考」**：倍率只套用在班級時段（學生有來考時的截止時間）。補考是絕對起訖，App 建立時預設長度為「考卷時長 × 倍率」並讓教師調整，存下的起訖已經含加時，不再疊加。同一位學生兩者都設時，有來考就用延長，沒來考就用補考時段，不會互相衝突。
+- `activities.general_ended_at INTEGER NULL`：班級結束時間。
+- `activities.first_revealed_at INTEGER NULL`：這一輪第一次公布的時間。公布時以 `COALESCE` 寫入，取消公布不清除，重設（新一輪）時清除。
+- `activities.makeup_base_json TEXT NULL`：限定重新開放時，非補考學生在 D1 的筆數與 rev 總和（verify 用，見下）。只在限定重新開放期間有值。
+- 不新增 `status`、`close_reason` 的列舉值（兩者都是 CHECK，改動要重建表）。D1 `status = 'open'` 且 `general_ended_at IS NOT NULL`，就表示「班級已結束、個人時段中」。
+- **DO**：`live_exam_windows`，存該單位本輪的時段，由 Worker 在時段異動時以 RPC 同步，開放時從 D1 載入。
+
+**延長的計算**
+
+- 額外時間 = `extra_sec`，或 `duration_sec × (multiplier_pct − 100) / 100`（取整到秒）。
+- 倍率只適用有倒數的考卷，不限時考卷用倍率回 `exam.validation.windowMultiplier`。
+- 以相對值保存：教師按「延長」使 `ends_at` 後移時，延時學生一起後移；教師提前結束時，從結束那一刻起再給額外時間。
+- 個人截止時間不得超過 `now + LIVE_IDLE_CLOSE`（`live.errExtendBeyondCap`）。
+
+**補考的限制**：
+
+- `makeup_ends_at > makeup_starts_at`，長度不超過 3 小時（`LIVE_DURATION_MAX`），`makeup_ends_at` 在 60 天內，建立時 `makeup_starts_at ≥ now − 60 秒`（`exam.validation.windowRange`）。
+- 補考時段**不另外倒數**，作答到 `makeup_ends_at` 為止（Q4）。
+
+**特殊情況的定義**
+
+| 情況 | 規則 |
+|---|---|
+| 已交卷（`submitted`／`graded`）的學生被設補考 | 只有允許修改的考卷可以，而且只等同「在補考時段內可修改」。不允許修改的考卷回 409 `exam.errAlreadySubmitted`：補考是給沒考到的人，不是重考 |
+| 作答中（`in_progress`，開了卷沒交）的學生被設補考 | 可以。補考時沿用同一份分配與開始時間；因為考卷交卷前答案只在本機草稿，換裝置時答案要重寫，App 提示 |
+| 已交卷的學生被設延長 | 允許修改的考卷可以（延長修改時間）；否則 409 `exam.errAlreadySubmitted` |
+| 某生的延長已過期（班級已結束、單位仍在個人時段中）再加延長 | 單位仍 `open` 且該生未交卷時可以，等於重新給時間，即時生效；單位已 `closed` 時回 409 `exam.errWindowExpired`，請改設補考 |
+| 補考時段已過再修改 | 改為新的未來時段，等同另開一場；已過的補考作答保留 |
+| 補考進行中縮短或刪除 | 立即生效（下一個請求就判斷為已結束）；DO 重排鬧鐘 |
+| 設定對象不是本課有效學生 | 409 `exam.errNotStudent` |
+| 這一輪曾經公布過（`first_revealed_at` 非空） | 新增、延長、補考一律 409 `exam.errEverRevealed`，即使目前已取消公布（取消不能抵銷已外流的正解）；只可縮短或刪除 |
+
+**DO 生命週期**
+
+- **延時：同一個開放期間延續。**
+  - 班級結束時，如果有延時學生（`openFor` 仍成立且未交卷，或允許修改），DO 不進入 `closing`，而是寫入 `general_ended_at`（DO 與 D1），單位仍為 `open`。
+  - 沒有延時學生時照常結束。
+  - 推播：對有時段的學生與 staff 送 `activity.updated`；對其他學生送「學生視角已結束」的 `activity.updated`（見下方「學生端顯示」）。
+  - 最後一位延時學生的時間到，或全部已交卷且不允許修改時，照常 `closing → flushing → closed`。
+  - 強制結束的 `close_reason` 為 `manual`，否則依班級結束的原因。
+- **補考：限定重新開放**（新的 RPC `CourseLive.openMakeup`，**不使用** `openActivity`）：
+  - **D1**：一道條件 UPDATE，條件為 `status = 'closed' AND run_no = ? AND first_revealed_at IS NULL`。
+    - 寫入：`status = 'open'`、`flushed_at = NULL`、`status_changed_at`、`hard_close_at = makeup_ends 的最大值 + grace`、`makeup_base_json`、`stats_rev + 1`（考卷暫時離開統計，與 10.3.7 相同）。
+    - **不改** `opened_at`、`ends_at`、`closed_at`、`close_reason`、`duration_sec`、`allow_revise`、`revealed`、`general_ended_at`。
+  - **DO**：只載入補考學生（本次時段有效者）在本輪的 submissions 與 responses，含 `assigned_json`。
+    - 用 `hydrateRows(…, userIds)`，加上 `respondent_key IN (…)` 篩選。
+    - 其他學生的筆數與 rev 總和存為 base。
+    - DO 的 config 帶 `general_ended_at`，所以其他學生的 `examWindow` 判定為已結束。
+  - **不推播**：不呼叫 `enqueuePush`，不廣播 `activity.opened`。只對補考學生（`user:{uid}`）與 staff 送 `activity.updated`。補考學生是否要額外推播見 Q9。
+  - **轉存**：只轉存 DO 中的列（補考學生）。
+    - verify 的完整性檢查改為比對「base + DO」與 D1 的總數。
+    - verify 寫入 `status = 'closed'`、`flushed_at`、`response_count`／`submission_count`、`makeup_base_json = NULL`。**不寫** `closed_at`、`ends_at`、`close_reason`、`revealed`、`allow_revise`、`show_names`。
+    - `examScores` 只重算補考學生的作答紀錄。
+  - **開放期間禁止的操作**：會改動其他學生資料，或使 base 失效的操作，一律 409 `exam.errMakeupOpen`：
+    - 批改（既有規則已 409 `live.errStillOpen`）
+    - `patchLive` 的 `correct`、`revealed`、`allow_revise`、`extend_sec`
+    - 重設
+    - 編輯題目
+  - 補考期間新增另一位學生的補考：DO 以 RPC 載入該生的列，並把他的筆數從 base 移到 DO。
+  - 為什麼可以只載入一部分：非補考學生在這段期間無法寫入（`examWindow`），D1 也不能批改，所以 base 不會變。
+- **關閉觸發**（二擇一的決定：**結束一律由 DO 鬧鐘處理；補考開始由每分鐘的排程處理**）：
+  - 延時、補考的結束：DO 已經持有開放中的單位，且 `scheduleAlarm()` 已經負責倒數與閒置上限。
+    - 截止時間由 `min(ends_at, hard_close_at)` 改為：
+      - 延時階段：`max(各有效個人截止時間)`
+      - 補考階段：`max(makeup_ends_at)`
+    - 每次時段異動的 RPC 都重排鬧鐘。
+    - 鬧鐘精準到秒；既有的 `liveSweeper` cron 作為 DO 失效時的備援。
+  - 補考開始：單位此時是 `closed`，DO 裡沒有它，DO 鬧鐘無從排程。改用每分鐘的 `jobs/scheduledActivities.ts`（與排程開放同一支），掃描 `makeup_starts_at ≤ now < makeup_ends_at` 且考卷為 `closed` 的時段，呼叫 `openMakeup`。
+    - 為了不讓學生等最多 1 分鐘：補考學生在時段內開卷（`GET /activities/{aid}`）時，若考卷仍是 `closed`，Worker 立即呼叫 `openMakeup`（冪等，條件 UPDATE 保證只開一次）。
+  - 無論是哪一個觸發，每個請求都以 `examWindow()` 判斷，排程延遲不會讓學生多寫或少寫。
+- **為什麼延時與補考用不同機制**：延時若用重新開放，學生會在中間被切斷；補考若延續開放期間，會長時間佔住 DO 並阻擋批改。
+
+**學生端顯示（D1 `status` 仍為 `open` 的兩個階段）**
+
+- 學生讀取活動列表、課程卡片、首頁、`GET /activities/{aid}`、WS 時，伺服器依該生計算**學生視角的狀態**：
+  - 沒有有效時段（含已過期、尚未開始的補考）：回傳 `status: 'closed'`，`ended_reason: 'time_up'`，`results_pending: true`。
+    - App 顯示「作答時間已結束」：不是錯誤，也不是開放中，不顯示作答按鈕。
+    - 選 `closed` 是為了相容舊版 App：舊版會照「已結束」顯示，並且只讀 `my-response`，而伺服器在公布前不給分數與正解（見下方對照表第 5 項）。
+  - 時段有效：`status: 'open'`，帶 `my_window`、`my_ends_at`。
+  - 尚未開始的補考：`status: 'closed'`，加 `my_window.state = 'pending'`；App 顯示「補考時段：…」。
+- 教職員看到真實狀態：「班級作答已結束・延時作答中 n 人」或「補考中 n 人」。
+- 限定重新開放期間，全班學生的列表、首頁一律是學生視角，不會出現「開放中」，也不會收到推播或 `activity.opened`。
+
+**倒數（S-EXAM-01，以伺服器時間為準）**：
+
+- App 用 `my_ends_at ?? ends_at`，並以既有的時鐘差校正。
+- 延時學生在不限時考卷、教師尚未結束時，顯示「老師結束後你還有 N 分鐘」。
+- 時間到依 `my_ends_at` 自動交卷。
+- 補考學生在時段開始前不顯示題目、不建立作答紀錄。
+
+**所有依賴「考卷 open」的地方**
+
+| # | 位置 | 改為 |
+|---|---|---|
+| 1 | `startExam` 建立作答紀錄、抽題 | 只在 `openFor(X)` 成立時 |
+| 2 | `submitExam`、`acceptAnswer` | `examWindow(..., personal)`，寬限套在個人截止時間 |
+| 3 | 倒數、自動交卷 | `my_ends_at`；DO 鬧鐘見「關閉觸發」 |
+| 4 | `keyLocked`（22.25） | 單位 `open`（含延時階段與限定重新開放）照舊鎖定；`closed` 但有待結時段時，對學生也鎖定 |
+| 5 | `my-response` 的 `is_correct`／`score` | 條件改為「未 `closed`，或有待結時段，或從未公布」 |
+| 6 | 投影只顯示作答數 | 單位 `open`，或有待結時段 |
+| 7 | 控制台 | 延時中、待補考、補考中的名單與時間 |
+| 8 | 監控收件 | `openFor(X)` 加上 22.32.5 的交卷後規則 |
+| 9 | 監控儀表板 | 學生列加 `window`，統計加 `windows: {active, pending}`，可篩「補考中」 |
+| 10 | 排程關閉 | 觸發「班級結束」，不切斷個人時段 |
+| 11 | 教師「結束」 | 同上；另有 `{force: true}` 強制結束所有人（需確認） |
+| 12 | `hard_close_at` | 不早於最晚的個人截止時間 |
+| 13 | 課堂結束 | 考卷本來就不受影響 |
+| 14 | 學生的列表、首頁、課程卡片 | 學生視角狀態（見上） |
+| 15 | `exam-stats`、批改 | 仍只在 `closed`；待補考時註明「n 人待補考」 |
+| 16 | 公布 | 見下方「公布限制」 |
+| 17 | 重設 | 有待結時段需 `{confirm_windows: true}`；限定重新開放期間 409 `exam.errMakeupOpen` |
+| 18 | 刪除考卷或課程 | 立即結束，時段失效 |
+| 19 | 統計、平時成績、預警（只計 `closed`） | 限定重新開放期間考卷暫時不計入（`stats_rev` 已遞增），結束後恢復 |
+
+**公布限制**
+
+- 有任何待結時段時，下列操作都回 409 `exam.errWindowsPending`，`details` 帶學生名單與最晚結束時間：
+  - 設定公布（`revealed: true`）
+  - 投影顯示結果
+  - 學生可讀的全班彙總
+- 採「拒絕」而不是自動延後公布，理由見第一版（Q5）。
+- **這一輪曾經公布過**（`first_revealed_at` 非空）就不能新增或延長任何時段（`exam.errEverRevealed`），即使目前已取消公布，限定重新開放也不會執行（條件 UPDATE 擋下）。
+- 待結時段只計有效學生。
+- 平時成績：對仍有待結時段的學生，該考卷不計入考卷項目（不算 0）。
+
+**教師「結束」與排程關閉**：
+
+- 按「結束」時若有延時學生，確認框列出姓名與截止時間，主要按鈕為「結束班級作答」，次要的破壞性按鈕為「立即結束所有人（含延時）」。
+- 強制結束不刪除尚未開始的補考。
+- 排程關閉只會觸發班級結束，不會強制。
+
+**API**（教職員：教師與助教；學生 403）
+
+- `GET /activities/{aid}/windows`：本輪全部時段，加上每人的 `state`、`my_ends_at`、作答狀態、`general_ended_at`、待結與進行中的人數。
+- `PUT /activities/{aid}/windows/{user_id}`：建立或修改，body 為 `{extra_sec?|multiplier_pct?, makeup_starts_at?, makeup_ends_at?, reason, note?, rev?}`。
+  - 修改時帶 `rev` 樂觀鎖，衝突回 `common.errConflict`。
+  - 寫入 audit `exam.window`，不記 `note`。
+- `DELETE /activities/{aid}/windows/{user_id}`：刪除。進行中的時段刪除後立即失效。
+- `POST /activities/{aid}/windows:bulk`：同一設定套用多人，最多 200 人。
+- 錯誤碼：
+
+| 錯誤碼 | HTTP | 情況 |
+|---|---|---|
+| `exam.errNotExam` | 409 | 不是考卷 |
+| `exam.errNotStudent` | 409 | 對象不是本課有效學生 |
+| `exam.validation.windowExtra` | 400 | 延長量超出範圍，或 `extra_sec` 與 `multiplier_pct` 同時給 |
+| `exam.validation.windowMultiplier` | 400 | 不限時考卷用了倍率 |
+| `exam.validation.windowRange` | 400 | 補考起訖不合法 |
+| `exam.validation.windowEmpty` | 400 | 延長與補考都沒有 |
+| `exam.errAlreadySubmitted` | 409 | 已交卷且不允許修改 |
+| `exam.errWindowExpired` | 409 | 單位已 `closed`，不能再加延長 |
+| `exam.errEverRevealed` | 409 | 本輪曾經公布 |
+| `exam.errMakeupOpen` | 409 | 限定重新開放期間禁止的操作 |
+| `exam.errWindowsPending` | 409 | 公布、重設時還有待結時段 |
+| `exam.errItemNotAssigned` | 409 | 作答或批改時，題目未分配給該生 |
+| `live.errExtendBeyondCap` | 422 | 超過閒置上限 |
+| `exam.errAppUpdateRequired` | 426 | 見 22.32.5 |
+
+- 限流：寫入 60/min。
+
+**WS 事件**
+
+- `activity.updated`（逐收件人產生）：學生視角的 `status`、`my_window`、`my_ends_at`；staff 多 `general_ended_at` 與時段人數。
+- `exam.window`（新）：受眾為 staff 與當事學生，帶 `{activity_id, run_no, user_id, state, my_ends_at}`。
+
+#### 22.32.4 兩者的交互
+
+- **補考沿用同一輪的抽題**：班級時段曾開卷者沿用 `assigned_json`（限定重新開放時載回）；沒開過卷者在補考第一次開卷時才抽，演算法相同。不重抽的理由見第一版（Q3）。
+- **跨輪次**：時段、分配、`first_revealed_at` 都屬於該輪，重設後全部從頭開始。
+- **補考期間的監控**：沿用考卷的監控設定，事件記在同一輪。儀表板可篩「補考中」，匯出加「作答時段」欄。
+
+#### 22.32.5 作答監控的決策（修訂 22.28／22.30）
+
+1. **手機的 `inactive` 不算離開**：iOS／Android 只有 `paused`／`hidden` 算離開；Web 維持「分頁隱藏或視窗失焦」都算。判斷依平台而定。告知文字同步修改。
+2. **限流**：每人 60/min；500 筆上限不變，達上限時學生列標示 `capped`。
+3. **交卷後拒收**：Worker 先以 RPC `CourseLive.examWindowFor` 取得該生的狀態，再依序判斷：
+   - `in_progress` 且 `openFor`：收。
+   - 已交卷，且在交卷後 60 秒內（`EXAM_MONITOR_POST_SUBMIT_GRACE`，用來補送交卷前的最後一次離開）：收。
+   - 已交卷、允許修改，且 `openFor`：收，這就是「修改中」的定義。App 只在學生按「修改答案」時才重新啟動回報器。
+   - 其他情況：409 `exam.errMonitorSubmitted`。
+   - DO 已無此單位：沿用 `exam.errMonitorClosed`。
+4. **最低 App 版本**：
+   - **標頭**：ApiClient（原生與 **Web** 都送）在每個請求加上 `X-UniCou-App: <platform>/<semver>+<build>`。
+   - **CORS**：`middleware/cors.ts` 的 `CORS_ALLOW_HEADERS` 加入 `X-UniCou-App`，否則 Web 的預檢會失敗。
+   - **設定**：伺服器變數 `EXAM_MIN_APP_VERSION`；`/config` 回傳 `exam_min_app_version`。
+   - **檢查**：只在學生開卷（GET）、`startExam`、`monitor-events` 時比對，且只限開啟監控、有抽題組，或該生有時段的考卷。缺標頭或版本較低回 426 `exam.errAppUpdateRequired`（`details.min_version`）。
+   - **交卷不檢查**。
+   - **App 處理 426**：ApiClient 的全域錯誤處理把這個錯誤碼對應到「需要更新」對話框。原生顯示商店連結；Web 為「重新整理」，因為 Web 由同一個 Worker 提供，重新載入即為新版。考卷頁以這個對話框取代一般錯誤。
+   - 舊版 App 不認得錯誤碼，只會顯示一般錯誤，但仍拿不到題目。上線時建議一併調高 `MIN_APP_VERSION`。
+   - 標頭可偽造，只供相容性判斷（D-07 的前提不變）。
+5. **教師監控頁防抖動**：
+   - `monitor.event`、`monitor.away`、`exam.window` 觸發的重讀：尾端防抖 1 秒，最長等待 3 秒。
+   - 同一時間只有一個請求，期間又有新事件時，結束後再讀一次。
+   - 「離開中」的紅字仍即時套用。
+
+#### 22.32.6 角色 × 狀態
+
+| 狀態 | 教師／助教 | 一般學生 | 延時學生 | 補考學生 |
+|---|---|---|---|---|
+| `draft`／`ready` | 編輯題目、抽題組；`ready` 可預設時段 | 看不到 | 看不到 | 看不到 |
+| `scheduled` | 設定鎖定；可設時段 | 尚未開放 | 同左，另顯示「你有額外 N 分鐘」 | 同左，另顯示補考時間 |
+| `open`（班級時段） | 控制台、監控、延長、結束；不能批改 | 作答，倒數到 `ends_at` | 作答，倒數到 `my_ends_at` | 可照班級時段作答 |
+| 延時階段（D1 `open`，有 `general_ended_at`） | 控制台顯示延時名單；可強制結束；不能批改或公布 | **作答時間已結束**（學生視角為 `closed`） | 作答到 `my_ends_at` | 未開始時看到補考時間 |
+| `closed`，有待結時段 | 批改、統計、匯出（註明待補考）；**不能公布**；投影不顯示結果 | 已結束，看不到結果 | 已結束，看不到結果 | 補考時間卡片 |
+| 限定重新開放（補考中） | 監控、補考名單；不能批改、公布、改設定、重設 | 作答時間已結束；不推播 | 作答時間已結束 | 作答到 `makeup_ends_at` |
+| `closed`，無待結時段 | 批改、統計、匯出、公布 | 已結束；未公布時看不到結果 | 同一般學生 | 同一般學生 |
+| 已公布（含曾經公布過） | 同上；不能新增或延長時段 | 看自己的題目、答案、得分、詳解 | 同一般學生 | 同一般學生 |
+
+#### 22.32.7 App 畫面
+
+- **考卷編輯**：
+  - 「抽題組」區塊：組標題、每人抽幾題、「抽 N／M 題・每題 x 分」。配分不一致時紅字並停用儲存。
+  - 頁首顯示「每人 n 題、總分 X 分」。
+  - 開放後停用。
+- **個別時段**：
+  - 入口：控制台、考卷詳細頁、監控頁的「個別時段（n）」。
+  - 列表每人一列：類型、時間、狀態、原因。
+  - 新增對話框：
+    - 多選學生。
+    - 「延長時間」（分鐘或倍率）與「補考時段」兩個區塊可同時填。補考的預設長度 = 考卷時長 × 倍率。
+    - 原因、備註。
+  - 被 `exam.errEverRevealed` 或 `exam.errWindowsPending` 拒絕時，以對話框說明原因並列出名單。
+- **學生端**：
+  - 倒數依 `my_ends_at`，加小字「含延長 N 分鐘」。
+  - 補考學生的時段前卡片。
+  - 「作答時間已結束」的狀態卡（不是錯誤）。
+  - 426 時顯示更新對話框。
+  - 抽題時題號連續，不顯示題庫大小。
+
+#### 22.32.8 權限、帳號合併、複製、刪除
+
+- **權限**：時段限教職員讀寫（`requireCourseStaff`），封存課程不可寫。學生只讀得到自己的 `my_window`，不含原因與備註。
+- **帳號合併**：`exam_windows`、`exam_item_assignments` 與 `submissions.assigned_json`（屬於該作答紀錄）改掛到保留的帳號。被併入的帳號在任一課程有待結時段時，回 `auth.errMergeBusy`。
+- **退選、刪除帳號**：紀錄保留，時段失效。
+- **複製**（題目、跨課程）：帶 `draw_group` 與 `draw_groups`，不帶時段、分配、`first_revealed_at`。T-EXAM-08 匯入的題目為固定題。
+- **刪除考卷**：時段失效。
+
+#### 22.32.9 匯出欄位
+
+- `exam_scores`：
+  - 加「作答時段」（班級／延時 +N 分或 ×1.5／補考 起～迄）與「抽到的題目」。
+  - 未抽到的題目填「—」。
+  - 待補考的學生，總分填「待補考」。
+  - 不匯出原因與備註。
+- `grade_summary`、`weighted_grades`：作答率改用 `applicable.ts`；考卷欄在該生待補考時填「待補考」。
+
+#### 22.32.10 測試計畫
+
+**第一批（實作限定重新開放前先寫，鎖住既有行為的風險）**：`api/test/routes/examMakeup.test.ts`
+
+1. A、B 兩位學生。考卷結束後教師對 A 的問答題人工給分。為 B 設補考時段，並觸發限定重新開放，B 作答、交卷，時段結束後轉存。驗證：
+   - A 的 `responses.score`／`graded_by`／`graded_at`／`grade_rev` 與 `submissions.total_score`／`status` 不變。
+   - `run_no` 不變。
+   - `opened_at`／`ends_at`／`closed_at`／`close_reason` 不變。
+   - `queue_dedupe`／推播佇列沒有新的 `activity` 事件。
+   - 在線的 C 沒收到 `activity.opened`。
+   - B 的答案已轉存，且自動計分。
+2. 同上，但在 A 給分後改為走 `openActivity`（既有的重新開放）。這是回歸基準：記錄既有行為（會推播、會改寫時間欄位、人工分數保留），作為限定重新開放與它不同之處的對照。
+3. 限定重新開放期間，C 開卷得到學生視角 `closed`；交卷回 `live.errTimeUp`；批改、`patchLive`、重設回 409。
+4. 與 22.31 對齊：T-EXAM-07 自動標記過的 A，經限定重新開放後標記不變。
+
+**其他**
+
+- **純函式**：抽題快照、`examWindow` 各情況、`my_ends_at`、`applicableItemCounts`。
+- **抽題**：
+  - 編輯驗證與鎖定。
+  - DO 內抽題、`assigned_json` 轉存後由 `COALESCE` 保留、重新開放後還原、`exam_item_assignments` 由 verify 寫入。
+  - 學生拿不到未抽到的題目（GET、WS、`activity.opened`、詳解、附圖）。
+  - 送未分配的題目回 409。
+- **每人題數分母**：T-GRD-01、02、04、S-GRD-01、平時成績、預警、`grade_summary`、`weighted_grades`。抽題考卷中，缺考與有作答的學生分母相同。
+- **延時**：
+  - 班級結束後延時學生可交卷，其他學生為學生視角 `closed`。
+  - DO 鬧鐘依最晚截止時間、時段異動時重排鬧鐘。
+  - 強制結束、排程關閉不切斷延時學生。
+  - 已交卷、已過期、`closed` 後再延長的各種錯誤碼。
+- **補考**：
+  - cron 開啟，以及學生開卷時即時開啟（冪等）。
+  - 補考中新增另一位學生。
+  - 兩段補考之間可以批改。
+- **公布**：
+  - 有待結時段時回 409。
+  - 曾公布後取消公布，再新增時段回 `exam.errEverRevealed`。
+  - 退選的學生不阻擋公布。
+- **監控**：
+  - 手機 `inactive` 不算離開。
+  - 交卷 60 秒內收，之後回 409；允許修改時收。
+  - 60/min 限流。
+  - 426 的各種組合、交卷不檢查、CORS 預檢允許 `X-UniCou-App`。
+- **其他**：帳號合併、複製、授權矩陣。
+- **App**：
+  - 編輯頁。
+  - 學生作答（題目、草稿、倒數、「作答時間已結束」卡、426 對話框）。
+  - 時段頁。
+  - 監控頁防抖動。
+
+#### 22.32.11 開放問題與建議（需要決策）
+
+- **Q1 補考期間能否批改**：限定重新開放的那幾小時不能批改，其他時間都可以。**建議維持。**
+- **Q2 平均分配題目**：**建議 v1 獨立隨機，統計頁顯示 `drawn_count`。**
+- **Q3 補考重抽或換題**：**建議沿用原抽題；要換題請另建補考考卷。**
+- **Q4 補考逐人計時**：**建議以固定起訖為準，預設長度 = 考卷時長 × 倍率。**
+- **Q5 公布採拒絕**：**建議先拒絕。**
+- **Q6 助教能否設時段**：**建議可以。**
+- **Q7 重設時時段是否沿用**：**建議不沿用；下一階段另做課程層級的預設加時名單。**
+- **Q8 考卷計入平時成績的時機**：**建議與作業一致，公布後才計入學生可見的平時成績**（審查者建議，待使用者決定）。
+- **Q9 補考學生推播**：已驗證既有的開放推播路徑（`openActivity` 的 `enqueuePush` 與對全班廣播 `activity.opened`）在限定重新開放時不會觸發，因為改走 `openMakeup`。要不要另外只對當事學生推播一則補考提醒，待決定；**建議要，可在通知設定中關閉。**
+- **Q10 不限時考卷的倍率**：**建議維持禁止。**
