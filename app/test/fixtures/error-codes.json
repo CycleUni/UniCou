@@ -310,6 +310,10 @@
       "status": 409
     },
     {
+      "code": "courses.errCrossSchool",
+      "status": 403
+    },
+    {
       "code": "courses.errHistoryDisabled",
       "status": 403
     },
@@ -347,6 +351,10 @@
     },
     {
       "code": "exam.errAutoScored",
+      "status": 409
+    },
+    {
+      "code": "exam.errKeyWhileOpen",
       "status": 409
     },
     {

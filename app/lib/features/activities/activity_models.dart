@@ -44,6 +44,7 @@ class ActivityItem {
     this.points,
     this.explanationFileId,
     this.allowOther = false,
+    this.correctText,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -57,6 +58,7 @@ class ActivityItem {
     points: _doubleOrNull(j['points']),
     explanationFileId: j['explanation_file_id'] as String?,
     allowOther: j['allow_other'] == true,
+    correctText: j['correct_text'] as String?,
   );
 
   final String? id;
@@ -79,7 +81,18 @@ class ActivityItem {
   /// T-QST-13: a single-choice item also offers "Other" with a free answer (never counted correct).
   final bool allowOther;
 
-  /// Graded by hand in an exam (T-EXAM-05); choice items are scored automatically.
+  /// T-EXAM-07: accepted answers of an exam text item, one per line (null = graded by hand; null for students
+  /// before reveal).
+  final String? correctText;
+
+  /// Accepted answers of [correctText].
+  List<String> get textKeyAnswers => textKeyLines(correctText);
+
+  /// An exam text item scored by its key (T-EXAM-07); the teacher may still override by hand.
+  bool get isKeyedText => type == 'text' && !requireImage && textKeyAnswers.isNotEmpty;
+
+  /// Graded by hand in an exam (T-EXAM-05); choice items are scored automatically. Keyed text items are listed
+  /// too: scored automatically, overridable by hand.
   bool get isManual => type == 'text' || type == 'image';
 
   bool get isChoice => type == 'single' || type == 'multi';
@@ -98,8 +111,15 @@ class ActivityItem {
     'points': ?points,
     'explanation_file_id': ?explanationFileId,
     if (type == 'single' && allowOther) 'allow_other': true,
+    if (type == 'text' && !requireImage && textKeyAnswers.isNotEmpty) 'correct_text': textKeyAnswers.join('\n'),
   };
 }
+
+/// T-EXAM-07: the lines of a text key, each trimmed, blank lines dropped (as the server stores it).
+List<String> textKeyLines(String? key) => [
+  for (final l in (key ?? '').split('\n'))
+    if (l.trim().isNotEmpty) l.trim(),
+];
 
 /// The group a student answers for (S-LIVE-08; D-14 snapshot of the run).
 class MyGroup {

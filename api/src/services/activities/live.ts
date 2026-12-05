@@ -148,7 +148,7 @@ function configOf(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
-      ...(r.kind === 'exam' ? { points: i.points } : {}),
+      ...(r.kind === 'exam' ? { points: i.points, correct_text: i.correct_text } : {}),
       options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
     })),
   };

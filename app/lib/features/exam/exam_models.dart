@@ -80,7 +80,14 @@ class GradeEntry {
   /// Optimistic lock of grading (`PATCH /responses/{rid}/grade` `rev`).
   final int gradeRev;
 
-  bool get graded => gradedAt != null;
+  /// Has a score: graded by hand, or scored automatically (choice items, keyed text items T-EXAM-07).
+  bool get graded => score != null;
+
+  /// Graded by hand (T-EXAM-05); takes priority over a text key's automatic score.
+  bool get manual => gradedAt != null;
+
+  /// Scored automatically (no hand grade).
+  bool get auto => score != null && gradedAt == null;
 
   GradeEntry withGrade({required double? score, required int gradeRev, String? gradedBy, int? gradedAt}) => GradeEntry(
     responseId: responseId,
@@ -163,6 +170,8 @@ class ExamItemStat {
     this.ungradedCount,
     this.averageScore,
     this.scoreRate,
+    this.keyed = false,
+    this.manualCount,
   });
 
   factory ExamItemStat.fromJson(Map<String, dynamic> j) => ExamItemStat(
@@ -178,7 +187,15 @@ class ExamItemStat {
     ungradedCount: _intOrNull(j['ungraded_count']),
     averageScore: _num(j['average_score']),
     scoreRate: _num(j['score_rate']),
+    keyed: j['keyed'] == true,
+    manualCount: _intOrNull(j['manual_count']),
   );
+
+  /// T-EXAM-07: a text item scored by its key (has a correct rate as well as grading progress).
+  final bool keyed;
+
+  /// Text / image items: answers graded by hand (the rest of [gradedCount] came from the key).
+  final int? manualCount;
 
   final String itemId;
   final int sort;

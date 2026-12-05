@@ -5698,4 +5698,101 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_calendar_errFeedNotFound => 'This calendar link is invalid or turned off';
+
+  @override
+  String get gradingSourceAuto => 'Auto';
+
+  @override
+  String get gradingSourceManual => 'Manual';
+
+  @override
+  String get examKeyLabel => 'Answer key (optional)';
+
+  @override
+  String get examKeyHint =>
+      'One accepted answer per line; case-insensitive, leading and trailing spaces ignored, spaces inside must match exactly. Leave blank to grade by hand.';
+
+  @override
+  String get examKeyEdit => 'Set answer key';
+
+  @override
+  String get examKeyNone => 'No answer key: graded by hand';
+
+  @override
+  String examKeyShown(String answers) {
+    return 'Answer: $answers';
+  }
+
+  @override
+  String get examKeyRegradeNote => 'Saving rescores every automatically scored answer of this run; scores given by hand are kept.';
+
+  @override
+  String examKeySaved(int regraded, int kept) {
+    return 'Rescored $regraded; kept $kept graded by hand';
+  }
+
+  @override
+  String get err_exam_errKeyWhileOpen =>
+      'The answer key can\'t change while the exam is open; change it after it ends (scores are recomputed)';
+
+  @override
+  String get v_exam_validation_keyText => 'Invalid answer key';
+
+  @override
+  String get v_exam_validation_keyTooLong => 'The answer key is too long';
+
+  @override
+  String get v_exam_validation_keyTextOnly => 'Only text-answer items can have an answer key';
+
+  @override
+  String get v_exam_validation_keyTooManyAnswers => 'At most 20 accepted answers';
+
+  @override
+  String get v_exam_validation_keyExamOnly => 'Only scored exams can have text answer keys';
+
+  @override
+  String get pickTitle => 'Add questions from another course';
+
+  @override
+  String get pickSourceHint => 'Only courses of the same school where you are a teacher or TA (archived ones included)';
+
+  @override
+  String get pickSourceArchived => 'Archived';
+
+  @override
+  String get pickNoSources => 'No course to pick from: you need another course of the same school where you teach or assist';
+
+  @override
+  String get pickAllFolders => 'All chapters';
+
+  @override
+  String get pickSearch => 'Search titles or tags';
+
+  @override
+  String pickItemCount(int n) {
+    return '$n items';
+  }
+
+  @override
+  String get pickHasPictures => 'Has pictures (copied into this course)';
+
+  @override
+  String pickAdd(int n) {
+    return 'Add $n';
+  }
+
+  @override
+  String get err_courses_errCrossSchool => 'Questions can only be copied between courses of the same school';
+
+  @override
+  String get v_courses_validation_pickItemNotFound => 'Some questions no longer exist; pick again';
+
+  @override
+  String get v_courses_validation_pickSameCourse => 'Pick another course';
+
+  @override
+  String get v_courses_validation_copyTooManyFiles => 'Too many pictures and explanation files at once (at most 100); add fewer';
+
+  @override
+  String get v_courses_validation_copyFilesTooLarge => 'Pictures and explanation files too large at once (at most 200 MB); add fewer';
 }

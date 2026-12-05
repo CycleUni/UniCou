@@ -5651,6 +5651,101 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_calendar_errFeedNotFound => '行事曆訂閱網址無效或已停用';
+
+  @override
+  String get gradingSourceAuto => '自動';
+
+  @override
+  String get gradingSourceManual => '人工';
+
+  @override
+  String get examKeyLabel => '正解（選填）';
+
+  @override
+  String get examKeyHint => '一行一個可接受答案；不分大小寫、去除前後空白，中間空白須完全相同。留空則人工批改。';
+
+  @override
+  String get examKeyEdit => '設定正解';
+
+  @override
+  String get examKeyNone => '未設正解：人工批改';
+
+  @override
+  String examKeyShown(String answers) {
+    return '正解：$answers';
+  }
+
+  @override
+  String get examKeyRegradeNote => '儲存後會重算本輪所有自動給分的答案；人工給過的分數不會被覆蓋。';
+
+  @override
+  String examKeySaved(int regraded, int kept) {
+    return '已重算 $regraded 筆，保留 $kept 筆人工分數';
+  }
+
+  @override
+  String get err_exam_errKeyWhileOpen => '考卷開放中不能修改正解，請在結束後修改（會自動重算）';
+
+  @override
+  String get v_exam_validation_keyText => '正解格式不正確';
+
+  @override
+  String get v_exam_validation_keyTooLong => '正解太長';
+
+  @override
+  String get v_exam_validation_keyTextOnly => '只有文字作答的問答題可以設正解';
+
+  @override
+  String get v_exam_validation_keyTooManyAnswers => '可接受答案最多 20 個';
+
+  @override
+  String get v_exam_validation_keyExamOnly => '只有計分考卷的問答題可以設正解';
+
+  @override
+  String get pickTitle => '從其他課程加入題目';
+
+  @override
+  String get pickSourceHint => '只列出你是教師或助教、且屬於同一學校的課程（含已封存）';
+
+  @override
+  String get pickSourceArchived => '已封存';
+
+  @override
+  String get pickNoSources => '沒有可挑題的課程：需要是同一學校、你擔任教師或助教的其他課程';
+
+  @override
+  String get pickAllFolders => '全部章節';
+
+  @override
+  String get pickSearch => '搜尋題目名稱或標籤';
+
+  @override
+  String pickItemCount(int n) {
+    return '$n 題';
+  }
+
+  @override
+  String get pickHasPictures => '含圖片（會複製到本課程）';
+
+  @override
+  String pickAdd(int n) {
+    return '加入 $n 題';
+  }
+
+  @override
+  String get err_courses_errCrossSchool => '只能從同一學校的課程複製題目';
+
+  @override
+  String get v_courses_validation_pickItemNotFound => '有題目已不存在，請重新選擇';
+
+  @override
+  String get v_courses_validation_pickSameCourse => '請選擇其他課程';
+
+  @override
+  String get v_courses_validation_copyTooManyFiles => '一次複製的圖片與詳解檔太多（最多 100 個），請分次加入';
+
+  @override
+  String get v_courses_validation_copyFilesTooLarge => '一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

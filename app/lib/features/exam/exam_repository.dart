@@ -54,6 +54,17 @@ class ExamRepository {
     return BulkGradeResult.fromJson(res.data!);
   });
 
+  /// T-EXAM-07 (SDD §22.31): sets / changes / removes (null) a text item's key once the exam was played and
+  /// rescores the run's automatic scores (hand grades stay). 409 `exam.errKeyWhileOpen` while it is open.
+  Future<TextKeyResult> setTextKey(String aid, String itemId, {required String? correctText, required int rev}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/activities/$aid/items/$itemId/correct-text',
+      data: {'correct_text': correctText, 'rev': rev},
+    );
+    final d = res.data!;
+    return (regraded: (d['regraded'] as num?)?.toInt() ?? 0, keptManual: (d['kept_manual'] as num?)?.toInt() ?? 0);
+  });
+
   /// T-EXAM-06; 409 (`live.errStillOpen` / `live.errSettling`) until the exam is settled.
   Future<ExamStats> stats(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/exam-stats');
@@ -85,5 +96,8 @@ class ExamRepository {
     return MonitorView.fromJson(res.data!);
   });
 }
+
+/// Result of [ExamRepository.setTextKey]: automatic scores recomputed / hand grades kept.
+typedef TextKeyResult = ({int regraded, int keptManual});
 
 final examRepositoryProvider = Provider<ExamRepository>((ref) => ExamRepository(ref.watch(apiClientProvider)));

@@ -6,7 +6,7 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { courseMembers, createDb, responses, submissions, users } from '../../db';
 import type { Env } from '../../env';
-import { isManualType, roundScore } from '../../durable-objects/live/policies/exam';
+import { isKeyedText, isManualType, roundScore } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
 import { isSettling, loadActivity, totalPoints } from '../activities/activities';
 
@@ -87,9 +87,11 @@ export async function examStats(env: Env, id: string) {
   const items = a.items.map((i) => {
     const rs = resps.filter((x) => x.item_id === i.id);
     const manual = isManualType(i.type);
-    const scored = rs.filter((x) => x.score !== null && (!manual || x.graded_at !== null));
+    // T-EXAM-07: a keyed text item is scored automatically (and may be overridden by hand); it has a correct rate.
+    const keyed = isKeyedText(i);
+    const scored = rs.filter((x) => x.score !== null);
     const avg = scored.length === 0 ? null : roundScore(scored.reduce((s, x) => s + (x.score ?? 0), 0) / scored.length);
-    const correct = manual ? null : rs.filter((x) => x.is_correct === true).length;
+    const correct = manual && !keyed ? null : rs.filter((x) => x.is_correct === true).length;
     return {
       item_id: i.id,
       sort: i.sort,
@@ -97,11 +99,14 @@ export async function examStats(env: Env, id: string) {
       prompt: i.prompt,
       points: i.points,
       answered_count: rs.length,
-      // Choice items (T-EXAM-03): correct count / rate over hand-ins; manual items: grading progress.
+      // Choice and keyed text items (T-EXAM-03/07): correct count / rate over hand-ins; text / image items: grading
+      // progress, where an automatic score counts as graded and manual_count is how many were graded by hand.
+      keyed,
       correct_count: correct,
       correct_rate: correct === null || handedIn.length === 0 ? null : roundScore(correct / handedIn.length),
-      graded_count: manual ? rs.filter((x) => x.graded_at !== null).length : null,
-      ungraded_count: manual ? rs.filter((x) => x.graded_at === null).length : null,
+      graded_count: manual ? scored.length : null,
+      ungraded_count: manual ? rs.length - scored.length : null,
+      manual_count: manual ? rs.filter((x) => x.graded_at !== null).length : null,
       average_score: avg,
       score_rate: avg === null || !i.points ? null : roundScore(avg / i.points),
     };

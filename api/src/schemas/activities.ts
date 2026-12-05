@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
-import { hasScorePrecision } from '../durable-objects/live/policies/exam';
+import { hasScorePrecision, normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
@@ -51,16 +51,33 @@ export const itemInput = z
     explanation_file_id: uuid.nullable().optional(),
     /** T-QST-13: a single-choice item offers "Other" with a free answer (never counted correct). */
     allow_other: z.boolean('activities.validation.allowOther').default(false),
+    /**
+     * T-EXAM-07 (SDD §22.31): accepted answers of an exam text item, one per line; scored automatically
+     * (full points or 0). Blank / null = graded by hand. Stored with each line trimmed and blank lines dropped.
+     */
+    correct_text: z
+      .string('exam.validation.keyText')
+      .max(POLICY.TEXT_KEY_MAX_CHARS, 'exam.validation.keyTooLong')
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : normalizeTextKey(v))),
   })
   .superRefine((it, ctx) => {
+    if (it.correct_text !== undefined && it.correct_text !== null) {
+      if (it.type !== 'text' || it.require_image)
+        ctx.addIssue({ code: 'custom', path: ['correct_text'], message: 'exam.validation.keyTextOnly' });
+      else if (textKeyAnswers(it.correct_text).length > POLICY.TEXT_KEY_ANSWERS_MAX)
+        ctx.addIssue({ code: 'custom', path: ['correct_text'], message: 'exam.validation.keyTooManyAnswers' });
+    }
     if (it.require_image && !(IMAGE_ITEM_TYPES as readonly string[]).includes(it.type))
       ctx.addIssue({ code: 'custom', path: ['require_image'], message: 'activities.validation.requireImageType' });
     if (it.allow_other && it.type !== 'single')
       ctx.addIssue({ code: 'custom', path: ['allow_other'], message: 'activities.validation.allowOtherType' });
   });
-export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image' | 'allow_other'> & {
+export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image' | 'allow_other' | 'correct_text'> & {
   require_image?: boolean | undefined;
   allow_other?: boolean | undefined;
+  correct_text?: string | null | undefined;
 };
 
 /**
@@ -302,6 +319,18 @@ export const responsesQuery = pageQuery.extend({
 
 // ── M5-B06: grading (T-EXAM-05) ─────────────────────────
 /** `rev` is the response's `grade_rev` (optimistic lock of grading); `score: null` clears the grade. */
+/** T-EXAM-07: PUT /activities/{aid}/items/{iid}/correct-text — one accepted answer per line; null / blank = no key. */
+export const textKeyBody = z
+  .object({
+    correct_text: z.string('exam.validation.keyText').max(POLICY.TEXT_KEY_MAX_CHARS, 'exam.validation.keyTooLong').nullable(),
+    rev: z.number().int().min(0),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    if (textKeyAnswers(b.correct_text).length > POLICY.TEXT_KEY_ANSWERS_MAX)
+      ctx.addIssue({ code: 'custom', path: ['correct_text'], message: 'exam.validation.keyTooManyAnswers' });
+  });
+
 export const gradeBody = z.object({ score: scoreValue.nullable(), rev: z.number().int().min(0) }).strict();
 
 export const bulkGradesBody = z

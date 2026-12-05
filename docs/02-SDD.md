@@ -804,7 +804,7 @@ erDiagram
 
 **公開作答**（0002）：`activities.public_enabled`（預設 0）、`activities.public_code`（6 碼，字母表去掉易混淆的 0/O/1/I/L；`ux_act_public_code` 唯一）。**guests**：`id PK`（同時是一筆 `users`，email 為 `guest-<id>@guest.invalid`、無密碼、不能登入）、`activity_id`、`token_hash`（`sha256(guest_token)`，唯一）、`created_at`。訪客只屬於一個活動，不是課程成員：答案計入該活動的即時結果、作答名單、投影與匯出，不計入課程統計、出席與成績；管理後台的使用者列表與統計排除訪客。跨站部署時 `/api/v1/public/*` 不帶 cookie，`sameOriginGuard` 對 App 網域放行；CORS 允許 `X-Guest-Token`。
 
-**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（v2 T-EXAM-07）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`。
+**activity_items**：`id PK`、`activity_id`、`sort`、`type CHECK IN ('single','multi','text','image')`、`prompt ≤ 5000`、`media_file_id NULL`（v1.1 T-QST-10）、`points REAL NULL`（可小數，exam 用）、`correct_text NULL`（T-EXAM-07：考卷文字問答題的可接受答案，一行一個，見 22.31）、`require_image INTEGER`（T-QST-08）、`max_chars`（預設 D-02 政策值）、`explanation_file_id NULL`（S-EXAM-02 詳解）。索引：`ix_items_activity (activity_id, sort)`。
 
 **item_options**：`id PK`、`item_id`、`sort`、`label ≤ 500`、`media_file_id NULL`、`is_correct INTEGER`。索引：`ix_opts_item (item_id, sort)`。快問快答直接產生 A～D 四個選項列（T-QST-07）。
 
@@ -1029,7 +1029,9 @@ erDiagram
 | GET | `/courses/{cid}/folders` | S / M | R | — | T-CRS-04 |
 | POST | `/courses/{cid}/folders` | S | 60/min | — | T-CRS-04 |
 | PATCH / DELETE | `/folders/{fid}` | S | 60/min | — | T-CRS-04 |
-| POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S） | 10/min | — | T-CRS-07、T-ROS-12 |
+| POST | `/courses/{cid}/copy-activities` | S（兩邊課程皆為 S、同一學校；目標未封存） | 10/min | — | T-CRS-07、T-ROS-12（附圖複製見 22.31） |
+| GET | `/courses/{cid}/question-sources` | S | R | — | T-EXAM-08（22.31） |
+| POST | `/courses/{cid}/question-picks` | S（兩邊課程皆為 S、同一學校；目標未封存，來源可封存） | 10/min | — | T-EXAM-08（22.31） |
 
 #### 名單、分組、助教（ROS、T-AUTH-02）
 
@@ -1081,6 +1083,7 @@ erDiagram
 | PATCH | `/responses/{rid}/grade` | S（score ≤ points；需 `rev`；只在 `closed`，否則 409 `live.errSettling`） | 120/min | 樂觀鎖 | T-EXAM-05 |
 | POST | `/activities/{aid}/grades:bulk` | S（一題全班；只在 `closed`） | 30/min | — | T-EXAM-05 |
 | GET | `/activities/{aid}/exam-stats` | S | R | — | T-EXAM-06 |
+| PUT | `/activities/{aid}/items/{iid}/correct-text` | S（考卷文字問答題；`draft`／`ready`／`scheduled`／`closed`，開放中 409 `exam.errKeyWhileOpen`、結算中 409 `live.errSettling`；封存課程仍可） | 120/min | 樂觀鎖（`rev`） | T-EXAM-07（22.31） |
 | POST | `/activities/{aid}/monitor-events` | 課程學生（考卷開啟作答監控且 `open` 時；未開啟 409 `exam.errMonitorOff`、不在 `open` 409 `exam.errMonitorClosed`） | 30/min | — （以事件 id 去重） | S-EXAM-03（22.28、22.30） |
 | GET | `/activities/{aid}/monitor` | S（任何狀態，結束後仍可讀；回 `enabled`） | R；不快取 | — | T-EXAM-09、T-EXAM-12（22.28、22.30） |
 | PUT | `/activities/{aid}/peer/targets` | S（body: group_ids） | 60/min | 天然冪等 | T-PEER-03 |
@@ -2386,7 +2389,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open}`（未設定為 true）；`username`、`timetable_visibility`、`friend_requests_open`（22.13）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
 - **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
 - **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
-- **複製題目**（T-CRS-07）上限 50 題，不複製附圖與詳解檔（檔案權限以課程為單位）。
+- **複製題目**（T-CRS-07）上限 100 題（`POLICY.COPY_ACTIVITIES_MAX`），只限同一學校的課程；附圖與詳解檔複製為目標課程的新檔案（檔案權限以課程為單位，22.31）。
 - **學生歷史**：`GET /courses/{cid}/me/attendance`、`GET /courses/{cid}/me/stats`；課程關閉歷史時回 403 `courses.errHistoryDisabled`。
 - **分組**：一位學生在一門課只屬一組；分組異動不遞增 `stats_rev`，只有重排座號會。自動分組會取代所有現有組別。
 - **排程點名**：GPS 排程建立時必須帶 `center`（cron 開放時沒有教師裝置可取座標）；展開時不建立紀錄，`absent` 預設列在開放當下依當時名單補上；整個時窗（加 `ATT_SCHEDULE_LAG_GRACE`）都錯過時改為 `cancelled`（`auto_open` 關閉的排程也適用）；同課程有其他點名單進行中時延到下一分鐘。
@@ -2502,7 +2505,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 兩者皆冪等：狀態已符合時回 200 與目前課程，不寫稽核、不遞增 `rev`。回應形狀同 `GET /courses/{cid}`。
   - 失效：bump `course:<cid>` 與所有在籍成員的 `user-courses:<uid>`。
 - **清單**：`GET /courses` 新增 query `archived`＝`false`（預設）| `true`；預設只列使用中課程，`true` 只列封存課程（依 `archived_at` 新到舊）。其他值回 400（`courses.validation.archivedFlag`）。此端點沒有分頁，兩種清單皆一次回傳。快取鍵改為 `list4:<a|n>:<school rev>`。`GET /me/home`（今日課程、live、todo、公告、未讀數）與週課表（App 由 `GET /courses` 組出）都只用使用中課程，所以封存課程自動排除。
-- **唯讀**：新增錯誤碼 `courses.errArchived`（409）。集中在 middleware `requireActiveCourse()`（掛在 `requireCourseRole` 之後，`loadCourseAccess` 一併讀 `archived_at`），套用於：建立點名（`POST /courses/{cid}/attendance`）、開始點名（`POST /attendance/{atid}/open`）、建立點名排程、建立活動／快速提問、複製活動、開放活動（含題組、考卷、互評）、重設活動、建立作業、建立公告、抽籤，以及課程設定的寫入（`PATCH /courses/{cid}`、時段、節次表、重設加入碼、建立資料夾、`copy-activities` 的目標課程）。以加入碼加入（`POST /courses/join`）時，若課程已封存回 409 `courses.errArchived`（已是成員者仍回 200 `already_member`）。排程開放的 cron 遇到封存課程會把到期的點名單改為 `cancelled`（missed）而不開放。
+- **唯讀**：新增錯誤碼 `courses.errArchived`（409）。集中在 middleware `requireActiveCourse()`（掛在 `requireCourseRole` 之後，`loadCourseAccess` 一併讀 `archived_at`），套用於：建立點名（`POST /courses/{cid}/attendance`）、開始點名（`POST /attendance/{atid}/open`）、建立點名排程、建立活動／快速提問、複製活動、開放活動（含題組、考卷、互評）、重設活動、建立作業、建立公告、抽籤，以及課程設定的寫入（`PATCH /courses/{cid}`、時段、節次表、重設加入碼、建立資料夾、`copy-activities` 與 `question-picks` 的目標課程；來源課程可為封存，22.31）。以加入碼加入（`POST /courses/join`）時，若課程已封存回 409 `courses.errArchived`（已是成員者仍回 200 `already_member`）。排程開放的 cron 遇到封存課程會把到期的點名單改為 `cancelled`（missed）而不開放。
 - **仍允許**：所有讀取（歷史、統計、紀錄、匯出、名單）、批改與覆寫紀錄、刪除活動／點名單／課程、停用加入碼、封存與取消封存。推播：公告與活動推播只在建立／開放時發送，封存課程無法建立或開放，因此不會再發推播。
 
 ### 22.12 學生退出課程（v0.3 之後新增）
@@ -2893,3 +2896,37 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **Web 的多螢幕／分割視窗**：點到另一個視窗即算離開（失焦）；若常見於電腦教室，可考慮 Web 只在分頁隱藏時算離開，失焦另列為「失焦」不計可疑。
 
 **測試**：API `api/test/routes/examMonitor.test.ts`（預設關閉 409 `exam.errMonitorOff`、`enabled: false`、匯出不附欄位；開放後鎖定、重設後可改、複製與跨課程複製沿用、題組不帶；儀表板的應考／未進入／已檢視／已送出、目前離開中在之後讀取仍可見、回來與交卷清除、交卷後的 `away` 不顯示、結束後由 D1 讀狀態；兩台裝置同時開啟只記一筆多裝置；匯出的可疑離開與裝置類型；未知裝置種類 400），`api/test/routes/exam.test.ts`、`api/test/services/grading.test.ts` 預設值。App `test/features/exam/exam_monitor_test.dart`（User-Agent 種類判斷與標籤；回報器帶裝置類型、交卷後有限次重試、`errMonitorOff` 停止；告知卡先於題目、接受後才回報並記住；關閉時不告知不回報；儀表板統計、狀態、裝置類型、紅字離開中與即時更新、排序、只看可疑、警示動態；手機卡片；未開啟的提示；測驗統計頁的入口只在開啟時出現），`test/features/exam/exam_builder_test.dart`（開關預設關閉、送出完整設定、開放後停用並說明）。
+
+### 22.31 問答題正解自動批改與跨課程挑題組卷（T-EXAM-07、T-EXAM-08）
+
+**T-EXAM-07 問答題設定正解**
+
+- **範圍**：只有計分考卷（`kind = exam`）的文字問答題（`type = text` 且不要求圖片）可設正解；單選／多選、圖片作答題回 `exam.validation.keyTextOnly`，題組、單題、快問快答回 `exam.validation.keyExamOnly`。題組（不計分）不開放：既有答對率規則是「沒有正解的題目不計入答對率分母」，題組的問答題維持沒有正解、不進分母；要做填空練習請用考卷。考卷的有正解問答題會寫 `responses.is_correct`，因此依同一規則計入課程答對率（`grades`、`stats`、`me/stats` 都以 `is_correct IS NOT NULL` 為分母）。
+- **儲存**：沿用 0001 的 `activity_items.correct_text`（不需 migration）。一行一個可接受答案；每行去除前後空白、刪除空行後以 `\n` 串接存入，全部空白視為沒有正解（NULL）。上限：`POLICY.TEXT_KEY_ANSWERS_MAX` 20 個答案（`exam.validation.keyTooManyAnswers`）、整段 `TEXT_KEY_MAX_CHARS` 2000 字（`exam.validation.keyTooLong`）。教職員一律看得到 `items[].correct_text`；學生只在與選擇題正解相同的條件下（公布且考卷已不在作答中）看到，之前回 `null`。DO 推給學生的題目（`publicItems`）不含正解。
+- **比對規則**（功能清單 §10「字元精準比對、不分大小寫、多空格算零分」）：作答與每個可接受答案都去除前後空白、Unicode NFC 正規化後轉小寫，完全相同即對。**內部空白必須完全一樣**（`a  b` ≠ `a b`、`ab` ≠ `a b`），不做全形／半形轉換、不忽略標點。不做「不 trim」的理由：學生的文字作答在收件時（SDD §10.4）就已去除前後空白，資料庫裡沒有前後空白可比；「多空格」解讀為作答內部多打的空白。NFC 是為了不同輸入法組字（如 é 的組合字元）不被判錯，不算放寬比對。
+- **計分**：DO 在交卷時與選擇題一樣當場計分：對＝該題配分、錯＝0，`is_correct` 1／0（`scoreAnswerJson`、`acceptAnswer`），流入 `responses.score`，`graded_at` 為 NULL 表示「自動」。沒有正解的問答題照舊人工批改。
+- **成績組成**（`examScores`）：`auto_score`＝`graded_at IS NULL` 的分數總和（選擇題＋有正解問答題的自動分）；`manual_score`＝`graded_at IS NOT NULL`（人工給分）總和；`status`：還有問答／圖片題的作答沒有分數（`score IS NULL`）才是 `submitted`，否則 `graded`。所以全部是選擇題與有正解問答題的考卷，結算即為 `graded`。
+- **人工覆寫**：有正解的問答題仍可在批改頁人工給分（`PATCH /responses/{rid}/grade`、`grades:bulk`），寫入 `graded_by`／`graded_at`，`is_correct` 改為「是否給滿分」；人工分數優先於自動分。清除人工分數（`score: null`）會還原為依正解的自動分與對錯，不會變成未批改。
+- **作答後修改正解**：`PUT /activities/{aid}/items/{iid}/correct-text`（body `{correct_text, rev}`，`rev` 為考卷的 `activities.rev`）。
+  - 可在 `draft`／`ready`／`scheduled`／`closed` 修改（這些狀態 DO 不持有考卷；每次開放／重新開放都由 D1 重建題目設定）。`open` 回 409 `exam.errKeyWhileOpen`（作答中的正解在 DO 裡，避免兩邊不一致），結算中回 409 `live.errSettling`。未開放前也可直接在編輯頁改（`items[].correct_text`）。
+  - `closed` 時同一個 D1 batch：以 `rev` 守門更新 `rev`、題目的 `correct_text`，重算**本輪**該題所有 `graded_at IS NULL` 的作答（`score`、`is_correct`，`grade_rev + 1` 讓開著的批改頁偵測衝突），重算受影響作答紀錄的總分與狀態，`stats_rev + 1`；稽核 `exam.key_update`（舊／新正解、重算筆數）。人工給過分的作答一律不動（條件寫在 UPDATE 裡，讀取與寫入之間有人批改也安全）。回傳 `{activity, regraded, kept_manual}`。
+  - 移除正解（`null`）：自動分清為 NULL，這些作答回到待批改，作答紀錄回到 `submitted`。
+  - 只重算目前這一輪：重設前的舊輪已凍結（批改舊輪回 `exam.errStaleRun`），不受影響。重設後（`ready`、新一輪）可改正解，新一輪交卷即用新正解。
+  - **重新開放同一輪**：DO 由 D1 重建題目（含新正解）並載回已存的作答；沒改的作答 flush 為 no-op，保留 D1 中重算過的分數；改過的作答由 DO 以新正解計分並清除人工分數（既有規則）。
+  - 封存課程與批改一樣可改（修正既有成績）。
+- **一致性**：批改頁（自動 vs 人工以 `graded_at` 區分）、測驗統計（題目多 `keyed`、`manual_count`；有正解問答題有答對數／答對率，`graded_count` 含自動分）、`exam_scores` 匯出（各題分數直接取 `responses.score`，沒有分數為空白）、學生的作答結果（`my-response` 的 `is_correct`、`score`）都讀同一組欄位。檢討頁（T-LIVE-11）與 DO 統計的答對數也把有正解的問答題算進去。
+- **App**：考卷編輯的問答題（未要求圖片）多「正解（選填）」多行欄位與規則說明；批改頁每筆有分數的問答作答標「自動」或「人工」，自動分不算未儲存；依題批改時顯示正解與「設定正解」，對話框說明會重算自動分、保留人工分，完成後顯示「已重算 N 筆，保留 M 筆人工分數」；開放中顯示 `exam.errKeyWhileOpen` 的訊息。測驗統計的有正解問答題另顯示答對數。學生在公布後看到「正解：…」與自己的得分。
+
+**測試（T-EXAM-07）**：API `api/test/routes/examTextKey.test.ts`（比對規則；只限考卷文字題、正規化、學生在公布前看不到、複製沿用；交卷自動計分、結算 `graded`、統計與批改清單與學生結果一致；人工覆寫、清除還原自動分；結束後改正解只重算自動分、`stats_rev`、`grade_rev`、樂觀鎖、開放中 409；移除正解回到待批改；重新開放同一輪；重設後可改且不動舊輪）、`api/test/authz/matrix.test.ts`。App `test/features/grading/grading_key_test.dart`（自動／人工標示、自動分不算未儲存、改正解與重算提示、開放中錯誤訊息、編輯頁送出正解、圖片作答題沒有正解欄）。
+
+**T-EXAM-08 從其他課程挑題組卷**
+
+- **來源課程**：`GET /courses/{cid}/question-sources`（目標課程的教職員）列出使用者以教師或助教（`course_members` 有效）身分所在、未刪除、與目標同一學校的其他課程，封存課程也列（排在最後，`archived: true`）。學校＝`COALESCE(courses.school_id, 擁有者 users.school_id)`；兩邊都沒有學校視為相同，一邊有一邊沒有視為不同。
+- **挑題**：編輯頁「從其他課程加入題目」→ 選課程 → 依章節（`GET /courses/{src}/folders`、`GET /courses/{src}/activities?folder=`）或關鍵字篩選 → 展開題目（`GET /activities/{aid}`）預覽各小題（題型、配分、選項與正解、問答正解、是否含圖）→ 勾選 → 加入。一次最多 `POLICY.QUESTION_PICK_MAX` 100 題，且不超過考卷剩餘題數；互評不列。
+- **`POST /courses/{cid}/question-picks`** `{source_course_id, item_ids}`：教職員、`requireActiveCourse`（目標封存回 409 `courses.errArchived`）、10/min。來源與目標相同回 400 `courses.validation.pickSameCourse`；不是來源課程的教職員回 404（不透露存在）；不同學校回 403 `courses.errCrossSchool`；有任何一題不存在或所屬活動已刪除回 400 `courses.validation.pickItemNotFound`。回傳 `{items, files_copied}`，依 `item_ids` 順序，每題為編輯器輸入格式（題型、題目、字數、要求圖片、開放其他、選項與正解、附圖、詳解檔、問答正解；配分只在來源為考卷時帶入，其他來源為 null 由教師填）並附 `source {course_id, activity_id, activity_title, item_id}`。稽核 `exam.questions_pick`。
+- **快照**：伺服器不改任何考卷；編輯器把題目加到考卷（若只有一題空白題則取代它），配分可逐題調整，儲存時沿用一般建立／更新（新 id）。之後來源題目被修改或刪除不影響考卷。
+- **檔案**（`services/courses/mediaCopy.ts`，`copy-activities` 共用）：題目附圖、選項附圖、詳解檔只取來源課程中 `committed` 的檔案，複製為目標課程的新 `files` 列（`course_id` 為目標、`owner_id` 為操作者、R2 key `c/<cid>/<purpose>/<id>`），先寫 `pending`、逐一複製 R2 物件，最後與稽核同一個 batch 改為 `committed`。上限每次 `COPY_MEDIA_FILES_MAX` 100 個（`courses.validation.copyTooManyFiles`）、合計 `COPY_MEDIA_BYTES_MAX` 200 MB（`copyFilesTooLarge`）。學生只能下載目標課程的副本，不能下載來源原檔。來源 R2 物件不存在時該檔不複製、題目欄位為 null，殘留的 `pending` 列由既有清理排程刪除。挑題後未儲存考卷時，副本成為沒有被引用的 `committed` 檔（與上傳後放棄編輯相同）。
+- **`copy-activities` 一併修正**：上限 50 → 100 題；改為複製附圖與詳解檔（同上）；限同一學校（`courses.errCrossSchool`）；標籤、單選「其他」、考卷設定（含作答監控、正解）照舊帶過去。
+
+**測試（T-EXAM-08）**：API `api/test/routes/questionPicks.test.ts`（來源清單：同學校、教職員、含封存；快照順序、附圖與詳解檔複製為目標課程檔、存成考卷、刪除來源後不受影響、學生只能下載副本、已刪除題目；權限：只在目標當助教 404、兩邊助教可、學生 403、同課程、跨校（含 copy-activities）、封存來源可、封存目標 409；copy-activities 複製附圖並帶標籤、監控、正解）、`api/test/authz/matrix.test.ts`。App `test/features/exam/question_picker_test.dart`（選課程含封存標示、章節篩選、預覽正解、勾選計數、送出內容、取代空白題、配分可改並隨考卷送出；沒有可用課程的提示）、`test/features/courses/course_settings_v11_test.dart`（複製題目改用 question-sources、上限 100、封存標示）。
+

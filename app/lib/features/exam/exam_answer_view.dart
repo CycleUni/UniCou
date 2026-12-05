@@ -535,6 +535,16 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
               key: ValueKey(_k(index, 'exam-field-error')),
               style: TextStyle(color: theme.colorScheme.error),
             ),
+          // T-EXAM-07: after reveal, the key of a keyed text item next to the student's own score.
+          if (showResult && item.isKeyedText)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(
+                l10n.examKeyShown(item.textKeyAnswers.join(' / ')),
+                key: ValueKey(_k(index, 'exam-text-key')),
+                style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.success),
+              ),
+            ),
           if (showResult && item.explanationFileId != null) ...[
             const RuleDivider(height: 24),
             Text(l10n.examExplanation, style: theme.textTheme.labelLarge),

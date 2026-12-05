@@ -365,17 +365,11 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
           submission_id: responses.submissionId,
           item_id: responses.itemId,
           score: responses.score,
-          graded_at: responses.gradedAt,
-          type: activityItems.type,
         })
         .from(responses)
-        .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
         .where(inList(responses.submissionId, sids));
-      for (const x of rs)
-        scores.set(
-          `${x.submission_id}:${x.item_id}`,
-          x.type === 'text' || x.type === 'image' ? (x.graded_at === null ? null : x.score) : x.score,
-        );
+      // A text / image item without a score is ungraded (blank); an automatic key score (T-EXAM-07) counts.
+      for (const x of rs) scores.set(`${x.submission_id}:${x.item_id}`, x.score);
     }
     yield results.map((r) => [
       r.seat_no,

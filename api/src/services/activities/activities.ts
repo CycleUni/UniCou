@@ -87,6 +87,8 @@ export interface ItemRow {
   explanation_file_id: string | null;
   /** T-QST-13. */
   allow_other: number;
+  /** T-EXAM-07: accepted answers of an exam text item, one per line (null = graded by hand). */
+  correct_text: string | null;
 }
 
 export interface OptionRow {
@@ -158,6 +160,7 @@ const itemRowCols = {
   points: activityItems.points,
   explanation_file_id: activityItems.explanationFileId,
   allow_other: flag(activityItems.allowOther),
+  correct_text: activityItems.correctText,
 };
 
 const optionRowCols = {
@@ -212,6 +215,7 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     media_file_id: i.media_file_id,
     points: i.points,
     explanation_file_id: i.explanation_file_id,
+    correct_text: i.correct_text,
     options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
   }));
 }
@@ -273,7 +277,12 @@ export function toActivityJson(
       media_file_id: i.media_file_id,
       ...(exam !== null
         ? // S-EXAM-02: the explanation file is visible to students only after reveal.
-          { points: i.points, explanation_file_id: showCorrect ? i.explanation_file_id : null }
+          // T-EXAM-07: a text item's key follows the same rule as choice keys.
+          {
+            points: i.points,
+            explanation_file_id: showCorrect ? i.explanation_file_id : null,
+            ...(i.type === 'text' ? { correct_text: showCorrect ? i.correct_text : null } : {}),
+          }
         : {}),
       options: i.options.map((o) => ({
         id: o.id,
@@ -415,6 +424,7 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
         points: it.points ?? null,
         explanationFileId: it.explanation_file_id ?? null,
         allowOther: it.type === 'single' && it.allow_other === true,
+        correctText: it.correct_text ?? null,
       }),
     );
     if (it.options.length > 0) {
@@ -475,6 +485,16 @@ export function assertNoExamOther(kind: ActivityRow['kind'], items: readonly Pic
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 }
 
+/** T-EXAM-07: only scored exams take a text key (a question set's text items stay unscored, SDD §22.31). */
+export function assertTextKeys(kind: ActivityRow['kind'], items: readonly ItemInput[] | undefined): void {
+  if (kind === 'exam' || items === undefined) return;
+  const fields: Record<string, string> = {};
+  items.forEach((it, i) => {
+    if (it.correct_text !== undefined && it.correct_text !== null) fields[`items.${i}.correct_text`] = 'exam.validation.keyExamOnly';
+  });
+  if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
+}
+
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
   return p === '' ? '未命名題目' : p.slice(0, 50);
@@ -491,6 +511,7 @@ export async function createActivity(
 ) {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
+  assertTextKeys(input.kind, input.items);
   if (input.kind === 'peer' && input.peer === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
   if (input.status === 'ready') {
@@ -678,6 +699,7 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'exam.validation.individualOnly' } } });
   assertItemCount(r.kind, input.items);
   assertNoExamOther(r.kind, input.items);
+  assertTextKeys(r.kind, input.items);
   // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
   // (those responses reference them) and it counts as played for D-05.
   const played = r.opened_at !== null || r.run_no > 1;

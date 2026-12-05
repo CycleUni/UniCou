@@ -6,6 +6,7 @@
 import { POLICY } from '../../../lib/policy';
 import type { ActivityConfig } from '../units/activity';
 import type { Phase } from './checkIn';
+import { matchTextKey } from './exam';
 
 export type Answer = { options: string[] } | { text: string } | { file_id: string; note?: string | undefined } | { other: string };
 
@@ -85,7 +86,9 @@ export function acceptAnswer(input: {
     // Count code points, not UTF-16 units (D-02: 1,000 characters).
     if (text.length === 0 || Array.from(text).length > item.max_chars)
       return { ok: false, code: 'live.errInvalidAnswer', field: 'answer.text' };
-    return { ok: true, answerJson: JSON.stringify({ text }), isCorrect: null };
+    // T-EXAM-07: a keyed exam text item is marked right or wrong now (null = no key, outside the correct rate).
+    const keyed = matchTextKey(item.correct_text, text);
+    return { ok: true, answerJson: JSON.stringify({ text }), isCorrect: keyed === null ? null : keyed ? 1 : 0 };
   }
   if ('other' in input.answer) {
     // T-QST-13: "Other" of a single-choice item that allows it; stored as no option plus the free answer.

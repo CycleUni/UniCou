@@ -107,6 +107,8 @@ export const ERROR_CODES = {
   'courses.errHistoryDisabled': 403,
   /** SDD §22.11: the course is archived (read-only): no joining, live units, assignments, announcements or draws. */
   'courses.errArchived': 409,
+  /** Copying questions between courses of different schools (T-CRS-07, T-EXAM-08; SDD §22.31). */
+  'courses.errCrossSchool': 403,
 
   /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
   'tas.errNotEligible': 409,
@@ -253,6 +255,8 @@ export const ERROR_CODES = {
   'exam.errMonitorClosed': 409,
   /** Proctoring is off for this exam (T-EXAM-11, SDD §22.30): nothing is recorded; the client drops its queue. */
   'exam.errMonitorOff': 409,
+  /** T-EXAM-07 (SDD §22.31): a text key cannot change while the exam is open; change it once it has ended. */
+  'exam.errKeyWhileOpen': 409,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

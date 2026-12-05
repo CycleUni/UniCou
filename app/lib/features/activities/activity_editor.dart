@@ -14,6 +14,7 @@ import '../../shared/uploads/upload_policy.dart';
 import '../courses/courses_repository.dart';
 import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
+import '../exam/question_picker.dart';
 import '../peer/peer_editor.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
@@ -38,6 +39,7 @@ class _ItemEdit {
       maxChars = item?.maxChars,
       points = TextEditingController(text: item?.points == null ? '' : formatScore(item!.points)),
       explanationFileId = item?.explanationFileId,
+      correctText = TextEditingController(text: item?.textKeyAnswers.join('\n') ?? ''),
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
           : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
@@ -56,12 +58,16 @@ class _ItemEdit {
   final TextEditingController points;
   String? explanationFileId;
 
+  /// Exam text items (T-EXAM-07): accepted answers, one per line; blank = graded by hand.
+  final TextEditingController correctText;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
   ActivityItem toItem({bool exam = false}) => ActivityItem(
     points: exam ? parseScore(points.text).value : null,
     explanationFileId: exam ? explanationFileId : null,
+    correctText: exam && type == 'text' && !requireImage ? correctText.text : null,
     type: type,
     prompt: prompt.text,
     maxChars: type == 'text' || type == 'image' ? maxChars : null,
@@ -77,6 +83,7 @@ class _ItemEdit {
   void dispose() {
     prompt.dispose();
     points.dispose();
+    correctText.dispose();
     for (final o in options) {
       o.text.dispose();
     }
@@ -264,6 +271,22 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     }
   }
 
+  /// T-EXAM-08: add questions of another course (a snapshot; pictures copied into this course). An untouched
+  /// blank first item is replaced.
+  Future<void> _pickFromOtherCourse() async {
+    final blank = _items.length == 1 && _items.first.prompt.text.trim().isEmpty && _items.first.options.every((o) => o.text.text.isEmpty);
+    final room = maxSetItems - (blank ? 0 : _items.length);
+    final picked = await showUDialog<List<ActivityItem>>(
+      context: context,
+      builder: (_) => QuestionPickerDialog(courseId: widget.courseId, room: room),
+    );
+    if (picked == null || picked.isEmpty || !mounted) return;
+    setState(() {
+      if (blank) _items.removeAt(0).dispose();
+      _items.addAll([for (final i in picked) _ItemEdit(i)]);
+    });
+  }
+
   void _setType(_ItemEdit item, String t) => setState(() {
     item.type = t;
     if (t == 'single') {
@@ -334,6 +357,22 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
             subtitle: Text(l10n.actRequireImageHint),
             value: item.requireImage,
             onChanged: editable ? (v) => setState(() => item.requireImage = v) : null,
+          ),
+        // T-EXAM-07: an exam text item may carry a key and is then scored automatically.
+        if (_isExam && item.type == 'text' && !item.requireImage)
+          Padding(
+            padding: const EdgeInsets.only(top: 8),
+            child: UTextField(
+              key: ValueKey(_k(index, 'exam-key')),
+              controller: item.correctText,
+              enabled: editable,
+              minLines: 1,
+              maxLines: 5,
+              boxed: true,
+              label: l10n.examKeyLabel,
+              helper: l10n.examKeyHint,
+              error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.correct_text'),
+            ),
           ),
         if (item.type == 'image')
           Padding(
@@ -518,14 +557,24 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                       ),
                     ),
                   ),
-                Align(
-                  alignment: AlignmentDirectional.centerStart,
-                  child: UButton.secondary(
-                    key: const ValueKey('item-add'),
-                    onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
-                    icon: AppIcons.plus,
-                    label: Text(l10n.actAddItem),
-                  ),
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 8,
+                  children: [
+                    UButton.secondary(
+                      key: const ValueKey('item-add'),
+                      onPressed: editable && _items.length < maxSetItems ? () => setState(() => _items.add(_ItemEdit())) : null,
+                      icon: AppIcons.plus,
+                      label: Text(l10n.actAddItem),
+                    ),
+                    if (_isExam)
+                      UButton.secondary(
+                        key: const ValueKey('exam-pick-other'),
+                        onPressed: editable && _items.length < maxSetItems ? _pickFromOtherCourse : null,
+                        icon: pickFromOtherCourseIcon,
+                        label: Text(l10n.pickTitle),
+                      ),
+                  ],
                 ),
               ],
               const RuleDivider(height: 32),

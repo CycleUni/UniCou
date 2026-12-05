@@ -206,6 +206,11 @@ class _StatsBody extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    if (s.items[i].keyed)
+                      Text(
+                        l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                        key: ValueKey('exam-stat-item-$i-correct'),
+                      ),
                     Text(
                       s.items[i].isManual
                           ? l10n.examItemGraded(
