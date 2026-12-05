@@ -51,7 +51,6 @@ async function sourceExam(cid: string, teacher: TestUser, headers: Record<string
           points: 2,
           media_file_id: itemImg,
           explanation_file_id: expl,
-          allow_other: true,
           options: [{ label: 'A', is_correct: true, media_file_id: optImg }, { label: 'B' }],
         },
         { type: 'text', prompt: 'Capital?', points: 3, correct_text: 'Taipei' },
@@ -220,7 +219,7 @@ describe('copy-activities copies pictures (T-CRS-07, SDD §22.31)', () => {
     }>();
     expect(copy.tags).toEqual(['ch1']);
     expect(copy.exam.monitor).toBe(true);
-    expect(copy.items[0]?.allow_other).toBe(true);
+    expect(copy.items[0]?.allow_other).toBe(false); // exams never offer "Other" (SDD §22.27)
     expect(copy.items[1]?.correct_text).toBe('Taipei');
     const m = copy.items[0]?.media_file_id ?? null;
     expect(m).not.toBeNull();
