@@ -3,14 +3,14 @@
  * that the paper was opened (in_progress, started_at, order_seed) and returns items and options in the
  * student's own stable order. Answers carry option ids, so scoring never depends on that order.
  */
-import { and, eq } from 'drizzle-orm';
-import { createDb, submissions } from '../../db';
+import { and, eq, exists, or, sql } from 'drizzle-orm';
+import { activityItems, createDb, itemOptions, submissions } from '../../db';
 import type { Env } from '../../env';
 import type { LiveAnswer } from '../../durable-objects/live/CourseLive';
 import { examOrder, examSettingsOf, orderSeed } from '../../durable-objects/live/policies/exam';
 import { now } from '../../lib/time';
 import { liveStub, unwrap } from '../live/liveClient';
-import { readsLive, type FullActivity } from '../activities/activities';
+import { loadActivity, readsLive, type FullActivity } from '../activities/activities';
 import { myWindowRow, windowStateOf, type MyWindow } from './windows';
 
 const LIVE = ['open', 'closing', 'flushing', 'flush_failed'];
@@ -175,6 +175,38 @@ export async function examStudentView<J extends { status: string; revealed: bool
     my_submission: paper.submission,
     ...(paper.window !== null ? { my_window: paper.window, my_ends_at: paper.window.ends_at } : {}),
   };
+}
+
+/**
+ * T-EXAM-13 (SDD §22.32.2 作答與防外洩): a picture or explanation file used only by draw-group items reaches a student only
+ * when one of those items was drawn for them. Files used by any other item (or none) follow the usual course rule.
+ */
+export async function fileDrawnFor(env: Env, fileId: string, userId: string): Promise<boolean> {
+  const db = createDb(env.UNICOU_DB);
+  const i = activityItems;
+  const refs = await db
+    .select({ item_id: i.id, activity_id: i.activityId, draw_group: i.drawGroup })
+    .from(i)
+    .where(
+      or(
+        eq(i.mediaFileId, fileId),
+        eq(i.explanationFileId, fileId),
+        exists(
+          db
+            .select({ x: sql`1` })
+            .from(itemOptions)
+            .where(and(eq(itemOptions.itemId, i.id), eq(itemOptions.mediaFileId, fileId))),
+        ),
+      ),
+    );
+  if (refs.length === 0 || refs.some((r) => r.draw_group === null)) return true;
+  for (const aid of new Set(refs.map((r) => r.activity_id))) {
+    const a = await loadActivity(env, aid).catch(() => null);
+    if (a === null) continue;
+    const mine = await myAssigned(env, a, userId);
+    if (mine === null || refs.some((r) => r.activity_id === aid && mine.includes(r.item_id))) return true;
+  }
+  return false;
 }
 
 /** The student's drawn items of this run (null = every item), for my-response and reviews. */
