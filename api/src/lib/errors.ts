@@ -257,6 +257,25 @@ export const ERROR_CODES = {
   'exam.errMonitorOff': 409,
   /** T-EXAM-07 (SDD §22.31): a text key cannot change while the exam is open; change it once it has ended. */
   'exam.errKeyWhileOpen': 409,
+  // SDD §22.32: per-student draws (T-EXAM-13) and individual windows (T-EXAM-14)
+  /** An answer (or a grade) names an item that is not on this student's paper. */
+  'exam.errItemNotAssigned': 409,
+  /** The window's student is not an active student of the course. */
+  'exam.errNotStudent': 409,
+  /** The student has handed in and the exam does not allow revising: no window (a make-up is not a re-take). */
+  'exam.errAlreadySubmitted': 409,
+  /** An extension on an exam that has already closed: set a make-up window instead. */
+  'exam.errWindowExpired': 409,
+  /** This run was revealed once (even if un-revealed since): windows may only shrink or be removed. */
+  'exam.errEverRevealed': 409,
+  /** Refused while a restricted make-up reopen is running (grading, key, reveal, revise, extend, reset, edit). */
+  'exam.errMakeupOpen': 409,
+  /** Reveal (or reset without confirm_windows) while students still have a window ahead; details list them. */
+  'exam.errWindowsPending': 409,
+  /** A proctoring event after the paper was handed in (beyond the post-submit grace) and not being revised. */
+  'exam.errMonitorSubmitted': 409,
+  /** The App is older than EXAM_MIN_APP_VERSION for an exam that needs it (details.min_version). */
+  'exam.errAppUpdateRequired': 426,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

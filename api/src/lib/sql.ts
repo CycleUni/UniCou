@@ -52,6 +52,11 @@ export function jsonRows(json: string, alias = 'j'): SQL {
   return sql`json_each(${json}) AS ${sql.raw(checkAlias(alias))}`;
 }
 
+/** A JSON array held in a column of the current row as a row source: `json_each(col) AS j` (one row per element). */
+export function jsonColumnRows(column: SQLWrapper, alias = 'j'): SQL {
+  return sql`json_each(${column}) AS ${sql.raw(checkAlias(alias))}`;
+}
+
 /** Field of the current jsonRows element: `json_extract(j.value, '$.path')`. */
 export function jsonCol(alias: string, path: string): SQL {
   return sql.raw(`json_extract(${checkAlias(alias)}.value, '$.${checkPath(path)}')`);
