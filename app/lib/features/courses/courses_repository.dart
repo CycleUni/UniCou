@@ -1,5 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
 import '../periods/period_models.dart';
@@ -160,7 +161,13 @@ class CoursesRepository {
 
 final coursesRepositoryProvider = Provider<CoursesRepository>((ref) => CoursesRepository(ref.watch(apiClientProvider)));
 
-final coursesProvider = FutureProvider<List<CourseSummary>>((ref) => ref.watch(coursesRepositoryProvider).list(), retry: noRetry);
+/// My courses; refetched when the signed-in account changes (another account's list is never reused).
+final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
+  final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  // Signed out (or the session not yet restored): nothing to ask for; asking would only end in a 401.
+  if (userId == null) return const <CourseSummary>[];
+  return ref.watch(coursesRepositoryProvider).list();
+}, retry: noRetry);
 
 final archivedCoursesProvider = FutureProvider<List<CourseSummary>>(
   (ref) => ref.watch(coursesRepositoryProvider).listArchived(),

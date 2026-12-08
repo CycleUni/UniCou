@@ -64,6 +64,10 @@ class PushService {
   /// A tapped notification waiting for the session bootstrap.
   String? _pendingRoute;
 
+  /// Signed out without [unregister] (the session ended): the device's FCM token is still on the old account.
+  bool _dropToken = false;
+  bool _unregistered = false;
+
   PushMessaging get _push => _ref.read(pushMessagingProvider);
   ApiClient get _api => _ref.read(apiClientProvider);
 
@@ -91,11 +95,16 @@ class PushService {
   }
 
   void _onAuth(AuthState? prev, AuthState next) {
-    if (next is SignedOut) {
-      // Signed out without [unregister] (refresh failure): the backend token row stays until FCM reports it.
+    if (next is SignedOut && prev is! SignedOut) {
+      // Signed out without [unregister] (the session ended, or expired while the app was closed): the backend row
+      // still sends the old account's notifications here. Deleting the token on the device makes FCM answer
+      // UNREGISTERED for it, which removes the row (SDD §14.2); the next sign-in registers a fresh token.
+      // After [unregister] (an explicit sign-out) there is nothing left to drop.
+      if (!_unregistered) _dropToken = true;
       _token = null;
       _tokenUser = null;
     }
+    if (next is SignedIn) _unregistered = false;
     if (prev is AuthUnknown && next is! AuthUnknown) _flushPending();
     unawaited(_sync());
   }
@@ -110,7 +119,13 @@ class PushService {
 
   Future<void> _syncNow() async {
     final auth = _ref.read(authStateProvider);
-    if (!_ready || _disposed || auth is! SignedIn) return;
+    if (!_ready || _disposed) return;
+    if (_dropToken && auth is SignedOut) {
+      _dropToken = false;
+      await _push.deleteToken();
+      return;
+    }
+    if (auth is! SignedIn) return;
     if (_tokenUser == auth.userId && _token != null) return;
     if (!_permissionAsked) {
       _permissionAsked = true;
@@ -155,6 +170,7 @@ class PushService {
     final token = _token;
     _token = null;
     _tokenUser = null;
+    _unregistered = true;
     if (!_ready) return;
     if (token != null) await _delete(token);
     await _push.deleteToken();

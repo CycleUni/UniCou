@@ -100,9 +100,19 @@ describe('/me/calendar-feed', () => {
     expect(etag).toMatch(/^".+"$/);
     const again = await call('GET', pathOf(url ?? ''), { browser: false, headers: { 'If-None-Match': etag } });
     expect(again.status).toBe(304);
+    // Hours later the DTSTAMP differs but nothing else did: still 304.
+    const later = setClock(() => AT + 2 * 3_600_000);
+    try {
+      const fresh = await call('GET', pathOf(url ?? ''), { browser: false });
+      expect(await fresh.text()).not.toBe(body);
+      expect(fresh.headers.get('ETag')).toBe(etag);
+      expect((await call('GET', pathOf(url ?? ''), { browser: false, headers: { 'If-None-Match': etag } })).status).toBe(304);
+    } finally {
+      later();
+    }
 
     const fetched = await (await call('GET', '/me/calendar-feed', { headers: sh })).json<Feed>();
-    expect(fetched.last_fetched_at).toBe(AT);
+    expect(fetched.last_fetched_at).toBe(AT + 2 * 3_600_000); // the later read (marked at most every 10 minutes)
   });
 
   it('includes published due dates when chosen, never drafts', async () => {

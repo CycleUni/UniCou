@@ -157,6 +157,79 @@ void main() {
       expect(local.scheduled.keys, [5]);
     });
 
+    testWidgets('cold start offline: the reminders already on the device are kept', (tester) async {
+      const kept = WeeklyNotification(id: reminderIdBase, weekday: 1, minuteOfDay: 480, title: '線性代數', body: '', route: '/courses/c2');
+      final local = FakeLocalNotifier()..scheduled[reminderIdBase] = kept;
+      final api = await signedInApi({
+        'GET /courses': (o) async => json({'code': 'common.errInternal'}, 500),
+      });
+      await bootApp(
+        tester,
+        api,
+        extra: [
+          localNotifierProvider.overrideWithValue(local),
+          classReminderStoreProvider.overrideWithValue(MemoryClassReminderStore(const ClassReminderSettings(enabled: true))),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(local.scheduled.values, [kept]);
+    });
+
+    testWidgets('cold start signed out: leftover reminders are cancelled', (tester) async {
+      const left = WeeklyNotification(id: reminderIdBase, weekday: 1, minuteOfDay: 480, title: 'x', body: '', route: '/timetable');
+      final local = FakeLocalNotifier()..scheduled[reminderIdBase] = left;
+      await bootApp(
+        tester,
+        FakeApi({}),
+        extra: [
+          localNotifierProvider.overrideWithValue(local),
+          classReminderStoreProvider.overrideWithValue(MemoryClassReminderStore(const ClassReminderSettings(enabled: true))),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(local.scheduled, isEmpty);
+    });
+
+    testWidgets('a reminder that launched the app opens its page once the session is restored', (tester) async {
+      final local = FakeLocalNotifier(launch: '/timetable');
+      final c = await boot(tester, local, saved: const ClassReminderSettings(enabled: true));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/timetable');
+    });
+
+    testWidgets('another account signing in on the device gets its own courses, not the last one\'s', (tester) async {
+      final local = FakeLocalNotifier();
+      var who = 'u1';
+      final api = await signedInApi({
+        'GET /me': (o) async => json(meJson(id: who)),
+        'GET /courses': (o) async => json({
+          'results': who == 'u1' ? [calculus] : [algebra],
+        }),
+        'POST /auth/logout': (o) async => const FakeResponse(204, null),
+      });
+      final c = await bootApp(
+        tester,
+        api,
+        extra: [
+          localNotifierProvider.overrideWithValue(local),
+          classReminderStoreProvider.overrideWithValue(MemoryClassReminderStore(const ClassReminderSettings(enabled: true))),
+        ],
+      );
+      await tester.pumpAndSettle();
+      expect(local.sorted.map((n) => n.title).toSet(), {'微積分'});
+      final done = c.read(sessionProvider).logout();
+      await tester.pumpAndSettle();
+      await done;
+      expect(local.scheduled, isEmpty);
+      who = 'u2';
+      await api.store.save(const SessionTokens(accessToken: 'at2', refreshToken: 'rt2'));
+      final back = c.read(sessionProvider).bootstrap();
+      await tester.pumpAndSettle();
+      await back;
+      await tester.pumpAndSettle();
+      expect(local.sorted.map((n) => n.title).toSet(), {'線性代數'});
+    });
+
     testWidgets('tapping a reminder opens its page; other routes are ignored', (tester) async {
       final local = FakeLocalNotifier();
       final c = await boot(tester, local, saved: const ClassReminderSettings(enabled: true));

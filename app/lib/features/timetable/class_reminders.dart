@@ -103,10 +103,14 @@ final classReminderSettingsProvider = NotifierProvider<ClassReminderSettingsCont
 
 class ClassReminderSettingsController extends Notifier<ClassReminderSettings> {
   bool _changed = false;
+  Future<void> _loading = Future.value();
+
+  /// Completes once the saved settings have been read (the state before that is only the default).
+  Future<void> get loaded => _loading;
 
   @override
   ClassReminderSettings build() {
-    unawaited(_load());
+    _loading = _load();
     return ClassReminderSettings.defaults;
   }
 
@@ -169,10 +173,18 @@ List<WeeklyNotification> planClassReminders(List<TimetableEntry> entries, int le
 
 /// The reminders the device should hold now: none when signed out, turned off, or unsupported (web).
 /// Recomputed when the settings, the account, the courses (GET /courses) or the hand-added classes change.
+/// Stays loading (the device keeps what it has) while the session is still being restored or the saved settings
+/// are being read, so a cold start — offline included — never cancels the reminders it cannot yet recompute.
 final classReminderPlanProvider = FutureProvider<List<WeeklyNotification>>((ref) async {
-  final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
-  final settings = ref.watch(classReminderSettingsProvider);
-  if (userId == null || !settings.enabled || !ref.watch(localNotifierProvider).supported) return const [];
+  final auth = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : (a is AuthUnknown ? '' : null)));
+  ref.watch(classReminderSettingsProvider);
+  if (!ref.watch(localNotifierProvider).supported) return const [];
+  if (auth == '') return Completer<List<WeeklyNotification>>().future; // rebuilt when the session is known
+  final userId = auth;
+  if (userId == null) return const [];
+  await ref.read(classReminderSettingsProvider.notifier).loaded;
+  final settings = ref.read(classReminderSettingsProvider);
+  if (!settings.enabled) return const [];
   final locale = ref.watch(languageProvider).locale ?? resolveLocale(PlatformDispatcher.instance.locales);
   final courses = await ref.watch(coursesProvider.future);
   List<PersonalEntry> personal;
@@ -206,6 +218,9 @@ class ClassReminderService {
   final Ref _ref;
   StreamSubscription<String>? _taps;
   bool _disposed = false;
+
+  /// A tapped reminder that launched the app before the session was restored.
+  String? _pendingRoute;
   List<WeeklyNotification>? _applied;
   Future<void> _queue = Future.value();
 
@@ -219,6 +234,9 @@ class ClassReminderService {
     await _local.init();
     if (_disposed) return;
     _taps = _local.onTap.listen(_open);
+    _ref.listen<AuthState>(authStateProvider, (prev, next) {
+      if (prev is AuthUnknown && next is! AuthUnknown) _flushPending();
+    });
     _ref.listen<AsyncValue<List<WeeklyNotification>>>(classReminderPlanProvider, (_, next) {
       final plan = next.value;
       // Loading keeps the previous set; an error (offline) too, so reminders survive a failed refresh.
@@ -247,8 +265,23 @@ class ClassReminderService {
 
   void _open(String route) {
     final r = reminderRoute(route);
-    if (r == null || _disposed || _ref.read(authStateProvider) is! SignedIn) return;
-    _ref.read(routerProvider).go(r);
+    if (r == null || _disposed) return;
+    final auth = _ref.read(authStateProvider);
+    if (auth is AuthUnknown) {
+      _pendingRoute = r; // cold start from a tap: opened once the session is restored
+      return;
+    }
+    if (auth is SignedIn) _ref.read(routerProvider).go(r);
+  }
+
+  void _flushPending() {
+    final r = _pendingRoute;
+    _pendingRoute = null;
+    if (r == null) return;
+    // After the router has handled the auth change (splash → home / login), so ours wins.
+    Future<void>.delayed(Duration.zero, () {
+      if (!_disposed && _ref.read(authStateProvider) is SignedIn) _ref.read(routerProvider).go(r);
+    });
   }
 
   void dispose() {
