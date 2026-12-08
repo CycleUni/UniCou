@@ -21,11 +21,13 @@ import type { Env } from '../../env';
 import { type Cursor, decodeCursor } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
+import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { ALERT_RULES, alertConfig, DEFAULT_ALERT_CONFIG, type AlertConfig, type AlertRule, type AlertStatus } from '../../schemas/alerts';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { gradePage } from '../grades/grades';
 import { enqueueDeliveries } from '../notify/push';
+import { applicableItems } from '../stats/applicable';
 
 const round1 = (n: number) => Math.round(n * 10) / 10;
 
@@ -168,7 +170,12 @@ async function attendanceRows(db: Database, courseId: string): Promise<Attendanc
   return r;
 }
 
-/** answered / the last `recent` closed attributed questions, per eligible student (in %). */
+/**
+ * answered / the last `recent` closed attributed items each student had to answer, per eligible student (in %).
+ * Items per student (applicable.ts, SDD §22.32.2 #6): walking units newest first, an ordinary unit gives its items one by one
+ * (newest first, as before) and an exam with draw groups is taken whole with its items per student, so every student has the
+ * same denominator: `recent`, or a little more when a drawn exam is the last unit taken.
+ */
 async function answerRateCandidates(
   db: Database,
   courseId: string,
@@ -177,20 +184,42 @@ async function answerRateCandidates(
 ): Promise<Candidate[]> {
   if (!config.answer_rate.enabled || students.length === 0) return [];
   const { recent, percent } = config.answer_rate;
-  const items = await db.all<{ id: string; activity_id: string; run_no: number; closed_at: number }>(sql`
-    SELECT i.id AS id, a.id AS activity_id, a.run_no AS run_no, COALESCE(a.closed_at, a.status_changed_at) AS closed_at
-    FROM activity_items i JOIN activities a ON a.id = i.activity_id
+  const units = await db.all<{ activity_id: string; run_no: number; closed_at: number; per_student: number; drawn: number }>(sql`
+    SELECT a.id AS activity_id, a.run_no AS run_no, COALESCE(a.closed_at, a.status_changed_at) AS closed_at,
+      ${applicableItems(sql`a.id`)} AS per_student,
+      (SELECT COUNT(*) FROM activity_items d WHERE d.activity_id = a.id AND d.draw_group IS NOT NULL) AS drawn
+    FROM activities a
     WHERE a.course_id = ${courseId} AND a.status = 'closed' AND a.deleted_at IS NULL AND a.anonymous = 0 AND a.kind <> 'peer'
-    ORDER BY closed_at DESC, a.id DESC, i.sort DESC
+    ORDER BY closed_at DESC, a.id DESC
     LIMIT ${recent}`);
-  if (items.length < recent) return [];
-  const oldest = Math.min(...items.map((i) => i.closed_at));
+  const plainIds = units.filter((u) => u.drawn === 0).map((u) => u.activity_id);
+  const plainItems =
+    plainIds.length === 0
+      ? []
+      : await db.all<{ id: string; activity_id: string }>(sql`
+    SELECT i.id AS id, i.activity_id AS activity_id FROM activity_items i
+    WHERE ${inList(sql.raw('i.activity_id'), plainIds)} ORDER BY i.sort DESC, i.id DESC`);
+  const takenItems: string[] = [];
+  const takenUnits: { activity_id: string; run_no: number }[] = [];
+  let total = 0;
+  let oldest = Number.POSITIVE_INFINITY;
+  for (const u of units) {
+    if (total >= recent) break;
+    oldest = Math.min(oldest, u.closed_at);
+    if (u.drawn > 0) {
+      takenUnits.push(u);
+      total += u.per_student;
+      continue;
+    }
+    for (const i of plainItems) {
+      if (i.activity_id !== u.activity_id || total >= recent) continue;
+      takenItems.push(i.id);
+      total++;
+    }
+  }
+  if (total < recent) return [];
   const eligible = students.filter((s) => s.joined_at <= oldest);
   if (eligible.length === 0) return [];
-  const itemIds = sql.join(
-    items.map((i) => sql`${i.id}`),
-    sql`, `,
-  );
   const answered = await db.all<{ user_id: string; n: number }>(sql`
     SELECT u AS user_id, COUNT(DISTINCT item_id) AS n FROM (
       SELECT COALESCE(g.user_id, r.user_id) AS u, r.item_id AS item_id
@@ -198,12 +227,15 @@ async function answerRateCandidates(
       JOIN activities a ON a.id = r.activity_id AND a.run_no = r.run_no
       LEFT JOIN activity_group_snapshots g ON r.group_id IS NOT NULL AND g.activity_id = r.activity_id
         AND g.run_no = r.run_no AND g.group_id = r.group_id
-      WHERE r.item_id IN (${itemIds})
+      WHERE ${inList(sql.raw('r.item_id'), takenItems)} OR ${inList(
+        sql.raw('r.activity_id'),
+        takenUnits.map((u) => u.activity_id),
+      )}
     ) GROUP BY u`);
   const by = new Map(answered.map((r) => [r.user_id, r.n]));
   const out: Candidate[] = [];
   for (const s of eligible) {
-    const pct = round1(((by.get(s.user_id) ?? 0) / recent) * 100);
+    const pct = round1(((by.get(s.user_id) ?? 0) / total) * 100);
     if (pct < percent) out.push({ user_id: s.user_id, rule: 'answer_rate', value: pct, threshold: percent });
   }
   return out;

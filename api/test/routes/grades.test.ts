@@ -40,14 +40,16 @@ async function sheet(lc: LiveCourse, statuses: (string | null)[]) {
       );
 }
 
-async function exam(lc: LiveCourse, full: number, scores: (number | null)[], status = 'closed') {
+/** Q8 (SDD §22.19): an exam counts once revealed; `revealed` defaults to true. */
+async function exam(lc: LiveCourse, full: number, scores: (number | null)[], status = 'closed', revealed = true) {
   const id = crypto.randomUUID();
   await run(
-    `INSERT INTO activities (id, course_id, kind, title, status, status_changed_at, flushed_at, created_by, created_at, updated_at)
-     VALUES (?, ?, 'exam', 'E', ?, ?, ?, ?, ?, ?)`,
+    `INSERT INTO activities (id, course_id, kind, title, status, revealed, status_changed_at, flushed_at, created_by, created_at, updated_at)
+     VALUES (?, ?, 'exam', 'E', ?, ?, ?, ?, ?, ?, ?)`,
     id,
     lc.cid,
     status,
+    revealed ? 1 : 0,
     T,
     status === 'closed' ? T : null,
     lc.teacher.id,
@@ -200,6 +202,7 @@ describe('grade routes', () => {
     await exam(lc, 10, [8, 5, null]); // student 2 never handed in
     await exam(lc, 20, [20, 10, 10]);
     await exam(lc, 10, [0, 0, 0], 'ready'); // not closed: ignored
+    await exam(lc, 10, [0, 0, 0], 'closed', false); // closed but not revealed yet: ignored (Q8)
     await homework(lc, [true, false, true]);
     await homework(lc, [true, false, false]);
     await peer(lc, [9, 6, null]);

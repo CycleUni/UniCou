@@ -26,6 +26,7 @@ import type { Env } from '../../env';
 import { type Cursor, decodeCursor, type Page, toPage } from '../../lib/cursor';
 import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
+import { itemShare, shareCount } from './applicable';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
 
@@ -103,9 +104,13 @@ export async function studentStats(
 ): Promise<Page<StudentStats>> {
   const db = createDb(env.UNICOU_DB);
   const acts = attributedActs(db, courseId, q.folder);
-  const items = db
-    .$with('items')
-    .as(db.select({ id: activityItems.id }).from(activityItems).innerJoin(acts, eq(acts.id, activityItems.activityId)));
+  // Items per student (applicable.ts): a draw-group item counts pick / |group|.
+  const items = db.$with('items').as(
+    db
+      .select({ id: activityItems.id, share: sql<number>`${itemShare('activity_items')}`.as('share') })
+      .from(activityItems)
+      .innerJoin(acts, eq(acts.id, activityItems.activityId)),
+  );
   const resp = db.$with('resp').as(
     db
       .select({
@@ -126,7 +131,7 @@ export async function studentStats(
       display_name: users.displayName,
       student_no: courseMembers.studentNo,
       seat_no: courseMembers.seatNo,
-      total_items: sql<number>`(SELECT COUNT(*) FROM ${items})`.as('total_items'),
+      total_items: sql<number>`(SELECT ${shareCount(sql`SUM(${items.share})`)} FROM ${items})`.as('total_items'),
       answered: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${mine})`.as('answered'),
       correct: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${mine} AND ${resp.is_correct} = 1)`.as('correct'),
       keyless: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${mine} AND ${resp.is_correct} IS NULL)`.as('keyless'),
@@ -184,8 +189,9 @@ export async function folderStats(env: Env, courseId: string) {
         folder_id: acts.folder_id,
         folder_name: folders.name,
         activities: sql<number>`COUNT(DISTINCT ${acts.id})`.as('activities'),
+        // Items per student (applicable.ts) × roster below.
         items:
-          sql<number>`(SELECT COUNT(*) FROM ${activityItems} JOIN ${acts} x ON x.id = ${activityItems.activityId} WHERE x.folder_id IS ${acts.folder_id})`.as(
+          sql<number>`(SELECT ${shareCount(sql`SUM(${itemShare('activity_items')})`)} FROM ${activityItems} JOIN ${acts} x ON x.id = ${activityItems.activityId} WHERE x.folder_id IS ${acts.folder_id})`.as(
             'items',
           ),
         responses: sql<number>`(SELECT COUNT(*) FROM ${resp} WHERE ${same})`.as('responses'),
