@@ -9739,6 +9739,78 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。'**
   String get sebLaunchFailed;
+
+  /// No description provided for @tatTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows Take a Test'**
+  String get tatTitle;
+
+  /// No description provided for @tatHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows 內建的鎖定考試程式。伺服器無法驗證它，只能採信頁面自己的回報，所以只能嚇阻與記錄，不是鎖。要伺服器端驗證請使用 SEB。'**
+  String get tatHelp;
+
+  /// No description provided for @tatEnforce.
+  ///
+  /// In zh, this message translates to:
+  /// **'鎖定電腦'**
+  String get tatEnforce;
+
+  /// No description provided for @tatTextSuggestions.
+  ///
+  /// In zh, this message translates to:
+  /// **'文字建議'**
+  String get tatTextSuggestions;
+
+  /// No description provided for @tatPrinting.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許列印'**
+  String get tatPrinting;
+
+  /// No description provided for @tatScreenCapture.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許螢幕擷取'**
+  String get tatScreenCapture;
+
+  /// No description provided for @tatLink.
+  ///
+  /// In zh, this message translates to:
+  /// **'連結（可用來自己測試）'**
+  String get tatLink;
+
+  /// No description provided for @tatOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'用 Take a Test 開啟'**
+  String get tatOpen;
+
+  /// No description provided for @tatGateBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'請用下方按鈕在 Windows 的 Take a Test 開啟考試。開啟後需要再登入一次。'**
+  String get tatGateBody;
+
+  /// No description provided for @tatLaunchFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法開啟 Take a Test。它只能在 Windows 上使用。'**
+  String get tatLaunchFailed;
+
+  /// No description provided for @tatEventRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有使用 Take a Test'**
+  String get tatEventRequired;
+
+  /// No description provided for @tatEventInsecure.
+  ///
+  /// In zh, this message translates to:
+  /// **'Take a Test 回報環境未鎖定'**
+  String get tatEventInsecure;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

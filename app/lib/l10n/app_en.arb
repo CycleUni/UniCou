@@ -1626,5 +1626,17 @@
   "sebGetSeb": "Get SEB",
   "sebGateDownload": "Download the settings file",
   "sebGateRecheck": "Check again",
-  "sebLaunchFailed": "Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB."
+  "sebLaunchFailed": "Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.",
+  "tatTitle": "Windows Take a Test",
+  "tatHelp": "The lockdown exam app built into Windows. The server cannot verify it and relies on what the page reports, so it deters and records but does not lock. Use SEB for checks the server can make.",
+  "tatEnforce": "Lock down the PC",
+  "tatTextSuggestions": "Text suggestions",
+  "tatPrinting": "Allow printing",
+  "tatScreenCapture": "Allow screen capture",
+  "tatLink": "Link (to try it yourself)",
+  "tatOpen": "Open in Take a Test",
+  "tatGateBody": "Open the exam in Take a Test on Windows with the button below. You sign in again inside it.",
+  "tatLaunchFailed": "Could not open Take a Test. It only works on Windows.",
+  "tatEventRequired": "Not using Take a Test",
+  "tatEventInsecure": "Take a Test reports the PC is not locked down"
 }

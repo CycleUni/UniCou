@@ -9,6 +9,7 @@ import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { requestHash } from './keys';
 import { configKeyFor, type SebSettings } from './settings';
+import { H_TAT, verifyTat, type TatVerdict } from './tat';
 
 export const H_CONFIG = 'x-safeexambrowser-configkeyhash';
 export const H_REQUEST = 'x-safeexambrowser-requesthash';
@@ -69,6 +70,34 @@ export async function verifyRequest(s: SebSettings, req: SebRequest, courseId: s
   const ok =
     s.verify === 'both' ? ckOk && bekOk : s.verify === 'config_key' ? ckOk : s.verify === 'browser_exam_key' ? bekOk : ckOk || bekOk;
   return ok ? { ok: true } : { ok: false, reason: 'seb.invalid' };
+}
+
+export type Reason = 'seb.required' | 'seb.invalid' | 'tat.required' | 'tat.insecure';
+
+const failure = (v: SebVerdict | TatVerdict | null): Reason | null => (v === null || v.ok ? null : v.reason);
+
+export interface Access {
+  /** Which ways in are on for this activity. */
+  methods: { seb: boolean; take_a_test: boolean };
+  /** The strictest of the modes that are on: off, record or required. */
+  mode: 'off' | 'record' | 'required';
+  satisfied: boolean;
+  /** Why not, when `satisfied` is false: the Safe Exam Browser reason first, else Take a Test's. */
+  reason: Reason | null;
+}
+
+/** A request is good when it satisfies any way in that is on (Safe Exam Browser or Take a Test). */
+export async function evaluateAccess(s: SebSettings, req: SebRequest, courseId: string): Promise<Access> {
+  const seb = s.mode !== 'off';
+  const tat = s.tat.mode !== 'off';
+  const mode = s.mode === 'required' || s.tat.mode === 'required' ? 'required' : seb || tat ? 'record' : 'off';
+  if (!seb && !tat) return { methods: { seb, take_a_test: tat }, mode, satisfied: true, reason: null };
+  const sebVerdict = seb ? await verifyRequest(s, req, courseId) : null;
+  const tatVerdict = tat ? verifyTat(req.header(H_TAT)) : null;
+  if (sebVerdict?.ok === true || tatVerdict?.ok === true)
+    return { methods: { seb, take_a_test: tat }, mode, satisfied: true, reason: null };
+  const reason: Reason = failure(sebVerdict) ?? failure(tatVerdict) ?? 'seb.required';
+  return { methods: { seb, take_a_test: tat }, mode, satisfied: false, reason };
 }
 
 export async function isExempt(env: Env, activityId: string, userId: string): Promise<boolean> {

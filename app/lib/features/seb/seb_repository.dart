@@ -84,6 +84,47 @@ class SebOptions {
   };
 }
 
+/// Windows "Take a Test" for the activity. It cannot be checked by the server: the page reports it, so it is a deterrent.
+class TatSettings {
+  const TatSettings({
+    this.mode = SebMode.off,
+    this.enforceLockdown = true,
+    this.textSuggestions = false,
+    this.printing = false,
+    this.screenCapture = false,
+  });
+
+  factory TatSettings.fromJson(Map<String, dynamic> j) => TatSettings(
+    mode: SebMode.of(j['mode'] as String?),
+    enforceLockdown: j['enforce_lockdown'] as bool? ?? true,
+    textSuggestions: j['text_suggestions'] as bool? ?? false,
+    printing: j['printing'] as bool? ?? false,
+    screenCapture: j['screen_capture'] as bool? ?? false,
+  );
+
+  final SebMode mode;
+  final bool enforceLockdown;
+  final bool textSuggestions;
+  final bool printing;
+  final bool screenCapture;
+
+  TatSettings copyWith({SebMode? mode, bool? enforceLockdown, bool? textSuggestions, bool? printing, bool? screenCapture}) => TatSettings(
+    mode: mode ?? this.mode,
+    enforceLockdown: enforceLockdown ?? this.enforceLockdown,
+    textSuggestions: textSuggestions ?? this.textSuggestions,
+    printing: printing ?? this.printing,
+    screenCapture: screenCapture ?? this.screenCapture,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'mode': mode.name,
+    'enforce_lockdown': enforceLockdown,
+    'text_suggestions': textSuggestions,
+    'printing': printing,
+    'screen_capture': screenCapture,
+  };
+}
+
 class SebExempt {
   const SebExempt({required this.userId, required this.displayName});
   final String userId;
@@ -102,6 +143,8 @@ class SebSettings {
     required this.configKey,
     required this.startUrl,
     required this.exempt,
+    this.tat = const TatSettings(),
+    this.tatUrl = '',
   });
 
   factory SebSettings.fromJson(Map<String, dynamic> j) => SebSettings(
@@ -113,6 +156,8 @@ class SebSettings {
     templatePresent: (j['template'] as Map?)?['present'] as bool? ?? false,
     configKey: j['config_key'] as String? ?? '',
     startUrl: j['start_url'] as String? ?? '',
+    tat: TatSettings.fromJson(Map<String, dynamic>.from(j['take_a_test'] as Map? ?? const {})),
+    tatUrl: j['take_a_test_url'] as String? ?? '',
     exempt: [
       for (final e in (j['exempt'] as List<dynamic>? ?? const []))
         SebExempt(userId: (e as Map)['user_id'] as String, displayName: e['display_name'] as String? ?? ''),
@@ -130,15 +175,27 @@ class SebSettings {
   final String configKey;
   final String startUrl;
   final List<SebExempt> exempt;
+  final TatSettings tat;
+
+  /// The link that opens this exam in Take a Test (shown so staff can try it).
+  final String tatUrl;
 }
 
 /// What the page sends when saving. [quitPassword]: null keeps it, '' removes it, other text sets it.
 class SebSettingsInput {
-  const SebSettingsInput({required this.mode, required this.verify, required this.bek, required this.options, this.quitPassword});
+  const SebSettingsInput({
+    required this.mode,
+    required this.verify,
+    required this.bek,
+    required this.options,
+    this.tat = const TatSettings(),
+    this.quitPassword,
+  });
   final SebMode mode;
   final SebVerify verify;
   final List<String> bek;
   final SebOptions options;
+  final TatSettings tat;
   final String? quitPassword;
 
   Map<String, dynamic> toJson() => {
@@ -146,23 +203,40 @@ class SebSettingsInput {
     'verify': verify.wire,
     'bek': bek,
     'options': options.toJson(),
+    'take_a_test': tat.toJson(),
     if (quitPassword != null) 'quit_password': quitPassword!.isEmpty ? null : quitPassword,
   };
 }
 
 /// `GET /activities/{aid}/seb/status`: does this very request satisfy the activity's SEB setting.
 class SebStatus {
-  const SebStatus({required this.mode, required this.required, required this.exempt, required this.satisfied});
-  factory SebStatus.fromJson(Map<String, dynamic> j) => SebStatus(
-    mode: SebMode.of(j['mode'] as String?),
-    required: j['required'] as bool? ?? false,
-    exempt: j['exempt'] as bool? ?? false,
-    satisfied: j['satisfied'] as bool? ?? true,
-  );
+  const SebStatus({
+    required this.mode,
+    required this.required,
+    required this.exempt,
+    required this.satisfied,
+    this.sebAvailable = true,
+    this.tatAvailable = false,
+  });
+  factory SebStatus.fromJson(Map<String, dynamic> j) {
+    final methods = Map<String, dynamic>.from(j['methods'] as Map? ?? const {});
+    return SebStatus(
+      mode: SebMode.of(j['mode'] as String?),
+      required: j['required'] as bool? ?? false,
+      exempt: j['exempt'] as bool? ?? false,
+      satisfied: j['satisfied'] as bool? ?? true,
+      sebAvailable: methods['seb'] as bool? ?? true,
+      tatAvailable: methods['take_a_test'] as bool? ?? false,
+    );
+  }
   final SebMode mode;
   final bool required;
   final bool exempt;
   final bool satisfied;
+
+  /// The ways a student can satisfy the setting: Safe Exam Browser and / or Windows Take a Test.
+  final bool sebAvailable;
+  final bool tatAvailable;
 }
 
 class SebLaunch {
@@ -231,6 +305,12 @@ class SebRepository {
   Future<SebLaunch> launch(String aid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/seb/launch');
     return SebLaunch.fromJson(res.data!);
+  });
+
+  /// The `ms-edu-secureassessment:` link that opens the exam in Windows Take a Test.
+  Future<String> tatLaunch(String aid) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/take-a-test/launch');
+    return res.data!['launch_url'] as String;
   });
 
   Future<SebStatus> status(String aid) => apiCall(() async {

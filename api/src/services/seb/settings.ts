@@ -5,6 +5,7 @@ import { sebDb, sebSettings } from '../../db/seb';
 import { buildConfig, sebOptions, type SebOptions } from './config';
 import { configKeyOf } from './keys';
 import type { PDict } from './plist';
+import { tatOptions, type TatOptions } from './tat';
 
 export type SebMode = 'off' | 'record' | 'required';
 export type SebVerify = 'config_key' | 'browser_exam_key' | 'either' | 'both';
@@ -17,6 +18,8 @@ export interface SebSettings {
   templateXml: string | null;
   options: SebOptions;
   quitHash: string | null;
+  /** Windows Take a Test for the same activity. */
+  tat: TatOptions;
   updatedAt: number;
 }
 
@@ -31,6 +34,7 @@ export async function loadSettings(env: Env, activityId: string): Promise<SebSet
     templateXml: row.templateXml,
     options: sebOptions.parse(JSON.parse(row.optionsJson)),
     quitHash: row.quitHash,
+    tat: tatOptions.parse({ ...(JSON.parse(row.tatOptionsJson) as object), mode: row.tatMode }),
     updatedAt: row.updatedAt,
   };
 }

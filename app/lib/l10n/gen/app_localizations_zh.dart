@@ -5209,4 +5209,40 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get sebLaunchFailed => '無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。';
+
+  @override
+  String get tatTitle => 'Windows Take a Test';
+
+  @override
+  String get tatHelp => 'Windows 內建的鎖定考試程式。伺服器無法驗證它，只能採信頁面自己的回報，所以只能嚇阻與記錄，不是鎖。要伺服器端驗證請使用 SEB。';
+
+  @override
+  String get tatEnforce => '鎖定電腦';
+
+  @override
+  String get tatTextSuggestions => '文字建議';
+
+  @override
+  String get tatPrinting => '允許列印';
+
+  @override
+  String get tatScreenCapture => '允許螢幕擷取';
+
+  @override
+  String get tatLink => '連結（可用來自己測試）';
+
+  @override
+  String get tatOpen => '用 Take a Test 開啟';
+
+  @override
+  String get tatGateBody => '請用下方按鈕在 Windows 的 Take a Test 開啟考試。開啟後需要再登入一次。';
+
+  @override
+  String get tatLaunchFailed => '無法開啟 Take a Test。它只能在 Windows 上使用。';
+
+  @override
+  String get tatEventRequired => '沒有使用 Take a Test';
+
+  @override
+  String get tatEventInsecure => 'Take a Test 回報環境未鎖定';
 }

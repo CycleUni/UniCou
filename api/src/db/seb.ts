@@ -10,6 +10,10 @@ export const sebSettings = sqliteTable('seb_settings', {
   templateXml: text('template_xml'),
   optionsJson: text('options_json').notNull().default('{}'),
   quitHash: text('quit_hash'),
+  tatMode: text('tat_mode', { enum: ['off', 'record', 'required'] })
+    .notNull()
+    .default('off'),
+  tatOptionsJson: text('tat_options_json').notNull().default('{}'),
   updatedBy: text('updated_by').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

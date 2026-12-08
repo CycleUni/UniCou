@@ -5239,4 +5239,40 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebLaunchFailed => 'Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.';
+
+  @override
+  String get tatTitle => 'Windows Take a Test';
+
+  @override
+  String get tatHelp => 'The lockdown exam app built into Windows. The server cannot verify it and relies on what the page reports, so it deters and records but does not lock. Use SEB for checks the server can make.';
+
+  @override
+  String get tatEnforce => 'Lock down the PC';
+
+  @override
+  String get tatTextSuggestions => 'Text suggestions';
+
+  @override
+  String get tatPrinting => 'Allow printing';
+
+  @override
+  String get tatScreenCapture => 'Allow screen capture';
+
+  @override
+  String get tatLink => 'Link (to try it yourself)';
+
+  @override
+  String get tatOpen => 'Open in Take a Test';
+
+  @override
+  String get tatGateBody => 'Open the exam in Take a Test on Windows with the button below. You sign in again inside it.';
+
+  @override
+  String get tatLaunchFailed => 'Could not open Take a Test. It only works on Windows.';
+
+  @override
+  String get tatEventRequired => 'Not using Take a Test';
+
+  @override
+  String get tatEventInsecure => 'Take a Test reports the PC is not locked down';
 }

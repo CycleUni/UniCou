@@ -11,7 +11,8 @@ import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
 import { hashQuitPassword, quitUrlOf, startUrlOf, type SebOptions } from './config';
 import { readSebFile, writeSebFile } from './file';
-import { isExempt, verifyRequest, type SebRequest } from './gate';
+import { evaluateAccess, isExempt, type SebRequest } from './gate';
+import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
 import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSettings, type SebVerify } from './settings';
 import { issueToken, readToken, TOKEN_TTL_MS } from './token';
 import { parsePlist } from './plist';
@@ -34,6 +35,9 @@ async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
 }
 
 export interface SettingsJson {
+  take_a_test: TatOptions;
+  /** What the Take a Test link looks like for this activity (shown so staff can test it). */
+  take_a_test_url: string;
   exempt: { user_id: string; display_name: string }[];
   mode: SebMode;
   verify: SebVerify;
@@ -55,6 +59,7 @@ const DEFAULTS: SebSettings = {
   templateXml: null,
   options: {},
   quitHash: null,
+  tat: TAT_DEFAULTS,
   updatedAt: 0,
 };
 
@@ -74,6 +79,8 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   );
   return {
     exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
+    take_a_test: s.tat,
+    take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),
     mode: s.mode,
     verify: s.verify,
     bek: s.bek,
@@ -96,6 +103,7 @@ export interface SettingsInput {
   verify: SebVerify;
   bek: string[];
   options: SebOptions;
+  take_a_test: TatOptions;
   quit_password?: string | null | undefined;
 }
 
@@ -123,6 +131,8 @@ export async function putSettings(
     verify: input.verify,
     bekJson: JSON.stringify(input.bek),
     optionsJson: JSON.stringify(input.options),
+    tatMode: input.take_a_test.mode,
+    tatOptionsJson: JSON.stringify(input.take_a_test),
     quitHash,
     updatedBy: actorId,
     updatedAt: at,
@@ -137,7 +147,7 @@ export async function putSettings(
     action: 'seb.settings',
     targetType: 'activity',
     targetId: activityId,
-    details: { mode: input.mode, verify: input.verify, bek: input.bek.length },
+    details: { mode: input.mode, verify: input.verify, bek: input.bek.length, take_a_test: input.take_a_test.mode },
     ...meta,
   });
   return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
@@ -230,18 +240,38 @@ export async function configFileByToken(env: Env, token: string, origin: string)
   return configFile(env, t.activityId, origin);
 }
 
-export async function status(
-  env: Env,
-  activityId: string,
-  userId: string,
-  req: SebRequest,
-  courseId: string,
-): Promise<{ mode: SebMode; required: boolean; exempt: boolean; satisfied: boolean }> {
+export interface StatusJson {
+  mode: SebMode;
+  required: boolean;
+  exempt: boolean;
+  satisfied: boolean;
+  /** Which ways in the student has: Safe Exam Browser and/or Windows Take a Test. */
+  methods: { seb: boolean; take_a_test: boolean };
+}
+
+export async function status(env: Env, activityId: string, userId: string, req: SebRequest, courseId: string): Promise<StatusJson> {
   const s = await loadSettings(env, activityId);
-  if (s === null || s.mode === 'off') return { mode: 'off', required: false, exempt: false, satisfied: true };
+  const none = { seb: false, take_a_test: false };
+  if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
+    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none };
   const exempt = await isExempt(env, activityId, userId);
-  const verdict = await verifyRequest(s, req, courseId);
-  return { mode: s.mode, required: s.mode === 'required' && !exempt, exempt, satisfied: verdict.ok };
+  const access = await evaluateAccess(s, req, courseId);
+  return {
+    mode: access.mode,
+    required: access.mode === 'required' && !exempt,
+    exempt,
+    satisfied: access.satisfied,
+    methods: access.methods,
+  };
+}
+
+/** The link that opens this exam in Windows Take a Test. The student signs in inside it, as in SEB. */
+export async function startTatLaunch(env: Env, activityId: string, userId: string, origin: string): Promise<{ launch_url: string }> {
+  const courseId = await courseOf(env, activityId);
+  const s = await loadSettings(env, activityId);
+  if (s === null || s.tat.mode === 'off') throw conflict('tat.off');
+  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  return { launch_url: tatLaunchUrl(startUrlOf(origin, courseId, activityId), s.tat) };
 }
 
 export async function setExempt(

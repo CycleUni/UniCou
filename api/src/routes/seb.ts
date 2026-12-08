@@ -23,6 +23,7 @@ import {
   putTemplate,
   setExempt,
   startLaunch,
+  startTatLaunch,
   status,
 } from '../services/seb/staff';
 import { requestMeta } from './helpers';
@@ -96,6 +97,15 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('seb-launch', '10/min'),
     noBody(),
     async (c) => c.json(await startLaunch(c.env, c.req.valid('param').aid, getAuth(c).userId, new URL(c.req.url))),
+  )
+  .post(
+    '/:aid/take-a-test/launch',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity(['student']),
+    platformRateLimit('tat-launch', '10/min'),
+    noBody(),
+    async (c) => c.json(await startTatLaunch(c.env, c.req.valid('param').aid, getAuth(c).userId, originOf(c))),
   )
   .get('/:aid/seb/status', requireAuth(), validate('param', aidParam), byActivity(MEMBER), async (c) => {
     c.header('Cache-Control', 'private, no-store');

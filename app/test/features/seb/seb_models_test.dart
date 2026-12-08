@@ -71,6 +71,31 @@ void main() {
     expect(s.satisfied, isFalse);
   });
 
+  test('SebStatus reads which ways in the exam offers', () {
+    final s = SebStatus.fromJson({
+      'mode': 'required',
+      'required': true,
+      'exempt': false,
+      'satisfied': false,
+      'methods': {'seb': false, 'take_a_test': true},
+    });
+    expect(s.sebAvailable, isFalse);
+    expect(s.tatAvailable, isTrue);
+  });
+
+  test('TatSettings goes to the API as the take_a_test object', () {
+    final body = SebSettingsInput(
+      mode: SebMode.off,
+      verify: SebVerify.configKey,
+      bek: const [],
+      options: const SebOptions(),
+      tat: const TatSettings(mode: SebMode.required, enforceLockdown: true, printing: true),
+    ).toJson();
+    final tat = body['take_a_test'] as Map<String, dynamic>;
+    expect(tat['mode'], 'required');
+    expect(tat['printing'], isTrue);
+  });
+
   test('SebEvent reads a blocked attempt', () {
     final e = SebEvent.fromJson({'id': 'e1', 'user_id': 'u1', 'display_name': 'Ann', 'reason': 'seb.invalid', 'enforced': true, 'at': 1700000000000});
     expect(e.reason, 'seb.invalid');

@@ -43,6 +43,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   bool? _fullscreen;
   bool? _clearCookies;
   bool _asIs = false;
+  TatSettings _tat = const TatSettings();
   bool _clearQuit = false;
   String? _bekError;
   final _bek = TextEditingController();
@@ -83,6 +84,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _fullscreen = s.options.fullscreen;
     _clearCookies = s.options.clearCookies;
     _asIs = s.options.useTemplateAsIs;
+    _tat = s.tat;
     _clearQuit = false;
     _quit.clear();
   }
@@ -154,7 +156,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       final quit = _clearQuit ? '' : (_quit.text.isEmpty ? null : _quit.text);
       final s = await ref
           .read(sebRepositoryProvider)
-          .save(_aid, SebSettingsInput(mode: _mode, verify: _verify, bek: bek, options: _options(), quitPassword: quit));
+          .save(_aid, SebSettingsInput(mode: _mode, verify: _verify, bek: bek, options: _options(), tat: _tat, quitPassword: quit));
       if (!mounted) return;
       setState(() => _apply(s));
       toast.show(l10n.sebSaved);
@@ -350,7 +352,12 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   }
 
   String _eventText(AppLocalizations l10n, SebEvent e) {
-    final why = e.reason == 'seb.invalid' ? l10n.sebEventInvalid : l10n.sebEventRequired;
+    final why = switch (e.reason) {
+      'seb.invalid' => l10n.sebEventInvalid,
+      'tat.required' => l10n.tatEventRequired,
+      'tat.insecure' => l10n.tatEventInsecure,
+      _ => l10n.sebEventRequired,
+    };
     final what = e.enforced ? l10n.sebEventEnforced : l10n.sebEventRecorded;
     return '$why · $what';
   }
@@ -496,6 +503,57 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                           ),
                       ]),
                     ],
+                    _section(context, l10n.tatTitle, [
+                      Text(l10n.tatHelp, style: theme.textTheme.bodySmall),
+                      const SizedBox(height: 12),
+                      USegmented<SebMode>(
+                        key: const ValueKey('tat-mode'),
+                        selected: _tat.mode,
+                        onChanged: _busy ? null : (m) => setState(() => _tat = _tat.copyWith(mode: m)),
+                        segments: [
+                          USegment(value: SebMode.off, label: l10n.sebModeOff),
+                          USegment(value: SebMode.record, label: l10n.sebModeRecord),
+                          USegment(value: SebMode.required, label: l10n.sebModeRequired),
+                        ],
+                      ),
+                      if (_tat.mode != SebMode.off) ...[
+                        const SizedBox(height: 8),
+                        USwitchRow(
+                          key: const ValueKey('tat-enforce'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.tatEnforce),
+                          value: _tat.enforceLockdown,
+                          onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
+                        ),
+                        if (_tat.enforceLockdown) ...[
+                          USwitchRow(
+                            key: const ValueKey('tat-text-suggestions'),
+                            padding: EdgeInsets.zero,
+                            title: Text(l10n.tatTextSuggestions),
+                            value: _tat.textSuggestions,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
+                          ),
+                          USwitchRow(
+                            key: const ValueKey('tat-printing'),
+                            padding: EdgeInsets.zero,
+                            title: Text(l10n.tatPrinting),
+                            value: _tat.printing,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
+                          ),
+                          USwitchRow(
+                            key: const ValueKey('tat-screen-capture'),
+                            padding: EdgeInsets.zero,
+                            title: Text(l10n.tatScreenCapture),
+                            value: _tat.screenCapture,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
+                          ),
+                        ],
+                        const SizedBox(height: 8),
+                        Text(l10n.tatLink, style: theme.textTheme.labelMedium),
+                        const SizedBox(height: 4),
+                        SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
+                      ],
+                    ]),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Wrap(

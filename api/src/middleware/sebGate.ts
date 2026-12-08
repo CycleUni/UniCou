@@ -11,7 +11,7 @@ import { AppError } from '../lib/errors';
 import { getAuth, requireAuth } from './auth';
 import { getCourse, MEMBER, requireCourseRole } from './courseRole';
 import { activityCourseId } from '../services/courses/membership';
-import { isExempt, recordBlock, verifyRequest } from '../services/seb/gate';
+import { evaluateAccess, isExempt, recordBlock } from '../services/seb/gate';
 import { loadSettings } from '../services/seb/settings';
 
 /** What a student reads or writes in an activity: its content, answers, hand-in and own response. */
@@ -25,7 +25,7 @@ export const sebGate = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const activityId = m?.[1];
   if (m === null || activityId === undefined || METHOD_OF[m[2] ?? ''] !== c.req.method) return next();
   const settings = await loadSettings(c.env, activityId);
-  if (settings === null || settings.mode === 'off') return next();
+  if (settings === null || (settings.mode === 'off' && settings.tat.mode === 'off')) return next();
 
   await requireAuth()(c, done);
   await requireCourseRole(MEMBER, (ctx) => activityCourseId(ctx.env, activityId))(c, done);
@@ -33,10 +33,10 @@ export const sebGate = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   if (course.role !== 'student') return next();
   const userId = getAuth(c).userId;
   if (await isExempt(c.env, activityId, userId)) return next();
-  const verdict = await verifyRequest(settings, { url: c.req.url, header: (n) => c.req.header(n) }, course.courseId);
-  if (verdict.ok) return next();
-  const enforced = settings.mode === 'required';
-  await recordBlock(c.env, { activityId, userId, reason: verdict.reason, enforced, userAgent: c.req.header('User-Agent') });
+  const access = await evaluateAccess(settings, { url: c.req.url, header: (n) => c.req.header(n) }, course.courseId);
+  if (access.satisfied || access.reason === null) return next();
+  const enforced = access.mode === 'required';
+  await recordBlock(c.env, { activityId, userId, reason: access.reason, enforced, userAgent: c.req.header('User-Agent') });
   if (!enforced) return next();
-  throw new AppError('common.errForbidden', { extra: { reason: verdict.reason } });
+  throw new AppError('common.errForbidden', { extra: { reason: access.reason } });
 };

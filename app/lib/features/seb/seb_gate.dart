@@ -54,6 +54,8 @@ class _SebGateState extends ConsumerState<SebGate> {
     return SebRequiredView(
       key: const ValueKey('seb-required'),
       activityId: widget.activityId,
+      seb: s.sebAvailable,
+      takeATest: s.tatAvailable,
       onRecheck: () {
         setState(() => _checked = false);
         _check();
@@ -65,8 +67,12 @@ class _SebGateState extends ConsumerState<SebGate> {
 /// The screen itself: what to install, the button that opens SEB with this exam's settings, and the file for
 /// anyone whose browser does not hand the `seb://` link to SEB.
 class SebRequiredView extends ConsumerStatefulWidget {
-  const SebRequiredView({super.key, required this.activityId, required this.onRecheck});
+  const SebRequiredView({super.key, required this.activityId, required this.onRecheck, this.seb = true, this.takeATest = false});
   final String activityId;
+
+  /// Which ways in this exam offers: Safe Exam Browser and / or Windows Take a Test.
+  final bool seb;
+  final bool takeATest;
   final VoidCallback onRecheck;
 
   @override
@@ -88,6 +94,24 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
       final launch = await ref.read(sebRepositoryProvider).launch(widget.activityId);
       final ok = await launchUrl(Uri.parse(launch.launchUrl), mode: LaunchMode.externalApplication);
       if (!ok) toast.show(l10n.sebLaunchFailed);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _openTakeATest() async {
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final link = await ref.read(sebRepositoryProvider).tatLaunch(widget.activityId);
+      final ok = await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+      if (!ok) toast.show(l10n.tatLaunchFailed);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
     } finally {
@@ -128,28 +152,49 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
               const SizedBox(height: 12),
               Text(l10n.sebGateTitle, textAlign: TextAlign.center, style: theme.textTheme.titleLarge),
               const SizedBox(height: 8),
-              Text(l10n.sebGateBody, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
+              Text(widget.seb ? l10n.sebGateBody : l10n.tatGateBody, textAlign: TextAlign.center, style: theme.textTheme.bodyMedium),
               const SizedBox(height: 20),
-              UButton(
-                key: const ValueKey('seb-open'),
-                onPressed: _busy ? null : _open,
-                busy: _busy,
-                icon: AppIcons.shieldCheck,
-                label: Text(l10n.sebOpenInSeb),
-              ),
-              const SizedBox(height: 8),
-              UButton.secondary(
-                key: const ValueKey('seb-download'),
-                onPressed: _busy ? null : _download,
-                icon: AppIcons.download,
-                label: Text(l10n.sebGateDownload),
-              ),
-              const SizedBox(height: 8),
-              UButton.quiet(
-                key: const ValueKey('seb-get'),
-                onPressed: () => launchUrl(Uri.parse(_sebDownloadPage), mode: LaunchMode.externalApplication),
-                label: Text(l10n.sebGetSeb),
-              ),
+              if (widget.seb) ...[
+                UButton(
+                  key: const ValueKey('seb-open'),
+                  onPressed: _busy ? null : _open,
+                  busy: _busy,
+                  icon: AppIcons.shieldCheck,
+                  label: Text(l10n.sebOpenInSeb),
+                ),
+                const SizedBox(height: 8),
+              ],
+              if (widget.takeATest) ...[
+                widget.seb
+                    ? UButton.secondary(
+                        key: const ValueKey('tat-open'),
+                        onPressed: _busy ? null : _openTakeATest,
+                        icon: AppIcons.monitorSmartphone,
+                        label: Text(l10n.tatOpen),
+                      )
+                    : UButton(
+                        key: const ValueKey('tat-open'),
+                        onPressed: _busy ? null : _openTakeATest,
+                        busy: _busy,
+                        icon: AppIcons.monitorSmartphone,
+                        label: Text(l10n.tatOpen),
+                      ),
+                const SizedBox(height: 8),
+              ],
+              if (widget.seb) ...[
+                UButton.secondary(
+                  key: const ValueKey('seb-download'),
+                  onPressed: _busy ? null : _download,
+                  icon: AppIcons.download,
+                  label: Text(l10n.sebGateDownload),
+                ),
+                const SizedBox(height: 8),
+                UButton.quiet(
+                  key: const ValueKey('seb-get'),
+                  onPressed: () => launchUrl(Uri.parse(_sebDownloadPage), mode: LaunchMode.externalApplication),
+                  label: Text(l10n.sebGetSeb),
+                ),
+              ],
               UButton.quiet(key: const ValueKey('seb-recheck'), onPressed: widget.onRecheck, label: Text(l10n.sebGateRecheck)),
               if (_error != null) ...[
                 const SizedBox(height: 12),
