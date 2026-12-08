@@ -21,8 +21,20 @@ export async function registerPasskey(name: string): Promise<void> {
   await api('POST', '/me/passkeys/register/verify', { challenge_id, response, name });
 }
 
-/** Ask for the passkey once; true when this sign-in session has passed it. */
-export async function passSecondFactor(): Promise<boolean> {
+let passing: Promise<boolean> | null = null;
+
+/**
+ * Ask for the passkey once; true when this sign-in session has passed it. Calls arriving together (a page's own request
+ * and the menu's pending count) share one ceremony: the browser refuses a second WebAuthn prompt while one is open.
+ */
+export function passSecondFactor(): Promise<boolean> {
+  passing ??= askSecondFactor().finally(() => {
+    passing = null;
+  });
+  return passing;
+}
+
+async function askSecondFactor(): Promise<boolean> {
   try {
     const { challenge_id, options } = await api<{ challenge_id: string; options: Parameters<typeof startAuthentication>[0]['optionsJSON'] }>(
       'POST',

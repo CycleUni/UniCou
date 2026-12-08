@@ -427,12 +427,14 @@ class TeacherApplicationNotice extends ConsumerWidget {
 Future<void> showTeacherWelcome(BuildContext context, WidgetRef ref) async {
   final me = ref.read(authStateProvider);
   if (me is! SignedIn || !me.welcome) return;
+  // Read before the await: a sign-out while the dialog is open disposes Home (and this ref).
+  final session = ref.read(sessionProvider);
   await showUDialog<void>(
     context: context,
     barrierDismissible: false,
     builder: (_) => _WelcomeDialog(me: me),
   );
-  ref.read(sessionProvider).finishWelcome();
+  session.finishWelcome();
 }
 
 class _WelcomeDialog extends StatefulWidget {

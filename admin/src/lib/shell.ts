@@ -107,10 +107,12 @@ export async function bootstrap(): Promise<Me> {
   }
   labelCells();
   // The waiting teacher applications, from the (cached) overview: shown beside 教師審核 on every page.
-  void cachedGet<Overview>('/admin/overview').then(
-    (o) => showPendingTeachers(o.pending_teachers ?? 0),
-    () => undefined,
-  );
+  // (A school admin without a school gets 403 on every /admin call: nothing to count.)
+  if (isPlatform(me) || me.school)
+    void cachedGet<Overview>('/admin/overview').then(
+      (o) => showPendingTeachers(o.pending_teachers ?? 0),
+      () => undefined,
+    );
   document.body.dataset.state = 'ready';
   return me;
 }
