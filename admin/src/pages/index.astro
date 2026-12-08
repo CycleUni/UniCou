@@ -1,31 +1,39 @@
 ---
 import Layout from '../layouts/Layout.astro';
+const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 ---
 
 <Layout title="總覽">
+  <div id="todo" class="alert" hidden>
+    <span id="todo-text"></span>
+    <a href={`${base}/teachers/`}>前往審核</a>
+  </div>
   <div class="grid" id="stats"></div>
   <p class="muted" id="stamp"></p>
 </Layout>
 
 <script>
-  import { api } from '../lib/api';
+  import { api, BASE, remember, type Overview } from '../lib/api';
   import { numLocale, t } from '../lib/i18n';
   import { bootstrap } from '../lib/shell';
   import { $, fmtTime, h, toast, errText } from '../lib/ui';
 
-  interface Overview {
-    users: { total: number; student: number; ta: number; teacher: number; school_admin: number; admin: number; banned: number };
-    courses: { active: number; archived: number };
-    last_7d: { activities: number; attendance_sessions: number; new_users: number };
-    generated_at: number;
-  }
-  const card = (label: string, n: number, sub = '') =>
-    h('div', { class: 'card stat' }, h('div', { class: 'n' }, n.toLocaleString(numLocale)), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null);
+  const card = (label: string, n: number, sub = '', href?: string) => {
+    const body = [h('div', { class: 'n' }, n.toLocaleString(numLocale)), h('div', { class: 'l' }, label), sub ? h('div', { class: 's' }, sub) : null];
+    return href ? h('a', { class: 'card stat link', href }, ...body) : h('div', { class: 'card stat' }, ...body);
+  };
 
   await bootstrap();
   try {
     const o = await api<Overview>('GET', '/admin/overview');
+    remember('/admin/overview', o);
+    // A to-do while teacher applications wait (SDD §22.33).
+    if (o.pending_teachers > 0) {
+      $('#todo-text').textContent = t('{n} 筆教師申請等待審核。', { n: o.pending_teachers });
+      $('#todo').hidden = false;
+    }
     $('#stats').append(
+      card(t('待審教師申請'), o.pending_teachers, o.pending_teachers > 0 ? t('點擊前往審核') : '', `${BASE}/teachers/`),
       card(t('使用者'), o.users.total, t('學生 {student}・助教 {ta}・教師 {teacher}・管理 {admin}', { student: o.users.student, ta: o.users.ta, teacher: o.users.teacher, admin: o.users.admin + o.users.school_admin })),
       card(t('課程（使用中）'), o.courses.active, t('已封存 {n}', { n: o.courses.archived })),
       card(t('近 7 日新帳號'), o.last_7d.new_users),

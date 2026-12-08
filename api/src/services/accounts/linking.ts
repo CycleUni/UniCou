@@ -5,7 +5,8 @@
  * for school SSO until it exists). Linking a method that already belongs to another account offers a merge: the
  * caller has just proven they own that other account (a fresh provider token, or its password), so a short-lived
  * merge token lets them move it into the current one. Merging moves the other account's courses (memberships and
- * everything in them), friends, own timetable and sign-in methods, then retires it. It is refused when both
+ * everything in them), friends, own timetable, sign-in methods and teacher applications (a teacher on either side makes
+ * a teacher), then retires it. It is refused when both
  * accounts are in the same course, when one of the other account's courses has something live right now, or when
  * both hold a different identity of the same provider.
  */
@@ -37,6 +38,7 @@ import {
   responses,
   rosterImports,
   submissions,
+  teacherApplications,
   userIdentities,
   users,
 } from '../../db';
@@ -51,6 +53,7 @@ import { bumpStatsRev } from '../roster/members';
 import { verifiedAppleClaims, verifiedGoogleClaims } from './auth';
 import { identityOf, identityOwner, type IdentityProvider } from './identities';
 import { dummyVerify, verifyPassword } from './passwords';
+import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
 import { findUserByEmail, findUserById, normaliseEmail } from './users';
 
 const MERGE_TTL_S = 600;
@@ -213,8 +216,42 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     .map((r) => ({ ...r, friend: r.userLo === other ? r.userHi : r.userLo }))
     .filter((r) => r.friend !== me && !myFriends.has(r.friend));
 
+  // Teacher (SDD §22.33): either account a teacher → the merged one is. Pending applications: closed when it is a
+  // teacher; otherwise one survives (this account's first), the other's is closed before its rows move here.
+  const target = await findUserById(env, me);
+  if (target === null) throw new AppError('auth.errMergeTokenInvalid');
+  // A global TA here is promoted like the roster sync does; an admin is left alone.
+  const becomesTeacher = src.role === 'teacher' && (target.role === 'student' || target.role === 'ta');
+  const isTeacher = becomesTeacher || target.role === 'teacher';
+  const pending = await pendingIdsForMerge(env, me, other);
+  const closeApps = [
+    ...(isTeacher && pending.mine !== null
+      ? closeApplicationStmts(db, pending.mine, { userId: me, outcome: 'approved', via: 'merge', actorId: me, t })
+      : []),
+    ...(pending.theirs !== null && (isTeacher || pending.mine !== null)
+      ? closeApplicationStmts(db, pending.theirs, {
+          userId: other,
+          outcome: isTeacher ? 'approved' : 'withdrawn',
+          via: 'merge',
+          actorId: me,
+          t,
+        })
+      : []),
+  ];
+
   await db.batch([
     db.update(userIdentities).set({ userId: me }).where(eq(userIdentities.userId, other)),
+    // Close before moving: two pending rows for one user would break ux_teacher_apps_pending.
+    ...closeApps,
+    db.update(teacherApplications).set({ userId: me }).where(eq(teacherApplications.userId, other)),
+    ...(becomesTeacher
+      ? [
+          db
+            .update(users)
+            .set({ role: 'teacher', updatedAt: t })
+            .where(and(eq(users.id, me), inArray(users.role, ['student', 'ta']))),
+        ]
+      : []),
     db.update(courseMembers).set({ userId: me }).where(eq(courseMembers.userId, other)),
     db.update(courses).set({ ownerId: me }).where(eq(courses.ownerId, other)),
     db.update(attendanceRecords).set({ userId: me }).where(eq(attendanceRecords.userId, other)),
@@ -290,7 +327,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     action: 'account.merge',
     targetType: 'user',
     targetId: other,
-    details: { courses: theirCourses.length },
+    details: { courses: theirCourses.length, ...(becomesTeacher ? { became_teacher: true } : {}) },
     ...meta,
   });
   return { moved_courses: theirCourses.length };

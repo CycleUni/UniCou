@@ -2,6 +2,10 @@
   "version": 1,
   "codes": [
     {
+      "code": "admin.errApplicationClosed",
+      "status": 409
+    },
+    {
       "code": "admin.errForbiddenTarget",
       "status": 403
     },
@@ -684,6 +688,18 @@
     {
       "code": "upload.errTypeNotAllowed",
       "status": 415
+    },
+    {
+      "code": "users.errAlreadyTeacher",
+      "status": 409
+    },
+    {
+      "code": "users.errTeacherApplicationPending",
+      "status": 409
+    },
+    {
+      "code": "users.errTeacherApplicationRequired",
+      "status": 409
     },
     {
       "code": "users.errUsernameReserved",

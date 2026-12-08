@@ -354,6 +354,37 @@ export const schools = sqliteTable(
   (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
 );
 
+/** Teacher applications (A-07, SDD §22.33, migration 0010): at most one pending row per user. */
+export const teacherApplications = sqliteTable(
+  'teacher_applications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Whose admins review it; NULL = the platform admins. */
+    schoolId: text('school_id').references(() => schools.id),
+    unitTitle: text('unit_title').notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['pending', 'approved', 'rejected', 'withdrawn'] })
+      .notNull()
+      .default('pending'),
+    rejectReason: text('reject_reason'),
+    reviewedBy: text('reviewed_by').references((): AnySQLiteColumn => users.id),
+    reviewedAt: integer('reviewed_at'),
+    closedVia: text('closed_via', { enum: ['self', 'admin', 'sso', 'roster', 'merge', 'ban', 'delete'] }),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_teacher_apps_pending')
+      .on(t.userId)
+      .where(sql`${t.status} = 'pending'`),
+    index('ix_teacher_apps_user').on(t.userId, t.createdAt),
+    index('ix_teacher_apps_status').on(t.status, t.schoolId, t.createdAt),
+  ],
+);
+
 /** A school's OAuth 2.0 / OpenID Connect provider (SDD §22.20, migration 0001). */
 export const schoolSso = sqliteTable('school_sso', {
   schoolId: text('school_id')
@@ -1147,4 +1178,5 @@ export const allTables = {
   deviceTokens,
   calendarFeeds,
   userConsents,
+  teacherApplications,
 };

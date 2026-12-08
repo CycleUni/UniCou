@@ -2,7 +2,8 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { cleanup } from '../../src/jobs/cleanup';
 import { POLICY } from '../../src/lib/policy';
-import { createCourse, createUser } from '../helpers/fixtures';
+import { call } from '../helpers/app';
+import { bearer, createCourse, createUser } from '../helpers/fixtures';
 
 async function file(owner: string, cid: string, status: string, createdAt: number) {
   const id = crypto.randomUUID();
@@ -87,5 +88,71 @@ describe('cleanup cron: expired rows', () => {
     expect(await left('one_time_tokens', 'id', [ottOld, ottLive])).toEqual([ottLive]);
     expect(await left('roster_imports', 'id', [riOld, riRecent])).toEqual([riRecent]);
     expect(await left('audit_events', 'id', [auOld, auLive])).toEqual([auLive]);
+  });
+});
+
+describe('cleanup cron: teacher applications (SDD §22.33)', () => {
+  const insert = (userId: string, status: string, closedAt: number | null) => {
+    const id = crypto.randomUUID();
+    const via = status === 'pending' ? null : status === 'withdrawn' ? 'self' : 'admin';
+    const at = closedAt ?? Date.now();
+    return {
+      id,
+      stmt: env.UNICOU_DB.prepare(
+        `INSERT INTO teacher_applications (id, user_id, school_id, unit_title, note, status, reject_reason, reviewed_at, closed_via, created_at, updated_at)
+         VALUES (?, ?, NULL, '資工系 講師', '備註', ?, ?, ?, ?, ?, ?)`,
+      ).bind(id, userId, status, status === 'rejected' ? '資料不足' : null, closedAt, via, at - 1000, at),
+    };
+  };
+  const remaining = async (ids: string[]) =>
+    (
+      await env.UNICOU_DB.prepare(`SELECT id FROM teacher_applications WHERE id IN (${ids.map(() => '?').join(',')})`)
+        .bind(...ids)
+        .all<{ id: string }>()
+    ).results.map((r) => r.id);
+
+  it('deletes applications closed longer than the retention; keeps recent ones and every pending one', async () => {
+    const t = Date.now();
+    const keep = POLICY.TEACHER_APPLICATION_RETENTION;
+    const a = await createUser();
+    const b = await createUser();
+    const c = await createUser();
+    const rejectedOld = insert(a.id, 'rejected', t - keep - 1000);
+    const approvedOld = insert(b.id, 'approved', t - keep - 1000);
+    const withdrawnOld = insert(c.id, 'withdrawn', t - keep - 1000);
+    const rejectedRecent = insert(b.id, 'rejected', t - keep + 60_000);
+    const pendingOld = insert(c.id, 'pending', null);
+    await env.UNICOU_DB.batch([rejectedOld.stmt, approvedOld.stmt, withdrawnOld.stmt, rejectedRecent.stmt, pendingOld.stmt]);
+    // A pending application older than the retention is still waiting: never deleted.
+    await env.UNICOU_DB.prepare(`UPDATE teacher_applications SET created_at = ?, updated_at = ? WHERE id = ?`)
+      .bind(t - 2 * keep, t - 2 * keep, pendingOld.id)
+      .run();
+    const report = await cleanup(env);
+    expect(report.teacherApplications).toBeGreaterThanOrEqual(3);
+    const ids = [rejectedOld.id, approvedOld.id, withdrawnOld.id, rejectedRecent.id, pendingOld.id];
+    expect((await remaining(ids)).sort()).toEqual([rejectedRecent.id, pendingOld.id].sort());
+
+    // Turned down more than the retention ago: the reason is gone and `/me` says none.
+    const me = await (await call('GET', '/me', { headers: await bearer(a) })).json<{ teacher_application: unknown }>();
+    expect(me.teacher_application).toEqual({ status: 'none', application: null });
+  });
+
+  it('deletes in batches of CRON_BATCH_LIMIT and reports the backlog', async () => {
+    const t = Date.now();
+    const u = await createUser();
+    const rows = Array.from({ length: POLICY.CRON_BATCH_LIMIT + 5 }, () =>
+      insert(u.id, 'withdrawn', t - POLICY.TEACHER_APPLICATION_RETENTION - 1000),
+    );
+    await env.UNICOU_DB.batch(rows.map((r) => r.stmt));
+    const left = async () =>
+      (await env.UNICOU_DB.prepare(`SELECT COUNT(*) AS n FROM teacher_applications WHERE user_id = ?`).bind(u.id).first<{ n: number }>())
+        ?.n;
+    const first = await cleanup(env);
+    expect(first.teacherApplications).toBe(POLICY.CRON_BATCH_LIMIT);
+    expect(first.backlog).toBe(true);
+    expect(await left()).toBe(5);
+    const second = await cleanup(env);
+    expect(second.teacherApplications).toBe(5);
+    expect(await left()).toBe(0);
   });
 });

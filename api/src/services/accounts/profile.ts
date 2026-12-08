@@ -8,7 +8,6 @@ import { now } from '../../lib/time';
 import { isReservedUsername } from '../../lib/username';
 import { isUniqueViolation } from '../roster/members';
 import { bumpMemberCourseLists, courseNs } from '../courses/courses';
-import { auditInsert, type RequestMeta } from '../admin/audit';
 import { setUserSchool } from '../schools/schools';
 import { findUserById, loadMe, parseNotifyPrefs, type NotifyPrefs, type TimetableVisibility } from './users';
 
@@ -63,28 +62,16 @@ export async function updateProfile(env: Env, userId: string, patch: ProfilePatc
 }
 
 /**
- * Settings → "switch to teacher": a student account becomes a teacher account (no admin approval).
- * Idempotent for teachers; global ta / admin accounts are refused. Role is re-read from D1 on every request,
- * so existing sessions pick it up without a new token.
+ * POST /me/become-teacher, kept for older apps (SDD §22.33): a student can no longer switch itself — it must submit a
+ * teacher application (409 users.errTeacherApplicationRequired); a teacher gets its account back unchanged (the old
+ * no-op); global ta / admin accounts are refused.
  */
-export async function becomeTeacher(env: Env, userId: string, meta: RequestMeta) {
+export async function becomeTeacher(env: Env, userId: string) {
   const user = await findUserById(env, userId);
   if (user === null) throw new AppError('common.errUnauthorized');
-  if (user.role !== 'teacher') {
-    if (user.role !== 'student') throw new AppError('common.errForbidden');
-    const t = now();
-    const db = createDb(env.UNICOU_DB);
-    await db.batch([
-      db
-        .update(users)
-        .set({ role: 'teacher', updatedAt: t })
-        .where(and(eq(users.id, userId), eq(users.role, 'student'), isNull(users.deletedAt))),
-      auditInsert(db, { actorId: userId, action: 'user.become_teacher', targetType: 'user', targetId: userId, ...meta }),
-    ]);
-  }
-  const fresh = await findUserById(env, userId);
-  if (fresh === null) throw new AppError('common.errUnauthorized');
-  return loadMe(env, fresh);
+  if (user.role === 'student') throw new AppError('users.errTeacherApplicationRequired');
+  if (user.role !== 'teacher') throw new AppError('common.errForbidden');
+  return loadMe(env, user);
 }
 
 /** Best effort: a failed bump only leaves the old name until the cache TTL. */

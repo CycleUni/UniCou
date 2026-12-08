@@ -1,6 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../features/periods/period_models.dart';
+import 'teacher_application.dart';
+
+export 'teacher_application.dart';
 
 /// Global roles (SDD §6.6).
 enum GlobalRole { student, ta, teacher, admin }
@@ -56,6 +59,8 @@ class SignedIn extends AuthState {
     this.friendRequestsOpen = true,
     this.termsVersion = '',
     this.termsAccepted = true,
+    this.teacherApplication = const TeacherApplicationState(),
+    this.welcome = false,
   });
 
   /// From the `GET /me` / session response `user` object (C-AUTH-03).
@@ -79,6 +84,7 @@ class SignedIn extends AuthState {
     termsVersion: j['terms'] is Map ? (j['terms'] as Map)['version'] as String? ?? '' : '',
     // A server without `terms` asks for nothing.
     termsAccepted: j['terms'] is! Map || (j['terms'] as Map)['accepted_at'] != null,
+    teacherApplication: TeacherApplicationState.fromJson(j['teacher_application']),
   );
 
   final String userId;
@@ -124,7 +130,20 @@ class SignedIn extends AuthState {
   final String termsVersion;
   final bool termsAccepted;
 
-  SignedIn copyWith({PeriodTable? periods, bool? attendanceShowOnHome, bool? termsAccepted}) => SignedIn(
+  /// Teacher approval (SDD §22.33): a student applies and waits for the school's admins.
+  final TeacherApplicationState teacherApplication;
+
+  /// This session created the account just now (a 201 from sign-in) and it is a student who never applied: Home asks
+  /// once whether they are a teacher (SDD §22.33). App-only, never from the server.
+  final bool welcome;
+
+  SignedIn copyWith({
+    PeriodTable? periods,
+    bool? attendanceShowOnHome,
+    bool? termsAccepted,
+    TeacherApplicationState? teacherApplication,
+    bool? welcome,
+  }) => SignedIn(
     userId: userId,
     role: role,
     displayName: displayName,
@@ -143,6 +162,8 @@ class SignedIn extends AuthState {
     friendRequestsOpen: friendRequestsOpen,
     termsVersion: termsVersion,
     termsAccepted: termsAccepted ?? this.termsAccepted,
+    teacherApplication: teacherApplication ?? this.teacherApplication,
+    welcome: welcome ?? this.welcome,
   );
 
   /// After `PUT|DELETE /me/periods`.
@@ -154,8 +175,11 @@ class SignedIn extends AuthState {
   /// and admin accounts never use student pages (C-AUTH-03).
   bool get canJoinCourses => canJoinCoursesAs(role);
 
-  /// A student account can switch itself to a teacher account in settings (`POST /me/become-teacher`).
-  bool get canBecomeTeacher => role == GlobalRole.student;
+  /// A student may apply to be a teacher (`POST /me/teacher-application`) unless an application is waiting.
+  bool get canApplyForTeacher => role == GlobalRole.student && !teacherApplication.isPending;
+
+  /// The teacher application section shows for students (apply / pending / turned down), never for teachers.
+  bool get showsTeacherApplication => role == GlobalRole.student;
 }
 
 /// `timetable_visibility` of `GET /me`: only me, me and my friends (default), or anyone with the link.
@@ -173,12 +197,13 @@ bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == 
 /// never pushes); every kind is on by default. Keys the app does not know (such as the removed
 /// `attendance_open` an older server may still send) are ignored.
 class NotifyPrefs {
-  const NotifyPrefs({this.announcement = true, this.activityOpen = true, this.examMakeup = true});
+  const NotifyPrefs({this.announcement = true, this.activityOpen = true, this.examMakeup = true, this.teacherApplication = true});
 
   factory NotifyPrefs.fromJson(Map<String, dynamic> j) => NotifyPrefs(
     announcement: j['announcement'] as bool? ?? true,
     activityOpen: j['activity_open'] as bool? ?? true,
     examMakeup: j['exam_makeup'] as bool? ?? true,
+    teacherApplication: j['teacher_application'] as bool? ?? true,
   );
 
   final bool announcement;
@@ -187,13 +212,17 @@ class NotifyPrefs {
   /// T-EXAM-14: my exam make-up begins (only to the student concerned, SDD §22.32).
   final bool examMakeup;
 
+  /// The result of my teacher application (SDD §22.33).
+  final bool teacherApplication;
+
   /// Wire keys, in display order.
-  static const keys = ['announcement', 'activity_open', 'exam_makeup'];
+  static const keys = ['announcement', 'activity_open', 'exam_makeup', 'teacher_application'];
 
   bool operator [](String key) => switch (key) {
     'announcement' => announcement,
     'activity_open' => activityOpen,
     'exam_makeup' => examMakeup,
+    'teacher_application' => teacherApplication,
     _ => false,
   };
 
@@ -201,6 +230,7 @@ class NotifyPrefs {
     announcement: key == 'announcement' ? v : announcement,
     activityOpen: key == 'activity_open' ? v : activityOpen,
     examMakeup: key == 'exam_makeup' ? v : examMakeup,
+    teacherApplication: key == 'teacher_application' ? v : teacherApplication,
   );
 }
 

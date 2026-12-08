@@ -147,6 +147,7 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
     String label(String key) => switch (key) {
       'announcement' => l10n.notifyAnnouncement,
       'exam_makeup' => l10n.notifyExamMakeup,
+      'teacher_application' => l10n.notifyTeacherApplication,
       _ => l10n.notifyActivityOpen,
     };
     return Column(
@@ -157,13 +158,15 @@ class _NotifySettingsState extends ConsumerState<NotifySettings> {
             padding: const EdgeInsets.fromLTRB(16, 8, 16, 0),
             child: Text(l10n.notifyTitle, style: Theme.of(context).textTheme.titleMedium),
           ),
+        // The teacher application result only concerns students (a teacher has nothing to apply for).
         for (final key in NotifyPrefs.keys)
-          USwitchRow(
-            key: ValueKey('notify-$key'),
-            title: Text(label(key)),
-            value: prefs[key],
-            onChanged: _pending == null ? (v) => _toggle(key, v) : null,
-          ),
+          if (key != 'teacher_application' || widget.me.role == GlobalRole.student)
+            USwitchRow(
+              key: ValueKey('notify-$key'),
+              title: Text(label(key)),
+              value: prefs[key],
+              onChanged: _pending == null ? (v) => _toggle(key, v) : null,
+            ),
       ],
     );
   }

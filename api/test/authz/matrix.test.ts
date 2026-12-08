@@ -48,7 +48,8 @@ interface Fixture {
     | 'did'
     | 'replyId'
     | 'rid'
-    | 'schoolId',
+    | 'schoolId'
+    | 'appId',
     string
   > & { peerAid?: string; peerGroup?: string; peerCriterion?: string; qid?: string };
   users: Record<Exclude<Persona, 'anon'>, { id: string }>;
@@ -90,8 +91,12 @@ const courseStudentOnly = { anon: 401, user: 404, cstudent: 'allow', ta: 403, ow
 const ownerOnly = { ...staff, ta: 403 } as const;
 /** Student-side join: students and teachers (a teacher may take another teacher's course); never global ta / admin. */
 const studentAccount = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
-/** Settings → switch to teacher: students switch, teachers are a no-op, global ta / admin are refused. */
-const becomeTeacher = { anon: 401, user: 'allow', cstudent: 'allow', ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+/** Older apps' switch to teacher (SDD §22.33): students must apply (409), teachers are a no-op, global ta / admin refused. */
+const becomeTeacher = { anon: 401, user: 409, cstudent: 409, ta: 403, owner: 'allow', otherOwner: 'allow', admin: 403 } as const;
+/** Teacher application: students apply (`user` already has a pending one), teachers 409, global ta / admin refused. */
+const teacherApply = { anon: 401, user: 409, cstudent: 'allow', ta: 403, owner: 409, otherOwner: 409, admin: 403 } as const;
+/** Withdrawing: only `user` has a pending application. */
+const teacherWithdraw = { anon: 401, user: 'allow', cstudent: 404, ta: 404, owner: 404, otherOwner: 404, admin: 404 } as const;
 
 const PW = 'matrix password 1';
 /** Same length as the built-in table, so a school / course change never conflicts with matrix meetings. */
@@ -126,6 +131,15 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/me', expect: authed },
   { method: 'PATCH', path: '/api/v1/me', expect: authed, body: () => ({ locale: 'en' }) },
   { method: 'POST', path: '/api/v1/me/become-teacher', expect: becomeTeacher },
+  // teacher applications (SDD §22.33)
+  { method: 'GET', path: '/api/v1/me/teacher-application', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/me/teacher-application',
+    expect: teacherApply,
+    body: () => ({ school_id: null, unit_title: 'Lecturer' }),
+  },
+  { method: 'DELETE', path: '/api/v1/me/teacher-application', expect: teacherWithdraw },
   // terms consent (migration 0001)
   { method: 'POST', path: '/api/v1/me/terms', expect: authed, body: () => ({ version: POLICY.TERMS_VERSION }) },
   // home summary (SDD §22.10)
@@ -532,6 +546,14 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/teacher-applications', expect: adminOnly },
+  { method: 'POST', path: '/api/v1/admin/teacher-applications/:appId/approve', expect: adminOnly },
+  {
+    method: 'POST',
+    path: '/api/v1/admin/teacher-applications/:appId/reject',
+    expect: adminOnly,
+    body: () => ({ reason: 'Please name your department' }),
+  },
   // admin overview / course views (docs/04-admin.md §4.2); school admins are covered by the 'school admin matrix' below
   { method: 'GET', path: '/api/v1/admin/overview', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/courses', expect: adminOnly },
@@ -751,6 +773,13 @@ async function fixture(): Promise<Fixture> {
        VALUES (?, ?, 'quick', '2099-01-01', '2099-01-31', 127, '09:00', 3, 5, ?, ?)`,
     ).bind(sid, cid, users.owner.id, t),
   ]);
+  // `user` has a pending teacher application naming no school (schoolAdminFixture moves it to the home school).
+  const appId = uuidv7();
+  await env.UNICOU_DB.prepare(
+    `INSERT INTO teacher_applications (id, user_id, unit_title, status, created_at, updated_at) VALUES (?, ?, 'Lecturer', 'pending', ?, ?)`,
+  )
+    .bind(appId, users.user.id, t, t)
+    .run();
   return {
     ids: {
       cid,
@@ -775,6 +804,7 @@ async function fixture(): Promise<Fixture> {
       replyId,
       rid,
       schoolId,
+      appId,
     },
     users,
     joinCode,
@@ -831,6 +861,7 @@ async function qaQuestion(f: Fixture, userId: string): Promise<string> {
 function resolvePath(row: Row, f: Fixture): string {
   return row.path
     .replace('/api/v1', '')
+    .replace(':appId', f.ids.appId)
     .replace(':cid', f.ids.cid)
     .replace(':provider', 'apple')
     .replace(':id', 'no-such-passkey')
@@ -917,6 +948,9 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'GET /api/v1/admin/courses/:cid': ownSchoolOnly,
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
   'GET /api/v1/admin/audit': platformOnly,
+  'GET /api/v1/admin/teacher-applications': filtered,
+  'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,
+  'POST /api/v1/admin/teacher-applications/:appId/reject': ownSchoolOnly,
   'GET /api/v1/admin/schools': filtered,
   'POST /api/v1/admin/schools': platformOnly,
   'PATCH /api/v1/admin/schools/:schoolId': platformOnly,
@@ -961,6 +995,7 @@ async function schoolAdminFixture(f: Fixture): Promise<Record<SchoolAdmin, { id:
     ),
     // school_id only: updated_at stays what the PATCH /admin/users row sends as expected_updated_at.
     env.UNICOU_DB.prepare(`UPDATE users SET school_id = ? WHERE id IN (?, ?)`).bind(home, f.users.owner.id, f.ids.adminTarget),
+    env.UNICOU_DB.prepare(`UPDATE teacher_applications SET school_id = ? WHERE id = ?`).bind(home, f.ids.appId),
     insAdmin(admins.same, home),
     insAdmin(admins.other, away),
     insAdmin(admins.none, null),

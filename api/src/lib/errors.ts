@@ -97,6 +97,12 @@ export const ERROR_CODES = {
   /** PATCH /me username: taken by another account / on the reserved list. */
   'users.errUsernameTaken': 409,
   'users.errUsernameReserved': 409,
+  /** SDD §22.33: POST /me/teacher-application by an account that already is a teacher. */
+  'users.errAlreadyTeacher': 409,
+  /** SDD §22.33: the user already has a pending teacher application (withdraw it to submit another). */
+  'users.errTeacherApplicationPending': 409,
+  /** SDD §22.33: POST /me/become-teacher no longer switches a student: submit POST /me/teacher-application instead. */
+  'users.errTeacherApplicationRequired': 409,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
   'public.errCodeInvalid': 404,
   'public.errNotAllowed': 409,
@@ -141,6 +147,8 @@ export const ERROR_CODES = {
   'admin.errForbiddenTarget': 403,
   /** Docs/04-admin.md §4.3: a school admin that is not assigned to a school has nothing to manage. */
   'admin.errNoSchool': 403,
+  /** SDD §22.33: approving / rejecting a teacher application that is no longer pending (`status` says what it is). */
+  'admin.errApplicationClosed': 409,
   /** A school that still has members cannot be deleted. */
   'admin.errSchoolInUse': 409,
   'admin.errSchoolNameTaken': 409,
