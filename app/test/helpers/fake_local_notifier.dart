@@ -4,13 +4,20 @@ import 'package:unicou_app/core/notifications/local_notifier.dart';
 
 /// Local notifications held in memory: what is scheduled, permission answers, taps pushed by the test.
 class FakeLocalNotifier implements LocalNotifier {
-  FakeLocalNotifier({this.allow = true, this.launch});
+  FakeLocalNotifier({this.allow = true, this.launch, this.enabled = true});
 
   bool allow;
   String? launch;
+
+  /// What [notificationsEnabled] answers (the system settings switch).
+  bool? enabled;
   int permissionRequests = 0;
+  int settingsOpened = 0;
   final scheduled = <int, WeeklyNotification>{};
   final channels = <String>{};
+
+  /// The Android channels last created, by id.
+  final created = <String, NotificationChannelSpec>{};
 
   // ignore: close_sinks — lives as long as the test.
   final taps = StreamController<String>.broadcast();
@@ -22,7 +29,23 @@ class FakeLocalNotifier implements LocalNotifier {
   @override
   Future<bool> requestPermission() async {
     permissionRequests++;
+    if (allow) enabled = true;
     return allow;
+  }
+
+  @override
+  Future<bool?> notificationsEnabled() async => enabled;
+  @override
+  Future<bool> openNotificationSettings() async {
+    settingsOpened++;
+    return true;
+  }
+
+  @override
+  Future<void> ensureChannels(List<NotificationChannelSpec> channels) async {
+    for (final c in channels) {
+      created[c.id] = c;
+    }
   }
 
   @override

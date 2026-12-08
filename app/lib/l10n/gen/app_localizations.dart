@@ -10157,7 +10157,7 @@ abstract class AppLocalizations {
   /// No description provided for @reminderHelp.
   ///
   /// In zh, this message translates to:
-  /// **'依課表在每堂課開始前通知（含自行新增的課），只設定在這台裝置。'**
+  /// **'依課表在每堂課開始前通知（含自行新增的課），設定只存在這台裝置、只套用到目前登入的帳號。'**
   String get reminderHelp;
 
   /// No description provided for @reminderLead.
@@ -10201,6 +10201,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'上課提醒由手機 App 在裝置上排程，網頁版不支援。請在 iOS 或 Android 的 UniCou App 開啟。'**
   String get reminderUnsupported;
+
+  /// No description provided for @pushChannelName.
+  ///
+  /// In zh, this message translates to:
+  /// **'課程通知'**
+  String get pushChannelName;
+
+  /// No description provided for @pushChannelDescription.
+  ///
+  /// In zh, this message translates to:
+  /// **'公告、活動開放等課程消息'**
+  String get pushChannelDescription;
+
+  /// No description provided for @notifyPermissionOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'UniCou 的通知已在系統設定關閉：開關雖然開著，但收不到通知。'**
+  String get notifyPermissionOff;
+
+  /// No description provided for @notifyOpenSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往系統設定'**
+  String get notifyOpenSettings;
 
   /// No description provided for @calendarFeedTitle.
   ///

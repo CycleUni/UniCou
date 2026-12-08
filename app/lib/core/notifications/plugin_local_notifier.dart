@@ -10,9 +10,6 @@ import 'local_notifier.dart';
 /// Asia/Taipei: course meeting times are wall-clock times there (SDD §22.10), whatever zone the phone is in.
 const reminderTimeZone = 'Asia/Taipei';
 
-/// Android channel of class reminders (C-FBK-02).
-const classReminderChannelId = 'class_reminders';
-
 /// The next instant at [minuteOfDay] on [weekday] (0 = Sunday) in [location], strictly after [now].
 tz.TZDateTime nextWeekly(tz.TZDateTime now, int weekday, int minuteOfDay) {
   var t = tz.TZDateTime(now.location, now.year, now.month, now.day, minuteOfDay ~/ 60, minuteOfDay % 60);
@@ -77,6 +74,46 @@ class PluginLocalNotifier implements LocalNotifier {
           true;
     } on Object {
       return false;
+    }
+  }
+
+  @override
+  Future<bool?> notificationsEnabled() async {
+    if (!await _init()) return null;
+    try {
+      if (defaultTargetPlatform == TargetPlatform.iOS) {
+        final p = await _plugin.resolvePlatformSpecificImplementation<IOSFlutterLocalNotificationsPlugin>()?.checkPermissions();
+        return p?.isEnabled;
+      }
+      return await _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>()?.areNotificationsEnabled();
+    } on Object {
+      return null;
+    }
+  }
+
+  @override
+  Future<bool> openNotificationSettings() async {
+    if (!await _init()) return false;
+    try {
+      return await _plugin.openAppNotificationSettings() ?? false;
+    } on Object {
+      return false;
+    }
+  }
+
+  @override
+  Future<void> ensureChannels(List<NotificationChannelSpec> channels) async {
+    if (defaultTargetPlatform != TargetPlatform.android || !await _init()) return;
+    final android = _plugin.resolvePlatformSpecificImplementation<AndroidFlutterLocalNotificationsPlugin>();
+    for (final c in channels) {
+      try {
+        // Creating an existing channel only updates its name and description; the user's choices stay.
+        await android?.createNotificationChannel(
+          AndroidNotificationChannel(c.id, c.name, description: c.description, importance: Importance.high),
+        );
+      } on Object catch (e) {
+        debugPrint('notification channel ${c.id} not created ($e)');
+      }
     }
   }
 
