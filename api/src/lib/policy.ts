@@ -96,8 +96,9 @@ export const POLICY = {
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },
   ATTEND_CODE_FAIL_LIMIT: { limit: 10, windowMs: 10 * MINUTE },
   /**
-   * /calendar/{token}.ics: DO fail:120/分 per IP, counting only links that are not found (404). Calendar services
-   * poll from shared addresses, so working links are limited per link only and never use up a shared IP's budget.
+   * /calendar/{token}.ics: DO fail:120/分 per IP, counting only links that are not found (404); once spent, only
+   * not-found requests from that IP get 429. Calendar services poll from shared addresses, so working links are
+   * limited per link only and are never refused by it.
    */
   CALENDAR_ICS_MISS_LIMIT: { limit: 120, windowMs: MINUTE },
   UPLOAD_LIMIT: { limit: 30, windowMs: MINUTE },

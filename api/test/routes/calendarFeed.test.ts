@@ -193,7 +193,7 @@ describe('/calendar/{token}.ics limits', () => {
     expect((await misses(ip).peek(limit, windowMs)).count).toBe(0);
   });
 
-  it('links that are not found count per IP; once spent, that IP is refused while others still work', async () => {
+  it('links that are not found count per IP; once spent, only misses from that IP are refused', async () => {
     const { sh } = await setup();
     const { url } = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
     const { env: e } = limitedEnv();
@@ -203,9 +203,12 @@ describe('/calendar/{token}.ics limits', () => {
     expect((await get('/calendar/short.ics')).status).toBe(404);
     expect((await misses(ip).peek(limit, windowMs)).count).toBe(2);
     for (let i = 2; i < limit; i++) await misses(ip).fail(limit, windowMs);
-    const refused = await get(pathOf(url ?? ''));
+    const refused = await get(`/calendar/${'c'.repeat(43)}.ics`);
     expect(refused.status).toBe(429);
     expect(await errCode(refused)).toBe('common.errThrottled');
-    expect((await get(pathOf(url ?? ''), '198.51.100.42')).status).toBe(200);
+    expect((await get('/calendar/short.ics')).status).toBe(429);
+    // The working link on the same (shared) IP is unaffected; other IPs' misses are still plain 404s.
+    expect((await get(pathOf(url ?? ''))).status).toBe(200);
+    expect((await get(`/calendar/${'c'.repeat(43)}.ics`, '198.51.100.42')).status).toBe(404);
   });
 });

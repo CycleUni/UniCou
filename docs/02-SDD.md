@@ -1006,7 +1006,7 @@ erDiagram
 | POST | `/me/calendar-feed` | auth（body `{include_assignments?}`） | 10/min | 每次都換新 token | 開啟訂閱或重設網址（舊網址立即失效）（22.29） |
 | PATCH | `/me/calendar-feed` | auth（body `{include_assignments}`） | 10/min | 天然冪等 | 是否包含作業截止日；未開啟 404 `calendar.errFeedNotFound`（22.29） |
 | DELETE | `/me/calendar-feed` | auth | 10/min | 天然冪等 | 停用訂閱（22.29） |
-| GET | `/calendar/{token}.ics` | pub（token 即授權） | 每個 token 10/min；每 IP 只計查不到（404）120/min | — | `text/calendar` 課表與作業截止日；未知、已重設或停用 404 `calendar.errFeedNotFound`（22.29） |
+| GET | `/calendar/{token}.ics` | pub（token 即授權） | 每個 token 10/min；每 IP 只計查不到（404）120/min，用完只拒絕查不到的 | — | `text/calendar` 課表與作業截止日；未知、已重設或停用 404 `calendar.errFeedNotFound`（22.29） |
 
 #### 課程（CRS）
 
@@ -2828,7 +2828,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 作業截止日（`include_assignments`）：上述課程中非草稿、未刪除、有截止時間且截止於本學期開始後一年內的作業，最多 500 筆；`SUMMARY` 為「作業截止：<標題>」（依帳號語言）、`DTSTART` 為截止時間（UTC）、不佔用時間（`TRANSP:TRANSPARENT`）的零長度事件，`DESCRIPTION` 為課名。
   - 文件：`VERSION:2.0`、`METHOD:PUBLISH`、`X-WR-CALNAME`（「UniCou 課表」／“UniCou timetable”）、`X-WR-TIMEZONE:Asia/Taipei`、`REFRESH-INTERVAL`／`X-PUBLISHED-TTL` 6 小時、`VTIMEZONE Asia/Taipei`（+0800，無日光節約）；CRLF 換行、75 octets 折行（不切斷 UTF-8 字元）、TEXT 跳脫（RFC 5545）。`DTSTAMP` 取產生時的整點；`ETag` 以去掉 `DTSTAMP` 行後的內容計算，內容不變時跨小時也不變（`If-None-Match` 回 304）。
 - **回應標頭**：`Content-Type: text/calendar; charset=utf-8`、`Content-Disposition: inline; filename="unicou.ics"`、`Cache-Control: private, max-age=900`、`ETag`（`If-None-Match` 相符回 304）、`X-Robots-Tag: noindex, nofollow`、`Referrer-Policy: no-referrer`。
-- **限流**：行事曆服務（Google 等）從共用 IP 抓取，因此正常抓取只受每個 token 10/min 限制（金鑰為 token 的 SHA-256 前綴，不把 token 放進限流金鑰）；每 IP 只計**查不到**（404：格式不符、未知、已重設或停用的網址）的請求，`POLICY.CALENDAR_ICS_MISS_LIMIT` 120/分（RateLimiter DO，`outcomeGuard`：先檢查、404 才記一次），用完後該 IP 的請求一律 429，避免猜測網址或大量失效訂閱灌 D1，而共用 IP 上其他人的有效訂閱不會被正常抓取量擠掉；全域 `apiThrottle` 照常。未知 token、格式不符、帳號被刪除、停用或封鎖一律 404 `calendar.errFeedNotFound`。
+- **限流**：行事曆服務（Google 等）從共用 IP 抓取，因此正常抓取只受每個 token 10/min 限制（金鑰為 token 的 SHA-256 前綴，不把 token 放進限流金鑰）；每 IP 只計**查不到**（404：格式不符、未知、已重設或停用的網址）的請求，`POLICY.CALENDAR_ICS_MISS_LIMIT` 120/分（RateLimiter DO，`outcomeGuard`：只在查不到時檢查並記一次），用完後該 IP **只有查不到的請求**回 429，有效網址照常 200——共用 IP 上的失效訂閱或猜測網址不會擠掉其他人的有效訂閱，有效抓取也不需查 DO。代價：額度用完後格式正確但不存在的 token 仍會先做一次有索引的 D1 查詢才回 429（每 IP 另受全域 `apiThrottle` 限制）；全域 `apiThrottle` 照常。未知 token、格式不符、帳號被刪除、停用或封鎖一律 404 `calendar.errFeedNotFound`。
 - **App**（帳號 › 上課 › 行事曆訂閱，`/me/calendar`，`app/lib/features/timetable/calendar_feed.dart`）：未開啟時說明與「產生訂閱網址」；開啟後顯示網址（可選取）、複製、「加入行事曆」（以 `webcal://` 開啟系統行事曆，打不開時提示複製網址手動訂閱）、「包含作業截止日」開關、最近讀取時間、重設網址與停用（皆需確認）；並提醒拿到網址的人都看得到課表。Web 同樣可用。
 
 **推播整備（C-FBK-01）**
@@ -2845,4 +2845,4 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 伺服器需要的 secret 為 `FCM_SERVICE_ACCOUNT`（服務帳戶 JSON），`FCM_PROJECT_ID` 可留空（取服務帳戶的 `project_id`）。**實機驗證尚未執行**：需要 Firebase 專案、APNs 金鑰與實機，步驟與勾選清單見 `docs/runbook-push.md`。
 
-**測試**：`api/test/routes/calendarFeed.test.ts`（開啟、重設後舊網址 404、停用、內容與 RRULE／時區、快取標頭與 304、作業截止日只含非草稿、帳號封鎖後 404、401、正常抓取不計入 IP、查不到才計入且用完後該 IP 429 而其他 IP 照常）、`api/test/queues/push.test.ts`（payload 帶 `channel_id`）、`api/test/services/calendarIcs.test.ts`（跳脫、折行、學期邊界、第一個上課日、整份文件）、授權矩陣 5 列；App `test/features/timetable/class_reminders_test.dart`（排程計畫、跨午夜、上限、預設值、`nextWeekly`、開啟後排程與改提前時間重排、登出清空、不動其他通知、離線冷啟動保留既有提醒、未登入冷啟動清除、通知冷啟動開頁、換帳號依新帳號重排、設定依帳號分開與舊設定遷移、登出保留各帳號設定、Android 通知類別與名稱、點通知開頁、權限被拒、系統設定關閉通知時的提示與回到前景重新檢查、Web 說明、`SharedPrefsClassReminderStore` 遷移）、`test/features/timetable/calendar_feed_test.dart`（開啟、複製、webcal、作業開關、重設、停用、開不了行事曆的提示、帳號選單）、`test/core/push/push_service_test.dart`（還沒有 token 時回到前景再註冊、只問一次權限、session 結束未登出時刪除裝置 token）；API 另測跨小時 `ETag` 不變仍回 304。
+**測試**：`api/test/routes/calendarFeed.test.ts`（開啟、重設後舊網址 404、停用、內容與 RRULE／時區、快取標頭與 304、作業截止日只含非草稿、帳號封鎖後 404、401、正常抓取不計入 IP、查不到才計入、用完後該 IP 只有查不到的回 429 而有效網址與其他 IP 照常）、`api/test/queues/push.test.ts`（payload 帶 `channel_id`）、`api/test/services/calendarIcs.test.ts`（跳脫、折行、學期邊界、第一個上課日、整份文件）、授權矩陣 5 列；App `test/features/timetable/class_reminders_test.dart`（排程計畫、跨午夜、上限、預設值、`nextWeekly`、開啟後排程與改提前時間重排、登出清空、不動其他通知、離線冷啟動保留既有提醒、未登入冷啟動清除、通知冷啟動開頁、換帳號依新帳號重排、設定依帳號分開與舊設定遷移、登出保留各帳號設定、Android 通知類別與名稱、點通知開頁、權限被拒、系統設定關閉通知時的提示與回到前景重新檢查、Web 說明、`SharedPrefsClassReminderStore` 遷移）、`test/features/timetable/calendar_feed_test.dart`（開啟、複製、webcal、作業開關、重設、停用、開不了行事曆的提示、帳號選單）、`test/core/push/push_service_test.dart`（還沒有 token 時回到前景再註冊、只問一次權限、session 結束未登出時刪除裝置 token）；API 另測跨小時 `ETag` 不變仍回 304。
