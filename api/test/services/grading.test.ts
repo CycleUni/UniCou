@@ -3,6 +3,10 @@ import { describe, expect, it } from 'vitest';
 import {
   examOrder,
   examSettingsOf,
+  examAccess,
+  extraMsOf,
+  drawItems,
+  paperShape,
   examWindow,
   hasScorePrecision,
   orderSeed,
@@ -92,7 +96,13 @@ describe('order (T-EXAM-02)', () => {
 
 describe('settings, precision, window', () => {
   it('settings default to all-or-nothing without shuffling', () => {
-    expect(examSettingsOf(null)).toEqual({ shuffle_items: false, shuffle_options: false, multi_scoring: 'all_or_nothing' });
+    expect(examSettingsOf(null)).toEqual({
+      shuffle_items: false,
+      shuffle_options: false,
+      multi_scoring: 'all_or_nothing',
+      monitor: false,
+      draw_groups: [],
+    });
     expect(examSettingsOf('{"idem_key":"x"}').multi_scoring).toBe('all_or_nothing');
     expect(examSettingsOf('{"multi_scoring":"per_option","shuffle_items":true}')).toMatchObject({
       multi_scoring: 'per_option',
@@ -110,7 +120,17 @@ describe('settings, precision, window', () => {
   });
 
   it('hand-in window (SDD §10.4 rules 1, 2, 5)', () => {
-    const base = { phase: 'open', now: 1000, endsAt: 2000, effectiveEndAt: null, closeReason: null, handedIn: false, allowRevise: false };
+    const base = {
+      phase: 'open',
+      now: 1000,
+      endsAt: 2000,
+      effectiveEndAt: null,
+      closeReason: null,
+      handedIn: false,
+      allowRevise: false,
+      generalEndedAt: null,
+      makeup: false,
+    };
     expect(examWindow(base)).toBeNull();
     expect(examWindow({ ...base, phase: 'flushing' })).toBe('live.errClosed');
     expect(examWindow({ ...base, now: 2000 + 1501 })).toBe('live.errTimeUp');
@@ -119,6 +139,62 @@ describe('settings, precision, window', () => {
     );
     expect(examWindow({ ...base, handedIn: true })).toBe('live.errAlreadyAnswered');
     expect(examWindow({ ...base, handedIn: true, allowRevise: true })).toBeNull();
+  });
+
+  it('individual windows: openFor and my_ends_at (SDD §22.32.1)', () => {
+    const t = { phase: 'open', now: 1000, endsAt: 2000, generalEndedAt: null, makeup: false };
+    const ext = { extra_ms: 600, makeup_starts_at: null, makeup_ends_at: null };
+    const mk = { extra_ms: null, makeup_starts_at: 5000, makeup_ends_at: 6000 };
+    expect(examAccess(t, null)).toEqual({ open: true, ends_at: 2000, state: 'class' });
+    expect(examAccess(t, ext)).toEqual({ open: true, ends_at: 2600, state: 'class' });
+    // Class over (general end at 1800): the extension runs from the general end.
+    const ended = { ...t, now: 2300, generalEndedAt: 1800 };
+    expect(examAccess(ended, null).open).toBe(false);
+    expect(examAccess(ended, ext)).toEqual({ open: true, ends_at: 2400, state: 'extended' });
+    expect(examAccess({ ...ended, now: 2400 + 1501 }, ext).open).toBe(false);
+    // Untimed class still running: an extension has no deadline yet.
+    expect(examAccess({ ...t, endsAt: null }, ext)).toEqual({ open: true, ends_at: null, state: 'class' });
+    // Make-up: pending before, open inside, closed after; a make-up reopen ignores class and extension.
+    expect(examAccess(ended, mk).state).toBe('pending');
+    const mu = { ...t, now: 5500, generalEndedAt: 1800, makeup: true };
+    expect(examAccess(mu, mk)).toEqual({ open: true, ends_at: 6000, state: 'makeup' });
+    expect(examAccess(mu, ext).open).toBe(false);
+    expect(examAccess(mu, null).open).toBe(false);
+    // Untimed exam in a make-up reopen: the class is over for everyone else.
+    expect(examAccess({ ...mu, endsAt: null }, null).open).toBe(false);
+    const w = { effectiveEndAt: null, closeReason: null, handedIn: false, allowRevise: false };
+    expect(examWindow({ ...mu, ...w })).toBe('live.errTimeUp');
+    expect(examWindow({ ...mu, ...w, personal: mk })).toBeNull();
+    expect(extraMsOf({ extra_sec: null, multiplier_pct: 150 }, 600)).toBe(300_000);
+    expect(extraMsOf({ extra_sec: null, multiplier_pct: 150 }, null)).toBeNull();
+  });
+
+  it('draws: deterministic, fixed items kept, original order; paper shape', () => {
+    const items = [
+      { id: 'a', draw_group: null, points: 2 },
+      { id: 'b', draw_group: 'g1', points: 3 },
+      { id: 'c', draw_group: 'g1', points: 3 },
+      { id: 'd', draw_group: 'g1', points: 3 },
+      { id: 'e', draw_group: 'g2', points: 5 },
+      { id: 'f', draw_group: 'g2', points: 5 },
+    ];
+    const groups = [
+      { key: 'g2', pick: 1 },
+      { key: 'g1', pick: 2 },
+    ];
+    const one = drawItems(items, groups, 'act', 1, 'u1');
+    expect(drawItems(items, groups, 'act', 1, 'u1')).toEqual(one);
+    expect(one).toHaveLength(4);
+    expect(one[0]).toBe('a');
+    expect(one.map((id) => items.findIndex((i) => i.id === id))).toEqual(
+      [...one.map((id) => items.findIndex((i) => i.id === id))].sort((x, y) => x - y),
+    );
+    // Snapshot: a program change must not silently re-draw stored papers (the stored result wins anyway).
+    expect(drawItems(items, groups, 'act', 1, 'u1')).toEqual(['a', 'c', 'd', 'f']);
+    expect(drawItems(items, [], 'act', 1, 'u1')).toEqual(['a', 'b', 'c', 'd', 'e', 'f']);
+    expect(paperShape(items, groups)).toEqual({ items_per_student: 4, total_points: 13 });
+    expect(paperShape(items, [])).toEqual({ items_per_student: 6, total_points: 21 });
+    expect(examSettingsOf('{"draw_groups":[{"key":"g1","pick":2},{"key":"BAD","pick":1}]}').draw_groups).toEqual([{ key: 'g1', pick: 2 }]);
   });
 });
 

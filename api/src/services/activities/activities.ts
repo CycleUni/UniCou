@@ -3,9 +3,19 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
-import { and, asc, desc, eq, exists, inArray, isNull, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { activities, activityGroupSnapshots, activityItems, createDb, files, folders, itemOptions, type Database } from '../../db';
+import {
+  activities,
+  activityGroupSnapshots,
+  activityItems,
+  createDb,
+  examWindows,
+  files,
+  folders,
+  itemOptions,
+  type Database,
+} from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -13,11 +23,13 @@ import { uuidv7 } from '../../lib/ids';
 import { POLICY } from '../../lib/policy';
 import { inList, jsonCol, jsonIndex, jsonRows, outer } from '../../lib/sql';
 import { now } from '../../lib/time';
-import { examSettingsOf, type ExamSettings } from '../../durable-objects/live/policies/exam';
+import { examSettingsOf, paperShape, type DrawGroup, type ExamSettings } from '../../durable-objects/live/policies/exam';
 import { liveStub, unwrap } from '../live/liveClient';
 import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type UpdateActivityInput } from '../../schemas/activities';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { examStudentView } from '../exams/exams';
+import { assertExamApp } from '../exams/appVersion';
+import { makeupDueFor, myWindowRow, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
 import { bumpStatsRev } from '../roster/members';
 import {
   loadPeerDefinition,
@@ -32,6 +44,27 @@ import {
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
+
+/**
+ * T-EXAM-14: the students of a running restricted make-up reopen (null = none running). The DO then holds only their rows;
+ * everybody else's paper is the frozen D1 base, so reads for them (and whole-run reads) go to D1 (SDD §22.32.3).
+ */
+export function makeupUsers(r: Pick<ActivityRow, 'makeup_base_json'>): string[] | null {
+  if (r.makeup_base_json == null) return null;
+  try {
+    const v = JSON.parse(r.makeup_base_json) as { user_ids?: unknown };
+    return Array.isArray(v.user_ids) ? v.user_ids.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether a read for `userId` (undefined = the whole run) is served by the DO: live, and not outside a running make-up. */
+export function readsLive(r: Pick<ActivityRow, 'status' | 'makeup_base_json'>, userId?: string): boolean {
+  if (!isLive(r.status)) return false;
+  const m = makeupUsers(r);
+  return m === null || (userId !== undefined && m.includes(userId));
+}
 export const isSettling = (s: string) => (SETTLING as readonly string[]).includes(s);
 
 export interface ActivityRow {
@@ -71,6 +104,12 @@ export interface ActivityRow {
   settings_json?: string | null;
   /** 0004: JSON array of tags (SDD §22.27). */
   tags_json?: string | null;
+  /** 0009 (T-EXAM-14, SDD §22.32.3): when the class period ended; set while extended students still write. */
+  general_ended_at?: number | null;
+  /** 0009: first reveal of this run (never cleared by un-revealing; a reset clears it). */
+  first_revealed_at?: number | null;
+  /** 0009: `{user_ids}` while a restricted make-up reopen runs. */
+  makeup_base_json?: string | null;
 }
 
 export interface ItemRow {
@@ -87,6 +126,10 @@ export interface ItemRow {
   explanation_file_id: string | null;
   /** T-QST-13. */
   allow_other: number;
+  /** T-EXAM-07: accepted answers of an exam text item, one per line (null = graded by hand). */
+  correct_text: string | null;
+  /** T-EXAM-13: the item's draw group key (null = every student gets it). */
+  draw_group: string | null;
 }
 
 export interface OptionRow {
@@ -144,6 +187,9 @@ export const activityRowCols = {
   public_enabled: flag(activities.publicEnabled),
   public_code: activities.publicCode,
   tags_json: activities.tagsJson,
+  general_ended_at: activities.generalEndedAt,
+  first_revealed_at: activities.firstRevealedAt,
+  makeup_base_json: activities.makeupBaseJson,
 };
 
 const itemRowCols = {
@@ -158,6 +204,8 @@ const itemRowCols = {
   points: activityItems.points,
   explanation_file_id: activityItems.explanationFileId,
   allow_other: flag(activityItems.allowOther),
+  correct_text: activityItems.correctText,
+  draw_group: activityItems.drawGroup,
 };
 
 const optionRowCols = {
@@ -212,11 +260,18 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
     media_file_id: i.media_file_id,
     points: i.points,
     explanation_file_id: i.explanation_file_id,
+    correct_text: i.correct_text,
+    draw_group: i.draw_group,
     options: i.options.map((o) => ({ label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
   }));
 }
 
 /** M5-B06: exam settings of an exam activity (null for other kinds). */
+function omitDrawGroups(s: ExamSettings): Omit<ExamSettings, 'draw_groups'> {
+  const { draw_groups: _groups, ...rest } = s;
+  return rest;
+}
+
 export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
   return r.kind === 'exam' ? examSettingsOf(r.settings_json) : null;
 }
@@ -230,7 +285,9 @@ export function toActivityJson(
   const r = a.row;
   // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
   const showCorrect = view === 'staff' || (r.revealed === 1 && (r.status !== 'open' || extra.answered === true));
-  const exam = examSettingsOfRow(r);
+  const settings = examSettingsOfRow(r);
+  // Draw groups (titles, picks) are staff only (SDD §22.32.12): a student sees items_per_student and their own items.
+  const exam = settings !== null && view === 'student' ? omitDrawGroups(settings) : settings;
   return {
     id: r.id,
     course_id: r.course_id,
@@ -240,7 +297,7 @@ export function toActivityJson(
     status: r.status,
     answer_mode: r.answer_mode,
     ...(extra.myGroup !== undefined ? { my_group: extra.myGroup } : {}),
-    ...(exam !== null ? { exam, total_points: totalPoints(a) } : {}),
+    ...(exam !== null ? { exam, total_points: totalPoints(a), items_per_student: itemsPerStudent(a) } : {}),
     anonymous: r.anonymous === 1,
     allow_revise: r.allow_revise === 1,
     revealed: r.revealed === 1,
@@ -273,7 +330,14 @@ export function toActivityJson(
       media_file_id: i.media_file_id,
       ...(exam !== null
         ? // S-EXAM-02: the explanation file is visible to students only after reveal.
-          { points: i.points, explanation_file_id: showCorrect ? i.explanation_file_id : null }
+          // T-EXAM-07: a text item's key follows the same rule as choice keys.
+          {
+            points: i.points,
+            // T-EXAM-13: staff see each item's draw group; students never see the pool.
+            ...(view === 'staff' ? { draw_group: i.draw_group } : {}),
+            explanation_file_id: showCorrect ? i.explanation_file_id : null,
+            ...(i.type === 'text' ? { correct_text: showCorrect ? i.correct_text : null } : {}),
+          }
         : {}),
       options: i.options.map((o) => ({
         id: o.id,
@@ -304,9 +368,38 @@ export function tagsOf(json: string | null | undefined): string[] {
 export const tagsJsonOf = (tags: readonly string[] | undefined): string | null =>
   tags === undefined || tags.length === 0 ? null : JSON.stringify(tags);
 
-/** Σ points of an exam (T-EXAM-01). */
+/** Each student's total of an exam (T-EXAM-01): Σ fixed items + Σ pick × group points (T-EXAM-13, SDD §22.32.2). */
 export function totalPoints(a: FullActivity): number {
-  return Math.round(a.items.reduce((s, i) => s + (i.points ?? 0), 0) * 100) / 100;
+  return paperShape(a.items, examSettingsOf(a.row.settings_json).draw_groups).total_points;
+}
+
+/** Items each student answers: fixed items + Σ pick (T-EXAM-13); every item for other kinds. */
+export function itemsPerStudent(a: FullActivity): number {
+  return a.row.kind === 'exam' ? paperShape(a.items, examSettingsOf(a.row.settings_json).draw_groups).items_per_student : a.items.length;
+}
+
+/**
+ * T-EXAM-13 edit rules (SDD §22.32.2): items name existing groups only, a group has 1 ≤ pick ≤ its items, and its
+ * items carry the same points (every student's total is the same). Other kinds take no draw group.
+ */
+export function assertDrawGroups(
+  kind: ActivityRow['kind'],
+  items: readonly Pick<ItemInput, 'draw_group' | 'points'>[] | undefined,
+  groups: readonly DrawGroup[],
+): void {
+  if (items === undefined) return;
+  const fields: Record<string, string> = {};
+  const keys = new Set(kind === 'exam' ? groups.map((g) => g.key) : []);
+  items.forEach((it, i) => {
+    if (it.draw_group != null && !keys.has(it.draw_group)) fields[`items.${i}.draw_group`] = 'exam.validation.drawGroupUnknown';
+  });
+  if (kind === 'exam')
+    groups.forEach((g, gi) => {
+      const members = items.filter((it) => it.draw_group === g.key);
+      if (members.length === 0 || g.pick > members.length) fields[`exam.draw_groups.${gi}.pick`] = 'exam.validation.drawPick';
+      else if (new Set(members.map((it) => it.points ?? null)).size > 1) fields[`exam.draw_groups.${gi}`] = 'exam.validation.drawPoints';
+    });
+  if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 }
 
 export interface MyGroup {
@@ -415,6 +508,8 @@ function itemStmts(db: Database, activityId: string, items: readonly ItemInput[]
         points: it.points ?? null,
         explanationFileId: it.explanation_file_id ?? null,
         allowOther: it.type === 'single' && it.allow_other === true,
+        correctText: it.correct_text ?? null,
+        drawGroup: it.draw_group ?? null,
       }),
     );
     if (it.options.length > 0) {
@@ -475,6 +570,16 @@ export function assertNoExamOther(kind: ActivityRow['kind'], items: readonly Pic
   if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
 }
 
+/** T-EXAM-07: only scored exams take a text key (a question set's text items stay unscored, SDD §22.31). */
+export function assertTextKeys(kind: ActivityRow['kind'], items: readonly ItemInput[] | undefined): void {
+  if (kind === 'exam' || items === undefined) return;
+  const fields: Record<string, string> = {};
+  items.forEach((it, i) => {
+    if (it.correct_text !== undefined && it.correct_text !== null) fields[`items.${i}.correct_text`] = 'exam.validation.keyExamOnly';
+  });
+  if (Object.keys(fields).length > 0) throw new AppError('common.errValidation', { extra: { fields } });
+}
+
 function defaultTitle(items: readonly ItemInput[]): string {
   const p = items[0]?.prompt.trim() ?? '';
   return p === '' ? '未命名題目' : p.slice(0, 50);
@@ -491,6 +596,8 @@ export async function createActivity(
 ) {
   assertItemCount(input.kind, input.items);
   assertNoExamOther(input.kind, input.items);
+  assertTextKeys(input.kind, input.items);
+  assertDrawGroups(input.kind, input.items, input.exam?.draw_groups ?? []);
   if (input.kind === 'peer' && input.peer === undefined)
     throw new AppError('common.errValidation', { extra: { fields: { peer: 'peer.validation.settingsRequired' } } });
   if (input.status === 'ready') {
@@ -536,12 +643,13 @@ export async function createActivity(
 export async function listActivities(
   env: Env,
   courseId: string,
-  view: { staff: boolean; studentHistory: boolean },
+  view: { staff: boolean; studentHistory: boolean; userId?: string },
   q: { folder?: string | undefined; status?: string | undefined; cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<Record<string, unknown>>> {
   const a = activities;
   const i = activityItems;
-  const results = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const results = await db
     .select({
       ...activityRowCols,
       item_type: sql<string | null>`(SELECT ${i.type} FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
@@ -556,7 +664,22 @@ export async function listActivities(
         isNull(a.deletedAt),
         view.staff
           ? undefined
-          : inArray(a.status, view.studentHistory ? ['open', 'closing', 'flushing', 'flush_failed', 'closed'] : [...LIVE]),
+          : or(
+              inArray(a.status, view.studentHistory ? ['open', 'closing', 'flushing', 'flush_failed', 'closed'] : [...LIVE]),
+              // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
+              view.userId === undefined
+                ? undefined
+                : and(
+                    eq(a.kind, 'exam'),
+                    eq(a.status, 'closed'),
+                    exists(
+                      db
+                        .select({ x: sql`1` })
+                        .from(examWindows)
+                        .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, view.userId))),
+                    ),
+                  ),
+            ),
         q.folder ? eq(a.folderId, q.folder) : undefined,
         q.status ? sql`${a.status} = ${q.status}` : undefined,
         // The cursor key is bound as decoded (string or number), as before.
@@ -565,6 +688,16 @@ export async function listActivities(
     )
     .orderBy(desc(a.createdAt), desc(a.id))
     .limit(q.limit + 1);
+  // T-EXAM-14 (SDD §22.32.3): students see each exam as it is for them.
+  const t = now();
+  const windows =
+    view.staff || view.userId === undefined
+      ? new Map<string, never>()
+      : await myWindowRows(
+          env,
+          results.filter((r) => r.kind === 'exam'),
+          view.userId,
+        );
   return toPage(
     results,
     q.limit,
@@ -574,6 +707,7 @@ export async function listActivities(
       kind: r.kind,
       title: r.title,
       status: r.status,
+      ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t) ?? {})),
       answer_mode: r.answer_mode,
       folder_id: r.folder_id,
       item_type: r.item_type,
@@ -590,6 +724,8 @@ export async function listActivities(
             scheduled_open_at: r.scheduled_open_at,
             scheduled_close_at: r.scheduled_close_at,
             tags: tagsOf(r.tags_json),
+            // T-EXAM-11: the bank shows the proctoring log of a settled exam only when proctoring was on.
+            ...(r.kind === 'exam' ? { exam: examSettingsOf(r.settings_json) } : {}),
           }
         : {}),
     }),
@@ -610,6 +746,12 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
       status: activities.status,
       opened_at: activities.openedAt,
       ends_at: activities.endsAt,
+      // T-EXAM-14: what the student view of an exam needs (home hides it once the student's time is over).
+      run_no: activities.runNo,
+      revealed: flag(activities.revealed),
+      duration_sec: activities.durationSec,
+      general_ended_at: activities.generalEndedAt,
+      makeup_base_json: activities.makeupBaseJson,
     })
     .from(activities)
     .where(and(inList(activities.courseId, courseIds), eq(activities.status, 'open'), isNull(activities.deletedAt)))
@@ -617,11 +759,38 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
     .limit(limit);
 }
 
-export async function getActivityFor(env: Env, id: string, view: { staff: boolean; studentHistory: boolean; userId?: string }) {
-  const a = await loadActivity(env, id);
+export async function getActivityFor(
+  env: Env,
+  id: string,
+  view: { staff: boolean; studentHistory: boolean; userId?: string; app?: string | null | undefined },
+) {
+  let a = await loadActivity(env, id);
   if (!view.staff) {
-    const visible = isLive(a.row.status) || (a.row.status === 'closed' && view.studentHistory);
+    // T-EXAM-14: a student with a window on this run still sees a closed exam when history is off (their make-up card).
+    const window = a.row.kind === 'exam' && view.userId !== undefined ? await myWindowRow(env, a.row, view.userId) : null;
+    const visible = isLive(a.row.status) || (a.row.status === 'closed' && (view.studentHistory || window !== null));
     if (!visible) throw new AppError('common.errNotFound');
+    if (a.row.kind === 'exam' && view.userId !== undefined) {
+      const inMakeup = makeupUsers(a.row);
+      const due =
+        window !== null &&
+        (a.row.status === 'closed' || (inMakeup !== null && !inMakeup.includes(view.userId))) &&
+        (await makeupDueFor(env, a.row, view.userId));
+      // SDD §22.32.5 #4: opening a paper that needs a current App (proctored, drawn, or with a window).
+      if (isLive(a.row.status) || due) {
+        const s = examSettingsOf(a.row.settings_json);
+        assertExamApp(env, view.app, s.monitor || s.draw_groups.length > 0 || window !== null);
+      }
+      // SDD §22.32.3: the student opening the paper inside their make-up period opens it at once (idempotent with the cron).
+      if (due) {
+        try {
+          await startMakeup(env, id);
+        } catch (e) {
+          console.warn(JSON.stringify({ level: 'warn', msg: 'exam.makeup_open_on_read_failed', activity_id: id, err: String(e) }));
+        }
+        a = await loadActivity(env, id);
+      }
+    }
     // Revealed while open: whether this student (or their group) has answered decides if the key shows.
     if (a.row.revealed === 1 && a.row.status === 'open' && view.userId !== undefined && a.row.kind !== 'exam' && a.row.kind !== 'peer') {
       const mine = unwrap(
@@ -660,6 +829,8 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     input.duration_sec !== undefined ||
     input.peer !== undefined ||
     input.exam !== undefined;
+  // T-EXAM-14: a running make-up holds its students' rows in the DO; nothing that changes the paper may happen meanwhile.
+  if (r.kind === 'exam' && r.makeup_base_json != null && contentChange) throw new AppError('exam.errMakeupOpen');
   if (!editable && contentChange) throw new AppError('live.errNotEditable');
   // M5-B07: peer settings only on peer activities; never items or group answering there; frozen once played.
   if (input.peer !== undefined && r.kind !== 'peer')
@@ -676,6 +847,9 @@ export async function updateActivity(env: Env, id: string, input: UpdateActivity
     throw new AppError('common.errValidation', { extra: { fields: { answer_mode: 'exam.validation.individualOnly' } } });
   assertItemCount(r.kind, input.items);
   assertNoExamOther(r.kind, input.items);
+  assertTextKeys(r.kind, input.items);
+  if (input.items !== undefined || input.exam !== undefined)
+    assertDrawGroups(r.kind, input.items ?? itemsAsInput(a), input.exam?.draw_groups ?? examSettingsOf(r.settings_json).draw_groups);
   // A reset activity (T-LIVE-13, run_no > 1) keeps earlier runs' responses in D1: its items stay frozen
   // (those responses reference them) and it counts as played for D-05.
   const played = r.opened_at !== null || r.run_no > 1;

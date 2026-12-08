@@ -7,6 +7,8 @@ import { z } from 'zod';
 import { POLICY } from '../lib/policy';
 
 const V = 'monitor.validation.events';
+export const MONITOR_OS = ['windows', 'macos', 'linux', 'chromeos', 'ios', 'android', 'other'] as const;
+export const MONITOR_BROWSERS = ['chrome', 'edge', 'firefox', 'safari', 'opera', 'samsung', 'other'] as const;
 const clientId = z.string(V).min(1, V).max(64, V);
 const ms = z.number(V).int(V).min(0, V).max(8_640_000_000_000, V);
 
@@ -24,6 +26,9 @@ export const monitorEventsBody = z
   .object({
     device_id: z.string(V).min(1, V).max(64, V),
     client: z.enum(['web', 'ios', 'android', 'other'], V).optional(),
+    /** T-EXAM-12 device type, families only (the App parses the browser itself; the user agent is never sent). */
+    os: z.enum(MONITOR_OS, V).optional(),
+    browser: z.enum(MONITOR_BROWSERS, V).optional(),
     events: z
       .array(z.discriminatedUnion('kind', [openEvent, awayEvent, leaveEvent], V), V)
       .min(1, V)

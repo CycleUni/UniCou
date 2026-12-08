@@ -35,6 +35,7 @@ import '../../features/discussions/discussions_tab.dart';
 import '../../features/discussions/message_thread.dart';
 import '../../features/exam/exam_monitor_page.dart';
 import '../../features/exam/exam_stats_page.dart';
+import '../../features/exam/exam_windows.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
 import '../../features/grading/grading_page.dart';
@@ -197,6 +198,14 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'monitor',
                                             builder: (_, state) => ExamMonitorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'windows',
+                                            builder: (_, state) => ExamWindowsPage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                             ),

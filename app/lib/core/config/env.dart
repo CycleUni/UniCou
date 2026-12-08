@@ -37,6 +37,11 @@ class Env {
   /// Defaults to that site's local preview (`npm run docs:dev`); a release build passes the deployed origin.
   static const String aboutBase = String.fromEnvironment('ABOUT_BASE', defaultValue: 'http://localhost:5173/about');
 
+  /// Store pages for the "please update" notice (SDD §22.32.5): App Store and Google Play. Empty = no store button
+  /// (the notice only asks to update).
+  static const String appStoreUrl = String.fromEnvironment('APP_STORE_URL');
+  static const String playStoreUrl = String.fromEnvironment('PLAY_STORE_URL');
+
   /// Path prefix every API call lives under, in every phase.
   static const String apiPrefix = '/api/v1';
 }

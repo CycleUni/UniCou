@@ -98,6 +98,9 @@ void main() {
     expect(find.text('總分 10'), findsOneWidget);
 
     await tapKey(tester, 'exam-shuffle-items');
+    // T-EXAM-11: proctoring is off until turned on.
+    expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-setting'))).value, isFalse);
+    await tapKey(tester, 'exam-monitor-setting');
     await tester.ensureVisible(find.byKey(const ValueKey('exam-multi-scoring')));
     await tester.tap(find.text('各選項獨立計分'));
     await tester.pumpAndSettle();
@@ -106,7 +109,13 @@ void main() {
     expect(sent!['kind'], 'exam');
     expect(sent!['anonymous'], false);
     expect(sent!.containsKey('answer_mode'), isFalse);
-    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'per_option'});
+    expect(sent!['exam'], {
+      'shuffle_items': true,
+      'shuffle_options': false,
+      'multi_scoring': 'per_option',
+      'monitor': true,
+      'draw_groups': <Object>[],
+    });
     expect(sent!['items'], [
       {
         'type': 'multi',
@@ -174,8 +183,146 @@ void main() {
     expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-shuffle-items'))).value, isTrue);
     expect(find.byKey(const ValueKey('explanation-remove')), findsOneWidget);
     await tapKey(tester, 'act-save');
-    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing'});
+    expect(sent!['exam'], {
+      'shuffle_items': true,
+      'shuffle_options': false,
+      'multi_scoring': 'all_or_nothing',
+      'monitor': false,
+      'draw_groups': <Object>[],
+    });
     expect((sent!['items'] as List<dynamic>).first, containsPair('explanation_file_id', 'e1'));
     expect((sent!['items'] as List<dynamic>).first, containsPair('points', 3.25));
+  });
+
+  testWidgets('proctoring is fixed once the exam was opened: the switch is disabled with the reason (T-EXAM-11)', (tester) async {
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(
+        examJson(
+          status: 'closed',
+          exam: const {'shuffle_items': false, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing', 'monitor': true},
+        ),
+      ),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 1800));
+    final sw = tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-monitor-setting')));
+    expect(sw.value, isTrue);
+    expect(sw.onChanged, isNull);
+    expect(find.textContaining('作答監控設定不能變更'), findsOneWidget);
+  });
+
+  group('draw groups (T-EXAM-13)', () {
+    Future<void> pickGroup(WidgetTester tester, String key, String label) async {
+      await tapKey(tester, key);
+      await tester.tap(find.text(label).last);
+      await tester.pumpAndSettle();
+    }
+
+    UButton button(WidgetTester tester, String key) =>
+        tester.widget<UButton>(find.descendant(of: find.byKey(ValueKey(key)), matching: find.byType(UButton), matchRoot: true));
+
+    testWidgets('a group with different points blocks saving; the paper says how many items and points each student gets', (tester) async {
+      Map<String, dynamic>? sent;
+      final api = await staffApi({
+        'GET /activities/q1': (o) async => json(
+          examJson(
+            status: 'ready',
+            items: [
+              examItem('i1', points: 5),
+              examItem('i2', type: 'text', points: 5),
+              examItem('i3', points: 3),
+            ],
+          ),
+        ),
+        'PUT /activities/q1': (o) async {
+          sent = bodyOf(o);
+          return json(examJson(status: 'ready'));
+        },
+      });
+      await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 2400));
+      expect(find.byKey(const ValueKey('item-draw-group')), findsNothing);
+      await tapKey(tester, 'draw-group-add');
+      // An empty group says why it cannot be saved.
+      expect(find.byKey(const ValueKey('draw-group-0-error')), findsOneWidget);
+      expect(button(tester, 'act-save').onPressed, isNull);
+
+      await pickGroup(tester, 'item-draw-group', '抽題組 1');
+      await pickGroup(tester, 'item2-item-draw-group', '抽題組 1');
+      expect(find.text('同一抽題組的題目配分必須相同'), findsOneWidget);
+      expect(button(tester, 'act-save').onPressed, isNull);
+
+      await typeIn(tester, 'item2-exam-points', '5');
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('draw-group-0-error')), findsNothing);
+      expect(find.text('抽 1／2 題・每題 5 分'), findsOneWidget);
+      expect(find.text('每人 2 題、總分 10 分'), findsOneWidget);
+      // Drawing the whole group is allowed, with a note.
+      await tapKey(tester, 'draw-group-0-plus');
+      expect(find.byKey(const ValueKey('draw-group-0-whole')), findsOneWidget);
+      expect(tester.widget<UIconButton>(find.byKey(const ValueKey('draw-group-0-plus'))).onPressed, isNull);
+      await tapKey(tester, 'draw-group-0-minus');
+
+      await tapKey(tester, 'act-save');
+      expect((sent!['exam'] as Map)['draw_groups'], [
+        {'key': 'g1', 'pick': 1},
+      ]);
+      final items = (sent!['items'] as List).cast<Map<String, dynamic>>();
+      expect(items[0]['draw_group'], 'g1');
+      expect(items[1].containsKey('draw_group'), isFalse);
+      expect(items[2]['draw_group'], 'g1');
+    });
+
+    testWidgets('removing a group puts its items back to fixed', (tester) async {
+      final api = await staffApi({
+        'GET /activities/q1': (o) async => json(
+          examJson(
+            status: 'ready',
+            items: [
+              {...examItem('i1'), 'draw_group': 'g1'},
+              {...examItem('i2'), 'draw_group': 'g1'},
+            ],
+            exam: const {
+              'shuffle_items': false,
+              'shuffle_options': false,
+              'multi_scoring': 'all_or_nothing',
+              'draw_groups': [
+                {'key': 'g1', 'title': '基礎題', 'pick': 1},
+              ],
+            },
+          ),
+        ),
+      });
+      await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 2400));
+      expect(find.text('每人 1 題、總分 5 分'), findsOneWidget);
+      expect(find.text('基礎題'), findsWidgets);
+      await tapKey(tester, 'draw-group-0-remove');
+      expect(find.byKey(const ValueKey('draw-group-0')), findsNothing);
+      expect(find.text('總分 10'), findsOneWidget);
+    });
+
+    testWidgets('locked once the exam was played', (tester) async {
+      final api = await staffApi({
+        'GET /activities/q1': (o) async => json(
+          examJson(
+            status: 'closed',
+            items: [
+              {...examItem('i1'), 'draw_group': 'g1'},
+              {...examItem('i2'), 'draw_group': 'g1'},
+            ],
+            exam: const {
+              'shuffle_items': false,
+              'shuffle_options': false,
+              'multi_scoring': 'all_or_nothing',
+              'draw_groups': [
+                {'key': 'g1', 'pick': 1},
+              ],
+            },
+          ),
+        ),
+      });
+      await bootApp(tester, api, location: '/courses/c1/activities/q1', size: const Size(900, 2400));
+      expect(button(tester, 'draw-group-add').onPressed, isNull);
+      expect(tester.widget<UIconButton>(find.byKey(const ValueKey('draw-group-0-remove'))).onPressed, isNull);
+      expect(tester.widget<UIconButton>(find.byKey(const ValueKey('draw-group-0-plus'))).onPressed, isNull);
+    });
   });
 }

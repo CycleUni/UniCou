@@ -54,6 +54,8 @@ export interface Env {
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */
   MIN_APP_VERSION: string;
+  /** SDD §22.32.5: proctored / drawing / windowed exams need at least this App (`X-UniCou-App`). Empty = no check. */
+  EXAM_MIN_APP_VERSION?: string;
   /** Google sign-in: the OAuth web client id (public). Empty = Google sign-in off. */
   GOOGLE_CLIENT_ID?: string;
   /** Sign in with Apple: accepted audiences, comma-separated (the iOS bundle id, the web services id). Empty = off. */

@@ -45,7 +45,8 @@ export const updateFolderBody = z
   .refine((b) => b.name !== undefined || b.sort !== undefined, { message: 'common.validation.nothingToUpdate' });
 
 /** T-CRS-07: copy activities from another course the caller is staff of (or the same course). */
-export const COPY_ACTIVITIES_MAX = 50;
+/** T-CRS-07 (SDD §22.31): activities per copy (was 50 before pictures were copied along). */
+export const COPY_ACTIVITIES_MAX = POLICY.COPY_ACTIVITIES_MAX;
 export const copyActivitiesBody = z.object({
   source_course_id: uuid,
   activity_ids: z
@@ -55,6 +56,18 @@ export const copyActivitiesBody = z.object({
     .refine((ids) => new Set(ids).size === ids.length, 'courses.validation.copyDuplicateIds'),
   folder_id: uuid.nullable().optional(),
 });
+
+/** T-EXAM-08 (SDD §22.31): POST /courses/{cid}/question-picks — items of another course, in the order picked. */
+export const questionPicksBody = z
+  .object({
+    source_course_id: uuid,
+    item_ids: z
+      .array(uuid)
+      .min(1, 'courses.validation.copyNothingSelected')
+      .max(POLICY.QUESTION_PICK_MAX, 'courses.validation.copyTooMany')
+      .refine((ids) => new Set(ids).size === ids.length, 'courses.validation.copyDuplicateIds'),
+  })
+  .strict();
 
 /**
  * Timetable (SDD §22.10): meetings are class-period ranges, weekday 0 = Sunday … 6 = Saturday;

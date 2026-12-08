@@ -1,6 +1,7 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../activities/activity_models.dart';
@@ -78,14 +79,28 @@ class ExamItemFields extends StatelessWidget {
   }
 }
 
-/// Exam settings (T-EXAM-02 / T-EXAM-04, D-06) and the running total of points.
+/// Exam settings (T-EXAM-02 / T-EXAM-04, D-06; T-EXAM-11 proctoring) and the running total of points.
 class ExamSettingsFields extends StatelessWidget {
-  const ExamSettingsFields({super.key, required this.settings, required this.onChanged, required this.enabled, required this.total});
+  const ExamSettingsFields({
+    super.key,
+    required this.settings,
+    required this.onChanged,
+    required this.enabled,
+    required this.total,
+    this.locked = false,
+    this.itemsPerStudent,
+  });
 
   final ExamSettings settings;
   final ValueChanged<ExamSettings> onChanged;
   final bool enabled;
+
+  /// Played (open, scheduled, closed): the settings are fixed until the exam is reset to a new run.
+  final bool locked;
+
+  /// Each student's full marks; with draw groups also how many items each student gets (T-EXAM-13).
   final double total;
+  final int? itemsPerStudent;
 
   @override
   Widget build(BuildContext context) {
@@ -94,7 +109,11 @@ class ExamSettingsFields extends StatelessWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        Text(l10n.examTotalPoints(formatScore(total)), key: const ValueKey('exam-total'), style: theme.textTheme.titleMedium),
+        Text(
+          itemsPerStudent == null ? l10n.examTotalPoints(formatScore(total)) : l10n.examPerStudent(itemsPerStudent!, formatScore(total)),
+          key: const ValueKey('exam-total'),
+          style: theme.textTheme.titleMedium,
+        ),
         USwitchRow(
           key: const ValueKey('exam-shuffle-items'),
           padding: EdgeInsets.zero,
@@ -132,7 +151,263 @@ class ExamSettingsFields extends StatelessWidget {
           padding: const EdgeInsets.only(top: 8),
           child: Text(l10n.examNamedNotice, key: const ValueKey('exam-named'), style: theme.textTheme.bodySmall),
         ),
+        const SizedBox(height: 8),
+        // T-EXAM-11 防作弊設定 (SDD §22.30): off by default; fixed while the exam is played.
+        USwitchRow(
+          key: const ValueKey('exam-monitor-setting'),
+          padding: EdgeInsets.zero,
+          title: Text(l10n.examMonitorSetting),
+          subtitle: Text(
+            locked ? l10n.examMonitorSettingLocked : l10n.examMonitorSettingHint,
+            key: const ValueKey('exam-monitor-setting-hint'),
+          ),
+          value: settings.monitor,
+          onChanged: enabled ? (v) => onChanged(settings.copyWith(monitor: v)) : null,
+        ),
       ],
+    );
+  }
+}
+
+/// Most draw groups of an exam (POLICY.EXAM_DRAW_GROUPS_MAX).
+const examDrawGroupsMax = 20;
+
+/// A group's title is for staff only (≤ 40 characters).
+const drawGroupTitleMax = 40;
+
+/// What the draw-group checks need of one item being edited.
+typedef DrawItemInfo = ({String? drawGroup, double? points, String type});
+
+/// A free key for a new group: `g1`, `g2`, … (the API's `^[a-z0-9_-]{1,16}$`).
+String nextDrawGroupKey(Iterable<DrawGroup> groups) {
+  final used = {for (final g in groups) g.key};
+  var n = 1;
+  while (used.contains('g$n')) {
+    n++;
+  }
+  return 'g$n';
+}
+
+/// The group's name in pickers: its title, else "抽題組 n".
+String drawGroupLabel(AppLocalizations l10n, List<DrawGroup> groups, DrawGroup g) {
+  final t = g.title?.trim() ?? '';
+  return t.isNotEmpty ? t : l10n.examDrawGroupDefaultName(groups.indexOf(g) + 1);
+}
+
+/// One draw group checked against the items in it (SDD §22.32.2, the API's own rules): no items, `pick` out of range,
+/// or points that differ — each blocks saving — plus the hints "equals the whole group" and "mixed item types".
+class DrawGroupCheck {
+  const DrawGroupCheck({required this.count, this.points, this.error, this.wholeGroup = false, this.mixedTypes = false});
+
+  final int count;
+
+  /// The group's one point value (null: none set yet, or they differ).
+  final double? points;
+
+  /// `exam.validation.drawPick` / `exam.validation.drawPoints`, or [drawGroupEmpty] (no items yet).
+  final String? error;
+  final bool wholeGroup;
+  final bool mixedTypes;
+}
+
+DrawGroupCheck checkDrawGroup(DrawGroup g, List<DrawItemInfo> items) {
+  final members = [
+    for (final i in items)
+      if (i.drawGroup == g.key) i,
+  ];
+  if (members.isEmpty) return const DrawGroupCheck(count: 0, error: drawGroupEmpty);
+  final points = {for (final m in members) m.points};
+  final mixed = {for (final m in members) m.type}.length > 1;
+  final error = g.pick < 1 || g.pick > members.length
+      ? 'exam.validation.drawPick'
+      : (points.length > 1 ? 'exam.validation.drawPoints' : null);
+  return DrawGroupCheck(
+    count: members.length,
+    points: points.length == 1 ? points.first : null,
+    error: error,
+    wholeGroup: g.pick == members.length,
+    mixedTypes: mixed,
+  );
+}
+
+/// A group without items (the API answers `exam.validation.drawPick` for it; the editor says why).
+const drawGroupEmpty = 'empty';
+
+/// Whether every group passes (saving is blocked otherwise).
+bool drawGroupsValid(List<DrawGroup> groups, List<DrawItemInfo> items) => groups.every((g) => checkDrawGroup(g, items).error == null);
+
+/// T-EXAM-13 抽題組 (SDD §22.32.7): each group's title, how many items every student draws, "抽 N／M 題・每題 x 分", and
+/// what blocks saving (no items, pick out of range, points that differ). Items join a group from their own card.
+/// Fixed once the exam is played.
+class ExamDrawGroupsFields extends StatelessWidget {
+  const ExamDrawGroupsFields({
+    super.key,
+    required this.groups,
+    required this.items,
+    required this.titles,
+    required this.onChanged,
+    required this.enabled,
+    this.serverError,
+  });
+
+  final List<DrawGroup> groups;
+  final List<DrawItemInfo> items;
+
+  /// Title fields by group (kept by the editor so typing keeps its place).
+  final TextEditingController Function(DrawGroup g) titles;
+  final ValueChanged<List<DrawGroup>> onChanged;
+  final bool enabled;
+
+  /// The backend's field error for a group (`exam.draw_groups.{i}` / `.pick`), already a message.
+  final String? Function(int index)? serverError;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    void set(int i, DrawGroup g) => onChanged([...groups]..[i] = g);
+    return Column(
+      key: const ValueKey('exam-draw-groups'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Text(l10n.examDrawGroups, style: theme.textTheme.titleMedium),
+        const SizedBox(height: 4),
+        Text(l10n.examDrawGroupsHint, style: theme.textTheme.bodySmall),
+        for (var i = 0; i < groups.length; i++) ...[
+          const SizedBox(height: 12),
+          Builder(
+            builder: (context) {
+              final g = groups[i];
+              final check = checkDrawGroup(g, items);
+              final error = switch (check.error) {
+                null => serverError?.call(i),
+                drawGroupEmpty => l10n.examDrawGroupEmpty,
+                final e => ErrorCodeMapper.field(l10n, e),
+              };
+              return UCard(
+                key: ValueKey('draw-group-$i'),
+                padding: const EdgeInsets.all(12),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    Row(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        Expanded(
+                          child: UTextField(
+                            key: ValueKey('draw-group-$i-title'),
+                            controller: titles(g),
+                            enabled: enabled,
+                            dense: true,
+                            maxLength: drawGroupTitleMax,
+                            showCounter: false,
+                            label: l10n.examDrawGroupTitle,
+                            hint: l10n.examDrawGroupDefaultName(i + 1),
+                            onChanged: (v) => set(i, g.copyWith(title: v)),
+                          ),
+                        ),
+                        UIconButton(
+                          key: ValueKey('draw-group-$i-remove'),
+                          tooltip: l10n.examDrawGroupRemove,
+                          onPressed: enabled ? () => onChanged([...groups]..removeAt(i)) : null,
+                          icon: AppIcons.trash2,
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      crossAxisAlignment: WrapCrossAlignment.center,
+                      children: [
+                        Text(l10n.examDrawGroupPick, style: theme.textTheme.labelLarge),
+                        UIconButton(
+                          key: ValueKey('draw-group-$i-minus'),
+                          tooltip: l10n.examDrawGroupFewer,
+                          onPressed: enabled && g.pick > 1 ? () => set(i, g.copyWith(pick: g.pick - 1)) : null,
+                          icon: AppIcons.minus,
+                        ),
+                        Text('${g.pick}', key: ValueKey('draw-group-$i-pick'), style: theme.textTheme.titleMedium),
+                        UIconButton(
+                          key: ValueKey('draw-group-$i-plus'),
+                          tooltip: l10n.examDrawGroupMore,
+                          onPressed: enabled && g.pick < check.count ? () => set(i, g.copyWith(pick: g.pick + 1)) : null,
+                          icon: AppIcons.plus,
+                        ),
+                      ],
+                    ),
+                    Text(
+                      check.points == null
+                          ? l10n.examDrawGroupSummaryNoPoints(g.pick, check.count)
+                          : l10n.examDrawGroupSummary(g.pick, check.count, formatScore(check.points)),
+                      key: ValueKey('draw-group-$i-summary'),
+                      style: theme.textTheme.bodyMedium,
+                    ),
+                    if (error != null)
+                      Text(
+                        error,
+                        key: ValueKey('draw-group-$i-error'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error),
+                      ),
+                    if (check.error == null && check.wholeGroup)
+                      Text(l10n.examDrawGroupWhole, key: ValueKey('draw-group-$i-whole'), style: theme.textTheme.bodySmall),
+                    if (check.mixedTypes)
+                      Text(
+                        l10n.examDrawGroupMixed,
+                        key: ValueKey('draw-group-$i-mixed'),
+                        style: theme.textTheme.bodySmall?.copyWith(color: c.caution),
+                      ),
+                  ],
+                ),
+              );
+            },
+          ),
+        ],
+        const SizedBox(height: 8),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: UButton.quiet(
+            key: const ValueKey('draw-group-add'),
+            onPressed: enabled && groups.length < examDrawGroupsMax
+                ? () => onChanged([...groups, DrawGroup(key: nextDrawGroupKey(groups))])
+                : null,
+            icon: AppIcons.plus,
+            label: Text(l10n.examDrawGroupAdd),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+/// An item's draw group in the editor: fixed (every student gets it) or one of the groups.
+class ExamItemDrawGroupField extends StatelessWidget {
+  const ExamItemDrawGroupField({
+    super.key,
+    required this.groups,
+    required this.value,
+    required this.onChanged,
+    required this.enabled,
+    this.error,
+  });
+
+  final List<DrawGroup> groups;
+  final String? value;
+  final ValueChanged<String?> onChanged;
+  final bool enabled;
+  final String? error;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return USelect<String?>(
+      value: groups.any((g) => g.key == value) ? value : null,
+      label: l10n.examItemDrawGroup,
+      error: error,
+      dense: true,
+      options: [USelectOption(null, l10n.examItemFixed), for (final g in groups) USelectOption(g.key, drawGroupLabel(l10n, groups, g))],
+      onChanged: enabled ? onChanged : null,
     );
   }
 }

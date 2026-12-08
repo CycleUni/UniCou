@@ -23,11 +23,12 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
 /**
  * Direct (no fanout) events, enqueued as `deliver` messages by their producer (SDD §22.23):
  *  - `alert`: the daily learning-alert run tells a course's staff how many students newly need attention (`count`);
- *  - `care`: a teacher's care message to one student. The body is the teacher's own words, never the word 預警;
+ *  - `care`: a teacher's care message to one student. The body is the teacher's own words, never the word 預警.
+ *  - `makeup`: a student's make-up period of an exam has started (T-EXAM-14, Q9); only that student, per `exam_makeup`.
  *  - `teacher_application`: the result of the user's own teacher application (SDD §22.33) — account-level, so no
  *    course: `course_id` is absent and `status` says approved / rejected. The reason is never in the push.
  */
-export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'teacher_application'] as const;
+export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application'] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
@@ -94,6 +95,8 @@ export function pushRoute(event: DeliverEvent, courseId: string): string {
       return `/courses/${courseId}/stats/alerts`;
     case 'care':
       return `/courses/${courseId}`;
+    case 'makeup':
+      return `/courses/${courseId}/live`;
   }
 }
 
@@ -102,6 +105,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   activity: { 'zh-TW': '題目開放作答：', en: 'Question open: ' },
   alert: { 'zh-TW': '學習預警：', en: 'Learning alerts: ' },
   care: { 'zh-TW': '老師的關心：', en: 'A note from your teacher: ' },
+  makeup: { 'zh-TW': '補考開始：', en: 'Make-up exam open: ' },
   teacher_application: { 'zh-TW': '', en: '' },
 };
 
@@ -141,6 +145,7 @@ export function pushContent(m: DeliverMessage): PushContent {
     activity: 'activity_id',
     alert: 'course_ref',
     care: 'care_id',
+    makeup: 'activity_id',
     teacher_application: 'application_id',
   }[m.event];
   return {

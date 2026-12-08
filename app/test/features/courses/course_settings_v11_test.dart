@@ -130,7 +130,7 @@ void main() {
     expect(find.text('只有主授教師可以刪除課程'), findsOneWidget);
   });
 
-  testWidgets('copy questions: staff courses only, pick, choose a chapter, POST in list order', (tester) async {
+  testWidgets('copy questions: eligible courses only, pick, choose a chapter, POST in list order', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi({
       ...courseRoutes(
@@ -140,6 +140,13 @@ void main() {
           courseSummary('c3', '英文', role: 'student'),
         ],
       ),
+      // SDD §22.31: the server lists the staff courses of the same school (archived ones too).
+      'GET /courses/c1/question-sources': (o) async => json({
+        'results': [
+          {'id': 'c2', 'title': '線性代數', 'semester': '114-1', 'archived': false},
+          {'id': 'c4', 'title': '舊課', 'semester': '113-2', 'archived': true},
+        ],
+      }),
       'GET /courses/c1/folders': (o) async => json({
         'results': [
           {'id': 'f1', 'name': '第一章', 'sort': 0},
@@ -179,6 +186,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('copy-source')));
     await tester.pumpAndSettle();
     expect(find.text('英文 · 114-1'), findsNothing);
+    expect(find.text('舊課 · 113-2 · 已封存'), findsOneWidget);
     await tester.tap(find.text('線性代數 · 114-1').last);
     await tester.pumpAndSettle();
     expect(find.text('矩陣乘法'), findsOneWidget);
@@ -187,7 +195,7 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('copy-pick-a3')));
     await tester.tap(find.byKey(const ValueKey('copy-pick-a1')));
     await tester.pump();
-    expect(find.text('已選 2 題（最多 50 題）'), findsOneWidget);
+    expect(find.text('已選 2 題（最多 100 題）'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('copy-folder')));
     await tester.pumpAndSettle();
@@ -208,6 +216,11 @@ void main() {
   testWidgets('copy: a source course without questions says so', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(list: [courseSummary('c1', '微積分'), courseSummary('c2', '線性代數')]),
+      'GET /courses/c1/question-sources': (o) async => json({
+        'results': [
+          {'id': 'c2', 'title': '線性代數', 'semester': '114-1', 'archived': false},
+        ],
+      }),
       'GET /courses/c2/activities': (o) async => json({'results': <Object>[], 'next_cursor': null}),
     });
     await bootApp(tester, api, location: '/courses/c1/settings', size: tall);

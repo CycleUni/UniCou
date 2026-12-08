@@ -54,7 +54,8 @@ export function computeStats(
         for (const id of parsed.options ?? []) if (id in counts) counts[id] = (counts[id] ?? 0) + 1;
         if (typeof parsed.other === 'string') other++;
       }
-      const hasKey = item.options.some((o) => o.is_correct);
+      // T-EXAM-07: an exam text item with a key is marked too.
+      const hasKey = item.options.some((o) => o.is_correct) || (item.type === 'text' && (item.correct_text ?? null) !== null);
       return {
         item_id: item.id,
         type: item.type,

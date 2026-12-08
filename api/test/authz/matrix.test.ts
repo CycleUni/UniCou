@@ -217,6 +217,14 @@ export const ROUTES: Row[] = [
     expect: staff,
     body: (f) => ({ source_course_id: f.ids.cid, activity_ids: [f.ids.readyAid] }),
   },
+  // T-EXAM-08 (SDD §22.31): picking from the same course is refused (422) after authz.
+  { method: 'GET', path: '/api/v1/courses/:cid/question-sources', expect: staff },
+  {
+    method: 'POST',
+    path: '/api/v1/courses/:cid/question-picks',
+    expect: { ...staff, ta: 400, owner: 400 },
+    body: (f) => ({ source_course_id: f.ids.cid, item_ids: [f.ids.itemId] }),
+  },
   { method: 'GET', path: '/api/v1/courses/:cid/me/attendance', expect: courseStudentOnly },
   { method: 'GET', path: '/api/v1/courses/:cid/me/stats', expect: courseStudentOnly },
   // TAs (M5-B01, T-AUTH-02)
@@ -389,6 +397,13 @@ export const ROUTES: Row[] = [
     body: (f) => ({ item_id: f.ids.itemId, grades: [{ response_id: f.ids.rid, score: 1, rev: 0 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/exam-stats', expect: { ...staff, ta: 409, owner: 409 } },
+  // T-EXAM-07 key change (SDD §22.31): a question is not an exam (409).
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/items/:iid/correct-text',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ correct_text: 'a', rev: 0 }),
+  },
   // exam proctoring (SDD §22.28): students report, staff read; a question is not an exam (409).
   {
     method: 'POST',
@@ -397,6 +412,21 @@ export const ROUTES: Row[] = [
     body: () => ({ device_id: 'matrix-device', events: [{ id: 'e1', kind: 'open', at: 1 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/monitor', expect: { ...staff, ta: 409, owner: 409 } },
+  // T-EXAM-14 individual windows (SDD §22.32.3): staff only (TAs too, Q6); a question is not an exam (409).
+  { method: 'GET', path: '/api/v1/activities/:aid/windows', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/windows/:uid',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ extra_sec: 60, reason: 'accommodation' }),
+  },
+  { method: 'DELETE', path: '/api/v1/activities/:aid/windows/:uid', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/windows:bulk',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: (f) => ({ user_ids: [f.ids.targetStudent], extra_sec: 60, reason: 'accommodation' }),
+  },
   {
     method: 'PATCH',
     path: '/api/v1/responses/:rid/grade',

@@ -15,6 +15,8 @@ import { BODY_LIMITS } from '../lib/limits';
 import {
   activityExportBody,
   answerBody,
+  closeActivityBody,
+  resetActivityBody,
   createActivityBody,
   quickBody,
   reviewQuery,
@@ -55,13 +57,19 @@ import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet }
 import { activityCourseId } from '../services/courses/membership';
 import { commitQuestionImport, previewQuestionImport, questionTemplate } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
+import { APP_HEADER } from '../services/exams/appVersion';
 
 const aidParam = z.object({ aid: uuid });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const viewOf = (c: Context<AppEnv>) => {
   const course = getCourse(c);
-  return { staff: isStaff(course.role), studentHistory: course.studentHistory, userId: getAuth(c).userId };
+  return {
+    staff: isStaff(course.role),
+    studentHistory: course.studentHistory,
+    userId: getAuth(c).userId,
+    app: c.req.header(APP_HEADER) ?? null,
+  };
 };
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
 
@@ -274,8 +282,8 @@ export const activityRoutes = new Hono<AppEnv>()
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities-live', '60/min'),
-    noBody(),
-    async (c) => c.json(await closeActivity(c.env, c.req.valid('param').aid)),
+    validate('json', closeActivityBody, { optional: true }),
+    async (c) => c.json(await closeActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
   )
   .patch(
     '/:aid/live',
@@ -335,8 +343,8 @@ export const activityRoutes = new Hono<AppEnv>()
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-reset', '10/min'),
-    noBody(),
-    async (c) => c.json(await resetActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c))),
+    validate('json', resetActivityBody, { optional: true }),
+    async (c) => c.json(await resetActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c), c.req.valid('json'))),
   )
   // T-LIVE-11: review page data (settled runs, D1).
   .get('/:aid/review', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', reviewQuery), async (c) => {

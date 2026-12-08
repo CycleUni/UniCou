@@ -5,7 +5,7 @@
  *   attendance   Σ credit / counted sheets — on time 1, late late_credit %, absent 0, leave leave_credit % or (null)
  *                left out of the denominator; sheets taken before the student joined (no record) are left out
  *   answer_rate  作答率 and correct_rate 答對率, as in stats.ts
- *   exam         mean over closed exams of total_score / full marks (no hand-in = 0)
+ *   exam         mean over closed, revealed exams of total_score / full marks per student (no hand-in = 0)
  *   homework     mean over counted assignments (published or closed, not deleted) of the student's fraction:
  *                with full marks (T-HW-03) score / max_score, counted only once staff release the scores (not
  *                submitted or not graded = 0); without full marks submitted = 1, not submitted = 0, counted
@@ -41,6 +41,7 @@ import { DEFAULT_GRADE_CONFIG, GRADE_COMPONENTS, gradeConfig, type GradeComponen
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { myStats } from '../stats/me';
 import { attributedActs, studentStats } from '../stats/stats';
+import { itemShare } from '../stats/applicable';
 
 export interface GradeScheme extends GradeConfig {
   visible_to_students: boolean;
@@ -171,11 +172,17 @@ async function otherComponents(env: Env, courseId: string, userIds: readonly str
       .innerJoin(s, eq(s.id, ar.attendanceId))
       .where(and(closedSheet, inList(ar.userId, ids)))
       .groupBy(ar.userId),
+    // Q8 (SDD §22.19): an exam counts once revealed, like a scored assignment once released — so a student still waiting for
+    // a make-up never sees it as 0 (reveal waits for every pending window). Full marks are per student (applicable.ts).
     db
-      .select({ id: activities.id, run_no: activities.runNo, full: sql<number>`COALESCE(SUM(${activityItems.points}), 0)`.as('full') })
+      .select({
+        id: activities.id,
+        run_no: activities.runNo,
+        full: sql<number>`COALESCE(SUM(COALESCE(${activityItems.points}, 0) * ${itemShare('activity_items')}), 0)`.as('full'),
+      })
       .from(activities)
       .innerJoin(activityItems, eq(activityItems.activityId, activities.id))
-      .where(and(closedOf('exam'), eq(activities.anonymous, false)))
+      .where(and(closedOf('exam'), eq(activities.anonymous, false), eq(activities.revealed, true)))
       .groupBy(activities.id),
     homeworkList(db, courseId),
     homeworkSubmissions(db, courseId, ids),

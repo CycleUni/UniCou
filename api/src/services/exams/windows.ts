@@ -1,0 +1,744 @@
+/**
+ * T-EXAM-14 individual extensions and make-up periods (SDD §22.32.3). One row per student and run in `exam_windows`; the
+ * CourseLive DO holds a copy for the open unit (`syncExamWindows`) and judges every write with `examAccess` (the one
+ * judgement, policies/exam.ts). A make-up of a closed exam starts as a restricted reopen (`openMakeup`): from the per-minute
+ * cron, or at once when the student opens the paper inside their period. Only students still active in the course count.
+ */
+import { and, asc, eq, inArray, isNotNull, isNull, lte, gt, or, sql } from 'drizzle-orm';
+import { activities, courseMembers, courses, createDb, examWindows, submissions, users, type Database } from '../../db';
+import type { Env } from '../../env';
+import { examAccess, extraMsOf, type ExamWindowState, type PersonalWindow } from '../../durable-objects/live/policies/exam';
+import type { ExamWindowEvent } from '../../durable-objects/live/CourseLive';
+import type { ExamWindowRow } from '../../durable-objects/live/store';
+import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { log } from '../../lib/log';
+import { POLICY } from '../../lib/policy';
+import { now } from '../../lib/time';
+import type { ExamWindowInput, ExamWindowsBulkInput } from '../../schemas/examWindows';
+import { auditInsert, type RequestMeta } from '../admin/audit';
+import { liveStub, unwrap } from '../live/liveClient';
+import { enqueueDeliveries } from '../notify/push';
+import { parseNotifyPrefs } from '../accounts/users';
+import { activeStudentCount } from '../roster/members';
+import { getActivityRow, isLive, loadActivity, type ActivityRow } from '../activities/activities';
+import { configOf } from '../activities/live';
+
+export interface WindowRecord {
+  id: string;
+  activity_id: string;
+  run_no: number;
+  user_id: string;
+  extra_sec: number | null;
+  multiplier_pct: number | null;
+  makeup_starts_at: number | null;
+  makeup_ends_at: number | null;
+  reason: 'accommodation' | 'leave' | 'other';
+  note: string | null;
+  created_by: string;
+  created_at: number;
+  updated_at: number;
+  rev: number;
+}
+
+const w = examWindows;
+const windowCols = {
+  id: w.id,
+  activity_id: w.activityId,
+  run_no: w.runNo,
+  user_id: w.userId,
+  extra_sec: w.extraSec,
+  multiplier_pct: w.multiplierPct,
+  makeup_starts_at: w.makeupStartsAt,
+  makeup_ends_at: w.makeupEndsAt,
+  reason: w.reason,
+  note: w.note,
+  created_by: w.createdBy,
+  created_at: w.createdAt,
+  updated_at: w.updatedAt,
+  rev: w.rev,
+};
+
+const activeStudent = (courseId: string) =>
+  and(
+    eq(courseMembers.courseId, courseId),
+    eq(courseMembers.userId, w.userId),
+    eq(courseMembers.courseRole, 'student'),
+    eq(courseMembers.status, 'active'),
+  );
+
+/** The run's windows of students still active in the course (a dropped or removed student's window no longer counts). */
+export async function activeWindows(db: Database, row: Pick<ActivityRow, 'id' | 'course_id' | 'run_no'>): Promise<WindowRecord[]> {
+  return db
+    .select(windowCols)
+    .from(w)
+    .innerJoin(courseMembers, activeStudent(row.course_id))
+    .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no)))
+    .orderBy(asc(w.createdAt), asc(w.id));
+}
+
+export const toDoRow = (r: WindowRecord): ExamWindowRow => ({
+  activity_id: r.activity_id,
+  run_no: r.run_no,
+  user_id: r.user_id,
+  extra_sec: r.extra_sec,
+  multiplier_pct: r.multiplier_pct,
+  makeup_starts_at: r.makeup_starts_at,
+  makeup_ends_at: r.makeup_ends_at,
+});
+
+/** The exam's state for `examAccess` as D1 shows it (the DO's own view is authoritative while it is live). */
+/** The activity columns the window judgement reads (lists and home select only these). */
+export type WindowActivity = Pick<ActivityRow, 'status' | 'ends_at' | 'duration_sec' | 'general_ended_at' | 'makeup_base_json'>;
+
+function timingOf(row: WindowActivity, t: number) {
+  const live = isLive(row.status);
+  return {
+    phase: live ? (row.status === 'open' ? 'open' : 'closing') : row.status,
+    now: t,
+    endsAt: row.ends_at,
+    generalEndedAt: row.general_ended_at ?? null,
+    makeup: row.makeup_base_json != null,
+  };
+}
+
+export function personalOf(row: Pick<ActivityRow, 'duration_sec'>, r: WindowRecord | null | undefined): PersonalWindow | null {
+  if (r == null) return null;
+  return { extra_ms: extraMsOf(r, row.duration_sec), makeup_starts_at: r.makeup_starts_at, makeup_ends_at: r.makeup_ends_at };
+}
+
+export interface MyWindow {
+  state: ExamWindowState;
+  /** The student's deadline (null = no countdown). */
+  ends_at: number | null;
+  /** Make-up start (pending / makeup). */
+  starts_at: number | null;
+  /** The extension in seconds, for "含延長 N 分鐘" (null = none). */
+  extra_sec: number | null;
+}
+
+/** A student's window state now, from D1 (SDD §22.32.3 學生端顯示). */
+export function windowStateOf(row: WindowActivity, r: WindowRecord | null, t: number): MyWindow {
+  const personal = personalOf(row, r);
+  const extra = personal?.extra_ms == null ? null : Math.round(personal.extra_ms / 1000);
+  const starts = r?.makeup_starts_at ?? null;
+  if (row.status === 'draft' || row.status === 'ready' || row.status === 'scheduled')
+    return { state: r === null ? 'class' : 'pending', ends_at: null, starts_at: starts, extra_sec: extra };
+  const acc = examAccess(timingOf(row, t), personal);
+  // A closed exam whose make-up has begun but not been opened yet (the next request or the cron opens it).
+  if (!acc.open && row.status === 'closed' && r?.makeup_starts_at != null && r.makeup_ends_at != null)
+    if (t >= r.makeup_starts_at && t < r.makeup_ends_at)
+      return { state: 'makeup', ends_at: r.makeup_ends_at, starts_at: starts, extra_sec: extra };
+  return { state: acc.state, ends_at: acc.open ? acc.ends_at : null, starts_at: starts, extra_sec: extra };
+}
+
+/**
+ * Whether a window still has time to come (待結時段, SDD §22.32.1): a make-up not yet over, or an extension of a live exam not
+ * yet run out. Before the exam is played every window is pending.
+ */
+export function isPending(row: WindowActivity, r: WindowRecord, t: number): boolean {
+  if (row.status === 'draft' || row.status === 'ready' || row.status === 'scheduled') return true;
+  const grace = POLICY.LIVE_SUBMIT_GRACE_MS;
+  if (r.makeup_ends_at !== null && t <= r.makeup_ends_at + grace) return true;
+  if (!isLive(row.status) || row.makeup_base_json != null) return false;
+  const extra = extraMsOf(r, row.duration_sec);
+  if (extra === null) return false;
+  const base = row.general_ended_at ?? row.ends_at;
+  return base === null || t <= base + extra + grace;
+}
+
+/** Pending windows of the run: who, and the latest end known (null when one is open-ended). */
+export async function pendingWindows(env: Env, row: ActivityRow): Promise<{ user_ids: string[]; latest_end_at: number | null }> {
+  const t = now();
+  const pending = (await activeWindows(createDb(env.UNICOU_DB), row)).filter((r) => isPending(row, r, t));
+  const ends = pending.map((r) => {
+    if (r.makeup_ends_at !== null) return r.makeup_ends_at;
+    const extra = extraMsOf(r, row.duration_sec);
+    const base = row.general_ended_at ?? row.ends_at;
+    return extra === null || base === null ? null : base + extra;
+  });
+  return {
+    user_ids: pending.map((r) => r.user_id),
+    latest_end_at: ends.length === 0 || ends.some((e) => e === null) ? null : Math.max(...(ends as number[])),
+  };
+}
+
+/** Reveal (and reset without confirm) waits for every pending window: 409 `exam.errWindowsPending` with who and until when. */
+export async function assertNoPendingWindows(env: Env, row: ActivityRow): Promise<void> {
+  if (row.kind !== 'exam') return;
+  const p = await pendingWindows(env, row);
+  if (p.user_ids.length > 0)
+    throw new AppError('exam.errWindowsPending', { extra: { user_ids: p.user_ids, latest_end_at: p.latest_end_at } });
+}
+
+/** The student's paper status now: the DO while live, D1 otherwise (null = never opened). */
+async function paperStatus(env: Env, row: ActivityRow, userId: string): Promise<string | null> {
+  if (isLive(row.status)) {
+    const r = unwrap(await liveStub(env, row.course_id).examWindowFor({ courseId: row.course_id, activityId: row.id, userId }));
+    if (!r.gone) return r.status;
+  }
+  const [s] = await createDb(env.UNICOU_DB)
+    .select({ status: submissions.status })
+    .from(submissions)
+    .where(and(eq(submissions.activityId, row.id), eq(submissions.runNo, row.run_no), eq(submissions.respondentKey, `u:${userId}`)))
+    .limit(1);
+  return s?.status ?? null;
+}
+
+const handedIn = (status: string | null) => status === 'submitted' || status === 'graded';
+
+type WindowFields = Omit<ExamWindowInput, 'rev'>;
+
+function fieldError(fields: Record<string, string>): AppError {
+  return new AppError('common.errValidation', { extra: { fields } });
+}
+
+/** Shape rules that do not depend on the student (SDD §22.32.3 API errors). */
+function assertShape(row: ActivityRow, input: WindowFields, existing: WindowRecord | null, t: number): void {
+  const extra = input.extra_sec ?? null;
+  const mult = input.multiplier_pct ?? null;
+  const starts = input.makeup_starts_at ?? null;
+  const ends = input.makeup_ends_at ?? null;
+  if (extra !== null && mult !== null) throw fieldError({ window: 'exam.validation.windowExtra' });
+  if (extra === null && mult === null && starts === null && ends === null) throw fieldError({ window: 'exam.validation.windowEmpty' });
+  if (mult !== null && row.duration_sec === null) throw fieldError({ multiplier_pct: 'exam.validation.windowMultiplier' });
+  if ((starts === null) !== (ends === null)) throw fieldError({ makeup_ends_at: 'exam.validation.windowRange' });
+  if (starts !== null && ends !== null) {
+    if (ends <= starts || ends - starts > POLICY.LIVE_DURATION_MAX || ends > t + POLICY.EXAM_MAKEUP_AHEAD_MAX)
+      throw fieldError({ makeup_ends_at: 'exam.validation.windowRange' });
+    const changed = existing === null || existing.makeup_starts_at !== starts || existing.makeup_ends_at !== ends;
+    if (changed && starts < t - POLICY.EXAM_MAKEUP_PAST_SLACK) throw fieldError({ makeup_starts_at: 'exam.validation.windowRange' });
+  }
+}
+
+/** Shortening or removing only (allowed after a reveal): no more extra time, no make-up outside the old one. */
+function onlyShrinks(row: ActivityRow, input: WindowFields, existing: WindowRecord | null): boolean {
+  if (existing === null) return false;
+  const next = extraMsOf({ extra_sec: input.extra_sec ?? null, multiplier_pct: input.multiplier_pct ?? null }, row.duration_sec);
+  const prev = extraMsOf(existing, row.duration_sec);
+  if (next !== null && (prev === null || next > prev)) return false;
+  const s = input.makeup_starts_at ?? null;
+  const e = input.makeup_ends_at ?? null;
+  if (s === null || e === null) return true;
+  return (
+    existing.makeup_starts_at !== null && existing.makeup_ends_at !== null && s >= existing.makeup_starts_at && e <= existing.makeup_ends_at
+  );
+}
+
+const addsExtension = (row: ActivityRow, input: WindowFields, existing: WindowRecord | null) => {
+  const next = extraMsOf({ extra_sec: input.extra_sec ?? null, multiplier_pct: input.multiplier_pct ?? null }, row.duration_sec);
+  if (next === null) return false;
+  const prev = existing === null ? null : extraMsOf(existing, row.duration_sec);
+  return prev === null || next > prev;
+};
+
+async function examRow(env: Env, aid: string): Promise<ActivityRow> {
+  const row = await getActivityRow(env, aid);
+  if (row === null) throw new AppError('common.errNotFound');
+  if (row.kind !== 'exam') throw new AppError('exam.errNotExam');
+  return row;
+}
+
+async function activeStudentIds(db: Database, courseId: string, ids: readonly string[]): Promise<Set<string>> {
+  if (ids.length === 0) return new Set();
+  const rows = await db
+    .select({ id: courseMembers.userId })
+    .from(courseMembers)
+    .where(
+      and(
+        eq(courseMembers.courseId, courseId),
+        inArray(courseMembers.userId, [...ids]),
+        eq(courseMembers.courseRole, 'student'),
+        eq(courseMembers.status, 'active'),
+      ),
+    );
+  return new Set(rows.map((r) => r.id));
+}
+
+/** Rules that depend on the student and the run (SDD §22.32.3 特殊情況). */
+async function assertAllowed(env: Env, row: ActivityRow, userId: string, input: WindowFields, existing: WindowRecord | null, t: number) {
+  const shrink = onlyShrinks(row, input, existing);
+  if (row.first_revealed_at != null && !shrink) throw new AppError('exam.errEverRevealed', { extra: { user_id: userId } });
+  if (!shrink && row.allow_revise !== 1 && handedIn(await paperStatus(env, row, userId)))
+    throw new AppError('exam.errAlreadySubmitted', { extra: { user_id: userId } });
+  if (row.status === 'closed' && addsExtension(row, input, existing))
+    throw new AppError('exam.errWindowExpired', { extra: { user_id: userId } });
+  if (isLive(row.status) && row.makeup_base_json == null) {
+    const extra = extraMsOf({ extra_sec: input.extra_sec ?? null, multiplier_pct: input.multiplier_pct ?? null }, row.duration_sec);
+    const base = row.general_ended_at ?? row.ends_at;
+    if (extra !== null && base !== null && base + extra > t + POLICY.LIVE_IDLE_CLOSE) throw new AppError('live.errExtendBeyondCap');
+  }
+}
+
+function windowValues(input: WindowFields) {
+  return {
+    extraSec: input.extra_sec ?? null,
+    multiplierPct: input.multiplier_pct ?? null,
+    makeupStartsAt: input.makeup_starts_at ?? null,
+    makeupEndsAt: input.makeup_ends_at ?? null,
+    reason: input.reason,
+    note: input.note ?? null,
+  };
+}
+
+/** The window as the API returns it (staff only: the reason and note never reach students). */
+export function windowJson(row: ActivityRow, r: WindowRecord, t: number) {
+  const st = windowStateOf(row, r, t);
+  return {
+    user_id: r.user_id,
+    run_no: r.run_no,
+    extra_sec: r.extra_sec,
+    multiplier_pct: r.multiplier_pct,
+    makeup_starts_at: r.makeup_starts_at,
+    makeup_ends_at: r.makeup_ends_at,
+    reason: r.reason,
+    note: r.note,
+    rev: r.rev,
+    created_by: r.created_by,
+    created_at: r.created_at,
+    updated_at: r.updated_at,
+    state: st.state,
+    my_ends_at: st.ends_at,
+    pending: isPending(row, r, t),
+  };
+}
+
+async function oneWindow(db: Database, row: ActivityRow, userId: string): Promise<WindowRecord | null> {
+  const [r] = await db
+    .select(windowCols)
+    .from(w)
+    .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no), eq(w.userId, userId)))
+    .limit(1);
+  return r ?? null;
+}
+
+function auditDetails(userId: string, input: WindowFields | null, op: 'put' | 'delete') {
+  // The note is never audited (SDD §22.32.3).
+  return input === null
+    ? { op, user_id: userId }
+    : {
+        op,
+        user_id: userId,
+        extra_sec: input.extra_sec ?? null,
+        multiplier_pct: input.multiplier_pct ?? null,
+        makeup_starts_at: input.makeup_starts_at ?? null,
+        makeup_ends_at: input.makeup_ends_at ?? null,
+        reason: input.reason,
+      };
+}
+
+// ── API ─────────────────────────────────────────────────
+/** GET /activities/{aid}/windows (staff). */
+export async function listWindows(env: Env, aid: string) {
+  const row = await examRow(env, aid);
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  const rows = await db
+    .select({
+      ...windowCols,
+      display_name: users.displayName,
+      seat_no: courseMembers.seatNo,
+      student_no: courseMembers.studentNo,
+      member_status: courseMembers.status,
+      course_role: courseMembers.courseRole,
+    })
+    .from(w)
+    .innerJoin(users, eq(users.id, w.userId))
+    .leftJoin(courseMembers, and(eq(courseMembers.courseId, row.course_id), eq(courseMembers.userId, w.userId)))
+    .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no)))
+    .orderBy(asc(courseMembers.seatNo), asc(w.createdAt));
+  const papers = await Promise.all(rows.map((r) => paperStatus(env, row, r.user_id).catch(() => null)));
+  const results = rows.map((r, i) => {
+    const active = r.member_status === 'active' && r.course_role === 'student';
+    const base = windowJson(row, r, t);
+    return {
+      ...base,
+      display_name: r.display_name,
+      seat_no: r.seat_no,
+      student_no: r.student_no,
+      active,
+      pending: active && base.pending,
+      submission_status: papers[i] ?? null,
+    };
+  });
+  return {
+    activity_id: row.id,
+    run_no: row.run_no,
+    status: row.status,
+    general_ended_at: row.general_ended_at ?? null,
+    makeup_open: row.makeup_base_json != null,
+    first_revealed_at: row.first_revealed_at ?? null,
+    pending_count: results.filter((r) => r.pending).length,
+    active_count: results.filter(
+      (r) => r.active && (r.state === 'extended' || r.state === 'makeup' || r.state === 'class') && isLive(row.status),
+    ).length,
+    results,
+  };
+}
+
+/** PUT /activities/{aid}/windows/{uid} (staff): create or change one student's window. */
+export async function putWindow(env: Env, aid: string, userId: string, input: ExamWindowInput, actorId: string, meta: RequestMeta) {
+  const row = await examRow(env, aid);
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  if (!(await activeStudentIds(db, row.course_id, [userId])).has(userId)) throw new AppError('exam.errNotStudent');
+  const existing = await oneWindow(db, row, userId);
+  if (existing !== null && input.rev !== undefined && input.rev !== existing.rev)
+    throw new AppError('common.errConflict', { extra: { current_rev: existing.rev } });
+  assertShape(row, input, existing, t);
+  await assertAllowed(env, row, userId, input, existing, t);
+  const v = windowValues(input);
+  const log_ = auditInsert(db, {
+    actorId,
+    courseId: row.course_id,
+    action: 'exam.window',
+    targetType: 'activity',
+    targetId: row.id,
+    details: auditDetails(userId, input, 'put'),
+    ...meta,
+  });
+  const write =
+    existing === null
+      ? db
+          .insert(w)
+          .values({
+            id: uuidv7(),
+            activityId: row.id,
+            runNo: row.run_no,
+            userId,
+            ...v,
+            createdBy: actorId,
+            createdAt: t,
+            updatedAt: t,
+            rev: 1,
+          })
+          .onConflictDoNothing()
+      : db
+          .update(w)
+          .set({ ...v, updatedAt: t, rev: existing.rev + 1 })
+          .where(and(eq(w.id, existing.id), eq(w.rev, existing.rev)));
+  const [res] = await db.batch([write, log_]);
+  if (((res as D1Result | undefined)?.meta.changes ?? 0) === 0) {
+    const cur = await oneWindow(db, row, userId);
+    throw new AppError('common.errConflict', { extra: { current_rev: cur?.rev ?? 0 } });
+  }
+  await afterChange(env, row, [userId]);
+  const saved = await oneWindow(db, row, userId);
+  if (saved === null) throw new AppError('common.errInternal');
+  return windowJson((await getActivityRow(env, aid)) ?? row, saved, now());
+}
+
+/** DELETE /activities/{aid}/windows/{uid} (staff): a running window ends at once. */
+export async function deleteWindow(env: Env, aid: string, userId: string, actorId: string, meta: RequestMeta): Promise<void> {
+  const row = await examRow(env, aid);
+  const db = createDb(env.UNICOU_DB);
+  const existing = await oneWindow(db, row, userId);
+  if (existing === null) throw new AppError('common.errNotFound');
+  await db.batch([
+    db.delete(w).where(eq(w.id, existing.id)),
+    auditInsert(db, {
+      actorId,
+      courseId: row.course_id,
+      action: 'exam.window',
+      targetType: 'activity',
+      targetId: row.id,
+      details: auditDetails(userId, null, 'delete'),
+      ...meta,
+    }),
+  ]);
+  await afterChange(env, row, [userId]);
+}
+
+/** POST /activities/{aid}/windows:bulk (staff): one window for many students, all or none (replaces theirs). */
+export async function bulkWindows(env: Env, aid: string, input: ExamWindowsBulkInput, actorId: string, meta: RequestMeta) {
+  const row = await examRow(env, aid);
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  const { user_ids, ...fields } = input;
+  const students = await activeStudentIds(db, row.course_id, user_ids);
+  const notStudent = user_ids.find((id) => !students.has(id));
+  if (notStudent !== undefined) throw new AppError('exam.errNotStudent', { extra: { user_id: notStudent } });
+  const existing = new Map(
+    (
+      await db
+        .select(windowCols)
+        .from(w)
+        .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no), inArray(w.userId, user_ids)))
+    ).map((r) => [r.user_id, r]),
+  );
+  for (const uid of user_ids) {
+    const ex = existing.get(uid) ?? null;
+    assertShape(row, fields, ex, t);
+    await assertAllowed(env, row, uid, fields, ex, t);
+  }
+  const v = windowValues(fields);
+  const stmts = user_ids.map((uid) =>
+    db
+      .insert(w)
+      .values({
+        id: uuidv7(),
+        activityId: row.id,
+        runNo: row.run_no,
+        userId: uid,
+        ...v,
+        createdBy: actorId,
+        createdAt: t,
+        updatedAt: t,
+        rev: 1,
+      })
+      .onConflictDoUpdate({
+        target: [w.activityId, w.runNo, w.userId],
+        set: { ...v, updatedAt: t, rev: sql`${w.rev} + 1` },
+      }),
+  );
+  const { op: _op, user_id: _uid, ...details } = auditDetails('', fields, 'put');
+  await db.batch([
+    auditInsert(db, {
+      actorId,
+      courseId: row.course_id,
+      action: 'exam.window',
+      targetType: 'activity',
+      targetId: row.id,
+      details: { op: 'bulk', user_ids, ...details },
+      ...meta,
+    }),
+    ...stmts,
+  ]);
+  await afterChange(env, row, user_ids);
+  const fresh = (await getActivityRow(env, aid)) ?? row;
+  const saved = await db
+    .select(windowCols)
+    .from(w)
+    .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no), inArray(w.userId, user_ids)));
+  return { results: saved.map((r) => windowJson(fresh, r, now())) };
+}
+
+/**
+ * After a change: the DO gets the run's full set (it re-arms its deadline) and `exam.window` goes to staff and each changed
+ * student; a make-up that has begun on a closed exam opens now.
+ */
+async function afterChange(env: Env, row: ActivityRow, changed: readonly string[]): Promise<void> {
+  const db = createDb(env.UNICOU_DB);
+  const t = now();
+  const ws = await activeWindows(db, row);
+  const byUser = new Map(ws.map((r) => [r.user_id, r]));
+  const events: ExamWindowEvent[] = changed.map((uid) => {
+    const st = windowStateOf(row, byUser.get(uid) ?? null, t);
+    return { activity_id: row.id, run_no: row.run_no, user_id: uid, state: st.state, my_ends_at: st.ends_at };
+  });
+  unwrap(
+    await liveStub(env, row.course_id).syncExamWindows({
+      courseId: row.course_id,
+      activityId: row.id,
+      runNo: row.run_no,
+      windows: ws.map(toDoRow),
+      events,
+    }),
+  );
+  const startedMakeup = changed.some((uid) => {
+    const r = byUser.get(uid);
+    return r?.makeup_starts_at != null && r.makeup_ends_at != null && r.makeup_starts_at <= t && t < r.makeup_ends_at;
+  });
+  if (startedMakeup && (row.status === 'closed' || row.makeup_base_json != null)) await startMakeup(env, row.id);
+}
+
+// ── make-up start ───────────────────────────────────────
+/**
+ * Open the make-up of every student whose period runs now (SDD §22.32.3 補考：限定重新開放). Idempotent: the DO adds students to
+ * a running make-up, the D1 conditional UPDATE opens a closed run once. Null when nothing is due (or it may not open).
+ */
+export async function startMakeup(env: Env, aid: string): Promise<{ opened: boolean; added: string[] } | null> {
+  const a = await loadActivity(env, aid);
+  const r = a.row;
+  if (r.kind !== 'exam' || r.first_revealed_at != null) return null;
+  const makeupOpen = r.status === 'open' && r.makeup_base_json != null;
+  if (r.status !== 'closed' && !makeupOpen) return null;
+  const db = createDb(env.UNICOU_DB);
+  const [course] = await db
+    .select({ archived_at: courses.archivedAt, deleted_at: courses.deletedAt })
+    .from(courses)
+    .where(eq(courses.id, r.course_id))
+    .limit(1);
+  if (course === undefined || course.archived_at !== null || course.deleted_at !== null) return null;
+  const t = now();
+  const ws = await activeWindows(db, r);
+  let due = ws.filter((x) => x.makeup_starts_at !== null && x.makeup_ends_at !== null && x.makeup_starts_at <= t && t < x.makeup_ends_at);
+  if (r.allow_revise !== 1 && due.length > 0) {
+    // A paper handed in (and not revisable) has nothing left to write.
+    const done = await db
+      .select({ key: submissions.respondentKey })
+      .from(submissions)
+      .where(
+        and(
+          eq(submissions.activityId, r.id),
+          eq(submissions.runNo, r.run_no),
+          inArray(
+            submissions.respondentKey,
+            due.map((x) => `u:${x.user_id}`),
+          ),
+          inArray(submissions.status, ['submitted', 'graded']),
+        ),
+      );
+    const doneKeys = new Set(done.map((d) => d.key));
+    due = due.filter((x) => !doneKeys.has(`u:${x.user_id}`));
+  }
+  if (due.length === 0) return null;
+  const roster = await activeStudentCount(env, r.course_id);
+  const res = unwrap(
+    await liveStub(env, r.course_id).openMakeup({
+      courseId: r.course_id,
+      activityId: r.id,
+      runNo: r.run_no,
+      config: configOf(a, {}, r.class_session_id ?? '', roster),
+      userIds: due.map((x) => x.user_id),
+      windows: ws.map(toDoRow),
+      generalEndedAt: r.general_ended_at ?? r.closed_at ?? t,
+      openedAt: r.opened_at ?? t,
+      endsAt: r.ends_at,
+    }),
+  );
+  if (res.added.length > 0)
+    await notifyMakeup(
+      env,
+      r,
+      due.filter((x) => res.added.includes(x.user_id)),
+    );
+  return res;
+}
+
+/** Q9: one push to each make-up student as the period starts (their `exam_makeup` preference); never the class. */
+async function notifyMakeup(env: Env, r: ActivityRow, due: readonly WindowRecord[]): Promise<void> {
+  if (!env.FCM_SERVICE_ACCOUNT || due.length === 0) return;
+  try {
+    const db = createDb(env.UNICOU_DB);
+    const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, r.course_id)).limit(1);
+    const people = await db
+      .select({ id: users.id, locale: users.locale, prefs: users.notifyPrefsJson })
+      .from(users)
+      .where(
+        inArray(
+          users.id,
+          due.map((x) => x.user_id),
+        ),
+      );
+    const starts = new Map(due.map((x) => [x.user_id, x.makeup_starts_at ?? 0]));
+    await enqueueDeliveries(
+      env,
+      people
+        .filter((p) => parseNotifyPrefs(p.prefs).exam_makeup)
+        .map((p) => ({
+          dedupe_key: `push:makeup:${r.id}:${r.run_no}:${starts.get(p.id) ?? 0}:${p.id}`,
+          event: 'makeup' as const,
+          user_id: p.id,
+          course_id: r.course_id,
+          ref_id: r.id,
+          locale: p.locale === 'en' ? ('en' as const) : ('zh-TW' as const),
+          course_title: course?.title ?? '',
+          ref_title: r.title,
+        })),
+    );
+  } catch (e) {
+    log('warn', { msg: 'exam.makeup_push_failed', activity_id: r.id, err: String(e) });
+  }
+}
+
+/** Per-minute cron (jobs/scheduledActivities.ts): exams with a make-up period that has begun and is not open yet. */
+export async function scheduledMakeups(env: Env): Promise<{ due: number; opened: number; failed: number }> {
+  const t = now();
+  const db = createDb(env.UNICOU_DB);
+  const a = activities;
+  const rows = await db
+    .select({ id: a.id, user_id: w.userId, makeup_base_json: a.makeupBaseJson })
+    .from(w)
+    .innerJoin(a, and(eq(a.id, w.activityId), eq(a.runNo, w.runNo)))
+    .where(
+      and(
+        isNotNull(w.makeupStartsAt),
+        lte(w.makeupStartsAt, t),
+        gt(w.makeupEndsAt, t),
+        eq(a.kind, 'exam'),
+        isNull(a.deletedAt),
+        isNull(a.firstRevealedAt),
+        or(eq(a.status, 'closed'), and(eq(a.status, 'open'), isNotNull(a.makeupBaseJson))),
+      ),
+    )
+    .limit(POLICY.CRON_BATCH_LIMIT);
+  const ids = new Set<string>();
+  for (const r of rows) {
+    const inside = r.makeup_base_json === null ? [] : ((JSON.parse(r.makeup_base_json) as { user_ids?: string[] }).user_ids ?? []);
+    if (!inside.includes(r.user_id)) ids.add(r.id);
+  }
+  const report = { due: ids.size, opened: 0, failed: 0 };
+  for (const id of ids) {
+    try {
+      const res = await startMakeup(env, id);
+      if (res !== null && res.added.length > 0) report.opened++;
+    } catch (e) {
+      report.failed++;
+      log('error', { msg: 'exam.makeup_open_failed', activity_id: id, err: String(e) });
+    }
+  }
+  return report;
+}
+
+/** Whether `userId` has a make-up period running now on this exam (the student GET opens it at once). */
+export async function makeupDueFor(env: Env, row: ActivityRow, userId: string): Promise<boolean> {
+  const r = await oneWindow(createDb(env.UNICOU_DB), row, userId);
+  const t = now();
+  return r?.makeup_starts_at != null && r.makeup_ends_at != null && r.makeup_starts_at <= t && t < r.makeup_ends_at;
+}
+
+/** The student's own window row (or null), for the student views. */
+export async function myWindowRow(env: Env, row: ActivityRow, userId: string): Promise<WindowRecord | null> {
+  if (row.kind !== 'exam') return null;
+  const db = createDb(env.UNICOU_DB);
+  const [r] = await db
+    .select(windowCols)
+    .from(w)
+    .innerJoin(courseMembers, activeStudent(row.course_id))
+    .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no), eq(w.userId, userId)))
+    .limit(1);
+  return r ?? null;
+}
+
+/**
+ * The student's view of a live or closed exam in lists and on home (SDD §22.32.3 學生端顯示): `open` while inside their time,
+ * otherwise `closed` / `time_up` / results pending, with `my_window` when they have one. Null = shown as stored.
+ */
+export function studentExamStatus(
+  row: WindowActivity & Pick<ActivityRow, 'kind' | 'revealed'>,
+  r: WindowRecord | null,
+  t: number,
+): { status: string; ended_reason?: string; results_pending?: boolean; my_window?: MyWindow; my_ends_at?: number | null } | null {
+  if (row.kind !== 'exam') return null;
+  const live = isLive(row.status);
+  if (!live && row.status !== 'closed') return null;
+  const st = windowStateOf(row, r, t);
+  const mine = r === null ? {} : { my_window: st };
+  if (live && (st.state === 'class' || st.state === 'extended' || st.state === 'makeup'))
+    return { status: row.status, ...mine, my_ends_at: st.ends_at };
+  return { status: 'closed', ...(live ? { ended_reason: 'time_up' } : {}), results_pending: live || row.revealed !== 1, ...mine };
+}
+
+/** Window rows of one student over several activities (lists and home). */
+export async function myWindowRows(
+  env: Env,
+  rows: readonly Pick<ActivityRow, 'id' | 'run_no'>[],
+  userId: string,
+): Promise<Map<string, WindowRecord>> {
+  if (rows.length === 0) return new Map();
+  const found = await createDb(env.UNICOU_DB)
+    .select(windowCols)
+    .from(w)
+    .where(
+      and(
+        eq(w.userId, userId),
+        inArray(
+          w.activityId,
+          rows.map((r) => r.id),
+        ),
+      ),
+    );
+  const runs = new Map(rows.map((r) => [r.id, r.run_no]));
+  return new Map(found.filter((r) => runs.get(r.activity_id) === r.run_no).map((r) => [r.activity_id, r]));
+}

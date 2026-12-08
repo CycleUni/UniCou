@@ -16,10 +16,12 @@ import {
   listCoursesQuery,
   putCoursePeriodsBody,
   putMeetingsBody,
+  questionPicksBody,
   updateCourseBody,
   updateFolderBody,
 } from '../schemas/courses';
 import { copyActivities } from '../services/courses/copy';
+import { pickQuestions, questionSources } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
 import {
   createCourse,
@@ -177,6 +179,22 @@ export const courseRoutes = new Hono<AppEnv>()
     platformRateLimit('copy-activities', '10/min'),
     validate('json', copyActivitiesBody),
     async (c) => c.json(await copyActivities(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+
+  // T-EXAM-08 (SDD §22.31): build an exam from other courses' questions — eligible sources, then a snapshot of
+  // the picked items (pictures copied into this course). The target must be active; a source may be archived.
+  .get('/:cid/question-sources', requireAuth(), validate('param', params.cid), requireCourseRole(STAFF), async (c) =>
+    c.json(await questionSources(c.env, getCourse(c).courseId, getAuth(c).userId)),
+  )
+  .post(
+    '/:cid/question-picks',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('copy-activities', '10/min'),
+    validate('json', questionPicksBody),
+    async (c) => c.json(await pickQuestions(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c))),
   )
 
   .post(

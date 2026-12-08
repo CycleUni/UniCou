@@ -24,7 +24,10 @@ import { decodeCursor } from '../../lib/cursor';
 import { gradePage, homeworkColumns, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
 import type { GradeComponent } from '../../schemas/grades';
 import { POLICY } from '../../lib/policy';
-import { monitorTotals, type MonitorTotals } from '../exams/monitor';
+import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } from '../exams/monitor';
+import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
+import { now } from '../../lib/time';
+import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -283,13 +286,22 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
 
 /**
  * exam_scores (SDD §15, T-EXAM-06): one row per active student by seat — status, hand-in time, auto / manual /
- * total score and every item's score (blank = unanswered or not yet graded), then the proctoring totals
- * (T-EXAM-09, SDD §22.28): times left, suspicious leaves, seconds away and devices.
+ * total score and every item's score (blank = unanswered or not yet graded), then — only when proctoring is on
+ * (T-EXAM-11) — the proctoring totals (T-EXAM-09, SDD §22.28 / §22.30): times left, suspicious leaves, seconds
+ * away, devices and device types.
  */
 async function* examScores(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
   const db = createDb(env.UNICOU_DB);
   const [act] = await db
-    .select({ run_no: activities.runNo })
+    .select({
+      run_no: activities.runNo,
+      settings_json: activities.settingsJson,
+      status: activities.status,
+      ends_at: activities.endsAt,
+      duration_sec: activities.durationSec,
+      general_ended_at: activities.generalEndedAt,
+      makeup_base_json: activities.makeupBaseJson,
+    })
     .from(activities)
     .where(
       and(eq(activities.id, activityId), eq(activities.courseId, courseId), eq(activities.kind, 'exam'), eq(activities.status, 'closed')),
@@ -297,12 +309,23 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
     .limit(1);
   if (!act) throw new AppError('export.errNotReady');
   const items = await db
-    .select({ id: activityItems.id, type: activityItems.type, points: activityItems.points })
+    .select({ id: activityItems.id, type: activityItems.type, points: activityItems.points, draw_group: activityItems.drawGroup })
     .from(activityItems)
     .where(eq(activityItems.activityId, activityId))
     .orderBy(activityItems.sort, activityItems.id);
-  const total = Math.round(items.reduce((s, i) => s + (i.points ?? 0), 0) * 100) / 100;
-  const monitor = await monitorTotals(env, activityId, act.run_no);
+  const settings = examSettingsOf(act.settings_json);
+  // Full marks per student (T-EXAM-13): fixed items + Σ pick × group points.
+  const total = paperShape(items, settings.draw_groups).total_points;
+  const monitored = settings.monitor;
+  // T-EXAM-13 / 14 (SDD §22.32.9): which items each student drew, and each student's window (never the reason or note).
+  const drawing = settings.draw_groups.length > 0;
+  const windows = new Map(
+    (await activeWindows(db, { id: activityId, course_id: courseId, run_no: act.run_no })).map((w) => [w.user_id, w]),
+  );
+  const t = now();
+  const pendingUsers = new Set([...windows.values()].filter((w) => isPending(act, w, t)).map((w) => w.user_id));
+  const itemNo = new Map(items.map((i, k) => [i.id, k + 1]));
+  const monitor = monitored ? await monitorTotals(env, activityId, act.run_no) : null;
   const STATUS: Record<string, string> = { in_progress: '作答中未交卷', submitted: '已交卷（待批改）', graded: '已批改' };
   yield [
     [
@@ -314,11 +337,18 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
       '自動計分',
       '人工批改',
       `總分（滿分 ${total}）`,
-      ...items.map((i, k) => `第 ${k + 1} 題（${i.points ?? 0} 分）`),
-      '離開作答畫面次數',
-      `可疑離開次數（超過 ${POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000} 秒）`,
-      '累計離開秒數',
-      '作答裝置數',
+      ...(windows.size > 0 ? ['作答時段'] : []),
+      ...(drawing ? ['抽到的題目'] : []),
+      ...items.map((i, k) => `第 ${k + 1} 題（${i.points ?? 0} 分）${i.draw_group === null ? '' : `〔抽題 ${i.draw_group}〕`}`),
+      ...(monitored
+        ? [
+            '離開作答畫面次數',
+            `可疑離開次數（超過 ${POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000} 秒）`,
+            '累計離開秒數',
+            '作答裝置數',
+            '裝置類型',
+          ]
+        : []),
     ],
   ];
   for (let offset = 0; ; offset += BATCH) {
@@ -329,6 +359,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
         student_no: courseMembers.studentNo,
         display_name: users.displayName,
         sid: submissions.id,
+        assigned_json: submissions.assignedJson,
         status: submissions.status,
         submitted_at: submissions.submittedAt,
         auto_score: submissions.autoScore,
@@ -357,38 +388,71 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
           submission_id: responses.submissionId,
           item_id: responses.itemId,
           score: responses.score,
-          graded_at: responses.gradedAt,
-          type: activityItems.type,
         })
         .from(responses)
-        .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
         .where(inList(responses.submissionId, sids));
-      for (const x of rs)
-        scores.set(
-          `${x.submission_id}:${x.item_id}`,
-          x.type === 'text' || x.type === 'image' ? (x.graded_at === null ? null : x.score) : x.score,
-        );
+      // A text / image item without a score is ungraded (blank); an automatic key score (T-EXAM-07) counts.
+      for (const x of rs) scores.set(`${x.submission_id}:${x.item_id}`, x.score);
     }
-    yield results.map((r) => [
-      r.seat_no,
-      r.student_no,
-      r.display_name,
-      r.status === null ? '未作答' : (STATUS[r.status] ?? r.status),
-      r.submitted_at === null ? '' : new Date(r.submitted_at + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' '),
-      r.auto_score,
-      r.manual_score,
-      r.total_score,
-      ...items.map((i) => (r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null))),
-      ...monitorCells(monitor.get(r.user_id)),
-    ]);
+    yield results.map((r) => {
+      const mine = r.assigned_json === null ? null : new Set(JSON.parse(r.assigned_json) as string[]);
+      const drew = (i: (typeof items)[number]) => i.draw_group === null || mine === null || mine.has(i.id);
+      const pending = pendingUsers.has(r.user_id);
+      return [
+        r.seat_no,
+        r.student_no,
+        r.display_name,
+        pending && r.status === null ? '待補考' : r.status === null ? '未作答' : (STATUS[r.status] ?? r.status),
+        r.submitted_at === null ? '' : taipeiTime(r.submitted_at),
+        r.auto_score,
+        r.manual_score,
+        pending ? '待補考' : r.total_score,
+        ...(windows.size > 0 ? [windowLabel(windows.get(r.user_id))] : []),
+        ...(drawing
+          ? [
+              mine === null
+                ? ''
+                : [...mine]
+                    .map((id) => itemNo.get(id))
+                    .filter((n): n is number => n !== undefined)
+                    .sort((a, b) => a - b)
+                    .join('、'),
+            ]
+          : []),
+        // A drawn item the student did not get reads "—" (not unanswered).
+        ...items.map((i) =>
+          drawing && mine !== null && !drew(i) ? '—' : r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null),
+        ),
+        ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id))),
+      ];
+    });
     if (results.length < BATCH) break;
   }
 }
 
+const taipeiTime = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+
+/** 作答時段 (SDD §22.32.9): 班級, 延時 +N 分 / ×1.5, 補考 起～迄 — both when a student has both. */
+function windowLabel(w: WindowRecord | undefined): string {
+  if (w === undefined) return '班級';
+  const parts: string[] = [];
+  if (w.extra_sec !== null) parts.push(`延時 +${Math.round(w.extra_sec / 60)} 分`);
+  if (w.multiplier_pct !== null) parts.push(`延時 ×${w.multiplier_pct / 100}`);
+  if (w.makeup_starts_at !== null && w.makeup_ends_at !== null)
+    parts.push(`補考 ${taipeiTime(w.makeup_starts_at).slice(5, 16)}～${taipeiTime(w.makeup_ends_at).slice(11, 16)}`);
+  return parts.join('／');
+}
+
 /** Proctoring totals; a student with no event left nothing (0), devices unknown (blank). */
-function monitorCells(m: MonitorTotals | undefined): (number | null)[] {
-  if (m === undefined) return [0, 0, 0, null];
-  return [m.leave_count, m.suspicious_count, Math.round(m.away_ms / 1000), m.device_count === 0 ? null : m.device_count];
+function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefined): (number | string | null)[] {
+  if (m === undefined) return [0, 0, 0, null, null];
+  return [
+    m.leave_count,
+    m.suspicious_leave_count,
+    Math.round(m.away_ms / 1000),
+    m.device_count === 0 ? null : m.device_count,
+    m.devices.length === 0 ? null : [...new Set(m.devices.map(deviceLabel))].join('、'),
+  ];
 }
 
 export function rowsFor(env: Env, courseId: string, kind: ExportKind, params: { activity_id?: string }): AsyncGenerator<unknown[][]> {

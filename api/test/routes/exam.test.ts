@@ -109,7 +109,13 @@ describe('creating exams (T-EXAM-01/02/04)', () => {
     });
     expect(q.items.map((i) => i.points)).toEqual([2.5, 4, 3.5]);
     // Defaults (D-06: all-or-nothing).
-    expect((await createExam(lc)).exam).toEqual({ shuffle_items: false, shuffle_options: false, multi_scoring: 'all_or_nothing' });
+    expect((await createExam(lc)).exam).toEqual({
+      shuffle_items: false,
+      shuffle_options: false,
+      multi_scoring: 'all_or_nothing',
+      monitor: false,
+      draw_groups: [],
+    });
 
     const fields = async (over: Record<string, unknown>, items: unknown[] = ITEMS) =>
       (

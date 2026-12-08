@@ -4,7 +4,7 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `api/src/db/schema.ts` | Drizzle schema（`drizzle-orm/sqlite-core`，58 張表；最新為 migration 0010 `teacher_applications`，教師申請，SDD §22.33；部分唯一索引 `WHERE status = 'pending'` 在 Postgres 照樣可用） |
+| `api/src/db/schema.ts` | Drizzle schema（`drizzle-orm/sqlite-core`，60 張表；最新為 migration 0010 `teacher_applications`，教師申請，SDD §22.33；部分唯一索引 `WHERE status = 'pending'` 在 Postgres 照樣可用。0009 為 `exam_windows`、`exam_item_assignments`） |
 | `api/src/db/migrations/` | D1 migration（SQLite SQL） |
 | `api/src/lib/sql.ts` | **唯一**知道 SQLite JSON 寫法的地方（`jsonRows`、`jsonCol`、`jsonField`…）與 `inList`；換資料庫時改寫這個檔案 |
 | `api/eslint.config.js` | 禁止在其他檔案的 SQL 直接寫 `json_each`／`json_extract` |

@@ -7,7 +7,7 @@ import '../activities/activity_models.dart';
 
 /// A saved, not yet handed-in paper.
 class ExamDraft {
-  const ExamDraft({required this.userId, required this.runNo, required this.answers, this.savedAt = 0});
+  const ExamDraft({required this.userId, required this.runNo, required this.answers, this.savedAt = 0, this.items});
 
   factory ExamDraft.fromJson(Map<String, dynamic> j) => ExamDraft(
     userId: j['user'] as String? ?? '',
@@ -17,6 +17,7 @@ class ExamDraft {
       for (final e in (j['answers'] is Map ? Map<String, dynamic>.from(j['answers'] as Map) : const <String, dynamic>{}).entries)
         e.key: Answer.fromJson(e.value),
     },
+    items: j['items'] is List ? [for (final i in j['items'] as List<dynamic>) '$i'] : null,
   );
 
   /// Whose and which run (a draft of another account or an earlier run is never restored).
@@ -27,10 +28,26 @@ class ExamDraft {
   /// item id → answer.
   final Map<String, Answer> answers;
 
+  /// T-EXAM-13 (SDD §22.32.2): the items of my paper when it was saved (null: a draft from before draws). Restoring
+  /// also keeps only answers to items the server gives me now.
+  final List<String>? items;
+
+  /// The answers that still belong to my paper: items the server gave me now, and (when known) the paper they were
+  /// written on.
+  Map<String, Answer> answersFor(Iterable<String> paper) {
+    final now = paper.toSet();
+    final then = items?.toSet();
+    return {
+      for (final e in answers.entries)
+        if (now.contains(e.key) && (then == null || then.contains(e.key))) e.key: e.value,
+    };
+  }
+
   Map<String, Object> toJson() => {
     'user': userId,
     'run': runNo,
     'at': savedAt,
+    'items': ?items,
     'answers': {for (final e in answers.entries) e.key: e.value.toJson()},
   };
 }
