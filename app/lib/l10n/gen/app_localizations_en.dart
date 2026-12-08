@@ -34,6 +34,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_admin_errNoSchool => 'Your account is not assigned to a school, so there is nothing to manage';
 
   @override
+  String get err_admin_errApplicationClosed => 'This teacher request has already been decided or withdrawn';
+
+  @override
   String get err_admin_errSchoolInUse => 'This school still has members and cannot be deleted';
 
   @override
@@ -3969,6 +3972,17 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_users_errUsernameReserved => 'This username is not available';
+
+  @override
+  String get err_users_errAlreadyTeacher => 'Your account is already a teacher account';
+
+  @override
+  String get err_users_errTeacherApplicationPending =>
+      'You already have a teacher request under review. Wait for the result or withdraw it first.';
+
+  @override
+  String get err_users_errTeacherApplicationRequired =>
+      'Becoming a teacher needs a request that is reviewed. Please submit a teacher request.';
 
   @override
   String get v_users_validation_usernameFormat =>

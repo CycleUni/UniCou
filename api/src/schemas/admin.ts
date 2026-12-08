@@ -44,6 +44,23 @@ export const updateUserBody = z
     },
   );
 
+// ── Teacher applications (SDD §22.33) ──
+export const listTeacherApplicationsQuery = pageQuery.extend({
+  /** Default `pending` (the review queue); `all` lists every status. */
+  status: z.enum(['pending', 'approved', 'rejected', 'withdrawn', 'all']).default('pending'),
+  /** Platform admins: one school's applications; a school admin is always pinned to their own. */
+  school_id: uuid.optional(),
+  /** Platform admins: only applications naming no school (the platform queue). */
+  no_school: z
+    .enum(['true', 'false'])
+    .transform((v) => v === 'true')
+    .optional(),
+  /** Applicant e-mail or name contains. */
+  q: z.string().trim().max(100).optional(),
+});
+
+export const rejectTeacherApplicationBody = z.object({ reason: z.string().trim().min(1).max(500) });
+
 export const auditQuery = pageQuery.extend({ actor: uuid.optional(), course: uuid.optional() });
 
 // ── Statistics (docs/04-admin.md §4.4) ──

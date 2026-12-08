@@ -5,6 +5,7 @@ import '../../l10n/gen/app_localizations.dart';
 
 /// ARB error key → localised message, or null when the key is unknown.
 String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
+  'err_admin_errApplicationClosed' => l.err_admin_errApplicationClosed,
   'err_admin_errForbiddenTarget' => l.err_admin_errForbiddenTarget,
   'err_admin_errNoSchool' => l.err_admin_errNoSchool,
   'err_admin_errRosterInvalid' => l.err_admin_errRosterInvalid,
@@ -166,6 +167,9 @@ String? errorMessageFor(AppLocalizations l, String key) => switch (key) {
   'err_upload_errNotAvailable' => l.err_upload_errNotAvailable,
   'err_upload_errTokenInvalid' => l.err_upload_errTokenInvalid,
   'err_upload_errTypeNotAllowed' => l.err_upload_errTypeNotAllowed,
+  'err_users_errAlreadyTeacher' => l.err_users_errAlreadyTeacher,
+  'err_users_errTeacherApplicationPending' => l.err_users_errTeacherApplicationPending,
+  'err_users_errTeacherApplicationRequired' => l.err_users_errTeacherApplicationRequired,
   'err_users_errUsernameReserved' => l.err_users_errUsernameReserved,
   'err_users_errUsernameTaken' => l.err_users_errUsernameTaken,
   _ => null,

@@ -26,6 +26,7 @@ import { bumpStatsRev, isUniqueViolation } from '../roster/members';
 import { commitImport, invalidateCourse, previewImport } from '../roster/roster';
 import { addTa } from '../roster/tas';
 import { addTeacher } from '../roster/teachers';
+import { closePendingApplication } from '../accounts/teacherApplications';
 
 export const SYNC_MAX_COURSES = 20;
 export const SYNC_MAX_ROWS = 2000;
@@ -78,8 +79,9 @@ async function ensureStaffAccount(env: Env, email: string, name: string, role: '
       .onConflictDoNothing();
     user = await findUserByEmail(env, email);
   } else if (role === 'teacher' && (user.role === 'student' || user.role === 'ta')) {
-    // The school says this person teaches: the same self-service step as "become a teacher".
+    // The school says this person teaches: a teacher without review (SDD §22.33), any pending application closed.
     await db.update(users).set({ role: 'teacher', updatedAt: now() }).where(eq(users.id, user.id));
+    await closePendingApplication(env, user.id, { outcome: 'approved', via: 'roster', actorId: null });
     user = await findUserByEmail(env, email);
   }
   if (user === null) throw new AppError('common.errInternal');

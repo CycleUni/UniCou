@@ -5,6 +5,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { parsePeriods, type Period, readSchoolTable, resolvePeriods } from '../periods/periods';
+import { teacherApplicationState } from './teacherApplications';
 
 export type GlobalRole = 'student' | 'ta' | 'teacher' | 'admin';
 
@@ -148,10 +149,11 @@ export async function findUserById(env: Env, id: string): Promise<UserRow | null
 }
 
 /**
- * S-AUTH-02 push preferences, one switch per push trigger (D-18: announcements and question opening; attendance
- * never pushes). Missing keys = on; keys no longer listed (the old `attendance_open`) are dropped on read.
+ * S-AUTH-02 push preferences, one switch per push trigger (D-18: announcements, question opening and the result of
+ * the user's own teacher application; attendance never pushes). Missing keys = on; keys no longer listed (the old
+ * `attendance_open`) are dropped on read.
  */
-export const NOTIFY_PREF_KEYS = ['announcement', 'activity_open'] as const;
+export const NOTIFY_PREF_KEYS = ['announcement', 'activity_open', 'teacher_application'] as const;
 export type NotifyPrefs = Record<(typeof NOTIFY_PREF_KEYS)[number], boolean>;
 
 export function parseNotifyPrefs(raw: string | null): NotifyPrefs {
@@ -199,7 +201,8 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
   };
 }
 
+/** GET /me and friends: the profile plus the user's teacher application state (SDD §22.33). */
 export async function loadMe(env: Env, u: UserRow) {
-  const school = await readSchoolTable(env, u.school_id);
-  return toMe(u, school.periods, school.name);
+  const [school, application] = await Promise.all([readSchoolTable(env, u.school_id), teacherApplicationState(env, u.id, u.role)]);
+  return { ...toMe(u, school.periods, school.name), teacher_application: application };
 }
