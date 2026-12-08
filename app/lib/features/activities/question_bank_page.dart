@@ -373,6 +373,8 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                 ],
                 if (a.isExam && a.status == 'closed')
                   ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id, monitor: a.exam?.monitor ?? false),
+                // T-EXAM-14: individual time is usually set before the exam.
+                if (a.isExam && a.status != 'closed') examWindowsButton(context, courseId: widget.courseId, activityId: a.id),
                 // Copy and delete (and, on phones, export) in one "more" menu.
                 UMenuButton<VoidCallback>(
                   key: const ValueKey('act-more'),

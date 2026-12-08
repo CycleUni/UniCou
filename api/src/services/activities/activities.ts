@@ -267,6 +267,11 @@ export function itemsAsInput(a: FullActivity): ItemInput[] {
 }
 
 /** M5-B06: exam settings of an exam activity (null for other kinds). */
+function omitDrawGroups(s: ExamSettings): Omit<ExamSettings, 'draw_groups'> {
+  const { draw_groups: _groups, ...rest } = s;
+  return rest;
+}
+
 export function examSettingsOfRow(r: ActivityRow): ExamSettings | null {
   return r.kind === 'exam' ? examSettingsOf(r.settings_json) : null;
 }
@@ -280,7 +285,9 @@ export function toActivityJson(
   const r = a.row;
   // Still open: a student sees the key only once they have answered (as CourseLive.keyLocked does live).
   const showCorrect = view === 'staff' || (r.revealed === 1 && (r.status !== 'open' || extra.answered === true));
-  const exam = examSettingsOfRow(r);
+  const settings = examSettingsOfRow(r);
+  // Draw groups (titles, picks) are staff only (SDD §22.32.12): a student sees items_per_student and their own items.
+  const exam = settings !== null && view === 'student' ? omitDrawGroups(settings) : settings;
   return {
     id: r.id,
     course_id: r.course_id,

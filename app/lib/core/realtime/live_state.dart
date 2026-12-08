@@ -111,6 +111,9 @@ class LiveActivity {
     this.submissionRev = 0,
     this.peer,
     this.submittedCount,
+    this.myWindowState,
+    this.myEndsAt,
+    this.endedReason,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -135,6 +138,9 @@ class LiveActivity {
     group: j['group'] is Map ? _map(j['group']) : null,
     peer: j['peer'] is Map ? _map(j['peer']) : null,
     submittedCount: _intOrNull(j['submitted_count']),
+    myWindowState: j['my_window'] is Map ? (j['my_window'] as Map)['state'] as String? : null,
+    myEndsAt: _intOrNull(j['my_ends_at']),
+    endedReason: j['ended_reason'] as String?,
   );
 
   final String id;
@@ -176,6 +182,17 @@ class LiveActivity {
   /// Exam (staff): papers handed in so far (`exam.submitted`).
   final int? submittedCount;
 
+  /// Exam (student copy, SDD §22.32.3): my window's state (`class` / `extended` / `makeup` / `pending` / `ended`) and
+  /// my deadline (`my_ends_at`; null with a state = no countdown). Null state = not sent (no exam / staff).
+  final String? myWindowState;
+  final int? myEndsAt;
+
+  /// Exam (student copy): `time_up` when my time is over while others may still write.
+  final String? endedReason;
+
+  /// My deadline: `my_ends_at` once the server sent my window, else the class's.
+  int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
+
   bool get isOpen => phase == 'open';
   bool get isSet => kind == 'set';
   bool get isExam => kind == 'exam';
@@ -196,6 +213,11 @@ class LiveActivity {
     int? submissionRev,
     Map<String, dynamic>? peer,
     int? submittedCount,
+    String? myWindowState,
+    int? myEndsAt,
+    bool clearMyEndsAt = false,
+    String? endedReason,
+    bool clearEndedReason = false,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -217,7 +239,22 @@ class LiveActivity {
     submissionRev: submissionRev ?? this.submissionRev,
     peer: peer ?? this.peer,
     submittedCount: submittedCount ?? this.submittedCount,
+    myWindowState: myWindowState ?? this.myWindowState,
+    myEndsAt: clearMyEndsAt ? null : (myEndsAt ?? this.myEndsAt),
+    endedReason: clearEndedReason ? null : (endedReason ?? this.endedReason),
   );
+}
+
+/// The latest `exam.window` (T-EXAM-14, SDD §22.32.12): a student's window changed or a make-up began. Staff get every
+/// student's; a student only their own. [serial] grows with every event so listeners see repeats.
+class ExamWindowSignal {
+  const ExamWindowSignal({required this.userId, required this.serial, this.runNo = 1, this.state, this.myEndsAt});
+
+  final String userId;
+  final int runNo;
+  final String? state;
+  final int? myEndsAt;
+  final int serial;
 }
 
 /// Most recent single-record change (`attendance.updated.changed`), so a console can patch one row.
@@ -498,6 +535,7 @@ class LiveState {
     this.feedback = const LiveFeedback(),
     this.qa = const LiveQa(),
     this.monitor = const {},
+    this.examWindows = const {},
   });
 
   final LiveStatus status;
@@ -527,6 +565,9 @@ class LiveState {
 
   /// Exam proctoring by activity id (staff only; SDD §22.28).
   final Map<String, LiveMonitor> monitor;
+
+  /// Latest `exam.window` by activity id (T-EXAM-14).
+  final Map<String, ExamWindowSignal> examWindows;
 
   int serverNow([DateTime? local]) => (local ?? DateTime.now()).millisecondsSinceEpoch + offsetMs;
 
@@ -560,6 +601,7 @@ class LiveState {
     LiveFeedback? feedback,
     LiveQa? qa,
     Map<String, LiveMonitor>? monitor,
+    Map<String, ExamWindowSignal>? examWindows,
   }) => LiveState(
     status: status ?? this.status,
     degraded: degraded ?? this.degraded,
@@ -575,6 +617,7 @@ class LiveState {
     feedback: feedback ?? this.feedback,
     qa: qa ?? this.qa,
     monitor: monitor ?? this.monitor,
+    examWindows: examWindows ?? this.examWindows,
   );
 }
 
@@ -650,14 +693,23 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
     case 'activity.updated' when actId != null:
       final cur = s.activities[actId];
       if (cur == null) return s;
+      // SDD §22.32.3: a student's copy of an exam carries their window, and reads `closed` / `time_up` once their time
+      // is over while others still write. Other activities keep their phase from the open / close events.
+      final mine = d['my_window'] is Map ? _map(d['my_window']) : null;
+      final timeUp = cur.isExam && d['ended_reason'] == 'time_up' && d['phase'] is String;
       return s.copyWith(
         activities: act(
           (m) => m[actId] = cur.copyWith(
+            phase: timeUp ? d['phase'] as String : null,
+            endedReason: timeUp ? 'time_up' : null,
             endsAt: _intOrNull(d['ends_at']),
             allowRevise: d['allow_revise'] as bool?,
             revealed: d['revealed'] as bool?,
             showNames: d['show_names'] as bool?,
             items: d['items'] is List ? [for (final i in d['items'] as List<dynamic>) _map(i)] : null,
+            myWindowState: mine?['state'] as String?,
+            myEndsAt: _intOrNull(d['my_ends_at']),
+            clearMyEndsAt: mine != null && d['my_ends_at'] == null,
           ),
         ),
       );
@@ -723,6 +775,35 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       return cur == null || _int(d['run_no'], cur.runNo) != cur.runNo
           ? s
           : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(submittedCount: _int(d['submitted_count']))));
+    // T-EXAM-14: a window changed or a make-up began (staff: anyone's; a student: their own). Pages re-read.
+    case 'exam.window' when actId != null && d['user_id'] is String:
+      final prev = s.examWindows[actId];
+      final sig = ExamWindowSignal(
+        userId: d['user_id'] as String,
+        runNo: _int(d['run_no'], 1),
+        state: d['state'] as String?,
+        myEndsAt: _intOrNull(d['my_ends_at']),
+        serial: (prev?.serial ?? 0) + 1,
+      );
+      // A student's own copy of the exam (only theirs carries a window): open again, or over for them.
+      final cur = s.activities[actId];
+      final mineNow = cur != null && cur.myWindowState != null && sig.state != null;
+      final writing = const {'class', 'extended', 'makeup'}.contains(sig.state);
+      return s.copyWith(
+        examWindows: {...s.examWindows, actId: sig},
+        activities: mineNow
+            ? act(
+                (m) => m[actId] = cur.copyWith(
+                  myWindowState: sig.state,
+                  myEndsAt: sig.myEndsAt,
+                  clearMyEndsAt: sig.myEndsAt == null,
+                  phase: writing ? 'open' : (cur.phase == 'open' ? 'closed' : null),
+                  endedReason: writing || cur.phase != 'open' ? null : 'time_up',
+                  clearEndedReason: writing,
+                ),
+              )
+            : null,
+      );
     case 'draw.result':
       return s.copyWith(
         lastDraw: LiveDraw(data: Map<String, dynamic>.of(d), serial: (s.lastDraw?.serial ?? 0) + 1),

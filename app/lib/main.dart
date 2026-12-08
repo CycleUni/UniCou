@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
 import 'core/config/app_config.dart';
+import 'core/config/app_version.dart';
 import 'core/config/env.dart';
 import 'core/l10n/locale.dart';
 import 'core/network/api_base.dart';
@@ -23,10 +24,11 @@ Future<void> main() async {
   // Path URLs (no #) relative to <base href> (SDD §16.4); the App Worker's SPA fallback serves deep links.
   usePathUrlStrategy();
   final languageStore = SharedPrefsLanguageStore();
-  final (config, language, deviceId) = (
+  final (config, language, deviceId, appHeader) = (
     await loadAppConfig(apiBaseUrl(Env.apiBase, Uri.base)),
     await languageStore.load(),
     await loadDeviceId(),
+    await loadAppHeader(),
   );
   runApp(
     ProviderScope(
@@ -36,6 +38,7 @@ Future<void> main() async {
         languageStoreProvider.overrideWithValue(languageStore),
         initialLanguageProvider.overrideWithValue(language),
         deviceIdProvider.overrideWithValue(deviceId),
+        appHeaderProvider.overrideWithValue(appHeader),
         // C-FBK-01: FCM on iOS / Android; it disables itself when Firebase is not configured. No push on Web.
         if (!kIsWeb) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
         // C-FBK-02: class reminders as local notifications (iOS / Android). The web has none.

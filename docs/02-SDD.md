@@ -2947,7 +2947,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.32 每人抽題與個別延時／補考（T-EXAM-13、T-EXAM-14；migration 0009）
 
-> **狀態：後端已實作，App 待做（2026-12-08）。** 功能 ID 為 T-EXAM-13（每人抽題）、T-EXAM-14（個別延長時間與補考時段）；migration 為 `0009_exam_draw_windows.sql`（22.31 沒有用到新的 migration，所以本節改用 0009）。22.32.0～22.32.10 是設計；22.32.11 的開放問題已決定；**實際實作、API 契約與和設計不同之處見 22.32.12**，兩者不一致時以 22.32.12 為準。8.3、9.2、9.4、01-feature-list 的對應條目已補上。
+> **狀態：已實作（後端 2026-12-08，App 2026-12-09）。** 功能 ID 為 T-EXAM-13（每人抽題）、T-EXAM-14（個別延長時間與補考時段）；migration 為 `0009_exam_draw_windows.sql`（22.31 沒有用到新的 migration，所以本節改用 0009）。22.32.0～22.32.10 是設計；22.32.11 的開放問題已決定；**實際實作、API 契約與和設計不同之處見 22.32.12**，兩者不一致時以 22.32.12 為準。8.3、9.2、9.4、01-feature-list 的對應條目已補上。
 
 **目標**
 
@@ -3460,7 +3460,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `GET /monitor`：每位學生 `window`、`capped`（達 500 筆）；`summary.windows {active, pending}`。
 - **WS**：`exam.window`（staff 與當事學生，`{activity_id, run_no, user_id, state, my_ends_at}`）；延時階段與補考開始時對學生逐人送學生視角的 `activity.updated`；抽題考卷的 `activity.opened` 不附題目。
 - **推播**：補考開始時只推給當事學生（deliver 事件 `makeup`，去重鍵 `push:makeup:{aid}:{run}:{starts_at}:{uid}`），使用者可在 `notify_prefs.exam_makeup` 關閉（預設開）。
-- **公布限制涵蓋的範圍**：伺服器只在「設定公布」（`patchLive` 的 `revealed: true`）檢查待結時段。學生可讀的全班彙總（`/stats` 學生視角）與 `my-response` 的分數、正解本來就只在 `revealed` 時給；而有待結時段就不能公布、曾公布過就不能新增時段，所以這兩項自然涵蓋。投影「顯示結果」是教職員端的顯示，由 App 在 `exam-stats.pending_windows > 0` 或控制台有待結時段時隱藏（App 待做）。
+- **公布限制涵蓋的範圍**：伺服器只在「設定公布」（`patchLive` 的 `revealed: true`）檢查待結時段。學生可讀的全班彙總（`/stats` 學生視角）與 `my-response` 的分數、正解本來就只在 `revealed` 時給；而有待結時段就不能公布、曾公布過就不能新增時段，所以這兩項自然涵蓋。投影「顯示結果」是教職員端的顯示，由 App 在有待結時段（`GET /windows` 的 `pending_count > 0`）時隱藏，見 22.32.13。
 - **App 版本標頭**：`X-UniCou-App: <platform>/<semver>+<build>`，CORS 已允許。只在學生開卷（GET）、`startExam`、`monitor-events` 且考卷開啟監控、有抽題組或該生有時段時檢查；交卷不檢查。
 - **補考開始**：每分鐘 cron（`jobs/scheduledActivities.ts` 回報 `makeups`），以及補考學生在時段內開卷時立即開啟（冪等）。
 
@@ -3476,4 +3476,24 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 8. **`correct_rate` 在公布前就包含考卷作答**：這是既有行為，本次不改。
 9. **`EXAM_MIN_APP_VERSION` 預設關閉**：上線 App 支援本功能後再設定。
 
-**測試**：`api/test/routes/examMakeup.test.ts`（22.32.10 第一批：補考主流程與只推給補考學生、學生開卷即時開啟、`openActivity` 對照組、補考期間各操作 409、延時流程、待結時段時拒絕公布與曾公布後拒絕新增、驗證與權限）、`api/test/routes/examDraw.test.ts`（編輯驗證、SQL 與 `paperShape` 一致、抽題完整流程與統計分母、複製、426、監控交卷後 60 秒規則），以及授權矩陣、CORS、`grades.test.ts`（Q8）。App 尚未實作。
+**測試**：`api/test/routes/examMakeup.test.ts`（22.32.10 第一批：補考主流程與只推給補考學生、學生開卷即時開啟、`openActivity` 對照組、補考期間各操作 409、延時流程、待結時段時拒絕公布與曾公布後拒絕新增、驗證與權限）、`api/test/routes/examDraw.test.ts`（編輯驗證、SQL 與 `paperShape` 一致、抽題完整流程與統計分母、複製、426、監控交卷後 60 秒規則），以及授權矩陣、CORS、`grades.test.ts`（Q8）。
+
+#### 22.32.13 實作對照（App，2026-12-09）
+
+- **考卷編輯**（`exam_editor_fields.dart`、`activity_editor.dart`）：抽題組區塊（組名、每人抽幾題的加減鈕、「抽 N／M 題・每題 x 分」）；每題卡片以下拉選單選「固定題」或某一組；刪除一組時其題目改回固定題。組內沒有題目、抽題數超出、配分不同時在該組下方說明原因，並停用「儲存」與「存為草稿」。頁首總分改為「每人 n 題、總分 X 分」。開放過後整個區塊停用。
+- **個別時段頁**（`/courses/{cid}/activities/{aid}/windows`，`exam_windows.dart`）：寬螢幕為表格，手機為卡片；每列顯示座號、姓名、延長或補考時段、原因、目前狀態（班級時段／延時中到幾點／補考中／待補考／已結束）。入口：控制台（未結束時）、考卷結束後的教職員按鈕列、題庫中未結束的考卷、監控頁右上角。
+- **新增／編輯對話框**：從名冊多選學生（可搜尋，最多 200 人）；延長時間為「不延長／分鐘／倍率」三選一（倍率只在有倒數的考卷出現）；補考時段為日期、開始時間與長度（台北時間），預設長度 = 考卷時長 × 倍率（或加上分鐘），最多 3 小時；原因、備註。一位學生用 `PUT`（已有時段時帶 `rev`），多位用 `windows:bulk`，選到已有時段的學生時提示「會取代原有的個別時段」。補考進行中（`makeup_open`）加延長時提示「此次不生效」。
+- **錯誤列出名單**：`exam.errWindowsPending`、`errEverRevealed`、`errAlreadySubmitted`、`errWindowExpired`、`errNotStudent` 以對話框說明原因並列出學生（名字從 `GET /windows` 或名冊對照），`errWindowsPending` 另顯示最晚結束時間。
+- **結束考卷**：控制台按「結束」前先讀 `GET /windows`。有延長時間且尚未交卷的學生時，對話框列出名單與各自的結束時間，可選「結束班級時段」（`close`）或「全部結束」（再確認一次後 `close {force: true}`）。`general_ended_at` 已有值時一般 `close` 不會有作用，所以直接詢問是否全部結束。
+- **清除紀錄**：收到 `exam.errWindowsPending` 時列出名單再確認一次，確認後帶 `confirm_windows: true` 重送。**公布**：收到同一錯誤時以「還不能公布」對話框列出名單與最晚結束時間。
+- **控制台與投影**：控制台的考卷列顯示「延時中 n」「補考中 n」（滑過顯示名單）「待結時段 n」，收到 `exam.window` 或活動狀態改變時重讀 `GET /windows`。投影頁在考卷進行中或有待結時段時不顯示結果分布。統計頁逐題顯示「n 份作答／抽到 m 人」（抽題組的題目），有待結時段時顯示人數，學生列標示「待補考」。監控頁新增「只看補考中」篩選、延時／補考中與待補考的統計、每位學生的時段狀態與「已達紀錄上限」。
+- **學生端**：倒數以 `my_ends_at` 為準並顯示「含延長 N 分鐘」（不限時的考卷顯示可在教師結束後繼續作答的分鐘數）；補考中顯示「補考時段」標籤；補考尚未開始時顯示開始時間的卡片，時間到自動重讀；沒有有效時段時顯示「作答時間已結束」（不是錯誤）。只顯示伺服器給的題目，題數顯示每人題數。草稿另存當時的題目 id，還原時只取回目前試卷上、且草稿當時也在試卷上的題目。
+- **即時事件**：`exam.window` 存成每份考卷的序號（教職員頁面據此重讀）；學生自己的一份另更新 `my_ends_at` 與狀態，狀態變成已結束時切到「作答時間已結束」。`activity.updated` 帶的 `my_window`／`my_ends_at`／`ended_reason` 也會套用。
+- **作答監控**：監控頁的重讀改為 1 秒延遲、最長 3 秒、一次只發一個請求（期間有新事件就再讀一次），`monitor.away` 與 `exam.window` 也觸發。手機 App 的 `inactive`（下拉通知、來電橫幅）不算離開，只有 `paused`／`hidden`／`detached` 才算；Web 的視窗失焦仍算。
+- **App 版本**：每個請求（含 Web）帶 `X-UniCou-App: <web|ios|android|macos|windows|linux>/<版本>+<build>`，版本取自套件資訊。426 `exam.errAppUpdateRequired` 時顯示更新對話框（含最低版本）：Web 重新載入，iOS／Android 開啟商店頁。商店網址以 build 參數 `APP_STORE_URL`／`PLAY_STORE_URL` 設定，未設定時只請使用者更新。從活動頁開卷遇到 426 時改由考卷畫面顯示更新卡片。`/config` 的 `exam_min_app_version` 已讀入設定。
+- **通知設定**：新增「我的考卷補考開始」（`exam_makeup`）開關。
+- **與設計不同之處**：
+  1. 補考時段的開始以日期加時間、結束以長度（分鐘）輸入，而不是兩個時間點；長度上限 3 小時與 API 相同。
+  2. 一次設定多位學生一律用 `windows:bulk`（會覆蓋他們原有的時段）；只選一位時用 `PUT` 並帶 `rev`。
+- **後端修正**：學生視角的 `GET /activities/{aid}` 原本把 `exam.draw_groups`（含組名）一併給學生，與上面「只給教職員」不符；已改為學生視角移除 `draw_groups`（`api/test/routes/examDraw.test.ts` 補了斷言）。
+- **測試**：`app/test/features/exam/exam_builder_test.dart`（抽題組驗證、停用儲存、送出內容、開放後鎖定）、`exam_windows_test.dart`（個別時段頁與對話框、名單錯誤、手機版、結束／公布／清除紀錄、投影隱藏、統計）、`exam_student_windows_test.dart`（自己的倒數與延長說明、作答時間已結束、待補考卡片、草稿只還原自己的題目、426 對話框 Web／App、手機 `inactive`、`exam.window` 狀態）、`exam_monitor_test.dart`（延遲重讀）、`account_settings_test.dart`（`exam_makeup`）。

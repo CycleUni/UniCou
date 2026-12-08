@@ -12,6 +12,7 @@ class AppConfig {
     this.appleEnabled = false,
     this.appleServicesId = Env.appleServicesId,
     this.minAppVersion,
+    this.examMinAppVersion,
     this.joinCodeLength = 6,
     this.rosterMax = 300,
     this.attOnTimeMinDefault = 3,
@@ -43,6 +44,9 @@ class AppConfig {
       appleEnabled: j['apple_enabled'] == true,
       appleServicesId: j['apple_services_id'] is String ? j['apple_services_id'] as String : Env.appleServicesId,
       minAppVersion: j['min_app_version'] as String?,
+      examMinAppVersion: j['exam_min_app_version'] is String && (j['exam_min_app_version'] as String).isNotEmpty
+          ? j['exam_min_app_version'] as String
+          : null,
       joinCodeLength: policyInt('JOIN_CODE_LENGTH', 6),
       rosterMax: policyInt('ROSTER_MAX', 300),
       attOnTimeMinDefault: policyInt('ATT_ON_TIME_MIN_DEFAULT', 3),
@@ -81,6 +85,9 @@ class AppConfig {
   /// `cookie` or `bearer` — the backend's WEB_AUTH_MODE (SDD §6.8.4).
   final String webAuthMode;
   final String? minAppVersion;
+
+  /// SDD §22.32.5: proctored / drawing / windowed exams need at least this App (null = no check).
+  final String? examMinAppVersion;
   final int joinCodeLength;
   final int rosterMax;
 

@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
+import '../activities/activity_models.dart' show MyExamWindow;
 import 'monitor_device.dart';
 
 export '../../core/realtime/live_state.dart' show MonitorEvent;
@@ -48,6 +49,8 @@ class MonitorStudent {
     this.deviceCount = 0,
     this.lastEventAt,
     this.removed = false,
+    this.window,
+    this.capped = false,
   });
 
   factory MonitorStudent.fromJson(Map<String, dynamic> j) => MonitorStudent(
@@ -71,7 +74,18 @@ class MonitorStudent {
     deviceCount: _int(j['device_count']),
     lastEventAt: (j['last_event_at'] as num?)?.toInt(),
     removed: j['removed'] == true,
+    window: j['window'] is Map ? MyExamWindow.fromJson(Map<String, dynamic>.from(j['window'] as Map)) : null,
+    capped: j['capped'] == true,
   );
+
+  /// T-EXAM-14: the student's individual window now (null = none).
+  final MyExamWindow? window;
+
+  /// The run's event cap (500) is reached: later events are not stored.
+  final bool capped;
+
+  /// Writing in a make-up right now.
+  bool get inMakeup => window?.state == 'makeup';
 
   final String userId;
   final String displayName;
@@ -101,15 +115,32 @@ class MonitorStudent {
 
 /// The dashboard counts (SDD §22.30).
 class MonitorSummary {
-  const MonitorSummary({this.roster = 0, this.notEntered = 0, this.entered = 0, this.submitted = 0, this.suspicious = 0});
+  const MonitorSummary({
+    this.roster = 0,
+    this.notEntered = 0,
+    this.entered = 0,
+    this.submitted = 0,
+    this.suspicious = 0,
+    this.windowsActive = 0,
+    this.windowsPending = 0,
+  });
 
-  factory MonitorSummary.fromJson(Map<String, dynamic> j) => MonitorSummary(
-    roster: _int(j['roster']),
-    notEntered: _int(j['not_entered']),
-    entered: _int(j['entered']),
-    submitted: _int(j['submitted']),
-    suspicious: _int(j['suspicious']),
-  );
+  factory MonitorSummary.fromJson(Map<String, dynamic> j) {
+    final w = j['windows'] is Map ? Map<String, dynamic>.from(j['windows'] as Map) : const <String, dynamic>{};
+    return MonitorSummary(
+      roster: _int(j['roster']),
+      notEntered: _int(j['not_entered']),
+      entered: _int(j['entered']),
+      submitted: _int(j['submitted']),
+      suspicious: _int(j['suspicious']),
+      windowsActive: _int(w['active']),
+      windowsPending: _int(w['pending']),
+    );
+  }
+
+  /// T-EXAM-14: students writing on extra time or in a make-up now, and make-ups still to begin.
+  final int windowsActive;
+  final int windowsPending;
 
   /// 應考人數: active students of the course.
   final int roster;
@@ -253,7 +284,8 @@ const examMonitorRetriesAfterStop = 3;
 
 /// S-EXAM-03 離開畫面偵測回報: while a paper is being answered, notices it leaving the screen — the App
 /// going to the background or another app in front (paused / hidden), a hidden browser tab, a blurred browser
-/// window (inactive) — and reports, when the student is back, one `leave` with the device's start and end
+/// window (inactive, Web only: on a phone `inactive` is a notification shade or a system sheet over the App and
+/// does not count, SDD §22.32.5) — and reports, when the student is back, one `leave` with the device's start and end
 /// time. The moment it leaves, a best-effort `away` goes out so staff see it live. On start it reports
 /// `open` with this device's id, which the server turns into a multi-device event on a second device.
 ///
@@ -273,6 +305,7 @@ class ExamMonitorReporter {
     MonitorDeviceType? device,
     int Function()? clock,
     bool listen = true,
+    this.isWeb,
   }) : device = device ?? monitorDeviceType(),
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
     if (listen) _lifecycle = AppLifecycleListener(onStateChange: onLifecycle);
@@ -285,6 +318,11 @@ class ExamMonitorReporter {
 
   /// Client and OS / browser families (T-EXAM-12); never the user agent.
   final MonitorDeviceType device;
+
+  /// Web: a blurred window (`inactive`) counts as away; in the App only `paused` / `hidden` / `detached` do. By default
+  /// the Web is the device whose client is `web`.
+  bool get web => isWeb ?? device.client == 'web';
+  final bool? isWeb;
   final ExamMonitorStore store;
 
   /// POST /activities/{aid}/monitor-events with this body; throws [AppError].
@@ -357,9 +395,11 @@ class ExamMonitorReporter {
     _afterStop = 0;
   }
 
-  /// `resumed` is the paper on screen; everything else (inactive = a blurred window too) is away.
+  /// `resumed` is the paper on screen; everything else is away — `inactive` only on the Web (a blurred window), never
+  /// in the App (SDD §22.32.5: a pulled-down notification shade or a system dialog is not leaving).
   void onLifecycle(AppLifecycleState s) {
     if (_stopped || !_started) return;
+    if (s == AppLifecycleState.inactive && !web) return;
     if (s == AppLifecycleState.resumed) {
       final left = _leftAt;
       if (left == null) return;

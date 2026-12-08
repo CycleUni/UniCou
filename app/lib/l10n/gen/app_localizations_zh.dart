@@ -5806,6 +5806,346 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_courses_validation_copyFilesTooLarge => '一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入';
+
+  @override
+  String get notifyExamMakeup => '我的考卷補考開始';
+
+  @override
+  String get appUpdateTitle => '需要更新 App';
+
+  @override
+  String get appUpdateMessage => '這份考卷需要較新版本的 App。請到商店更新後再開啟。';
+
+  @override
+  String get appUpdateWebMessage => '這份考卷需要較新版本的網頁。請重新整理後再開啟。';
+
+  @override
+  String appUpdateMinVersion(String version) {
+    return '最低版本：$version';
+  }
+
+  @override
+  String get appUpdateLater => '稍後';
+
+  @override
+  String get appUpdateReload => '重新整理';
+
+  @override
+  String get appUpdateStore => '前往更新';
+
+  @override
+  String get appUpdateCard => '需要更新 App 才能開啟這份考卷';
+
+  @override
+  String get appUpdateShow => '如何更新';
+
+  @override
+  String get examMakeupTag => '補考時段';
+
+  @override
+  String examExtraIncluded(int minutes) {
+    return '含延長 $minutes 分鐘';
+  }
+
+  @override
+  String examExtraAfterEnd(int minutes) {
+    return '老師結束作答後，你還有 $minutes 分鐘';
+  }
+
+  @override
+  String get examMakeupTitle => '補考時段';
+
+  @override
+  String examMakeupStartsAt(String time) {
+    return '補考開始時間：$time';
+  }
+
+  @override
+  String get examMakeupHint => '時間到會自動開放作答，屆時再開啟這份考卷即可。';
+
+  @override
+  String get examTimeUpTitle => '作答時間已結束';
+
+  @override
+  String get examTimeUpNotHandedIn => '你沒有在時間內交卷。結果公布後可在這裡查看。';
+
+  @override
+  String get examWindowsTitle => '個別時段';
+
+  @override
+  String get examMonitorOnlyMakeup => '只看補考中';
+
+  @override
+  String get examMonitorStatWindowsActive => '延時／補考中';
+
+  @override
+  String get examMonitorStatWindowsPending => '待補考';
+
+  @override
+  String get examMonitorCapped => '已達紀錄上限，之後的離開不再記錄';
+
+  @override
+  String get examWindowStateExtended => '延時中';
+
+  @override
+  String get examWindowStateMakeup => '補考中';
+
+  @override
+  String get examWindowStatePending => '待補考';
+
+  @override
+  String get examDrawGroups => '抽題組';
+
+  @override
+  String get examDrawGroupsHint => '每位學生從一組題目中隨機抽幾題（每人抽到的不同，總分相同）。同組題目的配分必須相同；考卷開放後不能再改。';
+
+  @override
+  String get examDrawGroupTitle => '組名（只有老師看得到）';
+
+  @override
+  String examDrawGroupDefaultName(int n) {
+    return '抽題組 $n';
+  }
+
+  @override
+  String get examDrawGroupRemove => '刪除抽題組';
+
+  @override
+  String get examDrawGroupPick => '每人抽';
+
+  @override
+  String get examDrawGroupFewer => '少抽一題';
+
+  @override
+  String get examDrawGroupMore => '多抽一題';
+
+  @override
+  String examDrawGroupSummary(int pick, int count, String points) {
+    return '抽 $pick／$count 題・每題 $points 分';
+  }
+
+  @override
+  String examDrawGroupSummaryNoPoints(int pick, int count) {
+    return '抽 $pick／$count 題';
+  }
+
+  @override
+  String get examDrawGroupEmpty => '這組還沒有題目：請在題目中選擇這個抽題組';
+
+  @override
+  String get examDrawGroupWhole => '抽的題數等於全組，每人都會拿到這組全部題目';
+
+  @override
+  String get examDrawGroupMixed => '這組的題型不同，抽到的題目難度可能有差異';
+
+  @override
+  String get examDrawGroupAdd => '新增抽題組';
+
+  @override
+  String get examItemDrawGroup => '抽題組';
+
+  @override
+  String get examItemFixed => '固定題（每人都考）';
+
+  @override
+  String examPerStudent(int count, String points) {
+    return '每人 $count 題、總分 $points 分';
+  }
+
+  @override
+  String get examWindowsHint => '為個別學生延長作答時間或安排補考時段。只套用在這一輪；清除紀錄後要重新設定。';
+
+  @override
+  String get examWindowsEmpty => '還沒有個別時段';
+
+  @override
+  String get examWindowsAdd => '新增個別時段';
+
+  @override
+  String get examWindowEdit => '編輯個別時段';
+
+  @override
+  String get examWindowDelete => '刪除個別時段';
+
+  @override
+  String examWindowDeleteConfirm(String name) {
+    return '刪除 $name 的個別時段？';
+  }
+
+  @override
+  String get examWindowSaved => '已儲存個別時段';
+
+  @override
+  String get examWindowDeleted => '已刪除個別時段';
+
+  @override
+  String get examWindowStudents => '學生';
+
+  @override
+  String get examWindowSearch => '搜尋姓名、學號或 e-mail';
+
+  @override
+  String examWindowSelected(int count) {
+    return '已選 $count 位';
+  }
+
+  @override
+  String get examWindowNoStudents => '請至少選一位學生';
+
+  @override
+  String get examWindowBulkOverwrite => '一次設定多位學生時，會取代他們原有的個別時段。';
+
+  @override
+  String get examWindowHasOne => '已有個別時段';
+
+  @override
+  String get examWindowExtra => '延長時間';
+
+  @override
+  String get examWindowExtraNone => '不延長';
+
+  @override
+  String get examWindowExtraMinutes => '分鐘';
+
+  @override
+  String get examWindowExtraMultiplier => '倍率';
+
+  @override
+  String get examWindowMinutes => '延長分鐘數（1～180）';
+
+  @override
+  String get examWindowMultiplierLabel => '作答時間倍率 %（110～300，5 的倍數）';
+
+  @override
+  String get examWindowMinutesInvalid => '請輸入 1～180 的整數';
+
+  @override
+  String get examWindowMultiplierInvalid => '請輸入 110～300 之間 5 的倍數';
+
+  @override
+  String get examWindowMakeup => '安排補考時段';
+
+  @override
+  String get examWindowMakeupLength => '補考長度（分鐘，最多 180）';
+
+  @override
+  String get examWindowZone => '時間以台北時間（UTC+8）計';
+
+  @override
+  String get examWindowReason => '原因';
+
+  @override
+  String get examWindowReasonAccommodation => '特殊需求';
+
+  @override
+  String get examWindowReasonLeave => '請假';
+
+  @override
+  String get examWindowReasonOther => '其他';
+
+  @override
+  String get examWindowNote => '備註（只有教職員看得到，最多 200 字）';
+
+  @override
+  String get examWindowEmptyInput => '請設定延長時間或補考時段';
+
+  @override
+  String get examWindowMakeupOpenHint => '補考進行中：此時加的延長時間此次不生效，補考學生只看補考時段。';
+
+  @override
+  String examWindowExtraText(int minutes) {
+    return '延長 $minutes 分鐘';
+  }
+
+  @override
+  String examWindowMultiplierText(int pct) {
+    return '時間 ×$pct%';
+  }
+
+  @override
+  String examWindowMakeupText(String range) {
+    return '補考 $range';
+  }
+
+  @override
+  String examWindowEndsAt(String time) {
+    return '到 $time';
+  }
+
+  @override
+  String get examWindowInactive => '已不在課程中';
+
+  @override
+  String get examWindowStateClass => '班級時段';
+
+  @override
+  String get examWindowStateEnded => '已結束';
+
+  @override
+  String get examWindowsNamesTitle => '無法完成';
+
+  @override
+  String examWindowsLatestEnd(String time) {
+    return '最晚的時段在 $time 結束。';
+  }
+
+  @override
+  String get examStopTitle => '結束考卷';
+
+  @override
+  String get examStopExtended => '以下學生有延長時間，結束班級時段後他們可以繼續作答到各自的時間：';
+
+  @override
+  String get examStopClassPeriod => '結束班級時段';
+
+  @override
+  String get examStopEveryone => '全部結束';
+
+  @override
+  String get examStopEveryoneConfirm => '延時中的學生也會立刻結束作答，未交卷的以目前內容交卷。確定全部結束？';
+
+  @override
+  String get examStopForceOnly => '班級時段已結束，還有學生在延長時間作答。要現在全部結束嗎？';
+
+  @override
+  String get examResetWindowsTitle => '還有個別時段';
+
+  @override
+  String get examResetWindows => '以下學生的延時或補考尚未結束。仍要清除紀錄嗎？';
+
+  @override
+  String get examRevealPendingTitle => '還不能公布';
+
+  @override
+  String get examRevealPending => '以下學生的延時或補考尚未結束，結束後才能公布結果：';
+
+  @override
+  String examConsoleExtended(int count) {
+    return '延時中 $count';
+  }
+
+  @override
+  String examConsoleMakeup(int count) {
+    return '補考中 $count';
+  }
+
+  @override
+  String examConsolePending(int count) {
+    return '待結時段 $count';
+  }
+
+  @override
+  String get examProjectorPending => '還有學生在延時或補考，結果暫不顯示';
+
+  @override
+  String examStatsDrawn(int answered, int drawn) {
+    return '$answered 份作答／抽到 $drawn 人';
+  }
+
+  @override
+  String examStatsPendingWindows(int count) {
+    return '還有 $count 位學生的延時或補考尚未結束';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

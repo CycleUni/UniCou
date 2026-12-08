@@ -396,7 +396,14 @@ void main() {
 
     // Live: s2 leaves now (red marker); the page re-reads.
     api.live.last.push('monitor.away', seq: 2, ts: 0, data: {'activity_id': 'q1', 'user_id': 's2', 'display_name': '學生乙', 'away': true});
+    await tester.pump(const Duration(milliseconds: 100));
+    await tester.pump(const Duration(milliseconds: 100));
+    // The red marker is live; the re-read waits for the 1 s debounce (SDD §22.32.5).
+    expect(find.byKey(const ValueKey('exam-monitor-student-s2-away-now')), findsOneWidget);
+    expect(reads, 1);
+    await tester.pump(const Duration(milliseconds: 800));
     await tester.pumpAndSettle();
+    expect(reads, 2);
     expect(find.byKey(const ValueKey('exam-monitor-student-s2-away-now')), findsOneWidget);
     expect(find.byKey(const ValueKey('exam-monitor-student-s3-away-now')), findsNothing); // s3 came back meanwhile
     // Back: the stored event clears it.
@@ -409,6 +416,7 @@ void main() {
         'event': eventJson('e4', user: 's2'),
       },
     );
+    await tester.pump(const Duration(seconds: 1));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-monitor-student-s2-away-now')), findsNothing);
 

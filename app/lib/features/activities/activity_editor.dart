@@ -40,6 +40,7 @@ class _ItemEdit {
       points = TextEditingController(text: item?.points == null ? '' : formatScore(item!.points)),
       explanationFileId = item?.explanationFileId,
       correctText = TextEditingController(text: item?.textKeyAnswers.join('\n') ?? ''),
+      drawGroup = item?.drawGroup,
       options = item == null || !item.isChoice
           ? [_OptionEdit('', false), _OptionEdit('', false)]
           : [for (final o in item.options) _OptionEdit(o.label, o.isCorrect ?? false, o.mediaFileId)];
@@ -61,12 +62,16 @@ class _ItemEdit {
   /// Exam text items (T-EXAM-07): accepted answers, one per line; blank = graded by hand.
   final TextEditingController correctText;
 
+  /// T-EXAM-13: the draw group (a key of the exam's groups); null = every student gets it.
+  String? drawGroup;
+
   /// Survives reordering / removal so per-item widgets keep their state.
   final Key key = UniqueKey();
 
   ActivityItem toItem({bool exam = false}) => ActivityItem(
     points: exam ? parseScore(points.text).value : null,
     explanationFileId: exam ? explanationFileId : null,
+    drawGroup: exam ? drawGroup : null,
     correctText: exam && type == 'text' && !requireImage ? correctText.text : null,
     type: type,
     prompt: prompt.text,
@@ -132,6 +137,11 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
   int _rev = 0;
   ExamSettings _exam = const ExamSettings();
 
+  /// T-EXAM-13: title fields of the draw groups, by key.
+  final Map<String, TextEditingController> _groupTitles = {};
+
+  TextEditingController _groupTitle(DrawGroup g) => _groupTitles.putIfAbsent(g.key, () => TextEditingController(text: g.title ?? ''));
+
   /// Bumped on every load so form fields that keep their own value (dropdowns) pick up the new one.
   int _formGen = 0;
   bool _busy = false;
@@ -152,6 +162,10 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     _title.text = a?.title ?? '';
     _kind = a == null ? widget.initialKind : (a.isPeer ? 'peer' : (a.isExam ? 'exam' : (a.isSet ? 'set' : 'question')));
     _exam = a?.exam ?? const ExamSettings();
+    for (final c in _groupTitles.values) {
+      c.dispose();
+    }
+    _groupTitles.clear();
     _answerMode = a?.answerMode ?? 'individual';
     for (final i in _items) {
       i.dispose();
@@ -168,6 +182,9 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
 
   @override
   void dispose() {
+    for (final c in _groupTitles.values) {
+      c.dispose();
+    }
     _title.dispose();
     for (final i in _items) {
       i.dispose();
@@ -196,9 +213,30 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     exam: _isExam ? _exam : null,
   );
 
+  /// T-EXAM-13: what the draw-group checks need of each item.
+  List<DrawItemInfo> get _drawInfo => [
+    for (final i in _items) (drawGroup: i.drawGroup, points: parseScore(i.points.text).value, type: i.type),
+  ];
+
+  /// Groups that would be refused (no items, pick out of range, points that differ) block saving.
+  bool get _drawGroupsOk => !_isExam || drawGroupsValid(_exam.drawGroups, _drawInfo);
+
+  /// Groups changed: items of a removed group become fixed again; titles of removed groups go.
+  void _setDrawGroups(List<DrawGroup> groups) => setState(() {
+    final keys = {for (final g in groups) g.key};
+    for (final i in _items) {
+      if (i.drawGroup != null && !keys.contains(i.drawGroup)) i.drawGroup = null;
+    }
+    for (final k in [..._groupTitles.keys]) {
+      if (!keys.contains(k)) _groupTitles.remove(k)?.dispose();
+    }
+    _exam = _exam.copyWith(drawGroups: groups);
+  });
+
   Future<void> _save(String status) async {
     // Points the backend would refuse anyway are shown under their fields (T-EXAM-01).
     if (_isExam && _items.any((i) => parseScore(i.points.text).error != null)) return;
+    if (_contentEditable && !_drawGroupsOk) return;
     setState(() {
       _busy = true;
       _error = null;
@@ -283,7 +321,8 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
     if (picked == null || picked.isEmpty || !mounted) return;
     setState(() {
       if (blank) _items.removeAt(0).dispose();
-      _items.addAll([for (final i in picked) _ItemEdit(i)]);
+      // SDD §22.32.8: questions brought in from elsewhere are fixed items.
+      _items.addAll([for (final i in picked) _ItemEdit(i)..drawGroup = null]);
     });
   }
 
@@ -461,6 +500,25 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               onChanged: null,
             ),
         ],
+        // T-EXAM-13: which draw group the item is in (only once the exam has groups).
+        if (_isExam && _exam.drawGroups.isNotEmpty)
+          Padding(
+            padding: const EdgeInsets.only(top: 12),
+            child: Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: SizedBox(
+                width: 280,
+                child: ExamItemDrawGroupField(
+                  key: ValueKey(_k(index, 'item-draw-group')),
+                  groups: _exam.drawGroups,
+                  value: item.drawGroup,
+                  enabled: editable,
+                  error: ErrorCodeMapper.fieldError(l10n, _error, 'items.$index.draw_group'),
+                  onChanged: (g) => setState(() => item.drawGroup = g),
+                ),
+              ),
+            ),
+          ),
         if (_isExam)
           ExamItemFields(
             courseId: widget.courseId,
@@ -579,12 +637,30 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               ],
               const RuleDivider(height: 32),
               if (_isExam) ...[
-                ExamSettingsFields(
-                  settings: _exam,
+                Builder(
+                  builder: (context) {
+                    // T-EXAM-13: each student's items and full marks (fixed items + pick of every group).
+                    final shape = examPaperShape([for (final i in _items) i.toItem(exam: true)], _exam.drawGroups);
+                    return ExamSettingsFields(
+                      settings: _exam,
+                      enabled: editable,
+                      locked: !_contentEditable,
+                      total: shape.totalPoints,
+                      itemsPerStudent: _exam.drawGroups.isEmpty ? null : shape.itemsPerStudent,
+                      onChanged: (v) => setState(() => _exam = v),
+                    );
+                  },
+                ),
+                const RuleDivider(height: 32),
+                ExamDrawGroupsFields(
+                  groups: _exam.drawGroups,
+                  items: _drawInfo,
+                  titles: _groupTitle,
                   enabled: editable,
-                  locked: !_contentEditable,
-                  total: _items.fold(0, (s, i) => s + (parseScore(i.points.text).value ?? 0)),
-                  onChanged: (v) => setState(() => _exam = v),
+                  onChanged: _setDrawGroups,
+                  serverError: (gi) =>
+                      ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi.pick') ??
+                      ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi'),
                 ),
                 const RuleDivider(height: 32),
               ],
@@ -649,10 +725,16 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   if (_contentEditable && (_saved == null || _saved!.status == 'draft'))
                     UButton.secondary(
                       key: const ValueKey('act-save-draft'),
-                      onPressed: _busy ? null : () => _save('draft'),
+                      onPressed: _busy || !_drawGroupsOk ? null : () => _save('draft'),
                       label: Text(l10n.actSaveDraft),
                     ),
-                  SubmitButton(key: const ValueKey('act-save'), label: l10n.save, busy: _busy, onPressed: () => _save('ready')),
+                  SubmitButton(
+                    key: const ValueKey('act-save'),
+                    label: l10n.save,
+                    busy: _busy,
+                    // T-EXAM-13: a draw group the server would refuse keeps it from saving (the reason is under the group).
+                    onPressed: _drawGroupsOk || !_contentEditable ? () => _save('ready') : null,
+                  ),
                 ],
               ),
             ],
