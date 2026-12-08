@@ -9335,17 +9335,71 @@ abstract class AppLocalizations {
   /// **'設定本考試所採用的考場安全機制，用以限制考生作答時使用的環境。設定僅適用於本份考試。'**
   String get sebIntro;
 
+  /// No description provided for @secLevelLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'安全等級'**
+  String get secLevelLabel;
+
+  /// No description provided for @secLevelOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉'**
+  String get secLevelOff;
+
+  /// No description provided for @secLevelStandard.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準'**
+  String get secLevelStandard;
+
+  /// No description provided for @secLevelFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整'**
+  String get secLevelFull;
+
+  /// No description provided for @secLevelStrict.
+  ///
+  /// In zh, this message translates to:
+  /// **'嚴格'**
+  String get secLevelStrict;
+
+  /// No description provided for @secLevelOffHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'不限制考生作答時使用的瀏覽器或裝置環境。'**
+  String get secLevelOffHelp;
+
+  /// No description provided for @secLevelStandardHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'不阻擋作答，僅記錄未依規定使用所選機制的考生，供教師事後查閱。各項功能採用預設值。'**
+  String get secLevelStandardHelp;
+
+  /// No description provided for @secLevelFullHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'未依規定使用所選機制的考生無法檢視題目與作答，並停用拼字檢查與文字建議等輔助功能。'**
+  String get secLevelFullHelp;
+
+  /// No description provided for @secLevelStrictHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並以全螢幕執行。僅適用於 Safe Exam Browser。'**
+  String get secLevelStrictHelp;
+
+  /// No description provided for @secPresetNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'所選等級會套用對應的預設設定，細項仍可於下方調整。'**
+  String get secPresetNote;
+
   /// No description provided for @secTitle.
   ///
   /// In zh, this message translates to:
   /// **'安全機制'**
   String get secTitle;
-
-  /// No description provided for @secMethodNone.
-  ///
-  /// In zh, this message translates to:
-  /// **'不啟用'**
-  String get secMethodNone;
 
   /// No description provided for @secMethodSeb.
   ///
@@ -9359,12 +9413,6 @@ abstract class AppLocalizations {
   /// **'Windows Take a Test'**
   String get secMethodTat;
 
-  /// No description provided for @secNoneHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'不限制考生作答時使用的瀏覽器或裝置環境。'**
-  String get secNoneHelp;
-
   /// No description provided for @secSebHelp.
   ///
   /// In zh, this message translates to:
@@ -9376,24 +9424,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。'**
   String get secTatHelp;
-
-  /// No description provided for @secEnforceLabel.
-  ///
-  /// In zh, this message translates to:
-  /// **'執行方式'**
-  String get secEnforceLabel;
-
-  /// No description provided for @secRecordHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'未符合規定的考生仍可作答，系統僅留下紀錄供教師查閱。'**
-  String get secRecordHelp;
-
-  /// No description provided for @secRequiredHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'未符合規定的考生無法檢視題目與作答。'**
-  String get secRequiredHelp;
 
   /// No description provided for @sebModeOff.
   ///

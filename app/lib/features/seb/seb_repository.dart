@@ -248,7 +248,14 @@ class SebLaunch {
 }
 
 class SebEvent {
-  const SebEvent({required this.id, required this.userId, required this.displayName, required this.reason, required this.enforced, required this.at});
+  const SebEvent({
+    required this.id,
+    required this.userId,
+    required this.displayName,
+    required this.reason,
+    required this.enforced,
+    required this.at,
+  });
   factory SebEvent.fromJson(Map<String, dynamic> j) => SebEvent(
     id: j['id'] as String,
     userId: j['user_id'] as String,

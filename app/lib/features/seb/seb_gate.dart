@@ -196,10 +196,7 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
                 ),
               ],
               UButton.quiet(key: const ValueKey('seb-recheck'), onPressed: widget.onRecheck, label: Text(l10n.sebGateRecheck)),
-              if (_error != null) ...[
-                const SizedBox(height: 12),
-                ErrorView(error: _error!, describe: ErrorCodeMapper.describe),
-              ],
+              if (_error != null) ...[const SizedBox(height: 12), ErrorView(error: _error!, describe: ErrorCodeMapper.describe)],
             ],
           ),
         ),

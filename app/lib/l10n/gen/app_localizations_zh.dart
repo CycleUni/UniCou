@@ -5005,10 +5005,37 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebIntro => '設定本考試所採用的考場安全機制，用以限制考生作答時使用的環境。設定僅適用於本份考試。';
 
   @override
-  String get secTitle => '安全機制';
+  String get secLevelLabel => '安全等級';
 
   @override
-  String get secMethodNone => '不啟用';
+  String get secLevelOff => '關閉';
+
+  @override
+  String get secLevelStandard => '標準';
+
+  @override
+  String get secLevelFull => '完整';
+
+  @override
+  String get secLevelStrict => '嚴格';
+
+  @override
+  String get secLevelOffHelp => '不限制考生作答時使用的瀏覽器或裝置環境。';
+
+  @override
+  String get secLevelStandardHelp => '不阻擋作答，僅記錄未依規定使用所選機制的考生，供教師事後查閱。各項功能採用預設值。';
+
+  @override
+  String get secLevelFullHelp => '未依規定使用所選機制的考生無法檢視題目與作答，並停用拼字檢查與文字建議等輔助功能。';
+
+  @override
+  String get secLevelStrictHelp => '在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並以全螢幕執行。僅適用於 Safe Exam Browser。';
+
+  @override
+  String get secPresetNote => '所選等級會套用對應的預設設定，細項仍可於下方調整。';
+
+  @override
+  String get secTitle => '安全機制';
 
   @override
   String get secMethodSeb => 'Safe Exam Browser';
@@ -5017,23 +5044,11 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secMethodTat => 'Windows Take a Test';
 
   @override
-  String get secNoneHelp => '不限制考生作答時使用的瀏覽器或裝置環境。';
-
-  @override
   String get secSebHelp => '考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB，並於 SEB 內重新登入。';
 
   @override
   String get secTatHelp =>
       '考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。';
-
-  @override
-  String get secEnforceLabel => '執行方式';
-
-  @override
-  String get secRecordHelp => '未符合規定的考生仍可作答，系統僅留下紀錄供教師查閱。';
-
-  @override
-  String get secRequiredHelp => '未符合規定的考生無法檢視題目與作答。';
 
   @override
   String get sebModeOff => '不使用';

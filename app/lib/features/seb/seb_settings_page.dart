@@ -16,6 +16,10 @@ import 'seb_repository.dart';
 /// The exam-security mechanism an activity relies on. The API keeps SEB and Take a Test as two settings; the page offers one.
 enum _Method { none, seb, tat }
 
+/// How tightly the chosen mechanism is applied. A level sets the enforcement and a preset of the options below it;
+/// the options stay adjustable. Take a Test has no further restrictions to add, so it has no strict level.
+enum _Level { off, standard, full, strict }
+
 final _bekPattern = RegExp(r'^[0-9a-f]{64}$');
 
 /// Safe Exam Browser settings of one activity (`/courses/{cid}/activities/{aid}/seb`, staff): whether and how strictly
@@ -37,8 +41,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   _Method _method = _Method.none;
 
-  /// How strictly the chosen mechanism is applied: record only, or required.
-  SebMode _enforce = SebMode.required;
+  _Level _level = _Level.off;
+
+  /// Standard only records; full and strict block students who do not comply.
+  SebMode get _enforce => _level == _Level.standard ? SebMode.record : SebMode.required;
   SebVerify _verify = SebVerify.configKey;
   bool? _allowQuit;
   bool? _spellcheck;
@@ -79,12 +85,20 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _settings = s;
     if (s.mode != SebMode.off) {
       _method = _Method.seb;
-      _enforce = s.mode;
+      _level = s.mode == SebMode.record
+          ? _Level.standard
+          : (s.options.allowQuit == false &&
+                s.options.allowReload == false &&
+                s.options.allowBackForward == false &&
+                s.options.clearCookies == true)
+          ? _Level.strict
+          : _Level.full;
     } else if (s.tat.mode != SebMode.off) {
       _method = _Method.tat;
-      _enforce = s.tat.mode;
+      _level = s.tat.mode == SebMode.record ? _Level.standard : _Level.full;
     } else {
       _method = _Method.none;
+      _level = _Level.off;
     }
     _verify = s.verify;
     _bek.text = s.bek.join('\n');
@@ -102,6 +116,48 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _clearQuit = false;
     _quit.clear();
   }
+
+  /// Applies a level's preset to the options of the chosen mechanism.
+  void _applyPreset() {
+    if (_level == _Level.off) return;
+    if (_method == _Method.seb) {
+      final strict = _level == _Level.strict;
+      final full = _level == _Level.full || strict;
+      _allowQuit = strict ? false : null;
+      _spellcheck = full ? false : null;
+      _backForward = strict ? false : null;
+      _reload = strict ? false : null;
+      _taskbar = null;
+      _audio = null;
+      _fullscreen = strict ? true : null;
+      _clearCookies = strict ? true : null;
+    } else if (_method == _Method.tat) {
+      final full = _level != _Level.standard;
+      _tat = _tat.copyWith(
+        enforceLockdown: true,
+        textSuggestions: false,
+        printing: full ? _tat.printing : false,
+        screenCapture: full ? _tat.screenCapture : false,
+      );
+    }
+  }
+
+  void _setLevel(_Level l) => setState(() {
+    _level = l;
+    if (l == _Level.off) {
+      _method = _Method.none;
+      return;
+    }
+    if (_method == _Method.none) _method = _Method.seb;
+    if (_method == _Method.tat && l == _Level.strict) _level = _Level.full;
+    _applyPreset();
+  });
+
+  void _setMethod(_Method m) => setState(() {
+    _method = m;
+    if (m == _Method.tat && _level == _Level.strict) _level = _Level.full;
+    _applyPreset();
+  });
 
   Future<void> _load() async {
     setState(() => _error = null);
@@ -410,38 +466,38 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
                     ),
-                    _section(context, l10n.secTitle, [
-                      USelect<_Method>(
-                        key: const ValueKey('sec-method'),
-                        value: _method,
-                        onChanged: _busy ? null : (m) => setState(() => _method = m),
-                        options: [
-                          USelectOption(_Method.none, l10n.secMethodNone),
-                          USelectOption(_Method.seb, l10n.secMethodSeb),
-                          USelectOption(_Method.tat, l10n.secMethodTat),
+                    _section(context, l10n.secLevelLabel, [
+                      USegmented<_Level>(
+                        key: const ValueKey('sec-level'),
+                        selected: _level,
+                        onChanged: _busy ? null : _setLevel,
+                        segments: [
+                          USegment(value: _Level.off, label: l10n.secLevelOff),
+                          USegment(value: _Level.standard, label: l10n.secLevelStandard),
+                          USegment(value: _Level.full, label: l10n.secLevelFull),
+                          if (_method != _Method.tat) USegment(value: _Level.strict, label: l10n.secLevelStrict),
                         ],
                       ),
                       const SizedBox(height: 8),
-                      Text(switch (_method) {
-                        _Method.none => l10n.secNoneHelp,
-                        _Method.seb => l10n.secSebHelp,
-                        _Method.tat => l10n.secTatHelp,
+                      Text(switch (_level) {
+                        _Level.off => l10n.secLevelOffHelp,
+                        _Level.standard => l10n.secLevelStandardHelp,
+                        _Level.full => l10n.secLevelFullHelp,
+                        _Level.strict => l10n.secLevelStrictHelp,
                       }, style: theme.textTheme.bodySmall),
                       if (_method != _Method.none) ...[
                         const SizedBox(height: 16),
-                        Text(l10n.secEnforceLabel, style: theme.textTheme.labelMedium),
-                        const SizedBox(height: 8),
-                        USegmented<SebMode>(
-                          key: const ValueKey('sec-enforce'),
-                          selected: _enforce,
-                          onChanged: _busy ? null : (m) => setState(() => _enforce = m),
-                          segments: [
-                            USegment(value: SebMode.record, label: l10n.sebModeRecord),
-                            USegment(value: SebMode.required, label: l10n.sebModeRequired),
-                          ],
+                        Text(l10n.secTitle, style: theme.textTheme.labelMedium),
+                        USelect<_Method>(
+                          key: const ValueKey('sec-method'),
+                          value: _method,
+                          onChanged: _busy ? null : _setMethod,
+                          options: [USelectOption(_Method.seb, l10n.secMethodSeb), USelectOption(_Method.tat, l10n.secMethodTat)],
                         ),
                         const SizedBox(height: 8),
-                        Text(_enforce == SebMode.record ? l10n.secRecordHelp : l10n.secRequiredHelp, style: theme.textTheme.bodySmall),
+                        Text(_method == _Method.seb ? l10n.secSebHelp : l10n.secTatHelp, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 8),
+                        Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
                       ],
                     ]),
                     if (_method == _Method.seb) ...[
