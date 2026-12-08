@@ -53,7 +53,8 @@ export const calendarFeedRoutes = new Hono<AppEnv>().get('/:file', validate('par
   await bindingLimit(c.env, '10/min', `calendar-ics:${(await sha256Hex(token)).slice(0, 32)}`);
   await bindingLimit(c.env, '120/min', `calendar-ics-ip:${clientIp(c)}`);
   const { body } = await renderFeed(c.env, token);
-  const etag = `"${(await sha256Hex(body)).slice(0, 32)}"`;
+  // DTSTAMP moves with the clock (the hour); the ETag covers the rest, so it changes only when the content does.
+  const etag = `"${(await sha256Hex(body.replace(/^DTSTAMP:[^\r\n]*\r\n/gm, ''))).slice(0, 32)}"`;
   c.header('Cache-Control', 'private, max-age=900');
   c.header('ETag', etag);
   c.header('X-Robots-Tag', 'noindex, nofollow');

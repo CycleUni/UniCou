@@ -87,6 +87,8 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 
 **前景與偏好**
 
+- [ ] 8a. Android：系統設定 › 應用程式 › UniCou › 通知，確認推播所在的通知類別（目前後端未指定 `channel_id`，背景推播落在 FCM 預設的「其他」類別；若決定新增專屬類別，這裡改為確認該類別名稱）
+
 - [ ] 9. App 在前景時發公告 → 不出現系統通知，App 內出現提示條，「開啟」可進入公告頁
 - [ ] 10. 帳號 › 通知 關閉「新公告」→ 再發公告 → 不會收到；重新開啟後恢復
 - [ ] 11. 教師開始點名 → 學生**不會**收到推播（D-18）
@@ -95,6 +97,7 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 
 - [ ] 12. 學生登出 → `device_tokens` 中該 token 消失；再發公告 → 該手機不會收到
 - [ ] 13. 換另一個學生帳號在同一支手機登入 → token 轉到新帳號（舊帳號查不到這個 token）
+- [ ] 13a. 在後台撤銷該學生的 session（或讓 refresh token 過期）後開啟 App → 回到登入頁；之後教師發公告，這支手機**不會**收到（App 已在裝置上刪除 token；D1 的舊列在 FCM 回報 `UNREGISTERED` 後消失）
 - [ ] 14. 解除安裝 App 後發公告 → Worker 記錄出現 `push.token_removed`（reason `UNREGISTERED`），D1 中該 token 被刪除（FCM 有時要數小時才回報失效，可隔天再查）
 - [ ] 15. `npx wrangler tail` 觀察：正常送出為 `push.sent`；沒有 `push.oauth_failed`、`push.rejected`、`push.not_configured`
 
@@ -109,10 +112,11 @@ npx wrangler secret put FCM_SERVICE_ACCOUNT < /path/to/service-account.json   # 
 
 - [ ] 1. 帳號 › 通知 › 上課前提醒 打開 → 系統詢問通知權限 → 允許；提前時間選 10 分鐘
 - [ ] 2. 上課前 10 分鐘收到「課名／10 分鐘後上課（HH:MM，教室）」；App 在背景、已關閉都要收到
-- [ ] 3. 點通知 → 開啟該課程（自行新增的課開啟課表）
+- [ ] 3. 點通知 → 開啟該課程（自行新增的課開啟課表）；App 已完全關閉時點通知，冷啟動登入完成後也停在該頁
+- [ ] 3a. 開飛航模式後完全關閉再開啟 App → 下一堂課仍會提醒（離線冷啟動不會清掉既有提醒）
 - [ ] 4. 改成 15 分鐘 → 下一堂課改在 15 分鐘前提醒
-- [ ] 5. 刪除或修改該節課後回到 App → 舊時間不再提醒
-- [ ] 6. 登出 → 不再收到任何上課提醒
+- [ ] 5. 刪除或修改該節課後，在這台 App 進入課表（或重新啟動 App）→ 舊時間不再提醒（只從背景切回不會重新讀取課表）
+- [ ] 6. 登出 → 不再收到任何上課提醒；換另一個帳號登入 → 只提醒新帳號的課
 - [ ] 7. Android：重新開機後（不開 App）下一堂課仍會提醒；省電模式下延遲幾分鐘屬正常（不精確鬧鐘）
 - [ ] 8. 手機時區改成其他國家 → 仍依台灣時間的課表提醒
 - [ ] 9. 權限被拒時開關維持關閉並提示到系統設定允許；Web 版設定頁只顯示「網頁版不支援」說明

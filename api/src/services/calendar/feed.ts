@@ -194,7 +194,7 @@ export async function renderFeed(env: Env, token: string): Promise<{ body: strin
       // Only a display hint.
     }
   }
-  // DTSTAMP: the hour, so the document (and its ETag) only changes when the timetable does.
+  // DTSTAMP: the hour of generation (RFC 5545 §3.8.7.2 with METHOD). The route leaves it out of the ETag.
   const stamp = Math.floor(t / (60 * MINUTE)) * 60 * MINUTE;
   return { body: buildCalendar({ name: labels.name, stamp, term, events }), stamp };
 }
