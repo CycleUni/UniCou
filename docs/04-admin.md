@@ -157,6 +157,8 @@
 - **核准**：申請人若是 student 就改為 teacher（同一筆交易），App 下一個請求即可開課，不用重新登入；回應含 `promoted`。**退回**：理由必填，申請人在 App 看得到，可修改後重新申請。兩者都要近期登入，與使用者編輯共用 30/min 限流，結果以推播通知申請人（可在 App 關閉）；不寄信。
 - **衝突**：同一筆被別人先處理、或申請人已撤回／被停權（停權、停用會自動關閉申請）→ 409 `admin.errApplicationClosed`，前端提示後重新整理列表。
 - **稽核**：`teacher_application.approve`／`.reject`（`details {user_id, school_id}`，不放理由文字）；申請人的 `teacher_application.submit`／`.withdraw` 與自動關閉 `teacher_application.close` 也在稽核頁可查（A）。
+- **保存期限**：已結案的申請（核准、退回、撤回、自動結案）在結案滿 183 天（`TEACHER_APPLICATION_RETENTION`）後由每小時清理刪除，列表「已核准／已退回／已撤回／全部」只看得到近半年結案的；待審不刪。審核決定仍留在稽核紀錄（保存 365 天，`AUDIT_RETENTION_DAYS`），但不含申請內容與退回理由（SDD §22.33「資料保存」）。
+- **前端（已實作）**：`admin/src/pages/teachers.astro`。篩選：狀態（預設待審）、申請學校（僅 A：全部／未選學校 → `no_school=true`／各校）、搜尋；欄位：姓名（下方附目前角色與帳號學校）、Email、申請學校、單位／職稱、備註、申請時間、狀態（已結案附結案方式、審核者與時間、退回理由）。核准先確認；退回開對話框填理由（必填、1–500 字，申請人會看到）。409／404 時提示並重新整理列表與待審數。導覽列「教師審核」旁的待審數取自總覽 `pending_teachers`（快取 5 分鐘，核准／退回後立即重讀）；總覽有「待審教師申請」卡與「前往審核」待辦。
 - **本機測試帳號**：`pending@unicou.test`（待審，申請示範大學），可用 `school@unicou.test`（示範大學 SA）或 `admin@unicou.test` 審核（`api/scripts/seed-local.mjs`）。
 
 ## 5. 前端（admin/）
