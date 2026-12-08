@@ -72,7 +72,7 @@ export async function verifyRequest(s: SebSettings, req: SebRequest, courseId: s
   return ok ? { ok: true } : { ok: false, reason: 'seb.invalid' };
 }
 
-export type Reason = 'seb.required' | 'seb.invalid' | 'tat.required' | 'tat.insecure';
+export type Reason = 'seb.required' | 'seb.invalid' | 'tat.required' | 'tat.insecure'; // browser.* reasons are reports, not gate failures (browser.ts)
 
 const failure = (v: SebVerdict | TatVerdict | null): Reason | null => (v === null || v.ok ? null : v.reason);
 
@@ -111,7 +111,7 @@ export async function isExempt(env: Env, activityId: string, userId: string): Pr
 /** One row per student, reason and minute at most: a page that retries must not flood the teacher's list. */
 export async function recordBlock(
   env: Env,
-  e: { activityId: string; userId: string; reason: string; enforced: boolean; userAgent: string | undefined },
+  e: { activityId: string; userId: string; reason: string; enforced: boolean; userAgent: string | undefined; windowMs?: number },
 ): Promise<void> {
   const at = now();
   await env.UNICOU_DB.prepare(
@@ -130,7 +130,7 @@ export async function recordBlock(
       e.activityId,
       e.userId,
       e.reason,
-      at - 60_000,
+      at - (e.windowMs ?? 60_000),
     )
     .run();
 }

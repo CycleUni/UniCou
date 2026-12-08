@@ -5060,18 +5060,49 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secLevelStandardHelp =>
-      'Answering is not blocked. Students who do not use the selected mechanism as required are recorded for the teacher to review. Features keep their default values.';
+      'Decisions rely on an ordinary browser alone; no program needs to be installed. Tab or window switches, leaving full screen, copying and pasting are recorded for the teacher to review. Answering is not blocked.';
 
   @override
   String get secLevelFullHelp =>
-      'Students who do not use the selected mechanism as required cannot view the questions or answer. Aids such as spell check and text suggestions are disabled.';
+      'Students must use Safe Exam Browser or Windows Take a Test; students who do not cannot view the questions or answer. Browser activity is still recorded, and aids such as spell check and text suggestions are disabled.';
 
   @override
   String get secLevelStrictHelp =>
-      'In addition to Full, quitting, back and forward, and reload are disabled, cookies are cleared at each launch, and the exam runs in full screen. Available with Safe Exam Browser only.';
+      'In addition to Full, quitting, back and forward, and reload are disabled, cookies are cleared at each launch, and full screen is required. Available with Safe Exam Browser only.';
 
   @override
   String get secPresetNote => 'The selected level applies a matching preset. Individual options can still be adjusted below.';
+
+  @override
+  String get browserTitle => 'Browser activity log';
+
+  @override
+  String get browserHelp =>
+      'Reported by the exam page and kept as a record only; answering is never blocked. A student who controls their own browser can cause reports to be missed, so treat them as supporting evidence.';
+
+  @override
+  String get browserTabSwitch => 'Switching tabs or windows';
+
+  @override
+  String get browserFullscreen => 'Leaving full screen';
+
+  @override
+  String get browserClipboard => 'Copy, cut and paste';
+
+  @override
+  String get browserContextMenu => 'Using the context menu';
+
+  @override
+  String get browserEventTabSwitch => 'Switched tab or window';
+
+  @override
+  String get browserEventFullscreen => 'Left full screen';
+
+  @override
+  String get browserEventClipboard => 'Copied, cut or pasted';
+
+  @override
+  String get browserEventContextMenu => 'Used the context menu';
 
   @override
   String get secTitle => 'Security mechanism';

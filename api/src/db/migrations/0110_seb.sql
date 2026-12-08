@@ -5,6 +5,7 @@
 --   bek_json  JSON array of allowed Browser Exam Keys (64 hex chars each)
 --   template_xml  an uploaded .seb, decrypted, as plist XML (a base for the generated config)
 --   options_json  generated-config options (see services/seb/settings.ts); the quit password is kept hashed
+--   browser_json  checks made in an ordinary browser (tab switches, clipboard, ...): record only, no app needed
 --   tat_mode / tat_options_json  Windows "Take a Test" for the same activity: off | record | required, and its link options
 CREATE TABLE seb_settings (
   activity_id   TEXT PRIMARY KEY NOT NULL,
@@ -16,6 +17,7 @@ CREATE TABLE seb_settings (
   quit_hash     TEXT,
   tat_mode      TEXT NOT NULL DEFAULT 'off' CHECK (tat_mode IN ('off', 'record', 'required')),
   tat_options_json TEXT NOT NULL DEFAULT '{}',
+  browser_json  TEXT NOT NULL DEFAULT '{}',
   updated_by    TEXT NOT NULL,
   updated_at    INTEGER NOT NULL
 );

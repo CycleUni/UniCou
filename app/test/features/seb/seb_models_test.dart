@@ -98,6 +98,26 @@ void main() {
     expect(tat['printing'], isTrue);
   });
 
+  test('BrowserChecks reads the API and goes back to it', () {
+    final b = BrowserChecks.fromJson({'enabled': true, 'tab_switch': true, 'fullscreen': true, 'clipboard': false, 'context_menu': true});
+    expect(b.enabled, isTrue);
+    expect(b.clipboard, isFalse);
+    expect(b.copyWith(clipboard: true).toJson(), {
+      'enabled': true,
+      'tab_switch': true,
+      'fullscreen': true,
+      'clipboard': true,
+      'context_menu': true,
+    });
+    expect(BrowserChecks.fromJson(const {}).enabled, isFalse);
+    expect(
+      SebStatus.fromJson({
+        'browser_checks': {'enabled': true},
+      }).browser.enabled,
+      isTrue,
+    );
+  });
+
   test('SebEvent reads a blocked attempt', () {
     final e = SebEvent.fromJson({
       'id': 'e1',

@@ -125,6 +125,48 @@ class TatSettings {
   };
 }
 
+/// Checks made in an ordinary browser, with no app: the exam page reports tab switches, leaving full screen and
+/// copy / paste / context-menu use. They are recorded for the teacher and never block a student.
+class BrowserChecks {
+  const BrowserChecks({
+    this.enabled = false,
+    this.tabSwitch = true,
+    this.fullscreen = false,
+    this.clipboard = true,
+    this.contextMenu = true,
+  });
+
+  factory BrowserChecks.fromJson(Map<String, dynamic> j) => BrowserChecks(
+    enabled: j['enabled'] as bool? ?? false,
+    tabSwitch: j['tab_switch'] as bool? ?? true,
+    fullscreen: j['fullscreen'] as bool? ?? false,
+    clipboard: j['clipboard'] as bool? ?? true,
+    contextMenu: j['context_menu'] as bool? ?? true,
+  );
+
+  final bool enabled;
+  final bool tabSwitch;
+  final bool fullscreen;
+  final bool clipboard;
+  final bool contextMenu;
+
+  BrowserChecks copyWith({bool? enabled, bool? tabSwitch, bool? fullscreen, bool? clipboard, bool? contextMenu}) => BrowserChecks(
+    enabled: enabled ?? this.enabled,
+    tabSwitch: tabSwitch ?? this.tabSwitch,
+    fullscreen: fullscreen ?? this.fullscreen,
+    clipboard: clipboard ?? this.clipboard,
+    contextMenu: contextMenu ?? this.contextMenu,
+  );
+
+  Map<String, dynamic> toJson() => {
+    'enabled': enabled,
+    'tab_switch': tabSwitch,
+    'fullscreen': fullscreen,
+    'clipboard': clipboard,
+    'context_menu': contextMenu,
+  };
+}
+
 class SebExempt {
   const SebExempt({required this.userId, required this.displayName});
   final String userId;
@@ -144,6 +186,7 @@ class SebSettings {
     required this.startUrl,
     required this.exempt,
     this.tat = const TatSettings(),
+    this.browser = const BrowserChecks(),
     this.tatUrl = '',
   });
 
@@ -157,6 +200,7 @@ class SebSettings {
     configKey: j['config_key'] as String? ?? '',
     startUrl: j['start_url'] as String? ?? '',
     tat: TatSettings.fromJson(Map<String, dynamic>.from(j['take_a_test'] as Map? ?? const {})),
+    browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
     tatUrl: j['take_a_test_url'] as String? ?? '',
     exempt: [
       for (final e in (j['exempt'] as List<dynamic>? ?? const []))
@@ -176,6 +220,7 @@ class SebSettings {
   final String startUrl;
   final List<SebExempt> exempt;
   final TatSettings tat;
+  final BrowserChecks browser;
 
   /// The link that opens this exam in Take a Test (shown so staff can try it).
   final String tatUrl;
@@ -189,6 +234,7 @@ class SebSettingsInput {
     required this.bek,
     required this.options,
     this.tat = const TatSettings(),
+    this.browser = const BrowserChecks(),
     this.quitPassword,
   });
   final SebMode mode;
@@ -196,6 +242,7 @@ class SebSettingsInput {
   final List<String> bek;
   final SebOptions options;
   final TatSettings tat;
+  final BrowserChecks browser;
   final String? quitPassword;
 
   Map<String, dynamic> toJson() => {
@@ -204,6 +251,7 @@ class SebSettingsInput {
     'bek': bek,
     'options': options.toJson(),
     'take_a_test': tat.toJson(),
+    'browser_checks': browser.toJson(),
     if (quitPassword != null) 'quit_password': quitPassword!.isEmpty ? null : quitPassword,
   };
 }
@@ -217,6 +265,7 @@ class SebStatus {
     required this.satisfied,
     this.sebAvailable = true,
     this.tatAvailable = false,
+    this.browser = const BrowserChecks(),
   });
   factory SebStatus.fromJson(Map<String, dynamic> j) {
     final methods = Map<String, dynamic>.from(j['methods'] as Map? ?? const {});
@@ -227,6 +276,7 @@ class SebStatus {
       satisfied: j['satisfied'] as bool? ?? true,
       sebAvailable: methods['seb'] as bool? ?? true,
       tatAvailable: methods['take_a_test'] as bool? ?? false,
+      browser: BrowserChecks.fromJson(Map<String, dynamic>.from(j['browser_checks'] as Map? ?? const {})),
     );
   }
   final SebMode mode;
@@ -237,6 +287,9 @@ class SebStatus {
   /// The ways a student can satisfy the setting: Safe Exam Browser and / or Windows Take a Test.
   final bool sebAvailable;
   final bool tatAvailable;
+
+  /// What the exam page watches for in an ordinary browser.
+  final BrowserChecks browser;
 }
 
 class SebLaunch {
@@ -319,6 +372,16 @@ class SebRepository {
     final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/take-a-test/launch');
     return res.data!['launch_url'] as String;
   });
+
+  /// Reports that something changed in the browser (`tab_switch`, `fullscreen_exit`, `clipboard`, `context_menu`).
+  /// Best effort: a failed report never disturbs the student.
+  Future<void> browserEvent(String aid, String kind) async {
+    try {
+      await _api.dio.post<void>('/activities/$aid/seb/browser-events', data: {'kind': kind});
+    } on Object {
+      // Not worth interrupting an exam for.
+    }
+  }
 
   Future<SebStatus> status(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/seb/status');

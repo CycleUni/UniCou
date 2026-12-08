@@ -76,6 +76,7 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
+| `POST /activities/{aid}/seb/browser-events` | 學生 | 考試頁回報瀏覽器行為（`{ kind }`），回 `{ recorded }`；只在教師開啟該項時記錄 |
 | `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定，以及有哪些方式（`methods.seb`、`methods.take_a_test`） |
 | `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
 | `PUT /activities/{aid}/seb/exempt/{uid}` | 教師 | `{ exempt: boolean }` |
@@ -110,3 +111,25 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 - 記錄的原因：`tat.required`（沒有回報）、`tat.insecure`（回報未鎖定）。
 
 Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。Take a Test 與 Windows 11 SE 綁在一起，微軟宣布其支援在 2026 年 10 月結束。
+
+## 9. 一般瀏覽器的行為記錄（標準等級）
+
+不需安裝任何程式。教師在設定中開啟 `browser_checks`（`enabled`，以及 `tab_switch`、`fullscreen`、`clipboard`、`context_menu` 四項）後，考試頁會監看並回報：
+
+- 切換分頁或視窗：Web 的 `visibilitychange` 與視窗 `blur`；App 的生命週期進入 hidden / paused。
+- 離開全螢幕（`fullscreenchange`，且 `fullscreenElement` 為空）、複製／剪下／貼上、右鍵選單：僅 Web 有。
+
+回報送到 `POST /activities/{aid}/seb/browser-events`，伺服器寫入 `seb_events`，原因為 `browser.<kind>`、`enforced = 0`，同一學生同一原因 10 秒內只記一筆；豁免名單內的學生不記。`GET /activities/{aid}/seb/status` 回 `browser_checks`，頁面依此決定要監看什麼。
+
+限制：這些回報來自學生自己的瀏覽器，學生可以不送、少送或偽造，所以只是供教師參考的紀錄，不阻擋作答，也不構成證明。複製貼上與右鍵只是記錄，頁面並未阻止；瀏覽器開發者工具、第二台裝置與螢幕分享無法偵測。
+
+### 安全等級（App 的預設組合，伺服器不儲存等級）
+
+| 等級 | 內容 |
+|---|---|
+| 關閉 | 不限制 |
+| 標準 | 只開瀏覽器行為記錄 |
+| 完整 | 必須使用 SEB 或 Take a Test，保留瀏覽器行為記錄；SEB 停用拼字檢查，Take a Test 停用文字建議 |
+| 嚴格 | 完整之上，SEB 再停用結束、上一頁／下一頁、重新整理，每次啟動清除 Cookie、全螢幕，並記錄離開全螢幕；Take a Test 沒有更多可加的限制，不提供此級 |
+
+應用程式白名單／黑名單（SEB 的 `permittedProcesses`、`prohibitedProcesses`）目前沒有專屬欄位；從 SEB Config Tool 匯出含這些項目的 `.seb` 當作範本上傳，產生的設定檔會沿用它們。Take a Test 沒有這類設定。

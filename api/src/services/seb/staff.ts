@@ -11,7 +11,8 @@ import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
 import { hashQuitPassword, quitUrlOf, startUrlOf, type SebOptions } from './config';
 import { readSebFile, writeSebFile } from './file';
-import { evaluateAccess, isExempt, type SebRequest } from './gate';
+import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
+import { evaluateAccess, isExempt, recordBlock, type SebRequest } from './gate';
 import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
 import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSettings, type SebVerify } from './settings';
 import { issueToken, readToken, TOKEN_TTL_MS } from './token';
@@ -36,6 +37,7 @@ async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
 
 export interface SettingsJson {
   take_a_test: TatOptions;
+  browser_checks: BrowserChecks;
   /** What the Take a Test link looks like for this activity (shown so staff can test it). */
   take_a_test_url: string;
   exempt: { user_id: string; display_name: string }[];
@@ -60,6 +62,7 @@ const DEFAULTS: SebSettings = {
   options: {},
   quitHash: null,
   tat: TAT_DEFAULTS,
+  browser: BROWSER_DEFAULTS,
   updatedAt: 0,
 };
 
@@ -80,6 +83,7 @@ async function render(env: Env, s: SebSettings, origin: string, courseId: string
   return {
     exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
     take_a_test: s.tat,
+    browser_checks: s.browser,
     take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),
     mode: s.mode,
     verify: s.verify,
@@ -104,6 +108,7 @@ export interface SettingsInput {
   bek: string[];
   options: SebOptions;
   take_a_test: TatOptions;
+  browser_checks: BrowserChecks;
   quit_password?: string | null | undefined;
 }
 
@@ -133,6 +138,7 @@ export async function putSettings(
     optionsJson: JSON.stringify(input.options),
     tatMode: input.take_a_test.mode,
     tatOptionsJson: JSON.stringify(input.take_a_test),
+    browserJson: JSON.stringify(input.browser_checks),
     quitHash,
     updatedBy: actorId,
     updatedAt: at,
@@ -147,7 +153,13 @@ export async function putSettings(
     action: 'seb.settings',
     targetType: 'activity',
     targetId: activityId,
-    details: { mode: input.mode, verify: input.verify, bek: input.bek.length, take_a_test: input.take_a_test.mode },
+    details: {
+      mode: input.mode,
+      verify: input.verify,
+      bek: input.bek.length,
+      take_a_test: input.take_a_test.mode,
+      browser: input.browser_checks.enabled,
+    },
     ...meta,
   });
   return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
@@ -247,13 +259,16 @@ export interface StatusJson {
   satisfied: boolean;
   /** Which ways in the student has: Safe Exam Browser and/or Windows Take a Test. */
   methods: { seb: boolean; take_a_test: boolean };
+  /** What the exam page should watch for in an ordinary browser. */
+  browser_checks: BrowserChecks;
 }
 
 export async function status(env: Env, activityId: string, userId: string, req: SebRequest, courseId: string): Promise<StatusJson> {
   const s = await loadSettings(env, activityId);
   const none = { seb: false, take_a_test: false };
+  const browser = s?.browser ?? BROWSER_DEFAULTS;
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
-    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none };
+    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none, browser_checks: browser };
   const exempt = await isExempt(env, activityId, userId);
   const access = await evaluateAccess(s, req, courseId);
   return {
@@ -262,6 +277,7 @@ export async function status(env: Env, activityId: string, userId: string, req: 
     exempt,
     satisfied: access.satisfied,
     methods: access.methods,
+    browser_checks: browser,
   };
 }
 
@@ -347,4 +363,19 @@ export async function listEvents(
     })),
     next_cursor: rows.length > opts.limit && last !== undefined ? encodeCursor({ k: last.createdAt, id: last.id }) : null,
   };
+}
+
+/** A report from the exam page that something in the browser changed. Recorded only when the teacher asked for it. */
+export async function recordBrowserEvent(
+  env: Env,
+  activityId: string,
+  userId: string,
+  kind: BrowserKind,
+  userAgent: string | undefined,
+): Promise<{ recorded: boolean }> {
+  const s = await loadSettings(env, activityId);
+  if (s === null || !wants(s.browser, kind)) return { recorded: false };
+  if (await isExempt(env, activityId, userId)) return { recorded: false };
+  await recordBlock(env, { activityId, userId, reason: browserReason(kind), enforced: false, userAgent, windowMs: 10_000 });
+  return { recorded: true };
 }

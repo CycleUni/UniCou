@@ -8,6 +8,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
+import 'browser_watch.dart';
 import 'seb_repository.dart';
 
 const _sebDownloadPage = 'https://safeexambrowser.org/download_en.html';
@@ -50,7 +51,10 @@ class _SebGateState extends ConsumerState<SebGate> {
   Widget build(BuildContext context) {
     if (!_checked) return const ULoading();
     final s = _status;
-    if (s == null || !s.required || s.satisfied) return widget.child;
+    if (s == null || !s.required || s.satisfied) {
+      if (s == null || !s.browser.enabled) return widget.child;
+      return BrowserWatch(key: const ValueKey('browser-watch'), activityId: widget.activityId, checks: s.browser, child: widget.child);
+    }
     return SebRequiredView(
       key: const ValueKey('seb-required'),
       activityId: widget.activityId,

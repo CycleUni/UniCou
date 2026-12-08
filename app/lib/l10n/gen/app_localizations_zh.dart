@@ -5023,16 +5023,46 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secLevelOffHelp => '不限制考生作答時使用的瀏覽器或裝置環境。';
 
   @override
-  String get secLevelStandardHelp => '不阻擋作答，僅記錄未依規定使用所選機制的考生，供教師事後查閱。各項功能採用預設值。';
+  String get secLevelStandardHelp => '僅透過一般瀏覽器判斷，不需安裝任何程式。系統記錄考生切換分頁或視窗、離開全螢幕、複製與貼上等行為，供教師事後查閱，不會阻擋作答。';
 
   @override
-  String get secLevelFullHelp => '未依規定使用所選機制的考生無法檢視題目與作答，並停用拼字檢查與文字建議等輔助功能。';
+  String get secLevelFullHelp => '要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答，未使用者無法檢視題目與作答。同時保留一般瀏覽器的行為記錄，並停用拼字檢查與文字建議等輔助功能。';
 
   @override
-  String get secLevelStrictHelp => '在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並以全螢幕執行。僅適用於 Safe Exam Browser。';
+  String get secLevelStrictHelp => '在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。';
 
   @override
   String get secPresetNote => '所選等級會套用對應的預設設定，細項仍可於下方調整。';
+
+  @override
+  String get browserTitle => '瀏覽器行為記錄';
+
+  @override
+  String get browserHelp => '由考試頁面回報，僅作為紀錄，不會阻擋作答。考生若能操控自己的瀏覽器，可能使回報缺漏，請作為輔助判斷之用。';
+
+  @override
+  String get browserTabSwitch => '切換分頁或視窗';
+
+  @override
+  String get browserFullscreen => '離開全螢幕';
+
+  @override
+  String get browserClipboard => '複製、剪下與貼上';
+
+  @override
+  String get browserContextMenu => '使用右鍵選單';
+
+  @override
+  String get browserEventTabSwitch => '切換分頁或視窗';
+
+  @override
+  String get browserEventFullscreen => '離開全螢幕';
+
+  @override
+  String get browserEventClipboard => '複製、剪下或貼上';
+
+  @override
+  String get browserEventContextMenu => '使用右鍵選單';
 
   @override
   String get secTitle => '安全機制';

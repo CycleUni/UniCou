@@ -14,6 +14,7 @@ export const sebSettings = sqliteTable('seb_settings', {
     .notNull()
     .default('off'),
   tatOptionsJson: text('tat_options_json').notNull().default('{}'),
+  browserJson: text('browser_json').notNull().default('{}'),
   updatedBy: text('updated_by').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });

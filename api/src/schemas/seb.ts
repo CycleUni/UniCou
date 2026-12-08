@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { sebOptions } from '../services/seb/config';
+import { browserChecks } from '../services/seb/browser';
 import { tatOptions } from '../services/seb/tat';
 
 const V = 'seb.validation';
@@ -15,6 +16,7 @@ export const sebSettingsBody = z.object({
   bek: z.array(bek, V).max(20, V).default([]),
   options: sebOptions.default({}),
   take_a_test: tatOptions.default(tatOptions.parse({})),
+  browser_checks: browserChecks.default(browserChecks.parse({})),
   /** Absent keeps the stored one, null removes it. */
   quit_password: z.string(V).min(1, V).max(100, V).nullable().optional(),
 });

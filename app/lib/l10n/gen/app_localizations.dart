@@ -9374,19 +9374,19 @@ abstract class AppLocalizations {
   /// No description provided for @secLevelStandardHelp.
   ///
   /// In zh, this message translates to:
-  /// **'不阻擋作答，僅記錄未依規定使用所選機制的考生，供教師事後查閱。各項功能採用預設值。'**
+  /// **'僅透過一般瀏覽器判斷，不需安裝任何程式。系統記錄考生切換分頁或視窗、離開全螢幕、複製與貼上等行為，供教師事後查閱，不會阻擋作答。'**
   String get secLevelStandardHelp;
 
   /// No description provided for @secLevelFullHelp.
   ///
   /// In zh, this message translates to:
-  /// **'未依規定使用所選機制的考生無法檢視題目與作答，並停用拼字檢查與文字建議等輔助功能。'**
+  /// **'要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答，未使用者無法檢視題目與作答。同時保留一般瀏覽器的行為記錄，並停用拼字檢查與文字建議等輔助功能。'**
   String get secLevelFullHelp;
 
   /// No description provided for @secLevelStrictHelp.
   ///
   /// In zh, this message translates to:
-  /// **'在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並以全螢幕執行。僅適用於 Safe Exam Browser。'**
+  /// **'在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。'**
   String get secLevelStrictHelp;
 
   /// No description provided for @secPresetNote.
@@ -9394,6 +9394,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'所選等級會套用對應的預設設定，細項仍可於下方調整。'**
   String get secPresetNote;
+
+  /// No description provided for @browserTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器行為記錄'**
+  String get browserTitle;
+
+  /// No description provided for @browserHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'由考試頁面回報，僅作為紀錄，不會阻擋作答。考生若能操控自己的瀏覽器，可能使回報缺漏，請作為輔助判斷之用。'**
+  String get browserHelp;
+
+  /// No description provided for @browserTabSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換分頁或視窗'**
+  String get browserTabSwitch;
+
+  /// No description provided for @browserFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開全螢幕'**
+  String get browserFullscreen;
+
+  /// No description provided for @browserClipboard.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製、剪下與貼上'**
+  String get browserClipboard;
+
+  /// No description provided for @browserContextMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用右鍵選單'**
+  String get browserContextMenu;
+
+  /// No description provided for @browserEventTabSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換分頁或視窗'**
+  String get browserEventTabSwitch;
+
+  /// No description provided for @browserEventFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開全螢幕'**
+  String get browserEventFullscreen;
+
+  /// No description provided for @browserEventClipboard.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製、剪下或貼上'**
+  String get browserEventClipboard;
+
+  /// No description provided for @browserEventContextMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用右鍵選單'**
+  String get browserEventContextMenu;
 
   /// No description provided for @secTitle.
   ///

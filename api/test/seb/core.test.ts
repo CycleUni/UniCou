@@ -147,6 +147,15 @@ describe('generated settings', () => {
     expect(buildConfig({ ...base, templateXml: tpl, options: { use_template_as_is: true } })).toEqual(parsePlist(tpl));
   });
 
+  it("carries the template's application lists into the generated file", () => {
+    const tpl =
+      '<plist><dict><key>prohibitedProcesses</key><array><dict><key>active</key><true/><key>executable</key><string>TeamViewer.exe</string></dict></array>' +
+      '<key>permittedProcesses</key><array><dict><key>active</key><true/><key>executable</key><string>calc.exe</string></dict></array></dict></plist>';
+    const out = buildConfig({ ...base, templateXml: tpl, options: {} });
+    expect(out.prohibitedProcesses).toEqual([{ active: true, executable: 'TeamViewer.exe' }]);
+    expect(out.permittedProcesses).toEqual([{ active: true, executable: 'calc.exe' }]);
+  });
+
   it('stores the quit password hash', () => {
     expect(buildConfig({ ...base, options: {}, quitHash: 'abc' }).hashedQuitPassword).toBe('abc');
   });

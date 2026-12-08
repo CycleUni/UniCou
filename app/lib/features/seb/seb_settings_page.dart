@@ -42,9 +42,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   _Method _method = _Method.none;
 
   _Level _level = _Level.off;
+  BrowserChecks _browser = const BrowserChecks();
 
-  /// Standard only records; full and strict block students who do not comply.
-  SebMode get _enforce => _level == _Level.standard ? SebMode.record : SebMode.required;
+  /// Standard uses no mechanism. Full and strict require the chosen one.
+  SebMode get _enforce => SebMode.required;
   SebVerify _verify = SebVerify.configKey;
   bool? _allowQuit;
   bool? _spellcheck;
@@ -83,22 +84,22 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   void _apply(SebSettings s) {
     _settings = s;
-    if (s.mode != SebMode.off) {
+    _browser = s.browser;
+    if (s.mode == SebMode.required) {
       _method = _Method.seb;
-      _level = s.mode == SebMode.record
-          ? _Level.standard
-          : (s.options.allowQuit == false &&
-                s.options.allowReload == false &&
-                s.options.allowBackForward == false &&
-                s.options.clearCookies == true)
+      _level =
+          (s.options.allowQuit == false &&
+              s.options.allowReload == false &&
+              s.options.allowBackForward == false &&
+              s.options.clearCookies == true)
           ? _Level.strict
           : _Level.full;
-    } else if (s.tat.mode != SebMode.off) {
+    } else if (s.tat.mode == SebMode.required) {
       _method = _Method.tat;
-      _level = s.tat.mode == SebMode.record ? _Level.standard : _Level.full;
+      _level = _Level.full;
     } else {
       _method = _Method.none;
-      _level = _Level.off;
+      _level = s.browser.enabled ? _Level.standard : _Level.off;
     }
     _verify = s.verify;
     _bek.text = s.bek.join('\n');
@@ -119,6 +120,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   /// Applies a level's preset to the options of the chosen mechanism.
   void _applyPreset() {
+    _browser = _browser.copyWith(enabled: _level != _Level.off, fullscreen: _level == _Level.strict ? true : _browser.fullscreen);
     if (_level == _Level.off) return;
     if (_method == _Method.seb) {
       final strict = _level == _Level.strict;
@@ -144,8 +146,9 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   void _setLevel(_Level l) => setState(() {
     _level = l;
-    if (l == _Level.off) {
+    if (l == _Level.off || l == _Level.standard) {
       _method = _Method.none;
+      _applyPreset();
       return;
     }
     if (_method == _Method.none) _method = _Method.seb;
@@ -234,6 +237,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
               bek: bek,
               options: _options(),
               tat: _tat.copyWith(mode: _method == _Method.tat ? _enforce : SebMode.off),
+              browser: _browser.copyWith(enabled: _level != _Level.off),
               quitPassword: quit,
             ),
           );
@@ -438,6 +442,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       'seb.invalid' => l10n.sebEventInvalid,
       'tat.required' => l10n.tatEventRequired,
       'tat.insecure' => l10n.tatEventInsecure,
+      'browser.tab_switch' => l10n.browserEventTabSwitch,
+      'browser.fullscreen_exit' => l10n.browserEventFullscreen,
+      'browser.clipboard' => l10n.browserEventClipboard,
+      'browser.context_menu' => l10n.browserEventContextMenu,
       _ => l10n.sebEventRequired,
     };
     final what = e.enforced ? l10n.sebEventEnforced : l10n.sebEventRecorded;
@@ -500,6 +508,39 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                         Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
                       ],
                     ]),
+                    if (_level != _Level.off)
+                      _section(context, l10n.browserTitle, [
+                        Text(l10n.browserHelp, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 8),
+                        USwitchRow(
+                          key: const ValueKey('browser-tab'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserTabSwitch),
+                          value: _browser.tabSwitch,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(tabSwitch: v)),
+                        ),
+                        USwitchRow(
+                          key: const ValueKey('browser-fullscreen'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserFullscreen),
+                          value: _browser.fullscreen,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(fullscreen: v)),
+                        ),
+                        USwitchRow(
+                          key: const ValueKey('browser-clipboard'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserClipboard),
+                          value: _browser.clipboard,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(clipboard: v)),
+                        ),
+                        USwitchRow(
+                          key: const ValueKey('browser-context-menu'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserContextMenu),
+                          value: _browser.contextMenu,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(contextMenu: v)),
+                        ),
+                      ]),
                     if (_method == _Method.seb) ...[
                       _section(context, l10n.sebVerifyLabel, [
                         USelect<SebVerify>(
