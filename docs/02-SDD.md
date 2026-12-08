@@ -2863,7 +2863,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **申請中的帳號是完整可用的學生**（`role=student`），可加課、作答，不能開課。
 - **端點**：新增 `/me/teacher-application`（GET／POST／DELETE）。`POST /me/become-teacher` 保留給舊版 App：teacher 照舊回 200 與帳號 JSON（不變）；student 回 **409 `users.errTeacherApplicationRequired`**，不會再讓學生自行成為教師；global ta／admin 403。理由：申請必須帶學校與單位／職稱，舊端點沒有 body，硬轉成申請只會產生缺資料的申請。
 - **「註冊時勾我是教師」**：系統沒有註冊表單（帳號由 Google／Apple／學校帳號首次登入建立，回應 `created: true`）。App 在首次登入、同意條款（`POST /me/terms`）之後，若使用者勾了「我是教師」，就顯示申請表並呼叫同一個 `POST /me/teacher-application`；`requireAuth` 在未同意條款時回 403 `auth.errTermsRequired`，所以順序必須是先條款後申請。
-- **審核單位**：申請選的學校（`school_id`）決定由誰審：該校的 school admin（與平台 admin）；`school_id: null`（學校不在清單）只由平台 admin 審。與申請人 `users.school_id` 無關；核准不會改申請人的學校。
+- **審核單位**：申請選的學校（`school_id`）決定由誰審：該校的 school admin（與平台 admin）；`school_id: null`（學校不在清單）只由平台 admin 審。與申請人 `users.school_id` 無關。
+- **核准時補上帳號學校**（2026-12-09 預設，待使用者確認）：核准時若申請人帳號沒有所屬學校（`users.school_id IS NULL`）且申請有選學校，在同一個 batch 把帳號學校設為該校，讓該校 school admin 之後能在使用者頁管理這個教師；帳號已有學校則不動（不覆寫使用者自己選的或 SSO 帶入的學校）；申請未選學校、退回、撤回、自動關閉都不改學校。只有贏得核准的那次請求會改（與升為 teacher 同一個條件）。
 - **立即生效**：核准時在同一個 D1 batch 把申請改為 approved 並把 `role` 由 student 改為 teacher。`middleware/auth.ts` 每個請求都從 D1 重讀 `role`（`loadAuthUser`，無快取），所以**下一個請求就能開課**，不需要換 token；**不 bump `token_version`**（那會讓使用者被登出）。申請人已是 teacher（其他來源先改了）時只結案，回應 `promoted: false`。
 
 **狀態**

@@ -335,7 +335,22 @@ export async function approveTeacherApplication(
   const db = createDb(env.UNICOU_DB);
   const row = await reviewable(db, appId, actor.schoolId);
   const t = now();
-  const [res, promoted] = await db.batch([
+  // Only when this request is the one that approved it (a lost race changes nothing on the account).
+  const wonApproval = () =>
+    exists(
+      db
+        .select({ one: sql`1` })
+        .from(teacherApplications)
+        .where(
+          and(
+            eq(teacherApplications.id, appId),
+            eq(teacherApplications.status, 'approved'),
+            eq(teacherApplications.reviewedBy, actor.id),
+            eq(teacherApplications.reviewedAt, t),
+          ),
+        ),
+    );
+  const stmts = [
     db
       .update(teacherApplications)
       .set({ status: 'approved', closedVia: 'admin', reviewedBy: actor.id, reviewedAt: t, updatedAt: t })
@@ -343,27 +358,20 @@ export async function approveTeacherApplication(
     db
       .update(users)
       .set({ role: 'teacher', updatedAt: t })
-      .where(
-        and(
-          eq(users.id, row.user_id),
-          eq(users.role, 'student'),
-          isNull(users.deletedAt),
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(teacherApplications)
-              .where(
-                and(
-                  eq(teacherApplications.id, appId),
-                  eq(teacherApplications.status, 'approved'),
-                  eq(teacherApplications.reviewedBy, actor.id),
-                  eq(teacherApplications.reviewedAt, t),
-                ),
-              ),
-          ),
-        ),
-      ),
-  ]);
+      .where(and(eq(users.id, row.user_id), eq(users.role, 'student'), isNull(users.deletedAt), wonApproval())),
+  ] as const;
+  // An applicant with no school of their own joins the school the application named, so its school admins can
+  // manage the account afterwards (users page); an account that already has a school keeps it (SDD §22.33).
+  const [res, promoted] =
+    row.school_id === null
+      ? await db.batch(stmts)
+      : await db.batch([
+          ...stmts,
+          db
+            .update(users)
+            .set({ schoolId: row.school_id, updatedAt: t })
+            .where(and(eq(users.id, row.user_id), isNull(users.schoolId), isNull(users.deletedAt), wonApproval())),
+        ]);
   if (res.meta.changes === 0) throw new AppError('admin.errApplicationClosed');
   // Audited only once the decision is ours (a lost race leaves no row claiming it).
   await auditInsert(db, {
