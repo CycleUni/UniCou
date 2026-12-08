@@ -203,6 +203,6 @@ export function toMe(u: UserRow, schoolTable: Period[] | null, schoolName: strin
 
 /** GET /me and friends: the profile plus the user's teacher application state (SDD §22.33). */
 export async function loadMe(env: Env, u: UserRow) {
-  const [school, application] = await Promise.all([readSchoolTable(env, u.school_id), teacherApplicationState(env, u.id)]);
+  const [school, application] = await Promise.all([readSchoolTable(env, u.school_id), teacherApplicationState(env, u.id, u.role)]);
   return { ...toMe(u, school.periods, school.name), teacher_application: application };
 }

@@ -2879,7 +2879,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | admin `PATCH /admin/users/{uid}` 設 `role` | 依設定 | 設 teacher → approved；設 ta／admin → withdrawn（皆 `admin`）；設 student 不動 |
 | admin 停權（`is_banned: true`）或停用（`is_active: false`） | 不變 | withdrawn，`ban` |
 | 本人刪除帳號 | — | withdrawn，`delete`；所有申請的 `note` 清空 |
-| 帳號合併（`POST /me/merge`） | 任一方是 teacher 且目前帳號是 student → teacher（稽核 `account.merge` `details.became_teacher`） | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
+| 帳號合併（`POST /me/merge`） | 任一方是 teacher 且目前帳號是 student 或 global ta → teacher（admin 不動；稽核 `account.merge` `details.became_teacher`） | 合併後是 teacher：兩邊待審都 approved（`merge`）；否則兩邊都待審時保留目前帳號的、另一筆 withdrawn（`merge`）；只有被併入的一方待審時移到目前帳號、仍待審；歷次紀錄都移到目前帳號 |
 | 刪除學校 | — | 該校申請的 `school_id` 改 NULL，改由平台 admin 審 |
 
 老師以加課碼加入他人課程的行為不變。
@@ -2904,7 +2904,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 ```
 
 - `GET /me`（以及所有回傳帳號 JSON 的端點：`PATCH /me`、`POST /me/terms`、登入回應等）多一個 `teacher_application: { status, application }`；`GET /me/teacher-application` 回同一個物件。
-  - `status`：`none`（從未申請，或最近一筆是撤回）／`pending`／`approved`／`rejected`，由**最近一筆**決定；`application` 是最近一筆（含 withdrawn），從未申請為 `null`。
+  - `status`：`none`（從未申請、最近一筆是撤回，或最近一筆已核准但帳號現在不是 teacher——例如 admin 改回 student）／`pending`／`approved`／`rejected`，由**最近一筆**與目前角色決定；App 以 `status` 判斷：`none`／`rejected` 的 student 可以申請；`application` 是最近一筆（含 withdrawn），從未申請為 `null`。
   - 退回時 `application.reject_reason` 是給申請人看的理由。
 - `POST /me/teacher-application` body：
   - `school_id`：**必須出現**，學校 id（`GET /schools` 的清單）或 `null`（不在清單）；不存在的學校 400 `fields.school_id = schools.validation.unknown`。
@@ -2929,7 +2929,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 }
 ```
 
-- `POST /admin/teacher-applications/{appId}/approve`（無 body）：回上述 admin 物件加 `promoted`（boolean：這次是否把 student 改成 teacher）。`POST …/reject` body `{reason}`（trim 後 1–500 字，必填）：回 admin 物件。兩者都要近期登入（401 `auth.errRecentSignInRequired`）、限流 30/min（`admin-users`，與 `PATCH /admin/users` 共用）；不是 pending 409 `admin.errApplicationClosed`（`extra.status` 為目前狀態）；不存在、或 school admin 處理別校（含未選學校）的申請 404。稽核 `teacher_application.approve`／`.reject`（`details {user_id, school_id}`，不含理由文字）。
+- `POST /admin/teacher-applications/{appId}/approve`（無 body）：回上述 admin 物件加 `promoted`（boolean：這次是否把 student 改成 teacher）。`POST …/reject` body `{reason}`（trim 後 1–500 字，必填）：回 admin 物件。兩者都要近期登入（401 `auth.errRecentSignInRequired`）、限流 30/min（`admin-users`，與 `PATCH /admin/users` 共用）；不是 pending 409 `admin.errApplicationClosed`（`extra.status` 為目前狀態）；不存在、或 school admin 處理別校（含未選學校）的申請 404。稽核 `teacher_application.approve`（`details {user_id, school_id, promoted}`）／`.reject`（`details {user_id, school_id}`，不含理由文字），在狀態確定改變後才寫（搶輸的一方不留紀錄）。
 - `GET /admin/overview` 多一個頂層 `pending_teachers`：待審數；school admin 只算申請自己學校的。
 
 **推播**：核准或退回後，若申請人 `notify_prefs.teacher_application` 未關閉，直接投遞一則 `deliver`（`event: teacher_application`，無 `course_id`，`status: approved|rejected`，去重鍵 `push:teacher_application:<appId>:<status>:<uid>`）。通知標題「UniCou」，內文只說通過（可以建立課程）／未通過（請到「帳號」查看原因），**不含理由**；`data = {v: "1", type: "teacher_application", application_id, status, route: "/me"}`。可信來源自動關閉不推播。不寄信（系統目前不寄信）。
@@ -2943,7 +2943,7 @@ App：
 1. 帳號模型讀 `teacher_application`（`GET /me`）；`notify_prefs` 加 `teacher_application` 開關（帳號 › 通知，「教師申請結果」）。
 2. 首次登入（`created: true`）在同意條款後問「我是教師」：勾選則顯示申請表（學校下拉＋「不在清單」→ `null`、單位／職稱必填 ≤ 100、備註選填 ≤ 500），送 `POST /me/teacher-application`；可略過，之後在設定再申請。
 3. 設定（帳號頁）把「轉為教師帳號」改成「申請教師帳號」：`none` 顯示申請按鈕；`pending` 顯示審核中、送出時間、學校與單位，提供「撤回申請」（確認後 `DELETE`）；`rejected` 顯示退回理由與「修改後重新申請」（表單預填上一筆）；teacher 不顯示。移除 `POST /me/become-teacher` 的呼叫。
-4. 推播 `type: teacher_application` 開 `/me`；App 回前景或收到推播時重新讀 `GET /me`，核准後介面切成教師（可開課）。
+4. 推播 `type: teacher_application` 開 `/me`：`core/push/push_service.dart` 的 `pushRoute` 目前只接受課程頁，要加入 `/me`；App 回前景或收到推播時重新讀 `GET /me`，核准後介面切成教師（可開課）。
 5. 新錯誤碼的訊息已加入 ARB（`err_users_errAlreadyTeacher`、`err_users_errTeacherApplicationPending`、`err_users_errTeacherApplicationRequired`、`err_admin_errApplicationClosed`）。
 
 後台（`docs/04-admin.md` §4.5）：

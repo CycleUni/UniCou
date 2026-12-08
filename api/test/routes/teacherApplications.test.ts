@@ -3,7 +3,7 @@ import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { signJwt } from '../../src/lib/jwt';
 import { resolveProviderAccount } from '../../src/services/accounts/auth';
-import type { DeliverMessage } from '../../src/services/notify/push';
+import { pushContent, type DeliverMessage } from '../../src/services/notify/push';
 import { call, errCode, fakeQueue, testEnv } from '../helpers/app';
 import { bearer, createSchool, createUser } from '../helpers/fixtures';
 
@@ -311,8 +311,7 @@ describe('trusted sources and account changes close the pending application', ()
   });
 
   it('an admin setting the role (admin) or banning (ban)', async () => {
-    const { a, h: admin } = { a: await createUser({ role: 'admin' }), h: {} as Record<string, string> };
-    Object.assign(admin, await bearer(a));
+    const admin = await bearer(await createUser({ role: 'admin' }));
     const upd = async (id: string) =>
       (await env.UNICOU_DB.prepare(`SELECT updated_at FROM users WHERE id = ?`).bind(id).first<{ updated_at: number }>())?.updated_at;
 
@@ -323,6 +322,10 @@ describe('trusted sources and account changes close the pending application', ()
     });
     expect(r1.status).toBe(200);
     expect(await appRow(p1.appId)).toMatchObject({ status: 'approved', closed_via: 'admin' });
+    // Set back to student: the old approval no longer counts, so the App offers to apply again.
+    await call('PATCH', `/admin/users/${p1.u.id}`, { headers: admin, body: { expected_updated_at: await upd(p1.u.id), role: 'student' } });
+    expect((await state(p1.h)).status).toBe('none');
+    expect((await apply(p1.h)).status).toBe(201);
 
     const p2 = await applicant();
     await call('PATCH', `/admin/users/${p2.u.id}`, { headers: admin, body: { expected_updated_at: await upd(p2.u.id), is_banned: true } });
@@ -352,6 +355,12 @@ describe('account merge', () => {
     expect(await appRow(appId)).toMatchObject({ status: 'approved', closed_via: 'merge' });
   });
 
+  it('a global TA merging a teacher account becomes a teacher', async () => {
+    const me = await createUser({ role: 'ta' });
+    await merge(me, await createUser({ role: 'teacher' }));
+    expect(await role(me.id)).toBe('teacher');
+  });
+
   it('both pending: this account keeps its own, the other one is withdrawn and moved here', async () => {
     const mine = await applicant();
     const theirs = await applicant();
@@ -367,5 +376,28 @@ describe('account merge', () => {
     await merge(me, theirs.u);
     expect(await appRow(theirs.appId)).toMatchObject({ status: 'pending', user_id: me.id });
     expect((await state(await bearer(me))).status).toBe('pending');
+  });
+});
+
+describe('push content', () => {
+  it('account-level: no course, string values only, opens /me, never the reason', () => {
+    for (const status of ['approved', 'rejected'] as const) {
+      const c = pushContent({
+        v: 1,
+        kind: 'deliver',
+        dedupe_key: `push:teacher_application:a1:${status}:u1`,
+        event: 'teacher_application',
+        user_id: 'u1',
+        ref_id: 'a1',
+        locale: 'zh-TW',
+        course_title: '',
+        ref_title: '',
+        status,
+      });
+      expect(c.data).toEqual({ v: '1', type: 'teacher_application', application_id: 'a1', status, route: '/me' });
+      expect(Object.values(c.data).every((v) => typeof v === 'string')).toBe(true);
+      expect(c.title).toBe('UniCou');
+      expect(c.body).toContain(status === 'approved' ? '已通過' : '未通過');
+    }
   });
 });

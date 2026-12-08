@@ -76,7 +76,7 @@ export const meRoutes = new Hono<AppEnv>()
   // Teacher application (A-07, SDD §22.33): a student asks to become a teacher; the school's (or platform) admins review.
   .get('/teacher-application', requireAuth(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await teacherApplicationState(c.env, getAuth(c).userId));
+    return c.json(await teacherApplicationState(c.env, getAuth(c).userId, getAuth(c).role));
   })
   .post(
     '/teacher-application',
@@ -91,7 +91,7 @@ export const meRoutes = new Hono<AppEnv>()
   )
   .delete('/teacher-application', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await withdrawTeacherApplication(c.env, getAuth(c).userId, requestMeta(c)));
+    return c.json(await withdrawTeacherApplication(c.env, getAuth(c), requestMeta(c)));
   })
   // Older apps: no longer switches a student (409 users.errTeacherApplicationRequired); a teacher's no-op stays.
   .post('/become-teacher', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {

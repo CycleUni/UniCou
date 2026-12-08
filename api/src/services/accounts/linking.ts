@@ -203,7 +203,8 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
   // teacher; otherwise one survives (this account's first), the other's is closed before its rows move here.
   const target = await findUserById(env, me);
   if (target === null) throw new AppError('auth.errMergeTokenInvalid');
-  const becomesTeacher = src.role === 'teacher' && target.role === 'student';
+  // A global TA here is promoted like the roster sync does; an admin is left alone.
+  const becomesTeacher = src.role === 'teacher' && (target.role === 'student' || target.role === 'ta');
   const isTeacher = becomesTeacher || target.role === 'teacher';
   const pending = await pendingIdsForMerge(env, me, other);
   const closeApps = [
@@ -231,7 +232,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
           db
             .update(users)
             .set({ role: 'teacher', updatedAt: t })
-            .where(and(eq(users.id, me), eq(users.role, 'student'))),
+            .where(and(eq(users.id, me), inArray(users.role, ['student', 'ta']))),
         ]
       : []),
     db.update(courseMembers).set({ userId: me }).where(eq(courseMembers.userId, other)),
