@@ -265,6 +265,11 @@ export const POLICY = {
   QUEUE_DEDUPE_TTL: 7 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
+  /**
+   * Closed teacher applications (approved / rejected / withdrawn, by anyone or automatically) are deleted this long after
+   * they closed; pending ones are kept. The decision itself stays in the audit log (AUDIT_RETENTION_DAYS). SDD §22.33.
+   */
+  TEACHER_APPLICATION_RETENTION: 183 * DAY,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
