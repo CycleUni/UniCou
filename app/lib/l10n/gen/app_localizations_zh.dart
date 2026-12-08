@@ -34,6 +34,9 @@ class AppLocalizationsZh extends AppLocalizations {
   String get err_admin_errNoSchool => '你的帳號尚未指派學校，沒有可管理的內容';
 
   @override
+  String get err_admin_errApplicationClosed => '這筆教師申請已處理或已撤回';
+
+  @override
   String get err_admin_errSchoolInUse => '此學校仍有成員，無法刪除';
 
   @override
@@ -3947,6 +3950,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_users_errUsernameReserved => '此使用者名稱無法使用';
+
+  @override
+  String get err_users_errAlreadyTeacher => '你已經是教師帳號';
+
+  @override
+  String get err_users_errTeacherApplicationPending => '你已有一筆審核中的教師申請，請等候結果或先撤回';
+
+  @override
+  String get err_users_errTeacherApplicationRequired => '轉為教師帳號需要申請並經審核，請填寫教師申請';
 
   @override
   String get v_users_validation_usernameFormat => '使用者名稱須為 3–20 個字元，只能使用英文小寫、數字、底線與句點，且不可以句點開頭、結尾或連續使用';

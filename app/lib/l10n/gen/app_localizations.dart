@@ -140,6 +140,12 @@ abstract class AppLocalizations {
   /// **'你的帳號尚未指派學校，沒有可管理的內容'**
   String get err_admin_errNoSchool;
 
+  /// No description provided for @err_admin_errApplicationClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這筆教師申請已處理或已撤回'**
+  String get err_admin_errApplicationClosed;
+
   /// No description provided for @err_admin_errSchoolInUse.
   ///
   /// In zh, this message translates to:
@@ -7369,6 +7375,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'此使用者名稱無法使用'**
   String get err_users_errUsernameReserved;
+
+  /// No description provided for @err_users_errAlreadyTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已經是教師帳號'**
+  String get err_users_errAlreadyTeacher;
+
+  /// No description provided for @err_users_errTeacherApplicationPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已有一筆審核中的教師申請，請等候結果或先撤回'**
+  String get err_users_errTeacherApplicationPending;
+
+  /// No description provided for @err_users_errTeacherApplicationRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉為教師帳號需要申請並經審核，請填寫教師申請'**
+  String get err_users_errTeacherApplicationRequired;
 
   /// No description provided for @v_users_validation_usernameFormat.
   ///
