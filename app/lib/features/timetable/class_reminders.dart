@@ -60,11 +60,15 @@ class ClassReminderSettings {
 
 /// Where the settings are kept: shared_preferences on this device, one entry per account, so on a shared device
 /// B never inherits A's reminders and signing out leaves every account's choice as it was. The setting kept per
-/// device by earlier versions goes to the first account that loads its settings (the one signed in when the app
-/// is updated) and is then removed. Overridable in tests.
+/// device by earlier versions goes to the account signed in when the app is updated and is then removed; if no
+/// one is signed in at that point it is dropped, so the next person to sign in on a shared device never gets it.
+/// Overridable in tests.
 abstract class ClassReminderStore {
   Future<ClassReminderSettings?> load(String userId);
   Future<void> save(String userId, ClassReminderSettings s);
+
+  /// Drops the per-device setting of earlier versions (nobody was signed in to take it).
+  Future<void> discardLegacy();
 }
 
 class SharedPrefsClassReminderStore implements ClassReminderStore {
@@ -97,6 +101,15 @@ class SharedPrefsClassReminderStore implements ClassReminderStore {
       // Not persisted: the choice still applies for this run.
     }
   }
+
+  @override
+  Future<void> discardLegacy() async {
+    try {
+      await (await SharedPreferences.getInstance()).remove(legacyKey);
+    } on Object {
+      // Tried again the next time the app starts signed out.
+    }
+  }
 }
 
 /// In memory, for tests: [legacy] plays the per-device setting of earlier versions.
@@ -118,6 +131,9 @@ class MemoryClassReminderStore implements ClassReminderStore {
 
   @override
   Future<void> save(String userId, ClassReminderSettings s) async => byUser[userId] = s;
+
+  @override
+  Future<void> discardLegacy() async => legacy = null;
 }
 
 final classReminderStoreProvider = Provider<ClassReminderStore>((ref) => SharedPrefsClassReminderStore());
@@ -138,7 +154,10 @@ class ClassReminderSettingsController extends Notifier<ClassReminderSettings> {
 
   @override
   ClassReminderSettings build() {
-    final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    final auth = ref.watch(authStateProvider.select((a) => (signedOut: a is SignedOut, userId: a is SignedIn ? a.userId : null)));
+    final userId = auth.userId;
+    // Signed out for sure (not still restoring): nobody is here to take the old per-device setting.
+    if (auth.signedOut) unawaited(ref.read(classReminderStoreProvider).discardLegacy());
     _userId = userId;
     _changed = false;
     _loading = userId == null ? Future.value() : _load(userId);
