@@ -5889,4 +5889,58 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get appUpdateShow => 'How to update';
+
+  @override
+  String get examMakeupTag => 'Make-up';
+
+  @override
+  String examExtraIncluded(int minutes) {
+    return 'Includes $minutes extra minutes';
+  }
+
+  @override
+  String examExtraAfterEnd(int minutes) {
+    return 'After the teacher ends the exam you have $minutes more minutes';
+  }
+
+  @override
+  String get examMakeupTitle => 'Make-up';
+
+  @override
+  String examMakeupStartsAt(String time) {
+    return 'Your make-up begins at $time';
+  }
+
+  @override
+  String get examMakeupHint => 'The paper opens by itself at that time; come back to this exam then.';
+
+  @override
+  String get examTimeUpTitle => 'Your time is up';
+
+  @override
+  String get examTimeUpNotHandedIn => 'You did not hand in within the time. Results will show here once published.';
+
+  @override
+  String get examWindowsTitle => 'Individual time';
+
+  @override
+  String get examMonitorOnlyMakeup => 'Make-up only';
+
+  @override
+  String get examMonitorStatWindowsActive => 'Extra time / make-up now';
+
+  @override
+  String get examMonitorStatWindowsPending => 'Make-up to come';
+
+  @override
+  String get examMonitorCapped => 'Record limit reached; later leaves are not stored';
+
+  @override
+  String get examWindowStateExtended => 'On extra time';
+
+  @override
+  String get examWindowStateMakeup => 'In make-up';
+
+  @override
+  String get examWindowStatePending => 'Make-up to come';
 }

@@ -284,7 +284,8 @@ const examMonitorRetriesAfterStop = 3;
 
 /// S-EXAM-03 離開畫面偵測回報: while a paper is being answered, notices it leaving the screen — the App
 /// going to the background or another app in front (paused / hidden), a hidden browser tab, a blurred browser
-/// window (inactive) — and reports, when the student is back, one `leave` with the device's start and end
+/// window (inactive, Web only: on a phone `inactive` is a notification shade or a system sheet over the App and
+/// does not count, SDD §22.32.5) — and reports, when the student is back, one `leave` with the device's start and end
 /// time. The moment it leaves, a best-effort `away` goes out so staff see it live. On start it reports
 /// `open` with this device's id, which the server turns into a multi-device event on a second device.
 ///
@@ -304,6 +305,7 @@ class ExamMonitorReporter {
     MonitorDeviceType? device,
     int Function()? clock,
     bool listen = true,
+    this.isWeb,
   }) : device = device ?? monitorDeviceType(),
        _clock = clock ?? (() => DateTime.now().millisecondsSinceEpoch) {
     if (listen) _lifecycle = AppLifecycleListener(onStateChange: onLifecycle);
@@ -316,6 +318,11 @@ class ExamMonitorReporter {
 
   /// Client and OS / browser families (T-EXAM-12); never the user agent.
   final MonitorDeviceType device;
+
+  /// Web: a blurred window (`inactive`) counts as away; in the App only `paused` / `hidden` / `detached` do. By default
+  /// the Web is the device whose client is `web`.
+  bool get web => isWeb ?? device.client == 'web';
+  final bool? isWeb;
   final ExamMonitorStore store;
 
   /// POST /activities/{aid}/monitor-events with this body; throws [AppError].
@@ -388,9 +395,11 @@ class ExamMonitorReporter {
     _afterStop = 0;
   }
 
-  /// `resumed` is the paper on screen; everything else (inactive = a blurred window too) is away.
+  /// `resumed` is the paper on screen; everything else is away — `inactive` only on the Web (a blurred window), never
+  /// in the App (SDD §22.32.5: a pulled-down notification shade or a system dialog is not leaving).
   void onLifecycle(AppLifecycleState s) {
     if (_stopped || !_started) return;
+    if (s == AppLifecycleState.inactive && !web) return;
     if (s == AppLifecycleState.resumed) {
       final left = _leftAt;
       if (left == null) return;

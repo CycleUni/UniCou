@@ -217,6 +217,7 @@ class LiveActivity {
     int? myEndsAt,
     bool clearMyEndsAt = false,
     String? endedReason,
+    bool clearEndedReason = false,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -240,7 +241,7 @@ class LiveActivity {
     submittedCount: submittedCount ?? this.submittedCount,
     myWindowState: myWindowState ?? this.myWindowState,
     myEndsAt: clearMyEndsAt ? null : (myEndsAt ?? this.myEndsAt),
-    endedReason: endedReason ?? this.endedReason,
+    endedReason: clearEndedReason ? null : (endedReason ?? this.endedReason),
   );
 }
 
@@ -784,7 +785,25 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
         myEndsAt: _intOrNull(d['my_ends_at']),
         serial: (prev?.serial ?? 0) + 1,
       );
-      return s.copyWith(examWindows: {...s.examWindows, actId: sig});
+      // A student's own copy of the exam (only theirs carries a window): open again, or over for them.
+      final cur = s.activities[actId];
+      final mineNow = cur != null && cur.myWindowState != null && sig.state != null;
+      final writing = const {'class', 'extended', 'makeup'}.contains(sig.state);
+      return s.copyWith(
+        examWindows: {...s.examWindows, actId: sig},
+        activities: mineNow
+            ? act(
+                (m) => m[actId] = cur.copyWith(
+                  myWindowState: sig.state,
+                  myEndsAt: sig.myEndsAt,
+                  clearMyEndsAt: sig.myEndsAt == null,
+                  phase: writing ? 'open' : (cur.phase == 'open' ? 'closed' : null),
+                  endedReason: writing || cur.phase != 'open' ? null : 'time_up',
+                  clearEndedReason: writing,
+                ),
+              )
+            : null,
+      );
     case 'draw.result':
       return s.copyWith(
         lastDraw: LiveDraw(data: Map<String, dynamic>.of(d), serial: (s.lastDraw?.serial ?? 0) + 1),

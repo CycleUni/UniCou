@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
@@ -15,14 +17,75 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import 'exam_monitor.dart';
 import 'exam_repository.dart';
 
-/// The proctoring log of one exam (T-EXAM-09 / T-EXAM-12): re-read whenever the live channel pushes a stored
-/// event or someone leaves / comes back, so the console and the page stay current; after the exam closes it
-/// is a plain read.
-final examMonitorProvider = FutureProvider.autoDispose.family<MonitorView, ({String courseId, String activityId})>((ref, k) {
-  ref.watch(liveProvider(k.courseId).select((s) => s.monitor[k.activityId]?.rev ?? 0));
-  ref.watch(liveProvider(k.courseId).select((s) => s.monitor[k.activityId]?.away));
-  return ref.watch(examRepositoryProvider).monitor(k.activityId);
-});
+/// The proctoring log of one exam (T-EXAM-09 / T-EXAM-12): re-read when the live channel pushes a stored event or a
+/// student leaves or comes back, or a window changes (SDD §22.32.5 #5: 1 s trailing debounce, at most 3 s, one request at a time and one more if events
+/// came in meanwhile), so the console and the page stay current; the red "away now" marker comes live from the channel
+/// without a read. After the exam closes it is a plain read.
+final examMonitorProvider = AsyncNotifierProvider.autoDispose
+    .family<ExamMonitorController, MonitorView, ({String courseId, String activityId})>(ExamMonitorController.new);
+
+/// Trailing debounce of a monitor re-read, and the longest a burst of events may hold it back.
+const monitorReloadDebounce = Duration(seconds: 1);
+const monitorReloadMaxWait = Duration(seconds: 3);
+
+class ExamMonitorController extends AsyncNotifier<MonitorView> {
+  ExamMonitorController(this.key);
+  final ({String courseId, String activityId}) key;
+
+  Timer? _trailing;
+  Timer? _maxWait;
+  bool _inFlight = false;
+  bool _again = false;
+
+  @override
+  Future<MonitorView> build() {
+    final live = liveProvider(key.courseId);
+    ref.listen(live.select((s) => s.monitor[key.activityId]?.rev ?? 0), (_, _) => _poke());
+    ref.listen(live.select((s) => s.monitor[key.activityId]?.away), (_, _) => _poke());
+    ref.listen(live.select((s) => s.examWindows[key.activityId]?.serial ?? 0), (_, _) => _poke());
+    ref.onDispose(() {
+      _trailing?.cancel();
+      _maxWait?.cancel();
+    });
+    return ref.read(examRepositoryProvider).monitor(key.activityId);
+  }
+
+  /// A pushed event: read again 1 s after the last one, or 3 s after the first of a burst.
+  void _poke() {
+    _trailing?.cancel();
+    _trailing = Timer(monitorReloadDebounce, _fire);
+    _maxWait ??= Timer(monitorReloadMaxWait, _fire);
+  }
+
+  void _fire() {
+    _trailing?.cancel();
+    _maxWait?.cancel();
+    _trailing = null;
+    _maxWait = null;
+    unawaited(_reload());
+  }
+
+  /// One request in flight; events during it read once more afterwards. A failed read keeps the last view.
+  Future<void> _reload() async {
+    if (_inFlight) {
+      _again = true;
+      return;
+    }
+    _inFlight = true;
+    try {
+      do {
+        _again = false;
+        final v = await ref.read(examRepositoryProvider).monitor(key.activityId);
+        if (!ref.mounted) return;
+        state = AsyncData(v);
+      } while (_again && ref.mounted);
+    } on Object {
+      // The next event (or the refresh button) tries again.
+    } finally {
+      _inFlight = false;
+    }
+  }
+}
 
 /// "12 秒" / "1 分 5 秒".
 String monitorDuration(AppLocalizations l10n, int ms) {
@@ -35,6 +98,14 @@ String monitorEventText(AppLocalizations l10n, MonitorEvent e) =>
     e.isMultiDevice ? l10n.examMonitorMultiDevice(e.deviceCount ?? 2) : l10n.examMonitorLeft(monitorDuration(l10n, e.durationMs ?? 0));
 
 String _who(MonitorEvent e) => [if (e.seatNo != null) '${e.seatNo}', e.displayName].join(' ');
+
+/// A student's individual window now (T-EXAM-14): 延時中 / 補考中 / 待補考; null for the class period or an ended one.
+String? examWindowStateLabel(AppLocalizations l10n, String? state) => switch (state) {
+  'extended' => l10n.examWindowStateExtended,
+  'makeup' => l10n.examWindowStateMakeup,
+  'pending' => l10n.examWindowStatePending,
+  _ => null,
+};
 
 String paperStateLabel(AppLocalizations l10n, PaperState s) => switch (s) {
   PaperState.notEntered => l10n.examMonitorStateNotEntered,
@@ -123,6 +194,13 @@ class ExamMonitorPage extends ConsumerWidget {
     return UPage(
       title: Text(l10n.examMonitorTitle),
       actions: [
+        // T-EXAM-14: individual windows from the proctoring page too.
+        UIconButton(
+          key: const ValueKey('exam-monitor-windows'),
+          tooltip: l10n.examWindowsTitle,
+          onPressed: () => context.push('/courses/$courseId/activities/$activityId/windows'),
+          icon: AppIcons.timer,
+        ),
         UIconButton(
           key: const ValueKey('exam-monitor-refresh'),
           tooltip: l10n.reload,
@@ -154,6 +232,9 @@ class ExamMonitorPanel extends ConsumerStatefulWidget {
 class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
   _Tab _tab = _Tab.students;
   bool _onlySuspicious = false;
+
+  /// T-EXAM-14: only students writing a make-up now.
+  bool _onlyMakeup = false;
 
   /// Default: most suspicious first.
   _Sort _sort = _Sort.suspicious;
@@ -210,7 +291,7 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
     bool suspicious(MonitorStudent s) => s.suspiciousCount > 0 || s.multiDevice || away(s);
     final shown = _sorted([
       for (final s in v.students)
-        if (!_onlySuspicious || suspicious(s)) s,
+        if ((!_onlySuspicious || suspicious(s)) && (!_onlyMakeup || s.inMakeup)) s,
     ], away);
     final awayNow = v.students.where(away).toList();
     final compact = WindowSize.of(context).isCompact;
@@ -270,6 +351,13 @@ class _ExamMonitorPanelState extends ConsumerState<ExamMonitorPanel> {
                     selected: _onlySuspicious,
                     onSelected: (on) => setState(() => _onlySuspicious = on),
                   ),
+                  if (v.students.any((s) => s.window != null))
+                    UChip(
+                      key: const ValueKey('exam-monitor-only-makeup'),
+                      label: l10n.examMonitorOnlyMakeup,
+                      selected: _onlyMakeup,
+                      onSelected: (on) => setState(() => _onlyMakeup = on),
+                    ),
                   if (compact)
                     SizedBox(
                       width: 200,
@@ -427,6 +515,11 @@ class _Stats extends StatelessWidget {
         tile('entered', l10n.examMonitorStatEntered, summary.entered),
         tile('suspicious', l10n.examMonitorStatSuspicious, summary.suspicious, danger: true),
         tile('submitted', l10n.examMonitorStatSubmitted, summary.submitted),
+        // T-EXAM-14: on extra time or in a make-up now, and make-ups still to begin.
+        if (summary.windowsActive > 0 || summary.windowsPending > 0) ...[
+          tile('windows-active', l10n.examMonitorStatWindowsActive, summary.windowsActive),
+          tile('windows-pending', l10n.examMonitorStatWindowsPending, summary.windowsPending),
+        ],
       ],
     );
   }
@@ -455,6 +548,14 @@ class _StateCell extends StatelessWidget {
             style: theme.textTheme.bodySmall?.copyWith(color: c.danger, fontWeight: FontWeight.w600),
           ),
         if (student.removed) Text(l10n.examMonitorRemoved, style: theme.textTheme.bodySmall),
+        if (examWindowStateLabel(l10n, student.window?.state) case final w?)
+          Text(w, key: ValueKey('exam-monitor-student-${student.userId}-window'), style: theme.textTheme.bodySmall),
+        if (student.capped)
+          Text(
+            l10n.examMonitorCapped,
+            key: ValueKey('exam-monitor-student-${student.userId}-capped'),
+            style: theme.textTheme.bodySmall?.copyWith(color: c.caution),
+          ),
       ],
     );
   }

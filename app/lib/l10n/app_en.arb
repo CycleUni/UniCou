@@ -1808,5 +1808,21 @@
   "appUpdateReload": "Reload",
   "appUpdateStore": "Update",
   "appUpdateCard": "Update the app to open this exam",
-  "appUpdateShow": "How to update"
+  "appUpdateShow": "How to update",
+  "examMakeupTag": "Make-up",
+  "examExtraIncluded": "Includes {minutes} extra minutes",
+  "examExtraAfterEnd": "After the teacher ends the exam you have {minutes} more minutes",
+  "examMakeupTitle": "Make-up",
+  "examMakeupStartsAt": "Your make-up begins at {time}",
+  "examMakeupHint": "The paper opens by itself at that time; come back to this exam then.",
+  "examTimeUpTitle": "Your time is up",
+  "examTimeUpNotHandedIn": "You did not hand in within the time. Results will show here once published.",
+  "examWindowsTitle": "Individual time",
+  "examMonitorOnlyMakeup": "Make-up only",
+  "examMonitorStatWindowsActive": "Extra time / make-up now",
+  "examMonitorStatWindowsPending": "Make-up to come",
+  "examMonitorCapped": "Record limit reached; later leaves are not stored",
+  "examWindowStateExtended": "On extra time",
+  "examWindowStateMakeup": "In make-up",
+  "examWindowStatePending": "Make-up to come"
 }

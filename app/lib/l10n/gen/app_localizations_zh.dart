@@ -5838,6 +5838,60 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get appUpdateShow => '如何更新';
+
+  @override
+  String get examMakeupTag => '補考時段';
+
+  @override
+  String examExtraIncluded(int minutes) {
+    return '含延長 $minutes 分鐘';
+  }
+
+  @override
+  String examExtraAfterEnd(int minutes) {
+    return '老師結束作答後，你還有 $minutes 分鐘';
+  }
+
+  @override
+  String get examMakeupTitle => '補考時段';
+
+  @override
+  String examMakeupStartsAt(String time) {
+    return '補考開始時間：$time';
+  }
+
+  @override
+  String get examMakeupHint => '時間到會自動開放作答，屆時再開啟這份考卷即可。';
+
+  @override
+  String get examTimeUpTitle => '作答時間已結束';
+
+  @override
+  String get examTimeUpNotHandedIn => '你沒有在時間內交卷。結果公布後可在這裡查看。';
+
+  @override
+  String get examWindowsTitle => '個別時段';
+
+  @override
+  String get examMonitorOnlyMakeup => '只看補考中';
+
+  @override
+  String get examMonitorStatWindowsActive => '延時／補考中';
+
+  @override
+  String get examMonitorStatWindowsPending => '待補考';
+
+  @override
+  String get examMonitorCapped => '已達紀錄上限，之後的離開不再記錄';
+
+  @override
+  String get examWindowStateExtended => '延時中';
+
+  @override
+  String get examWindowStateMakeup => '補考中';
+
+  @override
+  String get examWindowStatePending => '待補考';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

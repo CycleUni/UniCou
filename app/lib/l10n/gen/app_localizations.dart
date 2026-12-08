@@ -10825,6 +10825,102 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'如何更新'**
   String get appUpdateShow;
+
+  /// No description provided for @examMakeupTag.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考時段'**
+  String get examMakeupTag;
+
+  /// No description provided for @examExtraIncluded.
+  ///
+  /// In zh, this message translates to:
+  /// **'含延長 {minutes} 分鐘'**
+  String examExtraIncluded(int minutes);
+
+  /// No description provided for @examExtraAfterEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師結束作答後，你還有 {minutes} 分鐘'**
+  String examExtraAfterEnd(int minutes);
+
+  /// No description provided for @examMakeupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考時段'**
+  String get examMakeupTitle;
+
+  /// No description provided for @examMakeupStartsAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考開始時間：{time}'**
+  String examMakeupStartsAt(String time);
+
+  /// No description provided for @examMakeupHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間到會自動開放作答，屆時再開啟這份考卷即可。'**
+  String get examMakeupHint;
+
+  /// No description provided for @examTimeUpTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答時間已結束'**
+  String get examTimeUpTitle;
+
+  /// No description provided for @examTimeUpNotHandedIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'你沒有在時間內交卷。結果公布後可在這裡查看。'**
+  String get examTimeUpNotHandedIn;
+
+  /// No description provided for @examWindowsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'個別時段'**
+  String get examWindowsTitle;
+
+  /// No description provided for @examMonitorOnlyMakeup.
+  ///
+  /// In zh, this message translates to:
+  /// **'只看補考中'**
+  String get examMonitorOnlyMakeup;
+
+  /// No description provided for @examMonitorStatWindowsActive.
+  ///
+  /// In zh, this message translates to:
+  /// **'延時／補考中'**
+  String get examMonitorStatWindowsActive;
+
+  /// No description provided for @examMonitorStatWindowsPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待補考'**
+  String get examMonitorStatWindowsPending;
+
+  /// No description provided for @examMonitorCapped.
+  ///
+  /// In zh, this message translates to:
+  /// **'已達紀錄上限，之後的離開不再記錄'**
+  String get examMonitorCapped;
+
+  /// No description provided for @examWindowStateExtended.
+  ///
+  /// In zh, this message translates to:
+  /// **'延時中'**
+  String get examWindowStateExtended;
+
+  /// No description provided for @examWindowStateMakeup.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考中'**
+  String get examWindowStateMakeup;
+
+  /// No description provided for @examWindowStatePending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待補考'**
+  String get examWindowStatePending;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
