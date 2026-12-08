@@ -1,6 +1,7 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:timezone/data/latest_10y.dart' as tzdata;
 import 'package:timezone/timezone.dart' as tz;
 import 'package:unicou_app/core/auth/session.dart';
@@ -190,6 +191,18 @@ void main() {
       expect(local.scheduled, isEmpty);
     });
 
+    testWidgets('updated while signed out: the old per-device setting is dropped, not handed to the next account', (tester) async {
+      final store = MemoryClassReminderStore(const ClassReminderSettings(enabled: true, leadMinutes: 15));
+      await bootApp(
+        tester,
+        FakeApi({}),
+        extra: [localNotifierProvider.overrideWithValue(FakeLocalNotifier()), classReminderStoreProvider.overrideWithValue(store)],
+      );
+      await tester.pumpAndSettle();
+      expect(store.legacy, isNull);
+      expect(await store.load('someone-else'), isNull);
+    });
+
     testWidgets('a reminder that launched the app opens its page once the session is restored', (tester) async {
       final local = FakeLocalNotifier(launch: '/timetable');
       final c = await boot(tester, local, saved: const ClassReminderSettings(enabled: true));
@@ -199,6 +212,10 @@ void main() {
 
     testWidgets('another account signing in on the device gets its own courses, not the last one\'s', (tester) async {
       final local = FakeLocalNotifier();
+      final store = MemoryClassReminderStore(null, {
+        'u1': const ClassReminderSettings(enabled: true),
+        'u2': const ClassReminderSettings(enabled: true),
+      });
       var who = 'u1';
       final api = await signedInApi({
         'GET /me': (o) async => json(meJson(id: who)),
@@ -210,10 +227,7 @@ void main() {
       final c = await bootApp(
         tester,
         api,
-        extra: [
-          localNotifierProvider.overrideWithValue(local),
-          classReminderStoreProvider.overrideWithValue(MemoryClassReminderStore(const ClassReminderSettings(enabled: true))),
-        ],
+        extra: [localNotifierProvider.overrideWithValue(local), classReminderStoreProvider.overrideWithValue(store)],
       );
       await tester.pumpAndSettle();
       expect(local.sorted.map((n) => n.title).toSet(), {'微積分'});
@@ -228,6 +242,60 @@ void main() {
       await back;
       await tester.pumpAndSettle();
       expect(local.sorted.map((n) => n.title).toSet(), {'線性代數'});
+    });
+
+    testWidgets('settings are per account: B does not inherit A\'s; signing out keeps A\'s for A', (tester) async {
+      final local = FakeLocalNotifier();
+      var who = 'u1';
+      // The per-device setting of earlier versions goes to the account signed in at the update (u1).
+      final store = MemoryClassReminderStore(const ClassReminderSettings(enabled: true, leadMinutes: 15));
+      final api = await signedInApi({
+        'GET /me': (o) async => json(meJson(id: who)),
+        ...courseRoutes(list: [calculus, algebra]),
+        'POST /auth/logout': (o) async => const FakeResponse(204, null),
+      });
+      final c = await bootApp(
+        tester,
+        api,
+        extra: [localNotifierProvider.overrideWithValue(local), classReminderStoreProvider.overrideWithValue(store)],
+      );
+      await tester.pumpAndSettle();
+      expect(c.read(classReminderSettingsProvider), const ClassReminderSettings(enabled: true, leadMinutes: 15));
+      expect(local.scheduled, hasLength(3));
+      expect(store.legacy, isNull);
+      expect(store.byUser, {'u1': const ClassReminderSettings(enabled: true, leadMinutes: 15)});
+
+      final done = c.read(sessionProvider).logout();
+      await tester.pumpAndSettle();
+      await done;
+      expect(local.scheduled, isEmpty);
+      expect(c.read(classReminderSettingsProvider), ClassReminderSettings.defaults);
+      expect(store.byUser['u1'], const ClassReminderSettings(enabled: true, leadMinutes: 15));
+
+      who = 'u2';
+      await api.store.save(const SessionTokens(accessToken: 'at2', refreshToken: 'rt2'));
+      final back = c.read(sessionProvider).bootstrap();
+      await tester.pumpAndSettle();
+      await back;
+      await tester.pumpAndSettle();
+      expect(c.read(classReminderSettingsProvider), ClassReminderSettings.defaults);
+      expect(local.scheduled, isEmpty);
+      await c.read(classReminderSettingsProvider.notifier).set(const ClassReminderSettings(enabled: true, leadMinutes: 5));
+      await tester.pumpAndSettle();
+      expect(store.byUser, {
+        'u1': const ClassReminderSettings(enabled: true, leadMinutes: 15),
+        'u2': const ClassReminderSettings(enabled: true, leadMinutes: 5),
+      });
+    });
+
+    testWidgets('the Android channels are created at start-up, named in the app language', (tester) async {
+      final local = FakeLocalNotifier();
+      await boot(tester, local);
+      await tester.pumpAndSettle();
+      expect(local.created, {
+        courseUpdatesChannelId: const NotificationChannelSpec(id: 'course_updates', name: '課程通知', description: '公告、活動開放等課程消息'),
+        classReminderChannelId: const NotificationChannelSpec(id: 'class_reminders', name: '上課提醒', description: '每堂課開始前的提醒'),
+      });
     });
 
     testWidgets('tapping a reminder opens its page; other routes are ignored', (tester) async {
@@ -276,6 +344,38 @@ void main() {
       expect(local.scheduled, isEmpty);
     });
 
+    testWidgets('notifications turned off in the system settings: a note and a way there; gone once allowed again', (tester) async {
+      final local = FakeLocalNotifier(enabled: false);
+      await boot(tester, local, location: '/me/notifications', saved: const ClassReminderSettings(enabled: true));
+      final note = find.byKey(const ValueKey('notify-permission-off'));
+      await tester.scrollUntilVisible(note, 200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.text('UniCou 的通知已在系統設定關閉：開關雖然開著，但收不到通知。'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('notify-open-settings')));
+      await tester.pumpAndSettle();
+      expect(local.settingsOpened, 1);
+
+      // Back from the system settings with notifications allowed: checked again on resume.
+      local.enabled = true;
+      for (final st in [AppLifecycleState.inactive, AppLifecycleState.hidden, AppLifecycleState.paused]) {
+        tester.binding.handleAppLifecycleStateChanged(st);
+      }
+      for (final st in [AppLifecycleState.hidden, AppLifecycleState.inactive, AppLifecycleState.resumed]) {
+        tester.binding.handleAppLifecycleStateChanged(st);
+      }
+      await tester.pumpAndSettle();
+      expect(note, findsNothing);
+    });
+
+    testWidgets('notifications off but nothing here is on: no note', (tester) async {
+      final local = FakeLocalNotifier(enabled: false);
+      await boot(tester, local, location: '/me/notifications');
+      final toggle = find.byKey(const ValueKey('reminder-enabled'));
+      await tester.scrollUntilVisible(toggle, 200, scrollable: find.byType(Scrollable).first);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('notify-permission-off')), findsNothing);
+    });
+
     testWidgets('no local notifications (web): the section explains instead of offering the switch', (tester) async {
       final api = await signedInApi(courseRoutes());
       await bootApp(tester, api, location: '/me/notifications');
@@ -283,6 +383,21 @@ void main() {
       await tester.scrollUntilVisible(note, 200, scrollable: find.byType(Scrollable).first);
       expect(note, findsOneWidget);
       expect(find.byKey(const ValueKey('reminder-enabled')), findsNothing);
+    });
+  });
+
+  group('SharedPrefsClassReminderStore', () {
+    test('per account; the per-device setting of earlier versions moves to the first account that reads', () async {
+      SharedPreferences.setMockInitialValues({'uc_class_reminders': '{"enabled":true,"lead":30}'});
+      final store = SharedPrefsClassReminderStore();
+      expect(await store.load('u1'), const ClassReminderSettings(enabled: true, leadMinutes: 30));
+      expect(await store.load('u2'), isNull);
+      await store.save('u2', const ClassReminderSettings(enabled: true, leadMinutes: 5));
+      expect(await store.load('u1'), const ClassReminderSettings(enabled: true, leadMinutes: 30));
+      expect(await store.load('u2'), const ClassReminderSettings(enabled: true, leadMinutes: 5));
+      final prefs = await SharedPreferences.getInstance();
+      expect(prefs.getString('uc_class_reminders'), isNull);
+      expect(prefs.getKeys(), {'uc_class_reminders:u1', 'uc_class_reminders:u2'});
     });
   });
 }

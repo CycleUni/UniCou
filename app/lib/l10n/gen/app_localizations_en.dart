@@ -5683,7 +5683,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get reminderSwitch => 'Remind me before class';
 
   @override
-  String get reminderHelp => 'Notifies you before each class in your timetable (hand-added classes too), on this device only.';
+  String get reminderHelp =>
+      'Notifies you before each class in your timetable (hand-added classes too); saved on this device for the signed-in account only.';
 
   @override
   String reminderLead(int minutes) {
@@ -5712,6 +5713,19 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get reminderUnsupported =>
       'Class reminders are scheduled by the phone app on the device; the web version does not support them. Turn them on in the UniCou app for iOS or Android.';
+
+  @override
+  String get pushChannelName => 'Course notifications';
+
+  @override
+  String get pushChannelDescription => 'Announcements, activities opening and other course news';
+
+  @override
+  String get notifyPermissionOff =>
+      'Notifications for UniCou are turned off in the system settings: the switches are on, but nothing will arrive.';
+
+  @override
+  String get notifyOpenSettings => 'Open system settings';
 
   @override
   String get calendarFeedTitle => 'Calendar subscription';

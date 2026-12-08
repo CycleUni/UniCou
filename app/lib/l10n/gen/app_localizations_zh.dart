@@ -5636,7 +5636,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get reminderSwitch => '上課前提醒我';
 
   @override
-  String get reminderHelp => '依課表在每堂課開始前通知（含自行新增的課），只設定在這台裝置。';
+  String get reminderHelp => '依課表在每堂課開始前通知（含自行新增的課），設定只存在這台裝置、只套用到目前登入的帳號。';
 
   @override
   String reminderLead(int minutes) {
@@ -5664,6 +5664,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get reminderUnsupported => '上課提醒由手機 App 在裝置上排程，網頁版不支援。請在 iOS 或 Android 的 UniCou App 開啟。';
+
+  @override
+  String get pushChannelName => '課程通知';
+
+  @override
+  String get pushChannelDescription => '公告、活動開放等課程消息';
+
+  @override
+  String get notifyPermissionOff => 'UniCou 的通知已在系統設定關閉：開關雖然開著，但收不到通知。';
+
+  @override
+  String get notifyOpenSettings => '前往系統設定';
 
   @override
   String get calendarFeedTitle => '行事曆訂閱';

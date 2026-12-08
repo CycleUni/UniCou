@@ -1015,7 +1015,7 @@ erDiagram
 | POST | `/me/calendar-feed` | auth（body `{include_assignments?}`） | 10/min | 每次都換新 token | 開啟訂閱或重設網址（舊網址立即失效）（22.29） |
 | PATCH | `/me/calendar-feed` | auth（body `{include_assignments}`） | 10/min | 天然冪等 | 是否包含作業截止日；未開啟 404 `calendar.errFeedNotFound`（22.29） |
 | DELETE | `/me/calendar-feed` | auth | 10/min | 天然冪等 | 停用訂閱（22.29） |
-| GET | `/calendar/{token}.ics` | pub（token 即授權） | 每個 token 10/min、每 IP 120/min | — | `text/calendar` 課表與作業截止日；未知、已重設或停用 404 `calendar.errFeedNotFound`（22.29） |
+| GET | `/calendar/{token}.ics` | pub（token 即授權） | 每個 token 10/min；每 IP 只計查不到（404）120/min，用完只拒絕查不到的 | — | `text/calendar` 課表與作業截止日；未知、已重設或停用 404 `calendar.errFeedNotFound`（22.29） |
 
 #### 課程（CRS）
 
@@ -2827,11 +2827,13 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 **上課前提醒（C-FBK-02）**
 
-- **設定**：帳號 › 通知（`/me/notifications`）的「上課前提醒」：開關與提前 5／10／15／30 分鐘。**預設關閉；開啟時預設 10 分鐘。** 設定只存在該裝置（`shared_preferences` `uc_class_reminders`，`{enabled, lead}`），不寫入帳號，換裝置要重新開。學生與教師都可用。開啟時先向系統要通知權限，被拒絕則維持關閉並提示到系統設定允許。
+- **設定**：帳號 › 通知（`/me/notifications`）的「上課前提醒」：開關與提前 5／10／15／30 分鐘。**預設關閉；開啟時預設 10 分鐘。** 設定存在裝置上、**依帳號分開**（`shared_preferences` `uc_class_reminders:<user_id>`，`{enabled, lead}`），不寫入伺服器，換裝置要重新開；共用裝置上 B 登入不會沿用 A 的設定，登出也不清除任何帳號的設定（只取消裝置上的排程）。舊版的裝置層級設定（`uc_class_reminders`）在升級後由升級時登入的帳號接手，之後刪除；升級時若沒有人登入（App 啟動確認為未登入），直接刪除，不交給下一個登入的人（2026-12-09 使用者決定）。學生與教師都可用。開啟時先向系統要通知權限，被拒絕則維持關閉並提示到系統設定允許。
+- **系統設定關閉通知**：使用者在系統設定撤銷 UniCou 的通知權限後，若上課提醒仍開著（或推播可用且帳號仍開著任一推播偏好），通知設定頁顯示「通知已在系統設定關閉：開關雖然開著，但收不到通知」與「前往系統設定」按鈕（`openAppNotificationSettings`，iOS／Android）。進入頁面時與 App 回到前景時重新檢查（iOS `checkPermissions().isEnabled`、Android `areNotificationsEnabled`）；開關本身不自動改變。Web 不適用。
 - **排程**（`app/lib/features/timetable/class_reminders.dart`）：來源與週課表相同——`GET /courses` 的 meetings（各課程自己的節次表推算的時間）與 `GET /me/timetable` 自行新增的課（讀取失敗不影響課程的提醒）。每堂課一則**每週重複**的本地通知（`flutter_local_notifications` 的 `zonedSchedule` + `DateTimeComponents.dayOfWeekAndTime`，時區固定 Asia/Taipei，與課表時間相同，不受手機時區影響），App 不開也會每週響；提前時間跨過午夜時移到前一天。沒有開始時間的課略過；同一門課同一天同一時間只排一則。iOS 每個 App 最多 64 則待送本地通知，因此最多 60 則（`reminderMax`），id 固定在 7100～7159，重排時只取消這個範圍，不動推播或其他通知。
-- **重排時機**：`classReminderPlanProvider` 依「登入的使用者、提醒設定、語言、課程列表、自行新增的課」重算；結果不同才先取消舊的再全部重排。登出時清空（計畫為空）；換帳號時依新帳號的課表重排（`coursesProvider` 依登入的使用者重新讀取，不沿用前一個帳號的課程列表）。課表讀取失敗或載入中保留上一次的排程；**冷啟動時 session 尚在還原、或裝置設定尚未讀入前，計畫維持載入中，不會先清空再重排**（否則離線冷啟動會把提醒全部取消且無法補回）。點通知開啟該課程（`/courses/{cid}`），自行新增的課開啟 `/timetable`；只接受這兩種路由。由通知冷啟動 App 時，先記下路由，等 session 還原為已登入後再開啟（與推播相同）；未登入則忽略。每則是每週重複的觸發，不會被「用掉」，因此 60 則上限限制的是一週內不同的上課時段數，不是涵蓋週數，不需要定期補排；超過 60 個時段時依星期與時間排序，週末最後的時段會被略過。
+- **Android 通知類別**：App 啟動時（與切換語言時）建立兩個通知類別，名稱依 App 語言：`course_updates`「課程通知」（伺服器推播；`AndroidManifest.xml` 的 `com.google.firebase.messaging.default_notification_channel_id`，後端每則推播也帶 `android.notification.channel_id: course_updates`）與 `class_reminders`「上課提醒」（本地排程）。使用者可在系統設定分別關閉或調整。id 定義於 `app/lib/core/notifications/android_channels.dart` 與 `api/src/services/notify/fcm.ts` 的 `ANDROID_CHANNEL_ID`，兩邊須一致。
+- **重排時機**：`classReminderPlanProvider` 依「登入的使用者、該使用者的提醒設定、語言、課程列表、自行新增的課」重算；結果不同才先取消舊的再全部重排。登出時清空（計畫為空）；換帳號時依新帳號的課表重排（`coursesProvider` 依登入的使用者重新讀取，不沿用前一個帳號的課程列表）。課表讀取失敗或載入中保留上一次的排程；**冷啟動時 session 尚在還原、或裝置設定尚未讀入前，計畫維持載入中，不會先清空再重排**（否則離線冷啟動會把提醒全部取消且無法補回）。點通知開啟該課程（`/courses/{cid}`），自行新增的課開啟 `/timetable`；只接受這兩種路由。由通知冷啟動 App 時，先記下路由，等 session 還原為已登入後再開啟（與推播相同）；未登入則忽略。每則是每週重複的觸發，不會被「用掉」，因此 60 則上限限制的是一週內不同的上課時段數，不是涵蓋週數，不需要定期補排；超過 60 個時段時依星期與時間排序，週末最後的時段會被略過。
 - **平台**：iOS／Android（`PluginLocalNotifier`）。Android 使用不精確鬧鐘（`inexactAllowWhileIdle`，不需要 `SCHEDULE_EXACT_ALARM`），省電模式下可能晚幾分鐘；`RECEIVE_BOOT_COMPLETED` 與套件的 receiver 讓重開機後仍會響；需要 core library desugaring 與 compileSdk 37（套件要求）。iOS 在 `AppDelegate` 設定 `UNUserNotificationCenter` delegate，App 在前景時也顯示。**Web 不支援**：設定頁改顯示說明（請在 iOS／Android App 開啟）。
-- **限制**：不知道學期起訖、停課與假日，假日也會提醒（使用者可暫時關閉）；課表在其他裝置被修改、或被退選／課程封存時，要等這台 App 重新讀取課程列表（重新啟動、進入課表或課程列表下拉重整）才會重排；App 只從背景回到前景不會重新讀取。在系統設定撤銷通知權限後，開關仍顯示開啟（不另行偵測）。
+- **限制**：不知道學期起訖、停課與假日，假日也會提醒（使用者可暫時關閉）；課表在其他裝置被修改、或被退選／課程封存時，要等這台 App 重新讀取課程列表（重新啟動、進入課表或課程列表下拉重整）才會重排；App 只從背景回到前景不會重新讀取。在系統設定撤銷通知權限後，開關仍顯示開啟，但設定頁會提示並提供前往系統設定（見上）；只關閉 Android 的單一通知類別不在偵測範圍。
 
 **行事曆訂閱 ICS（C-FBK-03）**
 
@@ -2843,7 +2845,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - 作業截止日（`include_assignments`）：上述課程中非草稿、未刪除、有截止時間且截止於本學期開始後一年內的作業，最多 500 筆；`SUMMARY` 為「作業截止：<標題>」（依帳號語言）、`DTSTART` 為截止時間（UTC）、不佔用時間（`TRANSP:TRANSPARENT`）的零長度事件，`DESCRIPTION` 為課名。
   - 文件：`VERSION:2.0`、`METHOD:PUBLISH`、`X-WR-CALNAME`（「UniCou 課表」／“UniCou timetable”）、`X-WR-TIMEZONE:Asia/Taipei`、`REFRESH-INTERVAL`／`X-PUBLISHED-TTL` 6 小時、`VTIMEZONE Asia/Taipei`（+0800，無日光節約）；CRLF 換行、75 octets 折行（不切斷 UTF-8 字元）、TEXT 跳脫（RFC 5545）。`DTSTAMP` 取產生時的整點；`ETag` 以去掉 `DTSTAMP` 行後的內容計算，內容不變時跨小時也不變（`If-None-Match` 回 304）。
 - **回應標頭**：`Content-Type: text/calendar; charset=utf-8`、`Content-Disposition: inline; filename="unicou.ics"`、`Cache-Control: private, max-age=900`、`ETag`（`If-None-Match` 相符回 304）、`X-Robots-Tag: noindex, nofollow`、`Referrer-Policy: no-referrer`。
-- **限流**：行事曆服務（Google 等）從共用 IP 抓取，因此主要限制在每個 token 10/min（金鑰為 token 的 SHA-256 前綴，不把 token 放進限流金鑰），另有每 IP 120/min 防灌；全域 `apiThrottle` 照常。未知 token、格式不符、帳號被刪除、停用或封鎖一律 404 `calendar.errFeedNotFound`。
+- **限流**：行事曆服務（Google 等）從共用 IP 抓取，因此正常抓取只受每個 token 10/min 限制（金鑰為 token 的 SHA-256 前綴，不把 token 放進限流金鑰）；每 IP 只計**查不到**（404：格式不符、未知、已重設或停用的網址）的請求，`POLICY.CALENDAR_ICS_MISS_LIMIT` 120/分（RateLimiter DO，`outcomeGuard`：只在查不到時檢查並記一次），用完後該 IP **只有查不到的請求**回 429，有效網址照常 200——共用 IP 上的失效訂閱或猜測網址不會擠掉其他人的有效訂閱，有效抓取也不需查 DO。代價：額度用完後格式正確但不存在的 token 仍會先做一次有索引的 D1 查詢才回 429（每 IP 另受全域 `apiThrottle` 限制）；全域 `apiThrottle` 照常。未知 token、格式不符、帳號被刪除、停用或封鎖一律 404 `calendar.errFeedNotFound`。
 - **App**（帳號 › 上課 › 行事曆訂閱，`/me/calendar`，`app/lib/features/timetable/calendar_feed.dart`）：未開啟時說明與「產生訂閱網址」；開啟後顯示網址（可選取）、複製、「加入行事曆」（以 `webcal://` 開啟系統行事曆，打不開時提示複製網址手動訂閱）、「包含作業截止日」開關、最近讀取時間、重設網址與停用（皆需確認）；並提醒拿到網址的人都看得到課表。Web 同樣可用。
 
 **推播整備（C-FBK-01）**
@@ -2856,9 +2858,11 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 設定檔（`google-services.json`、`GoogleService-Info.plist`、`lib/firebase_options.dart`）加入 `.gitignore`。
 - 未經「登出」而變成未登入（refresh 失敗、session 在 App 關閉期間過期）時，後端的 token 列仍屬於舊帳號，鎖定畫面會繼續收到舊帳號的通知。改為在這種情況下於裝置上 `deleteToken()`（沒有 session 可呼叫 API），FCM 之後回報 `UNREGISTERED`，後端即刪除該列；下次登入註冊新 token。明確登出（`unregister`）已刪除過，不重複。
 
+- Android 推播原本未指定通知類別，背景推播落在 FCM 預設的「其他」類別。改為 App 建立「課程通知」（`course_updates`）並設為 FCM 預設類別，後端 payload 帶 `android.notification.channel_id`；上課提醒使用自己的「上課提醒」類別（見上）。
+
 伺服器需要的 secret 為 `FCM_SERVICE_ACCOUNT`（服務帳戶 JSON），`FCM_PROJECT_ID` 可留空（取服務帳戶的 `project_id`）。**實機驗證尚未執行**：需要 Firebase 專案、APNs 金鑰與實機，步驟與勾選清單見 `docs/runbook-push.md`。
 
-**測試**：`api/test/routes/calendarFeed.test.ts`（開啟、重設後舊網址 404、停用、內容與 RRULE／時區、快取標頭與 304、作業截止日只含非草稿、帳號封鎖後 404、401）、`api/test/services/calendarIcs.test.ts`（跳脫、折行、學期邊界、第一個上課日、整份文件）、授權矩陣 5 列；App `test/features/timetable/class_reminders_test.dart`（排程計畫、跨午夜、上限、預設值、`nextWeekly`、開啟後排程與改提前時間重排、登出清空、不動其他通知、離線冷啟動保留既有提醒、未登入冷啟動清除、通知冷啟動開頁、換帳號依新帳號重排、點通知開頁、權限被拒、Web 說明）、`test/features/timetable/calendar_feed_test.dart`（開啟、複製、webcal、作業開關、重設、停用、開不了行事曆的提示、帳號選單）、`test/core/push/push_service_test.dart`（還沒有 token 時回到前景再註冊、只問一次權限、session 結束未登出時刪除裝置 token）；API 另測跨小時 `ETag` 不變仍回 304。
+**測試**：`api/test/routes/calendarFeed.test.ts`（開啟、重設後舊網址 404、停用、內容與 RRULE／時區、快取標頭與 304、作業截止日只含非草稿、帳號封鎖後 404、401、正常抓取不計入 IP、查不到才計入、用完後該 IP 只有查不到的回 429 而有效網址與其他 IP 照常）、`api/test/queues/push.test.ts`（payload 帶 `channel_id`）、`api/test/services/calendarIcs.test.ts`（跳脫、折行、學期邊界、第一個上課日、整份文件）、授權矩陣 5 列；App `test/features/timetable/class_reminders_test.dart`（排程計畫、跨午夜、上限、預設值、`nextWeekly`、開啟後排程與改提前時間重排、登出清空、不動其他通知、離線冷啟動保留既有提醒、未登入冷啟動清除、通知冷啟動開頁、換帳號依新帳號重排、設定依帳號分開與舊設定遷移、登出保留各帳號設定、Android 通知類別與名稱、點通知開頁、權限被拒、系統設定關閉通知時的提示與回到前景重新檢查、Web 說明、`SharedPrefsClassReminderStore` 遷移）、`test/features/timetable/calendar_feed_test.dart`（開啟、複製、webcal、作業開關、重設、停用、開不了行事曆的提示、帳號選單）、`test/core/push/push_service_test.dart`（還沒有 token 時回到前景再註冊、只問一次權限、session 結束未登出時刪除裝置 token）；API 另測跨小時 `ETag` 不變仍回 304。
 
 ### 22.30 防作弊設定與作答監控儀表板（T-EXAM-11、T-EXAM-12；修訂 22.28）
 

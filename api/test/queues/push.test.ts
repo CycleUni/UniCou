@@ -149,7 +149,7 @@ describe('deliver → FCM HTTP v1', () => {
     expect(g.sends[0]?.body).toMatchObject({
       notification: { title: 'Physics', body: '新公告：Midterm' },
       data: { v: '1', type: 'announcement', course_id: 'c1', announcement_id: m.ref_id, route: '/courses/c1/announcements' },
-      android: { priority: 'HIGH' },
+      android: { priority: 'HIGH', notification: { channel_id: 'course_updates' } },
     });
     expect(await alreadyProcessed(env, m.dedupe_key)).toBe(true);
 
