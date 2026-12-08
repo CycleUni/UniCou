@@ -262,6 +262,9 @@ void main() {
       expect(find.text('班級時段已結束，還有學生在延長時間作答。要現在全部結束嗎？'), findsOneWidget);
       await tapKey(tester, 'confirm-ok');
       expect(api.calls('POST', '/activities/q1/close').map(bodyOf).single, {'force': true});
+      // The list itself is one tap away (no hover on phones).
+      await tapKey(tester, 'exam-console-extended');
+      expect(find.byKey(const ValueKey('exam-windows-panel')), findsOneWidget);
       await tester.pumpWidget(const SizedBox());
     });
 

@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
@@ -852,6 +853,8 @@ class ExamWindowsConsoleSummary extends ConsumerWidget {
     final makeup = view?.makeupNow ?? const <ExamWindow>[];
     final pending = view?.pendingCount ?? 0;
     String names(List<ExamWindow> ws) => ws.map((w) => w.name).join('、');
+    // Phones have no hover: a tap opens the full list.
+    void open(bool _) => context.push('/courses/$courseId/activities/$activityId/windows');
     return Wrap(
       key: const ValueKey('exam-windows-summary'),
       spacing: 8,
@@ -863,6 +866,7 @@ class ExamWindowsConsoleSummary extends ConsumerWidget {
             message: names(extended),
             child: UChip(
               key: const ValueKey('exam-console-extended'),
+              onSelected: open,
               label: l10n.examConsoleExtended(extended.length),
               icon: AppIcons.timer,
             ),
@@ -872,12 +876,18 @@ class ExamWindowsConsoleSummary extends ConsumerWidget {
             message: names(makeup),
             child: UChip(
               key: const ValueKey('exam-console-makeup'),
+              onSelected: open,
               label: l10n.examConsoleMakeup(makeup.length),
               icon: AppIcons.calendarClock,
             ),
           ),
         if (pending > 0)
-          UChip(key: const ValueKey('exam-console-pending'), label: l10n.examConsolePending(pending), icon: AppIcons.hourglass),
+          UChip(
+            key: const ValueKey('exam-console-pending'),
+            onSelected: open,
+            label: l10n.examConsolePending(pending),
+            icon: AppIcons.hourglass,
+          ),
       ],
     );
   }
