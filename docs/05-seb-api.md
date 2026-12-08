@@ -13,7 +13,7 @@ UniCou 以 [Safe Exam Browser](https://safeexambrowser.org) 作為考試鎖定�
 | `sebs://` 啟動連結（一次性、10 分鐘內有效的下載權杖） | 完成 |
 | 學生豁免（補考、無法安裝 SEB） | 完成 |
 | 被擋下的嘗試記錄、老師查看 | 完成 |
-| Flutter 介面：老師的設定頁、學生的「用 SEB 開啟」畫面、網頁版送出 SEB 金鑰 | 後續（等 `feat/exam-suite` 合併，避免與 ARB 檔衝突） |
+| Flutter 介面：老師的設定頁（`app/lib/features/seb/seb_settings_page.dart`）、學生的「用 SEB 開啟」畫面（`seb_gate.dart`）、網頁版從 SEB 的 JavaScript API 送出金鑰（`core/network/seb_headers_web.dart`） | 完成 |
 | 輸出加密的 `.seb`、憑證加密（pkhs/phsk） | 不做 |
 | SEB Server（監考伺服器）整合 | 不做 |
 
@@ -67,7 +67,7 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 
 | 方法與路徑 | 對象 | 說明 |
 | --- | --- | --- |
-| `GET /activities/{aid}/seb/settings` | 教師 | 設定、衍生的 CK、啟動網址、範本摘要 |
+| `GET /activities/{aid}/seb/settings` | 教師 | 設定、衍生的 CK、啟動網址、範本摘要、豁免名單（含姓名） |
 | `PUT /activities/{aid}/seb/settings` | 教師 | `mode`、`verify`、`bek[]`、`options`（見 §5） |
 | `PUT /activities/{aid}/seb/template` | 教師 | `{ file: <base64 的 .seb>, password? }` |
 | `DELETE /activities/{aid}/seb/template` | 教師 | 移除範本 |
@@ -75,7 +75,7 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
 | `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足 SEB |
-| `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁） |
+| `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
 | `PUT /activities/{aid}/seb/exempt/{uid}` | 教師 | `{ exempt: boolean }` |
 
 ## 5. 設定檔選項
@@ -89,3 +89,9 @@ SEB 啟動時 Cookie 是空的，學生要在 SEB 內再登入一次。
 ## 6. 錯誤
 
 不新增錯誤碼：使用 `common.*` 加 `extra.reason`（`seb.required`、`seb.invalid`、`seb.off`、`seb.exempt`、`seb.template`、`seb.password`、`seb.unsupported`、`seb.needKey`）。
+
+## 7. 前端
+
+- **老師**：考試編輯頁與考試主控台各有「SEB 設定」按鈕，進入 `/courses/{cid}/activities/{aid}/seb`：使用與否（不使用／只記錄／必須）、驗證方式與瀏覽器考試金鑰、各項 SEB 功能（每項三態：預設／開／關，「預設」表示不寫入、沿用範本或 SEB 預設）、允許的其他網站、結束密碼、範本上傳（含密碼加密的檔案）、下載 `.seb`、豁免名單、被擋下的紀錄。
+- **學生**：考試頁在需要 SEB 且本次請求不是來自 SEB 時，改顯示「用 SEB 開啟」（`seb://` 連結）、下載設定檔、下載 SEB、重新檢查。檢查失敗不會擋住頁面，因為伺服器自己會拒絕內容。
+- **網頁版在 SEB 內**：對 `/activities/*` 的每個請求，先呼叫 `SafeExamBrowser.security.updateKeys`（若有），再把 `configKey`、`browserExamKey` 與目前頁面網址放進 `X-UniCou-Seb-*` 標頭。

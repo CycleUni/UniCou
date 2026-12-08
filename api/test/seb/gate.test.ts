@@ -119,7 +119,7 @@ describe('the SEB gate on exam content', () => {
     const ev = await (
       await call('GET', `/activities/${x.aid}/seb/events`, { headers: x.staff })
     ).json<{ results: { reason: string; enforced: boolean }[] }>();
-    expect(ev.results).toMatchObject([{ reason: 'seb.required', enforced: false }]);
+    expect(ev.results).toMatchObject([{ reason: 'seb.required', enforced: false, display_name: expect.any(String) as string }]);
   });
 
   it('lists blocked attempts once a minute at most', async () => {
@@ -136,6 +136,10 @@ describe('the SEB gate on exam content', () => {
     const x = await setup();
     const uid = (x.lc.students[0] as { id: string }).id;
     expect((await call('PUT', `/activities/${x.aid}/seb/exempt/${uid}`, { headers: x.staff, body: { exempt: true } })).status).toBe(200);
+    const listed = await (
+      await call('GET', `/activities/${x.aid}/seb/settings`, { headers: x.staff })
+    ).json<{ exempt: { user_id: string }[] }>();
+    expect(listed.exempt.map((e) => e.user_id)).toEqual([uid]);
     expect((await call('GET', `/activities/${x.aid}`, { headers: x.student })).status).toBe(200);
     await call('PUT', `/activities/${x.aid}/seb/exempt/${uid}`, { headers: x.staff, body: { exempt: false } });
     expect((await call('GET', `/activities/${x.aid}`, { headers: x.student })).status).toBe(403);

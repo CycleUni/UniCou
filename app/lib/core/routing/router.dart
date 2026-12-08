@@ -33,6 +33,7 @@ import '../../features/discussions/discussion_topic_page.dart';
 import '../../features/discussions/discussions_tab.dart';
 import '../../features/discussions/message_thread.dart';
 import '../../features/exam/exam_stats_page.dart';
+import '../../features/seb/seb_settings_page.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
 import '../../features/grading/grading_page.dart';
@@ -175,6 +176,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                               initialUserId: state.uri.queryParameters['user'],
+                                            ),
+                                          ),
+                                          // Safe Exam Browser settings of the activity (staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'seb',
+                                            builder: (_, state) => SebSettingsPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
                                             ),
                                           ),
                                           GoRoute(

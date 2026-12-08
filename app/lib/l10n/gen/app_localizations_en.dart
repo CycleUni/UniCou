@@ -5029,4 +5029,214 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => 'At most 2000 characters';
+
+  @override
+  String get sebTitle => 'Safe Exam Browser (SEB)';
+
+  @override
+  String get sebManage => 'SEB settings';
+
+  @override
+  String get sebIntro => 'Require students to answer in Safe Exam Browser. Students install SEB first, then open the exam from the button on the exam page. They sign in again inside SEB.';
+
+  @override
+  String get sebModeLabel => 'Use SEB';
+
+  @override
+  String get sebModeOff => 'Off';
+
+  @override
+  String get sebModeRecord => 'Record only';
+
+  @override
+  String get sebModeRequired => 'Required';
+
+  @override
+  String get sebModeRecordHelp => 'Students without SEB can still answer, and it is logged.';
+
+  @override
+  String get sebModeRequiredHelp => 'Students without SEB cannot see the questions or answer.';
+
+  @override
+  String get sebVerifyLabel => 'Verification';
+
+  @override
+  String get sebVerifyConfigKey => 'Config Key';
+
+  @override
+  String get sebVerifyBek => 'Browser Exam Key';
+
+  @override
+  String get sebVerifyEither => 'Either matches';
+
+  @override
+  String get sebVerifyBoth => 'Both must match';
+
+  @override
+  String get sebConfigKeyLabel => 'Config Key (generated from the settings below)';
+
+  @override
+  String get sebBekLabel => 'Browser Exam Keys';
+
+  @override
+  String get sebBekHelp => 'Copy them from the SEB Config Tool, one per line. Each operating system and version has its own key.';
+
+  @override
+  String get sebBekInvalid => 'Each key is 64 hexadecimal characters';
+
+  @override
+  String get sebBekNeeded => 'This verification needs at least one Browser Exam Key';
+
+  @override
+  String get sebFeaturesTitle => 'SEB features';
+
+  @override
+  String get sebFeatureDefault => 'Default';
+
+  @override
+  String get sebFeatureOn => 'On';
+
+  @override
+  String get sebFeatureOff => 'Off';
+
+  @override
+  String get sebOptAllowQuit => 'Let students quit SEB';
+
+  @override
+  String get sebOptSpellcheck => 'Spell check';
+
+  @override
+  String get sebOptBackForward => 'Back and forward';
+
+  @override
+  String get sebOptReload => 'Reload';
+
+  @override
+  String get sebOptTaskbar => 'Show the task bar';
+
+  @override
+  String get sebOptAudio => 'Volume control';
+
+  @override
+  String get sebOptClearCookies => 'Clear cookies on every start';
+
+  @override
+  String get sebOptFullscreen => 'Full screen';
+
+  @override
+  String get sebHostsLabel => 'Other sites students may open';
+
+  @override
+  String get sebHostsHelp => 'One domain per line, for example accounts.google.com for single sign-on. This site is allowed already.';
+
+  @override
+  String get sebQuitPasswordLabel => 'Quit password';
+
+  @override
+  String get sebQuitPasswordSet => 'Set. Leave empty to keep it.';
+
+  @override
+  String get sebQuitPasswordClear => 'Remove the quit password';
+
+  @override
+  String get sebTemplateTitle => 'Settings template';
+
+  @override
+  String get sebTemplateHelp => 'Upload a .seb exported from the SEB Config Tool as the base. Anything not set here follows the template.';
+
+  @override
+  String get sebTemplateUpload => 'Upload .seb';
+
+  @override
+  String get sebTemplateRemove => 'Remove the template';
+
+  @override
+  String get sebTemplatePresent => 'Template in use';
+
+  @override
+  String get sebTemplateAsIs => 'Use the template as it is, without the options above';
+
+  @override
+  String get sebTemplatePasswordTitle => 'This settings file has a password';
+
+  @override
+  String get sebTemplatePasswordLabel => 'Settings file password';
+
+  @override
+  String get sebTemplateBad => 'This is not a valid SEB settings file';
+
+  @override
+  String get sebTemplateWrongPassword => 'The password is not right';
+
+  @override
+  String get sebTemplateUnsupported => 'Settings files encrypted with a certificate are not supported';
+
+  @override
+  String get sebSave => 'Save';
+
+  @override
+  String get sebSaved => 'Saved';
+
+  @override
+  String get sebDownload => 'Download the .seb file';
+
+  @override
+  String get sebDownloadHint => 'Use it to try the exam yourself. Students open it from the button on the exam page.';
+
+  @override
+  String get sebEventsTitle => 'Blocked attempts';
+
+  @override
+  String get sebEventsEmpty => 'Nothing recorded yet';
+
+  @override
+  String get sebEventRequired => 'Not using SEB';
+
+  @override
+  String get sebEventInvalid => 'SEB settings do not match';
+
+  @override
+  String get sebEventEnforced => 'Blocked';
+
+  @override
+  String get sebEventRecorded => 'Recorded only';
+
+  @override
+  String get sebExemptTitle => 'Exempt students';
+
+  @override
+  String get sebExemptHelp => 'Students on this list do not need SEB, for example make-up exams or people who cannot install it.';
+
+  @override
+  String get sebExemptAdd => 'Add an exemption';
+
+  @override
+  String get sebExemptRemove => 'Remove the exemption';
+
+  @override
+  String get sebExemptNone => 'No students to add';
+
+  @override
+  String get sebGateTitle => 'This exam needs Safe Exam Browser';
+
+  @override
+  String get sebGateBody => 'Install SEB first, then open the exam with the button below. You sign in again inside SEB.';
+
+  @override
+  String get sebGateWrongSettings => 'You are in SEB, but its settings do not match this exam. Open it again with the button below.';
+
+  @override
+  String get sebOpenInSeb => 'Open in SEB';
+
+  @override
+  String get sebGetSeb => 'Get SEB';
+
+  @override
+  String get sebGateDownload => 'Download the settings file';
+
+  @override
+  String get sebGateRecheck => 'Check again';
+
+  @override
+  String get sebLaunchFailed => 'Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.';
 }

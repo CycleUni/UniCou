@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../live/activity_actions.dart';
+import '../seb/seb_settings_page.dart';
 import 'exam_repository.dart';
 
 /// `exam_scores` export of one exam (每生總分與各題得分): format, wait for the job, save the file.
@@ -80,6 +81,7 @@ class ExamConsoleBar extends ConsumerWidget {
               key: const ValueKey('exam-submitted-count'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
+          SebSettingsButton(courseId: courseId, activityId: activityId),
           if (phase == 'closed') ...examStaffActions(context, ref, courseId: courseId, activityId: activityId),
         ],
       ),

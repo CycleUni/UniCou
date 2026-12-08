@@ -9319,6 +9319,426 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最多 2000 個字'**
   String get v_discuss_validation_replyTooLong;
+
+  /// No description provided for @sebTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'Safe Exam Browser（SEB）'**
+  String get sebTitle;
+
+  /// No description provided for @sebManage.
+  ///
+  /// In zh, this message translates to:
+  /// **'SEB 設定'**
+  String get sebManage;
+
+  /// No description provided for @sebIntro.
+  ///
+  /// In zh, this message translates to:
+  /// **'要求學生用 Safe Exam Browser 作答。學生需先安裝 SEB，再從考試頁的按鈕開啟。SEB 開啟後需要再登入一次。'**
+  String get sebIntro;
+
+  /// No description provided for @sebModeLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'使用 SEB'**
+  String get sebModeLabel;
+
+  /// No description provided for @sebModeOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'不使用'**
+  String get sebModeOff;
+
+  /// No description provided for @sebModeRecord.
+  ///
+  /// In zh, this message translates to:
+  /// **'只記錄'**
+  String get sebModeRecord;
+
+  /// No description provided for @sebModeRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'必須使用'**
+  String get sebModeRequired;
+
+  /// No description provided for @sebModeRecordHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有使用 SEB 的學生仍可作答，但會留下紀錄。'**
+  String get sebModeRecordHelp;
+
+  /// No description provided for @sebModeRequiredHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有使用 SEB 的學生看不到題目，也不能作答。'**
+  String get sebModeRequiredHelp;
+
+  /// No description provided for @sebVerifyLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'驗證方式'**
+  String get sebVerifyLabel;
+
+  /// No description provided for @sebVerifyConfigKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定金鑰'**
+  String get sebVerifyConfigKey;
+
+  /// No description provided for @sebVerifyBek.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器考試金鑰'**
+  String get sebVerifyBek;
+
+  /// No description provided for @sebVerifyEither.
+  ///
+  /// In zh, this message translates to:
+  /// **'任一個符合'**
+  String get sebVerifyEither;
+
+  /// No description provided for @sebVerifyBoth.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩個都要符合'**
+  String get sebVerifyBoth;
+
+  /// No description provided for @sebConfigKeyLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定金鑰（依下方設定自動產生）'**
+  String get sebConfigKeyLabel;
+
+  /// No description provided for @sebBekLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'瀏覽器考試金鑰'**
+  String get sebBekLabel;
+
+  /// No description provided for @sebBekHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'從 SEB Config Tool 複製，一行一個。不同系統與版本各有一個金鑰。'**
+  String get sebBekHelp;
+
+  /// No description provided for @sebBekInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'每個金鑰是 64 個十六進位字元'**
+  String get sebBekInvalid;
+
+  /// No description provided for @sebBekNeeded.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個驗證方式至少要填一個瀏覽器考試金鑰'**
+  String get sebBekNeeded;
+
+  /// No description provided for @sebFeaturesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'SEB 功能'**
+  String get sebFeaturesTitle;
+
+  /// No description provided for @sebFeatureDefault.
+  ///
+  /// In zh, this message translates to:
+  /// **'預設'**
+  String get sebFeatureDefault;
+
+  /// No description provided for @sebFeatureOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'開'**
+  String get sebFeatureOn;
+
+  /// No description provided for @sebFeatureOff.
+  ///
+  /// In zh, this message translates to:
+  /// **'關'**
+  String get sebFeatureOff;
+
+  /// No description provided for @sebOptAllowQuit.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許學生結束 SEB'**
+  String get sebOptAllowQuit;
+
+  /// No description provided for @sebOptSpellcheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'拼字檢查'**
+  String get sebOptSpellcheck;
+
+  /// No description provided for @sebOptBackForward.
+  ///
+  /// In zh, this message translates to:
+  /// **'上一頁與下一頁'**
+  String get sebOptBackForward;
+
+  /// No description provided for @sebOptReload.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新整理'**
+  String get sebOptReload;
+
+  /// No description provided for @sebOptTaskbar.
+  ///
+  /// In zh, this message translates to:
+  /// **'顯示工作列'**
+  String get sebOptTaskbar;
+
+  /// No description provided for @sebOptAudio.
+  ///
+  /// In zh, this message translates to:
+  /// **'音量控制'**
+  String get sebOptAudio;
+
+  /// No description provided for @sebOptClearCookies.
+  ///
+  /// In zh, this message translates to:
+  /// **'每次啟動清除 Cookie'**
+  String get sebOptClearCookies;
+
+  /// No description provided for @sebOptFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'全螢幕'**
+  String get sebOptFullscreen;
+
+  /// No description provided for @sebHostsLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許連線的其他網站'**
+  String get sebHostsLabel;
+
+  /// No description provided for @sebHostsHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個網域，例如單一登入用的 accounts.google.com。本站已自動允許。'**
+  String get sebHostsHelp;
+
+  /// No description provided for @sebQuitPasswordLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束密碼'**
+  String get sebQuitPasswordLabel;
+
+  /// No description provided for @sebQuitPasswordSet.
+  ///
+  /// In zh, this message translates to:
+  /// **'已設定。留空表示不變。'**
+  String get sebQuitPasswordSet;
+
+  /// No description provided for @sebQuitPasswordClear.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除結束密碼'**
+  String get sebQuitPasswordClear;
+
+  /// No description provided for @sebTemplateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定檔範本'**
+  String get sebTemplateTitle;
+
+  /// No description provided for @sebTemplateHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳 SEB Config Tool 匯出的 .seb 當作基礎，沒有在這裡設定的項目沿用範本。'**
+  String get sebTemplateHelp;
+
+  /// No description provided for @sebTemplateUpload.
+  ///
+  /// In zh, this message translates to:
+  /// **'上傳 .seb'**
+  String get sebTemplateUpload;
+
+  /// No description provided for @sebTemplateRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除範本'**
+  String get sebTemplateRemove;
+
+  /// No description provided for @sebTemplatePresent.
+  ///
+  /// In zh, this message translates to:
+  /// **'已使用範本'**
+  String get sebTemplatePresent;
+
+  /// No description provided for @sebTemplateAsIs.
+  ///
+  /// In zh, this message translates to:
+  /// **'直接使用範本，不套用上方的選項'**
+  String get sebTemplateAsIs;
+
+  /// No description provided for @sebTemplatePasswordTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'這個設定檔有密碼'**
+  String get sebTemplatePasswordTitle;
+
+  /// No description provided for @sebTemplatePasswordLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'設定檔密碼'**
+  String get sebTemplatePasswordLabel;
+
+  /// No description provided for @sebTemplateBad.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是有效的 SEB 設定檔'**
+  String get sebTemplateBad;
+
+  /// No description provided for @sebTemplateWrongPassword.
+  ///
+  /// In zh, this message translates to:
+  /// **'密碼不正確'**
+  String get sebTemplateWrongPassword;
+
+  /// No description provided for @sebTemplateUnsupported.
+  ///
+  /// In zh, this message translates to:
+  /// **'不支援以憑證加密的設定檔'**
+  String get sebTemplateUnsupported;
+
+  /// No description provided for @sebSave.
+  ///
+  /// In zh, this message translates to:
+  /// **'儲存'**
+  String get sebSave;
+
+  /// No description provided for @sebSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存'**
+  String get sebSaved;
+
+  /// No description provided for @sebDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 .seb 設定檔'**
+  String get sebDownload;
+
+  /// No description provided for @sebDownloadHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師可用它自己試考；學生從考試頁的按鈕開啟即可。'**
+  String get sebDownloadHint;
+
+  /// No description provided for @sebEventsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'被擋下的紀錄'**
+  String get sebEventsTitle;
+
+  /// No description provided for @sebEventsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有紀錄'**
+  String get sebEventsEmpty;
+
+  /// No description provided for @sebEventRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有使用 SEB'**
+  String get sebEventRequired;
+
+  /// No description provided for @sebEventInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'SEB 設定不符'**
+  String get sebEventInvalid;
+
+  /// No description provided for @sebEventEnforced.
+  ///
+  /// In zh, this message translates to:
+  /// **'已擋下'**
+  String get sebEventEnforced;
+
+  /// No description provided for @sebEventRecorded.
+  ///
+  /// In zh, this message translates to:
+  /// **'只記錄'**
+  String get sebEventRecorded;
+
+  /// No description provided for @sebExemptTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'豁免名單'**
+  String get sebExemptTitle;
+
+  /// No description provided for @sebExemptHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'名單內的學生不需要 SEB，例如補考或無法安裝 SEB 的人。'**
+  String get sebExemptHelp;
+
+  /// No description provided for @sebExemptAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增豁免'**
+  String get sebExemptAdd;
+
+  /// No description provided for @sebExemptRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'移除豁免'**
+  String get sebExemptRemove;
+
+  /// No description provided for @sebExemptNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'沒有學生可以新增'**
+  String get sebExemptNone;
+
+  /// No description provided for @sebGateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試需要 Safe Exam Browser'**
+  String get sebGateTitle;
+
+  /// No description provided for @sebGateBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'請先安裝 SEB，再用下方按鈕開啟考試。SEB 開啟後需要再登入一次。'**
+  String get sebGateBody;
+
+  /// No description provided for @sebGateWrongSettings.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已在 SEB 內，但設定與這份考試不符。請用下方按鈕重新開啟。'**
+  String get sebGateWrongSettings;
+
+  /// No description provided for @sebOpenInSeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'用 SEB 開啟'**
+  String get sebOpenInSeb;
+
+  /// No description provided for @sebGetSeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載 SEB'**
+  String get sebGetSeb;
+
+  /// No description provided for @sebGateDownload.
+  ///
+  /// In zh, this message translates to:
+  /// **'下載設定檔'**
+  String get sebGateDownload;
+
+  /// No description provided for @sebGateRecheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新檢查'**
+  String get sebGateRecheck;
+
+  /// No description provided for @sebLaunchFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。'**
+  String get sebLaunchFailed;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

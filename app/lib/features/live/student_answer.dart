@@ -10,6 +10,7 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../seb/seb_gate.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/forms/form_card.dart';
 import '../../shared/paper/paper.dart';
@@ -736,7 +737,11 @@ class StudentActivityPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => UPage(
     title: Text(AppLocalizations.of(context).tabActivities),
-    body: StudentActivityView(courseId: courseId, activityId: activityId),
+    // An exam that asks for Safe Exam Browser shows the "open in SEB" screen instead until the request comes from SEB.
+    body: SebGate(
+      activityId: activityId,
+      child: StudentActivityView(courseId: courseId, activityId: activityId),
+    ),
   );
 }
 

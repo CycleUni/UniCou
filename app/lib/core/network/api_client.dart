@@ -5,6 +5,7 @@ import 'interceptors/auth.dart';
 import 'interceptors/error.dart';
 import 'interceptors/idempotency.dart';
 import 'interceptors/reauth.dart';
+import 'interceptors/seb.dart';
 import 'interceptors/refresh.dart';
 import 'token_store.dart';
 
@@ -29,6 +30,7 @@ class ApiClient {
     _raw.interceptors.addAll([ErrorInterceptor()]);
     dio.interceptors.addAll([
       IdempotencyInterceptor(),
+      SebInterceptor(),
       AuthInterceptor(store),
       RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),
       ReauthInterceptor(prompt: onReauthRequired ?? () async => false, retry: dio.fetch),

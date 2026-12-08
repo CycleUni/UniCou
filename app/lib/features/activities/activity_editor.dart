@@ -15,6 +15,7 @@ import '../courses/courses_repository.dart';
 import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import '../peer/peer_editor.dart';
+import '../seb/seb_settings_page.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
@@ -511,6 +512,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                   total: _items.fold(0, (s, i) => s + (parseScore(i.points.text).value ?? 0)),
                   onChanged: (v) => setState(() => _exam = v),
                 ),
+                // Safe Exam Browser: an exam that exists can ask students to use it.
+                if (_saved case final saved?) ...[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SebSettingsButton(courseId: widget.courseId, activityId: saved.id),
+                  ),
+                ],
                 const RuleDivider(height: 32),
               ],
               if (!_isExam) ...[

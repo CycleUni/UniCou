@@ -1,5 +1,6 @@
 /** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
-import { and, desc, eq, lt, or } from 'drizzle-orm';
+import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
 import { AppError } from '../../lib/errors';
@@ -26,7 +27,14 @@ async function courseOf(env: Env, activityId: string): Promise<string> {
   return id;
 }
 
+async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await createDb(env.UNICOU_DB).select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, ids));
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
 export interface SettingsJson {
+  exempt: { user_id: string; display_name: string }[];
   mode: SebMode;
   verify: SebVerify;
   bek: string[];
@@ -50,13 +58,22 @@ const DEFAULTS: SebSettings = {
   updatedAt: 0,
 };
 
-async function render(s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
+async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
   let templateStart: string | null = null;
   if (s.templateXml !== null) {
     const v = parsePlist(s.templateXml).startURL;
     templateStart = typeof v === 'string' ? v : null;
   }
+  const rows = await sebDb(env.UNICOU_DB)
+    .select({ u: sebExemptions.userId })
+    .from(sebExemptions)
+    .where(eq(sebExemptions.activityId, s.activityId));
+  const names = await namesOf(
+    env,
+    rows.map((r) => r.u),
+  );
   return {
+    exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
     mode: s.mode,
     verify: s.verify,
     bek: s.bek,
@@ -71,7 +88,7 @@ async function render(s: SebSettings, origin: string, courseId: string): Promise
 
 export async function getSettings(env: Env, activityId: string, origin: string): Promise<SettingsJson> {
   const courseId = await courseOf(env, activityId);
-  return render((await loadSettings(env, activityId)) ?? { ...DEFAULTS, activityId }, origin, courseId);
+  return render(env, (await loadSettings(env, activityId)) ?? { ...DEFAULTS, activityId }, origin, courseId);
 }
 
 export interface SettingsInput {
@@ -123,7 +140,7 @@ export async function putSettings(
     details: { mode: input.mode, verify: input.verify, bek: input.bek.length },
     ...meta,
   });
-  return render((await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
 }
 
 /** Replaces the template with the contents of an uploaded `.seb` (decrypted; the file's own password is not kept). */
@@ -151,7 +168,7 @@ export async function putTemplate(
     .values({ activityId, mode: 'off', verify: 'config_key', ...row })
     .onConflictDoUpdate({ target: sebSettings.activityId, set: row });
   await audit(env, { actorId, courseId, action: 'seb.template', targetType: 'activity', targetId: activityId, ...meta });
-  return render((await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
 }
 
 export async function deleteTemplate(
@@ -163,7 +180,7 @@ export async function deleteTemplate(
 ): Promise<SettingsJson> {
   const courseId = await courseOf(env, activityId);
   const s = await loadSettings(env, activityId);
-  if (s === null) return render({ ...DEFAULTS, activityId }, origin, courseId);
+  if (s === null) return render(env, { ...DEFAULTS, activityId }, origin, courseId);
   await sebDb(env.UNICOU_DB)
     .update(sebSettings)
     .set({ templateXml: null, updatedBy: actorId, updatedAt: stampAfter(s.updatedAt) })
@@ -177,7 +194,7 @@ export async function deleteTemplate(
     details: { removed: true },
     ...meta,
   });
-  return render((await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
 }
 
 /** The `.seb` for an activity, ready to serve. */
@@ -257,6 +274,7 @@ export async function setExempt(
 export interface EventJson {
   id: string;
   user_id: string;
+  display_name: string;
   reason: string;
   enforced: boolean;
   user_agent: string | null;
@@ -286,10 +304,12 @@ export async function listEvents(
     .limit(opts.limit + 1);
   const page = rows.slice(0, opts.limit);
   const last = page.at(-1);
+  const names = await namesOf(env, [...new Set(page.map((r) => r.userId))]);
   return {
     results: page.map((r) => ({
       id: r.id,
       user_id: r.userId,
+      display_name: names.get(r.userId) ?? '',
       reason: r.reason,
       enforced: r.enforced,
       user_agent: r.userAgent,

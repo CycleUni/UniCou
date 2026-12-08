@@ -4999,4 +4999,214 @@ class AppLocalizationsZh extends AppLocalizations {
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
 class AppLocalizationsZhTw extends AppLocalizationsZh {
   AppLocalizationsZhTw() : super('zh_TW');
+
+  @override
+  String get sebTitle => 'Safe Exam Browser（SEB）';
+
+  @override
+  String get sebManage => 'SEB 設定';
+
+  @override
+  String get sebIntro => '要求學生用 Safe Exam Browser 作答。學生需先安裝 SEB，再從考試頁的按鈕開啟。SEB 開啟後需要再登入一次。';
+
+  @override
+  String get sebModeLabel => '使用 SEB';
+
+  @override
+  String get sebModeOff => '不使用';
+
+  @override
+  String get sebModeRecord => '只記錄';
+
+  @override
+  String get sebModeRequired => '必須使用';
+
+  @override
+  String get sebModeRecordHelp => '沒有使用 SEB 的學生仍可作答，但會留下紀錄。';
+
+  @override
+  String get sebModeRequiredHelp => '沒有使用 SEB 的學生看不到題目，也不能作答。';
+
+  @override
+  String get sebVerifyLabel => '驗證方式';
+
+  @override
+  String get sebVerifyConfigKey => '設定金鑰';
+
+  @override
+  String get sebVerifyBek => '瀏覽器考試金鑰';
+
+  @override
+  String get sebVerifyEither => '任一個符合';
+
+  @override
+  String get sebVerifyBoth => '兩個都要符合';
+
+  @override
+  String get sebConfigKeyLabel => '設定金鑰（依下方設定自動產生）';
+
+  @override
+  String get sebBekLabel => '瀏覽器考試金鑰';
+
+  @override
+  String get sebBekHelp => '從 SEB Config Tool 複製，一行一個。不同系統與版本各有一個金鑰。';
+
+  @override
+  String get sebBekInvalid => '每個金鑰是 64 個十六進位字元';
+
+  @override
+  String get sebBekNeeded => '這個驗證方式至少要填一個瀏覽器考試金鑰';
+
+  @override
+  String get sebFeaturesTitle => 'SEB 功能';
+
+  @override
+  String get sebFeatureDefault => '預設';
+
+  @override
+  String get sebFeatureOn => '開';
+
+  @override
+  String get sebFeatureOff => '關';
+
+  @override
+  String get sebOptAllowQuit => '允許學生結束 SEB';
+
+  @override
+  String get sebOptSpellcheck => '拼字檢查';
+
+  @override
+  String get sebOptBackForward => '上一頁與下一頁';
+
+  @override
+  String get sebOptReload => '重新整理';
+
+  @override
+  String get sebOptTaskbar => '顯示工作列';
+
+  @override
+  String get sebOptAudio => '音量控制';
+
+  @override
+  String get sebOptClearCookies => '每次啟動清除 Cookie';
+
+  @override
+  String get sebOptFullscreen => '全螢幕';
+
+  @override
+  String get sebHostsLabel => '允許連線的其他網站';
+
+  @override
+  String get sebHostsHelp => '一行一個網域，例如單一登入用的 accounts.google.com。本站已自動允許。';
+
+  @override
+  String get sebQuitPasswordLabel => '結束密碼';
+
+  @override
+  String get sebQuitPasswordSet => '已設定。留空表示不變。';
+
+  @override
+  String get sebQuitPasswordClear => '移除結束密碼';
+
+  @override
+  String get sebTemplateTitle => '設定檔範本';
+
+  @override
+  String get sebTemplateHelp => '上傳 SEB Config Tool 匯出的 .seb 當作基礎，沒有在這裡設定的項目沿用範本。';
+
+  @override
+  String get sebTemplateUpload => '上傳 .seb';
+
+  @override
+  String get sebTemplateRemove => '移除範本';
+
+  @override
+  String get sebTemplatePresent => '已使用範本';
+
+  @override
+  String get sebTemplateAsIs => '直接使用範本，不套用上方的選項';
+
+  @override
+  String get sebTemplatePasswordTitle => '這個設定檔有密碼';
+
+  @override
+  String get sebTemplatePasswordLabel => '設定檔密碼';
+
+  @override
+  String get sebTemplateBad => '這不是有效的 SEB 設定檔';
+
+  @override
+  String get sebTemplateWrongPassword => '密碼不正確';
+
+  @override
+  String get sebTemplateUnsupported => '不支援以憑證加密的設定檔';
+
+  @override
+  String get sebSave => '儲存';
+
+  @override
+  String get sebSaved => '已儲存';
+
+  @override
+  String get sebDownload => '下載 .seb 設定檔';
+
+  @override
+  String get sebDownloadHint => '教師可用它自己試考；學生從考試頁的按鈕開啟即可。';
+
+  @override
+  String get sebEventsTitle => '被擋下的紀錄';
+
+  @override
+  String get sebEventsEmpty => '目前沒有紀錄';
+
+  @override
+  String get sebEventRequired => '沒有使用 SEB';
+
+  @override
+  String get sebEventInvalid => 'SEB 設定不符';
+
+  @override
+  String get sebEventEnforced => '已擋下';
+
+  @override
+  String get sebEventRecorded => '只記錄';
+
+  @override
+  String get sebExemptTitle => '豁免名單';
+
+  @override
+  String get sebExemptHelp => '名單內的學生不需要 SEB，例如補考或無法安裝 SEB 的人。';
+
+  @override
+  String get sebExemptAdd => '新增豁免';
+
+  @override
+  String get sebExemptRemove => '移除豁免';
+
+  @override
+  String get sebExemptNone => '沒有學生可以新增';
+
+  @override
+  String get sebGateTitle => '這份考試需要 Safe Exam Browser';
+
+  @override
+  String get sebGateBody => '請先安裝 SEB，再用下方按鈕開啟考試。SEB 開啟後需要再登入一次。';
+
+  @override
+  String get sebGateWrongSettings => '你已在 SEB 內，但設定與這份考試不符。請用下方按鈕重新開啟。';
+
+  @override
+  String get sebOpenInSeb => '用 SEB 開啟';
+
+  @override
+  String get sebGetSeb => '下載 SEB';
+
+  @override
+  String get sebGateDownload => '下載設定檔';
+
+  @override
+  String get sebGateRecheck => '重新檢查';
+
+  @override
+  String get sebLaunchFailed => '無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。';
 }
