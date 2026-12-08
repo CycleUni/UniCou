@@ -115,6 +115,23 @@ void main() {
     expect([prefs.announcement, prefs.activityOpen], [false, true]);
   });
 
+  testWidgets('notify prefs: 補考開始 (exam_makeup) is on by default and saves its own key (T-EXAM-14)', (tester) async {
+    final me = studentMe();
+    final sent = <Map<String, dynamic>>[];
+    final api = await signedInApi({'PATCH /me': patchMe(me, sent)}, me: me);
+    final c = await bootApp(tester, api, location: '/me/notifications');
+    final tile = find.byKey(const ValueKey('notify-exam_makeup'));
+    await tester.scrollUntilVisible(tile, 200, scrollable: find.byType(Scrollable).first);
+    await tester.pumpAndSettle();
+    expect(tester.widget<USwitchRow>(tile).value, isTrue);
+    await tester.tap(tile);
+    await tester.pumpAndSettle();
+    expect(sent.single, {
+      'notify_prefs': {'exam_makeup': false},
+    });
+    expect((c.read(authStateProvider) as SignedIn).notifyPrefs.examMakeup, isFalse);
+  });
+
   testWidgets('notify prefs: a failed save puts the switch back and explains', (tester) async {
     final api = await signedInApi({'PATCH /me': (o) async => FakeResponse.error(500, 'common.errInternal')}, me: studentMe());
     await bootApp(tester, api, location: '/me/notifications');
