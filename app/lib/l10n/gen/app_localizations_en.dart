@@ -638,22 +638,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get roleAdmin => 'Administrator';
 
   @override
-  String get becomeTeacherTitle => 'Switch to a teacher account';
-
-  @override
-  String get becomeTeacherHint => 'Create and manage your own courses; the courses you joined and joining by code stay available';
-
-  @override
-  String get becomeTeacherConfirm =>
-      'After switching you can create courses; the courses you joined are not affected. You can\'t switch back to a student account yourself. Switch now?';
-
-  @override
-  String get becomeTeacherAction => 'Switch';
-
-  @override
-  String get becomeTeacherDone => 'Switched to a teacher account';
-
-  @override
   String get emailNotVerified => 'Email not verified';
 
   @override
@@ -5622,4 +5606,108 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get err_calendar_errFeedNotFound => 'This calendar link is invalid or turned off';
+
+  @override
+  String get teacherApplyTitle => 'Apply for a teacher account';
+
+  @override
+  String get teacherApplyHint =>
+      'Once your school\'s administrators approve it you can create and manage courses; meanwhile you keep using the app as a student';
+
+  @override
+  String get teacherApplySchool => 'School';
+
+  @override
+  String get teacherApplySchoolNotListed => 'Not in the list';
+
+  @override
+  String get teacherApplySchoolNotListedHint => 'If your school is not in the list, the platform administrators review it';
+
+  @override
+  String get teacherApplySchoolRequired => 'Pick a school, or “Not in the list”';
+
+  @override
+  String get teacherApplyUnitTitle => 'Department / title';
+
+  @override
+  String get teacherApplyUnitTitleHint => 'e.g. Computer Science, Assistant Professor';
+
+  @override
+  String get teacherApplyUnitTitleRequired => 'Enter your department and title';
+
+  @override
+  String get teacherApplyNote => 'Note (optional)';
+
+  @override
+  String get teacherApplyNoteHint => 'e.g. the courses you plan to teach';
+
+  @override
+  String get teacherApplySubmit => 'Submit application';
+
+  @override
+  String get teacherApplySubmitted => 'Application sent; it is waiting for review';
+
+  @override
+  String get teacherApplyPendingTitle => 'Teacher application under review';
+
+  @override
+  String get teacherApplyPendingBody => 'Once it is approved you can create courses; the result comes as a notification';
+
+  @override
+  String get teacherApplyRejectedTitle => 'Teacher application not approved';
+
+  @override
+  String get teacherApplyRejectedBody => 'You can edit it and apply again';
+
+  @override
+  String get teacherApplyReapply => 'Edit and apply again';
+
+  @override
+  String get teacherApplyWithdraw => 'Withdraw application';
+
+  @override
+  String get teacherApplyWithdrawConfirm => 'You can apply again later. Withdraw this teacher application?';
+
+  @override
+  String get teacherApplyWithdrawn => 'Application withdrawn';
+
+  @override
+  String get teacherApplyView => 'View';
+
+  @override
+  String get teacherApplyNoSchool => 'No school (reviewed by the platform)';
+
+  @override
+  String get welcomeTitle => 'Welcome to UniCou';
+
+  @override
+  String get welcomeBody =>
+      'Will you teach courses on UniCou? Teacher accounts are reviewed by your school. You can also skip this and apply later under Account › Profile.';
+
+  @override
+  String get welcomeIAmTeacher => 'I\'m a teacher';
+
+  @override
+  String get welcomeSkip => 'Skip';
+
+  @override
+  String get welcomeContinue => 'Get started';
+
+  @override
+  String get notifyTeacherApplication => 'Teacher application result';
+
+  @override
+  String teacherApplySentAt(String date) {
+    return 'Sent $date';
+  }
+
+  @override
+  String teacherApplyReviewedAt(String date) {
+    return 'Reviewed $date';
+  }
+
+  @override
+  String teacherApplyReason(String reason) {
+    return 'Reason: $reason';
+  }
 }

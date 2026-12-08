@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../auth/auth_state.dart';
+import '../auth/session.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../routing/router.dart';
@@ -25,10 +26,12 @@ final pushServiceProvider = Provider<PushService>((ref) {
 });
 
 /// The in-app route of a push, or null when it is not one the app should open. Only course pages
-/// (`/courses/…`), never another host or a path escaping it.
+/// (`/courses/…`) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
+/// another host or a path escaping it.
 String? pushRoute(PushMessage m) {
   final r = m.route;
-  if (r == null || !r.startsWith('/courses/') || r.contains('//') || r.contains('..') || r.contains('\\')) return null;
+  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/'))) return null;
+  if (r.contains('//') || r.contains('..') || r.contains('\\')) return null;
   final uri = Uri.tryParse(r);
   if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
   return r;
@@ -39,6 +42,7 @@ String? pushRoute(PushMessage m) {
 bool pushAllowedByPrefs(NotifyPrefs prefs, String? type) => switch (type) {
   'announcement' => prefs.announcement,
   'activity' => prefs.activityOpen,
+  'teacher_application' => prefs.teacherApplication,
   _ => true,
 };
 
@@ -176,8 +180,16 @@ class PushService {
     await _push.deleteToken();
   }
 
+  /// A teacher application was decided (SDD §22.33): re-read the account so an approval switches to the teacher's
+  /// pages (create course) at once.
+  void _refreshAccount(PushMessage m) {
+    if (m.type != 'teacher_application' || _ref.read(authStateProvider) is! SignedIn) return;
+    unawaited(_ref.read(sessionProvider).refreshMe());
+  }
+
   /// Opens a notification's deep link; waits for the session bootstrap on a cold start.
   void open(PushMessage m) {
+    _refreshAccount(m);
     final route = pushRoute(m);
     if (route == null) return;
     if (_ref.read(authStateProvider) is AuthUnknown) {
@@ -198,6 +210,7 @@ class PushService {
   }
 
   void _onForeground(PushMessage m) {
+    _refreshAccount(m);
     final auth = _ref.read(authStateProvider);
     if (auth is! SignedIn || !pushAllowedByPrefs(auth.notifyPrefs, m.type)) return;
     final overlay = _ref.read(routerProvider).routerDelegate.navigatorKey.currentState?.overlay;

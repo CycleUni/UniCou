@@ -140,14 +140,46 @@ class SessionService {
 
   static const _unset = Object();
 
-  /// Settings: switch this student account to a teacher account (no approval); refreshes the signed-in state.
-  Future<void> becomeTeacher() async {
+  /// Re-reads `GET /me` (a teacher application decided elsewhere, SDD §22.33): an approval switches the app to the
+  /// teacher's pages at once. Best effort: a failure keeps what is shown. Keeps the app-only [SignedIn.welcome].
+  Future<void> refreshMe() async {
+    final before = _ref.read(authStateProvider);
+    if (before is! SignedIn) return;
     try {
-      final res = await _api.dio.post<Map<String, dynamic>>('/me/become-teacher');
-      if (_ref.read(authStateProvider) is SignedIn) _auth.set(SignedIn.fromJson(res.data!));
-    } on DioException catch (e) {
-      throw ApiClient.errorOf(e);
+      final me = SignedIn.fromJson((await _api.dio.get<Map<String, dynamic>>('/me')).data!);
+      final now = _ref.read(authStateProvider);
+      if (now is SignedIn && now.userId == me.userId) _auth.set(me.copyWith(welcome: now.welcome && me.role == GlobalRole.student));
+    } on DioException {
+      // Offline or the session ended (that path signs out on its own).
     }
+  }
+
+  /// `POST /me/teacher-application` (SDD §22.33): [schoolId] null = the school is not in the list. Throws AppErrors.
+  Future<void> applyForTeacher({required String? schoolId, required String unitTitle, String? note}) async {
+    final res = await apiCall(
+      () => _api.dio.post<Map<String, dynamic>>(
+        '/me/teacher-application',
+        data: {'school_id': schoolId, 'unit_title': unitTitle, if (note != null && note.isNotEmpty) 'note': note},
+      ),
+    );
+    _setApplication(res.data);
+  }
+
+  /// `DELETE /me/teacher-application`: withdraws the waiting application. Throws AppErrors.
+  Future<void> withdrawTeacherApplication() async {
+    final res = await apiCall(() => _api.dio.delete<Map<String, dynamic>>('/me/teacher-application'));
+    _setApplication(res.data);
+  }
+
+  void _setApplication(Map<String, dynamic>? data) {
+    final me = _ref.read(authStateProvider);
+    if (me is SignedIn) _auth.set(me.copyWith(teacherApplication: TeacherApplicationState.fromJson(data), welcome: false));
+  }
+
+  /// Home asked the first-sign-in question (applied or skipped): never again this session.
+  void finishWelcome() {
+    final me = _ref.read(authStateProvider);
+    if (me is SignedIn && me.welcome) _auth.set(me.copyWith(welcome: false));
   }
 
   /// `POST /me/terms` for a sign-in that has not accepted the current version yet: the login page says signing in
@@ -266,6 +298,10 @@ class SessionService {
         }
       }
       _ref.read(sessionNoticeProvider.notifier).clear();
+      // A brand-new account (201) of a student: Home asks once whether they are a teacher (SDD §22.33).
+      if (res.statusCode == 201 && me.role == GlobalRole.student && me.teacherApplication.status == TeacherApplicationStatus.none) {
+        me = me.copyWith(welcome: true);
+      }
       _auth.set(me);
     } on DioException catch (e) {
       throw ApiClient.errorOf(e);

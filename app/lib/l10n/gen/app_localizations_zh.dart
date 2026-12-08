@@ -633,21 +633,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get roleAdmin => '管理員';
 
   @override
-  String get becomeTeacherTitle => '轉為教師帳號';
-
-  @override
-  String get becomeTeacherHint => '可建立與管理自己的課程，已加入的課程與加課功能都會保留';
-
-  @override
-  String get becomeTeacherConfirm => '轉為教師帳號後即可建立課程，已加入的課程不受影響。此操作無法自行改回學生帳號，確定要轉換嗎？';
-
-  @override
-  String get becomeTeacherAction => '轉換';
-
-  @override
-  String get becomeTeacherDone => '已轉為教師帳號';
-
-  @override
   String get emailNotVerified => 'Email 尚未驗證';
 
   @override
@@ -5576,6 +5561,108 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get err_calendar_errFeedNotFound => '行事曆訂閱網址無效或已停用';
+
+  @override
+  String get teacherApplyTitle => '申請教師帳號';
+
+  @override
+  String get teacherApplyHint => '經學校管理者審核通過後即可建立與管理課程；審核期間仍可照常以學生身分使用';
+
+  @override
+  String get teacherApplySchool => '任教學校';
+
+  @override
+  String get teacherApplySchoolNotListed => '不在清單中';
+
+  @override
+  String get teacherApplySchoolNotListedHint => '學校不在清單中時，由平台管理者審核';
+
+  @override
+  String get teacherApplySchoolRequired => '請選擇學校，或選「不在清單中」';
+
+  @override
+  String get teacherApplyUnitTitle => '單位／職稱';
+
+  @override
+  String get teacherApplyUnitTitleHint => '例如：資訊工程系 助理教授';
+
+  @override
+  String get teacherApplyUnitTitleRequired => '請填寫單位／職稱';
+
+  @override
+  String get teacherApplyNote => '備註（選填）';
+
+  @override
+  String get teacherApplyNoteHint => '例如想開設的課程';
+
+  @override
+  String get teacherApplySubmit => '送出申請';
+
+  @override
+  String get teacherApplySubmitted => '已送出教師申請，請等候審核';
+
+  @override
+  String get teacherApplyPendingTitle => '教師申請審核中';
+
+  @override
+  String get teacherApplyPendingBody => '審核通過後即可開課，結果會以推播通知';
+
+  @override
+  String get teacherApplyRejectedTitle => '教師申請未通過';
+
+  @override
+  String get teacherApplyRejectedBody => '可以依理由修改後重新申請';
+
+  @override
+  String get teacherApplyReapply => '修改後重新申請';
+
+  @override
+  String get teacherApplyWithdraw => '撤回申請';
+
+  @override
+  String get teacherApplyWithdrawConfirm => '撤回後可以再重新申請。確定要撤回這筆教師申請嗎？';
+
+  @override
+  String get teacherApplyWithdrawn => '已撤回教師申請';
+
+  @override
+  String get teacherApplyView => '查看';
+
+  @override
+  String get teacherApplyNoSchool => '未選學校（平台審核）';
+
+  @override
+  String get welcomeTitle => '歡迎使用 UniCou';
+
+  @override
+  String get welcomeBody => '你要在 UniCou 開課嗎？教師帳號需經學校審核。也可以先略過，之後在「帳號 › 個人資料」申請。';
+
+  @override
+  String get welcomeIAmTeacher => '我是教師';
+
+  @override
+  String get welcomeSkip => '略過';
+
+  @override
+  String get welcomeContinue => '開始使用';
+
+  @override
+  String get notifyTeacherApplication => '教師申請結果';
+
+  @override
+  String teacherApplySentAt(String date) {
+    return '$date 送出';
+  }
+
+  @override
+  String teacherApplyReviewedAt(String date) {
+    return '$date 審核';
+  }
+
+  @override
+  String teacherApplyReason(String reason) {
+    return '退回理由：$reason';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

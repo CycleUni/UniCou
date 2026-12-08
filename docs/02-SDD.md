@@ -916,7 +916,7 @@ erDiagram
 
 **device_tokens**（v1.1 C-FBK-01）：`token PK`、`user_id`、`platform CHECK IN ('ios','android')`、`app_version`、`updated_at`。索引：`ix_dt_user (user_id)`。FCM 回 `UNREGISTERED` 時刪除。
 
-**teacher_applications**（migration 0010，T-AUTH-01／S-AUTH-04／C-AUTH-10，A-07，22.33）：`id PK`、`user_id → users ON DELETE CASCADE`、`school_id NULL → schools`（審核單位；NULL＝平台 admin 審核，含學校被刪除後）、`unit_title`（單位／職稱，`CHECK length 1–100`）、`note NULL`（`≤ 500`）、`status CHECK IN ('pending','approved','rejected','withdrawn') DEFAULT 'pending'`、`reject_reason NULL`（`1–500`；`CHECK (status='rejected') = (reject_reason IS NOT NULL)`）、`reviewed_by NULL → users`（核准／退回的 admin；自動關閉時為觸發者或 NULL）、`reviewed_at NULL`（結案時間）、`closed_via NULL CHECK IN ('self','admin','sso','roster','merge','ban','delete')`（`CHECK (status='pending') = (closed_via IS NULL)`）、`created_at`、`updated_at`。索引：`ux_teacher_apps_pending (user_id) WHERE status='pending'` UNIQUE（每人同時最多一筆待審）、`ix_teacher_apps_user (user_id, created_at)`、`ix_teacher_apps_status (status, school_id, created_at)`。不改 `users` 任何欄位，既有教師不受影響。帳號刪除時清空 `note` 並關閉待審；帳號合併時移到併入後的帳號。
+**teacher_applications**（migration 0010，T-AUTH-01／S-AUTH-04／C-AUTH-10，A-07，22.33）：`id PK`、`user_id → users ON DELETE CASCADE`、`school_id NULL → schools`（審核單位；NULL＝平台 admin 審核，含學校被刪除後）、`unit_title`（單位／職稱，`CHECK length 1–100`）、`note NULL`（`≤ 500`）、`status CHECK IN ('pending','approved','rejected','withdrawn') DEFAULT 'pending'`、`reject_reason NULL`（`1–500`；`CHECK (status='rejected') = (reject_reason IS NOT NULL)`）、`reviewed_by NULL → users`（核准／退回的 admin；自動關閉時為觸發者或 NULL）、`reviewed_at NULL`（結案時間）、`closed_via NULL CHECK IN ('self','admin','sso','roster','merge','ban','delete')`（`CHECK (status='pending') = (closed_via IS NULL)`）、`created_at`、`updated_at`。索引：`ux_teacher_apps_pending (user_id) WHERE status='pending'` UNIQUE（每人同時最多一筆待審）、`ix_teacher_apps_user (user_id, created_at)`、`ix_teacher_apps_status (status, school_id, created_at)`。不改 `users` 任何欄位，既有教師不受影響。帳號刪除時清空 `note` 並關閉待審；帳號合併時移到併入後的帳號。已結案的申請在結案滿 `TEACHER_APPLICATION_RETENTION`（183 天）後由每小時清理刪除（22.33「資料保存」）。
 
 **calendar_feeds**（migration 0006，C-FBK-03，22.29）：`user_id PK`（每人最多一個訂閱；有這列＝訂閱開啟）、`token`（43 字 base64url、32 bytes 隨機，`CHECK length = 43`；保持可讀，讓本人能再次複製網址）、`include_assignments CHECK IN (0,1) DEFAULT 0`、`created_at`、`updated_at`、`last_fetched_at NULL`（行事曆最近讀取，最多每 10 分鐘寫一次）。索引：`ux_calendar_feeds_token (token)` UNIQUE。停用＝刪列；刪除帳號、帳號合併（被併入的帳號）與清除未啟用的邀請帳號時一併刪除。
 
@@ -1875,6 +1875,7 @@ stateDiagram-v2
 | `CSV_ENCODING` | UTF-8 含 BOM | 功能清單（GRD 規則） |
 | `PUSH_TRIGGERS` | 新公告、題目開放（v1.1）、自己的教師申請審核結果（22.33）；點名不推播 | 功能清單 D-18 |
 | `AUDIT_RETENTION_DAYS` | 365 天 | 建議 |
+| `TEACHER_APPLICATION_RETENTION` | 183 天（約半年）：已結案的教師申請（approved／rejected／withdrawn，含自動結案）自結案時間起滿期刪除；pending 不刪（22.33） | 使用者決定（2026-12-09） |
 | `QUEUE_DEDUPE_TTL` | 7 天 | 建議 |
 | `CRON_BATCH_LIMIT` | 200 筆 / 次 | 建議（UniBooks 有上限概念） |
 | `QUEUE_MAX_RETRIES` | 5，之後進 DLQ | 建議 |
@@ -2863,7 +2864,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - **申請中的帳號是完整可用的學生**（`role=student`），可加課、作答，不能開課。
 - **端點**：新增 `/me/teacher-application`（GET／POST／DELETE）。`POST /me/become-teacher` 保留給舊版 App：teacher 照舊回 200 與帳號 JSON（不變）；student 回 **409 `users.errTeacherApplicationRequired`**，不會再讓學生自行成為教師；global ta／admin 403。理由：申請必須帶學校與單位／職稱，舊端點沒有 body，硬轉成申請只會產生缺資料的申請。
 - **「註冊時勾我是教師」**：系統沒有註冊表單（帳號由 Google／Apple／學校帳號首次登入建立，回應 `created: true`）。App 在首次登入、同意條款（`POST /me/terms`）之後，若使用者勾了「我是教師」，就顯示申請表並呼叫同一個 `POST /me/teacher-application`；`requireAuth` 在未同意條款時回 403 `auth.errTermsRequired`，所以順序必須是先條款後申請。
-- **審核單位**：申請選的學校（`school_id`）決定由誰審：該校的 school admin（與平台 admin）；`school_id: null`（學校不在清單）只由平台 admin 審。與申請人 `users.school_id` 無關；核准不會改申請人的學校。
+- **審核單位**：申請選的學校（`school_id`）決定由誰審：該校的 school admin（與平台 admin）；`school_id: null`（學校不在清單）只由平台 admin 審。與申請人 `users.school_id` 無關。
+- **核准時補上帳號學校**（2026-12-09 預設，待使用者確認）：核准時若申請人帳號沒有所屬學校（`users.school_id IS NULL`）且申請有選學校，在同一個 batch 把帳號學校設為該校，讓該校 school admin 之後能在使用者頁管理這個教師；帳號已有學校則不動（不覆寫使用者自己選的或 SSO 帶入的學校）；申請未選學校、退回、撤回、自動關閉都不改學校。只有贏得核准的那次請求會改（與升為 teacher 同一個條件）。
 - **立即生效**：核准時在同一個 D1 batch 把申請改為 approved 並把 `role` 由 student 改為 teacher。`middleware/auth.ts` 每個請求都從 D1 重讀 `role`（`loadAuthUser`，無快取），所以**下一個請求就能開課**，不需要換 token；**不 bump `token_version`**（那會讓使用者被登出）。申請人已是 teacher（其他來源先改了）時只結案，回應 `promoted: false`。
 
 **狀態**
@@ -2883,6 +2885,13 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 | 刪除學校 | — | 該校申請的 `school_id` 改 NULL，改由平台 admin 審 |
 
 老師以加課碼加入他人課程的行為不變。
+
+**資料保存**（2026-12-09 使用者決定：無用紀錄只保存半年）
+
+- **申請紀錄**（`teacher_applications`）：已結案的申請——`approved`、`rejected`、`withdrawn`，不論是審核、本人撤回或自動結案（`sso`／`roster`／`admin`／`merge`／`ban`／`delete`）——自結案時間（`reviewed_at`；缺時以 `updated_at`）滿 `TEACHER_APPLICATION_RETENTION`（183 天）後刪除整列（含單位／職稱、備註、退回理由）。`pending` 一律保留，不論送出多久。
+- **做法**：每小時清理（cron `17 * * * *`，`jobs/cleanup.ts`）以 `purgeBefore` 每次最多刪 `CRON_BATCH_LIMIT`（200）筆，超過的留到下一輪（`backlog`），與其他到期清理相同。
+- **刪除後**：`GET /me` 的 `teacher_application` 回 `{status: "none", application: null}`（若該筆是最近一筆）；被退回的人超過半年就看不到退回理由，可以直接重新申請；後台教師審核頁也不再列出。已核准者的角色不受影響（teacher 照舊）。
+- **稽核紀錄分工**：審核決定本身保存在稽核（`audit_events`：`teacher_application.submit`／`.withdraw`／`.approve`／`.reject`／`.close`，`details` 有 `user_id`、`school_id`、`promoted` 或結案來源，不含單位／職稱、備註與退回理由文字），依 `AUDIT_RETENTION_DAYS`（365 天）另行刪除。所以半年後仍可在稽核頁（平台 admin）查到「誰在何時核准／退回了誰」，但查不到申請內容與理由。
 
 **API 契約**
 
@@ -2936,21 +2945,16 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 **種子**：`api/scripts/seed-local.mjs` 恢復 `pending@unicou.test`（學生，帶一筆申請「示範大學」的待審申請，可由 `school@unicou.test` 或 `admin@unicou.test` 審核）。
 
-**前端待做（App 與後台另派）**
+**前端（已實作，2026-12-09）**
 
 App：
 
-1. 帳號模型讀 `teacher_application`（`GET /me`）；`notify_prefs` 加 `teacher_application` 開關（帳號 › 通知，「教師申請結果」）。
-2. 首次登入（`created: true`）在同意條款後問「我是教師」：勾選則顯示申請表（學校下拉＋「不在清單」→ `null`、單位／職稱必填 ≤ 100、備註選填 ≤ 500），送 `POST /me/teacher-application`；可略過，之後在設定再申請。
-3. 設定（帳號頁）把「轉為教師帳號」改成「申請教師帳號」：`none` 顯示申請按鈕；`pending` 顯示審核中、送出時間、學校與單位，提供「撤回申請」（確認後 `DELETE`）；`rejected` 顯示退回理由與「修改後重新申請」（表單預填上一筆）；teacher 不顯示。移除 `POST /me/become-teacher` 的呼叫。
-4. 推播 `type: teacher_application` 開 `/me`：`core/push/push_service.dart` 的 `pushRoute` 目前只接受課程頁，要加入 `/me`；App 回前景或收到推播時重新讀 `GET /me`，核准後介面切成教師（可開課）。
-5. 新錯誤碼的訊息已加入 ARB（`err_users_errAlreadyTeacher`、`err_users_errTeacherApplicationPending`、`err_users_errTeacherApplicationRequired`、`err_admin_errApplicationClosed`）。
+1. 帳號模型（`SignedIn.teacherApplication`，`core/auth/teacher_application.dart`）讀 `GET /me` 的 `teacher_application`，缺欄位視為 `none`；`NotifyPrefs.teacherApplication` 對應 `notify_prefs.teacher_application`，帳號 › 推播通知的「教師申請結果」開關只對學生顯示。
+2. 首次登入：登入回應為 201（新帳號）、角色是 student 且從未申請時，`SessionService` 在條款同意之後標記 `welcome`，首頁開啟時跳出一次「歡迎使用 UniCou」對話框，勾「我是教師」顯示申請表（學校下拉＋「不在清單中」→ `null`、單位／職稱必填 ≤ 100、備註選填 ≤ 500），可略過。網頁版學校帳號登入走 callback 設 cookie、不經過登入回應，不會詢問（之後在設定申請；學校帳號帶教師身分者本來就直接是教師）。
+3. 帳號 › 個人資料的「申請教師帳號」（`features/auth/teacher_application.dart`）：`none`／撤回後顯示申請入口；`pending` 顯示送出時間、學校、單位／職稱、備註與「撤回申請」（確認後 `DELETE`）；`rejected` 顯示退回理由與審核時間、「修改後重新申請」（表單預填上一筆）；teacher 不顯示。`POST /me/become-teacher` 不再呼叫。首頁與帳號選單在 `pending`／`rejected` 顯示提示卡，點擊開個人資料。
+4. 推播 `type: teacher_application` 的 `route: /me` 可開啟（`pushRoute` 接受 `/me` 與 `/me/<section>`）；收到（前景）或點開時重新讀 `GET /me`；App 回前景時若有待審申請也重新讀。角色改變時重新讀課程列表與首頁，核准後立即出現「建立課程」。
+5. 錯誤碼訊息使用既有 ARB（`err_users_errAlreadyTeacher` 等）；新字串中英雙語；窄螢幕與寬螢幕（帳號頁左右兩欄）皆可用。
 
-後台（`docs/04-admin.md` §4.5）：
-
-1. 「教師審核」頁：預設待審列表，篩選狀態、學校（平台 admin；含「未選學校」→ `no_school=true`）、搜尋；每列顯示申請人、email、目前角色與學校、申請學校、單位／職稱、備註、送出時間；已結案顯示結果、理由、審核者、`closed_via`。
-2. 核准（確認後 approve）；退回需填理由（1–500 字）。近期登入不足時依既有流程請重新登入；409 `admin.errApplicationClosed` 提示已被處理並重新整理。
-3. 總覽卡片顯示 `pending_teachers`，點擊進審核頁；導覽列可加待審數徽章。
-4. `admin/src/lib/errors.ts` 加 `admin.errApplicationClosed` 的訊息。
+後台（`docs/04-admin.md` §4.5）：`/teachers/` 教師審核頁（狀態篩選預設待審、平台 admin 可篩學校與「未選學校」、搜尋、游標分頁；核准確認、退回必填理由 1–500 字；已結案顯示結果、結案方式、審核者、時間與理由；409 `admin.errApplicationClosed` 提示並重新整理）；導覽列「教師審核」旁顯示待審數；總覽多「待審教師申請」卡（可點）與「前往審核」待辦；`admin/src/lib/errors.ts` 加 `admin.errApplicationClosed`、`users.errAlreadyTeacher`。
 
 **測試**：`api/test/routes/teacherApplications.test.ts`（送出與 `GET /me` 狀態、審核中仍是學生不能開課、重複申請 409、欄位驗證與未知學校、teacher 409／ta 與 admin 403、撤回後再申請、退回需理由且申請人看得到、退回後再申請、核准後同一個 token 立即可開課與推播內容、推播可關閉、已是教師時只結案、school admin 只看與處理自己學校（跨校 404、`no_school` 與指定別校 403）、總覽待審數、近期登入、刪除學校後改由平台審、學校帳號登入帶教師身分關閉申請、學生身分登入不關閉、名單同步、admin 改角色與停權、刪除帳號、帳號合併三種情況）；授權矩陣新增 6 列（含 school admin 矩陣）；`POST /me/become-teacher` 改為學生 409（`auth.test.ts`）。

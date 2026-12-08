@@ -1,5 +1,5 @@
 /** Page bootstrap: session guard + role-aware navigation. Every protected page awaits `bootstrap()`. */
-import { api, ApiError, BASE, cachedGet, loginUrl, type Me } from './api';
+import { api, ApiError, BASE, cachedGet, loginUrl, remember, type Me, type Overview } from './api';
 import { lang, langOf, loadPref, pref, prefFromWire, savePref, t, type LanguagePref } from './i18n';
 import { h, showOffline } from './ui';
 
@@ -45,6 +45,26 @@ export function languagePicker(signedIn: boolean): HTMLLabelElement {
 
 export const isPlatform = (me: Me): boolean => me.role === 'admin' && me.admin_scope === 'platform';
 
+/** The menu's count of waiting teacher applications (`pending_teachers` of the overview); hidden at zero. */
+function showPendingTeachers(n: number): void {
+  for (const el of document.querySelectorAll<HTMLElement>('[data-count="pending-teachers"]')) {
+    el.textContent = n > 99 ? '99+' : String(n);
+    el.hidden = n <= 0;
+    el.setAttribute('aria-label', t('{n} 筆待審', { n }));
+  }
+}
+
+/** Reads the count again (after approving or rejecting, which also drops the GET cache). Failures keep what is shown. */
+export async function refreshPendingTeachers(): Promise<void> {
+  try {
+    const o = await api<Overview>('GET', '/admin/overview');
+    remember('/admin/overview', o);
+    showPendingTeachers(o.pending_teachers ?? 0);
+  } catch {
+    // Not worth an error toast: the count is a hint.
+  }
+}
+
 /** Copies each header's text onto its column's cells (data-label) so CSS can show them as card rows on phones. */
 function labelCells(): void {
   const apply = (table: HTMLTableElement) => {
@@ -86,6 +106,13 @@ export async function bootstrap(): Promise<Me> {
     if (a.pathname.replace(/\/$/, '') === here || (a.pathname !== `${BASE}/` && here.startsWith(a.pathname.replace(/\/$/, '')))) a.setAttribute('aria-current', 'page');
   }
   labelCells();
+  // The waiting teacher applications, from the (cached) overview: shown beside 教師審核 on every page.
+  // (A school admin without a school gets 403 on every /admin call: nothing to count.)
+  if (isPlatform(me) || me.school)
+    void cachedGet<Overview>('/admin/overview').then(
+      (o) => showPendingTeachers(o.pending_teachers ?? 0),
+      () => undefined,
+    );
   document.body.dataset.state = 'ready';
   return me;
 }
