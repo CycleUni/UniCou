@@ -1,9 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/theme/app_colors.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/ui/ui.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 
@@ -18,9 +18,20 @@ class VoteBars extends StatelessWidget {
     this.showCorrect = false,
     this.mine = const {},
     this.barHeight = 28,
+    this.otherCount,
+    this.mineOther = false,
   });
 
+  /// Id of the "Other" row in [counts] / [mine] (T-QST-13); never a real option id.
+  static const otherId = '__other__';
+
   final List<ActivityOption> options;
+
+  /// T-QST-13: votes for "Other" (an extra last row); null when the item does not offer it.
+  final int? otherCount;
+
+  /// The viewer chose "Other".
+  final bool mineOther;
 
   /// option id → votes.
   final Map<String, int> counts;
@@ -43,6 +54,9 @@ class VoteBars extends StatelessWidget {
     final lw = context.ruleWidth;
     final big = barHeight > 28;
     final vpad = 10 + (barHeight - 28) / 2;
+    final options = [...this.options, if (otherCount != null) ActivityOption(id: otherId, label: l10n.liveOtherOption)];
+    final counts = {...this.counts, otherId: ?otherCount};
+    final mine = {...this.mine, if (mineOther) otherId};
     return Column(
       key: const ValueKey('vote-bars'),
       crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -51,12 +65,13 @@ class VoteBars extends StatelessWidget {
           Builder(
             builder: (context) {
               final o = options[i];
+              final isOther = o.id == otherId;
               final n = counts[o.id] ?? 0;
               final correct = showCorrect && o.isCorrect == true;
               final chosen = mine.contains(o.id);
               final pct = answered == 0 ? 0 : (n * 100 / answered).round();
               final letter = Text(
-                optionLetter(i),
+                isOther ? '…' : optionLetter(i),
                 style: (big ? theme.textTheme.headlineSmall : theme.textTheme.titleMedium)?.copyWith(color: chosen ? c.accent : c.ink),
               );
               // One ruled row, no card: a thin line above, the share as a 4px bar below.
@@ -96,7 +111,7 @@ class VoteBars extends StatelessWidget {
                                     child: Column(
                                       crossAxisAlignment: CrossAxisAlignment.start,
                                       children: [
-                                        if (optionText(o.label, i) case final text?)
+                                        if (isOther ? o.label : optionText(o.label, i) case final text?)
                                           Text(
                                             text,
                                             style: (big ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge)?.copyWith(
@@ -182,13 +197,73 @@ class VoteBars extends StatelessWidget {
   }
 }
 
-/// "A, C" / the text of an answer, as shown in answer lists.
-String answerSummary(Answer a, ActivityItem? item) {
+/// "A, C" / the text of an answer / "Other: …" (T-QST-13), as shown in answer lists.
+String answerSummary(Answer a, ActivityItem? item, {String Function(String text)? otherText}) {
   if (a.text != null) return a.text!;
+  if (a.other != null) return otherText?.call(a.other!) ?? 'Other: ${a.other}';
   final opts = item?.options ?? const <ActivityOption>[];
   final letters = <String>[];
   for (var i = 0; i < opts.length; i++) {
     if (a.options.contains(opts[i].id)) letters.add(optionLetter(i));
   }
   return letters.isEmpty ? '–' : letters.join(', ');
+}
+
+/// T-QST-13: the free answers given with "Other", folded away until opened (console, projector, review).
+/// Texts only — never who wrote them, so anonymous questions stay anonymous (D-05).
+class OtherAnswers extends StatefulWidget {
+  const OtherAnswers({super.key, required this.texts, this.count, this.initiallyOpen = false, this.large = false});
+
+  final List<String> texts;
+
+  /// The "Other" count from the statistics, shown in the title (the texts may still be loading); else the texts'.
+  final int? count;
+  final bool initiallyOpen;
+
+  /// Projector size.
+  final bool large;
+
+  @override
+  State<OtherAnswers> createState() => _OtherAnswersState();
+}
+
+class _OtherAnswersState extends State<OtherAnswers> {
+  late bool _open = widget.initiallyOpen;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    final style = widget.large ? theme.textTheme.titleLarge : theme.textTheme.bodyLarge;
+    return Column(
+      key: const ValueKey('other-answers'),
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: UButton.quiet(
+            key: const ValueKey('other-answers-toggle'),
+            onPressed: widget.texts.isEmpty ? null : () => setState(() => _open = !_open),
+            icon: _open ? AppIcons.chevronUp : AppIcons.chevronDown,
+            label: Text(l10n.liveOtherAnswers(widget.count ?? widget.texts.length)),
+          ),
+        ),
+        if (_open)
+          for (var i = 0; i < widget.texts.length; i++)
+            DecoratedBox(
+              key: ValueKey('other-answer-$i'),
+              decoration: BoxDecoration(
+                border: Border(
+                  top: BorderSide(color: c.line, width: context.ruleWidth),
+                ),
+              ),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+                child: Text(widget.texts[i], style: style),
+              ),
+            ),
+      ],
+    );
+  }
 }

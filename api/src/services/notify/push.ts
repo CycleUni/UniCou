@@ -15,6 +15,7 @@ import { z } from 'zod';
 import type { Env } from '../../env';
 import { log } from '../../lib/log';
 import { parseNotifyPrefs } from '../accounts/users';
+import type { PushContent } from './fcm';
 
 export const PUSH_EVENTS = ['announcement', 'activity'] as const;
 export type PushEvent = (typeof PUSH_EVENTS)[number];
@@ -23,8 +24,11 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
  * Direct (no fanout) events, enqueued as `deliver` messages by their producer (SDD §22.23):
  *  - `alert`: the daily learning-alert run tells a course's staff how many students newly need attention (`count`);
  *  - `care`: a teacher's care message to one student. The body is the teacher's own words, never the word 預警.
+ *  - `makeup`: a student's make-up period of an exam has started (T-EXAM-14, Q9); only that student, per `exam_makeup`.
+ *  - `teacher_application`: the result of the user's own teacher application (SDD §22.33) — account-level, so no
+ *    course: `course_id` is absent and `status` says approved / rejected. The reason is never in the push.
  */
-export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care'] as const;
+export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application'] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
@@ -49,13 +53,16 @@ export const deliverMessage = z.object({
   dedupe_key: z.string().min(1).max(300),
   event: z.enum(DELIVER_EVENTS),
   user_id: z.string().min(1),
-  course_id: z.string().min(1),
+  /** Absent only for account-level events (`teacher_application`). */
+  course_id: z.string().min(1).optional(),
   ref_id: z.string().min(1),
   locale: z.enum(['zh-TW', 'en']),
   course_title: z.string(),
   ref_title: z.string(),
   /** `alert` only: students newly alerted in the course. */
   count: z.number().int().min(0).optional(),
+  /** `teacher_application` only: the review result. */
+  status: z.enum(['approved', 'rejected']).optional(),
 });
 export type DeliverMessage = z.infer<typeof deliverMessage>;
 
@@ -78,6 +85,8 @@ export function pushAllowed(prefsJson: string | null | undefined, event: PushEve
 /** Deep-link route inside the App (go_router paths, SDD §16.4). */
 export function pushRoute(event: DeliverEvent, courseId: string): string {
   switch (event) {
+    case 'teacher_application':
+      return '/me';
     case 'announcement':
       return `/courses/${courseId}/announcements`;
     case 'activity':
@@ -86,6 +95,8 @@ export function pushRoute(event: DeliverEvent, courseId: string): string {
       return `/courses/${courseId}/stats/alerts`;
     case 'care':
       return `/courses/${courseId}`;
+    case 'makeup':
+      return `/courses/${courseId}/live`;
   }
 }
 
@@ -94,9 +105,23 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   activity: { 'zh-TW': '題目開放作答：', en: 'Question open: ' },
   alert: { 'zh-TW': '學習預警：', en: 'Learning alerts: ' },
   care: { 'zh-TW': '老師的關心：', en: 'A note from your teacher: ' },
+  makeup: { 'zh-TW': '補考開始：', en: 'Make-up exam open: ' },
+  teacher_application: { 'zh-TW': '', en: '' },
 };
 
+const TEACHER_APPLICATION_TEXT = {
+  approved: {
+    'zh-TW': '你的教師帳號申請已通過，現在可以建立課程了',
+    en: 'Your teacher account request was approved: you can now create courses',
+  },
+  rejected: {
+    'zh-TW': '你的教師帳號申請未通過，請到「帳號」查看原因',
+    en: 'Your teacher account request was not approved: see Account for the reason',
+  },
+} as const;
+
 function bodyText(m: DeliverMessage): string {
+  if (m.event === 'teacher_application') return TEACHER_APPLICATION_TEXT[m.status ?? 'approved'][m.locale];
   if (m.event !== 'alert') return `${PREFIX[m.event][m.locale]}${m.ref_title}`;
   const n = m.count ?? 0;
   return m.locale === 'en'
@@ -107,8 +132,22 @@ function bodyText(m: DeliverMessage): string {
 const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…` : s);
 
 /** Notification text + data payload. Course name and title only (SDD §14.2). */
-export function pushContent(m: DeliverMessage) {
-  const idKey = { announcement: 'announcement_id', activity: 'activity_id', alert: 'course_ref', care: 'care_id' }[m.event];
+export function pushContent(m: DeliverMessage): PushContent {
+  if (m.event === 'teacher_application' || m.course_id === undefined)
+    return {
+      title: 'UniCou',
+      body: clip(bodyText(m), 150),
+      data: { v: '1', type: m.event, application_id: m.ref_id, status: m.status ?? '', route: pushRoute(m.event, '') },
+      collapseKey: `${m.event}:${m.ref_id}`,
+    };
+  const idKey = {
+    announcement: 'announcement_id',
+    activity: 'activity_id',
+    alert: 'course_ref',
+    care: 'care_id',
+    makeup: 'activity_id',
+    teacher_application: 'application_id',
+  }[m.event];
   return {
     title: clip(m.course_title, 80),
     body: clip(bodyText(m), 150),

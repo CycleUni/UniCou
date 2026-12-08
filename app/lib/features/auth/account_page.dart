@@ -15,12 +15,14 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/legal/legal_links.dart';
 import '../../shared/paper/rule_divider.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/language_menu.dart';
 import '../periods/personal_periods.dart';
 import '../schools/school_settings.dart';
+import '../timetable/calendar_feed.dart';
+import '../timetable/class_reminders.dart';
 import 'account_settings.dart';
 import 'sign_in_methods.dart';
+import 'teacher_application.dart';
 
 String roleLabel(AppLocalizations l10n, GlobalRole r) => switch (r) {
   GlobalRole.student => l10n.roleStudent,
@@ -38,6 +40,7 @@ enum AccountSection {
   school('school', AppIcons.graduationCap),
   periods('periods', AppIcons.clock),
   notifications('notifications', AppIcons.bell),
+  calendar('calendar', AppIcons.calendarSync),
   language('language', AppIcons.globe);
 
   const AccountSection(this.path, this.icon);
@@ -55,13 +58,14 @@ enum AccountSection {
     school => l10n.schoolTitle,
     periods => l10n.myPeriodsTitle,
     notifications => l10n.notifyTitle,
+    calendar => l10n.calendarFeedTitle,
     language => l10n.languageTitle,
   };
 }
 
 const _groups = <(String Function(AppLocalizations), List<AccountSection>)>[
   (_groupAccount, [AccountSection.profile, AccountSection.privacy, AccountSection.security]),
-  (_groupClasses, [AccountSection.school, AccountSection.periods, AccountSection.notifications]),
+  (_groupClasses, [AccountSection.school, AccountSection.periods, AccountSection.notifications, AccountSection.calendar]),
   (_groupPrefs, [AccountSection.language]),
 ];
 String _groupAccount(AppLocalizations l) => l.accountGroupAccount;
@@ -69,8 +73,8 @@ String _groupClasses(AppLocalizations l) => l.accountGroupClasses;
 String _groupPrefs(AppLocalizations l) => l.accountGroupPrefs;
 
 /// `/me` (top-level 帳號) and `/me/<section>`, laid out like UniBooks' account dashboard: a profile card,
-/// then a menu in titled groups — 我的 (profile with the switch to a teacher account, sign-in & security), 上課 (school, class periods, push
-/// notifications), 偏好 (language) — ending with sign out. Wide windows show the menu beside
+/// then a menu in titled groups — 我的 (profile with the teacher application, sign-in & security), 上課 (school, class periods, push
+/// notifications and class reminders, calendar subscription), 偏好 (language) — ending with sign out. Wide windows show the menu beside
 /// the open section (the first one by default); phones show the menu at `/me` and each section as a
 /// page of its own with a back button.
 class AccountPage extends ConsumerWidget {
@@ -132,6 +136,7 @@ class _AccountMenu extends ConsumerWidget {
           subtitle: Text('${me.email} · ${roleLabel(l10n, me.role)}'),
         ),
         if (!me.emailVerified) URow(leading: const Icon(AppIcons.mailWarning), title: Text(l10n.emailNotVerified)),
+        const TeacherApplicationNotice(margin: EdgeInsets.fromLTRB(16, 8, 16, 0)),
         for (final (title, sections) in _groups) ...[
           _GroupTitle(title(l10n)),
           for (final s in sections)
@@ -205,7 +210,10 @@ class _SectionBody extends StatelessWidget {
           ProfileSettings(key: ValueKey('profile-${me.userId}'), me: me, showTitle: showTitle),
           const RuleDivider(height: 16),
           UsernameSettings(key: ValueKey('username-${me.userId}'), me: me),
-          if (me.canBecomeTeacher) ...[const RuleDivider(height: 16), const _BecomeTeacher()],
+          if (me.showsTeacherApplication) ...[
+            const RuleDivider(height: 16),
+            TeacherApplicationSection(key: ValueKey('teacher-application-${me.userId}'), me: me),
+          ],
         ],
       ),
       AccountSection.security => Column(
@@ -221,7 +229,15 @@ class _SectionBody extends StatelessWidget {
       AccountSection.privacy => PrivacySettings(me: me, showTitle: showTitle),
       AccountSection.school => SchoolSettings(me: me, showTitle: showTitle),
       AccountSection.periods => PersonalPeriodsSection(me: me, showTitle: showTitle),
-      AccountSection.notifications => NotifySettings(me: me, showTitle: showTitle),
+      AccountSection.notifications => Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          NotifySettings(me: me, showTitle: showTitle),
+          const RuleDivider(height: 16),
+          const ClassReminderSettingsSection(),
+        ],
+      ),
+      AccountSection.calendar => CalendarFeedSettings(showTitle: showTitle),
       AccountSection.language => _LanguageChoices(showTitle: showTitle),
     };
     return Align(
@@ -261,60 +277,6 @@ class _LanguageChoices extends ConsumerWidget {
             trailing: p == current ? const Icon(AppIcons.check) : null,
             onTap: () => ref.read(languageProvider.notifier).set(p),
           ),
-      ],
-    );
-  }
-}
-
-/// Student → teacher switch (no approval). The role updates in place, so the course list gains "create".
-class _BecomeTeacher extends ConsumerStatefulWidget {
-  const _BecomeTeacher();
-
-  @override
-  ConsumerState<_BecomeTeacher> createState() => _BecomeTeacherState();
-}
-
-class _BecomeTeacherState extends ConsumerState<_BecomeTeacher> {
-  bool _busy = false;
-  Object? _error;
-
-  Future<void> _switch() async {
-    final l10n = AppLocalizations.of(context);
-    final ok = await confirm(
-      context,
-      title: l10n.becomeTeacherTitle,
-      message: l10n.becomeTeacherConfirm,
-      confirmLabel: l10n.becomeTeacherAction,
-    );
-    if (!ok || !mounted) return;
-    setState(() {
-      _busy = true;
-      _error = null;
-    });
-    try {
-      await ref.read(sessionProvider).becomeTeacher();
-      if (mounted) showToast(context, l10n.becomeTeacherDone);
-    } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
-    } finally {
-      if (mounted) setState(() => _busy = false);
-    }
-  }
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    return Column(
-      children: [
-        URow(
-          key: const ValueKey('become-teacher'),
-          leading: const Icon(AppIcons.graduationCap),
-          title: Text(l10n.becomeTeacherTitle),
-          subtitle: Text(l10n.becomeTeacherHint),
-          enabled: !_busy,
-          onTap: _switch,
-        ),
-        ErrorBanner(error: _error),
       ],
     );
   }

@@ -6,6 +6,8 @@
 const COLUMNS: { table: string; column: string; type: string }[] = [
   { table: 'live_answers', column: 'score', type: 'REAL' },
   { table: 'live_submissions', column: 'order_seed', type: 'INTEGER' },
+  // T-EXAM-13 (SDD §22.32.2): the drawn paper.
+  { table: 'live_submissions', column: 'assigned_json', type: 'TEXT' },
 ];
 
 export function ensureExamColumns(sql: SqlStorage): void {

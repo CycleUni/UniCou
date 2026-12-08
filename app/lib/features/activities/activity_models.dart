@@ -43,6 +43,9 @@ class ActivityItem {
     this.mediaFileId,
     this.points,
     this.explanationFileId,
+    this.allowOther = false,
+    this.correctText,
+    this.drawGroup,
   });
 
   factory ActivityItem.fromJson(Map<String, dynamic> j) => ActivityItem(
@@ -55,6 +58,9 @@ class ActivityItem {
     mediaFileId: j['media_file_id'] as String?,
     points: _doubleOrNull(j['points']),
     explanationFileId: j['explanation_file_id'] as String?,
+    allowOther: j['allow_other'] == true,
+    correctText: j['correct_text'] as String?,
+    drawGroup: j['draw_group'] as String?,
   );
 
   final String? id;
@@ -74,7 +80,25 @@ class ActivityItem {
   final double? points;
   final String? explanationFileId;
 
-  /// Graded by hand in an exam (T-EXAM-05); choice items are scored automatically.
+  /// T-QST-13: a single-choice item also offers "Other" with a free answer (never counted correct).
+  final bool allowOther;
+
+  /// T-EXAM-07: accepted answers of an exam text item, one per line (null = graded by hand; null for students
+  /// before reveal).
+  final String? correctText;
+
+  /// T-EXAM-13: the draw group this exam item belongs to (a key of [ExamSettings.drawGroups]); null = every
+  /// student gets it. Staff only.
+  final String? drawGroup;
+
+  /// Accepted answers of [correctText].
+  List<String> get textKeyAnswers => textKeyLines(correctText);
+
+  /// An exam text item scored by its key (T-EXAM-07); the teacher may still override by hand.
+  bool get isKeyedText => type == 'text' && !requireImage && textKeyAnswers.isNotEmpty;
+
+  /// Graded by hand in an exam (T-EXAM-05); choice items are scored automatically. Keyed text items are listed
+  /// too: scored automatically, overridable by hand.
   bool get isManual => type == 'text' || type == 'image';
 
   bool get isChoice => type == 'single' || type == 'multi';
@@ -92,8 +116,17 @@ class ActivityItem {
     'media_file_id': ?mediaFileId,
     'points': ?points,
     'explanation_file_id': ?explanationFileId,
+    if (type == 'single' && allowOther) 'allow_other': true,
+    if (type == 'text' && !requireImage && textKeyAnswers.isNotEmpty) 'correct_text': textKeyAnswers.join('\n'),
+    'draw_group': ?drawGroup,
   };
 }
+
+/// T-EXAM-07: the lines of a text key, each trimmed, blank lines dropped (as the server stores it).
+List<String> textKeyLines(String? key) => [
+  for (final l in (key ?? '').split('\n'))
+    if (l.trim().isNotEmpty) l.trim(),
+];
 
 /// The group a student answers for (S-LIVE-08; D-14 snapshot of the run).
 class MyGroup {
@@ -142,6 +175,12 @@ class Activity {
     this.totalPoints,
     this.orderSeed,
     this.mySubmission,
+    this.tags = const [],
+    this.itemsPerStudent,
+    this.myWindow,
+    this.myEndsAt,
+    this.endedReason,
+    this.resultsPending = false,
   });
 
   factory Activity.fromJson(Map<String, dynamic> j) {
@@ -178,8 +217,22 @@ class Activity {
       totalPoints: _doubleOrNull(j['total_points']),
       orderSeed: _intOrNull(j['order_seed']),
       mySubmission: j['my_submission'] is Map ? MySubmission.fromJson(_map(j['my_submission'])) : null,
+      itemsPerStudent: _intOrNull(j['items_per_student']),
+      myWindow: j['my_window'] is Map ? MyExamWindow.fromJson(_map(j['my_window'])) : null,
+      myEndsAt: _intOrNull(j['my_ends_at']),
+      endedReason: j['ended_reason'] as String?,
+      resultsPending: j['results_pending'] == true,
+      tags: j['tags'] is List
+          ? [
+              for (final t in j['tags'] as List<dynamic>)
+                if (t is String) t,
+            ]
+          : const [],
     );
   }
+
+  /// Free tags (staff only; set by the question import, SDD §22.27).
+  final List<String> tags;
 
   final String id;
   final String courseId;
@@ -227,6 +280,23 @@ class Activity {
   final double? totalPoints;
   final int? orderSeed;
   final MySubmission? mySubmission;
+
+  /// T-EXAM-13: items each student answers (fixed items + Σ pick); every item without draw groups.
+  final int? itemsPerStudent;
+
+  /// T-EXAM-14 (student copy of an exam): my individual window — state, deadline, make-up start, extra time —
+  /// and my deadline (`my_ends_at`, null = no countdown). Absent without a window.
+  final MyExamWindow? myWindow;
+  final int? myEndsAt;
+
+  /// Student copy of an exam: `time_up` when my time is over while others may still write (SDD §22.32.3).
+  final String? endedReason;
+
+  /// Student copy of an ended exam: results are not out yet.
+  final bool resultsPending;
+
+  /// My time is over while the exam itself still runs (extension phase or make-up of others).
+  bool get timeUpForMe => endedReason == 'time_up';
 
   /// T-EXAM-01 scored exam (several items, handed in whole).
   bool get isExam => kind == 'exam';
@@ -289,7 +359,35 @@ class Activity {
     totalPoints: totalPoints,
     orderSeed: orderSeed,
     mySubmission: mySubmission,
+    tags: tags,
+    itemsPerStudent: itemsPerStudent,
+    myWindow: myWindow,
+    myEndsAt: myEndsAt,
+    endedReason: endedReason,
+    resultsPending: resultsPending,
   );
+}
+
+/// `my_window` of a student's exam (SDD §22.32.12): `class` / `extended` / `makeup` / `pending` / `ended`, the
+/// deadline (null = none), the make-up start and the extension in seconds ("含延長 N 分鐘"; the GET has it, the WS
+/// copy does not).
+class MyExamWindow {
+  const MyExamWindow({required this.state, this.endsAt, this.startsAt, this.extraSec});
+
+  factory MyExamWindow.fromJson(Map<String, dynamic> j) => MyExamWindow(
+    state: j['state'] as String? ?? 'class',
+    endsAt: _intOrNull(j['ends_at']),
+    startsAt: _intOrNull(j['starts_at']),
+    extraSec: _intOrNull(j['extra_sec']),
+  );
+
+  final String state;
+  final int? endsAt;
+  final int? startsAt;
+  final int? extraSec;
+
+  bool get pending => state == 'pending';
+  bool get makeup => state == 'makeup';
 }
 
 /// What the editor sends (`POST /courses/{cid}/activities`, `PUT /activities/{aid}`).
@@ -348,6 +446,7 @@ class ItemStats {
     this.type = 'single',
     this.answeredCount = 0,
     this.optionCounts = const {},
+    this.otherCount,
     this.correctCount,
     this.answeredUserIds,
     this.answeredGroupIds,
@@ -358,6 +457,7 @@ class ItemStats {
     type: j['type'] as String? ?? 'single',
     answeredCount: _int(j['answered_count']),
     optionCounts: {for (final e in _map(j['option_counts']).entries) e.key: _int(e.value)},
+    otherCount: _intOrNull(j['other_count']),
     correctCount: _intOrNull(j['correct_count']),
     answeredUserIds: j['answered_user_ids'] is List ? (j['answered_user_ids'] as List<dynamic>).cast<String>() : null,
     answeredGroupIds: j['answered_group_ids'] is List ? (j['answered_group_ids'] as List<dynamic>).cast<String>() : null,
@@ -367,6 +467,9 @@ class ItemStats {
   final String type;
   final int answeredCount;
   final Map<String, int> optionCounts;
+
+  /// T-QST-13: answers that chose "Other" (items that allow it only).
+  final int? otherCount;
   final int? correctCount;
 
   /// Staff only, named activities only (D-05).
@@ -393,13 +496,15 @@ class ActivityStats {
     for (final i in items) {
       if (i.itemId == id) return i;
     }
-    return items.isEmpty ? null : items.first;
+    // A single question's only item; a set or exam never borrows another item's counts.
+    return items.length == 1 || id == null ? (items.isEmpty ? null : items.first) : null;
   }
 }
 
-/// `{options: [...]}`, `{text: "..."}` or an image `{file_id, note?}` (S-LIVE-07).
+/// `{options: [...]}`, `{text: "..."}`, an image `{file_id, note?}` (S-LIVE-07) or "Other" `{other}` (T-QST-13;
+/// read back as `{options: [], other}`).
 class Answer {
-  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl});
+  const Answer({this.options = const [], this.text, this.fileId, this.note, this.fileUrl, this.other});
 
   factory Answer.fromJson(Object? v) {
     final j = _map(v);
@@ -409,6 +514,7 @@ class Answer {
       fileId: j['file_id'] as String?,
       note: j['note'] as String?,
       fileUrl: j['file_url'] as String?,
+      other: j['other'] as String?,
     );
   }
 
@@ -422,7 +528,12 @@ class Answer {
 
   bool get isImage => fileId != null;
 
+  /// T-QST-13: the free answer of a single-choice "Other".
+  final String? other;
+  bool get isOther => other != null;
+
   Map<String, Object> toJson() {
+    if (other != null) return {'other': other!};
     if (fileId != null) return {'file_id': fileId!, if (note != null && note!.isNotEmpty) 'note': note!};
     return text != null ? {'text': text!} : {'options': options};
   }
@@ -695,14 +806,39 @@ class AnswerReceipt {
 
 // ── M5-F04 scored exams ─────────────────────────────────
 
-/// `exam` of an exam activity (T-EXAM-02 random order, T-EXAM-04 / D-06 multi-choice scoring).
+/// T-EXAM-13 one draw group: each student gets [pick] of the items whose `draw_group` is [key]; [title] is for staff.
+class DrawGroup {
+  const DrawGroup({required this.key, this.title, this.pick = 1});
+
+  factory DrawGroup.fromJson(Map<String, dynamic> j) =>
+      DrawGroup(key: j['key'] as String? ?? '', title: j['title'] as String?, pick: _int(j['pick'], 1));
+
+  final String key;
+  final String? title;
+  final int pick;
+
+  DrawGroup copyWith({String? title, int? pick}) => DrawGroup(key: key, title: title ?? this.title, pick: pick ?? this.pick);
+
+  Map<String, Object> toJson() => {'key': key, if (title != null && title!.trim().isNotEmpty) 'title': title!.trim(), 'pick': pick};
+}
+
+/// `exam` of an exam activity (T-EXAM-02 random order, T-EXAM-04 / D-06 multi-choice scoring, T-EXAM-11 proctoring,
+/// T-EXAM-13 draw groups).
 class ExamSettings {
-  const ExamSettings({this.shuffleItems = false, this.shuffleOptions = false, this.multiScoring = 'all_or_nothing'});
+  const ExamSettings({
+    this.shuffleItems = false,
+    this.shuffleOptions = false,
+    this.multiScoring = 'all_or_nothing',
+    this.monitor = false,
+    this.drawGroups = const [],
+  });
 
   factory ExamSettings.fromJson(Map<String, dynamic> j) => ExamSettings(
     shuffleItems: j['shuffle_items'] == true,
     shuffleOptions: j['shuffle_options'] == true,
     multiScoring: j['multi_scoring'] == 'per_option' ? 'per_option' : 'all_or_nothing',
+    monitor: j['monitor'] == true,
+    drawGroups: [for (final g in _list(j['draw_groups'])) DrawGroup.fromJson(g)],
   );
 
   final bool shuffleItems;
@@ -711,13 +847,52 @@ class ExamSettings {
   /// `all_or_nothing` / `per_option`.
   final String multiScoring;
 
-  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring}) => ExamSettings(
-    shuffleItems: shuffleItems ?? this.shuffleItems,
-    shuffleOptions: shuffleOptions ?? this.shuffleOptions,
-    multiScoring: multiScoring ?? this.multiScoring,
-  );
+  /// T-EXAM-11 防作弊設定 (SDD §22.30): proctoring (作答監控) on. Off by default; fixed once the exam is played.
+  final bool monitor;
 
-  Map<String, Object> toJson() => {'shuffle_items': shuffleItems, 'shuffle_options': shuffleOptions, 'multi_scoring': multiScoring};
+  /// T-EXAM-13 每人抽題 (SDD §22.32.2): staff only; [] = everyone gets every item. Fixed once played.
+  final List<DrawGroup> drawGroups;
+
+  ExamSettings copyWith({bool? shuffleItems, bool? shuffleOptions, String? multiScoring, bool? monitor, List<DrawGroup>? drawGroups}) =>
+      ExamSettings(
+        shuffleItems: shuffleItems ?? this.shuffleItems,
+        shuffleOptions: shuffleOptions ?? this.shuffleOptions,
+        multiScoring: multiScoring ?? this.multiScoring,
+        monitor: monitor ?? this.monitor,
+        drawGroups: drawGroups ?? this.drawGroups,
+      );
+
+  /// The whole object: the API replaces the stored settings, so a missing key would turn it off (or drop the groups).
+  Map<String, Object> toJson() => {
+    'shuffle_items': shuffleItems,
+    'shuffle_options': shuffleOptions,
+    'multi_scoring': multiScoring,
+    'monitor': monitor,
+    'draw_groups': [for (final g in drawGroups) g.toJson()],
+  };
+}
+
+/// Per-student shape of an exam (SDD §22.32.2, as the API's `paperShape`): items each student answers and their
+/// full marks — fixed items plus `pick` of each group (a group's items share one point value).
+({int itemsPerStudent, double totalPoints}) examPaperShape(List<ActivityItem> items, List<DrawGroup> groups) {
+  final fixed = groups.isEmpty
+      ? items
+      : [
+          for (final i in items)
+            if (i.drawGroup == null) i,
+        ];
+  var n = fixed.length;
+  var pts = fixed.fold<double>(0, (s, i) => s + (i.points ?? 0));
+  for (final g in groups) {
+    final inGroup = [
+      for (final i in items)
+        if (i.drawGroup == g.key) i,
+    ];
+    final k = g.pick < inGroup.length ? g.pick : inGroup.length;
+    n += k;
+    pts += k * (inGroup.isEmpty ? 0 : (inGroup.first.points ?? 0));
+  }
+  return (itemsPerStudent: n, totalPoints: (pts * 100).round() / 100);
 }
 
 /// A student's paper (`my_submission` / my-response `submission`; SDD §11.1 submission sub-states).

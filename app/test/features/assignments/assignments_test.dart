@@ -20,6 +20,8 @@ Map<String, Object?> hwJson(
   int rev = 2,
   bool staff = true,
   Map<String, Object?>? mine,
+  num? maxScore,
+  bool released = false,
   List<Map<String, Object?>> attachments = const [],
 }) => {
   'id': id,
@@ -30,16 +32,27 @@ Map<String, Object?> hwJson(
   'status': status,
   'attachments': attachments,
   'created_at': 1,
+  'max_score': maxScore,
+  'scores_released': released,
   if (staff) ...{'rev': rev, 'stored_status': stored ?? status, 'updated_at': 1} else 'my_submission': mine,
 };
 
-Map<String, Object?> subJson(String uid, int seat, {String? fileId}) => {
+Map<String, Object?> subJson(String uid, int seat, {String? fileId, num? score, String feedback = '', int? gradedAt}) => {
   'user_id': uid,
   'display_name': '學生$uid',
   'student_no': 'B$uid',
   'seat_no': seat,
   'submitted': fileId != null,
-  if (fileId != null) ...{'file_id': fileId, 'file_name': '報告.pdf', 'size_bytes': 2048, 'submitted_at': past, 'version': 2},
+  if (fileId != null) ...{
+    'file_id': fileId,
+    'file_name': '報告.pdf',
+    'size_bytes': 2048,
+    'submitted_at': past,
+    'version': 2,
+    'score': score,
+    'feedback': feedback,
+    'graded_at': gradedAt,
+  },
 };
 
 /// The two upload steps answering for file [fid].
@@ -132,7 +145,7 @@ void main() {
       await tester.enterText(find.byKey(const ValueKey('hw-title')), '草稿');
       await tester.tap(find.byKey(const ValueKey('hw-save-draft')));
       await tester.pumpAndSettle();
-      expect(bodies.last, {'title': '草稿', 'body': '', 'due_at': null, 'status': 'draft', 'attachment_ids': <Object>[]});
+      expect(bodies.last, {'title': '草稿', 'body': '', 'due_at': null, 'status': 'draft', 'attachment_ids': <Object>[], 'max_score': null});
     });
 
     testWidgets('list → submissions: who submitted, when; download a file', (tester) async {
@@ -148,7 +161,7 @@ void main() {
       expect(find.text('作業一'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('hw-h1')));
       await tester.pumpAndSettle();
-      expect(find.text('已繳 1 / 2 人'), findsOneWidget);
+      expect(find.text('已繳 1 / 2 人 · 已評分 0 / 1 份'), findsOneWidget);
       expect(find.text('1 Bu1 學生u1'), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('報告.pdf · 2 KB')), findsOneWidget);
       expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('（第 2 版）')), findsOneWidget);
@@ -251,6 +264,7 @@ void main() {
         'body': '寫一篇心得',
         'due_at': null,
         'attachment_ids': ['a1'],
+        'max_score': null,
       });
       await tester.tap(find.byKey(const ValueKey('hw-save')));
       await tester.pumpAndSettle();
@@ -277,6 +291,266 @@ void main() {
       await tester.pumpAndSettle();
       expect(patch, containsPair('status', 'published'));
       expect(patch, containsPair('due_at', null));
+    });
+  });
+
+  group('grading (T-HW-03)', () {
+    testWidgets('the editor sets full marks; zero is refused before saving', (tester) async {
+      Map<String, dynamic>? created;
+      final api = await staffApi({
+        'POST /courses/c1/assignments': (o) async {
+          created = bodyOf(o);
+          return json(hwJson('h2', maxScore: 20), 201);
+        },
+      });
+      await bootApp(tester, api, location: '/courses/c1/assignments/new');
+      await tester.enterText(find.byKey(const ValueKey('hw-title')), '報告');
+      expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hw-scored')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '0');
+      await tester.pumpAndSettle();
+      expect(find.text('滿分需大於 0、最多 1000，最多兩位小數'), findsOneWidget);
+      await tester.enterText(find.byKey(const ValueKey('hw-max-score')), '20');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-save-publish')));
+      await tester.pumpAndSettle();
+      expect(created, containsPair('max_score', 20.0));
+    });
+
+    for (final size in [const Size(400, 800), const Size(1280, 900)]) {
+      testWidgets('grade a submission with feedback, then release the grades (${size.width.toInt()} wide)', (tester) async {
+        final grades = <Map<String, dynamic>>[];
+        final patches = <Map<String, dynamic>>[];
+        final api = await staffApi(
+          {
+            'GET /assignments/h1/submissions': (o) async => json({
+              'results': [subJson('u1', 1, fileId: 'f9'), subJson('u2', 2)],
+              'next_cursor': null,
+            }),
+            'PUT /assignments/h1/submissions/u1/grade': (o) async {
+              grades.add(bodyOf(o));
+              return json({'user_id': 'u1', 'score': 8.5, 'feedback': '結構清楚', 'graded_at': future});
+            },
+            'PATCH /assignments/h1': (o) async {
+              patches.add(bodyOf(o));
+              return json(hwJson('h1', maxScore: 10, released: true));
+            },
+          },
+          list: [hwJson('h1', maxScore: 10, rev: 5)],
+        );
+        await bootApp(tester, api, location: '/courses/c1/assignments/h1', size: size);
+        expect(find.textContaining('滿分 10 分'), findsOneWidget);
+        expect(find.text('成績未公布，學生還看不到'), findsOneWidget);
+        expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未評分')), findsOneWidget);
+        expect(find.byKey(const ValueKey('sub-grade-u2')), findsNothing); // nothing handed in
+
+        await tester.tap(find.byKey(const ValueKey('sub-grade-u1')));
+        await tester.pumpAndSettle();
+        expect(find.text('評分：1 Bu1 學生u1'), findsOneWidget);
+        await tester.enterText(find.byKey(const ValueKey('hw-grade-score')), '11');
+        await tester.pumpAndSettle();
+        expect(find.text('分數需介於 0 與滿分之間'), findsOneWidget);
+        await tester.enterText(find.byKey(const ValueKey('hw-grade-score')), '8.5');
+        await tester.enterText(find.byKey(const ValueKey('hw-grade-feedback')), '結構清楚');
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
+        await tester.pumpAndSettle();
+        expect(grades.single, {'score': 8.5, 'feedback': '結構清楚'});
+        expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('8.5 / 10 分')), findsOneWidget);
+        expect(find.textContaining('已評分 1 / 1 份'), findsOneWidget);
+
+        await tester.tap(find.byKey(const ValueKey('hw-release')));
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+        await tester.pumpAndSettle();
+        expect(patches.single, {'rev': 5, 'scores_released': true});
+      });
+    }
+
+    testWidgets('an emptied grade is not graded again; releasing warns about ungraded submissions', (tester) async {
+      final api = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({
+            'results': [subJson('u1', 1, fileId: 'f9', score: 4, gradedAt: past)],
+            'next_cursor': null,
+          }),
+          'PUT /assignments/h1/submissions/u1/grade': (o) async =>
+              json({'user_id': 'u1', 'score': null, 'feedback': '', 'graded_at': null}),
+        },
+        list: [hwJson('h1', maxScore: 10)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.textContaining('已評分 1 / 1 份'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sub-grade-u1')));
+      await tester.pumpAndSettle();
+      await tester.enterText(find.byKey(const ValueKey('hw-grade-score')), '');
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('已評分 0 / 1 份'), findsOneWidget);
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('未評分')), findsOneWidget);
+
+      await tester.tap(find.byKey(const ValueKey('hw-release')));
+      await tester.pumpAndSettle();
+      expect(find.textContaining('還有 1 份已繳交但未評分'), findsOneWidget);
+    });
+
+    testWidgets('a server-side rejection shows on the score field', (tester) async {
+      final api = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({
+            'results': [subJson('u1', 1, fileId: 'f9', score: 4, gradedAt: past)],
+            'next_cursor': null,
+          }),
+          'PUT /assignments/h1/submissions/u1/grade': (o) async => FakeResponse.error(409, 'hw.errNotSubmitted'),
+        },
+        list: [hwJson('h1', maxScore: 10)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('4 / 10 分')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('sub-grade-u1')));
+      await tester.pumpAndSettle();
+      expect(find.text('4'), findsOneWidget); // the current score is prefilled
+      await tester.tap(find.byKey(const ValueKey('hw-grade-save')));
+      await tester.pumpAndSettle();
+      expect(find.text('學生還沒繳交，不能評分'), findsOneWidget);
+    });
+
+    testWidgets('turning grading off asks first when scores exist (they come back when it is turned on again)', (tester) async {
+      final patches = <Map<String, dynamic>>[];
+      var scored = true;
+      final api = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({
+            'results': [subJson('u1', 1, fileId: 'f9', score: scored ? 7 : null, gradedAt: scored ? past : null)],
+            'next_cursor': null,
+          }),
+          'PATCH /assignments/h1': (o) async {
+            patches.add(bodyOf(o));
+            return json(hwJson('h1'));
+          },
+        },
+        list: [hwJson('h1', maxScore: 10, rev: 3)],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
+      await tester.tap(find.byKey(const ValueKey('hw-scored')));
+      await tester.pumpAndSettle();
+      expect(find.text('關閉評分？'), findsOneWidget);
+      expect(find.textContaining('重新開啟評分，原本的分數會恢復'), findsOneWidget);
+      // Cancel: grading stays on.
+      await tester.tap(find.text('取消'));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-max-score')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('hw-scored')));
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
+      await tester.tap(find.byKey(const ValueKey('hw-save')));
+      await tester.pumpAndSettle();
+      expect(patches.single, containsPair('max_score', null));
+
+      // No scores given yet: no question.
+      scored = false;
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1/edit');
+      await tester.tap(find.byKey(const ValueKey('hw-scored')));
+      await tester.pumpAndSettle();
+      expect(find.text('關閉評分？'), findsNothing);
+      expect(find.byKey(const ValueKey('hw-max-score')), findsNothing);
+    });
+
+    testWidgets('a resubmission after grading needs regrading', (tester) async {
+      final staff = await staffApi(
+        {
+          'GET /assignments/h1/submissions': (o) async => json({
+            // Handed in (past) after being graded (earlier still).
+            'results': [subJson('u1', 1, fileId: 'f9', score: 7, gradedAt: past - 1000)],
+            'next_cursor': null,
+          }),
+        },
+        list: [hwJson('h1', maxScore: 10)],
+      );
+      await bootApp(tester, staff, location: '/courses/c1/assignments/h1');
+      expect(find.descendant(of: find.byKey(const ValueKey('sub-u1')), matching: find.textContaining('評分後學生又重新繳交，待重新評分')), findsOneWidget);
+    });
+
+    testWidgets('a grade given before the latest submission says it is for the earlier one', (tester) async {
+      final student = await studentApi(
+        {},
+        list: [
+          hwJson(
+            'h1',
+            staff: false,
+            maxScore: 10,
+            released: true,
+            mine: {
+              'file_id': 'f5',
+              'submitted_at': past,
+              'version': 2,
+              'grade': {'score': 7, 'feedback': '', 'graded_at': past - 1000},
+            },
+          ),
+          hwJson(
+            'h2',
+            staff: false,
+            maxScore: 10,
+            released: true,
+            mine: {
+              'file_id': 'f6',
+              'submitted_at': past,
+              'version': 1,
+              'grade': {'score': 8, 'feedback': '', 'graded_at': past + 1000},
+            },
+          ),
+        ],
+      );
+      await bootApp(tester, student, location: '/courses/c1/assignments/h1');
+      expect(find.text('7 / 10 分'), findsOneWidget);
+      expect(find.byKey(const ValueKey('hw-grade-previous')), findsOneWidget);
+      await bootApp(tester, student, location: '/courses/c1/assignments/h2');
+      expect(find.byKey(const ValueKey('hw-grade-previous')), findsNothing);
+    });
+
+    testWidgets('student: score and feedback once released; a note before that', (tester) async {
+      final api = await studentApi(
+        {},
+        list: [
+          hwJson(
+            'h1',
+            staff: false,
+            maxScore: 10,
+            released: true,
+            mine: {
+              'file_id': 'f5',
+              'submitted_at': past,
+              'version': 1,
+              'grade': {'score': 9, 'feedback': '很好', 'graded_at': past},
+            },
+          ),
+          hwJson('h2', staff: false, maxScore: 10, mine: {'file_id': 'f6', 'submitted_at': past, 'version': 1, 'grade': null}),
+          hwJson(
+            'h3',
+            staff: false,
+            maxScore: 10,
+            released: true,
+            mine: {'file_id': 'f7', 'submitted_at': past, 'version': 1, 'grade': null},
+          ),
+        ],
+      );
+      await bootApp(tester, api, location: '/courses/c1/assignments/h1');
+      expect(find.byKey(const ValueKey('hw-my-grade')), findsOneWidget);
+      expect(find.text('9 / 10 分'), findsOneWidget);
+      expect(find.text('很好'), findsOneWidget);
+
+      await bootApp(tester, api, location: '/courses/c1/assignments/h2');
+      expect(find.byKey(const ValueKey('hw-my-grade')), findsNothing);
+      expect(find.text('老師公布後，這裡會顯示你的分數與評語'), findsOneWidget);
+
+      // Released, but this submission is not graded yet: no "once released" note.
+      await bootApp(tester, api, location: '/courses/c1/assignments/h3');
+      expect(find.byKey(const ValueKey('hw-grade-not-yet')), findsOneWidget);
+      expect(find.text('老師公布後，這裡會顯示你的分數與評語'), findsNothing);
     });
   });
 

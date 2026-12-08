@@ -1,7 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import '../../core/auth/auth_state.dart';
 import '../../core/network/api_client.dart';
 import '../../core/network/providers.dart';
+import '../activities/activity_models.dart';
 import '../periods/period_models.dart';
 import 'course_models.dart';
 
@@ -126,6 +128,24 @@ class CoursesRepository {
         return [for (final r in _results(res.data)) r['id'] as String];
       });
 
+  /// T-CRS-07 / T-EXAM-08 (SDD §22.31): the user's other staff courses of the same school that questions
+  /// may be copied from (archived ones included).
+  Future<List<QuestionSource>> questionSources(String cid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/courses/$cid/question-sources');
+    return [for (final r in _results(res.data)) QuestionSource.fromJson(r)];
+  });
+
+  /// T-EXAM-08: a snapshot of the picked items of [sourceCourseId] as editor input (pictures already copied
+  /// into [cid]); nothing is saved until the exam is.
+  Future<List<ActivityItem>> pickQuestions(String cid, {required String sourceCourseId, required List<String> itemIds}) =>
+      apiCall(() async {
+        final res = await _api.dio.post<Map<String, dynamic>>(
+          '/courses/$cid/question-picks',
+          data: {'source_course_id': sourceCourseId, 'item_ids': itemIds},
+        );
+        return [for (final i in res.data!['items'] as List<dynamic>) ActivityItem.fromJson(Map<String, dynamic>.from(i as Map))];
+      });
+
   /// New code (also re-enables a disabled one).
   Future<String> resetJoinCode(String cid) => apiCall(() async {
     final res = await _api.dio.post<Map<String, dynamic>>('/courses/$cid/join-code');
@@ -160,7 +180,13 @@ class CoursesRepository {
 
 final coursesRepositoryProvider = Provider<CoursesRepository>((ref) => CoursesRepository(ref.watch(apiClientProvider)));
 
-final coursesProvider = FutureProvider<List<CourseSummary>>((ref) => ref.watch(coursesRepositoryProvider).list(), retry: noRetry);
+/// My courses; refetched when the signed-in account changes (another account's list is never reused).
+final coursesProvider = FutureProvider<List<CourseSummary>>((ref) {
+  final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  // Signed out (or the session not yet restored): nothing to ask for; asking would only end in a 401.
+  if (userId == null) return const <CourseSummary>[];
+  return ref.watch(coursesRepositoryProvider).list();
+}, retry: noRetry);
 
 final archivedCoursesProvider = FutureProvider<List<CourseSummary>>(
   (ref) => ref.watch(coursesRepositoryProvider).listArchived(),
@@ -177,7 +203,30 @@ final courseArchivedProvider = Provider.family<bool, String>(
   (ref, cid) => ref.watch(courseProvider(cid).select((c) => c.value?.isArchived ?? false)),
 );
 
+/// A course questions may be copied from (T-CRS-07, T-EXAM-08).
+class QuestionSource {
+  const QuestionSource({required this.id, required this.title, this.semester, this.archived = false});
+
+  factory QuestionSource.fromJson(Map<String, dynamic> j) => QuestionSource(
+    id: j['id'] as String,
+    title: j['title'] as String? ?? '',
+    semester: j['semester'] as String?,
+    archived: j['archived'] == true,
+  );
+
+  final String id;
+  final String title;
+  final String? semester;
+  final bool archived;
+}
+
 final foldersProvider = FutureProvider.family<List<Folder>, String>(
   (ref, cid) => ref.watch(coursesRepositoryProvider).folders(cid),
+  retry: noRetry,
+);
+
+/// T-CRS-07 / T-EXAM-08: courses the user may copy questions from into [cid] (same school, staff there).
+final questionSourcesProvider = FutureProvider.autoDispose.family<List<QuestionSource>, String>(
+  (ref, cid) => ref.watch(coursesRepositoryProvider).questionSources(cid),
   retry: noRetry,
 );

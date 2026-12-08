@@ -237,6 +237,51 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('revising to "Other" without writing anything is stopped before handing in (the old answer is not kept silently)', (
+    tester,
+  ) async {
+    final items = [
+      examItem('i2', type: 'text', prompt: '說明理由', withKey: false),
+      {...examItem('i1', prompt: '1+1=?', withKey: false), 'allow_other': true},
+    ];
+    final api = await studentApi({
+      'GET /activities/q1/my-response': (o) async => json(
+        mine([
+          {
+            'response_id': 'r1',
+            'item_id': 'i1',
+            'answer': {
+              'options': ['i1a'],
+            },
+            'rev': 1,
+            'submitted_at': _now,
+          },
+        ], submission: submissionJson(status: 'submitted', submittedAt: DateTime(2026, 11, 22, 10, 1).millisecondsSinceEpoch)),
+      ),
+      'POST /activities/q1/submission': (o) async => json(receipt()),
+    }, exam: examJson(student: true, items: items, allowRevise: true, endsAt: _now + 600000, mySubmission: submissionJson()));
+    await openLive(tester, api, [liveExam(allowRevise: true)]);
+    await tapKey(tester, 'exam-revise');
+    await tapKey(tester, 'item1-exam-option-other');
+    await tapKey(tester, 'exam-submit');
+    expect(find.text('第 2 題選了「其他」但沒有填寫內容，請填寫或改選選項後再交卷'), findsOneWidget);
+    expect(find.byKey(const ValueKey('confirm-ok')), findsNothing);
+    expect(api.calls('POST', '/activities/q1/submission'), isEmpty);
+
+    // Written: handed in as "Other".
+    await tester.enterText(find.byKey(const ValueKey('item1-exam-answer-other')), '剛好是二');
+    await tester.pump();
+    await tapKey(tester, 'exam-submit');
+    await tapKey(tester, 'confirm-ok');
+    expect(bodyOf(api.calls('POST', '/activities/q1/submission').single)['answers'], [
+      {
+        'item_id': 'i1',
+        'answer': {'other': '剛好是二'},
+      },
+    ]);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('after settle and reveal: total score, per-item scores, the key and explanations (S-EXAM-02)', (tester) async {
     final api = await studentApi(
       {

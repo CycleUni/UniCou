@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../features/activities/activities_tab.dart';
 import '../../features/activities/question_bank_page.dart';
+import '../../features/activities/question_import_page.dart';
 import '../../features/alerts/alerts_page.dart';
 import '../../features/announcements/announcement_detail.dart';
 import '../../features/announcements/announcement_editor_page.dart';
@@ -32,7 +33,9 @@ import '../../features/courses/join_course_page.dart';
 import '../../features/discussions/discussion_topic_page.dart';
 import '../../features/discussions/discussions_tab.dart';
 import '../../features/discussions/message_thread.dart';
+import '../../features/exam/exam_monitor_page.dart';
 import '../../features/exam/exam_stats_page.dart';
+import '../../features/exam/exam_windows.dart';
 import '../../features/exports/exports_page.dart';
 import '../../features/friends/profile_page.dart';
 import '../../features/grading/grading_page.dart';
@@ -150,6 +153,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         path: 'new',
                                         builder: (_, state) => ActivityEditorPage(courseId: state.pathParameters['cid']!),
                                       ),
+                                      // T-QST-14 question import (before :aid so `import` is never read as an id).
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'import',
+                                        builder: (_, state) => QuestionImportPage(courseId: state.pathParameters['cid']!),
+                                      ),
                                       // In the frame: the activity detail is a pane of the tab (no app bar of its own).
                                       GoRoute(
                                         path: ':aid',
@@ -181,6 +190,22 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'exam-stats',
                                             builder: (_, state) => ExamStatsPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'monitor',
+                                            builder: (_, state) => ExamMonitorPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                            ),
+                                          ),
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'windows',
+                                            builder: (_, state) => ExamWindowsPage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                             ),
@@ -219,6 +244,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                                             builder: (_, state) => ProjectorPage(
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
+                                              // Sets and exams: the item the console was on (SDD §22.25).
+                                              initialItem: int.tryParse(state.uri.queryParameters['item'] ?? '') ?? 0,
                                             ),
                                           ),
                                           // M5-F05 peer review ranking for the projector (full screen).

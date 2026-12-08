@@ -3,8 +3,10 @@
  * courses (the route checks the target; this checks the source). Copies are fresh question-bank
  * entries: new ids, run_no 1, no live/settlement state, no responses; `draft` stays `draft`, anything
  * else becomes `ready` (its content already passed readiness when it was made ready or played).
- * Media references (item/option/explanation files) are NOT copied: files are authorised per course,
- * so a copied reference would not be downloadable by the target course's students.
+ * Both courses must belong to the same school (403 courses.errCrossSchool); an archived source is fine, the
+ * target must be active (route). Tags, "Other", text keys and exam settings (incl. proctoring) travel as is.
+ * Pictures and explanation files are copied into the target course as its own files (SDD §22.31, mediaCopy),
+ * since files are authorised per course.
  * One D1 batch, a fixed number of statements (json_each id maps), so the copy is all-or-nothing.
  */
 import { and, asc, eq, isNull, sql } from 'drizzle-orm';
@@ -18,6 +20,7 @@ import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadCourseAccess } from './membership';
+import { assertSameSchool, copyMedia } from './mediaCopy';
 
 const MAP_CHUNK = 500;
 
@@ -36,6 +39,7 @@ export interface CopyInput {
 export async function copyActivities(env: Env, targetCid: string, actorId: string, input: CopyInput, meta: RequestMeta) {
   const src = await loadCourseAccess(env, input.source_course_id, actorId);
   if (src === null || (src.role !== 'owner' && src.role !== 'ta')) throw new AppError('common.errNotFound');
+  await assertSameSchool(env, input.source_course_id, targetCid);
 
   const db = createDb(env.UNICOU_DB);
   if (input.folder_id !== undefined && input.folder_id !== null) {
@@ -55,13 +59,18 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   const [actsRes, itemsRes, optsRes] = await db.batch([
     db.select({ id: activities.id }).from(activities).where(inSource),
     db
-      .select({ id: activityItems.id, activity_id: activityItems.activityId })
+      .select({
+        id: activityItems.id,
+        activity_id: activityItems.activityId,
+        media: activityItems.mediaFileId,
+        explanation: activityItems.explanationFileId,
+      })
       .from(activityItems)
       .innerJoin(activities, eq(activities.id, activityItems.activityId))
       .where(inSource)
       .orderBy(asc(activityItems.sort), asc(activityItems.id)),
     db
-      .select({ id: itemOptions.id })
+      .select({ id: itemOptions.id, media: itemOptions.mediaFileId })
       .from(itemOptions)
       .innerJoin(activityItems, eq(activityItems.id, itemOptions.itemId))
       .innerJoin(activities, eq(activities.id, activityItems.activityId))
@@ -85,6 +94,14 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   }));
   const newItemOf = new Map(itemMap.map((m) => [m.o, m.n]));
   const optMap = optsRes.map((r) => ({ o: r.id, n: uuidv7() }));
+  const media = await copyMedia(env, {
+    sourceCid: input.source_course_id,
+    targetCid,
+    actorId,
+    field: 'activity_ids',
+    fileIds: [...itemsRes.flatMap((r) => [r.media, r.explanation]), ...optsRes.map((r) => r.media)].filter((x): x is string => x !== null),
+  });
+  const fileJson = JSON.stringify(Object.fromEntries(media.map));
 
   const t = now();
   // One db.batch, a fixed number of statements, so the copy stays all-or-nothing. The json_each INSERTs are
@@ -97,7 +114,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
         sql`SELECT ${jsonCol('m', 'n')}, ${targetCid}, ${input.folder_id ?? null}, a.kind, a.title,
                    CASE WHEN a.status = 'draft' THEN 'draft' ELSE 'ready' END, a.answer_mode, a.anonymous, a.allow_revise,
                    0, a.show_names, a.duration_sec, NULL, NULL, NULL, NULL, NULL, NULL, NULL, ${t}, NULL, NULL, NULL, NULL,
-                   1, a.settings_json, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL
+                   1, a.settings_json, 0, ${actorId}, ${t}, ${t}, NULL, 0, NULL, a.tags_json, NULL, NULL, NULL
               FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activities} a ON a.id = ${jsonCol('m', 'o')}
              ORDER BY m.key`,
       ),
@@ -105,8 +122,8 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   for (const part of chunks(itemMap, MAP_CHUNK))
     stmts.push(
       db.insert(activityItems).select(
-        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, NULL, i.points, i.correct_text,
-                   i.require_image, i.max_chars, NULL
+        sql`SELECT ${jsonCol('m', 'n')}, ${jsonCol('m', 'a')}, i.sort, i.type, i.prompt, ${jsonLookup(fileJson, sql`i.media_file_id`)},
+                   i.points, i.correct_text, i.require_image, i.max_chars, ${jsonLookup(fileJson, sql`i.explanation_file_id`)}, i.allow_other, i.draw_group
               FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${activityItems} i ON i.id = ${jsonCol('m', 'o')}`,
       ),
     );
@@ -114,11 +131,13 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
   for (const part of chunks(optMap, MAP_CHUNK))
     stmts.push(
       db.insert(itemOptions).select(
-        sql`SELECT ${jsonCol('m', 'n')}, ${jsonLookup(itemJson, sql`o.item_id`)}, o.sort, o.label, NULL, o.is_correct
+        sql`SELECT ${jsonCol('m', 'n')}, ${jsonLookup(itemJson, sql`o.item_id`)}, o.sort, o.label, ${jsonLookup(fileJson, sql`o.media_file_id`)}, o.is_correct
               FROM ${jsonRows(JSON.stringify(part), 'm')} JOIN ${itemOptions} o ON o.id = ${jsonCol('m', 'o')}`,
       ),
     );
   stmts.push(...(await copyPeerCriteria(db, actMap))); // M5-B07: peer criteria travel with the activity
+  const commit = media.commit(db);
+  if (commit !== null) stmts.push(commit);
   stmts.push(
     auditInsert(db, {
       actorId,
@@ -126,7 +145,7 @@ export async function copyActivities(env: Env, targetCid: string, actorId: strin
       action: 'activity.copy',
       targetType: 'course',
       targetId: input.source_course_id,
-      details: { count: actMap.length, activity_ids: actMap.map((m) => m.n) },
+      details: { count: actMap.length, activity_ids: actMap.map((m) => m.n), files: media.map.size },
       ...meta,
     }),
   );

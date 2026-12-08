@@ -13,6 +13,12 @@ import { now } from '../../lib/time';
 export const FCM_SCOPE = 'https://www.googleapis.com/auth/firebase.messaging';
 export const GOOGLE_TOKEN_URI = 'https://oauth2.googleapis.com/token';
 export const FCM_SEND_BASE = 'https://fcm.googleapis.com/v1/projects';
+/**
+ * Android notification channel of every server push (SDD §22.29): 課程通知. The app creates it at start-up with a
+ * localised name and makes it the FCM default (AndroidManifest); class reminders use their own `class_reminders`.
+ * Must match `courseUpdatesChannelId` in app/lib/core/notifications/android_channels.dart.
+ */
+export const ANDROID_CHANNEL_ID = 'course_updates';
 /** KV key of the cached OAuth access token (SDD §12.1). */
 export const FCM_TOKEN_KV_KEY = 'fcm-token';
 
@@ -186,7 +192,7 @@ export function fcmMessage(token: string, c: PushContent) {
       token,
       notification: { title: c.title, body: c.body },
       data: c.data,
-      android: { priority: 'HIGH', notification: { tag: c.collapseKey } },
+      android: { priority: 'HIGH', notification: { tag: c.collapseKey, channel_id: ANDROID_CHANNEL_ID } },
       apns: { headers: { 'apns-collapse-id': c.collapseKey.slice(0, 64) }, payload: { aps: { sound: 'default' } } },
     },
   };

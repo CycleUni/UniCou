@@ -8,10 +8,15 @@ import { getCourse, isStaff, MEMBER, requireCourseRole, STAFF, requireActiveCour
 import { optionalIdempotencyKey, REPLAYED_HEADER, requireIdempotencyKey } from '../middleware/idempotency';
 import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { POLICY } from '../lib/policy';
-import { noBody, validate } from '../middleware/validate';
+import { issuesToFields, noBody, validate, validationError } from '../middleware/validate';
+import { readCapped } from '../lib/body';
+import { AppError } from '../lib/errors';
+import { BODY_LIMITS } from '../lib/limits';
 import {
   activityExportBody,
   answerBody,
+  closeActivityBody,
+  resetActivityBody,
   createActivityBody,
   quickBody,
   reviewQuery,
@@ -19,6 +24,9 @@ import {
   listActivitiesQuery,
   liveActivityBody,
   openActivityBody,
+  questionImportBody,
+  questionImportQuery,
+  questionTemplateQuery,
   responsesQuery,
   scheduleActivityBody,
   updateActivityBody,
@@ -47,16 +55,54 @@ import {
 import { scheduleActivity, unscheduleActivity } from '../services/activities/schedule';
 import { createQuick, exportActivity, resetActivity, reviewActivity, submitSet } from '../services/activities/operations';
 import { activityCourseId } from '../services/courses/membership';
+import { commitQuestionImport, previewQuestionImport, questionTemplate } from '../services/activities/questionImport';
 import { requestMeta } from './helpers';
+import { APP_HEADER } from '../services/exams/appVersion';
 
 const aidParam = z.object({ aid: uuid });
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const viewOf = (c: Context<AppEnv>) => {
   const course = getCourse(c);
-  return { staff: isStaff(course.role), studentHistory: course.studentHistory, userId: getAuth(c).userId };
+  return {
+    staff: isStaff(course.role),
+    studentHistory: course.studentHistory,
+    userId: getAuth(c).userId,
+    app: c.req.header(APP_HEADER) ?? null,
+  };
 };
 const actorOf = (c: Context<AppEnv>): Actor => ({ userId: getAuth(c).userId, courseRole: getCourse(c).role, displayName: '' });
+
+/**
+ * T-QST-14 import body: the raw file (text/csv, an xlsx type or application/octet-stream) or JSON `{csv}`;
+ * capped at QUESTION_IMPORT_BODY_MAX either way.
+ */
+async function readQuestionFile(c: Context<AppEnv>): Promise<Uint8Array> {
+  const ct = c.req.header('content-type') ?? '';
+  const bytes = await readCapped(c.req.raw, BODY_LIMITS.questionImport);
+  if (/^application\/json\b/i.test(ct)) {
+    let parsed: unknown;
+    try {
+      parsed = JSON.parse(new TextDecoder().decode(bytes));
+    } catch {
+      throw validationError({ _: 'common.validation.invalidJson' });
+    }
+    const r = questionImportBody.safeParse(parsed);
+    if (!r.success) throw validationError(issuesToFields(r.error.issues));
+    return new TextEncoder().encode(r.data.csv);
+  }
+  if (
+    /^(text\/(csv|plain)|application\/(octet-stream|vnd\.openxmlformats-officedocument\.spreadsheetml\.sheet|vnd\.ms-excel))\b/i.test(ct)
+  ) {
+    if (bytes.byteLength === 0) throw validationError({ _: 'qimport.validation.fileEmpty' });
+    return bytes;
+  }
+  throw new AppError('common.errUnsupportedMediaType');
+}
+/** Marks the route as validated for the zod-coverage test (body checked inside readQuestionFile). */
+const questionFileBody = Object.assign(async (_c: Context<AppEnv>, next: () => Promise<void>) => next(), {
+  [Symbol.for('unicou.validates')]: 'json',
+});
 
 export const courseActivityRoutes = new Hono<AppEnv>()
   .get(
@@ -79,6 +125,57 @@ export const courseActivityRoutes = new Hono<AppEnv>()
     platformRateLimit('activities', '60/min'),
     validate('json', createActivityBody),
     async (c) => c.json(await createActivity(c.env, getCourse(c).courseId, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201),
+  )
+  // T-QST-14: question import — template, preview (nothing written), commit (all rows or none).
+  .get(
+    '/:cid/question-imports/template',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    validate('query', questionTemplateQuery),
+    (c) => {
+      const q = c.req.valid('query');
+      const t = questionTemplate(q.format, q.lang);
+      c.header('Content-Type', t.type);
+      c.header('Content-Disposition', `attachment; filename="${t.name}"`);
+      c.header('Cache-Control', 'private, max-age=3600');
+      return c.body(typeof t.body === 'string' ? t.body : (t.body.buffer as ArrayBuffer));
+    },
+  )
+  .post(
+    '/:cid/question-imports/preview',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('question-import', '30/min'),
+    questionFileBody,
+    async (c) => c.json(await previewQuestionImport(c.env, getCourse(c).courseId, await readQuestionFile(c))),
+  )
+  .post(
+    '/:cid/question-imports',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(STAFF),
+    requireActiveCourse(),
+    platformRateLimit('question-import', '30/min'),
+    validate('query', questionImportQuery),
+    // Idempotency-Key 選填: a resend of the same file and status returns the first result without importing again.
+    optionalIdempotencyKey(),
+    questionFileBody,
+    async (c) => {
+      const { result, replayed } = await commitQuestionImport(
+        c.env,
+        getCourse(c).courseId,
+        getAuth(c).userId,
+        await readQuestionFile(c),
+        c.req.valid('query').status,
+        requestMeta(c),
+        c.get('idemKey'),
+      );
+      if (replayed) c.header(REPLAYED_HEADER, 'true');
+      return c.json(result, replayed ? 200 : 201);
+    },
   )
   // T-QST-07: create + open in one tap (Idempotency-Key 選填).
   .post(
@@ -185,8 +282,8 @@ export const activityRoutes = new Hono<AppEnv>()
     validate('param', aidParam),
     byActivity(STAFF),
     platformRateLimit('activities-live', '60/min'),
-    noBody(),
-    async (c) => c.json(await closeActivity(c.env, c.req.valid('param').aid)),
+    validate('json', closeActivityBody, { optional: true }),
+    async (c) => c.json(await closeActivity(c.env, c.req.valid('param').aid, c.req.valid('json'))),
   )
   .patch(
     '/:aid/live',
@@ -246,8 +343,8 @@ export const activityRoutes = new Hono<AppEnv>()
     byActivity(STAFF),
     requireActiveCourse(),
     platformRateLimit('activities-reset', '10/min'),
-    noBody(),
-    async (c) => c.json(await resetActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c))),
+    validate('json', resetActivityBody, { optional: true }),
+    async (c) => c.json(await resetActivity(c.env, c.req.valid('param').aid, getAuth(c).userId, requestMeta(c), c.req.valid('json'))),
   )
   // T-LIVE-11: review page data (settled runs, D1).
   .get('/:aid/review', requireAuth(), validate('param', aidParam), byActivity(STAFF), validate('query', reviewQuery), async (c) => {

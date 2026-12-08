@@ -1,0 +1,162 @@
+// T-QST-14: question import — template download, preview with row errors (nothing importable), another
+// file, import as draft, back to a reloaded bank.
+import 'dart:typed_data';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:unicou_app/features/activities/question_import.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
+
+import '../../helpers/activity_fixtures.dart';
+import '../../helpers/fake_api.dart';
+
+Map<String, dynamic> row(int n, {String? type = 'single', String prompt = 'Q', List<Map<String, Object>> errors = const []}) => {
+  'row': n,
+  'type': type,
+  'prompt': prompt,
+  'options': type == 'text'
+      ? <Object>[]
+      : [
+          {'label': '玉山', 'is_correct': true},
+          {'label': '雪山', 'is_correct': false},
+        ],
+  'allow_other': false,
+  'folder': '第一章',
+  'tags': ['地理'],
+  'errors': errors,
+};
+
+void main() {
+  testWidgets('template, a file with errors, a clean file imported as draft, back to the bank', (tester) async {
+    var listLoads = 0;
+    final files = <PickedSheet>[
+      PickedSheet('bad.xlsx', Uint8List.fromList([0x50, 0x4b, 3, 4])),
+      PickedSheet('good.csv', Uint8List.fromList('題型,題目\ntext,Q'.codeUnits)),
+    ];
+    final previews = [
+      {
+        'total': 2,
+        'valid_count': 1,
+        'error_count': 1,
+        'new_folders': <String>[],
+        'rows': [
+          row(2, prompt: '台灣最高的山？'),
+          row(
+            3,
+            type: null,
+            prompt: 'bad',
+            errors: [
+              {'field': 'type', 'message': 'qimport.validation.typeInvalid'},
+            ],
+          ),
+        ],
+      },
+      {
+        'total': 1,
+        'valid_count': 1,
+        'error_count': 0,
+        'new_folders': ['第一章'],
+        'rows': [row(2, prompt: '台灣最高的山？')],
+      },
+    ];
+    final contentTypes = <String?>[];
+    String? committedStatus;
+    final commitKeys = <String?>[];
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+      'GET /courses/c1/activities': (o) async {
+        listLoads++;
+        return json({
+          'results': [activityRow()],
+          'next_cursor': null,
+        });
+      },
+      'GET /courses/c1/question-imports/template': (o) async => FakeResponse(200, null, const {}, 'xlsx-bytes'.codeUnits),
+      'POST /courses/c1/question-imports/preview': (o) async {
+        contentTypes.add(o.contentType);
+        // Raw bytes, not a one-shot stream: a request replayed after a token refresh can send them again.
+        expect(o.data, isA<Uint8List>());
+        return json(previews[contentTypes.length - 1]);
+      },
+      'POST /courses/c1/question-imports': (o) async {
+        committedStatus = o.queryParameters['status'] as String?;
+        commitKeys.add(o.headers['Idempotency-Key'] as String?);
+        // The first response is lost (the import may well have happened): the retry must carry the same key.
+        if (commitKeys.length == 1) return FakeResponse.error(500, 'common.errInternal');
+        return json({'created': 1, 'folders_created': 1, 'status': committedStatus}, 201);
+      },
+    });
+    var picks = 0;
+    final c = await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities',
+      size: const Size(1280, 900),
+      extra: [questionFilePickerProvider.overrideWithValue(() async => files[picks++])],
+    );
+    await tester.tap(find.byKey(const ValueKey('import-questions')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('qimp-intro')), findsOneWidget);
+    expect(find.textContaining('欄位已設為文字格式'), findsOneWidget);
+
+    await tester.tap(find.byKey(const ValueKey('qimp-template-xlsx')));
+    await tester.pumpAndSettle();
+    expect(api.saved.single.name, 'question-import-template.xlsx');
+    expect(api.calls('GET', '/courses/c1/question-imports/template').single.queryParameters, {'format': 'xlsx', 'lang': 'zh'});
+
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(contentTypes.single, startsWith('application/vnd.openxmlformats'));
+    expect(find.text('1 列有錯誤'), findsOneWidget);
+    expect(find.byKey(const ValueKey('qimp-fix-errors')), findsOneWidget);
+    expect(find.text('題型：題型需為 single、multi 或 text（單選、多選、問答）'), findsOneWidget);
+    expect(find.text('第 3 列'), findsOneWidget);
+    // The key shows the option text next to its letter (a numeric key meant as option texts is visible here).
+    expect(find.textContaining('正解：A（玉山）'), findsWidgets);
+    final commit = tester.widget<UButton>(find.descendant(of: find.byKey(const ValueKey('qimp-commit')), matching: find.byType(UButton)));
+    expect(commit.onPressed, isNull);
+
+    await tester.tap(find.byKey(const ValueKey('qimp-choose-another')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(contentTypes.last, startsWith('text/csv'));
+    expect(find.text('將新增章節：第一章'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('qimp-status')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('草稿').last);
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('匯入 1 題'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('匯入 1 題'));
+    await tester.pumpAndSettle();
+    expect(committedStatus, 'draft');
+    expect(commitKeys, hasLength(2));
+    expect(commitKeys.first, matches(RegExp(r'^[0-9a-f-]{36}$')));
+    expect(commitKeys.last, commitKeys.first);
+    expect(find.text('已匯入 1 題'), findsOneWidget);
+
+    final before = listLoads;
+    await tester.tap(find.byKey(const ValueKey('qimp-back')));
+    await tester.pumpAndSettle();
+    expect(currentPath(c), '/courses/c1/activities');
+    expect(listLoads, greaterThan(before));
+  });
+
+  testWidgets('a file-level error stays on the first step', (tester) async {
+    final api = await signedInApi({
+      ...activityRoutes(),
+      'POST /courses/c1/question-imports/preview': (o) async => FakeResponse.error(400, 'qimport.errNoHeader'),
+    });
+    await bootApp(
+      tester,
+      api,
+      location: '/courses/c1/activities/import',
+      extra: [questionFilePickerProvider.overrideWithValue(() async => PickedSheet('x.csv', Uint8List.fromList('a,b'.codeUnits)))],
+    );
+    await tester.tap(find.byKey(const ValueKey('qimp-pick')));
+    await tester.pumpAndSettle();
+    expect(find.text('第一列需要「題型」與「題目」欄位，請參考範本'), findsOneWidget);
+    expect(find.byKey(const ValueKey('qimp-pick')), findsOneWidget);
+  });
+}

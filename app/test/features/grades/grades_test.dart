@@ -57,6 +57,36 @@ void main() {
     expect(api.calls('GET', '/courses/c1/grades').single.queryParameters['limit'], 100);
   });
 
+  testWidgets('staff: one column per assignment — score, not graded, handed in or not (T-HW-03)', (tester) async {
+    final body = gradesJson()
+      ..['assignments'] = [
+        {'id': 'h1', 'title': '報告', 'due_at': null, 'max_score': 10, 'scores_released': true},
+        {'id': 'h2', 'title': '心得', 'due_at': null, 'max_score': null, 'scores_released': false},
+        {'id': 'h3', 'title': '期中報告', 'due_at': null, 'max_score': 20, 'scores_released': false},
+      ];
+    final rows = body['results']! as List<Map<String, Object?>>;
+    rows[0]['homework'] = {
+      'h1': {'submitted': true, 'score': 7.5},
+      'h2': {'submitted': true, 'score': null},
+    };
+    rows[1]['homework'] = {
+      'h1': {'submitted': true, 'score': null},
+      'h2': {'submitted': false, 'score': null},
+    };
+    final api = await signedInApi({...statsRoutes(), 'GET /courses/c1/grades': (o) async => json(body)});
+    await bootApp(tester, api, location: '/courses/c1/stats', size: _large);
+    await tester.tap(find.byKey(const ValueKey('stats-tab-grades')));
+    await tester.pumpAndSettle();
+    expect(find.text('報告（滿分 10 分）'), findsOneWidget);
+    // Not released yet: marked like the export column.
+    expect(find.text('期中報告（滿分 20 分，未公布）'), findsOneWidget);
+    expect(find.textContaining('心得'), findsOneWidget);
+    expect(find.text('7.5'), findsOneWidget);
+    expect(find.text('未評分'), findsOneWidget);
+    expect(find.text('已繳交'), findsOneWidget);
+    expect(find.text('未繳交'), findsNWidgets(3)); // h2 of row 2, and h3 (nothing handed in) of both rows
+  });
+
   testWidgets('staff: edit weights; save stays off until they add up to 100', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi({

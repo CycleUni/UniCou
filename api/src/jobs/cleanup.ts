@@ -1,18 +1,20 @@
 /**
  * Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit,
- * and expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts).
+ * question import Idempotency-Keys, closed teacher applications past retention, and expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts).
  */
-import { asc, inArray, lt, sql, type SQL } from 'drizzle-orm';
+import { and, asc, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
   auditEvents,
   createDb,
   oneTimeTokens,
   queueDedupe,
+  questionImportKeys,
   refreshTokens,
   rosterImports,
   ssoFlows,
   ssoHandoffs,
+  teacherApplications,
   type Database,
 } from '../db';
 import type { Env } from '../env';
@@ -40,6 +42,10 @@ export interface CleanupReport {
   rosterImports: number;
   /** Audit events older than AUDIT_RETENTION_DAYS. */
   auditEvents: number;
+  /** Question import Idempotency-Keys past IDEMPOTENCY_TTL (SDD §22.27). */
+  questionImportKeys: number;
+  /** Closed teacher applications past TEACHER_APPLICATION_RETENTION (SDD §22.33; pending ones are kept). */
+  teacherApplications: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
   invitesExpired: number;
   /** True when the batch limit was hit and rows remain for the next run. */
@@ -92,6 +98,17 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   const flows = await purgeBefore(db, ssoFlows, lt(ssoFlows.expiresAt, t));
   const handoffs = await purgeBefore(db, ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
   const imports = await purgeBefore(db, rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
+  const importKeys = await purgeBefore(db, questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
+  // Closed (anything but pending) for TEACHER_APPLICATION_RETENTION: the row goes, the audit event of the decision stays.
+  // `reviewed_at` is the closing time of every closed row; `updated_at` only covers a row that somehow lacks it.
+  const teacherApps = await purgeBefore(
+    db,
+    teacherApplications,
+    and(
+      ne(teacherApplications.status, 'pending'),
+      lt(sql`coalesce(${teacherApplications.reviewedAt}, ${teacherApplications.updatedAt})`, t - POLICY.TEACHER_APPLICATION_RETENTION),
+    ),
+  );
   const invites = await purgeExpiredInvitations(env);
   const audit = await purgeBefore(db, auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000));
   return {
@@ -104,6 +121,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     ssoFlows: flows.n + handoffs.n,
     rosterImports: imports.n,
     auditEvents: audit.n,
+    questionImportKeys: importKeys.n,
+    teacherApplications: teacherApps.n,
     invitesExpired: invites.deleted,
     backlog:
       results.length > POLICY.CRON_BATCH_LIMIT ||
@@ -114,6 +133,8 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
       handoffs.more ||
       imports.more ||
       audit.more ||
+      importKeys.more ||
+      teacherApps.more ||
       invites.backlog,
   };
 }

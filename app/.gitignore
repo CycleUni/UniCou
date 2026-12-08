@@ -50,3 +50,8 @@ app.*.map.json
 # App Worker
 node_modules/
 .wrangler/
+
+# Firebase per-deployment config (push, docs/runbook-push.md): never committed.
+android/app/google-services.json
+ios/Runner/GoogleService-Info.plist
+lib/firebase_options.dart

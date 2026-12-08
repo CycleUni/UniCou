@@ -19,6 +19,7 @@ import {
   courseMembers,
   courses,
   createDb,
+  examWindows as examWindowsT,
   itemOptions,
   type Database,
 } from '../../db';
@@ -37,13 +38,13 @@ import { chunkRows } from './policies/chunk';
 import { computeStats, type ActivityStats } from './policies/stats';
 import { wsAllow, type WindowState } from './policies/wsRate';
 import { CLOSE, fail, isStaffRole, ok, SUBPROTOCOL, type Actor, type Audience, type CloseReason, type RpcResult } from './protocol';
-import { Store, type AnswerRow, type CheckinRow, type UnitKind, type UnitRow } from './store';
+import { Store, type AnswerRow, type CheckinRow, type ExamWindowRow, type SubmissionRow, type UnitKind, type UnitRow } from './store';
 import { runBatch, statusRank, type UnitAdapter } from './units/adapter';
 import { activityAdapter, activityOpenStmts, hydrateRows, type ActivityConfig, type LiveGroup } from './units/activity';
 import { attendanceAdapter, openStmt } from './units/attendance';
 import { FeedbackStore, trendMinute, type FeedbackChoice, type FeedbackMine, type FeedbackStats } from './units/feedback';
 import { publicQuestion, QaStore, type QaPatch, type QaQuestion, type QaView } from './units/qa';
-import { DRAW_EVENT, personalizeDraw, pickedOption, runDraw, type DrawInput, type DrawResult } from './units/draw';
+import { DRAW_EVENT, personalizeDraw, pickedOption, pickedOther, runDraw, type DrawInput, type DrawResult } from './units/draw';
 import {
   acceptPeerReview,
   hydratePeerReviews,
@@ -63,7 +64,18 @@ import {
   type ScoreInput,
 } from './units/peer';
 import { PeerStore, type PeerReviewRow } from './units/peerStore';
-import { examSettingsOf, examWindow, orderSeed, scoreAnswerJson } from './policies/exam';
+import {
+  drawItems,
+  examAccess,
+  examSettingsOf,
+  examWindow,
+  extraMsOf,
+  orderSeed,
+  scoreAnswerJson,
+  type ExamTiming,
+  type PersonalWindow,
+  type ExamWindowState,
+} from './policies/exam';
 import { ensureExamColumns } from './units/examStore';
 import { isUniqueViolation } from '../../services/roster/members';
 
@@ -184,6 +196,17 @@ export interface OpenActivityInput {
   folderId: string | null;
 }
 
+/** T-EXAM-12 (SDD §22.30): papers and who is away right now, for the monitor dashboard. */
+export type ExamMonitorState =
+  | { gone: true }
+  | {
+      gone: false;
+      phase: string;
+      run_no: number;
+      papers: { user_id: string; status: string; started_at: number | null; submitted_at: number | null }[];
+      away: { user_id: string; at: number }[];
+    };
+
 export interface ActivityLiveState {
   activity_id: string;
   run_no: number;
@@ -249,7 +272,39 @@ export type ExamStartResult =
       run_no: number;
       order_seed: number;
       submission: { submission_id: string; status: string; started_at: number | null; submitted_at: number | null; rev: number } | null;
+      /** T-EXAM-13: the paper's item ids (null = every item: no draw groups, or no paper yet). */
+      assigned: string[] | null;
+      /** T-EXAM-14: the student's window right now (SDD §22.32.1). */
+      window: { state: ExamWindowState; ends_at: number | null };
+      general_ended_at: number | null;
+      makeup: boolean;
     };
+
+/** T-EXAM-14: one student's paper and window, for the Worker's checks (monitor, window edits). */
+export type ExamWindowFor =
+  | { gone: true }
+  | {
+      gone: false;
+      phase: string;
+      run_no: number;
+      status: string | null;
+      submitted_at: number | null;
+      allow_revise: boolean;
+      open: boolean;
+      state: ExamWindowState;
+      ends_at: number | null;
+      makeup: boolean;
+      general_ended_at: number | null;
+    };
+
+/** T-EXAM-14 `exam.window` (staff and the student): a window changed. */
+export interface ExamWindowEvent {
+  activity_id: string;
+  run_no: number;
+  user_id: string;
+  state: ExamWindowState;
+  my_ends_at: number | null;
+}
 
 export type LiveRecord = Omit<CheckinRow, 'lseq' | 'attendance_id'>;
 export type LiveAnswer = Omit<AnswerRow, 'lseq'>;
@@ -288,6 +343,9 @@ export interface SnapshotActivity {
   opened_at: number;
   ends_at: number | null;
   items: PublicItem[];
+  /** T-EXAM-14 (students of an exam): their window and deadline (SDD §22.32.3). */
+  my_window?: { state: ExamWindowState; ends_at: number | null };
+  my_ends_at?: number | null;
   /** Students: own answers, or the group's answers for answer_mode = group (S-LIVE-08). */
   mine?: { item_id: string; rev: number }[];
   /** Students in a group activity: their snapshotted group, null if in none (cannot answer). */
@@ -369,6 +427,8 @@ interface PublicItem {
   prompt: string;
   max_chars: number;
   require_image: boolean;
+  /** T-QST-13. */
+  allow_other: boolean;
   media_file_id: string | null;
   /** Exams only (M5-B06). */
   points?: number | null;
@@ -376,6 +436,9 @@ interface PublicItem {
 }
 
 const LIVE_KINDS = ['open', 'closing', 'flushing', 'flush_failed'];
+
+/** An exam's unit: its deadline follows the individual windows (SDD §22.32.3). */
+const isExamUnit = (u: UnitRow) => u.kind === 'activity' && (JSON.parse(u.config_json) as ActivityConfig).kind === 'exam';
 
 const attCfg = (u: UnitRow): AttendanceConfig => JSON.parse(u.config_json) as AttendanceConfig;
 const actCfg = (u: UnitRow): ActivityConfig => JSON.parse(u.config_json) as ActivityConfig;
@@ -398,6 +461,7 @@ function publicItems(c: ActivityConfig, withCorrect: boolean): PublicItem[] {
     prompt: i.prompt,
     max_chars: i.max_chars,
     require_image: i.type === 'image' || i.require_image === true,
+    allow_other: i.allow_other === true,
     media_file_id: i.media_file_id ?? null,
     ...(c.kind === 'exam' ? { points: i.points ?? null } : {}),
     options: i.options.map((o) => ({
@@ -528,12 +592,16 @@ export class CourseLive extends DurableObject<Env> {
   /**
    * Revealed while still open: a student sees the key (and the class's answers) only once they — or their
    * group — have answered, so revealing never hands it to someone who has yet to answer. Closed: everyone.
+   * Exams: locked for every student while open (a started paper is not a hand-in, and a handed-in paper
+   * must not show the other items' class results while classmates are still writing, SDD §22.9).
    */
   private keyLocked(activityId: unknown, uid: string): boolean {
     if (typeof activityId !== 'string') return false;
     const u = this.store.unit(activityId);
     if (u === null || u.kind !== 'activity' || u.phase !== 'open') return false;
-    const who = respondentOf(actCfg(u), uid);
+    const c = actCfg(u);
+    if (c.kind === 'exam') return true;
+    const who = respondentOf(c, uid);
     return who === null || this.store.submission(u.unit_id, u.run_no, who.key) === null;
   }
 
@@ -541,9 +609,37 @@ export class CourseLive extends DurableObject<Env> {
   private frameFor(att: Attachment, type: string, seq: number, ts: number, data: unknown): string {
     if (att.guestOf !== undefined) return JSON.stringify({ v: 1, type, seq, ts, data: { activity_id: att.guestOf } });
     let d = type === DRAW_EVENT ? personalizeDraw(data as DrawResult, att.uid) : data;
-    if (KEY_EVENTS.has(type) && !att.staff)
+    if (KEY_EVENTS.has(type) && !att.staff) {
       d = this.keyLocked((data as { activity_id?: unknown }).activity_id, att.uid) ? withoutKey(data) : data;
+      d = this.examFrame(d, att.uid);
+    }
     return JSON.stringify({ v: 1, type, seq, ts, data: d });
+  }
+
+  /**
+   * SDD §22.32: a student's copy of an exam's `activity.opened` / `activity.updated` — only the items of their paper
+   * (none before they open it, when the exam draws), their window, and `closed` once their time is over while others
+   * still write (extension phase, make-up).
+   */
+  private examFrame(data: unknown, uid: string): unknown {
+    const d = data as { activity_id?: unknown; items?: { id: string }[]; phase?: unknown } | null;
+    if (typeof d?.activity_id !== 'string') return data;
+    const u = this.store.unit(d.activity_id);
+    if (u === null || u.kind !== 'activity') return data;
+    const c = actCfg(u);
+    if (c.kind !== 'exam') return data;
+    const acc = this.access(u, c, uid, clockNow());
+    const out: Record<string, unknown> = { ...d, my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at };
+    if (d.items !== undefined && (c.exam?.draw_groups.length ?? 0) > 0) {
+      const mine = new Set(this.assignedOf(this.store.submission(u.unit_id, u.run_no, `u:${uid}`)) ?? []);
+      out.items = d.items.filter((i) => mine.has(i.id));
+    }
+    if (!acc.open && (c.general_ended_at != null || c.makeup !== undefined) && d.phase === 'open') {
+      out.phase = 'closed';
+      out.ended_reason = 'time_up';
+      out.results_pending = true;
+    }
+    return out;
   }
 
   private canSee(att: Attachment, audience: string, type: string, data: unknown): boolean {
@@ -696,16 +792,34 @@ export class CourseLive extends DurableObject<Env> {
 
   private beginClose(u: UnitRow, reason: CloseReason | 'session_end', effectiveEnd: number): void {
     const t = clockNow();
+    // A make-up reopen leaves the class period's close reason (and every other class column) alone (SDD §22.32.3).
+    const makeup = this.makeupUsers(u);
     this.ctx.storage.transactionSync(() => {
       this.store.patchUnit(u.unit_id, { phase: 'closing', effective_end_at: effectiveEnd, close_reason: reason, phase_changed_at: t });
-      this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], { close_reason: reason }, t);
+      this.store.enqueueOutbox(u.unit_id, u.kind, 'closing', ['open'], makeup === null ? { close_reason: reason } : {}, t);
     });
     const ev = adapterOf(u).events;
-    this.push(
+    this.pushTo(
       `${ev}.closed`,
       { [`${ev}_id`]: u.unit_id, ...(u.kind === 'activity' ? { run_no: u.run_no } : {}), closed_at: effectiveEnd, reason },
-      'all',
+      makeup,
     );
+  }
+
+  /** The make-up students of a restricted reopen (SDD §22.32.3), or null for any other unit. */
+  private makeupUsers(u: UnitRow): string[] | null {
+    if (u.kind !== 'activity') return null;
+    return actCfg(u).makeup?.user_ids ?? null;
+  }
+
+  /** To everyone (`users` null), or — a make-up reopen — only to staff and those students. */
+  private pushTo(type: string, data: unknown, users: readonly string[] | null): void {
+    if (users === null) {
+      this.push(type, data, 'all');
+      return;
+    }
+    this.push(type, data, 'staff');
+    for (const uid of users) this.push(type, data, `user:${uid}`);
   }
 
   /** Seal the data set at effective_end + grace; no write is accepted afterwards (SDD §10.3.3). */
@@ -894,6 +1008,8 @@ export class CourseLive extends DurableObject<Env> {
             lseq: this.store.next('lseq'),
           });
     });
+    // T-EXAM-14: windows set before the exam opened (ready / scheduled) apply from the first second.
+    if (input.config.kind === 'exam') await this.loadExamWindows(input.activityId, input.runNo);
     try {
       const db = this.db;
       const [res] = await runBatch(
@@ -937,7 +1053,8 @@ export class CourseLive extends DurableObject<Env> {
         allow_revise: c.allow_revise,
         revealed: c.revealed,
         ends_at: endsAt,
-        items: publicItems(c, c.revealed),
+        // T-EXAM-13: a drawing exam's items reach a student only with their own paper (GET /activities/{aid}).
+        items: (c.exam?.draw_groups.length ?? 0) > 0 ? [] : publicItems(c, c.revealed),
         ...(peer
           ? {
               peer: { mode: peerOf(c).mode, criteria: publicCriteria(c), targets: targetViews(c, this.peer.openTargets(input.activityId)) },
@@ -954,13 +1071,31 @@ export class CourseLive extends DurableObject<Env> {
     courseId: string;
     activityId: string;
     reason: CloseReason;
-  }): Promise<RpcResult<{ status: string; closed_at: number | null }>> {
+    /** T-EXAM-14: end every student's time too (extensions included). */
+    force?: boolean;
+  }): Promise<RpcResult<{ status: string; closed_at: number | null; general_ended_at?: number | null }>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u !== null && u.phase === 'open' && input.force !== true) {
+      const c = actCfg(u);
+      // SDD §22.32.3: "結束" ends the class period; students with an extension (or a running make-up) go on.
+      if (c.kind === 'exam' && c.makeup === undefined) {
+        const t = clockNow();
+        if (c.general_ended_at != null) return ok({ status: 'open', closed_at: null, general_ended_at: c.general_ended_at });
+        const latest = this.latestPersonalEnd(u, c, t, t);
+        if (latest !== null && latest > t) {
+          await this.endClassPeriod(u, c, t, 'manual', latest);
+          await this.scheduleAlarm();
+          return ok({ status: 'open', closed_at: null, general_ended_at: t });
+        }
+      }
+    }
     return this.closeUnit(input.courseId, input.activityId, 'activity', input.reason);
   }
 
-  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers. */
+  /** Revealed and still open: the respondent who just answered now gets the key and the class's answers (never for exams). */
   private sendKeyAfterAnswer(u: UnitRow, c: ActivityConfig, uids: readonly string[]): void {
-    if (!c.revealed || u.phase !== 'open') return;
+    if (!c.revealed || u.phase !== 'open' || c.kind === 'exam') return;
     const state = this.activityState(u);
     const { items, answered_count, roster_count } = computeStats(c, this.store.answers(u.unit_id, u.run_no), { includeUsers: false });
     for (const uid of uids) {
@@ -1016,6 +1151,8 @@ export class CourseLive extends DurableObject<Env> {
         choiceCorrectness((JSON.parse(json) as { options?: string[] }).options ?? [], key),
       );
     }
+    // T-EXAM-14: once the class period ended only individual windows remain (SDD §22.32.3).
+    if (input.extendSec !== undefined && (c.general_ended_at != null || c.makeup !== undefined)) return fail('live.errClosed');
     let endsAt = u.ends_at;
     if (input.extendSec !== undefined) {
       endsAt = Math.max(endsAt ?? clockNow(), clockNow()) + input.extendSec * 1000;
@@ -1274,6 +1411,10 @@ export class CourseLive extends DurableObject<Env> {
             responseCount: null,
             submissionCount: null,
             classSessionId: null,
+            // SDD §22.32: windows, draws and the first reveal belong to the run; the next run starts clean.
+            generalEndedAt: null,
+            firstRevealedAt: null,
+            makeupBaseJson: null,
             statusChangedAt: t,
             rev: sql`${activities.rev} + 1`,
             updatedAt: t,
@@ -1327,8 +1468,11 @@ export class CourseLive extends DurableObject<Env> {
     const rk = `u:${input.actor.userId}`;
     const seed = orderSeed(u.unit_id, u.run_no, input.actor.userId);
     let sub = this.store.submission(u.unit_id, u.run_no, rk);
-    if (sub === null && input.create !== false && u.phase === 'open' && (u.ends_at === null || clockNow() <= u.ends_at)) {
+    const acc = this.access(u, c, input.actor.userId, clockNow());
+    // SDD §22.32.1: a paper is only started while the exam is open for this student (and the draw happens here).
+    if (sub === null && input.create !== false && u.phase === 'open' && acc.open) {
       const t = clockNow();
+      const assigned = this.drawFor(u, c, input.actor.userId);
       this.ctx.storage.transactionSync(() => {
         this.store.upsertSubmission({
           activity_id: u.unit_id,
@@ -1343,6 +1487,7 @@ export class CourseLive extends DurableObject<Env> {
           submitted_at: null,
           rev: 1,
           order_seed: seed,
+          assigned_json: assigned,
         });
       });
       sub = this.store.submission(u.unit_id, u.run_no, rk);
@@ -1358,6 +1503,10 @@ export class CourseLive extends DurableObject<Env> {
         sub === null
           ? null
           : { submission_id: sub.id, status: sub.status, started_at: sub.started_at, submitted_at: sub.submitted_at, rev: sub.rev },
+      assigned: this.assignedOf(sub),
+      window: { state: acc.state, ends_at: acc.ends_at },
+      general_ended_at: c.general_ended_at ?? null,
+      makeup: c.makeup !== undefined,
     });
   }
 
@@ -1382,26 +1531,30 @@ export class CourseLive extends DurableObject<Env> {
     const sub = this.store.submission(u.unit_id, u.run_no, rk);
     const handedIn = sub !== null && sub.status !== 'in_progress';
     const window = examWindow({
-      phase: u.phase,
-      now: t,
-      endsAt: u.ends_at,
-      effectiveEndAt: u.effective_end_at,
-      closeReason: u.close_reason,
+      ...this.examTiming(u, c, t),
       handedIn,
       allowRevise: c.allow_revise,
+      personal: this.personal(u, c, input.actor.userId),
     });
     if (window !== null) return fail(window);
+    // T-EXAM-13: only the student's own items (a paper handed in without opening it is drawn now).
+    const assignedJson = sub?.assigned_json ?? (sub === null ? this.drawFor(u, c, input.actor.userId) : null);
+    if (assignedJson != null) {
+      const mine = new Set(JSON.parse(assignedJson) as string[]);
+      if (input.answers.some((a) => !mine.has(a.itemId))) return fail('exam.errItemNotAssigned');
+    }
     const rule = c.exam?.multi_scoring ?? 'all_or_nothing';
     const usableFiles = new Set(input.usableFileIds ?? []);
     const accepted: { itemId: string; answerJson: string; isCorrect: number | null; score: number | null; existing: AnswerRow | null }[] =
       [];
     for (const [i, a] of input.answers.entries()) {
+      // The window was decided above by examWindow (individual deadlines included); only the answer is checked here.
       const verdict = acceptAnswer({
-        phase: u.phase,
+        phase: 'open',
         now: t,
-        endsAt: u.ends_at,
-        effectiveEndAt: u.effective_end_at,
-        closeReason: u.close_reason,
+        endsAt: null,
+        effectiveEndAt: null,
+        closeReason: null,
         config: c,
         itemId: a.itemId,
         answer: a.answer,
@@ -1448,6 +1601,7 @@ export class CourseLive extends DurableObject<Env> {
         submitted_at: t,
         rev: subRev,
         order_seed: sub?.order_seed ?? orderSeed(u.unit_id, u.run_no, input.actor.userId),
+        assigned_json: assignedJson,
       });
       accepted.forEach((a, i) => {
         const out = answers[i];
@@ -1475,6 +1629,23 @@ export class CourseLive extends DurableObject<Env> {
     });
     this.push('submission.accepted', { activity_id: u.unit_id, submission_id: subId, rev: subRev }, `user:${input.actor.userId}`);
     this.push('exam.submitted', { activity_id: u.unit_id, run_no: u.run_no, submitted_count: this.handedInCount(u) }, 'staff');
+    // T-EXAM-12: a handed-in paper is no longer "off the paper right now".
+    const wasAway = this.ctx.storage.sql
+      .exec(`DELETE FROM live_monitor_away WHERE activity_id = ? AND user_id = ? RETURNING user_id`, u.unit_id, input.actor.userId)
+      .toArray();
+    if (wasAway.length > 0)
+      this.push(
+        'monitor.away',
+        {
+          activity_id: u.unit_id,
+          run_no: u.run_no,
+          user_id: input.actor.userId,
+          display_name: input.actor.displayName,
+          away: false,
+          at: t,
+        },
+        'staff',
+      );
     await this.scheduleAlarm();
     this.touchActivity(input.activityId);
     return ok(result);
@@ -1575,10 +1746,21 @@ export class CourseLive extends DurableObject<Env> {
             : { mine: mine ? { status: mine.status, checked_in_at: mine.checked_in_at, gps_flag: mine.gps_flag } : null }),
         };
       });
+    const t = clockNow();
     const activities = units
       .filter((u) => u.kind === 'activity')
+      // SDD §22.32.3: a student whose time is over does not see an exam that only others may still write.
+      .filter((u) => {
+        if (staff) return true;
+        const c = actCfg(u);
+        if (c.kind !== 'exam' || (c.general_ended_at == null && c.makeup === undefined)) return true;
+        return this.access(u, c, actor.userId, t).open;
+      })
       .map((u): SnapshotActivity => {
         const c = actCfg(u);
+        const acc = !staff && c.kind === 'exam' ? this.access(u, c, actor.userId, t) : null;
+        const drawn = acc !== null && (c.exam?.draw_groups.length ?? 0) > 0;
+        const mine = drawn ? new Set(this.assignedOf(this.store.submission(u.unit_id, u.run_no, `u:${actor.userId}`)) ?? []) : null;
         const answers = this.store.answers(u.unit_id, u.run_no);
         const who = respondentOf(c, actor.userId);
         const group = groupOf(c, actor.userId);
@@ -1594,7 +1776,10 @@ export class CourseLive extends DurableObject<Env> {
           revealed: c.revealed,
           opened_at: u.opened_at,
           ends_at: u.ends_at,
-          items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))),
+          items: publicItems(c, staff || (c.revealed && !this.keyLocked(u.unit_id, actor.userId))).filter(
+            (i) => mine === null || mine.has(i.id),
+          ),
+          ...(acc !== null ? { my_window: { state: acc.state, ends_at: acc.ends_at }, my_ends_at: acc.ends_at } : {}),
           ...(staff
             ? { answered_count: new Set(answers.map((a) => a.respondent_key)).size }
             : {
@@ -1659,7 +1844,10 @@ export class CourseLive extends DurableObject<Env> {
       this.store.expireIdem(t);
       for (const initial of this.store.units()) {
         let u: UnitRow | null = initial;
-        if (u.phase === 'open') {
+        if (u.phase === 'open' && isExamUnit(u)) {
+          await this.evaluateExam(u, t);
+          u = this.store.unit(u.unit_id);
+        } else if (u.phase === 'open') {
           const deadline = Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at);
           if (t >= deadline) this.beginClose(u, u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap', deadline);
           u = this.store.unit(u.unit_id);
@@ -1794,7 +1982,8 @@ export class CourseLive extends DurableObject<Env> {
       for (const o of this.store.outbox()) if (o.unit_id === u.unit_id) this.store.deleteOutbox(o.id);
     });
     // Attendance results are staff-only; activity settlement tells everyone to re-read from D1 (SDD §9.4).
-    this.push(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), u.kind === 'attendance' ? 'staff' : 'all');
+    if (u.kind === 'attendance') this.push(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), 'staff');
+    else this.pushTo(`${adapterOf(u).events}.settled`, adapterOf(u).settledData(u), this.makeupUsers(u));
   }
 
   private async processOutbox(t: number): Promise<void> {
@@ -1917,6 +2106,8 @@ export class CourseLive extends DurableObject<Env> {
           hard_close_at: activities.hardCloseAt,
           close_reason: activities.closeReason,
           run_no: activities.runNo,
+          general_ended_at: activities.generalEndedAt,
+          makeup_base_json: activities.makeupBaseJson,
         })
         .from(activities)
         .where(and(eq(activities.id, unitId), eq(activities.courseId, this.courseId()))),
@@ -1927,8 +2118,11 @@ export class CourseLive extends DurableObject<Env> {
           prompt: activityItems.prompt,
           max_chars: activityItems.maxChars,
           require_image: activityItems.requireImage,
+          allow_other: activityItems.allowOther,
           media_file_id: activityItems.mediaFileId,
           points: activityItems.points,
+          correct_text: activityItems.correctText,
+          draw_group: activityItems.drawGroup,
         })
         .from(activityItems)
         .where(eq(activityItems.activityId, unitId))
@@ -1985,6 +2179,10 @@ export class CourseLive extends DurableObject<Env> {
       duration_sec: row.duration_sec,
       class_session_id: row.class_session_id,
       roster_count: group ? groups.size : 0,
+      ...(row.kind === 'exam' && row.general_ended_at !== null
+        ? { general_ended_at: row.general_ended_at, general_end_reason: 'timer', general_end_synced: true }
+        : {}),
+      ...(row.makeup_base_json !== null ? { makeup: JSON.parse(row.makeup_base_json) as { user_ids: string[] } } : {}),
       items: items.map((i) => ({
         ...i,
         options: options
@@ -1992,6 +2190,7 @@ export class CourseLive extends DurableObject<Env> {
           .map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct, media_file_id: o.media_file_id })),
       })),
     };
+    if (row.kind === 'exam') await this.loadExamWindows(unitId, row.run_no);
     const t = clockNow();
     return {
       ...this.blankUnit(unitId, 'activity', t),
@@ -2032,7 +2231,8 @@ export class CourseLive extends DurableObject<Env> {
     const candidates: number[] = [];
     let codeUnits = false;
     for (const u of this.store.units()) {
-      if (u.phase === 'open') {
+      if (u.phase === 'open' && isExamUnit(u)) candidates.push(this.examDeadline(u, actCfg(u), t).at);
+      else if (u.phase === 'open') {
         candidates.push(Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at));
         if (u.kind === 'attendance' && attCfg(u).code_required) codeUnits = true;
       } else if (u.phase === 'closing' && u.effective_end_at !== null) candidates.push(u.effective_end_at + POLICY.LIVE_SUBMIT_GRACE_MS);
@@ -2060,6 +2260,338 @@ export class CourseLive extends DurableObject<Env> {
     const next = Math.min(...candidates.filter((c) => Number.isFinite(c)));
     if (Number.isFinite(next)) await this.ctx.storage.setAlarm(Math.max(next, t, notBefore));
     else await this.ctx.storage.deleteAlarm();
+  }
+
+  // ── per-student draws and individual windows (T-EXAM-13/14; SDD §22.32) ──
+  private examTiming(u: UnitRow, c: ActivityConfig, t: number): ExamTiming {
+    return {
+      phase: u.phase,
+      now: t,
+      endsAt: u.ends_at,
+      effectiveEndAt: u.effective_end_at,
+      closeReason: u.close_reason,
+      generalEndedAt: c.general_ended_at ?? null,
+      makeup: c.makeup !== undefined,
+    };
+  }
+
+  /** The student's window in this run (a make-up reopen only counts the students whose rows it holds). */
+  private personal(u: UnitRow, c: ActivityConfig, userId: string): PersonalWindow | null {
+    if (c.makeup !== undefined && !c.makeup.user_ids.includes(userId)) return null;
+    const w = this.ctx.storage.sql
+      .exec<ExamWindowRow>(
+        `SELECT * FROM live_exam_windows WHERE activity_id = ? AND run_no = ? AND user_id = ?`,
+        u.unit_id,
+        u.run_no,
+        userId,
+      )
+      .toArray()[0];
+    if (w === undefined) return null;
+    return { extra_ms: extraMsOf(w, c.duration_sec), makeup_starts_at: w.makeup_starts_at, makeup_ends_at: w.makeup_ends_at };
+  }
+
+  /** openFor(X, t) — the one judgement (policies/exam.ts examAccess) with this unit's state. */
+  private access(u: UnitRow, c: ActivityConfig, userId: string, t: number) {
+    return examAccess(this.examTiming(u, c, t), this.personal(u, c, userId));
+  }
+
+  private assignedOf(sub: SubmissionRow | null): string[] | null {
+    return sub?.assigned_json != null ? (JSON.parse(sub.assigned_json) as string[]) : null;
+  }
+
+  /** The student's drawn paper as JSON (null when the exam has no draw groups: every item). */
+  private drawFor(u: UnitRow, c: ActivityConfig, userId: string): string | null {
+    const groups = c.exam?.draw_groups ?? [];
+    if (groups.length === 0) return null;
+    return JSON.stringify(drawItems(c.items, groups, u.unit_id, u.run_no, userId));
+  }
+
+  /**
+   * The latest individual deadline of students who may still write, if the class period ends (ended) at `classEnd`:
+   * extensions run from it, make-ups that have started run to their end. Handed-in papers that cannot be revised
+   * do not count. Null = nobody.
+   */
+  private latestPersonalEnd(u: UnitRow, c: ActivityConfig, classEnd: number, t: number): number | null {
+    let latest: number | null = null;
+    for (const w of this.store.examWindows(u.unit_id, u.run_no)) {
+      if (c.makeup !== undefined && !c.makeup.user_ids.includes(w.user_id)) continue;
+      const sub = this.store.submission(u.unit_id, u.run_no, `u:${w.user_id}`);
+      if (sub !== null && sub.status !== 'in_progress' && !c.allow_revise) continue;
+      const extra = extraMsOf(w, c.duration_sec);
+      const ends: number[] = [];
+      if (c.makeup === undefined && extra !== null) ends.push(classEnd + extra);
+      if (w.makeup_starts_at !== null && w.makeup_ends_at !== null && w.makeup_starts_at <= t) ends.push(w.makeup_ends_at);
+      for (const e of ends) latest = latest === null ? e : Math.max(latest, e);
+    }
+    return latest;
+  }
+
+  /** When an open exam must act next: the class deadline, or (class over / make-up) the last individual deadline. */
+  private examDeadline(u: UnitRow, c: ActivityConfig, t: number): { kind: 'class' | 'personal'; at: number } {
+    if (c.makeup !== undefined) return { kind: 'personal', at: this.latestPersonalEnd(u, c, 0, t) ?? t };
+    if (c.general_ended_at == null) return { kind: 'class', at: Math.min(u.ends_at ?? Number.POSITIVE_INFINITY, u.hard_close_at) };
+    return { kind: 'personal', at: this.latestPersonalEnd(u, c, c.general_ended_at, t) ?? t };
+  }
+
+  /**
+   * Alarm work of an open exam (SDD §22.32.3): at the class deadline, students with a window keep writing (the class
+   * period ends, the unit stays open); once the last individual deadline passes — or nobody can write any more —
+   * the unit closes with the class period's reason.
+   */
+  private async evaluateExam(u: UnitRow, t: number): Promise<void> {
+    const c = actCfg(u);
+    if (c.general_ended_at != null && c.general_end_synced === false) await this.syncGeneralEnd(u.unit_id);
+    const d = this.examDeadline(u, c, t);
+    if (t < d.at) return;
+    if (d.kind === 'class') {
+      const reason = u.ends_at !== null && u.ends_at <= u.hard_close_at ? 'timer' : 'hard_cap';
+      const latest = this.latestPersonalEnd(u, c, d.at, t);
+      if (latest !== null && latest > d.at && latest + POLICY.LIVE_SUBMIT_GRACE_MS > t)
+        await this.endClassPeriod(u, c, d.at, reason, latest);
+      else this.beginClose(u, reason, d.at);
+      return;
+    }
+    const reason = (c.general_end_reason ?? 'timer') as CloseReason;
+    this.beginClose(u, c.makeup !== undefined ? 'timer' : reason, Math.min(d.at, t));
+  }
+
+  /** The class period ends at `at`; students with a window go on until `latest` (SDD §22.32.3). */
+  private async endClassPeriod(u: UnitRow, c: ActivityConfig, at: number, reason: string, latest: number): Promise<void> {
+    const next: ActivityConfig = { ...c, general_ended_at: at, general_end_reason: reason, general_end_synced: false };
+    const hard = Math.max(u.hard_close_at, latest + POLICY.LIVE_SUBMIT_GRACE_MS);
+    this.store.patchUnit(u.unit_id, { config_json: JSON.stringify(next), hard_close_at: hard });
+    await this.syncGeneralEnd(u.unit_id);
+    const fresh = this.store.unit(u.unit_id) ?? u;
+    // Students get their own view (examFrame): `closed` for those whose time is over.
+    this.push('activity.updated', { ...this.activityState(fresh), general_ended_at: at }, 'all');
+    this.nudgeHome('activity');
+  }
+
+  /** Copy the class end (and the raised idle deadline) to D1 for the Worker's student views; retried by the alarm. */
+  private async syncGeneralEnd(unitId: string): Promise<void> {
+    const u = this.store.unit(unitId);
+    if (u === null) return;
+    const c = actCfg(u);
+    if (c.general_ended_at == null) return;
+    try {
+      await this.db
+        .update(activities)
+        .set({ generalEndedAt: c.general_ended_at, hardCloseAt: u.hard_close_at })
+        .where(and(eq(activities.id, unitId), eq(activities.runNo, u.run_no), eq(activities.status, 'open')));
+      this.store.patchUnit(unitId, { config_json: JSON.stringify({ ...c, general_end_synced: true }) });
+    } catch (e) {
+      log('warn', { msg: 'live.general_end_sync_failed', unit: unitId, err: String(e) });
+    }
+  }
+
+  /** The run's windows of active students, from D1 (adoption). */
+  private async loadExamWindows(activityId: string, runNo: number): Promise<void> {
+    const rows = await this.db
+      .select({
+        activity_id: examWindowsT.activityId,
+        run_no: examWindowsT.runNo,
+        user_id: examWindowsT.userId,
+        extra_sec: examWindowsT.extraSec,
+        multiplier_pct: examWindowsT.multiplierPct,
+        makeup_starts_at: examWindowsT.makeupStartsAt,
+        makeup_ends_at: examWindowsT.makeupEndsAt,
+      })
+      .from(examWindowsT)
+      .innerJoin(
+        courseMembers,
+        and(
+          eq(courseMembers.courseId, this.courseId()),
+          eq(courseMembers.userId, examWindowsT.userId),
+          eq(courseMembers.courseRole, 'student'),
+          eq(courseMembers.status, 'active'),
+        ),
+      )
+      .where(and(eq(examWindowsT.activityId, activityId), eq(examWindowsT.runNo, runNo)));
+    this.store.replaceExamWindows(activityId, rows);
+  }
+
+  /**
+   * T-EXAM-14 window edits (SDD §22.32.3): the Worker sends the run's full set of windows (active students only); a
+   * live unit takes them at once and re-arms its deadline. `events` (`exam.window`) go to staff and each student.
+   */
+  async syncExamWindows(input: {
+    courseId: string;
+    activityId: string;
+    runNo: number;
+    windows: ExamWindowRow[];
+    events: ExamWindowEvent[];
+  }): Promise<RpcResult<{ live: boolean }>> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    const live = u !== null && u.kind === 'activity' && u.run_no === input.runNo && LIVE_KINDS.includes(u.phase);
+    if (live) this.store.replaceExamWindows(input.activityId, input.windows);
+    for (const e of input.events) {
+      this.push('exam.window', e, 'staff');
+      this.push('exam.window', e, `user:${e.user_id}`);
+    }
+    if (live) await this.evaluate();
+    return ok({ live });
+  }
+
+  /** One student's paper and window now (monitor events, window edits). `{gone: true}` = not live here. */
+  examWindowFor(input: { courseId: string; activityId: string; userId: string }): RpcResult<ExamWindowFor> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const c = actCfg(u);
+    const sub = this.store.submission(u.unit_id, u.run_no, `u:${input.userId}`);
+    const acc = this.access(u, c, input.userId, clockNow());
+    return ok({
+      gone: false,
+      phase: u.phase,
+      run_no: u.run_no,
+      status: sub?.status ?? null,
+      submitted_at: sub?.submitted_at ?? null,
+      allow_revise: c.allow_revise,
+      open: acc.open,
+      state: acc.state,
+      ends_at: acc.ends_at,
+      makeup: c.makeup !== undefined,
+      general_ended_at: c.general_ended_at ?? null,
+    });
+  }
+
+  /**
+   * Restricted make-up reopen (SDD §22.32.3): a closed exam opens again for `userIds` only — their rows are loaded
+   * from D1, nobody else can write, the class-period columns stay as they were, nothing goes to the class (no push,
+   * no `activity.opened`). Run on a closed run never revealed. Called again while it runs, it adds students.
+   */
+  async openMakeup(input: {
+    courseId: string;
+    activityId: string;
+    runNo: number;
+    config: ActivityConfig;
+    userIds: string[];
+    windows: ExamWindowRow[];
+    generalEndedAt: number;
+    openedAt: number;
+    endsAt: number | null;
+  }): Promise<RpcResult<{ opened: boolean; added: string[] }>> {
+    this.bindCourse(input.courseId);
+    if (this.tornDown()) return fail('common.errNotFound');
+    if (input.userIds.length === 0) return ok({ opened: false, added: [] });
+    const existing = this.store.unit(input.activityId);
+    if (existing !== null && existing.phase === 'open' && existing.run_no === input.runNo) {
+      this.store.replaceExamWindows(input.activityId, input.windows);
+      const c = actCfg(existing);
+      const added = c.makeup === undefined ? [] : input.userIds.filter((id) => !c.makeup?.user_ids.includes(id));
+      if (c.makeup !== undefined && added.length > 0) {
+        // Another student's make-up starts while one runs: load their rows too (SDD §22.32.3).
+        const more = await hydrateRows(this.db, input.activityId, input.runNo, added);
+        const users = [...c.makeup.user_ids, ...added];
+        const hard = Math.max(existing.hard_close_at, this.makeupEnd(input.windows, users) + POLICY.LIVE_SUBMIT_GRACE_MS);
+        this.ctx.storage.transactionSync(() => {
+          for (const s of more.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
+          for (const a of more.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
+          this.store.patchUnit(input.activityId, {
+            config_json: JSON.stringify({ ...c, makeup: { user_ids: users } }),
+            hard_close_at: hard,
+          });
+        });
+        try {
+          await this.db
+            .update(activities)
+            .set({ makeupBaseJson: JSON.stringify({ user_ids: users }), hardCloseAt: hard })
+            .where(and(eq(activities.id, input.activityId), eq(activities.status, 'open')));
+        } catch (e) {
+          log('warn', { msg: 'live.makeup_marker_failed', unit: input.activityId, err: String(e) });
+        }
+        const u = this.store.unit(input.activityId) ?? existing;
+        for (const uid of added) this.push('activity.updated', { ...this.activityState(u), makeup: true }, `user:${uid}`);
+        this.push('activity.updated', { ...this.activityState(u), makeup: true }, 'staff');
+      }
+      await this.scheduleAlarm();
+      return ok({ opened: false, added });
+    }
+    if (existing !== null && existing.phase !== 'closed') return fail('live.errSettling');
+    if (existing !== null) this.store.deleteUnit(input.activityId);
+    const t = clockNow();
+    const hydrated = await hydrateRows(this.db, input.activityId, input.runNo, input.userIds);
+    const hard = this.makeupEnd(input.windows, input.userIds) + POLICY.LIVE_SUBMIT_GRACE_MS;
+    const config: ActivityConfig = {
+      ...input.config,
+      general_ended_at: input.generalEndedAt,
+      general_end_reason: 'timer',
+      general_end_synced: true,
+      makeup: { user_ids: input.userIds },
+    };
+    this.ctx.storage.transactionSync(() => {
+      this.store.insertUnit({
+        ...this.blankUnit(input.activityId, 'activity', t),
+        run_no: input.runNo,
+        phase: 'open',
+        opened_at: input.openedAt,
+        ends_at: input.endsAt,
+        hard_close_at: hard,
+        config_json: JSON.stringify(config),
+      });
+      for (const s of hydrated.subs) this.store.upsertSubmission({ ...s, lseq: this.store.next('lseq') });
+      for (const a of hydrated.answers) this.store.upsertAnswer({ ...a, lseq: this.store.next('lseq') });
+      this.store.replaceExamWindows(input.activityId, input.windows);
+    });
+    try {
+      const db = this.db;
+      const [res] = await runBatch(db, [
+        db
+          .update(activities)
+          .set({
+            status: 'open',
+            flushedAt: null,
+            statusChangedAt: t,
+            hardCloseAt: hard,
+            makeupBaseJson: JSON.stringify({ user_ids: input.userIds }),
+            generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${activities.closedAt}, ${input.generalEndedAt})`,
+          })
+          .where(
+            and(
+              eq(activities.id, input.activityId),
+              eq(activities.runNo, input.runNo),
+              eq(activities.status, 'closed'),
+              isNull(activities.firstRevealedAt),
+              isNull(activities.deletedAt),
+            ),
+          ),
+        // The run leaves the statistics while it is open again (SDD §10.3.7), and comes back at its verify.
+        db
+          .update(courses)
+          .set({ statsRev: sql`${courses.statsRev} + 1` })
+          .where(
+            and(
+              eq(courses.id, input.courseId),
+              exists(
+                db
+                  .select({ one: sql`1` })
+                  .from(activities)
+                  .where(and(eq(activities.id, input.activityId), eq(activities.status, 'open'), eq(activities.statusChangedAt, t))),
+              ),
+            ),
+          ),
+      ]);
+      if ((res?.meta.changes ?? 0) !== 1) {
+        this.store.deleteUnit(input.activityId);
+        return fail('live.errNotOpenable');
+      }
+    } catch (e) {
+      this.store.deleteUnit(input.activityId);
+      log('error', { msg: 'live.makeup_open_d1_failed', unit: input.activityId, err: String(e) });
+      return fail('common.errUnavailable');
+    }
+    const u = this.store.unit(input.activityId);
+    if (u === null) return fail('common.errInternal');
+    // Only the make-up students and staff hear of it — never the class (SDD §22.32.3, Q9).
+    this.pushTo('activity.updated', { ...this.activityState(u), makeup: true }, input.userIds);
+    await this.scheduleAlarm();
+    return ok({ opened: true, added: input.userIds });
+  }
+
+  private makeupEnd(windows: readonly ExamWindowRow[], users: readonly string[]): number {
+    const ends = windows.filter((w) => users.includes(w.user_id) && w.makeup_ends_at !== null).map((w) => w.makeup_ends_at as number);
+    return ends.length === 0 ? clockNow() : Math.max(...ends);
   }
 
   // ── peer review (M5-B07: T-PEER-03, S-PEER-01/02) ─────
@@ -2234,11 +2766,13 @@ export class CourseLive extends DurableObject<Env> {
       const u = input.activityId === null ? null : this.store.unit(input.activityId);
       if (u === null || u.kind !== 'activity') return ok({ gone: true });
       const optionId = input.scope === 'option' ? (input.optionId ?? null) : null;
+      const otherItemId = input.scope === 'option' ? (input.otherItemId ?? null) : null;
       // A group answer counts for every snapshotted member of the group (S-LIVE-08, D-14).
       const groups = actCfg(u).groups ?? [];
       answered = new Set<string>();
       for (const a of this.store.answers(u.unit_id, u.run_no)) {
         if (optionId !== null && !pickedOption(a.answer_json, optionId)) continue;
+        if (otherItemId !== null && (a.item_id !== otherItemId || !pickedOther(a.answer_json))) continue;
         const members = a.group_id === null ? undefined : groups.find((g) => g.id === a.group_id)?.user_ids;
         for (const uid of members ?? [a.user_id]) answered.add(uid);
       }
@@ -2458,6 +2992,74 @@ export class CourseLive extends DurableObject<Env> {
     this.bindCourse(input.courseId);
     this.push('roster.changed', {}, 'staff');
     return ok(null);
+  }
+
+  /**
+   * Exam proctoring (T-EXAM-09, SDD §22.28 / §22.30): the Worker stored the events in D1 and hands them here
+   * only to reach staff — `monitor.event` (a stored leave / multi-device event) and `monitor.away` (off the
+   * paper right now). `away` also updates who is off the paper right now (live_monitor_away), so a monitor
+   * page opened later still shows them; it is only kept while the paper is open and not handed in, and a
+   * `monitor.away {away: true}` for a student that is not (any more) answering is dropped.
+   */
+  monitorPush(input: {
+    courseId: string;
+    pushes: { type: string; data: unknown }[];
+    away?: { activityId: string; runNo: number; userId: string; away: boolean; at: number };
+  }): RpcResult<null> {
+    this.bindCourse(input.courseId);
+    let dropAway = false;
+    const a = input.away;
+    if (a !== undefined) {
+      const u = this.store.unit(a.activityId);
+      const sub = u === null ? null : this.store.submission(u.unit_id, u.run_no, `u:${a.userId}`);
+      const answering = u !== null && u.phase === 'open' && u.run_no === a.runNo && (sub === null || sub.status === 'in_progress');
+      if (a.away && answering)
+        this.ctx.storage.sql.exec(
+          `INSERT OR REPLACE INTO live_monitor_away (activity_id, user_id, run_no, at) VALUES (?, ?, ?, ?)`,
+          a.activityId,
+          a.userId,
+          a.runNo,
+          a.at,
+        );
+      else this.ctx.storage.sql.exec(`DELETE FROM live_monitor_away WHERE activity_id = ? AND user_id = ?`, a.activityId, a.userId);
+      dropAway = a.away && !answering;
+    }
+    for (const p of input.pushes.slice(0, 100)) {
+      if (p.type === 'monitor.away' && dropAway) continue;
+      if (p.type === 'monitor.event' || p.type === 'monitor.away') this.push(p.type, p.data, 'staff');
+    }
+    return ok(null);
+  }
+
+  /**
+   * T-EXAM-12 作答監控 dashboard (SDD §22.30): every paper of the current run (not entered = no paper;
+   * in_progress = opened; anything else = handed in) and who is off the paper right now (only while open,
+   * never a student who handed in). `{gone: true}` = not live here (read D1 instead).
+   */
+  examMonitorState(input: { courseId: string; activityId: string }): RpcResult<ExamMonitorState> {
+    this.bindCourse(input.courseId);
+    const u = this.store.unit(input.activityId);
+    if (u === null || u.kind !== 'activity') return ok({ gone: true });
+    const papers = this.ctx.storage.sql
+      .exec<{ user_id: string; status: string; started_at: number | null; submitted_at: number | null }>(
+        `SELECT user_id, status, started_at, submitted_at FROM live_submissions WHERE activity_id = ? AND run_no = ?`,
+        u.unit_id,
+        u.run_no,
+      )
+      .toArray();
+    const away =
+      u.phase !== 'open'
+        ? []
+        : this.ctx.storage.sql
+            .exec<{ user_id: string; at: number }>(
+              `SELECT a.user_id AS user_id, a.at AS at FROM live_monitor_away a
+               LEFT JOIN live_submissions s ON s.activity_id = a.activity_id AND s.run_no = a.run_no AND s.respondent_key = 'u:' || a.user_id
+               WHERE a.activity_id = ? AND a.run_no = ? AND (s.status IS NULL OR s.status = 'in_progress')`,
+              u.unit_id,
+              u.run_no,
+            )
+            .toArray();
+    return ok({ gone: false, phase: u.phase, run_no: u.run_no, papers, away });
   }
 
   /**

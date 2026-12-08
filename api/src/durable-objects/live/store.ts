@@ -102,6 +102,23 @@ CREATE TABLE IF NOT EXISTS idem (
   PRIMARY KEY (user_id, key)
 );
 CREATE INDEX IF NOT EXISTS ix_idem_exp ON idem (expires_at);
+CREATE TABLE IF NOT EXISTS live_monitor_away (
+  activity_id TEXT NOT NULL,
+  user_id TEXT NOT NULL,
+  run_no INTEGER NOT NULL,
+  at INTEGER NOT NULL,
+  PRIMARY KEY (activity_id, user_id)
+);
+CREATE TABLE IF NOT EXISTS live_exam_windows (
+  activity_id TEXT NOT NULL,
+  run_no INTEGER NOT NULL,
+  user_id TEXT NOT NULL,
+  extra_sec INTEGER,
+  multiplier_pct INTEGER,
+  makeup_starts_at INTEGER,
+  makeup_ends_at INTEGER,
+  PRIMARY KEY (activity_id, user_id)
+);
 CREATE TABLE IF NOT EXISTS events (
   seq INTEGER PRIMARY KEY,
   type TEXT NOT NULL,
@@ -170,6 +187,19 @@ export type SubmissionRow = {
   rev: number;
   /** M5-B06 (column added by units/examStore): exam order seed. */
   order_seed?: number | null;
+  /** T-EXAM-13 (column added by units/examStore): the paper's item ids as JSON, drawn when it was opened. */
+  assigned_json?: string | null;
+};
+
+/** T-EXAM-14: a student's individual window of an exam unit's run, synced from D1 exam_windows (SDD §22.32.3). */
+export type ExamWindowRow = {
+  activity_id: string;
+  run_no: number;
+  user_id: string;
+  extra_sec: number | null;
+  multiplier_pct: number | null;
+  makeup_starts_at: number | null;
+  makeup_ends_at: number | null;
 };
 
 export type AnswerRow = {
@@ -265,6 +295,8 @@ export class Store {
     this.sql.exec(`DELETE FROM live_checkins WHERE attendance_id = ?`, id);
     this.sql.exec(`DELETE FROM live_answers WHERE activity_id = ?`, id);
     this.sql.exec(`DELETE FROM live_submissions WHERE activity_id = ?`, id);
+    this.sql.exec(`DELETE FROM live_monitor_away WHERE activity_id = ?`, id);
+    this.sql.exec(`DELETE FROM live_exam_windows WHERE activity_id = ?`, id);
     deletePeerData(this.sql, id);
   }
 
@@ -448,6 +480,19 @@ export class Store {
          .join(', ')}`,
       ...keys.map((k) => r[k] ?? null),
     );
+  }
+
+  // T-EXAM-14 individual windows
+  examWindows(activityId: string, runNo: number): ExamWindowRow[] {
+    return this.sql
+      .exec<ExamWindowRow>(`SELECT * FROM live_exam_windows WHERE activity_id = ? AND run_no = ?`, activityId, runNo)
+      .toArray();
+  }
+
+  /** Replace the unit's windows with `rows` (the Worker always sends the run's full set). */
+  replaceExamWindows(activityId: string, rows: readonly ExamWindowRow[]): void {
+    this.sql.exec(`DELETE FROM live_exam_windows WHERE activity_id = ?`, activityId);
+    for (const r of rows) this.upsert('live_exam_windows', { ...r }, ['activity_id', 'user_id']);
   }
 
   // idempotency

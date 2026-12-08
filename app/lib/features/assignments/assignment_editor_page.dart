@@ -12,7 +12,9 @@ import '../../shared/uploads/upload_controller.dart';
 import '../../shared/uploads/upload_policy.dart';
 import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../exam/exam_models.dart' show formatScore, parseScore;
 import 'assignment_labels.dart';
 import 'assignment_models.dart';
 import 'assignments_repository.dart';
@@ -53,7 +55,8 @@ class AssignmentEditorPage extends ConsumerWidget {
   }
 }
 
-/// Title, description, deadline (or none), brief attachments; save as draft, publish, or save changes.
+/// Title, description, deadline (or none), full marks (or none, T-HW-03), brief attachments; save as draft,
+/// publish, or save changes.
 /// Saving a closed assignment with a later (or no) deadline reopens it (SDD §11.3 closed → published).
 class AssignmentEditor extends ConsumerStatefulWidget {
   const AssignmentEditor({super.key, required this.courseId, this.assignment});
@@ -69,6 +72,10 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   late final _body = TextEditingController(text: widget.assignment?.body ?? '');
   late bool _hasDue = widget.assignment == null || widget.assignment!.dueAt != null;
   late DateTime _due = widget.assignment?.dueAt != null ? DateTime.fromMillisecondsSinceEpoch(widget.assignment!.dueAt!) : _defaultDue();
+  late bool _scored = widget.assignment?.maxScore != null;
+  late final _maxScore = TextEditingController(
+    text: widget.assignment?.maxScore == null ? '100' : formatScore(widget.assignment!.maxScore),
+  );
   late final List<HwAttachment> _kept = [...?widget.assignment?.attachments];
   final List<UploadController> _uploads = [];
   bool _busy = false;
@@ -84,6 +91,7 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
   void dispose() {
     _title.dispose();
     _body.dispose();
+    _maxScore.dispose();
     for (final u in _uploads) {
       u.dispose();
     }
@@ -132,7 +140,62 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     setState(() => _due = DateTime(date.year, date.month, date.day, t.hour, t.minute));
   }
 
+  /// Turning grading off on an assignment that already has scores hides them (T-HW-03): confirm first. They stay
+  /// stored, so turning it back on brings them back.
+  Future<void> _setScored(bool on) async {
+    final a = widget.assignment;
+    if (on || a == null || a.maxScore == null) {
+      setState(() => _scored = on);
+      return;
+    }
+    setState(() => _busy = true);
+    var scored = false;
+    try {
+      scored = await _hasScores(a.id);
+    } on Object {
+      // Unknown: ask anyway rather than hide scores silently.
+      scored = true;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+    if (!mounted) return;
+    if (scored) {
+      final l10n = AppLocalizations.of(context);
+      final ok = await confirm(
+        context,
+        title: l10n.hwUnscoreTitle,
+        message: l10n.hwUnscoreMessage,
+        confirmLabel: l10n.hwUnscoreConfirm,
+        destructive: true,
+      );
+      if (!ok || !mounted) return;
+    }
+    setState(() => _scored = false);
+  }
+
+  Future<bool> _hasScores(String hid) async {
+    final repo = ref.read(assignmentsRepositoryProvider);
+    String? cursor;
+    for (var n = 0; n < 20; n++) {
+      final page = await repo.submissions(hid, cursor: cursor);
+      if (page.items.any((r) => r.score != null)) return true;
+      cursor = page.nextCursor;
+      if (cursor == null) return false;
+    }
+    return false;
+  }
+
+  /// Null when valid (or not scored), else a validation key.
+  String? get _maxScoreError {
+    if (!_scored) return null;
+    final p = parseScore(_maxScore.text);
+    if (p.error != null) return p.error;
+    if (p.value == null || p.value! <= 0) return 'hw.validation.maxScoreRange';
+    return null;
+  }
+
   AssignmentDraft get _draft => AssignmentDraft(
+    maxScore: _scored ? parseScore(_maxScore.text).value : null,
     title: _title.text,
     body: _body.text,
     dueAt: _hasDue ? _due.millisecondsSinceEpoch : null,
@@ -179,7 +242,8 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
     final theme = Theme.of(context);
     final a = widget.assignment;
     final isDraft = a == null || (a.storedStatus ?? a.status) == 'draft';
-    final enabled = !_busy && !_uploading;
+    final maxError = _maxScoreError;
+    final enabled = !_busy && !_uploading && maxError == null;
     return SingleChildScrollView(
       padding: const EdgeInsets.all(16),
       child: Center(
@@ -232,6 +296,33 @@ class _AssignmentEditorState extends ConsumerState<AssignmentEditor> {
                   l10n.hwDueInPast,
                   key: const ValueKey('hw-due-past'),
                   style: TextStyle(color: theme.colorScheme.error),
+                ),
+              USwitchRow(
+                key: const ValueKey('hw-scored'),
+                padding: EdgeInsets.zero,
+                title: Text(l10n.hwScored),
+                subtitle: Text(l10n.hwScoredHint),
+                value: _scored,
+                onChanged: _busy ? null : _setScored,
+              ),
+              if (_scored)
+                Align(
+                  alignment: AlignmentDirectional.centerStart,
+                  child: SizedBox(
+                    width: 200,
+                    child: UTextField(
+                      key: const ValueKey('hw-max-score'),
+                      controller: _maxScore,
+                      enabled: !_busy,
+                      boxed: true,
+                      label: l10n.hwMaxScore,
+                      keyboardType: const TextInputType.numberWithOptions(decimal: true),
+                      error: maxError != null
+                          ? ErrorCodeMapper.field(l10n, maxError)
+                          : ErrorCodeMapper.fieldError(l10n, _error, 'max_score'),
+                      onChanged: (_) => setState(() {}),
+                    ),
+                  ),
                 ),
               const RuleDivider(height: 32),
               Row(

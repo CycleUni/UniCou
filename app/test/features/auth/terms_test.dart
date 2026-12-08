@@ -195,6 +195,9 @@ void main() {
     await bootApp(tester, api, location: '/me', config: _legalConfig);
     final row = find.byKey(const ValueKey('account-legal-privacy'));
     await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
+    // Clear of the bottom navigation bar, which the menu scrolls under.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
     await tester.tap(row);
     expect(api.opened, [('https://legal.example/privacy', '隱私權政策')]);
   });
@@ -204,6 +207,9 @@ void main() {
     await bootApp(tester, api, location: '/me');
     final row = find.byKey(const ValueKey('account-about'));
     await tester.scrollUntilVisible(row, 200, scrollable: find.byType(Scrollable).first);
+    // Clear of the bottom navigation bar, which the menu scrolls under.
+    await tester.drag(find.byType(Scrollable).first, const Offset(0, -300));
+    await tester.pumpAndSettle();
     await tester.tap(row);
     expect(api.opened, [('${Env.aboutBase}/en/us?embed&theme=light', 'About UniCou')]);
   });

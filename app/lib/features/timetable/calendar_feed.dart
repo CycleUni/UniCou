@@ -1,0 +1,242 @@
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:intl/intl.dart';
+import 'package:material_ui/material_ui.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../../core/auth/auth_state.dart';
+import '../../core/network/api_client.dart';
+import '../../core/network/providers.dart';
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/forms/error_banner.dart';
+import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
+
+/// The personal calendar subscription (C-FBK-03, SDD §22.29; `GET|POST|PATCH|DELETE /me/calendar-feed`).
+class CalendarFeed {
+  const CalendarFeed({required this.enabled, this.url, this.includeAssignments = false, this.lastFetchedAt});
+
+  factory CalendarFeed.fromJson(Map<String, dynamic> j) => CalendarFeed(
+    enabled: j['enabled'] == true,
+    url: j['url'] as String?,
+    includeAssignments: j['include_assignments'] == true,
+    lastFetchedAt: (j['last_fetched_at'] as num?)?.toInt(),
+  );
+
+  static const off = CalendarFeed(enabled: false);
+
+  final bool enabled;
+
+  /// https URL of the `.ics` feed; null when off.
+  final String? url;
+  final bool includeAssignments;
+
+  /// When a calendar app last read it (epoch ms); null = never.
+  final int? lastFetchedAt;
+
+  /// The same address as `webcal://`, which calendar apps (Apple Calendar, Outlook) open as a subscription.
+  Uri? get webcal {
+    final u = url;
+    if (u == null) return null;
+    final https = Uri.parse(u);
+    return https.replace(scheme: 'webcal');
+  }
+}
+
+class CalendarFeedRepository {
+  CalendarFeedRepository(this._api);
+  final ApiClient _api;
+
+  static CalendarFeed _of(Map<String, dynamic>? d) => d == null ? CalendarFeed.off : CalendarFeed.fromJson(d);
+
+  Future<CalendarFeed> get() => apiCall(() async => _of((await _api.dio.get<Map<String, dynamic>>('/me/calendar-feed')).data));
+
+  /// Turns the feed on, or gives it a new link (the old one stops working).
+  Future<CalendarFeed> createOrReset({bool? includeAssignments}) => apiCall(
+    () async =>
+        _of((await _api.dio.post<Map<String, dynamic>>('/me/calendar-feed', data: {'include_assignments': ?includeAssignments})).data),
+  );
+
+  Future<CalendarFeed> setIncludeAssignments(bool v) =>
+      apiCall(() async => _of((await _api.dio.patch<Map<String, dynamic>>('/me/calendar-feed', data: {'include_assignments': v})).data));
+
+  Future<void> disable() => apiCall(() => _api.dio.delete<void>('/me/calendar-feed'));
+}
+
+final calendarFeedRepositoryProvider = Provider((ref) => CalendarFeedRepository(ref.watch(apiClientProvider)));
+
+final calendarFeedProvider = FutureProvider<CalendarFeed>((ref) {
+  ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+  return ref.watch(calendarFeedRepositoryProvider).get();
+});
+
+/// Opens `webcal://…` in the calendar app; overridable in tests.
+final openCalendarSubscriptionProvider = Provider<Future<bool> Function(Uri)>(
+  (ref) => (uri) async {
+    try {
+      return await launchUrl(uri, mode: LaunchMode.externalApplication);
+    } on Object {
+      return false;
+    }
+  },
+);
+
+/// 行事曆訂閱 (C-FBK-03): turn the feed on, copy its link or add it to a calendar app in one tap, include due
+/// dates, reset the link, or turn it off.
+class CalendarFeedSettings extends ConsumerStatefulWidget {
+  const CalendarFeedSettings({super.key, this.showTitle = true});
+  final bool showTitle;
+
+  @override
+  ConsumerState<CalendarFeedSettings> createState() => _CalendarFeedSettingsState();
+}
+
+class _CalendarFeedSettingsState extends ConsumerState<CalendarFeedSettings> {
+  bool _busy = false;
+  Object? _error;
+
+  CalendarFeedRepository get _repo => ref.read(calendarFeedRepositoryProvider);
+
+  Future<void> _run(Future<CalendarFeed?> Function() action) async {
+    setState(() {
+      _busy = true;
+      _error = null;
+    });
+    try {
+      final next = await action();
+      ref.invalidate(calendarFeedProvider);
+      if (next != null) await ref.read(calendarFeedProvider.future);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _reset() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(context, title: l10n.calendarFeedReset, message: l10n.calendarFeedResetConfirm, destructive: true);
+    if (ok) await _run(() => _repo.createOrReset());
+  }
+
+  Future<void> _disable() async {
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(context, title: l10n.calendarFeedDisable, message: l10n.calendarFeedDisableConfirm, destructive: true);
+    if (ok) {
+      await _run(() async {
+        await _repo.disable();
+        return null;
+      });
+    }
+  }
+
+  Future<void> _subscribe(CalendarFeed f) async {
+    final uri = f.webcal;
+    if (uri == null) return;
+    final opened = await ref.read(openCalendarSubscriptionProvider)(uri);
+    if (!opened && mounted) showToast(context, AppLocalizations.of(context).calendarFeedOpenFailed);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final muted = context.appColors.muted;
+    final feed = ref.watch(calendarFeedProvider);
+    final f = feed.value;
+    return Padding(
+      key: const ValueKey('calendar-feed'),
+      padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 8),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (widget.showTitle) ...[Text(l10n.calendarFeedTitle, style: theme.textTheme.titleMedium), const SizedBox(height: 8)],
+          Text(l10n.calendarFeedHelp, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+          const SizedBox(height: 12),
+          if (f == null && feed.hasError)
+            ErrorBanner(error: feed.error)
+          else if (f == null)
+            const Center(child: USpinner())
+          else if (!f.enabled) ...[
+            ErrorBanner(error: _error),
+            Align(
+              alignment: Alignment.centerLeft,
+              child: UButton(
+                key: const ValueKey('calendar-feed-enable'),
+                busy: _busy,
+                icon: AppIcons.calendarSync,
+                onPressed: () => _run(() => _repo.createOrReset()),
+                label: Text(l10n.calendarFeedEnable),
+              ),
+            ),
+          ] else ...[
+            URow(
+              key: const ValueKey('calendar-feed-url'),
+              padding: EdgeInsets.zero,
+              leading: const Icon(AppIcons.link),
+              title: Text(l10n.calendarFeedUrl),
+              subtitle: SelectableText(f.url ?? ''),
+              trailing: UIconButton(
+                key: const ValueKey('calendar-feed-copy'),
+                tooltip: l10n.calendarFeedCopy,
+                icon: AppIcons.copy,
+                onPressed: () {
+                  Clipboard.setData(ClipboardData(text: f.url ?? ''));
+                  showToast(context, l10n.copied);
+                },
+              ),
+            ),
+            const SizedBox(height: 4),
+            Text(l10n.calendarFeedPrivacy, style: theme.textTheme.bodySmall?.copyWith(color: muted)),
+            if (f.lastFetchedAt != null)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l10n.calendarFeedLastFetched(
+                    DateFormat('yyyy-MM-dd HH:mm').format(DateTime.fromMillisecondsSinceEpoch(f.lastFetchedAt!)),
+                  ),
+                  key: const ValueKey('calendar-feed-last-fetched'),
+                  style: theme.textTheme.bodySmall?.copyWith(color: muted),
+                ),
+              ),
+            const SizedBox(height: 8),
+            USwitchRow(
+              key: const ValueKey('calendar-feed-assignments'),
+              padding: EdgeInsets.zero,
+              title: Text(l10n.calendarFeedAssignments),
+              value: f.includeAssignments,
+              onChanged: _busy ? null : (v) => _run(() => _repo.setIncludeAssignments(v)),
+            ),
+            ErrorBanner(error: _error),
+            const SizedBox(height: 8),
+            Wrap(
+              spacing: 8,
+              runSpacing: 8,
+              children: [
+                UButton(
+                  key: const ValueKey('calendar-feed-subscribe'),
+                  icon: AppIcons.calendarSync,
+                  onPressed: _busy ? null : () => _subscribe(f),
+                  label: Text(l10n.calendarFeedSubscribe),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('calendar-feed-reset'),
+                  icon: AppIcons.rotateCcw,
+                  onPressed: _busy ? null : _reset,
+                  label: Text(l10n.calendarFeedReset),
+                ),
+                UButton.quiet(
+                  key: const ValueKey('calendar-feed-disable'),
+                  icon: AppIcons.calendarX,
+                  onPressed: _busy ? null : _disable,
+                  label: Text(l10n.calendarFeedDisable),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}

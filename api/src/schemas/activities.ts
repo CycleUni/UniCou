@@ -1,9 +1,12 @@
 import { z } from 'zod';
 import { pageQuery } from '../lib/cursor';
-import { hasScorePrecision } from '../durable-objects/live/policies/exam';
+import { hasScorePrecision, normalizeTextKey, textKeyAnswers } from '../durable-objects/live/policies/exam';
 import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
+
+/** T-EXAM-13: a draw group key (stored on items, copied as is). */
+export const DRAW_KEY_RE = /^[a-z0-9_-]{1,16}$/;
 
 /** M5-B06: exam points / grades — 0…EXAM_POINTS_MAX, at most two decimals (T-EXAM-01). */
 export const scoreValue = z
@@ -12,12 +15,32 @@ export const scoreValue = z
   .max(POLICY.EXAM_POINTS_MAX, 'exam.validation.scoreRange')
   .refine(hasScorePrecision, 'exam.validation.scorePrecision');
 
-/** M5-B06: exam settings (T-EXAM-02 random order, T-EXAM-04 multi-choice scoring, D-06). */
+/** M5-B06: exam settings (T-EXAM-02 random order, T-EXAM-04 multi-choice scoring, D-06; T-EXAM-11 proctoring). */
 export const examSettingsInput = z
   .object({
     shuffle_items: z.boolean().default(false),
     shuffle_options: z.boolean().default(false),
     multi_scoring: z.enum(['all_or_nothing', 'per_option'], 'exam.validation.multiScoring').default('all_or_nothing'),
+    /** T-EXAM-11 (SDD §22.30): proctoring on; off by default, frozen once the exam is played (draft / ready only). */
+    monitor: z.boolean('exam.validation.monitor').default(false),
+    /**
+     * T-EXAM-13 (SDD §22.32.2): draw groups — each student gets `pick` items of the group's items (`items[].draw_group`).
+     * Frozen once the exam is played, like the other settings.
+     */
+    draw_groups: z
+      .array(
+        z
+          .object({
+            key: z.string('exam.validation.drawGroups').regex(DRAW_KEY_RE, 'exam.validation.drawGroups'),
+            title: z.string('exam.validation.drawGroups').trim().max(40, 'exam.validation.drawGroups').nullable().optional(),
+            pick: z.number('exam.validation.drawPick').int('exam.validation.drawPick').min(1, 'exam.validation.drawPick'),
+          })
+          .strict(),
+        'exam.validation.drawGroups',
+      )
+      .max(POLICY.EXAM_DRAW_GROUPS_MAX, 'exam.validation.drawGroups')
+      .refine((gs) => new Set(gs.map((g) => g.key)).size === gs.length, 'exam.validation.drawGroups')
+      .default([]),
   })
   .strict();
 export type ExamSettingsInput = z.output<typeof examSettingsInput>;
@@ -47,12 +70,55 @@ export const itemInput = z
     points: scoreValue.nullable().optional(),
     /** M5-B06 (exam, S-EXAM-02): an `explanation` upload shown to students after reveal. */
     explanation_file_id: uuid.nullable().optional(),
+    /** T-QST-13: a single-choice item offers "Other" with a free answer (never counted correct). */
+    allow_other: z.boolean('activities.validation.allowOther').default(false),
+    /** T-EXAM-13 (exam): the draw group the item belongs to (a key of `exam.draw_groups`); null = every student gets it. */
+    draw_group: z.string('exam.validation.drawGroupUnknown').regex(DRAW_KEY_RE, 'exam.validation.drawGroupUnknown').nullable().optional(),
+    /**
+     * T-EXAM-07 (SDD §22.31): accepted answers of an exam text item, one per line; scored automatically
+     * (full points or 0). Blank / null = graded by hand. Stored with each line trimmed and blank lines dropped.
+     */
+    correct_text: z
+      .string('exam.validation.keyText')
+      .max(POLICY.TEXT_KEY_MAX_CHARS, 'exam.validation.keyTooLong')
+      .nullable()
+      .optional()
+      .transform((v) => (v === undefined ? undefined : normalizeTextKey(v))),
   })
   .superRefine((it, ctx) => {
+    if (it.correct_text !== undefined && it.correct_text !== null) {
+      if (it.type !== 'text' || it.require_image)
+        ctx.addIssue({ code: 'custom', path: ['correct_text'], message: 'exam.validation.keyTextOnly' });
+      else if (textKeyAnswers(it.correct_text).length > POLICY.TEXT_KEY_ANSWERS_MAX)
+        ctx.addIssue({ code: 'custom', path: ['correct_text'], message: 'exam.validation.keyTooManyAnswers' });
+    }
     if (it.require_image && !(IMAGE_ITEM_TYPES as readonly string[]).includes(it.type))
       ctx.addIssue({ code: 'custom', path: ['require_image'], message: 'activities.validation.requireImageType' });
+    if (it.allow_other && it.type !== 'single')
+      ctx.addIssue({ code: 'custom', path: ['allow_other'], message: 'activities.validation.allowOtherType' });
   });
-export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image'> & { require_image?: boolean | undefined };
+export type ItemInput = Omit<z.output<typeof itemInput>, 'require_image' | 'allow_other' | 'correct_text'> & {
+  require_image?: boolean | undefined;
+  allow_other?: boolean | undefined;
+  correct_text?: string | null | undefined;
+};
+
+/**
+ * Question tags (SDD §22.27): trimmed, unique, 1…TAG_MAX_CHARS characters each without control characters (they
+ * would also overflow tags_json once JSON-escaped), at most TAGS_MAX once duplicates are dropped.
+ */
+export const tagsInput = z
+  .array(
+    z
+      .string()
+      .trim()
+      .min(1, 'activities.validation.tagRequired')
+      .max(POLICY.TAG_MAX_CHARS, 'activities.validation.tagTooLong')
+      .refine((t) => !/\p{Cc}/u.test(t), 'activities.validation.tagInvalid'),
+  )
+  .max(POLICY.TAGS_MAX * 4, 'activities.validation.tooManyTags')
+  .transform((tags) => [...new Set(tags)])
+  .refine((tags) => tags.length <= POLICY.TAGS_MAX, 'activities.validation.tooManyTags');
 
 const definition = {
   title: z.string().trim().min(1).max(200).optional(),
@@ -63,6 +129,7 @@ const definition = {
   anonymous: z.boolean().default(false),
   allow_revise: z.boolean().default(false),
   show_names: z.boolean().default(false),
+  tags: tagsInput.optional(),
   duration_sec: z
     .number()
     .int()
@@ -132,6 +199,7 @@ export const updateActivityBody = z.object({
   anonymous: z.boolean().optional(),
   allow_revise: z.boolean().optional(),
   show_names: z.boolean().optional(),
+  tags: tagsInput.optional(),
   duration_sec: definition.duration_sec,
   items: definition.items.optional(),
   /** Peer reviews only; replaces mode and criteria (draft / ready, never played). */
@@ -211,6 +279,8 @@ export const answerBody = z.object({
             .optional(),
         })
         .strict(),
+      // T-QST-13: the single-choice "Other" with its free answer (the item must allow it).
+      z.object({ other: z.string().max(POLICY.OTHER_TEXT_MAX_CHARS * 4) }).strict(),
     ],
     'live.validation.answerShape',
   ),
@@ -261,6 +331,12 @@ export type SubmissionInput = z.output<typeof submissionBody>;
 
 export const reviewQuery = z.object({ run_no: z.coerce.number().int().min(1).optional() });
 
+/** POST /activities/{aid}/close: `force` also ends extended / make-up students' time (T-EXAM-14, SDD §22.32.3). */
+export const closeActivityBody = z.object({ force: z.boolean('live.validation.force').optional() }).strict();
+
+/** POST /activities/{aid}/reset: `confirm_windows` acknowledges pending individual windows (T-EXAM-14). */
+export const resetActivityBody = z.object({ confirm_windows: z.boolean('live.validation.confirmWindows').optional() }).strict();
+
 export const activityExportBody = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
 
 export const responsesQuery = pageQuery.extend({
@@ -272,6 +348,18 @@ export const responsesQuery = pageQuery.extend({
 
 // ── M5-B06: grading (T-EXAM-05) ─────────────────────────
 /** `rev` is the response's `grade_rev` (optimistic lock of grading); `score: null` clears the grade. */
+/** T-EXAM-07: PUT /activities/{aid}/items/{iid}/correct-text — one accepted answer per line; null / blank = no key. */
+export const textKeyBody = z
+  .object({
+    correct_text: z.string('exam.validation.keyText').max(POLICY.TEXT_KEY_MAX_CHARS, 'exam.validation.keyTooLong').nullable(),
+    rev: z.number().int().min(0),
+  })
+  .strict()
+  .superRefine((b, ctx) => {
+    if (textKeyAnswers(b.correct_text).length > POLICY.TEXT_KEY_ANSWERS_MAX)
+      ctx.addIssue({ code: 'custom', path: ['correct_text'], message: 'exam.validation.keyTooManyAnswers' });
+  });
+
 export const gradeBody = z.object({ score: scoreValue.nullable(), rev: z.number().int().min(0) }).strict();
 
 export const bulkGradesBody = z
@@ -287,3 +375,12 @@ export const bulkGradesBody = z
     if (new Set(b.grades.map((g) => g.response_id)).size !== b.grades.length)
       ctx.addIssue({ code: 'custom', path: ['grades'], message: 'exam.validation.duplicateResponse' });
   });
+
+// ── T-QST-14: question import (SDD §22.27) ──────────────
+/** JSON form of the import body (the raw csv / xlsx file is accepted too). */
+export const questionImportBody = z.object({ csv: z.string().min(1, 'qimport.validation.fileEmpty') }).strict();
+export const questionImportQuery = z.object({ status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready') });
+export const questionTemplateQuery = z.object({
+  format: z.enum(['csv', 'xlsx']).default('xlsx'),
+  lang: z.enum(['zh', 'en']).default('zh'),
+});

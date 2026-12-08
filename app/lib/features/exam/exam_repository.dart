@@ -6,6 +6,7 @@ import '../../core/network/interceptors/idempotency.dart' as idem;
 import '../../core/network/providers.dart';
 import '../exports/export_models.dart';
 import 'exam_models.dart';
+import 'exam_monitor.dart';
 
 /// Scored exam endpoints (SDD §9.2 EXAM): grading, statistics and the score export. Building, playing and
 /// handing in reuse the activity endpoints ([ActivitiesRepository]).
@@ -53,6 +54,17 @@ class ExamRepository {
     return BulkGradeResult.fromJson(res.data!);
   });
 
+  /// T-EXAM-07 (SDD §22.31): sets / changes / removes (null) a text item's key once the exam was played and
+  /// rescores the run's automatic scores (hand grades stay). 409 `exam.errKeyWhileOpen` while it is open.
+  Future<TextKeyResult> setTextKey(String aid, String itemId, {required String? correctText, required int rev}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>(
+      '/activities/$aid/items/$itemId/correct-text',
+      data: {'correct_text': correctText, 'rev': rev},
+    );
+    final d = res.data!;
+    return (regraded: (d['regraded'] as num?)?.toInt() ?? 0, keptManual: (d['kept_manual'] as num?)?.toInt() ?? 0);
+  });
+
   /// T-EXAM-06; 409 (`live.errStillOpen` / `live.errSettling`) until the exam is settled.
   Future<ExamStats> stats(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/exam-stats');
@@ -72,6 +84,62 @@ class ExamRepository {
     );
     return ExportJob.fromJson(res.data!);
   });
+
+  /// S-EXAM-03: proctoring events of the student's open paper (409 `exam.errMonitorClosed` once closed).
+  Future<void> reportMonitor(String aid, Map<String, Object?> body) => apiCall(() async {
+    await _api.dio.post<Map<String, dynamic>>('/activities/$aid/monitor-events', data: body);
+  });
+
+  /// T-EXAM-14 individual windows of the current run (staff).
+  Future<ExamWindowsView> windows(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/windows');
+    return ExamWindowsView.fromJson(res.data!);
+  });
+
+  /// T-EXAM-14: create or change one student's window; [rev] guards a change (409 `common.errConflict`).
+  Future<ExamWindow> putWindow(String aid, String userId, ExamWindowInput input, {int? rev}) => apiCall(() async {
+    final res = await _api.dio.put<Map<String, dynamic>>('/activities/$aid/windows/$userId', data: {...input.toJson(), 'rev': ?rev});
+    return ExamWindow.fromJson(res.data!);
+  });
+
+  /// T-EXAM-14: one window for several students (all or none; replaces theirs).
+  Future<List<ExamWindow>> bulkWindows(String aid, List<String> userIds, ExamWindowInput input) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/windows:bulk', data: {'user_ids': userIds, ...input.toJson()});
+    return [for (final r in res.data!['results'] as List<dynamic>? ?? const []) ExamWindow.fromJson(Map<String, dynamic>.from(r as Map))];
+  });
+
+  /// T-EXAM-14: a running window ends at once.
+  Future<void> deleteWindow(String aid, String userId) => apiCall(() => _api.dio.delete<void>('/activities/$aid/windows/$userId'));
+
+  /// T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
+  Future<MonitorView> monitor(String aid) => apiCall(() async {
+    final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid/monitor');
+    return MonitorView.fromJson(res.data!);
+  });
 }
+
+/// What a window sets (T-EXAM-14): extra minutes or a multiplier (one of them), a make-up period (both ends), why.
+class ExamWindowInput {
+  const ExamWindowInput({this.extraSec, this.multiplierPct, this.makeupStartsAt, this.makeupEndsAt, required this.reason, this.note});
+
+  final int? extraSec;
+  final int? multiplierPct;
+  final int? makeupStartsAt;
+  final int? makeupEndsAt;
+  final String reason;
+  final String? note;
+
+  Map<String, Object?> toJson() => {
+    'extra_sec': extraSec,
+    'multiplier_pct': multiplierPct,
+    'makeup_starts_at': makeupStartsAt,
+    'makeup_ends_at': makeupEndsAt,
+    'reason': reason,
+    if (note != null && note!.trim().isNotEmpty) 'note': note!.trim(),
+  };
+}
+
+/// Result of [ExamRepository.setTextKey]: automatic scores recomputed / hand grades kept.
+typedef TextKeyResult = ({int regraded, int keptManual});
 
 final examRepositoryProvider = Provider<ExamRepository>((ref) => ExamRepository(ref.watch(apiClientProvider)));

@@ -22,6 +22,7 @@ import { nonceBound } from './nonce';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
+import { closePendingApplication } from './teacherApplications';
 import { findUserByEmail, findUserById, normaliseEmail, type UserRow } from './users';
 
 export interface SessionResult {
@@ -368,18 +369,21 @@ const MISMATCH = {
 
 /**
  * An existing account signing in with its school: fill in what it lacks (school, student number) and promote a
- * student the school calls staff to teacher. Never demotes, and never touches an admin.
+ * student the school calls staff to teacher (closing a pending teacher application). Never demotes, and never touches
+ * an admin.
  */
 async function applySchoolProfile(env: Env, user: UserRow, school: SchoolProfile): Promise<void> {
   const set: Partial<typeof users.$inferInsert> = {};
   if (user.school_id === null) set.schoolId = school.schoolId;
   if (user.default_student_no === null && school.studentNo !== null) set.defaultStudentNo = school.studentNo;
   if (school.teacher && user.role === 'student') set.role = 'teacher';
-  if (Object.keys(set).length === 0) return;
-  await createDb(env.UNICOU_DB)
-    .update(users)
-    .set({ ...set, updatedAt: now() })
-    .where(eq(users.id, user.id));
+  if (Object.keys(set).length > 0)
+    await createDb(env.UNICOU_DB)
+      .update(users)
+      .set({ ...set, updatedAt: now() })
+      .where(eq(users.id, user.id));
+  // The school vouches for the person (SDD §22.33): a pending teacher application has nothing left to review.
+  if (set.role === 'teacher') await closePendingApplication(env, user.id, { outcome: 'approved', via: 'sso', actorId: null });
 }
 
 // ── rebinding a provider identity after a sign-in conflict (POST /auth/rebind) ──

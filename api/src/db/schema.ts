@@ -354,6 +354,37 @@ export const schools = sqliteTable(
   (t) => [uniqueIndex('ux_schools_name').on(sql`lower(${t.name})`)],
 );
 
+/** Teacher applications (A-07, SDD §22.33, migration 0010): at most one pending row per user. */
+export const teacherApplications = sqliteTable(
+  'teacher_applications',
+  {
+    id: text('id').primaryKey(),
+    userId: text('user_id')
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    /** Whose admins review it; NULL = the platform admins. */
+    schoolId: text('school_id').references(() => schools.id),
+    unitTitle: text('unit_title').notNull(),
+    note: text('note'),
+    status: text('status', { enum: ['pending', 'approved', 'rejected', 'withdrawn'] })
+      .notNull()
+      .default('pending'),
+    rejectReason: text('reject_reason'),
+    reviewedBy: text('reviewed_by').references((): AnySQLiteColumn => users.id),
+    reviewedAt: integer('reviewed_at'),
+    closedVia: text('closed_via', { enum: ['self', 'admin', 'sso', 'roster', 'merge', 'ban', 'delete'] }),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+  },
+  (t) => [
+    uniqueIndex('ux_teacher_apps_pending')
+      .on(t.userId)
+      .where(sql`${t.status} = 'pending'`),
+    index('ix_teacher_apps_user').on(t.userId, t.createdAt),
+    index('ix_teacher_apps_status').on(t.status, t.schoolId, t.createdAt),
+  ],
+);
+
 /** A school's OAuth 2.0 / OpenID Connect provider (SDD §22.20, migration 0001). */
 export const schoolSso = sqliteTable('school_sso', {
   schoolId: text('school_id')
@@ -612,6 +643,14 @@ export const activities = sqliteTable('activities', {
   /** Public play (0002): answer by code / QR without signing in; off by default. */
   publicEnabled: integer('public_enabled', { mode: 'boolean' }).notNull().default(false),
   publicCode: text('public_code'),
+  /** 0004: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
+  tagsJson: text('tags_json'),
+  /** 0009 (SDD §22.32): the class period ended; the exam may stay open for students with an extension. */
+  generalEndedAt: integer('general_ended_at'),
+  /** 0009: first reveal of this run (kept on un-reveal, cleared by reset): no new or longer windows afterwards. */
+  firstRevealedAt: integer('first_revealed_at'),
+  /** 0009: restricted make-up reopen in progress — JSON {user_ids}: whose rows the DO holds. NULL otherwise. */
+  makeupBaseJson: text('makeup_base_json'),
 });
 
 /** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
@@ -640,6 +679,10 @@ export const activityItems = sqliteTable('activity_items', {
   requireImage: integer('require_image', { mode: 'boolean' }).notNull().default(false),
   maxChars: integer('max_chars').notNull().default(1000),
   explanationFileId: text('explanation_file_id'),
+  /** 0004 (T-QST-13): a single-choice item offers "Other" with a free answer. */
+  allowOther: integer('allow_other', { mode: 'boolean' }).notNull().default(false),
+  /** 0009 (T-EXAM-13): key of the exam draw group the item belongs to (NULL = fixed item). */
+  drawGroup: text('draw_group'),
 });
 
 export const itemOptions = sqliteTable('item_options', {
@@ -680,7 +723,49 @@ export const submissions = sqliteTable('submissions', {
   totalScore: real('total_score'),
   orderSeed: integer('order_seed'),
   rev: integer('rev').notNull().default(1),
+  /** 0009 (T-EXAM-13): the paper's item ids (fixed + drawn, original order); written once, never overwritten. */
+  assignedJson: text('assigned_json'),
 });
+
+/** 0009 (T-EXAM-13): drawn items per student, rebuilt from submissions.assigned_json at verify (index only). */
+export const examItemAssignments = sqliteTable(
+  'exam_item_assignments',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    itemId: text('item_id').notNull(),
+    drawGroup: text('draw_group').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId, t.itemId] }), index('ix_eia_item').on(t.activityId, t.runNo, t.itemId)],
+);
+
+/** 0009 (T-EXAM-14): an individual extension and / or make-up window of one student in one run. */
+export const examWindows = sqliteTable(
+  'exam_windows',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    extraSec: integer('extra_sec'),
+    multiplierPct: integer('multiplier_pct'),
+    makeupStartsAt: integer('makeup_starts_at'),
+    makeupEndsAt: integer('makeup_ends_at'),
+    reason: text('reason', { enum: ['accommodation', 'leave', 'other'] }).notNull(),
+    note: text('note'),
+    createdBy: text('created_by').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    rev: integer('rev').notNull().default(1),
+  },
+  (t) => [
+    uniqueIndex('ux_exam_windows_user').on(t.activityId, t.runNo, t.userId),
+    index('ix_exam_windows_starts').on(t.makeupStartsAt),
+    index('ix_exam_windows_ends').on(t.makeupEndsAt),
+    index('ix_exam_windows_user').on(t.userId),
+  ],
+);
 
 export const responses = sqliteTable('responses', {
   id: text('id').primaryKey(),
@@ -831,6 +916,9 @@ export const assignments = sqliteTable('assignments', {
     .default('draft'),
   rev: integer('rev').notNull().default(0),
   createdBy: text('created_by').notNull(),
+  /** 0003 (T-HW-03): optional full marks; null = submission only. */
+  maxScore: real('max_score'),
+  scoresReleased: integer('scores_released', { mode: 'boolean' }).notNull().default(false),
   ...timestamps,
 });
 
@@ -842,6 +930,11 @@ export const assignmentSubmissions = sqliteTable(
     fileId: text('file_id').notNull(),
     submittedAt: integer('submitted_at').notNull(),
     version: integer('version').notNull().default(1),
+    /** 0003 (T-HW-03): staff grade; kept when the student resubmits. */
+    score: real('score'),
+    feedback: text('feedback').notNull().default(''),
+    gradedBy: text('graded_by'),
+    gradedAt: integer('graded_at'),
   },
   (t) => [primaryKey({ columns: [t.assignmentId, t.userId] })],
 );
@@ -974,6 +1067,34 @@ export const courseMessages = sqliteTable(
   (t) => [index('ix_cm_thread').on(t.courseId, t.studentId, t.createdAt)],
 );
 
+/** Exam proctoring log (T-EXAM-09, S-EXAM-03; D-07; SDD §22.28, migration 0005; os / browser 0007, §22.30). */
+export const examMonitorEvents = sqliteTable(
+  'exam_monitor_events',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    kind: text('kind', { enum: ['device', 'leave', 'multi_device'] }).notNull(),
+    clientId: text('client_id').notNull(),
+    deviceId: text('device_id'),
+    client: text('client', { enum: ['web', 'ios', 'android', 'other'] }),
+    leftAt: integer('left_at'),
+    returnedAt: integer('returned_at'),
+    durationMs: integer('duration_ms'),
+    deviceCount: integer('device_count'),
+    suspicious: integer('suspicious').notNull().default(0),
+    receivedAt: integer('received_at').notNull(),
+    /** 0007 (T-EXAM-12): device type as families only, never the user agent. */
+    os: text('os', { enum: ['windows', 'macos', 'linux', 'chromeos', 'ios', 'android', 'other'] }),
+    browser: text('browser', { enum: ['chrome', 'edge', 'firefox', 'safari', 'opera', 'samsung', 'other'] }),
+  },
+  (t) => [
+    uniqueIndex('ux_eme_client').on(t.activityId, t.runNo, t.userId, t.clientId),
+    index('ix_eme_activity').on(t.activityId, t.runNo, t.receivedAt),
+  ],
+);
+
 export const deviceTokens = sqliteTable('device_tokens', {
   token: text('token').primaryKey(),
   userId: text('user_id').notNull(),
@@ -982,6 +1103,35 @@ export const deviceTokens = sqliteTable('device_tokens', {
   createdAt: integer('created_at').notNull(),
   updatedAt: integer('updated_at').notNull(),
 });
+
+/** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): one row per user while the feed is on. */
+// ── 匯入題目的冪等鍵（0008）────────────────────────────
+/** Question import Idempotency-Key (SDD §22.27): the result of a committed import, kept IDEMPOTENCY_TTL. */
+export const questionImportKeys = sqliteTable(
+  'question_import_keys',
+  {
+    actorId: text('actor_id').notNull(),
+    idemKey: text('idem_key').notNull(),
+    courseId: text('course_id').notNull(),
+    bodyHash: text('body_hash').notNull(),
+    resultJson: text('result_json').notNull(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.actorId, t.idemKey] }), index('ix_question_import_keys_created').on(t.createdAt)],
+);
+
+export const calendarFeeds = sqliteTable(
+  'calendar_feeds',
+  {
+    userId: text('user_id').primaryKey(),
+    token: text('token').notNull(),
+    includeAssignments: integer('include_assignments', { mode: 'boolean' }).notNull().default(false),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    lastFetchedAt: integer('last_fetched_at'),
+  },
+  (t) => [uniqueIndex('ux_calendar_feeds_token').on(t.token)],
+);
 
 export const allTables = {
   guests,
@@ -1024,6 +1174,9 @@ export const allTables = {
   discussionTopics,
   discussionReplies,
   courseMessages,
+  examMonitorEvents,
   deviceTokens,
+  calendarFeeds,
   userConsents,
+  teacherApplications,
 };

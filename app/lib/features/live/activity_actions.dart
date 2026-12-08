@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/api_client.dart';
 import '../../core/platform/file_saver.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -12,6 +13,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_models.dart';
+import '../exam/exam_windows.dart';
 import '../exports/export_models.dart';
 import '../exports/exports_page.dart' show exportPollInterval, exportStatusLabel;
 import '../exports/exports_repository.dart';
@@ -23,14 +25,48 @@ Future<Activity?> confirmResetActivity(BuildContext context, WidgetRef ref, Stri
   final ok = await confirm(context, title: l10n.liveReset, message: l10n.liveResetConfirm, confirmLabel: l10n.liveReset, destructive: true);
   if (!ok || !context.mounted) return null;
   final toast = UToaster.of(context);
+  final repo = ref.read(activitiesRepositoryProvider);
   try {
-    final a = await ref.read(activitiesRepositoryProvider).reset(activityId);
+    Activity a;
+    try {
+      a = await repo.reset(activityId);
+    } on Object catch (e) {
+      // T-EXAM-14: an exam with extensions or make-ups still to come asks again, naming them.
+      if (!isWindowsPending(e) || !context.mounted) rethrow;
+      if (!await _confirmResetWindows(context, ref, activityId, e)) return null;
+      a = await repo.reset(activityId, confirmWindows: true);
+    }
     if (context.mounted) toast.show(l10n.liveResetDone);
     return a;
   } on Object catch (e) {
     if (context.mounted) toast.show(ErrorCodeMapper.describe(context, e));
     return null;
   }
+}
+
+Future<bool> _confirmResetWindows(BuildContext context, WidgetRef ref, String activityId, Object error) async {
+  final l10n = AppLocalizations.of(context);
+  final e = ApiClient.errorOf(error);
+  final ids = [for (final u in (e.extra['user_ids'] is List ? e.extra['user_ids'] as List<dynamic> : const <Object>[])) '$u'];
+  final names = await examWindowNamesOf(ref, activityId, ids);
+  if (!context.mounted) return false;
+  return await showUDialog<bool>(
+        context: context,
+        builder: (context) => UDialog(
+          key: const ValueKey('reset-windows-dialog'),
+          title: Text(l10n.examResetWindowsTitle),
+          content: ExamWindowNames(message: l10n.examResetWindows, names: names, latestEndAt: (e.extra['latest_end_at'] as num?)?.toInt()),
+          actions: [
+            UButton.quiet(onPressed: () => Navigator.of(context).pop(false), label: Text(l10n.cancel)),
+            UButton.danger(
+              key: const ValueKey('reset-windows-confirm'),
+              onPressed: () => Navigator.of(context).pop(true),
+              label: Text(l10n.liveReset),
+            ),
+          ],
+        ),
+      ) ??
+      false;
 }
 
 /// T-LIVE-12: export one activity's results (csv / xlsx), wait for the job and save the file.

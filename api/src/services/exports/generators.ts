@@ -21,8 +21,13 @@ import { attendanceRows } from '../attendance/summary';
 import { inList } from '../../lib/sql';
 import { summaryStats } from '../stats/stats';
 import { decodeCursor } from '../../lib/cursor';
-import { gradePage } from '../grades/grades';
+import { gradePage, homeworkColumns, type HomeworkCell, type HomeworkColumn } from '../grades/grades';
 import type { GradeComponent } from '../../schemas/grades';
+import { POLICY } from '../../lib/policy';
+import { deviceLabel, monitorTotals, type MonitorDevice, type MonitorTotals } from '../exams/monitor';
+import { examSettingsOf, paperShape } from '../../durable-objects/live/policies/exam';
+import { now } from '../../lib/time';
+import { activeWindows, isPending, type WindowRecord } from '../exams/windows';
 
 export type ExportKind = 'attendance' | 'grade_summary' | 'activity_result' | 'exam_scores' | 'weighted_grades';
 /** Kinds accepted by POST /courses/{cid}/exports (exam_scores since M5-B06, T-EXAM-06; weighted_grades T-GRD-08). */
@@ -65,12 +70,54 @@ async function* attendance(env: Env, courseId: string): AsyncGenerator<unknown[]
   yield await attendanceRows(env, courseId);
 }
 
+/**
+ * Per-assignment columns (T-HW-03, SDD §22.26), in due order: a scored assignment gives the score (「未評分」
+ * when submitted but not graded yet, 「未繳」 otherwise) and its header names the full marks — 「未公布」 while
+ * students cannot see the scores; an unscored one gives 「已繳」／「未繳」.
+ */
+export function homeworkHeader(a: HomeworkColumn): string {
+  if (a.max_score === null) return `作業：${a.title}（繳交）`;
+  return `作業：${a.title}（滿分 ${a.max_score}${a.scores_released ? '' : '，未公布'}）`;
+}
+
+export function homeworkCell(a: HomeworkColumn, c: HomeworkCell | undefined): string | number {
+  if (!c?.submitted) return '未繳';
+  if (a.max_score === null) return '已繳';
+  return c.score ?? '未評分';
+}
+
 async function* gradeSummary(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
   if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
-  yield [['座號', '學號', '姓名', '準時', '遲到', '未到', '請假', '出席率', '作答數', '題數', '作答率', '答對數', '答對率']];
   let cursor;
+  let header = false;
   for (;;) {
     const page = await summaryStats(env, courseId, { cursor, limit: 100 });
+    const hw = await homeworkColumns(
+      env,
+      courseId,
+      page.results.map((r) => r.user_id),
+    );
+    if (!header) {
+      header = true;
+      yield [
+        [
+          '座號',
+          '學號',
+          '姓名',
+          '準時',
+          '遲到',
+          '未到',
+          '請假',
+          '出席率',
+          '作答數',
+          '題數',
+          '作答率',
+          '答對數',
+          '答對率',
+          ...hw.assignments.map(homeworkHeader),
+        ],
+      ];
+    }
     yield page.results.map((r) => [
       r.seat_no,
       r.student_no,
@@ -85,6 +132,7 @@ async function* gradeSummary(env: Env, courseId: string): AsyncGenerator<unknown
       r.answer_rate,
       r.correct,
       r.correct_rate,
+      ...hw.assignments.map((a) => homeworkCell(a, hw.of(r.user_id, a.id))),
     ]);
     if (page.next_cursor === null) break;
     const { decodeCursor } = await import('../../lib/cursor');
@@ -106,7 +154,8 @@ const pct = (f: number | null) => (f === null ? null : Math.round(f * 10_000) / 
 
 /**
  * weighted_grades (T-GRD-08, SDD §22.19): one row per active student by seat — each weighted component as a
- * percentage, then the weighted total. A component without data yet is marked 「未納入」 in its header.
+ * percentage, then the weighted total, then one column per assignment (homeworkCell). A component without data
+ * yet is marked 「未納入」 in its header.
  */
 async function* weightedGrades(env: Env, courseId: string): AsyncGenerator<unknown[][]> {
   if (await hasLiveUnits(env, courseId)) yield [[NOTE]];
@@ -123,10 +172,18 @@ async function* weightedGrades(env: Env, courseId: string): AsyncGenerator<unkno
           '姓名',
           ...page.components.map((c) => `${COMPONENT_LABEL[c.key]}（${c.weight}%${c.available ? '' : '，未納入'}）`),
           '平時成績',
+          ...page.assignments.map(homeworkHeader),
         ],
       ];
     }
-    yield page.results.map((r) => [r.seat_no, r.student_no, r.display_name, ...page.components.map((c) => pct(r.scores[c.key])), r.total]);
+    yield page.results.map((r) => [
+      r.seat_no,
+      r.student_no,
+      r.display_name,
+      ...page.components.map((c) => pct(r.scores[c.key])),
+      r.total,
+      ...page.assignments.map((a) => homeworkCell(a, r.homework[a.id])),
+    ]);
     if (page.next_cursor === null) break;
     cursor = decodeCursor(page.next_cursor) ?? undefined;
     if (cursor === undefined) break;
@@ -153,6 +210,14 @@ export async function assertActivityExportable(
     throw new AppError(
       (['open', 'closing', 'flushing', 'flush_failed'] as string[]).includes(a.status) ? 'live.errSettling' : 'export.errNotReady',
     );
+}
+
+/** The answer column of activity_result: option labels, the text, an image marker, or 其他：<text> (T-QST-13). */
+export function answerCell(answerJson: string, labels: ReadonlyMap<string, string>): string {
+  const a = JSON.parse(answerJson) as { options?: string[]; text?: string; file_id?: string; note?: string; other?: string };
+  if (a.file_id !== undefined) return `[圖片]${a.note ? ` ${a.note}` : ''}`; // image answer (T-QST-08): the file itself is viewed in the app
+  if (a.other !== undefined) return `其他：${a.other}`;
+  return a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、');
 }
 
 async function* activityResult(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
@@ -208,11 +273,7 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
       .limit(BATCH)
       .offset(offset);
     yield results.map((r) => {
-      const a = JSON.parse(r.answer_json) as { options?: string[]; text?: string; file_id?: string; note?: string };
-      const answer =
-        a.file_id !== undefined
-          ? `[圖片]${a.note ? ` ${a.note}` : ''}` // image answer (T-QST-08): the file itself is viewed in the app
-          : (a.text ?? (a.options ?? []).map((id) => labels.get(id) ?? id).join('、'));
+      const answer = answerCell(r.answer_json, labels);
       const correct = r.is_correct === null ? '' : r.is_correct ? '正確' : '錯誤';
       const at = new Date(r.submitted_at + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
       return anonymous
@@ -225,12 +286,22 @@ async function* activityResult(env: Env, courseId: string, activityId: string): 
 
 /**
  * exam_scores (SDD §15, T-EXAM-06): one row per active student by seat — status, hand-in time, auto / manual /
- * total score and every item's score (blank = unanswered or not yet graded).
+ * total score and every item's score (blank = unanswered or not yet graded), then — only when proctoring is on
+ * (T-EXAM-11) — the proctoring totals (T-EXAM-09, SDD §22.28 / §22.30): times left, suspicious leaves, seconds
+ * away, devices and device types.
  */
 async function* examScores(env: Env, courseId: string, activityId: string): AsyncGenerator<unknown[][]> {
   const db = createDb(env.UNICOU_DB);
   const [act] = await db
-    .select({ run_no: activities.runNo })
+    .select({
+      run_no: activities.runNo,
+      settings_json: activities.settingsJson,
+      status: activities.status,
+      ends_at: activities.endsAt,
+      duration_sec: activities.durationSec,
+      general_ended_at: activities.generalEndedAt,
+      makeup_base_json: activities.makeupBaseJson,
+    })
     .from(activities)
     .where(
       and(eq(activities.id, activityId), eq(activities.courseId, courseId), eq(activities.kind, 'exam'), eq(activities.status, 'closed')),
@@ -238,11 +309,23 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
     .limit(1);
   if (!act) throw new AppError('export.errNotReady');
   const items = await db
-    .select({ id: activityItems.id, type: activityItems.type, points: activityItems.points })
+    .select({ id: activityItems.id, type: activityItems.type, points: activityItems.points, draw_group: activityItems.drawGroup })
     .from(activityItems)
     .where(eq(activityItems.activityId, activityId))
     .orderBy(activityItems.sort, activityItems.id);
-  const total = Math.round(items.reduce((s, i) => s + (i.points ?? 0), 0) * 100) / 100;
+  const settings = examSettingsOf(act.settings_json);
+  // Full marks per student (T-EXAM-13): fixed items + Σ pick × group points.
+  const total = paperShape(items, settings.draw_groups).total_points;
+  const monitored = settings.monitor;
+  // T-EXAM-13 / 14 (SDD §22.32.9): which items each student drew, and each student's window (never the reason or note).
+  const drawing = settings.draw_groups.length > 0;
+  const windows = new Map(
+    (await activeWindows(db, { id: activityId, course_id: courseId, run_no: act.run_no })).map((w) => [w.user_id, w]),
+  );
+  const t = now();
+  const pendingUsers = new Set([...windows.values()].filter((w) => isPending(act, w, t)).map((w) => w.user_id));
+  const itemNo = new Map(items.map((i, k) => [i.id, k + 1]));
+  const monitor = monitored ? await monitorTotals(env, activityId, act.run_no) : null;
   const STATUS: Record<string, string> = { in_progress: '作答中未交卷', submitted: '已交卷（待批改）', graded: '已批改' };
   yield [
     [
@@ -254,7 +337,18 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
       '自動計分',
       '人工批改',
       `總分（滿分 ${total}）`,
-      ...items.map((i, k) => `第 ${k + 1} 題（${i.points ?? 0} 分）`),
+      ...(windows.size > 0 ? ['作答時段'] : []),
+      ...(drawing ? ['抽到的題目'] : []),
+      ...items.map((i, k) => `第 ${k + 1} 題（${i.points ?? 0} 分）${i.draw_group === null ? '' : `〔抽題 ${i.draw_group}〕`}`),
+      ...(monitored
+        ? [
+            '離開作答畫面次數',
+            `可疑離開次數（超過 ${POLICY.EXAM_MONITOR_SUSPICIOUS_MS / 1000} 秒）`,
+            '累計離開秒數',
+            '作答裝置數',
+            '裝置類型',
+          ]
+        : []),
     ],
   ];
   for (let offset = 0; ; offset += BATCH) {
@@ -265,6 +359,7 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
         student_no: courseMembers.studentNo,
         display_name: users.displayName,
         sid: submissions.id,
+        assigned_json: submissions.assignedJson,
         status: submissions.status,
         submitted_at: submissions.submittedAt,
         auto_score: submissions.autoScore,
@@ -293,31 +388,71 @@ async function* examScores(env: Env, courseId: string, activityId: string): Asyn
           submission_id: responses.submissionId,
           item_id: responses.itemId,
           score: responses.score,
-          graded_at: responses.gradedAt,
-          type: activityItems.type,
         })
         .from(responses)
-        .innerJoin(activityItems, eq(activityItems.id, responses.itemId))
         .where(inList(responses.submissionId, sids));
-      for (const x of rs)
-        scores.set(
-          `${x.submission_id}:${x.item_id}`,
-          x.type === 'text' || x.type === 'image' ? (x.graded_at === null ? null : x.score) : x.score,
-        );
+      // A text / image item without a score is ungraded (blank); an automatic key score (T-EXAM-07) counts.
+      for (const x of rs) scores.set(`${x.submission_id}:${x.item_id}`, x.score);
     }
-    yield results.map((r) => [
-      r.seat_no,
-      r.student_no,
-      r.display_name,
-      r.status === null ? '未作答' : (STATUS[r.status] ?? r.status),
-      r.submitted_at === null ? '' : new Date(r.submitted_at + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' '),
-      r.auto_score,
-      r.manual_score,
-      r.total_score,
-      ...items.map((i) => (r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null))),
-    ]);
+    yield results.map((r) => {
+      const mine = r.assigned_json === null ? null : new Set(JSON.parse(r.assigned_json) as string[]);
+      const drew = (i: (typeof items)[number]) => i.draw_group === null || mine === null || mine.has(i.id);
+      const pending = pendingUsers.has(r.user_id);
+      return [
+        r.seat_no,
+        r.student_no,
+        r.display_name,
+        pending && r.status === null ? '待補考' : r.status === null ? '未作答' : (STATUS[r.status] ?? r.status),
+        r.submitted_at === null ? '' : taipeiTime(r.submitted_at),
+        r.auto_score,
+        r.manual_score,
+        pending ? '待補考' : r.total_score,
+        ...(windows.size > 0 ? [windowLabel(windows.get(r.user_id))] : []),
+        ...(drawing
+          ? [
+              mine === null
+                ? ''
+                : [...mine]
+                    .map((id) => itemNo.get(id))
+                    .filter((n): n is number => n !== undefined)
+                    .sort((a, b) => a - b)
+                    .join('、'),
+            ]
+          : []),
+        // A drawn item the student did not get reads "—" (not unanswered).
+        ...items.map((i) =>
+          drawing && mine !== null && !drew(i) ? '—' : r.sid === null ? null : (scores.get(`${r.sid}:${i.id}`) ?? null),
+        ),
+        ...(monitor === null ? [] : monitorCells(monitor.get(r.user_id))),
+      ];
+    });
     if (results.length < BATCH) break;
   }
+}
+
+const taipeiTime = (ms: number) => new Date(ms + 8 * 3_600_000).toISOString().slice(0, 19).replace('T', ' ');
+
+/** 作答時段 (SDD §22.32.9): 班級, 延時 +N 分 / ×1.5, 補考 起～迄 — both when a student has both. */
+function windowLabel(w: WindowRecord | undefined): string {
+  if (w === undefined) return '班級';
+  const parts: string[] = [];
+  if (w.extra_sec !== null) parts.push(`延時 +${Math.round(w.extra_sec / 60)} 分`);
+  if (w.multiplier_pct !== null) parts.push(`延時 ×${w.multiplier_pct / 100}`);
+  if (w.makeup_starts_at !== null && w.makeup_ends_at !== null)
+    parts.push(`補考 ${taipeiTime(w.makeup_starts_at).slice(5, 16)}～${taipeiTime(w.makeup_ends_at).slice(11, 16)}`);
+  return parts.join('／');
+}
+
+/** Proctoring totals; a student with no event left nothing (0), devices unknown (blank). */
+function monitorCells(m: (MonitorTotals & { devices: MonitorDevice[] }) | undefined): (number | string | null)[] {
+  if (m === undefined) return [0, 0, 0, null, null];
+  return [
+    m.leave_count,
+    m.suspicious_leave_count,
+    Math.round(m.away_ms / 1000),
+    m.device_count === 0 ? null : m.device_count,
+    m.devices.length === 0 ? null : [...new Set(m.devices.map(deviceLabel))].join('、'),
+  ];
 }
 
 export function rowsFor(env: Env, courseId: string, kind: ExportKind, params: { activity_id?: string }): AsyncGenerator<unknown[][]> {

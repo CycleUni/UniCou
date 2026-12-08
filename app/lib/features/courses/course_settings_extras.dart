@@ -140,8 +140,8 @@ class CopyActivitiesDialog extends ConsumerStatefulWidget {
   const CopyActivitiesDialog({super.key, required this.courseId});
   final String courseId;
 
-  /// COPY_ACTIVITIES_MAX on the server.
-  static const maxCopy = 50;
+  /// COPY_ACTIVITIES_MAX on the server (SDD §22.31).
+  static const maxCopy = 100;
 
   @override
   ConsumerState<CopyActivitiesDialog> createState() => _CopyActivitiesDialogState();
@@ -207,10 +207,8 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    final courses = [
-      for (final c in ref.watch(coursesProvider).value ?? const <CourseSummary>[])
-        if (c.role.isStaff) c,
-    ];
+    // Same school, staff there, archived ones too (SDD §22.31).
+    final courses = ref.watch(questionSourcesProvider(widget.courseId)).value ?? const <QuestionSource>[];
     final folders = ref.watch(foldersProvider(widget.courseId)).value ?? const <Folder>[];
     final full = _picked.length >= CopyActivitiesDialog.maxCopy;
     final fieldError = ErrorCodeMapper.fieldError(l10n, _error, 'activity_ids') ?? ErrorCodeMapper.fieldError(l10n, _error, 'folder_id');
@@ -229,7 +227,14 @@ class _CopyActivitiesDialogState extends ConsumerState<CopyActivitiesDialog> {
               label: l10n.copySourceCourse,
               options: [
                 for (final c in courses)
-                  USelectOption(c.id, [c.title, if (c.semester != null && c.semester!.isNotEmpty) c.semester!].join(' · ')),
+                  USelectOption(
+                    c.id,
+                    [
+                      c.title,
+                      if (c.semester != null && c.semester!.isNotEmpty) c.semester!,
+                      if (c.archived) l10n.pickSourceArchived,
+                    ].join(' · '),
+                  ),
               ],
               onChanged: _busy ? null : _pickSource,
             ),

@@ -6,6 +6,7 @@ import 'package:material_ui/material_ui.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../auth/auth_state.dart';
+import '../auth/session.dart';
 import '../network/api_client.dart';
 import '../network/providers.dart';
 import '../routing/router.dart';
@@ -25,10 +26,12 @@ final pushServiceProvider = Provider<PushService>((ref) {
 });
 
 /// The in-app route of a push, or null when it is not one the app should open. Only course pages
-/// (`/courses/…`), never another host or a path escaping it.
+/// (`/courses/…`) and the account page (`/me`, `/me/<section>`: a teacher application's result, SDD §22.33), never
+/// another host or a path escaping it.
 String? pushRoute(PushMessage m) {
   final r = m.route;
-  if (r == null || !r.startsWith('/courses/') || r.contains('//') || r.contains('..') || r.contains('\\')) return null;
+  if (r == null || !(r.startsWith('/courses/') || r == '/me' || r.startsWith('/me/'))) return null;
+  if (r.contains('//') || r.contains('..') || r.contains('\\')) return null;
   final uri = Uri.tryParse(r);
   if (uri == null || uri.hasScheme || uri.hasAuthority) return null;
   return r;
@@ -39,6 +42,7 @@ String? pushRoute(PushMessage m) {
 bool pushAllowedByPrefs(NotifyPrefs prefs, String? type) => switch (type) {
   'announcement' => prefs.announcement,
   'activity' => prefs.activityOpen,
+  'teacher_application' => prefs.teacherApplication,
   _ => true,
 };
 
@@ -52,6 +56,10 @@ class PushService {
   bool _ready = false;
   bool _disposed = false;
   bool _permissionAsked = false;
+  AppLifecycleListener? _lifecycle;
+
+  /// A registration in flight: a resume, an auth change and a refresh arriving together register once.
+  Future<void>? _syncing;
 
   /// The token registered with the backend, and for whom.
   String? _token;
@@ -59,6 +67,10 @@ class PushService {
 
   /// A tapped notification waiting for the session bootstrap.
   String? _pendingRoute;
+
+  /// Signed out without [unregister] (the session ended): the device's FCM token is still on the old account.
+  bool _dropToken = false;
+  bool _unregistered = false;
 
   PushMessaging get _push => _ref.read(pushMessagingProvider);
   ApiClient get _api => _ref.read(apiClientProvider);
@@ -74,6 +86,8 @@ class PushService {
     final ok = await _push.init();
     if (!ok || _disposed) return;
     _ready = true;
+    // A registration that failed (offline, no APNs token yet on iOS) is retried when the app comes back.
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_sync()));
     _subs
       ..add(_push.onTokenRefresh.listen(_onTokenRefresh))
       ..add(_push.onMessageOpenedApp.listen(open))
@@ -85,19 +99,37 @@ class PushService {
   }
 
   void _onAuth(AuthState? prev, AuthState next) {
-    if (next is SignedOut) {
-      // Signed out without [unregister] (refresh failure): the backend token row stays until FCM reports it.
+    if (next is SignedOut && prev is! SignedOut) {
+      // Signed out without [unregister] (the session ended, or expired while the app was closed): the backend row
+      // still sends the old account's notifications here. Deleting the token on the device makes FCM answer
+      // UNREGISTERED for it, which removes the row (SDD §14.2); the next sign-in registers a fresh token.
+      // After [unregister] (an explicit sign-out) there is nothing left to drop.
+      if (!_unregistered) _dropToken = true;
       _token = null;
       _tokenUser = null;
     }
+    if (next is SignedIn) _unregistered = false;
     if (prev is AuthUnknown && next is! AuthUnknown) _flushPending();
     unawaited(_sync());
   }
 
-  /// Registers the token for the signed-in user if it is not yet.
-  Future<void> _sync() async {
+  /// Registers the token for the signed-in user if it is not yet. Calls run one after another, never interleaved.
+  Future<void> _sync() {
+    final next = (_syncing ?? Future<void>.value()).then((_) => _syncNow());
+    // A failed run never blocks the next one.
+    _syncing = next.then<void>((_) {}, onError: (Object _) {});
+    return next;
+  }
+
+  Future<void> _syncNow() async {
     final auth = _ref.read(authStateProvider);
-    if (!_ready || _disposed || auth is! SignedIn) return;
+    if (!_ready || _disposed) return;
+    if (_dropToken && auth is SignedOut) {
+      _dropToken = false;
+      await _push.deleteToken();
+      return;
+    }
+    if (auth is! SignedIn) return;
     if (_tokenUser == auth.userId && _token != null) return;
     if (!_permissionAsked) {
       _permissionAsked = true;
@@ -142,13 +174,22 @@ class PushService {
     final token = _token;
     _token = null;
     _tokenUser = null;
+    _unregistered = true;
     if (!_ready) return;
     if (token != null) await _delete(token);
     await _push.deleteToken();
   }
 
+  /// A teacher application was decided (SDD §22.33): re-read the account so an approval switches to the teacher's
+  /// pages (create course) at once.
+  void _refreshAccount(PushMessage m) {
+    if (m.type != 'teacher_application' || _ref.read(authStateProvider) is! SignedIn) return;
+    unawaited(_ref.read(sessionProvider).refreshMe());
+  }
+
   /// Opens a notification's deep link; waits for the session bootstrap on a cold start.
   void open(PushMessage m) {
+    _refreshAccount(m);
     final route = pushRoute(m);
     if (route == null) return;
     if (_ref.read(authStateProvider) is AuthUnknown) {
@@ -169,6 +210,7 @@ class PushService {
   }
 
   void _onForeground(PushMessage m) {
+    _refreshAccount(m);
     final auth = _ref.read(authStateProvider);
     if (auth is! SignedIn || !pushAllowedByPrefs(auth.notifyPrefs, m.type)) return;
     final overlay = _ref.read(routerProvider).routerDelegate.navigatorKey.currentState?.overlay;
@@ -186,6 +228,7 @@ class PushService {
 
   void dispose() {
     _disposed = true;
+    _lifecycle?.dispose();
     for (final s in _subs) {
       unawaited(s.cancel());
     }

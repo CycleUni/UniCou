@@ -65,6 +65,13 @@ class _ExamStatsPageState extends ConsumerState<ExamStatsPage> {
       title: Text(title == null ? l10n.examStatsTitle : '${l10n.examStatsTitle} · $title'),
       actions: [
         UIconButton(key: const ValueKey('exam-stats-refresh'), tooltip: l10n.reload, onPressed: _load, icon: AppIcons.refreshCw),
+        if (_activity?.exam?.monitor ?? false)
+          UIconButton(
+            key: const ValueKey('exam-stats-monitor'),
+            tooltip: l10n.examMonitorTitle,
+            onPressed: () => context.push('/courses/${widget.courseId}/activities/${widget.activityId}/monitor'),
+            icon: AppIcons.eye,
+          ),
         UIconButton(
           key: const ValueKey('exam-stats-export'),
           tooltip: l10n.examExportScores,
@@ -142,6 +149,13 @@ class _StatsBody extends StatelessWidget {
               ].join(' · '),
               style: theme.textTheme.bodyMedium,
             ),
+            // T-EXAM-14: results wait for every extension and make-up.
+            if (s.pendingWindows.any)
+              Text(
+                l10n.examStatsPendingWindows(s.pendingWindows.userIds.length),
+                key: const ValueKey('exam-stats-pending-windows'),
+                style: theme.textTheme.bodyMedium?.copyWith(color: context.appColors.caution),
+              ),
             const SizedBox(height: 16),
             Wrap(
               spacing: 8,
@@ -199,6 +213,14 @@ class _StatsBody extends StatelessWidget {
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(s.items[i].prompt, maxLines: 2, overflow: TextOverflow.ellipsis),
+                    // T-EXAM-13: a drawn item counts only the students who got it.
+                    if (s.items[i].drawnCount != null && s.items[i].drawGroup != null)
+                      Text(l10n.examStatsDrawn(s.items[i].answeredCount, s.items[i].drawnCount!), key: ValueKey('exam-stat-item-$i-drawn')),
+                    if (s.items[i].keyed)
+                      Text(
+                        l10n.examItemCorrect(s.items[i].correctCount ?? 0, pct(s.items[i].correctRate)),
+                        key: ValueKey('exam-stat-item-$i-correct'),
+                      ),
                     Text(
                       s.items[i].isManual
                           ? l10n.examItemGraded(
@@ -236,7 +258,10 @@ class _StatsBody extends StatelessWidget {
                     cells: [
                       Text(st.seatNo?.toString() ?? '–'),
                       Text([st.displayName, if (st.studentNo != null) st.studentNo!].join(' ')),
-                      Text(examSubmissionStatusLabel(l10n, st.status)),
+                      Text(
+                        [examSubmissionStatusLabel(l10n, st.status), if (st.makeupPending) l10n.examWindowStatePending].join(' · '),
+                        key: ValueKey('exam-student-${st.userId}-status'),
+                      ),
                       Text(formatScore(st.autoScore)),
                       Text(formatScore(st.manualScore)),
                       Text(formatScore(st.totalScore), key: ValueKey('exam-student-${st.userId}-total')),

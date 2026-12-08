@@ -1,5 +1,6 @@
 /**
- * Platform admin (SDD §9.2 admin, A-07): list users, approve teachers, ban/deactivate, read audit.
+ * Platform admin (SDD §9.2 admin): list users, set roles, ban/deactivate, read audit. Teacher applications (A-07) are
+ * reviewed in services/accounts/teacherApplications.ts.
  * Admins do NOT get course permissions. Bans take effect immediately: token_version is bumped and all
  * refresh families are revoked in the same batch.
  */
@@ -10,6 +11,7 @@ import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { findUserById, toUserRow, userRowCols, type AdminScope, type GlobalRole, type UserRow } from '../accounts/users';
+import { closePendingApplication } from '../accounts/teacherApplications';
 import { setUserSchool } from '../schools/schools';
 import { audit, type RequestMeta } from './audit';
 
@@ -177,6 +179,11 @@ export async function updateUser(
     : await db.batch([update]);
   if (res.meta.changes === 0) throw new AppError('common.errConflict', { extra: { current_updated_at: before.updated_at } });
   await audit(env, { actorId, action: 'admin.user_update', targetType: 'user', targetId: userId, details: changes, ...meta });
+  // SDD §22.33: an admin setting the role decides any pending teacher application (approved when it is teacher); a ban
+  // or deactivation closes it.
+  if (role !== undefined && role !== 'student')
+    await closePendingApplication(env, userId, { outcome: role === 'teacher' ? 'approved' : 'withdrawn', via: 'admin', actorId });
+  else if (losesAccess) await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'ban', actorId });
   const [after] = await adminUserQuery(db).where(eq(users.id, userId)).limit(1);
   if (!after) throw new AppError('common.errNotFound');
   return toAdminUser(toUserRow(after));

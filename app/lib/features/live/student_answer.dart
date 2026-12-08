@@ -5,6 +5,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
@@ -92,11 +93,17 @@ class _ItemInput {
   final TextEditingController note = TextEditingController();
   String? fileId;
 
+  /// T-QST-13: "Other" is chosen on a single-choice item; [otherText] holds the student's own answer.
+  bool other = false;
+  final TextEditingController otherText = TextEditingController();
+
   void clear() {
     chosen.clear();
     text.clear();
     note.clear();
     fileId = null;
+    other = false;
+    otherText.clear();
   }
 
   void fill(Answer a) {
@@ -106,6 +113,8 @@ class _ItemInput {
     if (a.text != null) text.text = a.text!;
     note.text = a.note ?? '';
     fileId = a.fileId;
+    other = a.isOther;
+    otherText.text = a.other ?? '';
   }
 
   Answer answerFor(ActivityItem item) {
@@ -114,28 +123,37 @@ class _ItemInput {
       return Answer(fileId: fileId, note: n.isEmpty ? null : n);
     }
     if (item.type == 'text') return Answer(text: text.text.trim());
+    if (item.type == 'single' && item.allowOther && other) return Answer(other: otherText.text.trim());
     return Answer(options: chosen.toList()..sort());
   }
 
   /// Something was entered (a set sends only these items).
   bool touched(ActivityItem item) =>
-      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty);
+      item.isImage ? fileId != null : (item.type == 'text' ? text.text.trim().isNotEmpty : chosen.isNotEmpty || other);
 
   bool valid(ActivityItem item) {
     final max = item.maxChars ?? 1000;
     if (item.isImage) return fileId != null && note.text.trim().runes.length <= max;
     if (item.type == 'text') return text.text.trim().isNotEmpty && text.text.trim().runes.length <= max;
+    if (item.type == 'single' && item.allowOther && other) {
+      final t = otherText.text.trim();
+      return t.isNotEmpty && t.runes.length <= otherTextMaxChars;
+    }
     return item.type == 'single' ? chosen.length == 1 : chosen.isNotEmpty;
   }
 
   void dispose() {
     text.dispose();
     note.dispose();
+    otherText.dispose();
   }
 }
 
 /// Keys of the first item stay unprefixed (a plain question has only that one); later items get `item{i}-`.
 String _k(int i, String name) => i == 0 ? name : 'item$i-$name';
+
+/// T-QST-13: longest "Other" answer (POLICY.OTHER_TEXT_MAX_CHARS).
+const otherTextMaxChars = 200;
 
 /// S-LIVE-02～10 for one activity: single / multi / text / image answers (S-LIVE-07), a whole question set
 /// submitted at once (T-QST-11), group answering with the group's shared answer (S-LIVE-08), countdown,
@@ -212,8 +230,10 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
         }
       });
       if (a.revealed) await _fetchStats();
-    } on Object {
-      if (mounted) setState(() => _restFailed = true);
+    } on Object catch (e) {
+      // SDD §22.32.5: only an exam asks for a newer App; its own paper view shows the notice.
+      final update = e is AppError && e.code == appUpdateRequiredCode;
+      if (mounted) setState(() => update ? _isExam = true : _restFailed = true);
     }
   }
 
@@ -397,15 +417,23 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
           ),
         ],
         const SizedBox(height: 12),
-        if (revealed && item.isChoice && itemStats != null)
+        if (revealed && item.isChoice && itemStats != null) ...[
           VoteBars(
             options: item.options,
             counts: itemStats.optionCounts,
             answered: itemStats.answeredCount,
             showCorrect: true,
             mine: mineOptions,
-          )
-        else if (item.isChoice)
+            otherCount: item.allowOther ? (itemStats.otherCount ?? 0) : null,
+            mineOther: mine?.answer.isOther ?? false,
+          ),
+          // T-QST-13: the student's own "Other" answer stays visible next to the class results (and in the history).
+          if (mine?.answer.other case final other?)
+            Padding(
+              padding: const EdgeInsets.only(top: 8),
+              child: Text(l10n.liveOtherWithText(other), key: ValueKey(_k(index, 'my-other'))),
+            ),
+        ] else if (item.isChoice) ...[
           for (var i = 0; i < item.options.length; i++)
             _OptionTile(
               key: ValueKey(_k(index, 'option-$i')),
@@ -418,6 +446,7 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                   ? () => _changed(() {
                       final id = item.options[i].id!;
                       if (item.type == 'single') {
+                        input.other = false;
                         input.chosen
                           ..clear()
                           ..add(id);
@@ -426,8 +455,40 @@ class _StudentActivityViewState extends ConsumerState<StudentActivityView> {
                       }
                     })
                   : null,
-            )
-        else if (item.isImage) ...[
+            ),
+          // T-QST-13: "Other" with the student's own words.
+          if (item.type == 'single' && item.allowOther) ...[
+            _OptionTile(
+              key: ValueKey(_k(index, 'option-other')),
+              caption: l10n.liveOtherOption,
+              option: ActivityOption(label: l10n.liveOtherOption),
+              multi: false,
+              selected: input.other,
+              showCorrect: false,
+              onTap: canEdit && !_busy
+                  ? () => _changed(() {
+                      input.chosen.clear();
+                      input.other = true;
+                    })
+                  : null,
+            ),
+            if (input.other)
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
+                child: canEdit
+                    ? UTextField(
+                        key: ValueKey(_k(index, 'answer-other')),
+                        controller: input.otherText,
+                        enabled: !_busy,
+                        maxLength: otherTextMaxChars,
+                        hint: l10n.liveOtherHint,
+                        boxed: true,
+                        onChanged: (_) => _changed(() {}),
+                      )
+                    : Text(input.otherText.text, key: ValueKey(_k(index, 'my-other'))),
+              ),
+          ],
+        ] else if (item.isImage) ...[
           if (canEdit)
             ImageUploadField(
               key: ValueKey('upload-${item.id}'),

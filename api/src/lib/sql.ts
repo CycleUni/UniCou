@@ -52,6 +52,15 @@ export function jsonRows(json: string, alias = 'j'): SQL {
   return sql`json_each(${json}) AS ${sql.raw(checkAlias(alias))}`;
 }
 
+/**
+ * A JSON array held in a column of the current row as a row source: `json_each(col) AS j` (one row per element), or the
+ * array at `path` inside it: `json_each(col, '$.path') AS j`.
+ */
+export function jsonColumnRows(column: SQLWrapper, alias = 'j', path?: string): SQL {
+  const at = path === undefined ? sql`` : sql.raw(`, '$.${checkPath(path)}'`);
+  return sql`json_each(${column}${at}) AS ${sql.raw(checkAlias(alias))}`;
+}
+
 /** Field of the current jsonRows element: `json_extract(j.value, '$.path')`. */
 export function jsonCol(alias: string, path: string): SQL {
   return sql.raw(`json_extract(${checkAlias(alias)}.value, '$.${checkPath(path)}')`);
@@ -75,6 +84,11 @@ export function jsonField(column: SQLWrapper, path: string): SQL {
 /** Whether the JSON array at `column.path` contains `value`. */
 export function jsonArrayHas(column: SQLWrapper, path: string, value: unknown): SQL {
   return sql`EXISTS (SELECT 1 FROM json_each(${jsonField(column, path)}) o WHERE o.value = ${value})`;
+}
+
+/** Whether `column.path` holds a JSON string (not missing, null, a number…): `json_type(col, '$.path') = 'text'`. */
+export function jsonIsText(column: SQLWrapper, path: string): SQL {
+  return sql`json_type(${column}, ${sql.raw(`'$.${checkPath(path)}'`)}) = 'text'`;
 }
 
 /** Value under a computed key of a bound JSON object: `json_extract(?, '$."' || key || '"')`. */

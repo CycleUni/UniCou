@@ -92,9 +92,17 @@ export const ERROR_CODES = {
   'friends.errPassExpired': 410,
   /** The friend set their timetable to private. */
   'friends.errTimetableHidden': 403,
+  /** C-FBK-03 (SDD §22.29): the calendar link is unknown, was reset or turned off (also PATCH with no feed on). */
+  'calendar.errFeedNotFound': 404,
   /** PATCH /me username: taken by another account / on the reserved list. */
   'users.errUsernameTaken': 409,
   'users.errUsernameReserved': 409,
+  /** SDD §22.33: POST /me/teacher-application by an account that already is a teacher. */
+  'users.errAlreadyTeacher': 409,
+  /** SDD §22.33: the user already has a pending teacher application (withdraw it to submit another). */
+  'users.errTeacherApplicationPending': 409,
+  /** SDD §22.33: POST /me/become-teacher no longer switches a student: submit POST /me/teacher-application instead. */
+  'users.errTeacherApplicationRequired': 409,
   // Public play (no sign-in): unknown / switched-off code, activity not eligible, unknown guest.
   'public.errCodeInvalid': 404,
   'public.errNotAllowed': 409,
@@ -105,6 +113,8 @@ export const ERROR_CODES = {
   'courses.errHistoryDisabled': 403,
   /** SDD §22.11: the course is archived (read-only): no joining, live units, assignments, announcements or draws. */
   'courses.errArchived': 409,
+  /** Copying questions between courses of different schools (T-CRS-07, T-EXAM-08; SDD §22.31). */
+  'courses.errCrossSchool': 403,
 
   /** T-AUTH-02 (D-11): only global ta / teacher accounts can be TAs. */
   'tas.errNotEligible': 409,
@@ -120,6 +130,15 @@ export const ERROR_CODES = {
   'roster.errImportInProgress': 409,
   'roster.errImportConflict': 409,
 
+  /** T-QST-14 question import (SDD §22.27): the file is not a readable csv / xlsx, lacks the 題型 / 題目 columns, or has no rows. */
+  'qimport.errUnreadable': 400,
+  'qimport.errNoHeader': 400,
+  'qimport.errEmpty': 400,
+  /** More than QUESTION_IMPORT_MAX_ROWS questions (`extra.max`). */
+  'qimport.errTooManyRows': 400,
+  /** Commit of a file with invalid rows (`extra.errors`, as in the preview); nothing is written. */
+  'qimport.errInvalidRows': 422,
+
   'group.errNameTaken': 409,
   'group.errTooMany': 409,
 
@@ -128,6 +147,8 @@ export const ERROR_CODES = {
   'admin.errForbiddenTarget': 403,
   /** Docs/04-admin.md §4.3: a school admin that is not assigned to a school has nothing to manage. */
   'admin.errNoSchool': 403,
+  /** SDD §22.33: approving / rejecting a teacher application that is no longer pending (`status` says what it is). */
+  'admin.errApplicationClosed': 409,
   /** A school that still has members cannot be deleted. */
   'admin.errSchoolInUse': 409,
   'admin.errSchoolNameTaken': 409,
@@ -200,6 +221,10 @@ export const ERROR_CODES = {
   'hw.errPastDue': 403,
   'hw.errNotPublished': 409,
   'hw.errFileInvalid': 400,
+  /** A score needs the assignment's full marks (T-HW-03). */
+  'hw.errNoMaxScore': 409,
+  /** Only a submission can be graded (T-HW-03). */
+  'hw.errNotSubmitted': 409,
 
   'announce.errFileInvalid': 400,
   /** The topic is closed to replies (staff may still reply). */
@@ -234,6 +259,31 @@ export const ERROR_CODES = {
   'exam.errAutoScored': 409,
   /** The response belongs to an earlier run (before a reset, T-LIVE-13); it can no longer be graded. */
   'exam.errStaleRun': 409,
+  /** Proctoring events are taken only while the exam is open (T-EXAM-09, S-EXAM-03); the client drops its queue. */
+  'exam.errMonitorClosed': 409,
+  /** Proctoring is off for this exam (T-EXAM-11, SDD §22.30): nothing is recorded; the client drops its queue. */
+  'exam.errMonitorOff': 409,
+  /** T-EXAM-07 (SDD §22.31): a text key cannot change while the exam is open; change it once it has ended. */
+  'exam.errKeyWhileOpen': 409,
+  // SDD §22.32: per-student draws (T-EXAM-13) and individual windows (T-EXAM-14)
+  /** An answer (or a grade) names an item that is not on this student's paper. */
+  'exam.errItemNotAssigned': 409,
+  /** The window's student is not an active student of the course. */
+  'exam.errNotStudent': 409,
+  /** The student has handed in and the exam does not allow revising: no window (a make-up is not a re-take). */
+  'exam.errAlreadySubmitted': 409,
+  /** An extension on an exam that has already closed: set a make-up window instead. */
+  'exam.errWindowExpired': 409,
+  /** This run was revealed once (even if un-revealed since): windows may only shrink or be removed. */
+  'exam.errEverRevealed': 409,
+  /** Refused while a restricted make-up reopen is running (grading, key, reveal, revise, extend, reset, edit). */
+  'exam.errMakeupOpen': 409,
+  /** Reveal (or reset without confirm_windows) while students still have a window ahead; details list them. */
+  'exam.errWindowsPending': 409,
+  /** A proctoring event after the paper was handed in (beyond the post-submit grace) and not being revised. */
+  'exam.errMonitorSubmitted': 409,
+  /** The App is older than EXAM_MIN_APP_VERSION for an exam that needs it (details.min_version). */
+  'exam.errAppUpdateRequired': 426,
 } as const satisfies Record<string, ContentfulStatusCode>;
 
 export type ErrorCode = keyof typeof ERROR_CODES;

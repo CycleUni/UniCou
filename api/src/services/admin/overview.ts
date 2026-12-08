@@ -1,10 +1,10 @@
 /**
  * Admin overview (docs/04-admin.md §4.3): aggregate counts only, never per-user or per-answer data.
  * `schoolId` narrows every count to one school (people by users.school_id, courses and their activity by the owner's
- * school, as in platformStats); null counts the whole platform.
+ * school, as in platformStats; pending teacher applications by the school they name); null counts the whole platform.
  */
 import { and, type Column, eq, gte, inArray, isNull, notInArray, sql } from 'drizzle-orm';
-import { activities, attendanceSessions, courses, createDb, guests, users } from '../../db';
+import { activities, attendanceSessions, courses, createDb, guests, teacherApplications, users } from '../../db';
 import type { Env } from '../../env';
 import { now } from '../../lib/time';
 
@@ -24,7 +24,7 @@ export async function adminOverview(env: Env, schoolId: string | null) {
     schoolId === null ? undefined : inArray(col, db.select({ id: users.id }).from(users).where(eq(users.schoolId, schoolId)));
   const courseHere = (col: Column) =>
     schoolId === null ? undefined : inArray(col, db.select({ id: courses.id }).from(courses).where(ownedHere(courses.ownerId)));
-  const [roles, banned, courseRows, acts, att, newUsers] = await db.batch([
+  const [roles, banned, courseRows, acts, att, newUsers, pending] = await db.batch([
     db
       .select({ role: users.role, admin_scope: users.adminScope, n: count })
       .from(users)
@@ -53,6 +53,11 @@ export async function adminOverview(env: Env, schoolId: string | null) {
       .select({ n: count })
       .from(users)
       .where(and(realUser, gte(users.createdAt, since))),
+    // Teacher applications waiting for review (SDD §22.33): a school admin's are those naming their school.
+    db
+      .select({ n: count })
+      .from(teacherApplications)
+      .where(and(eq(teacherApplications.status, 'pending'), schoolId === null ? undefined : eq(teacherApplications.schoolId, schoolId))),
   ]);
   const n = (r: { n: number }[]): number => r[0]?.n ?? 0;
   const out = { total: 0, student: 0, ta: 0, teacher: 0, school_admin: 0, admin: 0, banned: n(banned) };
@@ -64,6 +69,7 @@ export async function adminOverview(env: Env, schoolId: string | null) {
   const c = courseRows[0] ?? { active: null, archived: null };
   return {
     users: out,
+    pending_teachers: n(pending),
     courses: { active: c.active ?? 0, archived: c.archived ?? 0 },
     last_7d: { activities: n(acts), attendance_sessions: n(att), new_users: n(newUsers) },
     generated_at: now(),

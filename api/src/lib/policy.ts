@@ -88,6 +88,8 @@ export const POLICY = {
   /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
+  /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
+  TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
   /** /auth/reauth: DO fail:5/15分 (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },
@@ -95,6 +97,12 @@ export const POLICY = {
   EXAM_SUBMIT_LIMIT: { limit: 10, windowMs: MINUTE },
   CHECKIN_LIMIT: { limit: 10, windowMs: MINUTE },
   ATTEND_CODE_FAIL_LIMIT: { limit: 10, windowMs: 10 * MINUTE },
+  /**
+   * /calendar/{token}.ics: DO fail:120/分 per IP, counting only links that are not found (404); once spent, only
+   * not-found requests from that IP get 429. Calendar services poll from shared addresses, so working links are
+   * limited per link only and are never refused by it.
+   */
+  CALENDAR_ICS_MISS_LIMIT: { limit: 120, windowMs: MINUTE },
   UPLOAD_LIMIT: { limit: 30, windowMs: MINUTE },
   EXPORT_LIMIT: { limit: 20, windowMs: HOUR },
   WS_MSG_LIMIT: { limit: 20, windowMs: 10 * SECOND },
@@ -133,6 +141,25 @@ export const POLICY = {
   OPTIONS_MAX: 20,
   QUICK_OPTIONS: ['A', 'B', 'C', 'D'],
   ITEMS_PER_ACTIVITY_MAX: 100,
+  /** T-QST-13 (SDD §22.27): the free answer of a single-choice "Other", in characters. */
+  OTHER_TEXT_MAX_CHARS: 200,
+  /** T-EXAM-07 (SDD §22.31): accepted answers of a keyed exam text item (one per line) / characters of the whole key. */
+  TEXT_KEY_ANSWERS_MAX: 20,
+  TEXT_KEY_MAX_CHARS: 2000,
+  /**
+   * Copying questions between courses (T-CRS-07, T-EXAM-08; SDD §22.31): activities per copy, items per pick,
+   * and the pictures / explanation files copied along per request (count / bytes).
+   */
+  COPY_ACTIVITIES_MAX: 100,
+  QUESTION_PICK_MAX: 100,
+  COPY_MEDIA_FILES_MAX: 100,
+  COPY_MEDIA_BYTES_MAX: 200 * MB,
+  /** Question tags (SDD §22.27): per question / characters per tag. */
+  TAGS_MAX: 10,
+  TAG_MAX_CHARS: 30,
+  /** T-QST-14 (SDD §22.27): questions per imported file / size of the uploaded csv or xlsx. */
+  QUESTION_IMPORT_MAX_ROWS: 200,
+  QUESTION_IMPORT_BODY_MAX: 1 * MB,
   ANNOUNCEMENT_TITLE_MAX: 100,
   ANNOUNCEMENT_BODY_MAX: 10_000,
   /** Discussion board (SDD §22.24): topic title / topic body / one reply or message to the teacher. */
@@ -195,6 +222,28 @@ export const POLICY = {
   LIVE_QA_MAX_QUESTIONS: 300,
   LIVE_QA_MAX_PER_USER: 10,
   LIVE_QA_ASK_COOLDOWN: 10 * SECOND,
+  /** 作答監控（T-EXAM-09、S-EXAM-03，D-07，SDD §22.28）：離開作答畫面超過這個時間記為可疑；只記錄，不自動處置。 */
+  EXAM_MONITOR_SUSPICIOUS_MS: 5 * SECOND,
+  /** 一次回報最多幾則事件（弱網補送時分批）。 */
+  EXAM_MONITOR_BATCH_MAX: 50,
+  /** 每位學生每份考卷（每輪）最多存幾則事件，超過的只推播不存，避免灌爆紀錄。 */
+  EXAM_MONITOR_MAX_PER_USER: 500,
+  /** 教師端動態流最多回傳幾則（新到舊）。 */
+  EXAM_MONITOR_FEED_LIMIT: 300,
+  /** SDD §22.32.5: an event up to this long after the hand-in is still taken (the last leave before handing in). */
+  EXAM_MONITOR_POST_SUBMIT_GRACE: 60 * SECOND,
+  /** 每人抽題（T-EXAM-13，SDD §22.32）：一份考卷最多幾個抽題組。 */
+  EXAM_DRAW_GROUPS_MAX: 20,
+  /** 個別延時（T-EXAM-14）：延長秒數上限與倍率範圍（百分比，以 5 為級距）。 */
+  EXAM_WINDOW_EXTRA_MAX_SEC: 3 * 3600,
+  EXAM_WINDOW_MULTIPLIER_MIN: 110,
+  EXAM_WINDOW_MULTIPLIER_MAX: 300,
+  /** 補考時段最遠可排到幾天後；建立時開始時間最多可早於現在多久（時鐘誤差）。 */
+  EXAM_MAKEUP_AHEAD_MAX: 60 * DAY,
+  EXAM_MAKEUP_PAST_SLACK: 60 * SECOND,
+  /** 一次 windows:bulk 最多幾位學生；note 最多幾字。 */
+  EXAM_WINDOWS_BULK_MAX: 200,
+  EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */
@@ -247,6 +296,11 @@ export const POLICY = {
   QUEUE_DEDUPE_TTL: 7 * DAY,
   /** Expired roster-import previews (they hold student numbers and names) are deleted after this grace. */
   ROSTER_IMPORT_RETENTION: 1 * DAY,
+  /**
+   * Closed teacher applications (approved / rejected / withdrawn, by anyone or automatically) are deleted this long after
+   * they closed; pending ones are kept. The decision itself stays in the audit log (AUDIT_RETENTION_DAYS). SDD §22.33.
+   */
+  TEACHER_APPLICATION_RETENTION: 183 * DAY,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
@@ -280,6 +334,11 @@ export const PUBLIC_POLICY = {
   TEXT_ANSWER_MAX_CHARS: POLICY.TEXT_ANSWER_MAX_CHARS,
   PROMPT_MAX_CHARS: POLICY.PROMPT_MAX_CHARS,
   OPTIONS_MAX: POLICY.OPTIONS_MAX,
+  OTHER_TEXT_MAX_CHARS: POLICY.OTHER_TEXT_MAX_CHARS,
+  TEXT_KEY_ANSWERS_MAX: POLICY.TEXT_KEY_ANSWERS_MAX,
+  TEXT_KEY_MAX_CHARS: POLICY.TEXT_KEY_MAX_CHARS,
+  QUESTION_IMPORT_MAX_ROWS: POLICY.QUESTION_IMPORT_MAX_ROWS,
+  QUESTION_IMPORT_BODY_MAX: POLICY.QUESTION_IMPORT_BODY_MAX,
   ROSTER_MAX: POLICY.ROSTER_MAX,
   COURSE_MEETINGS_MAX: POLICY.COURSE_MEETINGS_MAX,
   PERSONAL_ENTRIES_MAX: POLICY.PERSONAL_ENTRIES_MAX,

@@ -156,7 +156,8 @@ class _GradingPageState extends ConsumerState<GradingPage> {
     if (item == null || !item.isManual) return false;
     final p = _parsed(r);
     if (p.error != null) return true;
-    return p.value != r.score || (p.value != null && !r.graded);
+    // An automatic score (T-EXAM-07) is a saved value too: only an edited score is unsaved.
+    return p.value != r.score;
   }
 
   List<GradeEntry> get _dirtyRows => [
@@ -341,6 +342,13 @@ class _GradingPageState extends ConsumerState<GradingPage> {
               const SizedBox(width: 8),
               Expanded(child: Text(title, style: theme.textTheme.titleSmall)),
               if (!manual) Text(l10n.gradingAuto(examScoreOf(l10n, r.score, item?.points)), key: ValueKey('grade-auto-${r.responseId}')),
+              // T-EXAM-07: on a text / image item, whether the score came from the key or from a teacher.
+              if (manual && r.graded)
+                UChip(
+                  key: ValueKey('grade-source-${r.responseId}'),
+                  icon: r.manual ? AppIcons.user : AppIcons.sparkles,
+                  label: r.manual ? l10n.gradingSourceManual : l10n.gradingSourceAuto,
+                ),
             ],
           ),
           if (!byItem && item != null) ...[
@@ -353,6 +361,59 @@ class _GradingPageState extends ConsumerState<GradingPage> {
             const SizedBox(height: 8),
             Align(alignment: AlignmentDirectional.centerEnd, child: _scoreField(context, r, item)),
           ],
+        ],
+      ),
+    );
+  }
+
+  /// T-EXAM-07: set / change / remove a text item's key after the exam; the run's automatic scores are
+  /// recomputed by the server, hand grades stay.
+  Future<void> _editKey(ActivityItem item) async {
+    if (!await _canLeave() || !mounted) return;
+    final l10n = AppLocalizations.of(context);
+    final value = await showUDialog<String>(
+      context: context,
+      builder: (context) => _TextKeyDialog(initial: item.textKeyAnswers.join('\n')),
+    );
+    if (value == null || !mounted) return;
+    setState(() {
+      _saving = true;
+      _error = null;
+      _notice = null;
+    });
+    try {
+      final lines = textKeyLines(value);
+      final res = await _repo.setTextKey(_aid, item.id!, correctText: lines.isEmpty ? null : lines.join('\n'), rev: _activity!.rev);
+      if (!mounted) return;
+      await _load();
+      if (mounted) setState(() => _notice = l10n.examKeySaved(res.regraded, res.keptManual));
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    } finally {
+      if (mounted) setState(() => _saving = false);
+    }
+  }
+
+  Widget _keyPanel(BuildContext context, ActivityItem item) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(top: 8),
+      child: Row(
+        children: [
+          Expanded(
+            child: Text(
+              item.isKeyedText ? l10n.examKeyShown(item.textKeyAnswers.join(' / ')) : l10n.examKeyNone,
+              key: const ValueKey('grading-key'),
+              style: theme.textTheme.bodySmall,
+            ),
+          ),
+          UButton.quiet(
+            key: const ValueKey('grading-edit-key'),
+            onPressed: _saving ? null : () => _editKey(item),
+            icon: AppIcons.pencil,
+            label: Text(l10n.examKeyEdit),
+          ),
         ],
       ),
     );
@@ -384,6 +445,7 @@ class _GradingPageState extends ConsumerState<GradingPage> {
               alignment: AlignmentDirectional.centerStart,
               child: MediaImage(fileId: item.mediaFileId!, height: 120),
             ),
+          if (item.type == 'text' && !item.requireImage) _keyPanel(context, item),
         ],
         const SizedBox(height: 8),
         Text(l10n.gradingProgress(graded, _rows.length), key: const ValueKey('grading-progress')),
@@ -547,9 +609,59 @@ class _GradingPageState extends ConsumerState<GradingPage> {
   }
 }
 
+/// T-EXAM-07: edits a text key (one accepted answer per line); pops the text, or null when cancelled.
+class _TextKeyDialog extends StatefulWidget {
+  const _TextKeyDialog({required this.initial});
+  final String initial;
+
+  @override
+  State<_TextKeyDialog> createState() => _TextKeyDialogState();
+}
+
+class _TextKeyDialogState extends State<_TextKeyDialog> {
+  late final _text = TextEditingController(text: widget.initial);
+
+  @override
+  void dispose() {
+    _text.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    return UDialog(
+      title: Text(l10n.examKeyEdit),
+      content: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          UTextField(
+            key: const ValueKey('grading-key-field'),
+            controller: _text,
+            minLines: 2,
+            maxLines: 6,
+            boxed: true,
+            label: l10n.examKeyLabel,
+            helper: l10n.examKeyHint,
+          ),
+          const SizedBox(height: 8),
+          Text(l10n.examKeyRegradeNote),
+        ],
+      ),
+      actions: [
+        UButton.quiet(onPressed: () => Navigator.of(context).pop(), label: Text(l10n.cancel)),
+        UButton(key: const ValueKey('grading-key-save'), onPressed: () => Navigator.of(context).pop(_text.text), label: Text(l10n.save)),
+      ],
+    );
+  }
+}
+
 /// Summary of a choice / text answer for the grading list.
 String answerSummaryOrEmpty(AppLocalizations l10n, Answer a, ActivityItem? item) {
   if (a.text != null) return a.text!;
+  // T-QST-13: "Other" with the student's own words (scores 0).
+  if (a.other != null) return l10n.liveOtherWithText(a.other!);
   if (item == null) return a.options.join(', ');
   final letters = <String>[
     for (var i = 0; i < item.options.length; i++)

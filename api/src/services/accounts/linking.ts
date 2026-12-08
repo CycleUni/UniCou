@@ -5,11 +5,12 @@
  * for school SSO until it exists). Linking a method that already belongs to another account offers a merge: the
  * caller has just proven they own that other account (a fresh provider token, or its password), so a short-lived
  * merge token lets them move it into the current one. Merging moves the other account's courses (memberships and
- * everything in them), friends, own timetable and sign-in methods, then retires it. It is refused when both
+ * everything in them), friends, own timetable, sign-in methods and teacher applications (a teacher on either side makes
+ * a teacher), then retires it. It is refused when both
  * accounts are in the same course, when one of the other account's courses has something live right now, or when
  * both hold a different identity of the same provider.
  */
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   activities,
   announcementReads,
@@ -22,7 +23,11 @@ import {
   courseMembers,
   courses,
   createDb,
+  calendarFeeds,
   deviceTokens,
+  examItemAssignments,
+  examMonitorEvents,
+  examWindows,
   exportJobs,
   files,
   friendships,
@@ -33,6 +38,7 @@ import {
   responses,
   rosterImports,
   submissions,
+  teacherApplications,
   userIdentities,
   users,
 } from '../../db';
@@ -47,6 +53,7 @@ import { bumpStatsRev } from '../roster/members';
 import { verifiedAppleClaims, verifiedGoogleClaims } from './auth';
 import { identityOf, identityOwner, type IdentityProvider } from './identities';
 import { dummyVerify, verifyPassword } from './passwords';
+import { closeApplicationStmts, pendingIdsForMerge } from './teacherApplications';
 import { findUserByEmail, findUserById, normaliseEmail } from './users';
 
 const MERGE_TTL_S = 600;
@@ -178,6 +185,21 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     ]);
     if (live.some((rows) => rows.length > 0)) throw new AppError('auth.errMergeBusy');
   }
+  // T-EXAM-14 (SDD §22.32.8): not while the absorbed account still has an exam window to come (not yet played, or a
+  // make-up not over).
+  const [pendingWindow] = await db
+    .select({ id: examWindows.id })
+    .from(examWindows)
+    .innerJoin(activities, and(eq(activities.id, examWindows.activityId), eq(activities.runNo, examWindows.runNo)))
+    .where(
+      and(
+        eq(examWindows.userId, other),
+        isNull(activities.deletedAt),
+        or(inArray(activities.status, ['draft', 'ready', 'scheduled']), gt(examWindows.makeupEndsAt, now())),
+      ),
+    )
+    .limit(1);
+  if (pendingWindow !== undefined) throw new AppError('auth.errMergeBusy');
   const [mineIds, theirIds] = await Promise.all([
     db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, me)),
     db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, other)),
@@ -194,8 +216,42 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     .map((r) => ({ ...r, friend: r.userLo === other ? r.userHi : r.userLo }))
     .filter((r) => r.friend !== me && !myFriends.has(r.friend));
 
+  // Teacher (SDD §22.33): either account a teacher → the merged one is. Pending applications: closed when it is a
+  // teacher; otherwise one survives (this account's first), the other's is closed before its rows move here.
+  const target = await findUserById(env, me);
+  if (target === null) throw new AppError('auth.errMergeTokenInvalid');
+  // A global TA here is promoted like the roster sync does; an admin is left alone.
+  const becomesTeacher = src.role === 'teacher' && (target.role === 'student' || target.role === 'ta');
+  const isTeacher = becomesTeacher || target.role === 'teacher';
+  const pending = await pendingIdsForMerge(env, me, other);
+  const closeApps = [
+    ...(isTeacher && pending.mine !== null
+      ? closeApplicationStmts(db, pending.mine, { userId: me, outcome: 'approved', via: 'merge', actorId: me, t })
+      : []),
+    ...(pending.theirs !== null && (isTeacher || pending.mine !== null)
+      ? closeApplicationStmts(db, pending.theirs, {
+          userId: other,
+          outcome: isTeacher ? 'approved' : 'withdrawn',
+          via: 'merge',
+          actorId: me,
+          t,
+        })
+      : []),
+  ];
+
   await db.batch([
     db.update(userIdentities).set({ userId: me }).where(eq(userIdentities.userId, other)),
+    // Close before moving: two pending rows for one user would break ux_teacher_apps_pending.
+    ...closeApps,
+    db.update(teacherApplications).set({ userId: me }).where(eq(teacherApplications.userId, other)),
+    ...(becomesTeacher
+      ? [
+          db
+            .update(users)
+            .set({ role: 'teacher', updatedAt: t })
+            .where(and(eq(users.id, me), inArray(users.role, ['student', 'ta']))),
+        ]
+      : []),
     db.update(courseMembers).set({ userId: me }).where(eq(courseMembers.userId, other)),
     db.update(courses).set({ ownerId: me }).where(eq(courses.ownerId, other)),
     db.update(attendanceRecords).set({ userId: me }).where(eq(attendanceRecords.userId, other)),
@@ -210,6 +266,11 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
       .set({ respondentKey: uKey(me) })
       .where(eq(responses.respondentKey, uKey(other))),
     db.update(assignmentSubmissions).set({ userId: me }).where(eq(assignmentSubmissions.userId, other)),
+    db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
+    // T-EXAM-13 / 14: drawn items and windows follow the paper (`submissions.assigned_json` moves with its row).
+    db.update(examItemAssignments).set({ userId: me }).where(eq(examItemAssignments.userId, other)),
+    db.update(examWindows).set({ userId: me }).where(eq(examWindows.userId, other)),
+    db.update(examWindows).set({ createdBy: me }).where(eq(examWindows.createdBy, other)),
     db.update(groupMembers).set({ userId: me }).where(eq(groupMembers.userId, other)),
     db.update(announcementReads).set({ userId: me }).where(eq(announcementReads.userId, other)),
     db.update(peerReviews).set({ reviewerId: me }).where(eq(peerReviews.reviewerId, other)),
@@ -239,6 +300,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
         .onConflictDoNothing();
     }),
     db.delete(deviceTokens).where(eq(deviceTokens.userId, other)),
+    db.delete(calendarFeeds).where(eq(calendarFeeds.userId, other)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, other)),
     // Retire the old account: its address is freed (a placeholder keeps the unique index), every session ends.
     db
@@ -265,7 +327,7 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     action: 'account.merge',
     targetType: 'user',
     targetId: other,
-    details: { courses: theirCourses.length },
+    details: { courses: theirCourses.length, ...(becomesTeacher ? { became_teacher: true } : {}) },
     ...meta,
   });
   return { moved_courses: theirCourses.length };

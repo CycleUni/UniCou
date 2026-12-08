@@ -177,7 +177,7 @@ describe('admin routes', () => {
       }>();
       expect(o.users.total).toBeGreaterThanOrEqual(3);
       expect(o.users.admin).toBeGreaterThanOrEqual(1);
-      expect(o).not.toHaveProperty('pending_teachers');
+      expect(o).toHaveProperty('pending_teachers'); // SDD §22.33 (test/routes/teacherApplications.test.ts)
       expect(o.courses.active).toBeGreaterThanOrEqual(1);
       expect(o.last_7d.new_users).toBeGreaterThanOrEqual(3);
     });

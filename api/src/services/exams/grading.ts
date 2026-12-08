@@ -9,7 +9,7 @@ import { and, eq, exists, isNull, sql, type SQL } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import { activities, activityItems, courses, createDb, responses, submissions, type Database } from '../../db';
 import type { Env } from '../../env';
-import { isManualType } from '../../durable-objects/live/policies/exam';
+import { isKeyedText, isManualType, scoreTextAnswerJson } from '../../durable-objects/live/policies/exam';
 import { examScoresForSubmissions } from '../../durable-objects/live/units/examScores';
 import { AppError } from '../../lib/errors';
 import { inList } from '../../lib/sql';
@@ -32,9 +32,15 @@ interface GradeTarget {
   course_id: string;
   kind: string;
   status: string;
+  /** T-EXAM-14: set while a restricted make-up reopen runs. */
+  makeup?: string | null;
   current_run: number;
   item_type: string;
   points: number | null;
+  /** T-EXAM-07: the answer and the item's key, to restore the automatic score when a manual grade is cleared. */
+  answer_json: string;
+  correct_text: string | null;
+  require_image: boolean;
 }
 
 /** A response with its activity (not deleted) and item, in the GradeTarget shape. */
@@ -54,9 +60,13 @@ function targets(db: Database, where: SQL | undefined): Promise<GradeTarget[]> {
       course_id: activities.courseId,
       kind: activities.kind,
       status: activities.status,
+      makeup: activities.makeupBaseJson,
       current_run: activities.runNo,
       item_type: activityItems.type,
       points: activityItems.points,
+      answer_json: responses.answerJson,
+      correct_text: activityItems.correctText,
+      require_image: activityItems.requireImage,
     })
     .from(responses)
     .innerJoin(activities, and(eq(activities.id, responses.activityId), isNull(activities.deletedAt)))
@@ -90,8 +100,10 @@ const closedActivity = (db: Database, activityId: string) =>
   );
 
 /** Grading needs a settled exam (409 live.errSettling otherwise, SDD §9.2) — and the current run. */
-function assertGradable(t: Pick<GradeTarget, 'kind' | 'status' | 'run_no' | 'current_run'>): void {
+function assertGradable(t: Pick<GradeTarget, 'kind' | 'status' | 'run_no' | 'current_run' | 'makeup'>): void {
   if (t.kind !== 'exam') throw new AppError('exam.errNotExam');
+  // Q1 (SDD §22.32.3): no grading while a make-up runs (its students' rows are in the DO).
+  if (t.makeup != null) throw new AppError('exam.errMakeupOpen');
   if (t.status !== 'closed') throw new AppError(isSettling(t.status) || t.status === 'open' ? 'live.errSettling' : 'live.errNotClosed');
   if (t.run_no !== t.current_run) throw new AppError('exam.errStaleRun');
 }
@@ -102,13 +114,38 @@ function assertScore(t: Pick<GradeTarget, 'item_type' | 'points'>, score: number
     throw new AppError('common.errValidation', { extra: { fields: { [field]: 'exam.validation.scoreAbovePoints' }, points: t.points } });
 }
 
-function gradeUpdate(db: Database, rid: string, score: number | null, expectedRev: number, actorId: string, t: number, activityId: string) {
+/**
+ * What a grade writes. A manual score marks the response graded by hand (graded_at set), and on a keyed text
+ * item (T-EXAM-07) also sets is_correct to "full points". Clearing (null) a keyed text item restores its
+ * automatic score and mark; clearing any other item leaves it ungraded.
+ */
+export function gradeValues(
+  t: Pick<GradeTarget, 'item_type' | 'points' | 'answer_json' | 'correct_text' | 'require_image'>,
+  score: number | null,
+): { score: number | null; manual: boolean; isCorrect?: boolean | null } {
+  const item = { type: t.item_type, points: t.points, require_image: t.require_image, correct_text: t.correct_text };
+  if (!isKeyedText(item)) return { score, manual: score !== null };
+  if (score !== null) return { score, manual: true, isCorrect: t.points !== null && score >= t.points };
+  const auto = scoreTextAnswerJson(item, t.answer_json);
+  return { score: auto.score, manual: false, isCorrect: auto.isCorrect === null ? null : auto.isCorrect === 1 };
+}
+
+function gradeUpdate(
+  db: Database,
+  rid: string,
+  v: ReturnType<typeof gradeValues>,
+  expectedRev: number,
+  actorId: string,
+  t: number,
+  activityId: string,
+) {
   return db
     .update(responses)
     .set({
-      score,
-      gradedBy: score === null ? null : actorId,
-      gradedAt: score === null ? null : t,
+      score: v.score,
+      gradedBy: v.manual ? actorId : null,
+      gradedAt: v.manual ? t : null,
+      ...(v.isCorrect !== undefined ? { isCorrect: v.isCorrect } : {}),
       gradeRev: sql`${responses.gradeRev} + 1`,
     })
     .where(and(eq(responses.id, rid), eq(responses.gradeRev, expectedRev), closedActivity(db, activityId)));
@@ -157,7 +194,7 @@ export async function gradeResponse(
   assertScore(target, input.score, 'score');
   const t = now();
   const res = await db.batch([
-    gradeUpdate(db, rid, input.score, input.rev, actorId, t, target.activity_id),
+    gradeUpdate(db, rid, gradeValues(target, input.score), input.rev, actorId, t, target.activity_id),
     // Idempotent recompute of the submission; the stats version moves only if the grade applied.
     examScoresForSubmissions(db, target.activity_id, [target.submission_id]),
     db
@@ -213,6 +250,7 @@ export async function bulkGrade(
       course_id: activities.courseId,
       kind: activities.kind,
       status: activities.status,
+      makeup: activities.makeupBaseJson,
       run_no: activities.runNo,
       // Same column twice: alias it, or the two result columns collapse into one (D1 raw()).
       current_run: sql<number>`${activities.runNo}`.as('current_run'),
@@ -253,7 +291,13 @@ export async function bulkGrade(
     examScoresForSubmissions(db, activityId, [...new Set(before.map((r) => r.submission_id))]),
     bumpStatsRev(db, a.course_id),
   ];
-  stmts.unshift(...input.grades.map((g) => gradeUpdate(db, g.response_id, g.score, g.rev, actorId, t, activityId)));
+  stmts.unshift(
+    ...input.grades.map((g) => {
+      const row = byId.get(g.response_id);
+      if (row === undefined) throw new AppError('common.errNotFound');
+      return gradeUpdate(db, g.response_id, gradeValues(row, g.score), g.rev, actorId, t, activityId);
+    }),
+  );
   const res = (await db.batch(stmts)) as D1Result[];
   const applied = new Set(input.grades.filter((_, i) => (res[i]?.meta.changes ?? 0) === 1).map((g) => g.response_id));
   if (applied.size > 0)
