@@ -11023,6 +11023,348 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'每人 {count} 題、總分 {points} 分'**
   String examPerStudent(int count, String points);
+
+  /// No description provided for @examWindowsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'為個別學生延長作答時間或安排補考時段。只套用在這一輪；清除紀錄後要重新設定。'**
+  String get examWindowsHint;
+
+  /// No description provided for @examWindowsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有個別時段'**
+  String get examWindowsEmpty;
+
+  /// No description provided for @examWindowsAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增個別時段'**
+  String get examWindowsAdd;
+
+  /// No description provided for @examWindowEdit.
+  ///
+  /// In zh, this message translates to:
+  /// **'編輯個別時段'**
+  String get examWindowEdit;
+
+  /// No description provided for @examWindowDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除個別時段'**
+  String get examWindowDelete;
+
+  /// No description provided for @examWindowDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除 {name} 的個別時段？'**
+  String examWindowDeleteConfirm(String name);
+
+  /// No description provided for @examWindowSaved.
+  ///
+  /// In zh, this message translates to:
+  /// **'已儲存個別時段'**
+  String get examWindowSaved;
+
+  /// No description provided for @examWindowDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除個別時段'**
+  String get examWindowDeleted;
+
+  /// No description provided for @examWindowStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生'**
+  String get examWindowStudents;
+
+  /// No description provided for @examWindowSearch.
+  ///
+  /// In zh, this message translates to:
+  /// **'搜尋姓名、學號或 e-mail'**
+  String get examWindowSearch;
+
+  /// No description provided for @examWindowSelected.
+  ///
+  /// In zh, this message translates to:
+  /// **'已選 {count} 位'**
+  String examWindowSelected(int count);
+
+  /// No description provided for @examWindowNoStudents.
+  ///
+  /// In zh, this message translates to:
+  /// **'請至少選一位學生'**
+  String get examWindowNoStudents;
+
+  /// No description provided for @examWindowBulkOverwrite.
+  ///
+  /// In zh, this message translates to:
+  /// **'一次設定多位學生時，會取代他們原有的個別時段。'**
+  String get examWindowBulkOverwrite;
+
+  /// No description provided for @examWindowHasOne.
+  ///
+  /// In zh, this message translates to:
+  /// **'已有個別時段'**
+  String get examWindowHasOne;
+
+  /// No description provided for @examWindowExtra.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長時間'**
+  String get examWindowExtra;
+
+  /// No description provided for @examWindowExtraNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不延長'**
+  String get examWindowExtraNone;
+
+  /// No description provided for @examWindowExtraMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'分鐘'**
+  String get examWindowExtraMinutes;
+
+  /// No description provided for @examWindowExtraMultiplier.
+  ///
+  /// In zh, this message translates to:
+  /// **'倍率'**
+  String get examWindowExtraMultiplier;
+
+  /// No description provided for @examWindowMinutes.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長分鐘數（1～180）'**
+  String get examWindowMinutes;
+
+  /// No description provided for @examWindowMultiplierLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答時間倍率 %（110～300，5 的倍數）'**
+  String get examWindowMultiplierLabel;
+
+  /// No description provided for @examWindowMinutesInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入 1～180 的整數'**
+  String get examWindowMinutesInvalid;
+
+  /// No description provided for @examWindowMultiplierInvalid.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入 110～300 之間 5 的倍數'**
+  String get examWindowMultiplierInvalid;
+
+  /// No description provided for @examWindowMakeup.
+  ///
+  /// In zh, this message translates to:
+  /// **'安排補考時段'**
+  String get examWindowMakeup;
+
+  /// No description provided for @examWindowMakeupLength.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考長度（分鐘，最多 180）'**
+  String get examWindowMakeupLength;
+
+  /// No description provided for @examWindowZone.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間以台北時間（UTC+8）計'**
+  String get examWindowZone;
+
+  /// No description provided for @examWindowReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'原因'**
+  String get examWindowReason;
+
+  /// No description provided for @examWindowReasonAccommodation.
+  ///
+  /// In zh, this message translates to:
+  /// **'特殊需求'**
+  String get examWindowReasonAccommodation;
+
+  /// No description provided for @examWindowReasonLeave.
+  ///
+  /// In zh, this message translates to:
+  /// **'請假'**
+  String get examWindowReasonLeave;
+
+  /// No description provided for @examWindowReasonOther.
+  ///
+  /// In zh, this message translates to:
+  /// **'其他'**
+  String get examWindowReasonOther;
+
+  /// No description provided for @examWindowNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'備註（只有教職員看得到，最多 200 字）'**
+  String get examWindowNote;
+
+  /// No description provided for @examWindowEmptyInput.
+  ///
+  /// In zh, this message translates to:
+  /// **'請設定延長時間或補考時段'**
+  String get examWindowEmptyInput;
+
+  /// No description provided for @examWindowMakeupOpenHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考進行中：此時加的延長時間此次不生效，補考學生只看補考時段。'**
+  String get examWindowMakeupOpenHint;
+
+  /// No description provided for @examWindowExtraText.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長 {minutes} 分鐘'**
+  String examWindowExtraText(int minutes);
+
+  /// No description provided for @examWindowMultiplierText.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間 ×{pct}%'**
+  String examWindowMultiplierText(int pct);
+
+  /// No description provided for @examWindowMakeupText.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考 {range}'**
+  String examWindowMakeupText(String range);
+
+  /// No description provided for @examWindowEndsAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'到 {time}'**
+  String examWindowEndsAt(String time);
+
+  /// No description provided for @examWindowInactive.
+  ///
+  /// In zh, this message translates to:
+  /// **'已不在課程中'**
+  String get examWindowInactive;
+
+  /// No description provided for @examWindowStateClass.
+  ///
+  /// In zh, this message translates to:
+  /// **'班級時段'**
+  String get examWindowStateClass;
+
+  /// No description provided for @examWindowStateEnded.
+  ///
+  /// In zh, this message translates to:
+  /// **'已結束'**
+  String get examWindowStateEnded;
+
+  /// No description provided for @examWindowsNamesTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'無法完成'**
+  String get examWindowsNamesTitle;
+
+  /// No description provided for @examWindowsLatestEnd.
+  ///
+  /// In zh, this message translates to:
+  /// **'最晚的時段在 {time} 結束。'**
+  String examWindowsLatestEnd(String time);
+
+  /// No description provided for @examStopTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束考卷'**
+  String get examStopTitle;
+
+  /// No description provided for @examStopExtended.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下學生有延長時間，結束班級時段後他們可以繼續作答到各自的時間：'**
+  String get examStopExtended;
+
+  /// No description provided for @examStopClassPeriod.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束班級時段'**
+  String get examStopClassPeriod;
+
+  /// No description provided for @examStopEveryone.
+  ///
+  /// In zh, this message translates to:
+  /// **'全部結束'**
+  String get examStopEveryone;
+
+  /// No description provided for @examStopEveryoneConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'延時中的學生也會立刻結束作答，未交卷的以目前內容交卷。確定全部結束？'**
+  String get examStopEveryoneConfirm;
+
+  /// No description provided for @examStopForceOnly.
+  ///
+  /// In zh, this message translates to:
+  /// **'班級時段已結束，還有學生在延長時間作答。要現在全部結束嗎？'**
+  String get examStopForceOnly;
+
+  /// No description provided for @examResetWindowsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有個別時段'**
+  String get examResetWindowsTitle;
+
+  /// No description provided for @examResetWindows.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下學生的延時或補考尚未結束。仍要清除紀錄嗎？'**
+  String get examResetWindows;
+
+  /// No description provided for @examRevealPendingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'還不能公布'**
+  String get examRevealPendingTitle;
+
+  /// No description provided for @examRevealPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'以下學生的延時或補考尚未結束，結束後才能公布結果：'**
+  String get examRevealPending;
+
+  /// No description provided for @examConsoleExtended.
+  ///
+  /// In zh, this message translates to:
+  /// **'延時中 {count}'**
+  String examConsoleExtended(int count);
+
+  /// No description provided for @examConsoleMakeup.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考中 {count}'**
+  String examConsoleMakeup(int count);
+
+  /// No description provided for @examConsolePending.
+  ///
+  /// In zh, this message translates to:
+  /// **'待結時段 {count}'**
+  String examConsolePending(int count);
+
+  /// No description provided for @examProjectorPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有學生在延時或補考，結果暫不顯示'**
+  String get examProjectorPending;
+
+  /// No description provided for @examStatsDrawn.
+  ///
+  /// In zh, this message translates to:
+  /// **'{answered} 份作答／抽到 {drawn} 人'**
+  String examStatsDrawn(int answered, int drawn);
+
+  /// No description provided for @examStatsPendingWindows.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {count} 位學生的延時或補考尚未結束'**
+  String examStatsPendingWindows(int count);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -26,6 +26,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/live_banner.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
+import '../exam/exam_windows.dart';
 import '../peer/peer_console.dart';
 import 'activity_actions.dart';
 import 'class_feedback.dart';
@@ -437,7 +438,14 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       );
     } on Object catch (e) {
-      if (mounted) setState(() => _error = e);
+      if (!mounted) return;
+      // T-EXAM-14: publishing waits for every extension and make-up; say whose.
+      if (_activity?.isExam == true && isWindowsPending(e)) {
+        final l10n = AppLocalizations.of(context);
+        await explainExamWindowError(context, ref, _aid, e, title: l10n.examRevealPendingTitle, message: l10n.examRevealPending);
+      } else {
+        setState(() => _error = e);
+      }
     } finally {
       if (mounted) setState(() => _busy = false);
     }
@@ -514,7 +522,12 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         if (open) ...[
           UButton.danger(
             key: const ValueKey('live-stop'),
-            onPressed: _busy ? null : () => _act(() => _repo.close(_aid)),
+            // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
+            onPressed: _busy
+                ? null
+                : () => _act(
+                    () async => a.isExam ? await stopExam(context, ref, _aid) ?? const <String, dynamic>{} : await _repo.close(_aid),
+                  ),
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),

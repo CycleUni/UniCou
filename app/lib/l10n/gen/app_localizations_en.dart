@@ -6003,4 +6003,201 @@ class AppLocalizationsEn extends AppLocalizations {
   String examPerStudent(int count, String points) {
     return '$count items and $points points per student';
   }
+
+  @override
+  String get examWindowsHint =>
+      'Give individual students extra time or a make-up period. Applies to this run only; set again after a reset.';
+
+  @override
+  String get examWindowsEmpty => 'No individual time yet';
+
+  @override
+  String get examWindowsAdd => 'Add individual time';
+
+  @override
+  String get examWindowEdit => 'Edit individual time';
+
+  @override
+  String get examWindowDelete => 'Remove individual time';
+
+  @override
+  String examWindowDeleteConfirm(String name) {
+    return 'Remove the individual time of $name?';
+  }
+
+  @override
+  String get examWindowSaved => 'Individual time saved';
+
+  @override
+  String get examWindowDeleted => 'Individual time removed';
+
+  @override
+  String get examWindowStudents => 'Students';
+
+  @override
+  String get examWindowSearch => 'Search name, student ID or e-mail';
+
+  @override
+  String examWindowSelected(int count) {
+    return '$count selected';
+  }
+
+  @override
+  String get examWindowNoStudents => 'Pick at least one student';
+
+  @override
+  String get examWindowBulkOverwrite => 'Setting several students at once replaces their current individual time.';
+
+  @override
+  String get examWindowHasOne => 'Has individual time';
+
+  @override
+  String get examWindowExtra => 'Extra time';
+
+  @override
+  String get examWindowExtraNone => 'None';
+
+  @override
+  String get examWindowExtraMinutes => 'Minutes';
+
+  @override
+  String get examWindowExtraMultiplier => 'Multiplier';
+
+  @override
+  String get examWindowMinutes => 'Extra minutes (1–180)';
+
+  @override
+  String get examWindowMultiplierLabel => 'Time multiplier % (110–300, steps of 5)';
+
+  @override
+  String get examWindowMinutesInvalid => 'Enter a whole number from 1 to 180';
+
+  @override
+  String get examWindowMultiplierInvalid => 'Enter a multiple of 5 from 110 to 300';
+
+  @override
+  String get examWindowMakeup => 'Make-up period';
+
+  @override
+  String get examWindowMakeupLength => 'Length (minutes, at most 180)';
+
+  @override
+  String get examWindowZone => 'Times are Taipei time (UTC+8)';
+
+  @override
+  String get examWindowReason => 'Reason';
+
+  @override
+  String get examWindowReasonAccommodation => 'Accommodation';
+
+  @override
+  String get examWindowReasonLeave => 'Leave';
+
+  @override
+  String get examWindowReasonOther => 'Other';
+
+  @override
+  String get examWindowNote => 'Note (staff only, at most 200 characters)';
+
+  @override
+  String get examWindowEmptyInput => 'Set extra time or a make-up period';
+
+  @override
+  String get examWindowMakeupOpenHint =>
+      'A make-up is running: extra time added now does not apply this time; make-up students only get their make-up period.';
+
+  @override
+  String examWindowExtraText(int minutes) {
+    return '+$minutes min';
+  }
+
+  @override
+  String examWindowMultiplierText(int pct) {
+    return 'Time ×$pct%';
+  }
+
+  @override
+  String examWindowMakeupText(String range) {
+    return 'Make-up $range';
+  }
+
+  @override
+  String examWindowEndsAt(String time) {
+    return 'until $time';
+  }
+
+  @override
+  String get examWindowInactive => 'No longer in the course';
+
+  @override
+  String get examWindowStateClass => 'Class period';
+
+  @override
+  String get examWindowStateEnded => 'Ended';
+
+  @override
+  String get examWindowsNamesTitle => 'Could not finish';
+
+  @override
+  String examWindowsLatestEnd(String time) {
+    return 'The last one ends at $time.';
+  }
+
+  @override
+  String get examStopTitle => 'End the exam';
+
+  @override
+  String get examStopExtended => 'These students have extra time and keep writing until their own end after the class period ends:';
+
+  @override
+  String get examStopClassPeriod => 'End class period';
+
+  @override
+  String get examStopEveryone => 'End for everyone';
+
+  @override
+  String get examStopEveryoneConfirm => 'Students on extra time stop now too; unsent papers are handed in as they are. End for everyone?';
+
+  @override
+  String get examStopForceOnly => 'The class period is over and some students are still on extra time. End for everyone now?';
+
+  @override
+  String get examResetWindowsTitle => 'Individual time still to come';
+
+  @override
+  String get examResetWindows => 'These students still have extra time or a make-up to come. Reset anyway?';
+
+  @override
+  String get examRevealPendingTitle => 'Cannot publish yet';
+
+  @override
+  String get examRevealPending => 'These students still have extra time or a make-up to come; publish once they finish:';
+
+  @override
+  String examConsoleExtended(int count) {
+    return 'On extra time $count';
+  }
+
+  @override
+  String examConsoleMakeup(int count) {
+    return 'In make-up $count';
+  }
+
+  @override
+  String examConsolePending(int count) {
+    return 'Time to come $count';
+  }
+
+  @override
+  String get examProjectorPending => 'Some students are still writing; results are hidden for now';
+
+  @override
+  String examStatsDrawn(int answered, int drawn) {
+    return '$answered answers / drawn by $drawn';
+  }
+
+  @override
+  String examStatsPendingWindows(int count) {
+    return '$count students still have extra time or a make-up to come';
+  }
 }

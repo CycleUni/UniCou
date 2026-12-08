@@ -9,6 +9,7 @@ import '../../shared/ui/ui.dart';
 import '../live/activity_actions.dart';
 import 'exam_monitor_page.dart';
 import 'exam_repository.dart';
+import 'exam_windows.dart';
 
 /// `exam_scores` export of one exam (每生總分與各題得分): format, wait for the job, save the file.
 Future<void> showExamScoresExport(BuildContext context, WidgetRef ref, {required String courseId, required String activityId}) {
@@ -52,6 +53,7 @@ List<Widget> examStaffActions(
         icon: AppIcons.eye,
         label: Text(l10n.examMonitorTitle),
       ),
+    examWindowsButton(context, courseId: courseId, activityId: activityId),
     UButton.secondary(
       key: const ValueKey('exam-export'),
       onPressed: () => showExamScoresExport(context, ref, courseId: courseId, activityId: activityId),
@@ -60,6 +62,14 @@ List<Widget> examStaffActions(
     ),
   ];
 }
+
+/// T-EXAM-14 個別時段: the windows page of an exam.
+Widget examWindowsButton(BuildContext context, {required String courseId, required String activityId}) => UButton.secondary(
+  key: const ValueKey('exam-windows'),
+  onPressed: () => context.push('/courses/$courseId/activities/$activityId/windows'),
+  icon: AppIcons.timer,
+  label: Text(AppLocalizations.of(context).examWindowsTitle),
+);
 
 /// Console line of a played exam: papers handed in (`exam.submitted`), the proctoring summary while it is
 /// being written (T-EXAM-09; only when on, T-EXAM-11) and, once settled, the staff actions.
@@ -100,6 +110,9 @@ class ExamConsoleBar extends ConsumerWidget {
             ),
           if (phase == 'closed') ...examStaffActions(context, ref, courseId: courseId, activityId: activityId, monitor: monitor),
           if (phase == 'open' && monitor) ExamMonitorSummary(courseId: courseId, activityId: activityId),
+          // T-EXAM-14: individual time in any phase (set before, extend during, make-ups after).
+          if (phase != 'closed') examWindowsButton(context, courseId: courseId, activityId: activityId),
+          ExamWindowsConsoleSummary(courseId: courseId, activityId: activityId),
         ],
       ),
     );
