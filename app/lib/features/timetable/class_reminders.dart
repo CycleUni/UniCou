@@ -11,6 +11,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../core/auth/auth_state.dart';
 import '../../core/l10n/locale.dart';
 import '../../core/notifications/local_notifier.dart';
+import '../../core/push/push_service.dart';
 import '../../core/routing/router.dart';
 import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -27,7 +28,7 @@ const reminderLeadChoices = [5, 10, 15, 30];
 const reminderIdBase = 7100;
 const reminderMax = 60;
 
-/// 上課前提醒 (C-FBK-02, SDD §22.29): per device, off by default, 10 minutes before when turned on.
+/// 上課前提醒 (C-FBK-02, SDD §22.29): per account on each device, off by default, 10 minutes before when turned on.
 class ClassReminderSettings {
   const ClassReminderSettings({this.enabled = false, this.leadMinutes = 10});
 
@@ -57,51 +58,78 @@ class ClassReminderSettings {
   int get hashCode => Object.hash(enabled, leadMinutes);
 }
 
-/// Where the settings are kept (shared_preferences, this device only). Overridable in tests.
+/// Where the settings are kept: shared_preferences on this device, one entry per account, so on a shared device
+/// B never inherits A's reminders and signing out leaves every account's choice as it was. The setting kept per
+/// device by earlier versions goes to the first account that loads its settings (the one signed in when the app
+/// is updated) and is then removed. Overridable in tests.
 abstract class ClassReminderStore {
-  Future<ClassReminderSettings?> load();
-  Future<void> save(ClassReminderSettings s);
+  Future<ClassReminderSettings?> load(String userId);
+  Future<void> save(String userId, ClassReminderSettings s);
 }
 
 class SharedPrefsClassReminderStore implements ClassReminderStore {
-  static const key = 'uc_class_reminders';
+  /// The per-device entry of earlier versions (migrated, then removed).
+  static const legacyKey = 'uc_class_reminders';
+
+  static String keyOf(String userId) => '$legacyKey:$userId';
 
   @override
-  Future<ClassReminderSettings?> load() async {
+  Future<ClassReminderSettings?> load(String userId) async {
     try {
-      final raw = (await SharedPreferences.getInstance()).getString(key);
-      return raw == null ? null : ClassReminderSettings.fromJson(jsonDecode(raw));
+      final prefs = await SharedPreferences.getInstance();
+      final raw = prefs.getString(keyOf(userId));
+      if (raw != null) return ClassReminderSettings.fromJson(jsonDecode(raw));
+      final legacy = prefs.getString(legacyKey);
+      if (legacy == null) return null;
+      await prefs.setString(keyOf(userId), legacy);
+      await prefs.remove(legacyKey);
+      return ClassReminderSettings.fromJson(jsonDecode(legacy));
     } on Object {
       return null;
     }
   }
 
   @override
-  Future<void> save(ClassReminderSettings s) async {
+  Future<void> save(String userId, ClassReminderSettings s) async {
     try {
-      await (await SharedPreferences.getInstance()).setString(key, jsonEncode(s.toJson()));
+      await (await SharedPreferences.getInstance()).setString(keyOf(userId), jsonEncode(s.toJson()));
     } on Object {
       // Not persisted: the choice still applies for this run.
     }
   }
 }
 
+/// In memory, for tests: [legacy] plays the per-device setting of earlier versions.
 class MemoryClassReminderStore implements ClassReminderStore {
-  MemoryClassReminderStore([this.value]);
-  ClassReminderSettings? value;
+  MemoryClassReminderStore([this.legacy, Map<String, ClassReminderSettings>? byUser]) : byUser = {...?byUser};
+
+  ClassReminderSettings? legacy;
+  final Map<String, ClassReminderSettings> byUser;
+
   @override
-  Future<ClassReminderSettings?> load() async => value;
+  Future<ClassReminderSettings?> load(String userId) async {
+    final own = byUser[userId];
+    if (own != null) return own;
+    final l = legacy;
+    if (l == null) return null;
+    legacy = null;
+    return byUser[userId] = l;
+  }
+
   @override
-  Future<void> save(ClassReminderSettings s) async => value = s;
+  Future<void> save(String userId, ClassReminderSettings s) async => byUser[userId] = s;
 }
 
 final classReminderStoreProvider = Provider<ClassReminderStore>((ref) => SharedPrefsClassReminderStore());
 
+/// The signed-in account's reminder settings (defaults while signed out or before they are read). Rebuilt when
+/// another account signs in, so each account sees and changes only its own.
 final classReminderSettingsProvider = NotifierProvider<ClassReminderSettingsController, ClassReminderSettings>(
   ClassReminderSettingsController.new,
 );
 
 class ClassReminderSettingsController extends Notifier<ClassReminderSettings> {
+  String? _userId;
   bool _changed = false;
   Future<void> _loading = Future.value();
 
@@ -110,19 +138,24 @@ class ClassReminderSettingsController extends Notifier<ClassReminderSettings> {
 
   @override
   ClassReminderSettings build() {
-    _loading = _load();
+    final userId = ref.watch(authStateProvider.select((a) => a is SignedIn ? a.userId : null));
+    _userId = userId;
+    _changed = false;
+    _loading = userId == null ? Future.value() : _load(userId);
     return ClassReminderSettings.defaults;
   }
 
-  Future<void> _load() async {
-    final saved = await ref.read(classReminderStoreProvider).load();
-    if (saved != null && !_changed && ref.mounted) state = saved;
+  Future<void> _load(String userId) async {
+    final saved = await ref.read(classReminderStoreProvider).load(userId);
+    if (saved != null && !_changed && ref.mounted && _userId == userId) state = saved;
   }
 
+  /// Applies [s] and saves it for the signed-in account (signed out: applies for this run only).
   Future<void> set(ClassReminderSettings s) async {
     _changed = true;
     state = s;
-    await ref.read(classReminderStoreProvider).save(s);
+    final userId = _userId;
+    if (userId != null) await ref.read(classReminderStoreProvider).save(userId, s);
   }
 }
 
@@ -234,6 +267,9 @@ class ClassReminderService {
     await _local.init();
     if (_disposed) return;
     _taps = _local.onTap.listen(_open);
+    // Android channels (課程通知 for pushes, 上課提醒) exist from the first start, named in the app's language.
+    _ref.listen<LanguagePref>(languageProvider, (_, _) => unawaited(_ensureChannels()));
+    unawaited(_ensureChannels());
     _ref.listen<AuthState>(authStateProvider, (prev, next) {
       if (prev is AuthUnknown && next is! AuthUnknown) _flushPending();
     });
@@ -245,6 +281,12 @@ class ClassReminderService {
     }, fireImmediately: true);
     final launched = await _local.launchRoute();
     if (launched != null && !_disposed) _open(launched);
+  }
+
+  Future<void> _ensureChannels() async {
+    if (_disposed) return;
+    final l10n = lookupAppLocalizations(_ref.read(languageProvider).locale ?? resolveLocale(PlatformDispatcher.instance.locales));
+    await _local.ensureChannels(notificationChannels(l10n));
   }
 
   Future<void> _apply(List<WeeklyNotification> plan) async {
@@ -290,8 +332,11 @@ class ClassReminderService {
   }
 }
 
-/// 上課前提醒 in 通知 settings (C-FBK-02): on/off and the lead time; this device only. Turning it on asks for
-/// notification permission and stays off when refused. The web has no local notifications: a note says so.
+/// 上課前提醒 in 通知 settings (C-FBK-02): on/off and the lead time, for the signed-in account on this device.
+/// Turning it on asks for notification permission and stays off when refused. When notifications were later turned
+/// off in the system settings while reminders (or pushes) are still on here, a note says nothing will arrive and
+/// offers the system settings; checked again whenever the app comes back to the foreground. The web has no local
+/// notifications: a note says so.
 class ClassReminderSettingsSection extends ConsumerStatefulWidget {
   const ClassReminderSettingsSection({super.key});
 
@@ -302,6 +347,38 @@ class ClassReminderSettingsSection extends ConsumerStatefulWidget {
 class _ClassReminderSettingsSectionState extends ConsumerState<ClassReminderSettingsSection> {
   bool _asking = false;
 
+  /// Whether the OS lets UniCou show notifications (null: unknown, or not checked yet).
+  bool? _osAllows;
+  AppLifecycleListener? _lifecycle;
+
+  @override
+  void initState() {
+    super.initState();
+    _lifecycle = AppLifecycleListener(onResume: () => unawaited(_checkPermission()));
+    unawaited(_checkPermission());
+  }
+
+  @override
+  void dispose() {
+    _lifecycle?.dispose();
+    super.dispose();
+  }
+
+  Future<void> _checkPermission() async {
+    final local = ref.read(localNotifierProvider);
+    if (!local.supported) return;
+    final allows = await local.notificationsEnabled();
+    if (mounted && allows != _osAllows) setState(() => _osAllows = allows);
+  }
+
+  /// Something here is on that needs notifications: class reminders, or pushes the account has not turned off.
+  bool _wantsNotifications(ClassReminderSettings s) {
+    if (s.enabled) return true;
+    final auth = ref.watch(authStateProvider);
+    if (auth is! SignedIn || !ref.read(pushServiceProvider).available) return false;
+    return NotifyPrefs.keys.any((k) => auth.notifyPrefs[k]);
+  }
+
   Future<void> _toggle(bool on) async {
     final ctl = ref.read(classReminderSettingsProvider.notifier);
     final current = ref.read(classReminderSettingsProvider);
@@ -309,7 +386,10 @@ class _ClassReminderSettingsSectionState extends ConsumerState<ClassReminderSett
     setState(() => _asking = true);
     final allowed = await ref.read(localNotifierProvider).requestPermission();
     if (!mounted) return;
-    setState(() => _asking = false);
+    setState(() {
+      _asking = false;
+      _osAllows = allowed ? true : _osAllows;
+    });
     if (!allowed) {
       showToast(context, AppLocalizations.of(context).reminderPermissionDenied);
       return;
@@ -342,6 +422,24 @@ class _ClassReminderSettingsSectionState extends ConsumerState<ClassReminderSett
             ),
           )
         else ...[
+          if (_osAllows == false && _wantsNotifications(s))
+            Padding(
+              key: const ValueKey('notify-permission-off'),
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(l10n.notifyPermissionOff, style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.error)),
+                  const SizedBox(height: 8),
+                  UButton.secondary(
+                    key: const ValueKey('notify-open-settings'),
+                    compact: true,
+                    onPressed: () => unawaited(ref.read(localNotifierProvider).openNotificationSettings()),
+                    label: Text(l10n.notifyOpenSettings),
+                  ),
+                ],
+              ),
+            ),
           USwitchRow(
             key: const ValueKey('reminder-enabled'),
             title: Text(l10n.reminderSwitch),

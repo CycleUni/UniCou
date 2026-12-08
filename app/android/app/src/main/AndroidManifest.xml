@@ -43,6 +43,12 @@
                 <data android:scheme="com.cycleuni.unicou" />
             </intent-filter>
         </activity>
+        <!-- Pushes without a channel_id land in 課程通知 (created at start-up with a localised name, see
+             lib/core/notifications/android_channels.dart); the backend also names it in every push. Class reminders
+             use their own channel, class_reminders. -->
+        <meta-data
+            android:name="com.google.firebase.messaging.default_notification_channel_id"
+            android:value="course_updates" />
         <!-- flutter_local_notifications: shows scheduled class reminders and restores them after a reboot / update. -->
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationReceiver" />
         <receiver android:exported="false" android:name="com.dexterous.flutterlocalnotifications.ScheduledNotificationBootReceiver">

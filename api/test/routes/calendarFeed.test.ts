@@ -1,9 +1,12 @@
 /** Personal calendar subscription (C-FBK-03; SDD §22.29, migration 0006): /me/calendar-feed and /calendar/{token}.ics. */
 import { env } from 'cloudflare:workers';
 import { afterEach, describe, expect, it } from 'vitest';
+import type { Env } from '../../src/env';
 import { uuidv7 } from '../../src/lib/ids';
+import { POLICY } from '../../src/lib/policy';
 import { setClock } from '../../src/lib/time';
-import { call, errCode } from '../helpers/app';
+import { limiterStub } from '../../src/middleware/rateLimit';
+import { call, errCode, testEnv } from '../helpers/app';
 import { addMember, bearer, createCourse, createUser } from '../helpers/fixtures';
 
 interface Feed {
@@ -141,5 +144,68 @@ describe('/me/calendar-feed', () => {
     await env.UNICOU_DB.prepare('UPDATE users SET is_banned = 1 WHERE id = ?').bind(student.id).run();
     expect((await call('GET', pathOf(url ?? ''), { browser: false })).status).toBe(404);
     expect((await call('GET', '/me/calendar-feed')).status).toBe(401);
+  });
+});
+
+const BINDINGS = [
+  'UNICOU_API_READ_LIMIT',
+  'UNICOU_API_WRITE_LIMIT',
+  'UNICOU_API_USER_READ_LIMIT',
+  'UNICOU_API_USER_WRITE_LIMIT',
+  'UNICOU_CACHE_BYPASS_LIMIT',
+  'UNICOU_LIMIT_10_PER_MIN',
+  'UNICOU_LIMIT_30_PER_MIN',
+  'UNICOU_LIMIT_60_PER_MIN',
+  'UNICOU_LIMIT_120_PER_MIN',
+] as const;
+
+/** Limits on; the Rate Limiting bindings record their keys and never refuse. */
+function limitedEnv() {
+  const keys: string[] = [];
+  const fakes = Object.fromEntries(
+    BINDINGS.map((b) => [
+      b,
+      {
+        limit: ({ key }: { key: string }) => {
+          keys.push(key);
+          return Promise.resolve({ success: true });
+        },
+      },
+    ]),
+  ) as unknown as Pick<Env, (typeof BINDINGS)[number]>;
+  return { keys, env: testEnv({ ...fakes, RATE_LIMIT_IN_TEST: '1' }) };
+}
+
+describe('/calendar/{token}.ics limits', () => {
+  const misses = (ip: string) => limiterStub(env, `calendar-ics-miss:ip:${ip}`);
+  const { limit, windowMs } = POLICY.CALENDAR_ICS_MISS_LIMIT;
+
+  it('working links are limited per link only and never count against the IP', async () => {
+    const { sh } = await setup();
+    const { url } = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
+    const { keys, env: e } = limitedEnv();
+    const ip = '198.51.100.40';
+    for (let i = 0; i < 3; i++) {
+      expect((await call('GET', pathOf(url ?? ''), { browser: false, env: e, headers: { 'CF-Connecting-IP': ip } })).status).toBe(200);
+    }
+    expect(keys.filter((k) => k.startsWith('calendar-ics:'))).toHaveLength(3);
+    expect(keys.some((k) => k.startsWith('calendar-ics') && k.includes(ip))).toBe(false);
+    expect((await misses(ip).peek(limit, windowMs)).count).toBe(0);
+  });
+
+  it('links that are not found count per IP; once spent, that IP is refused while others still work', async () => {
+    const { sh } = await setup();
+    const { url } = await (await call('POST', '/me/calendar-feed', { headers: sh, body: {} })).json<Feed>();
+    const { env: e } = limitedEnv();
+    const ip = '198.51.100.41';
+    const get = (path: string, from = ip) => call('GET', path, { browser: false, env: e, headers: { 'CF-Connecting-IP': from } });
+    expect((await get(`/calendar/${'b'.repeat(43)}.ics`)).status).toBe(404);
+    expect((await get('/calendar/short.ics')).status).toBe(404);
+    expect((await misses(ip).peek(limit, windowMs)).count).toBe(2);
+    for (let i = 2; i < limit; i++) await misses(ip).fail(limit, windowMs);
+    const refused = await get(pathOf(url ?? ''));
+    expect(refused.status).toBe(429);
+    expect(await errCode(refused)).toBe('common.errThrottled');
+    expect((await get(pathOf(url ?? ''), '198.51.100.42')).status).toBe(200);
   });
 });
