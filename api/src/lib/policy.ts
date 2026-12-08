@@ -88,6 +88,8 @@ export const POLICY = {
   /** Public play joins per IP (a classroom shares one NAT, so generous); Turnstile does the rest. */
   PUBLIC_JOIN_LIMIT: { limit: 300, windowMs: 10 * MINUTE },
   LOGIN_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
+  /** Teacher applications submitted per user (SDD §22.33): withdraw / resubmit loops stay small for reviewers. */
+  TEACHER_APPLY_LIMIT: { limit: 10, windowMs: DAY },
   /** /auth/reauth: DO fail:5/15分 (per user). */
   REAUTH_FAIL_LIMIT: { limit: 5, windowMs: 15 * MINUTE },
   JOIN_CODE_FAIL_LIMIT: { limit: 10, windowMs: HOUR },

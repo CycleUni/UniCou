@@ -3,7 +3,17 @@
  * the table of its owner's school. Platform admins manage the list; a school admin manages the school they belong to.
  */
 import { and, asc, countDistinct, eq, gte, isNotNull, isNull, notExists, sql } from 'drizzle-orm';
-import { courseMeetings, courses, createDb, schoolRosterSources, schoolRosterSyncs, schools, schoolSso, users } from '../../db';
+import {
+  courseMeetings,
+  courses,
+  createDb,
+  schoolRosterSources,
+  schoolRosterSyncs,
+  schools,
+  schoolSso,
+  teacherApplications,
+  users,
+} from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
 import { AppError } from '../../lib/errors';
@@ -106,7 +116,7 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
         .where(and(eq(users.schoolId, id), isNull(users.deletedAt))),
     );
   // Everything else that names the school goes with it (only when the school is free, like the row itself).
-  const [, , , , , del] = await db.batch([
+  const [, , , , , , del] = await db.batch([
     db
       .update(users)
       .set({ schoolId: null })
@@ -118,6 +128,11 @@ export async function deleteSchool(env: Env, actorId: string, id: string, meta: 
     db.delete(schoolSso).where(and(eq(schoolSso.schoolId, id), noLiveMember())),
     db.delete(schoolRosterSources).where(and(eq(schoolRosterSources.schoolId, id), noLiveMember())),
     db.delete(schoolRosterSyncs).where(and(eq(schoolRosterSyncs.schoolId, id), noLiveMember())),
+    // Teacher applications naming it go to the platform admins' queue (SDD §22.33).
+    db
+      .update(teacherApplications)
+      .set({ schoolId: null })
+      .where(and(eq(teacherApplications.schoolId, id), noLiveMember())),
     db.delete(schools).where(and(eq(schools.id, id), noLiveMember())),
   ]);
   if (del.meta.changes === 0) throw new AppError('admin.errSchoolInUse');

@@ -3,14 +3,16 @@ import { Hono } from 'hono';
 import type { AppEnv } from '../env';
 import { AppError } from '../lib/errors';
 import { getAuth, requireAuth, requireRecentSignIn } from '../middleware/auth';
-import { platformRateLimit } from '../middleware/rateLimit';
+import { platformRateLimit, rateLimit } from '../middleware/rateLimit';
+import { POLICY } from '../lib/policy';
 import { noBody, validate } from '../middleware/validate';
-import { acceptTermsBody, updateMeBody } from '../schemas/auth';
+import { acceptTermsBody, teacherApplicationBody, updateMeBody } from '../schemas/auth';
 import { putPeriodsBody } from '../schemas/periods';
 import { putPersonalTimetableBody } from '../schemas/timetable';
 import { deleteAccount } from '../services/accounts/deletion';
 import { becomeTeacher, updateProfile } from '../services/accounts/profile';
 import { acceptTerms } from '../services/accounts/terms';
+import { submitTeacherApplication, teacherApplicationState, withdrawTeacherApplication } from '../services/accounts/teacherApplications';
 import { findUserById, loadMe } from '../services/accounts/users';
 import { homeSummary } from '../services/home/home';
 import { setUserPeriods } from '../services/periods/periods';
@@ -71,10 +73,30 @@ export const meRoutes = new Hono<AppEnv>()
     return c.json(await putPersonalEntries(c.env, getAuth(c).userId, c.req.valid('json').entries));
   })
 
-  // Settings: a student account switches itself to a teacher account (no approval).
+  // Teacher application (A-07, SDD §22.33): a student asks to become a teacher; the school's (or platform) admins review.
+  .get('/teacher-application', requireAuth(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await teacherApplicationState(c.env, getAuth(c).userId));
+  })
+  .post(
+    '/teacher-application',
+    requireAuth(),
+    platformRateLimit('me-update', '30/min'),
+    rateLimit('teacher-apply', POLICY.TEACHER_APPLY_LIMIT),
+    validate('json', teacherApplicationBody),
+    async (c) => {
+      c.header('Cache-Control', 'private, no-store');
+      return c.json(await submitTeacherApplication(c.env, getAuth(c).userId, c.req.valid('json'), requestMeta(c)), 201);
+    },
+  )
+  .delete('/teacher-application', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await withdrawTeacherApplication(c.env, getAuth(c).userId, requestMeta(c)));
+  })
+  // Older apps: no longer switches a student (409 users.errTeacherApplicationRequired); a teacher's no-op stays.
   .post('/become-teacher', requireAuth(), platformRateLimit('me-update', '30/min'), noBody(), async (c) => {
     c.header('Cache-Control', 'private, no-store');
-    return c.json(await becomeTeacher(c.env, getAuth(c).userId, requestMeta(c)));
+    return c.json(await becomeTeacher(c.env, getAuth(c).userId));
   })
 
   // Account self-deletion (SDD §22.15): recent sign-in, then the personal data goes and every session ends.

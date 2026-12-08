@@ -1,0 +1,404 @@
+/**
+ * Teacher applications (A-07, SDD §22.33; migration 0010).
+ *
+ * Self-service is reviewed: a student submits {school, unit / title, note}; the admins of that school (or the platform
+ * admins when no school is named) approve or reject it, with a reason the applicant sees. While it waits the account is
+ * an ordinary student. Approval makes a student a teacher in the same D1 batch; auth re-reads the role on every request
+ * (middleware/auth.ts), so the very next request may create courses — no token change, no sign-out.
+ *
+ * Trusted sources make a teacher without review and close the pending application (closePendingApplication):
+ * school sign-in that calls the person staff, the school's roster sync, an admin setting the role. A ban /
+ * deactivation, account deletion and account merging close it too. Every transition is audited.
+ */
+import { and, desc, eq, exists, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/sqlite-core';
+import { createDb, schools, teacherApplications, users, type Database } from '../../db';
+import type { Env } from '../../env';
+import { type Cursor, toPage } from '../../lib/cursor';
+import { AppError } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
+import { now } from '../../lib/time';
+import { auditInsert, type RequestMeta } from '../admin/audit';
+import { enqueueDeliveries } from '../notify/push';
+import { isUniqueViolation } from '../roster/members';
+import { findUserById, parseNotifyPrefs } from './users';
+
+export type ApplicationStatus = 'pending' | 'approved' | 'rejected' | 'withdrawn';
+export type ClosedVia = 'self' | 'admin' | 'sso' | 'roster' | 'merge' | 'ban' | 'delete';
+
+const appCols = {
+  id: teacherApplications.id,
+  user_id: teacherApplications.userId,
+  school_id: teacherApplications.schoolId,
+  school_name: schools.name,
+  unit_title: teacherApplications.unitTitle,
+  note: teacherApplications.note,
+  status: teacherApplications.status,
+  reject_reason: teacherApplications.rejectReason,
+  reviewed_by: teacherApplications.reviewedBy,
+  reviewed_at: teacherApplications.reviewedAt,
+  closed_via: teacherApplications.closedVia,
+  created_at: teacherApplications.createdAt,
+  updated_at: teacherApplications.updatedAt,
+};
+
+type AppRow = {
+  id: string;
+  user_id: string;
+  school_id: string | null;
+  school_name: string | null;
+  unit_title: string;
+  note: string | null;
+  status: ApplicationStatus;
+  reject_reason: string | null;
+  reviewed_by: string | null;
+  reviewed_at: number | null;
+  closed_via: ClosedVia | null;
+  created_at: number;
+  updated_at: number;
+};
+
+/** The applicant's view of one application (GET /me, /me/teacher-application). */
+export function applicationJson(r: AppRow) {
+  return {
+    id: r.id,
+    school: r.school_id === null ? null : { id: r.school_id, name: r.school_name ?? '' },
+    unit_title: r.unit_title,
+    note: r.note,
+    status: r.status,
+    reject_reason: r.reject_reason,
+    closed_via: r.closed_via,
+    created_at: r.created_at,
+    reviewed_at: r.reviewed_at,
+    updated_at: r.updated_at,
+  };
+}
+
+/**
+ * `{status, application}` for the user: the latest application decides — none (never applied, or the latest was
+ * withdrawn) / pending / approved / rejected (`application.reject_reason` says why; a new one may be submitted).
+ */
+export async function teacherApplicationState(env: Env, userId: string) {
+  const [row] = await createDb(env.UNICOU_DB)
+    .select(appCols)
+    .from(teacherApplications)
+    .leftJoin(schools, eq(schools.id, teacherApplications.schoolId))
+    .where(eq(teacherApplications.userId, userId))
+    .orderBy(desc(teacherApplications.createdAt), desc(teacherApplications.id))
+    .limit(1);
+  const status: 'none' | Exclude<ApplicationStatus, 'withdrawn'> = row === undefined || row.status === 'withdrawn' ? 'none' : row.status;
+  return { status, application: row === undefined ? null : applicationJson(row) };
+}
+
+async function pendingIdOf(db: Database, userId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ id: teacherApplications.id })
+    .from(teacherApplications)
+    .where(and(eq(teacherApplications.userId, userId), eq(teacherApplications.status, 'pending')))
+    .limit(1);
+  return row?.id ?? null;
+}
+
+/**
+ * Statements closing application [appId] (if still pending) and auditing it, for the caller's batch. `outcome`:
+ * approved when the account is (now) a teacher, withdrawn otherwise.
+ */
+export function closeApplicationStmts(
+  db: Database,
+  appId: string,
+  how: { userId: string; outcome: 'approved' | 'withdrawn'; via: Exclude<ClosedVia, 'self'>; actorId: string | null; t: number },
+) {
+  return [
+    db
+      .update(teacherApplications)
+      .set({ status: how.outcome, closedVia: how.via, reviewedBy: how.actorId, reviewedAt: how.t, updatedAt: how.t })
+      .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending'))),
+    auditInsert(db, {
+      actorId: how.actorId,
+      action: 'teacher_application.close',
+      targetType: 'teacher_application',
+      targetId: appId,
+      details: { user_id: how.userId, status: how.outcome, via: how.via },
+    }),
+  ] as const;
+}
+
+/** Closes [userId]'s pending application, if any (trusted sources, bans, deletion). Returns whether one was closed. */
+export async function closePendingApplication(
+  env: Env,
+  userId: string,
+  how: { outcome: 'approved' | 'withdrawn'; via: Exclude<ClosedVia, 'self'>; actorId: string | null },
+): Promise<boolean> {
+  const db = createDb(env.UNICOU_DB);
+  const id = await pendingIdOf(db, userId);
+  if (id === null) return false;
+  const [res] = await db.batch(closeApplicationStmts(db, id, { ...how, userId, t: now() }));
+  return res.meta.changes > 0;
+}
+
+/** Pending application ids of both accounts, read before a merge (services/accounts/linking.ts). */
+export async function pendingIdsForMerge(env: Env, me: string, other: string) {
+  const db = createDb(env.UNICOU_DB);
+  const [mine, theirs] = await Promise.all([pendingIdOf(db, me), pendingIdOf(db, other)]);
+  return { mine, theirs };
+}
+
+// ── the applicant ───────────────────────────────────────
+export async function submitTeacherApplication(
+  env: Env,
+  userId: string,
+  input: { school_id: string | null; unit_title: string; note: string | null },
+  meta: RequestMeta,
+) {
+  const user = await findUserById(env, userId);
+  if (user === null) throw new AppError('common.errUnauthorized');
+  if (user.role === 'teacher') throw new AppError('users.errAlreadyTeacher');
+  // Global TAs and admins are set by admins only.
+  if (user.role !== 'student') throw new AppError('common.errForbidden');
+  const db = createDb(env.UNICOU_DB);
+  if (input.school_id !== null) {
+    const [s] = await db.select({ id: schools.id }).from(schools).where(eq(schools.id, input.school_id)).limit(1);
+    if (!s) throw new AppError('common.errValidation', { extra: { fields: { school_id: 'schools.validation.unknown' } } });
+  }
+  const id = uuidv7();
+  const t = now();
+  try {
+    await db.batch([
+      db.insert(teacherApplications).values({
+        id,
+        userId,
+        schoolId: input.school_id,
+        unitTitle: input.unit_title,
+        note: input.note,
+        status: 'pending',
+        createdAt: t,
+        updatedAt: t,
+      }),
+      auditInsert(db, {
+        actorId: userId,
+        action: 'teacher_application.submit',
+        targetType: 'teacher_application',
+        targetId: id,
+        details: { school_id: input.school_id },
+        ...meta,
+      }),
+    ]);
+  } catch (e) {
+    if (isUniqueViolation(e)) throw new AppError('users.errTeacherApplicationPending');
+    throw e;
+  }
+  return teacherApplicationState(env, userId);
+}
+
+export async function withdrawTeacherApplication(env: Env, userId: string, meta: RequestMeta) {
+  const db = createDb(env.UNICOU_DB);
+  const id = await pendingIdOf(db, userId);
+  if (id === null) throw new AppError('common.errNotFound');
+  const t = now();
+  const [res] = await db.batch([
+    db
+      .update(teacherApplications)
+      .set({ status: 'withdrawn', closedVia: 'self', reviewedAt: t, updatedAt: t })
+      .where(and(eq(teacherApplications.id, id), eq(teacherApplications.status, 'pending'))),
+    auditInsert(db, { actorId: userId, action: 'teacher_application.withdraw', targetType: 'teacher_application', targetId: id, ...meta }),
+  ]);
+  if (res.meta.changes === 0) throw new AppError('common.errNotFound');
+  return teacherApplicationState(env, userId);
+}
+
+// ── review (admin console) ──────────────────────────────
+const applicant = alias(users, 'applicant');
+const applicantSchool = alias(schools, 'applicant_school');
+const reviewer = alias(users, 'reviewer');
+
+function adminQuery(db: Database) {
+  return db
+    .select({
+      ...appCols,
+      applicant_email: applicant.email,
+      applicant_name: applicant.displayName,
+      applicant_role: applicant.role,
+      applicant_school_id: applicant.schoolId,
+      applicant_school_name: applicantSchool.name,
+      reviewer_name: reviewer.displayName,
+    })
+    .from(teacherApplications)
+    .innerJoin(applicant, eq(applicant.id, teacherApplications.userId))
+    .leftJoin(applicantSchool, eq(applicantSchool.id, applicant.schoolId))
+    .leftJoin(schools, eq(schools.id, teacherApplications.schoolId))
+    .leftJoin(reviewer, eq(reviewer.id, teacherApplications.reviewedBy));
+}
+
+type AdminAppRow = Awaited<ReturnType<ReturnType<typeof adminQuery>['limit']>>[number];
+
+function adminApplicationJson(r: AdminAppRow) {
+  return {
+    ...applicationJson(r),
+    user: {
+      id: r.user_id,
+      email: r.applicant_email,
+      display_name: r.applicant_name,
+      role: r.applicant_role,
+      school: r.applicant_school_id === null ? null : { id: r.applicant_school_id, name: r.applicant_school_name ?? '' },
+    },
+    reviewed_by: r.reviewed_by === null ? null : { id: r.reviewed_by, display_name: r.reviewer_name ?? '' },
+  };
+}
+
+function likeEscape(s: string): string {
+  return s.replace(/[\\%_]/g, (m) => `\\${m}`);
+}
+
+/**
+ * GET /admin/teacher-applications. `confined`: a school admin's school (only applications naming it); null = platform
+ * admin (every school; `school_id` narrows to one, `no_school` to the platform queue). Newest first.
+ */
+export async function listTeacherApplications(
+  env: Env,
+  q: {
+    status: ApplicationStatus | 'all';
+    school_id?: string | undefined;
+    no_school?: boolean | undefined;
+    q?: string | undefined;
+    cursor?: Cursor | undefined;
+    limit: number;
+  },
+  confined: string | null,
+) {
+  const db = createDb(env.UNICOU_DB);
+  const where: (SQL | undefined)[] = [];
+  if (q.status !== 'all') where.push(eq(teacherApplications.status, q.status));
+  if (confined !== null) where.push(eq(teacherApplications.schoolId, confined));
+  else if (q.no_school === true) where.push(isNull(teacherApplications.schoolId));
+  else if (q.school_id !== undefined) where.push(eq(teacherApplications.schoolId, q.school_id));
+  if (q.q) {
+    const pat = `%${likeEscape(q.q.toLowerCase())}%`;
+    where.push(sql`(${applicant.email} LIKE ${pat} ESCAPE '\\' OR lower(${applicant.displayName}) LIKE ${pat} ESCAPE '\\')`);
+  }
+  if (q.cursor) {
+    const { k, id } = q.cursor;
+    where.push(
+      or(lt(teacherApplications.createdAt, sql`${k}`), and(eq(teacherApplications.createdAt, sql`${k}`), lt(teacherApplications.id, id))),
+    );
+  }
+  const rows = await adminQuery(db)
+    .where(and(...where))
+    .orderBy(desc(teacherApplications.createdAt), desc(teacherApplications.id))
+    .limit(q.limit + 1);
+  return toPage(rows, q.limit, (r) => r.created_at, adminApplicationJson);
+}
+
+async function reviewable(db: Database, appId: string, confined: string | null): Promise<AdminAppRow> {
+  const [row] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
+  // A school admin sees no other school's applications: 404 like a missing one (docs/04-admin.md §2).
+  if (row === undefined || (confined !== null && row.school_id !== confined)) throw new AppError('common.errNotFound');
+  if (row.status !== 'pending') throw new AppError('admin.errApplicationClosed', { extra: { status: row.status } });
+  return row;
+}
+
+async function notifyResult(env: Env, appId: string, userId: string, status: 'approved' | 'rejected'): Promise<void> {
+  const [u] = await createDb(env.UNICOU_DB)
+    .select({ locale: users.locale, prefs: users.notifyPrefsJson })
+    .from(users)
+    .where(and(eq(users.id, userId), isNull(users.deletedAt)))
+    .limit(1);
+  if (!u || !parseNotifyPrefs(u.prefs).teacher_application) return;
+  await enqueueDeliveries(env, [
+    {
+      dedupe_key: `push:teacher_application:${appId}:${status}:${userId}`,
+      event: 'teacher_application',
+      user_id: userId,
+      ref_id: appId,
+      locale: u.locale === 'en' ? 'en' : 'zh-TW',
+      course_title: '',
+      ref_title: '',
+      status,
+    },
+  ]);
+}
+
+/** Approve: a student applicant becomes a teacher in the same batch (one already a teacher just has it closed). */
+export async function approveTeacherApplication(
+  env: Env,
+  actor: { id: string; schoolId: string | null },
+  appId: string,
+  meta: RequestMeta,
+) {
+  const db = createDb(env.UNICOU_DB);
+  const row = await reviewable(db, appId, actor.schoolId);
+  const t = now();
+  const [res, promoted] = await db.batch([
+    db
+      .update(teacherApplications)
+      .set({ status: 'approved', closedVia: 'admin', reviewedBy: actor.id, reviewedAt: t, updatedAt: t })
+      .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending'))),
+    db
+      .update(users)
+      .set({ role: 'teacher', updatedAt: t })
+      .where(
+        and(
+          eq(users.id, row.user_id),
+          eq(users.role, 'student'),
+          isNull(users.deletedAt),
+          exists(
+            db
+              .select({ one: sql`1` })
+              .from(teacherApplications)
+              .where(
+                and(
+                  eq(teacherApplications.id, appId),
+                  eq(teacherApplications.status, 'approved'),
+                  eq(teacherApplications.reviewedBy, actor.id),
+                  eq(teacherApplications.reviewedAt, t),
+                ),
+              ),
+          ),
+        ),
+      ),
+    auditInsert(db, {
+      actorId: actor.id,
+      action: 'teacher_application.approve',
+      targetType: 'teacher_application',
+      targetId: appId,
+      details: { user_id: row.user_id, school_id: row.school_id },
+      ...meta,
+    }),
+  ]);
+  if (res.meta.changes === 0) throw new AppError('admin.errApplicationClosed');
+  await notifyResult(env, appId, row.user_id, 'approved');
+  const [after] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
+  if (!after) throw new AppError('common.errNotFound');
+  return { ...adminApplicationJson(after), promoted: promoted.meta.changes > 0 };
+}
+
+/** Reject with a reason the applicant sees; they may submit a new application afterwards. */
+export async function rejectTeacherApplication(
+  env: Env,
+  actor: { id: string; schoolId: string | null },
+  appId: string,
+  reason: string,
+  meta: RequestMeta,
+) {
+  const db = createDb(env.UNICOU_DB);
+  const row = await reviewable(db, appId, actor.schoolId);
+  const t = now();
+  const [res] = await db.batch([
+    db
+      .update(teacherApplications)
+      .set({ status: 'rejected', rejectReason: reason, closedVia: 'admin', reviewedBy: actor.id, reviewedAt: t, updatedAt: t })
+      .where(and(eq(teacherApplications.id, appId), eq(teacherApplications.status, 'pending'))),
+    auditInsert(db, {
+      actorId: actor.id,
+      action: 'teacher_application.reject',
+      targetType: 'teacher_application',
+      targetId: appId,
+      details: { user_id: row.user_id, school_id: row.school_id },
+      ...meta,
+    }),
+  ]);
+  if (res.meta.changes === 0) throw new AppError('admin.errApplicationClosed');
+  await notifyResult(env, appId, row.user_id, 'rejected');
+  const [after] = await adminQuery(db).where(eq(teacherApplications.id, appId)).limit(1);
+  if (!after) throw new AppError('common.errNotFound');
+  return adminApplicationJson(after);
+}

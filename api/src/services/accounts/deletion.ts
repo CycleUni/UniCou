@@ -15,6 +15,7 @@ import {
   oneTimeTokens,
   personalTimetableEntries,
   refreshTokens,
+  teacherApplications,
   userIdentities,
   users,
 } from '../../db';
@@ -24,6 +25,7 @@ import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { audit, type RequestMeta } from '../admin/audit';
 import { courseNs, userCoursesNs } from '../courses/courses';
+import { closePendingApplication } from './teacherApplications';
 
 export async function deleteAccount(env: Env, userId: string, meta: RequestMeta): Promise<void> {
   const db = createDb(env.UNICOU_DB);
@@ -51,6 +53,8 @@ export async function deleteAccount(env: Env, userId: string, meta: RequestMeta)
     db.delete(calendarFeeds).where(eq(calendarFeeds.userId, userId)),
     db.delete(oneTimeTokens).where(eq(oneTimeTokens.userId, userId)),
     db.delete(refreshTokens).where(eq(refreshTokens.userId, userId)),
+    // Teacher applications (SDD §22.33): the free-text note is personal; the pending one is closed below.
+    db.update(teacherApplications).set({ note: null }).where(eq(teacherApplications.userId, userId)),
     db
       .update(users)
       .set({
@@ -68,6 +72,7 @@ export async function deleteAccount(env: Env, userId: string, meta: RequestMeta)
       })
       .where(and(eq(users.id, userId), isNull(users.deletedAt))),
   ]);
+  await closePendingApplication(env, userId, { outcome: 'withdrawn', via: 'delete', actorId: userId });
   await Promise.all([bumpVersion(env, userCoursesNs(userId)), ...memberships.map((cid) => bumpVersion(env, courseNs(cid)))]);
   await audit(env, {
     actorId: userId,
