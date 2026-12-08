@@ -98,6 +98,18 @@ void main() {
     expect(tat['printing'], isTrue);
   });
 
+  test('application lists go to the API only when they have entries', () {
+    final o = SebOptions.fromJson({
+      'prohibited_processes': ['TeamViewer.exe'],
+      'permitted_processes': ['calc.exe'],
+    });
+    expect(o.toJson(), {
+      'prohibited_processes': ['TeamViewer.exe'],
+      'permitted_processes': ['calc.exe'],
+    });
+    expect(const SebOptions().toJson().containsKey('prohibited_processes'), isFalse);
+  });
+
   test('BrowserChecks reads the API and goes back to it', () {
     final b = BrowserChecks.fromJson({'enabled': true, 'tab_switch': true, 'fullscreen': true, 'clipboard': false, 'context_menu': true});
     expect(b.enabled, isTrue);

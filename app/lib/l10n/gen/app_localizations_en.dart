@@ -5203,6 +5203,27 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebHostsHelp => 'One domain per line, for example accounts.google.com for single sign-on. This site is allowed already.';
 
   @override
+  String get sebProgramsTitle => 'Application restrictions';
+
+  @override
+  String get sebProgramsHelp =>
+      'Restricts the programs students may run during the exam; Safe Exam Browser only. The lists are added to those already in the template, not substituted for them.';
+
+  @override
+  String get sebProhibitedLabel => 'Prohibited programs (blacklist)';
+
+  @override
+  String get sebProhibitedHelp =>
+      'One per line. On Windows enter the executable name, for example TeamViewer.exe; on macOS enter the bundle identifier (such as com.example.App) or the process name. SEB asks for a detected program to be closed.';
+
+  @override
+  String get sebPermittedLabel => 'Programs allowed alongside (whitelist)';
+
+  @override
+  String get sebPermittedHelp =>
+      'One per line, in the same format, for example calc.exe. Intended for programs the exam needs, such as a calculator.';
+
+  @override
   String get sebQuitPasswordLabel => 'Quit password';
 
   @override

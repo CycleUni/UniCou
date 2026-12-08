@@ -36,6 +36,8 @@ class SebOptions {
   const SebOptions({
     this.allowQuit,
     this.allowedHosts = const [],
+    this.prohibitedProcesses = const [],
+    this.permittedProcesses = const [],
     this.allowSpellcheck,
     this.allowBackForward,
     this.allowReload,
@@ -49,6 +51,8 @@ class SebOptions {
   factory SebOptions.fromJson(Map<String, dynamic> j) => SebOptions(
     allowQuit: j['allow_quit'] as bool?,
     allowedHosts: [for (final h in (j['allowed_hosts'] as List<dynamic>? ?? const [])) h as String],
+    prohibitedProcesses: [for (final h in (j['prohibited_processes'] as List<dynamic>? ?? const [])) h as String],
+    permittedProcesses: [for (final h in (j['permitted_processes'] as List<dynamic>? ?? const [])) h as String],
     allowSpellcheck: j['allow_spellcheck'] as bool?,
     allowBackForward: j['allow_back_forward'] as bool?,
     allowReload: j['allow_reload'] as bool?,
@@ -61,6 +65,10 @@ class SebOptions {
 
   final bool? allowQuit;
   final List<String> allowedHosts;
+
+  /// Programs SEB refuses to run next to the exam (blacklist) and programs it lets run (whitelist).
+  final List<String> prohibitedProcesses;
+  final List<String> permittedProcesses;
   final bool? allowSpellcheck;
   final bool? allowBackForward;
   final bool? allowReload;
@@ -73,6 +81,8 @@ class SebOptions {
   Map<String, dynamic> toJson() => {
     'allow_quit': ?allowQuit,
     if (allowedHosts.isNotEmpty) 'allowed_hosts': allowedHosts,
+    if (prohibitedProcesses.isNotEmpty) 'prohibited_processes': prohibitedProcesses,
+    if (permittedProcesses.isNotEmpty) 'permitted_processes': permittedProcesses,
     'allow_spellcheck': ?allowSpellcheck,
     'allow_back_forward': ?allowBackForward,
     'allow_reload': ?allowReload,

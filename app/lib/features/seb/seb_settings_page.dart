@@ -61,6 +61,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   String? _bekError;
   final _bek = TextEditingController();
   final _hosts = TextEditingController();
+  final _prohibited = TextEditingController();
+  final _permitted = TextEditingController();
   final _quit = TextEditingController();
 
   List<SebEvent> _events = const [];
@@ -78,6 +80,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   void dispose() {
     _bek.dispose();
     _hosts.dispose();
+    _prohibited.dispose();
+    _permitted.dispose();
     _quit.dispose();
     super.dispose();
   }
@@ -104,6 +108,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _verify = s.verify;
     _bek.text = s.bek.join('\n');
     _hosts.text = s.options.allowedHosts.join('\n');
+    _prohibited.text = s.options.prohibitedProcesses.join('\n');
+    _permitted.text = s.options.permittedProcesses.join('\n');
     _allowQuit = s.options.allowQuit;
     _spellcheck = s.options.allowSpellcheck;
     _backForward = s.options.allowBackForward;
@@ -202,6 +208,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   SebOptions _options() => SebOptions(
     allowQuit: _allowQuit,
     allowedHosts: _lines(_hosts),
+    prohibitedProcesses: _lines(_prohibited),
+    permittedProcesses: _lines(_permitted),
     allowSpellcheck: _spellcheck,
     allowBackForward: _backForward,
     allowReload: _reload,
@@ -610,6 +618,31 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                             value: _clearQuit,
                             onChanged: (v) => setState(() => _clearQuit = v),
                           ),
+                      ]),
+                      _section(context, l10n.sebProgramsTitle, [
+                        Text(l10n.sebProgramsHelp, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 12),
+                        UTextField(
+                          key: const ValueKey('seb-prohibited'),
+                          controller: _prohibited,
+                          label: l10n.sebProhibitedLabel,
+                          helper: l10n.sebProhibitedHelp,
+                          minLines: 2,
+                          maxLines: 6,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                        ),
+                        const SizedBox(height: 12),
+                        UTextField(
+                          key: const ValueKey('seb-permitted'),
+                          controller: _permitted,
+                          label: l10n.sebPermittedLabel,
+                          helper: l10n.sebPermittedHelp,
+                          minLines: 2,
+                          maxLines: 6,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                        ),
                       ]),
                       _section(context, l10n.sebTemplateTitle, [
                         Text(l10n.sebTemplateHelp, style: theme.textTheme.bodySmall),

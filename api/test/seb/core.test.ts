@@ -156,6 +156,27 @@ describe('generated settings', () => {
     expect(out.permittedProcesses).toEqual([{ active: true, executable: 'calc.exe' }]);
   });
 
+  it("adds prohibited and permitted programs to the template's lists", () => {
+    const tpl =
+      '<plist><dict><key>prohibitedProcesses</key><array><dict><key>active</key><true/><key>os</key><integer>1</integer><key>identifier</key><string></string><key>executable</key><string>TeamViewer.exe</string></dict></array></dict></plist>';
+    const out = buildConfig({
+      ...base,
+      templateXml: tpl,
+      options: { prohibited_processes: ['teamviewer.exe', 'AnyDesk.exe', 'com.apple.Safari'], permitted_processes: ['calc.exe'] },
+    });
+    const pro = out.prohibitedProcesses as PDict[];
+    expect(pro.map((p) => p.executable || p.identifier)).toEqual(['TeamViewer.exe', 'AnyDesk.exe', 'com.apple.Safari']);
+    expect(pro[1]).toMatchObject({ active: true, os: 1, strongKill: true, identifier: '' });
+    expect(pro[2]).toMatchObject({ os: 0, identifier: 'com.apple.Safari', executable: '' });
+    expect(out.permittedProcesses).toEqual([expect.objectContaining({ executable: 'calc.exe', title: 'calc.exe', os: 1, active: true })]);
+  });
+
+  it('writes no program lists when none are set', () => {
+    const out = buildConfig({ ...base, options: {} });
+    expect(out).not.toHaveProperty('prohibitedProcesses');
+    expect(out).not.toHaveProperty('permittedProcesses');
+  });
+
   it('stores the quit password hash', () => {
     expect(buildConfig({ ...base, options: {}, quitHash: 'abc' }).hashedQuitPassword).toBe('abc');
   });

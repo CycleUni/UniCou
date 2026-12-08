@@ -5162,6 +5162,24 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebHostsHelp => '一行一個網域，例如單一登入用的 accounts.google.com。本站已自動允許。';
 
   @override
+  String get sebProgramsTitle => '應用程式限制';
+
+  @override
+  String get sebProgramsHelp => '限制考生在考試期間可以執行的程式，僅適用於 Safe Exam Browser。名單會加入範本原有的名單，不會取代。';
+
+  @override
+  String get sebProhibitedLabel => '禁止執行的程式（黑名單）';
+
+  @override
+  String get sebProhibitedHelp => '一行一個。Windows 填執行檔名稱，例如 TeamViewer.exe；macOS 填程式識別碼（如 com.example.App）或程序名稱。SEB 偵測到時會要求關閉。';
+
+  @override
+  String get sebPermittedLabel => '允許並行的程式（白名單）';
+
+  @override
+  String get sebPermittedHelp => '一行一個，格式同上，例如 calc.exe。僅供考試中需要使用的程式，例如計算機。';
+
+  @override
   String get sebQuitPasswordLabel => '結束密碼';
 
   @override

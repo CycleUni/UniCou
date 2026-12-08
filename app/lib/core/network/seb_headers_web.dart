@@ -69,9 +69,5 @@ Future<Map<String, String>> _safeExamBrowser() async {
   final config = text('configKey');
   final browser = text('browserExamKey');
   if (config == null && browser == null) return const {};
-  return {
-    'X-UniCou-Seb-Page': web.window.location.href,
-    'X-UniCou-Seb-Config-Key': ?config,
-    'X-UniCou-Seb-Browser-Key': ?browser,
-  };
+  return {'X-UniCou-Seb-Page': web.window.location.href, 'X-UniCou-Seb-Config-Key': ?config, 'X-UniCou-Seb-Browser-Key': ?browser};
 }

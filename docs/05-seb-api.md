@@ -132,4 +132,4 @@ Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間�
 | 完整 | 必須使用 SEB 或 Take a Test，保留瀏覽器行為記錄；SEB 停用拼字檢查，Take a Test 停用文字建議 |
 | 嚴格 | 完整之上，SEB 再停用結束、上一頁／下一頁、重新整理，每次啟動清除 Cookie、全螢幕，並記錄離開全螢幕；Take a Test 沒有更多可加的限制，不提供此級 |
 
-應用程式白名單／黑名單（SEB 的 `permittedProcesses`、`prohibitedProcesses`）目前沒有專屬欄位；從 SEB Config Tool 匯出含這些項目的 `.seb` 當作範本上傳，產生的設定檔會沿用它們。Take a Test 沒有這類設定。
+應用程式黑名單／白名單：`options.prohibited_processes`、`options.permitted_processes`（各最多 50 個名稱）。產生設定檔時寫入 SEB 的 `prohibitedProcesses`、`permittedProcesses`，並與範本原有的清單合併（同一程式不重複加入）。名稱規則：以 `.exe` 結尾視為 Windows 執行檔（`os` 1，填 `executable`）；形如 `com.example.App` 視為 macOS 程式識別碼（`os` 0，填 `identifier`）；其他視為 macOS 程序名稱（`os` 0，填 `executable`）。黑名單項目 `strongKill` 為真、白名單項目為假。尚未對照真實的 SEB 驗證，這些項目的實際比對行為以 SEB 為準；Take a Test 沒有這類設定。

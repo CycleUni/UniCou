@@ -9647,6 +9647,42 @@ abstract class AppLocalizations {
   /// **'一行一個網域，例如單一登入用的 accounts.google.com。本站已自動允許。'**
   String get sebHostsHelp;
 
+  /// No description provided for @sebProgramsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'應用程式限制'**
+  String get sebProgramsTitle;
+
+  /// No description provided for @sebProgramsHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'限制考生在考試期間可以執行的程式，僅適用於 Safe Exam Browser。名單會加入範本原有的名單，不會取代。'**
+  String get sebProgramsHelp;
+
+  /// No description provided for @sebProhibitedLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'禁止執行的程式（黑名單）'**
+  String get sebProhibitedLabel;
+
+  /// No description provided for @sebProhibitedHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個。Windows 填執行檔名稱，例如 TeamViewer.exe；macOS 填程式識別碼（如 com.example.App）或程序名稱。SEB 偵測到時會要求關閉。'**
+  String get sebProhibitedHelp;
+
+  /// No description provided for @sebPermittedLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'允許並行的程式（白名單）'**
+  String get sebPermittedLabel;
+
+  /// No description provided for @sebPermittedHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'一行一個，格式同上，例如 calc.exe。僅供考試中需要使用的程式，例如計算機。'**
+  String get sebPermittedHelp;
+
   /// No description provided for @sebQuitPasswordLabel.
   ///
   /// In zh, this message translates to:
