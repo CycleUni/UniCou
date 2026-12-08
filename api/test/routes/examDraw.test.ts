@@ -125,6 +125,7 @@ describe('draws while playing (T-EXAM-13)', () => {
     const p2 = await view(s2);
     expect(p1.items).toHaveLength(3);
     expect(p1.items.some((i) => i.draw_group !== undefined)).toBe(false); // students never see the pool's groups
+    expect((p1 as unknown as { exam: Record<string, unknown> }).exam).not.toHaveProperty('draw_groups'); // nor the groups themselves
     expect((await view(s1)).items.map((i) => i.id).sort()).toEqual(p1.items.map((i) => i.id).sort());
     const fixedId = q.items[0]?.id;
     expect(p1.items.map((i) => i.id)).toContain(fixedId);
