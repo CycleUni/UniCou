@@ -981,7 +981,7 @@ erDiagram
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
 | GET | `/health` | pub | R | — | 技術需求 |
-| GET | `/config` | pub | R（Edge 快取） | — | 技術需求（Turnstile site key、min_app_version、`web_auth_mode`、政策值子集） |
+| GET | `/config` | pub | R（Edge 快取） | — | 技術需求（Turnstile site key、min_app_version、`exam_min_app_version`（22.32.5）、`web_auth_mode`、政策值子集） |
 | GET | `/error-codes` | pub | R（Edge 快取） | — | 技術需求（前端翻譯對照檢查） |
 | GET | `/periods` | pub | R（Edge 快取，鍵含 `school-periods` 版本；`public, max-age=60`） | — | 平台預設節次表，未設定時為內建表（22.10）；各校的表由使用者／課程 JSON 帶出 |
 | POST／GET | `/_smoke/cookie`、`/_smoke/echo`、`/auth/_smoke/echo` | pub（只在 `SMOKE_ENABLED=1`，否則 404） | 10/min | — | 技術需求（6.8.3 same-site 驗證；設定與正式相同屬性的測試 cookie 並回報收到哪些 cookie 與 `Sec-Fetch-Site`） |
@@ -1961,7 +1961,7 @@ sequenceDiagram
 - 觸發（D-18，已決定）：新公告（T-FBK-01）、題目開放（T-LIVE-01）。**點名不推播**（手動開放、建立即開放、排程自動開放皆不推）；學生在首頁（點名單 `show_on_home`）或課程內看到點名。題目開放時，**已在線（WS 連線中）的使用者不推**，由 DO 提供在線名單排除。
 - consumer 以 Service Account 簽 JWT 換取 OAuth token（快取於 KV 50 分鐘），每則 FCM 請求一個 device token；`UNREGISTERED` / `INVALID_ARGUMENT` 時刪除該 token。
 - 推播內容不含答案、成績；只含課程名稱與標題，App 開啟後再以 API 取資料。
-- 直接投遞（不經 fanout）的事件（22.23）：`alert`（每日學習預警，給課程教師與助教，只帶新預警人數，深連結 `/courses/{cid}/stats/alerts`）與 `care`（教師的關懷訊息，給單一學生，內容是教師自己寫的文字，不提「預警」）。由 producer 直接送 `deliver` 訊息（`enqueueDeliveries`），不受 `notify_prefs_json` 開關影響。
+- 直接投遞（不經 fanout）的事件（22.23）：`alert`（每日學習預警，給課程教師與助教，只帶新預警人數，深連結 `/courses/{cid}/stats/alerts`）與 `care`（教師的關懷訊息，給單一學生，內容是教師自己寫的文字，不提「預警」）。由 producer 直接送 `deliver` 訊息（`enqueueDeliveries`），不受 `notify_prefs_json` 開關影響。考卷補考開始的 `makeup`（22.32，只給當事學生）也是直接投遞，但**受** `exam_makeup` 開關控制：關閉的學生不送。
 - 使用者可於 `notify_prefs_json` 關閉各類推播（S-AUTH-02）。
 - Web 不做推播（A-15）。
 
@@ -2399,7 +2399,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 ### 22.4 帳號、課程、名單（M5-B01～B03、B09）
 
 - **重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。
-- **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open}`（未設定為 true）；`username`、`timetable_visibility`、`friend_requests_open`（22.13）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
+- **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open, exam_makeup}`（未設定為 true；`exam_makeup` 為考卷補考開始提醒，22.32）；`username`、`timetable_visibility`、`friend_requests_open`（22.13）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
 - **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
 - **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
 - **複製題目**（T-CRS-07）上限 100 題（`POLICY.COPY_ACTIVITIES_MAX`），只限同一學校的課程；附圖與詳解檔複製為目標課程的新檔案（檔案權限以課程為單位，22.31）。
@@ -2436,7 +2436,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 - 公告表加 `rev`（樂觀鎖）；為未讀標記新增 `announcement_reads` 與 `GET /announcements/{nid}`、`PUT /announcements/{nid}/read`、`PUT /courses/{cid}/announcements/read`。
 - 裝置 token：`PUT|DELETE /me/push-tokens/{token}`；每人最多 10 個；同一 token 換帳號註冊時轉給新帳號。
-- 推播偏好讀 `users.notify_prefs_json`（22.4 的兩個開關）。公告推播不做在線排除；題目開放排除目前連在 CourseLive DO 的使用者。
+- 推播偏好讀 `users.notify_prefs_json`（22.4 的兩個開關，另有 22.32 的 `exam_makeup`）。公告推播不做在線排除；題目開放排除目前連在 CourseLive DO 的使用者。
 - 點名不推播（D-18 已決定）：開放點名（手動、建立即開放、排程）不入列 `PUSH_QUEUE`；推播事件只剩 `announcement`、`activity`，`data.type` 不會再出現 `attendance`。
 - 推播 `data.route` 只會是 `/courses/{cid}/announcements` 或 `/courses/{cid}/live`；App 只接受 `/courses/` 開頭、不含 `//`、`..` 或 scheme 的路由。未設定 `FCM_SERVICE_ACCOUNT` 時不推播；App 沒有 Firebase 設定檔時停用推播、其他功能照常。
 
@@ -3459,6 +3459,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
   - `GET /monitor`：每位學生 `window`、`capped`（達 500 筆）；`summary.windows {active, pending}`。
 - **WS**：`exam.window`（staff 與當事學生，`{activity_id, run_no, user_id, state, my_ends_at}`）；延時階段與補考開始時對學生逐人送學生視角的 `activity.updated`；抽題考卷的 `activity.opened` 不附題目。
 - **推播**：補考開始時只推給當事學生（deliver 事件 `makeup`，去重鍵 `push:makeup:{aid}:{run}:{starts_at}:{uid}`），使用者可在 `notify_prefs.exam_makeup` 關閉（預設開）。
+- **公布限制涵蓋的範圍**：伺服器只在「設定公布」（`patchLive` 的 `revealed: true`）檢查待結時段。學生可讀的全班彙總（`/stats` 學生視角）與 `my-response` 的分數、正解本來就只在 `revealed` 時給；而有待結時段就不能公布、曾公布過就不能新增時段，所以這兩項自然涵蓋。投影「顯示結果」是教職員端的顯示，由 App 在 `exam-stats.pending_windows > 0` 或控制台有待結時段時隱藏（App 待做）。
 - **App 版本標頭**：`X-UniCou-App: <platform>/<semver>+<build>`，CORS 已允許。只在學生開卷（GET）、`startExam`、`monitor-events` 且考卷開啟監控、有抽題組或該生有時段時檢查；交卷不檢查。
 - **補考開始**：每分鐘 cron（`jobs/scheduledActivities.ts` 回報 `makeups`），以及補考學生在時段內開卷時立即開啟（冪等）。
 
