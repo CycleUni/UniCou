@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/fill_scrollable.dart';
+import '../auth/teacher_application.dart';
 import 'home_header.dart';
 import 'home_live.dart';
 import 'home_models.dart';
@@ -33,6 +34,15 @@ class HomePage extends ConsumerStatefulWidget {
 }
 
 class _HomePageState extends ConsumerState<HomePage> {
+  @override
+  void initState() {
+    super.initState();
+    // A brand-new student account: ask once whether they are a teacher (SDD §22.33).
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) showTeacherWelcome(context, ref);
+    });
+  }
+
   /// An open item ran out on screen: drop it with one fetch. Not behind another tab (TickerMode off).
   void _onExpired() {
     if (!mounted || !TickerMode.valuesOf(context).enabled) return;
@@ -89,6 +99,7 @@ class _HomeContent extends StatelessWidget {
     const gap = SizedBox(height: homeSectionGap);
     final top = <Widget>[
       HomeHeader(summary: s),
+      const TeacherApplicationNotice(margin: EdgeInsets.only(top: 16)),
       if (refreshFailed)
         Padding(
           padding: const EdgeInsets.only(top: 16),

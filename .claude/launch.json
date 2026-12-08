@@ -23,6 +23,18 @@
       "port": 8787
     },
     {
+      "name": "admin-dev",
+      "runtimeExecutable": "npm",
+      "runtimeArgs": [
+        "--prefix",
+        "admin",
+        "run",
+        "dev"
+      ],
+      "port": 4321,
+      "url": "http://localhost:4321"
+    },
+    {
       "name": "unicou-about",
       "runtimeExecutable": "npm",
       "runtimeArgs": [

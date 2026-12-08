@@ -3,7 +3,6 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart';
 import 'package:unicou_app/core/config/app_config.dart';
-import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/fake_api.dart';
@@ -191,36 +190,6 @@ void main() {
       await tester.pumpAndSettle();
       expect(currentPath(c), startsWith('/login'));
     });
-  });
-
-  testWidgets('student switches to a teacher account under 個人資料 after confirming', (tester) async {
-    var calls = 0;
-    final api = await signedInApi({
-      'POST /me/become-teacher': (o) async {
-        calls++;
-        return json(meJson(role: 'teacher', name: '林同學'));
-      },
-    }, me: meJson(role: 'student', name: '林同學'));
-    final c = await bootApp(tester, api, location: '/me');
-    expect(find.byKey(const ValueKey('become-teacher')), findsNothing, reason: 'not on the menu');
-    c.read(routerProvider).go('/me/profile');
-    await tester.pumpAndSettle();
-    await scrollTo(tester, find.byKey(const ValueKey('become-teacher')));
-    await tester.tap(find.byKey(const ValueKey('become-teacher')));
-    await tester.pumpAndSettle();
-    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
-    await tester.pumpAndSettle();
-    expect(calls, 1);
-    expect((c.read(authStateProvider) as SignedIn).role, GlobalRole.teacher);
-    expect(find.text('已轉為教師帳號'), findsOneWidget);
-    expect(find.byKey(const ValueKey('become-teacher')), findsNothing);
-  });
-
-  testWidgets('teachers do not see the switch', (tester) async {
-    final api = await signedInApi({});
-    await bootApp(tester, api, location: '/me/profile');
-    expect(find.byKey(const ValueKey('profile-name')), findsOneWidget);
-    expect(find.byKey(const ValueKey('become-teacher')), findsNothing);
   });
 
   testWidgets('logout returns to login with a notice', (tester) async {

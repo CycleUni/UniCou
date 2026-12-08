@@ -13,8 +13,10 @@ import {
   activeUsersQuery,
   auditQuery,
   listCoursesQuery,
+  listTeacherApplicationsQuery,
   listUsersQuery,
   patchCourseBody,
+  rejectTeacherApplicationBody,
   retentionQuery,
   statsPeriodQuery,
   updateUserBody,
@@ -39,6 +41,7 @@ import { activeUserAnalytics } from '../services/admin/activity';
 import { adminOverview } from '../services/admin/overview';
 import { engagement, retention, type StatsScope, timeseries } from '../services/admin/platformStats';
 import { listAudit, listUsers, updateUser } from '../services/admin/users';
+import { approveTeacherApplication, listTeacherApplications, rejectTeacherApplication } from '../services/accounts/teacherApplications';
 import { getDefaultPeriods, getSchoolPeriods, setDefaultPeriods, setSchoolPeriods } from '../services/periods/periods';
 import { createSchool, deleteSchool, listAdminSchools, renameSchool } from '../services/schools/schools';
 import { deleteSchoolSso, discoverSso, getSchoolSso, putSchoolSso, ssoJson } from '../services/schools/sso';
@@ -151,6 +154,48 @@ export const adminRoutes = new Hono<AppEnv>()
           { id: getAuth(c).userId, scope: getAuth(c).adminScope, schoolId: adminSchool(getAuth(c)) },
           c.req.valid('param').uid,
           c.req.valid('json'),
+          requestMeta(c),
+        ),
+      ),
+  )
+  // Teacher applications (A-07, SDD §22.33): a school admin reviews the ones naming their school; platform admins all.
+  .get('/teacher-applications', validate('query', listTeacherApplicationsQuery), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const q = c.req.valid('query');
+    const auth = getAuth(c);
+    if (q.school_id !== undefined) assertSchoolAccess(auth, q.school_id);
+    if (q.no_school === true && auth.adminScope !== 'platform') throw new AppError('admin.errForbiddenTarget');
+    return c.json(await listTeacherApplications(c.env, q, adminSchool(auth)));
+  })
+  .post(
+    '/teacher-applications/:appId/approve',
+    validate('param', params.appId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-users', '30/min'),
+    noBody(),
+    async (c) =>
+      c.json(
+        await approveTeacherApplication(
+          c.env,
+          { id: getAuth(c).userId, schoolId: adminSchool(getAuth(c)) },
+          c.req.valid('param').appId,
+          requestMeta(c),
+        ),
+      ),
+  )
+  .post(
+    '/teacher-applications/:appId/reject',
+    validate('param', params.appId),
+    requireRecentSignIn(),
+    platformRateLimit('admin-users', '30/min'),
+    validate('json', rejectTeacherApplicationBody),
+    async (c) =>
+      c.json(
+        await rejectTeacherApplication(
+          c.env,
+          { id: getAuth(c).userId, schoolId: adminSchool(getAuth(c)) },
+          c.req.valid('param').appId,
+          c.req.valid('json').reason,
           requestMeta(c),
         ),
       ),

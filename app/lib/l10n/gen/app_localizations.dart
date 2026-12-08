@@ -140,6 +140,12 @@ abstract class AppLocalizations {
   /// **'你的帳號尚未指派學校，沒有可管理的內容'**
   String get err_admin_errNoSchool;
 
+  /// No description provided for @err_admin_errApplicationClosed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這筆教師申請已處理或已撤回'**
+  String get err_admin_errApplicationClosed;
+
   /// No description provided for @err_admin_errSchoolInUse.
   ///
   /// In zh, this message translates to:
@@ -1315,36 +1321,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'管理員'**
   String get roleAdmin;
-
-  /// No description provided for @becomeTeacherTitle.
-  ///
-  /// In zh, this message translates to:
-  /// **'轉為教師帳號'**
-  String get becomeTeacherTitle;
-
-  /// No description provided for @becomeTeacherHint.
-  ///
-  /// In zh, this message translates to:
-  /// **'可建立與管理自己的課程，已加入的課程與加課功能都會保留'**
-  String get becomeTeacherHint;
-
-  /// No description provided for @becomeTeacherConfirm.
-  ///
-  /// In zh, this message translates to:
-  /// **'轉為教師帳號後即可建立課程，已加入的課程不受影響。此操作無法自行改回學生帳號，確定要轉換嗎？'**
-  String get becomeTeacherConfirm;
-
-  /// No description provided for @becomeTeacherAction.
-  ///
-  /// In zh, this message translates to:
-  /// **'轉換'**
-  String get becomeTeacherAction;
-
-  /// No description provided for @becomeTeacherDone.
-  ///
-  /// In zh, this message translates to:
-  /// **'已轉為教師帳號'**
-  String get becomeTeacherDone;
 
   /// No description provided for @emailNotVerified.
   ///
@@ -7370,6 +7346,24 @@ abstract class AppLocalizations {
   /// **'此使用者名稱無法使用'**
   String get err_users_errUsernameReserved;
 
+  /// No description provided for @err_users_errAlreadyTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已經是教師帳號'**
+  String get err_users_errAlreadyTeacher;
+
+  /// No description provided for @err_users_errTeacherApplicationPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'你已有一筆審核中的教師申請，請等候結果或先撤回'**
+  String get err_users_errTeacherApplicationPending;
+
+  /// No description provided for @err_users_errTeacherApplicationRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'轉為教師帳號需要申請並經審核，請填寫教師申請'**
+  String get err_users_errTeacherApplicationRequired;
+
   /// No description provided for @v_users_validation_usernameFormat.
   ///
   /// In zh, this message translates to:
@@ -10321,6 +10315,198 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'行事曆訂閱網址無效或已停用'**
   String get err_calendar_errFeedNotFound;
+
+  /// No description provided for @teacherApplyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'申請教師帳號'**
+  String get teacherApplyTitle;
+
+  /// No description provided for @teacherApplyHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'經學校管理者審核通過後即可建立與管理課程；審核期間仍可照常以學生身分使用'**
+  String get teacherApplyHint;
+
+  /// No description provided for @teacherApplySchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'任教學校'**
+  String get teacherApplySchool;
+
+  /// No description provided for @teacherApplySchoolNotListed.
+  ///
+  /// In zh, this message translates to:
+  /// **'不在清單中'**
+  String get teacherApplySchoolNotListed;
+
+  /// No description provided for @teacherApplySchoolNotListedHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'學校不在清單中時，由平台管理者審核'**
+  String get teacherApplySchoolNotListedHint;
+
+  /// No description provided for @teacherApplySchoolRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇學校，或選「不在清單中」'**
+  String get teacherApplySchoolRequired;
+
+  /// No description provided for @teacherApplyUnitTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'單位／職稱'**
+  String get teacherApplyUnitTitle;
+
+  /// No description provided for @teacherApplyUnitTitleHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如：資訊工程系 助理教授'**
+  String get teacherApplyUnitTitleHint;
+
+  /// No description provided for @teacherApplyUnitTitleRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'請填寫單位／職稱'**
+  String get teacherApplyUnitTitleRequired;
+
+  /// No description provided for @teacherApplyNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'備註（選填）'**
+  String get teacherApplyNote;
+
+  /// No description provided for @teacherApplyNoteHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'例如想開設的課程'**
+  String get teacherApplyNoteHint;
+
+  /// No description provided for @teacherApplySubmit.
+  ///
+  /// In zh, this message translates to:
+  /// **'送出申請'**
+  String get teacherApplySubmit;
+
+  /// No description provided for @teacherApplySubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已送出教師申請，請等候審核'**
+  String get teacherApplySubmitted;
+
+  /// No description provided for @teacherApplyPendingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師申請審核中'**
+  String get teacherApplyPendingTitle;
+
+  /// No description provided for @teacherApplyPendingBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'審核通過後即可開課，結果會以推播通知'**
+  String get teacherApplyPendingBody;
+
+  /// No description provided for @teacherApplyRejectedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師申請未通過'**
+  String get teacherApplyRejectedTitle;
+
+  /// No description provided for @teacherApplyRejectedBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以依理由修改後重新申請'**
+  String get teacherApplyRejectedBody;
+
+  /// No description provided for @teacherApplyReapply.
+  ///
+  /// In zh, this message translates to:
+  /// **'修改後重新申請'**
+  String get teacherApplyReapply;
+
+  /// No description provided for @teacherApplyWithdraw.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤回申請'**
+  String get teacherApplyWithdraw;
+
+  /// No description provided for @teacherApplyWithdrawConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'撤回後可以再重新申請。確定要撤回這筆教師申請嗎？'**
+  String get teacherApplyWithdrawConfirm;
+
+  /// No description provided for @teacherApplyWithdrawn.
+  ///
+  /// In zh, this message translates to:
+  /// **'已撤回教師申請'**
+  String get teacherApplyWithdrawn;
+
+  /// No description provided for @teacherApplyView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看'**
+  String get teacherApplyView;
+
+  /// No description provided for @teacherApplyNoSchool.
+  ///
+  /// In zh, this message translates to:
+  /// **'未選學校（平台審核）'**
+  String get teacherApplyNoSchool;
+
+  /// No description provided for @welcomeTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'歡迎使用 UniCou'**
+  String get welcomeTitle;
+
+  /// No description provided for @welcomeBody.
+  ///
+  /// In zh, this message translates to:
+  /// **'你要在 UniCou 開課嗎？教師帳號需經學校審核。也可以先略過，之後在「帳號 › 個人資料」申請。'**
+  String get welcomeBody;
+
+  /// No description provided for @welcomeIAmTeacher.
+  ///
+  /// In zh, this message translates to:
+  /// **'我是教師'**
+  String get welcomeIAmTeacher;
+
+  /// No description provided for @welcomeSkip.
+  ///
+  /// In zh, this message translates to:
+  /// **'略過'**
+  String get welcomeSkip;
+
+  /// No description provided for @welcomeContinue.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始使用'**
+  String get welcomeContinue;
+
+  /// No description provided for @notifyTeacherApplication.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師申請結果'**
+  String get notifyTeacherApplication;
+
+  /// No description provided for @teacherApplySentAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{date} 送出'**
+  String teacherApplySentAt(String date);
+
+  /// No description provided for @teacherApplyReviewedAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'{date} 審核'**
+  String teacherApplyReviewedAt(String date);
+
+  /// No description provided for @teacherApplyReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'退回理由：{reason}'**
+  String teacherApplyReason(String reason);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

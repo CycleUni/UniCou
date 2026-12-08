@@ -65,6 +65,8 @@ export const updateMeBody = z
         // `attendance_open` was removed (D-18: attendance never pushes); old clients sending it are not rejected,
         // the key is stripped like any unknown key.
         activity_open: z.boolean().optional(),
+        /** SDD §22.33: the push telling the result of the user's own teacher application. */
+        teacher_application: z.boolean().optional(),
       })
       .optional(),
     /** SDD §22.13: null clears it. Taken → users.errUsernameTaken, reserved → users.errUsernameReserved. */
@@ -84,3 +86,18 @@ export const updateMeBody = z
       b.notify_prefs !== undefined,
     { message: 'common.validation.nothingToUpdate' },
   );
+
+/**
+ * POST /me/teacher-application (SDD §22.33). `school_id` must be present: a school's id sends the application to that
+ * school's admins; null (the school is not listed) to the platform admins.
+ */
+export const teacherApplicationBody = z.object({
+  school_id: schoolIdOrNull,
+  unit_title: z.string().trim().min(1).max(100),
+  note: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((v) => (v === undefined || v === '' ? null : v)),
+});

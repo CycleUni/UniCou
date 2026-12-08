@@ -193,19 +193,17 @@ describe('GET /me', () => {
 });
 
 describe('POST /me/become-teacher', () => {
-  it('turns a student into a teacher, is idempotent, and no new token is needed', async () => {
+  it('no longer switches a student (SDD §22.33: apply instead); a teacher gets its account back unchanged', async () => {
     const u = await createUser({ role: 'student' });
-    const headers = { Authorization: `Bearer ${await accessToken(u)}` };
-    const res = await call('POST', '/me/become-teacher', { headers });
-    expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ id: u.id, role: 'teacher' });
-    expect((await call('POST', '/me/become-teacher', { headers })).status).toBe(200);
-    const audit = await env.UNICOU_DB.prepare(
-      `SELECT COUNT(*) AS n FROM audit_events WHERE actor_id = ? AND action = 'user.become_teacher'`,
-    )
-      .bind(u.id)
-      .first<{ n: number }>();
-    expect(audit?.n).toBe(1);
+    const res = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(u)}` } });
+    expect(res.status).toBe(409);
+    expect(await errCode(res)).toBe('users.errTeacherApplicationRequired');
+    const row = await env.UNICOU_DB.prepare(`SELECT role FROM users WHERE id = ?`).bind(u.id).first<{ role: string }>();
+    expect(row?.role).toBe('student');
+    const t = await createUser({ role: 'teacher' });
+    const ok = await call('POST', '/me/become-teacher', { headers: { Authorization: `Bearer ${await accessToken(t)}` } });
+    expect(ok.status).toBe(200);
+    expect(await ok.json()).toMatchObject({ id: t.id, role: 'teacher' });
   });
 
   it('refuses global ta / admin accounts', async () => {

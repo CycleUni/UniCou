@@ -4,7 +4,7 @@
 
 | 檔案 | 內容 |
 |---|---|
-| `api/src/db/schema.ts` | Drizzle schema（`drizzle-orm/sqlite-core`，57 張表；最新為 migration 0008 `question_import_keys`） |
+| `api/src/db/schema.ts` | Drizzle schema（`drizzle-orm/sqlite-core`，58 張表；最新為 migration 0010 `teacher_applications`，教師申請，SDD §22.33；部分唯一索引 `WHERE status = 'pending'` 在 Postgres 照樣可用） |
 | `api/src/db/migrations/` | D1 migration（SQLite SQL） |
 | `api/src/lib/sql.ts` | **唯一**知道 SQLite JSON 寫法的地方（`jsonRows`、`jsonCol`、`jsonField`…）與 `inList`；換資料庫時改寫這個檔案 |
 | `api/eslint.config.js` | 禁止在其他檔案的 SQL 直接寫 `json_each`／`json_extract` |
@@ -21,7 +21,7 @@ D1 單一資料庫上限 10 GB（SDD R-04）。和 UniBooks 一樣，**主資料
 |---|---|---|---|
 | 60 位學生，1 次簽到＋5 題作答 | 約 360 列、130 KB | 約 4.7 MB | 約 4.7 GB |
 
-也就是一所中型學校約一年半到兩年會到 6–7 GB；只有幾十門課時，好幾年都不需要換。其他會成長的表：稽核紀錄保留 365 天（`AUDIT_RETENTION_DAYS`），過期 token 與名單預覽每小時清理，檔案在 R2 不佔 D1。
+也就是一所中型學校約一年半到兩年會到 6–7 GB；只有幾十門課時，好幾年都不需要換。其他會成長的表：稽核紀錄保留 365 天（`AUDIT_RETENTION_DAYS`），過期 token 與名單預覽每小時清理，已結案的教師申請保留 183 天（`TEACHER_APPLICATION_RETENTION`），檔案在 R2 不佔 D1。
 
 量測方式（上線後每月看一次）：
 

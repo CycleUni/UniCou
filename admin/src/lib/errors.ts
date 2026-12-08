@@ -4,6 +4,8 @@ import { t, type Msg } from './i18n';
 const MESSAGES: Record<string, Msg> = {
   'admin.errForbiddenTarget': '校方帳號只能存取自己學校的資料，且不能修改管理員帳號或授予管理員身分。',
   'admin.errSelfModify': '不能修改自己的帳號。',
+  'admin.errApplicationClosed': '這筆教師申請已被其他管理員處理，或申請人已撤回，已重新整理列表。',
+  'users.errAlreadyTeacher': '這個帳號已經是教師。',
   'admin.errNoSchool': '你的帳號尚未指派學校，請聯絡平台管理員。',
   'admin.errSchoolInUse': '這間學校還有成員，請先把成員改到其他學校或移除學校。',
   'admin.errSchoolNameTaken': '已有同名的學校。',

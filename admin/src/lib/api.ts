@@ -243,3 +243,31 @@ export interface AdminCourse {
   ta_count: number;
   created_at: number;
 }
+
+/** A teacher application as the reviewers see it (`GET /admin/teacher-applications`, SDD §22.33). */
+export interface AdminTeacherApplication {
+  id: string;
+  /** The school named on the application (decides who reviews it); null = not in the list (platform admins). */
+  school: School | null;
+  unit_title: string;
+  note: string | null;
+  status: 'pending' | 'approved' | 'rejected' | 'withdrawn';
+  reject_reason: string | null;
+  closed_via: 'self' | 'admin' | 'sso' | 'roster' | 'merge' | 'ban' | 'delete' | null;
+  created_at: number;
+  reviewed_at: number | null;
+  updated_at: number;
+  /** The applicant as the account is now. */
+  user: { id: string; email: string; display_name: string; role: Role; school: School | null };
+  reviewed_by: { id: string; display_name: string } | null;
+}
+
+/** `GET /admin/overview` (docs/04-admin.md §3). */
+export interface Overview {
+  users: { total: number; student: number; ta: number; teacher: number; school_admin: number; admin: number; banned: number };
+  courses: { active: number; archived: number };
+  last_7d: { activities: number; attendance_sessions: number; new_users: number };
+  /** Teacher applications waiting (a school admin: only those naming their school). */
+  pending_teachers: number;
+  generated_at: number;
+}
