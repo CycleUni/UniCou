@@ -13,6 +13,8 @@ GOOGLE_CLIENT_ID=
 # so the web Apple button only works on a real https origin.
 APPLE_CLIENT_IDS=
 APPLE_SERVICES_ID=
+# SDD §22.32.5: proctored / drawing / windowed exams need at least this App version (X-UniCou-App). Empty = no check.
+EXAM_MIN_APP_VERSION=
 
 # Secrets
 SECRET_KEY=change-me-to-a-random-string-of-at-least-32-chars

@@ -8,13 +8,16 @@ import { z } from 'zod';
 import type { AppEnv } from '../env';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { viewerEdgeCache } from '../middleware/cache';
-import { requireCourseRole, STAFF } from '../middleware/courseRole';
+import { requireActiveCourse, requireCourseRole, STAFF } from '../middleware/courseRole';
 import { platformRateLimit } from '../middleware/rateLimit';
-import { validate } from '../middleware/validate';
+import { noBody, validate } from '../middleware/validate';
 import { AppError } from '../lib/errors';
 import { bulkGradesBody, gradeBody, textKeyBody } from '../schemas/activities';
 import { uuid } from '../schemas/common';
 import { monitorEventsBody } from '../schemas/monitor';
+import { examWindowBody, examWindowsBulkBody, windowParam } from '../schemas/examWindows';
+import { APP_HEADER } from '../services/exams/appVersion';
+import { bulkWindows, deleteWindow, listWindows, putWindow } from '../services/exams/windows';
 import { getActivityRow } from '../services/activities/activities';
 import { activityCourseId } from '../services/courses/membership';
 import { setTextKey } from '../services/exams/answerKey';
@@ -72,9 +75,55 @@ export const examActivityRoutes = new Hono<AppEnv>()
     requireAuth(),
     validate('param', aidParam),
     asStudent,
-    platformRateLimit('exam-monitor', '30/min'),
+    platformRateLimit('exam-monitor', '60/min'),
     validate('json', monitorEventsBody),
-    async (c) => c.json(await recordMonitorEvents(c.env, await activityRow(c), getAuth(c).userId, c.req.valid('json'))),
+    async (c) =>
+      c.json(
+        await recordMonitorEvents(c.env, await activityRow(c), getAuth(c).userId, c.req.valid('json'), c.req.header(APP_HEADER) ?? null),
+      ),
+  )
+  // T-EXAM-14 (SDD §22.32.3): individual extensions and make-up periods of the current run. Staff only; writes need an
+  // active course.
+  .get('/:aid/windows', requireAuth(), validate('param', aidParam), byActivity, async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    return c.json(await listWindows(c.env, c.req.valid('param').aid));
+  })
+  .post(
+    '/:aid/windows:bulk',
+    requireAuth(),
+    validate('param', aidParam),
+    byActivity,
+    requireActiveCourse(),
+    platformRateLimit('exam-windows', '60/min'),
+    validate('json', examWindowsBulkBody),
+    async (c) => c.json(await bulkWindows(c.env, c.req.valid('param').aid, c.req.valid('json'), getAuth(c).userId, requestMeta(c))),
+  )
+  .put(
+    '/:aid/windows/:uid',
+    requireAuth(),
+    validate('param', windowParam),
+    byActivity,
+    requireActiveCourse(),
+    platformRateLimit('exam-windows', '60/min'),
+    validate('json', examWindowBody),
+    async (c) => {
+      const p = c.req.valid('param');
+      return c.json(await putWindow(c.env, p.aid, p.uid, c.req.valid('json'), getAuth(c).userId, requestMeta(c)));
+    },
+  )
+  .delete(
+    '/:aid/windows/:uid',
+    requireAuth(),
+    validate('param', windowParam),
+    byActivity,
+    requireActiveCourse(),
+    platformRateLimit('exam-windows', '60/min'),
+    noBody(),
+    async (c) => {
+      const p = c.req.valid('param');
+      await deleteWindow(c.env, p.aid, p.uid, getAuth(c).userId, requestMeta(c));
+      return c.body(null, 204);
+    },
   )
   // T-EXAM-09: the proctoring log (feed and per-student totals), live or after the exam closed.
   .get('/:aid/monitor', requireAuth(), validate('param', aidParam), byActivity, async (c) => {

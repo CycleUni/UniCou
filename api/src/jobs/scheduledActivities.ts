@@ -12,6 +12,7 @@ import { isAppError } from '../lib/errors';
 import { POLICY } from '../lib/policy';
 import { now } from '../lib/time';
 import { openActivity } from '../services/activities/live';
+import { scheduledMakeups } from '../services/exams/windows';
 
 export interface ScheduledPlayReport {
   due: number;
@@ -20,6 +21,8 @@ export interface ScheduledPlayReport {
   missed: number;
   failed: number;
   backlog: boolean;
+  /** T-EXAM-14: exams whose make-up period began and that this run opened (restricted reopen). */
+  makeups: number;
 }
 
 interface DueRow {
@@ -59,6 +62,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
     missed: 0,
     failed: 0,
     backlog: results.length > batch.length,
+    makeups: 0,
   };
 
   const toReady = (id: string) => {
@@ -107,5 +111,7 @@ export async function scheduledActivityPlay(env: Env): Promise<ScheduledPlayRepo
       );
     }
   }
+  // T-EXAM-14 (SDD §22.32.3 關閉觸發): make-up starts belong to this per-minute job; their ends to the DO alarm.
+  report.makeups = (await scheduledMakeups(env)).opened;
   return report;
 }

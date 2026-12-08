@@ -14,6 +14,7 @@ import { openActivities } from '../activities/activities';
 import { latestAcross, unreadAcross } from '../announcements/announcements';
 import { staffTodo, studentTodo } from '../assignments/assignments';
 import { openSheets } from '../attendance/attendance';
+import { myWindowRows, studentExamStatus } from '../exams/windows';
 import { listMyCourses, type MyCourse } from '../courses/courses';
 import { taipeiWeekday } from '../courses/meetings';
 import type { CourseRole } from '../courses/membership';
@@ -147,6 +148,16 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
     staffTodo(db, staffIds, t - POLICY.HOME_REVIEW_WINDOW, N),
   ]);
 
+  // T-EXAM-14 (SDD §22.32.3): a student sees an open exam only while it is open for them (their own deadline);
+  // during the extension phase or a make-up the rest of the class no longer sees it here.
+  const studentExams = acts.filter((r) => r.kind === 'exam' && !isStaff(role(r.course_id)));
+  const myWindows = await myWindowRows(env, studentExams, userId);
+  const shown = acts.flatMap((r) => {
+    if (r.kind !== 'exam' || isStaff(role(r.course_id))) return [r];
+    const v = studentExamStatus(r, myWindows.get(r.id) ?? null, t);
+    return v === null || v.status !== 'open' ? [] : [{ ...r, ends_at: v.my_ends_at ?? r.ends_at }];
+  });
+
   const live: HomeLive[] = [
     ...sheets.map((r) => ({
       course_id: r.course_id,
@@ -161,7 +172,7 @@ export async function homeSummary(env: Env, userId: string): Promise<Home> {
       role: role(r.course_id),
       done: false,
     })),
-    ...acts.map((r) => ({
+    ...shown.map((r) => ({
       course_id: r.course_id,
       course_title: title(r.course_id),
       kind: 'activity' as const,

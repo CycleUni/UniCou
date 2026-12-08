@@ -350,11 +350,31 @@
       "status": 409
     },
     {
+      "code": "exam.errAlreadySubmitted",
+      "status": 409
+    },
+    {
+      "code": "exam.errAppUpdateRequired",
+      "status": 426
+    },
+    {
       "code": "exam.errAutoScored",
       "status": 409
     },
     {
+      "code": "exam.errEverRevealed",
+      "status": 409
+    },
+    {
+      "code": "exam.errItemNotAssigned",
+      "status": 409
+    },
+    {
       "code": "exam.errKeyWhileOpen",
+      "status": 409
+    },
+    {
+      "code": "exam.errMakeupOpen",
       "status": 409
     },
     {
@@ -366,11 +386,27 @@
       "status": 409
     },
     {
+      "code": "exam.errMonitorSubmitted",
+      "status": 409
+    },
+    {
       "code": "exam.errNotExam",
       "status": 409
     },
     {
+      "code": "exam.errNotStudent",
+      "status": 409
+    },
+    {
       "code": "exam.errStaleRun",
+      "status": 409
+    },
+    {
+      "code": "exam.errWindowExpired",
+      "status": 409
+    },
+    {
+      "code": "exam.errWindowsPending",
       "status": 409
     },
     {

@@ -35,13 +35,15 @@ import { ensureClassSession } from '../attendance/attendance';
 import { downloadUrlFor } from '../files/uploads';
 import { liveStub, unwrap } from '../live/liveClient';
 import { enqueuePush } from '../notify/push';
-import { examMine } from '../exams/exams';
+import { examMine, myAssigned } from '../exams/exams';
+import { assertNoPendingWindows } from '../exams/windows';
 import { activeStudentCount, bumpStatsRev } from '../roster/members';
 import {
   examSettingsOfRow,
   isLive,
   isSettling,
   itemsAsInput,
+  readsLive,
   loadActivity,
   readinessErrors,
   snapshotGroupOf,
@@ -114,7 +116,7 @@ async function groupsForPlay(env: Env, a: FullActivity): Promise<LiveGroup[]> {
   return [...groups.values()];
 }
 
-function configOf(
+export function configOf(
   a: FullActivity,
   over: { duration_sec?: number | null | undefined; allow_revise?: boolean | undefined },
   classSessionId: string,
@@ -148,7 +150,7 @@ function configOf(
       require_image: i.type === 'image' || i.require_image === 1,
       allow_other: i.allow_other === 1,
       media_file_id: i.media_file_id,
-      ...(r.kind === 'exam' ? { points: i.points, correct_text: i.correct_text } : {}),
+      ...(r.kind === 'exam' ? { points: i.points, correct_text: i.correct_text, draw_group: i.draw_group } : {}),
       options: i.options.map((o) => ({ id: o.id, label: o.label, is_correct: o.is_correct === 1, media_file_id: o.media_file_id })),
     })),
   };
@@ -163,6 +165,7 @@ export async function openActivity(
   const a = await loadActivity(env, id);
   const r = a.row;
   if (isSettling(r.status)) throw new AppError('live.errSettling');
+  if (r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
   if (r.status === 'open') {
     // Already playing → 200 with the DO's view.
     const live = unwrap(await liveStub(env, r.course_id).readActivity({ courseId: r.course_id, activityId: id, view: 'stats' }));
@@ -207,12 +210,27 @@ export async function openActivity(
   return state;
 }
 
-export async function closeActivity(env: Env, id: string): Promise<{ status: string; closed_at: number | null }> {
+/**
+ * T-LIVE-02. On an exam with students still inside an extension or a running make-up (T-EXAM-14, SDD §22.32.3) this ends
+ * the class period only (`status: 'open'`, `general_ended_at`); `force` ends everyone's time.
+ */
+export async function closeActivity(
+  env: Env,
+  id: string,
+  input: { force?: boolean | undefined } = {},
+): Promise<{ status: string; closed_at: number | null; general_ended_at?: number | null }> {
   const a = await loadActivity(env, id);
   const r = a.row;
   if (r.status === 'closed') return { status: 'closed', closed_at: r.closed_at };
   if (!isLive(r.status)) throw new AppError('live.errClosed');
-  return unwrap(await liveStub(env, r.course_id).closeActivity({ courseId: r.course_id, activityId: id, reason: 'manual' }));
+  return unwrap(
+    await liveStub(env, r.course_id).closeActivity({
+      courseId: r.course_id,
+      activityId: id,
+      reason: 'manual',
+      ...(input.force === true ? { force: true } : {}),
+    }),
+  );
 }
 
 /** T-LIVE-03/07/08/09. Live → DO first (authoritative), then mirror the flags into D1; closed → D1 only. */
@@ -230,14 +248,20 @@ export async function patchLive(
   const a = await loadActivity(env, id);
   const r = a.row;
   const key = input.correct === undefined ? undefined : quickKey(a, input.correct);
+  if (r.kind === 'exam') {
+    // T-EXAM-14 (SDD §22.32.3): a running make-up holds only its students' rows — nothing may change the others'.
+    if (r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
+    if (input.revealed === true) await assertNoPendingWindows(env, r);
+  }
+  const firstReveal = input.revealed === true ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {};
   if (r.status === 'closed') {
     if (input.allow_revise !== undefined || input.extend_sec !== undefined) throw new AppError('live.errClosed');
     if (key !== undefined) await setClosedKey(env, a, key);
     // An undefined flag is not SET (= the former COALESCE(NULL, col)).
     await createDb(env.UNICOU_DB)
       .update(activities)
-      .set({ revealed: input.revealed, showNames: input.show_names, updatedAt: now() })
-      .where(and(eq(activities.id, id), eq(activities.status, 'closed')));
+      .set({ revealed: input.revealed, showNames: input.show_names, ...firstReveal, updatedAt: now() })
+      .where(and(eq(activities.id, id), eq(activities.status, 'closed'), isNull(activities.makeupBaseJson)));
     const fresh = await loadActivity(env, id);
     return {
       activity_id: id,
@@ -272,6 +296,7 @@ export async function patchLive(
       showNames: state.show_names,
       allowRevise: state.allow_revise,
       endsAt: state.ends_at,
+      ...(state.revealed ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now()})` } : {}),
       updatedAt: now(),
     })
     .where(eq(activities.id, id));
@@ -475,20 +500,26 @@ export async function activityStats(
     );
     if (mine.gone || mine.view !== 'mine' || mine.answers.length === 0) throw new AppError('live.errNotRevealed');
   }
-  if (isLive(r.status)) {
+  // A running make-up holds only its students' rows: the run's statistics stay those of D1 until it settles (T-EXAM-14).
+  if (readsLive(r)) {
     const live = unwrap(
       await liveStub(env, r.course_id).readActivity({ courseId: r.course_id, activityId: id, view: 'stats', includeUsers: viewer.staff }),
     );
     if (!live.gone && live.view === 'stats') return { source: 'live', phase: live.phase, stats: live.stats };
     console.error(JSON.stringify({ level: 'error', msg: 'live.statusLag', activity_id: id, d1_status: r.status }));
   }
-  if (r.status === 'draft' || r.status === 'ready') return { source: 'none', phase: r.status, stats: null };
+  if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled') return { source: 'none', phase: r.status, stats: null };
   const roster = await respondentPool(env, a);
-  return {
-    source: 'd1',
-    phase: r.status,
-    stats: computeStats(statsConfig(a, roster), await d1Answers(env, id, r.run_no), { includeUsers: viewer.staff }),
-  };
+  const stats = computeStats(statsConfig(a, roster), await d1Answers(env, id, r.run_no), { includeUsers: viewer.staff });
+  // T-EXAM-13: a student never sees the items (options, keys) of the pool that were not drawn for them.
+  if (!viewer.staff && viewer.userId !== undefined) {
+    const mine = await myAssigned(env, a, viewer.userId);
+    if (mine !== null) {
+      const set = new Set(mine);
+      return { source: 'd1', phase: r.status, stats: { ...stats, items: stats.items.filter((i) => set.has(i.item_id)) } };
+    }
+  }
+  return { source: 'd1', phase: r.status, stats };
 }
 
 /**
@@ -508,7 +539,8 @@ export async function activityResponses(
   const after = q.cursor ? { at: Number(q.cursor.k), id: q.cursor.id } : undefined;
   const userFilter = r.anonymous === 1 ? null : (q.user ?? null);
   const exam = r.kind === 'exam';
-  if (isLive(r.status)) {
+  // During a make-up the run's answer list is D1's (the make-up students' answers land at its settle, T-EXAM-14).
+  if (readsLive(r)) {
     const live = unwrap(
       await liveStub(env, r.course_id).readActivity({
         courseId: r.course_id,
@@ -601,7 +633,8 @@ export async function myResponse(env: Env, id: string, userId: string) {
   const r = a.row;
   let rows: LiveAnswer[] = [];
   let source: Source = 'none';
-  if (isLive(r.status)) {
+  const live_ = readsLive(r, userId);
+  if (live_) {
     const live = unwrap(await liveStub(env, r.course_id).readActivity({ courseId: r.course_id, activityId: id, view: 'mine', userId }));
     if (!live.gone && live.view === 'mine') {
       rows = live.answers;
@@ -611,7 +644,7 @@ export async function myResponse(env: Env, id: string, userId: string) {
   // Group activities: the group's answer, whoever sent it (S-LIVE-08); no group in the snapshot → nothing.
   const group =
     r.answer_mode === 'group' && r.status !== 'draft' && r.status !== 'ready' ? await snapshotGroupOf(env, id, r.run_no, userId) : null;
-  if (source === 'none' && r.status === 'closed') {
+  if (source === 'none' && (r.status === 'closed' || (isLive(r.status) && !live_))) {
     const rk = r.answer_mode === 'group' ? (group === null ? null : `g:${group.group_id}`) : `u:${userId}`;
     // rk null (group run, not in the snapshot) matched nothing as `respondent_key = NULL`.
     rows =

@@ -5612,6 +5612,68 @@ class AppLocalizationsEn extends AppLocalizations {
   String get err_exam_errMonitorOff => 'Proctoring is not on for this exam; nothing is recorded';
 
   @override
+  String get err_exam_errAlreadySubmitted => 'This student has handed in and the exam cannot be revised; no more time can be given';
+
+  @override
+  String get err_exam_errAppUpdateRequired => 'This exam needs a newer version of the app; update it and open the exam again';
+
+  @override
+  String get err_exam_errEverRevealed => 'This run has been revealed; individual windows can only be shortened or removed';
+
+  @override
+  String get err_exam_errItemNotAssigned => 'The paper contains a question that is not yours; refresh and hand in again';
+
+  @override
+  String get err_exam_errMakeupOpen => 'A make-up is in progress; this is not possible right now';
+
+  @override
+  String get err_exam_errMonitorSubmitted => 'Handed in; leaving the paper is no longer recorded';
+
+  @override
+  String get err_exam_errNotStudent => 'This person is not a student of the course';
+
+  @override
+  String get err_exam_errWindowExpired => 'The exam has ended; set a make-up period instead of more time';
+
+  @override
+  String get err_exam_errWindowsPending =>
+      'Some students still have extra time or a make-up to come; wait until it ends to reveal or reset';
+
+  @override
+  String get v_exam_validation_drawGroups =>
+      'Invalid draw groups (keys: lowercase letters, digits, - or _, up to 16, unique; at most 20 groups)';
+
+  @override
+  String get v_exam_validation_drawPick => 'Questions per student must be between 1 and the group\'s size';
+
+  @override
+  String get v_exam_validation_drawPoints => 'All questions of a draw group must carry the same points';
+
+  @override
+  String get v_exam_validation_drawGroupUnknown => 'The question\'s draw group does not exist';
+
+  @override
+  String get v_exam_validation_windowExtra => 'Invalid extra time (minutes or a multiplier of 110%–300%, not both)';
+
+  @override
+  String get v_exam_validation_windowMultiplier => 'An untimed exam cannot use a multiplier';
+
+  @override
+  String get v_exam_validation_windowRange => 'Invalid make-up period (end after start, at most 3 hours, within 60 days)';
+
+  @override
+  String get v_exam_validation_windowEmpty => 'Set extra time or a make-up period';
+
+  @override
+  String get v_exam_validation_windowReason => 'Choose a reason';
+
+  @override
+  String get v_exam_validation_windowNote => 'The note is at most 200 characters';
+
+  @override
+  String get v_exam_validation_windowUsers => 'Choose 1–200 different students';
+
+  @override
   String get v_monitor_validation_events => 'Invalid exam monitoring record; update the app and try again';
 
   @override

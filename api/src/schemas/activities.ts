@@ -5,6 +5,9 @@ import { POLICY } from '../lib/policy';
 import { uuid } from './common';
 import { peerSettingsInput, type PeerSettingsInput } from './peer';
 
+/** T-EXAM-13: a draw group key (stored on items, copied as is). */
+export const DRAW_KEY_RE = /^[a-z0-9_-]{1,16}$/;
+
 /** M5-B06: exam points / grades — 0…EXAM_POINTS_MAX, at most two decimals (T-EXAM-01). */
 export const scoreValue = z
   .number('exam.validation.scoreNumber')
@@ -20,6 +23,24 @@ export const examSettingsInput = z
     multi_scoring: z.enum(['all_or_nothing', 'per_option'], 'exam.validation.multiScoring').default('all_or_nothing'),
     /** T-EXAM-11 (SDD §22.30): proctoring on; off by default, frozen once the exam is played (draft / ready only). */
     monitor: z.boolean('exam.validation.monitor').default(false),
+    /**
+     * T-EXAM-13 (SDD §22.32.2): draw groups — each student gets `pick` items of the group's items (`items[].draw_group`).
+     * Frozen once the exam is played, like the other settings.
+     */
+    draw_groups: z
+      .array(
+        z
+          .object({
+            key: z.string('exam.validation.drawGroups').regex(DRAW_KEY_RE, 'exam.validation.drawGroups'),
+            title: z.string('exam.validation.drawGroups').trim().max(40, 'exam.validation.drawGroups').nullable().optional(),
+            pick: z.number('exam.validation.drawPick').int('exam.validation.drawPick').min(1, 'exam.validation.drawPick'),
+          })
+          .strict(),
+        'exam.validation.drawGroups',
+      )
+      .max(POLICY.EXAM_DRAW_GROUPS_MAX, 'exam.validation.drawGroups')
+      .refine((gs) => new Set(gs.map((g) => g.key)).size === gs.length, 'exam.validation.drawGroups')
+      .default([]),
   })
   .strict();
 export type ExamSettingsInput = z.output<typeof examSettingsInput>;
@@ -51,6 +72,8 @@ export const itemInput = z
     explanation_file_id: uuid.nullable().optional(),
     /** T-QST-13: a single-choice item offers "Other" with a free answer (never counted correct). */
     allow_other: z.boolean('activities.validation.allowOther').default(false),
+    /** T-EXAM-13 (exam): the draw group the item belongs to (a key of `exam.draw_groups`); null = every student gets it. */
+    draw_group: z.string('exam.validation.drawGroupUnknown').regex(DRAW_KEY_RE, 'exam.validation.drawGroupUnknown').nullable().optional(),
     /**
      * T-EXAM-07 (SDD §22.31): accepted answers of an exam text item, one per line; scored automatically
      * (full points or 0). Blank / null = graded by hand. Stored with each line trimmed and blank lines dropped.
@@ -307,6 +330,12 @@ export const submissionBody = z
 export type SubmissionInput = z.output<typeof submissionBody>;
 
 export const reviewQuery = z.object({ run_no: z.coerce.number().int().min(1).optional() });
+
+/** POST /activities/{aid}/close: `force` also ends extended / make-up students' time (T-EXAM-14, SDD §22.32.3). */
+export const closeActivityBody = z.object({ force: z.boolean('live.validation.force').optional() }).strict();
+
+/** POST /activities/{aid}/reset: `confirm_windows` acknowledges pending individual windows (T-EXAM-14). */
+export const resetActivityBody = z.object({ confirm_windows: z.boolean('live.validation.confirmWindows').optional() }).strict();
 
 export const activityExportBody = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
 

@@ -7,6 +7,7 @@ import { and, desc, eq, isNull, sql } from 'drizzle-orm';
 import { activityGroupSnapshots, activityItems, attendanceRecords, attendanceSessions, createDb, folders, responses } from '../../db';
 import type { Env } from '../../env';
 import { attributedActs, groupExpandOn } from './stats';
+import { itemShare, shareCount } from './applicable';
 
 const ratio = (num: number, den: number): number | null => (den > 0 ? Math.round((num / den) * 10_000) / 10_000 : null);
 
@@ -68,7 +69,8 @@ export async function myStats(env: Env, courseId: string, userId: string) {
   const acts = attributedActs(db, courseId);
   const items = db.$with('items').as(
     db
-      .select({ folder_id: acts.folder_id, n: sql<number>`COUNT(*)`.as('n') })
+      // Items per student (applicable.ts).
+      .select({ folder_id: acts.folder_id, n: shareCount(sql`SUM(${itemShare('activity_items')})`).as('n') })
       .from(activityItems)
       .innerJoin(acts, eq(acts.id, activityItems.activityId))
       .groupBy(acts.folder_id),

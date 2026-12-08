@@ -3,7 +3,7 @@
  * moved on and asks their course DO to re-evaluate via settle(). It NEVER writes unit status itself:
  * the DO is the only owner of `open`…`closed` transitions.
  */
-import { and, eq, exists, inArray, isNotNull, lt, or, sql } from 'drizzle-orm';
+import { and, eq, exists, inArray, isNotNull, isNull, lt, or, sql } from 'drizzle-orm';
 import { union } from 'drizzle-orm/sqlite-core';
 import { activities, attendanceSessions, courses, createDb } from '../db';
 import type { Env } from '../env';
@@ -47,7 +47,16 @@ export async function liveSweeper(env: Env): Promise<SweepReport> {
     db
       .select({ id: act.id, course_id: act.courseId, kind: actKind })
       .from(act)
-      .where(and(eq(act.status, 'open'), or(lt(act.hardCloseAt, t), lt(act.endsAt, overdueBefore)))),
+      .where(
+        and(
+          eq(act.status, 'open'),
+          or(
+            lt(act.hardCloseAt, t),
+            // T-EXAM-14: past the class deadline is normal while extended / make-up students write (hard_close_at covers them).
+            and(lt(act.endsAt, overdueBefore), isNull(act.generalEndedAt), isNull(act.makeupBaseJson)),
+          ),
+        ),
+      ),
   ).limit(POLICY.CRON_BATCH_LIMIT + 1);
   const batch = results.slice(0, POLICY.CRON_BATCH_LIMIT);
   let settled = 0;

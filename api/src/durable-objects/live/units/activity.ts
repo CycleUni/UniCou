@@ -4,13 +4,22 @@
  * answers flush as no-ops and keep their manual grades; changed answers carry a higher rev and clear them.
  */
 import { and, asc, eq, exists, gt, inArray, isNull, sql } from 'drizzle-orm';
-import { activities, activityGroupSnapshots, courses, responses, submissions, type Database } from '../../../db';
-import { inList, jsonCol, jsonRows } from '../../../lib/sql';
+import {
+  activities,
+  activityGroupSnapshots,
+  activityItems,
+  courses,
+  examItemAssignments,
+  responses,
+  submissions,
+  type Database,
+} from '../../../db';
+import { inList, jsonCol, jsonColumnRows, jsonRows, jsonValue } from '../../../lib/sql';
 import type { AnswerRow, Store, SubmissionRow, UnitRow } from '../store';
 import type { FlushRow, RunStmt, Stmt, UnitAdapter } from './adapter';
 import type { PeerConfig } from './peer';
 import type { ExamSettings } from '../policies/exam';
-import { examScores } from './examScores';
+import { examScores, examScoresForKeys } from './examScores';
 
 /** One snapshotted default group (D-14): who may answer for `g:<id>`. */
 export interface LiveGroup {
@@ -38,6 +47,17 @@ export interface ActivityConfig {
   duration_sec: number | null;
   class_session_id: string | null;
   roster_count: number;
+  /**
+   * T-EXAM-14 (SDD §22.32.3): the class period ended at this time but students with a window go on (extension
+   * phase); in a make-up reopen it is the run's class end. Absent / null = the class period is running.
+   */
+  general_ended_at?: number | null;
+  /** Why the class period ended (timer / hard_cap / manual): the close reason once the last window ends. */
+  general_end_reason?: string | null;
+  /** D1 has general_ended_at (the write may be retried by the alarm). */
+  general_end_synced?: boolean;
+  /** Restricted make-up reopen (SDD §22.32.3): the students whose rows this object holds; nobody else may write. */
+  makeup?: { user_ids: string[] };
   items: {
     id: string;
     type: 'single' | 'multi' | 'text' | 'image';
@@ -53,6 +73,8 @@ export interface ActivityConfig {
     points?: number | null;
     /** T-EXAM-07: accepted answers of an exam text item, one per line (absent / null = graded by hand). */
     correct_text?: string | null;
+    /** T-EXAM-13: draw group key (absent / null = fixed item). */
+    draw_group?: string | null;
     options: { id: string; label: string; is_correct: boolean; media_file_id?: string | null }[];
   }[];
 }
@@ -100,6 +122,9 @@ export function activityOpenStmts(
         folderId: sql`COALESCE(${activities.folderId}, ${f.folderId})`,
         allowRevise: f.allowRevise,
         durationSec: f.durationSec,
+        // A (re)open starts a new class period for everyone (SDD §22.32.1).
+        generalEndedAt: null,
+        makeupBaseJson: null,
         statusChangedAt: f.t,
         updatedAt: f.t,
       })
@@ -182,16 +207,17 @@ function submissionsStmt(db: Database, unit: UnitRow, rows: readonly SubmissionR
       at: r.submitted_at,
       rev: r.rev,
       seed: r.order_seed ?? null,
+      asg: r.assigned_json ?? null,
     })),
   );
   // Columns: id, activity_id, run_no, respondent_key, user_id, group_id, status, started_at, submitted_at,
-  // auto_score, manual_score, total_score (NULL on insert, as before), order_seed, rev.
+  // auto_score, manual_score, total_score (NULL on insert, as before), order_seed, rev, assigned_json.
   return db
     .insert(submissions)
     .select(
       sql`SELECT ${jsonCol('j', 'id')}, ${unit.unit_id}, ${unit.run_no}, ${jsonCol('j', 'rk')}, ${jsonCol('j', 'uid')},
                  ${jsonCol('j', 'gid')}, ${jsonCol('j', 'st')}, ${jsonCol('j', 'start')}, ${jsonCol('j', 'at')},
-                 NULL, NULL, NULL, ${jsonCol('j', 'seed')}, ${jsonCol('j', 'rev')}
+                 NULL, NULL, NULL, ${jsonCol('j', 'seed')}, ${jsonCol('j', 'rev')}, ${jsonCol('j', 'asg')}
             FROM ${jsonRows(json)} WHERE true`,
     )
     .onConflictDoUpdate({
@@ -203,6 +229,8 @@ function submissionsStmt(db: Database, unit: UnitRow, rows: readonly SubmissionR
         submittedAt: sql`excluded.submitted_at`,
         rev: sql`excluded.rev`,
         orderSeed: sql`COALESCE(${submissions.orderSeed}, excluded.order_seed)`,
+        // T-EXAM-13: the first stored paper wins, like order_seed (SDD §22.32.2).
+        assignedJson: sql`COALESCE(${submissions.assignedJson}, excluded.assigned_json)`,
       },
       setWhere: sql`excluded.rev > ${submissions.rev}`,
     });
@@ -252,9 +280,39 @@ function responsesStmt(db: Database, unit: UnitRow, rows: readonly AnswerRow[]):
     });
 }
 
+/** Respondent keys of individual students. */
+export const keysOf = (userIds: readonly string[]) => userIds.map((u) => `u:${u}`);
+
+/** The verify statement just closed this run (same transaction). */
+const verifiedNow = (db: Database, unit: UnitRow, now: number) =>
+  exists(
+    db
+      .select({ one: sql`1` })
+      .from(activities)
+      .where(and(eq(activities.id, unit.unit_id), eq(activities.status, 'closed'), eq(activities.flushedAt, now))),
+  );
+
+/**
+ * T-EXAM-13: the run's drawn items per student, from submissions.assigned_json (an index; only if the verify applied).
+ * Fixed items are not listed.
+ */
+function assignmentsStmt(db: Database, unit: UnitRow, now: number): Stmt {
+  return db
+    .insert(examItemAssignments)
+    .select(
+      sql`SELECT s.activity_id, s.run_no, s.user_id, ${jsonValue('j')}, i.draw_group
+            FROM ${submissions} s, ${jsonColumnRows(sql.raw('s.assigned_json'), 'j')} JOIN ${activityItems} i ON i.id = ${jsonValue('j')}
+           WHERE s.activity_id = ${unit.unit_id} AND s.run_no = ${unit.run_no} AND s.assigned_json IS NOT NULL
+             AND i.draw_group IS NOT NULL AND ${verifiedNow(db, unit, now)}`,
+    )
+    .onConflictDoNothing();
+}
+
 export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: number): Stmt[] {
   const c = JSON.parse(unit.config_json) as ActivityConfig;
+  if (c.makeup !== undefined) return makeupVerifyStmts(db, unit, c, courseId, now);
   const run = (t: typeof responses | typeof submissions) => and(eq(t.activityId, unit.unit_id), eq(t.runNo, unit.run_no));
+  const exam = c.kind === 'exam';
   return [
     db
       .update(activities)
@@ -270,6 +328,14 @@ export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: 
         allowRevise: c.allow_revise,
         showNames: c.show_names,
         endsAt: unit.ends_at,
+        // SDD §22.32: the class period ended no later than the close; a reveal while open counts as the first reveal.
+        ...(exam
+          ? {
+              generalEndedAt: sql`COALESCE(${activities.generalEndedAt}, ${c.general_ended_at ?? unit.effective_end_at})`,
+              ...(c.revealed ? { firstRevealedAt: sql`COALESCE(${activities.firstRevealedAt}, ${now})` } : {}),
+              makeupBaseJson: null,
+            }
+          : {}),
       })
       .where(
         and(
@@ -284,19 +350,50 @@ export function verifyStmts(db: Database, unit: UnitRow, courseId: string, now: 
     db
       .update(courses)
       .set({ statsRev: sql`${courses.statsRev} + 1` })
+      .where(and(eq(courses.id, courseId), verifiedNow(db, unit, now))),
+    // M5-B06: exam submission scores, in the same transaction and only if the verify applied.
+    ...(exam ? [examScores(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now }), assignmentsStmt(db, unit, now)] : []),
+  ];
+}
+
+/**
+ * Restricted make-up reopen (SDD §22.32.3): the DO held only the make-up students' rows, so the integrity check
+ * compares the sealed totals with D1's rows of those students (everyone else's rows could not change: they could not
+ * write, and grading was refused). The class-period columns (closed_at, ends_at, close_reason, revealed, allow_revise,
+ * show_names) are left as they were; the counts are recomputed over the whole run. Scores: the make-up students only.
+ */
+function makeupVerifyStmts(db: Database, unit: UnitRow, c: ActivityConfig, courseId: string, now: number): Stmt[] {
+  const keys = keysOf(c.makeup?.user_ids ?? []);
+  const mine = (t: typeof responses | typeof submissions) =>
+    and(eq(t.activityId, unit.unit_id), eq(t.runNo, unit.run_no), inList(t.respondentKey, keys));
+  const run = (t: typeof responses | typeof submissions) => and(eq(t.activityId, unit.unit_id), eq(t.runNo, unit.run_no));
+  return [
+    db
+      .update(activities)
+      .set({
+        status: 'closed',
+        flushedAt: now,
+        statusChangedAt: now,
+        responseCount: sql`(SELECT COUNT(*) FROM ${responses} WHERE ${run(responses)})`,
+        submissionCount: sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${run(submissions)})`,
+        makeupBaseJson: null,
+      })
       .where(
         and(
-          eq(courses.id, courseId),
-          exists(
-            db
-              .select({ one: sql`1` })
-              .from(activities)
-              .where(and(eq(activities.id, unit.unit_id), eq(activities.status, 'closed'), eq(activities.flushedAt, now))),
-          ),
+          eq(activities.id, unit.unit_id),
+          eq(activities.runNo, unit.run_no),
+          inArray(activities.status, ['closing', 'flushing', 'flush_failed']),
+          sql`(SELECT COUNT(*) FROM ${responses} WHERE ${mine(responses)}) = ${unit.sealed_count}`,
+          sql`(SELECT COALESCE(SUM(${responses.rev}), 0) FROM ${responses} WHERE ${mine(responses)}) = ${unit.sealed_rev_sum}`,
+          sql`(SELECT COUNT(*) FROM ${submissions} WHERE ${mine(submissions)}) = ${unit.sealed_sub_count}`,
         ),
       ),
-    // M5-B06: exam submission scores, in the same transaction and only if the verify applied.
-    ...(c.kind === 'exam' ? [examScores(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now })] : []),
+    db
+      .update(courses)
+      .set({ statsRev: sql`${courses.statsRev} + 1` })
+      .where(and(eq(courses.id, courseId), verifiedNow(db, unit, now))),
+    examScoresForKeys(db, { activityId: unit.unit_id, runNo: unit.run_no, verifiedAt: now, keys: keysOf(c.makeup?.user_ids ?? []) }),
+    assignmentsStmt(db, unit, now),
   ];
 }
 
@@ -324,6 +421,8 @@ export async function hydrateRows(
   db: Database,
   activityId: string,
   runNo: number,
+  /** Restricted make-up reopen (SDD §22.32.3): only these students' rows. */
+  userIds?: readonly string[],
 ): Promise<{ subs: Omit<SubmissionRow, 'lseq'>[]; answers: Omit<AnswerRow, 'lseq'>[] }> {
   const subs: Omit<SubmissionRow, 'lseq'>[] = [];
   const answers: Omit<AnswerRow, 'lseq'>[] = [];
@@ -341,9 +440,17 @@ export async function hydrateRows(
         submitted_at: submissions.submittedAt,
         rev: submissions.rev,
         order_seed: submissions.orderSeed,
+        assigned_json: submissions.assignedJson,
       })
       .from(submissions)
-      .where(and(eq(submissions.activityId, activityId), eq(submissions.runNo, runNo), gt(submissions.id, after)))
+      .where(
+        and(
+          eq(submissions.activityId, activityId),
+          eq(submissions.runNo, runNo),
+          gt(submissions.id, after),
+          userIds === undefined ? undefined : inList(submissions.respondentKey, keysOf(userIds)),
+        ),
+      )
       .orderBy(asc(submissions.id))
       .limit(500);
     subs.push(...results);
@@ -368,7 +475,14 @@ export async function hydrateRows(
         rev: responses.rev,
       })
       .from(responses)
-      .where(and(eq(responses.activityId, activityId), eq(responses.runNo, runNo), gt(responses.id, after)))
+      .where(
+        and(
+          eq(responses.activityId, activityId),
+          eq(responses.runNo, runNo),
+          gt(responses.id, after),
+          userIds === undefined ? undefined : inList(responses.respondentKey, keysOf(userIds)),
+        ),
+      )
       .orderBy(asc(responses.id))
       .limit(500);
     answers.push(...results);

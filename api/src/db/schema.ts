@@ -614,6 +614,12 @@ export const activities = sqliteTable('activities', {
   publicCode: text('public_code'),
   /** 0004: free tags as a JSON array of strings (T-QST-14 import; T-QST-16 groundwork). */
   tagsJson: text('tags_json'),
+  /** 0009 (SDD §22.32): the class period ended; the exam may stay open for students with an extension. */
+  generalEndedAt: integer('general_ended_at'),
+  /** 0009: first reveal of this run (kept on un-reveal, cleared by reset): no new or longer windows afterwards. */
+  firstRevealedAt: integer('first_revealed_at'),
+  /** 0009: restricted make-up reopen in progress — JSON {user_ids}: whose rows the DO holds. NULL otherwise. */
+  makeupBaseJson: text('makeup_base_json'),
 });
 
 /** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
@@ -644,6 +650,8 @@ export const activityItems = sqliteTable('activity_items', {
   explanationFileId: text('explanation_file_id'),
   /** 0004 (T-QST-13): a single-choice item offers "Other" with a free answer. */
   allowOther: integer('allow_other', { mode: 'boolean' }).notNull().default(false),
+  /** 0009 (T-EXAM-13): key of the exam draw group the item belongs to (NULL = fixed item). */
+  drawGroup: text('draw_group'),
 });
 
 export const itemOptions = sqliteTable('item_options', {
@@ -684,7 +692,49 @@ export const submissions = sqliteTable('submissions', {
   totalScore: real('total_score'),
   orderSeed: integer('order_seed'),
   rev: integer('rev').notNull().default(1),
+  /** 0009 (T-EXAM-13): the paper's item ids (fixed + drawn, original order); written once, never overwritten. */
+  assignedJson: text('assigned_json'),
 });
+
+/** 0009 (T-EXAM-13): drawn items per student, rebuilt from submissions.assigned_json at verify (index only). */
+export const examItemAssignments = sqliteTable(
+  'exam_item_assignments',
+  {
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    itemId: text('item_id').notNull(),
+    drawGroup: text('draw_group').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.activityId, t.runNo, t.userId, t.itemId] }), index('ix_eia_item').on(t.activityId, t.runNo, t.itemId)],
+);
+
+/** 0009 (T-EXAM-14): an individual extension and / or make-up window of one student in one run. */
+export const examWindows = sqliteTable(
+  'exam_windows',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    runNo: integer('run_no').notNull(),
+    userId: text('user_id').notNull(),
+    extraSec: integer('extra_sec'),
+    multiplierPct: integer('multiplier_pct'),
+    makeupStartsAt: integer('makeup_starts_at'),
+    makeupEndsAt: integer('makeup_ends_at'),
+    reason: text('reason', { enum: ['accommodation', 'leave', 'other'] }).notNull(),
+    note: text('note'),
+    createdBy: text('created_by').notNull(),
+    createdAt: integer('created_at').notNull(),
+    updatedAt: integer('updated_at').notNull(),
+    rev: integer('rev').notNull().default(1),
+  },
+  (t) => [
+    uniqueIndex('ux_exam_windows_user').on(t.activityId, t.runNo, t.userId),
+    index('ix_exam_windows_starts').on(t.makeupStartsAt),
+    index('ix_exam_windows_ends').on(t.makeupEndsAt),
+    index('ix_exam_windows_user').on(t.userId),
+  ],
+);
 
 export const responses = sqliteTable('responses', {
   id: text('id').primaryKey(),

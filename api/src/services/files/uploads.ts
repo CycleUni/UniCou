@@ -17,6 +17,7 @@ import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { loadVisibleCourseAccess, type CourseRole } from '../courses/membership';
+import { fileDrawnFor } from '../exams/exams';
 
 export type Purpose =
   'item_media' | 'option_media' | 'answer_image' | 'announcement' | 'assignment_submission' | 'assignment_brief' | 'explanation';
@@ -228,6 +229,8 @@ export async function putUpload(env: Env, fid: string, req: Request, meta: Reque
 }
 
 // ── downloads ───────────────────────────────────────────
+const DRAWN_PURPOSES: readonly string[] = ['item_media', 'option_media', 'explanation'];
+
 interface DownloadExtra {
   fid: string;
 }
@@ -240,6 +243,9 @@ export async function createDownloadUrl(env: Env, userId: string, fid: string) {
   const staff = access.role !== 'student';
   // Personal uploads (answers, homework) are visible to their owner and staff only.
   if ((file.purpose === 'answer_image' || file.purpose === 'assignment_submission') && !staff && file.owner_id !== userId)
+    throw new AppError('upload.errNotAvailable');
+  // T-EXAM-13: pictures and explanations of items drawn for other students only.
+  if (!staff && DRAWN_PURPOSES.includes(file.purpose) && !(await fileDrawnFor(env, fid, userId)))
     throw new AppError('upload.errNotAvailable');
   return downloadUrlFor(env, userId, fid);
 }

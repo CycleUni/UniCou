@@ -45,6 +45,9 @@
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",
     "MIN_APP_VERSION": "0.0.0",
+    // SDD §22.32.5: proctored exams, exams with draw groups and students with an individual window need at least this
+    // App version (header X-UniCou-App). Empty = no check; set it when the App that sends the header ships.
+    "EXAM_MIN_APP_VERSION": "",
     // Google sign-in (like UniBooks): the OAuth 2.0 *Web* client id from Google Cloud Console (public, not a secret).
     // Its "Authorized JavaScript origins" must list the site origin (and http://localhost:8787 for local dev). Native
     // builds pass it to google_sign_in as serverClientId, so their ID tokens carry the same audience. Empty = off.

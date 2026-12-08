@@ -56,6 +56,34 @@ export function examScores(db: Database, f: { activityId: string; runNo: number;
     );
 }
 
+/** Make-up verify batch (SDD §22.32.3): the make-up students' handed-in submissions only, if the verify just applied. */
+export function examScoresForKeys(db: Database, f: { activityId: string; runNo: number; verifiedAt: number; keys: readonly string[] }) {
+  return db
+    .update(submissions)
+    .set(setScores())
+    .where(
+      and(
+        eq(submissions.activityId, f.activityId),
+        eq(submissions.runNo, f.runNo),
+        ne(submissions.status, 'in_progress'),
+        inList(submissions.respondentKey, f.keys),
+        exists(
+          db
+            .select({ one: sql`1` })
+            .from(activities)
+            .where(
+              and(
+                eq(activities.id, f.activityId),
+                eq(activities.runNo, f.runNo),
+                eq(activities.status, 'closed'),
+                eq(activities.flushedAt, f.verifiedAt),
+              ),
+            ),
+        ),
+      ),
+    );
+}
+
 /** Grading: the given submissions, only while the activity is still `closed`. */
 export function examScoresForSubmissions(db: Database, activityId: string, submissionIds: readonly string[]) {
   return db

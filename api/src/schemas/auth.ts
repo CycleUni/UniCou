@@ -65,6 +65,8 @@ export const updateMeBody = z
         // `attendance_open` was removed (D-18: attendance never pushes); old clients sending it are not rejected,
         // the key is stripped like any unknown key.
         activity_open: z.boolean().optional(),
+        /** T-EXAM-14 (Q9): the push when one's own make-up period starts. */
+        exam_makeup: z.boolean().optional(),
       })
       .optional(),
     /** SDD §22.13: null clears it. Taken → users.errUsernameTaken, reserved → users.errUsernameReserved. */

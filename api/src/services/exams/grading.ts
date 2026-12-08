@@ -32,6 +32,8 @@ interface GradeTarget {
   course_id: string;
   kind: string;
   status: string;
+  /** T-EXAM-14: set while a restricted make-up reopen runs. */
+  makeup?: string | null;
   current_run: number;
   item_type: string;
   points: number | null;
@@ -58,6 +60,7 @@ function targets(db: Database, where: SQL | undefined): Promise<GradeTarget[]> {
       course_id: activities.courseId,
       kind: activities.kind,
       status: activities.status,
+      makeup: activities.makeupBaseJson,
       current_run: activities.runNo,
       item_type: activityItems.type,
       points: activityItems.points,
@@ -97,8 +100,10 @@ const closedActivity = (db: Database, activityId: string) =>
   );
 
 /** Grading needs a settled exam (409 live.errSettling otherwise, SDD §9.2) — and the current run. */
-function assertGradable(t: Pick<GradeTarget, 'kind' | 'status' | 'run_no' | 'current_run'>): void {
+function assertGradable(t: Pick<GradeTarget, 'kind' | 'status' | 'run_no' | 'current_run' | 'makeup'>): void {
   if (t.kind !== 'exam') throw new AppError('exam.errNotExam');
+  // Q1 (SDD §22.32.3): no grading while a make-up runs (its students' rows are in the DO).
+  if (t.makeup != null) throw new AppError('exam.errMakeupOpen');
   if (t.status !== 'closed') throw new AppError(isSettling(t.status) || t.status === 'open' ? 'live.errSettling' : 'live.errNotClosed');
   if (t.run_no !== t.current_run) throw new AppError('exam.errStaleRun');
 }
@@ -245,6 +250,7 @@ export async function bulkGrade(
       course_id: activities.courseId,
       kind: activities.kind,
       status: activities.status,
+      makeup: activities.makeupBaseJson,
       run_no: activities.runNo,
       // Same column twice: alias it, or the two result columns collapse into one (D1 raw()).
       current_run: sql<number>`${activities.runNo}`.as('current_run'),

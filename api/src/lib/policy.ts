@@ -222,6 +222,20 @@ export const POLICY = {
   EXAM_MONITOR_MAX_PER_USER: 500,
   /** 教師端動態流最多回傳幾則（新到舊）。 */
   EXAM_MONITOR_FEED_LIMIT: 300,
+  /** SDD §22.32.5: an event up to this long after the hand-in is still taken (the last leave before handing in). */
+  EXAM_MONITOR_POST_SUBMIT_GRACE: 60 * SECOND,
+  /** 每人抽題（T-EXAM-13，SDD §22.32）：一份考卷最多幾個抽題組。 */
+  EXAM_DRAW_GROUPS_MAX: 20,
+  /** 個別延時（T-EXAM-14）：延長秒數上限與倍率範圍（百分比，以 5 為級距）。 */
+  EXAM_WINDOW_EXTRA_MAX_SEC: 3 * 3600,
+  EXAM_WINDOW_MULTIPLIER_MIN: 110,
+  EXAM_WINDOW_MULTIPLIER_MAX: 300,
+  /** 補考時段最遠可排到幾天後；建立時開始時間最多可早於現在多久（時鐘誤差）。 */
+  EXAM_MAKEUP_AHEAD_MAX: 60 * DAY,
+  EXAM_MAKEUP_PAST_SLACK: 60 * SECOND,
+  /** 一次 windows:bulk 最多幾位學生；note 最多幾字。 */
+  EXAM_WINDOWS_BULK_MAX: 200,
+  EXAM_WINDOW_NOTE_MAX: 200,
   LIVE_EVENT_BUFFER: 200,
   LIVE_CONN_MAX_AGE: 2 * HOUR,
   /** Up to this much is taken off each socket's max age at random, so a class that joined together does not expire (and reconnect) together. */

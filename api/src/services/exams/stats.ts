@@ -6,9 +6,10 @@
 import { and, eq, sql } from 'drizzle-orm';
 import { courseMembers, createDb, responses, submissions, users } from '../../db';
 import type { Env } from '../../env';
-import { isKeyedText, isManualType, roundScore } from '../../durable-objects/live/policies/exam';
+import { examSettingsOf, isKeyedText, isManualType, roundScore } from '../../durable-objects/live/policies/exam';
 import { AppError } from '../../lib/errors';
-import { isSettling, loadActivity, totalPoints } from '../activities/activities';
+import { isSettling, itemsPerStudent, loadActivity, totalPoints } from '../activities/activities';
+import { pendingWindows } from './windows';
 
 const BUCKETS = 10;
 
@@ -46,6 +47,7 @@ export async function examStats(env: Env, id: string) {
       .select({
         id: submissions.id,
         user_id: submissions.userId,
+        assigned_json: submissions.assignedJson,
         status: submissions.status,
         started_at: submissions.startedAt,
         submitted_at: submissions.submittedAt,
@@ -80,12 +82,22 @@ export async function examStats(env: Env, id: string) {
 
   const total = totalPoints(a);
   const handedIn = subs.filter((s) => s.status !== 'in_progress');
+  // T-EXAM-13 (SDD §22.32.2): who drew each item — every paper holds every fixed item; a drawn item only its drawers.
+  const draws = examSettingsOf(r.settings_json).draw_groups;
+  const assignedOf = (s: (typeof subs)[number]): Set<string> | null =>
+    s.assigned_json === null ? null : new Set(JSON.parse(s.assigned_json) as string[]);
+  const papers = subs.map((s) => ({ s, mine: assignedOf(s) }));
+  const drew = (itemId: string, drawGroup: string | null, p: (typeof papers)[number]) =>
+    drawGroup === null || draws.length === 0 || p.mine === null || p.mine.has(itemId);
+  const windows = await pendingWindows(env, r);
   const scores = handedIn.map((s) => s.total_score ?? 0);
   const mean = scores.length === 0 ? null : roundScore(scores.reduce((x, y) => x + y, 0) / scores.length);
   const stdev = mean === null ? null : roundScore(Math.sqrt(scores.reduce((acc, x) => acc + (x - mean) ** 2, 0) / scores.length));
 
   const items = a.items.map((i) => {
     const rs = resps.filter((x) => x.item_id === i.id);
+    const drawnBy = papers.filter((p) => drew(i.id, i.draw_group, p));
+    const drawnSubmitted = drawnBy.filter((p) => p.s.status !== 'in_progress').length;
     const manual = isManualType(i.type);
     // T-EXAM-07: a keyed text item is scored automatically (and may be overridden by hand); it has a correct rate.
     const keyed = isKeyedText(i);
@@ -103,7 +115,11 @@ export async function examStats(env: Env, id: string) {
       // progress, where an automatic score counts as graded and manual_count is how many were graded by hand.
       keyed,
       correct_count: correct,
-      correct_rate: correct === null || handedIn.length === 0 ? null : roundScore(correct / handedIn.length),
+      // T-EXAM-13: the rate is over hand-ins of students who drew the item.
+      draw_group: i.draw_group,
+      drawn_count: drawnBy.length,
+      assigned_submitted_count: drawnSubmitted,
+      correct_rate: correct === null || drawnSubmitted === 0 ? null : roundScore(correct / drawnSubmitted),
       graded_count: manual ? scored.length : null,
       ungraded_count: manual ? rs.length - scored.length : null,
       manual_count: manual ? rs.filter((x) => x.graded_at !== null).length : null,
@@ -127,6 +143,9 @@ export async function examStats(env: Env, id: string) {
       auto_score: s?.auto_score ?? null,
       manual_score: s?.manual_score ?? null,
       total_score: s?.total_score ?? null,
+      // T-EXAM-13 / 14: the student's items (null = every item) and whether they still have a make-up to come.
+      assigned_item_ids: s?.assigned_json == null ? null : (JSON.parse(s.assigned_json) as string[]),
+      makeup_pending: windows.user_ids.includes(m.user_id),
     };
   });
 
@@ -135,6 +154,10 @@ export async function examStats(env: Env, id: string) {
     run_no: r.run_no,
     source: 'd1' as const,
     total_points: total,
+    items_per_student: itemsPerStudent(a),
+    draw_groups: draws,
+    // T-EXAM-14: students with a window still to come (n 人待補考) and when the last one ends.
+    pending_windows: windows,
     roster_count: roster.length,
     submitted_count: handedIn.length,
     graded_count: subs.filter((s) => s.status === 'graded').length,

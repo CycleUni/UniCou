@@ -398,6 +398,21 @@ export const ROUTES: Row[] = [
     body: () => ({ device_id: 'matrix-device', events: [{ id: 'e1', kind: 'open', at: 1 }] }),
   },
   { method: 'GET', path: '/api/v1/activities/:aid/monitor', expect: { ...staff, ta: 409, owner: 409 } },
+  // T-EXAM-14 individual windows (SDD §22.32.3): staff only (TAs too, Q6); a question is not an exam (409).
+  { method: 'GET', path: '/api/v1/activities/:aid/windows', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'PUT',
+    path: '/api/v1/activities/:aid/windows/:uid',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: () => ({ extra_sec: 60, reason: 'accommodation' }),
+  },
+  { method: 'DELETE', path: '/api/v1/activities/:aid/windows/:uid', expect: { ...staff, ta: 409, owner: 409 } },
+  {
+    method: 'POST',
+    path: '/api/v1/activities/:aid/windows:bulk',
+    expect: { ...staff, ta: 409, owner: 409 },
+    body: (f) => ({ user_ids: [f.ids.targetStudent], extra_sec: 60, reason: 'accommodation' }),
+  },
   {
     method: 'PATCH',
     path: '/api/v1/responses/:rid/grade',

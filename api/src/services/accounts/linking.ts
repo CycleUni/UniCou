@@ -9,7 +9,7 @@
  * accounts are in the same course, when one of the other account's courses has something live right now, or when
  * both hold a different identity of the same provider.
  */
-import { and, eq, inArray, isNull, or, sql } from 'drizzle-orm';
+import { and, eq, gt, inArray, isNull, or, sql } from 'drizzle-orm';
 import {
   activities,
   announcementReads,
@@ -24,7 +24,9 @@ import {
   createDb,
   calendarFeeds,
   deviceTokens,
+  examItemAssignments,
   examMonitorEvents,
+  examWindows,
   exportJobs,
   files,
   friendships,
@@ -180,6 +182,21 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
     ]);
     if (live.some((rows) => rows.length > 0)) throw new AppError('auth.errMergeBusy');
   }
+  // T-EXAM-14 (SDD §22.32.8): not while the absorbed account still has an exam window to come (not yet played, or a
+  // make-up not over).
+  const [pendingWindow] = await db
+    .select({ id: examWindows.id })
+    .from(examWindows)
+    .innerJoin(activities, and(eq(activities.id, examWindows.activityId), eq(activities.runNo, examWindows.runNo)))
+    .where(
+      and(
+        eq(examWindows.userId, other),
+        isNull(activities.deletedAt),
+        or(inArray(activities.status, ['draft', 'ready', 'scheduled']), gt(examWindows.makeupEndsAt, now())),
+      ),
+    )
+    .limit(1);
+  if (pendingWindow !== undefined) throw new AppError('auth.errMergeBusy');
   const [mineIds, theirIds] = await Promise.all([
     db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, me)),
     db.select({ p: userIdentities.provider, s: userIdentities.subject }).from(userIdentities).where(eq(userIdentities.userId, other)),
@@ -213,6 +230,10 @@ export async function mergeAccounts(env: Env, me: string, token: string, meta: R
       .where(eq(responses.respondentKey, uKey(other))),
     db.update(assignmentSubmissions).set({ userId: me }).where(eq(assignmentSubmissions.userId, other)),
     db.update(examMonitorEvents).set({ userId: me }).where(eq(examMonitorEvents.userId, other)),
+    // T-EXAM-13 / 14: drawn items and windows follow the paper (`submissions.assigned_json` moves with its row).
+    db.update(examItemAssignments).set({ userId: me }).where(eq(examItemAssignments.userId, other)),
+    db.update(examWindows).set({ userId: me }).where(eq(examWindows.userId, other)),
+    db.update(examWindows).set({ createdBy: me }).where(eq(examWindows.createdBy, other)),
     db.update(groupMembers).set({ userId: me }).where(eq(groupMembers.userId, other)),
     db.update(announcementReads).set({ userId: me }).where(eq(announcementReads.userId, other)),
     db.update(peerReviews).set({ reviewerId: me }).where(eq(peerReviews.reviewerId, other)),

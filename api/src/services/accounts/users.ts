@@ -151,7 +151,7 @@ export async function findUserById(env: Env, id: string): Promise<UserRow | null
  * S-AUTH-02 push preferences, one switch per push trigger (D-18: announcements and question opening; attendance
  * never pushes). Missing keys = on; keys no longer listed (the old `attendance_open`) are dropped on read.
  */
-export const NOTIFY_PREF_KEYS = ['announcement', 'activity_open'] as const;
+export const NOTIFY_PREF_KEYS = ['announcement', 'activity_open', 'exam_makeup'] as const;
 export type NotifyPrefs = Record<(typeof NOTIFY_PREF_KEYS)[number], boolean>;
 
 export function parseNotifyPrefs(raw: string | null): NotifyPrefs {
