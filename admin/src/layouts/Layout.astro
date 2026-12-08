@@ -10,6 +10,7 @@ const { title, titleKey, bare = false } = Astro.props;
 const base = import.meta.env.BASE_URL.replace(/\/$/, '');
 const nav = [
   { href: `${base}/`, label: '總覽' },
+  { href: `${base}/teachers/`, label: '教師審核', count: 'pending-teachers' },
   { href: `${base}/stats/`, label: '統計' },
   { href: `${base}/alerts/`, label: '學習預警' },
   { href: `${base}/users/`, label: '使用者' },
@@ -69,6 +70,7 @@ const nav = [
             {nav.map((n) => (
               <a href={n.href} data-platform-only={n.platform ? '' : undefined} hidden={n.platform} data-i18n={n.key}>
                 {n.label}
+                {n.count && <span class="count" data-count={n.count} hidden />}
               </a>
             ))}
           </nav>

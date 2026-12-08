@@ -228,3 +228,14 @@ table.cohorts { min-width: 560px; }
 /* language picker under the sign-in form */
 .login-language { display: flex; justify-content: center; margin-top: 24px; }
 .login-language .f { flex-direction: row; align-items: center; gap: 8px; }
+
+a.card.stat.link { display: block; color: inherit; text-decoration: none; }
+a.card.stat.link:hover { border-color: var(--accent); background: var(--accent-soft); }
+
+/* teacher review: the nav count of waiting applications, the reject dialog, details under a cell */
+nav a .count { display: inline-block; min-width: 18px; margin-left: 4px; padding: 0 5px; border-radius: 9px; background: var(--brick); color: var(--on-accent); font-size: 11px; font-weight: 700; line-height: 18px; text-align: center; }
+.dlg textarea { font: inherit; width: 100%; min-height: 96px; padding: 8px 12px; border: 1px solid var(--line-strong); border-radius: var(--r-input); background: var(--card); color: var(--ink); resize: vertical; box-sizing: border-box; }
+.dlg textarea:focus { outline: none; border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); }
+.dlg .error { color: var(--danger); font-size: 12px; }
+td .sub { color: var(--muted); font-size: 12px; margin-top: 2px; }
+td .note { white-space: pre-wrap; max-width: 28ch; overflow-wrap: anywhere; }
