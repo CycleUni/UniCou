@@ -1,5 +1,9 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
+import 'android_channels.dart';
+
+export 'android_channels.dart';
+
 /// One weekly local notification: every [weekday] (backend numbering, 0 = Sunday) at [minuteOfDay] Asia/Taipei
 /// time (the zone of course meeting times, SDD §22.10). [route] is opened when it is tapped.
 class WeeklyNotification {
@@ -48,6 +52,16 @@ abstract class LocalNotifier {
   /// Asks the OS for permission to show notifications (iOS, Android 13+). true when allowed.
   Future<bool> requestPermission();
 
+  /// Whether the OS currently lets the app show notifications: false once the user turned them off in the system
+  /// settings (after allowing them at first), null when it cannot tell.
+  Future<bool?> notificationsEnabled();
+
+  /// Opens this app's notification page in the system settings (iOS / Android). false when it could not.
+  Future<bool> openNotificationSettings();
+
+  /// Creates (or renames) the Android notification channels; a no-op elsewhere.
+  Future<void> ensureChannels(List<NotificationChannelSpec> channels);
+
   /// Ids of notifications scheduled by this app that have not fired yet.
   Future<List<int>> pendingIds();
 
@@ -72,6 +86,12 @@ class NoLocalNotifier implements LocalNotifier {
   Future<void> init() async {}
   @override
   Future<bool> requestPermission() async => false;
+  @override
+  Future<bool?> notificationsEnabled() async => null;
+  @override
+  Future<bool> openNotificationSettings() async => false;
+  @override
+  Future<void> ensureChannels(List<NotificationChannelSpec> channels) async {}
   @override
   Future<List<int>> pendingIds() async => const [];
   @override
