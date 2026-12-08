@@ -53,7 +53,7 @@ UniCou 是課程即時互動平台，參考 Zuvio 的教學互動功能，分教
 npm ci
 cp .dev.vars.example .dev.vars   # 填入 SECRET_KEY 等
 npx wrangler d1 migrations apply UNICOU_DB --local
-node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
+node scripts/seed-local.mjs      # 本機帳號 admin／school（校方）／teacher／pending（教師申請待審）／student@unicou.test（已啟用，可直接登入），密碼預設 unicou-local-dev（僅限本機開發，可用 --password 覆寫）
 npm run dev                      # http://localhost:8787/api/v1/health
 ```
 
@@ -65,12 +65,13 @@ npm run dev                      # http://localhost:8787/api/v1/health
 
 `node scripts/seed-local.mjs` 建立（已啟用、可直接登入），密碼預設 `unicou-local-dev`，**僅限本機開發**，可用 `--password` 覆寫。重跑會把這些帳號的密碼、角色與學校重設回預設值並解除停權；同時建立一間「示範大學」（school@ 與 teacher@ 屬於它）。
 
-| Email                 | 身分                                 | 用途                                                           |
-| --------------------- | ------------------------------------ | -------------------------------------------------------------- |
-| `admin@unicou.test`   | 平台管理員（`admin_scope=platform`） | 管理後台全部功能，含稽核                                       |
-| `school@unicou.test`  | 校方管理員（`admin_scope=school`）   | 管理後台受限版：只管「示範大學」的節次表，無稽核、不能改管理員 |
-| `teacher@unicou.test` | 教師（屬於「示範大學」）             | 開課（App 端）；課程節次表跟著所屬學校                         |
-| `student@unicou.test` | 學生                                 | 加課、作答（App 端）                                           |
+| Email                 | 身分                                   | 用途                                                                     |
+| --------------------- | -------------------------------------- | ------------------------------------------------------------------------ |
+| `admin@unicou.test`   | 平台管理員（`admin_scope=platform`）   | 管理後台全部功能，含稽核                                                 |
+| `school@unicou.test`  | 校方管理員（`admin_scope=school`）     | 管理後台受限版：只管「示範大學」的節次表與教師審核，無稽核、不能改管理員 |
+| `teacher@unicou.test` | 教師（屬於「示範大學」）               | 開課（App 端）；課程節次表跟著所屬學校                                   |
+| `pending@unicou.test` | 學生，教師申請待審（申請「示範大學」） | 試教師審核（SDD §22.33）：由 school@ 或 admin@ 在後台核准／退回          |
+| `student@unicou.test` | 學生                                   | 加課、作答（App 端）                                                     |
 
 這些帳號只存在本機 D1，正式環境沒有。若登入失敗，先確認前端連的是這個專案啟動的 API 埠（`8787` 被占用時 `wrangler dev` 會換埠；管理後台看 `admin/.env` 的 `PUBLIC_API_BASE`，App 看 `api/.dev.vars` 的 `SITE_ORIGIN`（`app/tool/defines.dart` 讀取）），並確認 `APP_ORIGINS` 含該前端的 origin（管理後台 `http://localhost:4321`）。
 

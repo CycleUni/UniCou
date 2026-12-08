@@ -5,6 +5,7 @@
 > 依據：SDD §6（認證）、§9.2（平台管理）、§22.10（節次表）、§22.11（封存課程）。
 > v0.2 加入多校：新增 `schools`，節次表分「平台預設」與「各校」兩層（§4.3）。
 > v0.3 school_admin 的使用者、課程、總覽一律限定自己的學校；沒有學校的 school_admin 不能使用後台（§2「學校隔離」）。
+> v0.4（2026-12-09）恢復教師審核（A-07，SDD §22.33）：新增「教師審核」頁與 `/admin/teacher-applications`，總覽加 `pending_teachers`（§4.5）。
 > 本文件改變 SDD 的一個前提：SDD §1 原本「admin 只負責平台維運、不是學校行政後台」。
 > 現在新增「校方」管理者負責校務管理，`admin` 維持平台維運。校方以 `users.admin_scope = 'school'` 表示（見 §4.1）。
 
@@ -13,7 +14,7 @@
 | 使用者 | 全域角色 | 要解決的事 |
 |---|---|---|
 | 網站擁有者／平台維運 | `admin`＋`admin_scope=platform` | 帳號與權限、教師開通、停權、稽核查詢、系統設定；可授予或收回 `school_admin` |
-| 校方（教務、教發、資圖、電算） | `admin`＋`admin_scope=school`（下稱 school_admin），並綁定一間學校（`users.school_id`） | 看使用概況、管理課程（含封存）、維護**自己學校**的節次表、處理學生／教師帳號停用 |
+| 校方（教務、教發、資圖、電算） | `admin`＋`admin_scope=school`（下稱 school_admin），並綁定一間學校（`users.school_id`） | 看使用概況、審核申請自己學校的教師、管理課程（含封存）、維護**自己學校**的節次表、處理學生／教師帳號停用 |
 
 不做（維持 SDD 排除項）：社群、點數、PPT 套件、題庫審閱。**admin 與 school_admin 都不自動取得課程內權限**，也看不到任何學生作答內容（匿名承諾，R-15）。
 
@@ -26,6 +27,7 @@
 | 使用者列表／搜尋 | ✓ | ✓（僅自己學校的使用者） | 自己學校的 admin／school_admin 也會列出，但管理動作受限；帶他校 `school_id` 得 `admin.errForbiddenTarget` |
 | 停權、停用（`is_banned`／`is_active`） | ✓ | ✓（僅自己學校的 student／ta／teacher） | 不可對 `admin`、`school_admin` 動手；他校或未指定學校的帳號一律 404 |
 | 修改角色 | ✓（含 `school_admin`、`admin`） | ✓（僅自己學校的 student↔teacher） | 授予 `school_admin`／`admin` 只有 admin |
+| 教師申請審核 | ✓（全部，含未選學校者） | ✓（僅申請自己學校者） | 核准即成為教師、退回須填理由（§4.5）；他校或未選學校的申請 404；只看「未選學校」（`no_school`）僅 admin |
 | 修改自己 | ✗ | ✗ | 沿用 `admin.errSelfModify` |
 | 課程列表／詳情 | ✓ | ✓（僅自己學校的課程） | 唯讀資訊：擁有者、人數、活動數、封存狀態；課程依開課教師的學校歸校，他校課程 404 |
 | 封存／取消封存課程 | ✓ | ✓（僅自己學校的課程） | 稽核 `course.archive`／`course.unarchive` |
@@ -46,7 +48,8 @@
 | 路徑 | 頁面 | 內容 | 角色 |
 |---|---|---|---|
 | `/login/` | 登入 | Email、密碼、Turnstile；或「使用 Google 帳號登入」（設定 `GOOGLE_CLIENT_ID` 才出現，只登入既有帳號）；成功後依角色導向 `/` | 公開 |
-| `/` | 總覽 | 使用者數（依角色）、課程數（使用中／封存）、近 7 日開課活動與點名數；SA 只算自己的學校 | A、SA |
+| `/` | 總覽 | 使用者數（依角色）、待審教師申請數（點擊進教師審核）、課程數（使用中／封存）、近 7 日開課活動與點名數；SA 只算自己的學校 | A、SA |
+| `/teachers/` | 教師審核 | 教師申請列表（預設待審），篩選狀態、學校（A；含「未選學校」）、搜尋申請人；每列：申請人、Email、目前角色與學校、申請學校、單位／職稱、備註、送出時間；動作：核准（確認）、退回（必填理由 1–500 字）；已結案顯示結果、理由、審核者與結案來源（§4.5） | A、SA |
 | `/alerts/` | 學習預警 | 依系所／課程彙總期間內的學習預警（預警學生、各規則次數、已關懷／已處理比例），匯出 CSV／Excel，對應高教深耕「學習預警與輔導」（SDD 22.23）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/stats/` | 統計 | 活躍使用者（DAU／MAU／7・30 日活躍／黏著度）、使用趨勢、教學參與、學期留存（見 §4.4）；A 可選全平台或單一學校，SA 固定自己的學校 | A、SA |
 | `/users/` | 使用者 | 搜尋（姓名／Email）、角色／學校篩選、游標分頁；列上動作：停用、停權、改角色。SA 只列自己學校，不顯示學校篩選與學校欄 | A、SA |
@@ -62,7 +65,7 @@
 
 ```
 ┌ UniCou 管理後台 ────────────────────────── 王小明（校方） [登出] ┐
-│ 總覽 │ 使用者 │ 課程 │ 節次表 │ 學校・稽核(僅平台)              │
+│ 總覽 │ 教師審核(3) │ 使用者 │ 課程 │ 節次表 │ 學校・稽核(僅平台) │
 ├──────────────────────────────────────────────────────────────┤
 │ ┌使用者──┐ ┌課程────┐ ┌近7日活動┐                               │
 │ │ 4,210  │ │ 186/12 │ │ 942     │                               │
@@ -107,6 +110,9 @@
 | GET | `/admin/stats/alerts/export?days=&school_id=&format=csv\|xlsx` | A、SA | 同上，每門課一列的檔案 |
 | GET | `/admin/users` | A、SA | 既有；新增 `admin_scope`、`school_id` 篩選，回應含 `admin_scope`、`school:{id,name}\|null`；SA 固定為自己的學校，帶他校 `school_id` 得 403 |
 | PATCH | `/admin/users/{uid}` | A、SA（受限）＋近期登入 | 既有；加目標與角色限制；`school_id` 只有 A 能改（SA 送出得 `admin.errForbiddenTarget`）；SA 對他校帳號得 404 |
+| GET | `/admin/teacher-applications?status=&school_id=&no_school=&q=&cursor=&limit=` | A、SA | 教師申請（§4.5）；SA 只列申請自己學校者 |
+| POST | `/admin/teacher-applications/{appId}/approve` | A、SA＋近期登入 | 核准；student 改為 teacher（回 `promoted`）；已結案 409 `admin.errApplicationClosed`；SA 對他校申請 404 |
+| POST | `/admin/teacher-applications/{appId}/reject` | A、SA＋近期登入 | body `{reason}`（必填 1–500 字，申請人看得到）；其餘同上 |
 | GET | `/admin/courses?q=&archived=&cursor=` | A、SA | 課程列表（含擁有者、成員數）；SA 只列自己學校的課程 |
 | GET | `/admin/courses/{cid}` | A、SA | 課程詳情與計數；SA 對他校課程得 404 |
 | PATCH | `/admin/courses/{cid}` | A、SA＋近期登入 | body `{archived: boolean}`；稽核 `course.archive`／`course.unarchive`；SA 對他校課程得 404 |
@@ -124,13 +130,14 @@
 ```json
 {
   "users": { "total": 0, "student": 0, "ta": 0, "teacher": 0, "school_admin": 0, "admin": 0, "banned": 0 },
+  "pending_teachers": 0,
   "courses": { "active": 0, "archived": 0 },
   "last_7d": { "activities": 0, "attendance_sessions": 0, "new_users": 0 },
   "generated_at": 0
 }
 ```
 
-全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則。
+全部以單次 `db.batch` 的 COUNT 完成，不碰個別作答資料。SA 的數字只算自己的學校（人依 `users.school_id`，課程與其活動、點名依開課教師的學校），與 §4.4 統計同一套歸校規則；`pending_teachers` 是待審教師申請數，SA 只算申請自己學校的（依申請選的學校，不是申請人的學校）。
 
 ### 4.4 統計（參照 UniBooks 的後台統計）
 
@@ -142,6 +149,15 @@
 - **教學參與**：課程使用率＝期間內有活動／點名／作業的課程 ÷ 使用中的課程；作答率＝期間內已結束的個人作答活動，作答人數 ÷ 開始當下的課程學生數；作答時間＝活動開始到交卷（最多取最近 5000 筆）；出席率＝（準時＋遲到）÷ 已結束點名的全部紀錄。
 - **學期留存**：依第一次在 UniCou 有活動的學期分組（上學期 8–1 月、下學期 2–7 月，以民國學年標示），看之後每學期仍有活動的比例。學生的活動＝作答、簽到、繳交作業；教師的活動＝在自己的課程開始活動或點名。
 
+### 4.5 教師審核（A-07，SDD §22.33）
+
+- **誰要審**：只有自行申請（App 首次登入勾「我是教師」，或學生在設定中申請）。學校帳號登入帶教師身分、校方選課名單列為授課教師、管理員在使用者頁改角色都直接成為教師，並自動關閉該人的待審申請（結案來源 `sso`／`roster`／`admin`），不會出現在待審列表。
+- **誰審**：申請時選的學校的 SA，以及 A；申請選「不在清單」（`school_id = null`）或學校被刪除者只有 A 審。與申請人帳號上的學校無關。
+- **列表**：`GET /admin/teacher-applications`，`status`（`pending` 預設｜`approved`｜`rejected`｜`withdrawn`｜`all`）、`school_id`（A）、`no_school=true`（A，只看未選學校）、`q`（申請人 Email／姓名）、游標分頁，新到舊。每筆：`id`、`school`（申請選的學校或 null）、`unit_title`、`note`、`status`、`reject_reason`、`closed_via`、`created_at`、`reviewed_at`、`updated_at`、`user {id, email, display_name, role, school}`、`reviewed_by {id, display_name} | null`。
+- **核准**：申請人若是 student 就改為 teacher（同一筆交易），App 下一個請求即可開課，不用重新登入；回應含 `promoted`。**退回**：理由必填，申請人在 App 看得到，可修改後重新申請。兩者都要近期登入，與使用者編輯共用 30/min 限流，結果以推播通知申請人（可在 App 關閉）；不寄信。
+- **衝突**：同一筆被別人先處理、或申請人已撤回／被停權（停權、停用會自動關閉申請）→ 409 `admin.errApplicationClosed`，前端提示後重新整理列表。
+- **稽核**：`teacher_application.approve`／`.reject`（`details {user_id, school_id}`，不放理由文字）；申請人的 `teacher_application.submit`／`.withdraw` 與自動關閉 `teacher_application.close` 也在稽核頁可查（A）。
+- **本機測試帳號**：`pending@unicou.test`（待審，申請示範大學），可用 `school@unicou.test`（示範大學 SA）或 `admin@unicou.test` 審核（`api/scripts/seed-local.mjs`）。
 
 ## 5. 前端（admin/）
 
@@ -163,7 +179,7 @@
 
 ## 6. 稽核
 
-封存／取消封存沿用 `course.archive`／`course.unarchive`（actor 為管理者，與擁有者操作同一個服務函式，行為一致）；既有 `admin.user_update`、`settings.periods` 不變。`details` 不放 Email、密碼、權杖。
+封存／取消封存沿用 `course.archive`／`course.unarchive`（actor 為管理者，與擁有者操作同一個服務函式，行為一致）；既有 `admin.user_update`、`settings.periods` 不變；教師審核見 §4.5。`details` 不放 Email、密碼、權杖。
 
 ## 7. 之後再做（不在第一版）
 
@@ -172,4 +188,4 @@
 ## 8. 驗收
 
 - 後端：`npm run check`（含 admin 權限矩陣——每條 `/admin/*` 路由另有同校／他校／無學校 school_admin 三種身分——以及 overview、courses、`admin.isolation` 測試）。
-- 前端：`npm run build` 與 `npm run check`（`astro check`）通過；以本機 API 實際登入走一遍：停用使用者、封存課程、改節次表。
+- 前端：`npm run build` 與 `npm run check`（`astro check`）通過；以本機 API 實際登入走一遍：停用使用者、封存課程、改節次表、以 `school@unicou.test` 核准或退回 `pending@unicou.test` 的教師申請。
