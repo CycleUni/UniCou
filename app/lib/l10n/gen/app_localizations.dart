@@ -10316,6 +10316,126 @@ abstract class AppLocalizations {
   /// **'這份考卷沒有開啟作答監控，不會記錄'**
   String get err_exam_errMonitorOff;
 
+  /// No description provided for @err_exam_errAlreadySubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'這位學生已交卷，且考卷不允許修改，不能再給時間'**
+  String get err_exam_errAlreadySubmitted;
+
+  /// No description provided for @err_exam_errAppUpdateRequired.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考卷需要較新版本的 App，請更新後再開啟'**
+  String get err_exam_errAppUpdateRequired;
+
+  /// No description provided for @err_exam_errEverRevealed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這一輪曾經公布過，只能縮短或刪除個別時段'**
+  String get err_exam_errEverRevealed;
+
+  /// No description provided for @err_exam_errItemNotAssigned.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷中有不屬於你的題目，請重新整理後再交卷'**
+  String get err_exam_errItemNotAssigned;
+
+  /// No description provided for @err_exam_errMakeupOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考進行中，暫時不能做這項操作'**
+  String get err_exam_errMakeupOpen;
+
+  /// No description provided for @err_exam_errMonitorSubmitted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已交卷，不再記錄離開作答畫面'**
+  String get err_exam_errMonitorSubmitted;
+
+  /// No description provided for @err_exam_errNotStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'對象不是本課程的學生'**
+  String get err_exam_errNotStudent;
+
+  /// No description provided for @err_exam_errWindowExpired.
+  ///
+  /// In zh, this message translates to:
+  /// **'考卷已結束，不能再延長時間，請改設補考時段'**
+  String get err_exam_errWindowExpired;
+
+  /// No description provided for @err_exam_errWindowsPending.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有學生的延時或補考尚未結束，請等時段結束後再公布或重設'**
+  String get err_exam_errWindowsPending;
+
+  /// No description provided for @v_exam_validation_drawGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽題組設定不正確（代號限小寫英數、- 或 _，最多 16 字，不可重複，最多 20 組）'**
+  String get v_exam_validation_drawGroups;
+
+  /// No description provided for @v_exam_validation_drawPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'每人抽題數須介於 1 與該組題數之間'**
+  String get v_exam_validation_drawPick;
+
+  /// No description provided for @v_exam_validation_drawPoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'同一抽題組的題目配分必須相同'**
+  String get v_exam_validation_drawPoints;
+
+  /// No description provided for @v_exam_validation_drawGroupUnknown.
+  ///
+  /// In zh, this message translates to:
+  /// **'題目指定的抽題組不存在'**
+  String get v_exam_validation_drawGroupUnknown;
+
+  /// No description provided for @v_exam_validation_windowExtra.
+  ///
+  /// In zh, this message translates to:
+  /// **'延長時間不正確（分鐘與倍率擇一，倍率 110%～300%）'**
+  String get v_exam_validation_windowExtra;
+
+  /// No description provided for @v_exam_validation_windowMultiplier.
+  ///
+  /// In zh, this message translates to:
+  /// **'不限時的考卷不能用倍率延長'**
+  String get v_exam_validation_windowMultiplier;
+
+  /// No description provided for @v_exam_validation_windowRange.
+  ///
+  /// In zh, this message translates to:
+  /// **'補考時段不正確（結束須晚於開始，最長 3 小時，60 天內）'**
+  String get v_exam_validation_windowRange;
+
+  /// No description provided for @v_exam_validation_windowEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'請設定延長時間或補考時段'**
+  String get v_exam_validation_windowEmpty;
+
+  /// No description provided for @v_exam_validation_windowReason.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇原因'**
+  String get v_exam_validation_windowReason;
+
+  /// No description provided for @v_exam_validation_windowNote.
+  ///
+  /// In zh, this message translates to:
+  /// **'備註最多 200 字'**
+  String get v_exam_validation_windowNote;
+
+  /// No description provided for @v_exam_validation_windowUsers.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇 1～200 位不重複的學生'**
+  String get v_exam_validation_windowUsers;
+
   /// No description provided for @v_monitor_validation_events.
   ///
   /// In zh, this message translates to:
