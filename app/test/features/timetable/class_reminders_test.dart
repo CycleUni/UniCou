@@ -191,6 +191,18 @@ void main() {
       expect(local.scheduled, isEmpty);
     });
 
+    testWidgets('updated while signed out: the old per-device setting is dropped, not handed to the next account', (tester) async {
+      final store = MemoryClassReminderStore(const ClassReminderSettings(enabled: true, leadMinutes: 15));
+      await bootApp(
+        tester,
+        FakeApi({}),
+        extra: [localNotifierProvider.overrideWithValue(FakeLocalNotifier()), classReminderStoreProvider.overrideWithValue(store)],
+      );
+      await tester.pumpAndSettle();
+      expect(store.legacy, isNull);
+      expect(await store.load('someone-else'), isNull);
+    });
+
     testWidgets('a reminder that launched the app opens its page once the session is restored', (tester) async {
       final local = FakeLocalNotifier(launch: '/timetable');
       final c = await boot(tester, local, saved: const ClassReminderSettings(enabled: true));
