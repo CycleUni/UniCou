@@ -1,0 +1,82 @@
+/**
+ * The settings a student's SEB starts with, generated for one activity (docs/05-seb-api.md §5). It starts from the
+ * uploaded template (or nothing), then sets what the exam needs: the start and quit pages, key sending and the URL
+ * filter; the teacher's options override only when set.
+ */
+import { z } from 'zod';
+import { sha256Hex } from '../../lib/crypto';
+import { parsePlist, type PDict, type PValue } from './plist';
+
+const V = 'seb.validation';
+const host = z
+  .string(V)
+  .trim()
+  .min(1, V)
+  .max(200, V)
+  .regex(/^[A-Za-z0-9*.:-]+$/, V);
+
+export const sebOptions = z.object({
+  allow_quit: z.boolean(V).optional(),
+  allowed_hosts: z.array(host, V).max(50, V).optional(),
+  allow_spellcheck: z.boolean(V).optional(),
+  allow_back_forward: z.boolean(V).optional(),
+  allow_reload: z.boolean(V).optional(),
+  show_taskbar: z.boolean(V).optional(),
+  audio_control: z.boolean(V).optional(),
+  view_mode: z.enum(['window', 'fullscreen'], V).optional(),
+  clear_cookies: z.boolean(V).optional(),
+  use_template_as_is: z.boolean(V).optional(),
+});
+export type SebOptions = z.output<typeof sebOptions>;
+
+export interface ConfigInput {
+  templateXml: string | null;
+  options: SebOptions;
+  quitHash: string | null;
+  /** This site's origin: the exam page, the quit page and the first allowed host. */
+  origin: string;
+  courseId: string;
+  activityId: string;
+}
+
+export const startUrlOf = (origin: string, courseId: string, activityId: string) =>
+  `${origin}/courses/${courseId}/activities/${activityId}`;
+export const quitUrlOf = (origin: string) => `${origin}/seb/quit`;
+
+export function buildConfig(i: ConfigInput): PDict {
+  const base: PDict = i.templateXml === null ? { originatorVersion: 'UniCou' } : parsePlist(i.templateXml);
+  if (i.options.use_template_as_is === true && i.templateXml !== null) return base;
+  // The site itself is written with its scheme; extra hosts are plain host expressions (any scheme, any path).
+  const rules: PValue[] = [`${i.origin}/*`, ...(i.options.allowed_hosts ?? [])].map((expression) => ({
+    action: 1,
+    active: true,
+    expression,
+    expressionIsRegex: false,
+  }));
+  const o = i.options;
+  const out: PDict = {
+    ...base,
+    startURL: startUrlOf(i.origin, i.courseId, i.activityId),
+    quitURL: quitUrlOf(i.origin),
+    sendBrowserExamKey: true,
+    URLFilterEnable: true,
+    URLFilterEnableContentFilter: false,
+    urlFilterRules: rules,
+    examSessionClearCookiesOnStart: o.clear_cookies ?? true,
+  };
+  if (o.allow_quit !== undefined) out.allowQuit = o.allow_quit;
+  if (o.allow_spellcheck !== undefined) out.allowSpellCheck = o.allow_spellcheck;
+  if (o.allow_back_forward !== undefined) out.allowBrowsingBackForward = o.allow_back_forward;
+  if (o.allow_reload !== undefined) {
+    out.browserWindowAllowReload = o.allow_reload;
+    out.showReloadButton = o.allow_reload;
+  }
+  if (o.show_taskbar !== undefined) out.showTaskBar = o.show_taskbar;
+  if (o.audio_control !== undefined) out.enableAudioControl = o.audio_control;
+  if (o.view_mode !== undefined) out.browserViewMode = o.view_mode === 'fullscreen' ? 1 : 0;
+  if (i.quitHash !== null) out.hashedQuitPassword = i.quitHash;
+  return out;
+}
+
+/** SEB stores the quit password as the lowercase hex SHA-256 of the password. */
+export const hashQuitPassword = (password: string) => sha256Hex(password);
