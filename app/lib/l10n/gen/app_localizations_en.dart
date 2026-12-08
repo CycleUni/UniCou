@@ -5943,4 +5943,64 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examWindowStatePending => 'Make-up to come';
+
+  @override
+  String get examDrawGroups => 'Draw groups';
+
+  @override
+  String get examDrawGroupsHint =>
+      'Each student gets a random few items of a group (different items, the same total). Items in a group must carry the same points; fixed once the exam opens.';
+
+  @override
+  String get examDrawGroupTitle => 'Name (staff only)';
+
+  @override
+  String examDrawGroupDefaultName(int n) {
+    return 'Draw group $n';
+  }
+
+  @override
+  String get examDrawGroupRemove => 'Remove draw group';
+
+  @override
+  String get examDrawGroupPick => 'Each student draws';
+
+  @override
+  String get examDrawGroupFewer => 'One fewer';
+
+  @override
+  String get examDrawGroupMore => 'One more';
+
+  @override
+  String examDrawGroupSummary(int pick, int count, String points) {
+    return '$pick of $count items · $points points each';
+  }
+
+  @override
+  String examDrawGroupSummaryNoPoints(int pick, int count) {
+    return '$pick of $count items';
+  }
+
+  @override
+  String get examDrawGroupEmpty => 'No items yet: put items in this group from their cards';
+
+  @override
+  String get examDrawGroupWhole => 'Every item of the group is drawn: everyone gets them all';
+
+  @override
+  String get examDrawGroupMixed => 'Item types differ in this group: papers may differ in difficulty';
+
+  @override
+  String get examDrawGroupAdd => 'Add draw group';
+
+  @override
+  String get examItemDrawGroup => 'Draw group';
+
+  @override
+  String get examItemFixed => 'Fixed (everyone)';
+
+  @override
+  String examPerStudent(int count, String points) {
+    return '$count items and $points points per student';
+  }
 }

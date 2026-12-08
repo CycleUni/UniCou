@@ -10921,6 +10921,108 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'待補考'**
   String get examWindowStatePending;
+
+  /// No description provided for @examDrawGroups.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽題組'**
+  String get examDrawGroups;
+
+  /// No description provided for @examDrawGroupsHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'每位學生從一組題目中隨機抽幾題（每人抽到的不同，總分相同）。同組題目的配分必須相同；考卷開放後不能再改。'**
+  String get examDrawGroupsHint;
+
+  /// No description provided for @examDrawGroupTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'組名（只有老師看得到）'**
+  String get examDrawGroupTitle;
+
+  /// No description provided for @examDrawGroupDefaultName.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽題組 {n}'**
+  String examDrawGroupDefaultName(int n);
+
+  /// No description provided for @examDrawGroupRemove.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除抽題組'**
+  String get examDrawGroupRemove;
+
+  /// No description provided for @examDrawGroupPick.
+  ///
+  /// In zh, this message translates to:
+  /// **'每人抽'**
+  String get examDrawGroupPick;
+
+  /// No description provided for @examDrawGroupFewer.
+  ///
+  /// In zh, this message translates to:
+  /// **'少抽一題'**
+  String get examDrawGroupFewer;
+
+  /// No description provided for @examDrawGroupMore.
+  ///
+  /// In zh, this message translates to:
+  /// **'多抽一題'**
+  String get examDrawGroupMore;
+
+  /// No description provided for @examDrawGroupSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽 {pick}／{count} 題・每題 {points} 分'**
+  String examDrawGroupSummary(int pick, int count, String points);
+
+  /// No description provided for @examDrawGroupSummaryNoPoints.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽 {pick}／{count} 題'**
+  String examDrawGroupSummaryNoPoints(int pick, int count);
+
+  /// No description provided for @examDrawGroupEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'這組還沒有題目：請在題目中選擇這個抽題組'**
+  String get examDrawGroupEmpty;
+
+  /// No description provided for @examDrawGroupWhole.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽的題數等於全組，每人都會拿到這組全部題目'**
+  String get examDrawGroupWhole;
+
+  /// No description provided for @examDrawGroupMixed.
+  ///
+  /// In zh, this message translates to:
+  /// **'這組的題型不同，抽到的題目難度可能有差異'**
+  String get examDrawGroupMixed;
+
+  /// No description provided for @examDrawGroupAdd.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增抽題組'**
+  String get examDrawGroupAdd;
+
+  /// No description provided for @examItemDrawGroup.
+  ///
+  /// In zh, this message translates to:
+  /// **'抽題組'**
+  String get examItemDrawGroup;
+
+  /// No description provided for @examItemFixed.
+  ///
+  /// In zh, this message translates to:
+  /// **'固定題（每人都考）'**
+  String get examItemFixed;
+
+  /// No description provided for @examPerStudent.
+  ///
+  /// In zh, this message translates to:
+  /// **'每人 {count} 題、總分 {points} 分'**
+  String examPerStudent(int count, String points);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

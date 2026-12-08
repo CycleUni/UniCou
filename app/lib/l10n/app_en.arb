@@ -1824,5 +1824,22 @@
   "examMonitorCapped": "Record limit reached; later leaves are not stored",
   "examWindowStateExtended": "On extra time",
   "examWindowStateMakeup": "In make-up",
-  "examWindowStatePending": "Make-up to come"
+  "examWindowStatePending": "Make-up to come",
+  "examDrawGroups": "Draw groups",
+  "examDrawGroupsHint": "Each student gets a random few items of a group (different items, the same total). Items in a group must carry the same points; fixed once the exam opens.",
+  "examDrawGroupTitle": "Name (staff only)",
+  "examDrawGroupDefaultName": "Draw group {n}",
+  "examDrawGroupRemove": "Remove draw group",
+  "examDrawGroupPick": "Each student draws",
+  "examDrawGroupFewer": "One fewer",
+  "examDrawGroupMore": "One more",
+  "examDrawGroupSummary": "{pick} of {count} items · {points} points each",
+  "examDrawGroupSummaryNoPoints": "{pick} of {count} items",
+  "examDrawGroupEmpty": "No items yet: put items in this group from their cards",
+  "examDrawGroupWhole": "Every item of the group is drawn: everyone gets them all",
+  "examDrawGroupMixed": "Item types differ in this group: papers may differ in difficulty",
+  "examDrawGroupAdd": "Add draw group",
+  "examItemDrawGroup": "Draw group",
+  "examItemFixed": "Fixed (everyone)",
+  "examPerStudent": "{count} items and {points} points per student"
 }

@@ -5892,6 +5892,65 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examWindowStatePending => '待補考';
+
+  @override
+  String get examDrawGroups => '抽題組';
+
+  @override
+  String get examDrawGroupsHint => '每位學生從一組題目中隨機抽幾題（每人抽到的不同，總分相同）。同組題目的配分必須相同；考卷開放後不能再改。';
+
+  @override
+  String get examDrawGroupTitle => '組名（只有老師看得到）';
+
+  @override
+  String examDrawGroupDefaultName(int n) {
+    return '抽題組 $n';
+  }
+
+  @override
+  String get examDrawGroupRemove => '刪除抽題組';
+
+  @override
+  String get examDrawGroupPick => '每人抽';
+
+  @override
+  String get examDrawGroupFewer => '少抽一題';
+
+  @override
+  String get examDrawGroupMore => '多抽一題';
+
+  @override
+  String examDrawGroupSummary(int pick, int count, String points) {
+    return '抽 $pick／$count 題・每題 $points 分';
+  }
+
+  @override
+  String examDrawGroupSummaryNoPoints(int pick, int count) {
+    return '抽 $pick／$count 題';
+  }
+
+  @override
+  String get examDrawGroupEmpty => '這組還沒有題目：請在題目中選擇這個抽題組';
+
+  @override
+  String get examDrawGroupWhole => '抽的題數等於全組，每人都會拿到這組全部題目';
+
+  @override
+  String get examDrawGroupMixed => '這組的題型不同，抽到的題目難度可能有差異';
+
+  @override
+  String get examDrawGroupAdd => '新增抽題組';
+
+  @override
+  String get examItemDrawGroup => '抽題組';
+
+  @override
+  String get examItemFixed => '固定題（每人都考）';
+
+  @override
+  String examPerStudent(int count, String points) {
+    return '每人 $count 題、總分 $points 分';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
