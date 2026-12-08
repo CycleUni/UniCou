@@ -186,29 +186,25 @@ describe('review', () => {
     expect(q.sent).toHaveLength(0);
   });
 
-  it('approval gives a school-less applicant the named school; an account with a school keeps its own', async () => {
+  it('approval and rejection never change the account school', async () => {
     const admin = await bearer(await createUser({ role: 'admin' }));
     const named = await createSchool('核准大學');
     const own = await createSchool('原本大學');
     const schoolOf = async (id: string) =>
       (await env.UNICOU_DB.prepare(`SELECT school_id FROM users WHERE id = ?`).bind(id).first<{ school_id: string | null }>())?.school_id;
 
+    // A school-less applicant naming a school stays school-less.
     const a = await applicant(named);
     const res = await call('POST', `/admin/teacher-applications/${a.appId}/approve`, { headers: admin });
-    expect(await res.json()).toMatchObject({ promoted: true, user: { school: { id: named, name: '核准大學' } } });
-    expect(await schoolOf(a.u.id)).toBe(named);
+    expect(await res.json()).toMatchObject({ promoted: true, school: { id: named }, user: { school: null } });
+    expect(await schoolOf(a.u.id)).toBeNull();
 
+    // An account with a school keeps its own.
     const b = await applicant(named);
     await env.UNICOU_DB.prepare(`UPDATE users SET school_id = ? WHERE id = ?`).bind(own, b.u.id).run();
     expect((await call('POST', `/admin/teacher-applications/${b.appId}/approve`, { headers: admin })).status).toBe(200);
     expect(await schoolOf(b.u.id)).toBe(own);
 
-    // No school named: nothing to set.
-    const c = await applicant(null);
-    expect((await call('POST', `/admin/teacher-applications/${c.appId}/approve`, { headers: admin })).status).toBe(200);
-    expect(await schoolOf(c.u.id)).toBeNull();
-
-    // A rejection never touches the account's school.
     const d = await applicant(named);
     expect(
       (await call('POST', `/admin/teacher-applications/${d.appId}/reject`, { headers: admin, body: { reason: '資料不足' } })).status,

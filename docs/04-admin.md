@@ -152,7 +152,7 @@
 ### 4.5 教師審核（A-07，SDD §22.33）
 
 - **誰要審**：只有自行申請（App 首次登入勾「我是教師」，或學生在設定中申請）。學校帳號登入帶教師身分、校方選課名單列為授課教師、管理員在使用者頁改角色都直接成為教師，並自動關閉該人的待審申請（結案來源 `sso`／`roster`／`admin`），不會出現在待審列表。
-- **誰審**：申請時選的學校的 SA，以及 A；申請選「不在清單」（`school_id = null`）或學校被刪除者只有 A 審。與申請人帳號上的學校無關；但核准時若申請人帳號還沒有學校、申請有選學校，帳號學校會設為該校（帳號已有學校則不動），之後該校 SA 可在使用者頁管理。
+- **誰審**：申請時選的學校的 SA，以及 A；申請選「不在清單」（`school_id = null`）或學校被刪除者只有 A 審。與申請人帳號上的學校無關；核准也不改帳號的學校（沒有學校的仍沒有）。
 - **列表**：`GET /admin/teacher-applications`，`status`（`pending` 預設｜`approved`｜`rejected`｜`withdrawn`｜`all`）、`school_id`（A）、`no_school=true`（A，只看未選學校）、`q`（申請人 Email／姓名）、游標分頁，新到舊。每筆：`id`、`school`（申請選的學校或 null）、`unit_title`、`note`、`status`、`reject_reason`、`closed_via`、`created_at`、`reviewed_at`、`updated_at`、`user {id, email, display_name, role, school}`、`reviewed_by {id, display_name} | null`。
 - **核准**：申請人若是 student 就改為 teacher（同一筆交易），App 下一個請求即可開課，不用重新登入；回應含 `promoted`。**退回**：理由必填，申請人在 App 看得到，可修改後重新申請。兩者都要近期登入，與使用者編輯共用 30/min 限流，結果以推播通知申請人（可在 App 關閉）；不寄信。
 - **衝突**：同一筆被別人先處理、或申請人已撤回／被停權（停權、停用會自動關閉申請）→ 409 `admin.errApplicationClosed`，前端提示後重新整理列表。
