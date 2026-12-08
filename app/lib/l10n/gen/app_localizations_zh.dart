@@ -4996,16 +4996,44 @@ class AppLocalizationsZh extends AppLocalizations {
   String get v_discuss_validation_replyTooLong => '最多 2000 個字';
 
   @override
-  String get sebTitle => 'Safe Exam Browser（SEB）';
+  String get sebTitle => '考場安全設定';
 
   @override
-  String get sebManage => 'SEB 設定';
+  String get sebManage => '考場安全設定';
 
   @override
-  String get sebIntro => '要求學生用 Safe Exam Browser 作答。學生需先安裝 SEB，再從考試頁的按鈕開啟。SEB 開啟後需要再登入一次。';
+  String get sebIntro => '設定本考試所採用的考場安全機制，用以限制考生作答時使用的環境。設定僅適用於本份考試。';
 
   @override
-  String get sebModeLabel => '使用 SEB';
+  String get secTitle => '安全機制';
+
+  @override
+  String get secMethodNone => '不啟用';
+
+  @override
+  String get secMethodSeb => 'Safe Exam Browser';
+
+  @override
+  String get secMethodTat => 'Windows Take a Test';
+
+  @override
+  String get secNoneHelp => '不限制考生作答時使用的瀏覽器或裝置環境。';
+
+  @override
+  String get secSebHelp => '考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB，並於 SEB 內重新登入。';
+
+  @override
+  String get secTatHelp =>
+      '考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。';
+
+  @override
+  String get secEnforceLabel => '執行方式';
+
+  @override
+  String get secRecordHelp => '未符合規定的考生仍可作答，系統僅留下紀錄供教師查閱。';
+
+  @override
+  String get secRequiredHelp => '未符合規定的考生無法檢視題目與作答。';
 
   @override
   String get sebModeOff => '不使用';
@@ -5015,12 +5043,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get sebModeRequired => '必須使用';
-
-  @override
-  String get sebModeRecordHelp => '沒有使用 SEB 的學生仍可作答，但會留下紀錄。';
-
-  @override
-  String get sebModeRequiredHelp => '沒有使用 SEB 的學生看不到題目，也不能作答。';
 
   @override
   String get sebVerifyLabel => '驗證方式';
@@ -5170,7 +5192,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebExemptTitle => '豁免名單';
 
   @override
-  String get sebExemptHelp => '名單內的學生不需要 SEB，例如補考或無法安裝 SEB 的人。';
+  String get sebExemptHelp => '名單內的學生不受考場安全機制限制，例如補考，或無法安裝所需程式的學生。';
 
   @override
   String get sebExemptAdd => '新增豁免';
@@ -5206,10 +5228,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebLaunchFailed => '無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。';
 
   @override
-  String get tatTitle => 'Windows Take a Test';
-
-  @override
-  String get tatHelp => 'Windows 內建的鎖定考試程式。伺服器無法驗證它，只能採信頁面自己的回報，所以只能嚇阻與記錄，不是鎖。要伺服器端驗證請使用 SEB。';
+  String get tatTitle => 'Take a Test 選項';
 
   @override
   String get tatEnforce => '鎖定電腦';

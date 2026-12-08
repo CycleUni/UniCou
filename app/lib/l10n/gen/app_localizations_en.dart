@@ -5031,17 +5031,46 @@ class AppLocalizationsEn extends AppLocalizations {
   String get v_discuss_validation_replyTooLong => 'At most 2000 characters';
 
   @override
-  String get sebTitle => 'Safe Exam Browser (SEB)';
+  String get sebTitle => 'Exam environment security';
 
   @override
-  String get sebManage => 'SEB settings';
+  String get sebManage => 'Exam security';
 
   @override
   String get sebIntro =>
-      'Require students to answer in Safe Exam Browser. Students install SEB first, then open the exam from the button on the exam page. They sign in again inside SEB.';
+      'Choose the security mechanism used for this exam to restrict the environment in which students answer. The setting applies to this exam only.';
 
   @override
-  String get sebModeLabel => 'Use SEB';
+  String get secTitle => 'Security mechanism';
+
+  @override
+  String get secMethodNone => 'None';
+
+  @override
+  String get secMethodSeb => 'Safe Exam Browser';
+
+  @override
+  String get secMethodTat => 'Windows Take a Test';
+
+  @override
+  String get secNoneHelp => 'The browser and device students use to answer are not restricted.';
+
+  @override
+  String get secSebHelp =>
+      'Students must open the exam in Safe Exam Browser (SEB). The system verifies the configuration key sent with each request, which confirms that SEB is running with the specified settings. Students install SEB beforehand and sign in again inside it.';
+
+  @override
+  String get secTatHelp =>
+      'Students must open the exam in Take a Test, the lockdown app built into Windows; it is available on Windows only. The server cannot verify the lockdown state and relies on what the page reports, so this setting serves as a reminder and a record and is not enforced. Select Safe Exam Browser when server-side verification is required.';
+
+  @override
+  String get secEnforceLabel => 'Enforcement';
+
+  @override
+  String get secRecordHelp => 'Students who do not comply can still answer. The attempt is recorded for the teacher to review.';
+
+  @override
+  String get secRequiredHelp => 'Students who do not comply cannot view the questions or answer.';
 
   @override
   String get sebModeOff => 'Off';
@@ -5051,12 +5080,6 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get sebModeRequired => 'Required';
-
-  @override
-  String get sebModeRecordHelp => 'Students without SEB can still answer, and it is logged.';
-
-  @override
-  String get sebModeRequiredHelp => 'Students without SEB cannot see the questions or answer.';
 
   @override
   String get sebVerifyLabel => 'Verification';
@@ -5206,7 +5229,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebExemptTitle => 'Exempt students';
 
   @override
-  String get sebExemptHelp => 'Students on this list do not need SEB, for example make-up exams or people who cannot install it.';
+  String get sebExemptHelp =>
+      'Students on this list are not subject to the security mechanism, for example makeup exams or students who cannot install the required software.';
 
   @override
   String get sebExemptAdd => 'Add an exemption';
@@ -5242,11 +5266,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebLaunchFailed => 'Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.';
 
   @override
-  String get tatTitle => 'Windows Take a Test';
-
-  @override
-  String get tatHelp =>
-      'The lockdown exam app built into Windows. The server cannot verify it and relies on what the page reports, so it deters and records but does not lock. Use SEB for checks the server can make.';
+  String get tatTitle => 'Take a Test options';
 
   @override
   String get tatEnforce => 'Lock down the PC';

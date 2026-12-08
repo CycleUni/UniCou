@@ -13,6 +13,9 @@ import '../../shared/widgets/error_view.dart';
 import '../roster/roster_repository.dart';
 import 'seb_repository.dart';
 
+/// The exam-security mechanism an activity relies on. The API keeps SEB and Take a Test as two settings; the page offers one.
+enum _Method { none, seb, tat }
+
 final _bekPattern = RegExp(r'^[0-9a-f]{64}$');
 
 /// Safe Exam Browser settings of one activity (`/courses/{cid}/activities/{aid}/seb`, staff): whether and how strictly
@@ -32,7 +35,10 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   Object? _error;
   bool _busy = false;
 
-  SebMode _mode = SebMode.off;
+  _Method _method = _Method.none;
+
+  /// How strictly the chosen mechanism is applied: record only, or required.
+  SebMode _enforce = SebMode.required;
   SebVerify _verify = SebVerify.configKey;
   bool? _allowQuit;
   bool? _spellcheck;
@@ -71,7 +77,15 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
 
   void _apply(SebSettings s) {
     _settings = s;
-    _mode = s.mode;
+    if (s.mode != SebMode.off) {
+      _method = _Method.seb;
+      _enforce = s.mode;
+    } else if (s.tat.mode != SebMode.off) {
+      _method = _Method.tat;
+      _enforce = s.tat.mode;
+    } else {
+      _method = _Method.none;
+    }
     _verify = s.verify;
     _bek.text = s.bek.join('\n');
     _hosts.text = s.options.allowedHosts.join('\n');
@@ -156,7 +170,17 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       final quit = _clearQuit ? '' : (_quit.text.isEmpty ? null : _quit.text);
       final s = await ref
           .read(sebRepositoryProvider)
-          .save(_aid, SebSettingsInput(mode: _mode, verify: _verify, bek: bek, options: _options(), tat: _tat, quitPassword: quit));
+          .save(
+            _aid,
+            SebSettingsInput(
+              mode: _method == _Method.seb ? _enforce : SebMode.off,
+              verify: _verify,
+              bek: bek,
+              options: _options(),
+              tat: _tat.copyWith(mode: _method == _Method.tat ? _enforce : SebMode.off),
+              quitPassword: quit,
+            ),
+          );
       if (!mounted) return;
       setState(() => _apply(s));
       toast.show(l10n.sebSaved);
@@ -210,13 +234,11 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           if (password == null) return;
           continue;
         }
-        toast.show(
-          switch (reason) {
-            'seb.template' => l10n.sebTemplateBad,
-            'seb.unsupported' => l10n.sebTemplateUnsupported,
-            _ => mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric,
-          },
-        );
+        toast.show(switch (reason) {
+          'seb.template' => l10n.sebTemplateBad,
+          'seb.unsupported' => l10n.sebTemplateUnsupported,
+          _ => mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric,
+        });
         return;
       } finally {
         if (mounted) setState(() => _busy = false);
@@ -322,7 +344,11 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
         padding: const EdgeInsets.all(16),
         child: Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [Text(title, style: theme.textTheme.titleMedium), const SizedBox(height: 12), ...children],
+          children: [
+            Text(title, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            ...children,
+          ],
         ),
       ),
     );
@@ -384,24 +410,41 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
                     ),
-                    _section(context, l10n.sebModeLabel, [
-                      USegmented<SebMode>(
-                        key: const ValueKey('seb-mode'),
-                        selected: _mode,
-                        onChanged: _busy ? null : (m) => setState(() => _mode = m),
-                        segments: [
-                          USegment(value: SebMode.off, label: l10n.sebModeOff),
-                          USegment(value: SebMode.record, label: l10n.sebModeRecord),
-                          USegment(value: SebMode.required, label: l10n.sebModeRequired),
+                    _section(context, l10n.secTitle, [
+                      USelect<_Method>(
+                        key: const ValueKey('sec-method'),
+                        value: _method,
+                        onChanged: _busy ? null : (m) => setState(() => _method = m),
+                        options: [
+                          USelectOption(_Method.none, l10n.secMethodNone),
+                          USelectOption(_Method.seb, l10n.secMethodSeb),
+                          USelectOption(_Method.tat, l10n.secMethodTat),
                         ],
                       ),
-                      if (_mode != SebMode.off)
-                        Padding(
-                          padding: const EdgeInsets.only(top: 8),
-                          child: Text(_mode == SebMode.record ? l10n.sebModeRecordHelp : l10n.sebModeRequiredHelp, style: theme.textTheme.bodySmall),
+                      const SizedBox(height: 8),
+                      Text(switch (_method) {
+                        _Method.none => l10n.secNoneHelp,
+                        _Method.seb => l10n.secSebHelp,
+                        _Method.tat => l10n.secTatHelp,
+                      }, style: theme.textTheme.bodySmall),
+                      if (_method != _Method.none) ...[
+                        const SizedBox(height: 16),
+                        Text(l10n.secEnforceLabel, style: theme.textTheme.labelMedium),
+                        const SizedBox(height: 8),
+                        USegmented<SebMode>(
+                          key: const ValueKey('sec-enforce'),
+                          selected: _enforce,
+                          onChanged: _busy ? null : (m) => setState(() => _enforce = m),
+                          segments: [
+                            USegment(value: SebMode.record, label: l10n.sebModeRecord),
+                            USegment(value: SebMode.required, label: l10n.sebModeRequired),
+                          ],
                         ),
+                        const SizedBox(height: 8),
+                        Text(_enforce == SebMode.record ? l10n.secRecordHelp : l10n.secRequiredHelp, style: theme.textTheme.bodySmall),
+                      ],
                     ]),
-                    if (_mode != SebMode.off) ...[
+                    if (_method == _Method.seb) ...[
                       _section(context, l10n.sebVerifyLabel, [
                         USelect<SebVerify>(
                           key: const ValueKey('seb-verify'),
@@ -503,69 +546,52 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                           ),
                       ]),
                     ],
-                    _section(context, l10n.tatTitle, [
-                      Text(l10n.tatHelp, style: theme.textTheme.bodySmall),
-                      const SizedBox(height: 12),
-                      USegmented<SebMode>(
-                        key: const ValueKey('tat-mode'),
-                        selected: _tat.mode,
-                        onChanged: _busy ? null : (m) => setState(() => _tat = _tat.copyWith(mode: m)),
-                        segments: [
-                          USegment(value: SebMode.off, label: l10n.sebModeOff),
-                          USegment(value: SebMode.record, label: l10n.sebModeRecord),
-                          USegment(value: SebMode.required, label: l10n.sebModeRequired),
+                    if (_method == _Method.tat)
+                      _section(context, l10n.tatTitle, [
+                        if (_method == _Method.tat) ...[
+                          USwitchRow(
+                            key: const ValueKey('tat-enforce'),
+                            padding: EdgeInsets.zero,
+                            title: Text(l10n.tatEnforce),
+                            value: _tat.enforceLockdown,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
+                          ),
+                          if (_tat.enforceLockdown) ...[
+                            USwitchRow(
+                              key: const ValueKey('tat-text-suggestions'),
+                              padding: EdgeInsets.zero,
+                              title: Text(l10n.tatTextSuggestions),
+                              value: _tat.textSuggestions,
+                              onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
+                            ),
+                            USwitchRow(
+                              key: const ValueKey('tat-printing'),
+                              padding: EdgeInsets.zero,
+                              title: Text(l10n.tatPrinting),
+                              value: _tat.printing,
+                              onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
+                            ),
+                            USwitchRow(
+                              key: const ValueKey('tat-screen-capture'),
+                              padding: EdgeInsets.zero,
+                              title: Text(l10n.tatScreenCapture),
+                              value: _tat.screenCapture,
+                              onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Text(l10n.tatLink, style: theme.textTheme.labelMedium),
+                          const SizedBox(height: 4),
+                          SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
                         ],
-                      ),
-                      if (_tat.mode != SebMode.off) ...[
-                        const SizedBox(height: 8),
-                        USwitchRow(
-                          key: const ValueKey('tat-enforce'),
-                          padding: EdgeInsets.zero,
-                          title: Text(l10n.tatEnforce),
-                          value: _tat.enforceLockdown,
-                          onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
-                        ),
-                        if (_tat.enforceLockdown) ...[
-                          USwitchRow(
-                            key: const ValueKey('tat-text-suggestions'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.tatTextSuggestions),
-                            value: _tat.textSuggestions,
-                            onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
-                          ),
-                          USwitchRow(
-                            key: const ValueKey('tat-printing'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.tatPrinting),
-                            value: _tat.printing,
-                            onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
-                          ),
-                          USwitchRow(
-                            key: const ValueKey('tat-screen-capture'),
-                            padding: EdgeInsets.zero,
-                            title: Text(l10n.tatScreenCapture),
-                            value: _tat.screenCapture,
-                            onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
-                          ),
-                        ],
-                        const SizedBox(height: 8),
-                        Text(l10n.tatLink, style: theme.textTheme.labelMedium),
-                        const SizedBox(height: 4),
-                        SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
-                      ],
-                    ]),
+                      ]),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
                       child: Wrap(
                         spacing: 8,
                         runSpacing: 8,
                         children: [
-                          UButton(
-                            key: const ValueKey('seb-save'),
-                            onPressed: _busy ? null : _save,
-                            busy: _busy,
-                            label: Text(l10n.sebSave),
-                          ),
+                          UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
                           if (s.mode != SebMode.off)
                             UButton.secondary(
                               key: const ValueKey('seb-config-download'),
@@ -576,7 +602,11 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                         ],
                       ),
                     ),
-                    if (s.mode != SebMode.off) Padding(padding: const EdgeInsets.only(bottom: 16), child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodySmall)),
+                    if (s.mode != SebMode.off)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodySmall),
+                      ),
                     _section(context, l10n.sebExemptTitle, [
                       Text(l10n.sebExemptHelp, style: theme.textTheme.bodySmall),
                       const SizedBox(height: 8),

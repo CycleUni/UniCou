@@ -9320,26 +9320,80 @@ abstract class AppLocalizations {
   /// No description provided for @sebTitle.
   ///
   /// In zh, this message translates to:
-  /// **'Safe Exam Browser（SEB）'**
+  /// **'考場安全設定'**
   String get sebTitle;
 
   /// No description provided for @sebManage.
   ///
   /// In zh, this message translates to:
-  /// **'SEB 設定'**
+  /// **'考場安全設定'**
   String get sebManage;
 
   /// No description provided for @sebIntro.
   ///
   /// In zh, this message translates to:
-  /// **'要求學生用 Safe Exam Browser 作答。學生需先安裝 SEB，再從考試頁的按鈕開啟。SEB 開啟後需要再登入一次。'**
+  /// **'設定本考試所採用的考場安全機制，用以限制考生作答時使用的環境。設定僅適用於本份考試。'**
   String get sebIntro;
 
-  /// No description provided for @sebModeLabel.
+  /// No description provided for @secTitle.
   ///
   /// In zh, this message translates to:
-  /// **'使用 SEB'**
-  String get sebModeLabel;
+  /// **'安全機制'**
+  String get secTitle;
+
+  /// No description provided for @secMethodNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'不啟用'**
+  String get secMethodNone;
+
+  /// No description provided for @secMethodSeb.
+  ///
+  /// In zh, this message translates to:
+  /// **'Safe Exam Browser'**
+  String get secMethodSeb;
+
+  /// No description provided for @secMethodTat.
+  ///
+  /// In zh, this message translates to:
+  /// **'Windows Take a Test'**
+  String get secMethodTat;
+
+  /// No description provided for @secNoneHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'不限制考生作答時使用的瀏覽器或裝置環境。'**
+  String get secNoneHelp;
+
+  /// No description provided for @secSebHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB，並於 SEB 內重新登入。'**
+  String get secSebHelp;
+
+  /// No description provided for @secTatHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。'**
+  String get secTatHelp;
+
+  /// No description provided for @secEnforceLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'執行方式'**
+  String get secEnforceLabel;
+
+  /// No description provided for @secRecordHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'未符合規定的考生仍可作答，系統僅留下紀錄供教師查閱。'**
+  String get secRecordHelp;
+
+  /// No description provided for @secRequiredHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'未符合規定的考生無法檢視題目與作答。'**
+  String get secRequiredHelp;
 
   /// No description provided for @sebModeOff.
   ///
@@ -9358,18 +9412,6 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'必須使用'**
   String get sebModeRequired;
-
-  /// No description provided for @sebModeRecordHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'沒有使用 SEB 的學生仍可作答，但會留下紀錄。'**
-  String get sebModeRecordHelp;
-
-  /// No description provided for @sebModeRequiredHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'沒有使用 SEB 的學生看不到題目，也不能作答。'**
-  String get sebModeRequiredHelp;
 
   /// No description provided for @sebVerifyLabel.
   ///
@@ -9668,7 +9710,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebExemptHelp.
   ///
   /// In zh, this message translates to:
-  /// **'名單內的學生不需要 SEB，例如補考或無法安裝 SEB 的人。'**
+  /// **'名單內的學生不受考場安全機制限制，例如補考，或無法安裝所需程式的學生。'**
   String get sebExemptHelp;
 
   /// No description provided for @sebExemptAdd.
@@ -9740,14 +9782,8 @@ abstract class AppLocalizations {
   /// No description provided for @tatTitle.
   ///
   /// In zh, this message translates to:
-  /// **'Windows Take a Test'**
+  /// **'Take a Test 選項'**
   String get tatTitle;
-
-  /// No description provided for @tatHelp.
-  ///
-  /// In zh, this message translates to:
-  /// **'Windows 內建的鎖定考試程式。伺服器無法驗證它，只能採信頁面自己的回報，所以只能嚇阻與記錄，不是鎖。要伺服器端驗證請使用 SEB。'**
-  String get tatHelp;
 
   /// No description provided for @tatEnforce.
   ///
