@@ -325,4 +325,47 @@ void main() {
     expect(api.calls('POST', '/activities/q1/reset').map(bodyOf).last, {'confirm_windows': true});
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('projector: a settled exam keeps results hidden while windows are pending', (tester) async {
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(timedExam(status: 'closed')),
+      'GET /activities/q1/stats': (o) async => json({'source': 'd1', 'phase': 'closed', 'stats': statsJson(roster: 30)}),
+      'GET /activities/q1/windows': (o) async => json(
+        windowsJson([
+          windowJson('s2', '學生乙', seat: 2, makeupStartsAt: _now + 3600000, makeupEndsAt: _now + 7200000, state: 'pending'),
+        ], status: 'closed'),
+      ),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live/q1/projector', settle: false, size: const Size(1280, 900));
+    await connectLive(tester, api);
+    expect(find.byKey(const ValueKey('projector-exam-pending')), findsOneWidget);
+    expect(find.byKey(const ValueKey('projector-bars-i1')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('statistics: drawn items count who got them; make-ups to come are listed', (tester) async {
+    final stats = examStatsJson();
+    final items = (stats['items']! as List).cast<Map<String, Object?>>();
+    items[0] = {...items[0], 'draw_group': 'g1', 'drawn_count': 2, 'assigned_submitted_count': 2};
+    final students = (stats['students']! as List).cast<Map<String, Object?>>();
+    students[2] = {...students[2], 'makeup_pending': true};
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(timedExam(status: 'closed')),
+      'GET /activities/q1/exam-stats': (o) async => json({
+        ...stats,
+        'items': items,
+        'students': students,
+        'items_per_student': 1,
+        'pending_windows': {
+          'user_ids': ['s3'],
+          'latest_end_at': _now + 3600000,
+        },
+      }),
+    });
+    await bootApp(tester, api, location: '/courses/c1/activities/q1/exam-stats', size: const Size(1280, 2000));
+    expect(find.text('2 份作答／抽到 2 人'), findsOneWidget);
+    expect(find.byKey(const ValueKey('exam-stat-item-1-drawn')), findsNothing);
+    expect(find.text('還有 1 位學生的延時或補考尚未結束'), findsOneWidget);
+    expect(tester.widget<Text>(find.byKey(const ValueKey('exam-student-s3-status'))).data, contains('待補考'));
+  });
 }

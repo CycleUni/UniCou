@@ -12,6 +12,7 @@ import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
+import '../exam/exam_windows.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
 import 'vote_bars.dart';
@@ -228,6 +229,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     final itemStats = stats?.item(item?.id);
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
     final examOpen = (a?.isExam ?? false) && phase == 'open';
+    // T-EXAM-14: results stay hidden while any student still has extra time or a make-up to come.
+    final windowsPending =
+        (a?.isExam ?? false) &&
+        (ref.watch(examWindowsProvider((courseId: widget.courseId, activityId: widget.activityId))).value?.pendingCount ?? 0) > 0;
     final answeredText = stats == null
         ? l10n.liveAnsweredCount(itemStats?.answeredCount ?? 0)
         : (a?.isGroup ?? false)
@@ -328,10 +333,10 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                   const SizedBox(height: 32),
                                   // The room sees this screen: while an exam is being written it shows how many
                                   // answered, never the distribution, the "Other" texts or the answers (SDD §22.25).
-                                  if (examOpen)
+                                  if (examOpen || windowsPending)
                                     Text(
-                                      l10n.liveExamResultsLater,
-                                      key: const ValueKey('projector-exam-later'),
+                                      examOpen ? l10n.liveExamResultsLater : l10n.examProjectorPending,
+                                      key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
                                       style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
                                     )
                                   else if (item.isChoice) ...[
