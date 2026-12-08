@@ -29,6 +29,8 @@ import { now } from '../../lib/time';
 import type { MonitorEventsBody } from '../../schemas/monitor';
 import { isLive, type ActivityRow } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
+import { assertExamApp } from './appVersion';
+import { activeWindows, isPending, windowStateOf } from './windows';
 
 type EventRow = typeof examMonitorEvents.$inferInsert;
 
@@ -96,6 +98,24 @@ export function assertMonitorable(r: ActivityRow): void {
   if (r.status !== 'open') throw new AppError('exam.errMonitorClosed');
 }
 
+/**
+ * SDD §22.32.5 #3: events are taken while the student may write (inside their own time), for EXAM_MONITOR_POST_SUBMIT_GRACE
+ * after the hand-in (the last leave before it), and while a revisable paper is being revised; otherwise
+ * `exam.errMonitorSubmitted` (handed in) or `exam.errMonitorClosed` (their time is over, or the DO no longer holds it).
+ */
+async function assertMonitorWindow(env: Env, r: ActivityRow, userId: string): Promise<void> {
+  const st = unwrap(await liveStub(env, r.course_id).examWindowFor({ courseId: r.course_id, activityId: r.id, userId }));
+  if (st.gone) throw new AppError('exam.errMonitorClosed');
+  const handedIn = st.status === 'submitted' || st.status === 'graded';
+  if (!handedIn) {
+    if (st.open) return;
+    throw new AppError('exam.errMonitorClosed');
+  }
+  if (st.submitted_at !== null && now() - st.submitted_at <= POLICY.EXAM_MONITOR_POST_SUBMIT_GRACE) return;
+  if (st.allow_revise && st.open) return;
+  throw new AppError('exam.errMonitorSubmitted');
+}
+
 async function studentRef(env: Env, courseId: string, userId: string): Promise<MonitorStudentRef> {
   const [m] = await createDb(env.UNICOU_DB)
     .select({ display_name: users.displayName, seat_no: courseMembers.seatNo, student_no: courseMembers.studentNo })
@@ -129,8 +149,11 @@ export async function recordMonitorEvents(
   r: ActivityRow,
   userId: string,
   body: MonitorEventsBody,
+  app: string | null = null,
 ): Promise<{ stored: number; suspicious_after_ms: number }> {
   assertMonitorable(r);
+  assertExamApp(env, app, true);
+  await assertMonitorWindow(env, r, userId);
   const db = createDb(env.UNICOU_DB);
   const t = now();
   const scope = and(eq(examMonitorEvents.activityId, r.id), eq(examMonitorEvents.runNo, r.run_no), eq(examMonitorEvents.userId, userId));
@@ -246,6 +269,7 @@ const totalsCols = {
   device_count: sql<number>`count(DISTINCT CASE WHEN ${examMonitorEvents.kind} = 'device' THEN ${examMonitorEvents.deviceId} END)`,
   last_event_at: sql<number | null>`max(CASE WHEN ${examMonitorEvents.kind} <> 'device' THEN ${examMonitorEvents.receivedAt} END)`,
   last_leave_at: sql<number | null>`max(CASE WHEN ${examMonitorEvents.kind} = 'leave' THEN ${examMonitorEvents.receivedAt} END)`,
+  row_count: sql<number>`count(*)`,
 };
 
 /** The device types that opened one run's papers, per student, in the order they first opened it. */
@@ -369,7 +393,7 @@ export async function monitorView(env: Env, r: ActivityRow) {
     seat_no: courseMembers.seatNo,
     student_no: courseMembers.studentNo,
   };
-  const [[events, totals, roster], devices, live] = await Promise.all([
+  const [[events, totals, roster], devices, live, windowRows] = await Promise.all([
     db.batch([
       db
         .select({ e: examMonitorEvents, ...who })
@@ -388,7 +412,11 @@ export async function monitorView(env: Env, r: ActivityRow) {
     ]),
     devicesOf(env, r.id, r.run_no),
     papersOf(env, r),
+    activeWindows(db, r),
   ]);
+  // T-EXAM-14 (SDD §22.32.3 #9): each student's window, and how many are running / still to come.
+  const tNow = now();
+  const windowOf = new Map(windowRows.map((w) => [w.user_id, w]));
   const refs = new Map<string, MonitorStudentRef & { removed: boolean }>(
     roster.map((m) => [
       m.user_id,
@@ -435,6 +463,13 @@ export async function monitorView(env: Env, r: ActivityRow) {
         away_ms: t?.away_ms ?? 0,
         device_count: t?.device_count ?? 0,
         last_event_at: t?.last_event_at ?? null,
+        window: (() => {
+          const w = windowOf.get(ref.user_id);
+          if (w === undefined) return null;
+          const st = windowStateOf(r, w, tNow);
+          return { state: st.state, ends_at: st.ends_at, starts_at: st.starts_at, extra_sec: st.extra_sec };
+        })(),
+        capped: (t?.row_count ?? 0) >= POLICY.EXAM_MONITOR_MAX_PER_USER,
       };
     })
     .sort((a, b) => b.suspicious_count - a.suspicious_count || b.away_ms - a.away_ms || (a.seat_no ?? 1e9) - (b.seat_no ?? 1e9));
@@ -454,6 +489,13 @@ export async function monitorView(env: Env, r: ActivityRow) {
       submitted: active.filter((s) => s.state === 'submitted').length,
       suspicious: students.reduce((n, s) => n + s.suspicious_count, 0),
       away_now: students.filter((s) => s.away_since !== null).length,
+      windows: {
+        active: windowRows.filter((w) => {
+          const st = windowStateOf(r, w, tNow).state;
+          return isLive(r.status) && (st === 'extended' || st === 'makeup');
+        }).length,
+        pending: windowRows.filter((w) => isPending(r, w, tNow) && windowStateOf(r, w, tNow).state === 'pending').length,
+      },
     },
     students,
     events: events

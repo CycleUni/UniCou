@@ -13,6 +13,7 @@ import { sha256Hex } from '../../lib/crypto';
 import { AppError } from '../../lib/errors';
 import { now } from '../../lib/time';
 import { QUICK_LABELS, type QuickInput, type SubmissionInput } from '../../schemas/activities';
+import { assertNoPendingWindows } from '../exams/windows';
 import { audit, type RequestMeta } from '../admin/audit';
 import { requestExport } from '../exports/exports';
 import { liveStub, unwrap } from '../live/liveClient';
@@ -167,10 +168,19 @@ function assertSettled(r: ActivityRow): void {
   if (r.status !== 'closed') throw new AppError('live.errNotClosed');
 }
 
-export async function resetActivity(env: Env, id: string, actorId: string, meta: RequestMeta) {
+export async function resetActivity(
+  env: Env,
+  id: string,
+  actorId: string,
+  meta: RequestMeta,
+  input: { confirm_windows?: boolean | undefined } = {},
+) {
   const a = await loadActivity(env, id);
   const r = a.row;
+  // T-EXAM-14 (SDD §22.32.3 #17): never while a make-up runs; pending windows (not carried to the new run) need a confirm.
+  if (r.kind === 'exam' && r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
   assertSettled(r);
+  if (r.kind === 'exam' && input.confirm_windows !== true) await assertNoPendingWindows(env, r);
   const res = unwrap(await liveStub(env, r.course_id).resetActivity({ courseId: r.course_id, activityId: id, runNo: r.run_no }));
   await audit(env, {
     actorId,

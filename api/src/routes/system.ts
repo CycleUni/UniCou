@@ -52,6 +52,8 @@ export function configDocument(env: Env) {
      *  Apple (and later school SSO). Kept because clients default a missing flag to true. */
     signup_enabled: false,
     min_app_version: env.MIN_APP_VERSION,
+    // SDD §22.32.5: null = exams never ask for a newer App.
+    exam_min_app_version: env.EXAM_MIN_APP_VERSION?.trim() || null,
     web_auth_mode: env.WEB_AUTH_MODE,
     /** Privacy Policy / Terms of Service: public URLs ("" = not linked) and the version users must accept. */
     privacy_url: env.PRIVACY_URL?.trim() ?? '',

@@ -32,6 +32,7 @@ export async function setTextKey(
   const a = await loadActivity(env, activityId);
   const r = a.row;
   if (r.kind !== 'exam') throw new AppError('exam.errNotExam');
+  if (r.makeup_base_json != null) throw new AppError('exam.errMakeupOpen');
   if (isSettling(r.status)) throw new AppError('live.errSettling');
   if (!(KEY_EDITABLE as readonly string[]).includes(r.status)) throw new AppError('exam.errKeyWhileOpen');
   const item = a.items.find((i) => i.id === itemId);

@@ -8,8 +8,10 @@ import { createDb, submissions } from '../../db';
 import type { Env } from '../../env';
 import type { LiveAnswer } from '../../durable-objects/live/CourseLive';
 import { examOrder, examSettingsOf, orderSeed } from '../../durable-objects/live/policies/exam';
+import { now } from '../../lib/time';
 import { liveStub, unwrap } from '../live/liveClient';
 import type { FullActivity } from '../activities/activities';
+import { myWindowRow, windowStateOf, type MyWindow } from './windows';
 
 const LIVE = ['open', 'closing', 'flushing', 'flush_failed'];
 
@@ -34,9 +36,10 @@ interface SubmissionScoreRow {
   total_score: number | null;
 }
 
-async function d1Submission(env: Env, a: FullActivity, userId: string): Promise<MySubmission | null> {
-  const [s]: (SubmissionScoreRow | undefined)[] = await createDb(env.UNICOU_DB)
+async function d1Submission(env: Env, a: FullActivity, userId: string): Promise<(MySubmission & { assigned: string[] | null }) | null> {
+  const [s]: ((SubmissionScoreRow & { assigned_json: string | null }) | undefined)[] = await createDb(env.UNICOU_DB)
     .select({
+      assigned_json: submissions.assignedJson,
       id: submissions.id,
       status: submissions.status,
       started_at: submissions.startedAt,
@@ -56,12 +59,27 @@ async function d1Submission(env: Env, a: FullActivity, userId: string): Promise<
     started_at: s.started_at,
     submitted_at: s.submitted_at,
     ...(showScores ? { auto_score: s.auto_score, manual_score: s.manual_score, total_score: s.total_score } : {}),
+    assigned: s.assigned_json === null ? null : (JSON.parse(s.assigned_json) as string[]),
   };
 }
 
+interface MyPaper {
+  submission: MySubmission | null;
+  /** T-EXAM-13: the student's items (null = every item: no draw groups, or nothing drawn yet). */
+  assigned: string[] | null;
+  /** T-EXAM-14: the student's window now (null = none to show). */
+  window: MyWindow | null;
+  /** Whether the student may write now (live and inside their time). */
+  open: boolean;
+}
+
+const OPEN_STATES = ['class', 'extended', 'makeup'];
+
 /** The student's paper: from the DO while live (optionally recording the start), from D1 once closed. */
-async function mySubmission(env: Env, a: FullActivity, userId: string, create: boolean): Promise<MySubmission | null> {
+async function myPaper(env: Env, a: FullActivity, userId: string, create: boolean): Promise<MyPaper> {
   const r = a.row;
+  const t = now();
+  const row = r.kind === 'exam' ? await myWindowRow(env, r, userId) : null;
   if (LIVE.includes(r.status)) {
     const res = unwrap(
       await liveStub(env, r.course_id).startExam({
@@ -71,38 +89,96 @@ async function mySubmission(env: Env, a: FullActivity, userId: string, create: b
         create: create && r.status === 'open',
       }),
     );
-    if (!res.gone)
-      return res.submission === null
-        ? null
-        : {
-            submission_id: res.submission.submission_id,
-            status: res.submission.status,
-            started_at: res.submission.started_at,
-            submitted_at: res.submission.submitted_at,
-          };
+    if (!res.gone) {
+      const extra = row === null ? null : windowStateOf(r, row, t);
+      const open = OPEN_STATES.includes(res.window.state);
+      return {
+        submission:
+          res.submission === null
+            ? null
+            : {
+                submission_id: res.submission.submission_id,
+                status: res.submission.status,
+                started_at: res.submission.started_at,
+                submitted_at: res.submission.submitted_at,
+              },
+        assigned: res.assigned,
+        window: {
+          state: res.window.state,
+          ends_at: open ? res.window.ends_at : null,
+          starts_at: extra?.starts_at ?? null,
+          extra_sec: extra?.extra_sec ?? null,
+        },
+        open,
+      };
+    }
   }
-  if (r.status === 'draft' || r.status === 'ready') return null;
-  return d1Submission(env, a, userId);
+  if (r.status === 'draft' || r.status === 'ready') return { submission: null, assigned: null, window: null, open: false };
+  const s = await d1Submission(env, a, userId);
+  const window = row === null ? null : windowStateOf(r, row, t);
+  if (s === null) return { submission: null, assigned: null, window, open: false };
+  const { assigned, ...submission } = s;
+  return { submission, assigned, window, open: false };
+}
+
+/** The student's paper (S-EXAM-01): `my_submission` and the items drawn for them. */
+async function mySubmission(env: Env, a: FullActivity, userId: string, create: boolean): Promise<MySubmission | null> {
+  return (await myPaper(env, a, userId, create)).submission;
 }
 
 /**
  * GET /activities/{aid} for a student of an exam: `json` (the student serialisation) re-ordered per the
- * student's seed, plus `order_seed` and `my_submission`. Opening an `open` exam starts the paper.
+ * student's seed, plus `order_seed` and `my_submission`. Opening an `open` exam starts the paper (inside the student's time).
+ *
+ * T-EXAM-13: only the items drawn for the student (none before the paper is drawn, or while their time has not come).
+ * T-EXAM-14 (SDD §22.32.3 學生端顯示): the student's own status — a live exam whose time is over for them reads `closed`,
+ * `ended_reason: 'time_up'`, `results_pending: true` — and `my_window` / `my_ends_at`.
  */
-export async function examStudentView<J extends { items: { id: string; options: unknown[] }[] }>(
+export async function examStudentView<J extends { status: string; revealed: boolean; items: { id: string; options: unknown[] }[] }>(
   env: Env,
   a: FullActivity,
   json: J,
   userId: string,
-): Promise<J & { order_seed: number; my_submission: MySubmission | null }> {
-  const seed = orderSeed(a.row.id, a.row.run_no, userId);
-  const settings = examSettingsOf(a.row.settings_json);
+): Promise<
+  J & {
+    order_seed: number;
+    my_submission: MySubmission | null;
+    my_window?: MyWindow;
+    my_ends_at?: number | null;
+    ended_reason?: string;
+    results_pending?: boolean;
+  }
+> {
+  const r = a.row;
+  const seed = orderSeed(r.id, r.run_no, userId);
+  const settings = examSettingsOf(r.settings_json);
+  const paper = await myPaper(env, a, userId, true);
+  const live = LIVE.includes(r.status);
+  const draws = settings.draw_groups.length > 0;
+  const pending = paper.window?.state === 'pending';
+  let items = json.items;
+  if (paper.assigned !== null) {
+    const mine = new Set(paper.assigned);
+    items = items.filter((i) => mine.has(i.id));
+  } else if ((draws && r.status !== 'draft' && r.status !== 'ready') || pending || (live && !paper.open)) items = [];
+  // Students never see the pool behind a drawn paper, nor a paper whose time has not come / has gone.
+  if (live && !paper.open && paper.assigned === null) items = [];
+  const ended = (live && !paper.open) || r.status === 'closed';
   return {
     ...json,
-    items: examOrder(json.items, seed, settings),
+    ...(live && !paper.open ? { status: 'closed', ended_reason: 'time_up' } : {}),
+    ...(ended ? { results_pending: live || r.revealed !== 1 } : {}),
+    items: examOrder(items, seed, settings),
     order_seed: seed,
-    my_submission: await mySubmission(env, a, userId, true),
+    my_submission: paper.submission,
+    ...(paper.window !== null ? { my_window: paper.window, my_ends_at: paper.window.ends_at } : {}),
   };
+}
+
+/** The student's drawn items of this run (null = every item), for my-response and reviews. */
+export async function myAssigned(env: Env, a: FullActivity, userId: string): Promise<string[] | null> {
+  if (a.row.kind !== 'exam' || examSettingsOf(a.row.settings_json).draw_groups.length === 0) return null;
+  return (await myPaper(env, a, userId, false)).assigned ?? [];
 }
 
 /** GET /my-response additions for an exam (S-EXAM-02): the paper's state and per-answer score lookup. */

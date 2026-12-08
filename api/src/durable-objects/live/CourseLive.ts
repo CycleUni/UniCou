@@ -1008,6 +1008,8 @@ export class CourseLive extends DurableObject<Env> {
             lseq: this.store.next('lseq'),
           });
     });
+    // T-EXAM-14: windows set before the exam opened (ready / scheduled) apply from the first second.
+    if (input.config.kind === 'exam') await this.loadExamWindows(input.activityId, input.runNo);
     try {
       const db = this.db;
       const [res] = await runBatch(
