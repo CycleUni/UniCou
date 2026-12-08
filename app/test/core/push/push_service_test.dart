@@ -2,6 +2,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/auth/auth_state.dart' show NotifyPrefs;
 import 'package:unicou_app/core/auth/session.dart';
+import 'package:unicou_app/core/network/providers.dart' show sessionEndedProvider;
 import 'package:unicou_app/core/push/push_messaging.dart';
 import 'package:unicou_app/core/push/push_service.dart';
 
@@ -94,6 +95,22 @@ void main() {
       // The DELETE still carried the session.
       expect(api.calls('DELETE', '/me/push-tokens/$token1').single.headers['Authorization'], 'Bearer at');
       expect(currentPath(c), startsWith('/login'));
+    });
+
+    testWidgets('the session ends without a sign-out: the device token is dropped so the old account stops reaching it', (tester) async {
+      final registered = <Map<String, dynamic>>[];
+      final deleted = <String>[];
+      final push = FakePushMessaging();
+      final api = await signedInApi({...courseRoutes(), ...pushRoutes(registered, deleted)});
+      final c = await bootApp(tester, api, extra: [pushMessagingProvider.overrideWithValue(push)]);
+      expect(registered, hasLength(1));
+
+      c.read(sessionEndedProvider.notifier).signal();
+      await tester.pumpAndSettle();
+      expect(currentPath(c), startsWith('/login'));
+      expect(deleted, isEmpty); // no session left to call the API with
+      expect(push.deletedTokens, 1); // FCM then reports it UNREGISTERED and the backend drops the row
+      expect(c.read(pushServiceProvider).registeredToken, isNull);
     });
 
     testWidgets('no token yet (iOS before APNs, offline): registered when the app comes back', (tester) async {
