@@ -16,6 +16,7 @@ import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import '../exam/question_picker.dart';
 import '../peer/peer_editor.dart';
+import '../seb/seb_settings_page.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
@@ -662,6 +663,13 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
                       ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi.pick') ??
                       ErrorCodeMapper.fieldError(l10n, _error, 'exam.draw_groups.$gi'),
                 ),
+                // Safe Exam Browser: an exam that exists can ask students to use it.
+                if (_saved case final saved?) ...[
+                  Align(
+                    alignment: AlignmentDirectional.centerStart,
+                    child: SebSettingsButton(courseId: widget.courseId, activityId: saved.id),
+                  ),
+                ],
                 const RuleDivider(height: 32),
               ],
               if (!_isExam) ...[

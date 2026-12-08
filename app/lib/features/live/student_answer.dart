@@ -28,6 +28,7 @@ import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
 import '../exam/exam_answer_view.dart';
 import '../peer/student_peer_view.dart';
+import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
 import 'qa_wall.dart';
 import 'vote_bars.dart';
@@ -797,7 +798,11 @@ class StudentActivityPage extends StatelessWidget {
   @override
   Widget build(BuildContext context) => UPage(
     title: Text(AppLocalizations.of(context).tabActivities),
-    body: StudentActivityView(courseId: courseId, activityId: activityId),
+    // An exam that asks for Safe Exam Browser shows the "open in SEB" screen instead until the request comes from SEB.
+    body: SebGate(
+      activityId: activityId,
+      child: StudentActivityView(courseId: courseId, activityId: activityId),
+    ),
   );
 }
 

@@ -1,0 +1,381 @@
+/** What teachers, students and the download link do with an activity's SEB settings (docs/05-seb-api.md §4). */
+import { and, desc, eq, inArray, lt, or } from 'drizzle-orm';
+import { createDb, users } from '../../db';
+import type { Env } from '../../env';
+import { sebDb, sebEvents, sebExemptions, sebSettings } from '../../db/seb';
+import { AppError } from '../../lib/errors';
+import { encodeCursor, type Cursor, type Page } from '../../lib/cursor';
+import { fromBase64Url } from '../../lib/crypto';
+import { now } from '../../lib/time';
+import { activityCourseId } from '../courses/membership';
+import { audit, type RequestMeta } from '../admin/audit';
+import { hashQuitPassword, quitUrlOf, startUrlOf, type SebOptions } from './config';
+import { readSebFile, writeSebFile } from './file';
+import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
+import { evaluateAccess, isExempt, recordBlock, type SebRequest } from './gate';
+import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
+import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSettings, type SebVerify } from './settings';
+import { issueToken, readToken, TOKEN_TTL_MS } from './token';
+import { parsePlist } from './plist';
+
+/** Each change gets a later stamp than the last, so a Config Key remembered for the old settings can never be reused. */
+const stampAfter = (prev: number | undefined) => Math.max(now(), (prev ?? 0) + 1);
+
+const conflict = (reason: string) => new AppError('common.errConflict', { extra: { reason } });
+
+async function courseOf(env: Env, activityId: string): Promise<string> {
+  const id = await activityCourseId(env, activityId);
+  if (id === null) throw new AppError('common.errNotFound');
+  return id;
+}
+
+async function namesOf(env: Env, ids: string[]): Promise<Map<string, string>> {
+  if (ids.length === 0) return new Map();
+  const rows = await createDb(env.UNICOU_DB).select({ id: users.id, name: users.displayName }).from(users).where(inArray(users.id, ids));
+  return new Map(rows.map((r) => [r.id, r.name]));
+}
+
+export interface SettingsJson {
+  take_a_test: TatOptions;
+  browser_checks: BrowserChecks;
+  /** What the Take a Test link looks like for this activity (shown so staff can test it). */
+  take_a_test_url: string;
+  exempt: { user_id: string; display_name: string }[];
+  mode: SebMode;
+  verify: SebVerify;
+  bek: string[];
+  options: SebOptions;
+  has_quit_password: boolean;
+  template: { present: boolean; start_url: string | null };
+  /** Set only when the activity has settings; derived from the generated file for this site. */
+  config_key: string;
+  start_url: string;
+  quit_url: string;
+}
+
+const DEFAULTS: SebSettings = {
+  activityId: '',
+  mode: 'off',
+  verify: 'config_key',
+  bek: [],
+  templateXml: null,
+  options: {},
+  quitHash: null,
+  tat: TAT_DEFAULTS,
+  browser: BROWSER_DEFAULTS,
+  updatedAt: 0,
+};
+
+async function render(env: Env, s: SebSettings, origin: string, courseId: string): Promise<SettingsJson> {
+  let templateStart: string | null = null;
+  if (s.templateXml !== null) {
+    const v = parsePlist(s.templateXml).startURL;
+    templateStart = typeof v === 'string' ? v : null;
+  }
+  const rows = await sebDb(env.UNICOU_DB)
+    .select({ u: sebExemptions.userId })
+    .from(sebExemptions)
+    .where(eq(sebExemptions.activityId, s.activityId));
+  const names = await namesOf(
+    env,
+    rows.map((r) => r.u),
+  );
+  return {
+    exempt: rows.map((r) => ({ user_id: r.u, display_name: names.get(r.u) ?? '' })),
+    take_a_test: s.tat,
+    browser_checks: s.browser,
+    take_a_test_url: tatLaunchUrl(startUrlOf(origin, courseId, s.activityId), s.tat),
+    mode: s.mode,
+    verify: s.verify,
+    bek: s.bek,
+    options: s.options,
+    has_quit_password: s.quitHash !== null,
+    template: { present: s.templateXml !== null, start_url: templateStart },
+    config_key: await configKeyFor(s, origin, courseId),
+    start_url: startUrlOf(origin, courseId, s.activityId),
+    quit_url: quitUrlOf(origin),
+  };
+}
+
+export async function getSettings(env: Env, activityId: string, origin: string): Promise<SettingsJson> {
+  const courseId = await courseOf(env, activityId);
+  return render(env, (await loadSettings(env, activityId)) ?? { ...DEFAULTS, activityId }, origin, courseId);
+}
+
+export interface SettingsInput {
+  mode: SebMode;
+  verify: SebVerify;
+  bek: string[];
+  options: SebOptions;
+  take_a_test: TatOptions;
+  browser_checks: BrowserChecks;
+  quit_password?: string | null | undefined;
+}
+
+export async function putSettings(
+  env: Env,
+  activityId: string,
+  input: SettingsInput,
+  origin: string,
+  actorId: string,
+  meta: RequestMeta,
+): Promise<SettingsJson> {
+  const courseId = await courseOf(env, activityId);
+  if (input.verify !== 'config_key' && input.bek.length === 0)
+    throw new AppError('common.errValidation', { extra: { reason: 'seb.needKey' } });
+  const current = await loadSettings(env, activityId);
+  const quitHash =
+    input.quit_password === undefined
+      ? (current?.quitHash ?? null)
+      : input.quit_password === null
+        ? null
+        : await hashQuitPassword(input.quit_password);
+  const at = stampAfter(current?.updatedAt);
+  const values = {
+    mode: input.mode,
+    verify: input.verify,
+    bekJson: JSON.stringify(input.bek),
+    optionsJson: JSON.stringify(input.options),
+    tatMode: input.take_a_test.mode,
+    tatOptionsJson: JSON.stringify(input.take_a_test),
+    browserJson: JSON.stringify(input.browser_checks),
+    quitHash,
+    updatedBy: actorId,
+    updatedAt: at,
+  };
+  await sebDb(env.UNICOU_DB)
+    .insert(sebSettings)
+    .values({ activityId, ...values })
+    .onConflictDoUpdate({ target: sebSettings.activityId, set: values });
+  await audit(env, {
+    actorId,
+    courseId,
+    action: 'seb.settings',
+    targetType: 'activity',
+    targetId: activityId,
+    details: {
+      mode: input.mode,
+      verify: input.verify,
+      bek: input.bek.length,
+      take_a_test: input.take_a_test.mode,
+      browser: input.browser_checks.enabled,
+    },
+    ...meta,
+  });
+  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+}
+
+/** Replaces the template with the contents of an uploaded `.seb` (decrypted; the file's own password is not kept). */
+export async function putTemplate(
+  env: Env,
+  activityId: string,
+  file: string,
+  password: string | undefined,
+  origin: string,
+  actorId: string,
+  meta: RequestMeta,
+): Promise<SettingsJson> {
+  const courseId = await courseOf(env, activityId);
+  let bytes: Uint8Array;
+  try {
+    bytes = fromBase64Url(file.replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, ''));
+  } catch {
+    throw new AppError('common.errValidation', { extra: { reason: 'seb.template' } });
+  }
+  const { xml } = await readSebFile(bytes, password);
+  const at = stampAfter((await loadSettings(env, activityId))?.updatedAt);
+  const row = { templateXml: xml, updatedBy: actorId, updatedAt: at };
+  await sebDb(env.UNICOU_DB)
+    .insert(sebSettings)
+    .values({ activityId, mode: 'off', verify: 'config_key', ...row })
+    .onConflictDoUpdate({ target: sebSettings.activityId, set: row });
+  await audit(env, { actorId, courseId, action: 'seb.template', targetType: 'activity', targetId: activityId, ...meta });
+  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+}
+
+export async function deleteTemplate(
+  env: Env,
+  activityId: string,
+  origin: string,
+  actorId: string,
+  meta: RequestMeta,
+): Promise<SettingsJson> {
+  const courseId = await courseOf(env, activityId);
+  const s = await loadSettings(env, activityId);
+  if (s === null) return render(env, { ...DEFAULTS, activityId }, origin, courseId);
+  await sebDb(env.UNICOU_DB)
+    .update(sebSettings)
+    .set({ templateXml: null, updatedBy: actorId, updatedAt: stampAfter(s.updatedAt) })
+    .where(eq(sebSettings.activityId, activityId));
+  await audit(env, {
+    actorId,
+    courseId,
+    action: 'seb.template',
+    targetType: 'activity',
+    targetId: activityId,
+    details: { removed: true },
+    ...meta,
+  });
+  return render(env, (await loadSettings(env, activityId)) as SebSettings, origin, courseId);
+}
+
+/** The `.seb` for an activity, ready to serve. */
+export async function configFile(env: Env, activityId: string, origin: string): Promise<Uint8Array> {
+  const courseId = await courseOf(env, activityId);
+  const s = await loadSettings(env, activityId);
+  if (s === null || s.mode === 'off') throw conflict('seb.off');
+  return writeSebFile(generatedConfig(s, origin, courseId));
+}
+
+/** A student asks for the link that opens SEB with this exam's settings. */
+export async function startLaunch(
+  env: Env,
+  activityId: string,
+  userId: string,
+  url: URL,
+): Promise<{ launch_url: string; download_url: string; expires_in: number }> {
+  const s = await loadSettings(env, activityId);
+  if (s === null || s.mode === 'off') throw conflict('seb.off');
+  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  const token = await issueToken(env, activityId, userId, now());
+  const path = `${url.host}/api/v1/seb/config/${token}`;
+  return {
+    launch_url: `${url.protocol === 'http:' ? 'seb' : 'sebs'}://${path}`,
+    download_url: `${url.origin}/api/v1/seb/config/${token}`,
+    expires_in: TOKEN_TTL_MS / 1000,
+  };
+}
+
+export async function configFileByToken(env: Env, token: string, origin: string): Promise<Uint8Array> {
+  const t = await readToken(env, token, now());
+  if (t === null) throw new AppError('common.errUnauthorized', { extra: { reason: 'seb.token' } });
+  return configFile(env, t.activityId, origin);
+}
+
+export interface StatusJson {
+  mode: SebMode;
+  required: boolean;
+  exempt: boolean;
+  satisfied: boolean;
+  /** Which ways in the student has: Safe Exam Browser and/or Windows Take a Test. */
+  methods: { seb: boolean; take_a_test: boolean };
+  /** What the exam page should watch for in an ordinary browser. */
+  browser_checks: BrowserChecks;
+}
+
+export async function status(env: Env, activityId: string, userId: string, req: SebRequest, courseId: string): Promise<StatusJson> {
+  const s = await loadSettings(env, activityId);
+  const none = { seb: false, take_a_test: false };
+  const browser = s?.browser ?? BROWSER_DEFAULTS;
+  if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
+    return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none, browser_checks: browser };
+  const exempt = await isExempt(env, activityId, userId);
+  const access = await evaluateAccess(s, req, courseId);
+  return {
+    mode: access.mode,
+    required: access.mode === 'required' && !exempt,
+    exempt,
+    satisfied: access.satisfied,
+    methods: access.methods,
+    browser_checks: browser,
+  };
+}
+
+/** The link that opens this exam in Windows Take a Test. The student signs in inside it, as in SEB. */
+export async function startTatLaunch(env: Env, activityId: string, userId: string, origin: string): Promise<{ launch_url: string }> {
+  const courseId = await courseOf(env, activityId);
+  const s = await loadSettings(env, activityId);
+  if (s === null || s.tat.mode === 'off') throw conflict('tat.off');
+  if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
+  return { launch_url: tatLaunchUrl(startUrlOf(origin, courseId, activityId), s.tat) };
+}
+
+export async function setExempt(
+  env: Env,
+  activityId: string,
+  userId: string,
+  exempt: boolean,
+  actorId: string,
+  meta: RequestMeta,
+): Promise<{ exempt: boolean }> {
+  const courseId = await courseOf(env, activityId);
+  const db = sebDb(env.UNICOU_DB);
+  if (exempt) {
+    await db.insert(sebExemptions).values({ activityId, userId, setBy: actorId, setAt: now() }).onConflictDoNothing();
+  } else {
+    await db.delete(sebExemptions).where(and(eq(sebExemptions.activityId, activityId), eq(sebExemptions.userId, userId)));
+  }
+  await audit(env, {
+    actorId,
+    courseId,
+    action: 'seb.exempt',
+    targetType: 'user',
+    targetId: userId,
+    details: { activityId, exempt },
+    ...meta,
+  });
+  return { exempt };
+}
+
+export interface EventJson {
+  id: string;
+  user_id: string;
+  display_name: string;
+  reason: string;
+  enforced: boolean;
+  user_agent: string | null;
+  at: number;
+}
+
+export async function listEvents(
+  env: Env,
+  activityId: string,
+  opts: { userId?: string | undefined; cursor?: Cursor | undefined; limit: number },
+): Promise<Page<EventJson>> {
+  await courseOf(env, activityId);
+  const c = opts.cursor;
+  const rows = await sebDb(env.UNICOU_DB)
+    .select()
+    .from(sebEvents)
+    .where(
+      and(
+        eq(sebEvents.activityId, activityId),
+        opts.userId === undefined ? undefined : eq(sebEvents.userId, opts.userId),
+        c === undefined
+          ? undefined
+          : or(lt(sebEvents.createdAt, Number(c.k)), and(eq(sebEvents.createdAt, Number(c.k)), lt(sebEvents.id, c.id))),
+      ),
+    )
+    .orderBy(desc(sebEvents.createdAt), desc(sebEvents.id))
+    .limit(opts.limit + 1);
+  const page = rows.slice(0, opts.limit);
+  const last = page.at(-1);
+  const names = await namesOf(env, [...new Set(page.map((r) => r.userId))]);
+  return {
+    results: page.map((r) => ({
+      id: r.id,
+      user_id: r.userId,
+      display_name: names.get(r.userId) ?? '',
+      reason: r.reason,
+      enforced: r.enforced,
+      user_agent: r.userAgent,
+      at: r.createdAt,
+    })),
+    next_cursor: rows.length > opts.limit && last !== undefined ? encodeCursor({ k: last.createdAt, id: last.id }) : null,
+  };
+}
+
+/** A report from the exam page that something in the browser changed. Recorded only when the teacher asked for it. */
+export async function recordBrowserEvent(
+  env: Env,
+  activityId: string,
+  userId: string,
+  kind: BrowserKind,
+  userAgent: string | undefined,
+): Promise<{ recorded: boolean }> {
+  const s = await loadSettings(env, activityId);
+  if (s === null || !wants(s.browser, kind)) return { recorded: false };
+  if (await isExempt(env, activityId, userId)) return { recorded: false };
+  await recordBlock(env, { activityId, userId, reason: browserReason(kind), enforced: false, userAgent, windowMs: 10_000 });
+  return { recorded: true };
+}

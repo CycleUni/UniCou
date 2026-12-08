@@ -7,6 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../live/activity_actions.dart';
+import '../seb/seb_settings_page.dart';
 import 'exam_monitor_page.dart';
 import 'exam_repository.dart';
 import 'exam_windows.dart';
@@ -108,6 +109,7 @@ class ExamConsoleBar extends ConsumerWidget {
               key: const ValueKey('exam-submitted-count'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
+          SebSettingsButton(courseId: courseId, activityId: activityId),
           if (phase == 'closed') ...examStaffActions(context, ref, courseId: courseId, activityId: activityId, monitor: monitor),
           if (phase == 'open' && monitor) ExamMonitorSummary(courseId: courseId, activityId: activityId),
           // T-EXAM-14: individual time in any phase (set before, extend during, make-ups after).

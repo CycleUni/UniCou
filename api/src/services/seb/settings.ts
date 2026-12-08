@@ -1,0 +1,67 @@
+/** Stored SEB settings of an activity, and the keys derived from them. */
+import { eq } from 'drizzle-orm';
+import type { Env } from '../../env';
+import { sebDb, sebSettings } from '../../db/seb';
+import { buildConfig, sebOptions, type SebOptions } from './config';
+import { configKeyOf } from './keys';
+import type { PDict } from './plist';
+import { browserChecks, type BrowserChecks } from './browser';
+import { tatOptions, type TatOptions } from './tat';
+
+export type SebMode = 'off' | 'record' | 'required';
+export type SebVerify = 'config_key' | 'browser_exam_key' | 'either' | 'both';
+
+export interface SebSettings {
+  activityId: string;
+  mode: SebMode;
+  verify: SebVerify;
+  bek: string[];
+  templateXml: string | null;
+  options: SebOptions;
+  quitHash: string | null;
+  /** Windows Take a Test for the same activity. */
+  tat: TatOptions;
+  browser: BrowserChecks;
+  updatedAt: number;
+}
+
+export async function loadSettings(env: Env, activityId: string): Promise<SebSettings | null> {
+  const [row] = await sebDb(env.UNICOU_DB).select().from(sebSettings).where(eq(sebSettings.activityId, activityId));
+  if (row === undefined) return null;
+  return {
+    activityId,
+    mode: row.mode,
+    verify: row.verify,
+    bek: JSON.parse(row.bekJson) as string[],
+    templateXml: row.templateXml,
+    options: sebOptions.parse(JSON.parse(row.optionsJson)),
+    quitHash: row.quitHash,
+    tat: tatOptions.parse({ ...(JSON.parse(row.tatOptionsJson) as object), mode: row.tatMode }),
+    browser: browserChecks.parse(JSON.parse(row.browserJson) as object),
+    updatedAt: row.updatedAt,
+  };
+}
+
+export function generatedConfig(s: SebSettings, origin: string, courseId: string): PDict {
+  return buildConfig({
+    templateXml: s.templateXml,
+    options: s.options,
+    quitHash: s.quitHash,
+    origin,
+    courseId,
+    activityId: s.activityId,
+  });
+}
+
+// The Config Key only changes with the settings and the site's origin, so each isolate remembers the last few.
+const keyCache = new Map<string, string>();
+
+export async function configKeyFor(s: SebSettings, origin: string, courseId: string): Promise<string> {
+  const id = `${s.activityId}|${s.updatedAt}|${origin}`;
+  const hit = keyCache.get(id);
+  if (hit !== undefined) return hit;
+  const key = await configKeyOf(generatedConfig(s, origin, courseId));
+  if (keyCache.size > 200) keyCache.clear();
+  keyCache.set(id, key);
+  return key;
+}

@@ -50,6 +50,7 @@ import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
+import '../../features/seb/seb_settings_page.dart';
 import '../../features/stats/stats_tab.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -184,6 +185,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                               initialUserId: state.uri.queryParameters['user'],
+                                            ),
+                                          ),
+                                          // Safe Exam Browser settings of the activity (staff).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'seb',
+                                            builder: (_, state) => SebSettingsPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
                                             ),
                                           ),
                                           GoRoute(

@@ -19,6 +19,8 @@ import { feedbackRoutes } from './routes/feedback';
 import { qaRoutes } from './routes/qa';
 import { peerRoutes } from './routes/peer';
 import { examActivityRoutes, responseRoutes } from './routes/exams';
+import { sebActivityRoutes, sebConfigRoutes } from './routes/seb';
+import { sebGate } from './middleware/sebGate';
 import { adminRoutes } from './routes/admin';
 import { announcementRoutes, courseAnnouncementRoutes } from './routes/announcements';
 import { courseDiscussionRoutes, discussionRoutes } from './routes/discussions';
@@ -61,6 +63,8 @@ export function createApp(): Hono<AppEnv> {
   app.use(`${API_PREFIX}/*`, sameOriginGuard());
 
   const api = new Hono<AppEnv>();
+  // Safe Exam Browser: students need SEB for an exam that asks for it (a guard in front of the activity routes).
+  api.use('/activities/*', sebGate());
   api.route('/', systemRoutes);
   api.route('/auth', authRoutes);
   api.route('/auth/sso', schoolSsoRoutes);
@@ -107,6 +111,8 @@ export function createApp(): Hono<AppEnv> {
   api.route('/activities', peerRoutes);
   // M5-B06: scored exams (grading, exam statistics).
   api.route('/activities', examActivityRoutes);
+  api.route('/activities', sebActivityRoutes);
+  api.route('/seb', sebConfigRoutes);
   api.route('/responses', responseRoutes);
   app.route(API_PREFIX, api);
 

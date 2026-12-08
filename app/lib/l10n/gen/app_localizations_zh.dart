@@ -6257,6 +6257,334 @@ class AppLocalizationsZh extends AppLocalizations {
   String teacherApplyReason(String reason) {
     return '退回理由：$reason';
   }
+
+  @override
+  String get sebTitle => '考場安全設定';
+
+  @override
+  String get sebManage => '考場安全設定';
+
+  @override
+  String get sebIntro => '設定本考試所採用的考場安全機制，用以限制考生作答時使用的環境。設定僅適用於本份考試。';
+
+  @override
+  String get secLevelLabel => '安全等級';
+
+  @override
+  String get secLevelOff => '關閉';
+
+  @override
+  String get secLevelStandard => '標準';
+
+  @override
+  String get secLevelFull => '完整';
+
+  @override
+  String get secLevelStrict => '嚴格';
+
+  @override
+  String get secLevelOffHelp => '不限制考生作答時使用的瀏覽器或裝置環境。';
+
+  @override
+  String get secLevelStandardHelp => '僅透過一般瀏覽器判斷，不需安裝任何程式。系統記錄考生切換分頁或視窗、離開全螢幕、複製與貼上等行為，供教師事後查閱，不會阻擋作答。';
+
+  @override
+  String get secLevelFullHelp => '要求考生使用 Safe Exam Browser 或 Windows Take a Test 作答，未使用者無法檢視題目與作答。同時保留一般瀏覽器的行為記錄，並停用拼字檢查與文字建議等輔助功能。';
+
+  @override
+  String get secLevelStrictHelp => '在完整等級之上，進一步停用結束程式、上一頁與下一頁、重新整理，每次啟動清除 Cookie，並要求全螢幕。僅適用於 Safe Exam Browser。';
+
+  @override
+  String get secPresetNote => '所選等級會套用對應的預設設定，細項仍可於下方調整。';
+
+  @override
+  String get browserTitle => '瀏覽器行為記錄';
+
+  @override
+  String get browserHelp => '由考試頁面回報，僅作為紀錄，不會阻擋作答。考生若能操控自己的瀏覽器，可能使回報缺漏，請作為輔助判斷之用。';
+
+  @override
+  String get browserTabSwitch => '切換分頁或視窗';
+
+  @override
+  String get browserFullscreen => '離開全螢幕';
+
+  @override
+  String get browserClipboard => '複製、剪下與貼上';
+
+  @override
+  String get browserContextMenu => '使用右鍵選單';
+
+  @override
+  String get browserEventTabSwitch => '切換分頁或視窗';
+
+  @override
+  String get browserEventFullscreen => '離開全螢幕';
+
+  @override
+  String get browserEventClipboard => '複製、剪下或貼上';
+
+  @override
+  String get browserEventContextMenu => '使用右鍵選單';
+
+  @override
+  String get secTitle => '安全機制';
+
+  @override
+  String get secMethodSeb => 'Safe Exam Browser';
+
+  @override
+  String get secMethodTat => 'Windows Take a Test';
+
+  @override
+  String get secSebHelp => '考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB，並於 SEB 內重新登入。';
+
+  @override
+  String get secTatHelp =>
+      '考生須以 Windows 內建的 Take a Test 開啟考試，僅適用於 Windows。伺服器無法驗證其鎖定狀態，僅能採計頁面自行回報的結果，故屬於提醒與紀錄性質，不具強制效力。需要伺服器端驗證時，請選用 Safe Exam Browser。';
+
+  @override
+  String get sebModeOff => '不使用';
+
+  @override
+  String get sebModeRecord => '只記錄';
+
+  @override
+  String get sebModeRequired => '必須使用';
+
+  @override
+  String get sebVerifyLabel => '驗證方式';
+
+  @override
+  String get sebVerifyConfigKey => '設定金鑰';
+
+  @override
+  String get sebVerifyBek => '瀏覽器考試金鑰';
+
+  @override
+  String get sebVerifyEither => '任一個符合';
+
+  @override
+  String get sebVerifyBoth => '兩個都要符合';
+
+  @override
+  String get sebConfigKeyLabel => '設定金鑰（依下方設定自動產生）';
+
+  @override
+  String get sebBekLabel => '瀏覽器考試金鑰';
+
+  @override
+  String get sebBekHelp => '從 SEB Config Tool 複製，一行一個。不同系統與版本各有一個金鑰。';
+
+  @override
+  String get sebBekInvalid => '每個金鑰是 64 個十六進位字元';
+
+  @override
+  String get sebBekNeeded => '這個驗證方式至少要填一個瀏覽器考試金鑰';
+
+  @override
+  String get sebFeaturesTitle => 'SEB 功能';
+
+  @override
+  String get sebFeatureDefault => '預設';
+
+  @override
+  String get sebFeatureOn => '開';
+
+  @override
+  String get sebFeatureOff => '關';
+
+  @override
+  String get sebOptAllowQuit => '允許學生結束 SEB';
+
+  @override
+  String get sebOptSpellcheck => '拼字檢查';
+
+  @override
+  String get sebOptBackForward => '上一頁與下一頁';
+
+  @override
+  String get sebOptReload => '重新整理';
+
+  @override
+  String get sebOptTaskbar => '顯示工作列';
+
+  @override
+  String get sebOptAudio => '音量控制';
+
+  @override
+  String get sebOptClearCookies => '每次啟動清除 Cookie';
+
+  @override
+  String get sebOptFullscreen => '全螢幕';
+
+  @override
+  String get sebHostsLabel => '允許連線的其他網站';
+
+  @override
+  String get sebHostsHelp => '一行一個網域，例如單一登入用的 accounts.google.com。本站已自動允許。';
+
+  @override
+  String get sebProgramsTitle => '應用程式限制';
+
+  @override
+  String get sebProgramsHelp => '限制考生在考試期間可以執行的程式，僅適用於 Safe Exam Browser。名單會加入範本原有的名單，不會取代。';
+
+  @override
+  String get sebProhibitedLabel => '禁止執行的程式（黑名單）';
+
+  @override
+  String get sebProhibitedHelp => '一行一個。Windows 填執行檔名稱，例如 TeamViewer.exe；macOS 填程式識別碼（如 com.example.App）或程序名稱。SEB 偵測到時會要求關閉。';
+
+  @override
+  String get sebPermittedLabel => '允許並行的程式（白名單）';
+
+  @override
+  String get sebPermittedHelp => '一行一個，格式同上，例如 calc.exe。僅供考試中需要使用的程式，例如計算機。';
+
+  @override
+  String get sebQuitPasswordLabel => '結束密碼';
+
+  @override
+  String get sebQuitPasswordSet => '已設定。留空表示不變。';
+
+  @override
+  String get sebQuitPasswordClear => '移除結束密碼';
+
+  @override
+  String get sebTemplateTitle => '設定檔範本';
+
+  @override
+  String get sebTemplateHelp => '上傳 SEB Config Tool 匯出的 .seb 當作基礎，沒有在這裡設定的項目沿用範本。';
+
+  @override
+  String get sebTemplateUpload => '上傳 .seb';
+
+  @override
+  String get sebTemplateRemove => '移除範本';
+
+  @override
+  String get sebTemplatePresent => '已使用範本';
+
+  @override
+  String get sebTemplateAsIs => '直接使用範本，不套用上方的選項';
+
+  @override
+  String get sebTemplatePasswordTitle => '這個設定檔有密碼';
+
+  @override
+  String get sebTemplatePasswordLabel => '設定檔密碼';
+
+  @override
+  String get sebTemplateBad => '這不是有效的 SEB 設定檔';
+
+  @override
+  String get sebTemplateWrongPassword => '密碼不正確';
+
+  @override
+  String get sebTemplateUnsupported => '不支援以憑證加密的設定檔';
+
+  @override
+  String get sebSave => '儲存';
+
+  @override
+  String get sebSaved => '已儲存';
+
+  @override
+  String get sebDownload => '下載 .seb 設定檔';
+
+  @override
+  String get sebDownloadHint => '教師可用它自己試考；學生從考試頁的按鈕開啟即可。';
+
+  @override
+  String get sebEventsTitle => '被擋下的紀錄';
+
+  @override
+  String get sebEventsEmpty => '目前沒有紀錄';
+
+  @override
+  String get sebEventRequired => '沒有使用 SEB';
+
+  @override
+  String get sebEventInvalid => 'SEB 設定不符';
+
+  @override
+  String get sebEventEnforced => '已擋下';
+
+  @override
+  String get sebEventRecorded => '只記錄';
+
+  @override
+  String get sebExemptTitle => '豁免名單';
+
+  @override
+  String get sebExemptHelp => '名單內的學生不受考場安全機制限制，例如補考，或無法安裝所需程式的學生。';
+
+  @override
+  String get sebExemptAdd => '新增豁免';
+
+  @override
+  String get sebExemptRemove => '移除豁免';
+
+  @override
+  String get sebExemptNone => '沒有學生可以新增';
+
+  @override
+  String get sebGateTitle => '這份考試需要 Safe Exam Browser';
+
+  @override
+  String get sebGateBody => '請先安裝 SEB，再用下方按鈕開啟考試。SEB 開啟後需要再登入一次。';
+
+  @override
+  String get sebGateWrongSettings => '你已在 SEB 內，但設定與這份考試不符。請用下方按鈕重新開啟。';
+
+  @override
+  String get sebOpenInSeb => '用 SEB 開啟';
+
+  @override
+  String get sebGetSeb => '下載 SEB';
+
+  @override
+  String get sebGateDownload => '下載設定檔';
+
+  @override
+  String get sebGateRecheck => '重新檢查';
+
+  @override
+  String get sebLaunchFailed => '無法開啟 SEB，請確認已安裝，或改為下載設定檔後用 SEB 開啟。';
+
+  @override
+  String get tatTitle => 'Take a Test 選項';
+
+  @override
+  String get tatEnforce => '鎖定電腦';
+
+  @override
+  String get tatTextSuggestions => '文字建議';
+
+  @override
+  String get tatPrinting => '允許列印';
+
+  @override
+  String get tatScreenCapture => '允許螢幕擷取';
+
+  @override
+  String get tatLink => '連結（可用來自己測試）';
+
+  @override
+  String get tatOpen => '用 Take a Test 開啟';
+
+  @override
+  String get tatGateBody => '請用下方按鈕在 Windows 的 Take a Test 開啟考試。開啟後需要再登入一次。';
+
+  @override
+  String get tatLaunchFailed => '無法開啟 Take a Test。它只能在 Windows 上使用。';
+
+  @override
+  String get tatEventRequired => '沒有使用 Take a Test';
+
+  @override
+  String get tatEventInsecure => 'Take a Test 回報環境未鎖定';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

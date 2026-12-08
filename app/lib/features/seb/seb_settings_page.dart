@@ -1,0 +1,799 @@
+import 'package:file_picker/file_picker.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../../core/errors/app_error.dart';
+import '../../core/errors/error_code_mapper.dart';
+import '../../core/platform/file_saver.dart';
+import '../../core/theme/app_icons.dart';
+import '../../l10n/gen/app_localizations.dart';
+import '../../shared/ui/ui.dart';
+import '../../shared/widgets/error_view.dart';
+import '../roster/roster_repository.dart';
+import 'seb_repository.dart';
+
+/// The exam-security mechanism an activity relies on. The API keeps SEB and Take a Test as two settings; the page offers one.
+enum _Method { none, seb, tat }
+
+/// How tightly the chosen mechanism is applied. A level sets the enforcement and a preset of the options below it;
+/// the options stay adjustable. Take a Test has no further restrictions to add, so it has no strict level.
+enum _Level { off, standard, full, strict }
+
+final _bekPattern = RegExp(r'^[0-9a-f]{64}$');
+
+/// Safe Exam Browser settings of one activity (`/courses/{cid}/activities/{aid}/seb`, staff): whether and how strictly
+/// students must use SEB, how a request proves it, the generated settings file and its options, a template exported
+/// from SEB, the students who are exempt and the attempts that were blocked (docs/05-seb-api.md).
+class SebSettingsPage extends ConsumerStatefulWidget {
+  const SebSettingsPage({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  ConsumerState<SebSettingsPage> createState() => _SebSettingsPageState();
+}
+
+class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
+  SebSettings? _settings;
+  Object? _error;
+  bool _busy = false;
+
+  _Method _method = _Method.none;
+
+  _Level _level = _Level.off;
+  BrowserChecks _browser = const BrowserChecks();
+
+  /// Standard uses no mechanism. Full and strict require the chosen one.
+  SebMode get _enforce => SebMode.required;
+  SebVerify _verify = SebVerify.configKey;
+  bool? _allowQuit;
+  bool? _spellcheck;
+  bool? _backForward;
+  bool? _reload;
+  bool? _taskbar;
+  bool? _audio;
+  bool? _fullscreen;
+  bool? _clearCookies;
+  bool _asIs = false;
+  TatSettings _tat = const TatSettings();
+  bool _clearQuit = false;
+  String? _bekError;
+  final _bek = TextEditingController();
+  final _hosts = TextEditingController();
+  final _prohibited = TextEditingController();
+  final _permitted = TextEditingController();
+  final _quit = TextEditingController();
+
+  List<SebEvent> _events = const [];
+  String? _eventsCursor;
+
+  String get _aid => widget.activityId;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  @override
+  void dispose() {
+    _bek.dispose();
+    _hosts.dispose();
+    _prohibited.dispose();
+    _permitted.dispose();
+    _quit.dispose();
+    super.dispose();
+  }
+
+  void _apply(SebSettings s) {
+    _settings = s;
+    _browser = s.browser;
+    if (s.mode == SebMode.required) {
+      _method = _Method.seb;
+      _level =
+          (s.options.allowQuit == false &&
+              s.options.allowReload == false &&
+              s.options.allowBackForward == false &&
+              s.options.clearCookies == true)
+          ? _Level.strict
+          : _Level.full;
+    } else if (s.tat.mode == SebMode.required) {
+      _method = _Method.tat;
+      _level = _Level.full;
+    } else {
+      _method = _Method.none;
+      _level = s.browser.enabled ? _Level.standard : _Level.off;
+    }
+    _verify = s.verify;
+    _bek.text = s.bek.join('\n');
+    _hosts.text = s.options.allowedHosts.join('\n');
+    _prohibited.text = s.options.prohibitedProcesses.join('\n');
+    _permitted.text = s.options.permittedProcesses.join('\n');
+    _allowQuit = s.options.allowQuit;
+    _spellcheck = s.options.allowSpellcheck;
+    _backForward = s.options.allowBackForward;
+    _reload = s.options.allowReload;
+    _taskbar = s.options.showTaskbar;
+    _audio = s.options.audioControl;
+    _fullscreen = s.options.fullscreen;
+    _clearCookies = s.options.clearCookies;
+    _asIs = s.options.useTemplateAsIs;
+    _tat = s.tat;
+    _clearQuit = false;
+    _quit.clear();
+  }
+
+  /// Applies a level's preset to the options of the chosen mechanism.
+  void _applyPreset() {
+    _browser = _browser.copyWith(enabled: _level != _Level.off, fullscreen: _level == _Level.strict ? true : _browser.fullscreen);
+    if (_level == _Level.off) return;
+    if (_method == _Method.seb) {
+      final strict = _level == _Level.strict;
+      final full = _level == _Level.full || strict;
+      _allowQuit = strict ? false : null;
+      _spellcheck = full ? false : null;
+      _backForward = strict ? false : null;
+      _reload = strict ? false : null;
+      _taskbar = null;
+      _audio = null;
+      _fullscreen = strict ? true : null;
+      _clearCookies = strict ? true : null;
+    } else if (_method == _Method.tat) {
+      final full = _level != _Level.standard;
+      _tat = _tat.copyWith(
+        enforceLockdown: true,
+        textSuggestions: false,
+        printing: full ? _tat.printing : false,
+        screenCapture: full ? _tat.screenCapture : false,
+      );
+    }
+  }
+
+  void _setLevel(_Level l) => setState(() {
+    _level = l;
+    if (l == _Level.off || l == _Level.standard) {
+      _method = _Method.none;
+      _applyPreset();
+      return;
+    }
+    if (_method == _Method.none) _method = _Method.seb;
+    if (_method == _Method.tat && l == _Level.strict) _level = _Level.full;
+    _applyPreset();
+  });
+
+  void _setMethod(_Method m) => setState(() {
+    _method = m;
+    if (m == _Method.tat && _level == _Level.strict) _level = _Level.full;
+    _applyPreset();
+  });
+
+  Future<void> _load() async {
+    setState(() => _error = null);
+    try {
+      final repo = ref.read(sebRepositoryProvider);
+      final s = await repo.settings(_aid);
+      final page = await repo.events(_aid);
+      if (!mounted) return;
+      setState(() {
+        _apply(s);
+        _events = page.items;
+        _eventsCursor = page.nextCursor;
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  Future<void> _moreEvents() async {
+    final cursor = _eventsCursor;
+    if (cursor == null) return;
+    try {
+      final page = await ref.read(sebRepositoryProvider).events(_aid, cursor: cursor);
+      if (!mounted) return;
+      setState(() {
+        _events = [..._events, ...page.items];
+        _eventsCursor = page.nextCursor;
+      });
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+    }
+  }
+
+  List<String> _lines(TextEditingController c) => [
+    for (final l in c.text.split('\n'))
+      if (l.trim().isNotEmpty) l.trim(),
+  ];
+
+  SebOptions _options() => SebOptions(
+    allowQuit: _allowQuit,
+    allowedHosts: _lines(_hosts),
+    prohibitedProcesses: _lines(_prohibited),
+    permittedProcesses: _lines(_permitted),
+    allowSpellcheck: _spellcheck,
+    allowBackForward: _backForward,
+    allowReload: _reload,
+    showTaskbar: _taskbar,
+    audioControl: _audio,
+    fullscreen: _fullscreen,
+    clearCookies: _clearCookies,
+    useTemplateAsIs: _asIs,
+  );
+
+  Future<void> _save() async {
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final bek = [for (final k in _lines(_bek)) k.toLowerCase()];
+    String? problem;
+    if (bek.any((k) => !_bekPattern.hasMatch(k))) {
+      problem = l10n.sebBekInvalid;
+    } else if (_verify.needsBek && bek.isEmpty) {
+      problem = l10n.sebBekNeeded;
+    }
+    setState(() => _bekError = problem);
+    if (problem != null) return;
+    setState(() => _busy = true);
+    try {
+      final quit = _clearQuit ? '' : (_quit.text.isEmpty ? null : _quit.text);
+      final s = await ref
+          .read(sebRepositoryProvider)
+          .save(
+            _aid,
+            SebSettingsInput(
+              mode: _method == _Method.seb ? _enforce : SebMode.off,
+              verify: _verify,
+              bek: bek,
+              options: _options(),
+              tat: _tat.copyWith(mode: _method == _Method.tat ? _enforce : SebMode.off),
+              browser: _browser.copyWith(enabled: _level != _Level.off),
+              quitPassword: quit,
+            ),
+          );
+      if (!mounted) return;
+      setState(() => _apply(s));
+      toast.show(l10n.sebSaved);
+    } on Object catch (e) {
+      if (mounted) toast.show(ErrorCodeMapper.describe(context, e));
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  String? _reasonOf(Object e) => e is AppError ? e.extra['reason'] as String? : null;
+
+  Future<String?> _askPassword() {
+    final l10n = AppLocalizations.of(context);
+    final ctl = TextEditingController();
+    return showUDialog<String>(
+      context: context,
+      builder: (ctx) => UDialog(
+        title: Text(l10n.sebTemplatePasswordTitle),
+        content: UTextField(controller: ctl, label: l10n.sebTemplatePasswordLabel, obscureText: true, autofocus: true),
+        actions: [
+          UButton.quiet(onPressed: () => Navigator.of(ctx).pop(), label: Text(l10n.cancel)),
+          UButton(onPressed: () => Navigator.of(ctx).pop(ctl.text), label: Text(l10n.sebTemplateUpload)),
+        ],
+      ),
+    );
+  }
+
+  Future<void> _uploadTemplate() async {
+    final l10n = AppLocalizations.of(context);
+    final toast = UToaster.of(context);
+    final files = await FilePicker.pickFiles(type: FileType.custom, allowedExtensions: const ['seb']);
+    if (files.isEmpty || !mounted) return;
+    final bytes = await files.first.readAsBytes();
+    String? password;
+    for (var attempt = 0; attempt < 3; attempt++) {
+      if (!mounted) return;
+      setState(() => _busy = true);
+      try {
+        final s = await ref.read(sebRepositoryProvider).uploadTemplate(_aid, bytes, password: password);
+        if (!mounted) return;
+        setState(() => _apply(s));
+        return;
+      } on Object catch (e) {
+        final reason = _reasonOf(e);
+        if (reason == 'seb.password') {
+          if (!mounted) return;
+          setState(() => _busy = false);
+          if (password != null) toast.show(l10n.sebTemplateWrongPassword);
+          password = await _askPassword();
+          if (password == null) return;
+          continue;
+        }
+        toast.show(switch (reason) {
+          'seb.template' => l10n.sebTemplateBad,
+          'seb.unsupported' => l10n.sebTemplateUnsupported,
+          _ => mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric,
+        });
+        return;
+      } finally {
+        if (mounted) setState(() => _busy = false);
+      }
+    }
+  }
+
+  Future<void> _removeTemplate() async {
+    final toast = UToaster.of(context);
+    final l10n = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      final s = await ref.read(sebRepositoryProvider).removeTemplate(_aid);
+      if (mounted) setState(() => _apply(s));
+    } on Object catch (e) {
+      toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _download() async {
+    final save = ref.read(fileSaverProvider);
+    final toast = UToaster.of(context);
+    final l10n = AppLocalizations.of(context);
+    setState(() => _busy = true);
+    try {
+      final bytes = await ref.read(sebRepositoryProvider).configFile(_aid);
+      await save('exam.seb', bytes, 'application/seb');
+    } on Object catch (e) {
+      toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _setExempt(String userId, {required bool exempt}) async {
+    final toast = UToaster.of(context);
+    final l10n = AppLocalizations.of(context);
+    try {
+      final repo = ref.read(sebRepositoryProvider);
+      await repo.setExempt(_aid, userId, exempt: exempt);
+      final s = await repo.settings(_aid);
+      if (!mounted) return;
+      // Only the list changes: what the teacher has typed and not saved stays.
+      setState(() => _settings = s);
+    } on Object catch (e) {
+      toast.show(mounted ? ErrorCodeMapper.describe(context, e) : l10n.errorGeneric);
+    }
+  }
+
+  Future<void> _addExempt() async {
+    final l10n = AppLocalizations.of(context);
+    final already = {for (final e in _settings?.exempt ?? const <SebExempt>[]) e.userId};
+    final students = <Member>[];
+    try {
+      final roster = ref.read(rosterRepositoryProvider);
+      String? cursor;
+      do {
+        final page = await roster.members(widget.courseId, cursor: cursor, limit: 100);
+        students.addAll(page.items);
+        cursor = page.nextCursor;
+      } while (cursor != null);
+    } on Object catch (e) {
+      if (mounted) setState(() => _error = e);
+      return;
+    }
+    if (!mounted) return;
+    final choices = [
+      for (final m in students)
+        if (!already.contains(m.userId)) m,
+    ];
+    final picked = await showUSheet<Member>(
+      context: context,
+      builder: (ctx) => SafeArea(
+        child: choices.isEmpty
+            ? Padding(padding: const EdgeInsets.all(24), child: Text(l10n.sebExemptNone))
+            : ConstrainedBox(
+                constraints: const BoxConstraints(maxHeight: 480),
+                child: ListView(
+                  shrinkWrap: true,
+                  children: [
+                    for (final m in choices)
+                      URow(
+                        key: ValueKey('seb-exempt-pick-${m.userId}'),
+                        title: Text(m.displayName),
+                        subtitle: m.studentNo == null ? null : Text(m.studentNo!),
+                        onTap: () => Navigator.of(ctx).pop(m),
+                      ),
+                  ],
+                ),
+              ),
+      ),
+    );
+    if (picked != null) await _setExempt(picked.userId, exempt: true);
+  }
+
+  Widget _section(BuildContext context, String title, List<Widget> children) {
+    final theme = Theme.of(context);
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 16),
+      child: UCard(
+        padding: const EdgeInsets.all(16),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            Text(title, style: theme.textTheme.titleMedium),
+            const SizedBox(height: 12),
+            ...children,
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// A three-way choice: not set here (the template or SEB decides), on, off.
+  Widget _feature(String key, String label, bool? value, ValueChanged<bool?> onChanged) {
+    final l10n = AppLocalizations.of(context);
+    return Padding(
+      padding: const EdgeInsets.symmetric(vertical: 4),
+      child: Row(
+        children: [
+          Expanded(child: Text(label)),
+          USegmented<int>(
+            key: ValueKey('seb-opt-$key'),
+            selected: value == null ? 0 : (value ? 1 : 2),
+            onChanged: _busy ? null : (v) => onChanged(v == 0 ? null : v == 1),
+            segments: [
+              USegment(value: 0, label: l10n.sebFeatureDefault),
+              USegment(value: 1, label: l10n.sebFeatureOn),
+              USegment(value: 2, label: l10n.sebFeatureOff),
+            ],
+          ),
+        ],
+      ),
+    );
+  }
+
+  String _eventText(AppLocalizations l10n, SebEvent e) {
+    final why = switch (e.reason) {
+      'seb.invalid' => l10n.sebEventInvalid,
+      'tat.required' => l10n.tatEventRequired,
+      'tat.insecure' => l10n.tatEventInsecure,
+      'browser.tab_switch' => l10n.browserEventTabSwitch,
+      'browser.fullscreen_exit' => l10n.browserEventFullscreen,
+      'browser.clipboard' => l10n.browserEventClipboard,
+      'browser.context_menu' => l10n.browserEventContextMenu,
+      _ => l10n.sebEventRequired,
+    };
+    final what = e.enforced ? l10n.sebEventEnforced : l10n.sebEventRecorded;
+    return '$why · $what';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final s = _settings;
+    return UPage(
+      title: Text(l10n.sebTitle),
+      actions: [UIconButton(key: const ValueKey('seb-reload'), tooltip: l10n.reload, onPressed: _load, icon: AppIcons.refreshCw)],
+      body: _error != null && s == null
+          ? ErrorView(error: _error!, describe: ErrorCodeMapper.describe, onRetry: _load)
+          : s == null
+          ? const ULoading()
+          : Center(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 720),
+                child: ListView(
+                  padding: const EdgeInsets.all(16),
+                  children: [
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Text(l10n.sebIntro, style: theme.textTheme.bodyMedium),
+                    ),
+                    _section(context, l10n.secLevelLabel, [
+                      USegmented<_Level>(
+                        key: const ValueKey('sec-level'),
+                        selected: _level,
+                        onChanged: _busy ? null : _setLevel,
+                        segments: [
+                          USegment(value: _Level.off, label: l10n.secLevelOff),
+                          USegment(value: _Level.standard, label: l10n.secLevelStandard),
+                          USegment(value: _Level.full, label: l10n.secLevelFull),
+                          if (_method != _Method.tat) USegment(value: _Level.strict, label: l10n.secLevelStrict),
+                        ],
+                      ),
+                      const SizedBox(height: 8),
+                      Text(switch (_level) {
+                        _Level.off => l10n.secLevelOffHelp,
+                        _Level.standard => l10n.secLevelStandardHelp,
+                        _Level.full => l10n.secLevelFullHelp,
+                        _Level.strict => l10n.secLevelStrictHelp,
+                      }, style: theme.textTheme.bodySmall),
+                      if (_method != _Method.none) ...[
+                        const SizedBox(height: 16),
+                        Text(l10n.secTitle, style: theme.textTheme.labelMedium),
+                        USelect<_Method>(
+                          key: const ValueKey('sec-method'),
+                          value: _method,
+                          onChanged: _busy ? null : _setMethod,
+                          options: [USelectOption(_Method.seb, l10n.secMethodSeb), USelectOption(_Method.tat, l10n.secMethodTat)],
+                        ),
+                        const SizedBox(height: 8),
+                        Text(_method == _Method.seb ? l10n.secSebHelp : l10n.secTatHelp, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 8),
+                        Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
+                      ],
+                    ]),
+                    if (_level != _Level.off)
+                      _section(context, l10n.browserTitle, [
+                        Text(l10n.browserHelp, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 8),
+                        USwitchRow(
+                          key: const ValueKey('browser-tab'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserTabSwitch),
+                          value: _browser.tabSwitch,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(tabSwitch: v)),
+                        ),
+                        USwitchRow(
+                          key: const ValueKey('browser-fullscreen'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserFullscreen),
+                          value: _browser.fullscreen,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(fullscreen: v)),
+                        ),
+                        USwitchRow(
+                          key: const ValueKey('browser-clipboard'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserClipboard),
+                          value: _browser.clipboard,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(clipboard: v)),
+                        ),
+                        USwitchRow(
+                          key: const ValueKey('browser-context-menu'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.browserContextMenu),
+                          value: _browser.contextMenu,
+                          onChanged: (v) => setState(() => _browser = _browser.copyWith(contextMenu: v)),
+                        ),
+                      ]),
+                    if (_method == _Method.seb) ...[
+                      _section(context, l10n.sebVerifyLabel, [
+                        USelect<SebVerify>(
+                          key: const ValueKey('seb-verify'),
+                          value: _verify,
+                          onChanged: _busy ? null : (v) => setState(() => _verify = v),
+                          options: [
+                            USelectOption(SebVerify.configKey, l10n.sebVerifyConfigKey),
+                            USelectOption(SebVerify.browserExamKey, l10n.sebVerifyBek),
+                            USelectOption(SebVerify.either, l10n.sebVerifyEither),
+                            USelectOption(SebVerify.both, l10n.sebVerifyBoth),
+                          ],
+                        ),
+                        const SizedBox(height: 12),
+                        Text(l10n.sebConfigKeyLabel, style: theme.textTheme.labelMedium),
+                        const SizedBox(height: 4),
+                        SelectableText(s.configKey, key: const ValueKey('seb-config-key'), style: theme.textTheme.bodySmall),
+                        if (_verify.needsBek) ...[
+                          const SizedBox(height: 12),
+                          UTextField(
+                            key: const ValueKey('seb-bek'),
+                            controller: _bek,
+                            label: l10n.sebBekLabel,
+                            helper: l10n.sebBekHelp,
+                            error: _bekError,
+                            minLines: 3,
+                            maxLines: 8,
+                            autocorrect: false,
+                            enableSuggestions: false,
+                          ),
+                        ],
+                      ]),
+                      _section(context, l10n.sebFeaturesTitle, [
+                        _feature('allow-quit', l10n.sebOptAllowQuit, _allowQuit, (v) => setState(() => _allowQuit = v)),
+                        _feature('spellcheck', l10n.sebOptSpellcheck, _spellcheck, (v) => setState(() => _spellcheck = v)),
+                        _feature('back-forward', l10n.sebOptBackForward, _backForward, (v) => setState(() => _backForward = v)),
+                        _feature('reload', l10n.sebOptReload, _reload, (v) => setState(() => _reload = v)),
+                        _feature('taskbar', l10n.sebOptTaskbar, _taskbar, (v) => setState(() => _taskbar = v)),
+                        _feature('audio', l10n.sebOptAudio, _audio, (v) => setState(() => _audio = v)),
+                        _feature('clear-cookies', l10n.sebOptClearCookies, _clearCookies, (v) => setState(() => _clearCookies = v)),
+                        _feature('fullscreen', l10n.sebOptFullscreen, _fullscreen, (v) => setState(() => _fullscreen = v)),
+                        const SizedBox(height: 12),
+                        UTextField(
+                          key: const ValueKey('seb-hosts'),
+                          controller: _hosts,
+                          label: l10n.sebHostsLabel,
+                          helper: l10n.sebHostsHelp,
+                          minLines: 2,
+                          maxLines: 6,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                        ),
+                        const SizedBox(height: 12),
+                        UTextField(
+                          key: const ValueKey('seb-quit-password'),
+                          controller: _quit,
+                          label: l10n.sebQuitPasswordLabel,
+                          helper: s.hasQuitPassword ? l10n.sebQuitPasswordSet : null,
+                          obscureText: true,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                        ),
+                        if (s.hasQuitPassword)
+                          UCheckRow(
+                            key: const ValueKey('seb-quit-clear'),
+                            title: Text(l10n.sebQuitPasswordClear),
+                            value: _clearQuit,
+                            onChanged: (v) => setState(() => _clearQuit = v),
+                          ),
+                      ]),
+                      _section(context, l10n.sebProgramsTitle, [
+                        Text(l10n.sebProgramsHelp, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 12),
+                        UTextField(
+                          key: const ValueKey('seb-prohibited'),
+                          controller: _prohibited,
+                          label: l10n.sebProhibitedLabel,
+                          helper: l10n.sebProhibitedHelp,
+                          minLines: 2,
+                          maxLines: 6,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                        ),
+                        const SizedBox(height: 12),
+                        UTextField(
+                          key: const ValueKey('seb-permitted'),
+                          controller: _permitted,
+                          label: l10n.sebPermittedLabel,
+                          helper: l10n.sebPermittedHelp,
+                          minLines: 2,
+                          maxLines: 6,
+                          autocorrect: false,
+                          enableSuggestions: false,
+                        ),
+                      ]),
+                      _section(context, l10n.sebTemplateTitle, [
+                        Text(l10n.sebTemplateHelp, style: theme.textTheme.bodySmall),
+                        const SizedBox(height: 8),
+                        if (s.templatePresent) Text(l10n.sebTemplatePresent, key: const ValueKey('seb-template-present')),
+                        const SizedBox(height: 8),
+                        Wrap(
+                          spacing: 8,
+                          runSpacing: 8,
+                          children: [
+                            UButton.secondary(
+                              key: const ValueKey('seb-template-upload'),
+                              onPressed: _busy ? null : _uploadTemplate,
+                              icon: AppIcons.fileUp,
+                              label: Text(l10n.sebTemplateUpload),
+                            ),
+                            if (s.templatePresent)
+                              UButton.quiet(
+                                key: const ValueKey('seb-template-remove'),
+                                onPressed: _busy ? null : _removeTemplate,
+                                label: Text(l10n.sebTemplateRemove),
+                              ),
+                          ],
+                        ),
+                        if (s.templatePresent)
+                          UCheckRow(
+                            key: const ValueKey('seb-template-as-is'),
+                            title: Text(l10n.sebTemplateAsIs),
+                            value: _asIs,
+                            onChanged: (v) => setState(() => _asIs = v),
+                          ),
+                      ]),
+                    ],
+                    if (_method == _Method.tat)
+                      _section(context, l10n.tatTitle, [
+                        if (_method == _Method.tat) ...[
+                          USwitchRow(
+                            key: const ValueKey('tat-enforce'),
+                            padding: EdgeInsets.zero,
+                            title: Text(l10n.tatEnforce),
+                            value: _tat.enforceLockdown,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
+                          ),
+                          if (_tat.enforceLockdown) ...[
+                            USwitchRow(
+                              key: const ValueKey('tat-text-suggestions'),
+                              padding: EdgeInsets.zero,
+                              title: Text(l10n.tatTextSuggestions),
+                              value: _tat.textSuggestions,
+                              onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
+                            ),
+                            USwitchRow(
+                              key: const ValueKey('tat-printing'),
+                              padding: EdgeInsets.zero,
+                              title: Text(l10n.tatPrinting),
+                              value: _tat.printing,
+                              onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
+                            ),
+                            USwitchRow(
+                              key: const ValueKey('tat-screen-capture'),
+                              padding: EdgeInsets.zero,
+                              title: Text(l10n.tatScreenCapture),
+                              value: _tat.screenCapture,
+                              onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
+                            ),
+                          ],
+                          const SizedBox(height: 8),
+                          Text(l10n.tatLink, style: theme.textTheme.labelMedium),
+                          const SizedBox(height: 4),
+                          SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
+                        ],
+                      ]),
+                    Padding(
+                      padding: const EdgeInsets.only(bottom: 16),
+                      child: Wrap(
+                        spacing: 8,
+                        runSpacing: 8,
+                        children: [
+                          UButton(key: const ValueKey('seb-save'), onPressed: _busy ? null : _save, busy: _busy, label: Text(l10n.sebSave)),
+                          if (s.mode != SebMode.off)
+                            UButton.secondary(
+                              key: const ValueKey('seb-config-download'),
+                              onPressed: _busy ? null : _download,
+                              icon: AppIcons.download,
+                              label: Text(l10n.sebDownload),
+                            ),
+                        ],
+                      ),
+                    ),
+                    if (s.mode != SebMode.off)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 16),
+                        child: Text(l10n.sebDownloadHint, style: theme.textTheme.bodySmall),
+                      ),
+                    _section(context, l10n.sebExemptTitle, [
+                      Text(l10n.sebExemptHelp, style: theme.textTheme.bodySmall),
+                      const SizedBox(height: 8),
+                      for (final e in s.exempt)
+                        URow(
+                          key: ValueKey('seb-exempt-${e.userId}'),
+                          title: Text(e.displayName),
+                          padding: EdgeInsets.zero,
+                          trailing: UIconButton(
+                            key: ValueKey('seb-exempt-remove-${e.userId}'),
+                            tooltip: l10n.sebExemptRemove,
+                            onPressed: () => _setExempt(e.userId, exempt: false),
+                            icon: AppIcons.x,
+                          ),
+                        ),
+                      const SizedBox(height: 8),
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: UButton.secondary(
+                          key: const ValueKey('seb-exempt-add'),
+                          onPressed: _addExempt,
+                          icon: AppIcons.userPlus,
+                          label: Text(l10n.sebExemptAdd),
+                        ),
+                      ),
+                    ]),
+                    _section(context, l10n.sebEventsTitle, [
+                      if (_events.isEmpty) Text(l10n.sebEventsEmpty, key: const ValueKey('seb-events-empty')),
+                      for (final e in _events)
+                        URow(
+                          key: ValueKey('seb-event-${e.id}'),
+                          title: Text(e.displayName),
+                          subtitle: Text('${_eventText(l10n, e)} · ${e.at.toLocal().toString().substring(0, 16)}'),
+                          padding: EdgeInsets.zero,
+                        ),
+                      if (_eventsCursor != null)
+                        UButton.quiet(key: const ValueKey('seb-events-more'), onPressed: _moreEvents, label: Text(l10n.actMore)),
+                    ]),
+                  ],
+                ),
+              ),
+            ),
+    );
+  }
+}
+
+/// The way into [SebSettingsPage] from an exam's editor and console.
+class SebSettingsButton extends StatelessWidget {
+  const SebSettingsButton({super.key, required this.courseId, required this.activityId});
+  final String courseId;
+  final String activityId;
+
+  @override
+  Widget build(BuildContext context) => UButton.secondary(
+    key: const ValueKey('seb-settings'),
+    onPressed: () => context.push('/courses/$courseId/activities/$activityId/seb'),
+    icon: AppIcons.shieldCheck,
+    label: Text(AppLocalizations.of(context).sebManage),
+  );
+}

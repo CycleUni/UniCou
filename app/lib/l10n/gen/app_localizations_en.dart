@@ -6316,4 +6316,342 @@ class AppLocalizationsEn extends AppLocalizations {
   String teacherApplyReason(String reason) {
     return 'Reason: $reason';
   }
+
+  @override
+  String get sebTitle => 'Exam environment security';
+
+  @override
+  String get sebManage => 'Exam security';
+
+  @override
+  String get sebIntro =>
+      'Choose the security mechanism used for this exam to restrict the environment in which students answer. The setting applies to this exam only.';
+
+  @override
+  String get secLevelLabel => 'Security level';
+
+  @override
+  String get secLevelOff => 'Off';
+
+  @override
+  String get secLevelStandard => 'Standard';
+
+  @override
+  String get secLevelFull => 'Full';
+
+  @override
+  String get secLevelStrict => 'Strict';
+
+  @override
+  String get secLevelOffHelp => 'The browser and device students use to answer are not restricted.';
+
+  @override
+  String get secLevelStandardHelp =>
+      'Decisions rely on an ordinary browser alone; no program needs to be installed. Tab or window switches, leaving full screen, copying and pasting are recorded for the teacher to review. Answering is not blocked.';
+
+  @override
+  String get secLevelFullHelp =>
+      'Students must use Safe Exam Browser or Windows Take a Test; students who do not cannot view the questions or answer. Browser activity is still recorded, and aids such as spell check and text suggestions are disabled.';
+
+  @override
+  String get secLevelStrictHelp =>
+      'In addition to Full, quitting, back and forward, and reload are disabled, cookies are cleared at each launch, and full screen is required. Available with Safe Exam Browser only.';
+
+  @override
+  String get secPresetNote => 'The selected level applies a matching preset. Individual options can still be adjusted below.';
+
+  @override
+  String get browserTitle => 'Browser activity log';
+
+  @override
+  String get browserHelp =>
+      'Reported by the exam page and kept as a record only; answering is never blocked. A student who controls their own browser can cause reports to be missed, so treat them as supporting evidence.';
+
+  @override
+  String get browserTabSwitch => 'Switching tabs or windows';
+
+  @override
+  String get browserFullscreen => 'Leaving full screen';
+
+  @override
+  String get browserClipboard => 'Copy, cut and paste';
+
+  @override
+  String get browserContextMenu => 'Using the context menu';
+
+  @override
+  String get browserEventTabSwitch => 'Switched tab or window';
+
+  @override
+  String get browserEventFullscreen => 'Left full screen';
+
+  @override
+  String get browserEventClipboard => 'Copied, cut or pasted';
+
+  @override
+  String get browserEventContextMenu => 'Used the context menu';
+
+  @override
+  String get secTitle => 'Security mechanism';
+
+  @override
+  String get secMethodSeb => 'Safe Exam Browser';
+
+  @override
+  String get secMethodTat => 'Windows Take a Test';
+
+  @override
+  String get secSebHelp =>
+      'Students must open the exam in Safe Exam Browser (SEB). The system verifies the configuration key sent with each request, which confirms that SEB is running with the specified settings. Students install SEB beforehand and sign in again inside it.';
+
+  @override
+  String get secTatHelp =>
+      'Students must open the exam in Take a Test, the lockdown app built into Windows; it is available on Windows only. The server cannot verify the lockdown state and relies on what the page reports, so this setting serves as a reminder and a record and is not enforced. Select Safe Exam Browser when server-side verification is required.';
+
+  @override
+  String get sebModeOff => 'Off';
+
+  @override
+  String get sebModeRecord => 'Record only';
+
+  @override
+  String get sebModeRequired => 'Required';
+
+  @override
+  String get sebVerifyLabel => 'Verification';
+
+  @override
+  String get sebVerifyConfigKey => 'Config Key';
+
+  @override
+  String get sebVerifyBek => 'Browser Exam Key';
+
+  @override
+  String get sebVerifyEither => 'Either matches';
+
+  @override
+  String get sebVerifyBoth => 'Both must match';
+
+  @override
+  String get sebConfigKeyLabel => 'Config Key (generated from the settings below)';
+
+  @override
+  String get sebBekLabel => 'Browser Exam Keys';
+
+  @override
+  String get sebBekHelp => 'Copy them from the SEB Config Tool, one per line. Each operating system and version has its own key.';
+
+  @override
+  String get sebBekInvalid => 'Each key is 64 hexadecimal characters';
+
+  @override
+  String get sebBekNeeded => 'This verification needs at least one Browser Exam Key';
+
+  @override
+  String get sebFeaturesTitle => 'SEB features';
+
+  @override
+  String get sebFeatureDefault => 'Default';
+
+  @override
+  String get sebFeatureOn => 'On';
+
+  @override
+  String get sebFeatureOff => 'Off';
+
+  @override
+  String get sebOptAllowQuit => 'Let students quit SEB';
+
+  @override
+  String get sebOptSpellcheck => 'Spell check';
+
+  @override
+  String get sebOptBackForward => 'Back and forward';
+
+  @override
+  String get sebOptReload => 'Reload';
+
+  @override
+  String get sebOptTaskbar => 'Show the task bar';
+
+  @override
+  String get sebOptAudio => 'Volume control';
+
+  @override
+  String get sebOptClearCookies => 'Clear cookies on every start';
+
+  @override
+  String get sebOptFullscreen => 'Full screen';
+
+  @override
+  String get sebHostsLabel => 'Other sites students may open';
+
+  @override
+  String get sebHostsHelp => 'One domain per line, for example accounts.google.com for single sign-on. This site is allowed already.';
+
+  @override
+  String get sebProgramsTitle => 'Application restrictions';
+
+  @override
+  String get sebProgramsHelp =>
+      'Restricts the programs students may run during the exam; Safe Exam Browser only. The lists are added to those already in the template, not substituted for them.';
+
+  @override
+  String get sebProhibitedLabel => 'Prohibited programs (blacklist)';
+
+  @override
+  String get sebProhibitedHelp =>
+      'One per line. On Windows enter the executable name, for example TeamViewer.exe; on macOS enter the bundle identifier (such as com.example.App) or the process name. SEB asks for a detected program to be closed.';
+
+  @override
+  String get sebPermittedLabel => 'Programs allowed alongside (whitelist)';
+
+  @override
+  String get sebPermittedHelp =>
+      'One per line, in the same format, for example calc.exe. Intended for programs the exam needs, such as a calculator.';
+
+  @override
+  String get sebQuitPasswordLabel => 'Quit password';
+
+  @override
+  String get sebQuitPasswordSet => 'Set. Leave empty to keep it.';
+
+  @override
+  String get sebQuitPasswordClear => 'Remove the quit password';
+
+  @override
+  String get sebTemplateTitle => 'Settings template';
+
+  @override
+  String get sebTemplateHelp => 'Upload a .seb exported from the SEB Config Tool as the base. Anything not set here follows the template.';
+
+  @override
+  String get sebTemplateUpload => 'Upload .seb';
+
+  @override
+  String get sebTemplateRemove => 'Remove the template';
+
+  @override
+  String get sebTemplatePresent => 'Template in use';
+
+  @override
+  String get sebTemplateAsIs => 'Use the template as it is, without the options above';
+
+  @override
+  String get sebTemplatePasswordTitle => 'This settings file has a password';
+
+  @override
+  String get sebTemplatePasswordLabel => 'Settings file password';
+
+  @override
+  String get sebTemplateBad => 'This is not a valid SEB settings file';
+
+  @override
+  String get sebTemplateWrongPassword => 'The password is not right';
+
+  @override
+  String get sebTemplateUnsupported => 'Settings files encrypted with a certificate are not supported';
+
+  @override
+  String get sebSave => 'Save';
+
+  @override
+  String get sebSaved => 'Saved';
+
+  @override
+  String get sebDownload => 'Download the .seb file';
+
+  @override
+  String get sebDownloadHint => 'Use it to try the exam yourself. Students open it from the button on the exam page.';
+
+  @override
+  String get sebEventsTitle => 'Blocked attempts';
+
+  @override
+  String get sebEventsEmpty => 'Nothing recorded yet';
+
+  @override
+  String get sebEventRequired => 'Not using SEB';
+
+  @override
+  String get sebEventInvalid => 'SEB settings do not match';
+
+  @override
+  String get sebEventEnforced => 'Blocked';
+
+  @override
+  String get sebEventRecorded => 'Recorded only';
+
+  @override
+  String get sebExemptTitle => 'Exempt students';
+
+  @override
+  String get sebExemptHelp =>
+      'Students on this list are not subject to the security mechanism, for example makeup exams or students who cannot install the required software.';
+
+  @override
+  String get sebExemptAdd => 'Add an exemption';
+
+  @override
+  String get sebExemptRemove => 'Remove the exemption';
+
+  @override
+  String get sebExemptNone => 'No students to add';
+
+  @override
+  String get sebGateTitle => 'This exam needs Safe Exam Browser';
+
+  @override
+  String get sebGateBody => 'Install SEB first, then open the exam with the button below. You sign in again inside SEB.';
+
+  @override
+  String get sebGateWrongSettings => 'You are in SEB, but its settings do not match this exam. Open it again with the button below.';
+
+  @override
+  String get sebOpenInSeb => 'Open in SEB';
+
+  @override
+  String get sebGetSeb => 'Get SEB';
+
+  @override
+  String get sebGateDownload => 'Download the settings file';
+
+  @override
+  String get sebGateRecheck => 'Check again';
+
+  @override
+  String get sebLaunchFailed => 'Could not open SEB. Make sure it is installed, or download the settings file and open it with SEB.';
+
+  @override
+  String get tatTitle => 'Take a Test options';
+
+  @override
+  String get tatEnforce => 'Lock down the PC';
+
+  @override
+  String get tatTextSuggestions => 'Text suggestions';
+
+  @override
+  String get tatPrinting => 'Allow printing';
+
+  @override
+  String get tatScreenCapture => 'Allow screen capture';
+
+  @override
+  String get tatLink => 'Link (to try it yourself)';
+
+  @override
+  String get tatOpen => 'Open in Take a Test';
+
+  @override
+  String get tatGateBody => 'Open the exam in Take a Test on Windows with the button below. You sign in again inside it.';
+
+  @override
+  String get tatLaunchFailed => 'Could not open Take a Test. It only works on Windows.';
+
+  @override
+  String get tatEventRequired => 'Not using Take a Test';
+
+  @override
+  String get tatEventInsecure => 'Take a Test reports the PC is not locked down';
 }
