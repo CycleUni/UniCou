@@ -5,8 +5,8 @@ import 'interceptors/auth.dart';
 import 'interceptors/error.dart';
 import 'interceptors/idempotency.dart';
 import 'interceptors/reauth.dart';
-import 'interceptors/seb.dart';
 import 'interceptors/refresh.dart';
+import 'interceptors/seb.dart';
 import 'token_store.dart';
 
 export '../errors/app_error.dart';

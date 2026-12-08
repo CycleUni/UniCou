@@ -5037,7 +5037,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebManage => 'SEB settings';
 
   @override
-  String get sebIntro => 'Require students to answer in Safe Exam Browser. Students install SEB first, then open the exam from the button on the exam page. They sign in again inside SEB.';
+  String get sebIntro =>
+      'Require students to answer in Safe Exam Browser. Students install SEB first, then open the exam from the button on the exam page. They sign in again inside SEB.';
 
   @override
   String get sebModeLabel => 'Use SEB';
@@ -5244,7 +5245,8 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tatTitle => 'Windows Take a Test';
 
   @override
-  String get tatHelp => 'The lockdown exam app built into Windows. The server cannot verify it and relies on what the page reports, so it deters and records but does not lock. Use SEB for checks the server can make.';
+  String get tatHelp =>
+      'The lockdown exam app built into Windows. The server cannot verify it and relies on what the page reports, so it deters and records but does not lock. Use SEB for checks the server can make.';
 
   @override
   String get tatEnforce => 'Lock down the PC';

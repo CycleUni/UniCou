@@ -4994,11 +4994,6 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_discuss_validation_replyTooLong => '最多 2000 個字';
-}
-
-/// The translations for Chinese, as used in Taiwan (`zh_TW`).
-class AppLocalizationsZhTw extends AppLocalizationsZh {
-  AppLocalizationsZhTw() : super('zh_TW');
 
   @override
   String get sebTitle => 'Safe Exam Browser（SEB）';
@@ -5245,4 +5240,9 @@ class AppLocalizationsZhTw extends AppLocalizationsZh {
 
   @override
   String get tatEventInsecure => 'Take a Test 回報環境未鎖定';
+}
+
+/// The translations for Chinese, as used in Taiwan (`zh_TW`).
+class AppLocalizationsZhTw extends AppLocalizationsZh {
+  AppLocalizationsZhTw() : super('zh_TW');
 }

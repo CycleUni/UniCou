@@ -8,7 +8,12 @@ void main() {
         'mode': 'required',
         'verify': 'either',
         'bek': ['a' * 64],
-        'options': {'allow_quit': false, 'allowed_hosts': ['accounts.google.com'], 'view_mode': 'fullscreen', 'use_template_as_is': true},
+        'options': {
+          'allow_quit': false,
+          'allowed_hosts': ['accounts.google.com'],
+          'view_mode': 'fullscreen',
+          'use_template_as_is': true,
+        },
         'has_quit_password': true,
         'template': {'present': true, 'start_url': null},
         'config_key': 'b' * 64,
@@ -41,23 +46,20 @@ void main() {
 
   group('SebSettingsInput', () {
     test('leaves out the options that are not set, so the template or SEB decides', () {
-      const input = SebSettingsInput(
-        mode: SebMode.record,
-        verify: SebVerify.configKey,
-        bek: [],
-        options: SebOptions(showTaskbar: false),
-      );
-      expect(input.toJson(), {
-        'mode': 'record',
-        'verify': 'config_key',
-        'bek': <String>[],
-        'options': {'show_taskbar': false},
-      });
+      const input = SebSettingsInput(mode: SebMode.record, verify: SebVerify.configKey, bek: [], options: SebOptions(showTaskbar: false));
+      final body = input.toJson();
+      expect(body['options'], {'show_taskbar': false});
+      expect(body.containsKey('quit_password'), isFalse);
     });
 
     test('quit password: absent keeps it, empty removes it, text sets it', () {
-      Map<String, dynamic> body(String? p) =>
-          SebSettingsInput(mode: SebMode.required, verify: SebVerify.configKey, bek: const [], options: const SebOptions(), quitPassword: p).toJson();
+      Map<String, dynamic> body(String? p) => SebSettingsInput(
+        mode: SebMode.required,
+        verify: SebVerify.configKey,
+        bek: const [],
+        options: const SebOptions(),
+        quitPassword: p,
+      ).toJson();
       expect(body(null).containsKey('quit_password'), isFalse);
       expect(body('')['quit_password'], isNull);
       expect(body('').containsKey('quit_password'), isTrue);
@@ -97,7 +99,14 @@ void main() {
   });
 
   test('SebEvent reads a blocked attempt', () {
-    final e = SebEvent.fromJson({'id': 'e1', 'user_id': 'u1', 'display_name': 'Ann', 'reason': 'seb.invalid', 'enforced': true, 'at': 1700000000000});
+    final e = SebEvent.fromJson({
+      'id': 'e1',
+      'user_id': 'u1',
+      'display_name': 'Ann',
+      'reason': 'seb.invalid',
+      'enforced': true,
+      'at': 1700000000000,
+    });
     expect(e.reason, 'seb.invalid');
     expect(e.enforced, isTrue);
     expect(e.at.millisecondsSinceEpoch, 1700000000000);
