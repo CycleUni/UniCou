@@ -1798,5 +1798,15 @@
   "v_courses_validation_pickItemNotFound": "Some questions no longer exist; pick again",
   "v_courses_validation_pickSameCourse": "Pick another course",
   "v_courses_validation_copyTooManyFiles": "Too many pictures and explanation files at once (at most 100); add fewer",
-  "v_courses_validation_copyFilesTooLarge": "Pictures and explanation files too large at once (at most 200 MB); add fewer"
+  "v_courses_validation_copyFilesTooLarge": "Pictures and explanation files too large at once (at most 200 MB); add fewer",
+  "notifyExamMakeup": "My exam make-up begins",
+  "appUpdateTitle": "Update required",
+  "appUpdateMessage": "This exam needs a newer version of the app. Update it from the store, then open the exam again.",
+  "appUpdateWebMessage": "This exam needs the newest version of the web app. Reload the page, then open the exam again.",
+  "appUpdateMinVersion": "Minimum version: {version}",
+  "appUpdateLater": "Later",
+  "appUpdateReload": "Reload",
+  "appUpdateStore": "Update",
+  "appUpdateCard": "Update the app to open this exam",
+  "appUpdateShow": "How to update"
 }

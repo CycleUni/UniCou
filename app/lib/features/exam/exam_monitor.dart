@@ -8,6 +8,7 @@ import 'package:uuid/uuid.dart';
 
 import '../../core/errors/app_error.dart';
 import '../../core/realtime/live_state.dart' show MonitorEvent;
+import '../activities/activity_models.dart' show MyExamWindow;
 import 'monitor_device.dart';
 
 export '../../core/realtime/live_state.dart' show MonitorEvent;
@@ -48,6 +49,8 @@ class MonitorStudent {
     this.deviceCount = 0,
     this.lastEventAt,
     this.removed = false,
+    this.window,
+    this.capped = false,
   });
 
   factory MonitorStudent.fromJson(Map<String, dynamic> j) => MonitorStudent(
@@ -71,7 +74,18 @@ class MonitorStudent {
     deviceCount: _int(j['device_count']),
     lastEventAt: (j['last_event_at'] as num?)?.toInt(),
     removed: j['removed'] == true,
+    window: j['window'] is Map ? MyExamWindow.fromJson(Map<String, dynamic>.from(j['window'] as Map)) : null,
+    capped: j['capped'] == true,
   );
+
+  /// T-EXAM-14: the student's individual window now (null = none).
+  final MyExamWindow? window;
+
+  /// The run's event cap (500) is reached: later events are not stored.
+  final bool capped;
+
+  /// Writing in a make-up right now.
+  bool get inMakeup => window?.state == 'makeup';
 
   final String userId;
   final String displayName;
@@ -101,15 +115,32 @@ class MonitorStudent {
 
 /// The dashboard counts (SDD §22.30).
 class MonitorSummary {
-  const MonitorSummary({this.roster = 0, this.notEntered = 0, this.entered = 0, this.submitted = 0, this.suspicious = 0});
+  const MonitorSummary({
+    this.roster = 0,
+    this.notEntered = 0,
+    this.entered = 0,
+    this.submitted = 0,
+    this.suspicious = 0,
+    this.windowsActive = 0,
+    this.windowsPending = 0,
+  });
 
-  factory MonitorSummary.fromJson(Map<String, dynamic> j) => MonitorSummary(
-    roster: _int(j['roster']),
-    notEntered: _int(j['not_entered']),
-    entered: _int(j['entered']),
-    submitted: _int(j['submitted']),
-    suspicious: _int(j['suspicious']),
-  );
+  factory MonitorSummary.fromJson(Map<String, dynamic> j) {
+    final w = j['windows'] is Map ? Map<String, dynamic>.from(j['windows'] as Map) : const <String, dynamic>{};
+    return MonitorSummary(
+      roster: _int(j['roster']),
+      notEntered: _int(j['not_entered']),
+      entered: _int(j['entered']),
+      submitted: _int(j['submitted']),
+      suspicious: _int(j['suspicious']),
+      windowsActive: _int(w['active']),
+      windowsPending: _int(w['pending']),
+    );
+  }
+
+  /// T-EXAM-14: students writing on extra time or in a make-up now, and make-ups still to begin.
+  final int windowsActive;
+  final int windowsPending;
 
   /// 應考人數: active students of the course.
   final int roster;

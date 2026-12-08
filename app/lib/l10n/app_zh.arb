@@ -3213,5 +3213,16 @@
   "v_courses_validation_pickItemNotFound": "有題目已不存在，請重新選擇",
   "v_courses_validation_pickSameCourse": "請選擇其他課程",
   "v_courses_validation_copyTooManyFiles": "一次複製的圖片與詳解檔太多（最多 100 個），請分次加入",
-  "v_courses_validation_copyFilesTooLarge": "一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入"
+  "v_courses_validation_copyFilesTooLarge": "一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入",
+  "notifyExamMakeup": "我的考卷補考開始",
+  "appUpdateTitle": "需要更新 App",
+  "appUpdateMessage": "這份考卷需要較新版本的 App。請到商店更新後再開啟。",
+  "appUpdateWebMessage": "這份考卷需要較新版本的網頁。請重新整理後再開啟。",
+  "appUpdateMinVersion": "最低版本：{version}",
+  "@appUpdateMinVersion": {"placeholders": {"version": {"type": "String"}}},
+  "appUpdateLater": "稍後",
+  "appUpdateReload": "重新整理",
+  "appUpdateStore": "前往更新",
+  "appUpdateCard": "需要更新 App 才能開啟這份考卷",
+  "appUpdateShow": "如何更新"
 }

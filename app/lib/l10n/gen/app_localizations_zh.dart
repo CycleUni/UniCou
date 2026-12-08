@@ -5806,6 +5806,38 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_courses_validation_copyFilesTooLarge => '一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入';
+
+  @override
+  String get notifyExamMakeup => '我的考卷補考開始';
+
+  @override
+  String get appUpdateTitle => '需要更新 App';
+
+  @override
+  String get appUpdateMessage => '這份考卷需要較新版本的 App。請到商店更新後再開啟。';
+
+  @override
+  String get appUpdateWebMessage => '這份考卷需要較新版本的網頁。請重新整理後再開啟。';
+
+  @override
+  String appUpdateMinVersion(String version) {
+    return '最低版本：$version';
+  }
+
+  @override
+  String get appUpdateLater => '稍後';
+
+  @override
+  String get appUpdateReload => '重新整理';
+
+  @override
+  String get appUpdateStore => '前往更新';
+
+  @override
+  String get appUpdateCard => '需要更新 App 才能開啟這份考卷';
+
+  @override
+  String get appUpdateShow => '如何更新';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

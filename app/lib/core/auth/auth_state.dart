@@ -173,25 +173,35 @@ bool canJoinCoursesAs(GlobalRole role) => role == GlobalRole.student || role == 
 /// never pushes); every kind is on by default. Keys the app does not know (such as the removed
 /// `attendance_open` an older server may still send) are ignored.
 class NotifyPrefs {
-  const NotifyPrefs({this.announcement = true, this.activityOpen = true});
+  const NotifyPrefs({this.announcement = true, this.activityOpen = true, this.examMakeup = true});
 
-  factory NotifyPrefs.fromJson(Map<String, dynamic> j) =>
-      NotifyPrefs(announcement: j['announcement'] as bool? ?? true, activityOpen: j['activity_open'] as bool? ?? true);
+  factory NotifyPrefs.fromJson(Map<String, dynamic> j) => NotifyPrefs(
+    announcement: j['announcement'] as bool? ?? true,
+    activityOpen: j['activity_open'] as bool? ?? true,
+    examMakeup: j['exam_makeup'] as bool? ?? true,
+  );
 
   final bool announcement;
   final bool activityOpen;
 
+  /// T-EXAM-14: my exam make-up begins (only to the student concerned, SDD §22.32).
+  final bool examMakeup;
+
   /// Wire keys, in display order.
-  static const keys = ['announcement', 'activity_open'];
+  static const keys = ['announcement', 'activity_open', 'exam_makeup'];
 
   bool operator [](String key) => switch (key) {
     'announcement' => announcement,
     'activity_open' => activityOpen,
+    'exam_makeup' => examMakeup,
     _ => false,
   };
 
-  NotifyPrefs withValue(String key, bool v) =>
-      NotifyPrefs(announcement: key == 'announcement' ? v : announcement, activityOpen: key == 'activity_open' ? v : activityOpen);
+  NotifyPrefs withValue(String key, bool v) => NotifyPrefs(
+    announcement: key == 'announcement' ? v : announcement,
+    activityOpen: key == 'activity_open' ? v : activityOpen,
+    examMakeup: key == 'exam_makeup' ? v : examMakeup,
+  );
 }
 
 /// Filled by the session bootstrap; routing reacts to changes.

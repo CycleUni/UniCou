@@ -10765,6 +10765,66 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'一次複製的圖片與詳解檔太大（最多 200 MB），請分次加入'**
   String get v_courses_validation_copyFilesTooLarge;
+
+  /// No description provided for @notifyExamMakeup.
+  ///
+  /// In zh, this message translates to:
+  /// **'我的考卷補考開始'**
+  String get notifyExamMakeup;
+
+  /// No description provided for @appUpdateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要更新 App'**
+  String get appUpdateTitle;
+
+  /// No description provided for @appUpdateMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考卷需要較新版本的 App。請到商店更新後再開啟。'**
+  String get appUpdateMessage;
+
+  /// No description provided for @appUpdateWebMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考卷需要較新版本的網頁。請重新整理後再開啟。'**
+  String get appUpdateWebMessage;
+
+  /// No description provided for @appUpdateMinVersion.
+  ///
+  /// In zh, this message translates to:
+  /// **'最低版本：{version}'**
+  String appUpdateMinVersion(String version);
+
+  /// No description provided for @appUpdateLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'稍後'**
+  String get appUpdateLater;
+
+  /// No description provided for @appUpdateReload.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新整理'**
+  String get appUpdateReload;
+
+  /// No description provided for @appUpdateStore.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往更新'**
+  String get appUpdateStore;
+
+  /// No description provided for @appUpdateCard.
+  ///
+  /// In zh, this message translates to:
+  /// **'需要更新 App 才能開啟這份考卷'**
+  String get appUpdateCard;
+
+  /// No description provided for @appUpdateShow.
+  ///
+  /// In zh, this message translates to:
+  /// **'如何更新'**
+  String get appUpdateShow;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

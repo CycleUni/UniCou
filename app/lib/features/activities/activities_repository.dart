@@ -73,9 +73,10 @@ class ActivitiesRepository {
     await _api.dio.delete<Map<String, dynamic>>('/activities/$aid/schedule');
   });
 
-  /// T-LIVE-02: stops accepting; settling continues in the background (`activity.settled`).
-  Future<Map<String, dynamic>> close(String aid) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/close', data: const <String, Object?>{});
+  /// T-LIVE-02: stops accepting; settling continues in the background (`activity.settled`). An exam with students on
+  /// extra time only ends the class period (`status: open`, `general_ended_at`); [force] ends everyone's time (T-EXAM-14).
+  Future<Map<String, dynamic>> close(String aid, {bool force = false}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/close', data: {if (force) 'force': true});
     return res.data!;
   });
 
@@ -182,9 +183,10 @@ class ActivitiesRepository {
     return ExportJob.fromJson(res.data!);
   });
 
-  /// T-LIVE-13: clears the records — `closed` → `ready` with run_no + 1 (earlier runs stay readable).
-  Future<Activity> reset(String aid) => apiCall(() async {
-    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/reset');
+  /// T-LIVE-13: clears the records — `closed` → `ready` with run_no + 1 (earlier runs stay readable). An exam with
+  /// windows still to come answers 409 `exam.errWindowsPending` unless [confirmWindows] (T-EXAM-14).
+  Future<Activity> reset(String aid, {bool confirmWindows = false}) => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/activities/$aid/reset', data: {if (confirmWindows) 'confirm_windows': true});
     return Activity.fromJson(res.data!);
   });
 }

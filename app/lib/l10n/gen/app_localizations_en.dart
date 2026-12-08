@@ -5857,4 +5857,36 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_courses_validation_copyFilesTooLarge => 'Pictures and explanation files too large at once (at most 200 MB); add fewer';
+
+  @override
+  String get notifyExamMakeup => 'My exam make-up begins';
+
+  @override
+  String get appUpdateTitle => 'Update required';
+
+  @override
+  String get appUpdateMessage => 'This exam needs a newer version of the app. Update it from the store, then open the exam again.';
+
+  @override
+  String get appUpdateWebMessage => 'This exam needs the newest version of the web app. Reload the page, then open the exam again.';
+
+  @override
+  String appUpdateMinVersion(String version) {
+    return 'Minimum version: $version';
+  }
+
+  @override
+  String get appUpdateLater => 'Later';
+
+  @override
+  String get appUpdateReload => 'Reload';
+
+  @override
+  String get appUpdateStore => 'Update';
+
+  @override
+  String get appUpdateCard => 'Update the app to open this exam';
+
+  @override
+  String get appUpdateShow => 'How to update';
 }

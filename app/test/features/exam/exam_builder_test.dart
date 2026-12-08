@@ -109,7 +109,13 @@ void main() {
     expect(sent!['kind'], 'exam');
     expect(sent!['anonymous'], false);
     expect(sent!.containsKey('answer_mode'), isFalse);
-    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'per_option', 'monitor': true});
+    expect(sent!['exam'], {
+      'shuffle_items': true,
+      'shuffle_options': false,
+      'multi_scoring': 'per_option',
+      'monitor': true,
+      'draw_groups': <Object>[],
+    });
     expect(sent!['items'], [
       {
         'type': 'multi',
@@ -177,7 +183,13 @@ void main() {
     expect(tester.widget<USwitchRow>(find.byKey(const ValueKey('exam-shuffle-items'))).value, isTrue);
     expect(find.byKey(const ValueKey('explanation-remove')), findsOneWidget);
     await tapKey(tester, 'act-save');
-    expect(sent!['exam'], {'shuffle_items': true, 'shuffle_options': false, 'multi_scoring': 'all_or_nothing', 'monitor': false});
+    expect(sent!['exam'], {
+      'shuffle_items': true,
+      'shuffle_options': false,
+      'multi_scoring': 'all_or_nothing',
+      'monitor': false,
+      'draw_groups': <Object>[],
+    });
     expect((sent!['items'] as List<dynamic>).first, containsPair('explanation_file_id', 'e1'));
     expect((sent!['items'] as List<dynamic>).first, containsPair('points', 3.25));
   });

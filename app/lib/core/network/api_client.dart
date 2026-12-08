@@ -1,5 +1,6 @@
 import 'package:dio/dio.dart';
 
+import '../config/app_version.dart';
 import '../errors/app_error.dart';
 import 'interceptors/auth.dart';
 import 'interceptors/error.dart';
@@ -20,14 +21,26 @@ class ApiClient {
     void Function()? onSessionEnded,
     Future<bool> Function()? onReauthRequired,
     void Function()? onTermsRequired,
+    String? appHeader,
+    void Function(String? minVersion)? onAppUpdateRequired,
   }) : dio = Dio(_options(baseUrl)),
        _raw = Dio(_options(baseUrl)) {
     if (adapter != null) {
       dio.httpClientAdapter = adapter;
       _raw.httpClientAdapter = adapter;
     }
-    _raw.interceptors.addAll([ErrorInterceptor()]);
+    // SDD §22.32.5: platform and version on every request (Web too; CORS allows the header).
+    final header = appHeader == null
+        ? null
+        : InterceptorsWrapper(
+            onRequest: (o, handler) {
+              o.headers[appHeaderName] = appHeader;
+              handler.next(o);
+            },
+          );
+    _raw.interceptors.addAll([?header, ErrorInterceptor()]);
     dio.interceptors.addAll([
+      ?header,
       IdempotencyInterceptor(),
       AuthInterceptor(store),
       RefreshInterceptor(store: store, raw: _raw, retry: dio.fetch, onSessionEnded: onSessionEnded),
@@ -36,7 +49,10 @@ class ApiClient {
       // The terms changed mid-session: every call answers this until they are accepted again.
       InterceptorsWrapper(
         onError: (e, handler) {
-          if (errorOf(e).code == 'auth.errTermsRequired') onTermsRequired?.call();
+          final err = errorOf(e);
+          if (err.code == 'auth.errTermsRequired') onTermsRequired?.call();
+          // An exam needs a newer App (426): the app-wide notice; the exam page shows it in place of its error.
+          if (err.code == appUpdateRequiredCode) onAppUpdateRequired?.call(err.extra['min_version'] as String?);
           handler.next(e);
         },
       ),
@@ -65,6 +81,9 @@ class ApiClient {
   static AppError errorOf(Object e) =>
       e is DioException && e.error is AppError ? e.error! as AppError : (e is AppError ? e : const AppError(code: 'client.errUnknown'));
 }
+
+/// 426: the exam needs a newer App (`min_version`, SDD §22.32.5).
+const appUpdateRequiredCode = 'exam.errAppUpdateRequired';
 
 /// Runs a request and rethrows its failure as the AppError the ErrorInterceptor attached, so feature
 /// code only ever sees AppError.
