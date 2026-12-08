@@ -27,7 +27,7 @@ import { POLICY } from '../../lib/policy';
 import { inList } from '../../lib/sql';
 import { now } from '../../lib/time';
 import type { MonitorEventsBody } from '../../schemas/monitor';
-import { isLive, type ActivityRow } from '../activities/activities';
+import { isLive, makeupUsers, type ActivityRow } from '../activities/activities';
 import { liveStub, unwrap } from '../live/liveClient';
 import { assertExamApp } from './appVersion';
 import { activeWindows, isPending, windowStateOf } from './windows';
@@ -361,12 +361,23 @@ interface Paper {
 
 /** The run's papers and who is off the paper now: from the DO while live, from D1 once settled. */
 async function papersOf(env: Env, r: ActivityRow): Promise<{ papers: Paper[]; away: Map<string, number> }> {
+  let live: { papers: Paper[]; away: Map<string, number> } | null = null;
   if (isLive(r.status)) {
     const s = unwrap(await liveStub(env, r.course_id).examMonitorState({ courseId: r.course_id, activityId: r.id }));
-    if (!s.gone && s.run_no === r.run_no) return { papers: s.papers, away: new Map(s.away.map((a) => [a.user_id, a.at])) };
+    if (!s.gone && s.run_no === r.run_no) live = { papers: s.papers, away: new Map(s.away.map((a) => [a.user_id, a.at])) };
   }
+  const inMakeup = makeupUsers(r);
+  if (live !== null && inMakeup === null) return live;
   if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled') return { papers: [], away: new Map() };
-  const papers = await createDb(env.UNICOU_DB)
+  const base = await d1Papers(env, r);
+  if (live === null) return { papers: base, away: new Map() };
+  // T-EXAM-14 make-up: the D1 base for everybody, the DO's papers for the make-up students.
+  const mine = new Set(live.papers.map((p) => p.user_id));
+  return { papers: [...base.filter((p) => !mine.has(p.user_id)), ...live.papers], away: live.away };
+}
+
+async function d1Papers(env: Env, r: ActivityRow): Promise<Paper[]> {
+  return createDb(env.UNICOU_DB)
     .select({
       user_id: submissions.userId,
       status: submissions.status,
@@ -375,7 +386,6 @@ async function papersOf(env: Env, r: ActivityRow): Promise<{ papers: Paper[]; aw
     })
     .from(submissions)
     .where(and(eq(submissions.activityId, r.id), eq(submissions.runNo, r.run_no)));
-  return { papers, away: new Map() };
 }
 
 /**

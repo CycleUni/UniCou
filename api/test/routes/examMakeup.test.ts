@@ -141,6 +141,28 @@ describe('restricted make-up reopen (SDD §22.32.10 #1, #4)', () => {
     expect(during?.closed_at).toBe(before?.closed_at);
     expect(during?.makeup_base_json).not.toBeNull();
     expect(q2.sent.filter((m) => (m as { event?: string }).event === 'activity')).toEqual([]);
+    // Q9: one push, to B only.
+    const makeupPushes = q2.sent.filter((m) => (m as { event?: string }).event === 'makeup') as { kind: string; user_id: string }[];
+    expect(makeupPushes.map((m) => [m.kind, m.user_id])).toEqual([['deliver', b.id]]);
+    // The class does not see it on home or as open in the list; their own papers still read from D1.
+    const home = await (await call('GET', '/me/home', { headers: await bearer(c) })).json<{ live: { id: string }[] }>();
+    expect(home.live.map((l) => l.id)).not.toContain(q.id);
+    const list = await (
+      await call('GET', `/courses/${lc.cid}/activities`, { headers: await bearer(c) })
+    ).json<{
+      results: { id: string; status: string }[];
+    }>();
+    expect(list.results.find((x) => x.id === q.id)).toMatchObject({ status: 'closed', results_pending: true });
+    const cMine = await (
+      await call('GET', `/activities/${q.id}/my-response`, { headers: await bearer(c) })
+    ).json<{
+      results: unknown[];
+      submission: { status: string } | null;
+    }>();
+    expect(cMine.results).toHaveLength(1);
+    expect(cMine.submission).toMatchObject({ status: 'graded' });
+    const bHome = await (await call('GET', '/me/home', { headers: await bearer(b) })).json<{ live: { id: string }[] }>();
+    expect(bHome.live.map((l) => l.id)).toContain(q.id);
 
     // C is a regular student: closed for them, and they never got `activity.opened`.
     const cView = await call('GET', `/activities/${q.id}`, { headers: await bearer(c) });

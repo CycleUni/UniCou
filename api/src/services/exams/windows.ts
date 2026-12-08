@@ -88,7 +88,10 @@ export const toDoRow = (r: WindowRecord): ExamWindowRow => ({
 });
 
 /** The exam's state for `examAccess` as D1 shows it (the DO's own view is authoritative while it is live). */
-function timingOf(row: ActivityRow, t: number) {
+/** The activity columns the window judgement reads (lists and home select only these). */
+export type WindowActivity = Pick<ActivityRow, 'status' | 'ends_at' | 'duration_sec' | 'general_ended_at' | 'makeup_base_json'>;
+
+function timingOf(row: WindowActivity, t: number) {
   const live = isLive(row.status);
   return {
     phase: live ? (row.status === 'open' ? 'open' : 'closing') : row.status,
@@ -115,7 +118,7 @@ export interface MyWindow {
 }
 
 /** A student's window state now, from D1 (SDD §22.32.3 學生端顯示). */
-export function windowStateOf(row: ActivityRow, r: WindowRecord | null, t: number): MyWindow {
+export function windowStateOf(row: WindowActivity, r: WindowRecord | null, t: number): MyWindow {
   const personal = personalOf(row, r);
   const extra = personal?.extra_ms == null ? null : Math.round(personal.extra_ms / 1000);
   const starts = r?.makeup_starts_at ?? null;
@@ -133,7 +136,7 @@ export function windowStateOf(row: ActivityRow, r: WindowRecord | null, t: numbe
  * Whether a window still has time to come (待結時段, SDD §22.32.1): a make-up not yet over, or an extension of a live exam not
  * yet run out. Before the exam is played every window is pending.
  */
-export function isPending(row: ActivityRow, r: WindowRecord, t: number): boolean {
+export function isPending(row: WindowActivity, r: WindowRecord, t: number): boolean {
   if (row.status === 'draft' || row.status === 'ready' || row.status === 'scheduled') return true;
   const grace = POLICY.LIVE_SUBMIT_GRACE_MS;
   if (r.makeup_ends_at !== null && t <= r.makeup_ends_at + grace) return true;
@@ -696,6 +699,25 @@ export async function myWindowRow(env: Env, row: ActivityRow, userId: string): P
     .where(and(eq(w.activityId, row.id), eq(w.runNo, row.run_no), eq(w.userId, userId)))
     .limit(1);
   return r ?? null;
+}
+
+/**
+ * The student's view of a live or closed exam in lists and on home (SDD §22.32.3 學生端顯示): `open` while inside their time,
+ * otherwise `closed` / `time_up` / results pending, with `my_window` when they have one. Null = shown as stored.
+ */
+export function studentExamStatus(
+  row: WindowActivity & Pick<ActivityRow, 'kind' | 'revealed'>,
+  r: WindowRecord | null,
+  t: number,
+): { status: string; ended_reason?: string; results_pending?: boolean; my_window?: MyWindow; my_ends_at?: number | null } | null {
+  if (row.kind !== 'exam') return null;
+  const live = isLive(row.status);
+  if (!live && row.status !== 'closed') return null;
+  const st = windowStateOf(row, r, t);
+  const mine = r === null ? {} : { my_window: st };
+  if (live && (st.state === 'class' || st.state === 'extended' || st.state === 'makeup'))
+    return { status: row.status, ...mine, my_ends_at: st.ends_at };
+  return { status: 'closed', ...(live ? { ended_reason: 'time_up' } : {}), results_pending: live || row.revealed !== 1, ...mine };
 }
 
 /** Window rows of one student over several activities (lists and home). */

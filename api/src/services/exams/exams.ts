@@ -10,7 +10,7 @@ import type { LiveAnswer } from '../../durable-objects/live/CourseLive';
 import { examOrder, examSettingsOf, orderSeed } from '../../durable-objects/live/policies/exam';
 import { now } from '../../lib/time';
 import { liveStub, unwrap } from '../live/liveClient';
-import type { FullActivity } from '../activities/activities';
+import { readsLive, type FullActivity } from '../activities/activities';
 import { myWindowRow, windowStateOf, type MyWindow } from './windows';
 
 const LIVE = ['open', 'closing', 'flushing', 'flush_failed'];
@@ -80,7 +80,8 @@ async function myPaper(env: Env, a: FullActivity, userId: string, create: boolea
   const r = a.row;
   const t = now();
   const row = r.kind === 'exam' ? await myWindowRow(env, r, userId) : null;
-  if (LIVE.includes(r.status)) {
+  // During a make-up the DO holds only its students' papers; everybody else's is the D1 base (T-EXAM-14).
+  if (readsLive(r, userId)) {
     const res = unwrap(
       await liveStub(env, r.course_id).startExam({
         courseId: r.course_id,
@@ -113,9 +114,10 @@ async function myPaper(env: Env, a: FullActivity, userId: string, create: boolea
       };
     }
   }
-  if (r.status === 'draft' || r.status === 'ready') return { submission: null, assigned: null, window: null, open: false };
+  if (r.status === 'draft' || r.status === 'ready' || r.status === 'scheduled')
+    return { submission: null, assigned: null, window: null, open: false };
   const s = await d1Submission(env, a, userId);
-  const window = row === null ? null : windowStateOf(r, row, t);
+  const window = row !== null || LIVE.includes(r.status) ? windowStateOf(r, row, t) : null;
   if (s === null) return { submission: null, assigned: null, window, open: false };
   const { assigned, ...submission } = s;
   return { submission, assigned, window, open: false };

@@ -3,9 +3,19 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
-import { and, asc, desc, eq, exists, inArray, isNull, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
-import { activities, activityGroupSnapshots, activityItems, createDb, files, folders, itemOptions, type Database } from '../../db';
+import {
+  activities,
+  activityGroupSnapshots,
+  activityItems,
+  createDb,
+  examWindows,
+  files,
+  folders,
+  itemOptions,
+  type Database,
+} from '../../db';
 import type { Env } from '../../env';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -19,7 +29,7 @@ import { SINGLE_ITEM_KINDS, type CreateActivityInput, type ItemInput, type Updat
 import { auditInsert, type RequestMeta } from '../admin/audit';
 import { examStudentView } from '../exams/exams';
 import { assertExamApp } from '../exams/appVersion';
-import { makeupDueFor, myWindowRow, startMakeup } from '../exams/windows';
+import { makeupDueFor, myWindowRow, myWindowRows, startMakeup, studentExamStatus } from '../exams/windows';
 import { bumpStatsRev } from '../roster/members';
 import {
   loadPeerDefinition,
@@ -34,6 +44,27 @@ import {
 export const LIVE = ['open', 'closing', 'flushing', 'flush_failed'] as const;
 export const SETTLING = ['closing', 'flushing', 'flush_failed'] as const;
 export const isLive = (s: string) => (LIVE as readonly string[]).includes(s);
+
+/**
+ * T-EXAM-14: the students of a running restricted make-up reopen (null = none running). The DO then holds only their rows;
+ * everybody else's paper is the frozen D1 base, so reads for them (and whole-run reads) go to D1 (SDD §22.32.3).
+ */
+export function makeupUsers(r: Pick<ActivityRow, 'makeup_base_json'>): string[] | null {
+  if (r.makeup_base_json == null) return null;
+  try {
+    const v = JSON.parse(r.makeup_base_json) as { user_ids?: unknown };
+    return Array.isArray(v.user_ids) ? v.user_ids.filter((x): x is string => typeof x === 'string') : [];
+  } catch {
+    return [];
+  }
+}
+
+/** Whether a read for `userId` (undefined = the whole run) is served by the DO: live, and not outside a running make-up. */
+export function readsLive(r: Pick<ActivityRow, 'status' | 'makeup_base_json'>, userId?: string): boolean {
+  if (!isLive(r.status)) return false;
+  const m = makeupUsers(r);
+  return m === null || (userId !== undefined && m.includes(userId));
+}
 export const isSettling = (s: string) => (SETTLING as readonly string[]).includes(s);
 
 export interface ActivityRow {
@@ -605,12 +636,13 @@ export async function createActivity(
 export async function listActivities(
   env: Env,
   courseId: string,
-  view: { staff: boolean; studentHistory: boolean },
+  view: { staff: boolean; studentHistory: boolean; userId?: string },
   q: { folder?: string | undefined; status?: string | undefined; cursor?: Cursor | undefined; limit: number },
 ): Promise<Page<Record<string, unknown>>> {
   const a = activities;
   const i = activityItems;
-  const results = await createDb(env.UNICOU_DB)
+  const db = createDb(env.UNICOU_DB);
+  const results = await db
     .select({
       ...activityRowCols,
       item_type: sql<string | null>`(SELECT ${i.type} FROM ${i} WHERE ${i.activityId} = ${outer(a.id)} ORDER BY ${i.sort} LIMIT 1)`.as(
@@ -625,7 +657,22 @@ export async function listActivities(
         isNull(a.deletedAt),
         view.staff
           ? undefined
-          : inArray(a.status, view.studentHistory ? ['open', 'closing', 'flushing', 'flush_failed', 'closed'] : [...LIVE]),
+          : or(
+              inArray(a.status, view.studentHistory ? ['open', 'closing', 'flushing', 'flush_failed', 'closed'] : [...LIVE]),
+              // T-EXAM-14: a closed exam where the student has a window of this run stays listed (their make-up card).
+              view.userId === undefined
+                ? undefined
+                : and(
+                    eq(a.kind, 'exam'),
+                    eq(a.status, 'closed'),
+                    exists(
+                      db
+                        .select({ x: sql`1` })
+                        .from(examWindows)
+                        .where(and(eq(examWindows.activityId, a.id), eq(examWindows.runNo, a.runNo), eq(examWindows.userId, view.userId))),
+                    ),
+                  ),
+            ),
         q.folder ? eq(a.folderId, q.folder) : undefined,
         q.status ? sql`${a.status} = ${q.status}` : undefined,
         // The cursor key is bound as decoded (string or number), as before.
@@ -634,6 +681,16 @@ export async function listActivities(
     )
     .orderBy(desc(a.createdAt), desc(a.id))
     .limit(q.limit + 1);
+  // T-EXAM-14 (SDD §22.32.3): students see each exam as it is for them.
+  const t = now();
+  const windows =
+    view.staff || view.userId === undefined
+      ? new Map<string, never>()
+      : await myWindowRows(
+          env,
+          results.filter((r) => r.kind === 'exam'),
+          view.userId,
+        );
   return toPage(
     results,
     q.limit,
@@ -643,6 +700,7 @@ export async function listActivities(
       kind: r.kind,
       title: r.title,
       status: r.status,
+      ...(view.staff ? {} : (studentExamStatus(r, windows.get(r.id) ?? null, t) ?? {})),
       answer_mode: r.answer_mode,
       folder_id: r.folder_id,
       item_type: r.item_type,
@@ -681,6 +739,12 @@ export function openActivities(db: Database, courseIds: readonly string[], limit
       status: activities.status,
       opened_at: activities.openedAt,
       ends_at: activities.endsAt,
+      // T-EXAM-14: what the student view of an exam needs (home hides it once the student's time is over).
+      run_no: activities.runNo,
+      revealed: flag(activities.revealed),
+      duration_sec: activities.durationSec,
+      general_ended_at: activities.generalEndedAt,
+      makeup_base_json: activities.makeupBaseJson,
     })
     .from(activities)
     .where(and(inList(activities.courseId, courseIds), eq(activities.status, 'open'), isNull(activities.deletedAt)))
@@ -700,7 +764,11 @@ export async function getActivityFor(
     const visible = isLive(a.row.status) || (a.row.status === 'closed' && (view.studentHistory || window !== null));
     if (!visible) throw new AppError('common.errNotFound');
     if (a.row.kind === 'exam' && view.userId !== undefined) {
-      const due = a.row.status === 'closed' && window !== null && (await makeupDueFor(env, a.row, view.userId));
+      const inMakeup = makeupUsers(a.row);
+      const due =
+        window !== null &&
+        (a.row.status === 'closed' || (inMakeup !== null && !inMakeup.includes(view.userId))) &&
+        (await makeupDueFor(env, a.row, view.userId));
       // SDD §22.32.5 #4: opening a paper that needs a current App (proctored, drawn, or with a window).
       if (isLive(a.row.status) || due) {
         const s = examSettingsOf(a.row.settings_json);
