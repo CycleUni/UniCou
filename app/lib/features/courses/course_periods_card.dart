@@ -135,6 +135,7 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
   Future<void> _reset() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.coursePeriodsReset, message: l10n.coursePeriodsResetConfirm)) return;
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _error = null;

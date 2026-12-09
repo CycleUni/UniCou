@@ -67,12 +67,15 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
     if (file == null) return;
     _fileName = file.name;
     final preview = await _repo.preview(widget.courseId, file.text, emailDomain: _domain.text);
+    if (!mounted) return;
     _show(preview);
   });
 
   Future<void> _previewPaste() => _guard(() async {
     _fileName = null;
-    _show(await _repo.previewPaste(widget.courseId, _paste.text, emailDomain: _domain.text));
+    final preview = await _repo.previewPaste(widget.courseId, _paste.text, emailDomain: _domain.text);
+    if (!mounted) return;
+    _show(preview);
   });
 
   void _show(ImportPreview preview) => setState(() {
@@ -82,6 +85,7 @@ class _RosterImportPageState extends ConsumerState<RosterImportPage> {
 
   Future<void> _commit() => _guard(() async {
     final result = await _repo.commit(_preview!.importId);
+    if (!mounted) return;
     setState(() {
       _result = result;
       _step = _Step.done;

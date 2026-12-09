@@ -249,6 +249,7 @@ class _LiveSheetPanelState extends ConsumerState<_LiveSheetPanel> {
   Future<void> _close() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.attClose, message: l10n.attCloseConfirm, confirmLabel: l10n.attClose)) return;
+    if (!mounted) return;
     setState(() {
       _closing = true;
       _error = null;

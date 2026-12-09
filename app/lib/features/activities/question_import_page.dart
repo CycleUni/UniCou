@@ -69,6 +69,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
     final file = await ref.read(questionFilePickerProvider)();
     if (file == null) return;
     final preview = await _repo.preview(widget.courseId, file);
+    if (!mounted) return;
     setState(() {
       _file = file;
       _commitKeys = {};
@@ -80,6 +81,7 @@ class _QuestionImportPageState extends ConsumerState<QuestionImportPage> {
   Future<void> _commit() => _guard(() async {
     final key = _commitKeys[_status] ??= const Uuid().v7();
     final result = await _repo.commit(widget.courseId, _file!, status: _status, idempotencyKey: key);
+    if (!mounted) return;
     setState(() {
       _result = result;
       _step = _Step.done;

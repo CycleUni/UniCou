@@ -57,6 +57,7 @@ class _PersonalPeriodsSectionState extends ConsumerState<PersonalPeriodsSection>
   Future<void> _reset() async {
     final l10n = AppLocalizations.of(context);
     if (!await confirm(context, title: l10n.myPeriodsReset, message: l10n.myPeriodsResetConfirm)) return;
+    if (!mounted) return;
     setState(() {
       _busy = true;
       _error = null;
