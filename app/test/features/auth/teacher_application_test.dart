@@ -160,7 +160,7 @@ void main() {
     await tester.pumpAndSettle();
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-withdraw')));
     expect(find.text('教師申請審核中'), findsOneWidget);
-    expect(find.text('2026-12-01 09:00 送出'), findsOneWidget);
+    expect(find.text('2026/12/1 09:00 送出'), findsOneWidget);
     expect(find.textContaining('示範大學'), findsOneWidget);
     expect(find.textContaining('資工系 講師'), findsOneWidget);
     expect(find.textContaining('想開程式設計'), findsOneWidget);
@@ -198,7 +198,7 @@ void main() {
 
     await _scrollTo(tester, find.byKey(const ValueKey('teacher-apply-reapply')));
     expect(find.text('退回理由：請附上系所名稱'), findsOneWidget);
-    expect(find.text('2026-12-02 10:00 審核'), findsOneWidget);
+    expect(find.text('2026/12/2 10:00 審核'), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('teacher-apply-reapply')));
     await tester.pumpAndSettle();
     // Pre-filled from the last application.

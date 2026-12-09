@@ -2,12 +2,12 @@ import 'dart:async';
 
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/auth/session.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/l10n/date_text.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -43,8 +43,6 @@ final teacherApplicationSyncProvider = Provider<void>((ref) {
     }
   });
 });
-
-String _date(DateTime t) => DateFormat('yyyy-MM-dd HH:mm').format(t);
 
 /// The school select's value for "not in the list" (sent as `school_id: null`); a null value is "nothing picked yet".
 const _notListed = '';
@@ -301,7 +299,8 @@ class _TeacherApplicationSectionState extends ConsumerState<TeacherApplicationSe
             padding: const EdgeInsets.only(bottom: 4),
             child: Text(l10n.teacherApplyReason(app.rejectReason!), key: const ValueKey('teacher-apply-reason')),
           ),
-        if (app.reviewedAt != null) Text(l10n.teacherApplyReviewedAt(_date(app.reviewedAt!)), style: theme.textTheme.bodySmall),
+        if (app.reviewedAt != null)
+          Text(l10n.teacherApplyReviewedAt(dateTimeText(l10n, app.reviewedAt!)), style: theme.textTheme.bodySmall),
         _Details(app: app),
         Align(
           alignment: AlignmentDirectional.centerEnd,
@@ -364,7 +363,7 @@ class _Details extends StatelessWidget {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(l10n.teacherApplySentAt(_date(app.createdAt)), style: theme.textTheme.bodySmall),
+          Text(l10n.teacherApplySentAt(dateTimeText(l10n, app.createdAt)), style: theme.textTheme.bodySmall),
           const SizedBox(height: 4),
           line(l10n.teacherApplySchool, app.school?.name ?? l10n.teacherApplyNoSchool),
           line(l10n.teacherApplyUnitTitle, app.unitTitle),

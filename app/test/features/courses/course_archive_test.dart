@@ -36,7 +36,7 @@ void main() {
     expect(find.text('封存的課程'), findsOneWidget);
     expect(find.text('微積分'), findsOneWidget);
     expect(find.textContaining('114-1'), findsOneWidget);
-    expect(find.textContaining('封存於 2025-06-30'), findsOneWidget);
+    expect(find.textContaining('封存於 2025/6/30'), findsOneWidget);
     expect(api.requests.where((r) => r.path == '/courses' && r.queryParameters['archived'] == 'true'), hasLength(1));
 
     await tester.tap(find.byKey(const ValueKey('archived-c1')));

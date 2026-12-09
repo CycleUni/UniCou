@@ -1,10 +1,10 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/auth/auth_state.dart';
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/l10n/date_text.dart';
 import '../../core/layout/breakpoints.dart';
 import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
@@ -216,7 +216,7 @@ class CourseRow extends StatelessWidget {
     final archived = c.isArchived;
     final footIcon = archived ? AppIcons.archive : (meetings == null ? AppIcons.calendarX : AppIcons.clock);
     final footText = archived
-        ? l10n.courseArchivedOn(DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(c.archivedAt!)))
+        ? l10n.courseArchivedOn(dateText(l10n, DateTime.fromMillisecondsSinceEpoch(c.archivedAt!)))
         : (meetings ?? l10n.courseNoMeetings);
     // No meetings yet: a quiet hint, not a line as loud as real times.
     final footColor = (archived || meetings == null) ? colors.muted : colors.inkSoft;

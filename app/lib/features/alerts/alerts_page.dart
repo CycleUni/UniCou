@@ -1,8 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:intl/intl.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/error_code_mapper.dart';
+import '../../core/l10n/date_text.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
@@ -23,7 +23,7 @@ String alertStatusLabel(AppLocalizations l10n, String status) => switch (status)
 };
 
 String _num(double v) => v == v.roundToDouble() ? v.toInt().toString() : v.toStringAsFixed(1);
-String _date(int ms) => DateFormat('yyyy-MM-dd').format(DateTime.fromMillisecondsSinceEpoch(ms));
+String _date(AppLocalizations l10n, int ms) => dateText(l10n, DateTime.fromMillisecondsSinceEpoch(ms));
 
 /// What the student's numbers were when the rule fired.
 String alertValueText(AppLocalizations l10n, LearningAlert a) => switch (a.rule) {
@@ -151,8 +151,8 @@ class _AlertsPageState extends ConsumerState<AlertsPage> {
                             subtitle: Text(
                               [
                                 alertValueText(l10n, a),
-                                l10n.alertTriggeredOn(_date(a.triggeredAt)),
-                                if (a.careSentAt != null) l10n.alertCareSentOn(_date(a.careSentAt!)),
+                                l10n.alertTriggeredOn(_date(l10n, a.triggeredAt)),
+                                if (a.careSentAt != null) l10n.alertCareSentOn(_date(l10n, a.careSentAt!)),
                                 if (a.note != null) a.note!,
                               ].join('\n'),
                             ),
@@ -265,9 +265,12 @@ class _AlertDialogState extends ConsumerState<_AlertDialog> {
           Text('${a.studentLabel} · ${alertRuleLabel(l10n, a.rule)}', style: theme.textTheme.titleMedium),
           const SizedBox(height: 4),
           Text(alertValueText(l10n, a)),
-          Text(l10n.alertTriggeredOn(_date(a.triggeredAt)), style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+          Text(l10n.alertTriggeredOn(_date(l10n, a.triggeredAt)), style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
           if (a.handledAt != null && a.handledByName != null)
-            Text(l10n.alertHandledBy(a.handledByName!, _date(a.handledAt!)), style: theme.textTheme.bodySmall?.copyWith(color: c.muted)),
+            Text(
+              l10n.alertHandledBy(a.handledByName!, _date(l10n, a.handledAt!)),
+              style: theme.textTheme.bodySmall?.copyWith(color: c.muted),
+            ),
           const SizedBox(height: 12),
           USegmented<String>(
             key: const ValueKey('alert-status'),
@@ -291,7 +294,7 @@ class _AlertDialogState extends ConsumerState<_AlertDialog> {
           ),
           const SizedBox(height: 8),
           if (a.careSentAt != null)
-            Text(l10n.alertCareSentOn(_date(a.careSentAt!)), key: const ValueKey('alert-care-sent'))
+            Text(l10n.alertCareSentOn(_date(l10n, a.careSentAt!)), key: const ValueKey('alert-care-sent'))
           else if (!_caring)
             Align(
               alignment: AlignmentDirectional.centerStart,
