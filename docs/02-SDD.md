@@ -1073,7 +1073,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/activities?folder=&status=&cursor=` | S / M（M 只見已開放或已關閉且歷史開啟） | R | — | T-QST-01 |
+| GET | `/courses/{cid}/activities?folder=&status=&kind=&opened_since=&cursor=` | S / M（M 只見已開放或已關閉且歷史開啟） | R | — | T-QST-01（`kind`、`opened_since`：即時頁的當天考試與學生的測驗列表） |
 | POST | `/courses/{cid}/activities` | S | 60/min | — | T-QST-01～05、08～11、T-EXAM-01、T-PEER-01 |
 | GET | `/activities/{aid}` | S（含正解）/ M（開放中、去除正解） | R | — | T-QST-06、S-LIVE-01 |
 | PUT | `/activities/{aid}` | S（需 `rev`；open 時只能改不影響作答的欄位） | 60/min | 樂觀鎖 | T-QST-06 |

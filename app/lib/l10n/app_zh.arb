@@ -3503,5 +3503,10 @@
   "liveExamInProgress": "考試進行中",
   "liveExamOpen": "進入考試",
   "liveReconnecting": "即時連線中斷，正在重新連線…",
-  "liveRetry": "重試"
+  "liveRetry": "重試",
+  "examsToday": "今天的考試",
+  "examsAll": "所有測驗",
+  "examsView": "查看",
+  "examsTitle": "測驗",
+  "examsEmpty": "目前沒有測驗"
 }

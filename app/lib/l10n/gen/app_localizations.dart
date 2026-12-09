@@ -12361,6 +12361,36 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重試'**
   String get liveRetry;
+
+  /// No description provided for @examsToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天的考試'**
+  String get examsToday;
+
+  /// No description provided for @examsAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'所有測驗'**
+  String get examsAll;
+
+  /// No description provided for @examsView.
+  ///
+  /// In zh, this message translates to:
+  /// **'查看'**
+  String get examsView;
+
+  /// No description provided for @examsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'測驗'**
+  String get examsTitle;
+
+  /// No description provided for @examsEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有測驗'**
+  String get examsEmpty;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

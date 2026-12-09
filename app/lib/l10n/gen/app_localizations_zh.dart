@@ -6654,6 +6654,21 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveRetry => '重試';
+
+  @override
+  String get examsToday => '今天的考試';
+
+  @override
+  String get examsAll => '所有測驗';
+
+  @override
+  String get examsView => '查看';
+
+  @override
+  String get examsTitle => '測驗';
+
+  @override
+  String get examsEmpty => '目前沒有測驗';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

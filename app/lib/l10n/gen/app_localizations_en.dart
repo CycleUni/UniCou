@@ -6723,4 +6723,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveRetry => 'Retry';
+
+  @override
+  String get examsToday => 'Today\'s exams';
+
+  @override
+  String get examsAll => 'All exams';
+
+  @override
+  String get examsView => 'View';
+
+  @override
+  String get examsTitle => 'Exams';
+
+  @override
+  String get examsEmpty => 'No exams yet';
 }

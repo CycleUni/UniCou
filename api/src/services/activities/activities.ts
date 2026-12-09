@@ -3,7 +3,7 @@
  * played, content (prompt, options, correct answers, anonymity) is frozen — only title and folder move.
  * Statuses from `open` on belong to the CourseLive DO.
  */
-import { and, asc, desc, eq, exists, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, desc, eq, exists, gte, inArray, isNull, or, sql, type AnyColumn } from 'drizzle-orm';
 import type { BatchItem } from 'drizzle-orm/batch';
 import {
   activities,
@@ -644,7 +644,14 @@ export async function listActivities(
   env: Env,
   courseId: string,
   view: { staff: boolean; studentHistory: boolean; userId?: string },
-  q: { folder?: string | undefined; status?: string | undefined; cursor?: Cursor | undefined; limit: number },
+  q: {
+    folder?: string | undefined;
+    status?: string | undefined;
+    kind?: string | undefined;
+    opened_since?: number | undefined;
+    cursor?: Cursor | undefined;
+    limit: number;
+  },
 ): Promise<Page<Record<string, unknown>>> {
   const a = activities;
   const i = activityItems;
@@ -682,6 +689,8 @@ export async function listActivities(
             ),
         q.folder ? eq(a.folderId, q.folder) : undefined,
         q.status ? sql`${a.status} = ${q.status}` : undefined,
+        q.kind ? sql`${a.kind} = ${q.kind}` : undefined,
+        q.opened_since !== undefined ? gte(a.openedAt, q.opened_since) : undefined,
         // The cursor key is bound as decoded (string or number), as before.
         q.cursor ? sql`(${a.createdAt} < ${q.cursor.k} OR (${a.createdAt} = ${q.cursor.k} AND ${a.id} < ${q.cursor.id}))` : undefined,
       ),

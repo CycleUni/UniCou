@@ -8,7 +8,6 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -28,6 +27,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
 import '../exam/exam_answer_view.dart';
+import '../exam/exam_list.dart';
 import '../peer/student_peer_view.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
@@ -76,7 +76,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
         if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
-        for (final e in exams) _ExamCard(courseId: widget.courseId, exam: e, offsetMs: live.offsetMs),
+        TodayExams(courseId: widget.courseId),
         Expanded(
           child: current == null
               ? (!live.synced
@@ -812,55 +812,6 @@ class StudentActivityPage extends StatelessWidget {
       child: StudentActivityView(courseId: courseId, activityId: activityId),
     ),
   );
-}
-
-/// An open exam on the student's Live page: its title, the time left and the way into its own page.
-class _ExamCard extends StatelessWidget {
-  const _ExamCard({required this.courseId, required this.exam, required this.offsetMs});
-  final String courseId;
-  final LiveActivity exam;
-  final int offsetMs;
-
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final theme = Theme.of(context);
-    final endsAt = exam.myEndsAt ?? exam.endsAt;
-    return UCard(
-      key: ValueKey('live-exam-${exam.id}'),
-      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
-      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
-      child: Row(
-        children: [
-          Icon(AppIcons.fileQuestionMark, color: theme.colorScheme.primary),
-          const SizedBox(width: 12),
-          Expanded(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(exam.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
-                Row(
-                  children: [
-                    Text(l10n.liveExamInProgress, style: theme.textTheme.bodySmall),
-                    if (endsAt != null) ...[
-                      Text(' · ', style: theme.textTheme.bodySmall),
-                      Countdown(endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.bodySmall),
-                    ],
-                  ],
-                ),
-              ],
-            ),
-          ),
-          const SizedBox(width: 8),
-          UButton(
-            key: ValueKey('live-exam-open-${exam.id}'),
-            onPressed: () => context.go(Routes.exam(courseId, exam.id)),
-            label: Text(l10n.liveExamOpen),
-          ),
-        ],
-      ),
-    );
-  }
 }
 
 /// "Attendance is open" prompt on the student's Live page: a sheet hidden from Home is otherwise easy to miss.

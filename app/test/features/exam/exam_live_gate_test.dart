@@ -69,4 +69,45 @@ void main() {
     expect(find.byKey(const ValueKey('seb-required')), findsNothing);
     expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
   });
+
+  group('today on the live tab, every exam on 測驗', () {
+    Map<String, dynamic> examRow(String id, String title, String status) => {
+      ...activityJson(id: id, title: title, status: status),
+      'kind': 'exam',
+    };
+
+    testWidgets('live tab: an exam that ended today stays listed to look at; 所有測驗 opens the exam list', (tester) async {
+      final api = await studentApi({
+        'GET /courses/c1/activities': (o) async {
+          final q = o.queryParameters;
+          if (q['kind'] != 'exam') return json({'results': <Object>[], 'next_cursor': null});
+          return json({
+            'results': [
+              if (q['opened_since'] == null) examRow('old', 'Quiz week 1', 'closed'),
+              examRow('am', 'Morning test', 'closed'),
+            ],
+            'next_cursor': null,
+          });
+        },
+      });
+      final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
+      await connectLive(tester, api, activities: [liveExam()]);
+      await tester.pumpAndSettle();
+      expect(find.byKey(const ValueKey('today-exams')), findsOneWidget);
+      expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget); // open, from the live channel
+      expect(find.byKey(const ValueKey('live-exam-am')), findsOneWidget); // ended today
+      expect(find.byKey(const ValueKey('live-exam-old')), findsNothing); // not today: on 測驗 only
+      final sinceSent = api.calls('GET', '/courses/c1/activities').map((o) => o.queryParameters['opened_since']).whereType<Object>();
+      expect(sinceSent, isNotEmpty);
+
+      await tester.tap(find.byKey(const ValueKey('all-exams')));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/courses/c1/exams');
+      expect(find.byKey(const ValueKey('exam-row-old')), findsOneWidget);
+      expect(find.byKey(const ValueKey('exam-row-am')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('exam-row-old')));
+      await tester.pumpAndSettle();
+      expect(currentPath(c), '/courses/c1/exam/old');
+    });
+  });
 }

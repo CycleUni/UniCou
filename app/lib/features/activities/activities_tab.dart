@@ -77,9 +77,27 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    // Exams have their own list (測驗); this one keeps questions, sets and peer reviews.
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        URow(
+          key: const ValueKey('student-exams-entry'),
+          leading: const Icon(AppIcons.fileQuestionMark),
+          title: Text(l10n.examsTitle),
+          trailing: const Icon(AppIcons.chevronRight),
+          onTap: () => context.go(Routes.exams(widget.courseId)),
+        ),
+        Expanded(child: _listView(context, l10n)),
+      ],
+    );
+  }
+
+  Widget _listView(BuildContext context, AppLocalizations l10n) {
     return PagedListView<Activity>(
       controller: _list,
       padding: EdgeInsets.zero,
+      filter: (a) => a.kind != 'exam',
       empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: AppIcons.fileQuestionMark, message: l10n.actStudentEmpty),
       itemBuilder: (context, a) => URow(
         key: ValueKey('activity-${a.id}'),
@@ -87,9 +105,7 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
         title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
         trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
-        onTap: () => a.kind == 'exam' && a.status == 'open'
-            ? context.go(Routes.exam(widget.courseId, a.id))
-            : a.status == 'open'
+        onTap: () => a.status == 'open'
             ? context.go('/courses/${widget.courseId}/live')
             : context.push('/courses/${widget.courseId}/activities/${a.id}'),
       ),

@@ -33,6 +33,7 @@ import '../../features/courses/join_course_page.dart';
 import '../../features/discussions/discussion_topic_page.dart';
 import '../../features/discussions/discussions_tab.dart';
 import '../../features/discussions/message_thread.dart';
+import '../../features/exam/exam_list.dart';
 import '../../features/exam/exam_monitor_page.dart';
 import '../../features/exam/exam_page.dart';
 import '../../features/exam/exam_stats_page.dart';
@@ -132,6 +133,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                           courseId: state.pathParameters['cid']!,
                           activityId: state.pathParameters['aid']!,
                         ),
+                      ),
+                      // The student's exams of the course (today's are also on the live tab); full screen.
+                      GoRoute(
+                        path: 'exams',
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (_, state) => ExamsPage(courseId: state.pathParameters['cid']!),
                       ),
                       // Course pages open full screen above the top-level shell (their own navigation, back button);
                       // the course list stays underneath, so popping returns to it.
