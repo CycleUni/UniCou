@@ -1,4 +1,8 @@
+import 'dart:async';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -16,6 +20,7 @@ import '../../shared/uploads/upload_repository.dart';
 import '../../shared/uploads/upload_tile.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
+import '../courses/course_badges.dart';
 import '../exam/exam_models.dart' show formatScore;
 import 'assignment_grade_dialog.dart';
 import 'assignment_labels.dart';
@@ -421,6 +426,8 @@ class _AssignmentStudentPageState extends ConsumerState<AssignmentStudentPage> {
     });
     try {
       final mine = await ref.read(assignmentsRepositoryProvider).submit(widget.assignment.id, fileId);
+      // 作業's count drops by this one.
+      unawaited(ref.read(courseBadgesProvider(widget.assignment.courseId).notifier).refresh());
       if (!mounted) return;
       setState(() {
         // A released grade stays (it now belongs to the earlier submission, S-HW-02) until the teacher regrades.

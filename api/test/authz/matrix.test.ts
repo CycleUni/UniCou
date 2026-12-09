@@ -532,6 +532,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/announcements', expect: staff, body: () => ({ title: 'News' }) },
   { method: 'PUT', path: '/api/v1/courses/:cid/announcements/read', expect: member },
+  { method: 'GET', path: '/api/v1/courses/:cid/badges', expect: member },
+  { method: 'PUT', path: '/api/v1/courses/:cid/discussions/seen', expect: member },
   { method: 'GET', path: '/api/v1/announcements/:nid', expect: member },
   { method: 'PATCH', path: '/api/v1/announcements/:nid', expect: staff, body: () => ({ rev: 0, title: 'News 2' }) },
   { method: 'DELETE', path: '/api/v1/announcements/:nid', expect: staff },

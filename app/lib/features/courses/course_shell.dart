@@ -16,6 +16,7 @@ import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_archive.dart';
+import 'course_badges.dart';
 import 'course_hub_page.dart' show hubBranchPaths;
 import 'course_models.dart';
 import 'courses_repository.dart';
@@ -90,6 +91,16 @@ class CourseShell extends ConsumerWidget {
     }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
+    // Counts on 作業 (to hand in), 測驗 (running now) and 討論 (new posts by others).
+    final badges = ref.watch(courseBadgesProvider(courseId));
+    final openExams = ref.watch(liveProvider(courseId).select((s) => s.activities.values.where((a) => a.isExam && a.isOpen).length));
+    int? countOf(String path) => switch (path) {
+      'announcements' => unread,
+      'assignments' => badges?.assignments,
+      'exams' => openExams,
+      'discussions' => badges?.discussions,
+      _ => null,
+    };
     final isStudent = role == CourseRole.student;
     // Attendance may be hidden from Home (show_on_home): inside the course a student must still notice it.
     final checkInDue = isStudent && ref.watch(liveProvider(courseId).select((s) => s.pendingCheckIn != null));
@@ -124,14 +135,17 @@ class CourseShell extends ConsumerWidget {
       contentsOnCompact: true,
       selectedIndex: selected < 0 ? 0 : selected,
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
-      onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex),
+      onDestinationSelected: (i) {
+        shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex);
+        ref.read(courseBadgesProvider(courseId).notifier).refresh();
+      },
       destinations: [
         for (final i in visible)
           AdaptiveDestination(
             // The hub holds a student's own record but the staff's tools: different icons for different pages.
             icon: courseTabs[i].hubOnly && isStudent ? AppIcons.trendingUp : courseTabs[i].icon,
             label: courseTabs[i].hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : courseTabs[i].label(l10n),
-            badge: courseTabs[i].path == 'announcements' ? unread : null,
+            badge: countOf(courseTabs[i].path),
             dot: courseTabs[i].path == 'attendance' && checkInDue,
           ),
       ],

@@ -20,6 +20,7 @@ import {
   updateCourseBody,
   updateFolderBody,
 } from '../schemas/courses';
+import { courseBadges, markDiscussionsSeen } from '../services/courses/badges';
 import { copyActivities } from '../services/courses/copy';
 import { pickQuestions, questionSources } from '../services/exams/questionPicks';
 import { deleteCourse, setCourseArchived } from '../services/courses/lifecycle';
@@ -70,6 +71,25 @@ export const courseRoutes = new Hono<AppEnv>()
     const detail = await getCourseDetail(c.env, course.courseId, course.role);
     return c.json(course.role === 'student' ? detail : { ...detail, is_primary: course.primary });
   })
+
+  // Tab counts (SDD §22.24 addendum): announcements unread, assignments to hand in, discussions new since looked.
+  .get('/:cid/badges', requireAuth(), validate('param', params.cid), requireCourseRole(MEMBER), async (c) => {
+    c.header('Cache-Control', 'private, no-store');
+    const course = getCourse(c);
+    return c.json(await courseBadges(c.env, course.courseId, getAuth(c).userId, course.role === 'student'));
+  })
+  .put(
+    '/:cid/discussions/seen',
+    requireAuth(),
+    validate('param', params.cid),
+    requireCourseRole(MEMBER),
+    platformRateLimit('discussions-seen', '60/min'),
+    noBody(),
+    async (c) => {
+      await markDiscussionsSeen(c.env, getCourse(c).courseId, getAuth(c).userId);
+      return c.body(null, 204);
+    },
+  )
 
   .patch(
     '/:cid',

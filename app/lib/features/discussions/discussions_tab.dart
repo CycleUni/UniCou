@@ -1,4 +1,6 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+
+
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart' hide Page;
 
@@ -11,6 +13,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../attendance/attendance_labels.dart' show dateTime;
+import '../courses/course_badges.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider, courseProvider;
 import 'discussion_models.dart';
@@ -33,6 +36,15 @@ class DiscussionsTab extends ConsumerStatefulWidget {
 
 class _DiscussionsTabState extends ConsumerState<DiscussionsTab> {
   var _section = _Section.topics;
+
+  @override
+  void initState() {
+    super.initState();
+    // Opening 討論 clears its count.
+    Future.microtask(() {
+      if (mounted) ref.read(courseBadgesProvider(widget.courseId).notifier).discussionsSeen();
+    });
+  }
 
   @override
   Widget build(BuildContext context) {
