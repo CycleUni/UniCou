@@ -35,11 +35,53 @@ function unescapeXml(s: string): string {
 /** OOXML string escapes (`_x000D_` for a carriage return, `_x005F_` for a literal `_`). */
 const unescapeOoxml = (s: string) => s.replace(/_x([0-9a-fA-F]{4})_/g, (_, h: string) => String.fromCharCode(parseInt(h, 16)));
 
+interface Element {
+  attrs: string;
+  /** Text between the tags; undefined for a self-closing element. */
+  body: string | undefined;
+}
+
+/**
+ * Elements named `tag` in document order (`<tag a="…"/>` or `<tag …>body</tag>`; not nested into itself, the first
+ * closing tag ends it). A linear indexOf scan: an unclosed element ends the walk, because no later start can find a
+ * closing tag either. (A lazy `[\s\S]*?` regex rescans to the end of the input from every unclosed start: O(n²).)
+ */
+function* elements(xml: string, tag: string): Generator<Element> {
+  const open = `<${tag}`;
+  const close = `</${tag}>`;
+  let pos = 0;
+  for (;;) {
+    const start = xml.indexOf(open, pos);
+    if (start === -1) return;
+    const after = start + open.length;
+    if (/\w/.test(xml.charAt(after))) {
+      pos = after; // `<rows`, `<cols`… is another element
+      continue;
+    }
+    const gt = xml.indexOf('>', after);
+    if (gt === -1) return;
+    if (xml.charAt(gt - 1) === '/') {
+      yield { attrs: xml.slice(after, gt - 1), body: undefined };
+      pos = gt + 1;
+      continue;
+    }
+    const end = xml.indexOf(close, gt + 1);
+    if (end === -1) return;
+    yield { attrs: xml.slice(after, gt), body: xml.slice(gt + 1, end) };
+    pos = end + close.length;
+  }
+}
+
+const firstBody = (xml: string, tag: string): string | undefined => {
+  for (const e of elements(xml, tag)) return e.body;
+  return undefined;
+};
+
 /** Text of every `<t>` run (rich text included, phonetic `<rPh>` runs excluded). */
 function runsText(xml: string): string {
   const plain = xml.replace(/<rPh\b[\s\S]*?<\/rPh>/g, '');
   let out = '';
-  for (const m of plain.matchAll(/<t\b[^>]*?(?:\/>|>([\s\S]*?)<\/t>)/g)) out += unescapeOoxml(unescapeXml(m[1] ?? ''));
+  for (const e of elements(plain, 't')) out += unescapeOoxml(unescapeXml(e.body ?? ''));
   return out;
 }
 
@@ -106,31 +148,31 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
   }
   const shared: string[] = [];
   const ss = files['xl/sharedStrings.xml'];
-  if (ss) for (const m of strFromU8(ss).matchAll(/<si\b[^>]*\/>|<si\b[^>]*>([\s\S]*?)<\/si>/g)) shared.push(runsText(m[1] ?? ''));
+  if (ss) for (const e of elements(strFromU8(ss), 'si')) shared.push(runsText(e.body ?? ''));
 
   const sheet = files[firstSheetPath(files)];
   if (!sheet) throw new XlsxReadError('no worksheet');
   const xml = strFromU8(sheet);
   const rows: string[][] = [];
   let nextRow = 0;
-  for (const rm of xml.matchAll(/<row\b([^>]*?)(?:\/>|>([\s\S]*?)<\/row>)/g)) {
-    const rAttr = attr(rm[1] ?? '', 'r');
+  for (const rm of elements(xml, 'row')) {
+    const rAttr = attr(rm.attrs, 'r');
     const rowIdx = rAttr !== undefined && /^\d+$/.test(rAttr) ? Number(rAttr) - 1 : nextRow;
     nextRow = rowIdx + 1;
     if (rowIdx >= ROW_MAX) break;
     const cells: string[] = [];
     let nextCol = 0;
-    for (const cm of (rm[2] ?? '').matchAll(/<c\b([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
-      const a = cm[1] ?? '';
+    for (const cm of elements(rm.body ?? '', 'c')) {
+      const a = cm.attrs;
       const col = colOf(attr(a, 'r')) ?? nextCol;
       nextCol = col + 1;
       if (col >= COL_MAX) continue;
-      const body = cm[2] ?? '';
+      const body = cm.body ?? '';
       const t = attr(a, 't');
-      const v = /<v\b[^>]*>([\s\S]*?)<\/v>/.exec(body)?.[1];
+      const v = firstBody(body, 'v');
       let text: string;
       if (t === 's') text = shared[Number(v)] ?? '';
-      else if (t === 'inlineStr') text = runsText(/<is\b[^>]*>([\s\S]*?)<\/is>/.exec(body)?.[1] ?? '');
+      else if (t === 'inlineStr') text = runsText(firstBody(body, 'is') ?? '');
       else if (t === 'b') text = v === '1' ? 'TRUE' : 'FALSE';
       else text = unescapeXml(v ?? '');
       while (cells.length < col) cells.push('');
@@ -147,7 +189,7 @@ export function readXlsxRows(bytes: Uint8Array): string[][] {
 
 /** "A2:A5" → the value of A2 repeated in A3…A5 (a merged chapter column); wider merges are left alone. */
 function fillVerticalMerges(xml: string, rows: string[][]): void {
-  for (const m of xml.matchAll(/<mergeCell\b[^>]*?\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)) {
+  for (const m of xml.matchAll(/<mergeCell\b[^<>]*?\bref="([A-Z]+)(\d+):([A-Z]+)(\d+)"/g)) {
     if (m[1] !== m[3]) continue;
     const col = colOf(m[1]);
     const top = Number(m[2]) - 1;
