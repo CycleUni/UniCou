@@ -854,7 +854,7 @@ class _ExamCard extends StatelessWidget {
           const SizedBox(width: 8),
           UButton(
             key: ValueKey('live-exam-open-${exam.id}'),
-            onPressed: () => context.push(Routes.exam(courseId, exam.id)),
+            onPressed: () => context.go(Routes.exam(courseId, exam.id)),
             label: Text(l10n.liveExamOpen),
           ),
         ],

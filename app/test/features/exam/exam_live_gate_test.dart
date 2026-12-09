@@ -2,6 +2,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import 'package:unicou_app/shared/ui/ui.dart';
+
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import 'exam_answer_test.dart' show liveExam, studentApi;
@@ -23,7 +25,7 @@ void main() {
 
   testWidgets('live page: an open exam is a card; its button opens the exam page, behind the gate', (tester) async {
     final api = await studentApi({'GET /activities/q1/seb/status': (o) async => json(status(required: true))});
-    await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
+    final c = await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
     await connectLive(tester, api, activities: [liveExam()]);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget);
@@ -32,8 +34,13 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('live-exam-open-q1')));
     await tester.pumpAndSettle();
+    expect(currentPath(c), '/courses/c1/exam/q1'); // the address is the exam's: a reload stays on it
     expect(find.byKey(const ValueKey('exam-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('seb-required')), findsOneWidget);
+
+    await tester.tap(find.descendant(of: find.byKey(const ValueKey('exam-page')), matching: find.byType(UBackButton)));
+    await pumpFrames(tester); // the live tab's socket spinner never settles
+    expect(currentPath(c), '/courses/c1/live');
   });
 
   testWidgets('live page: two exams and a question at once: two cards, and the question stays answerable', (tester) async {

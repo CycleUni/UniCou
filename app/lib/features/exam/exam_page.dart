@@ -1,6 +1,8 @@
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/routing/routes.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../activities/question_bank_page.dart' show ActivityEditorPage;
@@ -24,6 +26,10 @@ class ExamPage extends ConsumerWidget {
     return UPage(
       key: const ValueKey('exam-page'),
       title: Text(AppLocalizations.of(context).examPageTitle),
+      // Opened with `go` (the address is the exam's, so a reload stays here): back is the course's live tab.
+      leading: UBackButton(
+        onPressed: () => context.canPop() ? context.pop() : context.go(Routes.courseTab(courseId, 'live')),
+      ),
       body: SebGate(
         activityId: activityId,
         child: StudentActivityView(courseId: courseId, activityId: activityId),

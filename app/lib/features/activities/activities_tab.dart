@@ -88,7 +88,7 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
         subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
         trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
         onTap: () => a.kind == 'exam' && a.status == 'open'
-            ? context.push(Routes.exam(widget.courseId, a.id))
+            ? context.go(Routes.exam(widget.courseId, a.id))
             : a.status == 'open'
             ? context.go('/courses/${widget.courseId}/live')
             : context.push('/courses/${widget.courseId}/activities/${a.id}'),
