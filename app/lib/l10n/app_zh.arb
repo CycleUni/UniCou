@@ -3518,5 +3518,14 @@
         "type": "String"
       }
     }
+  },
+  "peerProjectorResultsLater": "評分進行中，名次與分數於結束後公布",
+  "peerProjectorMember": "成員 {n}",
+  "@peerProjectorMember": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
   }
 }

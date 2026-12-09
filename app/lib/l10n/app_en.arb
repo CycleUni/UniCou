@@ -2073,5 +2073,7 @@
   "projectorReconnecting": "Reconnecting…",
   "projectorDisconnected": "Connection lost",
   "projectorRefreshFailed": "Update failed, retrying",
-  "projectorLastUpdated": "Last updated {time}"
+  "projectorLastUpdated": "Last updated {time}",
+  "peerProjectorResultsLater": "Rating in progress — the ranking appears after it ends",
+  "peerProjectorMember": "Member {n}"
 }

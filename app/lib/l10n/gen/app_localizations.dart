@@ -12415,6 +12415,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'最後更新 {time}'**
   String projectorLastUpdated(String time);
+
+  /// No description provided for @peerProjectorResultsLater.
+  ///
+  /// In zh, this message translates to:
+  /// **'評分進行中，名次與分數於結束後公布'**
+  String get peerProjectorResultsLater;
+
+  /// No description provided for @peerProjectorMember.
+  ///
+  /// In zh, this message translates to:
+  /// **'成員 {n}'**
+  String peerProjectorMember(int n);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

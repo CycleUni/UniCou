@@ -6750,4 +6750,12 @@ class AppLocalizationsEn extends AppLocalizations {
   String projectorLastUpdated(String time) {
     return 'Last updated $time';
   }
+
+  @override
+  String get peerProjectorResultsLater => 'Rating in progress — the ranking appears after it ends';
+
+  @override
+  String peerProjectorMember(int n) {
+    return 'Member $n';
+  }
 }

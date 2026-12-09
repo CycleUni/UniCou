@@ -6681,6 +6681,14 @@ class AppLocalizationsZh extends AppLocalizations {
   String projectorLastUpdated(String time) {
     return '最後更新 $time';
   }
+
+  @override
+  String get peerProjectorResultsLater => '評分進行中，名次與分數於結束後公布';
+
+  @override
+  String peerProjectorMember(int n) {
+    return '成員 $n';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

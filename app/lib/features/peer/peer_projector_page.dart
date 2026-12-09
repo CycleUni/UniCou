@@ -6,7 +6,6 @@ import 'package:material_ui/material_ui.dart';
 import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
-import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
@@ -91,55 +90,75 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
     final phase = liveAct?.phase ?? r?.phase ?? a?.status ?? 'open';
     final endsAt = liveAct?.endsAt ?? a?.endsAt;
     final presenting = livePeer?.targets ?? r?.currentTargets ?? const <PeerTarget>[];
+    // The room sees this screen: the ranking (and with it every score) only comes after the rating ended,
+    // and a member of an intra-group ranking is "Member n", never a name.
+    final showRanking = phase == 'closed';
     return ProjectorMode(
       child: Builder(
         builder: (context) {
           final theme = Theme.of(context);
+          final c = context.appColors;
           return UPage(
-            leading: UIconButton(
-              key: const ValueKey('projector-close'),
-              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-              icon: AppIcons.x,
-              onPressed: () => Navigator.of(context).maybePop(),
-            ),
-            title: Text(a?.title ?? ''),
-            actions: [
-              ProjectorStatusBadge(status: live.status, refreshFailed: _sync.failed, lastUpdated: _sync.lastOk),
-              Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 16),
-                child: Center(
-                  child: phase == 'open' && endsAt != null
-                      ? Countdown(
-                          key: ValueKey('cd-$endsAt'),
-                          endsAt: endsAt,
-                          offsetMs: live.offsetMs,
-                          style: theme.textTheme.headlineMedium,
-                        )
-                      : Text(actStatusLabel(l10n, phase), key: const ValueKey('projector-phase')),
+            backgroundColor: theme.scaffoldBackgroundColor,
+            body: SafeArea(
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                  children: [
+                    ProjectorTopBar(
+                      courseId: widget.courseId,
+                      title: a?.title,
+                      sync: _sync,
+                      trailing: phase == 'open' && endsAt != null
+                          ? Countdown(
+                              key: ValueKey('cd-$endsAt'),
+                              endsAt: endsAt,
+                              offsetMs: live.offsetMs,
+                              style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                            )
+                          : Text(
+                              actStatusLabel(l10n, phase),
+                              key: const ValueKey('projector-phase'),
+                              style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
+                            ),
+                    ),
+                    Expanded(
+                      child: r == null
+                          ? const ULoading()
+                          : ListView(
+                              padding: const EdgeInsets.only(top: 16),
+                              children: [
+                                if (phase == 'open' && !r.isIntra)
+                                  Text(
+                                    presenting.isEmpty
+                                        ? l10n.peerNoTargets
+                                        : l10n.peerPresentingNow(presenting.map((t) => t.groupName).join('、')),
+                                    key: const ValueKey('projector-presenting'),
+                                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                                  ),
+                                const SizedBox(height: 8),
+                                Text(
+                                  l10n.peerReviewerCount(r.reviewerCount),
+                                  key: const ValueKey('projector-reviewers'),
+                                  style: theme.textTheme.titleLarge?.copyWith(color: c.muted),
+                                ),
+                                const SizedBox(height: 24),
+                                if (showRanking)
+                                  PeerResultsView(results: r, large: true, inline: true)
+                                else
+                                  Text(
+                                    l10n.peerProjectorResultsLater,
+                                    key: const ValueKey('projector-peer-later'),
+                                    style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
+                                  ),
+                              ],
+                            ),
+                    ),
+                  ],
                 ),
               ),
-            ],
-            body: r == null
-                ? const ULoading()
-                : ListView(
-                    padding: const EdgeInsets.all(32),
-                    children: [
-                      if (phase == 'open' && !r.isIntra)
-                        Text(
-                          presenting.isEmpty ? l10n.peerNoTargets : l10n.peerPresentingNow(presenting.map((t) => t.groupName).join('、')),
-                          key: const ValueKey('projector-presenting'),
-                          style: theme.textTheme.headlineMedium,
-                        ),
-                      const SizedBox(height: 8),
-                      Text(
-                        l10n.peerReviewerCount(r.reviewerCount),
-                        key: const ValueKey('projector-reviewers'),
-                        style: theme.textTheme.titleLarge,
-                      ),
-                      const SizedBox(height: 24),
-                      PeerResultsView(results: r, large: true, inline: true),
-                    ],
-                  ),
+            ),
           );
         },
       ),

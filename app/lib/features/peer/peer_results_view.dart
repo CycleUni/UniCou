@@ -8,21 +8,28 @@ import '../../shared/ui/ui.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import 'peer_models.dart';
 
-/// Name of a result row: the group (inter), or member · group (intra).
-String peerTargetName(AppLocalizations l10n, PeerTargetResult t) =>
-    t.targetType == 'user' ? [t.displayName ?? l10n.peerUnknownMember, if (t.groupName.isNotEmpty) t.groupName].join(' · ') : t.groupName;
+/// Name of a result row: the group (inter), or member · group (intra). With [anonymousIndex] set a member
+/// is only "Member n" (the room sees the projector, so no personal name goes on it).
+String peerTargetName(AppLocalizations l10n, PeerTargetResult t, {int? anonymousIndex}) {
+  if (t.targetType != 'user') return t.groupName;
+  final who = anonymousIndex != null ? l10n.peerProjectorMember(anonymousIndex + 1) : (t.displayName ?? l10n.peerUnknownMember);
+  return [who, if (t.groupName.isNotEmpty) t.groupName].join(' · ');
+}
 
 /// Highest possible total: the sum of the rated criteria's max scores.
 int peerMaxTotal(List<PeerCriterion> criteria) => criteria.where((c) => c.ratingEnabled).fold(0, (s, c) => s + c.maxScore);
 
 /// T-PEER-04 results: ranking by total (sum of criterion averages), per-criterion averages and
 /// distribution, and the comments (reviewer names unless anonymous / hidden). [large] is the
-/// projector layout: ranking only, big type.
+/// projector layout: ranking only, big type, no personal names unless [showPersonalNames] says so.
 class PeerResultsView extends StatelessWidget {
-  const PeerResultsView({super.key, required this.results, this.large = false, this.inline = false});
+  const PeerResultsView({super.key, required this.results, this.large = false, this.inline = false, this.showPersonalNames});
 
   final PeerResults results;
   final bool large;
+
+  /// Member names in an intra-group ranking. Defaults to off on the projector ([large]), on elsewhere.
+  final bool? showPersonalNames;
 
   /// Part of an outer scroll view instead of scrolling itself.
   final bool inline;
@@ -129,7 +136,9 @@ class PeerResultsView extends StatelessWidget {
         ),
       );
     }
-    Widget row(PeerTargetResult t) {
+    final names = showPersonalNames ?? !large;
+    Widget row(PeerTargetResult t, int i) {
+      final label = peerTargetName(l10n, t, anonymousIndex: names ? null : i);
       final total = Text(
         l10n.peerTotalOf(formatPeerScore(t.totalAvg), maxTotal),
         key: ValueKey('peer-total-${t.key}'),
@@ -140,7 +149,7 @@ class PeerResultsView extends StatelessWidget {
         return URow(
           key: ValueKey('peer-result-${t.key}'),
           leading: _rankBadge(context, t.rank),
-          title: Text(peerTargetName(l10n, t), style: theme.textTheme.headlineSmall),
+          title: Text(label, style: theme.textTheme.headlineSmall),
           subtitle: subtitle,
           trailing: total,
         );
@@ -151,7 +160,7 @@ class PeerResultsView extends StatelessWidget {
         leading: _rankBadge(context, t.rank),
         title: Row(
           children: [
-            Expanded(child: Text(peerTargetName(l10n, t))),
+            Expanded(child: Text(label)),
             const SizedBox(width: 12),
             total,
           ],
@@ -161,7 +170,7 @@ class PeerResultsView extends StatelessWidget {
       );
     }
 
-    final rows = [for (final t in results.targets) row(t)];
+    final rows = [for (var i = 0; i < results.targets.length; i++) row(results.targets[i], i)];
     return inline
         ? Column(key: const ValueKey('peer-results'), crossAxisAlignment: CrossAxisAlignment.stretch, children: rows)
         : ListView(key: const ValueKey('peer-results'), children: rows);
