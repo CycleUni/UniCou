@@ -17,6 +17,8 @@ const walk = (dir) => {
         hashes.add(`'sha256-${createHash('sha256').update(m[1], 'utf8').digest('base64')}'`);
       }
       if (/\son[a-z]+="/i.test(html)) throw new Error(`inline event handler in ${p}: a hash CSP would block it`);
+      // style-src has no 'unsafe-inline': an inline <style> or style="" would be dropped by the browser. Use a class in global.css.
+      if (/<style[\s>]/i.test(html) || /\sstyle="/i.test(html)) throw new Error(`inline style in ${p}: style-src would block it`);
     }
   }
 };
