@@ -145,16 +145,17 @@ class _ExamCard extends StatelessWidget {
   }
 }
 
-/// Every exam of the course the student may see, newest first, on its own page (the live tab shows today's).
-class ExamsPage extends ConsumerStatefulWidget {
-  const ExamsPage({super.key, required this.courseId});
+/// The student's 測驗 tab: every exam of the course they may see, newest first (the live tab shows today's).
+/// Only an exam itself opens full screen.
+class ExamsTab extends ConsumerStatefulWidget {
+  const ExamsTab({super.key, required this.courseId});
   final String courseId;
 
   @override
-  ConsumerState<ExamsPage> createState() => _ExamsPageState();
+  ConsumerState<ExamsTab> createState() => _ExamsTabState();
 }
 
-class _ExamsPageState extends ConsumerState<ExamsPage> {
+class _ExamsTabState extends ConsumerState<ExamsTab> {
   late final PagedController<Activity> _list = PagedController(
     (cursor) => ref.read(activitiesRepositoryProvider).list(widget.courseId, kind: 'exam', cursor: cursor),
   );
@@ -175,23 +176,19 @@ class _ExamsPageState extends ConsumerState<ExamsPage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
-    return UPage(
-      key: const ValueKey('exams-page'),
-      title: Text(l10n.examsTitle),
-      leading: UBackButton(
-        onPressed: () => context.canPop() ? context.pop() : context.go(Routes.courseTab(widget.courseId, 'live')),
-      ),
-      body: PagedListView<Activity>(
+    return KeyedSubtree(
+      key: const ValueKey('exams-tab'),
+      child: PagedListView<Activity>(
         controller: _list,
         padding: EdgeInsets.zero,
-        empty: EmptyView(key: const ValueKey('exams-empty'), icon: AppIcons.fileQuestionMark, message: l10n.examsEmpty),
+        empty: EmptyView(key: const ValueKey('exams-empty'), icon: AppIcons.fileCheck, message: l10n.examsEmpty),
         itemBuilder: (context, a) => URow(
           key: ValueKey('exam-row-${a.id}'),
-          leading: const Icon(AppIcons.fileQuestionMark),
+          leading: const Icon(AppIcons.fileCheck),
           title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
           subtitle: Text(a.status == 'open' ? l10n.liveExamInProgress : actStatusLabel(l10n, a.status)),
           trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
-          onTap: () => context.go(Routes.exam(widget.courseId, a.id)),
+          onTap: () => context.go(Routes.exam(widget.courseId, a.id, from: 'exams')),
         ),
       ),
     );

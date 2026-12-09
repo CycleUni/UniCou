@@ -3,7 +3,6 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/realtime/live_controller.dart';
-import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
@@ -77,23 +76,7 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
-    // Exams have their own list (測驗); this one keeps questions, sets and peer reviews.
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        URow(
-          key: const ValueKey('student-exams-entry'),
-          leading: const Icon(AppIcons.fileQuestionMark),
-          title: Text(l10n.examsTitle),
-          trailing: const Icon(AppIcons.chevronRight),
-          onTap: () => context.go(Routes.exams(widget.courseId)),
-        ),
-        Expanded(child: _listView(context, l10n)),
-      ],
-    );
-  }
-
-  Widget _listView(BuildContext context, AppLocalizations l10n) {
+    // Exams have their own tab (測驗); this list keeps questions, sets and peer reviews.
     return PagedListView<Activity>(
       controller: _list,
       padding: EdgeInsets.zero,

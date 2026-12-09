@@ -103,11 +103,12 @@ void main() {
       await tester.tap(find.byKey(const ValueKey('all-exams')));
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses/c1/exams');
+      expect(find.byKey(const ValueKey('exams-tab')), findsOneWidget);
       expect(find.byKey(const ValueKey('exam-row-old')), findsOneWidget);
       expect(find.byKey(const ValueKey('exam-row-am')), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey('exam-row-old')));
       await tester.pumpAndSettle();
-      expect(currentPath(c), '/courses/c1/exam/old');
+      expect(currentPath(c), '/courses/c1/exam/old?from=exams');
     });
   });
 }

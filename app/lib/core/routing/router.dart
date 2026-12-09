@@ -132,13 +132,8 @@ final routerProvider = Provider<GoRouter>((ref) {
                           key: ValueKey('exam-${state.pathParameters['aid']}'),
                           courseId: state.pathParameters['cid']!,
                           activityId: state.pathParameters['aid']!,
+                          backTab: state.uri.queryParameters['from'] == 'exams' ? 'exams' : 'live',
                         ),
-                      ),
-                      // The student's exams of the course (today's are also on the live tab); full screen.
-                      GoRoute(
-                        path: 'exams',
-                        parentNavigatorKey: rootNavigatorKey,
-                        builder: (_, state) => ExamsPage(courseId: state.pathParameters['cid']!),
                       ),
                       // Course pages open full screen above the top-level shell (their own navigation, back button);
                       // the course list stays underneath, so popping returns to it.
@@ -491,6 +486,7 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'assignments' => AssignmentsTab(courseId: cid),
   'live' => LiveTab(courseId: cid),
   'activities' => ActivitiesTab(courseId: cid),
+  'exams' => ExamsTab(courseId: cid),
   'stats' => StatsTab(courseId: cid),
   'announcements' => AnnouncementsTab(courseId: cid),
   'discussions' => DiscussionsTab(courseId: cid),

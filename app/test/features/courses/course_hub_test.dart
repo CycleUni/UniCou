@@ -29,10 +29,10 @@ String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.curren
 List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UContents>(find.byType(UContents)).destinations) d.label];
 
 void main() {
-  testWidgets('student phone: six slots ending in 紀錄, hub lists the three entries', (tester) async {
+  testWidgets('student phone: seven slots (測驗 among them) ending in 紀錄, hub lists the three entries', (tester) async {
     await boot(tester, 'student', '/courses/c1/hub');
-    expect(barLabels(tester), ['即時', '點名', '作業', '公告', '討論', '紀錄']);
-    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 5);
+    expect(barLabels(tester), ['即時', '測驗', '點名', '作業', '公告', '討論', '紀錄']);
+    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 6);
     expect(find.byType(CourseHubPage), findsOneWidget);
     for (final k in ['hub-activities', 'hub-stats', 'hub-attendance-mine']) {
       expect(find.byKey(ValueKey(k)), findsOneWidget);
@@ -63,7 +63,7 @@ void main() {
 
   testWidgets('student on stats: hub slot selected', (tester) async {
     await boot(tester, 'student', '/courses/c1/stats');
-    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 5);
+    expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 6);
   });
 
   testWidgets('hub entries navigate to the existing paths', (tester) async {
@@ -99,7 +99,7 @@ void main() {
     expect(rail.destinations.length, 9);
     await tester.pumpWidget(const SizedBox());
     await boot(tester, 'student', '/courses/c1/live', size: const Size(1280, 900), settle: false);
-    expect(tester.widgetList(find.byType(SidebarItem)).length, 7);
+    expect(tester.widgetList(find.byType(SidebarItem)).length, 8); // with 測驗
     expect(find.text('紀錄'), findsNothing);
   });
 }

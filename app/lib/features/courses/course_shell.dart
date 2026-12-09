@@ -24,13 +24,16 @@ import 'meetings_editor.dart';
 
 /// A course tab: one StatefulShellRoute branch each (SDD §16.4).
 class CourseTab {
-  const CourseTab(this.path, this.icon, this.label, {this.staffOnly = false, this.hubOnly = false});
+  const CourseTab(this.path, this.icon, this.label, {this.staffOnly = false, this.studentOnly = false, this.hubOnly = false});
   final String path;
   final IconData icon;
   final String Function(AppLocalizations) label;
 
   /// Hidden from students; the backend refuses the data anyway (this is only navigation).
   final bool staffOnly;
+
+  /// Only students' (their exams); staff build and run exams from 題目.
+  final bool studentOnly;
 
   /// The phone-only directory branch: never listed on tablet/desktop.
   final bool hubOnly;
@@ -39,6 +42,7 @@ class CourseTab {
 final courseTabs = [
   CourseTab('live', AppIcons.zap, (l) => l.tabLive),
   CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities),
+  CourseTab('exams', AppIcons.fileCheck, (l) => l.examsTitle, studentOnly: true),
   CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
   CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
   CourseTab('announcements', AppIcons.megaphone, (l) => l.tabAnnouncements),
@@ -52,7 +56,7 @@ final courseTabs = [
 ];
 
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
-const _phonePrimary = ['live', 'attendance', 'assignments', 'announcements', 'discussions'];
+const _phonePrimary = ['live', 'exams', 'attendance', 'assignments', 'announcements', 'discussions'];
 
 /// Course frame: title from the course, tabs filtered by the course role. Until the role is known the
 /// staff tabs stay visible (most course pages are opened by their staff); a student never sees them
@@ -93,10 +97,14 @@ class CourseShell extends ConsumerWidget {
     final hubIndex = courseTabs.indexWhere((t) => t.hubOnly);
     // Phone: five primary tabs plus the role-named hub; wider: every tab (the hub stays hidden).
     final visible = compact
-        ? [for (final p in _phonePrimary) courseTabs.indexWhere((t) => t.path == p), hubIndex]
+        ? [
+            for (final p in _phonePrimary)
+              if (isStudent || !courseTabs.firstWhere((t) => t.path == p).studentOnly) courseTabs.indexWhere((t) => t.path == p),
+            hubIndex,
+          ]
         : [
             for (var i = 0; i < courseTabs.length; i++)
-              if (!courseTabs[i].hubOnly && !(isStudent && courseTabs[i].staffOnly)) i,
+              if (!courseTabs[i].hubOnly && !(isStudent && courseTabs[i].staffOnly) && !(!isStudent && courseTabs[i].studentOnly)) i,
           ];
     final current = shell.currentIndex;
     var selected = visible.indexOf(current);

@@ -51,6 +51,7 @@ abstract final class AppIcons {
   static const IconData file = LucideIcons.file;
   static const IconData fileQuestionMark = LucideIcons.fileQuestionMark;
   static const IconData fileText = LucideIcons.fileText;
+  static const IconData fileCheck = LucideIcons.fileCheck;
   static const IconData fileUp = LucideIcons.fileUp;
   static const IconData folder = LucideIcons.folder;
   static const IconData frown = LucideIcons.frown;
