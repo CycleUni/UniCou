@@ -17,8 +17,11 @@ import 'stats_models.dart' show formatRate;
 /// S-GRD-01: the student's own attendance, answering and correct rates (overall and per chapter), shown
 /// in the course "stats" tab — the same place staff read the class numbers.
 class MyStatsView extends ConsumerWidget {
-  const MyStatsView({super.key, required this.courseId});
+  const MyStatsView({super.key, required this.courseId, this.heading = true});
   final String courseId;
+
+  /// The "my statistics" title above the numbers; off when the page around it already carries it.
+  final bool heading;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
@@ -48,16 +51,17 @@ class MyStatsView extends ConsumerWidget {
         error: (e, _) => alone(historyErrorView(context, e, retry)),
         data: (s) => s.isEmpty
             ? alone(EmptyView(key: const ValueKey('my-stats-empty'), icon: AppIcons.chartColumn, message: l10n.myStatsEmpty))
-            : _Body(stats: s, grade: grade),
+            : _Body(stats: s, grade: grade, heading: heading),
       ),
     );
   }
 }
 
 class _Body extends StatelessWidget {
-  const _Body({required this.stats, this.grade});
+  const _Body({required this.stats, this.grade, this.heading = true});
   final MyStats stats;
   final MyGrade? grade;
+  final bool heading;
 
   @override
   Widget build(BuildContext context) {
@@ -69,8 +73,7 @@ class _Body extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       children: [
         if (grade != null) ...[MyGradeCard(grade: grade!), const SizedBox(height: 16)],
-        Text(l10n.myStats, style: theme.textTheme.titleLarge),
-        const SizedBox(height: 8),
+        if (heading) ...[Text(l10n.myStats, style: theme.textTheme.titleLarge), const SizedBox(height: 8)],
         LayoutBuilder(
           builder: (context, box) {
             // Cards share the row: as many 260dp+ columns as fit, stretched to fill (one full-width column on phones).

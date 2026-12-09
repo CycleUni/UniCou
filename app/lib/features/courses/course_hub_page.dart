@@ -11,20 +11,24 @@ import 'courses_repository.dart';
 
 /// One contents entry of the hub.
 class HubEntry {
-  const HubEntry(this.key, this.path, this.label);
+  const HubEntry(this.key, this.path, this.label, {this.standalone = false});
   final String key;
 
   /// Path below `/courses/{id}/`.
   final String path;
   final String Function(AppLocalizations) label;
+
+  /// Opens as its own page above the course frame (its title, back to the hub) instead of switching tabs.
+  final bool standalone;
 }
 
 /// Entries gathered into the fifth bottom-bar slot on phones. Navigation only: the pages keep their own
-/// branches and the backend still refuses what a role may not use.
+/// branches and the backend still refuses what a role may not use. A student's 紀錄: each entry is its own
+/// page, back returns here.
 final studentHubEntries = [
-  HubEntry('activities', 'activities', (l) => l.hubActivityResults),
-  HubEntry('stats', 'stats', (l) => l.hubMyStats),
-  HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance),
+  HubEntry('activities', 'hub/activities', (l) => l.hubActivityResults, standalone: true),
+  HubEntry('stats', 'hub/stats', (l) => l.hubMyStats, standalone: true),
+  HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance, standalone: true),
 ];
 final staffHubEntries = [
   HubEntry('activities', 'activities', (l) => l.hubQuestionBank),
@@ -61,7 +65,7 @@ class CourseHubPage extends ConsumerWidget {
           for (final e in entries) ...[
             UTappable(
               key: ValueKey('hub-${e.key}'),
-              onTap: () => context.go('/courses/$courseId/${e.path}'),
+              onTap: () => e.standalone ? context.push('/courses/$courseId/${e.path}') : context.go('/courses/$courseId/${e.path}'),
               builder: (context, s) => ConstrainedBox(
                 constraints: const BoxConstraints(minHeight: 56),
                 child: Padding(
@@ -84,4 +88,22 @@ class CourseHubPage extends ConsumerWidget {
       ),
     );
   }
+}
+
+/// A hub entry opened as its own page: the entry's name as the title, back to the hub (also when opened by
+/// link, with nothing to pop).
+class HubEntryPage extends StatelessWidget {
+  const HubEntryPage({super.key, required this.courseId, required this.title, required this.child});
+  final String courseId;
+  final String title;
+  final Widget child;
+
+  @override
+  Widget build(BuildContext context) => UPage(
+    title: Text(title),
+    leading: UBackButton(
+      onPressed: () => Navigator.of(context).canPop() ? Navigator.of(context).pop() : context.go('/courses/$courseId/hub'),
+    ),
+    body: child,
+  );
 }
