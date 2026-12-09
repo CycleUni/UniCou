@@ -12385,6 +12385,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'目前沒有測驗'**
   String get examsEmpty;
+
+  /// No description provided for @errorGoSignIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往登入'**
+  String get errorGoSignIn;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

@@ -110,4 +110,19 @@ void main() {
     expect(a.requests.where((r) => r.path == '/auth/refresh'), isEmpty);
     expect(ended, isFalse);
   });
+
+  test('native: a session the server no longer accepts (common.errUnauthorized) ends after a failed refresh', () async {
+    var ended = 0;
+    final a = FakeAdapter(
+      (o) async =>
+          o.path == '/auth/refresh' ? FakeResponse.error(401, 'auth.errSessionRevoked') : FakeResponse.error(401, 'common.errUnauthorized'),
+    );
+    final store = MemoryTokenStore();
+    await store.save(const SessionTokens(accessToken: 'old', refreshToken: 'r1'));
+    final c = ApiClient(baseUrl: 'https://x/api/v1', store: store, adapter: a, onSessionEnded: () => ended++);
+    await failureOf(c.dio.get<dynamic>('/courses/c1/assignments'));
+    expect(a.requests.where((r) => r.path == '/auth/refresh'), hasLength(1));
+    expect(ended, 1); // the app goes to sign-in instead of "please sign in" + retry on every page
+    expect(await store.mayHaveSession(), isFalse);
+  });
 }

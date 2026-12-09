@@ -6666,6 +6666,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examsEmpty => '目前沒有測驗';
+
+  @override
+  String get errorGoSignIn => '前往登入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

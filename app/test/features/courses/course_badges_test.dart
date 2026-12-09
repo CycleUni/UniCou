@@ -1,8 +1,13 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 
+import 'package:unicou_app/core/errors/app_error.dart';
+import 'package:unicou_app/shared/ui/ui.dart';
+import 'package:unicou_app/shared/widgets/error_view.dart';
+
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../helpers/pump.dart';
 
 void main() {
   testWidgets('student phone: 作業 and 討論 carry counts; opening 討論 clears its count', (tester) async {
@@ -27,5 +32,18 @@ void main() {
     expect(api.calls('PUT', '/courses/c1/discussions/seen'), hasLength(1));
     expect(find.byKey(const ValueKey('nav-badge-討論')), findsNothing);
     expect(find.byKey(const ValueKey('nav-badge-作業')), findsOneWidget);
+  });
+
+  testWidgets('counts above 9 read 9+', (tester) async {
+    await pumpApp(tester, const UBadge(count: 12, inline: true, child: Text('討論')));
+    expect(find.text('9+'), findsOneWidget);
+    await pumpApp(tester, const UBadge(count: 7, inline: true, child: Text('討論')));
+    expect(find.text('7'), findsOneWidget);
+  });
+
+  testWidgets('不是登入狀態的錯誤頁給「前往登入」而不是只有重試', (tester) async {
+    await pumpApp(tester, ErrorView(error: const AppError(code: 'common.errUnauthorized', status: 401), onRetry: () {}));
+    expect(find.byKey(const ValueKey('error-sign-in')), findsOneWidget);
+    expect(find.text('重試'), findsNothing);
   });
 }

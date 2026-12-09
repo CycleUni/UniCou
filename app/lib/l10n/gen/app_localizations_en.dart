@@ -6735,4 +6735,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examsEmpty => 'No exams yet';
+
+  @override
+  String get errorGoSignIn => 'Sign in';
 }

@@ -9,7 +9,7 @@ import { now } from '../../lib/time';
 import { unreadAcross } from '../announcements/announcements';
 import { studentTodo } from '../assignments/assignments';
 
-/** A count is capped here; the App shows "99+". */
+/** A count is capped here (the App shows "9+" above 9). */
 export const BADGE_CAP = 100;
 
 export interface CourseBadges {

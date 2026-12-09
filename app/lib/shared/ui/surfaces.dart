@@ -230,14 +230,31 @@ class UBadge extends StatelessWidget {
     final c = context.appColors;
     final n = count ?? 0;
     if (n <= 0 && !dot) return child;
-    final label = n > 99 ? '99+' : '$n';
+    // Up to 9, then "9+": a tab only needs to say "there is something", and a single digit stays a circle.
+    final label = n > 9 ? '9+' : '$n';
     final mark = n > 0
         ? Container(
-            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-            padding: const EdgeInsets.symmetric(horizontal: 4),
+            height: 16,
+            constraints: const BoxConstraints(minWidth: 16),
+            padding: EdgeInsets.symmetric(horizontal: label.length > 1 ? 4 : 0),
             decoration: BoxDecoration(color: c.brick, borderRadius: BorderRadius.circular(8)),
             alignment: Alignment.center,
-            child: Text(label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white, fontSize: 10, height: 1.1)),
+            // Even leading, no extra ascent/descent, no letter spacing: the digit sits in the optical centre
+            // (the theme's label style adds spacing and a CJK font's tall ascent, which pushed it off centre).
+            child: Text(
+              label,
+              textAlign: TextAlign.center,
+              textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),
+              style: const TextStyle(
+                color: Colors.white,
+                fontSize: 10,
+                fontWeight: FontWeight.w700,
+                height: 1,
+                letterSpacing: 0,
+                leadingDistribution: TextLeadingDistribution.even,
+                fontFeatures: [FontFeature.tabularFigures()],
+              ),
+            ),
           )
         : Container(
             width: 8,
@@ -250,8 +267,8 @@ class UBadge extends StatelessWidget {
         children: [
           child,
           const SizedBox(width: 4),
-          // A fixed height: inside a tab the row is as tall as the tab, and the pill would stretch with it.
-          SizedBox(height: n > 0 ? 16 : 8, child: mark),
+          // Centred: inside a tab the row is as tall as the tab, and the mark keeps its own size.
+          Center(child: mark),
         ],
       );
     }

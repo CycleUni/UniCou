@@ -3507,5 +3507,6 @@
   "examsToday": "今天的考試",
   "examsView": "查看",
   "examsTitle": "測驗",
-  "examsEmpty": "目前沒有測驗"
+  "examsEmpty": "目前沒有測驗",
+  "errorGoSignIn": "前往登入"
 }

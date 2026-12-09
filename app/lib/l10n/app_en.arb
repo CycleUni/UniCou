@@ -2069,5 +2069,6 @@
   "examsToday": "Today's exams",
   "examsView": "View",
   "examsTitle": "Exams",
-  "examsEmpty": "No exams yet"
+  "examsEmpty": "No exams yet",
+  "errorGoSignIn": "Sign in"
 }

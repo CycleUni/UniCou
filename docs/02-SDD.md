@@ -1114,7 +1114,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/badges` | S / M | R | — | 課程分頁數字：`{announcements, assignments, discussions}`；`assignments` 為學生已發布、未截止、未繳交的作業數（教職員為 null）；`discussions` 為他人自上次開啟「討論」（或加入課程）後的新主題與回覆數；上限 100（App 顯示 99+）。「測驗」數字由 App 依即時頻道中開放的考試計算 |
+| GET | `/courses/{cid}/badges` | S / M | R | — | 課程分頁數字：`{announcements, assignments, discussions}`；`assignments` 為學生已發布、未截止、未繳交的作業數（教職員為 null）；`discussions` 為他人自上次開啟「討論」（或加入課程）後的新主題與回覆數；上限 100（App 超過 9 顯示「9+」）。「測驗」數字由 App 依即時頻道中開放的考試計算 |
 | PUT | `/courses/{cid}/discussions/seen` | S / M | 60/min | — | 開啟「討論」時記下時間（`course_seen`，migration 0112），清除討論數字 |
 | GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，手動重新整理；WS 斷線時只輪詢有限次數，見 10.8） |
 | POST | `/courses/{cid}/live/ticket` | S / M | 30/min | — | C-SYS-01 |
