@@ -2684,7 +2684,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get annAttachments => '附件';
 
   @override
-  String annAttachmentCount(Object n) {
+  String annAttachmentCount(int n) {
     return '$n 個附件';
   }
 
@@ -5028,7 +5028,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get discEmpty => '尚無討論主題';
 
   @override
-  String discReplyCount(Object n) {
+  String discReplyCount(int n) {
     return '$n 則回覆';
   }
 

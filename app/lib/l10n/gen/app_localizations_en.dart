@@ -551,7 +551,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String mergeMessage(String name, String email, int count) {
-    return 'Merge “$name” ($email) into this account? Its $count courses, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone.';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count courses', one: '1 course');
+    return 'Merge “$name” ($email) into this account? Its $_temp0, answers and attendance, friends and own timetable move here, and that account is closed. This cannot be undone.';
   }
 
   @override
@@ -559,7 +560,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String mergeDone(int count) {
-    return 'Merged; $count courses moved';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count courses', one: '1 course');
+    return 'Merged; $_temp0 moved';
   }
 
   @override
@@ -939,7 +941,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String importTotal(int n) {
-    return '$n rows';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n rows', one: '1 row');
+    return '$_temp0';
   }
 
   @override
@@ -979,12 +982,15 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String importConfirm(int n) {
-    return 'Import $n students';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return 'Import $_temp0';
   }
 
   @override
   String importDone(int n, int created) {
-    return 'Added $n students, $created new accounts';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    String _temp1 = intl.Intl.pluralLogic(created, locale: localeName, other: '$created new accounts', one: '1 new account');
+    return 'Added $_temp0, $_temp1';
   }
 
   @override
@@ -1126,7 +1132,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String attRecordCount(int n) {
-    return '$n records';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n records', one: '1 record');
+    return '$_temp0';
   }
 
   @override
@@ -1175,7 +1182,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String attCodeEnterHint(int n) {
-    return 'Enter the $n digits your teacher shows';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: 'Enter the $n digits your teacher shows',
+      one: 'Enter the digit your teacher shows',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -1254,7 +1267,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String statsRoster(int n) {
-    return '$n students';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0';
   }
 
   @override
@@ -1335,7 +1349,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String exportRows(int n) {
-    return '$n rows';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n rows', one: '1 row');
+    return '$_temp0';
   }
 
   @override
@@ -1359,7 +1374,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String attClosedSessions(int n) {
-    return '$n sessions (finished sheets only)';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n sessions', one: '1 session');
+    return '$_temp0 (finished sheets only)';
   }
 
   @override
@@ -1604,7 +1620,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String liveTextAnswers(int n) {
-    return '$n answers';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n answers', one: '1 answer');
+    return '$_temp0';
   }
 
   @override
@@ -1920,7 +1937,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String hwReleaseUngraded(int n) {
-    return '$n submissions are not graded yet; once released they count as 0 in the course grade.';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n submissions are not graded yet; once released they count as 0 in the course grade.',
+      one: '1 submission is not graded yet; once released it counts as 0 in the course grade.',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -2315,7 +2338,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String attSchedulePreview(int n) {
-    return '$n sheets will be created';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n sheets', one: '1 sheet');
+    return '$_temp0 will be created';
   }
 
   @override
@@ -2333,7 +2357,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String attScheduleCreated(int n) {
-    return '$n scheduled sheets created';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n scheduled sheets', one: '1 scheduled sheet');
+    return '$_temp0 created';
   }
 
   @override
@@ -2359,7 +2384,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String attScheduleDeleted(int n) {
-    return 'Schedule deleted; $n pending sheets cancelled';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n pending sheets', one: '1 pending sheet');
+    return 'Schedule deleted; $_temp0 cancelled';
   }
 
   @override
@@ -2393,7 +2419,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String gpsMapSummary(int radius, int n) {
-    return 'Radius $radius m · $n positions';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n positions', one: '1 position');
+    return 'Radius $radius m · $_temp0';
   }
 
   @override
@@ -2531,7 +2558,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String copyDone(int n) {
-    return 'Copied $n questions';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return 'Copied $_temp0';
   }
 
   @override
@@ -2590,7 +2618,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String importGrouped(int n) {
-    return '$n students placed in groups';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 placed in groups';
   }
 
   @override
@@ -2621,7 +2650,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String groupMemberCount(int n) {
-    return '$n members';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n members', one: '1 member');
+    return '$_temp0';
   }
 
   @override
@@ -2643,7 +2673,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String groupAutoHint(int n) {
-    return 'Shuffles $n students into balanced groups. This replaces every existing group.';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return 'Shuffles $_temp0 into balanced groups. This replaces every existing group.';
   }
 
   @override
@@ -2702,8 +2733,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get annAttachments => 'Attachments';
 
   @override
-  String annAttachmentCount(Object n) {
-    return '$n attachment(s)';
+  String annAttachmentCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n attachments', one: '1 attachment');
+    return '$_temp0';
   }
 
   @override
@@ -2773,7 +2805,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String actSetCount(int n) {
-    return 'Set · $n items';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n items', one: '1 item');
+    return 'Set · $_temp0';
   }
 
   @override
@@ -2833,12 +2866,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String liveAnsweredGroups(int n) {
-    return '$n groups answered';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n groups', one: '1 group');
+    return '$_temp0 answered';
   }
 
   @override
   String liveAnsweredGroupsOf(int n, int total) {
-    return '$n / $total groups answered';
+    String _temp0 = intl.Intl.pluralLogic(total, locale: localeName, other: '$total groups', one: '1 group');
+    return '$n / $_temp0 answered';
   }
 
   @override
@@ -2914,7 +2949,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String reviewGroups(int n) {
-    return '$n groups';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n groups', one: '1 group');
+    return '$_temp0';
   }
 
   @override
@@ -2962,7 +2998,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String drawCountGroups(int n) {
-    return 'Draw $n groups';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n groups', one: '1 group');
+    return 'Draw $_temp0';
   }
 
   @override
@@ -3069,7 +3106,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String peerReviewerCount(int n) {
-    return '$n reviewers so far';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n reviewers', one: '1 reviewer');
+    return '$_temp0 so far';
   }
 
   @override
@@ -3112,7 +3150,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String peerReviewers(int n) {
-    return '$n reviewers';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n reviewers', one: '1 reviewer');
+    return '$_temp0';
   }
 
   @override
@@ -3297,7 +3336,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examKindCount(int n) {
-    return 'Exam · $n items';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n items', one: '1 item');
+    return 'Exam · $_temp0';
   }
 
   @override
@@ -3361,12 +3401,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examSubmitAnswered(int answered, int total) {
-    return '$answered of $total items answered';
+    String _temp0 = intl.Intl.pluralLogic(total, locale: localeName, other: '$total items', one: '1 item');
+    return '$answered of $_temp0 answered';
   }
 
   @override
   String examSubmitMissing(int n) {
-    return '$n items are still unanswered';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n items are still unanswered', one: '1 item is still unanswered');
+    return '$_temp0';
   }
 
   @override
@@ -3545,12 +3587,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String gradingSaved(int n) {
-    return 'Saved $n grades';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n grades', one: '1 grade');
+    return 'Saved $_temp0';
   }
 
   @override
   String gradingConflict(int n) {
-    return '$n grades were changed by someone else and have been reloaded; check them and save again';
+    String _temp0 = intl.Intl.pluralLogic(
+      n,
+      locale: localeName,
+      other: '$n grades were changed by someone else and have been reloaded; check them and save again',
+      one: '1 grade was changed by someone else and has been reloaded; check it and save again',
+    );
+    return '$_temp0';
   }
 
   @override
@@ -4078,7 +4127,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String meetingsMax(int n) {
-    return 'At most $n times';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n times', one: '1 time');
+    return 'At most $_temp0';
   }
 
   @override
@@ -4143,7 +4193,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String periodsSummary(int n, String from, String to) {
-    return '$n periods, $from–$to';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n periods', one: '1 period');
+    return '$_temp0, $from–$to';
   }
 
   @override
@@ -4168,7 +4219,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String periodsMax(int n) {
-    return 'At most $n periods';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n periods', one: '1 period');
+    return 'At most $_temp0';
   }
 
   @override
@@ -4207,7 +4259,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String coursePeriodsFitBody(int n) {
-    return 'The new table has only $n periods. Saving also adjusts these meeting times:';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n periods', one: '1 period');
+    return 'The new table has only $_temp0. Saving also adjusts these meeting times:';
   }
 
   @override
@@ -4407,7 +4460,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String homeSectionCount(int n) {
-    return '$n items';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n items', one: '1 item');
+    return '$_temp0';
   }
 
   @override
@@ -4755,7 +4809,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String qaQuestions(int n) {
-    return '$n questions';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0';
   }
 
   @override
@@ -4918,7 +4973,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String alertValueConsecutive(int n) {
-    return 'Absent $n times in a row';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n times', one: '1 time');
+    return 'Absent $_temp0 in a row';
   }
 
   @override
@@ -5068,8 +5124,9 @@ class AppLocalizationsEn extends AppLocalizations {
   String get discEmpty => 'No discussion topics yet';
 
   @override
-  String discReplyCount(Object n) {
-    return '$n replies';
+  String discReplyCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n replies', one: '1 reply');
+    return '$_temp0';
   }
 
   @override
@@ -5223,7 +5280,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String qimpTotal(int n) {
-    return '$n questions';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0';
   }
 
   @override
@@ -5233,7 +5291,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String qimpErrors(int n) {
-    return '$n rows with errors';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n rows', one: '1 row');
+    return '$_temp0 with errors';
   }
 
   @override
@@ -5265,17 +5324,20 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String qimpConfirm(int n) {
-    return 'Import $n questions';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return 'Import $_temp0';
   }
 
   @override
   String qimpDone(int n) {
-    return '$n questions imported';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n questions', one: '1 question');
+    return '$_temp0 imported';
   }
 
   @override
   String qimpDoneFolders(int n) {
-    return '$n chapters created';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n chapters', one: '1 chapter');
+    return '$_temp0 created';
   }
 
   @override
@@ -5412,7 +5474,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String liveItemAnswered(int n) {
-    return '$n answers to this item';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n answers', one: '1 answer');
+    return '$_temp0 to this item';
   }
 
   @override
@@ -5442,7 +5505,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examMonitorStudentsRecorded(int n) {
-    return '$n students recorded';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n students', one: '1 student');
+    return '$_temp0 recorded';
   }
 
   @override
@@ -5583,7 +5647,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examMonitorTruncated(int n) {
-    return 'Showing the latest $n events';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n events', one: '1 event');
+    return 'Showing the latest $_temp0';
   }
 
   @override
@@ -5837,7 +5902,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String pickItemCount(int n) {
-    return '$n items';
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n items', one: '1 item');
+    return '$_temp0';
   }
 
   @override
@@ -5900,12 +5966,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examExtraIncluded(int minutes) {
-    return 'Includes $minutes extra minutes';
+    String _temp0 = intl.Intl.pluralLogic(minutes, locale: localeName, other: '$minutes extra minutes', one: '1 extra minute');
+    return 'Includes $_temp0';
   }
 
   @override
   String examExtraAfterEnd(int minutes) {
-    return 'After the teacher ends the exam you have $minutes more minutes';
+    String _temp0 = intl.Intl.pluralLogic(minutes, locale: localeName, other: '$minutes more minutes', one: '1 more minute');
+    return 'After the teacher ends the exam you have $_temp0';
   }
 
   @override
@@ -5978,12 +6046,14 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examDrawGroupSummary(int pick, int count, String points) {
-    return '$pick of $count items · $points points each';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$pick of $_temp0 · $points points each';
   }
 
   @override
   String examDrawGroupSummaryNoPoints(int pick, int count) {
-    return '$pick of $count items';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$pick of $_temp0';
   }
 
   @override
@@ -6006,7 +6076,8 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examPerStudent(int count, String points) {
-    return '$count items and $points points per student';
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count items', one: '1 item');
+    return '$_temp0 and $points points per student';
   }
 
   @override
@@ -6198,12 +6269,19 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String examStatsDrawn(int answered, int drawn) {
-    return '$answered answers / drawn by $drawn';
+    String _temp0 = intl.Intl.pluralLogic(answered, locale: localeName, other: '$answered answers', one: '1 answer');
+    return '$_temp0 / drawn by $drawn';
   }
 
   @override
   String examStatsPendingWindows(int count) {
-    return '$count students still have extra time or a make-up to come';
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count students still have extra time or a make-up to come',
+      one: '1 student still has extra time or a make-up to come',
+    );
+    return '$_temp0';
   }
 
   @override

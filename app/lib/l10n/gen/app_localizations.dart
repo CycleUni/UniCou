@@ -5100,7 +5100,7 @@ abstract class AppLocalizations {
   ///
   /// In zh, this message translates to:
   /// **'{n} 個附件'**
-  String annAttachmentCount(Object n);
+  String annAttachmentCount(int n);
 
   /// No description provided for @annUnread.
   ///
@@ -9360,7 +9360,7 @@ abstract class AppLocalizations {
   ///
   /// In zh, this message translates to:
   /// **'{n} 則回覆'**
-  String discReplyCount(Object n);
+  String discReplyCount(int n);
 
   /// No description provided for @discClosed.
   ///

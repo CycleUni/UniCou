@@ -1391,6 +1391,13 @@
   "annEditedAt": "已編輯 {time}",
   "annAttachments": "附件",
   "annAttachmentCount": "{n} 個附件",
+  "@annAttachmentCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "annUnread": "未讀",
   "annMarkAllRead": "全部標為已讀（{n}）",
   "annEmpty": "尚無公告",
@@ -2821,6 +2828,13 @@
   "discDeleted": "已刪除主題",
   "discEmpty": "尚無討論主題",
   "discReplyCount": "{n} 則回覆",
+  "@discReplyCount": {
+    "placeholders": {
+      "n": {
+        "type": "int"
+      }
+    }
+  },
   "discClosed": "已關閉留言",
   "discCloseReplies": "關閉留言",
   "discOpenReplies": "開放留言",
