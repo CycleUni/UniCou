@@ -1,5 +1,11 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:go_router/go_router.dart';
+import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/analytics/analytics.dart';
+import 'package:unicou_app/core/analytics/analytics_tracking.dart';
+import 'package:unicou_app/core/auth/auth_state.dart';
+import 'package:unicou_app/core/routing/router.dart';
 
 void main() {
   test('paths lose query, fragment and ids before they reach analytics', () {
@@ -22,4 +28,84 @@ void main() {
     expect(eventFor('POST', '/auth/login', 401), isNull);
     expect(eventFor('GET', '/courses/join', 200), isNull);
   });
+
+  test('recording is allowed on landing pages and the course lists only', () {
+    for (final p in ['/', '/home', '/timetable', '/courses', '/courses/join', '/courses/archived', '/courses/']) {
+      expect(isSensitivePath(p), isFalse, reason: p);
+    }
+    for (final p in [
+      '/login',
+      '/consent',
+      '/me',
+      '/me/account',
+      '/courses/:id',
+      '/courses/:id/exam/:id',
+      '/courses/:id/exams',
+      '/courses/:id/live',
+      '/courses/:id/roster',
+      '/courses/:id/grades',
+      '/courses/:id/attendance/check-in',
+      '/courses/:id/activities/:id/grading',
+      '/@someone',
+      '/brand-new-route',
+    ]) {
+      expect(isSensitivePath(redactPath(p)), isTrue, reason: p);
+    }
+  });
+
+  group('tracking', () {
+    late _Spy spy;
+    late GoRouter router;
+
+    setUp(() {
+      spy = _Spy();
+      router = GoRouter(
+        initialLocation: '/home',
+        routes: [GoRoute(path: '/:rest(.*)', builder: (_, _) => const SizedBox())],
+      );
+    });
+
+    ProviderContainer boot() {
+      final c = ProviderContainer(overrides: [analyticsProvider.overrideWithValue(spy), routerProvider.overrideWithValue(router)]);
+      addTearDown(c.dispose);
+      c.read(analyticsTrackingProvider);
+      return c;
+    }
+
+    testWidgets('route changes pause and resume recording', (tester) async {
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      boot();
+      await tester.pump();
+      expect(spy.sensitive.last, isFalse);
+      router.go('/courses/0190f0f0-0000-7000-8000-000000000001/exam/0190f0f0-0000-7000-8000-000000000002');
+      await tester.pump();
+      expect(spy.sensitive.last, isTrue);
+      expect(spy.pages.last, '/courses/:id/exam/:id');
+      router.go('/timetable');
+      await tester.pump();
+      expect(spy.sensitive.last, isFalse);
+    });
+
+    testWidgets('sign-in hands the id and role to setUser (the web bridge sends the id to GA only)', (tester) async {
+      await tester.pumpWidget(MaterialApp.router(routerConfig: router));
+      final c = boot();
+      c.read(authStateProvider.notifier).set(const SignedIn(userId: 'u1', role: GlobalRole.teacher, displayName: 'T'));
+      await tester.pump();
+      expect(spy.users, [('u1', 'teacher')]);
+    });
+  });
+}
+
+class _Spy implements Analytics {
+  final sensitive = <bool>[];
+  final pages = <String>[];
+  final users = <(String?, String?)>[];
+  @override
+  void pageView(String path) => pages.add(path);
+  @override
+  void event(String name, [Map<String, Object?> params = const {}]) {}
+  @override
+  void setUser(String? userId, {String? role}) => users.add((userId, role));
+  @override
+  void setSensitive({required bool sensitive}) => this.sensitive.add(sensitive);
 }

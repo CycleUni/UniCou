@@ -15,8 +15,12 @@ abstract class Analytics {
   void pageView(String path);
   void event(String name, [Map<String, Object?> params = const {}]);
 
-  /// null on sign-out.
+  /// null on sign-out. Only GA gets the id (a random UUID); Clarity never sees it (see `web/analytics.js`).
   void setUser(String? userId, {String? role});
+
+  /// The current page shows exams, answers, attendance, rosters, grades or account data ([isSensitivePath]):
+  /// session recording stays paused (and the page masked) until this is called with false.
+  void setSensitive({required bool sensitive});
 }
 
 class NoAnalytics implements Analytics {
@@ -27,6 +31,8 @@ class NoAnalytics implements Analytics {
   void event(String name, [Map<String, Object?> params = const {}]) {}
   @override
   void setUser(String? userId, {String? role}) {}
+  @override
+  void setSensitive({required bool sensitive}) {}
 }
 
 final analyticsProvider = Provider<Analytics>(
@@ -50,6 +56,16 @@ String redactPath(String location) {
   }
   final out = segments.join('/');
   return out.isEmpty ? '/' : out;
+}
+
+/// Pages where session recording is allowed: the signed-in landing pages and the course lists, which show nothing
+/// beyond what the user already chose to share. Everything else (login and account, every page inside a course:
+/// exams, answers, attendance, rosters, grades, messages, projectors; public profiles) counts as sensitive. An
+/// allow-list, so a route added later is protected by default. [path] is already redacted by [redactPath].
+bool isSensitivePath(String path) {
+  const open = {'/', '/home', '/timetable', '/courses', '/courses/join', '/courses/archived'};
+  final p = path.length > 1 && path.endsWith('/') ? path.substring(0, path.length - 1) : path;
+  return !open.contains(p);
 }
 
 typedef AnalyticsEvent = ({String name, Map<String, Object?> params});

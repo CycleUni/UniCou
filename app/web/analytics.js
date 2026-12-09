@@ -3,6 +3,7 @@
 (function () {
   var gaId = '';
   var started = false;
+  var paused = false;
   function gtag() { window.dataLayer.push(arguments); }
   function load(src) {
     var s = document.createElement('script');
@@ -37,13 +38,26 @@
       if (gaId) gtag('event', name, params || {});
       if (window.clarity) window.clarity('event', name);
     },
+    // Exams, answers, attendance, rosters, grades and account pages: Clarity's pause (clarity-js `pause` /
+    // `resume`, the maintainers' advice for sensitive pages) stops capture, and data-clarity-mask on <body> masks
+    // any DOM text (Flutter's accessibility tree) in case a frame is captured anyway. Microsoft's docs do not say how
+    // canvas content (CanvasKit) is treated, so we rely on pausing rather than on masking. Called before the tag
+    // has loaded, the command is queued and runs first.
+    sensitive: function (on) {
+      on = !!on;
+      if (on === paused) return;
+      paused = on;
+      if (on) document.body.setAttribute('data-clarity-mask', 'true');
+      else document.body.removeAttribute('data-clarity-mask');
+      if (window.clarity) window.clarity(on ? 'pause' : 'resume');
+    },
     user: function (id, role) {
       if (gaId) {
         gtag('config', gaId, { user_id: id || null, send_page_view: false });
         gtag('set', 'user_properties', { role: role || null });
       }
       if (window.clarity) {
-        if (id) window.clarity('identify', id);
+        // No clarity('identify', ...): a user id would tie recordings to a person. Only coarse tags.
         window.clarity('set', 'logged_in', id ? 'true' : 'false');
         if (role) window.clarity('set', 'role', role);
       }

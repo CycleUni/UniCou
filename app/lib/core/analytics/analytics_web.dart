@@ -46,4 +46,13 @@ class _WebAnalytics implements Analytics {
       // Analytics never breaks the app.
     }
   }
+
+  @override
+  void setSensitive({required bool sensitive}) {
+    try {
+      _b.callMethod('sensitive'.toJS, sensitive.toJS);
+    } on Object {
+      // Analytics never breaks the app.
+    }
+  }
 }
