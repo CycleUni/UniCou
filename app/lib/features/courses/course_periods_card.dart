@@ -126,7 +126,7 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
       confirm: (context, periods) async => fitMeetings(c.meetings, periods.length) == null || await _confirmFit(context, periods),
       onSave: (periods) async {
         await repo.setPeriods(c.id, periods, meetings: fitMeetings(c.meetings, periods.length));
-        _changed();
+        if (mounted) _changed();
       },
     );
     if (saved && mounted) showToast(context, l10n.periodsSaved);
@@ -142,6 +142,7 @@ class _CoursePeriodsCardState extends ConsumerState<CoursePeriodsCard> {
     });
     try {
       await ref.read(coursesRepositoryProvider).resetPeriods(widget.course.id);
+      if (!mounted) return;
       _changed();
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
