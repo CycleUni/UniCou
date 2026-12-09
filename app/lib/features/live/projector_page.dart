@@ -272,46 +272,27 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       // Top strip: close on the left, the time left (or the phase) on the right.
-                      Row(
-                        children: [
-                          UIconButton(
-                            key: const ValueKey('projector-close'),
-                            tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                            icon: AppIcons.x,
-                            color: c.muted,
-                            onPressed: () => Navigator.of(context).maybePop(),
-                          ),
-                          if (showTitle) ...[
-                            const SizedBox(width: 8),
-                            Expanded(
-                              child: Text(
-                                title,
-                                maxLines: 1,
-                                overflow: TextOverflow.ellipsis,
-                                style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                              ),
-                            ),
-                          ] else
-                            const Spacer(),
-                          ProjectorStatusBadge(status: live.status, refreshFailed: _sync.failed, lastUpdated: _sync.lastOk),
-                          const SizedBox(width: 12),
-                          if (phase == 'open' && endsAt != null)
-                            Countdown(
-                              key: ValueKey('cd-$endsAt'),
-                              endsAt: endsAt,
-                              offsetMs: live.offsetMs,
-                              style: theme.textTheme.headlineMedium?.copyWith(
-                                fontWeight: FontWeight.w700,
-                                fontFeatures: const [FontFeature.tabularFigures()],
-                              ),
-                            )
-                          else if (phase != 'open')
-                            Text(
-                              actStatusLabel(l10n, phase),
-                              key: const ValueKey('projector-phase'),
-                              style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
-                            ),
-                        ],
+                      ProjectorTopBar(
+                        courseId: widget.courseId,
+                        title: showTitle ? title : null,
+                        sync: _sync,
+                        trailing: phase == 'open' && endsAt != null
+                            ? Countdown(
+                                key: ValueKey('cd-$endsAt'),
+                                endsAt: endsAt,
+                                offsetMs: live.offsetMs,
+                                style: theme.textTheme.headlineMedium?.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  fontFeatures: const [FontFeature.tabularFigures()],
+                                ),
+                              )
+                            : phase != 'open'
+                            ? Text(
+                                actStatusLabel(l10n, phase),
+                                key: const ValueKey('projector-phase'),
+                                style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
+                              )
+                            : null,
                       ),
                       if (multi) ...[
                         const SizedBox(height: 8),

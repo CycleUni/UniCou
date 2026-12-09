@@ -1,5 +1,8 @@
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/theme.dart';
+import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_socket.dart' show LiveStatus;
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -106,6 +109,51 @@ class _ProjectorStatusBadgeState extends State<ProjectorStatusBadge> {
           ],
         ),
       ),
+    );
+  }
+}
+
+/// The strip every projector page starts with: close button, an optional muted [title], the connection
+/// [ProjectorStatusBadge] and a [trailing] widget (the count, the countdown or the phase).
+/// Keeps the `projector-close` key. Must sit inside [ProjectorMode].
+class ProjectorTopBar extends ConsumerWidget {
+  const ProjectorTopBar({super.key, required this.courseId, this.title, this.trailing, this.sync = const ProjectorSync()});
+
+  final String courseId;
+  final String? title;
+  final Widget? trailing;
+  final ProjectorSync sync;
+
+  @override
+  Widget build(BuildContext context, WidgetRef ref) {
+    final status = ref.watch(liveProvider(courseId).select((s) => s.status));
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    final t = title?.trim() ?? '';
+    return Row(
+      children: [
+        UIconButton(
+          key: const ValueKey('projector-close'),
+          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
+          icon: AppIcons.x,
+          color: c.muted,
+          onPressed: () => Navigator.of(context).maybePop(),
+        ),
+        if (t.isNotEmpty) ...[
+          const SizedBox(width: 8),
+          Expanded(
+            child: Text(
+              t,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+            ),
+          ),
+        ] else
+          const Spacer(),
+        ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
+        if (trailing != null) ...[const SizedBox(width: 12), trailing!],
+      ],
     );
   }
 }

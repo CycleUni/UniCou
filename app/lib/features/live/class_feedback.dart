@@ -13,6 +13,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/projector_chrome.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 
 /// Class feedback (T-FBK-03, S-FBK-02, D-17; SDD §22.18): `PUT /courses/{cid}/live-feedback[/mine]`, reset.
@@ -548,22 +549,13 @@ class _FeedbackProjectorPageState extends ConsumerState<FeedbackProjectorPage> {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Row(
-                      children: [
-                        UIconButton(
-                          key: const ValueKey('projector-close'),
-                          tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
-                          icon: AppIcons.x,
-                          color: c.muted,
-                          onPressed: () => Navigator.of(context).maybePop(),
-                        ),
-                        const Spacer(),
-                        Text(
-                          f.open ? l10n.feedbackResponders(f.responders) : l10n.actStatusClosed,
-                          key: const ValueKey('projector-feedback-responders'),
-                          style: theme.textTheme.titleLarge?.copyWith(color: f.open ? c.muted : c.brick),
-                        ),
-                      ],
+                    ProjectorTopBar(
+                      courseId: widget.courseId,
+                      trailing: Text(
+                        f.open ? l10n.feedbackResponders(f.responders) : l10n.actStatusClosed,
+                        key: const ValueKey('projector-feedback-responders'),
+                        style: theme.textTheme.titleLarge?.copyWith(color: f.open ? c.muted : c.brick),
+                      ),
                     ),
                     const SizedBox(height: 16),
                     Text(l10n.feedbackTitle, style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700)),
