@@ -239,12 +239,12 @@ class UBadge extends StatelessWidget {
             padding: EdgeInsets.symmetric(horizontal: label.length > 1 ? 4 : 0),
             decoration: BoxDecoration(color: c.brick, borderRadius: BorderRadius.circular(8)),
             alignment: Alignment.center,
-            // Even leading, no extra ascent/descent, no letter spacing: the digit sits in the optical centre
-            // (the theme's label style adds spacing and a CJK font's tall ascent, which pushed it off centre).
+            // A line exactly one font size tall (height 1, applied to the font's ascent and descent too) and no
+            // letter spacing: the digit sits in the circle's centre. Noto Sans TC's own ascent + descent is ~1.45em,
+            // so letting the font keep them makes the box taller than the text and drops the digit below centre.
             child: Text(
               label,
               textAlign: TextAlign.center,
-              textHeightBehavior: const TextHeightBehavior(applyHeightToFirstAscent: false, applyHeightToLastDescent: false),
               style: const TextStyle(
                 color: Colors.white,
                 fontSize: 10,
