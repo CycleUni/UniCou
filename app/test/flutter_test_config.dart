@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:flutter/foundation.dart';
 import 'package:flutter_test/flutter_test.dart';
+import 'package:shared_preferences/shared_preferences.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/seb/seb_gate.dart';
 
@@ -16,6 +17,8 @@ Future<void> testExecutable(FutureOr<void> Function() testMain) async {
     goldenFileComparator = _TolerantComparator(current.basedir.resolve('_'), tolerance: goldenTolerance);
   }
   // Deferred parts (`deferred as`) load on real time; inside a widget test's fake time the first load never finishes.
+  // Sign-out wipes local exam drafts through SharedPreferences, which never answers in a test without a mock store.
+  SharedPreferences.setMockInitialValues({});
   await preloadSebGateParts();
   await preloadDeferredRoutes();
   await testMain();
