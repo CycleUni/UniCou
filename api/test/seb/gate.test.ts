@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { API, call, errCode } from '../helpers/app';
+import { app } from '../../src/app';
+import { API, call, errCode, testEnv } from '../helpers/app';
 import { bearer } from '../helpers/fixtures';
 import { liveCourse, playQuestion, type LiveCourse, type Question } from '../helpers/live';
 import { requestHash } from '../../src/services/seb/keys';
@@ -297,5 +298,56 @@ describe('templates', () => {
     const x = await setup();
     expect((await call('GET', `/activities/${x.aid}/seb/settings`, { headers: x.student })).status).toBe(403);
     expect((await call('PUT', `/activities/${x.aid}/seb/settings`, { headers: x.student, body: { mode: 'off' } })).status).toBe(403);
+  });
+});
+
+/**
+ * Routes next to the gate (docs/05-seb-api.md §3 lists only content, answers, hand-in and my-response). Checked on
+ * purpose, not by omission: neither of these lets a student outside SEB read the paper of a running exam.
+ */
+describe('routes outside the gate do not hand over the running paper', () => {
+  it('/activities/{aid}/stats: a student gets nothing of an exam while it is open, SEB or not (the exam is not revealed)', async () => {
+    const x = await setup();
+    const res = await call('GET', `/activities/${x.aid}/stats`, { headers: x.student });
+    expect(res.status).toBeGreaterThanOrEqual(400);
+    expect(await errCode(res)).toBe('live.errNotRevealed');
+  });
+
+  it('/uploads/{fid}/download-url: picture bytes need a file id that only the gated paper (or staff) reveals', async () => {
+    const lc = await liveCourse(1);
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a, 0, 0, 0, 0x0d, 0x49, 0x48, 0x44, 0x52, 1, 2, 3, 4]);
+    const t = await (
+      await call('POST', '/uploads', {
+        body: { purpose: 'item_media', course_id: lc.cid, content_type: 'image/png', size: png.byteLength },
+        headers: lc.staffHeaders,
+      })
+    ).json<{ file_id: string; upload_token: string }>();
+    const up = await app.request(
+      `${API}/api/v1/uploads/${t.file_id}`,
+      {
+        method: 'PUT',
+        body: png,
+        headers: { Authorization: `Upload ${t.upload_token}`, 'Content-Type': 'image/png', 'Content-Length': '20' },
+      },
+      testEnv(),
+    );
+    expect(up.status).toBe(201);
+    const created = await call('POST', `/courses/${lc.cid}/activities`, {
+      body: { kind: 'exam', title: 'Pic', items: [{ ...ITEMS[0], media_file_id: t.file_id }] },
+      headers: lc.staffHeaders,
+    });
+    const aid = (await created.json<{ id: string }>()).id;
+    await playQuestion(lc, { id: aid } as Question);
+    await call('PUT', `/activities/${aid}/seb/settings`, { body: { mode: 'required' }, headers: lc.staffHeaders });
+    const student = await bearer(lc.students[0] as { id: string });
+    // The paper itself (where the file id lives) is gated…
+    expect((await call('GET', `/activities/${aid}`, { headers: student })).status).toBe(403);
+    // …and the id is not in the course's activity list either.
+    const list = await call('GET', `/courses/${lc.cid}/activities`, { headers: student });
+    expect(await list.text()).not.toContain(t.file_id);
+    // Design: with the id known (e.g. seen inside SEB), a member's picture URL is not SEB-gated: the bytes are exactly what
+    // a screenshot inside SEB gives, and the id is unguessable. Closing this would need the frontend to send SEB keys on image loads.
+    expect((await call('POST', `/uploads/${t.file_id}/download-url`, { headers: student })).status).toBe(200);
+    expect((await call('POST', `/uploads/${crypto.randomUUID()}/download-url`, { headers: student })).status).toBe(404);
   });
 });
