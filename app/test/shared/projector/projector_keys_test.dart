@@ -5,9 +5,11 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/theme/app_theme.dart';
 import 'package:unicou_app/shared/projector/projector_keys.dart';
+import 'package:unicou_app/shared/projector/projector_platform.dart';
 import 'package:unicou_app/shared/projector/projector_shell.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
+import '../../helpers/fake_projector_platform.dart';
 import '../../helpers/pump.dart';
 
 void main() {
@@ -49,6 +51,7 @@ void main() {
           ),
         ),
         size: const Size(1280, 720),
+        overrides: [projectorPlatformProvider.overrideWithValue(FakePlatform())],
       );
       await tester.tap(find.byKey(const ValueKey('open')));
       await tester.pumpAndSettle();

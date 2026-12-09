@@ -11,6 +11,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 import '../widgets/projector_chrome.dart';
 import 'projector_keys.dart';
+import 'projector_platform.dart';
 
 /// The frame every projector page shares: the dark projector theme with text sized from the screen's short side
 /// ([projectorFontSize]), safe margins, the top bar (close, title, connection badge, [trailing], full screen),
@@ -68,6 +69,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
   final _cursorHidden = ValueNotifier<bool>(false);
   Timer? _hintTimer;
   Timer? _cursorTimer;
+  late final ProjectorPlatform _platform = ref.read(projectorPlatformProvider);
 
   @override
   void initState() {
@@ -75,6 +77,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
     HardwareKeyboard.instance.addHandler(_onKey);
     _hintTimer = Timer(ProjectorShell.hintDuration, () => _hint.value = false);
     _cursorTimer = Timer(ProjectorShell.cursorIdle, () => _cursorHidden.value = true);
+    unawaited(_platform.enter());
   }
 
   @override
@@ -84,6 +87,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
     _cursorTimer?.cancel();
     _hint.dispose();
     _cursorHidden.dispose();
+    unawaited(_platform.exit());
     super.dispose();
   }
 
@@ -113,7 +117,8 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
       case ProjectorKey.exit:
         Navigator.of(context).maybePop();
       case ProjectorKey.fullscreen:
-        return false; // full screen arrives with the platform layer
+        if (!_platform.canFullscreen) return false;
+        unawaited(_platform.toggleFullscreen());
     }
     _hint.value = false;
     return true;
@@ -148,7 +153,13 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
-                  ProjectorTopBar(courseId: widget.courseId, title: widget.title, sync: widget.sync, trailing: widget.trailing),
+                  ProjectorTopBar(
+                    courseId: widget.courseId,
+                    title: widget.title,
+                    sync: widget.sync,
+                    trailing: widget.trailing,
+                    onFullscreen: _platform.canFullscreen ? () => unawaited(_platform.toggleFullscreen()) : null,
+                  ),
                   Expanded(child: widget.empty ?? widget.child),
                   if (widget.bottom != null) Padding(padding: const EdgeInsets.only(top: 12), child: widget.bottom),
                 ],
@@ -162,7 +173,12 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
             child: ValueListenableBuilder<bool>(
               valueListenable: _hint,
               builder: (context, show, _) => show
-                  ? _ShortcutHint(canStep: _canStep, scrolls: widget.onStep == null, canFullscreen: false, mobile: false)
+                  ? _ShortcutHint(
+                      canStep: _canStep,
+                      scrolls: widget.onStep == null,
+                      canFullscreen: _platform.canFullscreen,
+                      mobile: _platform.isMobile,
+                    )
                   : const SizedBox.shrink(),
             ),
           ),
