@@ -6788,4 +6788,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveStopUndo => 'Undo (reopen)';
+
+  @override
+  String get liveAttendanceRunning => 'Attendance is open';
+
+  @override
+  String get liveGoAttendance => 'Go to attendance';
 }

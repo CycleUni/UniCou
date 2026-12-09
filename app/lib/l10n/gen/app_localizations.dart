@@ -12487,6 +12487,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'復原（重新開放）'**
   String get liveStopUndo;
+
+  /// No description provided for @liveAttendanceRunning.
+  ///
+  /// In zh, this message translates to:
+  /// **'點名進行中'**
+  String get liveAttendanceRunning;
+
+  /// No description provided for @liveGoAttendance.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往點名'**
+  String get liveGoAttendance;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

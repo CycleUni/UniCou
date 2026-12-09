@@ -24,6 +24,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
+import '../attendance/attendance_shortcut.dart';
 import '../attendance/live_banner.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 import '../exam/exam_actions.dart';
@@ -71,6 +72,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         LiveBanner(courseId: widget.courseId, state: live),
+        AttendanceShortcut(courseId: courseId),
         FeedbackStrip(courseId: courseId),
         QaStrip(courseId: courseId),
         if (activityId == null && playing.length > 1)

@@ -6719,6 +6719,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveStopUndo => '復原（重新開放）';
+
+  @override
+  String get liveAttendanceRunning => '點名進行中';
+
+  @override
+  String get liveGoAttendance => '前往點名';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

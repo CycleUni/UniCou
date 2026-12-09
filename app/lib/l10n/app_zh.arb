@@ -3537,5 +3537,7 @@
   "liveStopConfirmTitle": "結束作答？",
   "liveStopConfirmMessage": "結束後同學就不能再作答。",
   "liveStopDone": "已結束作答",
-  "liveStopUndo": "復原（重新開放）"
+  "liveStopUndo": "復原（重新開放）",
+  "liveAttendanceRunning": "點名進行中",
+  "liveGoAttendance": "前往點名"
 }

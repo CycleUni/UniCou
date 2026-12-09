@@ -2085,5 +2085,7 @@
   "liveStopConfirmTitle": "End answering?",
   "liveStopConfirmMessage": "Students can no longer answer once it ends.",
   "liveStopDone": "Answering has ended",
-  "liveStopUndo": "Undo (reopen)"
+  "liveStopUndo": "Undo (reopen)",
+  "liveAttendanceRunning": "Attendance is open",
+  "liveGoAttendance": "Go to attendance"
 }
