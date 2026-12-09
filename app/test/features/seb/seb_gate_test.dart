@@ -75,6 +75,8 @@ void main() {
       await pumpView(tester, _macWeb, seb: false);
       expect(find.byKey(const ValueKey('tat-open')), findsNothing);
       expect(find.byKey(const ValueKey('sec-gate-need-computer')), findsOneWidget);
+      expect(find.text('這份考試需要 Take a Test'), findsOneWidget);
+      expect(find.textContaining('請改用 Windows 電腦'), findsOneWidget);
     });
   });
 

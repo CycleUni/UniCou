@@ -78,6 +78,14 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
                     : const ULoading())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
+              // An exam goes through the same exam-security gate as from the activity list (SEB / Take a Test
+              // screen, browser checks); other activities have no such settings.
+              : live.activities[current]?.kind == 'exam'
+              ? SebGate(
+                  key: ValueKey('gate-$current'),
+                  activityId: current,
+                  child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
+                )
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
         StudentQaBar(courseId: widget.courseId),

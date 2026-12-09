@@ -6603,6 +6603,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get secEitherHelp => '學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。嚴格等級的額外限制只套用在 SEB。';
+
+  @override
+  String get tatGateNeedWindows => '老師要求這份考試在 Windows 的 Take a Test 中作答，這台裝置無法使用。請改用 Windows 電腦開啟這份考試。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -2048,5 +2048,6 @@
   "secGateNeedComputer": "Your teacher requires this exam to be taken in a locked exam environment (Safe Exam Browser or Windows Take a Test), which this device cannot run. Open the exam on a Windows or Mac computer instead.",
   "deferredLoadingSecurity": "Loading exam protection…",
   "secMethodEither": "SEB or Take a Test (student's choice)",
-  "secEitherHelp": "Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only."
+  "secEitherHelp": "Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only.",
+  "tatGateNeedWindows": "Your teacher requires this exam to be taken in Windows Take a Test, which this device cannot run. Open the exam on a Windows computer instead."
 }

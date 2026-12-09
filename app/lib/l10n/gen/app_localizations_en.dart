@@ -6674,4 +6674,8 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get secEitherHelp =>
       'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only.';
+
+  @override
+  String get tatGateNeedWindows =>
+      'Your teacher requires this exam to be taken in Windows Take a Test, which this device cannot run. Open the exam on a Windows computer instead.';
 }

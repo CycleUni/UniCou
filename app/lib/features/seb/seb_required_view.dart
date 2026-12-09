@@ -123,13 +123,13 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
               Icon(AppIcons.shieldCheck, size: 48, color: theme.colorScheme.primary),
               const SizedBox(height: 12),
               Text(
-                seb ? l10n.sebGateTitle : (tat ? l10n.tatGateTitle : l10n.secGateTitle),
+                seb ? l10n.sebGateTitle : (tat || !widget.seb ? l10n.tatGateTitle : l10n.secGateTitle),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.titleLarge,
               ),
               const SizedBox(height: 8),
               Text(
-                seb ? l10n.sebGateBody : (tat ? l10n.tatGateBody : l10n.secGateNeedComputer),
+                seb ? l10n.sebGateBody : (tat ? l10n.tatGateBody : (widget.seb ? l10n.secGateNeedComputer : l10n.tatGateNeedWindows)),
                 key: ValueKey(seb || tat ? 'sec-gate-body' : 'sec-gate-need-computer'),
                 textAlign: TextAlign.center,
                 style: theme.textTheme.bodyMedium,
