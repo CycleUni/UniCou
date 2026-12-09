@@ -331,6 +331,33 @@ void main() {
       expect(currentPath(c), '/courses/c1/live');
     });
 
+    testWidgets('a hand-added class shows its details (with edit) instead of jumping to the timetable', (tester) async {
+      final api = await homeApi(
+        () => homeJson(
+          serverNow: mondayMorning.millisecondsSinceEpoch,
+          today: [
+            {...today('p1', 5, 6, '13:20', '15:10', title: '社團活動', courseId: ''), 'kind': 'personal'},
+          ],
+        ),
+        extra: {
+          'GET /me/timetable': (o) async => json({
+            'periods': periodTable(),
+            'entries': [
+              {...meetingJson('p1', 1, 5, 6), 'title': '社團活動', 'teacher': null},
+            ],
+          }),
+        },
+      );
+      final c = await bootApp(tester, api, size: const Size(390, 844), extra: [clockProvider.overrideWithValue(() => mondayMorning)]);
+      await tester.tap(find.text('社團活動'));
+      await pumpFrames(tester);
+      expect(currentPath(c), '/home');
+      expect(find.byKey(const ValueKey('timetable-edit-entry')), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('timetable-edit-entry')));
+      await pumpFrames(tester);
+      expect(find.byKey(const ValueKey('personal-entry-dialog')), findsOneWidget);
+    });
+
     testWidgets('between classes: the next one within 2 h counts down', (tester) async {
       final now = taipeiAt(12, 40);
       await bootAt(tester, now, () => homeJson(serverNow: now.millisecondsSinceEpoch, today: rows));

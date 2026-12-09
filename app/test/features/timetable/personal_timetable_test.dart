@@ -54,7 +54,7 @@ void main() {
     expect(find.text('通識音樂'), findsOneWidget);
   });
 
-  testWidgets('tapping a hand-added class edits it; delete removes it from the list', (tester) async {
+  testWidgets('tapping a hand-added class shows its details like a course, with edit; delete removes it', (tester) async {
     Map<String, dynamic>? sent;
     final api = await signedInApi({
       ...courseRoutes(),
@@ -75,6 +75,11 @@ void main() {
       extra: [clockProvider.overrideWithValue(() => mondayMorning)],
     );
     await tester.tap(find.text('社團活動'));
+    await tester.pumpAndSettle();
+    // Details first (name, time, room), the same sheet a course shows: edit instead of open course.
+    expect(find.byKey(const ValueKey('personal-entry-dialog')), findsNothing);
+    expect(find.byKey(const ValueKey('timetable-open-course')), findsNothing);
+    await tester.tap(find.byKey(const ValueKey('timetable-edit-entry')));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('personal-entry-dialog')), findsOneWidget);
     await tester.tap(find.byKey(const ValueKey('personal-delete')));
