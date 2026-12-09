@@ -8,6 +8,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -17,15 +18,28 @@ String _memberLabel(GroupMember m) => m.seatNo == null ? m.displayName : '${m.se
 
 /// T-ROS-08～09 (staff): groups of the course — add, rename, set members, delete; random balanced groups
 /// and disbanding everything. One group per student: adding someone moves them out of their old group.
-class GroupsPage extends ConsumerStatefulWidget {
+class GroupsPage extends StatelessWidget {
   const GroupsPage({super.key, required this.courseId});
   final String courseId;
 
   @override
-  ConsumerState<GroupsPage> createState() => _GroupsPageState();
+  Widget build(BuildContext context) => UPage(
+    title: Text(AppLocalizations.of(context).groupsTitle),
+    body: GroupsBody(courseId: courseId),
+  );
 }
 
-class _GroupsPageState extends ConsumerState<GroupsPage> {
+/// The groups list with its own action bar (add, random groups, disband): a page of its own ([GroupsPage]) or
+/// the "Groups" view of the roster tab.
+class GroupsBody extends ConsumerStatefulWidget {
+  const GroupsBody({super.key, required this.courseId});
+  final String courseId;
+
+  @override
+  ConsumerState<GroupsBody> createState() => _GroupsBodyState();
+}
+
+class _GroupsBodyState extends ConsumerState<GroupsBody> {
   bool _busy = false;
 
   GroupsRepository get _repo => ref.read(groupsRepositoryProvider);
@@ -119,113 +133,127 @@ class _GroupsPageState extends ConsumerState<GroupsPage> {
     final l10n = AppLocalizations.of(context);
     final groups = ref.watch(groupsProvider(widget.courseId));
     final view = groups.value;
-    return UPage(
-      title: Text(l10n.groupsTitle),
-      actions: [
-        if (view != null) ...[
-          UButton.quiet(
-            key: const ValueKey('auto-group'),
-            onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
-            icon: AppIcons.shuffle,
-            label: Text(l10n.groupAuto),
-          ),
-          if (view.groups.isNotEmpty)
-            UIconButton(
-              key: const ValueKey('disband-groups'),
-              tooltip: l10n.groupDisband,
-              onPressed: _busy ? null : _disband,
-              icon: AppIcons.userRoundX,
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (view != null)
+          ActionBar(
+            padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+            primary: UButton(
+              key: const ValueKey('add-group'),
+              onPressed: _busy ? null : _add,
+              icon: AppIcons.userPlus,
+              label: Text(l10n.groupAdd),
             ),
-        ],
-        UButton.quiet(
-          key: const ValueKey('add-group'),
-          onPressed: _busy ? null : _add,
-          icon: AppIcons.userPlus,
-          label: Text(l10n.groupAdd),
-        ),
-      ],
-      body: AsyncView<GroupsView>(
-        value: groups,
-        onRetry: () => ref.invalidate(groupsProvider(widget.courseId)),
-        describeError: ErrorCodeMapper.describe,
-        data: (v) => Align(
-          alignment: Alignment.topCenter,
-          child: ConstrainedBox(
-            constraints: const BoxConstraints(maxWidth: 960),
-            child: ListView(
-              padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
-              children: [
-                if (_busy) const UProgressBar(),
-                if (v.groups.isEmpty) EmptyView(key: const ValueKey('groups-empty'), icon: AppIcons.users, message: l10n.groupsEmpty),
-                for (final g in v.groups)
-                  UCard(
-                    key: ValueKey('group-${g.id}'),
-                    margin: const EdgeInsets.all(4),
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
+            secondary: [
+              UButton.secondary(
+                key: const ValueKey('auto-group'),
+                onPressed: _busy || view.allStudents.isEmpty ? null : () => _auto(view),
+                icon: AppIcons.shuffle,
+                label: Text(l10n.groupAuto),
+              ),
+            ],
+          ),
+        Expanded(
+          child: AsyncView<GroupsView>(
+            value: groups,
+            onRetry: () => ref.invalidate(groupsProvider(widget.courseId)),
+            describeError: ErrorCodeMapper.describe,
+            data: (v) => Align(
+              alignment: Alignment.topCenter,
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 960),
+                child: ListView(
+                  padding: const EdgeInsets.fromLTRB(16, 12, 16, 96),
+                  children: [
+                    if (_busy) const UProgressBar(),
+                    if (v.groups.isEmpty) EmptyView(key: const ValueKey('groups-empty'), icon: AppIcons.users, message: l10n.groupsEmpty),
+                    for (final g in v.groups)
+                      UCard(
+                        key: ValueKey('group-${g.id}'),
+                        margin: const EdgeInsets.all(4),
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(16, 8, 8, 12),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                child: Text(
-                                  '${g.name}（${l10n.groupMemberCount(g.members.length)}）',
-                                  style: Theme.of(context).textTheme.titleMedium,
-                                ),
+                              Row(
+                                children: [
+                                  Expanded(
+                                    child: Text(
+                                      '${g.name}（${l10n.groupMemberCount(g.members.length)}）',
+                                      style: Theme.of(context).textTheme.titleMedium,
+                                    ),
+                                  ),
+                                  UIconButton(
+                                    key: ValueKey('group-members-${g.id}'),
+                                    tooltip: l10n.groupEditMembers,
+                                    onPressed: _busy ? null : () => _editMembers(v, g),
+                                    icon: AppIcons.userCog,
+                                  ),
+                                  UIconButton(
+                                    key: ValueKey('group-rename-${g.id}'),
+                                    tooltip: l10n.rename,
+                                    onPressed: _busy ? null : () => _rename(g),
+                                    icon: AppIcons.pencil,
+                                  ),
+                                  UIconButton(
+                                    key: ValueKey('group-delete-${g.id}'),
+                                    tooltip: l10n.groupDelete,
+                                    onPressed: _busy ? null : () => _delete(g),
+                                    icon: AppIcons.trash2,
+                                  ),
+                                ],
                               ),
-                              UIconButton(
-                                key: ValueKey('group-members-${g.id}'),
-                                tooltip: l10n.groupEditMembers,
-                                onPressed: _busy ? null : () => _editMembers(v, g),
-                                icon: AppIcons.userCog,
-                              ),
-                              UIconButton(
-                                key: ValueKey('group-rename-${g.id}'),
-                                tooltip: l10n.rename,
-                                onPressed: _busy ? null : () => _rename(g),
-                                icon: AppIcons.pencil,
-                              ),
-                              UIconButton(
-                                key: ValueKey('group-delete-${g.id}'),
-                                tooltip: l10n.groupDelete,
-                                onPressed: _busy ? null : () => _delete(g),
-                                icon: AppIcons.trash2,
-                              ),
+                              if (g.members.isEmpty)
+                                Text(l10n.groupNoMembers, style: Theme.of(context).textTheme.bodySmall)
+                              else
+                                Wrap(spacing: 6, runSpacing: 6, children: [for (final m in g.members) PaperTag(_memberLabel(m))]),
                             ],
                           ),
-                          if (g.members.isEmpty)
-                            Text(l10n.groupNoMembers, style: Theme.of(context).textTheme.bodySmall)
-                          else
-                            Wrap(spacing: 6, runSpacing: 6, children: [for (final m in g.members) PaperTag(_memberLabel(m))]),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-                if ((v.ungrouped ?? const []).isNotEmpty)
-                  UCard(
-                    key: const ValueKey('ungrouped'),
-                    margin: const EdgeInsets.all(4),
-                    child: Padding(
-                      padding: const EdgeInsets.all(16),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Text(
-                            '${l10n.groupUngrouped}（${l10n.groupMemberCount(v.ungrouped!.length)}）',
-                            style: Theme.of(context).textTheme.titleMedium,
+                    if ((v.ungrouped ?? const []).isNotEmpty)
+                      UCard(
+                        key: const ValueKey('ungrouped'),
+                        margin: const EdgeInsets.all(4),
+                        child: Padding(
+                          padding: const EdgeInsets.all(16),
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                '${l10n.groupUngrouped}（${l10n.groupMemberCount(v.ungrouped!.length)}）',
+                                style: Theme.of(context).textTheme.titleMedium,
+                              ),
+                              const SizedBox(height: 8),
+                              Wrap(spacing: 6, runSpacing: 6, children: [for (final m in v.ungrouped!) PaperTag(_memberLabel(m))]),
+                            ],
                           ),
-                          const SizedBox(height: 8),
-                          Wrap(spacing: 6, runSpacing: 6, children: [for (final m in v.ungrouped!) PaperTag(_memberLabel(m))]),
-                        ],
+                        ),
                       ),
-                    ),
-                  ),
-              ],
+                    // Disbanding cannot be undone: apart from the other actions, in red, at the end of the list.
+                    if (v.groups.isNotEmpty)
+                      Align(
+                        alignment: AlignmentDirectional.centerStart,
+                        child: Padding(
+                          padding: const EdgeInsets.only(top: 16),
+                          child: UButton(
+                            key: const ValueKey('disband-groups'),
+                            variant: UButtonVariant.dangerQuiet,
+                            onPressed: _busy ? null : _disband,
+                            icon: AppIcons.userRoundX,
+                            label: Text(l10n.groupDisband),
+                          ),
+                        ),
+                      ),
+                  ],
+                ),
+              ),
             ),
           ),
         ),
-      ),
+      ],
     );
   }
 }

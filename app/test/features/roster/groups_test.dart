@@ -37,7 +37,7 @@ void main() {
       'GET /courses/c1/groups': (o) async => json(staffGroups()),
     });
     await bootApp(tester, api, location: '/courses/c1/roster', size: const Size(1280, 900));
-    await tester.tap(find.byKey(const ValueKey('open-groups')));
+    await tester.tap(find.text('分組').last);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('add-group')), findsOneWidget);
     expect(find.text('第 01 組（2 人）'), findsOneWidget);
