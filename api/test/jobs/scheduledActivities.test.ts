@@ -2,6 +2,7 @@
 import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { CRON_JOBS } from '../../src/jobs';
+import { POLICY } from '../../src/lib/policy';
 import { scheduledActivityPlay } from '../../src/jobs/scheduledActivities';
 import { call, errCode } from '../helpers/app';
 import { advance, clock, createQuestion, d1Activity, drainAlarms, liveCourse, unitPhase, type LiveCourse } from '../helpers/live';
@@ -78,6 +79,44 @@ describe('scheduled activity play', () => {
     advance(3 * 60_000);
     expect(await scheduledActivityPlay(env)).toMatchObject({ due: 1, opened: 0, missed: 1 });
     expect((await d1Activity(q.id))?.status).toBe('ready');
+  });
+
+  it('a run that died between the claim and the open is picked up again once the claim is stale', async () => {
+    const lc = await liveCourse(1);
+    const q = await createQuestion(lc);
+    const at = clock() + 60_000;
+    await put(lc, q.id, { open_at: at, close_at: at + 30 * 60_000 });
+    advance(90_000);
+    // What the claim does before openActivity(): scheduled → ready, schedule kept. Then the run "crashes".
+    await env.UNICOU_DB.prepare(`UPDATE activities SET status = 'ready', status_changed_at = ? WHERE id = ?`).bind(clock(), q.id).run();
+
+    // A claim that may still be in flight is left alone.
+    expect(await scheduledActivityPlay(env)).toMatchObject({ due: 0, reclaimed: 0 });
+    expect((await d1Activity(q.id))?.status).toBe('ready');
+
+    advance(POLICY.ACTIVITY_SCHEDULE_CLAIM_STALE + 1000);
+    expect(await scheduledActivityPlay(env)).toMatchObject({ due: 1, reclaimed: 1, opened: 1 });
+    const row = await d1Activity(q.id);
+    expect(row?.status).toBe('open');
+    expect(await unitPhase(lc.stub, q.id)).toBe('open');
+    // Idempotent: nothing is reclaimed or opened again, and the schedule is cleared.
+    expect(await scheduledActivityPlay(env)).toMatchObject({ due: 0, reclaimed: 0, opened: 0 });
+    expect(await env.UNICOU_DB.prepare(`SELECT scheduled_open_at FROM activities WHERE id = ?`).bind(q.id).first()).toEqual({
+      scheduled_open_at: null,
+    });
+  });
+
+  it('a stale claim whose window has passed is given up as missed (ready, schedule cleared), not opened', async () => {
+    const lc = await liveCourse(1);
+    const q = await createQuestion(lc);
+    const at = clock() + 60_000;
+    await put(lc, q.id, { open_at: at, close_at: at + 60_000 });
+    advance(90_000);
+    await env.UNICOU_DB.prepare(`UPDATE activities SET status = 'ready', status_changed_at = ? WHERE id = ?`).bind(clock(), q.id).run();
+    advance(POLICY.ACTIVITY_SCHEDULE_CLAIM_STALE + 1000);
+    expect(await scheduledActivityPlay(env)).toMatchObject({ reclaimed: 1, opened: 0, missed: 1 });
+    expect(await d1Activity(q.id)).toMatchObject({ status: 'ready' });
+    expect(await scheduledActivityPlay(env)).toMatchObject({ due: 0, reclaimed: 0 });
   });
 
   it('a cancelled schedule is not opened', async () => {

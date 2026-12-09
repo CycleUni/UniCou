@@ -199,6 +199,14 @@ export const POLICY = {
    */
   ATT_SCHEDULE_LAG_GRACE: 2 * MINUTE,
 
+  /**
+   * Scheduled activity play (cron, SDD §10.3): without a close time an open that keeps failing is given up this long
+   * after its scheduled time; and a claim (scheduled → ready) not followed by an open for this long is a crashed run's,
+   * so it goes back to `scheduled` for the next run to retry or give up on.
+   */
+  ACTIVITY_SCHEDULE_GRACE_MS: 10 * MINUTE,
+  ACTIVITY_SCHEDULE_CLAIM_STALE: 5 * MINUTE,
+
   // ── 即時互動（DO）──────────────────────────────────────
   LIVE_SUBMIT_GRACE_MS: 1500,
   /** An open activity ends after this long without an answer or a teacher action (SDD §10.3.2). */
