@@ -1,3 +1,5 @@
+import 'dart:math' as math;
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -5,6 +7,7 @@ import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
+import '../../core/theme/projector_scale.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
@@ -260,27 +263,16 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         children: [
           Flexible(
             flex: 3,
-            child: LayoutBuilder(
-              builder: (context, box) => Align(
-                alignment: AlignmentDirectional.topStart,
-                child: FittedBox(
-                  fit: BoxFit.scaleDown,
-                  alignment: AlignmentDirectional.topStart,
-                  child: SizedBox(
-                    width: box.maxWidth,
-                    child: _ProjectorBars(
-                      key: ValueKey('projector-bars-${item.id}'),
-                      options: [
-                        ...item.options,
-                        if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
-                      ],
-                      counts: {...?itemStats?.optionCounts, if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0},
-                      answered: itemStats?.answeredCount ?? 0,
-                      showCorrect: revealed,
-                    ),
-                  ),
-                ),
-              ),
+            child: _BarsGrid(
+              key: ValueKey('projector-bars-${item.id}'),
+              options: [
+                ...item.options,
+                if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
+              ],
+              counts: {...?itemStats?.optionCounts, if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0},
+              answered: itemStats?.answeredCount ?? 0,
+              showCorrect: revealed,
+              controller: _wallScroll,
             ),
           ),
           // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
@@ -379,7 +371,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
             sync: _sync,
             // Sets and exams: Space, → and PageDown go to the next item, ← and PageUp to the previous.
             onStep: multi ? (d) => _goTo(stepItem(_index.clamp(0, items.length - 1), d, items.length)) : null,
-            pager: _currentNeedsWall ? _wallScroll : null,
+            // The answer wall, and a long list of options, scroll: the keys page them.
+            pager: _currentNeedsWall || (_current?.options.length ?? 0) > 6 ? _wallScroll : null,
             // The time left (or the phase) on the right of the top strip.
             trailing: phase == 'open' && endsAt != null
                 ? ProjectorCountdown(
@@ -474,19 +467,138 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   }
 }
 
-/// The vote chart for the room: per option a framed letter (the option text beside it only when it says more
-/// than the letter, so quick questions read "A", not "A A"), a thick bar and "n 票 · p%". After the reveal
-/// the correct options turn green with a check and the others dim; correct is never shown by colour alone.
-class _ProjectorBars extends StatelessWidget {
-  const _ProjectorBars({super.key, required this.options, required this.counts, required this.answered, required this.showCorrect});
+/// The bars of a choice question in the room left for them. Few options: one column, scaled down together when the
+/// room is short. Many: split into two or three equal columns ([projectorColumns]) so the rows stay at a readable
+/// size instead of shrinking away. Only when even three columns would shrink below the floor does the area scroll,
+/// at full size (a last resort: rows are never shrunk below ~70 %).
+class _BarsGrid extends StatelessWidget {
+  const _BarsGrid({
+    super.key,
+    required this.options,
+    required this.counts,
+    required this.answered,
+    required this.showCorrect,
+    this.controller,
+  });
 
   final List<ActivityOption> options;
   final Map<String, int> counts;
   final int answered;
   final bool showCorrect;
 
+  /// Pages the area with the projector keys when it has to scroll.
+  final ScrollController? controller;
+
+  static const _minScale = 0.7;
+  static const _columnGap = 40.0;
+
+  /// A column needs room for the letter, the widest count ("12 票 · 100%", measured) and a bar of at least ~140 px;
+  /// narrower than that the label wraps to pieces, so fewer columns (up to three) however many options there are.
+  int _fittingColumns(BuildContext context, double width) {
+    final l10n = AppLocalizations.of(context);
+    final style = Theme.of(context).textTheme.titleLarge?.copyWith(fontWeight: FontWeight.w700);
+    final painter = TextPainter(
+      text: TextSpan(text: l10n.liveVotes(math.max(answered, 99), 100), style: style),
+      textDirection: Directionality.of(context),
+      textScaler: MediaQuery.textScalerOf(context),
+    )..layout();
+    final needed = _ProjectorBars.letterColumn + 20 + painter.width + 140;
+    painter.dispose();
+    return ((width + _columnGap) / (needed + _columnGap)).floor().clamp(1, 3);
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return LayoutBuilder(
+      builder: (context, box) {
+        final rowHeight = _ProjectorBars.rowHeight(context, options, showCorrect: showCorrect);
+        final cols = projectorColumns(
+          count: options.length,
+          availableHeight: box.maxHeight,
+          rowHeight: rowHeight,
+          minScale: _minScale,
+          maxColumns: _fittingColumns(context, box.maxWidth),
+        );
+        final per = (options.length / cols).ceil();
+        final grid = Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            for (var k = 0; k < cols; k++) ...[
+              if (k > 0) const SizedBox(width: _columnGap),
+              Expanded(
+                child: _ProjectorBars(
+                  key: ValueKey('projector-bars-col-$k'),
+                  options: options.sublist(math.min(k * per, options.length), math.min((k + 1) * per, options.length)),
+                  startIndex: k * per,
+                  counts: counts,
+                  answered: answered,
+                  showCorrect: showCorrect,
+                ),
+              ),
+            ],
+          ],
+        );
+        // Still too many for three columns at the floor: full-size rows that scroll.
+        if (box.hasBoundedHeight && box.maxHeight / (per * rowHeight) < _minScale) {
+          return SingleChildScrollView(controller: controller, child: grid);
+        }
+        return Align(
+          alignment: AlignmentDirectional.topStart,
+          child: FittedBox(
+            fit: BoxFit.scaleDown,
+            alignment: AlignmentDirectional.topStart,
+            child: SizedBox(width: box.maxWidth, child: grid),
+          ),
+        );
+      },
+    );
+  }
+}
+
+/// The vote chart for the room: per option a framed letter (the option text beside it only when it says more
+/// than the letter, so quick questions read "A", not "A A"), a thick bar and "n 票 · p%". After the reveal
+/// the correct options turn green with a check and the others dim; correct is never shown by colour alone.
+class _ProjectorBars extends StatelessWidget {
+  const _ProjectorBars({
+    super.key,
+    required this.options,
+    required this.counts,
+    required this.answered,
+    required this.showCorrect,
+    this.startIndex = 0,
+  });
+
+  final List<ActivityOption> options;
+  final Map<String, int> counts;
+  final int answered;
+  final bool showCorrect;
+
+  /// The position of the first of [options] among all the options (the letters and keys of a later column go on).
+  final int startIndex;
+
   static const _letterBox = 56.0;
   static const _barHeight = 40.0;
+  static const _rowGap = 20.0;
+
+  /// The letter's column: the framed letter and the gap after it.
+  static const letterColumn = _letterBox + 20;
+
+  /// About how tall one row is at the current text scale (a one-line label above the bar when any option has one,
+  /// a picture or the correct-answer mark). Only used to choose the number of columns; layout does the rest.
+  static double rowHeight(BuildContext context, List<ActivityOption> options, {required bool showCorrect}) {
+    final theme = Theme.of(context);
+    final style = theme.textTheme.titleLarge;
+    final line = (style?.fontSize ?? 18) * MediaQuery.textScalerOf(context).scale(1) * (style?.height ?? 1.35);
+    var labelRow = 0.0;
+    for (var i = 0; i < options.length; i++) {
+      final o = options[i];
+      final isOther = o.id == VoteBars.otherId;
+      final hasLabel = isOther || (optionText(o.label, i) ?? '').isNotEmpty;
+      final correct = showCorrect && o.isCorrect == true;
+      labelRow = math.max(labelRow, o.mediaFileId != null ? 96.0 : (hasLabel || correct ? line : 0.0));
+    }
+    return math.max(_letterBox, (labelRow > 0 ? labelRow + 8 : 0) + _barHeight) + _rowGap;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -496,13 +608,14 @@ class _ProjectorBars extends StatelessWidget {
     // A table, so the counts share one right-aligned column and every bar gets the same track length.
     return Table(
       key: const ValueKey('vote-bars'),
-      columnWidths: const {0: FixedColumnWidth(_letterBox + 20), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
+      columnWidths: const {0: FixedColumnWidth(letterColumn), 1: FlexColumnWidth(), 2: IntrinsicColumnWidth()},
       defaultVerticalAlignment: TableCellVerticalAlignment.middle,
-      children: [for (var i = 0; i < options.length; i++) _row(context, i, l10n, theme, c)],
+      children: [for (var i = 0; i < options.length; i++) _row(context, i, startIndex + i, l10n, theme, c)],
     );
   }
 
-  TableRow _row(BuildContext context, int i, AppLocalizations l10n, ThemeData theme, AppColors c) {
+  /// Row [i] of [options]; [at] is its position among all the options.
+  TableRow _row(BuildContext context, int i, int at, AppLocalizations l10n, ThemeData theme, AppColors c) {
     final o = options[i];
     final n = counts[o.id] ?? 0;
     final share = answered == 0 ? 0.0 : (n / answered).clamp(0.0, 1.0);
@@ -510,15 +623,15 @@ class _ProjectorBars extends StatelessWidget {
     final correct = showCorrect && o.isCorrect == true;
     final dimmed = showCorrect && !correct;
     final isOther = o.id == VoteBars.otherId;
-    final letter = isOther ? '…' : optionLetter(i);
-    final label = isOther ? o.label : (optionText(o.label, i) ?? '');
+    final letter = isOther ? '…' : optionLetter(at);
+    final label = isOther ? o.label : (optionText(o.label, at) ?? '');
     final hasLabel = label.isNotEmpty;
     final tone = correct ? c.success : (dimmed ? c.rule : c.ink);
-    const gap = EdgeInsets.only(bottom: 20);
+    const gap = EdgeInsets.only(bottom: _rowGap);
     return TableRow(
       children: [
         Padding(
-          key: ValueKey('bar-$i'),
+          key: ValueKey('bar-$at'),
           padding: gap,
           child: Align(
             alignment: AlignmentDirectional.centerStart,
@@ -562,7 +675,7 @@ class _ProjectorBars extends StatelessWidget {
                     ],
                     if (correct) ...[
                       if (hasLabel || o.mediaFileId != null) const SizedBox(width: 12),
-                      Icon(AppIcons.circleCheck, key: ValueKey('correct-$i'), color: c.success, size: 28),
+                      Icon(AppIcons.circleCheck, key: ValueKey('correct-$at'), color: c.success, size: 28),
                       const SizedBox(width: 6),
                       Text(
                         l10n.liveCorrectAnswer,
@@ -574,7 +687,7 @@ class _ProjectorBars extends StatelessWidget {
                 const SizedBox(height: 8),
               ],
               ClipRRect(
-                key: ValueKey('bar-track-$i'),
+                key: ValueKey('bar-track-$at'),
                 borderRadius: BorderRadius.circular(4),
                 child: SizedBox(
                   height: _barHeight,
@@ -599,7 +712,7 @@ class _ProjectorBars extends StatelessWidget {
           padding: gap.add(const EdgeInsetsDirectional.only(start: 20)),
           child: Text(
             l10n.liveVotes(n, pct),
-            key: ValueKey('bar-count-$i'),
+            key: ValueKey('bar-count-$at'),
             softWrap: false,
             textAlign: TextAlign.end,
             style: theme.textTheme.titleLarge?.copyWith(

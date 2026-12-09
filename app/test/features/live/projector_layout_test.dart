@@ -1,6 +1,7 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/theme/projector_scale.dart';
+import 'package:unicou_app/shared/projector/projector_shell.dart';
 
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -83,5 +84,82 @@ void main() {
       expect(find.text('00:00'), findsNothing, reason: e.key);
       await tester.pumpWidget(const SizedBox());
     }
+  });
+
+  /// A single-choice question with [n] options, on the projector at [size].
+  Future<void> manyOptions(WidgetTester tester, int n, Size size) async {
+    final item = itemJson(options: [for (var i = 0; i < n; i++) optionJson('o$i', '選項 ${i + 1}')]);
+    final a = await signedInApi(
+      activityRoutes(
+        list: [activityRow()],
+        activity: {
+          ...activityJson(status: 'open'),
+          'items': [item],
+        },
+        stats: statsJson(o1: 3, o2: 1),
+      ),
+    );
+    await bootApp(tester, a, location: '/courses/c1/live/q1/projector', size: size, settle: false);
+    await connectLive(
+      tester,
+      a,
+      activities: [
+        liveActivity(items: [item]),
+      ],
+    );
+    await tester.pumpAndSettle();
+  }
+
+  testWidgets('many options go into columns instead of shrinking away: every row stays on screen at a readable size', (tester) async {
+    for (final e in projectorSizes.entries) {
+      await manyOptions(tester, 12, e.value);
+      expect(tester.takeException(), isNull, reason: e.key);
+      final columns = find.byKey(const ValueKey('vote-bars')).evaluate().length;
+      expect(columns, greaterThanOrEqualTo(1), reason: e.key);
+      // Every option has its row, letter and bar, in order across the columns.
+      for (var i = 0; i < 12; i++) {
+        expect(find.byKey(ValueKey('bar-track-$i')), findsOneWidget, reason: '${e.key} option $i');
+      }
+      final scrolls = find.descendant(of: find.byType(ProjectorShell), matching: find.byType(Scrollable)).evaluate().isNotEmpty;
+      final inset = projectorSafeInsets(e.value);
+      for (final i in [0, 11]) {
+        final r = tester.getRect(find.byKey(ValueKey('bar-track-$i')));
+        expect(r.right, lessThanOrEqualTo(e.value.width - inset.right + 0.5), reason: '${e.key} $i');
+        if (scrolls) {
+          // The last resort when the width has no room for columns: rows at full size, paged by the keys.
+          expect(r.height, 40, reason: '${e.key}: scrolling rows are not shrunk');
+        } else {
+          expect(r.bottom, lessThanOrEqualTo(e.value.height + 0.5), reason: '${e.key} $i');
+          expect(r.height, greaterThanOrEqualTo(40 * 0.69), reason: '${e.key}: bars keep at least ~70% of their height');
+        }
+      }
+      if (e.value.width > e.value.height * 1.5) {
+        expect(scrolls, isFalse, reason: '${e.key}: a wide screen takes 12 options without scrolling');
+      }
+      // The tracks of one column are the same length.
+      expect(
+        tester.getSize(find.byKey(const ValueKey('bar-track-0'))).width,
+        tester.getSize(find.byKey(const ValueKey('bar-track-1'))).width,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
+
+  testWidgets('12 options on a 16:9 projector use more than one column; 3 options stay in one', (tester) async {
+    await manyOptions(tester, 12, const Size(1280, 720));
+    expect(find.byKey(const ValueKey('vote-bars')).evaluate().length, greaterThan(1));
+    await tester.pumpWidget(const SizedBox());
+    await manyOptions(tester, 3, const Size(1280, 720));
+    expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('an absurd number of options scrolls at full size rather than shrinking below the floor', (tester) async {
+    await manyOptions(tester, 60, const Size(1920, 1080));
+    expect(tester.takeException(), isNull);
+    expect(find.byKey(const ValueKey('vote-bars')).evaluate().length, greaterThanOrEqualTo(2));
+    expect(find.descendant(of: find.byType(ProjectorShell), matching: find.byType(Scrollable)), findsOneWidget);
+    expect(tester.getSize(find.byKey(const ValueKey('bar-track-0'))).height, 40);
+    await tester.pumpWidget(const SizedBox());
   });
 }
