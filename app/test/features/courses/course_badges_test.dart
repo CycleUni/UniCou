@@ -46,4 +46,13 @@ void main() {
     expect(find.byKey(const ValueKey('error-sign-in')), findsOneWidget);
     expect(find.text('重試'), findsNothing);
   });
+
+  testWidgets('the digit sits in the middle of its circle', (tester) async {
+    await pumpApp(tester, const Center(child: UBadge(count: 3, inline: true, child: Text('作業'))));
+    final digit = tester.getRect(find.text('3'));
+    final pill = tester.getRect(find.ancestor(of: find.text('3'), matching: find.byType(Container)).first);
+    expect(pill.size, const Size(16, 16));
+    expect((digit.center.dx - pill.center.dx).abs(), lessThan(0.6));
+    expect((digit.center.dy - pill.center.dy).abs(), lessThan(0.6));
+  });
 }
