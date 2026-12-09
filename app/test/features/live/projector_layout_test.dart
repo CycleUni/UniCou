@@ -6,6 +6,7 @@ import 'package:unicou_app/shared/projector/projector_shell.dart';
 import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import '../../shared/projector/projector_shell_test.dart' show projectorSizes;
+import '../peer/peer_fixtures.dart';
 import 'qa_wall_test.dart' show question;
 
 /// Every projector page must fit a 16:9, a 4:3 and an upright screen without overflowing (an overflow throws in
@@ -161,5 +162,76 @@ void main() {
     expect(find.descendant(of: find.byType(ProjectorShell), matching: find.byType(Scrollable)), findsOneWidget);
     expect(tester.getSize(find.byKey(const ValueKey('bar-track-0'))).height, 40);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('peer projector (presenting, and the ranking after it ended) fits every shape', (tester) async {
+    for (final e in projectorSizes.entries) {
+      for (final closed in [false, true]) {
+        final a = await signedInApi(
+          peerStaffRoutes(
+            results: closed ? peerResultsJson(phase: 'closed') : peerResultsJson(current: [peerTarget('g2', '第二組')]),
+          ),
+        );
+        await bootApp(tester, a, location: '/courses/c1/live/p1', size: e.value, settle: false);
+        await connectLive(
+          tester,
+          a,
+          activities: [
+            closed ? livePeerJson(phase: 'closed') : livePeerJson(targets: [peerTarget('g2', '第二組')]),
+          ],
+        );
+        await tester.tap(find.byKey(const ValueKey('live-projector')));
+        await tester.pumpAndSettle();
+        expect(tester.takeException(), isNull, reason: '${e.key} closed=$closed');
+        expect(find.byKey(const ValueKey('projector-reviewers')), findsOneWidget, reason: '${e.key} closed=$closed');
+        expect(
+          find.byKey(closed ? const ValueKey('peer-result-g:g2') : const ValueKey('projector-peer-later')),
+          findsOneWidget,
+          reason: '${e.key} closed=$closed',
+        );
+        await tester.pumpWidget(const SizedBox());
+      }
+    }
+  });
+
+  testWidgets('a multi-item set (item numbers, count lines, countdown) fits every shape', (tester) async {
+    final items = [setItemJson('a1', prompt: '第一題'), setItemJson('a2', prompt: '第二題')];
+    for (final e in projectorSizes.entries) {
+      final a = await signedInApi(
+        activityRoutes(
+          activity: {
+            ...activityJson(status: 'open'),
+            'kind': 'set',
+            'title': '小考',
+            'items': items,
+          },
+          stats: {
+            'answered_count': 4,
+            'roster_count': 30,
+            'items': [
+              {
+                'item_id': 'a1',
+                'type': 'single',
+                'answered_count': 4,
+                'option_counts': {'a1a': 3, 'a1b': 1},
+                'correct_count': null,
+              },
+            ],
+          },
+        ),
+      );
+      await bootApp(tester, a, location: '/courses/c1/live/q1/projector', size: e.value, settle: false);
+      await connectLive(
+        tester,
+        a,
+        activities: [liveActivity(kind: 'set', items: items)],
+      );
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: e.key);
+      expect(find.byKey(const ValueKey('projector-item-nav')), findsOneWidget, reason: e.key);
+      expect(find.byKey(const ValueKey('countdown')), findsOneWidget, reason: e.key);
+      expect(find.byKey(const ValueKey('projector-prompt')), findsOneWidget, reason: e.key);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

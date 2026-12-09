@@ -146,12 +146,33 @@ class PeerResultsView extends StatelessWidget {
       );
       final subtitle = Text(t.totalAvg == null ? l10n.peerUnrated : l10n.peerReviewers(t.reviewerCount));
       if (large) {
-        return URow(
+        // Not a URow: on a narrow (upright) screen the name takes what is left and the total scales down to its
+        // share instead of overflowing.
+        return Padding(
           key: ValueKey('peer-result-${t.key}'),
-          leading: _rankBadge(context, t.rank),
-          title: Text(label, style: theme.textTheme.headlineSmall),
-          subtitle: subtitle,
-          trailing: total,
+          padding: const EdgeInsets.symmetric(vertical: 8),
+          child: Row(
+            children: [
+              _rankBadge(context, t.rank),
+              const SizedBox(width: 16),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(label, style: theme.textTheme.headlineSmall),
+                    DefaultTextStyle.merge(
+                      style: theme.textTheme.titleMedium?.copyWith(color: context.appColors.muted),
+                      child: subtitle,
+                    ),
+                  ],
+                ),
+              ),
+              const SizedBox(width: 12),
+              Flexible(
+                child: FittedBox(fit: BoxFit.scaleDown, alignment: AlignmentDirectional.centerEnd, child: total),
+              ),
+            ],
+          ),
         );
       }
       // The expander's trailing slot holds its chevron, so the total sits at the end of the title line.
