@@ -18,7 +18,7 @@ String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
   final isOpen = Routes.isOpen(path);
   switch (auth) {
     case AuthUnknown():
-      return path == Routes.splash ? null : '${Routes.splash}?from=${Uri.encodeComponent(location.toString())}';
+      return path == Routes.splash ? null : '${Routes.splash}?from=${Uri.encodeComponent(_withoutExamLogin(location).toString())}';
     case SignedOut():
       if (isPublic || isOpen) return null;
       final from = path == Routes.splash ? location.queryParameters['from'] : location.toString();
@@ -53,3 +53,10 @@ String? redirectFor(AuthState auth, Uri location, {bool forgetTarget = false}) {
 
 /// Same-app paths only — never `//host` or `https://…` (open redirect).
 bool _isLocalPath(String p) => p.startsWith('/') && !p.startsWith('//');
+
+/// The exam's one-time sign-in code is used at start-up and never kept in the address (history, a shared link).
+Uri _withoutExamLogin(Uri u) {
+  if (!u.queryParameters.containsKey('exam_login')) return u;
+  final q = Map<String, String>.from(u.queryParameters)..remove('exam_login');
+  return q.isEmpty ? Uri(path: u.path, fragment: u.hasFragment ? u.fragment : null) : u.replace(queryParameters: q);
+}

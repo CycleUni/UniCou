@@ -136,6 +136,48 @@ void main() {
     });
   });
 
+  group('opened by Safe Exam Browser with a sign-in code (docs/05-seb-api.md §4)', () {
+    ProviderContainer withCode(FakeApi api, String? code) {
+      final c = ProviderContainer(overrides: [...api.overrides(), examLoginCodeProvider.overrideWithValue(code)]);
+      addTearDown(c.dispose);
+      return c;
+    }
+
+    test('the code is traded for a session; nothing else is asked first', () async {
+      final api = FakeApi({
+        'POST /seb/login': (o) async {
+          expect(bodyOf(o)['code'], 'el1.x.y');
+          return json({'access_token': 'at', 'refresh_token': 'rt', 'access_expires_at': 1, 'user': meJson()});
+        },
+      });
+      final c = withCode(api, 'el1.x.y');
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedIn>());
+      expect(api.store.accessToken, 'at');
+      expect(api.calls('GET', '/me'), isEmpty);
+    });
+
+    test('a used or old code is no error: the usual start-up follows, and the code is tried once', () async {
+      var tries = 0;
+      final api = FakeApi({
+        'POST /seb/login': (o) async {
+          tries++;
+          return FakeResponse.error(401, 'common.errUnauthorized');
+        },
+      });
+      final c = withCode(api, 'el1.x.y');
+      await c.read(sessionProvider).bootstrap();
+      expect(c.read(authStateProvider), isA<SignedOut>());
+      await c.read(sessionProvider).bootstrap();
+      expect(tries, 1);
+    });
+
+    test('the code is read from the address the app was opened at', () {
+      expect(examLoginCodeIn(Uri.parse('https://u.test/courses/c/activities/a?exam_login=el1.a.b')), 'el1.a.b');
+      expect(examLoginCodeIn(Uri.parse('https://u.test/courses/c/activities/a')), isNull);
+    });
+  });
+
   group('sign-in and sign-out', () {
     test('login sends the client kind and turnstile token and stores bearer tokens', () async {
       final api = FakeApi({

@@ -44,7 +44,21 @@ export const sebEvents = sqliteTable(
   (t) => [index('ix_seb_events_activity').on(t.activityId, t.createdAt)],
 );
 
+export const sebLogins = sqliteTable(
+  'seb_logins',
+  {
+    id: text('id').primaryKey(),
+    activityId: text('activity_id').notNull(),
+    userId: text('user_id').notNull(),
+    settingsAt: integer('settings_at').notNull(),
+    configKey: text('config_key'),
+    createdAt: integer('created_at').notNull(),
+    usedAt: integer('used_at'),
+  },
+  (t) => [index('ix_seb_logins_user').on(t.activityId, t.userId, t.createdAt)],
+);
+
 export function sebDb(d1: D1Database) {
-  return drizzle(d1, { schema: { sebSettings, sebExemptions, sebEvents } });
+  return drizzle(d1, { schema: { sebSettings, sebExemptions, sebEvents, sebLogins } });
 }
 export type SebDb = ReturnType<typeof sebDb>;

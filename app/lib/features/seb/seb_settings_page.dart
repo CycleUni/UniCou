@@ -1,6 +1,5 @@
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/errors/app_error.dart';
@@ -13,8 +12,17 @@ import '../../shared/widgets/error_view.dart';
 import '../roster/roster_repository.dart';
 import 'seb_repository.dart';
 
-/// The exam-security mechanism an activity relies on. The API keeps SEB and Take a Test as two settings; the page offers one.
-enum _Method { none, seb, tat }
+/// The exam-security mechanism an activity relies on. The API keeps SEB and Take a Test as two settings: either one
+/// alone, or both, when a student passes with whichever they use (docs/05-seb-api.md §8).
+enum _Method {
+  none,
+  seb,
+  tat,
+  either;
+
+  bool get usesSeb => this == seb || this == either;
+  bool get usesTat => this == tat || this == either;
+}
 
 /// How tightly the chosen mechanism is applied. A level sets the enforcement and a preset of the options below it;
 /// the options stay adjustable. Take a Test has no further restrictions to add, so it has no strict level.
@@ -90,7 +98,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
     _settings = s;
     _browser = s.browser;
     if (s.mode == SebMode.required) {
-      _method = _Method.seb;
+      _method = s.tat.mode == SebMode.required ? _Method.either : _Method.seb;
       _level =
           (s.options.allowQuit == false &&
               s.options.allowReload == false &&
@@ -128,7 +136,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
   void _applyPreset() {
     _browser = _browser.copyWith(enabled: _level != _Level.off, fullscreen: _level == _Level.strict ? true : _browser.fullscreen);
     if (_level == _Level.off) return;
-    if (_method == _Method.seb) {
+    if (_method.usesSeb) {
       final strict = _level == _Level.strict;
       final full = _level == _Level.full || strict;
       _allowQuit = strict ? false : null;
@@ -139,7 +147,8 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
       _audio = null;
       _fullscreen = strict ? true : null;
       _clearCookies = strict ? true : null;
-    } else if (_method == _Method.tat) {
+    }
+    if (_method.usesTat) {
       final full = _level != _Level.standard;
       _tat = _tat.copyWith(
         enforceLockdown: true,
@@ -240,11 +249,11 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
           .save(
             _aid,
             SebSettingsInput(
-              mode: _method == _Method.seb ? _enforce : SebMode.off,
+              mode: _method.usesSeb ? _enforce : SebMode.off,
               verify: _verify,
               bek: bek,
               options: _options(),
-              tat: _tat.copyWith(mode: _method == _Method.tat ? _enforce : SebMode.off),
+              tat: _tat.copyWith(mode: _method.usesTat ? _enforce : SebMode.off),
               browser: _browser.copyWith(enabled: _level != _Level.off),
               quitPassword: quit,
             ),
@@ -508,10 +517,18 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                           key: const ValueKey('sec-method'),
                           value: _method,
                           onChanged: _busy ? null : _setMethod,
-                          options: [USelectOption(_Method.seb, l10n.secMethodSeb), USelectOption(_Method.tat, l10n.secMethodTat)],
+                          options: [
+                            USelectOption(_Method.seb, l10n.secMethodSeb),
+                            USelectOption(_Method.tat, l10n.secMethodTat),
+                            USelectOption(_Method.either, l10n.secMethodEither),
+                          ],
                         ),
                         const SizedBox(height: 8),
-                        Text(_method == _Method.seb ? l10n.secSebHelp : l10n.secTatHelp, style: theme.textTheme.bodySmall),
+                        Text(switch (_method) {
+                          _Method.tat => l10n.secTatHelp,
+                          _Method.either => l10n.secEitherHelp,
+                          _ => l10n.secSebHelp,
+                        }, style: theme.textTheme.bodySmall),
                         const SizedBox(height: 8),
                         Text(l10n.secPresetNote, style: theme.textTheme.bodySmall),
                       ],
@@ -549,7 +566,7 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                           onChanged: (v) => setState(() => _browser = _browser.copyWith(contextMenu: v)),
                         ),
                       ]),
-                    if (_method == _Method.seb) ...[
+                    if (_method.usesSeb) ...[
                       _section(context, l10n.sebVerifyLabel, [
                         USelect<SebVerify>(
                           key: const ValueKey('seb-verify'),
@@ -676,44 +693,42 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
                           ),
                       ]),
                     ],
-                    if (_method == _Method.tat)
+                    if (_method.usesTat)
                       _section(context, l10n.tatTitle, [
-                        if (_method == _Method.tat) ...[
+                        USwitchRow(
+                          key: const ValueKey('tat-enforce'),
+                          padding: EdgeInsets.zero,
+                          title: Text(l10n.tatEnforce),
+                          value: _tat.enforceLockdown,
+                          onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
+                        ),
+                        if (_tat.enforceLockdown) ...[
                           USwitchRow(
-                            key: const ValueKey('tat-enforce'),
+                            key: const ValueKey('tat-text-suggestions'),
                             padding: EdgeInsets.zero,
-                            title: Text(l10n.tatEnforce),
-                            value: _tat.enforceLockdown,
-                            onChanged: (v) => setState(() => _tat = _tat.copyWith(enforceLockdown: v)),
+                            title: Text(l10n.tatTextSuggestions),
+                            value: _tat.textSuggestions,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
                           ),
-                          if (_tat.enforceLockdown) ...[
-                            USwitchRow(
-                              key: const ValueKey('tat-text-suggestions'),
-                              padding: EdgeInsets.zero,
-                              title: Text(l10n.tatTextSuggestions),
-                              value: _tat.textSuggestions,
-                              onChanged: (v) => setState(() => _tat = _tat.copyWith(textSuggestions: v)),
-                            ),
-                            USwitchRow(
-                              key: const ValueKey('tat-printing'),
-                              padding: EdgeInsets.zero,
-                              title: Text(l10n.tatPrinting),
-                              value: _tat.printing,
-                              onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
-                            ),
-                            USwitchRow(
-                              key: const ValueKey('tat-screen-capture'),
-                              padding: EdgeInsets.zero,
-                              title: Text(l10n.tatScreenCapture),
-                              value: _tat.screenCapture,
-                              onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
-                            ),
-                          ],
-                          const SizedBox(height: 8),
-                          Text(l10n.tatLink, style: theme.textTheme.labelMedium),
-                          const SizedBox(height: 4),
-                          SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
+                          USwitchRow(
+                            key: const ValueKey('tat-printing'),
+                            padding: EdgeInsets.zero,
+                            title: Text(l10n.tatPrinting),
+                            value: _tat.printing,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(printing: v)),
+                          ),
+                          USwitchRow(
+                            key: const ValueKey('tat-screen-capture'),
+                            padding: EdgeInsets.zero,
+                            title: Text(l10n.tatScreenCapture),
+                            value: _tat.screenCapture,
+                            onChanged: (v) => setState(() => _tat = _tat.copyWith(screenCapture: v)),
+                          ),
                         ],
+                        const SizedBox(height: 8),
+                        Text(l10n.tatLink, style: theme.textTheme.labelMedium),
+                        const SizedBox(height: 4),
+                        SelectableText(s.tatUrl, key: const ValueKey('tat-link'), style: theme.textTheme.bodySmall),
                       ]),
                     Padding(
                       padding: const EdgeInsets.only(bottom: 16),
@@ -781,19 +796,4 @@ class _SebSettingsPageState extends ConsumerState<SebSettingsPage> {
             ),
     );
   }
-}
-
-/// The way into [SebSettingsPage] from an exam's editor and console.
-class SebSettingsButton extends StatelessWidget {
-  const SebSettingsButton({super.key, required this.courseId, required this.activityId});
-  final String courseId;
-  final String activityId;
-
-  @override
-  Widget build(BuildContext context) => UButton.secondary(
-    key: const ValueKey('seb-settings'),
-    onPressed: () => context.push('/courses/$courseId/activities/$activityId/seb'),
-    icon: AppIcons.shieldCheck,
-    label: Text(AppLocalizations.of(context).sebManage),
-  );
 }

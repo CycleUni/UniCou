@@ -1024,6 +1024,18 @@ export const announcementReads = sqliteTable(
   (t) => [primaryKey({ columns: [t.announcementId, t.userId] })],
 );
 
+/** When a member last opened a course tab counted as "new since you looked" (migration 0112). */
+export const courseSeen = sqliteTable(
+  'course_seen',
+  {
+    userId: text('user_id').notNull(),
+    courseId: text('course_id').notNull(),
+    tab: text('tab', { enum: ['discussions'] }).notNull(),
+    seenAt: integer('seen_at').notNull(),
+  },
+  (t) => [primaryKey({ columns: [t.userId, t.courseId, t.tab] })],
+);
+
 // ── 討論區與私訊老師（migration 0002, SDD §22.24）────────────
 export const discussionTopics = sqliteTable(
   'discussion_topics',

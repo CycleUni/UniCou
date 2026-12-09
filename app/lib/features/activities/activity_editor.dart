@@ -16,7 +16,7 @@ import '../exam/exam_editor_fields.dart';
 import '../exam/exam_models.dart' show formatScore, parseScore;
 import '../exam/question_picker.dart';
 import '../peer/peer_editor.dart';
-import '../seb/seb_settings_page.dart';
+import '../seb/seb_settings_button.dart';
 import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';

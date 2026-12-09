@@ -42,8 +42,9 @@ export async function loadSettings(env: Env, activityId: string): Promise<SebSet
   };
 }
 
-export function generatedConfig(s: SebSettings, origin: string, courseId: string): PDict {
+export function generatedConfig(s: SebSettings, origin: string, courseId: string, loginCode: string | null = null): PDict {
   return buildConfig({
+    loginCode,
     templateXml: s.templateXml,
     options: s.options,
     quitHash: s.quitHash,

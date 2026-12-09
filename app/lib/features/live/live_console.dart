@@ -69,7 +69,7 @@ class _LiveConsoleState extends ConsumerState<LiveConsole> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LiveBanner(state: live),
+        LiveBanner(courseId: widget.courseId, state: live),
         FeedbackStrip(courseId: courseId),
         QaStrip(courseId: courseId),
         if (activityId == null && playing.length > 1)

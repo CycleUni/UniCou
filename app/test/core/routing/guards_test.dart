@@ -12,6 +12,12 @@ void main() {
   test('while the session is unknown everything waits on the splash, remembering the target', () {
     expect(go(const AuthUnknown(), '/courses/c1/live'), '/?from=${Uri.encodeComponent('/courses/c1/live')}');
     expect(go(const AuthUnknown(), '/'), isNull);
+    // The exam's one-time sign-in code is not carried on to the page.
+    expect(
+      go(const AuthUnknown(), '/courses/c1/activities/a1?exam_login=el1.x.y'),
+      '/?from=${Uri.encodeComponent('/courses/c1/activities/a1')}',
+    );
+    expect(go(const AuthUnknown(), '/x?tab=2&exam_login=el1.x.y'), '/?from=${Uri.encodeComponent('/x?tab=2')}');
   });
 
   test('signed out: private pages go to /login?from=, public pages stay', () {

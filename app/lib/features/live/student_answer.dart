@@ -27,6 +27,7 @@ import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
 import '../attendance/live_banner.dart';
 import '../exam/exam_answer_view.dart';
+import '../exam/exam_list.dart';
 import '../peer/student_peer_view.dart';
 import '../seb/seb_gate.dart';
 import 'class_feedback.dart';
@@ -56,26 +57,39 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final live = ref.watch(liveProvider(widget.courseId));
+    // Exams have their own page: here they are cards, so a quiz opened during an exam (or a second exam) never
+    // takes another one's place.
+    final exams = [
+      for (final a in live.activities.values)
+        if (a.kind == 'exam' && a.isOpen) a,
+    ];
+    final others = {
+      for (final e in live.activities.entries)
+        if (e.value.kind != 'exam') e.key: e.value,
+    };
     String? current;
-    for (final a in live.activities.values) {
+    for (final a in others.values) {
       if (a.isOpen) {
         current = a.id;
         break;
       }
     }
-    current ??= live.activities.containsKey(_last) ? _last : (live.activities.isEmpty ? _last : live.activities.keys.first);
+    current ??= others.containsKey(_last) ? _last : (others.isEmpty ? null : others.keys.first);
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LiveBanner(state: live),
+        LiveBanner(courseId: widget.courseId, state: live),
         if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+        TodayExams(courseId: widget.courseId),
         Expanded(
           child: current == null
-              ? (live.synced
+              ? (!live.synced
+                    ? const ULoading()
+                    : exams.isEmpty
                     ? EmptyView(key: const ValueKey('no-open-activity'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoneOpen)
-                    : const ULoading())
+                    : const SizedBox.shrink())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),

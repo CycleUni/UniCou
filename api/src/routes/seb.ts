@@ -8,11 +8,11 @@ import type { AppEnv } from '../env';
 import { pageQuery } from '../lib/cursor';
 import { getAuth, requireAuth } from '../middleware/auth';
 import { getCourse, MEMBER, requireCourseRole, STAFF } from '../middleware/courseRole';
-import { platformRateLimit } from '../middleware/rateLimit';
+import { clientIp, platformRateLimit, rateLimit } from '../middleware/rateLimit';
 import { noBody, validate } from '../middleware/validate';
 import { browserEventBody } from '../services/seb/browser';
 import { sebExemptBody, sebSettingsBody, sebTemplateBody } from '../schemas/seb';
-import { uuid } from '../schemas/common';
+import { clientKind, deviceLabel, uuid } from '../schemas/common';
 import { activityCourseId } from '../services/courses/membership';
 import {
   configFile,
@@ -28,7 +28,9 @@ import {
   startTatLaunch,
   status,
 } from '../services/seb/staff';
-import { requestMeta } from './helpers';
+import { assertClientAllowed, requestMeta, sessionResponse } from './helpers';
+import { exchangeLogin } from '../services/seb/login';
+import { POLICY } from '../lib/policy';
 
 const aidParam = z.object({ aid: uuid });
 const userParam = z.object({ aid: uuid, uid: uuid });
@@ -38,6 +40,7 @@ const tokenParam = z.object({ token: z.string().regex(/^[A-Za-z0-9._-]{20,400}$/
 const byActivity = (roles: Parameters<typeof requireCourseRole>[0]) =>
   requireCourseRole(roles, (c) => activityCourseId(c.env, c.req.param('aid') ?? ''));
 const originOf = (c: Context<AppEnv>) => new URL(c.req.url).origin;
+const byIp = (c: Context<AppEnv>) => `ip:${clientIp(c)}`;
 
 function sebFile(c: Context<AppEnv>, bytes: Uint8Array, name: string): Response {
   return c.body(bytes as unknown as ArrayBuffer, 200, {
@@ -151,10 +154,27 @@ export const sebActivityRoutes = new Hono<AppEnv>()
     },
   );
 
-/** What SEB calls when the student opens the `sebs://` link: no cookies, the token is the credential. */
-export const sebConfigRoutes = new Hono<AppEnv>().get(
-  '/config/:token',
-  platformRateLimit('seb-config-token', '120/min'),
-  validate('param', tokenParam),
-  async (c) => sebFile(c, await configFileByToken(c.env, c.req.valid('param').token, originOf(c)), 'exam'),
-);
+const loginBody = z.object({
+  code: z.string().regex(/^[A-Za-z0-9._-]{20,200}$/, 'seb.validation'),
+  client: clientKind,
+  device_label: deviceLabel,
+});
+
+/**
+ * What SEB calls when the student opens the `sebs://` link (no cookies, the token is the credential), and the
+ * one-time sign-in the exam page inside SEB or Take a Test makes with the code in its start URL.
+ */
+export const sebConfigRoutes = new Hono<AppEnv>()
+  .get('/config/:token', platformRateLimit('seb-config-token', '120/min'), validate('param', tokenParam), async (c) =>
+    sebFile(c, await configFileByToken(c.env, c.req.valid('param').token, originOf(c)), 'exam'),
+  )
+  .post('/login', rateLimit('login-ip', POLICY.LOGIN_IP_LIMIT, byIp), validate('json', loginBody), async (c) => {
+    const body = c.req.valid('json');
+    assertClientAllowed(c, body.client);
+    const { session, user } = await exchangeLogin(
+      c.env,
+      { code: body.code, client: body.client, deviceLabel: body.device_label },
+      requestMeta(c),
+    );
+    return sessionResponse(c, session, user);
+  });

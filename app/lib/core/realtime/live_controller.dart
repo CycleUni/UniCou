@@ -20,8 +20,9 @@ export '../activity/activity_monitor.dart' show connectivityChangesProvider;
 /// How sockets are opened; tests swap in a fake.
 final liveConnectorProvider = Provider<LiveConnector>((ref) => connectWebSocket);
 
-/// Polling fallback interval while the socket is degraded (SDD §10.8).
-const livePollInterval = Duration(seconds: 5);
+/// Polls while the socket is degraded (SDD §10.8), each wait longer than the last; after the last one it stops
+/// and the banner offers a retry button instead of refreshing on a fixed beat forever.
+const livePollDelays = [Duration(seconds: 5), Duration(seconds: 15), Duration(seconds: 30), Duration(seconds: 60)];
 
 /// Native apps drop the socket after this long in the background (SDD §16.7).
 const liveBackgroundGrace = Duration(seconds: 30);
@@ -143,19 +144,45 @@ class LiveController extends Notifier<LiveState> {
   }
 
   void _onDegraded() {
-    state = state.copyWith(degraded: _socket.degraded.value);
+    if (!_socket.degraded.value) _polls = 0; // back online: a later drop starts a fresh budget
+    state = state.copyWith(degraded: _socket.degraded.value, stalled: _socket.degraded.value && state.stalled);
     _syncPoll();
   }
 
-  /// Polls only while degraded and someone is using the app (see [ActivityMonitor]): a background tab
-  /// or an untouched one has nobody to show a snapshot to, and catches up with one poll on return.
+  /// Polls made since the connection went down (see [livePollDelays]).
+  int _polls = 0;
+
+  /// Polls only while degraded, the budget lasts and someone is using the app (see [ActivityMonitor]): a
+  /// background tab or an untouched one has nobody to show a snapshot to, and catches up with one poll on
+  /// return. Once the budget is spent the state is `stalled` and only [retry] starts again.
   void _syncPoll() {
     _poll?.cancel();
     _poll = null;
-    if (_socket.degraded.value && _activity.active.value) {
-      unawaited(pollOnce());
-      _poll = Timer.periodic(livePollInterval, (_) => pollOnce());
+    if (!_socket.degraded.value || !_activity.active.value || _polls > livePollDelays.length) return;
+    unawaited(_pollAndSchedule());
+  }
+
+  Future<void> _pollAndSchedule() async {
+    _polls++;
+    await pollOnce();
+    if (!_socket.degraded.value) return;
+    if (_polls > livePollDelays.length) {
+      state = state.copyWith(stalled: true);
+      return;
     }
+    _poll?.cancel();
+    _poll = Timer(livePollDelays[_polls - 1], () {
+      _poll = null;
+      if (_activity.active.value) unawaited(_pollAndSchedule());
+    });
+  }
+
+  /// The banner's retry button: a fresh budget for both the socket and the polls.
+  void retry() {
+    _polls = 0;
+    state = state.copyWith(stalled: false);
+    _socket.retryNow();
+    _syncPoll();
   }
 
   /// `GET /courses/{cid}/live` folded in as a snapshot (the WS fallback, and a manual refresh).

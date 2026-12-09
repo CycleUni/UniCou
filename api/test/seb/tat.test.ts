@@ -48,9 +48,7 @@ describe('the gate with Take a Test', () => {
   it('stores the settings and shows the link', async () => {
     const x = await setup({ mode: 'off', take_a_test: { mode: 'required', printing: true } });
     expect(x.put.take_a_test).toMatchObject({ mode: 'required', enforce_lockdown: true, printing: true, text_suggestions: false });
-    expect(x.put.take_a_test_url).toBe(
-      `ms-edu-secureassessment:${API}/courses/${x.lc.cid}/activities/${x.aid}#enforceLockdown&requirePrinting`,
-    );
+    expect(x.put.take_a_test_url).toBe(`ms-edu-secureassessment:${API}/courses/${x.lc.cid}/exam/${x.aid}#enforceLockdown&requirePrinting`);
   });
 
   it('refuses a student whose page does not report Take a Test, and one whose page reports it is not locked down', async () => {
@@ -98,8 +96,9 @@ describe('the gate with Take a Test', () => {
       methods: { seb: true, take_a_test: true },
     });
     const launch = await call('POST', `/activities/${x.aid}/take-a-test/launch`, { headers: x.student });
-    expect((await launch.json<{ launch_url: string }>()).launch_url).toBe(
-      `ms-edu-secureassessment:${API}/courses/${x.lc.cid}/activities/${x.aid}#enforceLockdown`,
+    // Signed in inside Take a Test with a one-time code (it starts with no cookies).
+    expect((await launch.json<{ launch_url: string }>()).launch_url).toMatch(
+      new RegExp(`^ms-edu-secureassessment:${API}/courses/${x.lc.cid}/exam/${x.aid}\\?exam_login=el1\\.[^#]+#enforceLockdown$`),
     );
   });
 

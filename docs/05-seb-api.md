@@ -75,11 +75,27 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 | `GET /activities/{aid}/seb/config` | 課程成員 | 下載 `.seb`（`application/seb`） |
 | `POST /activities/{aid}/seb/launch` | 學生 | `{ launch_url: sebs://…, download_url, expires_in }` |
 | `GET /seb/config/{token}` | 公開（權杖） | 用權杖下載 `.seb`，供 SEB 開啟 `sebs://` 時使用 |
+| `POST /seb/login` | 公開（一次性代碼） | `{ code, client }` → 與一般登入相同的回應（web 設 Cookie，native／web_bearer 回權杖）；見 §4.1 |
 | `POST /activities/{aid}/take-a-test/launch` | 學生 | `{ launch_url: ms-edu-secureassessment:… }` |
 | `POST /activities/{aid}/seb/browser-events` | 學生 | 考試頁回報瀏覽器行為（`{ kind }`），回 `{ recorded }`；只在教師開啟該項時記錄 |
 | `GET /activities/{aid}/seb/status` | 課程成員 | 這個請求是否滿足設定，以及有哪些方式（`methods.seb`、`methods.take_a_test`） |
 | `GET /activities/{aid}/seb/events` | 教師 | 被擋下的嘗試（新到舊，游標分頁，含姓名） |
 | `PUT /activities/{aid}/seb/exempt/{uid}` | 教師 | `{ exempt: boolean }` |
+
+### 4.1 免重新登入（一次性登入代碼）
+
+SEB 與 Take a Test 都從空的 Cookie 開始。為了不讓學生在考試瀏覽器裡再輸入一次密碼：
+
+1. 學生按「用 SEB 開啟」（`POST …/seb/launch`）或「用 Take a Test 開啟」時，伺服器新增一列 `seb_logins`（migration `0111_seb_logins.sql`），代碼為 `el1.<列 id>.<HMAC>`，由列 id 推導、不儲存。
+2. 考試頁網址加上 `?exam_login=<代碼>`：SEB 寫在下載權杖（`sc2.<活動>.<學生>.<登入列>.<到期>.<mac>`）取得的設定檔 `startURL` 裡；Take a Test 直接寫在連結裡。同一權杖重複下載得到相同檔案。
+3. App 在啟動時（路由改寫網址之前）讀出代碼，呼叫 `POST /seb/login` 換成一般 session，並且不把代碼留在網址與路由紀錄裡。
+4. 代碼只能用一次，15 分鐘內有效；學生需仍是該課程學生、帳號可用、考試仍開著 SEB 或 Take a Test。換到的 session 視為「很久以前登入」：改密碼等需要近期登入的操作仍會要求重新驗證。每次換取寫一筆稽核 `auth.exam_login`。代碼用過或過期（例如 SEB 重新載入起始頁）時，App 照一般流程啟動，不顯示錯誤。
+
+**Config Key 隨代碼而不同。** `startURL` 是 SEB 設定的一部分，所以每位學生的設定檔有自己的 Config Key。伺服器在提供檔案時把該檔的 CK 記在那一列，閘門先比對考試共用的 CK，不符時再比對**這位學生**近期的 CK（只限目前的設定版本 `settings_at = updated_at`；教師改設定後舊的作廢）。別的學生的 CK 不被接受。
+
+**不帶代碼的情況**（維持全班共用的檔案與 CK，學生要自己登入）：`use_template_as_is` 且有範本（起始頁由範本決定），或 `verify` 為 `browser_exam_key`／`both`（教師的 BEK 清單是用固定檔案算出來的）。
+
+**風險**：`sebs://` 連結在有效期間內等同該學生的登入憑證，所以連結只回給本人、代碼只能用一次且很快過期、不給近期登入權限。SEB 的 `startURLAppendQueryParameter`（把連結的查詢字串接到起始頁）目前只有 iOS 版支援，因此沒有採用。
 
 ## 5. 設定檔選項
 
@@ -87,7 +103,7 @@ BEK 隨 SEB 的建置版本與設定而變，伺服器算不出來；老師從 S
 
 `quit_password`（只寫入、以 SHA256 存成 `hashedQuitPassword`）、`allow_quit`、`allowed_hosts[]`（例如單一登入的 `accounts.google.com`）、`allow_spellcheck`、`allow_back_forward`、`allow_reload`、`show_taskbar`、`audio_control`、`view_mode`（`window`｜`fullscreen`）、`clear_cookies`、`use_template_as_is`。
 
-SEB 啟動時 Cookie 是空的，學生要在 SEB 內再登入一次。
+SEB 啟動時 Cookie 是空的；學生從 UniCou 按「用 SEB 開啟」時，設定檔的 `startURL` 帶一次性登入代碼（§4.1），不必在 SEB 內再登入。用「下載設定檔」取得的是全班共用的檔案，沒有代碼，仍要登入。
 
 ## 6. 錯誤
 
@@ -97,6 +113,13 @@ SEB 啟動時 Cookie 是空的，學生要在 SEB 內再登入一次。
 
 - **老師**：考試編輯頁與考試主控台各有「SEB 設定」按鈕，進入 `/courses/{cid}/activities/{aid}/seb`：使用與否（不使用／只記錄／必須）、驗證方式與瀏覽器考試金鑰、各項 SEB 功能（每項三態：預設／開／關，「預設」表示不寫入、沿用範本或 SEB 預設）、允許的其他網站、結束密碼、範本上傳（含密碼加密的檔案）、下載 `.seb`、豁免名單、被擋下的紀錄。
 - **學生**：考試頁在需要 SEB 且本次請求不是來自 SEB 時，改顯示「用 SEB 開啟」（`seb://` 連結）、下載設定檔、下載 SEB、重新檢查。檢查失敗不會擋住頁面，因為伺服器自己會拒絕內容。
+- **依裝置顯示方式**：學生的「需要考場安全環境」畫面只列出這台裝置能用的方式：SEB 限 Windows、macOS、iOS（含 iOS App 轉開 SEB），Take a Test 限 Windows 瀏覽器；Android、ChromeOS、Linux 兩者皆不能用，改提示「請改用 Windows 或 Mac 電腦」。
+- **老師可選「SEB 或 Take a Test」**：同時把兩者設為 `required`，學生任選其一通過即可；嚴格等級的額外限制只寫入 SEB 設定檔。
+- **按需載入**：老師的設定頁、學生的「需要 SEB」畫面與瀏覽器行為監看（`BrowserWatch`）都以 Dart `deferred as` 載入（`shared/widgets/deferred_part.dart`），等待中顯示「正在載入考試防護…」動畫；原生 App 立即完成。`seb_headers_web.dart`（每個 `/activities/*` 請求都會用到，而且很小）維持一般載入。
+  - **JS 版**（不支援 WasmGC 的瀏覽器）：真的切成 `main.dart.js_N.part.js`，進入 App 不下載，考試需要時才抓（已實測）。
+  - **Wasm 版**（目前多數 Chromium、Firefox、新版 Safari）：程式仍在 `main.dart.wasm` 裡（約占壓縮後 1.7 MB 中的 40 KB），只是用到才初始化，不會另外下載。`flutter build web --enable-wasm-deferred-loading` 可以切成多個 `.wasm` 模組，但實測主檔壓縮後反而多約 86 KB，換來延後約 39 KB，得不償失，所以 `tool/build_web.sh` 沒有開。
+- **考卷頁只放一行**：作答時只顯示「考試防護：標準／完整」與問號按鈕，按下才用對話框列出會記錄的項目（`seb/exam_protection.dart`，狀態由 `SebGate` 經 `ExamProtectionScope` 傳下）。手機等無法使用 SEB／Take a Test 的裝置不提產品名稱，只說要改用哪種電腦。
+- **考試獨立一頁**：學生的考試在 `/courses/{cid}/exam/{aid}`（`ExamPage`），全螢幕、不帶課程側欄，包在 `SebGate` 裡；SEB 的 `startURL` 與 Take a Test 連結也指向這裡。「即時」頁不再嵌入考卷，改列「今天的考試」：今天開啟過的考試各一張卡片（開放中的顯示剩餘時間與「進入考試」，已結束的可「查看」），同時開多份考試或考試中再出小題都不會互相蓋掉；其餘考試在學生的「測驗」課程分頁（`/courses/{cid}/exams`，寬螢幕在左側、手機在頂端分頁列，位於「作業」之後；教職員沒有這個分頁，考試在「題目」建立與開放），「題目」列表不再列考試。只有進入某份考試才是全螢幕頁，返回回到原本的分頁（即時或測驗）。首頁與補考推播直接開到該份考試的頁面；一般「活動已開放」推播仍開「即時」頁，因為可能同時有多份考試，由學生在列表中選擇。改網址後考試共用的 Config Key 會跟著變（自動重算，教師不必動作）。
 - **網頁版在 SEB 內**：對 `/activities/*` 的每個請求，先呼叫 `SafeExamBrowser.security.updateKeys`（若有），再把 `configKey`、`browserExamKey` 與目前頁面網址放進 `X-UniCou-Seb-*` 標頭。
 
 ## 8. Windows Take a Test
@@ -107,10 +130,10 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 - 伺服器把它當作**用戶端自行回報**：`required` 模式會擋下沒有回報 `secure` 的學生，`record` 模式只記錄。知道這個標頭的學生可以在一般瀏覽器自己送出，所以它是嚇阻與紀錄，**不是鎖**。要真正的伺服器端驗證請用 SEB。
 - 同一份考試可同時開 SEB 與 Take a Test：任何一種通過就放行；嚴格度取兩者中較嚴的。豁免名單兩者通用。
 - 設定（`take_a_test`）：`mode`（`off`｜`record`｜`required`）、`enforce_lockdown`（預設 true；關閉時是寬鬆模式，下列選項不寫入連結）、`text_suggestions`、`printing`、`screen_capture`（對應連結的 `&enableTextSuggestions`、`&requirePrinting`、`&enableScreenCapture`）。
-- 連結：`ms-edu-secureassessment:` + 考試頁網址 + `#enforceLockdown` 與所選選項（以 `&` 相接）。學生在 Take a Test 內要再登入一次。
+- 連結：`ms-edu-secureassessment:` + 考試頁網址（含一次性登入代碼，見 §4.1）+ `#enforceLockdown` 與所選選項（以 `&` 相接）。學生在 Take a Test 內不必再登入。
 - 記錄的原因：`tat.required`（沒有回報）、`tat.insecure`（回報未鎖定）。
 
-Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。Take a Test 與 Windows 11 SE 綁在一起，微軟宣布其支援在 2026 年 10 月結束。
+Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。微軟在 2026 年 10 月結束支援的是 **Windows 11 SE**（教育版作業系統），不是 Take a Test；Take a Test 文件沒有任何淘汰或停止支援的說明，一般 Windows 10／11 仍可使用。學校若還在用 Windows 11 SE 的裝置，問題在作業系統本身不再更新。
 
 ## 9. 一般瀏覽器的行為記錄（標準等級）
 

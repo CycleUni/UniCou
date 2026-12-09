@@ -1138,7 +1138,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attShowCode => '投影點名碼';
 
   @override
-  String get liveDegraded => '即時連線中斷，每 5 秒自動更新';
+  String get liveDegraded => '即時連線中斷';
 
   @override
   String get attNoneOpen => '目前沒有開放中的點名';
@@ -6337,7 +6337,8 @@ class AppLocalizationsZh extends AppLocalizations {
   String get secMethodTat => 'Windows Take a Test';
 
   @override
-  String get secSebHelp => '考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB，並於 SEB 內重新登入。';
+  String get secSebHelp =>
+      '考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB；從 UniCou 按「用 SEB 開啟」會自動登入，不必在 SEB 內重新登入。';
 
   @override
   String get secTatHelp =>
@@ -6533,7 +6534,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get sebGateTitle => '這份考試需要 Safe Exam Browser';
 
   @override
-  String get sebGateBody => '請先安裝 SEB，再用下方按鈕開啟考試。SEB 開啟後需要再登入一次。';
+  String get sebGateBody => '請先安裝 SEB，再用下方按鈕開啟考試。';
 
   @override
   String get sebGateWrongSettings => '你已在 SEB 內，但設定與這份考試不符。請用下方按鈕重新開啟。';
@@ -6575,7 +6576,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get tatOpen => '用 Take a Test 開啟';
 
   @override
-  String get tatGateBody => '請用下方按鈕在 Windows 的 Take a Test 開啟考試。開啟後需要再登入一次。';
+  String get tatGateBody => '請用下方按鈕在 Take a Test 開啟考試。';
 
   @override
   String get tatLaunchFailed => '無法開啟 Take a Test。它只能在 Windows 上使用。';
@@ -6585,6 +6586,89 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get tatEventInsecure => 'Take a Test 回報環境未鎖定';
+
+  @override
+  String get tatGateTitle => '這份考試需要 Take a Test';
+
+  @override
+  String get secGateTitle => '這份考試需要在電腦上作答';
+
+  @override
+  String get secGateNeedComputer => '這台裝置無法開啟這份考試，請改用 Windows 或 Mac 電腦。';
+
+  @override
+  String get deferredLoadingSecurity => '正在載入考試防護…';
+
+  @override
+  String get secMethodEither => 'SEB 或 Take a Test（學生任選）';
+
+  @override
+  String get secEitherHelp => '學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。嚴格等級的額外限制只套用在 SEB。';
+
+  @override
+  String get tatGateNeedWindows => '這台裝置無法開啟這份考試，請改用 Windows 電腦。';
+
+  @override
+  String get secGateNeedWindowsTitle => '這份考試需要使用 Windows 電腦';
+
+  @override
+  String examProtectionLabel(String level) {
+    return '考試防護：$level';
+  }
+
+  @override
+  String get examProtectionHelp => '考試防護說明';
+
+  @override
+  String get examProtectionFull => '這份考試需在鎖定的考試環境中作答。';
+
+  @override
+  String get examProtectionRecords => '作答期間，老師會看到以下紀錄：';
+
+  @override
+  String get examProtectionTabSwitch => '切換分頁或視窗';
+
+  @override
+  String get examProtectionFullscreen => '離開全螢幕';
+
+  @override
+  String get examProtectionClipboard => '複製、剪下與貼上';
+
+  @override
+  String get examProtectionContextMenu => '開啟右鍵選單';
+
+  @override
+  String get examProtectionOk => '知道了';
+
+  @override
+  String get examPageTitle => '考試';
+
+  @override
+  String get liveExamInProgress => '考試進行中';
+
+  @override
+  String get liveExamOpen => '進入考試';
+
+  @override
+  String get liveReconnecting => '即時連線中斷，正在重新連線…';
+
+  @override
+  String get liveRetry => '重試';
+
+  @override
+  String get examsToday => '今天的考試';
+
+  @override
+  String get examsView => '查看';
+
+  @override
+  String get examsTitle => '測驗';
+
+  @override
+  String get examsEmpty => '目前沒有測驗';
+
+  @override
+  String get errorGoSignIn => '前往登入';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

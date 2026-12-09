@@ -451,6 +451,7 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/activities/:aid/seb/events', expect: staff },
   { method: 'PUT', path: '/api/v1/activities/:aid/seb/exempt/:uid', expect: staff, uid: 'targetStudent', body: () => ({ exempt: true }) },
   { method: 'GET', path: '/api/v1/seb/config/:token', expect: 'pub' },
+  { method: 'POST', path: '/api/v1/seb/login', expect: 'pub' },
   // statistics and exports (M4)
   { method: 'GET', path: '/api/v1/courses/:cid/stats/students', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/stats/folders', expect: staff },
@@ -531,6 +532,8 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses/:cid/announcements', expect: member },
   { method: 'POST', path: '/api/v1/courses/:cid/announcements', expect: staff, body: () => ({ title: 'News' }) },
   { method: 'PUT', path: '/api/v1/courses/:cid/announcements/read', expect: member },
+  { method: 'GET', path: '/api/v1/courses/:cid/badges', expect: member },
+  { method: 'PUT', path: '/api/v1/courses/:cid/discussions/seen', expect: member },
   { method: 'GET', path: '/api/v1/announcements/:nid', expect: member },
   { method: 'PATCH', path: '/api/v1/announcements/:nid', expect: staff, body: () => ({ rev: 0, title: 'News 2' }) },
   { method: 'DELETE', path: '/api/v1/announcements/:nid', expect: staff },

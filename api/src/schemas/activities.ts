@@ -212,6 +212,10 @@ export type UpdateActivityInput = z.output<typeof updateActivityBody>;
 export const listActivitiesQuery = pageQuery.extend({
   folder: uuid.optional(),
   status: z.enum(['draft', 'ready', 'scheduled', 'open', 'closing', 'flushing', 'flush_failed', 'closed']).optional(),
+  /** Only this kind (the student's exam list, the exams on the live tab). */
+  kind: z.enum(['question', 'quick', 'set', 'peer', 'exam']).optional(),
+  /** Only activities opened at or after this time (epoch ms): "opened today" on the live tab. */
+  opened_since: z.coerce.number().int().nonnegative().optional(),
 });
 
 export const openActivityBody = z.object({

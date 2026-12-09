@@ -16,6 +16,7 @@ import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_archive.dart';
+import 'course_badges.dart';
 import 'course_hub_page.dart' show hubBranchPaths;
 import 'course_models.dart';
 import 'courses_repository.dart';
@@ -24,13 +25,16 @@ import 'meetings_editor.dart';
 
 /// A course tab: one StatefulShellRoute branch each (SDD §16.4).
 class CourseTab {
-  const CourseTab(this.path, this.icon, this.label, {this.staffOnly = false, this.hubOnly = false});
+  const CourseTab(this.path, this.icon, this.label, {this.staffOnly = false, this.studentOnly = false, this.hubOnly = false});
   final String path;
   final IconData icon;
   final String Function(AppLocalizations) label;
 
   /// Hidden from students; the backend refuses the data anyway (this is only navigation).
   final bool staffOnly;
+
+  /// Only students' (their exams); staff build and run exams from 題目.
+  final bool studentOnly;
 
   /// The phone-only directory branch: never listed on tablet/desktop.
   final bool hubOnly;
@@ -41,6 +45,7 @@ final courseTabs = [
   CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities),
   CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
   CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
+  CourseTab('exams', AppIcons.fileCheck, (l) => l.examsTitle, studentOnly: true),
   CourseTab('announcements', AppIcons.megaphone, (l) => l.tabAnnouncements),
   CourseTab('discussions', AppIcons.messageSquareText, (l) => l.tabDiscussions),
   CourseTab('roster', AppIcons.users, (l) => l.tabRoster, staffOnly: true),
@@ -52,7 +57,7 @@ final courseTabs = [
 ];
 
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
-const _phonePrimary = ['live', 'attendance', 'assignments', 'announcements', 'discussions'];
+const _phonePrimary = ['live', 'attendance', 'assignments', 'exams', 'announcements', 'discussions'];
 
 /// Course frame: title from the course, tabs filtered by the course role. Until the role is known the
 /// staff tabs stay visible (most course pages are opened by their staff); a student never sees them
@@ -86,6 +91,16 @@ class CourseShell extends ConsumerWidget {
     }
     // S-FBK-01: unread badge on the announcements tab.
     final unread = ref.watch(announcementUnreadProvider(courseId));
+    // Counts on 作業 (to hand in), 測驗 (running now) and 討論 (new posts by others).
+    final badges = ref.watch(courseBadgesProvider(courseId));
+    final openExams = ref.watch(liveProvider(courseId).select((s) => s.activities.values.where((a) => a.isExam && a.isOpen).length));
+    int? countOf(String path) => switch (path) {
+      'announcements' => unread,
+      'assignments' => badges?.assignments,
+      'exams' => openExams,
+      'discussions' => badges?.discussions,
+      _ => null,
+    };
     final isStudent = role == CourseRole.student;
     // Attendance may be hidden from Home (show_on_home): inside the course a student must still notice it.
     final checkInDue = isStudent && ref.watch(liveProvider(courseId).select((s) => s.pendingCheckIn != null));
@@ -93,10 +108,14 @@ class CourseShell extends ConsumerWidget {
     final hubIndex = courseTabs.indexWhere((t) => t.hubOnly);
     // Phone: five primary tabs plus the role-named hub; wider: every tab (the hub stays hidden).
     final visible = compact
-        ? [for (final p in _phonePrimary) courseTabs.indexWhere((t) => t.path == p), hubIndex]
+        ? [
+            for (final p in _phonePrimary)
+              if (isStudent || !courseTabs.firstWhere((t) => t.path == p).studentOnly) courseTabs.indexWhere((t) => t.path == p),
+            hubIndex,
+          ]
         : [
             for (var i = 0; i < courseTabs.length; i++)
-              if (!courseTabs[i].hubOnly && !(isStudent && courseTabs[i].staffOnly)) i,
+              if (!courseTabs[i].hubOnly && !(isStudent && courseTabs[i].staffOnly) && !(!isStudent && courseTabs[i].studentOnly)) i,
           ];
     final current = shell.currentIndex;
     var selected = visible.indexOf(current);
@@ -116,14 +135,17 @@ class CourseShell extends ConsumerWidget {
       contentsOnCompact: true,
       selectedIndex: selected < 0 ? 0 : selected,
       // Tapping the already open slot, or the hub slot, returns to that branch's first page.
-      onDestinationSelected: (i) => shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex),
+      onDestinationSelected: (i) {
+        shell.goBranch(visible[i], initialLocation: visible[i] == current || visible[i] == hubIndex);
+        ref.read(courseBadgesProvider(courseId).notifier).refresh();
+      },
       destinations: [
         for (final i in visible)
           AdaptiveDestination(
             // The hub holds a student's own record but the staff's tools: different icons for different pages.
             icon: courseTabs[i].hubOnly && isStudent ? AppIcons.trendingUp : courseTabs[i].icon,
             label: courseTabs[i].hubOnly ? (isStudent ? l10n.tabHubStudent : l10n.tabHubStaff) : courseTabs[i].label(l10n),
-            badge: courseTabs[i].path == 'announcements' ? unread : null,
+            badge: countOf(courseTabs[i].path),
             dot: courseTabs[i].path == 'attendance' && checkInDue,
           ),
       ],

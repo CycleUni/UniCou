@@ -157,6 +157,13 @@ class LiveSocket {
     reconnectNow();
   }
 
+  /// Someone asked to try again (the banner's retry): a fresh attempt budget, dialled now.
+  void retryNow() {
+    if (_stopped) return;
+    _failures = 0;
+    reconnectNow();
+  }
+
   /// Background on native (SDD §16.7): drop the socket but keep [lastSeq]; [reconnectNow] resumes.
   void suspend() {
     if (_stopped) return;

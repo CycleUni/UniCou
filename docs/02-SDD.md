@@ -1073,7 +1073,7 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/activities?folder=&status=&cursor=` | S / M（M 只見已開放或已關閉且歷史開啟） | R | — | T-QST-01 |
+| GET | `/courses/{cid}/activities?folder=&status=&kind=&opened_since=&cursor=` | S / M（M 只見已開放或已關閉且歷史開啟） | R | — | T-QST-01（`kind`、`opened_since`：即時頁的當天考試與學生的測驗列表） |
 | POST | `/courses/{cid}/activities` | S | 60/min | — | T-QST-01～05、08～11、T-EXAM-01、T-PEER-01 |
 | GET | `/activities/{aid}` | S（含正解）/ M（開放中、去除正解） | R | — | T-QST-06、S-LIVE-01 |
 | PUT | `/activities/{aid}` | S（需 `rev`；open 時只能改不影響作答的欄位） | 60/min | 樂觀鎖 | T-QST-06 |
@@ -1114,7 +1114,9 @@ erDiagram
 
 | 方法 | 路徑 | 角色 | 限流 | 冪等 | 功能 ID |
 |---|---|---|---|---|---|
-| GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，手動重新整理；WS 斷線時不再輪詢） |
+| GET | `/courses/{cid}/badges` | S / M | R | — | 課程分頁數字：`{announcements, assignments, discussions}`；`assignments` 為學生已發布、未截止、未繳交的作業數（教職員為 null）；`discussions` 為他人自上次開啟「討論」（或加入課程）後的新主題與回覆數；上限 100（App 超過 9 顯示「9+」）。「測驗」數字由 App 依即時頻道中開放的考試計算 |
+| PUT | `/courses/{cid}/discussions/seen` | S / M | 60/min | — | 開啟「討論」時記下時間（`course_seen`，migration 0112），清除討論數字 |
+| GET | `/courses/{cid}/live` | S / M | R | — | C-SYS-01（目前開放中的活動與點名摘要，手動重新整理；WS 斷線時只輪詢有限次數，見 10.8） |
 | POST | `/courses/{cid}/live/ticket` | S / M | 30/min | — | C-SYS-01 |
 | GET | `/courses/{cid}/live/ws` | ticket（`Sec-WebSocket-Protocol`）＋sameOriginGuard | DO 內每連線 20 則/10 秒 | — | C-SYS-01 |
 | POST | `/courses/{cid}/class-sessions/current/end` | S（同時結束本課堂的 `question`／`quick` 活動，10.3.2） | 30/min | 已結束回 200 | 技術需求（課堂歸組） |
@@ -1543,9 +1545,10 @@ connect → 送 hello{last_seq}
 連線需穩定 30s 才把失敗次數歸零（開了馬上斷的連線不會每秒重試）
 心跳：每 25s 送 `ping`（DO 以 setWebSocketAutoResponse 回 `pong`），8s 內沒有任何訊框視為斷線；使用者回來時以 5s 期限立即探測一次
 4001 → 在 0～3s 內隨機時間重新 POST ticket 再連（伺服器端連線壽命另扣 0～10 分鐘隨機值，同時連上的整班不會同時到期）；4003/4010 → 停止並導頁
-連續 3 次失敗 → UI 顯示「即時連線中斷，正在重新連線」橫幅（無按鈕）
-連續 8 次失敗，或因不活躍而暫緩 → 停止自動重試，橫幅改為「已暫停自動重新連線」並顯示「立即重連」按鈕（每 2s 最多一次）
-不輪詢：斷線期間不以 REST 後援，重連後以 hello{last_seq} 補送或 snapshot 補齊
+連續 3 次失敗 → UI 顯示「即時連線中斷，正在重新連線…」橫幅（無按鈕，不寫更新間隔）
+有限次數的 REST 後援：連續 3 次失敗後讀一次 GET /courses/{cid}/live，之後間隔 5s、15s、30s、60s 各一次，共 5 次就停（只在介面活躍時；不固定間隔一直輪詢）
+次數用完（WS 連續 8 次失敗而停止、輪詢也用完）→ 橫幅改為「即時連線中斷」並顯示「重試」按鈕：WS 與輪詢都重新給一輪次數
+重連後以 hello{last_seq} 補送或 snapshot 補齊，輪詢次數歸零
 ```
 
 - 收到 seq 不連續（例如 1040 後直接 1043）→ 送 `hello{last_seq:1040}` 要求補送。

@@ -523,6 +523,7 @@ class LiveState {
   const LiveState({
     this.status = LiveStatus.idle,
     this.degraded = false,
+    this.stalled = false,
     this.stop = LiveStop.none,
     this.offsetMs = 0,
     this.synced = false,
@@ -542,6 +543,9 @@ class LiveState {
 
   /// WS failed ≥ 3 times in a row: show the banner, poll `GET /live` (SDD §10.8).
   final bool degraded;
+
+  /// Degraded and the automatic tries are used up: nothing refreshes until the user presses retry.
+  final bool stalled;
   final LiveStop stop;
 
   /// server − local (ms): countdowns use `now + offsetMs` (C-SYS-03).
@@ -589,6 +593,7 @@ class LiveState {
   LiveState copyWith({
     LiveStatus? status,
     bool? degraded,
+    bool? stalled,
     LiveStop? stop,
     int? offsetMs,
     bool? synced,
@@ -605,6 +610,7 @@ class LiveState {
   }) => LiveState(
     status: status ?? this.status,
     degraded: degraded ?? this.degraded,
+    stalled: stalled ?? this.stalled,
     stop: stop ?? this.stop,
     offsetMs: offsetMs ?? this.offsetMs,
     synced: synced ?? this.synced,

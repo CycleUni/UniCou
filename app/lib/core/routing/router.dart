@@ -33,7 +33,9 @@ import '../../features/courses/join_course_page.dart';
 import '../../features/discussions/discussion_topic_page.dart';
 import '../../features/discussions/discussions_tab.dart';
 import '../../features/discussions/message_thread.dart';
+import '../../features/exam/exam_list.dart';
 import '../../features/exam/exam_monitor_page.dart';
+import '../../features/exam/exam_page.dart';
 import '../../features/exam/exam_stats_page.dart';
 import '../../features/exam/exam_windows.dart';
 import '../../features/exports/exports_page.dart';
@@ -50,17 +52,23 @@ import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
-import '../../features/seb/seb_settings_page.dart';
+import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
 import '../../features/stats/stats_tab.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/deferred_part.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
 import '../layout/breakpoints.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'placeholder_page.dart';
+
 import 'routes.dart';
+
+/// Fetches the routes' deferred pages now (tests: see `preloadSebGateParts`).
+@visibleForTesting
+Future<void> preloadDeferredRoutes() => seb_settings.loadLibrary();
 
 final routerProvider = Provider<GoRouter>((ref) {
   // Root navigator: course pages sit above the top-level shell, full-screen pages (projector) above the
@@ -114,6 +122,18 @@ final routerProvider = Provider<GoRouter>((ref) {
                         path: 'setup',
                         parentNavigatorKey: rootNavigatorKey,
                         builder: (_, state) => CourseSetupPage(courseId: state.pathParameters['cid']!),
+                      ),
+                      // An exam on its own page, full screen without the course frame (Safe Exam Browser and Take a
+                      // Test start here too, docs/05-seb-api.md §7).
+                      GoRoute(
+                        path: 'exam/:aid',
+                        parentNavigatorKey: rootNavigatorKey,
+                        builder: (_, state) => ExamPage(
+                          key: ValueKey('exam-${state.pathParameters['aid']}'),
+                          courseId: state.pathParameters['cid']!,
+                          activityId: state.pathParameters['aid']!,
+                          backTab: state.uri.queryParameters['from'] == 'exams' ? 'exams' : 'live',
+                        ),
                       ),
                       // Course pages open full screen above the top-level shell (their own navigation, back button);
                       // the course list stays underneath, so popping returns to it.
@@ -191,9 +211,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           GoRoute(
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'seb',
-                                            builder: (_, state) => SebSettingsPage(
-                                              courseId: state.pathParameters['cid']!,
-                                              activityId: state.pathParameters['aid']!,
+                                            // Exam security is fetched on first use (Web: its own file).
+                                            builder: (context, state) => DeferredPart(
+                                              id: 'seb-settings',
+                                              pageTitle: AppLocalizations.of(context).sebTitle,
+                                              load: seb_settings.loadLibrary,
+                                              builder: (_) => seb_settings.SebSettingsPage(
+                                                courseId: state.pathParameters['cid']!,
+                                                activityId: state.pathParameters['aid']!,
+                                              ),
                                             ),
                                           ),
                                           GoRoute(
@@ -460,6 +486,7 @@ Widget _coursePage(BuildContext context, CourseTab tab, String cid) => switch (t
   'assignments' => AssignmentsTab(courseId: cid),
   'live' => LiveTab(courseId: cid),
   'activities' => ActivitiesTab(courseId: cid),
+  'exams' => ExamsTab(courseId: cid),
   'stats' => StatsTab(courseId: cid),
   'announcements' => AnnouncementsTab(courseId: cid),
   'discussions' => DiscussionsTab(courseId: cid),

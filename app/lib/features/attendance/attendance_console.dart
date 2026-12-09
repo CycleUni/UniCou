@@ -103,7 +103,7 @@ class _AttendanceConsoleState extends ConsumerState<AttendanceConsole> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LiveBanner(state: live),
+        LiveBanner(courseId: widget.courseId, state: live),
         if (current != null)
           Expanded(
             child: _LiveSheetPanel(courseId: widget.courseId, sheet: current, offsetMs: live.offsetMs),

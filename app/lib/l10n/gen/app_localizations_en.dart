@@ -1147,7 +1147,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attShowCode => 'Project code';
 
   @override
-  String get liveDegraded => 'Live connection lost — refreshing every 5 s';
+  String get liveDegraded => 'Live connection lost';
 
   @override
   String get attNoneOpen => 'No attendance is open right now';
@@ -6402,7 +6402,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get secSebHelp =>
-      'Students must open the exam in Safe Exam Browser (SEB). The system verifies the configuration key sent with each request, which confirms that SEB is running with the specified settings. Students install SEB beforehand and sign in again inside it.';
+      'Students must open the exam in Safe Exam Browser (SEB). The system verifies the configuration key sent with each request, which confirms that SEB is running with the specified settings. Students install SEB beforehand; opening the exam with \"Open in SEB\" in UniCou signs them in, so they do not sign in again inside SEB.';
 
   @override
   String get secTatHelp =>
@@ -6602,7 +6602,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get sebGateTitle => 'This exam needs Safe Exam Browser';
 
   @override
-  String get sebGateBody => 'Install SEB first, then open the exam with the button below. You sign in again inside SEB.';
+  String get sebGateBody => 'Install SEB first, then open the exam with the button below.';
 
   @override
   String get sebGateWrongSettings => 'You are in SEB, but its settings do not match this exam. Open it again with the button below.';
@@ -6644,7 +6644,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get tatOpen => 'Open in Take a Test';
 
   @override
-  String get tatGateBody => 'Open the exam in Take a Test on Windows with the button below. You sign in again inside it.';
+  String get tatGateBody => 'Open the exam in Take a Test with the button below.';
 
   @override
   String get tatLaunchFailed => 'Could not open Take a Test. It only works on Windows.';
@@ -6654,4 +6654,88 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tatEventInsecure => 'Take a Test reports the PC is not locked down';
+
+  @override
+  String get tatGateTitle => 'This exam needs Take a Test';
+
+  @override
+  String get secGateTitle => 'This exam needs a computer';
+
+  @override
+  String get secGateNeedComputer => 'This exam cannot be opened on this device. Use a Windows or Mac computer instead.';
+
+  @override
+  String get deferredLoadingSecurity => 'Loading exam protection…';
+
+  @override
+  String get secMethodEither => 'SEB or Take a Test (student\'s choice)';
+
+  @override
+  String get secEitherHelp =>
+      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only.';
+
+  @override
+  String get tatGateNeedWindows => 'This exam cannot be opened on this device. Use a Windows computer instead.';
+
+  @override
+  String get secGateNeedWindowsTitle => 'This exam needs a Windows computer';
+
+  @override
+  String examProtectionLabel(String level) {
+    return 'Exam protection: $level';
+  }
+
+  @override
+  String get examProtectionHelp => 'About exam protection';
+
+  @override
+  String get examProtectionFull => 'This exam must be taken in a locked exam environment.';
+
+  @override
+  String get examProtectionRecords => 'While you answer, your teacher sees a record of:';
+
+  @override
+  String get examProtectionTabSwitch => 'Switching tabs or windows';
+
+  @override
+  String get examProtectionFullscreen => 'Leaving full screen';
+
+  @override
+  String get examProtectionClipboard => 'Copying, cutting and pasting';
+
+  @override
+  String get examProtectionContextMenu => 'Opening the right-click menu';
+
+  @override
+  String get examProtectionOk => 'Got it';
+
+  @override
+  String get examPageTitle => 'Exam';
+
+  @override
+  String get liveExamInProgress => 'Exam in progress';
+
+  @override
+  String get liveExamOpen => 'Open exam';
+
+  @override
+  String get liveReconnecting => 'Live connection lost, reconnecting…';
+
+  @override
+  String get liveRetry => 'Retry';
+
+  @override
+  String get examsToday => 'Today\'s exams';
+
+  @override
+  String get examsView => 'View';
+
+  @override
+  String get examsTitle => 'Exams';
+
+  @override
+  String get examsEmpty => 'No exams yet';
+
+  @override
+  String get errorGoSignIn => 'Sign in';
 }

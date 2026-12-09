@@ -3,7 +3,6 @@ import 'package:flutter/gestures.dart';
 import 'package:flutter/widgets.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
-import 'package:unicou_app/core/activity/activity_monitor.dart';
 import 'package:unicou_app/core/realtime/live_controller.dart';
 import 'package:unicou_app/core/realtime/live_socket.dart';
 import 'package:unicou_app/core/realtime/live_state.dart';
@@ -46,7 +45,7 @@ void main() {
       t.flushMicrotasks();
       expect(c.read(liveProvider('c1')).attendance.keys, ['a9']);
 
-      // Three failed attempts in a row → degraded → poll every 5 s.
+      // Three failed attempts in a row → degraded → poll, each wait longer than the last.
       connector.last.serverClose(1006);
       for (var i = 0; i < 2; i++) {
         t.flushMicrotasks();
@@ -58,8 +57,9 @@ void main() {
       final s = c.read(liveProvider('c1'));
       expect(s.degraded, isTrue);
       expect(s.attendance.keys, ['a1']); // from the poll
+      expect(s.stalled, isFalse);
       final before = polls;
-      t.elapse(livePollInterval);
+      t.elapse(livePollDelays.first);
       expect(polls, before + 1);
 
       // A background tab or app polls nothing; coming back catches up with one poll at once.
@@ -67,22 +67,27 @@ void main() {
       binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       binding.handleAppLifecycleStateChanged(AppLifecycleState.hidden);
       final hidden = polls;
-      t.elapse(livePollInterval * 4);
+      t.elapse(const Duration(minutes: 4));
       expect(polls, hidden);
       binding.handleAppLifecycleStateChanged(AppLifecycleState.inactive);
       binding.handleAppLifecycleStateChanged(AppLifecycleState.resumed);
       t.elapse(const Duration(milliseconds: 50));
       expect(polls, hidden + 1);
 
-      // Shown but untouched for ${ActivityMonitor.defaultIdleAfter.inMinutes} min: idle, no more polls;
-      // the next input polls at once.
-      t.elapse(ActivityMonitor.defaultIdleAfter + const Duration(minutes: 1));
-      final idle = polls;
-      t.elapse(livePollInterval * 10);
-      expect(polls, idle);
+      // No fixed beat forever: once the tries are used up it stops and the banner offers a retry button.
+      t.elapse(const Duration(minutes: 3));
+      expect(c.read(liveProvider('c1')).stalled, isTrue);
+      final stalledAt = polls;
+      t.elapse(const Duration(minutes: 10));
+      expect(polls, stalledAt);
+      // Pressing the button is input (the page is no longer idle); input alone does not poll again.
       GestureBinding.instance.pointerRouter.route(const PointerHoverEvent(position: Offset(1, 1)));
       t.elapse(const Duration(milliseconds: 50));
-      expect(polls, idle + 1);
+      expect(polls, stalledAt);
+      c.read(liveProvider('c1').notifier).retry();
+      t.elapse(const Duration(milliseconds: 50));
+      expect(polls, stalledAt + 1);
+      expect(c.read(liveProvider('c1')).stalled, isFalse);
 
       sub.close();
       c.dispose();

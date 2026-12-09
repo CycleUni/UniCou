@@ -28,8 +28,8 @@ class AdaptiveDestination {
   Widget labelWidget(TextStyle style) {
     final t = Text(label, maxLines: 1, style: style);
     final n = badge ?? 0;
-    if (n <= 0) return dot ? UBadge(key: ValueKey('nav-dot-$label'), dot: true, child: t) : t;
-    return UBadge(key: ValueKey('nav-badge-$label'), count: n, child: t);
+    if (n <= 0) return dot ? UBadge(key: ValueKey('nav-dot-$label'), dot: true, inline: true, child: t) : t;
+    return UBadge(key: ValueKey('nav-badge-$label'), count: n, inline: true, child: t);
   }
 
   Widget _badged(IconData i) {

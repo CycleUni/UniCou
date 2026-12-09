@@ -76,9 +76,11 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     ref.listen(liveProvider(widget.courseId).select((s) => s.settledRevision), (_, _) => _list.reload());
+    // Exams have their own tab (測驗); this list keeps questions, sets and peer reviews.
     return PagedListView<Activity>(
       controller: _list,
       padding: EdgeInsets.zero,
+      filter: (a) => a.kind != 'exam',
       empty: EmptyView(key: const ValueKey('student-activities-empty'), icon: AppIcons.fileQuestionMark, message: l10n.actStudentEmpty),
       itemBuilder: (context, a) => URow(
         key: ValueKey('activity-${a.id}'),
