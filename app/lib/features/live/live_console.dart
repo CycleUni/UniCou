@@ -516,38 +516,15 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     });
   }
 
-  @override
-  Widget build(BuildContext context) {
-    final l10n = AppLocalizations.of(context);
-    final liveState = ref.watch(liveProvider(widget.courseId));
-    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
-    final a = _activity;
-    if (a == null) {
-      return _loadError == null
-          ? const ULoading()
-          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
-    }
-    // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
-    if (a.isPeer) return PeerConsole(courseId: widget.courseId, activity: a, onDone: widget.onDone);
-    final liveAct = liveState.activities[_aid];
-    final phase = liveAct?.phase ?? a.status;
-    final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
-    final item = a.item;
-    final open = phase == 'open';
-    final settling = settlingStatuses.contains(phase);
-    final anyChoice = a.items.any((i) => i.isChoice);
-    final quickChoice = a.isQuick && (item?.isChoice ?? false);
-    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
-
-    final header = _Header(
-      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
-      phase: phase,
-      offsetMs: liveState.offsetMs,
-      answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
-      roster: stats?.rosterCount,
-      group: a.isGroup,
-    );
-    final actions = Wrap(
+  Widget _actions(
+    AppLocalizations l10n,
+    Activity a, {
+    required String phase,
+    required bool open,
+    required bool timed,
+    required bool settling,
+  }) {
+    return Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -637,8 +614,19 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
         ),
       ],
     );
+  }
+
+  List<Widget> _toggles(
+    AppLocalizations l10n,
+    Activity a, {
+    required bool open,
+    required bool settling,
+    required bool anyChoice,
+    required bool quickChoice,
+    required ActivityItem? item,
+  }) {
     // The on/off settings in their own row, apart from the one-off actions above.
-    final toggles = <Widget>[
+    return <Widget>[
       // Exams: revealing also publishes scores and explanations (S-EXAM-02).
       if (anyChoice || a.isExam)
         UChip(
@@ -675,6 +663,42 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           onSelected: _busy || settling ? null : (v) => _act(() => _repo.patchLive(_aid, showNames: v)),
         ),
     ];
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final liveState = ref.watch(liveProvider(widget.courseId));
+    ref.listen<LiveActivity?>(liveProvider(widget.courseId).select((s) => s.activities[_aid]), _onLive);
+    final a = _activity;
+    if (a == null) {
+      return _loadError == null
+          ? const ULoading()
+          : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _refreshAll);
+    }
+    // M5-F05: a peer review has its own console (presenting groups, reviewers, ranking).
+    if (a.isPeer) return PeerConsole(courseId: widget.courseId, activity: a, onDone: widget.onDone);
+    final liveAct = liveState.activities[_aid];
+    final phase = liveAct?.phase ?? a.status;
+    final stats = liveAct?.stats != null ? ActivityStats.fromJson(liveAct!.stats!) : _stats;
+    final item = a.item;
+    final open = phase == 'open';
+    final settling = settlingStatuses.contains(phase);
+    final anyChoice = a.items.any((i) => i.isChoice);
+    final quickChoice = a.isQuick && (item?.isChoice ?? false);
+    final timed = (liveAct?.endsAt ?? a.endsAt) != null;
+
+    final header = _Header(
+      activity: liveAct?.endsAt == null ? a : a.copyWith(endsAt: liveAct!.endsAt),
+      phase: phase,
+      offsetMs: liveState.offsetMs,
+      answered: stats?.answeredCount ?? liveAct?.answeredCount ?? 0,
+      roster: stats?.rosterCount,
+      group: a.isGroup,
+    );
+    final actions = _actions(l10n, a, phase: phase, open: open, timed: timed, settling: settling);
+    // The on/off settings in their own row, apart from the one-off actions above.
+    final toggles = _toggles(l10n, a, open: open, settling: settling, anyChoice: anyChoice, quickChoice: quickChoice, item: item);
     final controls = Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
