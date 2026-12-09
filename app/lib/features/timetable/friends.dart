@@ -95,13 +95,14 @@ class FriendsBar extends ConsumerWidget {
         ),
       ),
     );
-    // Compact: the week below is what the page is for.
+    // Compact: the week below is what the page is for. Room above the avatars so the selected ring (and a request
+    // count on the 好友 button, which sits above it) clears the header's rule.
     return SizedBox(
-      height: 66,
+      height: 72,
       child: ListView(
         key: const ValueKey('friends-bar'),
         scrollDirection: Axis.horizontal,
-        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+        padding: const EdgeInsets.fromLTRB(12, 10, 12, 6),
         children: [
           person(null, me is SignedIn ? me.displayName : '', l10n.friendsMe),
           for (final f in friends) person(f.userId, f.displayName, f.displayName),
