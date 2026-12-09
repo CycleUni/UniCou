@@ -6,6 +6,8 @@ SITE_ORIGIN=http://localhost:8787
 # Hot-reload dev servers on other ports: flutter run (8080) and astro dev (4321). `npm start` (one port) needs none.
 APP_ORIGINS=http://localhost:8080,http://localhost:4321
 SMOKE_ENABLED=1
+# wrangler.jsonc turns the admin passkey requirement on for production; local admins (seed-local.mjs) have none.
+ADMIN_PASSKEY_REQUIRED=0
 TURNSTILE_SITE_KEY=1x00000000000000000000AA
 # Google sign-in (public web client id); its authorized JavaScript origins need http://localhost:8787.
 GOOGLE_CLIENT_ID=
