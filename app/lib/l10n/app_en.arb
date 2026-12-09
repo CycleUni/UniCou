@@ -2067,5 +2067,7 @@
   "examsView": "View",
   "examsTitle": "Exams",
   "examsEmpty": "No exams yet",
-  "errorGoSignIn": "Sign in"
+  "errorGoSignIn": "Sign in",
+  "drawCountDecrease": "Draw fewer",
+  "drawCountIncrease": "Draw more"
 }

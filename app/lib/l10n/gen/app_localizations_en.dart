@@ -6730,4 +6730,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get errorGoSignIn => 'Sign in';
+
+  @override
+  String get drawCountDecrease => 'Draw fewer';
+
+  @override
+  String get drawCountIncrease => 'Draw more';
 }

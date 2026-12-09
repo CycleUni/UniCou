@@ -12379,6 +12379,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往登入'**
   String get errorGoSignIn;
+
+  /// No description provided for @drawCountDecrease.
+  ///
+  /// In zh, this message translates to:
+  /// **'減少抽取數量'**
+  String get drawCountDecrease;
+
+  /// No description provided for @drawCountIncrease.
+  ///
+  /// In zh, this message translates to:
+  /// **'增加抽取數量'**
+  String get drawCountIncrease;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

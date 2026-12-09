@@ -94,6 +94,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
           return UPage(
             leading: UIconButton(
               key: const ValueKey('projector-close'),
+              tooltip: MaterialLocalizations.of(context).closeButtonTooltip,
               icon: AppIcons.x,
               onPressed: () => Navigator.of(context).maybePop(),
             ),

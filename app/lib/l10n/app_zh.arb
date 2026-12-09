@@ -3505,5 +3505,7 @@
   "examsView": "查看",
   "examsTitle": "測驗",
   "examsEmpty": "目前沒有測驗",
-  "errorGoSignIn": "前往登入"
+  "errorGoSignIn": "前往登入",
+  "drawCountDecrease": "減少抽取數量",
+  "drawCountIncrease": "增加抽取數量"
 }
