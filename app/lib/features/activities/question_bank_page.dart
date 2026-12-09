@@ -325,7 +325,6 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
       return _loadError == null ? const ULoading() : ErrorView(error: _loadError!, describe: ErrorCodeMapper.describe, onRetry: _fetch);
     }
     final a = _activity;
-    final compact = WindowSize.of(context) == WindowSize.compact;
     final report = widget.onActivity;
     if (report != null && a != null && a.status != _reportedStatus) {
       _reportedStatus = a.status;
@@ -394,20 +393,20 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                     icon: AppIcons.trendingUp,
                     label: Text(l10n.liveReview),
                   ),
-                  // Phones: export goes into the "more" menu with copy and delete.
-                  if (!compact)
-                    UButton.secondary(
-                      key: const ValueKey('act-export'),
-                      onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                      icon: AppIcons.download,
-                      label: Text(l10n.liveExport),
-                    ),
+                  // Export is a first-level button next to the results on every width (the console and the review
+                  // page have the same one); it opens the same dialog everywhere.
+                  UButton.secondary(
+                    key: const ValueKey('act-export'),
+                    onPressed: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
+                    icon: AppIcons.download,
+                    label: Text(l10n.liveExport),
+                  ),
                 ],
                 if (a.isExam && a.status == 'closed')
                   ...examStaffActions(context, ref, courseId: widget.courseId, activityId: a.id, monitor: a.exam?.monitor ?? false),
                 // T-EXAM-14: individual time is usually set before the exam.
                 if (a.isExam && a.status != 'closed') examWindowsButton(context, courseId: widget.courseId, activityId: a.id),
-                // Copy and delete (and, on phones, export) in one "more" menu.
+                // Copy, clear records and delete in one "more" menu (the same on every width).
                 UMenuButton<VoidCallback>(
                   key: const ValueKey('act-more'),
                   tooltip: l10n.actMore,
@@ -416,13 +415,6 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                   items: _busy
                       ? const []
                       : [
-                          if (compact && (a.status == 'closed' || a.runNo > 1))
-                            UMenuItem(
-                              key: const ValueKey('act-export'),
-                              value: () => showActivityExport(context, courseId: widget.courseId, activityId: a.id),
-                              icon: AppIcons.download,
-                              label: l10n.liveExport,
-                            ),
                           UMenuItem(
                             key: const ValueKey('act-duplicate'),
                             value: () => _duplicate(a),

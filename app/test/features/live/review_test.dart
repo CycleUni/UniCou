@@ -131,7 +131,7 @@ void main() {
     expect(find.byKey(const ValueKey('review-anonymous')), findsOneWidget);
   });
 
-  testWidgets('question bank on a wide window: export stays a button, copy and delete in the menu', (tester) async {
+  testWidgets('question bank on a wide window: export is a button, copy, clear and delete in the menu', (tester) async {
     final a = await signedInApi({...activityRoutes(activity: activityJson(status: 'closed'))});
     await bootApp(tester, a, location: '/courses/c1/activities/q1', size: const Size(1280, 900));
     expect(find.byKey(const ValueKey('act-export')), findsOneWidget);
@@ -150,7 +150,7 @@ void main() {
     expect(find.text('題目仍在進行中，請先停止'), findsOneWidget);
   });
 
-  testWidgets('question bank: a closed question offers review, export and clear records', (tester) async {
+  testWidgets('question bank: a closed question offers review and export, clear records in the menu', (tester) async {
     final a = await signedInApi({
       ...activityRoutes(activity: activityJson(status: 'closed')),
       'GET /activities/q1/review': (o) async => json(reviewJson()),
@@ -159,12 +159,12 @@ void main() {
     // The status sits beside the page title.
     expect(find.descendant(of: find.byType(UTopBar), matching: find.byKey(const ValueKey('act-status'))), findsOneWidget);
     expect(find.descendant(of: find.byType(UTopBar), matching: find.text('已結束')), findsOneWidget);
-    // Phone: export and clear records are in the "more" menu with copy and delete.
-    expect(find.byKey(const ValueKey('act-export')), findsNothing);
+    // Phone: export is a button here too (same place as on a wide window); clear records is in the "more" menu.
+    expect(find.byKey(const ValueKey('act-export')), findsOneWidget);
     expect(find.byKey(const ValueKey('act-reset')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('act-more')));
     await tester.pumpAndSettle();
-    expect(find.byKey(const ValueKey('act-export')), findsOneWidget);
+    expect(find.byKey(const ValueKey('act-export')), findsOneWidget, reason: 'the button only, not again in the menu');
     expect(find.byKey(const ValueKey('act-reset')), findsOneWidget);
     expect(find.byKey(const ValueKey('act-duplicate')), findsOneWidget);
     await tester.sendKeyEvent(LogicalKeyboardKey.escape); // close the menu
