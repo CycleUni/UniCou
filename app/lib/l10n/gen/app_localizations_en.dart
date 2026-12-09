@@ -3749,14 +3749,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get timetableTitle => 'Timetable';
 
   @override
-  String friendsViewing(String name) {
-    return 'Viewing $name\'s timetable';
-  }
-
-  @override
-  String get friendsBackToMine => 'Back to mine';
-
-  @override
   String get friendsTitle => 'Friends';
 
   @override

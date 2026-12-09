@@ -140,37 +140,6 @@ class FriendsBar extends ConsumerWidget {
   }
 }
 
-/// Under the bar while a friend's week is shown: whose it is, and the way back to mine.
-class FriendViewingBanner extends ConsumerWidget {
-  const FriendViewingBanner({super.key, required this.userId, required this.onBack});
-  final String userId;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final name = ref.watch(friendsProvider).value?.friends.where((f) => f.userId == userId).firstOrNull?.displayName ?? '';
-    return ColoredBox(
-      key: const ValueKey('friend-viewing-banner'),
-      color: scheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-        child: Row(
-          children: [
-            Icon(AppIcons.eye, size: 18, color: scheme.onSecondaryContainer),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(l10n.friendsViewing(name), style: TextStyle(color: scheme.onSecondaryContainer)),
-            ),
-            UButton.quiet(onPressed: onBack, label: Text(l10n.friendsBackToMine)),
-          ],
-        ),
-      ),
-    );
-  }
-}
-
 Future<void> showFriendsSheet(BuildContext context) => showUSheet<void>(context: context, builder: (_) => const _FriendsSheet());
 
 /// The friends sheet (SDD §22.13): my link and friend pass, scan or add by `@username`, requests both ways, and

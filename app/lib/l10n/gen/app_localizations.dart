@@ -6950,18 +6950,6 @@ abstract class AppLocalizations {
   /// **'課表'**
   String get timetableTitle;
 
-  /// No description provided for @friendsViewing.
-  ///
-  /// In zh, this message translates to:
-  /// **'正在看 {name} 的課表'**
-  String friendsViewing(String name);
-
-  /// No description provided for @friendsBackToMine.
-  ///
-  /// In zh, this message translates to:
-  /// **'回到我的'**
-  String get friendsBackToMine;
-
   /// No description provided for @friendsTitle.
   ///
   /// In zh, this message translates to:
