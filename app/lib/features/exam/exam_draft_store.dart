@@ -58,7 +58,9 @@ class ExamDraft {
 class ExamDraftStore {
   const ExamDraftStore();
 
-  static String keyOf(String activityId) => 'uc_exam_draft_$activityId';
+  static const _prefix = 'uc_exam_draft_';
+
+  static String keyOf(String activityId) => '$_prefix$activityId';
 
   Future<ExamDraft?> load(String activityId) async {
     try {
@@ -81,6 +83,18 @@ class ExamDraftStore {
   Future<void> clear(String activityId) async {
     try {
       await (await SharedPreferences.getInstance()).remove(keyOf(activityId));
+    } on Object {
+      // Nothing to clear.
+    }
+  }
+
+  /// Every draft on this device: signing out must not leave a student's answers behind for the next person.
+  Future<void> clearAll() async {
+    try {
+      final prefs = await SharedPreferences.getInstance();
+      for (final k in prefs.getKeys().where((k) => k.startsWith(_prefix)).toList()) {
+        await prefs.remove(k);
+      }
     } on Object {
       // Nothing to clear.
     }
