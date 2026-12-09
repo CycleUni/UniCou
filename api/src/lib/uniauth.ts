@@ -54,5 +54,10 @@ export interface UniAuthRpc {
   exchangeCode(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
   checkSession(input: { userId: string; tokenVersion?: number }): Promise<UniAuthResult<UniAuthSessionCheck>>;
   getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
+  createInvite(input: {
+    email: string;
+    displayName?: string | undefined;
+  }): Promise<UniAuthResult<{ userId: string; created: boolean; activated: boolean }>>;
+  ackMerge(input: { requestId: string; ok: boolean; reason?: string | undefined }): Promise<UniAuthResult<{ status: string }>>;
   resolveUsername(input: { username: string }): Promise<UniAuthResult<{ userId: string } | null>>;
 }

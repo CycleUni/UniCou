@@ -14,6 +14,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, users } from '../../db';
 import type { Env } from '../../env';
+import { inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
 import { inList, notInList } from '../../lib/sql';
 import { uuidv7 } from '../../lib/ids';
@@ -74,7 +75,15 @@ async function ensureStaffAccount(env: Env, email: string, name: string, role: '
     const t = now();
     await db
       .insert(users)
-      .values({ id: uuidv7(), email, displayName: name, role, inviteExpiresAt: inviteExpiry(t), createdAt: t, updatedAt: t })
+      .values({
+        id: await inviteId(env, email, name),
+        email,
+        displayName: name,
+        role,
+        inviteExpiresAt: inviteExpiry(t),
+        createdAt: t,
+        updatedAt: t,
+      })
       .onConflictDoNothing();
     user = await findUserByEmail(env, email);
   } else if (role === 'teacher' && (user.role === 'student' || user.role === 'ta')) {

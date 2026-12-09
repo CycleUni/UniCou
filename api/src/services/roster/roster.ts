@@ -10,6 +10,7 @@ import type { BatchItem } from 'drizzle-orm/batch';
 import { z } from 'zod';
 import { courseMembers, createDb, type Database, groupMembers, rosterImports, users } from '../../db';
 import type { Env } from '../../env';
+import { inviteId, uniauthEnabled } from '../accounts/uniauth';
 import { bumpVersion } from '../../lib/cache';
 import { type Cursor, type Page, toPage } from '../../lib/cursor';
 import { AppError } from '../../lib/errors';
@@ -90,6 +91,22 @@ export async function listMembers(
 }
 
 // ── shared account creation ─────────────────────────────
+/** An id per import row: UniAuth's for a new account when it is on (a few at a time), else a new one. */
+async function inviteIds(env: Env, rows: readonly PreviewRow[]): Promise<string[]> {
+  const ids: string[] = rows.map(() => uuidv7());
+  if (!uniauthEnabled(env)) return ids;
+  const fresh = rows.flatMap((r, i) => (r.status === 'new_account' ? [i] : []));
+  for (let k = 0; k < fresh.length; k += 10) {
+    await Promise.all(
+      fresh.slice(k, k + 10).map(async (i) => {
+        const r = rows[i];
+        if (r) ids[i] = await inviteId(env, r.email, r.name || placeholderName(r.email));
+      }),
+    );
+  }
+  return ids;
+}
+
 function placeholderName(email: string): string {
   return (email.split('@')[0] ?? email).slice(0, 50) || email.slice(0, 50);
 }
@@ -132,7 +149,7 @@ export async function addMember(
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
-    const id = uuidv7();
+    const id = await inviteId(env, email, input.display_name ?? placeholderName(email));
     await createPendingUser(db, id, email, input.display_name ?? placeholderName(email), input.student_no ?? null);
     user = await findUserByEmail(env, email);
     created = user?.id === id;
@@ -344,8 +361,9 @@ export async function commitImport(env: Env, importId: string, actorId: string, 
     const newGroups = (await importGroups(env, cid, all)).filter((g) => !g.exists);
     if (newGroups.length + (await activeGroupCount(env, cid)) > POLICY.GROUPS_MAX) throw new AppError('group.errTooMany');
 
+    const ids = await inviteIds(env, rows);
     const payload = JSON.stringify(
-      rows.map((r) => ({ id: uuidv7(), email: r.email, name: r.name || placeholderName(r.email), student_no: r.student_no })),
+      rows.map((r, i) => ({ id: ids[i], email: r.email, name: r.name || placeholderName(r.email), student_no: r.student_no })),
     );
     const committed = sql`(SELECT ${rosterImports.status} FROM ${rosterImports} WHERE ${rosterImports.id} = ${importId}) = 'committed'`;
     const queries: [BatchItem<'sqlite'>, ...BatchItem<'sqlite'>[]] = [

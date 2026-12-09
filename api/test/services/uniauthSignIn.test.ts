@@ -1,8 +1,8 @@
 import { env } from 'cloudflare:workers';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
 import { call, errCode, testEnv } from '../helpers/app';
-import { createUser } from '../helpers/fixtures';
+import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
 
 const au = (over: Partial<UniAuthUser> = {}): UniAuthUser => ({
@@ -122,5 +122,29 @@ describe('AUTH_BACKEND=uniauth', () => {
     const res = await call('POST', '/auth/login', { body, env: testEnv({ UNICOU_AUTH: f.rpc }) });
     expect(f.sent).toHaveLength(0);
     expect([400, 401]).toContain(res.status);
+  });
+
+  it('an invitation gets its id from UniAuth, and that person signing in claims the same row', async () => {
+    const teacher = await createUser({ role: 'teacher' });
+    const cid = await createCourse(teacher, { joinCode: null });
+    const createInvite = vi.fn().mockResolvedValue({ ok: true, data: { userId: 'ua-invited-1', created: true, activated: false } });
+    const inviteEnv = testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: { createInvite } as unknown as UniAuthRpc });
+    const add = await call('POST', `/courses/${cid}/members`, {
+      body: { email: 'invitee@example.edu' },
+      headers: await bearer(teacher),
+      env: inviteEnv,
+    });
+    expect(add.status).toBeLessThan(300);
+    expect(createInvite).toHaveBeenCalledWith(expect.objectContaining({ email: 'invitee@example.edu' }));
+    expect(await add.json()).toMatchObject({ user_id: 'ua-invited-1' });
+
+    const f = fakeAuth({ ok: true, data: { user: au({ id: 'ua-invited-1', email: 'invitee@example.edu' }) } });
+    const res = await call('POST', '/auth/login', { body: { ...body, email: 'invitee@example.edu' }, env: f.env });
+    expect(res.status).toBe(200);
+    const row = await env.UNICOU_DB.prepare(
+      "SELECT activated_at, invite_expires_at, (SELECT COUNT(*) FROM users WHERE email = 'invitee@example.edu') AS n, (SELECT COUNT(*) FROM course_members WHERE user_id = 'ua-invited-1') AS m FROM users WHERE id = 'ua-invited-1'",
+    ).first<{ activated_at: number | null; invite_expires_at: number | null; n: number; m: number }>();
+    expect(row?.activated_at).toBeGreaterThan(0);
+    expect(row).toMatchObject({ invite_expires_at: null, n: 1, m: 1 });
   });
 });

@@ -11,6 +11,7 @@ import { eq } from 'drizzle-orm';
 import { createDb, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
+import { uuidv7 } from '../../lib/ids';
 import type { UniAuthResult, UniAuthUser } from '../../lib/uniauth';
 import { now } from '../../lib/time';
 import { isUniqueViolation } from '../roster/members';
@@ -32,6 +33,13 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
   const email = normaliseEmail(au.email);
   const existing = await findUserById(env, au.id);
   if (existing !== null) {
+    if (existing.activated_at === null) {
+      // The invited row (made with UniAuth's id): signing in claims it.
+      await db
+        .update(users)
+        .set({ activatedAt: t, inviteExpiresAt: null, emailVerifiedAt: au.emailVerified ? t : null, updatedAt: t })
+        .where(eq(users.id, au.id));
+    }
     if (existing.email !== email || existing.display_name !== au.displayName || existing.locale !== au.locale) {
       try {
         await db.update(users).set({ email, displayName: au.displayName, locale: au.locale, updatedAt: t }).where(eq(users.id, au.id));
@@ -63,4 +71,14 @@ export async function mirrorUser(env: Env, au: UniAuthUser): Promise<UserRow> {
   const row = await findUserById(env, au.id);
   if (row === null) throw new AppError('common.errConflict');
   return row;
+}
+
+/**
+ * The id for a pending (invited) account of [email]: with UniAuth on, the id UniAuth gives (it creates the pending
+ * account there, or answers the existing person's id), so the invitee's later sign-in finds this row; else a new id.
+ */
+export async function inviteId(env: Env, email: string, displayName?: string): Promise<string> {
+  if (!uniauthEnabled(env)) return uuidv7();
+  const r = unwrapAuth(await env.UNICOU_AUTH.createInvite({ email, ...(displayName === undefined ? {} : { displayName }) }));
+  return r.userId;
 }

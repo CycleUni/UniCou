@@ -13,8 +13,8 @@ import { and, eq, sql } from 'drizzle-orm';
 import { courseMembers, createDb, type Database, users } from '../../db';
 import type { Env } from '../../env';
 import { bumpVersion } from '../../lib/cache';
+import { inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
-import { uuidv7 } from '../../lib/ids';
 import { now } from '../../lib/time';
 import { inviteExpiry, renewInvites } from '../accounts/invitations';
 import { normaliseEmail, findUserByEmail } from '../accounts/users';
@@ -80,7 +80,7 @@ export async function addTa(
   let user = await findUserByEmail(env, email);
   let created = false;
   if (user === null) {
-    const id = uuidv7();
+    const id = await inviteId(env, email, input.display_name ?? placeholderName(email));
     const t = now();
     await db
       .insert(users)
