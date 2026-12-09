@@ -6776,4 +6776,16 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get feedbackResetConfirm => 'Starting over clears everyone\'s feedback so far and cannot be undone.';
+
+  @override
+  String get liveStopConfirmTitle => 'End answering?';
+
+  @override
+  String get liveStopConfirmMessage => 'Students can no longer answer once it ends.';
+
+  @override
+  String get liveStopDone => 'Answering has ended';
+
+  @override
+  String get liveStopUndo => 'Undo (reopen)';
 }

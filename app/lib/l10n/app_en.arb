@@ -2081,5 +2081,9 @@
   "actUnsavedTitle": "Unsaved changes",
   "actUnsavedMessage": "What you changed in this question and have not saved will be lost.",
   "actDiscard": "Discard",
-  "feedbackResetConfirm": "Starting over clears everyone's feedback so far and cannot be undone."
+  "feedbackResetConfirm": "Starting over clears everyone's feedback so far and cannot be undone.",
+  "liveStopConfirmTitle": "End answering?",
+  "liveStopConfirmMessage": "Students can no longer answer once it ends.",
+  "liveStopDone": "Answering has ended",
+  "liveStopUndo": "Undo (reopen)"
 }

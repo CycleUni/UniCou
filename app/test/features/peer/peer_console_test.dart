@@ -117,6 +117,7 @@ void main() {
     expect(api.calls('GET', '/activities/p1/peer/results').length, before + 1);
 
     await tapKey(tester, 'live-stop');
+    await tapKey(tester, 'confirm-ok');
     expect(api.calls('POST', '/activities/p1/close'), hasLength(1));
     phase = 'closed';
     api.live.last.push('activity.closed', seq: 3, data: {'activity_id': 'p1', 'run_no': 1});

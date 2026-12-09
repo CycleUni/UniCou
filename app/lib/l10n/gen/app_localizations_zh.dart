@@ -6707,6 +6707,18 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get feedbackResetConfirm => '重新統計會清掉目前所有同學的回饋，無法復原。';
+
+  @override
+  String get liveStopConfirmTitle => '結束作答？';
+
+  @override
+  String get liveStopConfirmMessage => '結束後同學就不能再作答。';
+
+  @override
+  String get liveStopDone => '已結束作答';
+
+  @override
+  String get liveStopUndo => '復原（重新開放）';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -12463,6 +12463,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'重新統計會清掉目前所有同學的回饋，無法復原。'**
   String get feedbackResetConfirm;
+
+  /// No description provided for @liveStopConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束作答？'**
+  String get liveStopConfirmTitle;
+
+  /// No description provided for @liveStopConfirmMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'結束後同學就不能再作答。'**
+  String get liveStopConfirmMessage;
+
+  /// No description provided for @liveStopDone.
+  ///
+  /// In zh, this message translates to:
+  /// **'已結束作答'**
+  String get liveStopDone;
+
+  /// No description provided for @liveStopUndo.
+  ///
+  /// In zh, this message translates to:
+  /// **'復原（重新開放）'**
+  String get liveStopUndo;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

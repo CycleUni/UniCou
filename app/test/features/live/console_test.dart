@@ -137,7 +137,17 @@ void main() {
 
     await tester.tap(find.byKey(const ValueKey('live-stop')));
     await tester.pumpAndSettle();
+    // Ending answering asks first; keeping it open sends nothing.
+    expect(find.text('結束作答？'), findsOneWidget);
+    await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/close'), isEmpty);
+    await tester.tap(find.byKey(const ValueKey('live-stop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
     expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
+
     api.live.last.push('activity.closed', seq: 2, data: {'activity_id': 'q1', 'closed_at': 0, 'reason': 'manual'});
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('live-settling')), findsOneWidget);
@@ -195,6 +205,26 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('console-two-columns')), findsNothing);
     expect(find.byKey(const ValueKey('vote-bars')), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('ending a question: confirmed, then the toast offers to reopen it', (tester) async {
+    final api = await staffApi({
+      'GET /activities/q1': (o) async => json(activityJson(status: 'open')),
+      'POST /activities/q1/close': (o) async => json({'status': 'closing', 'closed_at': DateTime.now().millisecondsSinceEpoch}),
+      'POST /activities/q1/open': (o) async => json({'activity_id': 'q1', 'run_no': 1, 'phase': 'open', 'ends_at': null}),
+    });
+    await bootApp(tester, api, location: '/courses/c1/live', size: large, settle: false);
+    await connectLive(tester, api, activities: [liveActivity(withKey: true)]);
+    await tester.tap(find.byKey(const ValueKey('live-stop')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/close'), hasLength(1));
+    expect(find.text('已結束作答'), findsOneWidget);
+    await tester.tap(find.text('復原（重新開放）'));
+    await tester.pumpAndSettle();
+    expect(api.calls('POST', '/activities/q1/open'), hasLength(1));
     await tester.pumpWidget(const SizedBox());
   });
 }

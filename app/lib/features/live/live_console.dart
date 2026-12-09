@@ -15,6 +15,7 @@ import '../../shared/forms/error_banner.dart';
 import '../../shared/paging/paged.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
@@ -472,6 +473,36 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
     if (mounted && _error == null) await _refreshAll();
   }
 
+  /// Ends answering. A question asks first and offers "undo" in the toast (the activity opens again, the
+  /// same way "replay" does); an exam keeps its own flow (T-EXAM-14: extensions, make-ups).
+  Future<void> _stop(Activity a) async {
+    if (a.isExam) {
+      await _act(() async => await stopExam(context, ref, _aid) ?? const <String, dynamic>{});
+      return;
+    }
+    final l10n = AppLocalizations.of(context);
+    final ok = await confirm(
+      context,
+      title: l10n.liveStopConfirmTitle,
+      message: l10n.liveStopConfirmMessage,
+      confirmLabel: l10n.liveStop,
+      destructive: true,
+    );
+    if (!ok || !mounted) return;
+    final toast = UToaster.of(context);
+    await _act(() => _repo.close(_aid));
+    if (!mounted || _error != null) return;
+    toast.show(
+      l10n.liveStopDone,
+      actionLabel: l10n.liveStopUndo,
+      duration: const Duration(seconds: 8),
+      onAction: () => _act(() async {
+        final r = await _repo.open(_aid);
+        return {...r, 'status': r['phase']};
+      }),
+    );
+  }
+
   Future<void> _reset() async {
     final reset = await confirmResetActivity(context, ref, _aid);
     if (reset == null || !mounted) return;
@@ -523,11 +554,7 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
           UButton.danger(
             key: const ValueKey('live-stop'),
             // Exams: students on extra time go on unless the teacher ends it for everyone (T-EXAM-14).
-            onPressed: _busy
-                ? null
-                : () => _act(
-                    () async => a.isExam ? await stopExam(context, ref, _aid) ?? const <String, dynamic>{} : await _repo.close(_aid),
-                  ),
+            onPressed: _busy ? null : () => _stop(a),
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),

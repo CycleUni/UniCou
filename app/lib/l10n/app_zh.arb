@@ -3533,5 +3533,9 @@
   "actUnsavedTitle": "有未儲存的變更",
   "actUnsavedMessage": "離開後這題尚未儲存的內容會遺失。",
   "actDiscard": "放棄變更",
-  "feedbackResetConfirm": "重新統計會清掉目前所有同學的回饋，無法復原。"
+  "feedbackResetConfirm": "重新統計會清掉目前所有同學的回饋，無法復原。",
+  "liveStopConfirmTitle": "結束作答？",
+  "liveStopConfirmMessage": "結束後同學就不能再作答。",
+  "liveStopDone": "已結束作答",
+  "liveStopUndo": "復原（重新開放）"
 }

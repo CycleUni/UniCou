@@ -12,6 +12,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
@@ -192,7 +193,18 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
         if (open) ...[
           UButton.danger(
             key: const ValueKey('live-stop'),
-            onPressed: _busy ? null : () => _run(() => _repo.close(_aid)),
+            onPressed: _busy
+                ? null
+                : () async {
+                    final ok = await confirm(
+                      context,
+                      title: l10n.liveStopConfirmTitle,
+                      message: l10n.liveStopConfirmMessage,
+                      confirmLabel: l10n.liveStop,
+                      destructive: true,
+                    );
+                    if (ok && mounted) await _run(() => _repo.close(_aid));
+                  },
             icon: AppIcons.square,
             label: Text(l10n.liveStop),
           ),
