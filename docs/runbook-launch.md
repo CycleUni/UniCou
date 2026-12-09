@@ -35,7 +35,7 @@ npx wrangler secret put SECRET_KEY
 ## 4. 備份與回滾演練
 
 - [ ] D1：確認 Time Travel 可用（`npx wrangler d1 time-travel info UNICOU_DB`；還原用 `restore UNICOU_DB --timestamp <ISO>`）
-- [ ] Worker：部署一版後 `npx wrangler rollback`，確認 `/api/v1/health` 的 `version` 回到前一版
+- [ ] Worker：部署一版後 `npx wrangler rollback`，確認 `/api/v1/health` 的 `version` 回到前一版（`version` 與各項檢查只對已登入的平台管理員顯示：帶管理員的 access token 去呼叫；匿名只回 `status`）
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
 

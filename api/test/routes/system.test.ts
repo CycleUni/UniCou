@@ -5,20 +5,34 @@ import { app } from '../../src/app';
 import type { Env } from '../../src/env';
 import { PUBLIC_POLICY } from '../../src/lib/policy';
 import { API, testEnv } from '../helpers/app';
+import { bearer, createUser } from '../helpers/fixtures';
 
-async function get(path: string, env: Env = testEnv()) {
+async function get(path: string, env: Env = testEnv(), headers: Record<string, string> = {}) {
   const ctx = createExecutionContext();
-  const res = await app.request(`${API}/api/v1${path}`, {}, env, ctx);
+  const res = await app.request(`${API}/api/v1${path}`, { headers }, env, ctx);
   await waitOnExecutionContext(ctx);
   return res;
 }
 
 describe('GET /api/v1/health', () => {
-  it('reports D1, KV and the deployment version', async () => {
+  it('anonymous callers get only the status; no dependency checks or version', async () => {
     const res = await get('/health');
     expect(res.status).toBe(200);
     expect(res.headers.get('Cache-Control')).toBe('no-store');
-    const body = await res.json<{ status: string; checks: Record<string, string>; version: string }>();
+    expect(await res.json()).toEqual({ status: 'ok' });
+    const student = await createUser();
+    expect(await (await get('/health', testEnv(), await bearer(student))).json()).toEqual({ status: 'ok' });
+  });
+
+  it('a platform admin sees D1, KV and the deployment version', async () => {
+    const admin = await createUser({ role: 'admin', adminScope: 'platform' });
+    const body = await (
+      await get('/health', testEnv(), await bearer(admin))
+    ).json<{
+      status: string;
+      checks: Record<string, string>;
+      version: string;
+    }>();
     expect(body).toMatchObject({ status: 'ok', checks: { d1: 'ok', kv: 'ok' } });
     expect(typeof body.version).toBe('string');
   });
@@ -27,7 +41,7 @@ describe('GET /api/v1/health', () => {
     const brokenDb = { prepare: () => ({ first: () => Promise.reject(new Error('d1 down')) }) } as unknown as D1Database;
     const res = await get('/health', testEnv({ UNICOU_DB: brokenDb }));
     expect(res.status).toBe(503);
-    expect(await res.json()).toMatchObject({ status: 'degraded', checks: { d1: 'fail', kv: 'ok' } });
+    expect(await res.json()).toEqual({ status: 'degraded' });
   });
 });
 
