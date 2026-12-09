@@ -8,6 +8,7 @@ import { Hono } from 'hono';
 import { z } from 'zod';
 import type { AppEnv, Env } from '../env';
 import { edgeCached } from '../lib/edgeCache';
+import { configWarnings } from '../lib/envCheck';
 import { AppError, ERROR_CODES } from '../lib/errors';
 import { POLICY, PUBLIC_POLICY } from '../lib/policy';
 import { optionalAuth } from '../middleware/auth';
@@ -82,7 +83,18 @@ export const systemRoutes = new Hono<AppEnv>()
     const auth = c.get('auth');
     const detail = auth?.role === 'admin' && auth.adminScope === 'platform';
     const status = ok ? 'ok' : 'degraded';
-    return c.json(detail ? { status, checks: { d1, kv }, version: c.env.UNICOU_VERSION_METADATA.id } : { status }, ok ? 200 : 503);
+    if (!detail) return c.json({ status }, ok ? 200 : 503);
+    // Production settings that are missing or still placeholders (never their values); the key is absent when there are none.
+    const warnings = configWarnings(c.env);
+    return c.json(
+      {
+        status,
+        checks: { d1, kv },
+        version: c.env.UNICOU_VERSION_METADATA.id,
+        ...(warnings.length > 0 ? { config_warnings: warnings } : {}),
+      },
+      ok ? 200 : 503,
+    );
   })
   .get('/config', (c) => edgeCached(c, `config/${deployKey(c.env)}`, () => Response.json(configDocument(c.env))))
   .get('/error-codes', (c) => edgeCached(c, `error-codes/${deployKey(c.env)}`, () => Response.json(errorCodesDocument())))

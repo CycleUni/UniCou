@@ -46,6 +46,22 @@ describe('GET /api/v1/health', () => {
     expect(typeof body.version).toBe('string');
   });
 
+  it('a platform admin sees production settings that are missing or placeholders; anonymous callers and a healthy config see none', async () => {
+    const admin = await createUser({ role: 'admin', adminScope: 'platform' });
+    const prod = (over: Partial<Env>) => testEnv({ ENVIRONMENT: 'production', APP_ORIGINS: '', ...over });
+    const headers = await bearer(admin);
+    const warned = await get('/health', prod({ TURNSTILE_SITE_KEY: 'TODO_TURNSTILE_SITE_KEY' }), headers);
+    expect(warned.status).toBe(200); // a warning never turns the probe into a failure
+    const body = await warned.json<{ status: string; config_warnings: string[] }>();
+    expect(body.status).toBe('ok');
+    expect(body.config_warnings).toHaveLength(1);
+    expect(body.config_warnings[0]).toContain('TURNSTILE_SITE_KEY');
+    expect(JSON.stringify(body)).not.toContain('TODO_TURNSTILE_SITE_KEY');
+    expect(await (await get('/health', prod({ TURNSTILE_SITE_KEY: 'TODO_X' }))).json()).toEqual({ status: 'ok' });
+    expect(await (await get('/health', prod({}), headers)).json()).not.toHaveProperty('config_warnings');
+    expect(await (await get('/health', testEnv(), headers)).json()).not.toHaveProperty('config_warnings');
+  });
+
   it('returns 503 degraded when D1 fails', async () => {
     const brokenDb = { prepare: () => ({ first: () => Promise.reject(new Error('d1 down')) }) } as unknown as D1Database;
     const res = await get('/health', testEnv({ UNICOU_DB: brokenDb }));
