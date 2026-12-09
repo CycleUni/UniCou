@@ -5,6 +5,7 @@ import 'package:lucide_icons_flutter/lucide_icons.dart';
 import 'package:material_ui/material_ui.dart';
 
 import 'app.dart';
+import 'core/auth/session.dart';
 import 'core/config/app_config.dart';
 import 'core/config/app_version.dart';
 import 'core/config/env.dart';
@@ -39,6 +40,8 @@ Future<void> main() async {
         initialLanguageProvider.overrideWithValue(language),
         deviceIdProvider.overrideWithValue(deviceId),
         appHeaderProvider.overrideWithValue(appHeader),
+        // Safe Exam Browser / Take a Test open the exam with a one-time sign-in code (web only; Uri.base on a phone has none).
+        if (kIsWeb) examLoginCodeProvider.overrideWithValue(examLoginCodeIn(Uri.base)),
         // C-FBK-01: FCM on iOS / Android; it disables itself when Firebase is not configured. No push on Web.
         if (!kIsWeb) pushMessagingProvider.overrideWithValue(FirebasePushMessaging()),
         // C-FBK-02: class reminders as local notifications (iOS / Android). The web has none.

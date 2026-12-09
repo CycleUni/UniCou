@@ -20,6 +20,16 @@ class SessionNoticeController extends Notifier<SessionNotice?> {
   void clear() => state = null;
 }
 
+/// The one-time sign-in code an exam's start URL carries inside Safe Exam Browser or Take a Test (`?exam_login=`,
+/// docs/05-seb-api.md §4). Read from the address the app was opened at, before the router rewrites it.
+final examLoginCodeProvider = Provider<String?>((ref) => null);
+
+/// The code in [opened], when the app was opened with one.
+String? examLoginCodeIn(Uri opened) {
+  final code = opened.queryParameters['exam_login'];
+  return code == null || code.isEmpty ? null : code;
+}
+
 /// Session lifecycle (M1-F02, SDD §16.6): bootstrap, sign-in, sign-out and the refresh-failure logout.
 final sessionProvider = Provider<SessionService>((ref) {
   final service = SessionService(ref);
@@ -44,6 +54,7 @@ class SessionService {
   ///  - native / bearer without an access token → refresh first;
   ///  - otherwise `GET /me`, with one refresh when the access cookie has already expired.
   Future<void> bootstrap() async {
+    if (await _examLogin()) return;
     if (!await _store.mayHaveSession()) return _signedOut();
     var refreshed = false;
     if (_store.clientKind != ClientKind.web && _store.accessToken == null) {
@@ -69,6 +80,22 @@ class SessionService {
         if (refreshed || err.status == 403 || !await _api.refreshSession()) return _signedOut();
         refreshed = true;
       }
+    }
+  }
+
+  bool _examLoginTried = false;
+
+  /// Opened by Safe Exam Browser or Take a Test with a sign-in code: trade it for a session (once per run). A code
+  /// already used or too old (the exam browser reloading its start page) is no error: the usual start-up follows.
+  Future<bool> _examLogin() async {
+    final code = _ref.read(examLoginCodeProvider);
+    if (code == null || _examLoginTried) return false;
+    _examLoginTried = true;
+    try {
+      await _startSession('/seb/login', {'code': code});
+      return true;
+    } on Object {
+      return false;
     }
   }
 
