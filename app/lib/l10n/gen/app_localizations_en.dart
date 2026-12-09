@@ -6873,4 +6873,39 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveGoAttendance => 'Go to attendance';
+
+  @override
+  String get projectorTimeUp => 'Time\'s up';
+
+  @override
+  String get projectorFullscreen => 'Full screen';
+
+  @override
+  String get projectorHintStep => 'Space, →, PageDown next   ←, PageUp back';
+
+  @override
+  String get projectorHintScroll => 'Space, →, PageDown down   ←, PageUp up';
+
+  @override
+  String get projectorHintFullscreen => 'F full screen';
+
+  @override
+  String get projectorHintExit => 'Esc exit';
+
+  @override
+  String get projectorHintLandscape => 'Rotate to landscape for more room';
+
+  @override
+  String get projectorScanToJoin => 'Scan the QR code to open the join page';
+
+  @override
+  String get projectorScanToCheckIn => 'Scan the QR code to open the check-in page';
+
+  @override
+  String get projectorQrCheckInLabel => 'QR code for the check-in page';
+
+  @override
+  String projectorQrJoinLabel(String code) {
+    return 'QR code for the join page, join code $code';
+  }
 }

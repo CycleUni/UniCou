@@ -8,6 +8,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/confirm_dialog.dart';
@@ -140,17 +141,15 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
           builder: (context) {
             final l10n = AppLocalizations.of(context);
             final theme = Theme.of(context);
-            final c = context.appColors;
-            // Same look as the other projector pages: white on black, the code on underlines.
-            return UPage(
+            // Same look as the other projector pages: white on black, the code on underlines. No course id, so
+            // no live connection to show.
+            return ProjectorShell(
               key: const ValueKey('join-code-fullscreen'),
-              backgroundColor: c.paper,
-              topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(title)),
-              body: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.all(24),
+              title: title,
+              child: Center(
+                child: SingleChildScrollView(
                   child: Column(
-                    mainAxisAlignment: MainAxisAlignment.center,
+                    mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(l10n.joinCodeFullScreenHint, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
                       const SizedBox(height: 32),

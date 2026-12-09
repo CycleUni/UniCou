@@ -7,6 +7,7 @@ import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projector_chrome.dart';
 import '../../shared/widgets/projector_countdown.dart';
@@ -98,67 +99,50 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
         builder: (context) {
           final theme = Theme.of(context);
           final c = context.appColors;
-          return UPage(
-            backgroundColor: theme.scaffoldBackgroundColor,
-            body: SafeArea(
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    ProjectorTopBar(
-                      courseId: widget.courseId,
-                      title: a?.title,
-                      sync: _sync,
-                      trailing: phase == 'open' && endsAt != null
-                          ? ProjectorCountdown(
-                              key: ValueKey('cd-$endsAt'),
-                              endsAt: endsAt,
-                              offsetMs: live.offsetMs,
-                              style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-                            )
-                          : Text(
-                              actStatusLabel(l10n, phase),
-                              key: const ValueKey('projector-phase'),
-                              style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
-                            ),
-                    ),
-                    Expanded(
-                      child: r == null
-                          ? const ULoading()
-                          : ListView(
-                              padding: const EdgeInsets.only(top: 16),
-                              children: [
-                                if (phase == 'open' && !r.isIntra)
-                                  Text(
-                                    presenting.isEmpty
-                                        ? l10n.peerNoTargets
-                                        : l10n.peerPresentingNow(presenting.map((t) => t.groupName).join('、')),
-                                    key: const ValueKey('projector-presenting'),
-                                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
-                                  ),
-                                const SizedBox(height: 8),
-                                Text(
-                                  l10n.peerReviewerCount(r.reviewerCount),
-                                  key: const ValueKey('projector-reviewers'),
-                                  style: theme.textTheme.titleLarge?.copyWith(color: c.muted),
-                                ),
-                                const SizedBox(height: 24),
-                                if (showRanking)
-                                  PeerResultsView(results: r, large: true, inline: true)
-                                else
-                                  Text(
-                                    l10n.peerProjectorResultsLater,
-                                    key: const ValueKey('projector-peer-later'),
-                                    style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
-                                  ),
-                              ],
-                            ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
+          return ProjectorShell(
+            courseId: widget.courseId,
+            title: a?.title,
+            sync: _sync,
+            trailing: phase == 'open' && endsAt != null
+                ? ProjectorCountdown(
+                    key: ValueKey('cd-$endsAt'),
+                    endsAt: endsAt,
+                    offsetMs: live.offsetMs,
+                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                  )
+                : Text(
+                    actStatusLabel(l10n, phase),
+                    key: const ValueKey('projector-phase'),
+                    style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
+                  ),
+            child: r == null
+                ? const ULoading()
+                : ListView(
+                    padding: const EdgeInsets.only(top: 16),
+                    children: [
+                      if (phase == 'open' && !r.isIntra)
+                        Text(
+                          presenting.isEmpty ? l10n.peerNoTargets : l10n.peerPresentingNow(presenting.map((t) => t.groupName).join('、')),
+                          key: const ValueKey('projector-presenting'),
+                          style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700),
+                        ),
+                      const SizedBox(height: 8),
+                      Text(
+                        l10n.peerReviewerCount(r.reviewerCount),
+                        key: const ValueKey('projector-reviewers'),
+                        style: theme.textTheme.titleLarge?.copyWith(color: c.muted),
+                      ),
+                      const SizedBox(height: 24),
+                      if (showRanking)
+                        PeerResultsView(results: r, large: true, inline: true)
+                      else
+                        Text(
+                          l10n.peerProjectorResultsLater,
+                          key: const ValueKey('projector-peer-later'),
+                          style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
+                        ),
+                    ],
+                  ),
           );
         },
       ),

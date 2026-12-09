@@ -7,6 +7,7 @@ import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projected_code.dart';
 import '../../shared/widgets/projector_chrome.dart';
@@ -91,17 +92,12 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
           final leftMs = (_expiresAt - live.serverNow()).clamp(0, 1 << 30);
           _periodMs = leftMs > _periodMs ? leftMs : _periodMs;
           final code = _code ?? '······';
-          return UPage(
-            backgroundColor: c.paper,
-            topBar: UTopBar(
-              backgroundColor: c.paper,
-              leading: const UCloseButton(),
-              title: Text(l10n.attCode),
-              actions: [ProjectorStatusBadge(status: live.status, refreshFailed: _sync.failed, lastUpdated: _sync.lastOk)],
-            ),
-            body: Center(
-              child: Padding(
-                padding: const EdgeInsets.symmetric(horizontal: 24),
+          return ProjectorShell(
+            courseId: widget.courseId,
+            title: l10n.attCode,
+            sync: _sync,
+            child: Center(
+              child: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

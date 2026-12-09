@@ -115,18 +115,22 @@ class _ProjectorStatusBadgeState extends State<ProjectorStatusBadge> {
 
 /// The strip every projector page starts with: close button, an optional muted [title], the connection
 /// [ProjectorStatusBadge] and a [trailing] widget (the count, the countdown or the phase).
-/// Keeps the `projector-close` key. Must sit inside [ProjectorMode].
+/// Keeps the `projector-close` key. Must sit inside [ProjectorMode]. [courseId] is optional: a page with no
+/// course (the join code) has no live connection, so no badge for it (a failed refresh still shows).
+/// [onFullscreen] adds a full-screen button (the browser only allows it from a click or a key).
 class ProjectorTopBar extends ConsumerWidget {
-  const ProjectorTopBar({super.key, required this.courseId, this.title, this.trailing, this.sync = const ProjectorSync()});
+  const ProjectorTopBar({super.key, this.courseId, this.title, this.trailing, this.sync = const ProjectorSync(), this.onFullscreen});
 
-  final String courseId;
+  final String? courseId;
   final String? title;
   final Widget? trailing;
   final ProjectorSync sync;
+  final VoidCallback? onFullscreen;
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    final status = ref.watch(liveProvider(courseId).select((s) => s.status));
+    final id = courseId;
+    final status = id == null ? LiveStatus.open : ref.watch(liveProvider(id).select((s) => s.status));
     final theme = Theme.of(context);
     final c = context.appColors;
     final t = title?.trim() ?? '';
@@ -151,7 +155,19 @@ class ProjectorTopBar extends ConsumerWidget {
           ),
         ] else
           const Spacer(),
-        ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
+        // Capped, so a narrow (portrait) screen ellipsizes the badge instead of overflowing the strip.
+        ConstrainedBox(
+          constraints: BoxConstraints(maxWidth: MediaQuery.sizeOf(context).width * 0.45),
+          child: ProjectorStatusBadge(status: status, refreshFailed: sync.failed, lastUpdated: sync.lastOk),
+        ),
+        if (onFullscreen != null)
+          UIconButton(
+            key: const ValueKey('projector-fullscreen'),
+            tooltip: AppLocalizations.of(context).projectorFullscreen,
+            icon: AppIcons.maximize,
+            color: c.muted,
+            onPressed: onFullscreen,
+          ),
         if (trailing != null) ...[const SizedBox(width: 12), trailing!],
       ],
     );

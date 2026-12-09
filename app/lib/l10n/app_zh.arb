@@ -3553,5 +3553,23 @@
   "liveStopDone": "已結束作答",
   "liveStopUndo": "復原（重新開放）",
   "liveAttendanceRunning": "點名進行中",
-  "liveGoAttendance": "前往點名"
+  "liveGoAttendance": "前往點名",
+  "projectorTimeUp": "時間到",
+  "projectorFullscreen": "全螢幕",
+  "projectorHintStep": "空白、→、PageDown 下一步　←、PageUp 上一步",
+  "projectorHintScroll": "空白、→、PageDown 往下　←、PageUp 往上",
+  "projectorHintFullscreen": "F 全螢幕",
+  "projectorHintExit": "Esc 退出",
+  "projectorHintLandscape": "橫向擺放可顯示更多內容",
+  "projectorScanToJoin": "掃描 QR code 開啟加入課程頁",
+  "projectorScanToCheckIn": "掃描 QR code 開啟簽到頁",
+  "projectorQrCheckInLabel": "簽到頁面的 QR code",
+  "projectorQrJoinLabel": "加入課程頁面的 QR code，加課碼 {code}",
+  "@projectorQrJoinLabel": {
+    "placeholders": {
+      "code": {
+        "type": "String"
+      }
+    }
+  }
 }

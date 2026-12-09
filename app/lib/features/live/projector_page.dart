@@ -6,6 +6,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projector_chrome.dart';
 import '../../shared/widgets/projector_countdown.dart';
@@ -372,104 +373,96 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
           builder: (context) {
             final theme = Theme.of(context);
             final c = context.appColors;
-            return UPage(
-              backgroundColor: theme.scaffoldBackgroundColor,
-              body: SafeArea(
-                child: Padding(
-                  padding: const EdgeInsets.fromLTRB(40, 16, 40, 32),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.stretch,
-                    children: [
-                      // Top strip: close on the left, the time left (or the phase) on the right.
-                      ProjectorTopBar(
-                        courseId: widget.courseId,
-                        title: showTitle ? title : null,
-                        sync: _sync,
-                        trailing: phase == 'open' && endsAt != null
-                            ? ProjectorCountdown(
-                                key: ValueKey('cd-$endsAt'),
-                                endsAt: endsAt,
-                                offsetMs: live.offsetMs,
-                                style: theme.textTheme.headlineMedium?.copyWith(
-                                  fontWeight: FontWeight.w700,
-                                  fontFeatures: const [FontFeature.tabularFigures()],
-                                ),
-                              )
-                            : phase != 'open'
-                            ? Text(
-                                actStatusLabel(l10n, phase),
-                                key: const ValueKey('projector-phase'),
-                                style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
-                              )
-                            : null,
+            return ProjectorShell(
+              courseId: widget.courseId,
+              title: showTitle ? title : null,
+              sync: _sync,
+              // The time left (or the phase) on the right of the top strip.
+              trailing: phase == 'open' && endsAt != null
+                  ? ProjectorCountdown(
+                      key: ValueKey('cd-$endsAt'),
+                      endsAt: endsAt,
+                      offsetMs: live.offsetMs,
+                      style: theme.textTheme.headlineMedium?.copyWith(
+                        fontWeight: FontWeight.w700,
+                        fontFeatures: const [FontFeature.tabularFigures()],
                       ),
-                      if (multi) ...[
-                        const SizedBox(height: 8),
-                        ItemNavigator(
-                          key: const ValueKey('projector-item-nav'),
-                          count: items.length,
-                          index: _index.clamp(0, items.length - 1),
-                          onChanged: _goTo,
-                          large: true,
-                        ),
-                      ],
-                      Expanded(
-                        child: item == null
-                            ? const ULoading()
-                            : LayoutBuilder(
-                                builder: (context, box) {
-                                  // The question gets a share of the height (and shrinks its type to fit, scrolling only
-                                  // at the floor); the results take the rest and scale down, so nothing needs scrolling.
-                                  final height = box.maxHeight - 16;
-                                  final hasMedia = item.mediaFileId != null;
-                                  return Padding(
-                                    padding: const EdgeInsets.only(top: 16),
-                                    child: Column(
-                                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                                      children: [
-                                        AutoFitText(
-                                          item.prompt,
-                                          textKey: const ValueKey('projector-prompt'),
-                                          style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
-                                          minFontSize: 18,
-                                          maxHeight: height * (hasMedia ? 0.26 : 0.36),
-                                        ),
-                                        if (hasMedia) ...[
-                                          const SizedBox(height: 12),
-                                          ProjectorMedia(fileId: item.mediaFileId!, maxHeight: height * 0.3, maxWidth: box.maxWidth),
-                                        ],
-                                        const SizedBox(height: 12),
-                                        Text(
-                                          answeredText,
-                                          key: const ValueKey('projector-answered'),
-                                          style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                                        ),
-                                        if (multi)
-                                          Text(
-                                            l10n.liveItemAnswered(itemStats?.answeredCount ?? 0),
-                                            key: const ValueKey('projector-item-answered'),
-                                            style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                                          ),
-                                        const SizedBox(height: 24),
-                                        Expanded(
-                                          child: _results(
-                                            context,
-                                            item: item,
-                                            itemStats: itemStats,
-                                            hidden: examOpen || windowsPending,
-                                            examOpen: examOpen,
-                                            revealed: liveAct?.revealed ?? a!.revealed,
-                                          ),
-                                        ),
-                                      ],
+                    )
+                  : phase != 'open'
+                  ? Text(
+                      actStatusLabel(l10n, phase),
+                      key: const ValueKey('projector-phase'),
+                      style: theme.textTheme.titleLarge?.copyWith(color: c.brick),
+                    )
+                  : null,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  if (multi) ...[
+                    const SizedBox(height: 8),
+                    ItemNavigator(
+                      key: const ValueKey('projector-item-nav'),
+                      count: items.length,
+                      index: _index.clamp(0, items.length - 1),
+                      onChanged: _goTo,
+                      large: true,
+                    ),
+                  ],
+                  Expanded(
+                    child: item == null
+                        ? const ULoading()
+                        : LayoutBuilder(
+                            builder: (context, box) {
+                              // The question gets a share of the height (and shrinks its type to fit, scrolling only
+                              // at the floor); the results take the rest and scale down, so nothing needs scrolling.
+                              final height = box.maxHeight - 16;
+                              final hasMedia = item.mediaFileId != null;
+                              return Padding(
+                                padding: const EdgeInsets.only(top: 16),
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.stretch,
+                                  children: [
+                                    AutoFitText(
+                                      item.prompt,
+                                      textKey: const ValueKey('projector-prompt'),
+                                      style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
+                                      minFontSize: 18,
+                                      maxHeight: height * (hasMedia ? 0.26 : 0.36),
                                     ),
-                                  );
-                                },
-                              ),
-                      ),
-                    ],
+                                    if (hasMedia) ...[
+                                      const SizedBox(height: 12),
+                                      ProjectorMedia(fileId: item.mediaFileId!, maxHeight: height * 0.3, maxWidth: box.maxWidth),
+                                    ],
+                                    const SizedBox(height: 12),
+                                    Text(
+                                      answeredText,
+                                      key: const ValueKey('projector-answered'),
+                                      style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                                    ),
+                                    if (multi)
+                                      Text(
+                                        l10n.liveItemAnswered(itemStats?.answeredCount ?? 0),
+                                        key: const ValueKey('projector-item-answered'),
+                                        style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                                      ),
+                                    const SizedBox(height: 24),
+                                    Expanded(
+                                      child: _results(
+                                        context,
+                                        item: item,
+                                        itemStats: itemStats,
+                                        hidden: examOpen || windowsPending,
+                                        examOpen: examOpen,
+                                        revealed: liveAct?.revealed ?? a!.revealed,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              );
+                            },
+                          ),
                   ),
-                ),
+                ],
               ),
             );
           },

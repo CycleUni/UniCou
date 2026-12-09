@@ -2,6 +2,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'app_colors.dart';
 import 'component_themes.dart';
+import 'projector_scale.dart';
 import 'tokens.dart';
 import 'typography.dart';
 
@@ -71,7 +72,6 @@ class AppTheme {
 
   static ThemeData dark() => _build(AppTokens.dark, Brightness.dark);
 
-  static const projectorTextScale = 1.6;
   static const projectorMinTarget = 56.0;
 
   static ThemeData projector() => _build(AppTokens.projector, Brightness.dark, lineWidth: 2, minTarget: projectorMinTarget);
@@ -89,7 +89,8 @@ class ProjectorMode extends StatelessWidget {
     return Theme(
       data: AppTheme.projector(),
       child: MediaQuery(
-        data: mq.copyWith(textScaler: const TextScaler.linear(AppTheme.projectorTextScale)),
+        // Sized from the screen's short side (projector_scale.dart), not a fixed 1.6.
+        data: mq.copyWith(textScaler: TextScaler.linear(projectorTextScaleFor(mq.size))),
         child: child,
       ),
     );

@@ -2087,5 +2087,16 @@
   "liveStopDone": "Answering has ended",
   "liveStopUndo": "Undo (reopen)",
   "liveAttendanceRunning": "Attendance is open",
-  "liveGoAttendance": "Go to attendance"
+  "liveGoAttendance": "Go to attendance",
+  "projectorTimeUp": "Time's up",
+  "projectorFullscreen": "Full screen",
+  "projectorHintStep": "Space, →, PageDown next   ←, PageUp back",
+  "projectorHintScroll": "Space, →, PageDown down   ←, PageUp up",
+  "projectorHintFullscreen": "F full screen",
+  "projectorHintExit": "Esc exit",
+  "projectorHintLandscape": "Rotate to landscape for more room",
+  "projectorScanToJoin": "Scan the QR code to open the join page",
+  "projectorScanToCheckIn": "Scan the QR code to open the check-in page",
+  "projectorQrCheckInLabel": "QR code for the check-in page",
+  "projectorQrJoinLabel": "QR code for the join page, join code {code}"
 }

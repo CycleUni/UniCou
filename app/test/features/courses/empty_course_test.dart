@@ -35,7 +35,12 @@ void main() {
     expect(find.byType(ProjectorMode), findsOneWidget);
     expect(find.byKey(const ValueKey('join-code-fullscreen')), findsOneWidget);
     expect(find.byKey(const ValueKey('projected-code')), findsOneWidget);
-    expect(tester.widget<UPage>(find.byKey(const ValueKey('join-code-fullscreen'))).backgroundColor, AppTokens.projector.paper);
+    expect(
+      tester
+          .widget<UPage>(find.descendant(of: find.byKey(const ValueKey('join-code-fullscreen')), matching: find.byType(UPage)))
+          .backgroundColor,
+      AppTokens.projector.paper,
+    );
   });
 
   testWidgets('with students: no banner, but the title bar still offers inviting', (tester) async {

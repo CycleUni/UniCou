@@ -6725,6 +6725,41 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveGoAttendance => '前往點名';
+
+  @override
+  String get projectorTimeUp => '時間到';
+
+  @override
+  String get projectorFullscreen => '全螢幕';
+
+  @override
+  String get projectorHintStep => '空白、→、PageDown 下一步　←、PageUp 上一步';
+
+  @override
+  String get projectorHintScroll => '空白、→、PageDown 往下　←、PageUp 往上';
+
+  @override
+  String get projectorHintFullscreen => 'F 全螢幕';
+
+  @override
+  String get projectorHintExit => 'Esc 退出';
+
+  @override
+  String get projectorHintLandscape => '橫向擺放可顯示更多內容';
+
+  @override
+  String get projectorScanToJoin => '掃描 QR code 開啟加入課程頁';
+
+  @override
+  String get projectorScanToCheckIn => '掃描 QR code 開啟簽到頁';
+
+  @override
+  String get projectorQrCheckInLabel => '簽到頁面的 QR code';
+
+  @override
+  String projectorQrJoinLabel(String code) {
+    return '加入課程頁面的 QR code，加課碼 $code';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

@@ -12499,6 +12499,72 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'前往點名'**
   String get liveGoAttendance;
+
+  /// No description provided for @projectorTimeUp.
+  ///
+  /// In zh, this message translates to:
+  /// **'時間到'**
+  String get projectorTimeUp;
+
+  /// No description provided for @projectorFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'全螢幕'**
+  String get projectorFullscreen;
+
+  /// No description provided for @projectorHintStep.
+  ///
+  /// In zh, this message translates to:
+  /// **'空白、→、PageDown 下一步　←、PageUp 上一步'**
+  String get projectorHintStep;
+
+  /// No description provided for @projectorHintScroll.
+  ///
+  /// In zh, this message translates to:
+  /// **'空白、→、PageDown 往下　←、PageUp 往上'**
+  String get projectorHintScroll;
+
+  /// No description provided for @projectorHintFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'F 全螢幕'**
+  String get projectorHintFullscreen;
+
+  /// No description provided for @projectorHintExit.
+  ///
+  /// In zh, this message translates to:
+  /// **'Esc 退出'**
+  String get projectorHintExit;
+
+  /// No description provided for @projectorHintLandscape.
+  ///
+  /// In zh, this message translates to:
+  /// **'橫向擺放可顯示更多內容'**
+  String get projectorHintLandscape;
+
+  /// No description provided for @projectorScanToJoin.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描 QR code 開啟加入課程頁'**
+  String get projectorScanToJoin;
+
+  /// No description provided for @projectorScanToCheckIn.
+  ///
+  /// In zh, this message translates to:
+  /// **'掃描 QR code 開啟簽到頁'**
+  String get projectorScanToCheckIn;
+
+  /// No description provided for @projectorQrCheckInLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'簽到頁面的 QR code'**
+  String get projectorQrCheckInLabel;
+
+  /// No description provided for @projectorQrJoinLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入課程頁面的 QR code，加課碼 {code}'**
+  String projectorQrJoinLabel(String code);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
