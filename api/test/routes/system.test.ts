@@ -24,6 +24,15 @@ describe('GET /api/v1/health', () => {
     expect(await (await get('/health', testEnv(), await bearer(student))).json()).toEqual({ status: 'ok' });
   });
 
+  it('a stale or malformed credential does not break the probe (anonymous answer)', async () => {
+    const u = await createUser();
+    for (const h of [await bearer(u, { ttl: -1 }), { Authorization: 'Basic abc' }, { Authorization: 'Bearer garbage' }]) {
+      const res = await get('/health', testEnv(), h);
+      expect(res.status).toBe(200);
+      expect(await res.json()).toEqual({ status: 'ok' });
+    }
+  });
+
   it('a platform admin sees D1, KV and the deployment version', async () => {
     const admin = await createUser({ role: 'admin', adminScope: 'platform' });
     const body = await (
