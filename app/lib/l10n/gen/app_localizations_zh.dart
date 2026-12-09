@@ -1138,7 +1138,7 @@ class AppLocalizationsZh extends AppLocalizations {
   String get attShowCode => '投影點名碼';
 
   @override
-  String get liveDegraded => '即時連線中斷，每 5 秒自動更新';
+  String get liveDegraded => '即時連線中斷';
 
   @override
   String get attNoneOpen => '目前沒有開放中的點名';
@@ -6648,6 +6648,12 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveExamOpen => '進入考試';
+
+  @override
+  String get liveReconnecting => '即時連線中斷，正在重新連線…';
+
+  @override
+  String get liveRetry => '重試';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

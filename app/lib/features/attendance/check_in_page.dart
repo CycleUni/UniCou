@@ -67,7 +67,7 @@ class CheckInPage extends ConsumerWidget {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LiveBanner(state: live),
+        LiveBanner(courseId: courseId, state: live),
         Expanded(
           child: ColoredBox(
             color: context.appColors.card,

@@ -74,7 +74,7 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        LiveBanner(state: live),
+        LiveBanner(courseId: widget.courseId, state: live),
         if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
         for (final e in exams) _ExamCard(courseId: widget.courseId, exam: e, offsetMs: live.offsetMs),
         Expanded(

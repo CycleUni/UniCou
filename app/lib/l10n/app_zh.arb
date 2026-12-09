@@ -445,7 +445,7 @@
   "attClosesIn": "剩餘",
   "attOnTimeUntil": "準時截止 {time}",
   "attShowCode": "投影點名碼",
-  "liveDegraded": "即時連線中斷，每 5 秒自動更新",
+  "liveDegraded": "即時連線中斷",
   "attNoneOpen": "目前沒有開放中的點名",
   "attCode": "點名碼",
   "attGpsNotice": "簽到時會讀取一次你的位置。",
@@ -3501,5 +3501,7 @@
   "examProtectionOk": "知道了",
   "examPageTitle": "考試",
   "liveExamInProgress": "考試進行中",
-  "liveExamOpen": "進入考試"
+  "liveExamOpen": "進入考試",
+  "liveReconnecting": "即時連線中斷，正在重新連線…",
+  "liveRetry": "重試"
 }

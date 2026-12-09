@@ -2279,7 +2279,7 @@ abstract class AppLocalizations {
   /// No description provided for @liveDegraded.
   ///
   /// In zh, this message translates to:
-  /// **'即時連線中斷，每 5 秒自動更新'**
+  /// **'即時連線中斷'**
   String get liveDegraded;
 
   /// No description provided for @attNoneOpen.
@@ -12349,6 +12349,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'進入考試'**
   String get liveExamOpen;
+
+  /// No description provided for @liveReconnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'即時連線中斷，正在重新連線…'**
+  String get liveReconnecting;
+
+  /// No description provided for @liveRetry.
+  ///
+  /// In zh, this message translates to:
+  /// **'重試'**
+  String get liveRetry;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

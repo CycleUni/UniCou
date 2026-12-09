@@ -368,7 +368,7 @@
   "attClosesIn": "Time left",
   "attOnTimeUntil": "On time until {time}",
   "attShowCode": "Project code",
-  "liveDegraded": "Live connection lost — refreshing every 5 s",
+  "liveDegraded": "Live connection lost",
   "attNoneOpen": "No attendance is open right now",
   "attCode": "Attendance code",
   "attGpsNotice": "Your location is read once when you check in.",
@@ -2063,5 +2063,7 @@
   "examProtectionOk": "Got it",
   "examPageTitle": "Exam",
   "liveExamInProgress": "Exam in progress",
-  "liveExamOpen": "Open exam"
+  "liveExamOpen": "Open exam",
+  "liveReconnecting": "Live connection lost, reconnecting…",
+  "liveRetry": "Retry"
 }

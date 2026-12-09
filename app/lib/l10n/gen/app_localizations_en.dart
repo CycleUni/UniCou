@@ -1147,7 +1147,7 @@ class AppLocalizationsEn extends AppLocalizations {
   String get attShowCode => 'Project code';
 
   @override
-  String get liveDegraded => 'Live connection lost — refreshing every 5 s';
+  String get liveDegraded => 'Live connection lost';
 
   @override
   String get attNoneOpen => 'No attendance is open right now';
@@ -6717,4 +6717,10 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveExamOpen => 'Open exam';
+
+  @override
+  String get liveReconnecting => 'Live connection lost, reconnecting…';
+
+  @override
+  String get liveRetry => 'Retry';
 }
