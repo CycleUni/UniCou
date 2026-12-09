@@ -29,6 +29,7 @@ final studentHubEntries = [
   HubEntry('activities', 'hub/activities', (l) => l.hubActivityResults, standalone: true),
   HubEntry('stats', 'hub/stats', (l) => l.hubMyStats, standalone: true),
   HubEntry('attendance-mine', 'attendance/mine', (l) => l.hubMyAttendance, standalone: true),
+  HubEntry('settings', 'settings', (l) => l.hubSettings),
 ];
 final staffHubEntries = [
   HubEntry('activities', 'activities', (l) => l.hubQuestionBank),

@@ -213,7 +213,7 @@ void main() {
     expect(find.text('課程已封存，無法進行此操作'), findsOneWidget);
   });
 
-  testWidgets('student leaves: menu → confirm → POST leave, back to the course list with a snackbar', (tester) async {
+  testWidgets('student leaves: settings page → confirm → POST leave, back to the course list with a snackbar', (tester) async {
     var left = false;
     final api = await signedInApi({
       ...courseRoutes(detail: courseDetail(role: 'student')),
@@ -226,9 +226,9 @@ void main() {
         return const FakeResponse(204);
       },
     }, me: meJson(role: 'student'));
-    final c = await bootApp(tester, api, location: '/courses/c1/announcements');
-    await tester.tap(find.byKey(const ValueKey('course-menu')));
-    await tester.pumpAndSettle();
+    final c = await bootApp(tester, api, location: '/courses/c1/settings');
+    // One action: no "…" menu, a danger button on the student's settings page.
+    expect(find.byKey(const ValueKey('course-menu')), findsNothing);
     await tester.tap(find.byKey(const ValueKey('leave-course')));
     await tester.pumpAndSettle();
     expect(find.textContaining('之後可使用加課碼重新加入'), findsOneWidget);
@@ -240,7 +240,7 @@ void main() {
     expect(find.text('微積分'), findsNothing);
   });
 
-  testWidgets('a student can leave an archived course too; staff get no leave menu', (tester) async {
+  testWidgets('a student can leave an archived course too; staff get no leave button', (tester) async {
     final api = await signedInApi({
       ...courseRoutes(
         detail: {
@@ -250,12 +250,13 @@ void main() {
       ),
       ...announcementRoutes(),
     }, me: meJson(role: 'student'));
-    await bootApp(tester, api, location: '/courses/c1/announcements');
-    expect(find.byKey(const ValueKey('course-menu')), findsOneWidget);
+    await bootApp(tester, api, location: '/courses/c1/settings');
+    expect(find.byKey(const ValueKey('leave-course')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
 
     final staff = await signedInApi({...courseRoutes(), ...announcementRoutes()});
-    await bootApp(tester, staff, location: '/courses/c1/announcements');
-    expect(find.byKey(const ValueKey('course-menu')), findsNothing);
+    await bootApp(tester, staff, location: '/courses/c1/settings');
+    expect(find.byKey(const ValueKey('leave-course')), findsNothing);
+    expect(find.byKey(const ValueKey('edit-course')), findsOneWidget);
   });
 }

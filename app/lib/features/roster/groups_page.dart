@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/action_bar.dart';
+import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/empty_view.dart';
@@ -441,9 +442,9 @@ class MyGroupButton extends ConsumerWidget {
   @override
   Widget build(BuildContext context, WidgetRef ref) {
     final l10n = AppLocalizations.of(context);
-    return UIconButton(
+    return AppBarAction(
       key: const ValueKey('my-group'),
-      tooltip: l10n.myGroup,
+      label: l10n.myGroup,
       icon: AppIcons.users,
       onPressed: () => showUDialog<void>(
         context: context,

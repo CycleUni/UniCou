@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/projected_code.dart';
 import 'course_banner.dart';
@@ -217,9 +218,9 @@ class InviteStudentsButton extends StatelessWidget {
   final String courseId;
 
   @override
-  Widget build(BuildContext context) => UIconButton(
+  Widget build(BuildContext context) => AppBarAction(
     key: const ValueKey('invite-students'),
-    tooltip: AppLocalizations.of(context).inviteStudents,
+    label: AppLocalizations.of(context).inviteStudents,
     icon: AppIcons.userPlus,
     onPressed: () => showInviteStudentsSheet(context, courseId: courseId),
   );
