@@ -42,6 +42,8 @@
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",
+    // "local" = UniCou's own accounts (today); "uniauth" = sign in through UniAuth (needs the UNICOU_AUTH service to be deployed).
+    "AUTH_BACKEND": "local",
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",
     "MIN_APP_VERSION": "0.0.0",

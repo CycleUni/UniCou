@@ -12,6 +12,7 @@ import { noBody, validate } from '../middleware/validate';
 import { appleSignInBody, googleSignInBody, loginBody, logoutBody, reauthBody, rebindBody, refreshBody } from '../schemas/auth';
 import { appleSignIn, googleSignIn, login, logoutAll, reauthenticate, rebindIdentity } from '../services/accounts/auth';
 import { type RefreshExtra, revokeByRefreshToken, revokeFamily, rotateRefresh } from '../services/accounts/sessions';
+import { uniauthEnabled } from '../services/accounts/uniauth';
 import { findUserById, normaliseEmail } from '../services/accounts/users';
 import { assertClientAllowed, originAllowed, requestMeta, sessionResponse } from './helpers';
 
@@ -44,10 +45,18 @@ export const authRoutes = new Hono<AppEnv>()
     // Per (e-mail, IP): per e-mail alone, anyone could keep a known address from signing in.
     await hitLimit(c.env, 'login-account', POLICY.LOGIN_ACCOUNT_LIMIT, `${normaliseEmail(body.email)}|${clientIp(c)}`);
     assertClientAllowed(c, body.client);
-    await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
+    // UniAuth verifies the (single-use) token itself.
+    if (!uniauthEnabled(c.env)) await verifyTurnstile(c.env, body.turnstile_token, c.req.header('CF-Connecting-IP'));
     const { session, user } = await login(
       c.env,
-      { email: body.email, password: body.password, client: body.client, deviceLabel: body.device_label, ip: clientIp(c) },
+      {
+        email: body.email,
+        password: body.password,
+        client: body.client,
+        deviceLabel: body.device_label,
+        ip: clientIp(c),
+        turnstileToken: body.turnstile_token,
+      },
       requestMeta(c),
     );
     return sessionResponse(c, session, user);

@@ -38,10 +38,16 @@ export interface UniAuthRpc {
   signInWithPassword(input: {
     email: string;
     password: string;
-    turnstileToken: string;
-    ip?: string;
+    turnstileToken?: string | undefined;
+    clientIp?: string | undefined;
   }): Promise<UniAuthResult<UniAuthExchange>>;
-  signInWithIdToken(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
+  signInWithIdToken(input: {
+    provider: 'google' | 'apple';
+    credential: string;
+    nonce?: string | undefined;
+    name?: string | undefined;
+    clientIp?: string | undefined;
+  }): Promise<UniAuthResult<UniAuthExchange>>;
   rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
   register(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
   requestPasswordReset(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
