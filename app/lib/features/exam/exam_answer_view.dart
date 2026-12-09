@@ -30,6 +30,7 @@ import '../activities/image_upload_field.dart';
 import '../activities/media_image.dart';
 import '../attendance/attendance_labels.dart' show clockTime;
 import '../attendance/check_in_page.dart' show onlineProvider;
+import '../seb/exam_protection.dart';
 import 'exam_draft_store.dart';
 import 'exam_models.dart';
 import 'exam_monitor.dart';
@@ -719,24 +720,10 @@ class _ExamAnswerViewState extends ConsumerState<ExamAnswerView> {
                 ),
               if (pendingMakeup) _makeupCard(context, makeupStartsAt),
               if (endedForMe) _timeUpCard(context, handedIn: handedIn),
-              if (monitorOn && open && (!handedIn || _editing) && !gate)
+              if (open && (!handedIn || _editing) && !gate)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
-                  child: Row(
-                    key: const ValueKey('exam-monitor-notice'),
-                    mainAxisAlignment: MainAxisAlignment.center,
-                    children: [
-                      Icon(AppIcons.eye, size: 16, color: theme.colorScheme.onSurfaceVariant),
-                      const SizedBox(width: 6),
-                      Flexible(
-                        child: Text(
-                          l10n.examMonitorNotice,
-                          textAlign: TextAlign.center,
-                          style: theme.textTheme.bodySmall?.copyWith(color: theme.colorScheme.onSurfaceVariant),
-                        ),
-                      ),
-                    ],
-                  ),
+                  child: ExamProtectionRow(monitorOn: monitorOn),
                 ),
               if (_restored && canEdit)
                 Padding(

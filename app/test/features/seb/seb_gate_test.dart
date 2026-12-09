@@ -75,8 +75,16 @@ void main() {
       await pumpView(tester, _macWeb, seb: false);
       expect(find.byKey(const ValueKey('tat-open')), findsNothing);
       expect(find.byKey(const ValueKey('sec-gate-need-computer')), findsOneWidget);
-      expect(find.text('這份考試需要 Take a Test'), findsOneWidget);
+      expect(find.text('這份考試需要使用 Windows 電腦'), findsOneWidget);
       expect(find.textContaining('請改用 Windows 電腦'), findsOneWidget);
+      expect(find.textContaining('Take a Test'), findsNothing); // a device that cannot run it is not told its name
+    });
+
+    testWidgets('Android App, SEB or Take a Test: told to use a computer, no product names', (tester) async {
+      await pumpView(tester, _androidApp);
+      expect(find.text('這份考試需要在電腦上作答'), findsOneWidget);
+      expect(find.textContaining('Take a Test'), findsNothing);
+      expect(find.textContaining('Safe Exam Browser'), findsNothing);
     });
   });
 

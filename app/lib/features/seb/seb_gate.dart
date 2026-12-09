@@ -5,6 +5,7 @@ import '../../shared/ui/ui.dart';
 import '../../shared/widgets/deferred_part.dart';
 // Behind the status check, fetched only when the exam asks for them (Web: their own files, docs/05-seb-api.md §7).
 import 'browser_watch.dart' deferred as browser_watch;
+import 'exam_protection.dart';
 import 'seb_repository.dart';
 import 'seb_required_view.dart' deferred as seb_required;
 
@@ -52,7 +53,8 @@ class _SebGateState extends ConsumerState<SebGate> {
     if (!_checked) return const ULoading();
     final s = _status;
     if (s == null || !s.required || s.satisfied) {
-      if (s == null || !s.browser.enabled) return widget.child;
+      final child = ExamProtectionScope(status: s, child: widget.child);
+      if (s == null || !s.browser.enabled) return child;
       return DeferredPart(
         id: 'browser-watch',
         load: browser_watch.loadLibrary,
@@ -60,7 +62,7 @@ class _SebGateState extends ConsumerState<SebGate> {
           key: const ValueKey('browser-watch'),
           activityId: widget.activityId,
           checks: s.browser,
-          child: widget.child,
+          child: child,
         ),
       );
     }

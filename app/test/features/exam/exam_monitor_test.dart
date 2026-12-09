@@ -354,7 +354,13 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('exam-monitor-gate')), findsNothing);
     expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
-    expect(find.byKey(const ValueKey('exam-monitor-notice')), findsOneWidget);
+    expect(find.text('考試防護：標準'), findsOneWidget); // one short line, the details behind the help button
+    await tester.tap(find.byKey(const ValueKey('exam-protection-help')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-protection-dialog')), findsOneWidget);
+    expect(find.textContaining('裝置類型：只記平台與瀏覽器種類'), findsOneWidget);
+    await tester.tap(find.text('知道了'));
+    await tester.pumpAndSettle();
     expect(bodies, isNotEmpty);
     expect(bodies.first['device_id'], isA<String>());
     expect(bodies.first.keys, containsAll(['client', 'os']));
@@ -366,7 +372,7 @@ void main() {
   testWidgets('proctoring off: no notice and nothing reported (T-EXAM-11)', (tester) async {
     final bodies = await bootStudent(tester, monitor: false);
     expect(find.byKey(const ValueKey('exam-monitor-gate')), findsNothing);
-    expect(find.byKey(const ValueKey('exam-monitor-notice')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-protection')), findsNothing);
     expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
     expect(bodies, isEmpty);
   });

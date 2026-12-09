@@ -11735,7 +11735,7 @@ abstract class AppLocalizations {
   /// No description provided for @secSebHelp.
   ///
   /// In zh, this message translates to:
-  /// **'考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB，並於 SEB 內重新登入。'**
+  /// **'考生須以 Safe Exam Browser（SEB）開啟考試。系統驗證請求所附的設定金鑰，可確認考生使用的是指定設定的 SEB。考生需先安裝 SEB；從 UniCou 按「用 SEB 開啟」會自動登入，不必在 SEB 內重新登入。'**
   String get secSebHelp;
 
   /// No description provided for @secTatHelp.
@@ -12125,7 +12125,7 @@ abstract class AppLocalizations {
   /// No description provided for @sebGateBody.
   ///
   /// In zh, this message translates to:
-  /// **'請先安裝 SEB，再用下方按鈕開啟考試。SEB 開啟後需要再登入一次。'**
+  /// **'請先安裝 SEB，再用下方按鈕開啟考試。'**
   String get sebGateBody;
 
   /// No description provided for @sebGateWrongSettings.
@@ -12209,7 +12209,7 @@ abstract class AppLocalizations {
   /// No description provided for @tatGateBody.
   ///
   /// In zh, this message translates to:
-  /// **'請用下方按鈕在 Windows 的 Take a Test 開啟考試。開啟後需要再登入一次。'**
+  /// **'請用下方按鈕在 Take a Test 開啟考試。'**
   String get tatGateBody;
 
   /// No description provided for @tatLaunchFailed.
@@ -12245,7 +12245,7 @@ abstract class AppLocalizations {
   /// No description provided for @secGateNeedComputer.
   ///
   /// In zh, this message translates to:
-  /// **'老師要求這份考試在鎖定的考試環境（Safe Exam Browser 或 Windows 的 Take a Test）中作答，這台裝置無法使用。請改用 Windows 或 Mac 電腦開啟這份考試。'**
+  /// **'這台裝置無法開啟這份考試，請改用 Windows 或 Mac 電腦。'**
   String get secGateNeedComputer;
 
   /// No description provided for @deferredLoadingSecurity.
@@ -12269,8 +12269,68 @@ abstract class AppLocalizations {
   /// No description provided for @tatGateNeedWindows.
   ///
   /// In zh, this message translates to:
-  /// **'老師要求這份考試在 Windows 的 Take a Test 中作答，這台裝置無法使用。請改用 Windows 電腦開啟這份考試。'**
+  /// **'這台裝置無法開啟這份考試，請改用 Windows 電腦。'**
   String get tatGateNeedWindows;
+
+  /// No description provided for @secGateNeedWindowsTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試需要使用 Windows 電腦'**
+  String get secGateNeedWindowsTitle;
+
+  /// No description provided for @examProtectionLabel.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試防護：{level}'**
+  String examProtectionLabel(String level);
+
+  /// No description provided for @examProtectionHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試防護說明'**
+  String get examProtectionHelp;
+
+  /// No description provided for @examProtectionFull.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試需在鎖定的考試環境中作答。'**
+  String get examProtectionFull;
+
+  /// No description provided for @examProtectionRecords.
+  ///
+  /// In zh, this message translates to:
+  /// **'作答期間，老師會看到以下紀錄：'**
+  String get examProtectionRecords;
+
+  /// No description provided for @examProtectionTabSwitch.
+  ///
+  /// In zh, this message translates to:
+  /// **'切換分頁或視窗'**
+  String get examProtectionTabSwitch;
+
+  /// No description provided for @examProtectionFullscreen.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開全螢幕'**
+  String get examProtectionFullscreen;
+
+  /// No description provided for @examProtectionClipboard.
+  ///
+  /// In zh, this message translates to:
+  /// **'複製、剪下與貼上'**
+  String get examProtectionClipboard;
+
+  /// No description provided for @examProtectionContextMenu.
+  ///
+  /// In zh, this message translates to:
+  /// **'開啟右鍵選單'**
+  String get examProtectionContextMenu;
+
+  /// No description provided for @examProtectionOk.
+  ///
+  /// In zh, this message translates to:
+  /// **'知道了'**
+  String get examProtectionOk;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
