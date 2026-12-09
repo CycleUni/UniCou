@@ -42,11 +42,29 @@ void main() {
     expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).duration, Duration.zero);
   });
 
-  testWidgets('at zero it stays still: 00:00, no scale, nothing running', (tester) async {
+  testWidgets('at zero it settles into one still state: icon and "時間到", no digits, no scale, no ticker', (tester) async {
     await pumpApp(tester, _cd(-500));
-    expect(find.text('00:00'), findsOneWidget);
-    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1);
+    expect(find.text('時間到'), findsOneWidget);
+    expect(find.byIcon(AppIcons.timerOff), findsOneWidget);
+    expect(find.byKey(const ValueKey('countdown-timeup')), findsOneWidget);
+    expect(find.text('00:00'), findsNothing);
+    expect(find.byKey(const ValueKey('countdown-bar')), findsNothing);
+    expect(find.byType(AnimatedScale), findsNothing);
+    final before = tester.getSize(find.byKey(const ValueKey('countdown-timeup')));
     await tester.pump(const Duration(seconds: 2));
-    expect(tester.widget<AnimatedScale>(find.byType(AnimatedScale)).scale, 1);
+    expect(tester.getSize(find.byKey(const ValueKey('countdown-timeup'))), before);
+    expect(find.text('時間到'), findsOneWidget);
+    expect(tester.hasRunningAnimations, isFalse);
+  });
+
+  testWidgets('the last second runs out into the same still state', (tester) async {
+    await pumpApp(tester, _cd(600), settle: false);
+    expect(find.text('時間到'), findsNothing);
+    // The countdown reads the wall clock, which the test clock does not move: let it pass for real.
+    await tester.runAsync(() => Future<void>.delayed(const Duration(milliseconds: 700)));
+    await tester.pump(const Duration(milliseconds: 300));
+    expect(find.text('時間到'), findsOneWidget);
+    await tester.pump(const Duration(seconds: 5));
+    expect(find.text('時間到'), findsOneWidget);
   });
 }

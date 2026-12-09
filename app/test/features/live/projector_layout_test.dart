@@ -71,4 +71,17 @@ void main() {
       await tester.pumpWidget(const SizedBox());
     }
   });
+
+  testWidgets('a question whose time ran out while still open shows one still "時間到" in the top bar, on every shape', (tester) async {
+    for (final e in projectorSizes.entries) {
+      final a = await api();
+      await bootApp(tester, a, location: '/courses/c1/live/q1/projector', size: e.value, settle: false);
+      await connectLive(tester, a, activities: [liveActivity(endsAt: DateTime.now().millisecondsSinceEpoch - 1000)]);
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: e.key);
+      expect(find.text('時間到'), findsOneWidget, reason: e.key);
+      expect(find.text('00:00'), findsNothing, reason: e.key);
+      await tester.pumpWidget(const SizedBox());
+    }
+  });
 }
