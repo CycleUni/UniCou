@@ -20,7 +20,6 @@
     "format:check": "prettier --check .",
     "test": "vitest run",
     "check": "npm run lint && npm run typecheck && npm run format:check && npm test",
-    "cf-typegen": "wrangler types --env-interface CloudflareBindings src/worker-configuration.d.ts",
     "error-codes": "node scripts/export-error-codes.ts",
     "error-codes:check": "node scripts/export-error-codes.ts --check",
     "actionlint": "go run github.com/rhysd/actionlint/cmd/actionlint@v1.7.12"
