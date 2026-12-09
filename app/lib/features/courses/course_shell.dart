@@ -42,9 +42,9 @@ class CourseTab {
 final courseTabs = [
   CourseTab('live', AppIcons.zap, (l) => l.tabLive),
   CourseTab('activities', AppIcons.fileQuestionMark, (l) => l.tabActivities),
-  CourseTab('exams', AppIcons.fileCheck, (l) => l.examsTitle, studentOnly: true),
   CourseTab('attendance', AppIcons.userCheck, (l) => l.tabAttendance),
   CourseTab('assignments', AppIcons.clipboardList, (l) => l.tabAssignments),
+  CourseTab('exams', AppIcons.fileCheck, (l) => l.examsTitle, studentOnly: true),
   CourseTab('announcements', AppIcons.megaphone, (l) => l.tabAnnouncements),
   CourseTab('discussions', AppIcons.messageSquareText, (l) => l.tabDiscussions),
   CourseTab('roster', AppIcons.users, (l) => l.tabRoster, staffOnly: true),
@@ -56,7 +56,7 @@ final courseTabs = [
 ];
 
 /// Tabs kept as their own slot in the phone bottom bar; everything else sits behind the hub slot.
-const _phonePrimary = ['live', 'exams', 'attendance', 'assignments', 'announcements', 'discussions'];
+const _phonePrimary = ['live', 'attendance', 'assignments', 'exams', 'announcements', 'discussions'];
 
 /// Course frame: title from the course, tabs filtered by the course role. Until the role is known the
 /// staff tabs stay visible (most course pages are opened by their staff); a student never sees them

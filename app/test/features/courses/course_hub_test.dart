@@ -31,7 +31,7 @@ List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UC
 void main() {
   testWidgets('student phone: seven slots (測驗 among them) ending in 紀錄, hub lists the three entries', (tester) async {
     await boot(tester, 'student', '/courses/c1/hub');
-    expect(barLabels(tester), ['即時', '測驗', '點名', '作業', '公告', '討論', '紀錄']);
+    expect(barLabels(tester), ['即時', '點名', '作業', '測驗', '公告', '討論', '紀錄']);
     expect(tester.widget<UContents>(find.byType(UContents)).selectedIndex, 6);
     expect(find.byType(CourseHubPage), findsOneWidget);
     for (final k in ['hub-activities', 'hub-stats', 'hub-attendance-mine']) {
