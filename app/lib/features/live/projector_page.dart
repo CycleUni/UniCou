@@ -17,6 +17,7 @@ import '../exam/exam_windows.dart';
 import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
+import 'projector_media.dart';
 import 'vote_bars.dart';
 import 'word_cloud.dart';
 
@@ -420,6 +421,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                   // The question gets a share of the height (and shrinks its type to fit, scrolling only
                                   // at the floor); the results take the rest and scale down, so nothing needs scrolling.
                                   final height = box.maxHeight - 16;
+                                  final hasMedia = item.mediaFileId != null;
                                   return Padding(
                                     padding: const EdgeInsets.only(top: 16),
                                     child: Column(
@@ -430,8 +432,12 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                           textKey: const ValueKey('projector-prompt'),
                                           style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
                                           minFontSize: 18,
-                                          maxHeight: height * 0.36,
+                                          maxHeight: height * (hasMedia ? 0.26 : 0.36),
                                         ),
+                                        if (hasMedia) ...[
+                                          const SizedBox(height: 12),
+                                          ProjectorMedia(fileId: item.mediaFileId!, maxHeight: height * 0.3, maxWidth: box.maxWidth),
+                                        ],
                                         const SizedBox(height: 12),
                                         Text(
                                           answeredText,
@@ -548,16 +554,19 @@ class _ProjectorBars extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.stretch,
             mainAxisSize: MainAxisSize.min,
             children: [
-              if (hasLabel || correct) ...[
+              if (hasLabel || correct || o.mediaFileId != null) ...[
                 Row(
                   children: [
                     if (hasLabel)
                       Flexible(
                         child: Text(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
                       ),
-
-                    if (correct) ...[
+                    if (o.mediaFileId != null) ...[
                       if (hasLabel) const SizedBox(width: 12),
+                      ProjectorMedia(fileId: o.mediaFileId!, maxHeight: 96, maxWidth: 220),
+                    ],
+                    if (correct) ...[
+                      if (hasLabel || o.mediaFileId != null) const SizedBox(width: 12),
                       Icon(AppIcons.circleCheck, key: ValueKey('correct-$i'), color: c.success, size: 28),
                       const SizedBox(width: 6),
                       Text(
