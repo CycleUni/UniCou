@@ -6689,6 +6689,12 @@ class AppLocalizationsZh extends AppLocalizations {
   String peerProjectorMember(int n) {
     return '成員 $n';
   }
+
+  @override
+  String get liveProjectorWaiting => '等待同學作答…';
+
+  @override
+  String get liveProjectorWaitingHint => '請在手機或電腦上打開 UniCou，進入本課程作答';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

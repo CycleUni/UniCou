@@ -93,7 +93,10 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
           final code = _code ?? '······';
           return UPage(
             backgroundColor: c.paper,
-            topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(l10n.attCode),
+            topBar: UTopBar(
+              backgroundColor: c.paper,
+              leading: const UCloseButton(),
+              title: Text(l10n.attCode),
               actions: [ProjectorStatusBadge(status: live.status, refreshFailed: _sync.failed, lastUpdated: _sync.lastOk)],
             ),
             body: Center(

@@ -3527,5 +3527,7 @@
         "type": "int"
       }
     }
-  }
+  },
+  "liveProjectorWaiting": "等待同學作答…",
+  "liveProjectorWaitingHint": "請在手機或電腦上打開 UniCou，進入本課程作答"
 }

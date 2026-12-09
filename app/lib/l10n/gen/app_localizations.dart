@@ -12427,6 +12427,18 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'成員 {n}'**
   String peerProjectorMember(int n);
+
+  /// No description provided for @liveProjectorWaiting.
+  ///
+  /// In zh, this message translates to:
+  /// **'等待同學作答…'**
+  String get liveProjectorWaiting;
+
+  /// No description provided for @liveProjectorWaitingHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'請在手機或電腦上打開 UniCou，進入本課程作答'**
+  String get liveProjectorWaitingHint;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

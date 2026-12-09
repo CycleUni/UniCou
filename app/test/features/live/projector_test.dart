@@ -146,6 +146,20 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('answer wall with no answers yet: projector-size waiting text with a pointer on how to answer', (tester) async {
+    final api = await signedInApi(
+      activityRoutes(
+        activity: activityJson(status: 'open', type: 'text'),
+        stats: statsJson(type: 'text'),
+      ),
+    );
+    await openProjector(tester, api, liveActivity(type: 'text'));
+    expect(find.byKey(const ValueKey('wall-empty')), findsOneWidget);
+    expect(find.text('等待同學作答…'), findsOneWidget);
+    expect(find.textContaining('打開 UniCou'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('stopped: shows the phase instead of the countdown', (tester) async {
     final api = await signedInApi(
       activityRoutes(

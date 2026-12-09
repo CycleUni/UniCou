@@ -7,8 +7,8 @@ import '../../core/realtime/live_state.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/projector_chrome.dart';
+import '../../shared/widgets/projector_countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -328,7 +328,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                     terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
                     minSize: 22,
                     maxSize: 72,
-                    emptyText: l10n.liveNoResponses,
+                    emptyText: l10n.liveProjectorWaiting,
                   )
                 : _AnswerWall(entries: _wall),
           ),
@@ -386,7 +386,7 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                         title: showTitle ? title : null,
                         sync: _sync,
                         trailing: phase == 'open' && endsAt != null
-                            ? Countdown(
+                            ? ProjectorCountdown(
                                 key: ValueKey('cd-$endsAt'),
                                 endsAt: endsAt,
                                 offsetMs: live.offsetMs,
@@ -628,7 +628,22 @@ class _AnswerWall extends StatelessWidget {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final theme = Theme.of(context);
-    if (entries.isEmpty) return Text(l10n.liveNoResponses, key: const ValueKey('wall-empty'));
+    if (entries.isEmpty) {
+      final c = context.appColors;
+      // Projector-size, with a pointer on how to take part: the room should never face an empty black screen.
+      return Padding(
+        key: const ValueKey('wall-empty'),
+        padding: const EdgeInsets.only(top: 24),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(l10n.liveProjectorWaiting, style: theme.textTheme.displaySmall?.copyWith(fontWeight: FontWeight.w700)),
+            const SizedBox(height: 16),
+            Text(l10n.liveProjectorWaitingHint, style: theme.textTheme.headlineSmall?.copyWith(color: c.muted)),
+          ],
+        ),
+      );
+    }
     return Wrap(
       key: const ValueKey('answer-wall'),
       spacing: 16,

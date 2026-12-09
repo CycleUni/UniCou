@@ -8,8 +8,8 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
-import '../../shared/widgets/countdown.dart';
 import '../../shared/widgets/projector_chrome.dart';
+import '../../shared/widgets/projector_countdown.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -111,7 +111,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
                       title: a?.title,
                       sync: _sync,
                       trailing: phase == 'open' && endsAt != null
-                          ? Countdown(
+                          ? ProjectorCountdown(
                               key: ValueKey('cd-$endsAt'),
                               endsAt: endsAt,
                               offsetMs: live.offsetMs,

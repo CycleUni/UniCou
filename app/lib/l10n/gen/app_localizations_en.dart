@@ -6758,4 +6758,10 @@ class AppLocalizationsEn extends AppLocalizations {
   String peerProjectorMember(int n) {
     return 'Member $n';
   }
+
+  @override
+  String get liveProjectorWaiting => 'Waiting for answers…';
+
+  @override
+  String get liveProjectorWaitingHint => 'Open UniCou on your phone or laptop, go to this course and answer';
 }
