@@ -8,11 +8,13 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
+import '../../shared/projector/projector_qr.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/app_bar_action.dart';
 import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/projected_code.dart';
+import '../friends/site_base.dart';
 import 'course_banner.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
@@ -137,8 +139,8 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
     MaterialPageRoute<void>(
       fullscreenDialog: true,
       builder: (context) => ProjectorMode(
-        child: Builder(
-          builder: (context) {
+        child: Consumer(
+          builder: (context, ref, _) {
             final l10n = AppLocalizations.of(context);
             final theme = Theme.of(context);
             // Same look as the other projector pages: white on black, the code on underlines. No course id, so
@@ -146,8 +148,12 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
             return ProjectorShell(
               key: const ValueKey('join-code-fullscreen'),
               title: title,
-              child: Center(
-                child: SingleChildScrollView(
+              // The QR opens the join page; the code is still typed there (there is no link that carries it).
+              child: ProjectorCodeLayout(
+                qrData: joinCourseLink(ref.watch(siteBaseProvider)).toString(),
+                qrLabel: l10n.projectorQrJoinLabel(code),
+                caption: l10n.projectorScanToJoin,
+                main: Center(
                   child: Column(
                     mainAxisSize: MainAxisSize.min,
                     children: [

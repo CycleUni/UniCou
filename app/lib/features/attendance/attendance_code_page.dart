@@ -7,10 +7,12 @@ import '../../core/layout/theme.dart';
 import '../../core/realtime/live_controller.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/projector/projector_qr.dart';
 import '../../shared/projector/projector_shell.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/projected_code.dart';
 import '../../shared/widgets/projector_chrome.dart';
+import '../friends/site_base.dart';
 import 'attendance_repository.dart';
 
 /// Projector page for the rotating attendance code (A-04). The socket switches to `projector` view so
@@ -96,8 +98,12 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
             courseId: widget.courseId,
             title: l10n.attCode,
             sync: _sync,
-            child: Center(
-              child: SingleChildScrollView(
+            // The QR opens the student's check-in screen for this sheet (the code itself is still read off the wall).
+            child: ProjectorCodeLayout(
+              qrData: checkInLink(ref.watch(siteBaseProvider), widget.courseId, widget.attendanceId).toString(),
+              qrLabel: l10n.projectorQrCheckInLabel,
+              caption: l10n.projectorScanToCheckIn,
+              main: Center(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [

@@ -1,10 +1,14 @@
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
+import 'package:qr_flutter/qr_flutter.dart';
 import 'package:unicou_app/core/platform/location.dart';
+import 'package:unicou_app/shared/projector/projector_qr.dart';
+import 'package:unicou_app/shared/projector/projector_shell.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
 import '../../helpers/attendance_fixtures.dart';
 import '../../helpers/fake_api.dart';
+import '../../shared/projector/projector_shell_test.dart' show projectorSizes;
 
 Future<FakeApi> staffApi([Routes extra = const {}, List<Map<String, dynamic>> records = const []]) => signedInApi({
   ...attendanceRoutes(
@@ -292,5 +296,35 @@ void main() {
     expect(find.byKey(const ValueKey('live-banner')), findsOneWidget);
     expect(api.calls('GET', '/courses/c1/live'), isNotEmpty);
     await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('projector page fits 16:9, 4:3 and portrait with a QR to the check-in screen (never the rotating code)', (tester) async {
+    for (final e in projectorSizes.entries) {
+      final api = await staffApi({
+        'GET /attendance/a1/code': (o) async => json({'code': '120034', 'expires_in_ms': 20000}),
+      });
+      await bootApp(tester, api, location: '/courses/c1/attendance', size: e.value);
+      await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+      await tester.tap(find.byKey(const ValueKey('show-code')));
+      await tester.pumpAndSettle();
+      expect(tester.takeException(), isNull, reason: e.key);
+      expect(shownCode(tester), '120034', reason: e.key);
+      final data = tester.widget<ProjectorQr>(find.byKey(const ValueKey('projector-qr'))).data;
+      expect(data, endsWith('/courses/c1/attendance/check-in?sheet=a1'), reason: e.key);
+      expect(data, isNot(contains('120034')), reason: 'the code rotates and is read off the wall');
+      expect(tester.widget<QrImageView>(find.byType(QrImageView)).backgroundColor, const Color(0xFFFFFFFF));
+      expect(find.byKey(const ValueKey('projector-qr-caption')), findsOneWidget, reason: e.key);
+      final box = tester.getRect(find.byKey(const ValueKey('projector-qr')));
+      expect(box.left, greaterThanOrEqualTo(0), reason: e.key);
+      expect(box.right, lessThanOrEqualTo(e.value.width), reason: e.key);
+      expect(box.bottom, lessThanOrEqualTo(e.value.height), reason: e.key);
+      expect(box.width, greaterThanOrEqualTo(96), reason: e.key);
+      expect(
+        find.descendant(of: find.byType(ProjectorShell), matching: find.byType(Scrollable)),
+        findsNothing,
+        reason: e.key,
+      );
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }
