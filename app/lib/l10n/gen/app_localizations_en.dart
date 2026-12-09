@@ -2397,7 +2397,8 @@ class AppLocalizationsEn extends AppLocalizations {
   }
 
   @override
-  String get gpsMapHint => 'North is up; the centre is the teacher\'s position when the sheet opened. Tap a dot to see the student.';
+  String get gpsMapHint =>
+      'North is up; the centre is the teacher\'s position when the sheet opened. Tap a dot, or use the list below (the way in for a keyboard or screen reader), to see the student.';
 
   @override
   String get gpsMapNoPins => 'No check-ins with a position yet';

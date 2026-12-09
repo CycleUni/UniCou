@@ -4565,7 +4565,7 @@ abstract class AppLocalizations {
   /// No description provided for @gpsMapHint.
   ///
   /// In zh, this message translates to:
-  /// **'北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。'**
+  /// **'北方朝上，圓心是開放點名時教師的位置。點選圓點，或用下方清單（鍵盤與螢幕閱讀器請用清單）查看學生。'**
   String get gpsMapHint;
 
   /// No description provided for @gpsMapNoPins.

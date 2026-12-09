@@ -757,7 +757,7 @@
   "attWeekday6": "Sat",
   "gpsMap": "GPS map review",
   "gpsMapSummary": "Radius {radius} m · {n} positions",
-  "gpsMapHint": "North is up; the centre is the teacher's position when the sheet opened. Tap a dot to see the student.",
+  "gpsMapHint": "North is up; the centre is the teacher's position when the sheet opened. Tap a dot, or use the list below (the way in for a keyboard or screen reader), to see the student.",
   "gpsMapNoPins": "No check-ins with a position yet",
   "gpsMapPurged": "Positions were deleted after the retention period",
   "gpsMapNoCenter": "This sheet has no centre, so there is no map",

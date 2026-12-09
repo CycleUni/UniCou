@@ -2381,7 +2381,7 @@ class AppLocalizationsZh extends AppLocalizations {
   }
 
   @override
-  String get gpsMapHint => '北方朝上，圓心是開放點名時教師的位置。點選圓點查看學生。';
+  String get gpsMapHint => '北方朝上，圓心是開放點名時教師的位置。點選圓點，或用下方清單（鍵盤與螢幕閱讀器請用清單）查看學生。';
 
   @override
   String get gpsMapNoPins => '尚無附定位的簽到';

@@ -1,3 +1,4 @@
+import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/features/attendance/gps_map_page.dart';
@@ -100,6 +101,21 @@ void main() {
     await tester.tapAt(plot.topLeft + const Offset(30, 30));
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('pin-sheet')), findsNothing);
+  });
+
+  testWidgets('without a pointer: the plot says the list is the way in, and a focused row opens the pin on Enter', (tester) async {
+    final handle = tester.ensureSemantics();
+    final api = await mapApi(locationsJson([pinJson('u1', gps: 'low_accuracy')]));
+    await bootApp(tester, api, location: '/courses/c1/attendance/a1/map', size: _wide);
+    expect(tester.getSemantics(find.byKey(const ValueKey('gps-plot'))).hint, contains('清單'));
+    // The row takes focus like any control, and Enter activates it.
+    final inRow = find.descendant(of: find.byKey(const ValueKey('pin-u1')), matching: find.byType(GestureDetector)).first;
+    Focus.of(tester.element(inRow)).requestFocus();
+    await tester.pump();
+    await tester.sendKeyEvent(LogicalKeyboardKey.enter);
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('pin-sheet')), findsOneWidget);
+    handle.dispose();
   });
 
   testWidgets('a conflicting edit reloads the positions', (tester) async {
