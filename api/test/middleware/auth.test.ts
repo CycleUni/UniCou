@@ -4,6 +4,7 @@ import type { AppEnv } from '../../src/env';
 import { errorHandler } from '../../src/middleware/error';
 import { getAuth, optionalAuth, requireAuth, requireGlobalRole, requireRecentSignIn } from '../../src/middleware/auth';
 import { nowSeconds } from '../../src/lib/time';
+import { issueSession, revokeFamily } from '../../src/services/accounts/sessions';
 import { testEnv } from '../helpers/app';
 import { accessToken, bearer, createUser } from '../helpers/fixtures';
 
@@ -73,6 +74,19 @@ describe('requireAuth (SDD §6.2 #3)', () => {
 
     const ghost = { id: '0190f5c4-8a2b-7c3d-9e4f-0123456789ab' };
     expect((await h.request('/who', { headers: await bearer(ghost) }, env)).status).toBe(401);
+  });
+
+  it('a revoked refresh family (logout) kills its access token at once; other families of the user keep working', async () => {
+    const u = await createUser();
+    const a = await issueSession(env, u.id, 0, 'native');
+    const b = await issueSession(env, u.id, 0, 'native');
+    const get = (s: { accessToken: string }) => h.request('/who', { headers: { Authorization: `Bearer ${s.accessToken}` } }, env);
+    expect((await get(a)).status).toBe(200);
+    await revokeFamily(env, a.familyId);
+    const res = await get(a);
+    expect(res.status).toBe(401);
+    expect(await code(res)).toBe('auth.errSessionRevoked');
+    expect((await get(b)).status).toBe(200);
   });
 
   it('rejects multiple access cookies (planted by a sibling subdomain)', async () => {

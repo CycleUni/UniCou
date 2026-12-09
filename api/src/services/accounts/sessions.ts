@@ -7,7 +7,7 @@
  *  - Families are bound to their channel: `web` only via cookie, `native`/`web_bearer` only via body.
  *  - D1 failure → 503, never 401 (do not log users out because of our outage).
  */
-import { and, eq, isNull, sql } from 'drizzle-orm';
+import { and, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { createDb, refreshTokens, users, type Database } from '../../db';
 import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
@@ -135,6 +135,22 @@ export function revokeFamilyUpdate(db: Database, familyId: string) {
 
 export async function revokeFamily(env: Env, familyId: string): Promise<void> {
   await d1(() => revokeFamilyUpdate(createDb(env.UNICOU_DB), familyId));
+}
+
+/**
+ * True once any refresh row of the family carries revoked_at (logout, replay, channel mismatch, re-auth). Revocation always
+ * stamps every live row, so this closes the access-token window after a single-device sign-out without touching token_version
+ * (which would sign out every device). A family with no rows at all (e.g. already purged) is not treated as revoked.
+ */
+export async function isFamilyRevoked(env: Env, familyId: string): Promise<boolean> {
+  const [row] = await d1(() =>
+    createDb(env.UNICOU_DB)
+      .select({ jti: refreshTokens.jti })
+      .from(refreshTokens)
+      .where(and(eq(refreshTokens.familyId, familyId), isNotNull(refreshTokens.revokedAt)))
+      .limit(1),
+  );
+  return row !== undefined;
 }
 
 /** Bump token_version and revoke every live refresh row (spread into db.batch). */

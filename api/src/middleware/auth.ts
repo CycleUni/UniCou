@@ -15,6 +15,7 @@ import { POLICY } from '../lib/policy';
 import { COOKIE_ACCESS, cookieValues } from '../lib/session';
 import { nowSeconds } from '../lib/time';
 import { type AdminScope, loadAuthUser, type GlobalRole } from '../services/accounts/users';
+import { isFamilyRevoked } from '../services/accounts/sessions';
 import { recordActivity } from '../services/admin/activity';
 
 export interface AccessExtra {
@@ -80,6 +81,8 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
   const user = await loadAuthUser(c.env, claims.sub);
   if (user === null) throw new AppError('common.errUnauthorized');
   if (user.tokenVersion !== claims.tv) throw new AppError('auth.errSessionRevoked');
+  // Sign-out of this device (revoked refresh family) must end its access token too, not just after ACCESS_TTL.
+  if (await isFamilyRevoked(c.env, claims.fam)) throw new AppError('auth.errSessionRevoked');
   if (user.isBanned || !user.isActive) throw new AppError('auth.errAccountDisabled');
   if (!user.termsAccepted && opts.pendingTerms !== true) throw new AppError('auth.errTermsRequired');
   const ctx: AuthContext = {
