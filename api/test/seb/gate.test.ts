@@ -86,7 +86,7 @@ describe('the SEB gate on exam content', () => {
 
   it('accepts the values the web app reads from SEB’s JavaScript API, for a page on this site', async () => {
     const x = await setup();
-    const page = `${API}/courses/${x.lc.cid}/activities/${x.aid}`;
+    const page = `${API}/courses/${x.lc.cid}/exam/${x.aid}`;
     const ok = await call('GET', `/activities/${x.aid}`, {
       headers: { ...x.student, 'X-UniCou-Seb-Page': page, 'X-UniCou-Seb-Config-Key': await requestHash(page, x.ck) },
     });
@@ -228,7 +228,7 @@ describe('launch link and settings file', () => {
     expect(file.headers.get('content-disposition')).toContain('.seb');
     const { settings } = await readSebFile(new Uint8Array(await file.arrayBuffer()));
     expect(settings).toMatchObject({ sendBrowserExamKey: true, showTaskBar: false });
-    expect(settings.startURL).toMatch(new RegExp(`^${API}/courses/${x.lc.cid}/activities/${x.aid}\\?exam_login=el1\\.`));
+    expect(settings.startURL).toMatch(new RegExp(`^${API}/courses/${x.lc.cid}/exam/${x.aid}\\?exam_login=el1\\.`));
     expect(typeof settings.hashedQuitPassword).toBe('string');
     // The file carries this student's sign-in, so its Config Key is its own; the gate accepts it for this student.
     const own = await configKeyOf(settings);

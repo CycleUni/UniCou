@@ -2,11 +2,13 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 
+import '../../helpers/activity_fixtures.dart';
 import '../../helpers/fake_api.dart';
 import 'exam_answer_test.dart' show liveExam, studentApi;
 
-/// An exam opened from the course's live page goes through the same exam-security gate as from the activity list
-/// (docs/05-seb-api.md §7): the "use SEB" screen instead of the paper while the request does not come from SEB.
+/// Exams have their own full-screen page (docs/05-seb-api.md §7). The live page lists the open ones as cards, so
+/// several exams, or a question opened during one, never take each other's place; the exam page goes through the
+/// exam-security gate.
 void main() {
   setUp(() => SharedPreferences.setMockInitialValues({}));
 
@@ -19,20 +21,45 @@ void main() {
     'browser_checks': {'enabled': false},
   };
 
-  testWidgets('live page: an exam that requires SEB shows the SEB screen, not the paper', (tester) async {
+  testWidgets('live page: an open exam is a card; its button opens the exam page, behind the gate', (tester) async {
     final api = await studentApi({'GET /activities/q1/seb/status': (o) async => json(status(required: true))});
     await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
     await connectLive(tester, api, activities: [liveExam()]);
     await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('seb-required')), findsNothing); // not on the live page
+    expect(find.byKey(const ValueKey('no-open-activity')), findsNothing);
+
+    await tester.tap(find.byKey(const ValueKey('live-exam-open-q1')));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('exam-page')), findsOneWidget);
     expect(find.byKey(const ValueKey('seb-required')), findsOneWidget);
-    expect(api.calls('GET', '/activities/q1/seb/status'), isNotEmpty);
   });
 
-  testWidgets('live page: an exam without exam security shows the paper', (tester) async {
-    final api = await studentApi({'GET /activities/q1/seb/status': (o) async => json(status(required: false))});
+  testWidgets('live page: two exams and a question at once: two cards, and the question stays answerable', (tester) async {
+    final api = await studentApi({});
     await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
+    await connectLive(
+      tester,
+      api,
+      activities: [
+        liveExam(),
+        {...liveExam(), 'activity_id': 'q2', 'title': 'Final'},
+        liveActivity(id: 'q3'),
+      ],
+    );
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('live-exam-q1')), findsOneWidget);
+    expect(find.byKey(const ValueKey('live-exam-q2')), findsOneWidget);
+    expect(find.byKey(const ValueKey('answer-q3')), findsOneWidget);
+  });
+
+  testWidgets('exam page: an exam without exam security shows the paper, full screen', (tester) async {
+    final api = await studentApi({'GET /activities/q1/seb/status': (o) async => json(status(required: false))});
+    await bootApp(tester, api, location: '/courses/c1/exam/q1', settle: false, size: const Size(600, 1600));
     await connectLive(tester, api, activities: [liveExam()]);
     await tester.pumpAndSettle();
     expect(find.byKey(const ValueKey('seb-required')), findsNothing);
+    expect(find.byKey(const ValueKey('exam-submit')), findsOneWidget);
   });
 }

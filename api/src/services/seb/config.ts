@@ -100,8 +100,8 @@ export interface ConfigInput {
   loginCode?: string | null;
 }
 
-export const startUrlOf = (origin: string, courseId: string, activityId: string) =>
-  `${origin}/courses/${courseId}/activities/${activityId}`;
+/** The exam's own full-screen page in the App (Routes.exam). */
+export const startUrlOf = (origin: string, courseId: string, activityId: string) => `${origin}/courses/${courseId}/exam/${activityId}`;
 /** The exam page with the one-time sign-in code, when there is one. */
 export const withLogin = (url: string, code: string | null) => (code === null ? url : `${url}?exam_login=${encodeURIComponent(code)}`);
 export const quitUrlOf = (origin: string) => `${origin}/seb/quit`;

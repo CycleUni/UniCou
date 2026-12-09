@@ -2060,5 +2060,8 @@
   "examProtectionFullscreen": "Leaving full screen",
   "examProtectionClipboard": "Copying, cutting and pasting",
   "examProtectionContextMenu": "Opening the right-click menu",
-  "examProtectionOk": "Got it"
+  "examProtectionOk": "Got it",
+  "examPageTitle": "Exam",
+  "liveExamInProgress": "Exam in progress",
+  "liveExamOpen": "Open exam"
 }

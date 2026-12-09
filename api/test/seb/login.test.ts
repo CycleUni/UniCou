@@ -130,7 +130,7 @@ describe('signing in inside SEB with the launch link', () => {
   it('the key the page reports through SEB’s JavaScript works too', async () => {
     const x = await setup();
     const { key } = await launch(x);
-    const pageUrl = `${API}/courses/${x.lc.cid}/activities/${x.aid}`;
+    const pageUrl = `${API}/courses/${x.lc.cid}/exam/${x.aid}`;
     const res = await call('GET', `/activities/${x.aid}`, {
       headers: { ...x.student, 'X-UniCou-Seb-Page': pageUrl, 'X-UniCou-Seb-Config-Key': await requestHash(pageUrl, key) },
     });

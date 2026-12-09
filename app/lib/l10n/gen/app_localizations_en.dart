@@ -6708,4 +6708,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get examProtectionOk => 'Got it';
+
+  @override
+  String get examPageTitle => 'Exam';
+
+  @override
+  String get liveExamInProgress => 'Exam in progress';
+
+  @override
+  String get liveExamOpen => 'Open exam';
 }

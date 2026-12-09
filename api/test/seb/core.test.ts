@@ -129,7 +129,7 @@ describe('generated settings', () => {
   it('points SEB at the exam, sends the exam key and filters to the site', () => {
     const c = buildConfig({ ...base, options: { allowed_hosts: ['accounts.google.com'], view_mode: 'fullscreen', allow_quit: false } });
     expect(c).toMatchObject({
-      startURL: 'https://x.edu/courses/c1/activities/a1',
+      startURL: 'https://x.edu/courses/c1/exam/a1',
       quitURL: 'https://x.edu/seb/quit',
       sendBrowserExamKey: true,
       URLFilterEnable: true,

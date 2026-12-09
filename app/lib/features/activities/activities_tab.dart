@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
 import '../../core/realtime/live_controller.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paging/paged.dart';
@@ -86,7 +87,9 @@ class _StudentActivitiesListState extends ConsumerState<StudentActivitiesList> {
         title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
         subtitle: Text([actKindLabel(l10n, a), actStatusLabel(l10n, a.status)].join(' · ')),
         trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
-        onTap: () => a.status == 'open'
+        onTap: () => a.kind == 'exam' && a.status == 'open'
+            ? context.push(Routes.exam(widget.courseId, a.id))
+            : a.status == 'open'
             ? context.go('/courses/${widget.courseId}/live')
             : context.push('/courses/${widget.courseId}/activities/${a.id}'),
       ),

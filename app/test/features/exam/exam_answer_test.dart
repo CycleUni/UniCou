@@ -43,7 +43,7 @@ Map<String, dynamic> liveExam({int? endsAt, bool allowRevise = false}) => liveAc
 );
 
 Future<void> openLive(WidgetTester tester, FakeApi api, List<Object> activities) async {
-  await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
+  await bootApp(tester, api, location: '/courses/c1/exam/q1', settle: false, size: const Size(600, 1600));
   await connectLive(tester, api, activities: activities);
 }
 

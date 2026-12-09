@@ -3498,5 +3498,8 @@
   "examProtectionFullscreen": "離開全螢幕",
   "examProtectionClipboard": "複製、剪下與貼上",
   "examProtectionContextMenu": "開啟右鍵選單",
-  "examProtectionOk": "知道了"
+  "examProtectionOk": "知道了",
+  "examPageTitle": "考試",
+  "liveExamInProgress": "考試進行中",
+  "liveExamOpen": "進入考試"
 }

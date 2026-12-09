@@ -23,13 +23,15 @@ import 'home_repository.dart';
 import 'home_widgets.dart';
 
 /// Route a live row opens: attendance → the console (staff) or straight to the check-in for that sheet
-/// (students); activity → the live tab (staff: that activity in the console; students: the answering page,
-/// which shows whatever is open).
+/// (students); activity → the live tab (staff: that activity in the console; students: the answering page),
+/// except a student's exam, which opens its own page.
 String homeLiveRoute(HomeLive item) {
   if (item.isAttendance) {
     return item.role.isStaff ? Routes.courseTab(item.courseId, 'attendance') : Routes.checkIn(item.courseId, sheet: item.id);
   }
-  return item.role.isStaff ? '${Routes.courseTab(item.courseId, 'live')}/${item.id}' : Routes.courseTab(item.courseId, 'live');
+  if (item.role.isStaff) return '${Routes.courseTab(item.courseId, 'live')}/${item.id}';
+  // An exam has its own page; anything else is answered on the live tab.
+  return item.activityKind == 'exam' ? Routes.exam(item.courseId, item.id) : Routes.courseTab(item.courseId, 'live');
 }
 
 // ─── Happening now ────────────────────────────────────────────────────────────────────────────────

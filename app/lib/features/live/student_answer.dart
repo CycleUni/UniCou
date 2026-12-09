@@ -8,6 +8,7 @@ import '../../core/errors/error_code_mapper.dart';
 import '../../core/network/api_client.dart' show appUpdateRequiredCode;
 import '../../core/realtime/live_controller.dart';
 import '../../core/realtime/live_state.dart';
+import '../../core/routing/routes.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/tokens.dart';
 import '../../l10n/gen/app_localizations.dart';
@@ -56,14 +57,18 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
     final live = ref.watch(liveProvider(widget.courseId));
+    // Exams have their own page: here they are cards, so a quiz opened during an exam (or a second exam) never
+    // takes another one's place.
+    final exams = [for (final a in live.activities.values) if (a.kind == 'exam' && a.isOpen) a];
+    final others = {for (final e in live.activities.entries) if (e.value.kind != 'exam') e.key: e.value};
     String? current;
-    for (final a in live.activities.values) {
+    for (final a in others.values) {
       if (a.isOpen) {
         current = a.id;
         break;
       }
     }
-    current ??= live.activities.containsKey(_last) ? _last : (live.activities.isEmpty ? _last : live.activities.keys.first);
+    current ??= others.containsKey(_last) ? _last : (others.isEmpty ? null : others.keys.first);
     _last = current;
     if (live.activities[current]?.kind == 'peer') _peer.add(current!);
     return Column(
@@ -71,21 +76,16 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
       children: [
         LiveBanner(state: live),
         if (live.pendingCheckIn != null) _CheckInPrompt(courseId: widget.courseId),
+        for (final e in exams) _ExamCard(courseId: widget.courseId, exam: e, offsetMs: live.offsetMs),
         Expanded(
           child: current == null
-              ? (live.synced
+              ? (!live.synced
+                    ? const ULoading()
+                    : exams.isEmpty
                     ? EmptyView(key: const ValueKey('no-open-activity'), icon: AppIcons.fileQuestionMark, message: l10n.liveNoneOpen)
-                    : const ULoading())
+                    : const SizedBox.shrink())
               : _peer.contains(current)
               ? StudentPeerView(key: ValueKey('peer-$current'), courseId: widget.courseId, activityId: current)
-              // An exam goes through the same exam-security gate as from the activity list (SEB / Take a Test
-              // screen, browser checks); other activities have no such settings.
-              : live.activities[current]?.kind == 'exam'
-              ? SebGate(
-                  key: ValueKey('gate-$current'),
-                  activityId: current,
-                  child: StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
-                )
               : StudentActivityView(key: ValueKey('answer-$current'), courseId: widget.courseId, activityId: current),
         ),
         StudentQaBar(courseId: widget.courseId),
@@ -812,6 +812,55 @@ class StudentActivityPage extends StatelessWidget {
       child: StudentActivityView(courseId: courseId, activityId: activityId),
     ),
   );
+}
+
+/// An open exam on the student's Live page: its title, the time left and the way into its own page.
+class _ExamCard extends StatelessWidget {
+  const _ExamCard({required this.courseId, required this.exam, required this.offsetMs});
+  final String courseId;
+  final LiveActivity exam;
+  final int offsetMs;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final endsAt = exam.myEndsAt ?? exam.endsAt;
+    return UCard(
+      key: ValueKey('live-exam-${exam.id}'),
+      margin: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
+      child: Row(
+        children: [
+          Icon(AppIcons.fileQuestionMark, color: theme.colorScheme.primary),
+          const SizedBox(width: 12),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(exam.title, maxLines: 2, overflow: TextOverflow.ellipsis, style: theme.textTheme.titleMedium),
+                Row(
+                  children: [
+                    Text(l10n.liveExamInProgress, style: theme.textTheme.bodySmall),
+                    if (endsAt != null) ...[
+                      Text(' · ', style: theme.textTheme.bodySmall),
+                      Countdown(endsAt: endsAt, offsetMs: offsetMs, style: theme.textTheme.bodySmall),
+                    ],
+                  ],
+                ),
+              ],
+            ),
+          ),
+          const SizedBox(width: 8),
+          UButton(
+            key: ValueKey('live-exam-open-${exam.id}'),
+            onPressed: () => context.push(Routes.exam(courseId, exam.id)),
+            label: Text(l10n.liveExamOpen),
+          ),
+        ],
+      ),
+    );
+  }
 }
 
 /// "Attendance is open" prompt on the student's Live page: a sheet hidden from Home is otherwise easy to miss.

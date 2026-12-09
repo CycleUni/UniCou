@@ -333,7 +333,7 @@ void main() {
         return json({'stored': 1, 'suspicious_after_ms': 5000});
       },
     }, me: meJson(id: 's1', role: 'student'));
-    await bootApp(tester, api, location: '/courses/c1/live', settle: false, size: const Size(600, 1600));
+    await bootApp(tester, api, location: '/courses/c1/exam/q1', settle: false, size: const Size(600, 1600));
     await connectLive(
       tester,
       api,

@@ -6639,6 +6639,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get examProtectionOk => '知道了';
+
+  @override
+  String get examPageTitle => '考試';
+
+  @override
+  String get liveExamInProgress => '考試進行中';
+
+  @override
+  String get liveExamOpen => '進入考試';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

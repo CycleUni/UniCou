@@ -12331,6 +12331,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'知道了'**
   String get examProtectionOk;
+
+  /// No description provided for @examPageTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試'**
+  String get examPageTitle;
+
+  /// No description provided for @liveExamInProgress.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試進行中'**
+  String get liveExamInProgress;
+
+  /// No description provided for @liveExamOpen.
+  ///
+  /// In zh, this message translates to:
+  /// **'進入考試'**
+  String get liveExamOpen;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

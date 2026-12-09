@@ -19,6 +19,9 @@ class Routes {
   static String courseSetup(String cid) => '/courses/$cid/setup';
   static String courseTab(String cid, String tab) => '/courses/$cid/$tab';
 
+  /// An exam on its own full-screen page (also where Safe Exam Browser and Take a Test start).
+  static String exam(String cid, String aid) => '/courses/$cid/exam/$aid';
+
   /// The student's check-in screen; [sheet] = opened for that sheet by one tap (it checks in if no code is needed).
   static String checkIn(String cid, {String? sheet}) => '/courses/$cid/attendance/check-in${sheet == null ? '' : '?sheet=$sheet'}';
   static const me = '/me';

@@ -83,7 +83,7 @@ export function pushAllowed(prefsJson: string | null | undefined, event: PushEve
 }
 
 /** Deep-link route inside the App (go_router paths, SDD §16.4). */
-export function pushRoute(event: DeliverEvent, courseId: string): string {
+export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): string {
   switch (event) {
     case 'teacher_application':
       return '/me';
@@ -96,7 +96,8 @@ export function pushRoute(event: DeliverEvent, courseId: string): string {
     case 'care':
       return `/courses/${courseId}`;
     case 'makeup':
-      return `/courses/${courseId}/live`;
+      // A make-up is always an exam: straight to its own page.
+      return `/courses/${courseId}/exam/${refId}`;
   }
 }
 
@@ -151,7 +152,7 @@ export function pushContent(m: DeliverMessage): PushContent {
   return {
     title: clip(m.course_title, 80),
     body: clip(bodyText(m), 150),
-    data: { v: '1', type: m.event, course_id: m.course_id, [idKey]: m.ref_id, route: pushRoute(m.event, m.course_id) },
+    data: { v: '1', type: m.event, course_id: m.course_id, [idKey]: m.ref_id, route: pushRoute(m.event, m.course_id, m.ref_id) },
     collapseKey: `${m.event}:${m.ref_id}`,
   };
 }

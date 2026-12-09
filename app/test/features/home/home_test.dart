@@ -275,6 +275,10 @@ void main() {
       expect(homeLiveRoute(row(live('q1', role: 'owner'))), '/courses/c1/live/q1');
       expect(homeLiveRoute(row(live('q1', role: 'ta', activityKind: 'peer'))), '/courses/c1/live/q1');
       expect(homeLiveRoute(row(live('q1'))), '/courses/c1/live');
+      // A student's exam opens its own page, so with several exams open each row opens its own.
+      expect(homeLiveRoute(row(live('q1', activityKind: 'exam'))), '/courses/c1/exam/q1');
+      expect(homeLiveRoute(row(live('q2', activityKind: 'exam'))), '/courses/c1/exam/q2');
+      expect(homeLiveRoute(row(live('q1', role: 'owner', activityKind: 'exam'))), '/courses/c1/live/q1');
       expect(row(live('q1', role: 'ta')).role, CourseRole.ta);
     });
 
