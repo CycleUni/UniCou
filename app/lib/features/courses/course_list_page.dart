@@ -103,10 +103,45 @@ class CourseListPage extends ConsumerWidget {
             key: const ValueKey('courses-empty'),
             icon: AppIcons.graduationCap,
             message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
-            action: canCreate
-                ? UButton(onPressed: () => _create(context, ref), label: Text(l10n.courseCreateFirst))
-                : canJoin
-                ? UButton(onPressed: () => context.go(Routes.joinCourse), label: Text(l10n.courseJoin))
+            // Both ways in as two large buttons (create is the main one); with data the head's "+" takes over.
+            action: canCreate || canJoin
+                ? ConstrainedBox(
+                    constraints: const BoxConstraints(maxWidth: 320),
+                    child: Column(
+                      mainAxisSize: MainAxisSize.min,
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        if (canCreate)
+                          SizedBox(
+                            height: 52,
+                            child: UButton(
+                              key: const ValueKey('empty-create-course'),
+                              onPressed: () => _create(context, ref),
+                              icon: AppIcons.plus,
+                              label: Text(l10n.courseCreateFirst),
+                            ),
+                          ),
+                        if (canCreate && canJoin) const SizedBox(height: 12),
+                        if (canJoin)
+                          SizedBox(
+                            height: 52,
+                            child: canCreate
+                                ? UButton.secondary(
+                                    key: const ValueKey('empty-join-course'),
+                                    onPressed: () => context.go(Routes.joinCourse),
+                                    icon: AppIcons.keyRound,
+                                    label: Text(l10n.courseJoin),
+                                  )
+                                : UButton(
+                                    key: const ValueKey('empty-join-course'),
+                                    onPressed: () => context.go(Routes.joinCourse),
+                                    icon: AppIcons.keyRound,
+                                    label: Text(l10n.courseJoin),
+                                  ),
+                          ),
+                      ],
+                    ),
+                  )
                 : null,
           ),
           data: (list) => CourseRuledList(courses: list),
