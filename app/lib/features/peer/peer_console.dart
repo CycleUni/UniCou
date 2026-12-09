@@ -184,7 +184,7 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
       ],
     );
 
-    final controls = Wrap(
+    final controlsRow = Wrap(
       spacing: 8,
       runSpacing: 8,
       crossAxisAlignment: WrapCrossAlignment.center,
@@ -215,13 +215,6 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
             icon: phase == 'ready' ? AppIcons.play : AppIcons.rotateCcw,
             label: Text(phase == 'ready' ? l10n.actPlay : l10n.actReplay),
           ),
-        if (phase == 'closed')
-          UButton.secondary(
-            key: const ValueKey('live-reset'),
-            onPressed: _busy ? null : _reset,
-            icon: AppIcons.rotateCcw,
-            label: Text(l10n.liveReset),
-          ),
         if (phase == 'closed' && widget.onDone != null)
           UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
         if (settling) Text(l10n.actStatusSettling, key: const ValueKey('live-settling')),
@@ -242,6 +235,24 @@ class _PeerConsoleState extends ConsumerState<PeerConsole> {
           icon: AppIcons.presentation,
           label: Text(l10n.liveProjector),
         ),
+      ],
+    );
+
+    // Clearing the records cannot be taken back: apart from the other buttons, in red.
+    final controls = Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        controlsRow,
+        if (phase == 'closed') ...[
+          const SizedBox(height: 12),
+          UButton(
+            key: const ValueKey('live-reset'),
+            variant: UButtonVariant.dangerQuiet,
+            onPressed: _busy ? null : _reset,
+            icon: AppIcons.rotateCcw,
+            label: Text(l10n.liveReset),
+          ),
+        ],
       ],
     );
 

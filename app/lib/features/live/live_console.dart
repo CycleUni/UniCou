@@ -570,12 +570,6 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             icon: AppIcons.download,
             label: Text(l10n.liveExport),
           ),
-          UButton.secondary(
-            key: const ValueKey('live-reset'),
-            onPressed: _busy ? null : _reset,
-            icon: AppIcons.rotateCcw,
-            label: Text(l10n.liveReset),
-          ),
         ],
         if (phase == 'closed' && widget.onDone != null)
           UButton.quiet(key: const ValueKey('console-done'), onPressed: widget.onDone, icon: AppIcons.check, label: Text(l10n.liveDone)),
@@ -664,6 +658,17 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
             runSpacing: 8,
             crossAxisAlignment: WrapCrossAlignment.center,
             children: toggles,
+          ),
+        ],
+        // Clearing the records is the one thing here that cannot be taken back: apart, in red.
+        if (phase == 'closed') ...[
+          const SizedBox(height: 12),
+          UButton(
+            key: const ValueKey('live-reset'),
+            variant: UButtonVariant.dangerQuiet,
+            onPressed: _busy ? null : _reset,
+            icon: AppIcons.rotateCcw,
+            label: Text(l10n.liveReset),
           ),
         ],
       ],

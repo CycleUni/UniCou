@@ -423,24 +423,26 @@ class _ActivityDetailPanelState extends ConsumerState<ActivityDetailPanel> {
                               icon: AppIcons.download,
                               label: l10n.liveExport,
                             ),
-                          if (a.status == 'closed')
-                            UMenuItem(
-                              key: const ValueKey('act-reset'),
-                              value: () => _reset(a),
-                              icon: AppIcons.rotateCcw,
-                              label: l10n.liveReset,
-                            ),
                           UMenuItem(
                             key: const ValueKey('act-duplicate'),
                             value: () => _duplicate(a),
                             icon: AppIcons.copy,
                             label: l10n.actDuplicate,
                           ),
+                          if (a.status == 'closed')
+                            UMenuItem(
+                              key: const ValueKey('act-reset'),
+                              value: () => _reset(a),
+                              icon: AppIcons.rotateCcw,
+                              destructive: true,
+                              label: l10n.liveReset,
+                            ),
                           UMenuItem(
                             key: const ValueKey('act-delete'),
                             value: () => _delete(a),
                             // A playing activity cannot be deleted (stop it first).
                             enabled: !a.isLive,
+                            destructive: true,
                             icon: AppIcons.trash2,
                             label: l10n.delete,
                           ),

@@ -13,6 +13,7 @@ import '../../core/theme/app_icons.dart';
 import '../../core/theme/app_theme.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/confirm_dialog.dart';
 import '../../shared/widgets/projector_chrome.dart';
 import '../courses/courses_repository.dart' show courseArchivedProvider;
 
@@ -464,10 +465,24 @@ class _FeedbackStripState extends ConsumerState<FeedbackStrip> {
                   UMenuButton<String>(
                     key: const ValueKey('feedback-menu'),
                     items: [
-                      UMenuItem(value: 'reset', label: l10n.feedbackReset, icon: AppIcons.rotateCcw),
                       UMenuItem(value: 'off', label: l10n.feedbackTurnOff, icon: AppIcons.x),
+                      UMenuItem(value: 'reset', label: l10n.feedbackReset, icon: AppIcons.rotateCcw, destructive: true),
                     ],
-                    onSelected: (v) => _busy ? null : _run((r) => v == 'reset' ? r.reset(cid) : r.setOpen(cid, open: false)),
+                    onSelected: (v) async {
+                      if (_busy) return;
+                      if (v == 'reset') {
+                        // Starting over drops every vote so far: ask first.
+                        final ok = await confirm(
+                          context,
+                          title: l10n.feedbackReset,
+                          message: l10n.feedbackResetConfirm,
+                          confirmLabel: l10n.feedbackReset,
+                          destructive: true,
+                        );
+                        if (!ok || !mounted) return;
+                      }
+                      await _run((r) => v == 'reset' ? r.reset(cid) : r.setOpen(cid, open: false));
+                    },
                   ),
                 ] else
                   USwitch(

@@ -12457,6 +12457,12 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'放棄變更'**
   String get actDiscard;
+
+  /// No description provided for @feedbackResetConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新統計會清掉目前所有同學的回饋，無法復原。'**
+  String get feedbackResetConfirm;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

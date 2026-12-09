@@ -2080,5 +2080,6 @@
   "liveProjectorWaitingHint": "Open UniCou on your phone or laptop, go to this course and answer",
   "actUnsavedTitle": "Unsaved changes",
   "actUnsavedMessage": "What you changed in this question and have not saved will be lost.",
-  "actDiscard": "Discard"
+  "actDiscard": "Discard",
+  "feedbackResetConfirm": "Starting over clears everyone's feedback so far and cannot be undone."
 }

@@ -6773,4 +6773,7 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get actDiscard => 'Discard';
+
+  @override
+  String get feedbackResetConfirm => 'Starting over clears everyone\'s feedback so far and cannot be undone.';
 }

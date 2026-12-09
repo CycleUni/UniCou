@@ -6704,6 +6704,9 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get actDiscard => '放棄變更';
+
+  @override
+  String get feedbackResetConfirm => '重新統計會清掉目前所有同學的回饋，無法復原。';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

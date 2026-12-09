@@ -283,7 +283,7 @@ class _QaWallPageState extends ConsumerState<QaWallPage> {
                 UMenuItem(value: 'off', label: l10n.qaTurnOff, icon: AppIcons.x)
               else
                 UMenuItem(value: 'on', label: l10n.qaTitle, icon: AppIcons.messageCircleQuestion),
-              UMenuItem(value: 'clear', label: l10n.qaClear, icon: AppIcons.eraser),
+              UMenuItem(value: 'clear', label: l10n.qaClear, icon: AppIcons.eraser, destructive: true),
             ],
             onSelected: _staffAction,
           ),

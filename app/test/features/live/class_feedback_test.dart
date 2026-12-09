@@ -102,6 +102,10 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.text('重新統計').last);
     await tester.pumpAndSettle();
+    // Starting over drops every vote: it asks first.
+    expect(find.text('重新統計會清掉目前所有同學的回饋，無法復原。'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
     expect(find.text('0 人'), findsOneWidget);
 
     await tester.tap(find.byKey(const ValueKey('feedback-menu')));
