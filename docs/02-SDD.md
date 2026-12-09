@@ -1951,7 +1951,7 @@ sequenceDiagram
 
 ### 14.1 Email（已移除）
 
-> 2026-12：**目前不寄任何 Email**。`UNICOU_EMAIL_QUEUE`、寄信 consumer、Mailjet 轉接器、信件範本與 `EMAIL_*` 設定都已移除；自行註冊、驗證信、啟用連結、忘記／重設密碼端點一併移除。roster／TA 邀請改為 14 天到期的待啟用帳號，由 Google／Apple 登入認領（6.7）。以下為原設計，僅供日後恢復寄信時參考。
+> 2026-12：**目前不寄任何 Email**。`UNICOU_EMAIL_QUEUE`、寄信 consumer、Mailjet 轉接器、信件範本與 `EMAIL_*` 設定都已移除；自行註冊、驗證信、啟用連結、忘記／重設密碼端點一併移除。roster／TA 邀請改為 14 天到期的待啟用帳號，由 Google／Apple 登入認領（6.7）。以下為原設計，僅供日後恢復寄信時參考。（2026-12 核對：`api/src`、`wrangler.jsonc`、`api/test/queues` 已無寄信程式、設定或測試，本節以下全部是歷史紀錄；14.2 起仍有效。）
 
 | 觸發 | 範本 | 功能 |
 |---|---|---|
@@ -2412,7 +2412,7 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 
 ### 22.4 帳號、課程、名單（M5-B01～B03、B09）
 
-- **重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。
+- ~~**重設密碼**成功回 204、不發 session，並登出所有裝置（`token_version` +1、撤銷 refresh）。忘記密碼一律回 202，未啟用帳號改寄啟用信。~~ **已移除（2026-12）**：忘記／重設密碼端點與寄信一併拿掉（見 14.1、6.7；已核對 `api/src/routes/auth.ts` 無相關路由，`api/src` 無 `EMAIL_*`）。原文保留供追溯。
 - **`PATCH /me`**：`display_name`、`default_student_no`、`locale`、`notify_prefs {announcement, activity_open, exam_makeup, teacher_application}`（未設定為 true；`exam_makeup` 為考卷補考開始提醒，22.32；`teacher_application` 見 22.33）；`username`、`timetable_visibility`、`friend_requests_open`（22.13）。`attendance_open` 已移除（D-18：點名不推播）：`GET /me` 不再回傳；舊版 App 在 `PATCH /me` 帶入時當作未知欄位忽略，不回錯誤。
 - **助教**（D-11）：只接受全域 `ta` 或 `teacher` 帳號；學生、admin、曾在本課當學生者不可。移除後 WS 以 4003 關閉。
 - **刪除課程**不等結算完成就回 204：DO `teardown` 開始關閉所有單位並以 4010 踢除連線，結算在背景完成；DO 呼叫失敗時每分鐘的 sweeper 重試。刪除後 DO 拒絕再開放任何單位。
@@ -2455,6 +2455,8 @@ migrate:remote = wrangler d1 migrations apply UNICOU_DB --remote
 - 推播 `data.route` 只會是 `/courses/{cid}/announcements` 或 `/courses/{cid}/live`；App 只接受 `/courses/` 開頭、不含 `//`、`..` 或 scheme 的路由。未設定 `FCM_SERVICE_ACCOUNT` 時不推播；App 沒有 Firebase 設定檔時停用推播、其他功能照常。
 
 ### 22.9 待處理
+
+> 2026-12 重新核對：下表各列對照程式碼後**仍成立**（例如 `exports.ts` 只有 `/:eid/download`、`assignments.ts` 沒有單筆查詢、`/grades` 仍同步計算），沒有可改為「已完成」的項目；「測試雜訊」一列未再重現驗證。之後完成的項目請保留該列並在說明前標「已完成（日期）」，不要直接刪除。
 
 | 項目 | 說明 |
 |---|---|
