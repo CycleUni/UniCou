@@ -2042,5 +2042,11 @@
   "tatGateBody": "Open the exam in Take a Test on Windows with the button below. You sign in again inside it.",
   "tatLaunchFailed": "Could not open Take a Test. It only works on Windows.",
   "tatEventRequired": "Not using Take a Test",
-  "tatEventInsecure": "Take a Test reports the PC is not locked down"
+  "tatEventInsecure": "Take a Test reports the PC is not locked down",
+  "tatGateTitle": "This exam needs Take a Test",
+  "secGateTitle": "This exam needs a computer",
+  "secGateNeedComputer": "Your teacher requires this exam to be taken in a locked exam environment (Safe Exam Browser or Windows Take a Test), which this device cannot run. Open the exam on a Windows or Mac computer instead.",
+  "deferredLoadingSecurity": "Loading exam protection…",
+  "secMethodEither": "SEB or Take a Test (student's choice)",
+  "secEitherHelp": "Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only."
 }

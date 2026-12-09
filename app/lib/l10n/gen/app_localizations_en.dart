@@ -6654,4 +6654,24 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get tatEventInsecure => 'Take a Test reports the PC is not locked down';
+
+  @override
+  String get tatGateTitle => 'This exam needs Take a Test';
+
+  @override
+  String get secGateTitle => 'This exam needs a computer';
+
+  @override
+  String get secGateNeedComputer =>
+      'Your teacher requires this exam to be taken in a locked exam environment (Safe Exam Browser or Windows Take a Test), which this device cannot run. Open the exam on a Windows or Mac computer instead.';
+
+  @override
+  String get deferredLoadingSecurity => 'Loading exam protection…';
+
+  @override
+  String get secMethodEither => 'SEB or Take a Test (student\'s choice)';
+
+  @override
+  String get secEitherHelp =>
+      'Students may use either Safe Exam Browser or Windows Take a Test; passing either one is enough. The extra restrictions of the strict level apply to SEB only.';
 }

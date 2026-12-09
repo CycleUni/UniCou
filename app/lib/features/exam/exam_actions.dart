@@ -7,7 +7,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../live/activity_actions.dart';
-import '../seb/seb_settings_page.dart';
+import '../seb/seb_settings_button.dart';
 import 'exam_monitor_page.dart';
 import 'exam_repository.dart';
 import 'exam_windows.dart';

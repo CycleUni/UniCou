@@ -50,17 +50,23 @@ import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
 import '../../features/roster/roster_page.dart';
 import '../../features/roster/tas_page.dart';
-import '../../features/seb/seb_settings_page.dart';
+import '../../features/seb/seb_settings_page.dart' deferred as seb_settings;
 import '../../features/stats/stats_tab.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/widgets/deferred_part.dart';
 import '../auth/auth_state.dart';
 import '../auth/session.dart';
 import '../layout/breakpoints.dart';
 import 'app_shell.dart';
 import 'guards.dart';
 import 'placeholder_page.dart';
+
 import 'routes.dart';
+
+/// Fetches the routes' deferred pages now (tests: see `preloadSebGateParts`).
+@visibleForTesting
+Future<void> preloadDeferredRoutes() => seb_settings.loadLibrary();
 
 final routerProvider = Provider<GoRouter>((ref) {
   // Root navigator: course pages sit above the top-level shell, full-screen pages (projector) above the
@@ -191,9 +197,15 @@ final routerProvider = Provider<GoRouter>((ref) {
                                           GoRoute(
                                             parentNavigatorKey: rootNavigatorKey,
                                             path: 'seb',
-                                            builder: (_, state) => SebSettingsPage(
-                                              courseId: state.pathParameters['cid']!,
-                                              activityId: state.pathParameters['aid']!,
+                                            // Exam security is fetched on first use (Web: its own file).
+                                            builder: (context, state) => DeferredPart(
+                                              id: 'seb-settings',
+                                              pageTitle: AppLocalizations.of(context).sebTitle,
+                                              load: seb_settings.loadLibrary,
+                                              builder: (_) => seb_settings.SebSettingsPage(
+                                                courseId: state.pathParameters['cid']!,
+                                                activityId: state.pathParameters['aid']!,
+                                              ),
                                             ),
                                           ),
                                           GoRoute(

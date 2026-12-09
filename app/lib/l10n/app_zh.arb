@@ -3480,5 +3480,11 @@
   "tatGateBody": "請用下方按鈕在 Windows 的 Take a Test 開啟考試。開啟後需要再登入一次。",
   "tatLaunchFailed": "無法開啟 Take a Test。它只能在 Windows 上使用。",
   "tatEventRequired": "沒有使用 Take a Test",
-  "tatEventInsecure": "Take a Test 回報環境未鎖定"
+  "tatEventInsecure": "Take a Test 回報環境未鎖定",
+  "tatGateTitle": "這份考試需要 Take a Test",
+  "secGateTitle": "這份考試需要在電腦上作答",
+  "secGateNeedComputer": "老師要求這份考試在鎖定的考試環境（Safe Exam Browser 或 Windows 的 Take a Test）中作答，這台裝置無法使用。請改用 Windows 或 Mac 電腦開啟這份考試。",
+  "deferredLoadingSecurity": "正在載入考試防護…",
+  "secMethodEither": "SEB 或 Take a Test（學生任選）",
+  "secEitherHelp": "學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。嚴格等級的額外限制只套用在 SEB。"
 }

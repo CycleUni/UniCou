@@ -12229,6 +12229,42 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'Take a Test 回報環境未鎖定'**
   String get tatEventInsecure;
+
+  /// No description provided for @tatGateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試需要 Take a Test'**
+  String get tatGateTitle;
+
+  /// No description provided for @secGateTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'這份考試需要在電腦上作答'**
+  String get secGateTitle;
+
+  /// No description provided for @secGateNeedComputer.
+  ///
+  /// In zh, this message translates to:
+  /// **'老師要求這份考試在鎖定的考試環境（Safe Exam Browser 或 Windows 的 Take a Test）中作答，這台裝置無法使用。請改用 Windows 或 Mac 電腦開啟這份考試。'**
+  String get secGateNeedComputer;
+
+  /// No description provided for @deferredLoadingSecurity.
+  ///
+  /// In zh, this message translates to:
+  /// **'正在載入考試防護…'**
+  String get deferredLoadingSecurity;
+
+  /// No description provided for @secMethodEither.
+  ///
+  /// In zh, this message translates to:
+  /// **'SEB 或 Take a Test（學生任選）'**
+  String get secMethodEither;
+
+  /// No description provided for @secEitherHelp.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生可用 Safe Exam Browser 或 Windows 的 Take a Test 任一種作答，通過任一種即可。嚴格等級的額外限制只套用在 SEB。'**
+  String get secEitherHelp;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {
