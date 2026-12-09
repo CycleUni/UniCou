@@ -9,6 +9,16 @@ export default defineConfig({
     cloudflareTest({
       wrangler: { configPath: './wrangler.jsonc' },
       miniflare: {
+        // The UNICOU_AUTH service binding needs a worker named "uniauth"; tests get a stub that only answers ping.
+        workers: [
+          {
+            name: 'uniauth',
+            modules: true,
+            script: `import { WorkerEntrypoint } from 'cloudflare:workers';
+              export class UniCouClient extends WorkerEntrypoint { ping() { return { ok: true, data: { client: 'unicou', env: 'test' } }; } }
+              export default { fetch() { return new Response(null, { status: 404 }); } };`,
+          },
+        ],
         bindings: {
           // wrangler.jsonc's top-level vars are production values; tests pin their own.
           ENVIRONMENT: 'test',

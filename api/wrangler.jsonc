@@ -87,6 +87,9 @@
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
     ],
   },
+  // UniAuth (the CycleUni account, ../UniAuth): Service Binding RPC to its UniCouClient entrypoint. Not used by any
+  // route yet; src/lib/uniauth.ts is the typed seam the sign-in switch-over will go through.
+  "services": [{ "binding": "UNICOU_AUTH", "service": "uniauth", "entrypoint": "UniCouClient" }],
   "queues": {
     "producers": [
       { "binding": "UNICOU_PUSH_QUEUE", "queue": "unicou-push" },

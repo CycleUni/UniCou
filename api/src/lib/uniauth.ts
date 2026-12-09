@@ -1,0 +1,52 @@
+/**
+ * Typed seam to UniAuth (the CycleUni account; design in the UniAuth repo, docs/02-rpc-api.md).
+ * Every method returns a Result: `ok` with data, or an error code plus optional extras. Inputs are `unknown` on
+ * the wire (UniAuth validates them), so these types describe what UniCou sends, not what UniAuth trusts.
+ */
+export type UniAuthResult<T> = { ok: true; data: T } | { ok: false; code: string; extra?: Record<string, unknown> };
+
+export interface UniAuthUser {
+  id: string;
+  email: string;
+  emailVerified: boolean;
+  username: string | null;
+  displayName: string;
+  givenName: string | null;
+  familyName: string | null;
+  avatarUrl: string | null;
+  locale: 'zh-TW' | 'en';
+  tokenVersion: number;
+  profileVersion: number;
+  hasPassword: boolean;
+  passkeyRequired: boolean;
+}
+
+export interface UniAuthSessionCheck {
+  status: 'ok' | 'locked' | 'deleted' | 'not_found';
+  tokenVersion: number;
+  consentsOutdated: boolean;
+  user?: UniAuthUser;
+}
+
+export interface UniAuthExchange {
+  user: UniAuthUser;
+  [key: string]: unknown;
+}
+
+export interface UniAuthRpc {
+  ping(): UniAuthResult<{ client: string; env: string }>;
+  signInWithPassword(input: {
+    email: string;
+    password: string;
+    turnstileToken: string;
+    ip?: string;
+  }): Promise<UniAuthResult<UniAuthExchange>>;
+  signInWithIdToken(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
+  rebind(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
+  register(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
+  requestPasswordReset(input: Record<string, unknown>): Promise<UniAuthResult<{ status: 'pending' }>>;
+  exchangeCode(input: Record<string, unknown>): Promise<UniAuthResult<UniAuthExchange>>;
+  checkSession(input: { userId: string; tokenVersion?: number }): Promise<UniAuthResult<UniAuthSessionCheck>>;
+  getProfiles(input: { userIds: string[] }): Promise<UniAuthResult<Record<string, unknown>>>;
+  resolveUsername(input: { username: string }): Promise<UniAuthResult<{ userId: string } | null>>;
+}
