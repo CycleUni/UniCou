@@ -25,6 +25,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   String? _code;
   int _expiresAt = 0;
   Timer? _tick;
+  LiveController? _live;
   int _periodMs = 30000; // longest code lifetime seen: the line's full width
 
   @override
@@ -32,7 +33,9 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
     super.initState();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
-      ref.read(liveProvider(widget.courseId).notifier).setView('projector');
+      final live = ref.read(liveProvider(widget.courseId).notifier);
+      _live = live;
+      live.setView('projector');
       _fetch();
     });
     _tick = Timer.periodic(const Duration(seconds: 1), (_) {
@@ -46,6 +49,8 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   @override
   void dispose() {
     _tick?.cancel();
+    // Back to the console view (no projector-only pushes while nobody projects).
+    _live?.setView('console');
     super.dispose();
   }
 

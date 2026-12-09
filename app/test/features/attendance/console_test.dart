@@ -262,6 +262,9 @@ void main() {
     await tester.pump();
     await tester.pump();
     expect(shownCode(tester), '998877');
+    await tester.tap(find.byType(UCloseButton));
+    await tester.pumpAndSettle();
+    expect(api.live.last.sent.where((m) => m['type'] == 'view').last['data'], {'mode': 'console'});
     await tester.pumpWidget(const SizedBox());
   });
 
