@@ -284,6 +284,18 @@ void main() {
     expect(adapter.requests.single.extra['withCredentials'], isTrue);
   });
 
+  test('download: a signed URL on another host never receives the token or cookies', () async {
+    final adapter = FakeAdapter((o) async => const FakeResponse(200, null, {}, [9]));
+    final store = MemoryTokenStore();
+    await store.save(const SessionTokens(accessToken: 'at', refreshToken: 'rt'));
+    final repo = UploadRepository(ApiClient(baseUrl: 'http://api.test/api/v1', store: store, adapter: adapter));
+    expect(await repo.fetchUrl('https://cdn.other.test/files/f9?t=dl'), [9]);
+    final get = adapter.requests.single;
+    expect(get.uri.host, 'cdn.other.test');
+    expect(get.headers.containsKey('Authorization'), isFalse);
+    expect(get.extra['withCredentials'], isFalse);
+  });
+
   test('the upload PUT still uses the upload token, never the session', () async {
     final (c, a) = await setUp0((o, b) async => o.method == 'POST' ? ticketJson('f1') : const FakeResponse(201, {}));
     await c.start(await picked(jpegBytes(32), 'a.zip'));

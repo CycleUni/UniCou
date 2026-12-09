@@ -112,14 +112,19 @@ class UploadRepository {
   /// (the signed URL still decides), so this does not refresh.
   Future<Uint8List> fetchUrl(String url, {ProgressCallback? onProgress}) async {
     return apiCall(() async {
-      final token = _api.store.accessToken;
+      final target = _local(url);
+      // Only to the API's own origin: a signed URL that points at another host (a CDN, say) never sees the token.
+      final base = Uri.parse(_api.dio.options.baseUrl);
+      final here = base.resolve(target);
+      final sameOrigin = here.scheme == base.scheme && here.host == base.host && here.port == base.port;
+      final token = sameOrigin ? _api.store.accessToken : null;
       final res = await _bytes.get<List<int>>(
-        _local(url),
+        target,
         onReceiveProgress: onProgress,
         options: Options(
           responseType: ResponseType.bytes,
           headers: {'Authorization': ?(token == null ? null : 'Bearer $token')},
-          extra: const {'withCredentials': true},
+          extra: {'withCredentials': sameOrigin},
         ),
       );
       return Uint8List.fromList(res.data ?? const []);
