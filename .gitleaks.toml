@@ -1,0 +1,11 @@
+# gitleaks config (CI job "secrets"). Extends the default rules; only test fixtures are allowlisted.
+# The hits are throwaway values in unit tests (a generated test key, 'test-secret' style SECRET_KEY), not real credentials.
+[extend]
+useDefault = true
+
+[[allowlists]]
+description = "api unit-test fixtures and the vitest env (fake keys, never deployed)"
+paths = [
+  '''^api/test/''',
+  '''^api/vitest\.config\.ts$''',
+]

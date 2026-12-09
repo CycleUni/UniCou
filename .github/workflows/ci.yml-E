@@ -1,0 +1,121 @@
+# UniCou CI: checks only, like UniBooks. Deploys run locally with `npm run deploy` in api/.
+#   api      lint, typecheck, format, tests, error codes, workflow lint
+#   app      format, analyze, tests, error-code translations (goldens on macOS)
+#   admin    astro check + build
+#   bundle   builds the whole site (Flutter + Astro) and checks the Worker deploys (dry run)
+name: ci
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+env:
+  FLUTTER_VERSION: '3.50.0'
+
+jobs:
+  api:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: api
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: api/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm run error-codes:check
+      # Known vulnerabilities in what ships (dev tools excluded); high and above fail the build.
+      - run: npm audit --omit=dev --audit-level=high
+      - name: actionlint
+        uses: docker://rhysd/actionlint:1.7.12
+        with:
+          args: -color
+
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: dart format --set-exit-if-changed lib test tool
+      - run: flutter analyze
+      - run: flutter test --exclude-tags golden
+      # The backend's committed error-codes.json is the contract; every code must have a translation.
+      - run: dart run tool/check_error_codes.dart --codes ../api/error-codes.json
+
+  goldens:
+    runs-on: macos-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: app
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - run: flutter pub get
+      - run: flutter test --tags golden
+
+  admin:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: admin
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: admin/package-lock.json
+      - run: npm ci
+      - run: npm run check
+      - run: npm audit --omit=dev --audit-level=high
+
+  # The Worker serves the App and Admin builds as Static Assets; check the whole thing deploys.
+  bundle:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v7
+      - uses: subosito/flutter-action@v2
+        with:
+          flutter-version: ${{ env.FLUTTER_VERSION }}
+          cache: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            api/package-lock.json
+            admin/package-lock.json
+      - run: npm --prefix api ci && npm --prefix admin ci
+      - run: flutter pub get
+        working-directory: app
+      - run: npm run build:site
+        working-directory: api
+      - run: npx wrangler deploy --dry-run --outdir dist
+        working-directory: api
