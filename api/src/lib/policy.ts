@@ -323,6 +323,8 @@ export const POLICY = {
   /** A queued / running export older than this is stuck (lost message, crashed consumer) and is marked failed so it can be requested again. */
   EXPORT_STUCK_AFTER: 1 * HOUR,
   CRON_BATCH_LIMIT: 200,
+  /** Hourly cron jobs (cleanup, roster sources) may run this long before their lock lease lapses (Workers cron limit: 15 min). */
+  HOURLY_JOB_LOCK_TTL: 15 * MINUTE,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;
 

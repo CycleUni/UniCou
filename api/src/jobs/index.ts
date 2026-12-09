@@ -4,6 +4,7 @@
  */
 import type { Env } from '../env';
 import { runAlone } from '../lib/jobLock';
+import { POLICY } from '../lib/policy';
 import { cleanup } from './cleanup';
 import { consistencyCheck } from './consistency';
 import { learningAlerts } from './learningAlerts';
@@ -15,6 +16,8 @@ import { rosterSourceJob } from '../services/schools/rosterSource';
 export interface Job {
   name: string;
   run: (env: Env) => Promise<unknown>;
+  /** Lock lease (runAlone default: 5 min). Long jobs ask for more so the lease cannot lapse mid-run and let a second run overlap. */
+  ttlMs?: number;
 }
 
 export const CRON_JOBS: Record<string, Job[]> = {
@@ -24,9 +27,9 @@ export const CRON_JOBS: Record<string, Job[]> = {
     { name: 'scheduled-activities', run: scheduledActivityPlay },
   ],
   '17 * * * *': [
-    { name: 'cleanup', run: cleanup },
+    { name: 'cleanup', run: cleanup, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
     // School enrolment APIs (SDD §22.20): daily per school, resuming a paged sync every hour until it is done.
-    { name: 'roster-sources', run: rosterSourceJob },
+    { name: 'roster-sources', run: rosterSourceJob, ttlMs: POLICY.HOURLY_JOB_LOCK_TTL },
   ],
   // Daily at 03:00 Taipei.
   '0 19 * * *': [{ name: 'consistency', run: consistencyCheck }],
@@ -43,7 +46,7 @@ export async function runCron(cron: string, env: Env): Promise<{ name: string; r
   const outcomes = await Promise.allSettled(
     jobs.map(async (job) => {
       const started = Date.now();
-      const res = await runAlone(env, `cron:${job.name}`, () => job.run(env));
+      const res = await runAlone(env, `cron:${job.name}`, () => job.run(env), job.ttlMs === undefined ? {} : { ttlMs: job.ttlMs });
       console.log(
         JSON.stringify({
           level: 'info',
