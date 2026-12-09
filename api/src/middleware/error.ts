@@ -33,12 +33,12 @@ export const errorHandler: ErrorHandler<AppEnv> = (err, c) => {
 export const notFound: NotFoundHandler<AppEnv> = (c) => c.json(body(c, 'common.errNotFound'), 404);
 
 function logError(c: Context<AppEnv>, err: unknown): void {
-  captureError(err, { userId: c.get('userId'), route: routePath(c) });
+  captureError(err, { userId: c.get('userId'), route: routePath(c, -1) });
   console.error(
     JSON.stringify({
       level: 'error',
       method: c.req.method,
-      route: routePath(c),
+      route: routePath(c, -1),
       code: err instanceof AppError ? err.code : 'common.errInternal',
       err: err instanceof Error ? `${err.name}: ${err.message}` : String(err),
     }),

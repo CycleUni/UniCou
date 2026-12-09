@@ -14,7 +14,7 @@ export const observe = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const ms = Date.now() - started;
   const status = c.res.status;
   // Unmatched paths would explode metric cardinality; collapse them.
-  const route = status === 404 && c.get('errorCode') === 'common.errNotFound' ? '(unmatched)' : routePath(c);
+  const route = status === 404 && c.get('errorCode') === 'common.errNotFound' ? '(unmatched)' : routePath(c, -1);
   const code = c.get('errorCode');
   log(status >= 500 ? 'error' : 'info', {
     route,
