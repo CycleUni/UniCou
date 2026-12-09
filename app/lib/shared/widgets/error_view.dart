@@ -15,6 +15,7 @@ import '../ui/ui.dart';
 ///
 /// "Please sign in" (`common.errUnauthorized`) gets a way to sign in instead of a retry that cannot work: with a
 /// session held it ends it (the app goes to sign-in, as after any ended session); without one it opens sign-in.
+/// "Not allowed" (`common.errForbidden`) gets no retry either: asking again answers the same.
 class ErrorView extends ConsumerWidget {
   const ErrorView({super.key, required this.error, this.onRetry, this.describe});
 
@@ -28,6 +29,7 @@ class ErrorView extends ConsumerWidget {
     final theme = Theme.of(context);
     final message = describe?.call(context, error) ?? l10n.errorGeneric;
     final needsSignIn = error is AppError && (error as AppError).code == 'common.errUnauthorized';
+    final forbidden = error is AppError && (error as AppError).code == 'common.errForbidden';
     return Center(
       child: Padding(
         padding: const EdgeInsets.all(24),
@@ -45,7 +47,7 @@ class ErrorView extends ConsumerWidget {
                     ref.read(authStateProvider) is SignedIn ? ref.read(sessionEndedProvider.notifier).signal() : context.go(Routes.login),
                 label: Text(l10n.errorGoSignIn),
               ),
-            ] else if (onRetry != null) ...[
+            ] else if (onRetry != null && !forbidden) ...[
               const SizedBox(height: 16),
               UButton(onPressed: onRetry, label: Text(l10n.retry)),
             ],
