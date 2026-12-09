@@ -4,6 +4,8 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/shared/ui/ui.dart';
 
+import 'package:unicou_app/shared/widgets/action_bar.dart';
+
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
 
@@ -263,5 +265,20 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('匯出與下載紀錄'), findsOneWidget);
     expect(find.byKey(const ValueKey('exports-empty')), findsOneWidget);
+  });
+
+  testWidgets('page links sit in their own action bar above the data tabs, on wide and narrow windows', (tester) async {
+    final api = await signedInApi({...statsRoutes()});
+    for (final size in [_large, const Size(390, 844)]) {
+      await bootApp(tester, api, location: '/courses/c1/stats', size: size);
+      final links = ['stats-attendance', 'stats-alerts', 'stats-exports'];
+      final tabsTop = tester.getTopLeft(find.byKey(const ValueKey('stats-tab-summary'))).dy;
+      for (final k in links) {
+        expect(find.descendant(of: find.byType(ActionBar), matching: find.byKey(ValueKey(k))), findsOneWidget);
+        expect(tester.getBottomLeft(find.byKey(ValueKey(k))).dy, lessThan(tabsTop));
+      }
+      expect(find.descendant(of: find.byType(ActionBar), matching: find.byKey(const ValueKey('stats-tab-summary'))), findsNothing);
+      await tester.pumpWidget(const SizedBox());
+    }
   });
 }

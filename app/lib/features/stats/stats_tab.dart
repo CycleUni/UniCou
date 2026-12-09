@@ -4,7 +4,9 @@ import 'package:material_ui/material_ui.dart';
 
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
+import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/action_bar.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../courses/course_models.dart';
 import '../courses/courses_repository.dart';
@@ -61,35 +63,34 @@ class _StatsTabState extends ConsumerState<StatsTab> {
         _ => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
+            // Other pages (attendance table, alerts, export) apart from the data views below: an action bar
+            // with a rule under it, so they do not read as a fourth tab of the segmented control.
+            ActionBar(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 12),
+              secondary: [
+                UButton.secondary(
+                  key: const ValueKey('stats-attendance'),
+                  onPressed: () => context.push('/courses/$courseId/stats/attendance'),
+                  icon: AppIcons.userCheck,
+                  label: Text(l10n.attSummary),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('stats-alerts'),
+                  onPressed: () => context.push('/courses/$courseId/stats/alerts'),
+                  icon: AppIcons.bell,
+                  label: Text(l10n.alertsTitle),
+                ),
+                UButton.secondary(
+                  key: const ValueKey('stats-exports'),
+                  onPressed: () => context.push('/courses/$courseId/stats/exports'),
+                  icon: AppIcons.download,
+                  label: Text(l10n.exportTitle),
+                ),
+              ],
+            ),
+            const RuleDivider(),
             Padding(
               padding: const EdgeInsets.fromLTRB(16, 12, 16, 4),
-              child: Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  UButton.secondary(
-                    key: const ValueKey('stats-attendance'),
-                    onPressed: () => context.push('/courses/$courseId/stats/attendance'),
-                    icon: AppIcons.userCheck,
-                    label: Text(l10n.attSummary),
-                  ),
-                  UButton.secondary(
-                    key: const ValueKey('stats-exports'),
-                    onPressed: () => context.push('/courses/$courseId/stats/exports'),
-                    icon: AppIcons.download,
-                    label: Text(l10n.exportTitle),
-                  ),
-                  UButton.secondary(
-                    key: const ValueKey('stats-alerts'),
-                    onPressed: () => context.push('/courses/$courseId/stats/alerts'),
-                    icon: AppIcons.bell,
-                    label: Text(l10n.alertsTitle),
-                  ),
-                ],
-              ),
-            ),
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 4, 16, 4),
               child: Align(
                 alignment: AlignmentDirectional.centerStart,
                 child: SingleChildScrollView(
