@@ -528,6 +528,7 @@ class QaProjectorPage extends ConsumerStatefulWidget {
 
 class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
   LiveController? _live;
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -543,6 +544,7 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
   @override
   void dispose() {
     _live?.setView('console');
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -558,6 +560,7 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
           final c = context.appColors;
           return ProjectorShell(
             courseId: widget.courseId,
+            pager: _scroll,
             trailing: Text(
               qa.open ? l10n.qaQuestions(list.length) : l10n.actStatusClosed,
               key: const ValueKey('projector-qa-count'),
@@ -572,6 +575,7 @@ class _QaProjectorPageState extends ConsumerState<QaProjectorPage> {
                 const SizedBox(height: 24),
                 Expanded(
                   child: ListView.separated(
+                    controller: _scroll,
                     itemCount: list.length,
                     separatorBuilder: (_, _) => const RuleDivider(height: 32),
                     itemBuilder: (context, i) {

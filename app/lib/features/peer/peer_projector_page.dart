@@ -36,6 +36,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   Timer? _poll;
   LiveController? _live;
   ProjectorSync _sync = const ProjectorSync();
+  final _scroll = ScrollController();
 
   @override
   void initState() {
@@ -56,6 +57,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   void dispose() {
     _poll?.cancel();
     _live?.setView('console');
+    _scroll.dispose();
     super.dispose();
   }
 
@@ -103,6 +105,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
             courseId: widget.courseId,
             title: a?.title,
             sync: _sync,
+            pager: _scroll,
             trailing: phase == 'open' && endsAt != null
                 ? ProjectorCountdown(
                     key: ValueKey('cd-$endsAt'),
@@ -118,6 +121,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
             child: r == null
                 ? const ULoading()
                 : ListView(
+                    controller: _scroll,
                     padding: const EdgeInsets.only(top: 16),
                     children: [
                       if (phase == 'open' && !r.isIntra)

@@ -1,19 +1,29 @@
+import 'dart:async';
 import 'dart:math' as math;
 
+import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../../core/layout/theme.dart';
 import '../../core/theme/app_icons.dart';
 import '../../core/theme/projector_scale.dart';
+import '../../l10n/gen/app_localizations.dart';
 import '../ui/ui.dart';
 import '../widgets/projector_chrome.dart';
+import 'projector_keys.dart';
 
-/// The frame every projector page shares. It sits inside [ProjectorMode] (the dark projector theme, text sized from
-/// the screen's short side, [projectorFontSize]) and adds safe margins, the top bar (close, title, connection badge, [trailing]), the [child]
-/// body (or [empty] while there is nothing to show) and an optional [bottom] strip (progress, join code and QR).
+/// The frame every projector page shares: the dark projector theme with text sized from the screen's short side
+/// ([projectorFontSize]), safe margins, the top bar (close, title, connection badge, [trailing], full screen),
+/// the [child] body (or [empty] while there is nothing to show), an optional [bottom] strip (progress, join
+/// code and QR) and, over everything, a short shortcut hint and a cursor that hides when still.
+///
+/// Keys (see [projectorKeyFor]): Space, →, PageDown = [onStep] +1 (or scroll one page of [pager]); ←, PageUp =
+/// the same −1; Esc = leave; F = full screen. They are read at the keyboard, before focus, so a clicker works
+/// after the mouse has touched a button; they are left alone while a text field has focus or a dialog is open.
+/// While open the screen stays on (and the system bars hide on a phone or tablet); leaving restores both.
 ///
 /// [courseId] is optional: a page without a course (the join code) has no live connection to show.
-class ProjectorShell extends StatelessWidget {
+class ProjectorShell extends ConsumerStatefulWidget {
   const ProjectorShell({
     super.key,
     this.courseId,
@@ -23,6 +33,8 @@ class ProjectorShell extends StatelessWidget {
     required this.child,
     this.empty,
     this.bottom,
+    this.onStep,
+    this.pager,
   });
 
   final String? courseId;
@@ -37,22 +49,180 @@ class ProjectorShell extends StatelessWidget {
   /// The strip under the body.
   final Widget? bottom;
 
+  /// Next (+1) / previous (−1) step, e.g. the item of a set.
+  final ValueChanged<int>? onStep;
+
+  /// A scrolling body: with no [onStep], next / previous page it.
+  final ScrollController? pager;
+
+  /// How long the shortcut hint stays, and how long the pointer may rest before it hides.
+  static const hintDuration = Duration(seconds: 6);
+  static const cursorIdle = Duration(seconds: 3);
+
+  @override
+  ConsumerState<ProjectorShell> createState() => _ProjectorShellState();
+}
+
+class _ProjectorShellState extends ConsumerState<ProjectorShell> {
+  final _hint = ValueNotifier<bool>(true);
+  final _cursorHidden = ValueNotifier<bool>(false);
+  Timer? _hintTimer;
+  Timer? _cursorTimer;
+
+  @override
+  void initState() {
+    super.initState();
+    HardwareKeyboard.instance.addHandler(_onKey);
+    _hintTimer = Timer(ProjectorShell.hintDuration, () => _hint.value = false);
+    _cursorTimer = Timer(ProjectorShell.cursorIdle, () => _cursorHidden.value = true);
+  }
+
+  @override
+  void dispose() {
+    HardwareKeyboard.instance.removeHandler(_onKey);
+    _hintTimer?.cancel();
+    _cursorTimer?.cancel();
+    _hint.dispose();
+    _cursorHidden.dispose();
+    super.dispose();
+  }
+
+  bool get _canStep => widget.onStep != null || widget.pager != null;
+
+  void _pointerMoved() {
+    _cursorHidden.value = false;
+    _cursorTimer?.cancel();
+    _cursorTimer = Timer(ProjectorShell.cursorIdle, () => _cursorHidden.value = true);
+  }
+
+  /// A text field has focus: its keys are its own.
+  bool get _typing => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
+
+  bool _onKey(KeyEvent event) {
+    if (event is! KeyDownEvent || !mounted) return false;
+    // Another route (a dialog, a sheet) is on top: not ours.
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    final kb = HardwareKeyboard.instance;
+    final action = projectorKeyFor(event.logicalKey, control: kb.isControlPressed, alt: kb.isAltPressed, meta: kb.isMetaPressed);
+    if (action == null || _typing) return false;
+    switch (action) {
+      case ProjectorKey.next:
+      case ProjectorKey.previous:
+        if (!_canStep) return false;
+        _step(action == ProjectorKey.next ? 1 : -1);
+      case ProjectorKey.exit:
+        Navigator.of(context).maybePop();
+      case ProjectorKey.fullscreen:
+        return false; // full screen arrives with the platform layer
+    }
+    _hint.value = false;
+    return true;
+  }
+
+  void _step(int delta) {
+    final onStep = widget.onStep;
+    if (onStep != null) return onStep(delta);
+    final c = widget.pager;
+    if (c == null || !c.hasClients) return;
+    final p = c.position;
+    final to = (p.pixels + delta * p.viewportDimension * 0.9).clamp(p.minScrollExtent, p.maxScrollExtent);
+    if (MediaQuery.disableAnimationsOf(context)) {
+      c.jumpTo(to);
+    } else {
+      unawaited(c.animateTo(to, duration: const Duration(milliseconds: 250), curve: Curves.easeOut));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
-    final insets = projectorSafeInsets(MediaQuery.sizeOf(context));
-    return UPage(
+    final size = MediaQuery.sizeOf(context);
+    final insets = projectorSafeInsets(size);
+    final content = UPage(
       backgroundColor: theme.scaffoldBackgroundColor,
-      body: SafeArea(
-        child: Padding(
-          padding: insets,
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              ProjectorTopBar(courseId: courseId, title: title, sync: sync, trailing: trailing),
-              Expanded(child: empty ?? child),
-              if (bottom != null) Padding(padding: const EdgeInsets.only(top: 12), child: bottom),
-            ],
+      body: Stack(
+        children: [
+          SafeArea(
+            child: Padding(
+              padding: insets,
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.stretch,
+                children: [
+                  ProjectorTopBar(courseId: widget.courseId, title: widget.title, sync: widget.sync, trailing: widget.trailing),
+                  Expanded(child: widget.empty ?? widget.child),
+                  if (widget.bottom != null) Padding(padding: const EdgeInsets.only(top: 12), child: widget.bottom),
+                ],
+              ),
+            ),
+          ),
+          Positioned(
+            left: insets.left,
+            right: insets.right,
+            bottom: 4,
+            child: ValueListenableBuilder<bool>(
+              valueListenable: _hint,
+              builder: (context, show, _) => show
+                  ? _ShortcutHint(canStep: _canStep, scrolls: widget.onStep == null, canFullscreen: false, mobile: false)
+                  : const SizedBox.shrink(),
+            ),
+          ),
+        ],
+      ),
+    );
+    return ValueListenableBuilder<bool>(
+      valueListenable: _cursorHidden,
+      child: content,
+      builder: (context, hidden, child) =>
+          MouseRegion(cursor: hidden ? SystemMouseCursors.none : MouseCursor.defer, onHover: (_) => _pointerMoved(), child: child),
+    );
+  }
+}
+
+/// The keys that work, as a small pill at the bottom edge that ignores the pointer and takes no layout space.
+class _ShortcutHint extends StatelessWidget {
+  const _ShortcutHint({required this.canStep, required this.scrolls, required this.canFullscreen, required this.mobile});
+
+  final bool canStep;
+  final bool scrolls;
+  final bool canFullscreen;
+  final bool mobile;
+
+  @override
+  Widget build(BuildContext context) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    final portrait = MediaQuery.orientationOf(context) == Orientation.portrait;
+    final parts = [
+      if (canStep) scrolls ? l10n.projectorHintScroll : l10n.projectorHintStep,
+      if (canFullscreen && !mobile) l10n.projectorHintFullscreen,
+      if (!mobile) l10n.projectorHintExit,
+      if (mobile && portrait) l10n.projectorHintLandscape,
+    ];
+    if (parts.isEmpty) return const SizedBox.shrink();
+    final text = parts.join('  ·  ');
+    return IgnorePointer(
+      child: Semantics(
+        label: text,
+        excludeSemantics: true,
+        child: Center(
+          child: DecoratedBox(
+            key: const ValueKey('projector-hint'),
+            decoration: BoxDecoration(
+              color: c.card,
+              border: Border.all(color: c.rule),
+              borderRadius: BorderRadius.circular(8),
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 6),
+              child: Text(
+                text,
+                maxLines: 2,
+                overflow: TextOverflow.ellipsis,
+                textAlign: TextAlign.center,
+                style: theme.textTheme.bodyMedium?.copyWith(color: c.muted),
+              ),
+            ),
           ),
         ),
       ),
