@@ -19,8 +19,8 @@ import 'projector_platform.dart';
 /// code and QR) and, over everything, a short shortcut hint and a cursor that hides when still.
 ///
 /// Keys (see [projectorKeyFor]): Space, →, PageDown = [onStep] +1 (or scroll one page of [pager]); ←, PageUp =
-/// the same −1; Esc = leave; F = full screen. They are read at the keyboard, before focus, so a clicker works
-/// after the mouse has touched a button; they are left alone while a text field has focus or a dialog is open.
+/// the same −1; Esc = leave; F = full screen. They are read before the focus tree, so a clicker works
+/// after the mouse or Tab has put the focus on a button (which is then not pressed); they are left alone while a text field has focus or a dialog is open.
 /// While open the screen stays on (and the system bars hide on a phone or tablet); leaving restores both.
 ///
 /// [courseId] is optional: a page without a course (the join code) has no live connection to show.
@@ -74,7 +74,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
   @override
   void initState() {
     super.initState();
-    HardwareKeyboard.instance.addHandler(_onKey);
+    FocusManager.instance.addEarlyKeyEventHandler(_onKey);
     _hintTimer = Timer(ProjectorShell.hintDuration, () => _hint.value = false);
     _cursorTimer = Timer(ProjectorShell.cursorIdle, () => _cursorHidden.value = true);
     unawaited(_platform.enter());
@@ -82,7 +82,7 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
 
   @override
   void dispose() {
-    HardwareKeyboard.instance.removeHandler(_onKey);
+    FocusManager.instance.removeEarlyKeyEventHandler(_onKey);
     _hintTimer?.cancel();
     _cursorTimer?.cancel();
     _hint.dispose();
@@ -102,26 +102,40 @@ class _ProjectorShellState extends ConsumerState<ProjectorShell> {
   /// A text field has focus: its keys are its own.
   bool get _typing => FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<EditableText>() != null;
 
-  bool _onKey(KeyEvent event) {
-    if (event is! KeyDownEvent || !mounted) return false;
+  /// Keys whose press this page took: their repeats and release are ours too, so a focused button never sees half of
+  /// a Space.
+  final _taken = <LogicalKeyboardKey>{};
+
+  /// Runs before the focus tree (an early handler), so Space steps even when a button has the focus, and the button
+  /// is not pressed as well.
+  KeyEventResult _onKey(KeyEvent event) {
+    if (!mounted) return KeyEventResult.ignored;
+    if (event is! KeyDownEvent) {
+      if (_taken.contains(event.logicalKey)) {
+        if (event is KeyUpEvent) _taken.remove(event.logicalKey);
+        return KeyEventResult.handled;
+      }
+      return KeyEventResult.ignored;
+    }
     // Another route (a dialog, a sheet) is on top: not ours.
-    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return false;
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return KeyEventResult.ignored;
     final kb = HardwareKeyboard.instance;
     final action = projectorKeyFor(event.logicalKey, control: kb.isControlPressed, alt: kb.isAltPressed, meta: kb.isMetaPressed);
-    if (action == null || _typing) return false;
+    if (action == null || _typing) return KeyEventResult.ignored;
     switch (action) {
       case ProjectorKey.next:
       case ProjectorKey.previous:
-        if (!_canStep) return false;
+        if (!_canStep) return KeyEventResult.ignored;
         _step(action == ProjectorKey.next ? 1 : -1);
       case ProjectorKey.exit:
         Navigator.of(context).maybePop();
       case ProjectorKey.fullscreen:
-        if (!_platform.canFullscreen) return false;
+        if (!_platform.canFullscreen) return KeyEventResult.ignored;
         unawaited(_platform.toggleFullscreen());
     }
+    _taken.add(event.logicalKey);
     _hint.value = false;
-    return true;
+    return KeyEventResult.handled;
   }
 
   void _step(int delta) {

@@ -68,17 +68,26 @@ void main() {
       expect(steps, [1, 1, 1, -1, -1]);
     });
 
-    testWidgets('stepping works with a button focused (a click on the page does not steal the clicker)', (tester) async {
+    testWidgets('Space steps even with a button focused, and does not also press it', (tester) async {
+      var pressed = 0;
       await open(
         tester,
         page(
-          body: UButton(key: const ValueKey('b'), onPressed: () {}, label: const Text('b')),
+          body: UButton(key: const ValueKey('b'), onPressed: () => pressed++, label: const Text('b')),
         ),
       );
-      await tester.tap(find.byKey(const ValueKey('b')));
+      // Tab until the focus is on the button (the close button comes first).
+      for (var i = 0; i < 6; i++) {
+        await tester.sendKeyEvent(LogicalKeyboardKey.tab);
+        await tester.pump();
+        if (FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<UButton>()?.key == const ValueKey('b')) break;
+      }
+      expect(FocusManager.instance.primaryFocus?.context?.findAncestorWidgetOfExactType<UButton>()?.key, const ValueKey('b'));
+      await tester.sendKeyEvent(LogicalKeyboardKey.space);
       await tester.pump();
       await tester.sendKeyEvent(LogicalKeyboardKey.arrowRight);
-      expect(steps, [1]);
+      expect(steps, [1, 1]);
+      expect(pressed, 0, reason: 'a clicker\'s Space is a step, not a button press');
     });
 
     testWidgets('Esc leaves the page, also one with nothing to step through', (tester) async {
