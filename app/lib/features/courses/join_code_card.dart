@@ -3,12 +3,14 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../core/layout/theme.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/forms/error_banner.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/confirm_dialog.dart';
+import '../../shared/widgets/projected_code.dart';
 import 'course_banner.dart';
 import 'course_models.dart';
 import 'courses_repository.dart';
@@ -132,37 +134,34 @@ Future<void> showJoinCodeFullScreen(BuildContext context, {required String title
   return Navigator.of(context, rootNavigator: true).push(
     MaterialPageRoute<void>(
       fullscreenDialog: true,
-      builder: (context) {
-        final l10n = AppLocalizations.of(context);
-        final theme = Theme.of(context);
-        return UPage(
-          key: const ValueKey('join-code-fullscreen'),
-          title: Text(title),
-          body: SafeArea(
-            child: Padding(
-              padding: const EdgeInsets.all(24),
-              child: Column(
-                mainAxisAlignment: MainAxisAlignment.center,
-                children: [
-                  Text(l10n.joinCodeFullScreenHint, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
-                  const SizedBox(height: 24),
-                  FittedBox(
-                    child: SelectableText(
-                      code,
-                      style: theme.textTheme.displayLarge?.copyWith(
-                        fontSize: 120,
-                        letterSpacing: 16,
-                        fontWeight: FontWeight.w600,
-                        color: theme.colorScheme.primary,
-                      ),
-                    ),
+      builder: (context) => ProjectorMode(
+        child: Builder(
+          builder: (context) {
+            final l10n = AppLocalizations.of(context);
+            final theme = Theme.of(context);
+            final c = context.appColors;
+            // Same look as the other projector pages: white on black, the code on underlines.
+            return UPage(
+              key: const ValueKey('join-code-fullscreen'),
+              backgroundColor: c.paper,
+              topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(title)),
+              body: SafeArea(
+                child: Padding(
+                  padding: const EdgeInsets.all(24),
+                  child: Column(
+                    mainAxisAlignment: MainAxisAlignment.center,
+                    children: [
+                      Text(l10n.joinCodeFullScreenHint, style: theme.textTheme.titleLarge, textAlign: TextAlign.center),
+                      const SizedBox(height: 32),
+                      ProjectedCode(code: code),
+                    ],
                   ),
-                ],
+                ),
               ),
-            ),
-          ),
-        );
-      },
+            );
+          },
+        ),
+      ),
     ),
   );
 }

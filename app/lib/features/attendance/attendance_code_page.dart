@@ -8,6 +8,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/projected_code.dart';
 import '../../shared/widgets/projector_chrome.dart';
 import 'attendance_repository.dart';
 
@@ -90,7 +91,6 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
           final leftMs = (_expiresAt - live.serverNow()).clamp(0, 1 << 30);
           _periodMs = leftMs > _periodMs ? leftMs : _periodMs;
           final code = _code ?? '······';
-          final digit = AppTypography.serifStyle(140, c.ink, height: 1.1);
           return UPage(
             backgroundColor: c.paper,
             topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(l10n.attCode),
@@ -102,30 +102,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    FittedBox(
-                      child: Semantics(
-                        key: const ValueKey('projected-code'),
-                        label: code.split('').join(' '),
-                        excludeSemantics: true,
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: [
-                            for (var i = 0; i < code.length; i++) ...[
-                              if (i > 0) const SizedBox(width: 28),
-                              DecoratedBox(
-                                decoration: BoxDecoration(
-                                  border: Border(bottom: BorderSide(color: c.ink, width: 4)),
-                                ),
-                                child: SizedBox(
-                                  width: 110,
-                                  child: Text(code[i], style: digit, textAlign: TextAlign.center),
-                                ),
-                              ),
-                            ],
-                          ],
-                        ),
-                      ),
-                    ),
+                    ProjectedCode(code: code),
                     const SizedBox(height: 32),
                     Text(l10n.attCodeRefreshIn(left), style: AppTypography.serifStyle(28, c.ink)),
                     const SizedBox(height: 16),
