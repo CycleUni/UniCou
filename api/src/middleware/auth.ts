@@ -34,6 +34,8 @@ export interface AuthContext {
   schoolId: string | null;
   authTime: number;
   family: string;
+  /** users.token_version this request was authenticated against (WS tickets carry it). */
+  tokenVersion: number;
   via: 'bearer' | 'cookie';
 }
 
@@ -92,6 +94,7 @@ async function authenticate(c: Context<AppEnv>, opts: AuthOptions = {}): Promise
     schoolId: user.schoolId,
     authTime: claims.auth_time,
     family: claims.fam,
+    tokenVersion: user.tokenVersion,
     via: found.via,
   };
   c.set('userId', ctx.userId);

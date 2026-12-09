@@ -24,6 +24,8 @@ import { userLiveName } from '../durable-objects/live/UserLive';
 
 interface TicketExtra {
   cid: string;
+  /** users.token_version at issue: "log out everywhere" / password change also kills tickets still alive. */
+  tv: number;
 }
 
 const TICKET_PREFIX = 'ticket.';
@@ -54,9 +56,15 @@ export const liveRoutes = new Hono<AppEnv>()
     noBody(),
     async (c) => {
       const ttl = POLICY.WS_TICKET_TTL / 1000;
-      const ticket = await signJwt(c.env.SECRET_KEY, 'ws', getAuth(c).userId, { cid: getCourse(c).courseId } satisfies TicketExtra, {
-        ttlSeconds: ttl,
-      });
+      const ticket = await signJwt(
+        c.env.SECRET_KEY,
+        'ws',
+        getAuth(c).userId,
+        { cid: getCourse(c).courseId, tv: getAuth(c).tokenVersion } satisfies TicketExtra,
+        {
+          ttlSeconds: ttl,
+        },
+      );
       return c.json({ ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] });
     },
   )
@@ -77,6 +85,7 @@ export const liveRoutes = new Hono<AppEnv>()
     if (claims.cid !== cid) throw new AppError('live.errTicketInvalid');
     const user = await loadAuthUser(c.env, claims.sub);
     if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
+    if (claims.tv !== user.tokenVersion) throw new AppError('live.errTicketInvalid');
     const access = await loadVisibleCourseAccess(c.env, cid, user.id);
     if (access === null) throw new AppError('common.errForbidden');
     const profile = await findUserById(c.env, user.id);
@@ -92,6 +101,7 @@ export const liveRoutes = new Hono<AppEnv>()
 
 interface HomeTicketExtra {
   scope: 'home';
+  tv: number;
 }
 
 /**
@@ -102,9 +112,15 @@ interface HomeTicketExtra {
 export const userLiveRoutes = new Hono<AppEnv>()
   .post('/ticket', requireAuth(), platformRateLimit('live-ticket', '30/min'), noBody(), async (c) => {
     const ttl = POLICY.WS_TICKET_TTL / 1000;
-    const ticket = await signJwt(c.env.SECRET_KEY, 'ws', getAuth(c).userId, { scope: 'home' } satisfies HomeTicketExtra, {
-      ttlSeconds: ttl,
-    });
+    const ticket = await signJwt(
+      c.env.SECRET_KEY,
+      'ws',
+      getAuth(c).userId,
+      { scope: 'home', tv: getAuth(c).tokenVersion } satisfies HomeTicketExtra,
+      {
+        ttlSeconds: ttl,
+      },
+    );
     return c.json({ ticket, expires_in: ttl, protocols: [SUBPROTOCOL, `${TICKET_PREFIX}${ticket}`] });
   })
   .get('/ws', async (c) => {
@@ -122,6 +138,7 @@ export const userLiveRoutes = new Hono<AppEnv>()
     if (claims.scope !== 'home' || claims.cid !== undefined) throw new AppError('live.errTicketInvalid');
     const user = await loadAuthUser(c.env, claims.sub);
     if (user === null || user.isBanned || !user.isActive) throw new AppError('common.errForbidden');
+    if (claims.tv !== user.tokenVersion) throw new AppError('live.errTicketInvalid');
     const internal = new Request('https://user-live.internal/ws', { headers: { Upgrade: 'websocket', 'X-UniCou-User': user.id } });
     const upgraded = await c.env.UNICOU_USER_LIVE.get(c.env.UNICOU_USER_LIVE.idFromName(userLiveName(user.id))).fetch(internal);
     return new Response(null, { status: upgraded.status, webSocket: upgraded.webSocket, headers: new Headers(upgraded.headers) });

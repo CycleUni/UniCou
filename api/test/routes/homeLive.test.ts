@@ -1,4 +1,5 @@
 /** Home live channel (UserLive): one socket per user, nudged when a course opens or closes something. */
+import { env } from 'cloudflare:workers';
 import { describe, expect, it } from 'vitest';
 import { call } from '../helpers/app';
 import { bearer, createUser } from '../helpers/fixtures';
@@ -46,5 +47,21 @@ describe('GET /me/live/ws', () => {
     const { socket: wrong2 } = await openSocket('/me/live/ws', (await ct.json<{ ticket: string }>()).ticket);
     expect(wrong2).toBeNull();
     expect((await call('POST', '/me/live/ticket')).status).toBe(401);
+  });
+});
+
+describe('WS tickets carry token_version', () => {
+  it('a ticket issued before "log out everywhere" (token_version bump) no longer opens a home or course socket', async () => {
+    const lc = await liveCourse(1);
+    const student = lc.students[0];
+    if (!student) throw new Error('student');
+    const home = (await (await call('POST', '/me/live/ticket', { headers: await bearer(student) })).json<{ ticket: string }>()).ticket;
+    const course = (
+      await (await call('POST', `/courses/${lc.cid}/live/ticket`, { headers: await bearer(student) })).json<{ ticket: string }>()
+    ).ticket;
+    expect((await openSocket('/me/live/ws', home)).socket).not.toBeNull();
+    await env.UNICOU_DB.prepare('UPDATE users SET token_version = token_version + 1 WHERE id = ?').bind(student.id).run();
+    expect((await openSocket('/me/live/ws', home)).socket).toBeNull();
+    expect((await openSocket(`/courses/${lc.cid}/live/ws`, course)).socket).toBeNull();
   });
 });
