@@ -215,13 +215,15 @@ class _UExpanderState extends State<UExpander> {
   }
 }
 
-/// A count or a dot on top of [child] (navigation icons, tabs).
+/// A count or a dot on top of [child] (navigation icons), or after it when [inline] (text tabs: on top it would
+/// cover the label's last character).
 class UBadge extends StatelessWidget {
-  const UBadge({super.key, required this.child, this.count, this.dot = false});
+  const UBadge({super.key, required this.child, this.count, this.dot = false, this.inline = false});
 
   final Widget child;
   final int? count;
   final bool dot;
+  final bool inline;
 
   @override
   Widget build(BuildContext context) {
@@ -229,30 +231,35 @@ class UBadge extends StatelessWidget {
     final n = count ?? 0;
     if (n <= 0 && !dot) return child;
     final label = n > 99 ? '99+' : '$n';
+    final mark = n > 0
+        ? Container(
+            constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
+            padding: const EdgeInsets.symmetric(horizontal: 4),
+            decoration: BoxDecoration(color: c.brick, borderRadius: BorderRadius.circular(8)),
+            alignment: Alignment.center,
+            child: Text(label, style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white, fontSize: 10, height: 1.1)),
+          )
+        : Container(
+            width: 8,
+            height: 8,
+            decoration: BoxDecoration(color: c.brick, shape: BoxShape.circle),
+          );
+    if (inline) {
+      return Row(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          child,
+          const SizedBox(width: 4),
+          // A fixed height: inside a tab the row is as tall as the tab, and the pill would stretch with it.
+          SizedBox(height: n > 0 ? 16 : 8, child: mark),
+        ],
+      );
+    }
     return Stack(
       clipBehavior: Clip.none,
       children: [
         child,
-        PositionedDirectional(
-          top: n > 0 ? -4 : -1,
-          end: n > 0 ? -8 : -1,
-          child: n > 0
-              ? Container(
-                  constraints: const BoxConstraints(minWidth: 16, minHeight: 16),
-                  padding: const EdgeInsets.symmetric(horizontal: 4),
-                  decoration: BoxDecoration(color: c.brick, borderRadius: BorderRadius.circular(8)),
-                  alignment: Alignment.center,
-                  child: Text(
-                    label,
-                    style: Theme.of(context).textTheme.labelSmall!.copyWith(color: Colors.white, fontSize: 10, height: 1.1),
-                  ),
-                )
-              : Container(
-                  width: 8,
-                  height: 8,
-                  decoration: BoxDecoration(color: c.brick, shape: BoxShape.circle),
-                ),
-        ),
+        PositionedDirectional(top: n > 0 ? -4 : -1, end: n > 0 ? -8 : -1, child: mark),
       ],
     );
   }
