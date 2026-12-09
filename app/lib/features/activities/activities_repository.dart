@@ -16,19 +16,19 @@ class ActivitiesRepository {
   /// [kind] / [openedSince] (epoch ms): the student's exam list and the exams opened today on the live tab.
   Future<Page<Activity>> list(String cid, {String? folder, String? status, String? kind, int? openedSince, String? cursor}) =>
       apiCall(() async {
-    final res = await _api.dio.get<Map<String, dynamic>>(
-      '/courses/$cid/activities',
-      queryParameters: {
-        'limit': 30,
-        'folder': ?folder,
-        'status': ?status,
-        'kind': ?kind,
-        'opened_since': ?openedSince,
-        'cursor': ?cursor,
-      },
-    );
-    return Page.fromJson(res.data!, Activity.fromJson);
-  });
+        final res = await _api.dio.get<Map<String, dynamic>>(
+          '/courses/$cid/activities',
+          queryParameters: {
+            'limit': 30,
+            'folder': ?folder,
+            'status': ?status,
+            'kind': ?kind,
+            'opened_since': ?openedSince,
+            'cursor': ?cursor,
+          },
+        );
+        return Page.fromJson(res.data!, Activity.fromJson);
+      });
 
   Future<Activity> get(String aid) => apiCall(() async {
     final res = await _api.dio.get<Map<String, dynamic>>('/activities/$aid');

@@ -41,9 +41,8 @@ class ErrorView extends ConsumerWidget {
               const SizedBox(height: 16),
               UButton(
                 key: const ValueKey('error-sign-in'),
-                onPressed: () => ref.read(authStateProvider) is SignedIn
-                    ? ref.read(sessionEndedProvider.notifier).signal()
-                    : context.go(Routes.login),
+                onPressed: () =>
+                    ref.read(authStateProvider) is SignedIn ? ref.read(sessionEndedProvider.notifier).signal() : context.go(Routes.login),
                 label: Text(l10n.errorGoSignIn),
               ),
             ] else if (onRetry != null) ...[

@@ -42,7 +42,13 @@ void main() {
   });
 
   testWidgets('不是登入狀態的錯誤頁給「前往登入」而不是只有重試', (tester) async {
-    await pumpApp(tester, ErrorView(error: const AppError(code: 'common.errUnauthorized', status: 401), onRetry: () {}));
+    await pumpApp(
+      tester,
+      ErrorView(
+        error: const AppError(code: 'common.errUnauthorized', status: 401),
+        onRetry: () {},
+      ),
+    );
     expect(find.byKey(const ValueKey('error-sign-in')), findsOneWidget);
     expect(find.text('重試'), findsNothing);
   });

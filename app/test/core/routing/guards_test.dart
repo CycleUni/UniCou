@@ -17,10 +17,7 @@ void main() {
       go(const AuthUnknown(), '/courses/c1/activities/a1?exam_login=el1.x.y'),
       '/?from=${Uri.encodeComponent('/courses/c1/activities/a1')}',
     );
-    expect(
-      go(const AuthUnknown(), '/x?tab=2&exam_login=el1.x.y'),
-      '/?from=${Uri.encodeComponent('/x?tab=2')}',
-    );
+    expect(go(const AuthUnknown(), '/x?tab=2&exam_login=el1.x.y'), '/?from=${Uri.encodeComponent('/x?tab=2')}');
   });
 
   test('signed out: private pages go to /login?from=, public pages stay', () {

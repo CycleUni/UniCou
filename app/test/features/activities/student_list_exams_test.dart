@@ -15,9 +15,7 @@ Future<FakeApi> _api() => signedInApi({
 }, me: meJson(id: 's1', role: 'student'));
 
 void main() {
-  testWidgets('student: 測驗 is a course tab beside 題目 (exams leave 題目); an exam opens full screen, back returns to 測驗', (
-    tester,
-  ) async {
+  testWidgets('student: 測驗 is a course tab beside 題目 (exams leave 題目); an exam opens full screen, back returns to 測驗', (tester) async {
     final api = await _api();
     final c = await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
     expect(find.byKey(const ValueKey('activity-q1')), findsOneWidget);
@@ -46,7 +44,9 @@ void main() {
   });
 
   testWidgets('staff have no 測驗 tab (they build exams in 題目)', (tester) async {
-    final api = await signedInApi({...activityRoutes(list: [activityRow()])});
+    final api = await signedInApi({
+      ...activityRoutes(list: [activityRow()]),
+    });
     await bootApp(tester, api, location: '/courses/c1/activities', size: const Size(1280, 900));
     expect(find.text('測驗'), findsNothing);
   });

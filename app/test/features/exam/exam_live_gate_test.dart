@@ -82,10 +82,7 @@ void main() {
           final q = o.queryParameters;
           if (q['kind'] != 'exam') return json({'results': <Object>[], 'next_cursor': null});
           return json({
-            'results': [
-              if (q['opened_since'] == null) examRow('old', 'Quiz week 1', 'closed'),
-              examRow('am', 'Morning test', 'closed'),
-            ],
+            'results': [if (q['opened_since'] == null) examRow('old', 'Quiz week 1', 'closed'), examRow('am', 'Morning test', 'closed')],
             'next_cursor': null,
           });
         },

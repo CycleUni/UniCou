@@ -59,8 +59,14 @@ class _StudentLivePageState extends ConsumerState<StudentLivePage> {
     final live = ref.watch(liveProvider(widget.courseId));
     // Exams have their own page: here they are cards, so a quiz opened during an exam (or a second exam) never
     // takes another one's place.
-    final exams = [for (final a in live.activities.values) if (a.kind == 'exam' && a.isOpen) a];
-    final others = {for (final e in live.activities.entries) if (e.value.kind != 'exam') e.key: e.value};
+    final exams = [
+      for (final a in live.activities.values)
+        if (a.kind == 'exam' && a.isOpen) a,
+    ];
+    final others = {
+      for (final e in live.activities.entries)
+        if (e.value.kind != 'exam') e.key: e.value,
+    };
     String? current;
     for (final a in others.values) {
       if (a.isOpen) {

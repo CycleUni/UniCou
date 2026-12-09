@@ -30,10 +30,7 @@ class ExamPage extends ConsumerWidget {
       key: const ValueKey('exam-page'),
       title: Text(AppLocalizations.of(context).examPageTitle),
       // Opened with `go` (the address is the exam's, so a reload stays here): back goes to the tab it came from (live or 測驗).
-      leading: UBackButton(
-        key: const ValueKey('exam-back'),
-        onPressed: () => context.go(Routes.courseTab(courseId, backTab)),
-      ),
+      leading: UBackButton(key: const ValueKey('exam-back'), onPressed: () => context.go(Routes.courseTab(courseId, backTab))),
       body: SebGate(
         activityId: activityId,
         child: StudentActivityView(courseId: courseId, activityId: activityId),
@@ -41,4 +38,3 @@ class ExamPage extends ConsumerWidget {
     );
   }
 }
-
