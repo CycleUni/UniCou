@@ -219,6 +219,8 @@ export const POLICY = {
   LIVE_FLUSH_FAILED_AFTER: 5 * MINUTE,
   LIVE_SWEEP_STUCK_AFTER: 2 * MINUTE,
   LIVE_PURGE_AFTER: 24 * HOUR,
+  /** Deleted / archived courses whose open units the sweeper tears down again, per run. */
+  LIVE_TEARDOWN_RETRY_LIMIT: 20,
   LIVE_STATS_THROTTLE_MS: 500,
   /** 課堂回饋（T-FBK-03、S-FBK-02，SDD §22.18）：一票的有效時間，過了就不算進比例。 */
   LIVE_FEEDBACK_TTL: 10 * MINUTE,
