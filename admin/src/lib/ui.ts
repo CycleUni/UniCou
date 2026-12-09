@@ -121,8 +121,11 @@ export async function guarded(btn: HTMLButtonElement | null, fn: () => Promise<v
 export function pager<T>(load: (cursor: string | undefined) => Promise<{ results: T[]; next_cursor: string | null }>, render: (rows: T[], reset: boolean) => void, moreBtn: HTMLButtonElement, empty: HTMLElement) {
   let next: string | null = null;
   let seen = 0;
+  // The list's table says it is loading (aria-busy) so assistive tech does not read a half-filled list.
+  const table = empty.parentElement?.querySelector('table') ?? null;
   const run = async (reset: boolean) => {
     moreBtn.disabled = true;
+    table?.setAttribute('aria-busy', 'true');
     try {
       const page = await load(reset ? undefined : (next ?? undefined));
       if (reset) seen = 0;
@@ -135,6 +138,7 @@ export function pager<T>(load: (cursor: string | undefined) => Promise<{ results
       toast(errText(e), 'error');
     } finally {
       moreBtn.disabled = false;
+      table?.setAttribute('aria-busy', 'false');
     }
   };
   moreBtn.addEventListener('click', () => void run(false));

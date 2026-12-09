@@ -63,7 +63,8 @@ import Layout from '../../layouts/Layout.astro';
       <p id="progress" class="muted" aria-live="polite"></p>
       <div class="table-wrap" id="problems-wrap" hidden>
         <table>
-          <thead><tr><th>課號／列</th><th>Email</th><th>問題</th></tr></thead>
+          <caption class="sr-only">匯入問題清單</caption>
+          <thead><tr><th scope="col">課號／列</th><th scope="col">Email</th><th scope="col">問題</th></tr></thead>
           <tbody id="problems"></tbody>
         </table>
       </div>
@@ -89,7 +90,8 @@ import Layout from '../../layouts/Layout.astro';
       <h2>同步紀錄</h2>
       <div class="table-wrap">
         <table>
-          <thead><tr><th>時間</th><th>來源</th><th>學期</th><th>結果</th></tr></thead>
+          <caption class="sr-only">同步紀錄清單</caption>
+          <thead><tr><th scope="col">時間</th><th scope="col">來源</th><th scope="col">學期</th><th scope="col">結果</th></tr></thead>
           <tbody id="history"></tbody>
         </table>
         <div id="history-empty" class="empty" hidden>還沒有同步紀錄</div>

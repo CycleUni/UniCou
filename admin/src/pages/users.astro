@@ -23,7 +23,8 @@ import Layout from '../layouts/Layout.astro';
   </form>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>姓名</th><th>Email</th><th id="school-col">學校</th><th>狀態</th><th>建立時間</th><th></th></tr></thead>
+      <caption class="sr-only">使用者清單</caption>
+      <thead><tr><th scope="col">姓名</th><th scope="col">Email</th><th scope="col" id="school-col">學校</th><th scope="col">狀態</th><th scope="col">建立時間</th><th scope="col"></th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="empty" class="empty" hidden>沒有符合的使用者</div>

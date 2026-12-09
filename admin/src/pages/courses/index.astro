@@ -16,7 +16,8 @@ import Layout from '../../layouts/Layout.astro';
   </form>
   <div class="table-wrap">
     <table>
-      <thead><tr><th>課程</th><th>學期</th><th>開課教師</th><th>學生</th><th>助教</th><th>建立時間</th></tr></thead>
+      <caption class="sr-only">課程清單</caption>
+      <thead><tr><th scope="col">課程</th><th scope="col">學期</th><th scope="col">開課教師</th><th scope="col">學生</th><th scope="col">助教</th><th scope="col">建立時間</th></tr></thead>
       <tbody id="rows"></tbody>
     </table>
     <div id="empty" class="empty" hidden>沒有符合的課程</div>
