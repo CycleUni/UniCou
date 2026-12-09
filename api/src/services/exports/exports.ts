@@ -3,7 +3,7 @@
  * consumer streams rows into R2 (multipart) → done (7-day expiry) → download through the API only.
  * Status transitions are conditional UPDATEs, which also make redelivered queue messages harmless.
  */
-import { and, desc, eq, inArray, lt, lte, or, sql } from 'drizzle-orm';
+import { and, desc, eq, lt, lte, or, sql } from 'drizzle-orm';
 import { courses, createDb, exportJobs } from '../../db';
 import type { Env } from '../../env';
 import { csvCell } from '../../lib/csv';
@@ -211,9 +211,11 @@ export async function processExport(env: Env, jobId: string, attempt: number): P
   const [claimedRow] = await db
     .update(exportJobs)
     .set({ status: 'running', attempts: sql`${exportJobs.attempts} + 1` })
-    .where(and(eq(exportJobs.id, jobId), inArray(exportJobs.status, ['queued', 'running'])))
+    .where(and(eq(exportJobs.id, jobId), eq(exportJobs.status, 'queued')))
     .returning(exportCols);
-  if (!claimedRow) return 'skip'; // done / failed / expired already: redelivery is a no-op
+  // Only `queued` is claimable: another consumer is running it, or it is done / failed / expired, so a redelivery is a
+  // no-op. A consumer that crashed mid-run leaves `running`, which cleanup marks failed (EXPORT_STUCK_AFTER).
+  if (!claimedRow) return 'skip';
   const claimed = asExportRow(claimedRow);
   const [course] = await db.select({ title: courses.title }).from(courses).where(eq(courses.id, claimed.course_id)).limit(1);
   const key = `exports/${claimed.course_id}/${jobId}.${claimed.format}`;

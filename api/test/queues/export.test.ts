@@ -83,4 +83,39 @@ describe('export consumer', () => {
     expect(await processExport(env, id, 1)).toBe('done');
     expect(await job(id)).toMatchObject({ status: 'failed', error_code: 'export.errNotReady' });
   });
+
+  it('claims only queued jobs: a running one (another consumer, or a crashed one) is skipped, not run twice', async () => {
+    const lc = await liveCourse(0);
+    const id = crypto.randomUUID();
+    await env.UNICOU_DB.prepare(
+      `INSERT INTO export_jobs (id, course_id, requested_by, kind, format, status, attempts, created_at) VALUES (?, ?, ?, 'grade_summary', 'csv', 'running', 1, ?)`,
+    )
+      .bind(id, lc.cid, lc.teacher.id, Date.now())
+      .run();
+    expect(await processExport(env, id, 1)).toBe('skip');
+    expect(await env.UNICOU_DB.prepare(`SELECT status, attempts FROM export_jobs WHERE id = ?`).bind(id).first()).toEqual({
+      status: 'running',
+      attempts: 1,
+    });
+    // The queued one is claimed exactly once.
+    await env.UNICOU_DB.prepare(`UPDATE export_jobs SET status = 'queued' WHERE id = ?`).bind(id).run();
+    expect(await processExport(env, id, 1)).toBe('done');
+    expect((await job(id))?.status).toBe('done');
+    expect(await processExport(env, id, 2)).toBe('skip');
+  });
+
+  it('acks malformed messages instead of processing or retrying them', async () => {
+    for (const body of [
+      null,
+      'x',
+      { type: 'other' },
+      { type: 'export' },
+      { type: 'export', job_id: 5 },
+      { type: 'stats_warm', routeId: 'r' },
+    ]) {
+      const result = await deliver(body);
+      expect(result.explicitAcks).toHaveLength(1);
+      expect(result.retryMessages).toHaveLength(0);
+    }
+  });
 });

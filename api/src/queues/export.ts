@@ -1,19 +1,23 @@
 /** UNICOU_EXPORT_QUEUE consumer: export jobs and background statistics (SDD §15, §12.2). */
+import { z } from 'zod';
 import type { Env } from '../env';
 import { log } from '../lib/log';
 import { processExport, processStatsWarm } from '../services/exports/exports';
 
-type ExportMessage =
-  { type: 'export'; job_id: string } | { type: 'stats_warm'; routeId: string; courseId: string; statsRev: number; url: string };
+const exportMessage = z.discriminatedUnion('type', [
+  z.object({ type: z.literal('export'), job_id: z.string() }),
+  z.object({ type: z.literal('stats_warm'), routeId: z.string(), courseId: z.string(), statsRev: z.number(), url: z.string() }),
+]);
 
 export async function handleExportBatch(batch: MessageBatch, env: Env): Promise<void> {
   for (const message of batch.messages) {
-    const m = message.body as ExportMessage;
+    const parsed = exportMessage.safeParse(message.body);
     // Bodies come only from our own producers; anything unrecognised is acked rather than retried forever.
-    if ((m as { type?: unknown }).type !== 'export' && (m as { type?: unknown }).type !== 'stats_warm') {
+    if (!parsed.success) {
       message.ack();
       continue;
     }
+    const m = parsed.data;
     try {
       if (m.type === 'export') {
         const r = await processExport(env, m.job_id, message.attempts);
