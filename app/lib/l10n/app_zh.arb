@@ -2155,9 +2155,6 @@
     }
   },
   "timetableTitle": "課表",
-  "friendsViewing": "正在看 {name} 的課表",
-  "@friendsViewing": {"placeholders": {"name": {"type": "String"}}},
-  "friendsBackToMine": "回到我的",
   "friendsTitle": "好友",
   "friendsMe": "我",
   "friendsIntro": "分享個人連結或出示好友條碼，對方送出請求並經你接受後即成為好友。好友可依彼此的隱私設定查看課表。",

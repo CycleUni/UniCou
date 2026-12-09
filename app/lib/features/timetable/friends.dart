@@ -73,24 +73,30 @@ class FriendsBar extends ConsumerWidget {
     if (selected != null && state != null && !friends.any((f) => f.userId == selected)) {
       WidgetsBinding.instance.addPostFrameCallback((_) => onSelect(null));
     }
+    // While a friend's week is shown, everyone else steps back so the one being viewed stands out (still tappable).
     Widget person(String? id, String name, String label) => UTappable(
       key: ValueKey('friend-chip-${id ?? 'me'}'),
       onTap: () => onSelect(id),
       selected: selected == id,
-      builder: (context, s) => DecoratedBox(
-        decoration: BoxDecoration(
-          color: s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) ? context.appColors.accentSoft : Colors.transparent,
-          borderRadius: BorderRadius.circular(12),
-        ),
-        child: SizedBox(
-          width: 56,
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 16, selected: selected == id),
-              const SizedBox(height: 2),
-              Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
-            ],
+      builder: (context, s) => AnimatedOpacity(
+        key: ValueKey('friend-chip-opacity-${id ?? 'me'}'),
+        opacity: selected != null && selected != id ? 0.4 : 1,
+        duration: MediaQuery.disableAnimationsOf(context) ? Duration.zero : const Duration(milliseconds: 150),
+        child: DecoratedBox(
+          decoration: BoxDecoration(
+            color: s.contains(WidgetState.pressed) || s.contains(WidgetState.hovered) ? context.appColors.accentSoft : Colors.transparent,
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: SizedBox(
+            width: 56,
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                PersonAvatar(id: id ?? (me is SignedIn ? me.userId : 'me'), name: name, radius: 16, selected: selected == id),
+                const SizedBox(height: 2),
+                Text(label, maxLines: 1, overflow: TextOverflow.ellipsis, style: Theme.of(context).textTheme.labelSmall),
+              ],
+            ),
           ),
         ),
       ),
@@ -129,37 +135,6 @@ class FriendsBar extends ConsumerWidget {
             ),
           ),
         ],
-      ),
-    );
-  }
-}
-
-/// Under the bar while a friend's week is shown: whose it is, and the way back to mine.
-class FriendViewingBanner extends ConsumerWidget {
-  const FriendViewingBanner({super.key, required this.userId, required this.onBack});
-  final String userId;
-  final VoidCallback onBack;
-
-  @override
-  Widget build(BuildContext context, WidgetRef ref) {
-    final l10n = AppLocalizations.of(context);
-    final scheme = Theme.of(context).colorScheme;
-    final name = ref.watch(friendsProvider).value?.friends.where((f) => f.userId == userId).firstOrNull?.displayName ?? '';
-    return ColoredBox(
-      key: const ValueKey('friend-viewing-banner'),
-      color: scheme.secondaryContainer,
-      child: Padding(
-        padding: const EdgeInsets.fromLTRB(16, 4, 4, 4),
-        child: Row(
-          children: [
-            Icon(AppIcons.eye, size: 18, color: scheme.onSecondaryContainer),
-            const SizedBox(width: 8),
-            Expanded(
-              child: Text(l10n.friendsViewing(name), style: TextStyle(color: scheme.onSecondaryContainer)),
-            ),
-            UButton.quiet(onPressed: onBack, label: Text(l10n.friendsBackToMine)),
-          ],
-        ),
       ),
     );
   }

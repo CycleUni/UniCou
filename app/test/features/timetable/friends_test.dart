@@ -56,6 +56,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('資料庫管理系統'), findsOneWidget);
     expect(find.text('社團'), findsOneWidget);
+    // The friend being viewed stays full strength; everyone else (me included) steps back.
+    double opacityOf(String chip) => tester.widget<AnimatedOpacity>(find.byKey(ValueKey('friend-chip-opacity-$chip'))).opacity;
+    expect(opacityOf(friendId), 1);
+    expect(opacityOf('me'), lessThan(1));
     // Read-only: no add button, a tap opens nothing.
     expect(find.byKey(const ValueKey('timetable-add-personal')), findsNothing);
     await tester.tap(find.text('資料庫管理系統'));
@@ -65,6 +69,9 @@ void main() {
     await tester.tap(find.byKey(const ValueKey('friend-chip-me')));
     await tester.pumpAndSettle();
     expect(find.text('資料庫管理系統'), findsNothing);
+    // My own week: nobody is dimmed.
+    expect(opacityOf('me'), 1);
+    expect(opacityOf(friendId), 1);
 
     await tester.tap(find.byKey(const ValueKey('friend-chip-$friendId')));
     await tester.pumpAndSettle();

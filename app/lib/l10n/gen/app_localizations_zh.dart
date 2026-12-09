@@ -3729,14 +3729,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get timetableTitle => '課表';
 
   @override
-  String friendsViewing(String name) {
-    return '正在看 $name 的課表';
-  }
-
-  @override
-  String get friendsBackToMine => '回到我的';
-
-  @override
   String get friendsTitle => '好友';
 
   @override

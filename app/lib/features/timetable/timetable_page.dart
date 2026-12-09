@@ -157,7 +157,6 @@ class _TimetablePageState extends ConsumerState<TimetablePage> {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           FriendsBar(selected: _friend, onSelect: (id) => setState(() => _friend = id)),
-          if (_friend != null) FriendViewingBanner(userId: _friend!, onBack: () => setState(() => _friend = null)),
           Expanded(
             child: _friend != null
                 ? _FriendWeek(
