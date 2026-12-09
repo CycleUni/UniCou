@@ -6659,9 +6659,6 @@ class AppLocalizationsZh extends AppLocalizations {
   String get examsToday => '今天的考試';
 
   @override
-  String get examsAll => '所有測驗';
-
-  @override
   String get examsView => '查看';
 
   @override

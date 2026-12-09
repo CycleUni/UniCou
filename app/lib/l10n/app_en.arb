@@ -2067,7 +2067,6 @@
   "liveReconnecting": "Live connection lost, reconnecting…",
   "liveRetry": "Retry",
   "examsToday": "Today's exams",
-  "examsAll": "All exams",
   "examsView": "View",
   "examsTitle": "Exams",
   "examsEmpty": "No exams yet"

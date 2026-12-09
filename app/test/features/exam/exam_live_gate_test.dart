@@ -76,7 +76,7 @@ void main() {
       'kind': 'exam',
     };
 
-    testWidgets('live tab: an exam that ended today stays listed to look at; 所有測驗 opens the exam list', (tester) async {
+    testWidgets('live tab: an exam that ended today stays listed to look at; the 測驗 tab lists every exam', (tester) async {
       final api = await studentApi({
         'GET /courses/c1/activities': (o) async {
           final q = o.queryParameters;
@@ -100,7 +100,7 @@ void main() {
       final sinceSent = api.calls('GET', '/courses/c1/activities').map((o) => o.queryParameters['opened_since']).whereType<Object>();
       expect(sinceSent, isNotEmpty);
 
-      await tester.tap(find.byKey(const ValueKey('all-exams')));
+      await tester.tap(find.text('測驗').first);
       await tester.pumpAndSettle();
       expect(currentPath(c), '/courses/c1/exams');
       expect(find.byKey(const ValueKey('exams-tab')), findsOneWidget);

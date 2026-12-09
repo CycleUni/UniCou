@@ -78,15 +78,10 @@ class _TodayExamsState extends ConsumerState<TodayExams> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          Row(
-            children: [
-              Expanded(child: Text(l10n.examsToday, style: theme.textTheme.titleSmall)),
-              UButton.quiet(
-                key: const ValueKey('all-exams'),
-                onPressed: () => context.go(Routes.exams(widget.courseId)),
-                label: Text(l10n.examsAll),
-              ),
-            ],
+          // The whole list is the 測驗 tab beside 即時; this is only today's.
+          Padding(
+            padding: const EdgeInsets.only(right: 8, bottom: 8),
+            child: Text(l10n.examsToday, style: theme.textTheme.titleSmall),
           ),
           for (final e in list)
             Padding(
@@ -116,7 +111,7 @@ class _ExamCard extends StatelessWidget {
       padding: const EdgeInsets.fromLTRB(16, 12, 12, 12),
       child: Row(
         children: [
-          Icon(AppIcons.fileQuestionMark, color: exam.open ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
+          Icon(AppIcons.fileCheck, color: exam.open ? theme.colorScheme.primary : theme.colorScheme.onSurfaceVariant),
           const SizedBox(width: 12),
           Expanded(
             child: Column(
@@ -184,10 +179,14 @@ class _ExamsTabState extends ConsumerState<ExamsTab> {
         empty: EmptyView(key: const ValueKey('exams-empty'), icon: AppIcons.fileCheck, message: l10n.examsEmpty),
         itemBuilder: (context, a) => URow(
           key: ValueKey('exam-row-${a.id}'),
-          leading: const Icon(AppIcons.fileCheck),
+          // A running exam stands out (it is also on 即時); the list keeps the newest-first order.
+          leading: Icon(AppIcons.fileCheck, color: a.status == 'open' ? Theme.of(context).colorScheme.primary : null),
           title: Text(a.title, maxLines: 2, overflow: TextOverflow.ellipsis),
-          subtitle: Text(a.status == 'open' ? l10n.liveExamInProgress : actStatusLabel(l10n, a.status)),
-          trailing: a.status == 'open' ? const Icon(AppIcons.zap) : null,
+          subtitle: Text(
+            a.status == 'open' ? l10n.liveExamInProgress : actStatusLabel(l10n, a.status),
+            style: a.status == 'open' ? TextStyle(color: Theme.of(context).colorScheme.primary) : null,
+          ),
+          trailing: const Icon(AppIcons.chevronRight),
           onTap: () => context.go(Routes.exam(widget.courseId, a.id, from: 'exams')),
         ),
       ),

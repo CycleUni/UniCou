@@ -6728,9 +6728,6 @@ class AppLocalizationsEn extends AppLocalizations {
   String get examsToday => 'Today\'s exams';
 
   @override
-  String get examsAll => 'All exams';
-
-  @override
   String get examsView => 'View';
 
   @override

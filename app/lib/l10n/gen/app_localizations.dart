@@ -12368,12 +12368,6 @@ abstract class AppLocalizations {
   /// **'今天的考試'**
   String get examsToday;
 
-  /// No description provided for @examsAll.
-  ///
-  /// In zh, this message translates to:
-  /// **'所有測驗'**
-  String get examsAll;
-
   /// No description provided for @examsView.
   ///
   /// In zh, this message translates to:
