@@ -11,12 +11,16 @@ import { writeApiMetric } from '../lib/metrics';
 export const observe = (): MiddlewareHandler<AppEnv> => async (c, next) => {
   const started = Date.now();
   await next();
+  // A handler that returns a bare Response (e.g. the CORS preflight) drops the id requestId() pre-set on the context.
+  const reqId = c.get('requestId');
+  if (reqId !== undefined && !c.res.headers.has('X-Request-Id')) c.res.headers.set('X-Request-Id', reqId);
   const ms = Date.now() - started;
   const status = c.res.status;
   // Unmatched paths would explode metric cardinality; collapse them.
   const route = status === 404 && c.get('errorCode') === 'common.errNotFound' ? '(unmatched)' : routePath(c, -1);
   const code = c.get('errorCode');
   log(status >= 500 ? 'error' : 'info', {
+    ...(c.get('requestId') !== undefined ? { request_id: c.get('requestId') } : {}),
     route,
     method: c.req.method,
     status,

@@ -26,8 +26,7 @@ describe('CORS preflight (SDD §6.8.2)', () => {
     );
     expect(h.get('Access-Control-Max-Age')).toBe('600');
     expect(h.get('Vary')).toContain('Origin');
-    // No request-id header: error monitoring is external (Sentry), nothing is correlated per request.
-    expect(h.get('X-Request-Id')).toBeNull();
+    expect(h.get('X-Request-Id')).toMatch(/^[0-9a-f-]{36}$/);
   });
 
   it('bearer mode allows Authorization and omits credentials', async () => {
@@ -60,7 +59,7 @@ describe('CORS on actual responses', () => {
     expect(res.status).toBe(200);
     expect(res.headers.get('Access-Control-Allow-Origin')).toBe(APP);
     expect(res.headers.get('Access-Control-Allow-Credentials')).toBe('true');
-    expect(res.headers.get('Access-Control-Expose-Headers')).toBe('Retry-After, X-Cache-Version, Idempotent-Replayed');
+    expect(res.headers.get('Access-Control-Expose-Headers')).toBe('Retry-After, X-Cache-Version, Idempotent-Replayed, X-Request-Id');
     expect(res.headers.get('Vary')).toContain('Origin');
   });
 

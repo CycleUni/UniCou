@@ -5,6 +5,7 @@
 export type LogLevel = 'debug' | 'info' | 'warn' | 'error' | 'fatal';
 
 export interface LogFields {
+  request_id?: string;
   route?: string;
   method?: string;
   status?: number;

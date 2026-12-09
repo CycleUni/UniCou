@@ -92,6 +92,8 @@ export interface AppVariables {
   guest?: Guest;
   /** Set by requireCourseRole. */
   course?: CourseAccess;
+  /** Set by hono/request-id; echoed as X-Request-Id and attached to logs and Sentry. */
+  requestId?: string;
   /** Set by errorHandler so the observe middleware can log/measure the error code. */
   errorCode?: string;
 }
