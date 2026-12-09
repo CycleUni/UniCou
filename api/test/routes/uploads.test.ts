@@ -160,6 +160,26 @@ describe('uploads', () => {
     expect((await app.request(`${API}/api/v1/files/${t.file_id}?t=garbage`, {}, testEnv())).status).toBe(404);
   });
 
+  it('a download URL is bound to the user it was issued to when the fetch carries credentials (anonymous fetch still works)', async () => {
+    const lc = await liveCourse(2);
+    const [a] = lc.students;
+    const t = await (
+      await ticket(await bearer(a ?? lc.teacher), {
+        purpose: 'answer_image',
+        course_id: lc.cid,
+        content_type: 'image/png',
+        size: PNG.byteLength,
+      })
+    ).json<{ file_id: string; upload_token: string }>();
+    await put(t.file_id, t.upload_token, PNG, 'image/png');
+    const dl = await (await call('POST', `/uploads/${t.file_id}/download-url`, { headers: lc.staffHeaders })).json<{ url: string }>();
+    const url = `${API}${dl.url}`;
+    // Issued to the teacher: the teacher (and anonymous image loaders) may fetch it; another signed-in user may not.
+    expect((await app.request(url, { headers: lc.staffHeaders }, testEnv())).status).toBe(200);
+    expect((await app.request(url, {}, testEnv())).status).toBe(200);
+    expect((await app.request(url, { headers: await bearer(a ?? lc.teacher) }, testEnv())).status).toBe(404);
+  });
+
   it('a course hidden from students hides its files from them too (T-CRS-06)', async () => {
     const lc = await liveCourse(1);
     const st = lc.students[0] ?? lc.teacher;
