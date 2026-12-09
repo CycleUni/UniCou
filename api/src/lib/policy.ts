@@ -301,6 +301,17 @@ export const POLICY = {
    * they closed; pending ones are kept. The decision itself stays in the audit log (AUDIT_RETENTION_DAYS). SDD §22.33.
    */
   TEACHER_APPLICATION_RETENTION: 183 * DAY,
+  /**
+   * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
+   * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
+   * is LIVE_IDLE_CLOSE), so 30 days is far beyond any realistic return visit. Guests that did answer are kept:
+   * their responses / submissions rows feed the activity statistics and the daily consistency check.
+   */
+  GUEST_RETENTION: 30 * DAY,
+  /** Failed / expired export_jobs rows are deleted this long after they failed or expired (the file is long gone). */
+  EXPORT_JOB_RETENTION: 30 * DAY,
+  /** A queued / running export older than this is stuck (lost message, crashed consumer) and is marked failed so it can be requested again. */
+  EXPORT_STUCK_AFTER: 1 * HOUR,
   CRON_BATCH_LIMIT: 200,
   QUEUE_MAX_RETRIES: 5,
 } as const satisfies Record<string, number | string | readonly string[] | WindowLimit | Backoff>;

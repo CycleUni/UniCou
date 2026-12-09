@@ -654,16 +654,20 @@ export const activities = sqliteTable('activities', {
 });
 
 /** Public-play guests (0002): a users row per guest of one activity; the token is only stored hashed. */
-export const guests = sqliteTable('guests', {
-  id: text('id')
-    .primaryKey()
-    .references(() => users.id),
-  activityId: text('activity_id')
-    .notNull()
-    .references(() => activities.id),
-  tokenHash: text('token_hash').notNull().unique(),
-  createdAt: integer('created_at').notNull(),
-});
+export const guests = sqliteTable(
+  'guests',
+  {
+    id: text('id')
+      .primaryKey()
+      .references(() => users.id),
+    activityId: text('activity_id')
+      .notNull()
+      .references(() => activities.id),
+    tokenHash: text('token_hash').notNull().unique(),
+    createdAt: integer('created_at').notNull(),
+  },
+  (t) => [index('ix_guests_created').on(t.createdAt)],
+);
 
 export const activityItems = sqliteTable('activity_items', {
   id: text('id').primaryKey(),

@@ -1,26 +1,37 @@
 /**
  * Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit,
- * question import Idempotency-Keys, closed teacher applications past retention, and expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts).
+ * question import Idempotency-Keys, closed teacher applications past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
+ * expired passkey challenges / second-factor marks, finished or stuck export jobs, and public-play guests that never answered.
+ * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
-import { and, asc, inArray, lt, ne, sql, type SQL } from 'drizzle-orm';
+import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
   auditEvents,
   createDb,
+  exportJobs,
+  guests,
   oneTimeTokens,
   queueDedupe,
   questionImportKeys,
   refreshTokens,
+  responses,
   rosterImports,
+  sessionSecondFactors,
   ssoFlows,
   ssoHandoffs,
+  submissions,
   teacherApplications,
+  users,
+  webauthnChallenges,
   type Database,
 } from '../db';
 import type { Env } from '../env';
+import { log } from '../lib/log';
 import { POLICY } from '../lib/policy';
+import { captureError } from '../lib/sentry';
 import { inList } from '../lib/sql';
-import { now } from '../lib/time';
+import { DAY, now } from '../lib/time';
 import { purgeExpiredInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
@@ -48,6 +59,16 @@ export interface CleanupReport {
   teacherApplications: number;
   /** Expired invitations deleted (never-activated accounts past invite_expires_at, with their enrolments). */
   invitesExpired: number;
+  /** Expired passkey challenges and second-factor marks of sessions older than any refresh token. */
+  passkeyRows: number;
+  /** Failed / expired export_jobs rows past EXPORT_JOB_RETENTION. */
+  exportJobsDeleted: number;
+  /** Queued / running exports older than EXPORT_STUCK_AFTER, marked failed. */
+  exportsStuck: number;
+  /** Public-play guests (and their users rows) past GUEST_RETENTION that never answered. */
+  guestsDeleted: number;
+  /** Names of the steps that threw this run (their work is retried next hour). */
+  failedSteps: string[];
   /** True when the batch limit was hit and rows remain for the next run. */
   backlog: boolean;
 }
@@ -74,67 +95,165 @@ async function purgeBefore(db: Database, table: SQLiteTable, where: SQL | undefi
   return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
 }
 
-export async function cleanup(env: Env): Promise<CleanupReport> {
-  const cutoff = now() - POLICY.QUEUE_DEDUPE_TTL;
-  // Fetch limit + 1 keys to learn whether a backlog remains (承襲 UniBooks), delete at most `limit`.
-  const db = createDb(env.UNICOU_DB);
-  const results = await db
-    .select({ key: queueDedupe.key })
-    .from(queueDedupe)
-    .where(lt(queueDedupe.createdAt, cutoff))
-    .orderBy(asc(queueDedupe.createdAt))
+/**
+ * Mark queued / running exports older than EXPORT_STUCK_AFTER failed (a lost queue message or a crashed consumer leaves
+ * them there forever; processExport only claims `queued`). The user can request the export again.
+ */
+async function failStuckExports(db: Database, t: number): Promise<{ n: number; more: boolean }> {
+  const res = await db
+    .update(exportJobs)
+    .set({ status: 'failed', errorCode: 'common.errInternal', finishedAt: t })
+    .where(
+      inArray(
+        sql`rowid`,
+        db
+          .select({ r: sql`rowid` })
+          .from(exportJobs)
+          .where(and(inArray(exportJobs.status, ['queued', 'running']), lt(exportJobs.createdAt, t - POLICY.EXPORT_STUCK_AFTER)))
+          .limit(POLICY.CRON_BATCH_LIMIT),
+      ),
+    )
+    .run();
+  const n = res.meta.changes;
+  return { n, more: n >= POLICY.CRON_BATCH_LIMIT };
+}
+
+/**
+ * Delete public-play guests (users row + guests row) that joined more than GUEST_RETENTION ago and never answered.
+ * A guest with responses / submissions is kept: those rows reference users(id) (no cascade) and feed the activity's statistics.
+ */
+async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: boolean }> {
+  const rows = await db
+    .select({ id: guests.id })
+    .from(guests)
+    .where(
+      and(
+        lt(guests.createdAt, t - POLICY.GUEST_RETENTION),
+        notExists(
+          db
+            .select({ x: sql`1` })
+            .from(responses)
+            .where(eq(responses.userId, guests.id)),
+        ),
+        notExists(
+          db
+            .select({ x: sql`1` })
+            .from(submissions)
+            .where(eq(submissions.userId, guests.id)),
+        ),
+      ),
+    )
+    .orderBy(asc(guests.createdAt))
     .limit(POLICY.CRON_BATCH_LIMIT + 1);
-  const keys = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.key);
-  if (keys.length > 0) {
-    await db.delete(queueDedupe).where(inList(queueDedupe.key, keys));
-  }
-  const files = await cleanupFiles(env);
-  const coords = await purgeAttendanceCoords(env);
+  const ids = rows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
+  if (ids.length === 0) return { n: 0, more: false };
+  // guests first (it references users); the e-mail pattern is a second guard that only synthetic guest accounts are removed.
+  await db.batch([
+    db.delete(guests).where(inList(guests.id, ids)),
+    db.delete(users).where(and(inList(users.id, ids), like(users.email, 'guest-%@guest.invalid'))),
+  ]);
+  return { n: ids.length, more: rows.length > ids.length };
+}
+
+export async function cleanup(env: Env): Promise<CleanupReport> {
+  const db = createDb(env.UNICOU_DB);
+  const failedSteps: string[] = [];
+  let backlog = false;
+  /** Run one step; a throw is logged and reported, counts as backlog, and yields [fallback] so later steps still run. */
+  const safe = async <T>(name: string, fn: () => Promise<T>, fallback: T): Promise<T> => {
+    try {
+      return await fn();
+    } catch (e) {
+      failedSteps.push(name);
+      backlog = true;
+      log('error', { msg: 'cleanup.step_failed', step: name, err: e instanceof Error ? e.message : String(e) });
+      captureError(e, { route: `cron:cleanup:${name}` });
+      return fallback;
+    }
+  };
+  const purge = async (name: string, table: SQLiteTable, where: SQL | undefined): Promise<number> => {
+    const r = await safe(name, () => purgeBefore(db, table, where), { n: 0, more: false });
+    if (r.more) backlog = true;
+    return r.n;
+  };
+
+  // Fetch limit + 1 keys to learn whether a backlog remains (承襲 UniBooks), delete at most `limit`.
+  const queueDedupeN = await safe(
+    'queueDedupe',
+    async () => {
+      const results = await db
+        .select({ key: queueDedupe.key })
+        .from(queueDedupe)
+        .where(lt(queueDedupe.createdAt, now() - POLICY.QUEUE_DEDUPE_TTL))
+        .orderBy(asc(queueDedupe.createdAt))
+        .limit(POLICY.CRON_BATCH_LIMIT + 1);
+      const keys = results.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.key);
+      if (keys.length > 0) await db.delete(queueDedupe).where(inList(queueDedupe.key, keys));
+      if (results.length > POLICY.CRON_BATCH_LIMIT) backlog = true;
+      return keys.length;
+    },
+    0,
+  );
+  const files = await safe('files', () => cleanupFiles(env), { pending: 0, orphaned: 0 });
+  const coords = await safe('coords', () => purgeAttendanceCoords(env), { sheets: 0, backlog: false });
+  if (coords.backlog) backlog = true;
   const t = now();
   // A rotated or revoked row is still needed for replay detection until the token itself expires.
-  const refresh = await purgeBefore(db, refreshTokens, lt(refreshTokens.expiresAt, t));
-  const ott = await purgeBefore(db, oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
+  const refresh = await purge('refreshTokens', refreshTokens, lt(refreshTokens.expiresAt, t));
+  const ott = await purge('oneTimeTokens', oneTimeTokens, lt(oneTimeTokens.expiresAt, t));
   // School sign-ins in flight live ≤ 10 minutes, used or not (services/accounts/schoolSso.ts).
-  const flows = await purgeBefore(db, ssoFlows, lt(ssoFlows.expiresAt, t));
-  const handoffs = await purgeBefore(db, ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
-  const imports = await purgeBefore(db, rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
-  const importKeys = await purgeBefore(db, questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
+  const flows = await purge('ssoFlows', ssoFlows, lt(ssoFlows.expiresAt, t));
+  const handoffs = await purge('ssoHandoffs', ssoHandoffs, lt(ssoHandoffs.expiresAt, t));
+  const imports = await purge('rosterImports', rosterImports, lt(rosterImports.expiresAt, t - POLICY.ROSTER_IMPORT_RETENTION));
+  const importKeys = await purge('questionImportKeys', questionImportKeys, lt(questionImportKeys.createdAt, t - POLICY.IDEMPOTENCY_TTL));
   // Closed (anything but pending) for TEACHER_APPLICATION_RETENTION: the row goes, the audit event of the decision stays.
   // `reviewed_at` is the closing time of every closed row; `updated_at` only covers a row that somehow lacks it.
-  const teacherApps = await purgeBefore(
-    db,
+  const teacherApps = await purge(
+    'teacherApplications',
     teacherApplications,
     and(
       ne(teacherApplications.status, 'pending'),
       lt(sql`coalesce(${teacherApplications.reviewedAt}, ${teacherApplications.updatedAt})`, t - POLICY.TEACHER_APPLICATION_RETENTION),
     ),
   );
-  const invites = await purgeExpiredInvitations(env);
-  const audit = await purgeBefore(db, auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * 24 * 60 * 60 * 1000));
+  const invites = await safe('invitations', () => purgeExpiredInvitations(env), { deleted: 0, kept: 0, backlog: false });
+  if (invites.backlog) backlog = true;
+  const audit = await purge('auditEvents', auditEvents, lt(auditEvents.createdAt, t - POLICY.AUDIT_RETENTION_DAYS * DAY));
+  // Passkey ceremonies live WEBAUTHN_CHALLENGE_TTL; a second-factor mark is bound to a refresh family, so none outlives REFRESH_TTL.
+  const challenges = await purge('webauthnChallenges', webauthnChallenges, lt(webauthnChallenges.expiresAt, t));
+  const factors = await purge('sessionSecondFactors', sessionSecondFactors, lt(sessionSecondFactors.verifiedAt, t - POLICY.REFRESH_TTL));
+  const exportsExpired = await safe('exportsExpire', () => expireExports(env), 0);
+  const stuck = await safe('exportsStuck', () => failStuckExports(db, now()), { n: 0, more: false });
+  if (stuck.more) backlog = true;
+  // Failed / expired: `expires_at` for an expired export, else when it failed (`finished_at`), else when it was requested.
+  const exportRows = await purge(
+    'exportJobs',
+    exportJobs,
+    and(
+      inArray(exportJobs.status, ['failed', 'expired']),
+      lt(sql`coalesce(${exportJobs.expiresAt}, ${exportJobs.finishedAt}, ${exportJobs.createdAt})`, t - POLICY.EXPORT_JOB_RETENTION),
+    ),
+  );
+  const guestRes = await safe('guests', () => purgeGuests(db, t), { n: 0, more: false });
+  if (guestRes.more) backlog = true;
   return {
-    queueDedupe: keys.length,
-    exportsExpired: await expireExports(env),
+    queueDedupe: queueDedupeN,
+    exportsExpired,
     filesDeleted: files.pending + files.orphaned,
     coordsPurged: coords.sheets,
-    refreshTokens: refresh.n,
-    oneTimeTokens: ott.n,
-    ssoFlows: flows.n + handoffs.n,
-    rosterImports: imports.n,
-    auditEvents: audit.n,
-    questionImportKeys: importKeys.n,
-    teacherApplications: teacherApps.n,
+    refreshTokens: refresh,
+    oneTimeTokens: ott,
+    ssoFlows: flows + handoffs,
+    rosterImports: imports,
+    auditEvents: audit,
+    questionImportKeys: importKeys,
+    teacherApplications: teacherApps,
     invitesExpired: invites.deleted,
-    backlog:
-      results.length > POLICY.CRON_BATCH_LIMIT ||
-      coords.backlog ||
-      refresh.more ||
-      ott.more ||
-      flows.more ||
-      handoffs.more ||
-      imports.more ||
-      audit.more ||
-      importKeys.more ||
-      teacherApps.more ||
-      invites.backlog,
+    passkeyRows: challenges + factors,
+    exportJobsDeleted: exportRows,
+    exportsStuck: stuck.n,
+    guestsDeleted: guestRes.n,
+    failedSteps,
+    backlog,
   };
 }
