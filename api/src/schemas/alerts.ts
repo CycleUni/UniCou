@@ -25,11 +25,11 @@ const int = (min: number, max: number) =>
 export const alertConfig = z
   .object({
     enabled: z.boolean(),
-    consecutive_absence: z.object({ enabled: z.boolean(), count: int(2, 20) }).strict(),
-    absence_rate: z.object({ enabled: z.boolean(), percent: int(1, 100), min_sheets: int(1, 50) }).strict(),
-    answer_rate: z.object({ enabled: z.boolean(), recent: int(1, 100), percent: int(1, 100) }).strict(),
-    grade: z.object({ enabled: z.boolean(), below: int(1, 100) }).strict(),
-    overdue_homework: z.object({ enabled: z.boolean(), count: int(1, 20) }).strict(),
+    consecutive_absence: z.strictObject({ enabled: z.boolean(), count: int(2, 20) }),
+    absence_rate: z.strictObject({ enabled: z.boolean(), percent: int(1, 100), min_sheets: int(1, 50) }),
+    answer_rate: z.strictObject({ enabled: z.boolean(), recent: int(1, 100), percent: int(1, 100) }),
+    grade: z.strictObject({ enabled: z.boolean(), below: int(1, 100) }),
+    overdue_homework: z.strictObject({ enabled: z.boolean(), count: int(1, 20) }),
   })
   .strict();
 export type AlertConfig = z.infer<typeof alertConfig>;

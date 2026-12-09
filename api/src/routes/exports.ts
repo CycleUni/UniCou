@@ -16,7 +16,7 @@ import { requestMeta } from './helpers';
 const exportBody = z.object({
   kind: z.enum(MVP_KINDS as [string, ...string[]]).transform((k) => k as (typeof MVP_KINDS)[number]),
   format: z.enum(['csv', 'xlsx']).default('csv'),
-  params: z.object({ activity_id: uuid.optional() }).strict().default({}),
+  params: z.strictObject({ activity_id: uuid.optional() }).default({}),
 });
 
 export const courseExportRoutes = new Hono<AppEnv>()

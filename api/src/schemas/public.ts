@@ -24,8 +24,8 @@ export const publicAnswerBody = z.object({
   item_id: uuid,
   answer: z.union(
     [
-      z.object({ options: z.array(uuid).min(1).max(POLICY.OPTIONS_MAX) }).strict(),
-      z.object({ text: z.string().max(POLICY.TEXT_ANSWER_MAX_CHARS * 4) }).strict(),
+      z.strictObject({ options: z.array(uuid).min(1).max(POLICY.OPTIONS_MAX) }),
+      z.strictObject({ text: z.string().max(POLICY.TEXT_ANSWER_MAX_CHARS * 4) }),
     ],
     'live.validation.answerShape',
   ),

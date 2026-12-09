@@ -27,7 +27,7 @@ export const params = {
 };
 
 /** For bodyless writes: rejects any JSON body content beyond `{}`. */
-export const emptyBody = z.object({}).strict();
+export const emptyBody = z.strictObject({});
 
 /** A username as typed (SDD §22.13): normalised (trim, one leading `@` dropped, lowercase), then checked. */
 export const username = z

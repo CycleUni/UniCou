@@ -46,8 +46,8 @@ const userIds = z
 
 /** T-ROS-07: full order, or move one student right after another (null = to the front). */
 export const reorderBody = z.union([
-  z.object({ user_ids: userIds.min(1, 'roster.validation.reorderMismatch') }).strict(),
-  z.object({ user_id: uuid, after_user_id: uuid.nullable() }).strict(),
+  z.strictObject({ user_ids: userIds.min(1, 'roster.validation.reorderMismatch') }),
+  z.strictObject({ user_id: uuid, after_user_id: uuid.nullable() }),
 ]);
 
 const groupName = z.string().trim().min(1, 'group.validation.nameRequired').max(30, 'group.validation.nameTooLong');

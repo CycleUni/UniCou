@@ -271,8 +271,8 @@ export const answerBody = z.object({
   item_id: uuid,
   answer: z.union(
     [
-      z.object({ options: z.array(uuid).min(1).max(POLICY.OPTIONS_MAX) }).strict(),
-      z.object({ text: z.string().max(POLICY.TEXT_ANSWER_MAX_CHARS * 4) }).strict(),
+      z.strictObject({ options: z.array(uuid).min(1).max(POLICY.OPTIONS_MAX) }),
+      z.strictObject({ text: z.string().max(POLICY.TEXT_ANSWER_MAX_CHARS * 4) }),
       // Image answer (T-QST-08, S-LIVE-07): an own committed `answer_image` upload plus an optional note.
       z
         .object({
@@ -284,7 +284,7 @@ export const answerBody = z.object({
         })
         .strict(),
       // T-QST-13: the single-choice "Other" with its free answer (the item must allow it).
-      z.object({ other: z.string().max(POLICY.OTHER_TEXT_MAX_CHARS * 4) }).strict(),
+      z.strictObject({ other: z.string().max(POLICY.OTHER_TEXT_MAX_CHARS * 4) }),
     ],
     'live.validation.answerShape',
   ),
@@ -336,10 +336,10 @@ export type SubmissionInput = z.output<typeof submissionBody>;
 export const reviewQuery = z.object({ run_no: z.coerce.number().int().min(1).optional() });
 
 /** POST /activities/{aid}/close: `force` also ends extended / make-up students' time (T-EXAM-14, SDD §22.32.3). */
-export const closeActivityBody = z.object({ force: z.boolean('live.validation.force').optional() }).strict();
+export const closeActivityBody = z.strictObject({ force: z.boolean('live.validation.force').optional() });
 
 /** POST /activities/{aid}/reset: `confirm_windows` acknowledges pending individual windows (T-EXAM-14). */
-export const resetActivityBody = z.object({ confirm_windows: z.boolean('live.validation.confirmWindows').optional() }).strict();
+export const resetActivityBody = z.strictObject({ confirm_windows: z.boolean('live.validation.confirmWindows').optional() });
 
 export const activityExportBody = z.object({ format: z.enum(['csv', 'xlsx']).default('csv') });
 
@@ -364,13 +364,13 @@ export const textKeyBody = z
       ctx.addIssue({ code: 'custom', path: ['correct_text'], message: 'exam.validation.keyTooManyAnswers' });
   });
 
-export const gradeBody = z.object({ score: scoreValue.nullable(), rev: z.number().int().min(0) }).strict();
+export const gradeBody = z.strictObject({ score: scoreValue.nullable(), rev: z.number().int().min(0) });
 
 export const bulkGradesBody = z
   .object({
     item_id: uuid,
     grades: z
-      .array(z.object({ response_id: uuid, score: scoreValue.nullable(), rev: z.number().int().min(0) }).strict())
+      .array(z.strictObject({ response_id: uuid, score: scoreValue.nullable(), rev: z.number().int().min(0) }))
       .min(1, 'exam.validation.gradesRequired')
       .max(POLICY.GRADES_BULK_MAX, 'exam.validation.tooManyGrades'),
   })
@@ -382,7 +382,7 @@ export const bulkGradesBody = z
 
 // ── T-QST-14: question import (SDD §22.27) ──────────────
 /** JSON form of the import body (the raw csv / xlsx file is accepted too). */
-export const questionImportBody = z.object({ csv: z.string().min(1, 'qimport.validation.fileEmpty') }).strict();
+export const questionImportBody = z.strictObject({ csv: z.string().min(1, 'qimport.validation.fileEmpty') });
 export const questionImportQuery = z.object({ status: z.enum(['draft', 'ready'], 'qimport.validation.status').default('ready') });
 export const questionTemplateQuery = z.object({
   format: z.enum(['csv', 'xlsx']).default('xlsx'),

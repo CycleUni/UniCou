@@ -13,9 +13,9 @@ const clientId = z.string(V).min(1, V).max(64, V);
 const ms = z.number(V).int(V).min(0, V).max(8_640_000_000_000, V);
 
 /** The paper is on screen on this device (sent when the paper opens; a second device → multi_device). */
-const openEvent = z.object({ id: clientId, kind: z.literal('open'), at: ms }).strict();
+const openEvent = z.strictObject({ id: clientId, kind: z.literal('open'), at: ms });
 /** The paper has just left the screen: pushed live to staff only (cleared by the matching `leave`), not stored. */
-const awayEvent = z.object({ id: clientId, kind: z.literal('away'), at: ms }).strict();
+const awayEvent = z.strictObject({ id: clientId, kind: z.literal('away'), at: ms });
 /** Back on the paper: one stored interval. */
 const leaveEvent = z
   .object({ id: clientId, kind: z.literal('leave'), left_at: ms, returned_at: ms })
