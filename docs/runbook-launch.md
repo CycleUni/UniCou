@@ -4,7 +4,8 @@
 
 ## 1. 佔位值與資源（A-08）
 
-- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY`、`EMAIL_FROM` 換掉 `TODO_`；有網域時在 `routes` 加 Custom Domain
+- [ ] `api/wrangler.jsonc`：`TURNSTILE_SITE_KEY` 換掉 `TODO_` 佔位值；有網域時在 `routes` 加 Custom Domain
+- [ ] **`TURNSTILE_SITE_KEY` 部署前置作業**：先在 Cloudflare Turnstile 建立 widget（Hostname 填站台網域；`*.workers.dev` 與 Custom Domain 各自要列入），取得 site key 填入 vars、secret key 以 `wrangler secret put TURNSTILE_SECRET` 設定（見 §2）。`npm run deploy`／`deploy:first` 會先跑 `deploy:check`（`api/scripts/check-deploy-config.mjs`），`vars` 仍有 `TODO_` 就中止；CI 與 `wrangler deploy --dry-run` 不跑這個檢查。site key 空白或佔位時，登入頁的人機驗證無法顯示，所有人都登不進去（`/health` 對平台管理員會列出這個警告）
 - [ ] `api/wrangler.jsonc`：填 `SITE_ORIGIN`（原生 App 呼叫的網址：workers.dev 或 Custom Domain）
 - [ ] `npm run deploy:first`（依名稱建立 D1、KV、R2、Queue 與 DLQ）
 - [ ] `unicou-exports` 設 lifecycle：7 天刪除（`EXPORT_RETENTION_DAYS` 的後備）
@@ -17,11 +18,10 @@ npx wrangler secret put SECRET_KEY
 
 - [ ] `SECRET_KEY`（≥ 32 字元）
 - [ ] `TURNSTILE_SECRET`（正式 key）
-- [ ] `EMAIL_API_KEY`、`EMAIL_API_SECRET`；寄件網域完成 SPF／DKIM／DMARC
 - [ ] `SENTRY_DSN`
 - [ ] `CF_ANALYTICS_TOKEN`（選填，Account Analytics: Read；搭配 vars `CF_ACCOUNT_ID`，管理後台才有活躍使用者統計）
 - [ ] Google 登入（選填）：vars `GOOGLE_CLIENT_ID` 填 Google Cloud 的 OAuth *Web* client id，其「已授權的 JavaScript 來源」要有站台網址（本機開發另加 `http://localhost:8787`）；iOS 另填 `GOOGLE_IOS_CLIENT_ID` 並在 `Info.plist` 加上反轉後的 URL scheme；Android 需在同一專案建立對應套件名稱與簽章 SHA-1 的 Android client
-- [ ] `SECRET_KEY` 一經使用不可更換：學校登入的 Client Secret 與選課 API 權杖以它導出的金鑰密封，更換後須在管理後台重新填寫
+- [ ] `SECRET_KEY` 一經使用不要隨意更換，遺失與輪替的處置見 §8
 - [ ] 學校帳號登入（每校，選填）：在學校的登入系統登記回呼網址 `https://<站台>/api/v1/auth/sso/callback`，scope 至少 `openid email profile`；把 Client ID／Secret 與學校 Email 網域填入管理後台「校務系統串接」，先以測試帳號登入確認身分欄位與教師值，再啟用
 - [ ] 選課 API（每校，選填）：學校依 SDD §22.20 的介面提供 https 端點與權杖；在管理後台按「立即同步」確認結果後再啟用每日同步
 - [ ] 網站分析（選填）：vars `GA_MEASUREMENT_ID`（GA4）、`CLARITY_PROJECT_ID`（Microsoft Clarity），只影響 Web App 的建置與 CSP
@@ -38,6 +38,13 @@ npx wrangler secret put SECRET_KEY
 - [ ] Worker：部署一版後 `npx wrangler rollback`，確認 `/api/v1/health` 的 `version` 回到前一版（`version` 與各項檢查只對已登入的平台管理員顯示：帶管理員的 access token 去呼叫；匿名只回 `status`）
 - [ ] 前端（App、管理後台）與 API 同一個 Worker，rollback 會一起回到前一版
 - [ ] migration 一律向後相容（先 migrate 再 deploy），所以回滾 Worker 不需要回滾 D1
+- [ ] **migration 0113（`ix_guests_created`，只新增索引）必須先 migrate 再 deploy**：`npm run deploy` 已依序執行（建置 → `migrate:remote` → `wrangler deploy`）；若改手動分步部署，先 `npx wrangler d1 migrations apply UNICOU_DB --remote`，再 `wrangler deploy`。新版 Worker 的清理工作（`jobs/cleanup.ts`）依賴這個索引掃描訪客，沒有索引仍可運作但會全表掃描
+- [ ] D1 Time Travel：保留期依 Cloudflare 方案而定（官方文件寫付費方案 30 天、免費方案 7 天，**以帳號實際方案與官方文件為準，待確認**）。還原會覆寫現有資料庫，先 `time-travel info` 記下目前書籤，演練請還原到**另一個**資料庫或在非正式環境進行
+- [ ] 還原演練紀錄（每次演練填一列；上線前至少一次）：
+
+| 日期 | 執行者 | 環境 | 還原到的時間點 | 方案保留期 | 耗時 | 結果／問題 |
+| ---- | ------ | ---- | -------------- | ---------- | ---- | ---------- |
+| 待填 | 待填   | 待填 | 待填           | 待填       | 待填 | 待填       |
 
 ## 5. 部署後驗證
 
@@ -52,6 +59,65 @@ npx wrangler secret put SECRET_KEY
 - [ ] 第一位管理員：先以密碼／SSO 登入（`/me/passkeys` 不在 `/admin` 之下，沒有 passkey 的管理員也能註冊），在帳號頁註冊 passkey（需「最近登入」且裝置支援 WebAuthn；註冊後本工作階段要再通過一次 passkey 才進得了 `/admin/*`）。**至少註冊兩把**（例如手機＋安全金鑰）：`ADMIN_PASSKEY_REQUIRED=1` 時最後一把刪不掉，但裝置遺失仍會鎖死
 - [ ] 鎖死時的緊急解除：把 `wrangler.jsonc` 的 `ADMIN_PASSKEY_REQUIRED` 改 `"0"` 重新部署（或 `npx wrangler d1 execute UNICOU_DB --remote --command "DELETE FROM user_passkeys WHERE user_id = '<id>'"` 清掉遺失裝置的 passkey），登入後重新註冊，再改回 `"1"`
 - [ ] 站台網域（Custom Domain）上線後：`wrangler.jsonc` 的 `workers_dev` 改 `false` 並重新部署，關閉 `*.workers.dev` 入口（它不經過 WAF／Edge 快取，且 passkey 綁定 RP ID＝主機名稱，換網域後既有 passkey 失效，需重新註冊）
+
+## 7. 監控與告警
+
+目前程式端有的訊號：Sentry（`SENTRY_DSN`）、`/api/v1/health`（對已登入平台管理員顯示各項檢查與啟動設定警告）、Workers Analytics Engine 資料集（`unicou_api`、`unicou_live`、`unicou_activity`）、DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。**下表的門檻與通知對象尚未決定，全部待填，不要在填寫前當作已設定。**
+
+| 訊號 | 建議監看的指標 | 告警門檻 | 通知對象／管道 | 負責人 |
+| ---- | -------------- | -------- | -------------- | ------ |
+| Worker 錯誤率（5xx） | Sentry／Workers 指標 | 待填 | 待填 | 待填 |
+| 延遲 p95／p99 | Analytics Engine `unicou_api` | 待填 | 待填 | 待填 |
+| `common.errThrottled`（429）暴增 | Analytics Engine | 待填 | 待填 | 待填 |
+| DLQ 有訊息 | `unicou-push-dlq`／`unicou-export-dlq` 深度 | 待填 | 待填 | 待填 |
+| cron 失敗或停止 | Sentry／Worker 日誌（每分鐘、每小時、每日排程） | 待填 | 待填 | 待填 |
+| D1 容量／讀寫量 | Cloudflare 儀表板 | 待填 | 待填 | 待填 |
+| `/health` 非 `ok` 或設定警告 | 外部探測（匿名只回 `status`） | 待填 | 待填 | 待填 |
+| 帳單／用量異常 | Cloudflare 帳單通知 | 待填 | 待填 | 待填 |
+
+- [ ] 上表每一列都填完，並實際觸發一次測試告警確認通知送得到
+
+## 8. 事故應變與機密處置
+
+### 事故應變流程（骨架，細節待團隊補）
+
+1. 發現與分級：誰能宣告事故、嚴重度定義（待填）
+2. 指派事故指揮與溝通窗口（待填）
+3. 止血：優先 `npx wrangler rollback`（見 §4）；功能性問題可先關閉對應功能；疑似外洩先處理下方的機密輪替
+4. 通知：對使用者／學校的公告管道與範本（待填）；涉及個資時的通報時限與對象（待確認適用法規）
+5. 復原與驗證：§5 的部署後驗證、`/health`、抽查資料
+6. 事後檢討：時間線、根因、改善項目與負責人（待填）
+
+### 外洩或遺失 `SECRET_KEY`
+
+`SECRET_KEY` 以 HKDF 導出的金鑰用於：access／refresh 等 JWT 簽章（info `unicou/v1/jwt/<type>`）、點名碼（`unicou/v1/attend-code`）、好友課表通行碼（`unicou/friend-pass`）、學校 SSO Client Secret 與選課 API 權杖的密封（`unicou/v1/school-sso-secret`、`unicou/v1/roster-source-token`）。
+
+- 遺失（沒有備份）：無法還原學校 SSO Client Secret 與選課 API 權杖，管理後台要重新填寫；所有登入狀態失效。請把 secret 放在團隊密碼管理員，不要只留在 Cloudflare
+- 輪替（疑似外洩）：`npx wrangler secret put SECRET_KEY` 換新值後，**所有人立即登出**（JWT 驗證失敗）、進行中的點名碼與好友通行碼失效、**已密封的學校 SSO Secret 與選課 API 權杖無法解開**（程式內沒有雙金鑰過渡機制），每校須在管理後台「校務系統串接」重新填寫，同步在重填前會失敗
+- 因此輪替前先公告並備妥各校的 Client Secret／權杖原值；輪替時段建議避開上課與考試
+- [ ] 輪替演練與各校原值保管方式（待填）
+
+### 回滾後的 Durable Object 與 Queue
+
+- `wrangler rollback` 只切換 Worker 程式版本：**不會回滾 D1、Durable Object 儲存內容、Queue 內的訊息或 R2 物件**
+- Durable Object：類別 migration（`wrangler.jsonc` 的 `migrations`，目前 v1、v2）是單向的。回滾到不含某個 DO 類別的舊版會失敗或讓該類別不可用；回滾前確認舊版仍有 `CourseLive`、`UserLive`、`RateLimiter`、`JobLock`。DO 內 SQLite 資料若新版有加欄位或改格式，舊版程式可能讀不懂，**待逐版確認**
+- 進行中的即時課堂（`CourseLive`／`UserLive`）在回滾或部署時連線會被切斷，客戶端會重連；避開上課時段
+- Queue：回滾後舊版 consumer 會處理新版已送出的訊息，訊息格式若有變動可能解析失敗並進 DLQ（`unicou-push-dlq`、`unicou-export-dlq`）。回滾後檢查 DLQ 深度；問題修好後再重送。DLQ 訊息的保留期待確認（Cloudflare Queues 有保留期上限）
+- cron 在回滾後以舊版程式執行；`JobLock` 鎖由 Durable Object 持有，回滾不影響鎖狀態
+
+## 9. R2 備份與還原
+
+用到的 bucket：`unicou-files`（使用者上傳）、`unicou-exports`（匯出檔，7 天 lifecycle，可再產生，不需備份）。
+
+- R2 不是 D1：**沒有 Time Travel 那樣的時間點還原**，物件刪除或覆寫後無法由 Cloudflare 還原（物件版本控制是否可用待確認）。因此 `unicou-files` 要自己備份
+- 備份做法（待決定並確認，以下為選項而非現況）：定期以 rclone／S3 相容 API 將 `unicou-files` 同步到另一個帳號或雲端的 bucket；或用 Cloudflare 的 R2 資料搬移工具。頻率、保留期、備份帳號與存取權限：待填
+- 還原：從備份 bucket 將物件複製回 `unicou-files`（同樣的 key）；D1 內只存 key，不需改資料。還原演練紀錄：
+
+| 日期 | 執行者 | 備份來源 | 還原範圍 | 耗時 | 結果／問題 |
+| ---- | ------ | -------- | -------- | ---- | ---------- |
+| 待填 | 待填   | 待填     | 待填     | 待填 | 待填       |
+
+- [ ] 備份排程已建立且至少成功還原過一次（待填）
 
 ## 備註
 
