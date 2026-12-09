@@ -5,19 +5,22 @@
  *    submission_count, counted the way the DO sealed them (units/activity.ts, units/peer.ts verifyStmts):
  *    responses / submissions for most kinds; for peer, review rows / distinct reviewers in peer_reviews;
  *  - sheets and activities still live past their hard cap (the sweeper should have handled them).
+ * Each query reads the oldest CRON_BATCH_LIMIT rows first and says so (`truncated`) when more were left.
  * Findings are logged at error level (→ Workers Logs / Sentry alerting); nothing is repaired here.
  */
-import { and, eq, gte, inArray, lt, ne, or, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, lt, ne, or, sql, type AnyColumn } from 'drizzle-orm';
 import { activities, attendanceRecords, attendanceSessions, createDb, peerReviews, responses, submissions } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { outer } from '../lib/sql';
-import { DAY, now } from '../lib/time';
+import { DAY, MINUTE, now } from '../lib/time';
 
 export interface ConsistencyReport {
   checked: number;
   mismatches: string[];
   overdue: string[];
+  /** True when a query hit CRON_BATCH_LIMIT: rows past the limit (oldest first are checked) were not looked at this run. */
+  truncated: boolean;
 }
 
 export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
@@ -38,7 +41,9 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
   const capMargin = POLICY.LIVE_SWEEP_STUCK_AFTER * 5;
   const isPeer = sql`${outer(a.kind)} = 'peer'`;
   const run = (c: { activityId: AnyColumn; runNo: AnyColumn }) => sql`${c.activityId} = ${outer(a.id)} AND ${c.runNo} = ${outer(a.runNo)}`;
-  const [sheets, overdueSheets, acts, overdueActs] = await db.batch([
+  // One row past the limit tells whether the query was cut short.
+  const LIMIT = POLICY.CRON_BATCH_LIMIT + 1;
+  const [sheetsAll, overdueSheetsAll, actsAll, overdueActsAll] = await db.batch([
     db
       .select({
         id: s.id,
@@ -47,17 +52,19 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
       })
       .from(s)
       .where(and(eq(s.status, 'closed'), gte(s.flushedAt, t - 2 * DAY), ne(s.mode, 'manual')))
-      .limit(POLICY.CRON_BATCH_LIMIT),
+      .orderBy(asc(s.flushedAt), asc(s.id))
+      .limit(LIMIT),
     db
       .select({ id: s.id })
       .from(s)
       .where(
         or(
-          and(eq(s.status, 'open'), lt(s.openedAt, t - POLICY.ATT_WINDOW_MAX_MIN * 60_000 - capMargin)),
+          and(eq(s.status, 'open'), lt(s.openedAt, t - POLICY.ATT_WINDOW_MAX_MIN * MINUTE - capMargin)),
           and(inArray(s.status, settling), lt(s.statusChangedAt, stuckBefore)),
         ),
       )
-      .limit(POLICY.CRON_BATCH_LIMIT),
+      .orderBy(asc(s.statusChangedAt), asc(s.id))
+      .limit(LIMIT),
     db
       .select({
         id: a.id,
@@ -72,7 +79,8 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
       })
       .from(a)
       .where(and(eq(a.status, 'closed'), gte(a.flushedAt, t - 2 * DAY)))
-      .limit(POLICY.CRON_BATCH_LIMIT),
+      .orderBy(asc(a.flushedAt), asc(a.id))
+      .limit(LIMIT),
     db
       .select({ id: a.id })
       .from(a)
@@ -82,8 +90,15 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
           and(inArray(a.status, settling), lt(a.statusChangedAt, stuckBefore)),
         ),
       )
-      .limit(POLICY.CRON_BATCH_LIMIT),
+      .orderBy(asc(a.statusChangedAt), asc(a.id))
+      .limit(LIMIT),
   ]);
+  const truncated = [sheetsAll, overdueSheetsAll, actsAll, overdueActsAll].some((x) => x.length > POLICY.CRON_BATCH_LIMIT);
+  const sheets = sheetsAll.slice(0, POLICY.CRON_BATCH_LIMIT);
+  const overdueSheets = overdueSheetsAll.slice(0, POLICY.CRON_BATCH_LIMIT);
+  const acts = actsAll.slice(0, POLICY.CRON_BATCH_LIMIT);
+  const overdueActs = overdueActsAll.slice(0, POLICY.CRON_BATCH_LIMIT);
+  if (truncated) console.warn(JSON.stringify({ level: 'warn', msg: 'live.consistencyTruncated', limit: POLICY.CRON_BATCH_LIMIT }));
   const drift = (xs: { id: string; expected: number | null; actual: number }[]) =>
     xs.filter((x) => x.expected !== x.actual).map((x) => x.id);
   const sheetDrift = drift(sheets);
@@ -98,5 +113,6 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
     checked: sheets.length + acts.length,
     mismatches: [...sheetDrift, ...actDrift],
     overdue: [...lateSheets, ...lateActs],
+    truncated,
   };
 }
