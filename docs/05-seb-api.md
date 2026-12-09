@@ -133,7 +133,7 @@ Take a Test 是 Windows 的鎖定考試應用程式，用 `ms-edu-secureassessme
 - 連結：`ms-edu-secureassessment:` + 考試頁網址（含一次性登入代碼，見 §4.1）+ `#enforceLockdown` 與所選選項（以 `&` 相接）。學生在 Take a Test 內不必再登入。
 - 記錄的原因：`tat.required`（沒有回報）、`tat.insecure`（回報未鎖定）。
 
-Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。Take a Test 與 Windows 11 SE 綁在一起，微軟宣布其支援在 2026 年 10 月結束。
+Microsoft 文件沒有說明的部分：網址的百分比編碼、鎖定期間允許哪些網站（例如單一登入的外部網站）、學生以 Ctrl+Alt+Delete 離開時是否通知網站。微軟在 2026 年 10 月結束支援的是 **Windows 11 SE**（教育版作業系統），不是 Take a Test；Take a Test 文件沒有任何淘汰或停止支援的說明，一般 Windows 10／11 仍可使用。學校若還在用 Windows 11 SE 的裝置，問題在作業系統本身不再更新。
 
 ## 9. 一般瀏覽器的行為記錄（標準等級）
 
