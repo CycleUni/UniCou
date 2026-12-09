@@ -3529,5 +3529,8 @@
     }
   },
   "liveProjectorWaiting": "等待同學作答…",
-  "liveProjectorWaitingHint": "請在手機或電腦上打開 UniCou，進入本課程作答"
+  "liveProjectorWaitingHint": "請在手機或電腦上打開 UniCou，進入本課程作答",
+  "actUnsavedTitle": "有未儲存的變更",
+  "actUnsavedMessage": "離開後這題尚未儲存的內容會遺失。",
+  "actDiscard": "放棄變更"
 }

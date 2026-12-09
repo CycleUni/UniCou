@@ -2077,5 +2077,8 @@
   "peerProjectorResultsLater": "Rating in progress — the ranking appears after it ends",
   "peerProjectorMember": "Member {n}",
   "liveProjectorWaiting": "Waiting for answers…",
-  "liveProjectorWaitingHint": "Open UniCou on your phone or laptop, go to this course and answer"
+  "liveProjectorWaitingHint": "Open UniCou on your phone or laptop, go to this course and answer",
+  "actUnsavedTitle": "Unsaved changes",
+  "actUnsavedMessage": "What you changed in this question and have not saved will be lost.",
+  "actDiscard": "Discard"
 }

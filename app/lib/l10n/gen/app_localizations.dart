@@ -12439,6 +12439,24 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'請在手機或電腦上打開 UniCou，進入本課程作答'**
   String get liveProjectorWaitingHint;
+
+  /// No description provided for @actUnsavedTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'有未儲存的變更'**
+  String get actUnsavedTitle;
+
+  /// No description provided for @actUnsavedMessage.
+  ///
+  /// In zh, this message translates to:
+  /// **'離開後這題尚未儲存的內容會遺失。'**
+  String get actUnsavedMessage;
+
+  /// No description provided for @actDiscard.
+  ///
+  /// In zh, this message translates to:
+  /// **'放棄變更'**
+  String get actDiscard;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

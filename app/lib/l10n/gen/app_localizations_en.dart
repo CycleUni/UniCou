@@ -6764,4 +6764,13 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get liveProjectorWaitingHint => 'Open UniCou on your phone or laptop, go to this course and answer';
+
+  @override
+  String get actUnsavedTitle => 'Unsaved changes';
+
+  @override
+  String get actUnsavedMessage => 'What you changed in this question and have not saved will be lost.';
+
+  @override
+  String get actDiscard => 'Discard';
 }

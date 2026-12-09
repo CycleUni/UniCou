@@ -174,4 +174,25 @@ void main() {
     expect(find.byKey(const ValueKey('activity-closed')), findsOneWidget);
     await tester.pumpWidget(const SizedBox());
   });
+
+  testWidgets('large: picking another question with unsaved edits asks before dropping them', (tester) async {
+    final api = await staffApi({});
+    await bootApp(tester, api, location: '/courses/c1/activities', size: large);
+    await tester.tap(find.byKey(const ValueKey('activity-q1')));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byKey(const ValueKey('act-title')), '改過的標題');
+    await tester.pump();
+    await tester.tap(find.byKey(const ValueKey('activity-q2')));
+    await tester.pumpAndSettle();
+    expect(find.text('有未儲存的變更'), findsOneWidget);
+    // Cancel: stays on q1 with the edit.
+    await tester.tap(find.text('取消').last);
+    await tester.pumpAndSettle();
+    expect(find.text('改過的標題'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('activity-q2')));
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('confirm-ok')));
+    await tester.pumpAndSettle();
+    expect(find.text('改過的標題'), findsNothing);
+  });
 }

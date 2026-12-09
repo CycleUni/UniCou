@@ -6695,6 +6695,15 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get liveProjectorWaitingHint => '請在手機或電腦上打開 UniCou，進入本課程作答';
+
+  @override
+  String get actUnsavedTitle => '有未儲存的變更';
+
+  @override
+  String get actUnsavedMessage => '離開後這題尚未儲存的內容會遺失。';
+
+  @override
+  String get actDiscard => '放棄變更';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
