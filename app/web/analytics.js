@@ -57,7 +57,7 @@
         gtag('set', 'user_properties', { role: role || null });
       }
       if (window.clarity) {
-        // No clarity('identify', ...): a user id would tie recordings to a person. Only coarse tags.
+        // Never Clarity's identify call: a user id would tie recordings to a person. Only coarse tags.
         window.clarity('set', 'logged_in', id ? 'true' : 'false');
         if (role) window.clarity('set', 'role', role);
       }

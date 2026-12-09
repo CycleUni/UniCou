@@ -1,3 +1,5 @@
+import 'dart:io';
+
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:go_router/go_router.dart';
@@ -51,6 +53,14 @@ void main() {
     ]) {
       expect(isSensitivePath(redactPath(p)), isTrue, reason: p);
     }
+  });
+
+  test('the web bridge never calls Clarity identify and exposes the pause switch', () {
+    final js = File('web/analytics.js').readAsStringSync();
+    expect(js, isNot(contains("'identify'")));
+    expect(js, isNot(contains('"identify"')));
+    expect(js, contains("'pause'"));
+    expect(js, contains("'resume'"));
   });
 
   group('tracking', () {
