@@ -12391,6 +12391,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'增加抽取數量'**
   String get drawCountIncrease;
+
+  /// No description provided for @projectorReconnecting.
+  ///
+  /// In zh, this message translates to:
+  /// **'重新連線中…'**
+  String get projectorReconnecting;
+
+  /// No description provided for @projectorDisconnected.
+  ///
+  /// In zh, this message translates to:
+  /// **'連線已中斷'**
+  String get projectorDisconnected;
+
+  /// No description provided for @projectorRefreshFailed.
+  ///
+  /// In zh, this message translates to:
+  /// **'更新失敗，稍後重試'**
+  String get projectorRefreshFailed;
+
+  /// No description provided for @projectorLastUpdated.
+  ///
+  /// In zh, this message translates to:
+  /// **'最後更新 {time}'**
+  String projectorLastUpdated(String time);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

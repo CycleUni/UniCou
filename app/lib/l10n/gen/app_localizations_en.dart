@@ -6736,4 +6736,18 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get drawCountIncrease => 'Draw more';
+
+  @override
+  String get projectorReconnecting => 'Reconnecting…';
+
+  @override
+  String get projectorDisconnected => 'Connection lost';
+
+  @override
+  String get projectorRefreshFailed => 'Update failed, retrying';
+
+  @override
+  String projectorLastUpdated(String time) {
+    return 'Last updated $time';
+  }
 }

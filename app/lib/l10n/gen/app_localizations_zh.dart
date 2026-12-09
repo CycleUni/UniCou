@@ -6667,6 +6667,20 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get drawCountIncrease => '增加抽取數量';
+
+  @override
+  String get projectorReconnecting => '重新連線中…';
+
+  @override
+  String get projectorDisconnected => '連線已中斷';
+
+  @override
+  String get projectorRefreshFailed => '更新失敗，稍後重試';
+
+  @override
+  String projectorLastUpdated(String time) {
+    return '最後更新 $time';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

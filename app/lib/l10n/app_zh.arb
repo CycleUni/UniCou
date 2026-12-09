@@ -3507,5 +3507,16 @@
   "examsEmpty": "目前沒有測驗",
   "errorGoSignIn": "前往登入",
   "drawCountDecrease": "減少抽取數量",
-  "drawCountIncrease": "增加抽取數量"
+  "drawCountIncrease": "增加抽取數量",
+  "projectorReconnecting": "重新連線中…",
+  "projectorDisconnected": "連線已中斷",
+  "projectorRefreshFailed": "更新失敗，稍後重試",
+  "projectorLastUpdated": "最後更新 {time}",
+  "@projectorLastUpdated": {
+    "placeholders": {
+      "time": {
+        "type": "String"
+      }
+    }
+  }
 }

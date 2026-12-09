@@ -268,6 +268,16 @@ void main() {
     await tester.pumpWidget(const SizedBox());
   });
 
+  testWidgets('projector page: a failed code fetch shows the badge instead of staying silent', (tester) async {
+    final api = await staffApi({'GET /attendance/a1/code': (o) async => FakeResponse.error(500, 'server.error')});
+    await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));
+    await connectLive(tester, api, attendance: [liveSheet(code: true)]);
+    await tester.tap(find.byKey(const ValueKey('show-code')));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('更新失敗'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
   testWidgets('three failed reconnects show the banner and fall back to polling', (tester) async {
     final api = await staffApi();
     await bootApp(tester, api, location: '/courses/c1/attendance', size: const Size(1280, 900));

@@ -8,6 +8,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
+import '../../shared/widgets/projector_chrome.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -50,6 +51,9 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
   /// Open text answers as a word cloud (T-LIVE-17) instead of cards.
   bool _cloud = false;
   LiveController? _live;
+
+  /// Whether the last fetch worked: a failure is shown in the status badge, the old data stays.
+  ProjectorSync _sync = const ProjectorSync();
 
   /// The item on screen (sets and exams; always 0 otherwise).
   late int _index = widget.initialItem < 0 ? 0 : widget.initialItem;
@@ -121,11 +125,17 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
       setState(() {
         _activity = a;
         _stats = s;
+        _sync = _sync.ok();
       });
       await Future.wait([if (_currentNeedsWall) _loadWall(), if (_currentNeedsOther) _loadOther()]);
     } on Object {
-      // The projector keeps what it has; the next live change refreshes.
+      // Keep what is on screen (the next live change refreshes) but say the data may be stale.
+      _markFailed();
     }
+  }
+
+  void _markFailed() {
+    if (mounted) setState(() => _sync = _sync.fail());
   }
 
   Future<void> _loadWall() async {
@@ -146,10 +156,13 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
           _wallDirty = true;
           continue;
         }
-        setState(() => _wall = entries);
+        setState(() {
+          _wall = entries;
+          _sync = _sync.ok();
+        });
       } while (_wallDirty && mounted);
     } on Object {
-      // Keep the wall.
+      _markFailed(); // keep the wall
     } finally {
       _loadingWall = false;
     }
@@ -177,10 +190,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         setState(() {
           _other = texts;
           _otherItem = id;
+          _sync = _sync.ok();
         });
       } while (_otherDirty && mounted);
     } on Object {
-      // Keep the texts.
+      _markFailed(); // keep the texts
     } finally {
       _loadingOther = false;
     }
@@ -279,6 +293,8 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                             ),
                           ] else
                             const Spacer(),
+                          ProjectorStatusBadge(status: live.status, refreshFailed: _sync.failed, lastUpdated: _sync.lastOk),
+                          const SizedBox(width: 12),
                           if (phase == 'open' && endsAt != null)
                             Countdown(
                               key: ValueKey('cd-$endsAt'),

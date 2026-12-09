@@ -161,4 +161,47 @@ void main() {
     expect(find.text('結算中…'), findsWidgets);
     await tester.pumpWidget(const SizedBox());
   });
+  testWidgets('a dropped socket shows the reconnecting badge and keeps the last data on screen', (tester) async {
+    final api = await signedInApi(
+      activityRoutes(
+        activity: activityJson(status: 'open'),
+        stats: statsJson(o1: 3, o2: 1),
+      ),
+    );
+    await openProjector(tester, api, liveActivity(withKey: true));
+    expect(find.byKey(const ValueKey('projector-status')), findsNothing);
+    api.live.last.serverClose(1006);
+    await tester.pump();
+    await tester.pump();
+    expect(find.byKey(const ValueKey('projector-status')), findsOneWidget);
+    expect(find.textContaining('重新連線中…'), findsOneWidget);
+    expect(find.textContaining('最後更新'), findsOneWidget);
+    expect(find.text('3 票 · 75%'), findsOneWidget);
+    await tester.pumpWidget(const SizedBox());
+  });
+
+  testWidgets('a failed refresh is shown, not swallowed, and clears once a fetch works again', (tester) async {
+    var fail = false;
+    final routes = activityRoutes(
+      activity: activityJson(status: 'open'),
+      stats: statsJson(o1: 3, o2: 1),
+    );
+    final api = await signedInApi({
+      ...routes,
+      'GET /activities/q1/stats': (o) async => fail ? FakeResponse.error(500, 'server.error') : routes['GET /activities/q1/stats']!(o),
+    });
+    await openProjector(tester, api, liveActivity(withKey: true));
+    expect(find.byKey(const ValueKey('projector-status')), findsNothing);
+    fail = true;
+    api.live.last.push('activity.updated', seq: 2, data: updated(revealed: true));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('更新失敗'), findsOneWidget);
+    expect(find.text('3 票 · 75%'), findsOneWidget);
+    fail = false;
+    api.live.last.push('activity.updated', seq: 3, data: updated(revealed: false));
+    api.live.last.push('activity.updated', seq: 4, data: updated(revealed: true));
+    await tester.pumpAndSettle();
+    expect(find.byKey(const ValueKey('projector-status')), findsNothing);
+    await tester.pumpWidget(const SizedBox());
+  });
 }

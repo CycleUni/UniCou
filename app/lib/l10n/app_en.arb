@@ -2069,5 +2069,9 @@
   "examsEmpty": "No exams yet",
   "errorGoSignIn": "Sign in",
   "drawCountDecrease": "Draw fewer",
-  "drawCountIncrease": "Draw more"
+  "drawCountIncrease": "Draw more",
+  "projectorReconnecting": "Reconnecting…",
+  "projectorDisconnected": "Connection lost",
+  "projectorRefreshFailed": "Update failed, retrying",
+  "projectorLastUpdated": "Last updated {time}"
 }

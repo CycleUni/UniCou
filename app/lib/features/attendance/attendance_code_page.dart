@@ -8,6 +8,7 @@ import '../../core/realtime/live_controller.dart';
 import '../../core/theme/typography.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
+import '../../shared/widgets/projector_chrome.dart';
 import 'attendance_repository.dart';
 
 /// Projector page for the rotating attendance code (A-04). The socket switches to `projector` view so
@@ -26,6 +27,7 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
   int _expiresAt = 0;
   Timer? _tick;
   LiveController? _live;
+  ProjectorSync _sync = const ProjectorSync();
   int _periodMs = 30000; // longest code lifetime seen: the line's full width
 
   @override
@@ -62,9 +64,11 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
       setState(() {
         _code = c.code;
         _expiresAt = now + c.expiresInMs;
+        _sync = _sync.ok();
       });
     } on Object {
-      // Keep the last code; the next tick retries.
+      // Keep the last code (the next tick retries) but say it may be stale.
+      if (mounted) setState(() => _sync = _sync.fail());
     }
   }
 
@@ -89,7 +93,9 @@ class _AttendanceCodePageState extends ConsumerState<AttendanceCodePage> {
           final digit = AppTypography.serifStyle(140, c.ink, height: 1.1);
           return UPage(
             backgroundColor: c.paper,
-            topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(l10n.attCode)),
+            topBar: UTopBar(backgroundColor: c.paper, leading: const UCloseButton(), title: Text(l10n.attCode),
+              actions: [ProjectorStatusBadge(status: live.status, refreshFailed: _sync.failed, lastUpdated: _sync.lastOk)],
+            ),
             body: Center(
               child: Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 24),

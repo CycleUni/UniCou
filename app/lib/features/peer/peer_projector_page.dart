@@ -10,6 +10,7 @@ import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/countdown.dart';
+import '../../shared/widgets/projector_chrome.dart';
 import '../activities/activities_repository.dart';
 import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
@@ -34,6 +35,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
   PeerResults? _results;
   Timer? _poll;
   LiveController? _live;
+  ProjectorSync _sync = const ProjectorSync();
 
   @override
   void initState() {
@@ -65,9 +67,11 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
       setState(() {
         _activity = a;
         _results = r;
+        _sync = _sync.ok();
       });
     } on Object {
-      // Keep what is on screen; the next change refreshes.
+      // Keep what is on screen (the next change refreshes) but say the data may be stale.
+      if (mounted) setState(() => _sync = _sync.fail());
     }
   }
 
@@ -100,6 +104,7 @@ class _PeerProjectorPageState extends ConsumerState<PeerProjectorPage> {
             ),
             title: Text(a?.title ?? ''),
             actions: [
+              ProjectorStatusBadge(status: live.status, refreshFailed: _sync.failed, lastUpdated: _sync.lastOk),
               Padding(
                 padding: const EdgeInsets.symmetric(horizontal: 16),
                 child: Center(
