@@ -17,6 +17,8 @@ import '../announcements/announcements_repository.dart';
 import '../courses/course_models.dart';
 import '../periods/period_models.dart' show minuteOfDay, periodRangeName;
 import '../timetable/course_colors.dart';
+import '../timetable/personal_timetable.dart' show personalTimetableProvider;
+import '../timetable/timetable_page.dart' show TimetableEntry, showTimetableEntryDetails;
 import 'home_labels.dart';
 import 'home_models.dart';
 import 'home_repository.dart';
@@ -317,6 +319,18 @@ class _TimelineRow extends StatelessWidget {
   final int now;
   final bool hero;
 
+  /// The hand-added class's details sheet; the timetable if it is gone (deleted since the home loaded).
+  Future<void> _openPersonal(BuildContext context) async {
+    final entries = await ProviderScope.containerOf(context, listen: false).read(personalTimetableProvider.future);
+    final entry = entries.where((e) => e.id == row.meetingId).firstOrNull;
+    if (!context.mounted) return;
+    if (entry == null) {
+      context.go(Routes.timetable);
+    } else {
+      await showTimetableEntryDetails(context, TimetableEntry.personal(entry));
+    }
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -335,8 +349,8 @@ class _TimelineRow extends StatelessWidget {
     final hasLocation = location != null && location.isNotEmpty;
     final detail = hasLocation ? '$period · $location' : period;
     final range = '${row.startTime}–${row.endTime}';
-    // A hand-added class has no course: it opens the timetable instead.
-    void open() => context.go(row.personal ? Routes.timetable : Routes.course(row.courseId));
+    // A hand-added class has no course: it shows its details (with edit), the same sheet the timetable shows.
+    void open() => row.personal ? unawaited(_openPersonal(context)) : context.go(Routes.course(row.courseId));
 
     if (hero) {
       final current = state == _ClassState.current;

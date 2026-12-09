@@ -62,16 +62,77 @@ List<TimetableEntry> timetableEntries(List<CourseSummary> courses, [List<Persona
       return s != 0 ? s : a.course.title.compareTo(b.course.title);
     });
 
-/// Tap on a timetable entry: a course opens; a hand-added class opens its editor.
+/// Tap on a timetable entry: a course opens; a hand-added class shows its details (with an edit button), the
+/// same sheet a course shows on a phone.
 void openTimetableEntry(BuildContext context, TimetableEntry e) {
-  if (e.readOnly) return;
-  final p = e.personal;
-  if (p != null) {
-    showPersonalEntryEditor(context, existing: p);
-  } else {
+  if (e.personal != null) {
+    unawaited(showTimetableEntryDetails(context, e));
+  } else if (!e.readOnly) {
     context.go(Routes.course(e.course.id));
   }
 }
+
+/// An entry's details: name, time, room, teacher. A course offers "open course"; a hand-added class of mine
+/// offers "edit"; a friend's entry offers nothing. [ownTimes]: the course keeps its own period times.
+Future<void> showTimetableEntryDetails(BuildContext context, TimetableEntry entry, {bool ownTimes = false}) => showUSheet<void>(
+  context: context,
+  // Above the bottom navigation (the root navigator).
+  builder: (sheet) {
+    final l10n = AppLocalizations.of(sheet);
+    final m = entry.meeting;
+    final location = m.location;
+    final owner = entry.course.ownerName?.trim();
+    final personal = entry.personal;
+    return SafeArea(
+      child: Container(
+        width: double.infinity,
+        padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
+        child: Column(
+          key: ValueKey('timetable-details-${entry.key}'),
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Text(entry.course.title, style: Theme.of(sheet).textTheme.titleLarge),
+            const SizedBox(height: 8),
+            Text(meetingLabel(l10n, m)),
+            if (location != null && location.isNotEmpty) Text(location),
+            if (owner != null && owner.isNotEmpty)
+              Text('${l10n.timetableInstructor} $owner', key: const ValueKey('timetable-details-instructor')),
+            if (ownTimes)
+              Padding(
+                padding: const EdgeInsets.only(top: 4),
+                child: Text(
+                  l10n.timetableCourseOwnTimes,
+                  key: const ValueKey('timetable-own-times'),
+                  style: Theme.of(sheet).textTheme.bodySmall,
+                ),
+              ),
+            const SizedBox(height: 16),
+            if (!entry.readOnly)
+              personal != null
+                  ? UButton(
+                      key: const ValueKey('timetable-edit-entry'),
+                      icon: AppIcons.pencil,
+                      onPressed: () {
+                        Navigator.of(sheet).pop();
+                        unawaited(showPersonalEntryEditor(context, existing: personal));
+                      },
+                      label: Text(l10n.ttPersonalEdit),
+                    )
+                  : UButton(
+                      key: const ValueKey('timetable-open-course'),
+                      onPressed: () {
+                        Navigator.of(sheet).pop();
+                        context.go(Routes.course(entry.course.id));
+                      },
+                      label: Text(l10n.timetableOpenCourse),
+                    ),
+          ],
+        ),
+      ),
+    );
+  },
+);
 
 /// Columns of the week grid: Monday–Friday, plus the weekend when anything meets then.
 List<int> timetableDays(List<TimetableEntry> entries) {
@@ -687,55 +748,6 @@ class _Block extends StatelessWidget {
     return viewer.periods[m.periodFrom].startTime != m.startTime || viewer.periods[m.periodTo].endTime != m.endTime;
   }
 
-  /// Phone: the block is too small for time and room, so a tap shows them before opening the course.
-  Future<void> _details(BuildContext context) => showUSheet<void>(
-    context: context,
-    // Above the bottom navigation (the root navigator).
-    builder: (sheet) {
-      final l10n = AppLocalizations.of(sheet);
-      final m = entry.meeting;
-      final location = m.location;
-      final owner = _ownerName;
-      return SafeArea(
-        child: Container(
-          width: double.infinity,
-          padding: const EdgeInsets.fromLTRB(24, 0, 24, 16),
-          child: Column(
-            key: ValueKey('timetable-details-${entry.key}'),
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(entry.course.title, style: Theme.of(sheet).textTheme.titleLarge),
-              const SizedBox(height: 8),
-              Text(meetingLabel(l10n, m)),
-              if (location != null && location.isNotEmpty) Text(location),
-              if (owner != null) Text('${l10n.timetableInstructor} $owner', key: const ValueKey('timetable-details-instructor')),
-              if (_ownTimes)
-                Padding(
-                  padding: const EdgeInsets.only(top: 4),
-                  child: Text(
-                    l10n.timetableCourseOwnTimes,
-                    key: const ValueKey('timetable-own-times'),
-                    style: Theme.of(sheet).textTheme.bodySmall,
-                  ),
-                ),
-              const SizedBox(height: 16),
-              if (!entry.readOnly)
-                UButton(
-                  key: const ValueKey('timetable-open-course'),
-                  onPressed: () {
-                    Navigator.of(sheet).pop();
-                    context.go(Routes.course(entry.course.id));
-                  },
-                  label: Text(l10n.timetableOpenCourse),
-                ),
-            ],
-          ),
-        ),
-      );
-    },
-  );
-
   @override
   Widget build(BuildContext context) {
     final theme = Theme.of(context);
@@ -749,9 +761,11 @@ class _Block extends StatelessWidget {
     final ground = courseBlockColor(hue, brightness, c.card);
     return UTappable(
       key: ValueKey('timetable-block-${entry.key}'),
+      // Phone: the block is too small for time and room, so a tap on a course shows them before opening it.
+      // A hand-added class always shows its details (with edit), like a course does on a phone.
       onTap: compact && entry.personal == null
-          ? () => _details(context)
-          : entry.readOnly
+          ? () => showTimetableEntryDetails(context, entry, ownTimes: _ownTimes)
+          : entry.readOnly && entry.personal == null
           ? null
           : () => openTimetableEntry(context, entry),
       builder: (context, s) => DecoratedBox(
