@@ -296,6 +296,27 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         ],
                                       ),
                                     ],
+                                    if (t.path == 'hub') ...[
+                                      // A student's 紀錄 entries, each its own page above the course frame.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'activities',
+                                        builder: (context, state) => HubEntryPage(
+                                          courseId: state.pathParameters['cid']!,
+                                          title: AppLocalizations.of(context).hubActivityResults,
+                                          child: ActivitiesTab(courseId: state.pathParameters['cid']!),
+                                        ),
+                                      ),
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'stats',
+                                        builder: (context, state) => HubEntryPage(
+                                          courseId: state.pathParameters['cid']!,
+                                          title: AppLocalizations.of(context).hubMyStats,
+                                          child: StatsTab(courseId: state.pathParameters['cid']!, heading: false),
+                                        ),
+                                      ),
+                                    ],
                                     if (t.path == 'stats') ...[
                                       // T-GRD-03 reuses the attendance summary (also reachable from the attendance tab).
                                       GoRoute(

@@ -19,8 +19,11 @@ import 'stats_table.dart';
 /// to the attendance summary (T-GRD-03, shared with the attendance tab) and to exports (T-GRD-05/06), and the weighted
 /// course grade (T-GRD-08).
 class StatsTab extends ConsumerStatefulWidget {
-  const StatsTab({super.key, required this.courseId});
+  const StatsTab({super.key, required this.courseId, this.heading = true});
   final String courseId;
+
+  /// A student's "my statistics" title; off when the page around the tab already has it.
+  final bool heading;
 
   @override
   ConsumerState<StatsTab> createState() => _StatsTabState();
@@ -54,7 +57,7 @@ class _StatsTabState extends ConsumerState<StatsTab> {
       child: switch (role) {
         null => const ULoading(),
         // S-GRD-01: students read their own numbers here.
-        final r when !r.isStaff => MyStatsView(courseId: courseId),
+        final r when !r.isStaff => MyStatsView(courseId: courseId, heading: widget.heading),
         _ => Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [

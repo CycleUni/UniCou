@@ -4,6 +4,7 @@ import 'package:material_ui/material_ui.dart';
 import 'package:unicou_app/core/layout/adaptive_scaffold.dart';
 import 'package:unicou_app/core/routing/router.dart';
 import 'package:unicou_app/features/courses/course_hub_page.dart';
+import 'package:unicou_app/shared/ui/ui.dart' show UBackButton;
 
 import '../../helpers/course_fixtures.dart';
 import '../../helpers/fake_api.dart';
@@ -24,7 +25,8 @@ Future<ProviderContainer> boot(
   return c;
 }
 
-String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.uri.path;
+/// The page in front (a pushed page counts: `uri` alone stays on the location underneath).
+String path(ProviderContainer c) => c.read(routerProvider).routerDelegate.currentConfiguration.last.matchedLocation;
 
 List<String> barLabels(WidgetTester tester) => [for (final d in tester.widget<UContents>(find.byType(UContents)).destinations) d.label];
 
@@ -76,8 +78,8 @@ void main() {
         'hub-settings': '/courses/c1/settings',
       },
       'student': {
-        'hub-activities': '/courses/c1/activities',
-        'hub-stats': '/courses/c1/stats',
+        'hub-activities': '/courses/c1/hub/activities',
+        'hub-stats': '/courses/c1/hub/stats',
         'hub-attendance-mine': '/courses/c1/attendance/mine',
       },
     };
@@ -89,6 +91,23 @@ void main() {
         expect(path(c), p, reason: '$role $k');
         await tester.pumpWidget(const SizedBox());
       }
+    }
+  });
+
+  testWidgets("a student's 紀錄 entries open as their own pages; back returns to 紀錄", (tester) async {
+    for (final (key, title) in [('hub-activities', '活動結果'), ('hub-stats', '我的統計'), ('hub-attendance-mine', '我的出缺席')]) {
+      final c = await boot(tester, 'student', '/courses/c1/hub');
+      await tester.tap(find.byKey(ValueKey(key)));
+      await pumpFrames(tester);
+      // Its own page above the course frame: no course tab strip, the entry's name as the title.
+      expect(find.byType(UContents), findsNothing, reason: key);
+      expect(find.byType(CourseHubPage), findsNothing, reason: key);
+      expect(find.text(title), findsWidgets, reason: key);
+      await tester.tap(find.byType(UBackButton).first);
+      await pumpFrames(tester);
+      expect(path(c), '/courses/c1/hub', reason: key);
+      expect(find.byType(CourseHubPage), findsOneWidget, reason: key);
+      await tester.pumpWidget(const SizedBox());
     }
   });
 
