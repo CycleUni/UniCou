@@ -7,7 +7,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/paper/paper.dart';
 import '../../shared/ui/ui.dart';
 import 'course_models.dart';
-import 'courses_repository.dart';
+import 'course_role_gate.dart';
 
 /// One contents entry of the hub.
 class HubEntry {
@@ -50,43 +50,46 @@ class CourseHubPage extends ConsumerWidget {
 
   @override
   Widget build(BuildContext context, WidgetRef ref) {
-    // Staff until the role is known, like the shell.
-    final staff = ref.watch(courseProvider(courseId)).value?.role != CourseRole.student;
+    // The entries depend on the role: nothing is listed until the course says which one this is.
+    return ColoredBox(
+      color: context.appColors.paper,
+      child: CourseRoleGate(courseId: courseId, builder: (role) => _hub(context, role.isStaff)),
+    );
+  }
+
+  Widget _hub(BuildContext context, bool staff) {
     final l10n = AppLocalizations.of(context);
     final c = context.appColors;
     final entries = staff ? staffHubEntries : studentHubEntries;
-    return ColoredBox(
-      color: c.paper,
-      child: ListView(
-        key: const ValueKey('course-hub'),
-        padding: const EdgeInsets.symmetric(vertical: 16),
-        children: [
-          SectionHeading(staff ? l10n.tabHubStaff : l10n.tabHubStudent, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12)),
-          const RuleDivider(),
-          for (final e in entries) ...[
-            UTappable(
-              key: ValueKey('hub-${e.key}'),
-              onTap: () => e.standalone ? context.push('/courses/$courseId/${e.path}') : context.go('/courses/$courseId/${e.path}'),
-              builder: (context, s) => ConstrainedBox(
-                constraints: const BoxConstraints(minHeight: 56),
-                child: Padding(
-                  padding: const EdgeInsets.symmetric(horizontal: 20),
-                  child: Row(
-                    children: [
-                      Text(e.label(l10n), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: c.ink)),
-                      const SizedBox(width: 8),
-                      const Expanded(child: DottedLine()),
-                      const SizedBox(width: 8),
-                      Icon(AppIcons.chevronRight, size: 20, color: c.muted),
-                    ],
-                  ),
+    return ListView(
+      key: const ValueKey('course-hub'),
+      padding: const EdgeInsets.symmetric(vertical: 16),
+      children: [
+        SectionHeading(staff ? l10n.tabHubStaff : l10n.tabHubStudent, padding: const EdgeInsets.fromLTRB(20, 0, 20, 12)),
+        const RuleDivider(),
+        for (final e in entries) ...[
+          UTappable(
+            key: ValueKey('hub-${e.key}'),
+            onTap: () => e.standalone ? context.push('/courses/$courseId/${e.path}') : context.go('/courses/$courseId/${e.path}'),
+            builder: (context, s) => ConstrainedBox(
+              constraints: const BoxConstraints(minHeight: 56),
+              child: Padding(
+                padding: const EdgeInsets.symmetric(horizontal: 20),
+                child: Row(
+                  children: [
+                    Text(e.label(l10n), style: Theme.of(context).textTheme.bodyLarge!.copyWith(fontSize: 16, color: c.ink)),
+                    const SizedBox(width: 8),
+                    const Expanded(child: DottedLine()),
+                    const SizedBox(width: 8),
+                    Icon(AppIcons.chevronRight, size: 20, color: c.muted),
+                  ],
                 ),
               ),
             ),
-            const RuleDivider(),
-          ],
+          ),
+          const RuleDivider(),
         ],
-      ),
+      ],
     );
   }
 }
