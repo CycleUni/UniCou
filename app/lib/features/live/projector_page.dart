@@ -14,6 +14,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_windows.dart';
+import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
 import 'vote_bars.dart';
@@ -228,6 +229,113 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
     }
   }
 
+  /// The part under the question. Choices: the bars scale down together to fit (and never scroll); open answers
+  /// scroll, as there is no telling how many there are. While an exam is being written it shows how many answered,
+  /// never the distribution, the "Other" texts or the answers (SDD §22.25).
+  Widget _results(
+    BuildContext context, {
+    required ActivityItem item,
+    required ItemStats? itemStats,
+    required bool hidden,
+    required bool examOpen,
+    required bool revealed,
+  }) {
+    final l10n = AppLocalizations.of(context);
+    final theme = Theme.of(context);
+    final c = context.appColors;
+    if (hidden) {
+      return Text(
+        examOpen ? l10n.liveExamResultsLater : l10n.examProjectorPending,
+        key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
+        style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
+      );
+    }
+    if (item.isChoice) {
+      return Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Flexible(
+            flex: 3,
+            child: LayoutBuilder(
+              builder: (context, box) => Align(
+                alignment: AlignmentDirectional.topStart,
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  alignment: AlignmentDirectional.topStart,
+                  child: SizedBox(
+                    width: box.maxWidth,
+                    child: _ProjectorBars(
+                      key: ValueKey('projector-bars-${item.id}'),
+                      options: [
+                        ...item.options,
+                        if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
+                      ],
+                      counts: {...?itemStats?.optionCounts, if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0},
+                      answered: itemStats?.answeredCount ?? 0,
+                      showCorrect: revealed,
+                    ),
+                  ),
+                ),
+              ),
+            ),
+          ),
+          // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
+          if (item.allowOther)
+            Flexible(
+              child: SingleChildScrollView(
+                child: OtherAnswers(
+                  key: ValueKey('projector-other-${item.id}'),
+                  large: true,
+                  count: itemStats?.otherCount,
+                  texts: _otherItem == item.id ? _other : const [],
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        if (!item.isImage)
+          Padding(
+            padding: const EdgeInsets.only(bottom: 16),
+            child: Row(
+              children: [
+                UChip(
+                  key: const ValueKey('wall-mode-cards'),
+                  label: l10n.wordCloudCards,
+                  selected: !_cloud,
+                  showCheck: false,
+                  onSelected: (_) => setState(() => _cloud = false),
+                ),
+                const SizedBox(width: 8),
+                UChip(
+                  key: const ValueKey('wall-mode-cloud'),
+                  label: l10n.wordCloud,
+                  selected: _cloud,
+                  showCheck: false,
+                  onSelected: (_) => setState(() => _cloud = true),
+                ),
+              ],
+            ),
+          ),
+        Expanded(
+          child: SingleChildScrollView(
+            child: _cloud && !item.isImage
+                ? WordCloud(
+                    terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
+                    minSize: 22,
+                    maxSize: 72,
+                    emptyText: l10n.liveNoResponses,
+                  )
+                : _AnswerWall(entries: _wall),
+          ),
+        ),
+      ],
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
     final l10n = AppLocalizations.of(context);
@@ -307,92 +415,50 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                       Expanded(
                         child: item == null
                             ? const ULoading()
-                            : ListView(
-                                padding: const EdgeInsets.only(top: 16),
-                                children: [
-                                  Text(
-                                    item.prompt,
-                                    key: const ValueKey('projector-prompt'),
-                                    style: theme.textTheme.headlineMedium?.copyWith(fontWeight: FontWeight.w700, height: 1.35),
-                                  ),
-                                  const SizedBox(height: 12),
-                                  Text(
-                                    answeredText,
-                                    key: const ValueKey('projector-answered'),
-                                    style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                                  ),
-                                  if (multi)
-                                    Text(
-                                      l10n.liveItemAnswered(itemStats?.answeredCount ?? 0),
-                                      key: const ValueKey('projector-item-answered'),
-                                      style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
-                                    ),
-                                  const SizedBox(height: 32),
-                                  // The room sees this screen: while an exam is being written it shows how many
-                                  // answered, never the distribution, the "Other" texts or the answers (SDD §22.25).
-                                  if (examOpen || windowsPending)
-                                    Text(
-                                      examOpen ? l10n.liveExamResultsLater : l10n.examProjectorPending,
-                                      key: ValueKey(examOpen ? 'projector-exam-later' : 'projector-exam-pending'),
-                                      style: theme.textTheme.headlineSmall?.copyWith(color: c.muted),
-                                    )
-                                  else if (item.isChoice) ...[
-                                    _ProjectorBars(
-                                      key: ValueKey('projector-bars-${item.id}'),
-                                      options: [
-                                        ...item.options,
-                                        if (item.allowOther) ActivityOption(id: VoteBars.otherId, label: l10n.liveOtherOption),
-                                      ],
-                                      counts: {
-                                        ...?itemStats?.optionCounts,
-                                        if (item.allowOther) VoteBars.otherId: itemStats?.otherCount ?? 0,
-                                      },
-                                      answered: itemStats?.answeredCount ?? 0,
-                                      showCorrect: liveAct?.revealed ?? a!.revealed,
-                                    ),
-                                    // T-QST-13: the "Other" texts, folded until the teacher opens them; never names.
-                                    if (item.allowOther)
-                                      OtherAnswers(
-                                        key: ValueKey('projector-other-${item.id}'),
-                                        large: true,
-                                        count: itemStats?.otherCount,
-                                        texts: _otherItem == item.id ? _other : const [],
-                                      ),
-                                  ] else ...[
-                                    if (!item.isImage)
-                                      Padding(
-                                        padding: const EdgeInsets.only(bottom: 16),
-                                        child: Row(
-                                          children: [
-                                            UChip(
-                                              key: const ValueKey('wall-mode-cards'),
-                                              label: l10n.wordCloudCards,
-                                              selected: !_cloud,
-                                              showCheck: false,
-                                              onSelected: (_) => setState(() => _cloud = false),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            UChip(
-                                              key: const ValueKey('wall-mode-cloud'),
-                                              label: l10n.wordCloud,
-                                              selected: _cloud,
-                                              showCheck: false,
-                                              onSelected: (_) => setState(() => _cloud = true),
-                                            ),
-                                          ],
+                            : LayoutBuilder(
+                                builder: (context, box) {
+                                  // The question gets a share of the height (and shrinks its type to fit, scrolling only
+                                  // at the floor); the results take the rest and scale down, so nothing needs scrolling.
+                                  final height = box.maxHeight - 16;
+                                  return Padding(
+                                    padding: const EdgeInsets.only(top: 16),
+                                    child: Column(
+                                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                                      children: [
+                                        AutoFitText(
+                                          item.prompt,
+                                          textKey: const ValueKey('projector-prompt'),
+                                          style: theme.textTheme.headlineMedium!.copyWith(fontWeight: FontWeight.w700, height: 1.35),
+                                          minFontSize: 18,
+                                          maxHeight: height * 0.36,
                                         ),
-                                      ),
-                                    if (_cloud && !item.isImage)
-                                      WordCloud(
-                                        terms: WordCloudTerms.count([for (final e in _wall) ?e.answer.text]),
-                                        minSize: 22,
-                                        maxSize: 72,
-                                        emptyText: l10n.liveNoResponses,
-                                      )
-                                    else
-                                      _AnswerWall(entries: _wall),
-                                  ],
-                                ],
+                                        const SizedBox(height: 12),
+                                        Text(
+                                          answeredText,
+                                          key: const ValueKey('projector-answered'),
+                                          style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                                        ),
+                                        if (multi)
+                                          Text(
+                                            l10n.liveItemAnswered(itemStats?.answeredCount ?? 0),
+                                            key: const ValueKey('projector-item-answered'),
+                                            style: theme.textTheme.titleMedium?.copyWith(color: c.muted),
+                                          ),
+                                        const SizedBox(height: 24),
+                                        Expanded(
+                                          child: _results(
+                                            context,
+                                            item: item,
+                                            itemStats: itemStats,
+                                            hidden: examOpen || windowsPending,
+                                            examOpen: examOpen,
+                                            revealed: liveAct?.revealed ?? a!.revealed,
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  );
+                                },
                               ),
                       ),
                     ],
@@ -487,13 +553,9 @@ class _ProjectorBars extends StatelessWidget {
                   children: [
                     if (hasLabel)
                       Flexible(
-                        child: Text(
-                          label,
-                          maxLines: 2,
-                          overflow: TextOverflow.ellipsis,
-                          style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink),
-                        ),
+                        child: Text(label, style: theme.textTheme.titleLarge?.copyWith(color: dimmed ? c.muted : c.ink)),
                       ),
+
                     if (correct) ...[
                       if (hasLabel) const SizedBox(width: 12),
                       Icon(AppIcons.circleCheck, key: ValueKey('correct-$i'), color: c.success, size: 28),
