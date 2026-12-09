@@ -9,7 +9,7 @@ import { fromBase64Url } from '../../lib/crypto';
 import { now } from '../../lib/time';
 import { activityCourseId } from '../courses/membership';
 import { audit, type RequestMeta } from '../admin/audit';
-import { hashQuitPassword, quitUrlOf, startUrlOf, type SebOptions } from './config';
+import { hashQuitPassword, quitUrlOf, startUrlOf, withLogin, type SebOptions } from './config';
 import { readSebFile, writeSebFile } from './file';
 import { BROWSER_DEFAULTS, browserReason, wants, type BrowserChecks, type BrowserKind } from './browser';
 import { evaluateAccess, isExempt, recordBlock, type SebRequest } from './gate';
@@ -17,6 +17,8 @@ import { TAT_DEFAULTS, tatLaunchUrl, type TatOptions } from './tat';
 import { configKeyFor, generatedConfig, loadSettings, type SebMode, type SebSettings, type SebVerify } from './settings';
 import { issueToken, readToken, TOKEN_TTL_MS } from './token';
 import { parsePlist } from './plist';
+import { configKeyOf } from './keys';
+import { createLogin, embedsLogin, launchKeys, loginCode, loginRow, setLoginKey } from './login';
 
 /** Each change gets a later stamp than the last, so a Config Key remembered for the old settings can never be reused. */
 const stampAfter = (prev: number | undefined) => Math.max(now(), (prev ?? 0) + 1);
@@ -227,7 +229,7 @@ export async function configFile(env: Env, activityId: string, origin: string): 
   return writeSebFile(generatedConfig(s, origin, courseId));
 }
 
-/** A student asks for the link that opens SEB with this exam's settings. */
+/** A student asks for the link that opens SEB with this exam's settings, signed in as them when the file allows it. */
 export async function startLaunch(
   env: Env,
   activityId: string,
@@ -237,7 +239,8 @@ export async function startLaunch(
   const s = await loadSettings(env, activityId);
   if (s === null || s.mode === 'off') throw conflict('seb.off');
   if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
-  const token = await issueToken(env, activityId, userId, now());
+  const loginId = embedsLogin(s) ? await createLogin(env, s, userId) : null;
+  const token = await issueToken(env, activityId, userId, loginId, now());
   const path = `${url.host}/api/v1/seb/config/${token}`;
   return {
     launch_url: `${url.protocol === 'http:' ? 'seb' : 'sebs'}://${path}`,
@@ -246,10 +249,21 @@ export async function startLaunch(
   };
 }
 
+/** The file behind a launch link: the student's own when it carries their sign-in, and its key kept for the gate. */
 export async function configFileByToken(env: Env, token: string, origin: string): Promise<Uint8Array> {
   const t = await readToken(env, token, now());
   if (t === null) throw new AppError('common.errUnauthorized', { extra: { reason: 'seb.token' } });
-  return configFile(env, t.activityId, origin);
+  if (t.loginId === null) return configFile(env, t.activityId, origin);
+  const row = await loginRow(env, t.loginId);
+  if (row === null || row.activityId !== t.activityId || row.userId !== t.userId)
+    throw new AppError('common.errUnauthorized', { extra: { reason: 'seb.token' } });
+  const courseId = await courseOf(env, t.activityId);
+  const s = await loadSettings(env, t.activityId);
+  if (s === null || s.mode === 'off') throw conflict('seb.off');
+  const code = embedsLogin(s) ? await loginCode(env, row.id) : null;
+  const settings = generatedConfig(s, origin, courseId, code);
+  if (code !== null) await setLoginKey(env, row.id, await configKeyOf(settings), s.updatedAt);
+  return writeSebFile(settings);
 }
 
 export interface StatusJson {
@@ -270,7 +284,7 @@ export async function status(env: Env, activityId: string, userId: string, req: 
   if (s === null || (s.mode === 'off' && s.tat.mode === 'off'))
     return { mode: 'off', required: false, exempt: false, satisfied: true, methods: none, browser_checks: browser };
   const exempt = await isExempt(env, activityId, userId);
-  const access = await evaluateAccess(s, req, courseId);
+  const access = await evaluateAccess(s, req, courseId, (fresh) => launchKeys(env, s, userId, fresh));
   return {
     mode: access.mode,
     required: access.mode === 'required' && !exempt,
@@ -281,13 +295,14 @@ export async function status(env: Env, activityId: string, userId: string, req: 
   };
 }
 
-/** The link that opens this exam in Windows Take a Test. The student signs in inside it, as in SEB. */
+/** The link that opens this exam in Windows Take a Test, signed in as the student (it starts with no cookies either). */
 export async function startTatLaunch(env: Env, activityId: string, userId: string, origin: string): Promise<{ launch_url: string }> {
   const courseId = await courseOf(env, activityId);
   const s = await loadSettings(env, activityId);
   if (s === null || s.tat.mode === 'off') throw conflict('tat.off');
   if (await isExempt(env, activityId, userId)) throw conflict('seb.exempt');
-  return { launch_url: tatLaunchUrl(startUrlOf(origin, courseId, activityId), s.tat) };
+  const code = await loginCode(env, await createLogin(env, s, userId));
+  return { launch_url: tatLaunchUrl(withLogin(startUrlOf(origin, courseId, activityId), code), s.tat) };
 }
 
 export async function setExempt(

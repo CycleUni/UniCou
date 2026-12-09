@@ -30,7 +30,7 @@ export interface SessionResult {
   user: UserRow;
 }
 
-function assertUsable(user: UserRow): void {
+export function assertUsable(user: UserRow): void {
   if (user.is_banned === 1 || user.is_active === 0) throw new AppError('auth.errAccountDisabled');
 }
 

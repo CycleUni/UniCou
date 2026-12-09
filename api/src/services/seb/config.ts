@@ -96,10 +96,14 @@ export interface ConfigInput {
   origin: string;
   courseId: string;
   activityId: string;
+  /** A one-time sign-in code for the start URL (login.ts): this file is then one student's own. */
+  loginCode?: string | null;
 }
 
 export const startUrlOf = (origin: string, courseId: string, activityId: string) =>
   `${origin}/courses/${courseId}/activities/${activityId}`;
+/** The exam page with the one-time sign-in code, when there is one. */
+export const withLogin = (url: string, code: string | null) => (code === null ? url : `${url}?exam_login=${encodeURIComponent(code)}`);
 export const quitUrlOf = (origin: string) => `${origin}/seb/quit`;
 
 export function buildConfig(i: ConfigInput): PDict {
@@ -115,7 +119,7 @@ export function buildConfig(i: ConfigInput): PDict {
   const o = i.options;
   const out: PDict = {
     ...base,
-    startURL: startUrlOf(i.origin, i.courseId, i.activityId),
+    startURL: withLogin(startUrlOf(i.origin, i.courseId, i.activityId), i.loginCode ?? null),
     quitURL: quitUrlOf(i.origin),
     sendBrowserExamKey: true,
     URLFilterEnable: true,

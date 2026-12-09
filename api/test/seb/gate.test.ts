@@ -219,7 +219,7 @@ describe('launch link and settings file', () => {
     const launch = await (
       await call('POST', `/activities/${x.aid}/seb/launch`, { headers: x.student })
     ).json<{ launch_url: string; download_url: string; expires_in: number }>();
-    expect(launch.launch_url).toMatch(/^seb:\/\/localhost:8787\/api\/v1\/seb\/config\/sc1\./);
+    expect(launch.launch_url).toMatch(/^seb:\/\/localhost:8787\/api\/v1\/seb\/config\/sc2\./);
     expect(launch.expires_in).toBe(600);
     const token = launch.download_url.split('/').pop() as string;
     const file = await call('GET', `/seb/config/${token}`, { browser: false });
@@ -227,18 +227,27 @@ describe('launch link and settings file', () => {
     expect(file.headers.get('content-type')).toBe('application/seb');
     expect(file.headers.get('content-disposition')).toContain('.seb');
     const { settings } = await readSebFile(new Uint8Array(await file.arrayBuffer()));
-    expect(settings).toMatchObject({
-      startURL: `${API}/courses/${x.lc.cid}/activities/${x.aid}`,
-      sendBrowserExamKey: true,
-      showTaskBar: false,
-    });
+    expect(settings).toMatchObject({ sendBrowserExamKey: true, showTaskBar: false });
+    expect(settings.startURL).toMatch(new RegExp(`^${API}/courses/${x.lc.cid}/activities/${x.aid}\\?exam_login=el1\\.`));
     expect(typeof settings.hashedQuitPassword).toBe('string');
-    // The Config Key SEB would compute from this file is the one the gate accepts.
-    expect(await configKeyOf(settings)).toBe(x.ck);
+    // The file carries this student's sign-in, so its Config Key is its own; the gate accepts it for this student.
+    const own = await configKeyOf(settings);
+    expect(own).not.toBe(x.ck);
+    const page = `${API}/api/v1/activities/${x.aid}`;
+    expect(
+      (
+        await call('GET', `/activities/${x.aid}`, {
+          headers: { ...x.student, 'X-SafeExamBrowser-ConfigKeyHash': await requestHash(page, own) },
+        })
+      ).status,
+    ).toBe(200);
+    // The same link fetched again is the same file.
+    const again = await call('GET', `/seb/config/${token}`, { browser: false });
+    expect(await configKeyOf((await readSebFile(new Uint8Array(await again.arrayBuffer()))).settings)).toBe(own);
   });
 
   it('refuses a bad token and does not hand out a file for an exam without SEB', async () => {
-    expect((await call('GET', '/seb/config/sc1.a.b.1.c-aaaaaaaaaaaaaaaa', { browser: false })).status).toBe(401);
+    expect((await call('GET', '/seb/config/sc2.a.b.-.1.c-aaaaaaaaaaaaaaaa', { browser: false })).status).toBe(401);
     const lc = await liveCourse(1);
     const aid = (
       await (

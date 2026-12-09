@@ -48,7 +48,10 @@ export interface SebRequest {
   header(name: string): string | undefined;
 }
 
-export async function verifyRequest(s: SebSettings, req: SebRequest, courseId: string): Promise<SebVerdict> {
+/** This student's own Config Keys (login.ts), read again when `fresh`; asked for only when the exam's key failed. */
+export type LaunchKeys = (fresh: boolean) => Promise<string[]>;
+
+export async function verifyRequest(s: SebSettings, req: SebRequest, courseId: string, launchKeys?: LaunchKeys): Promise<SebVerdict> {
   const origin = new URL(req.url).origin;
   const ckGiven = [req.header(H_CONFIG)].filter((v): v is string => v !== undefined);
   const bekGiven = [req.header(H_REQUEST)].filter((v): v is string => v !== undefined);
@@ -60,10 +63,16 @@ export async function verifyRequest(s: SebSettings, req: SebRequest, courseId: s
 
   const needCk = s.verify !== 'browser_exam_key';
   const needBek = s.verify !== 'config_key';
+  const ckMatches = async (keys: string[]) =>
+    keys.length > 0 &&
+    ((await anyMatches(req.url, keys, ckGiven)) || (page !== null && jsCk !== undefined && (await anyMatches(page, keys, [jsCk]))));
+  const ckSupplied = ckGiven.length > 0 || (page !== null && jsCk !== undefined);
   const ckOk =
     needCk &&
-    ((await anyMatches(req.url, [await configKeyFor(s, origin, courseId)], ckGiven)) ||
-      (page !== null && jsCk !== undefined && (await anyMatches(page, [await configKeyFor(s, origin, courseId)], [jsCk]))));
+    ((await ckMatches([await configKeyFor(s, origin, courseId)])) ||
+      (ckSupplied &&
+        launchKeys !== undefined &&
+        ((await ckMatches(await launchKeys(false))) || (await ckMatches(await launchKeys(true))))));
   const bekOk =
     needBek &&
     ((await anyMatches(req.url, s.bek, bekGiven)) || (page !== null && jsBek !== undefined && (await anyMatches(page, s.bek, [jsBek]))));
@@ -87,12 +96,12 @@ export interface Access {
 }
 
 /** A request is good when it satisfies any way in that is on (Safe Exam Browser or Take a Test). */
-export async function evaluateAccess(s: SebSettings, req: SebRequest, courseId: string): Promise<Access> {
+export async function evaluateAccess(s: SebSettings, req: SebRequest, courseId: string, launchKeys?: LaunchKeys): Promise<Access> {
   const seb = s.mode !== 'off';
   const tat = s.tat.mode !== 'off';
   const mode = s.mode === 'required' || s.tat.mode === 'required' ? 'required' : seb || tat ? 'record' : 'off';
   if (!seb && !tat) return { methods: { seb, take_a_test: tat }, mode, satisfied: true, reason: null };
-  const sebVerdict = seb ? await verifyRequest(s, req, courseId) : null;
+  const sebVerdict = seb ? await verifyRequest(s, req, courseId, launchKeys) : null;
   const tatVerdict = tat ? verifyTat(req.header(H_TAT)) : null;
   if (sebVerdict?.ok === true || tatVerdict?.ok === true)
     return { methods: { seb, take_a_test: tat }, mode, satisfied: true, reason: null };

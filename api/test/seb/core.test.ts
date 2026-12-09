@@ -186,14 +186,17 @@ describe('download token', () => {
   it('names the activity and the student, and expires', async () => {
     const env = testEnv();
     const at = Date.now();
-    const t = await issueToken(env, 'a1', 'u1', at);
-    expect(await readToken(env, t, at + 1000)).toEqual({ activityId: 'a1', userId: 'u1' });
+    const t = await issueToken(env, 'a1', 'u1', null, at);
+    expect(await readToken(env, t, at + 1000)).toEqual({ activityId: 'a1', userId: 'u1', loginId: null });
+    const withLogin = await issueToken(env, 'a1', 'u1', 'l1', at);
+    expect(await readToken(env, withLogin, at + 1000)).toEqual({ activityId: 'a1', userId: 'u1', loginId: 'l1' });
+    expect(await readToken(env, withLogin.replace('.l1.', '.l2.'), at + 1000)).toBeNull();
     expect(await readToken(env, t, at + TOKEN_TTL_MS + 1)).toBeNull();
   });
 
   it('refuses a changed token', async () => {
     const env = testEnv();
-    const t = await issueToken(env, 'a1', 'u1', Date.now());
+    const t = await issueToken(env, 'a1', 'u1', null, Date.now());
     expect(await readToken(env, t.replace('.a1.', '.a2.'), Date.now())).toBeNull();
     expect(await readToken(env, `${t}x`, Date.now())).toBeNull();
     expect(await readToken(env, 'nonsense', Date.now())).toBeNull();

@@ -98,8 +98,9 @@ describe('the gate with Take a Test', () => {
       methods: { seb: true, take_a_test: true },
     });
     const launch = await call('POST', `/activities/${x.aid}/take-a-test/launch`, { headers: x.student });
-    expect((await launch.json<{ launch_url: string }>()).launch_url).toBe(
-      `ms-edu-secureassessment:${API}/courses/${x.lc.cid}/activities/${x.aid}#enforceLockdown`,
+    // Signed in inside Take a Test with a one-time code (it starts with no cookies).
+    expect((await launch.json<{ launch_url: string }>()).launch_url).toMatch(
+      new RegExp(`^ms-edu-secureassessment:${API}/courses/${x.lc.cid}/activities/${x.aid}\\?exam_login=el1\\.[^#]+#enforceLockdown$`),
     );
   });
 
