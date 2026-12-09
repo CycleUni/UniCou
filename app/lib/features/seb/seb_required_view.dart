@@ -4,6 +4,7 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../../core/errors/error_code_mapper.dart';
 import '../../core/platform/file_saver.dart';
+import '../../core/platform/safe_launch.dart';
 import '../../core/theme/app_icons.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
@@ -61,7 +62,7 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
     });
     try {
       final launch = await ref.read(sebRepositoryProvider).launch(widget.activityId);
-      final ok = await launchUrl(Uri.parse(launch.launchUrl), mode: LaunchMode.externalApplication);
+      final ok = await launchAllowed(launch.launchUrl);
       if (!ok) toast.show(l10n.sebLaunchFailed);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
@@ -79,7 +80,7 @@ class _SebRequiredViewState extends ConsumerState<SebRequiredView> {
     });
     try {
       final link = await ref.read(sebRepositoryProvider).tatLaunch(widget.activityId);
-      final ok = await launchUrl(Uri.parse(link), mode: LaunchMode.externalApplication);
+      final ok = await launchAllowed(link, schemes: takeATestLaunchSchemes);
       if (!ok) toast.show(l10n.tatLaunchFailed);
     } on Object catch (e) {
       if (mounted) setState(() => _error = e);
