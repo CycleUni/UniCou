@@ -7379,4 +7379,139 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get claimSignOut => 'Sign out and use my school address';
+
+  @override
+  String get onboardingTitle => 'Your first course in three steps';
+
+  @override
+  String get onboardingStepRoster => 'Import your roster';
+
+  @override
+  String get onboardingStepRosterHint => 'In the course\'s Roster, import a CSV file or paste the list.';
+
+  @override
+  String get onboardingStepClass => 'Run your first class';
+
+  @override
+  String get onboardingStepClassHint => 'Take a quick roll call in Attendance, or ask a question from Questions.';
+
+  @override
+  String get onboardingStepExport => 'Export grades';
+
+  @override
+  String get onboardingStepExportHint => 'In Statistics, create an export and download CSV or Excel.';
+
+  @override
+  String get onboardingGo => 'Open';
+
+  @override
+  String get onboardingHide => 'Hide this guide';
+
+  @override
+  String get sampleCreate => 'Create a sample course';
+
+  @override
+  String get sampleCreateHint => 'The sample course has no students and can be deleted with one tap.';
+
+  @override
+  String get sampleBanner => 'This is a sample course. Nobody is enrolled.';
+
+  @override
+  String get sampleDelete => 'Delete sample';
+
+  @override
+  String get sampleDeleteConfirmTitle => 'Delete the sample course?';
+
+  @override
+  String get sampleDeleteConfirm => 'Its sample roll call, questions and exam go with it. You can create it again later.';
+
+  @override
+  String get sampleDeleted => 'Sample course deleted';
+
+  @override
+  String get faqTitle => 'Questions teachers ask';
+
+  @override
+  String get faqJoinQ => 'How do students join my course?';
+
+  @override
+  String get faqJoinA =>
+      'Tap Invite students in the course and give them the join code, or import the roster in Roster. Importing sends no e-mail, so tell students to sign in with the address on the roster. An invitation lasts 90 days and is extended while the course is being taught.';
+
+  @override
+  String get faqZuvioQ => 'Can I import my Zuvio data?';
+
+  @override
+  String get faqZuvioA =>
+      'There is no Zuvio importer yet. Rosters can be imported as CSV or pasted; questions can be put into the import template (CSV or Excel, up to 200 at a time) and imported in Questions. Past answers and attendance cannot be imported.';
+
+  @override
+  String get faqAppQ => 'Do students have to install an app?';
+
+  @override
+  String get faqAppA => 'No. They can check in and answer in their phone\'s browser.';
+
+  @override
+  String get faqProxyQ => 'How do I make it harder to check in for a friend?';
+
+  @override
+  String get faqProxyA =>
+      'A quick roll call can require a code that changes every 30 seconds, or use a GPS roll call limited to the classroom. Both make it harder; neither prevents it completely.';
+
+  @override
+  String get faqGpsQ => 'How long are students\' locations kept?';
+
+  @override
+  String get faqGpsA => 'Coordinates are cleared 30 days after all of the course\'s roll calls have ended. The attendance results stay.';
+
+  @override
+  String get faqExportQ => 'How do I export grades?';
+
+  @override
+  String get faqExportA =>
+      'Open exports from the course\'s Statistics: attendance, grade summary, answers and coursework grades. Exam scores are exported from that exam\'s statistics page. Files are CSV or Excel and are kept for 7 days.';
+
+  @override
+  String get faqDeleteQ => 'Is the data gone when I delete a course?';
+
+  @override
+  String get faqDeleteA =>
+      'The primary teacher can delete a course in its Settings, and it cannot be undone. The course disappears from the screen, but students\' answers, grades, attendance and uploaded files remain in the system. Contact support if they must be erased.';
+
+  @override
+  String get faqContactTitle => 'Contact support';
+
+  @override
+  String get faqContactNone => 'No support address has been provided yet.';
+
+  @override
+  String get dataBadge => 'No third-party AI models';
+
+  @override
+  String get dataDialogTitle => 'How student data is handled';
+
+  @override
+  String get dataDialogNoAi =>
+      'UniCou\'s software calls no third-party AI model service. Answers, rosters and grades are not sent to AI models.';
+
+  @override
+  String get dataDialogHosting =>
+      'Data is stored on Cloudflare. Sign-in, bot checks, phone notifications and error reporting may use third-party services such as Cloudflare, Google and Apple.';
+
+  @override
+  String dataDialogAnalytics(String names) {
+    return 'This site also uses web analytics ($names). It receives usage records, handled under that service\'s own terms.';
+  }
+
+  @override
+  String get dataDialogPack => 'For the full list of services and retention periods, ask your school\'s administrator for the review pack.';
+
+  @override
+  String get dataDialogClose => 'OK';
+
+  @override
+  String get err_courses_errNotSample => 'This is not a sample course';
+
+  @override
+  String get err_courses_errSampleHasMembers => 'Others have joined this sample course; use Delete course in its settings instead';
 }

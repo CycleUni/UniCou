@@ -34,6 +34,7 @@ class AppConfig {
     this.accountCenterUrl = '',
     this.registerUrl = '',
     this.passwordResetUrl = '',
+    this.supportEmail = '',
   });
 
   factory AppConfig.fromJson(Map<String, dynamic> j) {
@@ -71,6 +72,7 @@ class AppConfig {
       accountCenterUrl: j['account_center_url'] is String ? j['account_center_url'] as String : '',
       registerUrl: j['register_url'] is String ? j['register_url'] as String : '',
       passwordResetUrl: j['password_reset_url'] is String ? j['password_reset_url'] as String : '',
+      supportEmail: j['support_email'] is String ? j['support_email'] as String : '',
     );
   }
 
@@ -133,6 +135,9 @@ class AppConfig {
   /// The account center's sign-up and forgot-password pages; empty = not offered.
   final String registerUrl;
   final String passwordResetUrl;
+
+  /// Support mailbox (`support_email` of /config, SDD §22.44); empty = none given.
+  final String supportEmail;
 }
 
 /// Overridden in main() with the fetched config.

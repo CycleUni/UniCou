@@ -16,7 +16,8 @@ Future<void> scrollTo(WidgetTester tester, Finder f) async {
 void main() {
   group('layout (grouped like UniBooks)', () {
     testWidgets('phone: profile, then 我的 / 上課 / 偏好 groups, sign out last; a section opens with a back button', (tester) async {
-      final c = await bootApp(tester, await signedInApi({}), location: '/me');
+      // Tall enough that the whole menu stays built while its rows are compared.
+      final c = await bootApp(tester, await signedInApi({}), location: '/me', size: const Size(390, 1100));
       for (final t in ['我的', '上課', '偏好', '個人資料', '登入與安全', '學校', '我的節次表', '推播通知', '語言', '登出']) {
         await scrollTo(tester, find.text(t));
         expect(find.text(t), findsOneWidget, reason: t);

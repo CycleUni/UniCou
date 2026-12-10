@@ -95,6 +95,7 @@ class CourseSummary {
     this.periods = PeriodTable.builtin,
     this.archivedAt,
     this.ownerName,
+    this.isSample = false,
   });
 
   factory CourseSummary.fromJson(Map<String, dynamic> j) => CourseSummary(
@@ -108,6 +109,7 @@ class CourseSummary {
     periods: PeriodTable.fromJson(j['periods']),
     archivedAt: (j['archived_at'] as num?)?.toInt(),
     ownerName: j['owner_name'] as String?,
+    isSample: j['is_sample'] as bool? ?? false,
   );
 
   final String id;
@@ -119,6 +121,9 @@ class CourseSummary {
   /// When the owner archived the course (ms); null = active.
   final int? archivedAt;
   bool get isArchived => archivedAt != null;
+
+  /// A sample course made with one tap (SDD §22.44).
+  final bool isSample;
 
   /// Display name of the course owner (read-only; null when missing or deleted).
   final String? ownerName;
@@ -152,6 +157,7 @@ class CourseDetail {
     this.ownerName,
     this.studentCount,
     this.isPrimary = false,
+    this.isSample = false,
   });
 
   factory CourseDetail.fromJson(Map<String, dynamic> j) => CourseDetail(
@@ -172,6 +178,7 @@ class CourseDetail {
     studentCount: (j['student_count'] as num?)?.toInt(),
     // Older servers (one teacher per course) did not send it: the owner was the primary teacher.
     isPrimary: j['is_primary'] as bool? ?? (j['role'] == 'owner'),
+    isSample: j['is_sample'] as bool? ?? false,
   );
 
   final String id;
@@ -210,6 +217,9 @@ class CourseDetail {
   /// SDD §22.14: the viewer is the course's primary teacher (only they delete the course or remove a teacher).
   /// Other teachers have role owner too, with this false.
   final bool isPrimary;
+
+  /// A sample course made with one tap (SDD §22.44).
+  final bool isSample;
 }
 
 /// Chapter folder (T-QST-01 grouping).

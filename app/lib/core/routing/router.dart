@@ -47,6 +47,7 @@ import '../../features/live/live_tab.dart';
 import '../../features/live/projector_page.dart';
 import '../../features/live/qa_wall.dart';
 import '../../features/live/review_page.dart';
+import '../../features/onboarding/teacher_faq_page.dart';
 import '../../features/peer/peer_projector_page.dart';
 import '../../features/roster/groups_page.dart';
 import '../../features/roster/roster_import_page.dart';
@@ -88,6 +89,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.splash, builder: (_, _) => const SplashPage()),
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
+      GoRoute(path: Routes.teacherFaq, builder: (_, _) => const TeacherFaqPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(
         path: '/@:username',

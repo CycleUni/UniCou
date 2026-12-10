@@ -159,6 +159,13 @@ class _AccountMenu extends ConsumerWidget {
           title: Text(l10n.aboutUniCou),
           onTap: () => openAbout(context, ref),
         ),
+        if (me.canCreateCourses)
+          URow(
+            key: const ValueKey('account-teacher-faq'),
+            leading: const Icon(AppIcons.info),
+            title: Text(l10n.faqTitle),
+            onTap: () => context.push(Routes.teacherFaq),
+          ),
         for (final d in LegalDocument.values)
           URow(
             key: ValueKey('account-legal-${d.name}'),

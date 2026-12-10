@@ -9,6 +9,7 @@ import '../../l10n/gen/app_localizations.dart';
 import '../../shared/ui/ui.dart';
 import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/skeleton.dart';
+import '../onboarding/data_badge.dart';
 import 'course_archive.dart';
 import 'course_copy_card.dart';
 import 'course_form_dialog.dart';
@@ -45,6 +46,8 @@ class CourseSettingsPage extends ConsumerWidget {
               _CourseInfoCard(course: c, editable: false),
               const SizedBox(height: 12),
               LeaveCourseCard(course: c),
+              const SizedBox(height: 12),
+              const DataBadge(),
             ],
           );
         }
@@ -76,6 +79,8 @@ class CourseSettingsPage extends ConsumerWidget {
               )
             else
               _Stack([...details, ...manage]),
+            const SizedBox(height: 12),
+            const DataBadge(),
           ],
         );
       },

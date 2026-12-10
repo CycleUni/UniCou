@@ -7211,6 +7211,134 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get claimSignOut => '登出，改用學校信箱登入';
+
+  @override
+  String get onboardingTitle => '第一次開課？三個步驟';
+
+  @override
+  String get onboardingStepRoster => '匯入名單';
+
+  @override
+  String get onboardingStepRosterHint => '在課程的「名單」匯入 CSV，或把名單貼上。';
+
+  @override
+  String get onboardingStepClass => '開第一堂課';
+
+  @override
+  String get onboardingStepClassHint => '在「點名」開一次快速點名，或在「題目」出一題給學生作答。';
+
+  @override
+  String get onboardingStepExport => '匯出成績';
+
+  @override
+  String get onboardingStepExportHint => '在「統計」建立匯出，下載 CSV 或 Excel。';
+
+  @override
+  String get onboardingGo => '前往';
+
+  @override
+  String get onboardingHide => '關閉引導';
+
+  @override
+  String get sampleCreate => '建立範例課程';
+
+  @override
+  String get sampleCreateHint => '範例課程裡沒有學生，看完可以一鍵刪除。';
+
+  @override
+  String get sampleBanner => '這是範例課程，裡面沒有任何學生。';
+
+  @override
+  String get sampleDelete => '刪除範例';
+
+  @override
+  String get sampleDeleteConfirmTitle => '刪除範例課程？';
+
+  @override
+  String get sampleDeleteConfirm => '範例點名、題目與考卷會一起刪除。之後可以再建立一次。';
+
+  @override
+  String get sampleDeleted => '已刪除範例課程';
+
+  @override
+  String get faqTitle => '教師常見問題';
+
+  @override
+  String get faqJoinQ => '學生怎麼加入課程？';
+
+  @override
+  String get faqJoinA => '可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。';
+
+  @override
+  String get faqZuvioQ => '可以匯入 Zuvio 的資料嗎？';
+
+  @override
+  String get faqZuvioA => '目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。';
+
+  @override
+  String get faqAppQ => '學生一定要安裝 App 嗎？';
+
+  @override
+  String get faqAppA => '不用，用手機瀏覽器就能簽到和作答。';
+
+  @override
+  String get faqProxyQ => '怎麼降低代簽？';
+
+  @override
+  String get faqProxyA => '快速點名可以要求輸入每 30 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。';
+
+  @override
+  String get faqGpsQ => '學生的定位資料會保存多久？';
+
+  @override
+  String get faqGpsA => '該課程所有點名都結束滿 30 天後清除座標，出席結果會保留。';
+
+  @override
+  String get faqExportQ => '怎麼匯出成績？';
+
+  @override
+  String get faqExportA => '在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。';
+
+  @override
+  String get faqDeleteQ => '刪除課程之後資料還在嗎？';
+
+  @override
+  String get faqDeleteA => '主授教師可以在課程「設定」刪除課程，刪除後無法復原。課程會從畫面上消失，但學生的作答、成績、出席紀錄與上傳的檔案仍留在系統裡。需要永久刪除請聯絡客服。';
+
+  @override
+  String get faqContactTitle => '聯絡客服';
+
+  @override
+  String get faqContactNone => '本站尚未提供客服信箱。';
+
+  @override
+  String get dataBadge => '不使用第三方 AI 模型';
+
+  @override
+  String get dataDialogTitle => '學生資料怎麼處理';
+
+  @override
+  String get dataDialogNoAi => 'UniCou 的程式不呼叫任何第三方 AI 模型服務，作答、名單與成績不會送給 AI 模型。';
+
+  @override
+  String get dataDialogHosting => '資料存放在 Cloudflare。登入、人機驗證、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。';
+
+  @override
+  String dataDialogAnalytics(String names) {
+    return '本站另外使用網站分析服務（$names），它會收到使用紀錄，處理方式依該服務的條款。';
+  }
+
+  @override
+  String get dataDialogPack => '完整的服務清單與保存期限，請向學校的系統管理者索取資料審查包。';
+
+  @override
+  String get dataDialogClose => '知道了';
+
+  @override
+  String get err_courses_errNotSample => '這不是範例課程';
+
+  @override
+  String get err_courses_errSampleHasMembers => '範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

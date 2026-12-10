@@ -16,6 +16,7 @@ import '../../shared/widgets/async_view.dart';
 import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/skeleton.dart';
 import '../attendance/attendance_labels.dart' show weekdayLabel;
+import '../onboarding/onboarding_card.dart';
 import '../timetable/course_colors.dart';
 import 'course_form_dialog.dart';
 import 'course_models.dart';
@@ -99,57 +100,77 @@ class CourseListPage extends ConsumerWidget {
           onRetry: () => ref.invalidate(coursesProvider),
           describeError: ErrorCodeMapper.describe,
           isEmpty: (list) => list.isEmpty,
-          empty: EmptyView(
-            key: const ValueKey('courses-empty'),
-            icon: AppIcons.graduationCap,
-            message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
-            // Both ways in as two large buttons (create is the main one); with data the head's "+" takes over.
-            action: canCreate || canJoin
-                ? ConstrainedBox(
-                    constraints: const BoxConstraints(maxWidth: 320),
-                    child: Column(
-                      mainAxisSize: MainAxisSize.min,
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (canCreate)
-                          SizedBox(
-                            height: 52,
-                            child: UButton(
-                              key: const ValueKey('empty-create-course'),
-                              onPressed: () => _create(context, ref),
-                              icon: AppIcons.plus,
-                              label: Text(l10n.courseCreateFirst),
+          empty: _withGuide(
+            canCreate,
+            EmptyView(
+              key: const ValueKey('courses-empty'),
+              icon: AppIcons.graduationCap,
+              message: canCreate ? l10n.coursesEmptyTeacher : (canJoin ? l10n.coursesEmptyStudent : l10n.coursesEmptyOther),
+              // Both ways in as two large buttons (create is the main one); with data the head's "+" takes over.
+              action: canCreate || canJoin
+                  ? ConstrainedBox(
+                      constraints: const BoxConstraints(maxWidth: 320),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        crossAxisAlignment: CrossAxisAlignment.stretch,
+                        children: [
+                          if (canCreate)
+                            SizedBox(
+                              height: 52,
+                              child: UButton(
+                                key: const ValueKey('empty-create-course'),
+                                onPressed: () => _create(context, ref),
+                                icon: AppIcons.plus,
+                                label: Text(l10n.courseCreateFirst),
+                              ),
                             ),
-                          ),
-                        if (canCreate && canJoin) const SizedBox(height: 12),
-                        if (canJoin)
-                          SizedBox(
-                            height: 52,
-                            child: canCreate
-                                ? UButton.secondary(
-                                    key: const ValueKey('empty-join-course'),
-                                    onPressed: () => context.go(Routes.joinCourse),
-                                    icon: AppIcons.keyRound,
-                                    label: Text(l10n.courseJoin),
-                                  )
-                                : UButton(
-                                    key: const ValueKey('empty-join-course'),
-                                    onPressed: () => context.go(Routes.joinCourse),
-                                    icon: AppIcons.keyRound,
-                                    label: Text(l10n.courseJoin),
-                                  ),
-                          ),
-                      ],
-                    ),
-                  )
-                : null,
+                          if (canCreate && canJoin) const SizedBox(height: 12),
+                          if (canJoin)
+                            SizedBox(
+                              height: 52,
+                              child: canCreate
+                                  ? UButton.secondary(
+                                      key: const ValueKey('empty-join-course'),
+                                      onPressed: () => context.go(Routes.joinCourse),
+                                      icon: AppIcons.keyRound,
+                                      label: Text(l10n.courseJoin),
+                                    )
+                                  : UButton(
+                                      key: const ValueKey('empty-join-course'),
+                                      onPressed: () => context.go(Routes.joinCourse),
+                                      icon: AppIcons.keyRound,
+                                      label: Text(l10n.courseJoin),
+                                    ),
+                            ),
+                        ],
+                      ),
+                    )
+                  : null,
+            ),
           ),
-          data: (list) => CourseRuledList(courses: list),
+          data: (list) => CourseRuledList(
+            courses: list,
+            header: canCreate ? OnboardingCard(courses: list) : null,
+          ),
         ),
       ),
     );
   }
 }
+
+/// A teacher with no course yet also sees the first-course guide (SDD §22.44) under the empty state.
+Widget _withGuide(bool teacher, Widget empty) => teacher
+    ? Column(
+        mainAxisSize: MainAxisSize.min,
+        children: [
+          empty,
+          ConstrainedBox(
+            constraints: const BoxConstraints(maxWidth: 480),
+            child: const OnboardingCard(courses: []),
+          ),
+        ],
+      )
+    : empty;
 
 /// 週二 第3–4節 · 週四 第2節 (no times: the card is short), or null without meetings.
 String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
@@ -160,8 +181,11 @@ String? courseMeetingsLine(AppLocalizations l, List<CourseMeeting> meetings) {
 /// My courses as a ruled page: one course per line, hairlines between, in a centred column (about the width of
 /// a handout) on wide windows.
 class CourseRuledList extends StatelessWidget {
-  const CourseRuledList({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false});
+  const CourseRuledList({super.key = const ValueKey('course-cards'), required this.courses, this.archived = false, this.header});
   final List<CourseSummary> courses;
+
+  /// Above the first course (the first-course guide, which takes no room once closed).
+  final Widget? header;
 
   /// Archived list: greyed margin marks and the archive date instead of meeting times.
   final bool archived;
@@ -183,6 +207,7 @@ class CourseRuledList extends StatelessWidget {
           itemBuilder: (context, i) => Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
+              if (i == 0) ?header,
               CourseRow(
                 key: ValueKey(archived ? 'archived-${courses[i].id}' : 'course-card-${courses[i].id}'),
                 course: courses[i],
