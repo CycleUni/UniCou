@@ -41,6 +41,8 @@ interface CourseRow {
   student_history_enabled: number;
   periods_json: string | null;
   archived_at: number | null;
+  /** SDD §22.44. */
+  is_sample: boolean;
   rev: number;
   created_at: number;
   updated_at: number;
@@ -75,6 +77,7 @@ export function toCourseJson(row: CourseViewRow, role: CourseRole, { periods, me
     student_history_enabled: row.student_history_enabled === 1,
     archived_at: row.archived_at,
     owner_name: row.owner_name,
+    is_sample: row.is_sample,
     created_at: row.created_at,
     periods,
     meetings,
@@ -102,6 +105,7 @@ const courseCols = {
   student_history_enabled: courses.studentHistoryEnabled,
   periods_json: courses.periodsJson,
   archived_at: courses.archivedAt,
+  is_sample: courses.isSample,
   rev: courses.rev,
   created_at: courses.createdAt,
   updated_at: courses.updatedAt,
@@ -180,6 +184,8 @@ export interface MyCourse {
   archived_at: number | null;
   /** Owner's display_name; null when the owner is missing or deleted. */
   owner_name: string | null;
+  /** SDD §22.44: a sample course (one-tap delete while nobody else is in it). */
+  is_sample: boolean;
   periods: EffectivePeriods;
   meetings: MeetingJson[];
 }
@@ -191,8 +197,8 @@ export interface MyCourse {
  */
 export async function listMyCourses(env: Env, userId: string, opts: { archived?: boolean } = {}): Promise<MyCourse[]> {
   const archived = opts.archived === true;
-  // Cache key 'list5:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at and owner_name.
-  return cached(env, userCoursesNs(userId), await timetableKey(env, `list5:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
+  // Cache key 'list6:<a|n>:<school rev>': entries carry `periods`, derived meeting times (SDD §22.10), archived_at and owner_name.
+  return cached(env, userCoursesNs(userId), await timetableKey(env, `list6:${archived ? 'a' : 'n'}`), CACHE_TTL_S, async () => {
     const db = createDb(env.UNICOU_DB);
     const filter = and(
       eq(courseMembers.userId, userId),
@@ -212,6 +218,7 @@ export async function listMyCourses(env: Env, userId: string, opts: { archived?:
           role: courseMembers.courseRole,
           visible_to_students: courses.visibleToStudents,
           archived_at: courses.archivedAt,
+          is_sample: courses.isSample,
           periods_json: courses.periodsJson,
           owner_name: users.displayName,
           school_periods_json: schoolPeriodsSql,
@@ -290,8 +297,8 @@ export async function createCourse(
 
 // ── detail / edit (T-CRS-02) ────────────────────────────
 export async function getCourseDetail(env: Env, cid: string, role: CourseRole) {
-  // Cache key 'detail4:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`.
-  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail4'), CACHE_TTL_S, () => loadCourseView(env, cid));
+  // Cache key 'detail5:<school rev>': the entry carries `periods`, derived meeting times (SDD §22.10) and `owner_name`.
+  const hit = await cached(env, courseNs(cid), await timetableKey(env, 'detail5'), CACHE_TTL_S, () => loadCourseView(env, cid));
   if (hit === null) throw new AppError('common.errNotFound');
   const json = toCourseJson(hit.row, role, hit);
   if (role === 'student') return json;

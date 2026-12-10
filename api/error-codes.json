@@ -346,6 +346,10 @@
       "status": 404
     },
     {
+      "code": "courses.errNotSample",
+      "status": 409
+    },
+    {
       "code": "courses.errNotStudentAccount",
       "status": 403
     },
@@ -363,6 +367,10 @@
     },
     {
       "code": "courses.errRosterFull",
+      "status": 409
+    },
+    {
+      "code": "courses.errSampleHasMembers",
       "status": 409
     },
     {

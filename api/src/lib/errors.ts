@@ -138,6 +138,8 @@ export const ERROR_CODES = {
   'teachers.errNotTeacher': 409,
   'teachers.errPrimary': 409,
   'courses.errPrimaryOnly': 403,
+  'courses.errNotSample': 409,
+  'courses.errSampleHasMembers': 409,
 
   'roster.errNotStudentAccount': 409,
   /** Renewing one invitation: that member has already signed in, or the invitation has no end. */

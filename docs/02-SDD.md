@@ -3869,3 +3869,32 @@ App：
 **App**：名單頁選單「加退選對帳」（`/courses/{cid}/roster/enrolment`）；匯出頁的「校務匯出格式」與「回填學校計分簿」（`/courses/{cid}/stats/gradebook`）。
 
 **測試**：`api/test/routes/rosterEnrolment.test.ts`、`exportLayouts.test.ts`、`gradebook.test.ts`、授權矩陣；`app/test/features/roster/enrolment_test.dart`、`grades/gradebook_test.dart`、`exports/exports_test.dart`。
+
+### 22.44 資料審查包、範例課程與公開介紹頁（migration 0124）
+
+**資料審查包**（`api/src/services/admin/trustPack.ts`）
+
+- `GET /admin/trust-pack?include_audit=true|false`（管理後台「資料審查包」`/review-pack/`；平台管理員與學校管理員可下載，10 次／分，寫稽核 `admin.trust_pack_download`）。回 `application/zip`：`unicou-review-pack.html`；`include_audit=true` 另附 `audit-log.csv`（最多 10,000 筆，不含 IP 與 User-Agent；僅平台管理員，其他人 403）。
+- 內容：資料流向（含「不呼叫第三方 AI 模型」）、個資類別與保存期限、子處理者清單、返還與銷毀、資通系統防護基準對照（自評草稿，不是合規聲明）、委託條款範本（待法務審閱）、30 分鐘 POC 驗收清單。目前只有繁體中文。
+- 保存天數取自 `POLICY`，子處理者的「啟用／未啟用」取自這個部署的環境變數。**新增任何對外服務、清除工作或改變刪除行為時，要同步改這個檔案。** `GA_MEASUREMENT_ID`、`CLARITY_PROJECT_ID` 實際在 Web 建置時使用，審查包讀 Worker 的同名變數，兩邊要一致。
+
+**範例課程**
+
+- `courses.is_sample`（migration 0124）。`GET /courses`、`GET /courses/{cid}` 回 `is_sample`。
+- `POST /courses/sample`（全域教師；與建立課程共用限流）：建立一門範例課程，含一張已結束的手動點名、兩題題目、一份可開考的考卷，沒有任何學生，加課碼停用。內容語言依使用者語系。已經有就回原本那門（200），新建回 201。
+- `DELETE /courses/{cid}/sample`（主授教師；不要求近期登入）：204。不是範例課程 409 `courses.errNotSample`；已有其他成員 409 `courses.errSampleHasMembers`（改走一般刪除）。刪除方式與一般刪除課程相同（軟刪除）。
+
+**App**
+
+- 課程列表的三步驟引導（匯入名單 → 開第一堂課 → 匯出成績），只給能開課、且自己的非範例課程少於兩門的人；可關閉，記在本機（`uc_onboarding_hidden`）。引導內有「建立範例課程」；教師常見問題頁頂端也一直有這顆按鈕（引導關閉後仍可建立）。
+- 範例課程頁頂端橫幅可一鍵刪除（主授教師）。
+- 教師常見問題 `/help/teacher`（引導與帳號頁可進入）。客服信箱取 `GET /config` 的 `support_email`（`SUPPORT_EMAIL`），空值顯示尚未提供。
+- 課程設定頁的「不使用第三方 AI 模型」徽章：點開說明資料去向；該建置有載入 GA／Clarity 時一併列出。
+
+**公開介紹頁**
+
+- `site/welcome/`（中、英），由 `scripts/build-site.sh` 經 `scripts/build-welcome.mjs` 放到 `/welcome/`。純靜態、無 script、無外部資源。不用 `/about/`，那個路徑屬於說明中心。
+- `SUPPORT_EMAIL`、`PRICING_NOTE`（`api/wrangler.jsonc` vars）填入聯絡信箱與價格說明；空值時頁面顯示「待填」。上線前必須填。
+- 頁面寫明沒有 Zuvio 自動匯入工具，只列手動搬家方式。
+
+**測試**：`api/test/services/trustPack.test.ts`、`api/test/routes/sampleCourse.test.ts`、授權矩陣、`app/test/features/onboarding_test.dart`。

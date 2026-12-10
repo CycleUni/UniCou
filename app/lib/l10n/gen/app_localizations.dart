@@ -14137,6 +14137,258 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'選擇的成績項目已不存在'**
   String get v_gradebook_validation_sourceGone;
+
+  /// No description provided for @onboardingTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'第一次開課？三個步驟'**
+  String get onboardingTitle;
+
+  /// No description provided for @onboardingStepRoster.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯入名單'**
+  String get onboardingStepRoster;
+
+  /// No description provided for @onboardingStepRosterHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在課程的「名單」匯入 CSV，或把名單貼上。'**
+  String get onboardingStepRosterHint;
+
+  /// No description provided for @onboardingStepClass.
+  ///
+  /// In zh, this message translates to:
+  /// **'開第一堂課'**
+  String get onboardingStepClass;
+
+  /// No description provided for @onboardingStepClassHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「點名」開一次快速點名，或在「題目」出一題給學生作答。'**
+  String get onboardingStepClassHint;
+
+  /// No description provided for @onboardingStepExport.
+  ///
+  /// In zh, this message translates to:
+  /// **'匯出成績'**
+  String get onboardingStepExport;
+
+  /// No description provided for @onboardingStepExportHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'在「統計」建立匯出，下載 CSV 或 Excel。'**
+  String get onboardingStepExportHint;
+
+  /// No description provided for @onboardingGo.
+  ///
+  /// In zh, this message translates to:
+  /// **'前往'**
+  String get onboardingGo;
+
+  /// No description provided for @onboardingHide.
+  ///
+  /// In zh, this message translates to:
+  /// **'關閉引導'**
+  String get onboardingHide;
+
+  /// No description provided for @sampleCreate.
+  ///
+  /// In zh, this message translates to:
+  /// **'建立範例課程'**
+  String get sampleCreate;
+
+  /// No description provided for @sampleCreateHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'範例課程裡沒有學生，看完可以一鍵刪除。'**
+  String get sampleCreateHint;
+
+  /// No description provided for @sampleBanner.
+  ///
+  /// In zh, this message translates to:
+  /// **'這是範例課程，裡面沒有任何學生。'**
+  String get sampleBanner;
+
+  /// No description provided for @sampleDelete.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除範例'**
+  String get sampleDelete;
+
+  /// No description provided for @sampleDeleteConfirmTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除範例課程？'**
+  String get sampleDeleteConfirmTitle;
+
+  /// No description provided for @sampleDeleteConfirm.
+  ///
+  /// In zh, this message translates to:
+  /// **'範例點名、題目與考卷會一起刪除。之後可以再建立一次。'**
+  String get sampleDeleteConfirm;
+
+  /// No description provided for @sampleDeleted.
+  ///
+  /// In zh, this message translates to:
+  /// **'已刪除範例課程'**
+  String get sampleDeleted;
+
+  /// No description provided for @faqTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'教師常見問題'**
+  String get faqTitle;
+
+  /// No description provided for @faqJoinQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生怎麼加入課程？'**
+  String get faqJoinQ;
+
+  /// No description provided for @faqJoinA.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以在課程按「邀請學生」把加課碼給學生；或在「名單」匯入名單。匯入名單不會寄信，請通知學生用名單上的 Email 登入。邀請 90 天內有效，課程持續上課時會自動展延。'**
+  String get faqJoinA;
+
+  /// No description provided for @faqZuvioQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'可以匯入 Zuvio 的資料嗎？'**
+  String get faqZuvioQ;
+
+  /// No description provided for @faqZuvioA.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有 Zuvio 專用的匯入工具。名單可以用 CSV 匯入或直接貼上；題目可以整理進匯入範本（CSV 或 Excel，一次最多 200 題）後在「題目」匯入。過去的作答與出席紀錄無法匯入。'**
+  String get faqZuvioA;
+
+  /// No description provided for @faqAppQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生一定要安裝 App 嗎？'**
+  String get faqAppQ;
+
+  /// No description provided for @faqAppA.
+  ///
+  /// In zh, this message translates to:
+  /// **'不用，用手機瀏覽器就能簽到和作答。'**
+  String get faqAppA;
+
+  /// No description provided for @faqProxyQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'怎麼降低代簽？'**
+  String get faqProxyQ;
+
+  /// No description provided for @faqProxyA.
+  ///
+  /// In zh, this message translates to:
+  /// **'快速點名可以要求輸入每 30 秒更換的驗證碼，或改用 GPS 點名限制在教室附近。這些能提高代簽的難度，但無法完全防止。'**
+  String get faqProxyA;
+
+  /// No description provided for @faqGpsQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生的定位資料會保存多久？'**
+  String get faqGpsQ;
+
+  /// No description provided for @faqGpsA.
+  ///
+  /// In zh, this message translates to:
+  /// **'該課程所有點名都結束滿 30 天後清除座標，出席結果會保留。'**
+  String get faqGpsA;
+
+  /// No description provided for @faqExportQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'怎麼匯出成績？'**
+  String get faqExportQ;
+
+  /// No description provided for @faqExportA.
+  ///
+  /// In zh, this message translates to:
+  /// **'在課程的「統計」開啟匯出，可以匯出出缺席、成績總表、作答結果與平時成績；考卷成績在該考卷的統計頁匯出。格式為 CSV 或 Excel，匯出檔保留 7 天。'**
+  String get faqExportA;
+
+  /// No description provided for @faqDeleteQ.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除課程之後資料還在嗎？'**
+  String get faqDeleteQ;
+
+  /// No description provided for @faqDeleteA.
+  ///
+  /// In zh, this message translates to:
+  /// **'主授教師可以在課程「設定」刪除課程，刪除後無法復原。課程會從畫面上消失，但學生的作答、成績、出席紀錄與上傳的檔案仍留在系統裡。UniCou 目前沒有永久刪除這些資料的功能。'**
+  String get faqDeleteA;
+
+  /// No description provided for @faqContactTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'聯絡客服'**
+  String get faqContactTitle;
+
+  /// No description provided for @faqContactNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'本站尚未提供客服信箱。'**
+  String get faqContactNone;
+
+  /// No description provided for @dataBadge.
+  ///
+  /// In zh, this message translates to:
+  /// **'不使用第三方 AI 模型'**
+  String get dataBadge;
+
+  /// No description provided for @dataDialogTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'學生資料怎麼處理'**
+  String get dataDialogTitle;
+
+  /// No description provided for @dataDialogNoAi.
+  ///
+  /// In zh, this message translates to:
+  /// **'UniCou 的程式不會把作答、名單與成績送給任何 AI 模型服務。'**
+  String get dataDialogNoAi;
+
+  /// No description provided for @dataDialogHosting.
+  ///
+  /// In zh, this message translates to:
+  /// **'資料存放在 Cloudflare。登入、人機驗證、手機推播與錯誤回報等功能可能用到 Cloudflare、Google、Apple 等第三方服務。'**
+  String get dataDialogHosting;
+
+  /// No description provided for @dataDialogAnalytics.
+  ///
+  /// In zh, this message translates to:
+  /// **'本站另外使用網站分析服務（{names}），它會收到使用紀錄，處理方式依該服務的條款。'**
+  String dataDialogAnalytics(String names);
+
+  /// No description provided for @dataDialogPack.
+  ///
+  /// In zh, this message translates to:
+  /// **'完整的服務清單與保存期限，請向學校的系統管理者索取資料審查包。'**
+  String get dataDialogPack;
+
+  /// No description provided for @dataDialogClose.
+  ///
+  /// In zh, this message translates to:
+  /// **'知道了'**
+  String get dataDialogClose;
+
+  /// No description provided for @err_courses_errNotSample.
+  ///
+  /// In zh, this message translates to:
+  /// **'這不是範例課程'**
+  String get err_courses_errNotSample;
+
+  /// No description provided for @err_courses_errSampleHasMembers.
+  ///
+  /// In zh, this message translates to:
+  /// **'範例課程裡已經有其他成員，請改用課程設定中的「刪除課程」'**
+  String get err_courses_errSampleHasMembers;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

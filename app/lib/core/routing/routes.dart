@@ -30,6 +30,9 @@ class Routes {
   static String checkIn(String cid, {String? sheet}) => '/courses/$cid/attendance/check-in${sheet == null ? '' : '?sheet=$sheet'}';
   static const me = '/me';
 
+  /// Teacher FAQ and support contact (SDD §22.44).
+  static const teacherFaq = '/help/teacher';
+
   /// Public profile behind a share link, `<site>/@username` (SDD §22.13); [pass] is a friend pass from a QR.
   static String profile(String username, {String? pass}) =>
       Uri(path: '/@$username', queryParameters: pass == null ? null : {'pass': pass}).toString();

@@ -192,6 +192,9 @@ export const ROUTES: Row[] = [
   { method: 'GET', path: '/api/v1/courses', expect: authed },
   { method: 'POST', path: '/api/v1/courses', expect: teacherOnly, body: () => ({ title: 'Matrix' }) },
   { method: 'POST', path: '/api/v1/courses/join', expect: studentAccount, body: (f) => ({ code: f.joinCode }) },
+  // sample course (SDD §22.44); the fixture course is not a sample, so even its owner gets 409.
+  { method: 'POST', path: '/api/v1/courses/sample', expect: teacherOnly },
+  { method: 'DELETE', path: '/api/v1/courses/:cid/sample', expect: { ...ownerOnly, owner: 409 } },
   { method: 'GET', path: '/api/v1/courses/:cid', expect: member },
   { method: 'PATCH', path: '/api/v1/courses/:cid', expect: staff, body: () => ({ rev: 0, title: 'Renamed' }) },
   { method: 'POST', path: '/api/v1/courses/:cid/join-code', expect: staff },
@@ -607,6 +610,7 @@ export const ROUTES: Row[] = [
     body: (f) => ({ expected_updated_at: f.adminTargetUpdatedAt, is_active: true }),
   },
   { method: 'GET', path: '/api/v1/admin/audit', expect: adminOnly },
+  { method: 'GET', path: '/api/v1/admin/trust-pack', expect: adminOnly },
   { method: 'GET', path: '/api/v1/admin/teacher-applications', expect: adminOnly },
   { method: 'POST', path: '/api/v1/admin/teacher-applications/:appId/approve', expect: adminOnly },
   {
@@ -1018,6 +1022,7 @@ const SCHOOL_ADMIN_EXPECT: Record<string, Record<SchoolAdmin, Expect>> = {
   'PATCH /api/v1/admin/courses/:cid': ownSchoolOnly,
   'POST /api/v1/admin/courses/:cid/teacher': platformOnly,
   'GET /api/v1/admin/audit': platformOnly,
+  'GET /api/v1/admin/trust-pack': filtered,
   'GET /api/v1/admin/teacher-applications': filtered,
   'POST /api/v1/admin/teacher-applications/:appId/approve': ownSchoolOnly,
   'POST /api/v1/admin/teacher-applications/:appId/reject': ownSchoolOnly,

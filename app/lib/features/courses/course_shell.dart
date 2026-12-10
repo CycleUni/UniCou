@@ -14,6 +14,7 @@ import '../../shared/widgets/empty_view.dart';
 import '../../shared/widgets/error_view.dart';
 import '../../shared/widgets/user_menu.dart';
 import '../announcements/announcements_repository.dart';
+import '../onboarding/sample_course.dart';
 import '../roster/groups_page.dart' show MyGroupButton;
 import 'course_archive.dart';
 import 'course_badges.dart';
@@ -157,7 +158,9 @@ class CourseShell extends ConsumerWidget {
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
           if (archived) ArchivedCourseBanner(course: course.value!),
-          if (!archived && course.value?.studentCount == 0) EmptyCourseBanner(course: course.value!),
+          // A sample course has no join code to share; its banner says what it is and removes it (SDD §22.44).
+          if (!archived && course.value?.isSample == true && course.value!.isPrimary) SampleCourseBanner(course: course.value!),
+          if (!archived && course.value?.studentCount == 0 && !course.value!.isSample) EmptyCourseBanner(course: course.value!),
           Expanded(
             child: blocked ? EmptyView(icon: AppIcons.lock, message: l10n.staffOnly) : shell,
           ),

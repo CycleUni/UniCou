@@ -47,6 +47,17 @@ class CoursesRepository {
     return CourseDetail.fromJson(res.data!);
   });
 
+  /// SDD §22.44: the teacher's sample course, made if there is none.
+  Future<CourseDetail> createSample() => apiCall(() async {
+    final res = await _api.dio.post<Map<String, dynamic>>('/courses/sample');
+    return CourseDetail.fromJson(res.data!);
+  });
+
+  /// One-tap removal of a sample course nobody else has joined.
+  Future<void> deleteSample(String cid) => apiCall(() async {
+    await _api.dio.delete<void>('/courses/$cid/sample');
+  });
+
   /// PATCH with the `rev` that was loaded; a concurrent edit answers 409 `common.errConflict`.
   Future<CourseDetail> update(String cid, {required int rev, required String title, String? semester, String? description}) =>
       apiCall(() async {
