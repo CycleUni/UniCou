@@ -450,6 +450,28 @@ export const ROUTES: Row[] = [
   { method: 'POST', path: '/api/v1/activities/:aid/transfer/push', expect: { ...staff, ta: 409, owner: 409 } },
   { method: 'GET', path: '/api/v1/courses/:cid/calibration', expect: staff },
   { method: 'GET', path: '/api/v1/courses/:cid/my-calibration', expect: courseStudentOnly },
+  // Spaced review (SDD §22.52): /me is the caller's own, so any account may ask; an unknown question is 404.
+  { method: 'GET', path: '/api/v1/me/review/queue', expect: authed },
+  { method: 'GET', path: '/api/v1/me/review/book', expect: authed },
+  {
+    method: 'POST',
+    path: '/api/v1/me/review/items/:iid',
+    expect: { ...all(404), anon: 401 },
+    body: () => ({ options: [uuidv7()] }),
+  },
+  { method: 'GET', path: '/api/v1/me/study-reminder', expect: authed },
+  { method: 'PUT', path: '/api/v1/me/study-reminder', expect: authed, body: () => ({ hour: 8 }) },
+  { method: 'GET', path: '/api/v1/courses/:cid/review-hotspots', expect: staff },
+  // After-class report (§22.52.4). The fixture has no such session and its activities are still open → 404 for staff.
+  { method: 'GET', path: '/api/v1/courses/:cid/class-sessions', expect: staff },
+  { method: 'GET', path: '/api/v1/courses/:cid/class-sessions/:sid/report', expect: { ...staff, ta: 404, owner: 404 } },
+  // Without ?pre=&post= the staff get past authz and are refused by validation.
+  { method: 'GET', path: '/api/v1/courses/:cid/learning-gain', expect: { ...staff, ta: 400, owner: 400 } },
+  { method: 'GET', path: '/api/v1/me/study-plan', expect: authed },
+  { method: 'GET', path: '/api/v1/me/study-plan.ics', expect: authed },
+  { method: 'POST', path: '/api/v1/me/study-exams', expect: authed, body: () => ({ title: 'Midterm', exam_at: 4_000_000_000_000 }) },
+  // Only the owner of the date can delete it; an unknown id is 404 for everybody.
+  { method: 'DELETE', path: '/api/v1/me/study-exams/:iid', expect: { ...all(404), anon: 401 } },
   // scored exams (M5-B06): the fixture's activities are questions → staff pass authz and get 409 exam.errNotExam.
   {
     method: 'POST',

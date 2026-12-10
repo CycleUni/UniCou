@@ -290,6 +290,11 @@
     "slides.validation.pageType",
     "slides.validation.pageTooLarge",
     "slides.validation.noPages",
-    "slides.validation.tooManyPages"
+    "slides.validation.tooManyPages",
+    "review.validation.options",
+    "review.validation.hour",
+    "review.validation.enabled",
+    "review.validation.examTitle",
+    "review.validation.examAt"
   ]
 }

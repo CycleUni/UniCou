@@ -8520,4 +8520,205 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get joinLinkCopied => 'Invite link copied. Send it to your students.';
+
+  @override
+  String get studyTitle => 'Review';
+
+  @override
+  String get studyEmpty => 'Nothing to review yet. Questions you missed or were unsure about show up here once the answer is revealed.';
+
+  @override
+  String studyDueCount(int count) {
+    String _temp0 = intl.Intl.pluralLogic(
+      count,
+      locale: localeName,
+      other: '$count questions to review today',
+      one: '1 question to review today',
+    );
+    return '$_temp0';
+  }
+
+  @override
+  String studyCounts(int scheduled, int learned) {
+    return 'Scheduled later: $scheduled · Learned: $learned';
+  }
+
+  @override
+  String get studyStart => 'Start reviewing';
+
+  @override
+  String get studyPickAll => 'Pick every answer that applies';
+
+  @override
+  String get studyCheck => 'Check answer';
+
+  @override
+  String get studyNext => 'Next';
+
+  @override
+  String get studyRight => 'Correct';
+
+  @override
+  String get studyWrong => 'Not quite';
+
+  @override
+  String get studyLearned => 'Learned: it will not come back';
+
+  @override
+  String studyNextOn(String date) {
+    return 'Next review: $date';
+  }
+
+  @override
+  String get studyCorrectOption => 'Correct answer';
+
+  @override
+  String get studyMyAnswer => 'Your answer then';
+
+  @override
+  String get studyBook => 'Missed questions';
+
+  @override
+  String get studyReminder => 'Daily review reminder';
+
+  @override
+  String get studyReminderHint => 'One notification when questions are due, at most one a day. Off means none at all.';
+
+  @override
+  String get studyReminderHour => 'Reminder time (Taiwan time)';
+
+  @override
+  String get studyHotspots => 'Most missed';
+
+  @override
+  String get studyHotspotsNone => 'Not enough answers yet';
+
+  @override
+  String studyWrongShare(int percent, int answered) {
+    return '$percent% wrong ($answered answered)';
+  }
+
+  @override
+  String get err_review_errNotDue => 'This question is not due for review yet';
+
+  @override
+  String get v_review_validation_options => 'Choose an answer';
+
+  @override
+  String get v_review_validation_hour => 'Invalid reminder time';
+
+  @override
+  String get v_review_validation_enabled => 'Invalid reminder switch';
+
+  @override
+  String get studyCountdown => 'Exam countdown';
+
+  @override
+  String get studyCountdownEmpty =>
+      'Add an exam date to get review sessions over the two weeks before it. Assignment due dates are listed automatically.';
+
+  @override
+  String get studyToday => 'today';
+
+  @override
+  String studyDaysLeft(int days) {
+    String _temp0 = intl.Intl.pluralLogic(days, locale: localeName, other: 'in $days days', one: 'in 1 day');
+    return '$_temp0';
+  }
+
+  @override
+  String get studySessions => 'Suggested review sessions (around your classes)';
+
+  @override
+  String get studyAddExam => 'Add an exam date';
+
+  @override
+  String get studyRemoveExam => 'Remove this exam date';
+
+  @override
+  String get studyExamName => 'Exam name';
+
+  @override
+  String get studyExamDate => 'Choose a date';
+
+  @override
+  String get studyAddToCalendar => 'Add to calendar (.ics)';
+
+  @override
+  String get err_review_errTooManyExams => 'Too many exam dates: remove some first';
+
+  @override
+  String get v_review_validation_examTitle => 'Enter an exam name (up to 100 characters)';
+
+  @override
+  String get v_review_validation_examAt => 'Invalid exam time';
+
+  @override
+  String get reportTitle => 'Class report';
+
+  @override
+  String get reportEmpty => 'No class to report yet. A report appears once questions run in class have ended.';
+
+  @override
+  String get reportSession => 'Class session';
+
+  @override
+  String reportActivities(int count) {
+    String _temp0 = intl.Intl.pluralLogic(count, locale: localeName, other: '$count activities', one: '1 activity');
+    return '$_temp0';
+  }
+
+  @override
+  String reportSummary(String participation, String correct, int students) {
+    return 'Participation $participation · Correct $correct · $students students';
+  }
+
+  @override
+  String get reportTimeline => 'Timeline';
+
+  @override
+  String reportMinute(int minute) {
+    return 'Minute $minute';
+  }
+
+  @override
+  String reportAnswered(int count) {
+    return '$count answered';
+  }
+
+  @override
+  String get reportSuppressed => 'Too few anonymous answers to show the correct rate';
+
+  @override
+  String get reportMisconceptions => 'Top misconceptions';
+
+  @override
+  String reportPicks(int count) {
+    return 'picked $count×';
+  }
+
+  @override
+  String get reportGainTitle => 'Pre-test and post-test';
+
+  @override
+  String get reportPre => 'Pre-test';
+
+  @override
+  String get reportPost => 'Post-test';
+
+  @override
+  String reportGain(String pre, String post, int matched) {
+    return 'Correct $pre → $post ($matched students answered both)';
+  }
+
+  @override
+  String reportGainNormalised(int percent) {
+    return 'Normalised learning gain $percent%';
+  }
+
+  @override
+  String get reportNotComparable => 'These two cannot be compared student by student (different anonymity, or group answers)';
+
+  @override
+  String get reportGainTooFew => 'Fewer than 5 students answered both';
 }

@@ -8328,6 +8328,198 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get joinLinkCopied => '已複製邀請連結，貼給學生就能加入';
+
+  @override
+  String get studyTitle => '錯題複習';
+
+  @override
+  String get studyEmpty => '目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。';
+
+  @override
+  String studyDueCount(int count) {
+    return '今天有 $count 題要複習';
+  }
+
+  @override
+  String studyCounts(int scheduled, int learned) {
+    return '之後排定 $scheduled 題 · 已熟練 $learned 題';
+  }
+
+  @override
+  String get studyStart => '開始複習';
+
+  @override
+  String get studyPickAll => '可複選';
+
+  @override
+  String get studyCheck => '對答案';
+
+  @override
+  String get studyNext => '下一題';
+
+  @override
+  String get studyRight => '答對了';
+
+  @override
+  String get studyWrong => '答錯了';
+
+  @override
+  String get studyLearned => '已熟練，不再出現';
+
+  @override
+  String studyNextOn(String date) {
+    return '下次複習：$date';
+  }
+
+  @override
+  String get studyCorrectOption => '正確答案';
+
+  @override
+  String get studyMyAnswer => '你當時的答案';
+
+  @override
+  String get studyBook => '錯題本';
+
+  @override
+  String get studyReminder => '每日複習提醒';
+
+  @override
+  String get studyReminderHint => '有題目到期時推播一次，一天最多一則。關閉後完全不會收到。';
+
+  @override
+  String get studyReminderHour => '提醒時間（台灣時間）';
+
+  @override
+  String get studyHotspots => '錯題熱點';
+
+  @override
+  String get studyHotspotsNone => '還沒有足夠的作答可以統計';
+
+  @override
+  String studyWrongShare(int percent, int answered) {
+    return '$percent% 答錯（$answered 人作答）';
+  }
+
+  @override
+  String get err_review_errNotDue => '這題還沒到複習時間';
+
+  @override
+  String get v_review_validation_options => '請選擇答案';
+
+  @override
+  String get v_review_validation_hour => '提醒時間不正確';
+
+  @override
+  String get v_review_validation_enabled => '提醒開關設定不正確';
+
+  @override
+  String get studyCountdown => '考試倒數';
+
+  @override
+  String get studyCountdownEmpty => '新增考試日期，就會幫你排考前兩週的複習時段。作業截止日會自動列出。';
+
+  @override
+  String get studyToday => '就是今天';
+
+  @override
+  String studyDaysLeft(int days) {
+    return '還有 $days 天';
+  }
+
+  @override
+  String get studySessions => '建議複習時段（避開你的課表）';
+
+  @override
+  String get studyAddExam => '新增考試日期';
+
+  @override
+  String get studyRemoveExam => '刪除這個考試日期';
+
+  @override
+  String get studyExamName => '考試名稱';
+
+  @override
+  String get studyExamDate => '選擇日期';
+
+  @override
+  String get studyAddToCalendar => '加入行事曆（.ics）';
+
+  @override
+  String get err_review_errTooManyExams => '考試日期太多了，請先刪掉一些';
+
+  @override
+  String get v_review_validation_examTitle => '請輸入考試名稱（100 字以內）';
+
+  @override
+  String get v_review_validation_examAt => '考試時間不正確';
+
+  @override
+  String get reportTitle => '課後報告';
+
+  @override
+  String get reportEmpty => '還沒有可以統計的課堂。上課時開放的題目結束後，這裡會有報告。';
+
+  @override
+  String get reportSession => '哪一堂課';
+
+  @override
+  String reportActivities(int count) {
+    return '$count 個活動';
+  }
+
+  @override
+  String reportSummary(String participation, String correct, int students) {
+    return '參與率 $participation · 答對率 $correct · 全班 $students 人';
+  }
+
+  @override
+  String get reportTimeline => '課堂節奏';
+
+  @override
+  String reportMinute(int minute) {
+    return '第 $minute 分鐘';
+  }
+
+  @override
+  String reportAnswered(int count) {
+    return '$count 人作答';
+  }
+
+  @override
+  String get reportSuppressed => '匿名作答人數太少，不顯示答對率';
+
+  @override
+  String get reportMisconceptions => '迷思概念排行';
+
+  @override
+  String reportPicks(int count) {
+    return '被選 $count 次';
+  }
+
+  @override
+  String get reportGainTitle => '前後測比較';
+
+  @override
+  String get reportPre => '前測';
+
+  @override
+  String get reportPost => '後測';
+
+  @override
+  String reportGain(String pre, String post, int matched) {
+    return '答對率 $pre → $post（兩題都作答的 $matched 人）';
+  }
+
+  @override
+  String reportGainNormalised(int percent) {
+    return '標準化學習增益 $percent%';
+  }
+
+  @override
+  String get reportNotComparable => '這兩個活動不能逐人比較（匿名設定不同，或是小組作答）';
+
+  @override
+  String get reportGainTooFew => '兩題都作答的人不到 5 位，不顯示';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

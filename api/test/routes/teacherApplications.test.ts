@@ -125,7 +125,13 @@ describe('applicant', () => {
     const me = await (
       await call('PATCH', '/me', { headers: h, body: { notify_prefs: { teacher_application: false } } })
     ).json<{ notify_prefs: Record<string, boolean> }>();
-    expect(me.notify_prefs).toEqual({ announcement: true, activity_open: true, exam_makeup: true, teacher_application: false });
+    expect(me.notify_prefs).toEqual({
+      announcement: true,
+      activity_open: true,
+      exam_makeup: true,
+      teacher_application: false,
+      study_reminder: false,
+    });
   });
 });
 

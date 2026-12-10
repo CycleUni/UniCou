@@ -78,6 +78,8 @@ export const updateMeBody = z
         exam_makeup: z.boolean().optional(),
         /** SDD §22.33: the push telling the result of the user's own teacher application. */
         teacher_application: z.boolean().optional(),
+        /** SDD §22.52: the daily study reminder (off until turned on). */
+        study_reminder: z.boolean().optional(),
       })
       .optional(),
     /** SDD §22.13: null clears it. Taken → users.errUsernameTaken, reserved → users.errUsernameReserved. */

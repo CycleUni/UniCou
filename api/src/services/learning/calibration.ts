@@ -1,8 +1,7 @@
 /**
  * Confidence calibration across a course (SDD §22.49), over settled answers that carry a confidence level.
  * Staff get class totals only; a student gets their own, and only for questions whose answer has been shown.
- * The review dates are derived here, not stored: nothing is pushed, and a spaced-review queue (P1-4) can read the same
- * (item, due date) pairs without reminding twice.
+ * The review list is the spaced-review queue's (review.ts, §22.52), so the two never disagree or remind twice.
  */
 import { and, asc, eq, isNotNull, isNull, sql } from 'drizzle-orm';
 import { activities, activityItems, createDb, itemOptions, responses } from '../../db';
@@ -12,7 +11,8 @@ import { POLICY } from '../../lib/policy';
 import { inList, jsonField } from '../../lib/sql';
 import { tagsOf } from '../activities/activities';
 import { countedResponse } from '../roster/counted';
-import { confidenceSummary, quadrantOf, type LearningRow } from './analysis';
+import { confidenceSummary } from './analysis';
+import { reviewEntries } from './review';
 
 async function rowsOf(env: Env, courseId: string, own: string | null) {
   const rows = await createDb(env.UNICOU_DB)
@@ -120,21 +120,13 @@ export async function courseCalibration(env: Env, courseId: string) {
   };
 }
 
-export type ReviewReason = 'sure_wrong' | 'unsure_correct';
-
-/** What a student should look at again: confident mistakes soon, doubted right answers a little later. */
-export function reviewOf(r: LearningRow & { submitted_at: number }): { reason: ReviewReason; due_at: number } | null {
-  const c = parseAnswer(r.answer_json).confidence;
-  if (c === undefined || r.is_correct === null) return null;
-  const q = quadrantOf(c, r.is_correct === 1);
-  if (q === 'sure_wrong') return { reason: q, due_at: r.submitted_at + POLICY.REVIEW_SURE_WRONG_AFTER };
-  if (q === 'unsure_correct') return { reason: q, due_at: r.submitted_at + POLICY.REVIEW_UNSURE_CORRECT_AFTER };
-  return null;
-}
-
 /** `history` off (the course hides past activities from students) → nothing. */
 export async function myCalibration(env: Env, courseId: string, userId: string, history: boolean) {
-  const rows = history ? await rowsOf(env, courseId, userId) : [];
+  const [rows, entries] = await Promise.all([
+    history ? rowsOf(env, courseId, userId) : [],
+    // The review queue's own list (§22.52.1): same questions, same dates, same rules about what may be listed.
+    reviewEntries(env, userId, { courseId }),
+  ]);
   const summary = confidenceSummary(rows);
   const perActivity = new Map<string, Row[]>();
   for (const r of rows) perActivity.set(r.activity_id, [...(perActivity.get(r.activity_id) ?? []), r]);
@@ -147,12 +139,13 @@ export async function myCalibration(env: Env, courseId: string, userId: string, 
       const first = g[0] as Row;
       return { activity_id: first.activity_id, activity_title: first.title, closed_at: first.closed_at, ...confidenceSummary(g).quadrants };
     }),
-    /** Titles only: the questions are read through the activity, which applies its own access rules (SEB included). */
-    reviews: rows
-      .flatMap((r) => {
-        const review = reviewOf(r);
-        return review === null ? [] : [{ activity_id: r.activity_id, activity_title: r.title, item_id: r.item_id, ...review }];
-      })
+    /** Confident mistakes and doubted right answers still to be reviewed. Titles only. */
+    reviews: entries
+      .flatMap((e) =>
+        e.due_at === null || e.reason === 'wrong'
+          ? []
+          : [{ activity_id: e.activity_id, activity_title: e.title, item_id: e.item_id, reason: e.reason, due_at: e.due_at }],
+      )
       .sort((a, b) => a.due_at - b.due_at),
   };
 }

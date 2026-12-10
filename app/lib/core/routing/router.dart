@@ -61,6 +61,8 @@ import '../../features/slides/slide_presenter_page.dart';
 import '../../features/slides/slides_page.dart';
 import '../../features/stats/item_analysis_page.dart';
 import '../../features/stats/stats_tab.dart';
+import '../../features/study/class_report_page.dart';
+import '../../features/study/study_page.dart';
 import '../../features/timetable/timetable_page.dart';
 import '../../l10n/gen/app_localizations.dart';
 import '../../shared/widgets/deferred_part.dart';
@@ -95,6 +97,7 @@ final routerProvider = Provider<GoRouter>((ref) {
       GoRoute(path: Routes.login, builder: (_, _) => const LoginPage()),
       GoRoute(path: Routes.consent, builder: (_, _) => const ConsentPage()),
       GoRoute(path: Routes.teacherFaq, builder: (_, _) => const TeacherFaqPage()),
+      GoRoute(path: Routes.study, builder: (_, _) => const StudyPage()),
       // Share links `<site>/@username` (SDD §22.13), open signed in or out; `?pass=` comes from a friend pass QR.
       GoRoute(
         path: '/@:username',
@@ -383,6 +386,12 @@ final routerProvider = Provider<GoRouter>((ref) {
                                         parentNavigatorKey: rootNavigatorKey,
                                         path: 'alerts',
                                         builder: (_, state) => AlertsPage(courseId: state.pathParameters['cid']!),
+                                      ),
+                                      // After-class report (SDD §22.52.4), staff only.
+                                      GoRoute(
+                                        parentNavigatorKey: rootNavigatorKey,
+                                        path: 'class-report',
+                                        builder: (_, state) => ClassReportPage(courseId: state.pathParameters['cid']!),
                                       ),
                                     ],
                                     if (t.path == 'assignments') ...[

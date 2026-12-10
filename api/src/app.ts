@@ -19,6 +19,8 @@ import { feedbackRoutes } from './routes/feedback';
 import { qaRoutes } from './routes/qa';
 import { peerRoutes } from './routes/peer';
 import { activityLearningRoutes, courseLearningRoutes } from './routes/learning';
+import { courseReviewRoutes, meReviewRoutes } from './routes/review';
+import { classReportRoutes } from './routes/classReport';
 import { examActivityRoutes, responseRoutes } from './routes/exams';
 import { sebActivityRoutes, sebConfigRoutes } from './routes/seb';
 import { sebGate } from './middleware/sebGate';
@@ -119,6 +121,9 @@ export function createApp(): Hono<AppEnv> {
   api.route('/activities', peerRoutes);
   api.route('/activities', activityLearningRoutes);
   api.route('/courses', courseLearningRoutes);
+  api.route('/me', meReviewRoutes);
+  api.route('/courses', courseReviewRoutes);
+  api.route('/courses', classReportRoutes);
   // M5-B06: scored exams (grading, exam statistics).
   api.route('/activities', examActivityRoutes);
   api.route('/activities', sebActivityRoutes);

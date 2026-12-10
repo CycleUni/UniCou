@@ -15337,6 +15337,342 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'已複製邀請連結，貼給學生就能加入'**
   String get joinLinkCopied;
+
+  /// No description provided for @studyTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題複習'**
+  String get studyTitle;
+
+  /// No description provided for @studyEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'目前沒有要複習的題目。答案公布後，答錯或沒把握的題目會出現在這裡。'**
+  String get studyEmpty;
+
+  /// No description provided for @studyDueCount.
+  ///
+  /// In zh, this message translates to:
+  /// **'今天有 {count} 題要複習'**
+  String studyDueCount(int count);
+
+  /// No description provided for @studyCounts.
+  ///
+  /// In zh, this message translates to:
+  /// **'之後排定 {scheduled} 題 · 已熟練 {learned} 題'**
+  String studyCounts(int scheduled, int learned);
+
+  /// No description provided for @studyStart.
+  ///
+  /// In zh, this message translates to:
+  /// **'開始複習'**
+  String get studyStart;
+
+  /// No description provided for @studyPickAll.
+  ///
+  /// In zh, this message translates to:
+  /// **'可複選'**
+  String get studyPickAll;
+
+  /// No description provided for @studyCheck.
+  ///
+  /// In zh, this message translates to:
+  /// **'對答案'**
+  String get studyCheck;
+
+  /// No description provided for @studyNext.
+  ///
+  /// In zh, this message translates to:
+  /// **'下一題'**
+  String get studyNext;
+
+  /// No description provided for @studyRight.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對了'**
+  String get studyRight;
+
+  /// No description provided for @studyWrong.
+  ///
+  /// In zh, this message translates to:
+  /// **'答錯了'**
+  String get studyWrong;
+
+  /// No description provided for @studyLearned.
+  ///
+  /// In zh, this message translates to:
+  /// **'已熟練，不再出現'**
+  String get studyLearned;
+
+  /// No description provided for @studyNextOn.
+  ///
+  /// In zh, this message translates to:
+  /// **'下次複習：{date}'**
+  String studyNextOn(String date);
+
+  /// No description provided for @studyCorrectOption.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案'**
+  String get studyCorrectOption;
+
+  /// No description provided for @studyMyAnswer.
+  ///
+  /// In zh, this message translates to:
+  /// **'你當時的答案'**
+  String get studyMyAnswer;
+
+  /// No description provided for @studyBook.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題本'**
+  String get studyBook;
+
+  /// No description provided for @studyReminder.
+  ///
+  /// In zh, this message translates to:
+  /// **'每日複習提醒'**
+  String get studyReminder;
+
+  /// No description provided for @studyReminderHint.
+  ///
+  /// In zh, this message translates to:
+  /// **'有題目到期時推播一次，一天最多一則。關閉後完全不會收到。'**
+  String get studyReminderHint;
+
+  /// No description provided for @studyReminderHour.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒時間（台灣時間）'**
+  String get studyReminderHour;
+
+  /// No description provided for @studyHotspots.
+  ///
+  /// In zh, this message translates to:
+  /// **'錯題熱點'**
+  String get studyHotspots;
+
+  /// No description provided for @studyHotspotsNone.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有足夠的作答可以統計'**
+  String get studyHotspotsNone;
+
+  /// No description provided for @studyWrongShare.
+  ///
+  /// In zh, this message translates to:
+  /// **'{percent}% 答錯（{answered} 人作答）'**
+  String studyWrongShare(int percent, int answered);
+
+  /// No description provided for @err_review_errNotDue.
+  ///
+  /// In zh, this message translates to:
+  /// **'這題還沒到複習時間'**
+  String get err_review_errNotDue;
+
+  /// No description provided for @v_review_validation_options.
+  ///
+  /// In zh, this message translates to:
+  /// **'請選擇答案'**
+  String get v_review_validation_options;
+
+  /// No description provided for @v_review_validation_hour.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒時間不正確'**
+  String get v_review_validation_hour;
+
+  /// No description provided for @v_review_validation_enabled.
+  ///
+  /// In zh, this message translates to:
+  /// **'提醒開關設定不正確'**
+  String get v_review_validation_enabled;
+
+  /// No description provided for @studyCountdown.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試倒數'**
+  String get studyCountdown;
+
+  /// No description provided for @studyCountdownEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增考試日期，就會幫你排考前兩週的複習時段。作業截止日會自動列出。'**
+  String get studyCountdownEmpty;
+
+  /// No description provided for @studyToday.
+  ///
+  /// In zh, this message translates to:
+  /// **'就是今天'**
+  String get studyToday;
+
+  /// No description provided for @studyDaysLeft.
+  ///
+  /// In zh, this message translates to:
+  /// **'還有 {days} 天'**
+  String studyDaysLeft(int days);
+
+  /// No description provided for @studySessions.
+  ///
+  /// In zh, this message translates to:
+  /// **'建議複習時段（避開你的課表）'**
+  String get studySessions;
+
+  /// No description provided for @studyAddExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'新增考試日期'**
+  String get studyAddExam;
+
+  /// No description provided for @studyRemoveExam.
+  ///
+  /// In zh, this message translates to:
+  /// **'刪除這個考試日期'**
+  String get studyRemoveExam;
+
+  /// No description provided for @studyExamName.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試名稱'**
+  String get studyExamName;
+
+  /// No description provided for @studyExamDate.
+  ///
+  /// In zh, this message translates to:
+  /// **'選擇日期'**
+  String get studyExamDate;
+
+  /// No description provided for @studyAddToCalendar.
+  ///
+  /// In zh, this message translates to:
+  /// **'加入行事曆（.ics）'**
+  String get studyAddToCalendar;
+
+  /// No description provided for @err_review_errTooManyExams.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試日期太多了，請先刪掉一些'**
+  String get err_review_errTooManyExams;
+
+  /// No description provided for @v_review_validation_examTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'請輸入考試名稱（100 字以內）'**
+  String get v_review_validation_examTitle;
+
+  /// No description provided for @v_review_validation_examAt.
+  ///
+  /// In zh, this message translates to:
+  /// **'考試時間不正確'**
+  String get v_review_validation_examAt;
+
+  /// No description provided for @reportTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'課後報告'**
+  String get reportTitle;
+
+  /// No description provided for @reportEmpty.
+  ///
+  /// In zh, this message translates to:
+  /// **'還沒有可以統計的課堂。上課時開放的題目結束後，這裡會有報告。'**
+  String get reportEmpty;
+
+  /// No description provided for @reportSession.
+  ///
+  /// In zh, this message translates to:
+  /// **'哪一堂課'**
+  String get reportSession;
+
+  /// No description provided for @reportActivities.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 個活動'**
+  String reportActivities(int count);
+
+  /// No description provided for @reportSummary.
+  ///
+  /// In zh, this message translates to:
+  /// **'參與率 {participation} · 答對率 {correct} · 全班 {students} 人'**
+  String reportSummary(String participation, String correct, int students);
+
+  /// No description provided for @reportTimeline.
+  ///
+  /// In zh, this message translates to:
+  /// **'課堂節奏'**
+  String get reportTimeline;
+
+  /// No description provided for @reportMinute.
+  ///
+  /// In zh, this message translates to:
+  /// **'第 {minute} 分鐘'**
+  String reportMinute(int minute);
+
+  /// No description provided for @reportAnswered.
+  ///
+  /// In zh, this message translates to:
+  /// **'{count} 人作答'**
+  String reportAnswered(int count);
+
+  /// No description provided for @reportSuppressed.
+  ///
+  /// In zh, this message translates to:
+  /// **'匿名作答人數太少，不顯示答對率'**
+  String get reportSuppressed;
+
+  /// No description provided for @reportMisconceptions.
+  ///
+  /// In zh, this message translates to:
+  /// **'迷思概念排行'**
+  String get reportMisconceptions;
+
+  /// No description provided for @reportPicks.
+  ///
+  /// In zh, this message translates to:
+  /// **'被選 {count} 次'**
+  String reportPicks(int count);
+
+  /// No description provided for @reportGainTitle.
+  ///
+  /// In zh, this message translates to:
+  /// **'前後測比較'**
+  String get reportGainTitle;
+
+  /// No description provided for @reportPre.
+  ///
+  /// In zh, this message translates to:
+  /// **'前測'**
+  String get reportPre;
+
+  /// No description provided for @reportPost.
+  ///
+  /// In zh, this message translates to:
+  /// **'後測'**
+  String get reportPost;
+
+  /// No description provided for @reportGain.
+  ///
+  /// In zh, this message translates to:
+  /// **'答對率 {pre} → {post}（兩題都作答的 {matched} 人）'**
+  String reportGain(String pre, String post, int matched);
+
+  /// No description provided for @reportGainNormalised.
+  ///
+  /// In zh, this message translates to:
+  /// **'標準化學習增益 {percent}%'**
+  String reportGainNormalised(int percent);
+
+  /// No description provided for @reportNotComparable.
+  ///
+  /// In zh, this message translates to:
+  /// **'這兩個活動不能逐人比較（匿名設定不同，或是小組作答）'**
+  String get reportNotComparable;
+
+  /// No description provided for @reportGainTooFew.
+  ///
+  /// In zh, this message translates to:
+  /// **'兩題都作答的人不到 5 位，不顯示'**
+  String get reportGainTooFew;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

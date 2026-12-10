@@ -4124,7 +4124,7 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 - 四象限：高信心＝`sure`，低信心＝`unsure`／`guess`，與對錯相乘。
 - `GET /courses/{cid}/calibration`（教職員）：各信心度的答對數（校準曲線）、四象限、過度自信清單（作答 ≥ 10 且「有把握但答錯」≥ 20%，最多 20 題；概念取那些錯答所選選項的迷思標籤，沒有就用題目標籤）。只計已結束、個人作答的當次結果。
 - `GET /courses/{cid}/my-calibration`（學生本人）：自己的四象限、逐題趨勢、複習清單。只計**已公布答案**的題目；課程關閉學生回顧時回 `available: false`。清單只給活動標題，不給題目內容。
-- 複習日期是讀取時推算的，不另存、不推播：有把握但答錯 → 作答後 1 天；沒把握但答對 → 3 天。P1-4 的間隔複習佇列做出來時應以同一組（題目、到期日）為來源，避免重複提醒。
+- 複習日期是讀取時推算的，不另存、不推播：有把握但答錯 → 作答後 1 天；沒把握但答對 → 3 天。P1-4 的間隔複習佇列已做出來，這份清單現在直接取自它，提醒也只從它發（§22.52.1）。
 - 公布答案後，學生畫面依象限給固定的說明文字；迷思概念標籤仍只給教職員（§22.41.1）。
 
 #### 22.49.7 隱私
@@ -4233,3 +4233,85 @@ repo 裡沒有隱私權政策草稿（政策另外發布），所以對照表以
 **還沒做**：學生端的頁面縮圖與放大（P1-11「要做」第二點的後半）；學期末自動提醒刪除（只在頁面上寫一句）。P1-11 的驗收（轉圖時間、300 人推題 p95、旗標開關的壓測、教師試用）都還沒量。
 
 **測試**：`api/test/routes/slides.test.ts`、授權矩陣；App `test/features/slides/slides_test.dart`（轉圖以假的代替）。轉圖本身只用兩頁的樣本在瀏覽器裡、套正式的 CSP 手動跑過。
+
+### 22.52 錯題間隔複習、交錯排程、考試倒數、課堂報告（P1-4、P2-18、P1-22、P2-5、P2-7；migration 0131、0134）
+
+全部是固定規則與計數，不接 LLM。
+
+#### 22.52.1 錯題間隔複習（P1-4）
+
+**一套排程**（`services/learning/schedule.ts`），複習佇列、§22.49.6 的 `my-calibration` 複習清單、每日提醒都讀它：
+
+| 課堂作答 | 第一次到期 |
+|---|---|
+| 答錯（不論信心度） | 作答後 1 天 |
+| 答對但「不確定／用猜的」 | 作答後 3 天 |
+| 答對且有把握，或沒填信心度 | 不排 |
+
+複習時答對往後一階（1 → 3 → 7 天），7 天那次也答對＝熟練、不再出現；答錯回到 1 天。佇列每次讀取時從作答推算，`review_states(user_id, item_id, run_no, step, due_at, reviewed_at)` 只記複習後的進度；活動重設（`run_no` 改變）後舊進度失效。複習不寫 `responses`，不影響成績與任何統計。`my-calibration` 的 `reviews` 直接取自這個佇列（只留「有把握但答錯」「沒把握但答對」兩類、熟練的不列），所以適用下面同一套可見規則；**比 §22.49.6 原本少了匿名題**與要求 SEB 的題目。錯題熱點與課後報告的迷思標籤和題目健檢用同一個方式合併寫法差異（全半形、大小寫、空白）。
+
+**哪些題目看得到**（只在 `eligibleAnswers` 一處判斷；複習會給出題幹與正解）：本人、個人作答的選擇題、有正解；活動目前這一輪已結束**且已公布答案**（進行中、補考重開、未公布一律沒有）；**匿名活動不列入**（匿名作答不做成個人清單）；活動要求 SEB 或 Take a Test（`required`）一律不列，連豁免學生與結束後也是，避免繞過 §22.45；本人還有未結束的補考時段不列；課程中仍是有效學生，且課程對學生可見、開放回顧、未封存。小組作答與文字、圖片題不支援。
+
+**API**
+
+| 路由 | 誰 | 回應 |
+|---|---|---|
+| `GET /me/review/queue?course_id=` | 本人 | `{due_count, scheduled_count, learned_count, next_due_at, items[≤20]}`；items 不含正解 |
+| `GET /me/review/book?course_id=` | 本人 | `{total, items[≤200]}`，含 `my_option_ids`、`my_correct`、各選項 `is_correct`、`step`、`due_at` |
+| `POST /me/review/items/{iid}` `{options: [id]}` | 本人 | `{correct, correct_option_ids, step, due_at, learned}`；沒到期 `review.errNotDue`（409），不在自己的清單 404 |
+| `GET/PUT /me/study-reminder` `{enabled?, hour?: 0–23}` | 本人 | `{enabled, hour}`（台灣時間，預設 19） |
+| `GET /courses/{cid}/review-hotspots` | 教職員 | `{items[≤20]: {activity_id, activity_title, item_id, prompt, answered, wrong, misconceptions: [{label, picks}]}}`；作答不到 5 人的題目不列；不含任何人 |
+
+**提醒**：通知偏好新增 `study_reminder`，**預設關閉**（其他偏好預設開啟），`PATCH /me` 也能改。每小時排程 `study-reminders`（掛在既有 `17 * * * *`）找出選了這個小時的人，有到期題目才發；`study_reminders.last_sent_day` 先占位再送，佇列再以 `push:study:<日期>:<uid>` 去重，**每人每天最多一則**。內容只有題數；點開到 `/study`。帳號刪除與合併會刪掉另一邊的 `review_states`、`study_reminders`。
+
+**App**：`/study`（開始複習、錯題本、提醒開關與時間）；首頁在有複習資料時出現一張卡片；教師統計分頁多「錯題熱點」。
+
+**測試**：`api/test/routes/review.test.ts`、`api/test/services/reviewSchedule.test.ts`、授權矩陣；App `test/features/study/study_page_test.dart`。
+
+#### 22.52.2 相似概念交錯（P2-18）
+
+只決定一次複習（最多 20 題，仍按逾期最久者先取）**裡面的順序**，不改變任何到期日。規則在 `services/learning/interleave.ts`：
+
+1. 一題的概念＝它的第一個標籤；沒有標籤就以所屬活動為概念。
+2. 兩個概念的任一對標籤「字元二元組 Dice 係數」≥ 0.4（`POLICY.REVIEW_SIMILAR_TAGS`）視為易混淆，歸為同一族；族內各概念輪流出題。不相似的概念各自成族、依序排。
+3. 標籤含「單字、詞彙、生字、片語、字彙、vocab、spelling」的是單字類：永遠自成一族，同一組集中練習。
+
+**限制**：相似度只看標籤文字，看不出「用詞不同但容易混淆」的概念。規格要求的「交錯組對集中組、延遲 ≥7 天」對照量測**沒有做**（沒有分組，也沒有記錄每次複習的歷史）。測試：`api/test/services/reviewSchedule.test.ts`、`review.test.ts`。
+
+#### 22.52.3 考試倒數與衝刺排程（P1-22；migration 0134）
+
+**倒數哪些日期**（60 天內，只有學生本來就看得到的）：自己在 App 寫下的考試日期（`study_exams`，只有本人看得到）、自己的補考時段、所屬課程已發布作業的截止時間。**老師排程但尚未開放的考試不列入**：學生目前看不到它，倒數不能成為洩漏管道。只有標題與時間，沒有題目。
+
+**時段規則**（`services/learning/plan.ts`，台灣時間）：考試與補考在 14、10、7、5、3、2、1 天前各排一小時；作業在 2、1 天前。時段優先用學生選的提醒時間，撞到課表（課程上課時間與自訂課表）就往同一天後面找（最晚 21:00 開始），再往前找（最早 08:00），整天都滿就跳過。一天最多一個時段，兩個日期同一天時給比較近的那個。
+
+| 路由 | 回應 |
+|---|---|
+| `GET /me/study-plan` | `{events: [{id, kind: exam\|makeup\|assignment, title, course_title, at, days_left}], sessions: [{start_at, end_at, event_id, title}]}` |
+| `GET /me/study-plan.ics` | 尚未過去的時段與各日期的 `text/calendar` 檔（一次性匯入；不加進訂閱連結） |
+| `POST /me/study-exams {title, exam_at}` | 201 `{id, title, exam_at}`；未來的日期最多 50 個（`review.errTooManyExams`） |
+| `DELETE /me/study-exams/{id}` | 204；不是自己的 404 |
+
+**提醒**：沿用 §22.52.1 的同一則每日提醒（同一個開關、同一個時間、每天最多一則）。當天有考試或補考的複習時段時，即使沒有到期題目也會發，內容帶「「名稱」還有 N 天」。
+
+**App**：`/study` 的「考試倒數」（新增／刪除日期、建議時段、下載 .ics）；首頁卡片顯示最近一場考試的倒數（作業已在首頁待辦，不重複）。規格的「7 日留存與開啟率基線」沒有量測。
+
+**測試**：`api/test/routes/studyPlan.test.ts`、`test/features/study/study_page_test.dart`。
+
+#### 22.52.4 課後學習報告、前後測、課堂節奏時間軸（P2-5、P2-7；不需 migration）
+
+以既有的 `class_sessions`（點名或播題時自動建立）為一堂課。**只有教職員**看得到，只計**已結束**活動目前那一輪、不含試聽生；全部是班級加總，不含任何人。
+
+| 路由 | 回應 |
+|---|---|
+| `GET /courses/{cid}/class-sessions` | `{items[≤50]: {id, date, started_at, ended_at, activity_count}}`，新的在前，只列有已結束活動的 |
+| `GET /courses/{cid}/class-sessions/{sid}/report` | `{session, students, participants, participation_rate, correct_rate, timeline: [{activity_id, title, kind, anonymous, group, opened_at, closed_at, minute, answered, participation_rate, correct_rate, suppressed}], misconceptions[≤10]: [{label, picks}]}` |
+| `GET /courses/{cid}/learning-gain?pre={aid}&post={aid}` | `{pre, post, status: ok\|insufficient_data\|not_comparable, matched, pre_rate, post_rate, gain}` |
+
+- `timeline` 按開放時間排，`minute` 是距該堂開始的分鐘數。小組活動不算個人參與率（`null`）。
+- 整堂參與人數只累計**具名、個人作答**的活動（匿名活動不說是誰，整堂都匿名時為 `null`）。
+- 匿名活動作答不到 5 人：`suppressed: true`、不給答對率，也不進整堂答對率與迷思排行。
+- 前後測：同一課程兩個已結束活動，只算兩邊都作答的人；各人分數＝有正解題目的答對比例；`gain = (post − pre) / (1 − pre)`（前測已 100% 時為 `null`）。不到 5 人 `insufficient_data`；匿名設定不同或小組作答 `not_comparable`。
+
+**App**：教師統計分頁「課後報告」。**限制**：報告是打開時即時計算，不另存、不寄送；目前只在畫面上看，沒有匯出。
+
+**測試**：`api/test/routes/classReport.test.ts`、授權矩陣；App `test/features/study/class_report_test.dart`。

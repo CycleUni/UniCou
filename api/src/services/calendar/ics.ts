@@ -3,6 +3,7 @@
  *  - Weekly classes are one VEVENT each with `RRULE:FREQ=WEEKLY;UNTIL=…` from the first matching day of the term to
  *    the term's end, local times in the Asia/Taipei VTIMEZONE (UTC+8 all year: Taiwan has no DST).
  *  - Assignment due dates are zero-length events at the due instant (UTC), allowed by RFC 5545 §3.6.1.
+ *  - One-off sessions (study plan, SDD §22.52.3) are the same with an end.
  * Lines end with CRLF and are folded at 75 octets without splitting a UTF-8 character; text is escaped (§3.3.11).
  */
 
@@ -29,6 +30,8 @@ export interface InstantEvent {
   summary: string;
   /** Epoch ms. */
   at: number;
+  /** Epoch ms; absent = a moment (a due date), which does not make anybody busy. */
+  end?: number | undefined;
   description?: string | null | undefined;
 }
 
@@ -141,7 +144,10 @@ export function buildCalendar(input: CalendarInput): string {
   ];
   const stamp = utcStamp(input.stamp);
   for (const e of input.events) {
-    const body = e.kind === 'weekly' ? weeklyLines(e, input.term) : [`DTSTART:${utcStamp(e.at)}`, 'TRANSP:TRANSPARENT'];
+    const body =
+      e.kind === 'weekly'
+        ? weeklyLines(e, input.term)
+        : [`DTSTART:${utcStamp(e.at)}`, e.end === undefined ? 'TRANSP:TRANSPARENT' : `DTEND:${utcStamp(e.end)}`];
     if (body === null) continue;
     lines.push(
       'BEGIN:VEVENT',

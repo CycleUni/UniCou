@@ -27,8 +27,9 @@ export type PushEvent = (typeof PUSH_EVENTS)[number];
  *  - `makeup`: a student's make-up period of an exam has started (T-EXAM-14, Q9); only that student, per `exam_makeup`.
  *  - `teacher_application`: the result of the user's own teacher application (SDD §22.33) — account-level, so no
  *    course: `course_id` is absent and `status` says approved / rejected. The reason is never in the push.
+ *  - `study`: the daily study reminder (SDD §22.52) — account-level; `count` is the questions due, never a question.
  */
-export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application'] as const;
+export const DELIVER_EVENTS = [...PUSH_EVENTS, 'alert', 'care', 'makeup', 'teacher_application', 'study'] as const;
 export type DeliverEvent = (typeof DELIVER_EVENTS)[number];
 
 /** Live events skip users who are online in the course (they see it over the WebSocket; SDD §14.2). */
@@ -53,14 +54,16 @@ export const deliverMessage = z.object({
   dedupe_key: z.string().min(1).max(300),
   event: z.enum(DELIVER_EVENTS),
   user_id: z.string().min(1),
-  /** Absent only for account-level events (`teacher_application`). */
+  /** Absent only for account-level events (`teacher_application`, `study`). */
   course_id: z.string().min(1).optional(),
   ref_id: z.string().min(1),
   locale: z.enum(['zh-TW', 'en']),
   course_title: z.string(),
   ref_title: z.string(),
-  /** `alert` only: students newly alerted in the course. */
+  /** `alert`: students newly alerted in the course. `study`: questions due for review. */
   count: z.number().int().min(0).optional(),
+  /** `study` only: days until the exam named in `ref_title`, when one is being prepared for. */
+  days_left: z.number().int().min(0).optional(),
   /** `teacher_application` only: the review result. */
   status: z.enum(['approved', 'rejected']).optional(),
 });
@@ -87,6 +90,8 @@ export function pushRoute(event: DeliverEvent, courseId: string, refId = ''): st
   switch (event) {
     case 'teacher_application':
       return '/me';
+    case 'study':
+      return '/study';
     case 'announcement':
       return `/courses/${courseId}/announcements`;
     case 'activity':
@@ -108,6 +113,7 @@ const PREFIX: Record<DeliverEvent, Record<'zh-TW' | 'en', string>> = {
   care: { 'zh-TW': '老師的關心：', en: 'A note from your teacher: ' },
   makeup: { 'zh-TW': '補考開始：', en: 'Make-up exam open: ' },
   teacher_application: { 'zh-TW': '', en: '' },
+  study: { 'zh-TW': '今日複習：', en: 'Today’s review: ' },
 };
 
 const TEACHER_APPLICATION_TEXT = {
@@ -121,8 +127,19 @@ const TEACHER_APPLICATION_TEXT = {
   },
 } as const;
 
+function studyText(m: DeliverMessage): string {
+  const n = m.count ?? 0;
+  const en = m.locale === 'en';
+  const parts: string[] = [];
+  if (m.days_left !== undefined)
+    parts.push(en ? `“${m.ref_title}” in ${m.days_left} day${m.days_left === 1 ? '' : 's'}` : `「${m.ref_title}」還有 ${m.days_left} 天`);
+  if (n > 0) parts.push(en ? `${n} question${n === 1 ? '' : 's'} to go over again` : `有 ${n} 題錯題到期了`);
+  return `${PREFIX.study[m.locale]}${parts.join(en ? '; ' : '，')}`;
+}
+
 function bodyText(m: DeliverMessage): string {
   if (m.event === 'teacher_application') return TEACHER_APPLICATION_TEXT[m.status ?? 'approved'][m.locale];
+  if (m.event === 'study') return studyText(m);
   if (m.event !== 'alert') return `${PREFIX[m.event][m.locale]}${m.ref_title}`;
   const n = m.count ?? 0;
   return m.locale === 'en'
@@ -134,6 +151,14 @@ const clip = (s: string, n: number) => (s.length > n ? `${s.slice(0, n - 1)}…`
 
 /** Notification text + data payload. Course name and title only (SDD §14.2). */
 export function pushContent(m: DeliverMessage): PushContent {
+  if (m.event === 'study')
+    return {
+      title: 'UniCou',
+      body: clip(bodyText(m), 150),
+      data: { v: '1', type: m.event, route: pushRoute(m.event, '') },
+      // One a day: a newer one replaces an unread older one.
+      collapseKey: m.event,
+    };
   if (m.event === 'teacher_application' || m.course_id === undefined)
     return {
       title: 'UniCou',
