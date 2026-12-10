@@ -7814,6 +7814,241 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get legalUnavailable => '這份文件目前無法開啟。';
+
+  @override
+  String get learnSure => '有把握';
+
+  @override
+  String get learnUnsure => '不確定';
+
+  @override
+  String get learnGuess => '用猜的';
+
+  @override
+  String get learnConfidenceAsk => '你有多確定？';
+
+  @override
+  String get learnDiscussTitle => '和旁邊的同學討論';
+
+  @override
+  String get learnDiscussHint => '說說你為什麼這樣選。倒數結束後可以再投一次。';
+
+  @override
+  String get learnRevoteHint => '第二輪投票：可以改答案或維持原答案，再送出一次';
+
+  @override
+  String get learnSubmitSecond => '送出第二輪答案';
+
+  @override
+  String get learnRevoteOpen => '第二輪投票中';
+
+  @override
+  String learnYouSaid(String level) {
+    return '你當時選：$level';
+  }
+
+  @override
+  String get learnNoteSureRight => '很有把握，也答對了。';
+
+  @override
+  String get learnNoteSureWrong => '你很有把握但答錯了。這種題目看懂一次最容易記住：比較正解和你原本的想法差在哪，明天再看一次。';
+
+  @override
+  String get learnNoteUnsureRight => '答對了，只是你還不太確定。過幾天再看一次會更穩。';
+
+  @override
+  String get learnNoteUnsureWrong => '這題還沒掌握，看看正解。';
+
+  @override
+  String get learnMine => '我的把握度紀錄';
+
+  @override
+  String get learnClassTitle => '全班把握度校準';
+
+  @override
+  String get learnHistoryOff => '這門課不開放回顧過去的作答。';
+
+  @override
+  String get learnNoData => '還沒有附上把握度的作答紀錄。結束且公布答案的題目才會算進來。';
+
+  @override
+  String get learnTooFew => '作答還太少，暫時看不出趨勢。';
+
+  @override
+  String learnLevelRight(String level, int percent, int count) {
+    return '選「$level」時答對 $percent%（$count 次）';
+  }
+
+  @override
+  String get learnOverconfidentTitle => '很有把握卻答錯的概念';
+
+  @override
+  String get learnOverconfidentNone => '目前沒有特別突出的題目。';
+
+  @override
+  String learnSureWrongShare(int percent) {
+    return '$percent% 有把握但答錯';
+  }
+
+  @override
+  String get learnReviewTitle => '建議再看一次';
+
+  @override
+  String get learnReviewSureWrong => '很有把握但答錯';
+
+  @override
+  String get learnReviewUnsureRight => '答對但不確定';
+
+  @override
+  String learnReviewDue(String date) {
+    return '建議 $date 起複習';
+  }
+
+  @override
+  String get learnPanelTitle => '同儕教學';
+
+  @override
+  String get learnCollect => '收集把握度';
+
+  @override
+  String get learnTransferLink => '連結同概念變式題';
+
+  @override
+  String learnTransferLinked(String title) {
+    return '變式題：$title';
+  }
+
+  @override
+  String get learnTransferRemove => '取消連結';
+
+  @override
+  String get learnTransferPick => '選一題考同一個概念的題目';
+
+  @override
+  String get learnTransferNone => '沒有可用的題目。請先在題庫建立一題待播放的選擇題。';
+
+  @override
+  String get learnTransferMixed => '兩題的匿名設定不同，不做對照。';
+
+  @override
+  String get learnStartDiscussion => '開始討論，再投一次';
+
+  @override
+  String learnMinutes(int minutes) {
+    return '$minutes 分鐘';
+  }
+
+  @override
+  String get learnDiscussing => '討論中';
+
+  @override
+  String get learnEndDiscussion => '提前開放第二輪';
+
+  @override
+  String learnRevoted(int count) {
+    return '第二輪進行中：$count 人已再投';
+  }
+
+  @override
+  String get learnPushAndEnd => '結束本題（不公布答案）並播放變式題';
+
+  @override
+  String get learnPush => '播放變式題';
+
+  @override
+  String get learnSuppressed => '匿名作答人數太少，暫不顯示細部統計。';
+
+  @override
+  String get learnVerdictUnderstood => '全班大致都懂，可以往下';
+
+  @override
+  String get learnVerdictDiscuss => '答對的人不到七成：適合討論後再投一次';
+
+  @override
+  String get learnVerdictAfter => '討論後懂了';
+
+  @override
+  String get learnVerdictNot => '討論後仍不懂：建議重講';
+
+  @override
+  String get learnVerdictFew => '作答人數太少，還不能判斷';
+
+  @override
+  String get learnRoundsHeader => '第一輪 → 第二輪';
+
+  @override
+  String learnTransitions(int gained, int lost, int kept, int stuck) {
+    return '錯改對 $gained 人、對改錯 $lost 人、一直對 $kept 人、一直錯 $stuck 人';
+  }
+
+  @override
+  String learnQuadrants(int sureWrong, int sureRight, int unsureRight, int unsureWrong) {
+    return '有把握但答錯 $sureWrong（優先重講）· 有把握且答對 $sureRight · 沒把握但答對 $unsureRight · 沒把握且答錯 $unsureWrong';
+  }
+
+  @override
+  String learnTransferMatched(int count) {
+    return '同一批 $count 人';
+  }
+
+  @override
+  String learnStageFirst(int percent) {
+    return '首投答對 $percent%';
+  }
+
+  @override
+  String learnStageSecond(int percent) {
+    return '重投 $percent%';
+  }
+
+  @override
+  String learnStageTransfer(int percent) {
+    return '變式題 $percent%';
+  }
+
+  @override
+  String learnConformity(int wrong, int base) {
+    return '從眾風險：重投答對的 $base 人中，有 $wrong 人在變式題答錯';
+  }
+
+  @override
+  String get err_live_errDiscussing => '討論時間，等第二輪開放再作答';
+
+  @override
+  String get err_learning_errNotSupported => '只有個人作答的單一選擇題可以使用這個功能';
+
+  @override
+  String get err_learning_errRevealed => '答案已經公布，不能再開始第二輪';
+
+  @override
+  String get err_learning_errNoDiscussion => '這題還沒開始討論';
+
+  @override
+  String get err_learning_errNoTransfer => '還沒有連結變式題';
+
+  @override
+  String get err_learning_errTransferNotReady => '變式題已經播放過，請先清除它的紀錄或改連結另一題';
+
+  @override
+  String get v_learning_validation_confidence => '請選擇把握程度';
+
+  @override
+  String get v_learning_validation_confidenceFlag => '把握度設定不正確';
+
+  @override
+  String get v_learning_validation_action => '操作不正確';
+
+  @override
+  String get v_learning_validation_discussionSec => '討論時間要在 10 秒到 15 分鐘之間';
+
+  @override
+  String get v_learning_validation_transferNotUsable => '請選同一門課、個人作答的另一題選擇題';
+
+  @override
+  String get v_learning_validation_transferNeedsKey => '兩題都要先設定正確答案';
+
+  @override
+  String get v_learning_validation_transferAnonymity => '兩題的匿名設定要一樣';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

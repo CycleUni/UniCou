@@ -7995,4 +7995,240 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get legalUnavailable => 'This document can\'t be opened right now.';
+
+  @override
+  String get learnSure => 'Sure';
+
+  @override
+  String get learnUnsure => 'Not sure';
+
+  @override
+  String get learnGuess => 'Guessing';
+
+  @override
+  String get learnConfidenceAsk => 'How sure are you?';
+
+  @override
+  String get learnDiscussTitle => 'Discuss with someone next to you';
+
+  @override
+  String get learnDiscussHint => 'Explain why you chose it. You can vote again when the countdown ends.';
+
+  @override
+  String get learnRevoteHint => 'Second vote: change your answer or keep it, then send it again';
+
+  @override
+  String get learnSubmitSecond => 'Send second vote';
+
+  @override
+  String get learnRevoteOpen => 'Second vote is open';
+
+  @override
+  String learnYouSaid(String level) {
+    return 'You said: $level';
+  }
+
+  @override
+  String get learnNoteSureRight => 'You were sure, and you were right.';
+
+  @override
+  String get learnNoteSureWrong =>
+      'You were sure but wrong. These are the ones that stick once corrected: compare the answer with what you thought, and look again tomorrow.';
+
+  @override
+  String get learnNoteUnsureRight => 'Right, though you weren\'t sure. Another look in a few days will settle it.';
+
+  @override
+  String get learnNoteUnsureWrong => 'Not there yet. Have a look at the answer.';
+
+  @override
+  String get learnMine => 'My confidence record';
+
+  @override
+  String get learnClassTitle => 'Class calibration';
+
+  @override
+  String get learnHistoryOff => 'This course doesn\'t let students look back at past answers.';
+
+  @override
+  String get learnNoData => 'No answers with a confidence level yet.';
+
+  @override
+  String get learnTooFew => 'Too few answers to show a pattern yet.';
+
+  @override
+  String learnLevelRight(String level, int percent, int count) {
+    return '\"$level\": right $percent% of the time ($count answers)';
+  }
+
+  @override
+  String get learnOverconfidentTitle => 'Concepts answered wrongly with confidence';
+
+  @override
+  String get learnOverconfidentNone => 'No question stands out so far.';
+
+  @override
+  String learnSureWrongShare(int percent) {
+    return '$percent% sure but wrong';
+  }
+
+  @override
+  String get learnReviewTitle => 'Worth another look';
+
+  @override
+  String get learnReviewSureWrong => 'Sure but wrong';
+
+  @override
+  String get learnReviewUnsureRight => 'Right but unsure';
+
+  @override
+  String learnReviewDue(String date) {
+    return 'Review from $date';
+  }
+
+  @override
+  String get learnPanelTitle => 'Peer instruction';
+
+  @override
+  String get learnCollect => 'Ask how sure';
+
+  @override
+  String get learnTransferLink => 'Link a follow-up question';
+
+  @override
+  String learnTransferLinked(String title) {
+    return 'Follow-up: $title';
+  }
+
+  @override
+  String get learnTransferRemove => 'Unlink';
+
+  @override
+  String get learnTransferPick => 'Pick a question on the same idea';
+
+  @override
+  String get learnTransferNone => 'No question to pick. Create a choice question that is ready to play first.';
+
+  @override
+  String get learnTransferMixed => 'The two questions differ in anonymity, so they aren\'t compared.';
+
+  @override
+  String get learnStartDiscussion => 'Discuss, then vote again';
+
+  @override
+  String learnMinutes(int minutes) {
+    return '$minutes min';
+  }
+
+  @override
+  String get learnDiscussing => 'Discussing';
+
+  @override
+  String get learnEndDiscussion => 'Open the second vote now';
+
+  @override
+  String learnRevoted(int count) {
+    return 'Second vote: $count voted again';
+  }
+
+  @override
+  String get learnPushAndEnd => 'End without revealing and play the follow-up';
+
+  @override
+  String get learnPush => 'Play the follow-up';
+
+  @override
+  String get learnSuppressed => 'Too few anonymous answers to show a breakdown.';
+
+  @override
+  String get learnVerdictUnderstood => 'Most of the class has it: move on';
+
+  @override
+  String get learnVerdictDiscuss => 'Under 70% right: discuss and vote again';
+
+  @override
+  String get learnVerdictAfter => 'They got it after discussing';
+
+  @override
+  String get learnVerdictNot => 'Still not there after discussing: teach it again';
+
+  @override
+  String get learnVerdictFew => 'Too few answers to tell';
+
+  @override
+  String get learnRoundsHeader => 'First → second';
+
+  @override
+  String learnTransitions(int gained, int lost, int kept, int stuck) {
+    return 'Wrong→right $gained, right→wrong $lost, stayed right $kept, stayed wrong $stuck';
+  }
+
+  @override
+  String learnQuadrants(int sureWrong, int sureRight, int unsureRight, int unsureWrong) {
+    return 'Sure but wrong $sureWrong (teach first) · sure and right $sureRight · unsure but right $unsureRight · unsure and wrong $unsureWrong';
+  }
+
+  @override
+  String learnTransferMatched(int count) {
+    return 'Same $count students';
+  }
+
+  @override
+  String learnStageFirst(int percent) {
+    return 'first vote $percent% right';
+  }
+
+  @override
+  String learnStageSecond(int percent) {
+    return 'second vote $percent%';
+  }
+
+  @override
+  String learnStageTransfer(int percent) {
+    return 'follow-up $percent%';
+  }
+
+  @override
+  String learnConformity(int wrong, int base) {
+    return 'Copying risk: $wrong of the $base who were right the second time missed the follow-up';
+  }
+
+  @override
+  String get err_live_errDiscussing => 'Discussion time: wait for the second vote';
+
+  @override
+  String get err_learning_errNotSupported => 'Only a single choice question answered individually can use this';
+
+  @override
+  String get err_learning_errRevealed => 'The answer is already shown, so there can\'t be a second vote';
+
+  @override
+  String get err_learning_errNoDiscussion => 'The discussion hasn\'t started';
+
+  @override
+  String get err_learning_errNoTransfer => 'No follow-up question is linked';
+
+  @override
+  String get err_learning_errTransferNotReady => 'The follow-up was already played: clear its records or link another';
+
+  @override
+  String get v_learning_validation_confidence => 'Choose how sure you are';
+
+  @override
+  String get v_learning_validation_confidenceFlag => 'Invalid confidence setting';
+
+  @override
+  String get v_learning_validation_action => 'Invalid action';
+
+  @override
+  String get v_learning_validation_discussionSec => 'Discussion time must be between 10 seconds and 15 minutes';
+
+  @override
+  String get v_learning_validation_transferNotUsable => 'Pick another individual choice question of this course';
+
+  @override
+  String get v_learning_validation_transferNeedsKey => 'Both questions need a correct answer';
+
+  @override
+  String get v_learning_validation_transferAnonymity => 'Both questions must have the same anonymity setting';
 }

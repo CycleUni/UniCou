@@ -18,6 +18,7 @@ import '../activities/activity_labels.dart';
 import '../activities/activity_models.dart';
 import '../activities/media_image.dart';
 import '../exam/exam_windows.dart';
+import '../learning/rounds_chart.dart';
 import 'auto_fit_text.dart';
 import 'item_nav.dart';
 import 'other_texts.dart';
@@ -357,6 +358,11 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
         : (a?.isGroup ?? false)
         ? l10n.liveAnsweredGroupsOf(stats.answeredCount, stats.rosterCount)
         : l10n.liveAnsweredOf(stats.answeredCount, stats.rosterCount);
+    // SDD §22.49: between the votes (and during the second) the distribution stays off the screen.
+    final discussEnd = liveAct?.discussionEndsAt;
+    final revealedNow = liveAct?.revealed ?? a?.revealed ?? false;
+    final betweenVotes = phase == 'open' && discussEnd != null && !revealedNow;
+    final peerQuestion = a != null && !a.isMultiItem && !a.isExam && !a.isGroup && (item?.isChoice ?? false);
     // A quick question's title is its prompt: say it once.
     final title = a?.title.trim() ?? '';
     final showTitle = item != null && title.isNotEmpty && title != item.prompt.trim();
@@ -443,15 +449,24 @@ class _ProjectorPageState extends ConsumerState<ProjectorPage> {
                                     ),
                                   const SizedBox(height: 24),
                                   Expanded(
-                                    child: _results(
-                                      context,
-                                      item: item,
-                                      itemStats: itemStats,
-                                      hidden: examOpen || windowsPending,
-                                      examOpen: examOpen,
-                                      revealed: liveAct?.revealed ?? a!.revealed,
-                                    ),
+                                    child: betweenVotes
+                                        ? ProjectorRoundWait(
+                                            discussionEndsAt: discussEnd,
+                                            offsetMs: live.offsetMs,
+                                            discussing: live.serverNow() < discussEnd,
+                                            onDone: () => setState(() {}),
+                                          )
+                                        : _results(
+                                            context,
+                                            item: item,
+                                            itemStats: itemStats,
+                                            hidden: examOpen || windowsPending,
+                                            examOpen: examOpen,
+                                            revealed: liveAct?.revealed ?? a!.revealed,
+                                          ),
                                   ),
+                                  if (peerQuestion && revealedNow)
+                                    ProjectorRounds(key: ValueKey('projector-rounds-${a.id}'), activityId: a.id, options: item.options),
                                 ],
                               ),
                             );

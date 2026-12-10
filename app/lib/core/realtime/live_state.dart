@@ -115,6 +115,9 @@ class LiveActivity {
     this.myEndsAt,
     this.endedReason,
     this.sebLocked = false,
+    this.confidence = false,
+    this.discussionEndsAt,
+    this.revoted = false,
   });
 
   factory LiveActivity.fromJson(Map<String, dynamic> j, {String? phase}) => LiveActivity(
@@ -143,7 +146,13 @@ class LiveActivity {
     myEndsAt: _intOrNull(j['my_ends_at']),
     endedReason: j['ended_reason'] as String?,
     sebLocked: j['seb_locked'] == true,
+    confidence: j['confidence'] == true,
+    discussionEndsAt: _discussionEnd(j),
+    revoted: (j['mine'] as List<dynamic>? ?? const []).any((m) => m is Map && m['revoted'] == true),
   );
+
+  static int? _discussionEnd(Map<String, dynamic> j) =>
+      j['two_round'] is Map ? _intOrNull((j['two_round'] as Map)['discussion_ends_at']) : null;
 
   final String id;
   final int runNo;
@@ -196,6 +205,15 @@ class LiveActivity {
   /// over REST, which checks SEB (docs/05-seb-api.md §3).
   final bool sebLocked;
 
+  /// SDD §22.49: answers carry a confidence level.
+  final bool confidence;
+
+  /// Peer instruction: set once the discussion started; the second vote opens at this server time.
+  final int? discussionEndsAt;
+
+  /// Student: I already voted in the second round.
+  final bool revoted;
+
   /// My deadline: `my_ends_at` once the server sent my window, else the class's.
   int? get studentEndsAt => myWindowState != null ? myEndsAt : endsAt;
 
@@ -225,6 +243,10 @@ class LiveActivity {
     String? endedReason,
     bool clearEndedReason = false,
     bool? sebLocked,
+    bool? confidence,
+    int? discussionEndsAt,
+    bool? revoted,
+    bool clearEndsAt = false,
   }) => LiveActivity(
     id: id,
     runNo: runNo ?? this.runNo,
@@ -235,7 +257,7 @@ class LiveActivity {
     revealed: revealed ?? this.revealed,
     showNames: showNames ?? this.showNames,
     openedAt: openedAt,
-    endsAt: endsAt ?? this.endsAt,
+    endsAt: clearEndsAt ? null : endsAt ?? this.endsAt,
     items: items ?? this.items,
     mine: mine ?? this.mine,
     answeredCount: answeredCount ?? this.answeredCount,
@@ -250,6 +272,9 @@ class LiveActivity {
     myEndsAt: clearMyEndsAt ? null : (myEndsAt ?? this.myEndsAt),
     endedReason: clearEndedReason ? null : (endedReason ?? this.endedReason),
     sebLocked: sebLocked ?? this.sebLocked,
+    confidence: confidence ?? this.confidence,
+    discussionEndsAt: discussionEndsAt ?? this.discussionEndsAt,
+    revoted: revoted ?? this.revoted,
   );
 }
 
@@ -725,6 +750,11 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
             myWindowState: mine?['state'] as String?,
             myEndsAt: _intOrNull(d['my_ends_at']),
             clearMyEndsAt: mine != null && d['my_ends_at'] == null,
+            // SDD §22.49: a full state (it has `allow_revise`) says whether confidence is on; starting the discussion
+            // drops the question's countdown.
+            confidence: d.containsKey('allow_revise') ? d['confidence'] == true : null,
+            discussionEndsAt: LiveActivity._discussionEnd(d),
+            clearEndsAt: d['two_round'] is Map && d['ends_at'] == null,
           ),
         ),
       );
@@ -755,7 +785,15 @@ LiveState reduceLive(LiveState s, LiveEnvelope e) {
       final cur = s.activities[actId];
       return cur == null
           ? s
-          : s.copyWith(activities: act((m) => m[actId] = cur.copyWith(mine: {...cur.mine, '${d['item_id']}': _int(d['rev'])})));
+          : s.copyWith(
+              activities: act(
+                (m) => m[actId] = cur.copyWith(
+                  mine: {...cur.mine, '${d['item_id']}': _int(d['rev'])},
+                  // Nobody answers during the discussion, so an answer after it is the second vote.
+                  revoted: cur.discussionEndsAt != null ? true : null,
+                ),
+              ),
+            );
     case 'submission.accepted' when actId != null:
       final cur = s.activities[actId];
       return cur == null
