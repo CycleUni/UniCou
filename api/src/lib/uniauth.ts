@@ -67,7 +67,10 @@ export interface UniAuthRpc {
     displayName?: string | undefined;
     expiresAt?: number | undefined;
   }): Promise<UniAuthResult<{ userId: string; created: boolean; activated: boolean; expiresAt?: number | null }>>;
-  /** Extend up to 500 pending invites of this product. Ids in neither list are unknown to UniAuth. */
+  /**
+   * Extend up to 500 pending invites of this product. Ids in neither list are unknown to UniAuth. An `expiresAt` that is
+   * not in the future extends nothing: the invitation cleanup calls it that way to learn who has activated.
+   */
   extendInvites(input: {
     userIds: string[];
     expiresAt: number;
