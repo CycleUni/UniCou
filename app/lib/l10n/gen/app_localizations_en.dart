@@ -7425,4 +7425,22 @@ class AppLocalizationsEn extends AppLocalizations {
   @override
   String get wrongScatteredWhy =>
       'Those who got it wrong are spread across the answers, so the groundwork this question needs may not be solid yet.';
+
+  @override
+  String qualityLongestKey(String letter) {
+    return 'The correct answer ($letter) is much longer than the others, so students may guess it from its length.';
+  }
+
+  @override
+  String qualitySimilar(String a, String b) {
+    return 'Options $a and $b are practically the same.';
+  }
+
+  @override
+  String get qualityIgnorable => 'Just a heads-up: you can still save and use the question.';
+
+  @override
+  String qimpWarned(int n) {
+    return '$n with a heads-up';
+  }
 }

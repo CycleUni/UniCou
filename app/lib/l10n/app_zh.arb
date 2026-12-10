@@ -3918,5 +3918,12 @@
   "wrongConcentratedWhy": "答錯的人有 {rate} 選了同一個答案「{option}」，很可能是同一個誤解。",
   "@wrongConcentratedWhy": {"placeholders": {"rate": {"type": "String"}, "option": {"type": "String"}}},
   "wrongScattered": "錯得很分散：建議先複習基礎",
-  "wrongScatteredWhy": "答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。"
+  "wrongScatteredWhy": "答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。",
+  "qualityLongestKey": "正確答案（{letter}）比其他選項長很多，學生可能光看長短就猜中。",
+  "@qualityLongestKey": {"placeholders": {"letter": {"type": "String"}}},
+  "qualitySimilar": "選項 {a} 和 {b} 幾乎一模一樣。",
+  "@qualitySimilar": {"placeholders": {"a": {"type": "String"}, "b": {"type": "String"}}},
+  "qualityIgnorable": "只是提醒，不影響儲存和使用。",
+  "qimpWarned": "{n} 題有提醒",
+  "@qimpWarned": {"placeholders": {"n": {"type": "int"}}}
 }

@@ -13387,6 +13387,30 @@ abstract class AppLocalizations {
   /// In zh, this message translates to:
   /// **'答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。'**
   String get wrongScatteredWhy;
+
+  /// No description provided for @qualityLongestKey.
+  ///
+  /// In zh, this message translates to:
+  /// **'正確答案（{letter}）比其他選項長很多，學生可能光看長短就猜中。'**
+  String qualityLongestKey(String letter);
+
+  /// No description provided for @qualitySimilar.
+  ///
+  /// In zh, this message translates to:
+  /// **'選項 {a} 和 {b} 幾乎一模一樣。'**
+  String qualitySimilar(String a, String b);
+
+  /// No description provided for @qualityIgnorable.
+  ///
+  /// In zh, this message translates to:
+  /// **'只是提醒，不影響儲存和使用。'**
+  String get qualityIgnorable;
+
+  /// No description provided for @qimpWarned.
+  ///
+  /// In zh, this message translates to:
+  /// **'{n} 題有提醒'**
+  String qimpWarned(int n);
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

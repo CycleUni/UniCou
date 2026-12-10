@@ -24,6 +24,8 @@ import 'activities_repository.dart';
 import 'activity_labels.dart';
 import 'activity_models.dart';
 import 'image_upload_field.dart';
+import 'quality_hints.dart';
+import 'question_quality.dart';
 
 class _OptionEdit {
   _OptionEdit(String label, this.correct, [this.mediaFileId, String? misconception])
@@ -566,6 +568,17 @@ class _ActivityEditorState extends ConsumerState<ActivityEditor> {
               optionsError,
               key: ValueKey(_k(index, 'options-error')),
               style: TextStyle(color: theme.colorScheme.error),
+            ),
+          // SDD §22.41.2: follows the typing; never blocks saving.
+          if (editable)
+            ListenableBuilder(
+              listenable: Listenable.merge([for (final o in item.options) o.text]),
+              builder: (context, _) => QualityHints(
+                key: ValueKey(_k(index, 'quality-hints')),
+                warnings: checkOptions([
+                  for (final o in item.options) (label: o.text.text, correct: o.correct, hasImage: o.mediaFileId != null),
+                ]),
+              ),
             ),
           Align(
             alignment: AlignmentDirectional.centerStart,

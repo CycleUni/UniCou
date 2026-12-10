@@ -2235,5 +2235,9 @@
   "wrongConcentrated": "Wrong in the same way: worth teaching again",
   "wrongConcentratedWhy": "{rate} of those who got it wrong chose the same answer, \"{option}\". They probably share one misunderstanding.",
   "wrongScattered": "Wrong in different ways: review the basics first",
-  "wrongScatteredWhy": "Those who got it wrong are spread across the answers, so the groundwork this question needs may not be solid yet."
+  "wrongScatteredWhy": "Those who got it wrong are spread across the answers, so the groundwork this question needs may not be solid yet.",
+  "qualityLongestKey": "The correct answer ({letter}) is much longer than the others, so students may guess it from its length.",
+  "qualitySimilar": "Options {a} and {b} are practically the same.",
+  "qualityIgnorable": "Just a heads-up: you can still save and use the question.",
+  "qimpWarned": "{n} with a heads-up"
 }

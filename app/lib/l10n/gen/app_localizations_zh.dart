@@ -7255,6 +7255,24 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get wrongScatteredWhy => '答錯的人分散在不同答案，沒有特別集中在哪一個，可能是這題需要的基礎還不熟。';
+
+  @override
+  String qualityLongestKey(String letter) {
+    return '正確答案（$letter）比其他選項長很多，學生可能光看長短就猜中。';
+  }
+
+  @override
+  String qualitySimilar(String a, String b) {
+    return '選項 $a 和 $b 幾乎一模一樣。';
+  }
+
+  @override
+  String get qualityIgnorable => '只是提醒，不影響儲存和使用。';
+
+  @override
+  String qimpWarned(int n) {
+    return '$n 題有提醒';
+  }
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).
