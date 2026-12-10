@@ -8,11 +8,12 @@
  *   - Bans stay here (is_banned / is_active on the mirror); UniAuth's own lock arrives as errAccountDisabled.
  */
 import { and, eq, isNull } from 'drizzle-orm';
-import { createDb, users } from '../../db';
+import { createDb, userConsents, users } from '../../db';
 import type { Env } from '../../env';
 import { AppError, ERROR_CODES, type ErrorCode } from '../../lib/errors';
 import { uuidv7 } from '../../lib/ids';
 import type { UniAuthResult, UniAuthUser } from '../../lib/uniauth';
+import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
 import { isUniqueViolation } from '../roster/members';
 import { mergeData } from './linking';
@@ -138,4 +139,23 @@ export async function mergeFromEvent(env: Env, e: { requestId: string; fromUserI
     }
   }
   unwrapAuth(await env.UNICOU_AUTH.ackMerge({ requestId: e.requestId, ok: true }));
+}
+
+/**
+ * UniAuth already holds this person's acceptance of the current terms (nothing left in consentsRequired): record it
+ * locally for POLICY.TERMS_VERSION so UniCou does not ask a second time. Otherwise UniCou's own prompt runs, and
+ * acceptTerms passes the acceptance on to UniAuth.
+ */
+export async function syncConsent(env: Env, userId: string, consentsRequired: readonly string[] | undefined): Promise<void> {
+  if (consentsRequired === undefined || consentsRequired.length > 0) return;
+  await createDb(env.UNICOU_DB)
+    .insert(userConsents)
+    .values({ userId, version: POLICY.TERMS_VERSION, acceptedAt: now() })
+    .onConflictDoNothing();
+}
+
+/** The person accepted UniCou's terms screen: record the current UniAuth versions of the documents it covers. */
+export async function acceptInUniauth(env: Env, userId: string): Promise<void> {
+  const { documents } = unwrapAuth(await env.UNICOU_AUTH.getTerms());
+  unwrapAuth(await env.UNICOU_AUTH.acceptConsents({ userId, documents }));
 }

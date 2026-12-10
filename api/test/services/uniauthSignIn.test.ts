@@ -4,6 +4,7 @@ import type { UniAuthRpc, UniAuthUser } from '../../src/lib/uniauth';
 import { call, errCode, testEnv } from '../helpers/app';
 import { bearer, createCourse, createUser } from '../helpers/fixtures';
 import { turnstile } from '../helpers/outbound';
+import { POLICY } from '../../src/lib/policy';
 
 const au = (over: Partial<UniAuthUser> = {}): UniAuthUser => ({
   id: 'ua-user-1',
@@ -187,5 +188,43 @@ describe('AUTH_BACKEND=uniauth', () => {
     }>();
     expect(row?.activated_at).toBeGreaterThan(0);
     expect(row?.invite_expires_at).toBeNull();
+  });
+
+  it('terms: accepted at UniAuth means no second prompt; otherwise the acceptance is passed on to UniAuth', async () => {
+    const accepted = fakeAuth({ ok: true, data: { user: au({ id: 'ua-terms-1', email: 'terms1@example.com' }), consentsRequired: [] } });
+    await call('POST', '/auth/login', { body: { ...body, email: 'terms1@example.com' }, env: accepted.env });
+    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-1'").first()).toEqual({ n: 1 });
+
+    const pending = fakeAuth({
+      ok: true,
+      data: { user: au({ id: 'ua-terms-2', email: 'terms2@example.com' }), consentsRequired: ['unicou'] },
+    });
+    await call('POST', '/auth/login', { body: { ...body, email: 'terms2@example.com' }, env: pending.env });
+    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 0 });
+
+    const getTerms = vi.fn().mockResolvedValue({
+      ok: true,
+      data: {
+        documents: [
+          { document: 'cycleuni', version: 'v1' },
+          { document: 'unicou', version: 'v1' },
+        ],
+      },
+    });
+    const acceptConsents = vi.fn().mockResolvedValue({ ok: true, data: { missing: [] } });
+    const res = await call('POST', '/me/terms', {
+      body: { version: POLICY.TERMS_VERSION },
+      headers: await bearer({ id: 'ua-terms-2' }),
+      env: testEnv({ AUTH_BACKEND: 'uniauth', UNICOU_AUTH: { getTerms, acceptConsents } as unknown as UniAuthRpc }),
+    });
+    expect(res.status).toBeLessThan(300);
+    expect(acceptConsents).toHaveBeenCalledWith({
+      userId: 'ua-terms-2',
+      documents: [
+        { document: 'cycleuni', version: 'v1' },
+        { document: 'unicou', version: 'v1' },
+      ],
+    });
+    expect(await env.UNICOU_DB.prepare("SELECT COUNT(*) AS n FROM user_consents WHERE user_id = 'ua-terms-2'").first()).toEqual({ n: 1 });
   });
 });

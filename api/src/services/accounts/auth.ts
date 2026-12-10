@@ -19,7 +19,7 @@ import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaim
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
-import { mirrorUser, uniauthEnabled, unwrapAuth } from './uniauth';
+import { mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -57,7 +57,9 @@ export async function login(
         clientIp: input.ip,
       }),
     );
-    return startUniauthSession(env, await mirrorUser(env, au.user), 'password', input, meta);
+    const mirrored = await mirrorUser(env, au.user);
+    await syncConsent(env, mirrored.id, au.consentsRequired);
+    return startUniauthSession(env, mirrored, 'password', input, meta);
   }
   const email = normaliseEmail(input.email);
   // Failures count per (e-mail, IP) like UniBooks: every attempt already passed Turnstile, and a per-e-mail lock
@@ -455,7 +457,9 @@ export async function rebindIdentity(
         ? { type: 'password' as const, password: p.password }
         : { type: p.provider, credential: p.credential, ...(p.nonce === undefined ? {} : { nonce: p.nonce }) };
     const au = unwrapAuth(await env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof }));
-    const { session, user } = await startUniauthSession(env, await mirrorUser(env, au.user), 'rebind', input, meta);
+    const mirrored = await mirrorUser(env, au.user);
+    await syncConsent(env, mirrored.id, au.consentsRequired);
+    const { session, user } = await startUniauthSession(env, mirrored, 'rebind', input, meta);
     return { session, user };
   }
   let claims: RebindClaims & { sub: string };
@@ -629,5 +633,6 @@ async function uniauthIdToken(
   );
   const existed = (await findUserById(env, res.user.id)) !== null;
   const user = await mirrorUser(env, res.user);
+  await syncConsent(env, user.id, res.consentsRequired);
   return startUniauthSession(env, user, provider, input, meta, !existed);
 }
