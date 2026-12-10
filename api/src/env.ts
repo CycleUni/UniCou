@@ -4,6 +4,7 @@ import type { CourseLive } from './durable-objects/live/CourseLive';
 import type { UserLive } from './durable-objects/live/UserLive';
 import type { RateLimiter } from './durable-objects/RateLimiter';
 import type { AuthContext } from './middleware/auth';
+import type { UniAuthRpc } from './lib/uniauth';
 import type { CourseAccess } from './services/courses/membership';
 import type { Guest } from './services/public/public';
 
@@ -20,6 +21,9 @@ export interface Env {
   UNICOU_USER_LIVE: DurableObjectNamespace<UserLive>;
   UNICOU_RATE_LIMITER: DurableObjectNamespace<RateLimiter>;
   UNICOU_JOB_LOCK: DurableObjectNamespace<JobLock>;
+
+  /** UniAuth RPC (UniCouClient entrypoint). See src/lib/uniauth.ts. */
+  UNICOU_AUTH: UniAuthRpc;
 
   // Queues (producers)
   UNICOU_PUSH_QUEUE: Queue;
@@ -50,6 +54,8 @@ export interface Env {
   APP_ORIGINS: string;
   WEB_AUTH_MODE: 'cookie' | 'bearer';
   SMOKE_ENABLED: string;
+  /** "uniauth": password and Google / Apple sign-in go through UNICOU_AUTH (UniAuth); anything else: UniCou's own. */
+  AUTH_BACKEND?: string;
   TURNSTILE_SITE_KEY: string;
   FCM_PROJECT_ID: string;
   /** Native apps below this version are told to update (GET /config, SDD §4.4). */

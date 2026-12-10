@@ -107,7 +107,8 @@ describe('deployed configuration (SDD §4.2, §4.3)', () => {
       ...cfg.queues.producers.map((q) => q.queue),
       ...cfg.queues.consumers.flatMap((q) => [q.queue, q.dead_letter_queue]),
     ];
-    for (const r of resources) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
+    // The queue UniAuth owns (and its DLQ), which this Worker only consumes, keeps UniAuth's naming.
+    for (const r of resources.filter((n) => !n.startsWith('uniauth-'))) expect(r).toMatch(/^unicou(-[a-z0-9-]+)?$/);
     for (const d of cfg.analytics_engine_datasets) expect(d.dataset).toMatch(/^unicou_/);
     expect(JSON.stringify([cfg.d1_databases, cfg.kv_namespaces])).not.toMatch(/"(database_)?id"/);
   });

@@ -42,6 +42,8 @@
     "APP_ORIGINS": "",
     "WEB_AUTH_MODE": "cookie",
     "SMOKE_ENABLED": "0",
+    // "local" = UniCou's own accounts (today); "uniauth" = sign in through UniAuth (needs the UNICOU_AUTH service to be deployed).
+    "AUTH_BACKEND": "local",
     "TURNSTILE_SITE_KEY": "TODO_TURNSTILE_SITE_KEY",
     "FCM_PROJECT_ID": "",
     "MIN_APP_VERSION": "0.0.0",
@@ -92,6 +94,9 @@
       { "name": "UNICOU_JOB_LOCK", "class_name": "JobLock" },
     ],
   },
+  // UniAuth (the CycleUni account, ../UniAuth): Service Binding RPC to its UniCouClient entrypoint. Not used by any
+  // route yet; src/lib/uniauth.ts is the typed seam the sign-in switch-over will go through.
+  "services": [{ "binding": "UNICOU_AUTH", "service": "uniauth", "entrypoint": "UniCouClient" }],
   "queues": {
     "producers": [
       { "binding": "UNICOU_PUSH_QUEUE", "queue": "unicou-push" },
@@ -100,6 +105,8 @@
     "consumers": [
       { "queue": "unicou-export", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-export-dlq" },
       { "queue": "unicou-push", "max_batch_size": 25, "max_retries": 5, "dead_letter_queue": "unicou-push-dlq" },
+      // Events from UniAuth (the uniauth Worker produces into this queue).
+      { "queue": "uniauth-events-unicou", "max_batch_size": 10, "max_retries": 5, "dead_letter_queue": "uniauth-events-unicou-dlq" },
     ],
   },
   "ratelimits": [

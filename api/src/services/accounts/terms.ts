@@ -7,6 +7,7 @@ import type { Env } from '../../env';
 import { AppError } from '../../lib/errors';
 import { POLICY } from '../../lib/policy';
 import { now } from '../../lib/time';
+import { acceptInUniauth, uniauthEnabled } from './uniauth';
 import { auditInsert, type RequestMeta } from '../admin/audit';
 
 /**
@@ -15,6 +16,7 @@ import { auditInsert, type RequestMeta } from '../admin/audit';
  */
 export async function acceptTerms(env: Env, userId: string, version: string, meta: RequestMeta): Promise<void> {
   if (version !== POLICY.TERMS_VERSION) throw new AppError('auth.errTermsOutdated', { extra: { version: POLICY.TERMS_VERSION } });
+  if (uniauthEnabled(env)) await acceptInUniauth(env, userId);
   const db = createDb(env.UNICOU_DB);
   const insert = await db.insert(userConsents).values({ userId, version, acceptedAt: now() }).onConflictDoNothing();
   if (insert.meta.changes === 0) return;

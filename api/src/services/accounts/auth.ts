@@ -19,6 +19,7 @@ import { appleAudiences, appleEmailVerified, verifyAppleIdToken, type AppleClaim
 import { googleEmailVerified, GoogleTokenInvalid, GoogleUnavailable, verifyGoogleIdToken, type GoogleClaims } from './google';
 import { identityOf, identityOwner, listIdentities } from './identities';
 import { nonceBound } from './nonce';
+import { mirrorUser, syncConsent, uniauthEnabled, unwrapAuth } from './uniauth';
 import { deleteExpiredInvitation } from './invitations';
 import { dummyVerify, hashPassword, needsRehash, verifyPassword } from './passwords';
 import { familyClientKind, issueSession, revokeAllForUser, revokeFamilyUpdate, type ClientKind, type IssuedSession } from './sessions';
@@ -37,9 +38,30 @@ export function assertUsable(user: UserRow): void {
 // ── login (C-AUTH-01) ───────────────────────────────────
 export async function login(
   env: Env,
-  input: { email: string; password: string; client: ClientKind; deviceLabel?: string | undefined; ip?: string },
+  input: {
+    email: string;
+    password: string;
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+    ip?: string;
+    /** UniAuth mode only: forwarded, UniAuth is the one that verifies it (a token works once). */
+    turnstileToken?: string | undefined;
+  },
   meta: RequestMeta,
 ): Promise<SessionResult> {
+  if (uniauthEnabled(env)) {
+    const au = unwrapAuth(
+      await env.UNICOU_AUTH.signInWithPassword({
+        email: input.email,
+        password: input.password,
+        turnstileToken: input.turnstileToken,
+        clientIp: input.ip,
+      }),
+    );
+    const mirrored = await mirrorUser(env, au.user);
+    await syncConsent(env, mirrored.id, au.consentsRequired);
+    return startUniauthSession(env, mirrored, 'password', input, meta);
+  }
   const email = normaliseEmail(input.email);
   // Failures count per (e-mail, IP) like UniBooks: every attempt already passed Turnstile, and a per-e-mail lock
   // would let anyone lock a known address out of its own account.
@@ -110,6 +132,7 @@ export async function googleSignIn(
   },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
+  if (uniauthEnabled(env)) return uniauthIdToken(env, 'google', input, meta);
   const claims = await verifiedGoogleClaims(env, input.credential, input.nonce);
   const email = normaliseEmail(claims.email ?? '');
   return providerSignIn(
@@ -182,6 +205,7 @@ export async function appleSignIn(
   },
   meta: RequestMeta,
 ): Promise<SessionResult & { created: boolean }> {
+  if (uniauthEnabled(env)) return uniauthIdToken(env, 'apple', input, meta);
   const claims = await verifiedAppleClaims(env, input.credential, input.nonce);
   if (typeof claims.email !== 'string' || claims.email.trim() === '' || !appleEmailVerified(claims)) {
     throw new AppError('auth.errGoogleEmailUnverified');
@@ -430,6 +454,18 @@ export async function rebindIdentity(
   input: { token: string; proof: ReauthInput; client: ClientKind; deviceLabel?: string | undefined },
   meta: RequestMeta,
 ): Promise<SessionResult> {
+  if (uniauthEnabled(env)) {
+    const p = input.proof;
+    const proof =
+      p.provider === 'sso'
+        ? { type: 'password' as const, password: p.password }
+        : { type: p.provider, credential: p.credential, ...(p.nonce === undefined ? {} : { nonce: p.nonce }) };
+    const au = unwrapAuth(await env.UNICOU_AUTH.rebind({ rebindToken: input.token, proof }));
+    const mirrored = await mirrorUser(env, au.user);
+    await syncConsent(env, mirrored.id, au.consentsRequired);
+    const { session, user } = await startUniauthSession(env, mirrored, 'rebind', input, meta);
+    return { session, user };
+  }
   let claims: RebindClaims & { sub: string };
   try {
     claims = await verifyJwt<RebindClaims>(env.SECRET_KEY, 'rebind', input.token);
@@ -560,4 +596,47 @@ export async function logoutAll(env: Env, userId: string, meta: RequestMeta): Pr
     ...revokeAllForUser(db, userId),
     auditInsert(db, { actorId: userId, action: 'auth.logout_all', targetType: 'user', targetId: userId, ...meta }),
   ]);
+}
+
+// ── through UniAuth (AUTH_BACKEND=uniauth, see uniauth.ts) ──
+async function startUniauthSession(
+  env: Env,
+  user: UserRow,
+  method: string,
+  input: { client: ClientKind; deviceLabel?: string | undefined },
+  meta: RequestMeta,
+  created = false,
+): Promise<SessionResult & { created: boolean }> {
+  assertUsable(user); // bans and local deactivation stay UniCou's
+  const session = await issueSession(env, user.id, user.token_version, input.client, { deviceLabel: input.deviceLabel ?? null });
+  await audit(env, {
+    actorId: user.id,
+    action: created ? `auth.register_${method}` : 'auth.login',
+    targetType: 'refresh_family',
+    targetId: session.familyId,
+    details: { client: input.client, method, via: 'uniauth' },
+    ...meta,
+  });
+  return { session, user, created };
+}
+
+async function uniauthIdToken(
+  env: Env,
+  provider: 'google' | 'apple',
+  input: {
+    credential: string;
+    nonce?: string | undefined;
+    name?: string | undefined;
+    client: ClientKind;
+    deviceLabel?: string | undefined;
+  },
+  meta: RequestMeta,
+): Promise<SessionResult & { created: boolean }> {
+  const res = unwrapAuth(
+    await env.UNICOU_AUTH.signInWithIdToken({ provider, credential: input.credential, nonce: input.nonce, name: input.name }),
+  );
+  const existed = (await findUserById(env, res.user.id)) !== null;
+  const user = await mirrorUser(env, res.user);
+  await syncConsent(env, user.id, res.consentsRequired);
+  return startUniauthSession(env, user, provider, input, meta, !existed);
 }

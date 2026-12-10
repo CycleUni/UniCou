@@ -14,6 +14,7 @@
 import { and, eq, isNull, sql } from 'drizzle-orm';
 import { courseMembers, courses, createDb, groupMembers, schoolRosterSyncs, users } from '../../db';
 import type { Env } from '../../env';
+import { activateInvited, inviteId } from '../accounts/uniauth';
 import { AppError } from '../../lib/errors';
 import { inList, notInList } from '../../lib/sql';
 import { uuidv7 } from '../../lib/ids';
@@ -73,10 +74,20 @@ async function ensureStaffAccount(env: Env, email: string, name: string, role: '
   let user = await findUserByEmail(env, email);
   if (user === null) {
     const t = now();
+    const activated = new Set<string>();
     await db
       .insert(users)
-      .values({ id: uuidv7(), email, displayName: name, role, inviteExpiresAt: inviteExpiry(t), createdAt: t, updatedAt: t })
+      .values({
+        id: await inviteId(env, email, name, activated),
+        email,
+        displayName: name,
+        role,
+        inviteExpiresAt: inviteExpiry(t),
+        createdAt: t,
+        updatedAt: t,
+      })
       .onConflictDoNothing();
+    await activateInvited(env, activated);
     user = await findUserByEmail(env, email);
   } else if (role === 'teacher' && (user.role === 'student' || user.role === 'ta')) {
     // The school says this person teaches: a teacher without review (SDD §22.33), any pending application closed.
