@@ -1,0 +1,70 @@
+/**
+ * What goes once a teacher deletes an activity or a course (SDD §12.5 資料保存). Both are soft deletes with no undo, so the next
+ * hourly cleanup removes: that activity's exam monitor events and public-play guests (with their answers), and, for a course,
+ * those of all its activities plus its learning alerts and private messages. Nothing here expires by age, archiving or
+ * resetting an activity removes nothing, and no row of a registered account's answers, scores or attendance is touched.
+ */
+import { and, asc, eq, inArray, isNotNull, like, notExists, notInArray, or, sql } from 'drizzle-orm';
+import { activities, courses, examMonitorEvents, guests, responses, submissions, users, type Database } from '../db';
+import { POLICY } from '../lib/policy';
+import { inList } from '../lib/sql';
+import { LIVE } from '../services/activities/activities';
+
+export const deletedCourseIds = (db: Database) => db.select({ id: courses.id }).from(courses).where(isNotNull(courses.deletedAt));
+
+/**
+ * Activities deleted themselves or with their course. One that is still live or settling (a deleted course closes its units in
+ * the background) waits: the flush writes answers that reference the guests' users rows.
+ */
+export const deletedActivityIds = (db: Database) =>
+  db
+    .select({ id: activities.id })
+    .from(activities)
+    .where(
+      and(
+        notInArray(activities.status, [...LIVE]),
+        or(isNotNull(activities.deletedAt), inArray(activities.courseId, deletedCourseIds(db))),
+      ),
+    );
+
+/**
+ * Delete the public-play guests of deleted activities, answered or not: their answers, then the guests and users rows.
+ * A guest holding answers in an activity that still exists is kept whole.
+ */
+export async function purgeDeletedGuests(db: Database): Promise<{ n: number; more: boolean }> {
+  const rows = await db
+    .select({ id: guests.id })
+    .from(guests)
+    .where(
+      and(
+        inArray(guests.activityId, deletedActivityIds(db)),
+        notExists(
+          db
+            .select({ x: sql`1` })
+            .from(responses)
+            .where(and(eq(responses.userId, guests.id), notInArray(responses.activityId, deletedActivityIds(db)))),
+        ),
+        notExists(
+          db
+            .select({ x: sql`1` })
+            .from(submissions)
+            .where(and(eq(submissions.userId, guests.id), notInArray(submissions.activityId, deletedActivityIds(db)))),
+        ),
+      ),
+    )
+    .orderBy(asc(guests.createdAt))
+    .limit(POLICY.CRON_BATCH_LIMIT + 1);
+  const ids = rows.slice(0, POLICY.CRON_BATCH_LIMIT).map((r) => r.id);
+  if (ids.length === 0) return { n: 0, more: false };
+  // Children first (foreign keys); the e-mail pattern is a second guard that only synthetic guest accounts are removed.
+  await db.batch([
+    db.delete(responses).where(inList(responses.userId, ids)),
+    db.delete(submissions).where(inList(submissions.userId, ids)),
+    db
+      .delete(examMonitorEvents)
+      .where(and(inArray(examMonitorEvents.activityId, deletedActivityIds(db)), inList(examMonitorEvents.userId, ids))),
+    db.delete(guests).where(inList(guests.id, ids)),
+    db.delete(users).where(and(inList(users.id, ids), like(users.email, 'guest-%@guest.invalid'))),
+  ]);
+  return { n: ids.length, more: rows.length > ids.length };
+}

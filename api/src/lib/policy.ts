@@ -314,8 +314,9 @@ export const POLICY = {
   /**
    * Public-play guests (users + guests rows) that never answered are deleted this long after joining. A guest token
    * is only a convenience for re-joining one activity (a live session lasts ≤ LIVE_DURATION_MAX, and the idle close
-   * is LIVE_IDLE_CLOSE), so 30 days is far beyond any realistic return visit. Guests that did answer are kept:
-   * their responses / submissions rows feed the activity statistics and the daily consistency check.
+   * is LIVE_IDLE_CLOSE), so 30 days is far beyond any realistic return visit. Guests that did answer are kept
+   * as long as their activity (their rows feed its statistics and the daily consistency check). Deleting the activity or
+   * its course has no undo, so its guests then go at the next cleanup run, with no grace period (jobs/deletedData.ts).
    */
   GUEST_RETENTION: 30 * DAY,
   /** Failed / expired export_jobs rows are deleted this long after they failed or expired (the file is long gone). */

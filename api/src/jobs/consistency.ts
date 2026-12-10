@@ -3,17 +3,19 @@
  *  - closed sheets settled in the last 48 h: D1 rows with rev ≥ 1 must equal record_count;
  *  - closed activities settled in the last 48 h: D1 rows of the current run must equal response_count and
  *    submission_count, counted the way the DO sealed them (units/activity.ts, units/peer.ts verifyStmts):
- *    responses / submissions for most kinds; for peer, review rows / distinct reviewers in peer_reviews;
+ *    responses / submissions for most kinds; for peer, review rows / distinct reviewers in peer_reviews. Deleted activities
+ *    and courses are skipped: cleanup removes their guests' answers, so their sealed counts no longer apply;
  *  - sheets and activities still live past their hard cap (the sweeper should have handled them).
  * Each query reads the oldest CRON_BATCH_LIMIT rows first and says so (`truncated`) when more were left.
  * Findings are logged at error level (→ Workers Logs / Sentry alerting); nothing is repaired here.
  */
-import { and, asc, eq, gte, inArray, lt, ne, or, sql, type AnyColumn } from 'drizzle-orm';
+import { and, asc, eq, gte, inArray, isNull, lt, ne, notInArray, or, sql, type AnyColumn } from 'drizzle-orm';
 import { activities, attendanceRecords, attendanceSessions, createDb, peerReviews, responses, submissions } from '../db';
 import type { Env } from '../env';
 import { POLICY } from '../lib/policy';
 import { outer } from '../lib/sql';
 import { DAY, MINUTE, now } from '../lib/time';
+import { deletedCourseIds } from './deletedData';
 
 export interface ConsistencyReport {
   checked: number;
@@ -78,7 +80,7 @@ export async function consistencyCheck(env: Env): Promise<ConsistencyReport> {
           ELSE (SELECT COUNT(*) FROM ${sub} WHERE ${run(sub)}) END`,
       })
       .from(a)
-      .where(and(eq(a.status, 'closed'), gte(a.flushedAt, t - 2 * DAY)))
+      .where(and(eq(a.status, 'closed'), gte(a.flushedAt, t - 2 * DAY), isNull(a.deletedAt), notInArray(a.courseId, deletedCourseIds(db))))
       .orderBy(asc(a.flushedAt), asc(a.id))
       .limit(LIMIT),
     db

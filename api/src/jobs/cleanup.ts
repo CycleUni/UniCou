@@ -1,16 +1,20 @@
 /**
  * Hourly cleanup (cron `17 * * * *`, SDD §4.2): expired tokens, previews, exports, files, GPS coordinates, old audit,
  * question import Idempotency-Keys, closed teacher applications past retention, expired invitations (pending accounts never claimed by a Google / Apple sign-in, accounts/invitations.ts),
- * expired passkey challenges / second-factor marks, finished or stuck export jobs, and public-play guests that never answered.
+ * expired passkey challenges / second-factor marks, finished or stuck export jobs, public-play guests that never answered,
+ * and what a deleted activity or course leaves behind (jobs/deletedData.ts).
  * Every step runs on its own: one that throws is logged, reported in `failedSteps`, counts as backlog, and never stops the rest.
  */
 import { and, asc, eq, inArray, like, lt, ne, notExists, sql, type SQL } from 'drizzle-orm';
 import type { SQLiteTable } from 'drizzle-orm/sqlite-core';
 import {
   auditEvents,
+  courseMessages,
   createDb,
+  examMonitorEvents,
   exportJobs,
   guests,
+  learningAlerts,
   oneTimeTokens,
   queueDedupe,
   questionImportKeys,
@@ -36,6 +40,7 @@ import { purgeExpiredInvitations } from '../services/accounts/invitations';
 import { purgeAttendanceCoords } from '../services/attendance/attendance';
 import { expireExports } from '../services/exports/exports';
 import { cleanupFiles } from '../services/files/uploads';
+import { deletedActivityIds, deletedCourseIds, purgeDeletedGuests } from './deletedData';
 
 export interface CleanupReport {
   queueDedupe: number;
@@ -67,6 +72,14 @@ export interface CleanupReport {
   exportsStuck: number;
   /** Public-play guests (and their users rows) past GUEST_RETENTION that never answered. */
   guestsDeleted: number;
+  /** Exam monitor events of deleted activities / courses. */
+  monitorEventsDeleted: number;
+  /** Public-play guests of deleted activities / courses, answered or not. */
+  deletedActivityGuests: number;
+  /** Learning alerts of deleted courses. */
+  courseAlertsDeleted: number;
+  /** Private messages of deleted courses. */
+  courseMessagesDeleted: number;
   /** Names of the steps that threw this run (their work is retried next hour). */
   failedSteps: string[];
   /** True when the batch limit was hit and rows remain for the next run. */
@@ -120,7 +133,7 @@ async function failStuckExports(db: Database, t: number): Promise<{ n: number; m
 
 /**
  * Delete public-play guests (users row + guests row) that joined more than GUEST_RETENTION ago and never answered.
- * A guest with responses / submissions is kept: those rows reference users(id) (no cascade) and feed the activity's statistics.
+ * A guest with responses / submissions is kept while its activity exists (they feed its statistics); see jobs/deletedData.ts.
  */
 async function purgeGuests(db: Database, t: number): Promise<{ n: number; more: boolean }> {
   const rows = await db
@@ -236,6 +249,12 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
   );
   const guestRes = await safe('guests', () => purgeGuests(db, t), { n: 0, more: false });
   if (guestRes.more) backlog = true;
+  // Deleted by the teacher (no undo, so no grace period); archived courses and reset activities keep everything.
+  const monitorEvents = await purge('monitorEvents', examMonitorEvents, inArray(examMonitorEvents.activityId, deletedActivityIds(db)));
+  const deletedGuests = await safe('deletedGuests', () => purgeDeletedGuests(db), { n: 0, more: false });
+  if (deletedGuests.more) backlog = true;
+  const courseAlerts = await purge('courseAlerts', learningAlerts, inArray(learningAlerts.courseId, deletedCourseIds(db)));
+  const messages = await purge('courseMessages', courseMessages, inArray(courseMessages.courseId, deletedCourseIds(db)));
   return {
     queueDedupe: queueDedupeN,
     exportsExpired,
@@ -253,6 +272,10 @@ export async function cleanup(env: Env): Promise<CleanupReport> {
     exportJobsDeleted: exportRows,
     exportsStuck: stuck.n,
     guestsDeleted: guestRes.n,
+    monitorEventsDeleted: monitorEvents,
+    deletedActivityGuests: deletedGuests.n,
+    courseAlertsDeleted: courseAlerts,
+    courseMessagesDeleted: messages,
     failedSteps,
     backlog,
   };
