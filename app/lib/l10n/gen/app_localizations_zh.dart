@@ -8322,6 +8322,132 @@ class AppLocalizationsZh extends AppLocalizations {
 
   @override
   String get v_slides_validation_tooManyPages => '超過 50 頁';
+
+  @override
+  String get clusterTitle => '答案分群';
+
+  @override
+  String get clusterOpen => '分群';
+
+  @override
+  String clusterCount(int n) {
+    return '$n 則';
+  }
+
+  @override
+  String clusterSummary(int total, int groups, int pool, int percent) {
+    return '$total 則答案 · $groups 群 · 未分類 $pool 則（$percent%）';
+  }
+
+  @override
+  String get clusterRuleNote => '依用字重疊分群，不理解語意：換句話說的答案可能分開，用字相近但意思不同的可能放在一起。請自行確認。';
+
+  @override
+  String clusterSkipped(int n) {
+    return '另有 $n 則超過上限，未納入分群';
+  }
+
+  @override
+  String get clusterRefresh => '重新抓取答案';
+
+  @override
+  String get clusterRegroup => '重新分群';
+
+  @override
+  String get clusterRegroupConfirm => '你手動合併、移動過的結果會被清除，確定重新分群？';
+
+  @override
+  String get clusterWall => '投影釘選的群組';
+
+  @override
+  String get clusterPoll => '轉成追問投票';
+
+  @override
+  String get clusterPollAfterClose => '停止作答後才能轉成追問投票，避免還沒作答的學生先看到別人的答案。';
+
+  @override
+  String get clusterPollWarning => '以下文字取自學生的回答，開放投票後全班都看得到。請先改寫掉可辨識身分的內容。只會建立題目，不會自動開放。';
+
+  @override
+  String get clusterPollPrompt => '你最同意哪一個說法？';
+
+  @override
+  String get clusterPollQuestion => '題目';
+
+  @override
+  String clusterPollOption(int n) {
+    return '選項 $n';
+  }
+
+  @override
+  String get clusterPollCreate => '建立題目';
+
+  @override
+  String get clusterPollCreated => '已建立投票題，請到活動清單開放';
+
+  @override
+  String get clusterKeywordLabel => '自訂關鍵詞（含這個詞的答案歸成一群）';
+
+  @override
+  String get clusterKeywordAdd => '加入關鍵詞';
+
+  @override
+  String clusterKeywordGroup(String word) {
+    return '關鍵詞「$word」';
+  }
+
+  @override
+  String get clusterMixed => '這一群裡有否定、數字或增減方向不同的答案，請逐則看過';
+
+  @override
+  String get clusterPin => '釘選';
+
+  @override
+  String get clusterUnpin => '取消釘選';
+
+  @override
+  String get clusterMerge => '合併群組';
+
+  @override
+  String clusterMergeInto(String name) {
+    return '併入「$name」';
+  }
+
+  @override
+  String get clusterMove => '移動這則答案';
+
+  @override
+  String clusterMoveTo(String name) {
+    return '移到「$name」';
+  }
+
+  @override
+  String get clusterMoveNew => '拆成新群組';
+
+  @override
+  String get clusterMovePool => '移到未分類';
+
+  @override
+  String get clusterShowAnswers => '看全部答案';
+
+  @override
+  String get clusterHideAnswers => '收合';
+
+  @override
+  String clusterPool(int n, int percent) {
+    return '未分類 $n 則（$percent%）';
+  }
+
+  @override
+  String get clusterAssign => '全部指派到最接近的群組';
+
+  @override
+  String clusterAssigned(int n) {
+    return '已指派 $n 則，其餘和任何群組都沒有共同用字';
+  }
+
+  @override
+  String get clusterEmpty => '還沒有可以分群的文字答案';
 }
 
 /// The translations for Chinese, as used in Taiwan (`zh_TW`).

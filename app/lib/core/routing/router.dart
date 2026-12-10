@@ -23,6 +23,7 @@ import '../../features/auth/account_page.dart';
 import '../../features/auth/consent_page.dart';
 import '../../features/auth/login_page.dart';
 import '../../features/auth/splash_page.dart';
+import '../../features/clustering/cluster_page.dart';
 import '../../features/courses/archived_courses_page.dart';
 import '../../features/courses/course_hub_page.dart';
 import '../../features/courses/course_list_page.dart';
@@ -221,6 +222,16 @@ final routerProvider = Provider<GoRouter>((ref) {
                                               courseId: state.pathParameters['cid']!,
                                               activityId: state.pathParameters['aid']!,
                                               initialUserId: state.uri.queryParameters['user'],
+                                            ),
+                                          ),
+                                          // Open answers grouped by their wording (staff, SDD §22.54).
+                                          GoRoute(
+                                            parentNavigatorKey: rootNavigatorKey,
+                                            path: 'clusters',
+                                            builder: (_, state) => ClusterPage(
+                                              courseId: state.pathParameters['cid']!,
+                                              activityId: state.pathParameters['aid']!,
+                                              itemId: state.uri.queryParameters['item'],
                                             ),
                                           ),
                                           // Safe Exam Browser settings of the activity (staff).

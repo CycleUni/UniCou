@@ -771,6 +771,9 @@ class _ActivityConsoleState extends ConsumerState<ActivityConsole> {
                   index: a.isMultiItem ? i : null,
                   stats: stats?.item(items[i].id),
                   showCorrect: true,
+                  onCluster: items[i].id == null
+                      ? null
+                      : () => context.push('/courses/${widget.courseId}/activities/${a.id}/clusters?item=${items[i].id}'),
                 ),
               ],
             ),
@@ -1003,8 +1006,19 @@ class _QuestionPanel extends StatelessWidget {
 }
 
 class _ChartPanel extends StatelessWidget {
-  const _ChartPanel({super.key, required this.item, required this.stats, required this.showCorrect, this.index, this.texts = const []});
+  const _ChartPanel({
+    super.key,
+    required this.item,
+    required this.stats,
+    required this.showCorrect,
+    this.index,
+    this.texts = const [],
+    this.onCluster,
+  });
   final ActivityItem? item;
+
+  /// Open the answers grouped by wording (SDD §22.54).
+  final VoidCallback? onCluster;
 
   /// Text answers loaded for this item (open questions: the word cloud, T-LIVE-17).
   final List<String> texts;
@@ -1033,6 +1047,15 @@ class _ChartPanel extends StatelessWidget {
           count,
           const SizedBox(height: 12),
           WordCloud(terms: terms, maxSize: 32),
+          if (onCluster != null && texts.length > 1)
+            Align(
+              alignment: AlignmentDirectional.centerStart,
+              child: UButton.quiet(
+                key: ValueKey(index == null || index == 0 ? 'open-clusters' : 'open-clusters-$index'),
+                onPressed: onCluster,
+                label: Text(l10n.clusterOpen),
+              ),
+            ),
         ],
       );
     }

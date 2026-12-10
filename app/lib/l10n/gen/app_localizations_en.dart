@@ -8514,4 +8514,134 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get v_slides_validation_tooManyPages => 'More than 50 pages';
+
+  @override
+  String get clusterTitle => 'Grouped answers';
+
+  @override
+  String get clusterOpen => 'Group answers';
+
+  @override
+  String clusterCount(int n) {
+    String _temp0 = intl.Intl.pluralLogic(n, locale: localeName, other: '$n answers', one: '$n answer');
+    return '$_temp0';
+  }
+
+  @override
+  String clusterSummary(int total, int groups, int pool, int percent) {
+    return '$total answers · $groups groups · $pool unclustered ($percent%)';
+  }
+
+  @override
+  String get clusterRuleNote =>
+      'Grouped by shared wording, not meaning: a paraphrase may end up apart, and similar words that say different things may end up together. Please check.';
+
+  @override
+  String clusterSkipped(int n) {
+    return '$n more answers are over the limit and were left out';
+  }
+
+  @override
+  String get clusterRefresh => 'Fetch answers again';
+
+  @override
+  String get clusterRegroup => 'Group again';
+
+  @override
+  String get clusterRegroupConfirm => 'This discards what you merged or moved by hand. Group again?';
+
+  @override
+  String get clusterWall => 'Show pinned groups';
+
+  @override
+  String get clusterPoll => 'Make a follow-up poll';
+
+  @override
+  String get clusterPollAfterClose =>
+      'You can make a follow-up poll once answering has stopped, so nobody sees other answers before giving their own.';
+
+  @override
+  String get clusterPollWarning =>
+      'These texts come from students\' answers and the whole class will read them. Remove anything that identifies someone. The question is created but not opened.';
+
+  @override
+  String get clusterPollPrompt => 'Which do you agree with most?';
+
+  @override
+  String get clusterPollQuestion => 'Question';
+
+  @override
+  String clusterPollOption(int n) {
+    return 'Option $n';
+  }
+
+  @override
+  String get clusterPollCreate => 'Create question';
+
+  @override
+  String get clusterPollCreated => 'Poll created. Open it from the activity list';
+
+  @override
+  String get clusterKeywordLabel => 'Your keyword (answers containing it become one group)';
+
+  @override
+  String get clusterKeywordAdd => 'Add keyword';
+
+  @override
+  String clusterKeywordGroup(String word) {
+    return 'Keyword “$word”';
+  }
+
+  @override
+  String get clusterMixed => 'This group mixes answers that differ in negation, numbers or direction. Read each one';
+
+  @override
+  String get clusterPin => 'Pin';
+
+  @override
+  String get clusterUnpin => 'Unpin';
+
+  @override
+  String get clusterMerge => 'Merge groups';
+
+  @override
+  String clusterMergeInto(String name) {
+    return 'Merge into “$name”';
+  }
+
+  @override
+  String get clusterMove => 'Move this answer';
+
+  @override
+  String clusterMoveTo(String name) {
+    return 'Move to “$name”';
+  }
+
+  @override
+  String get clusterMoveNew => 'Split into a new group';
+
+  @override
+  String get clusterMovePool => 'Move to unclustered';
+
+  @override
+  String get clusterShowAnswers => 'Show all answers';
+
+  @override
+  String get clusterHideAnswers => 'Hide';
+
+  @override
+  String clusterPool(int n, int percent) {
+    return '$n unclustered ($percent%)';
+  }
+
+  @override
+  String get clusterAssign => 'Assign all to the closest group';
+
+  @override
+  String clusterAssigned(int n) {
+    return 'Assigned $n; the rest share no wording with any group';
+  }
+
+  @override
+  String get clusterEmpty => 'No text answers to group yet';
 }
